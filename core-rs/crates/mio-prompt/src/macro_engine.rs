@@ -52,7 +52,7 @@ impl Default for MacroContext {
             mes_examples_raw: String::new(),
             model: String::new(),
             input: String::new(),
-            max_context: 128_000,
+            max_context: crate::DEFAULT_CONTEXT_WINDOW_TOKENS,
             max_response: 4096,
             chat_id: String::new(),
             tool_names: BTreeSet::new(),

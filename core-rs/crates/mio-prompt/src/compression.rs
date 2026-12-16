@@ -8,19 +8,24 @@ pub const COMPRESS_RATIO_MAX: i32 = 100;
 pub const COMPRESS_CHUNK_MAX_MESSAGES: usize = 256;
 pub const COMPRESS_CHUNK_MIN_TARGET_TOKENS: i32 = 256;
 pub const DEFAULT_SUMMARY_TARGET_TOKENS: i32 = 1024;
-/// 有效上下文防腐软顶（162K tokens）：防止大标称窗口上下文衰减与注意力稀释，
-/// L2/L3 触发线统一以 `min(window, 162_000)` 为分母。
-pub const EFFECTIVE_CONTEXT_CEILING_TOKENS: i32 = 162_000;
-/// 模型未填写上下文窗口时的保守兜底值（128K tokens）。
-pub const FALLBACK_CONTEXT_WINDOW_TOKENS: i32 = 128_000;
+/// 模型未手填上下文窗口时的默认窗口（162K tokens）；
+/// 一旦用户为模型配置了真实正数 `context_tokens`，严格按该真实窗口动态计算，绝不硬编码截断。
+pub const DEFAULT_CONTEXT_WINDOW_TOKENS: i32 = 162_000;
+/// 兼容旧名别名：等同于 `DEFAULT_CONTEXT_WINDOW_TOKENS`。
+pub const FALLBACK_CONTEXT_WINDOW_TOKENS: i32 = DEFAULT_CONTEXT_WINDOW_TOKENS;
 
-/// 计算参与 L2 遮蔽与 L3 摘要触发判定的有效上下文窗口（0 表示未配置不可用）。
-pub fn effective_context_window(raw_window_tokens: i32) -> i32 {
-    if raw_window_tokens <= 0 {
-        0
+/// 解析模型上下文窗口：手填正数用真实窗口，未填（<= 0）回落默认 `162K`。
+pub fn resolve_context_window(model_context_tokens: i32) -> i32 {
+    if model_context_tokens > 0 {
+        model_context_tokens
     } else {
-        raw_window_tokens.min(EFFECTIVE_CONTEXT_CEILING_TOKENS)
+        DEFAULT_CONTEXT_WINDOW_TOKENS
     }
+}
+
+/// 计算参与 L2 遮蔽与 L3 摘要触发判定的有效上下文窗口（0 表示未配置不可用；正数原样透传，不做硬编码截断）。
+pub fn effective_context_window(raw_window_tokens: i32) -> i32 {
+    raw_window_tokens.max(0)
 }
 
 /// 选中链的折叠窗口切片原语（对齐 `ChainWindow.kt`）。

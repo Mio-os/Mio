@@ -21,15 +21,15 @@
 
 ---
 
-## 2. 学术实证驱动的「三层上下文漏斗」（162K 防腐软顶）
+## 2. 动态三层上下文漏斗（默认 162K 窗口 · 50% 预压 · 75% 硬压）
 
-依据 *The Complexity Trap*（84% 上下文为工具输出；先观察遮蔽再摘要更省更准）、*Context Rot* / *RULER* / *NoLiMa*（标称 1M 窗口在 162K 后长程精度与指令遵循衰减加剧）与 *Manus*（KV-Cache 要求平时严格 Append-Only），Mio 收口为统一三层漏斗：
+依据 *The Complexity Trap*（84% 上下文为工具输出；先观察遮蔽再摘要更省更准）与 *Manus*（KV-Cache 要求平时严格 Append-Only），Mio 收口为统一动态三层漏斗——**绝不硬编码截断用户已配置的模型上下文窗口**：未填写模型窗口时默认按 `162K` 计算，填写/选择真实模型窗口（如 `128K`/`200K`/`400K`/`1M`）后直接跟随该真实窗口动态缩放，且 `compressPrecompactPercent`（默认 `50%`）与 `compressTriggerPercent`（默认 `75%`）均可在配置页随时动态调整或设为 `0` 关闭：
 
 | 层级 | 名称与定位 | 默认参数与触发条件 | 行为与不变量 | 权威源码落点 |
 |---|---|---|---|---|
 | **L1** | **唯一入场外置膜（Offloading Membrane）** | 工具输出 `> 32,000` 字符触发落盘；内联留 **8,000 头 + 16,000 尾**（尾多头少保报错）；`read_tool_output` 单次默认 `8,000`、上限 `20,000`；`workenv_read_file` 默认分页 **400** 行、单行截断 **4,000** 字符 | 所有工具（含 `code_exec` 嵌套调用与错误输出）统一走此唯一关卡，取消各工具随意小截断；落盘目录受磁盘 LRU 约束（**32 份/会话、32 MiB 全局**），超限自动清理最旧文件 | [tool_spills.rs](../../core-rs/crates/mio-kernel/src/tool_spills.rs) · [workenv_files.rs](../../core-rs/crates/mio-tools/src/workenv_files.rs) · [ToolOutputSpillHook.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/ToolOutputSpillHook.kt) |
-| **L2** | **批量观察遮蔽（Batch Observation Masking，对应「预压缩」）** | 有效窗口 = `min(model_window, 162_000)`（双核未配窗口统一兜底 `128,000`）；默认在有效窗口 **55%**（`compressPrecompactPercent`）触发 | 平时严格 **Append-Only** 绝不逐微步改写历史（彻底移除步内逐次裁剪 `prune_step_tool_messages`）；跨过 L2 线后**一次性批量遮蔽**早期非置顶工具原始输出（保留最近 **8** 条消息原文及全部推理/动作），遮蔽后立即从预算扣减真实释放量再判 L3，零 LLM 成本，KV-Cache 仅重建一次（双核对齐） | [compressor.rs](../../core-rs/crates/mio-kernel/src/compressor.rs) · [runner/target.rs](../../core-rs/crates/mio-kernel/src/runner/target.rs) · [ContextBudgetImpl.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/orchestrate/ContextBudgetImpl.kt) |
-| **L3** | **有效窗口 LLM 摘要（Compaction，对应「触顶压缩」）** | 经 L2 遮蔽后仍超过 `effective_window × 75%`（`compressTriggerPercent`，`effective_window <= 162K`）触发；摘要超时 **120s**、单片 **256** 条、保留最近 **30%** | 仅作 L2 兜底；双核均支持同模型内联 KV 复用摘要与**按会话连续失败 3 次熔断器**防止无限重试压缩；同步执行**历史旧图滞回批量逐出**（Rust：历史图 `<= 10` 张期间前缀零变异保 KV-Cache，超 `10` 张一次性批量回落至保留最近 `4` 张，当前轮图片 100% 保留） | [compressor.rs](../../core-rs/crates/mio-kernel/src/compressor.rs) · [mio-llm/src/util.rs](../../core-rs/crates/mio-llm/src/util.rs) · [CompactionBreaker.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/task/CompactionBreaker.kt) |
+| **L2** | **批量观察遮蔽（Batch Observation Masking，对应「预压缩」）** | 窗口 = 模型配置的真实 `contextTokens`（未手填时双核与前端统一默认 **`162,000`**，绝不硬编码截断）；默认在窗口 **50%**（`compressPrecompactPercent`，可动态调整 `0` 关闭 / `30–90%`）触发 | 平时严格 **Append-Only** 绝不逐微步改写历史（彻底移除步内逐次裁剪 `prune_step_tool_messages`）；跨过 L2 线后**一次性批量遮蔽**早期非置顶工具原始输出（保留最近 **8** 条消息原文及全部推理/动作），遮蔽后立即从预算扣减真实释放量再判 L3，零 LLM 成本，KV-Cache 仅重建一次（双核对齐） | [compressor.rs](../../core-rs/crates/mio-kernel/src/compressor.rs) · [runner/target.rs](../../core-rs/crates/mio-kernel/src/runner/target.rs) · [ContextBudgetImpl.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/orchestrate/ContextBudgetImpl.kt) |
+| **L3** | **动态触顶 LLM 摘要（Compaction，对应「硬压缩 / 触顶压缩」）** | 经 L2 遮蔽后仍超过 `model_window × compressTriggerPercent`（默认 **75%**，可动态调整 `0` 关闭 / `50–95%`）触发；摘要超时 **120s**、单片 **256** 条、保留最近 **30%** | 仅作 L2 兜底；双核均支持同模型内联 KV 复用摘要与**按会话连续失败 3 次熔断器**防止无限重试压缩（JVM `ToolLoopCompactor` 步间压缩同步跟随动态 `compressTriggerPercent`）；同步执行**历史旧图滞回批量逐出**（Rust：历史图 `<= 10` 张期间前缀零变异保 KV-Cache，超 `10` 张一次性批量回落至保留最近 `4` 张，当前轮图片 100% 保留） | [compressor.rs](../../core-rs/crates/mio-kernel/src/compressor.rs) · [mio-llm/src/util.rs](../../core-rs/crates/mio-llm/src/util.rs) · [CompactionBreaker.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/task/CompactionBreaker.kt) |
 
 ---
 

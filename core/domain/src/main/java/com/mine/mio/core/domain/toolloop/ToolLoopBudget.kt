@@ -6,8 +6,8 @@ import com.mine.mio.core.model.TokenUsage
 // 工具循环预算：轮间 token 估算 + 触发线 + 上下文超限判别。纯函数零 IO。
 // 估算增量优先（provider 回报 usage），否则按字符折算兜底。
 object ToolLoopBudget {
-    // 触发线 = 窗口 × 80%
-    const val TRIGGER_RATIO = 0.8
+    // 默认触顶比例（与全局配置默认 75% 对齐；运行期优先取 sessionConfig.compressTriggerPercent 动态值）
+    const val TRIGGER_RATIO = com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT / 100.0
 
     // 压缩后逐字保留的尾部 token 预算 = 窗口 × 16%
     const val RETAIN_RATIO = 0.16
@@ -30,12 +30,19 @@ object ToolLoopBudget {
     fun estimateFallback(messages: List<PromptMessage>, toolDefsChars: Int): Int =
         (messages.sumOf(::promptChars) + toolDefsChars) / CHARS_PER_TOKEN + GUARD_TOKENS
 
-    fun triggerLine(windowTokens: Int): Int =
-        (com.mine.mio.core.domain.task.CompressionPlanner.effectiveWindowTokens(windowTokens) * TRIGGER_RATIO).toInt()
+    // 触发线 = 真实模型窗口 × 动态触顶百分比（0 = 关闭自动压缩，绝不硬编码截断窗口或锁死比例）
+    fun triggerLine(
+        windowTokens: Int,
+        triggerPercent: Int = com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT,
+    ): Int = if (windowTokens <= 0 || triggerPercent <= 0) {
+        Int.MAX_VALUE
+    } else {
+        com.mine.mio.core.domain.task.CompressionPlanner.rulerTokens(windowTokens, triggerPercent)
+    }
 
-    // 压缩后尾部逐字保留的 token 预算
+    // 压缩后尾部逐字保留的 token 预算（按真实模型窗口计算）
     fun retainTokens(windowTokens: Int): Int =
-        (com.mine.mio.core.domain.task.CompressionPlanner.effectiveWindowTokens(windowTokens) * RETAIN_RATIO).toInt()
+        (windowTokens.coerceAtLeast(0) * RETAIN_RATIO).toInt()
 
     // 单条消息 token 估算（与兜底同一把尺子）
     fun messageTokens(m: PromptMessage): Int = promptChars(m) / CHARS_PER_TOKEN

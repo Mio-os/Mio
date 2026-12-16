@@ -1,3 +1,4 @@
+import { DEFAULT_CONTEXT_WINDOW_TOKENS } from "@/api/capabilities";
 import type { Modality, ModelInfo, ModelType, Provider, ThinkingConfig } from "@/api/types";
 
 export const GENERAL_MODEL_TYPES: readonly ModelType[] = ["CHAT", "EMBEDDING", "IMAGE", "RERANK"];
@@ -16,7 +17,7 @@ export const INPUT_MODALITY_OPTIONS: readonly { value: Modality; label: string }
   { value: "IMAGE", label: "图像" },
 ];
 
-export const DEFAULT_CONTEXT_TOKENS = 128000;
+export const DEFAULT_CONTEXT_TOKENS = DEFAULT_CONTEXT_WINDOW_TOKENS;
 export const SAMPLING_TEMPERATURE_MIN = 0;
 export const SAMPLING_TEMPERATURE_MAX = 2;
 export const SAMPLING_TOP_P_MIN = 0;

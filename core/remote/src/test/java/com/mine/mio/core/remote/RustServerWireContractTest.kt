@@ -28,8 +28,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.MethodOrderer
+import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.TestMethodOrder
 import org.junit.jupiter.api.io.TempDir
 
 /**
@@ -39,6 +42,7 @@ import org.junit.jupiter.api.io.TempDir
  * `null` 解绑字段、全局配置落盘、CRUD 与错误信封，防死跨端 Schema 漂移与吞错死等。
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@TestMethodOrder(MethodOrderer.OrderAnnotation::class)
 class RustServerWireContractTest {
 
     private val strictNoCoerceJson = Json {
@@ -164,6 +168,7 @@ class RustServerWireContractTest {
     }
 
     @Test
+    @Order(1)
     fun `cold start info capabilities and all core remote repositories decode strictly`() = runBlocking {
         val rawHttp = RemoteHttpClient(profile, httpClient)
         val info = rawHttp.probeInfo()
@@ -197,7 +202,8 @@ class RustServerWireContractTest {
 
         withTimeout(10_000) {
             val globalCfg = mioClient.chat.config.global()
-            assertEquals(55, globalCfg.compressPrecompactPercent)
+            assertEquals(50, globalCfg.compressPrecompactPercent)
+            assertEquals(75, globalCfg.compressTriggerPercent)
             assertEquals("off", globalCfg.sandboxMode)
             assertEquals("inherit", globalCfg.sandboxNetwork)
 
@@ -272,7 +278,7 @@ class RustServerWireContractTest {
               "defaultAssistantId": null,
               "chatModelId": null,
               "compressModelId": null,
-              "compressPrecompactPercent": 55,
+              "compressPrecompactPercent": 50,
               "sandboxMode": "off",
               "sandboxNetwork": "inherit",
               "autoCheckpoints": false
@@ -300,10 +306,11 @@ class RustServerWireContractTest {
         assertEquals("", strictlyDecoded.presetId)
         assertEquals("", strictlyDecoded.knowledgeBaseId)
         assertEquals("", strictlyDecoded.workenvId)
-        assertEquals(55, strictlyDecoded.compressPrecompactPercent)
+        assertEquals(50, strictlyDecoded.compressPrecompactPercent)
     }
 
     @Test
+    @Order(3)
     fun `session workenv workspace CRUD and standard ApiError envelopes match contract`() = runBlocking {
         // 1. 会话创建 / 独立配置改写 / 重置回全局 / 重命名 / 删除
         val created = mioClient.chat.sessionSend.create(NewChat(assistantId = "", modelId = ""))

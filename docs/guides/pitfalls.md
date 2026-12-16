@@ -66,6 +66,11 @@
   - **硬禁令**：单轨 Agent 语义全端统一——仅首条 `User` 消息前允许开场白切换（前端纯开场白隐藏「重新生成」、发首条消息瞬间收口切换器并锁死）；中段重试前双端必弹危险确认框，乐观态立即截断下游并清零 `newerCount`/SWR 尾页镜像，服务端拒收（`runId == null`）必须原子回滚；SSE 客户端严禁拿 `heartbeat` 帧覆写 `Last-Event-ID`；Rust `SearchUpdate` 同步吐 canonical `channel`/`used`/`running`/`citations` 且 Kotlin/Desktop 双端容忍新旧双格式。
   - **机械锁点**：[single_track_timeline_test.rs](../../core-rs/crates/mio-db/tests/single_track_timeline_test.rs) · [sync_invalidation_and_protocol_e2e.rs](../../core-rs/crates/mio-server/tests/sync_invalidation_and_protocol_e2e.rs) · [SingleTrackTimelineUiTest.kt](../../feature/chat/src/test/java/com/mine/mio/feature/chat/message/SingleTrackTimelineUiTest.kt) · [NativeSearchReportSerializerTest.kt](../../core/model/src/test/java/com/mine/mio/core/model/NativeSearchReportSerializerTest.kt) · [singleTrackAndParity.test.tsx](../../desktop/tests/singleTrackAndParity.test.tsx)
 
+- **将“缺省上下文窗口”误写成“硬编码上限” + 步间压缩硬编码比例忽略用户动态配置**
+  - **同类变体**：用 `min(model_window, 162_000)` 暗中截断用户已配置的 `200K`/`1M` 模型窗口致 121K 误触发摘要且进度环失真；`ToolLoopCompactor` 硬编码 `TRIGGER_RATIO = 0.8` 无视用户设置的 `compressTriggerPercent` 与 `0` 关闭开关。
+  - **硬禁令**：`162K` 仅作模型未手填窗口（`<= 0`）时的默认值（`defaultContextWindowTokens`），手填真实窗口后一律原样动态生效，**严禁任何层写 `min(window, cap)` 硬编码截断**；预压缩（默认 `50%`）与触顶硬压缩（默认 `75%`）在回合前与步间均须读取动态配置且尊重 `0` 关闭。
+  - **机械锁点**：[contracts.json](../specs/contracts.json) · [check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [mio-prompt/src/lib.rs](../../core-rs/crates/mio-prompt/src/lib.rs) · [CompressionPlannerTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/task/CompressionPlannerTest.kt) · [ToolLoopBudgetTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/toolloop/ToolLoopBudgetTest.kt)
+
 ---
 
 ## 4. 资源生命周期、并发槽位与共享单例误关

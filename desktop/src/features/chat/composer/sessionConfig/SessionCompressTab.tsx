@@ -34,7 +34,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
 
   const [compressModelId, setCompressModelId] = useState(effectiveCfg.compressModelId ?? "");
-  const [precompact, setPrecompact] = useState(effectiveCfg.compressPrecompactPercent ?? 55);
+  const [precompact, setPrecompact] = useState(effectiveCfg.compressPrecompactPercent ?? 50);
   const [trigger, setTrigger] = useState(effectiveCfg.compressTriggerPercent ?? 75);
   const [keep, setKeep] = useState(effectiveCfg.compressKeepPercent ?? 30);
   const [ratio, setRatio] = useState(effectiveCfg.compressRatio ?? 4);
@@ -44,7 +44,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   // 点击顶部「跟随全局」或切换会话后同步表单数值
   useEffect(() => {
     setCompressModelId(effectiveCfg.compressModelId ?? "");
-    setPrecompact(effectiveCfg.compressPrecompactPercent ?? 55);
+    setPrecompact(effectiveCfg.compressPrecompactPercent ?? 50);
     setTrigger(effectiveCfg.compressTriggerPercent ?? 75);
     setKeep(effectiveCfg.compressKeepPercent ?? 30);
     setRatio(effectiveCfg.compressRatio ?? 4);
@@ -136,7 +136,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
         </FieldLabel>
 
         <div className="grid grid-cols-2 gap-3">
-          <FieldLabel label="预压缩比例（%，0 = 关闭）" hint="30–90，基于 min(模型窗口, 162K)">
+          <FieldLabel label="预压缩比例（%，0 = 关闭）" hint="30–90，基于模型上下文窗口（未填默认 162K）">
             <TextInput
               type="number"
               min={0}
@@ -146,7 +146,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               onChange={(e) => setPrecompact(Number(e.target.value) || 0)}
             />
           </FieldLabel>
-          <FieldLabel label="触顶压缩（%，0 = 关闭）" hint="50–95，基于 min(模型窗口, 162K)">
+          <FieldLabel label="触顶压缩（%，0 = 关闭）" hint="50–95，基于模型上下文窗口（未填默认 162K）">
             <TextInput
               type="number"
               min={0}

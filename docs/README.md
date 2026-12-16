@@ -15,14 +15,14 @@
 | **工具管线与内置工具生态** | [tools-pipeline-and-builtins.md](architecture/tools-pipeline-and-builtins.md) | ✅ 25 组默认关闭 + 渐进揭示 `search_tools` + L1 32K 外置膜 + 97/96 内置工具已落地 |
 | **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](architecture/workspace-and-workenv.md) | ✅ Rust 全平台 OS 沙箱、PRoot `rootfs/`、`HostFsBackend`、特权文件桥与 Shadow-Git 已落地（JVM 未接线 `sandboxMode` 与 Shadow-Git） |
 | **LLM 协议、多模态与语音** | [llm-and-multimodal.md](architecture/llm-and-multimodal.md) | ✅ 4 大 LLM 线协议、180s/5× 重试、6/10→4 视觉窗口、Rust ComfyUI Canvas 图编译与原生搜索 `SearchUpdate`、6 ASR / 11 TTS 已落地 |
-| **提示词、宏正则与上下文漏斗** | [prompt-and-context-engine.md](architecture/prompt-and-context-engine.md) | ✅ 单轨预设装配（免对 `chatHistory` 求值宏）+ 双核统一 `162K` 软顶/`128K` 兜底 + 零成本 L2 观察遮蔽与按会话 L3 熔断已落地 |
+| **提示词、宏正则与上下文漏斗** | [prompt-and-context-engine.md](architecture/prompt-and-context-engine.md) | ✅ 单轨预设装配（免对 `chatHistory` 求值宏）+ 默认 `162K` 窗口（实配真实窗口不硬截断）+ 动态 `50%` 零成本 L2 观察遮蔽 / `75%` L3 摘要与按会话熔断已落地 |
 | **会话模型、SSE 与可观测性** | [session-timeline-and-events.md](architecture/session-timeline-and-events.md) | ✅ 单轨 Agent 时间线（开场白发消息前可切、发消息即锁死清废稿，重试双端截断下游、编辑原地更新）+ Blob 外置 + 单连接 SSE/32 作用域 + 6 类磁盘 Sidecar 级联清理 + `spawn_blocking` 可观测/FlowHub/`mio_eval` 已落地 |
 | **子代理、目标与自动化调度** | [subagents-and-automation.md](architecture/subagents-and-automation.md) | ✅ 双核真 3 层 `SUBAGENT`（12/父、24/树、异步并行扇出、Worktree RAII、停滞监控）+ 无顶 `Goal` + IANA DST Cron 与统一后台作业中心已落地 |
 | **知识库（RAG）与长期记忆** | [knowledge-and-memory.md](architecture/knowledge-and-memory.md) | ✅ `knowledge.db` 混合 RRF+重排 + 双层 `memory.db`（`foreign_keys = ON` + `EXTRACT_CURSOR` 对齐 + UTF-8 字节预算 + Mem0 增量提取）已落地 |
 | **插件、技能与 MCP 扩展** | [plugins-and-skills.md](architecture/plugins-and-skills.md) | ✅ 双核 Agent Plugins 1.0.0（JVM 兼容旧 `manifest.json`）+ `2026-07-28` MCP Apps/Tasks/分页/连接池/OAuth + Rust 4 合 1/SEP-2640 + `code_exec` 失败关闭与 L1 外置已落地 |
 | **存储基线、备份与多节点隔离** | [storage-and-multi-node.md](architecture/storage-and-multi-node.md) | ✅ `mio`/`knowledge`/`memory` 三库字节互通 + 双向流式 ZIP v3（`1 GiB`、`PRAGMA integrity_check`、回滚日志与暂停媒体任务）+ L0–L3 `NodeStorageLayout` 全收口已落地 |
 | **Client-Server 协议与契约** | [api-and-protocol.md](specs/api-and-protocol.md) · [contracts.json](specs/contracts.json) | ✅ 19 项节点能力、32 项 SSE `invalidate` 作用域与线协议枚举三方机器锁死 |
-| **Agent 限制与上下文漏斗契约** | [agent-limits.md](specs/agent-limits.md) | ✅ 无硬步数锁 + 可选上限软着陆 + `162K` 有效窗口三层漏斗 + 双核极简物理安全底座 |
+| **Agent 限制与上下文漏斗契约** | [agent-limits.md](specs/agent-limits.md) | ✅ 无硬步数锁 + 可选上限软着陆 + 默认 `162K`（不截断真值）/动态 `50%`/`75%` 三层漏斗 + 双核极简物理安全底座 |
 
 ---
 

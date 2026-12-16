@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  EFFECTIVE_CONTEXT_CEILING_TOKENS,
+  DEFAULT_CONTEXT_WINDOW_TOKENS,
   effectiveContextWindowTokens,
 } from "@/api/capabilities";
 import { derivePluginRisk } from "@/api/pluginAdapter";
@@ -204,7 +204,7 @@ describe("单轨时间线、切换器、中段重试确认与双核对齐回归"
     expect(jvmRep.sources).toEqual([{ title: "Gemini", url: "https://ai.google.dev" }]);
   });
 
-  it("插件三级风险推导、162K 有效上限、read_tool_output 分组与审批卡摘要均与双核对齐", () => {
+  it("插件三级风险推导、默认 162K 上下文窗口不截断真值、read_tool_output 分组与审批卡摘要均与双核对齐", () => {
     const baseManifest: PluginManifest = {
       id: "p_stdio",
       name: "Stdio MCP",
@@ -245,8 +245,10 @@ describe("单轨时间线、切换器、中段重试确认与双核对齐回归"
     expect(httpRisk.tier).toBe("TIER2_PRIVACY");
     expect(httpRisk.requiresSecondConfirm).toBe(false);
 
-    expect(EFFECTIVE_CONTEXT_CEILING_TOKENS).toBe(162_000);
-    expect(effectiveContextWindowTokens(1_000_000)).toBe(162_000);
+    expect(DEFAULT_CONTEXT_WINDOW_TOKENS).toBe(162_000);
+    expect(effectiveContextWindowTokens(0)).toBe(162_000);
+    expect(effectiveContextWindowTokens(undefined)).toBe(162_000);
+    expect(effectiveContextWindowTokens(1_000_000)).toBe(1_000_000);
     expect(effectiveContextWindowTokens(128_000)).toBe(128_000);
 
     expect(resolveToolGroupId({ name: "read_tool_output" })).toBe("session");

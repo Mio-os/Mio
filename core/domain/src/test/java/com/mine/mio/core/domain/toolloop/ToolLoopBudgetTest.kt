@@ -37,9 +37,12 @@ internal class ToolLoopBudgetTest {
     }
 
     @Test
-    fun `触发线 = 窗口 × 零点八`() {
-        assertEquals(80_000, ToolLoopBudget.triggerLine(100_000))
-        assertEquals(1_600, ToolLoopBudget.triggerLine(2_000))
+    fun `触发线按真实模型窗口与动态百分比计算_默认75_零关闭且不截断1M`() {
+        assertEquals(75_000, ToolLoopBudget.triggerLine(100_000))
+        assertEquals(1_500, ToolLoopBudget.triggerLine(2_000))
+        assertEquals(85_000, ToolLoopBudget.triggerLine(100_000, triggerPercent = 85))
+        assertEquals(750_000, ToolLoopBudget.triggerLine(1_000_000, triggerPercent = 75))
+        assertEquals(Int.MAX_VALUE, ToolLoopBudget.triggerLine(100_000, triggerPercent = 0))
     }
 
     @Test

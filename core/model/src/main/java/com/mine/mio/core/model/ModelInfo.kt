@@ -5,8 +5,9 @@ import kotlinx.serialization.Serializable
 // 模型类型：类型是「能力」而非「服务」，同一 provider 下可并存多行
 enum class ModelType { CHAT, EMBEDDING, IMAGE, RERANK, TTS, ASR }
 
-// 未手填上下文窗口（contextTokens == 0）时的消费侧兜底默认值（统一对齐 Rust/桌面端 128K）；不落库、不改写用户已填值
-const val DEFAULT_CONTEXT_TOKENS = 128_000
+// 未手填上下文窗口（contextTokens == 0）时的消费侧默认窗口（统一对齐 Rust/桌面端 162K）；
+// 一旦模型手填了正数 contextTokens，直接按用户真实配置生效，绝不硬编码截断。
+const val DEFAULT_CONTEXT_TOKENS = 162_000
 
 // 输入 / 输出模态。AUDIO = 语音（TTS 输出 / ASR 输入）
 enum class Modality { TEXT, IMAGE, AUDIO }

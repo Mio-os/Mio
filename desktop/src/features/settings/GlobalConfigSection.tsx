@@ -23,7 +23,7 @@ import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 
 function normalizeGlobalConfig(cfg: SessionConfig): SessionConfig {
-  const pre = Math.round(cfg.compressPrecompactPercent ?? 55);
+  const pre = Math.round(cfg.compressPrecompactPercent ?? 50);
   const trig = Math.round(cfg.compressTriggerPercent ?? 75);
   return {
     ...cfg,
@@ -365,19 +365,19 @@ export function GlobalConfigSection() {
 
       <CardGroup title="上下文压缩与记忆" bodyClassName="flex flex-col gap-3.5">
         <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-          <FieldLabel label="预压缩阈值 (%)" hint="0 关闭，30–90，基于 min(模型窗口, 162K)">
+          <FieldLabel label="预压缩阈值 (%)" hint="0 关闭，30–90，基于模型上下文窗口（未填默认 162K）">
             <TextInput
               type="number"
               min={0}
               max={90}
               step={5}
-              value={cfg.compressPrecompactPercent ?? 55}
+              value={cfg.compressPrecompactPercent ?? 50}
               onChange={(e) =>
                 updateField("compressPrecompactPercent", Number(e.target.value) || 0, 500)
               }
             />
           </FieldLabel>
-          <FieldLabel label="触顶压缩 (%)" hint="0 关闭，50–95，基于 min(模型窗口, 162K)">
+          <FieldLabel label="触顶压缩 (%)" hint="0 关闭，50–95，基于模型上下文窗口（未填默认 162K）">
             <TextInput
               type="number"
               min={0}

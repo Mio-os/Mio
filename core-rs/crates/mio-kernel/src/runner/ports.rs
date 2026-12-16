@@ -251,11 +251,7 @@ impl AgentPorts for DbChatPorts {
             },
             persona: profile.persona,
             chat_id: self.spec.session_id.clone(),
-            max_context: if self.model.context_tokens > 0 {
-                self.model.context_tokens
-            } else {
-                128_000
-            },
+            max_context: mio_prompt::resolve_context_window(self.model.context_tokens),
             max_response: self.model.max_output_tokens.unwrap_or(4096),
             tool_names: active_tool_names,
             extra_macros,
@@ -419,12 +415,7 @@ impl AgentPorts for DbChatPorts {
             messages,
         );
         let candidate = masked.as_deref().unwrap_or(messages);
-        let raw_window = if self.model.context_tokens > 0 {
-            self.model.context_tokens
-        } else {
-            mio_prompt::FALLBACK_CONTEXT_WINDOW_TOKENS
-        };
-        let eff_window = mio_prompt::effective_context_window(raw_window) as usize;
+        let eff_window = mio_prompt::resolve_context_window(self.model.context_tokens) as usize;
         let trigger_pct = self
             .effective_config
             .get("compressTriggerPercent")

@@ -24,12 +24,8 @@ data class CompressConfig(
 // 折叠规划器：纯函数，历史 + 预算 → 折叠边界；所有门禁收在 decide 一处
 object CompressionPlanner {
 
-    // 有效上下文防腐软顶（162K tokens）：防止大标称窗口上下文衰减，
-    // 统一以 min(window, 162K) 作为 L2/L3 触发分母。
-    const val EFFECTIVE_CONTEXT_CEILING_TOKENS = 162_000
-
-    fun effectiveWindowTokens(windowTokens: Int): Int =
-        if (windowTokens <= 0) 0 else minOf(windowTokens, EFFECTIVE_CONTEXT_CEILING_TOKENS)
+    // 有效上下文窗口：严格尊重传入的模型窗口（未配置模型窗口时由 TaskModelResolver 默认回落 162K），绝不做硬编码天花板截断。
+    fun effectiveWindowTokens(windowTokens: Int): Int = windowTokens.coerceAtLeast(0)
 
     // 值 × 百分比 / 100，乘法在前避免整除丢精度
     fun rulerTokens(value: Int, percent: Int): Int = (value.toLong() * percent.toLong() / 100L).toInt()

@@ -7,12 +7,12 @@ import com.mine.mio.core.model.SessionConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-// chatWindowTokens 契约测试：未手填回落默认 128000，手填正数原值优先，模型行不存在为 0
+// chatWindowTokens 契约测试：未手填回落默认 162000，手填正数原值优先不截断，模型行不存在为 0
 class TaskModelResolverTest {
 
     @Test
-    fun `未手填时回落默认 128000`() {
-        assertEquals(128_000, DEFAULT_CONTEXT_TOKENS)
+    fun `未手填时回落默认 162000`() {
+        assertEquals(162_000, DEFAULT_CONTEXT_TOKENS)
         assertEquals(DEFAULT_CONTEXT_TOKENS, TaskModelResolver.chatWindowTokens(model(contextTokens = 0)))
         assertEquals(DEFAULT_CONTEXT_TOKENS, TaskModelResolver.chatWindowTokens(model(contextTokens = -1)))
     }
