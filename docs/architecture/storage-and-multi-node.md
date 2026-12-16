@@ -1,36 +1,44 @@
-# 存储基线与多节点隔离架构
+# 存储基线、一致备份与多节点隔离架构
 
-> **状态**：CANONICAL · **最后核对**：2026-12-15 · **覆盖范围**：Rust / JVM / Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-16 · **覆盖范围**：Rust / JVM / Android / Desktop
 
-本篇定义 5 库 SQLite 字节级互通基线、加密存储格式与客户端多节点四层缓存隔离（决策见 [ADR-0005](../adr/0005-multi-node-four-tier-isolation.md)，规则见 [architecture-rules.md](../guides/architecture-rules.md)）。
-
----
-
-## 1. 统一 5 库 SQLite 清洁基线
-
-双核共用完全一致的 5 个 SQLite 数据库，全部启用 `foreign_keys = ON`、`journal_mode = WAL`、`synchronous = NORMAL`、`busy_timeout = 5000`，均移除破坏性清库回退：
-
-| 数据库文件 | 职责 | 双核互通基线 |
-|---|---|---|
-| `mio.db` | 核心业务库（服务商、模型、角色卡、会话、消息树、预设、正则、自动化、配置、选态） | Room v1 精确 19 表 + `room_master_table` 哈希 `27d37e7596f1bcbfebbba75182f9e1e6` |
-| `usage.db` | 模型调用用量明细与日序列统计 | 独立库，不拖慢主聊天事务 |
-| `knowledge.db` | 知识库元数据、文档切块、FTS 全文索引与向量索引块 | 独立库，FK 级联清理 |
-| `memory.db` | 全局 + 工作区两层长期记忆与乐观锁版本 | 独立库，双层隔离 |
-| `runtime.db` | 运行时账本、交付记录与状态快照 | 独立库 |
-
-- **敏感字段加密**：API Key 等凭据双核统一使用 `enc:v1:` AES-256-GCM 密文格式落盘（桌面/服务端可接 OS 密钥链，Android 经宿主加密桥接）。
-- **一致性备份**：标准 ZIP v3 备份在导库前执行 WAL 合并快照（JVM `wal_checkpoint(TRUNCATE)` / Rust `VACUUM INTO`）与 `PRAGMA quick_check`，支持跨引擎无损互导；已废除旧版 `.mcb` 密码加密包。
-- **源码入口**：[mio-db/src/lib.rs](../../core-rs/crates/mio-db/src/lib.rs) · [mio-db/src/schema.rs](../../core-rs/crates/mio-db/src/schema.rs)
+本篇定义 SQLite 互通基线、凭据加密与 ZIP v3 备份格式、Android 单进程 FFI 桥以及客户端多节点 L0–L3 四层缓存隔离（决策见 [ADR-0005](../adr/0005-multi-node-four-tier-isolation.md)，边界规则见 [architecture-rules.md](../guides/architecture-rules.md)）。
 
 ---
 
-## 2. 客户端多节点四层隔离模型
+## 1. SQLite 清洁基线（双核真实互通边界）
 
-| 层级 | 范围 | 生命周期与隔离规则 |
-|---|---|---|
-| **L0（跨节点共享）** | 纯内容哈希 + 版本戳派生物（语法高亮、图片解码缩略图） | 唯一允许跨 `nodeId` 共享的层；严禁包含任何实体 ID。 |
-| **L1（节点内存态）** | 远端观测流、SWR 列表缓存、运行相位与审批队列 | 挂于 `NodeCacheScope`，切节点立即销毁并断开旧 SSE。 |
-| **L2（节点磁盘缓存）** | 按 `nodeId` 隔离的 SWR 持久化快照与本地派生缓存 | 统一经 `NodeStorageLayout(nodeId)` 申请路径；删节点级联清根。 |
-| **L3（权威真相）** | 当前节点服务端 5 库 + 媒体/工作区文件 + 客户端本机 UI 偏好 | 主库不存派生物，派生物永不回写真相。 |
+全仓零破坏性清库回退（0 处 `fallbackToDestructiveMigration`）；标准 Pragma 为 `foreign_keys = ON`、`journal_mode = WAL`、`synchronous = NORMAL`、`busy_timeout = 5000`：
 
-- **远端流防死锁契约**：`core:remote`（[RemoteFlowRegistry.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteFlowRegistry.kt)）与 Desktop 状态层禁止静默吞错导致上游 `combine` 永久锁死骨架；写操作成功后同步刷新关联缓存并接收服务端 SSE `invalidate` 兜底对齐。
+| 数据库文件 | 职责 | 字节互通状态与 Room v1 身份哈希 | 源码落点 |
+|---|---|---|---|
+| **`mio.db`** | 核心业务库（服务商、模型、角色卡、会话、消息、预设、正则、自动化、配置、权限、视频任务等 19 表） | ✅ **双核 100% 字节互通**（`27d37e7596f1bcbfebbba75182f9e1e6`，受 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) 机械锁死） | [mio-db/src/schema.rs](../../core-rs/crates/mio-db/src/schema.rs) · [MioDatabase.kt](../../core/database/src/commonMain/kotlin/com/mine/mio/core/database/db/MioDatabase.kt) |
+| **`knowledge.db`** | 知识库元数据、文档分块与源码片（4 表 + 各自独立 FTS 虚表共存） | ✅ **双核 100% 字节互通**（`cbde3d3c0299247413bdf2948b8ac32a`） | [knowledge_db.rs](../../core-rs/crates/mio-knowledge/src/knowledge_db.rs) · [KnowledgeDatabase.kt](../../core/knowledge/src/commonMain/kotlin/com/mine/mio/core/knowledge/db/KnowledgeDatabase.kt) |
+| **`memory.db`** | 全局 + 工作区两层长期记忆、变更审计与游标（3 表） | ✅ **Schema 100% 字节互通**（`aedad88187980872d9b3e9e7e093e89e`；注：Rust [memory_db.rs](../../core-rs/crates/mio-knowledge/src/memory_db.rs) 漏设 `foreign_keys = ON`，且 `memory_progress` 行语义双核不同） | [memory_db.rs](../../core-rs/crates/mio-knowledge/src/memory_db.rs) · [MemoryDatabase.kt](../../core/memory/src/commonMain/kotlin/com/mine/mio/core/memory/db/MemoryDatabase.kt) |
+| **`usage.db`** | 永久用量账本与日序列统计（2 表） | ⚠️ **仅 JVM 打开/维护**（`63ed0876fc113861fd6fc1f9cf3d651f`）；Rust [stats.rs](../../core-rs/crates/mio-db/src/stats.rs) 直接全表扫描 `mio.db` `message`（删会话会连带丢统计） | [UsageDatabase.kt](../../core/database/src/commonMain/kotlin/com/mine/mio/core/database/db/UsageDatabase.kt) · [mio-db/src/stats.rs](../../core-rs/crates/mio-db/src/stats.rs) |
+| **`runtime.db`** | 自动化运行账本 `automation_runs`（1 表） | ⚠️ **仅 JVM 打开/维护**（`50d7525db83bec9e8167432d15034470`）；Rust 自动化运行错误仅留内存 | [RuntimeLogDatabase.kt](../../core/database/src/commonMain/kotlin/com/mine/mio/core/database/db/RuntimeLogDatabase.kt) |
+
+- **敏感字段加密**：API Key 双核共享 `enc:v1:` AES-256-GCM 密文格式（Rust 失败关闭并经 DPAPI / Android Keystore / `0600` 托管，[cipher.rs](../../core-rs/crates/mio-db/src/cipher.rs)；JVM 捕获异常后回退明文，[ApiKeyCipher.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/security/ApiKeyCipher.kt)）。`server_setting` 中 `vercel_gateway_api_key` 与 `hanime_cookie` 当前双核均为明文。
+- **Android 单进程 FFI 与内存收缩**：[android_jni.rs](../../core-rs/crates/mio-ffi/src/android_jni.rs) 以单调句柄表（`ACTIVE_SERVERS`）避免 ARM64 指针标签异常，支持分目录 `databases_dir` 打开 3 库并通过 `nativeTrimMemory` 触发 `PRAGMA shrink_memory`、驱逐空闲 QuickJS 与裁剪内存终态 Run（注：Android 入口 [MioApp.kt](../../app/src/main/java/com/mine/mio/MioApp.kt) 的 `onTrimMemory` 阈值判断存在反向缺陷待修）。
+
+---
+
+## 2. 一致性备份与恢复（ZIP v3）
+
+- 已彻底移除旧版 `.mcb` 密码加密包，双核均采用 `manifest.json`（`formatVersion = 3`）+ SQLite 一致性快照 + `PRAGMA quick_check` 校验。
+- **双核实现与当前互通限制**：
+  - **JVM**（[DataBackupRepositoryImpl.kt](../../core/backup/src/main/java/com/mine/mio/core/backup/DataBackupRepositoryImpl.kt) · [RestoreStateMachine.kt](../../core/backup/src/main/java/com/mine/mio/core/backup/RestoreStateMachine.kt) · [ZipGuard.kt](../../core/backup/src/main/java/com/mine/mio/core/backup/ZipGuard.kt)）：独占 `MaintenanceGate` → `wal_checkpoint(TRUNCATE)` 快照 4 库 → 流式打包 13 个固定分区 → 恢复时经 `ZipGuard`（限文件数/总字节/200×压缩比）+ 4 相位回滚日志状态机 + 恢复后自动暂停视频/生图任务。
+  - **Rust**（[backup.rs](../../core-rs/crates/mio-session/src/backup.rs)）：`VACUUM INTO` 快照 3 库 → 全内存 ZIP → 写入 `.pending-restore/` 于下次启动开库前落位。**现态限制**：① 当前跨核互导尚未打通（JVM 强校 4 库与 13 固定段；Rust 遇 JVM 空段与 `files/videos/works` 校验报错）；② Rust `VACUUM INTO` 误用 `std::env::temp_dir()`（Android 上 EACCES），受 `64 MiB` HTTP 请求体封顶，且缺 Zip-Bomb 校验与回滚日志；③ 主密钥文件未随包导出，换机恢复后 `enc:v1:` 密文需重填。
+
+---
+
+## 3. 客户端多节点四层隔离模型（L0–L3）与路由对齐
+
+| 层级 | 范围 | 生命周期与隔离规则 | 权威源码落点 |
+|---|---|---|---|
+| **L0（跨节点共享）** | 纯内容哈希 + 版本戳派生物（语法高亮、图片比例缓存） | 唯一允许跨 `nodeId` 共享的层；严禁含任何实体 ID | [WeightedLruCache.kt](../../core/model/src/main/java/com/mine/mio/core/model/cache/WeightedLruCache.kt) |
+| **L1（节点内存态）** | `BackendRouter`、`NodeCacheScope`、`RemoteFlowRegistry`（LRU `64`）、单一 SSE 连接（`2048`/订阅者合并队列） | 切节点立即销毁旧作用域、断开旧 SSE，不清旧磁盘 | [BackendRouter.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/BackendRouter.kt) · [RemoteFlowRegistry.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteFlowRegistry.kt) · [ServerEventStream.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/ServerEventStream.kt) |
+| **L2（节点磁盘缓存）** | 按 `nodeId` 隔离的 SWR 快照（元数据 `30d` TTL，会话消息 LRU `30`/16 MiB） | 经 `NodeStorageLayout(nodeId)` 申请路径；删节点级联清根（注：[RemoteMioClientFactory.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteMioClientFactory.kt) 仍有 7 个历史 `remote-*` 二进制缓存目录待收口进 `nodes/<id>/blobs/`） | [NodeStorageLayout.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/remote/NodeStorageLayout.kt) · [RemoteNodeSnapshotStore.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteNodeSnapshotStore.kt) |
+| **L3（权威真相）** | 节点服务端 SQLite + 媒体/工作区文件 + 客户端本机按节点分桶的 UI 偏好与加密节点凭据 | 派生物永不回写真相 | [DesktopServerNodeStore.kt](../../core/assembly/src/main/java/com/mine/mio/core/assembly/DesktopServerNodeStore.kt) |
+
+- **双核 HTTP 路由覆盖实态**：Rust `mio-server` 共 **319** 条路由，JVM `core/server` 共 **301** 条路由（0 条 JVM 独有，**18 条 Rust 独有**，其中工作区钩子×3、Shadow 快照×2、统一技能目录×1、MCP SEP-2640/Resources×5 共 11 条已被 `core:remote` 主动调用，连接 JVM 服务端时会返回 `404`）。
