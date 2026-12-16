@@ -55,7 +55,7 @@ interface SubagentLifecycleObserver {
 data class SubagentExecutionConfig(
     val defaultMaxSteps: Int? = ChatGenerationRunner.DEFAULT_SUBAGENT_MAX_STEPS,
     val maxStepsCeiling: Int? = ChatGenerationRunner.DEFAULT_MAIN_MAX_STEPS,
-    val allowNestedAgent: Boolean = false,
+    val allowNestedAgent: Boolean = true,
 ) {
     companion object {
         val SERVICE_KEY: com.mine.mio.core.domain.harness.ServiceKey<SubagentExecutionConfig> =

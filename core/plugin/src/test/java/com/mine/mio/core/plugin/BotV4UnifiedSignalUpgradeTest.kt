@@ -100,7 +100,7 @@ class BotV4UnifiedSignalUpgradeTest {
         try {
             val manager = PluginManager(dir, httpClient = fakeHttp, hostApiProvider = { host }, jsEngine = NodeTestJsEngine())
             val staged = manager.stageFromZip(locateZip("telegram_bot.zip").readBytes(), File(dir, "staging"))
-            manager.installFrom(staged.stagingDir, emptySet(), removeSource = true)
+            manager.installFrom(staged.stagingDir, emptySet(), removeSource = true, confirmHighRisk = true)
             manager.setConfigValue("telegram_bot", "bot_token", "TOK")
             manager.setConfigValue("telegram_bot", "assistant_id", "a1")
 
@@ -205,7 +205,7 @@ class BotV4UnifiedSignalUpgradeTest {
                 jsEngine = NodeTestJsEngine(),
             )
             val staged = manager.stageFromZip(locateZip("qq_bot.zip").readBytes(), File(dir, "staging"))
-            manager.installFrom(staged.stagingDir, emptySet(), removeSource = true)
+            manager.installFrom(staged.stagingDir, emptySet(), removeSource = true, confirmHighRisk = true)
             manager.setConfigValue("qq_bot", "app_id", "1001")
             manager.setConfigValue("qq_bot", "app_secret", "SEC")
             manager.setConfigValue("qq_bot", "assistant_id", "a1")

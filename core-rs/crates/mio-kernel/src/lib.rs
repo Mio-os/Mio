@@ -13,6 +13,7 @@ pub mod creation;
 pub mod creation_http;
 mod creation_profile_io;
 pub mod creation_profiles;
+mod creation_video_worker;
 pub mod creation_workers;
 pub mod job_goal_tools;
 mod kernel_accessors;
@@ -34,7 +35,9 @@ pub mod plugin_host_helpers;
 pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
+mod session_cleanup;
 pub mod subagent;
+pub mod subagent_stall;
 pub mod tool_spills;
 pub mod unified_skills;
 pub mod video_vercel_tools;
@@ -46,7 +49,7 @@ pub use context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 pub use creation::{CreationService, CreationTaskDto};
 pub use creation_profiles::CreationProfileStore;
 pub use job_goal_tools::{GoalStore, SessionGoal};
-pub use knowledge_ops::KnowledgePipeline;
+pub use knowledge_ops::{KnowledgeImportError, KnowledgePipeline};
 pub use mcp_runtime::McpRuntimeManager;
 pub use media::{parse_single_byte_range, MediaStore};
 pub use r2_media::{parse_r2_endpoint_host, R2MediaStore, R2Signer};
@@ -109,6 +112,7 @@ pub struct AgentKernel {
     memory_extractor: MemoryAutoExtractor,
     trace: SessionTraceStore,
     subagents: SubagentManager,
+    subagent_stalls: subagent_stall::SubagentStallMonitor,
     automations: AutomationStore,
     media: MediaStore,
     r2_media: R2MediaStore,
@@ -131,7 +135,7 @@ pub struct AgentKernel {
 
 impl AgentKernel {
     pub fn new(db: MioDb) -> Self {
-        let temp_root = std::env::temp_dir().join(format!("mio-kernel-{}", Uuid::new_v4()));
+        let temp_root = std::env::temp_dir().join(format!("mio-kernel-{}", Uuid::new_v4())); // temp-dir-ok: 测试/内存构造器专用
         Self::with_client_and_data_dir(db, LlmClient::default(), LlmRetryConfig::default(), temp_root)
     }
 
@@ -150,7 +154,17 @@ impl AgentKernel {
         databases_dir: PathBuf,
         platform: PlatformAdapters,
     ) -> Self {
-        Self::with_full_paths(
+        Self::try_with_adapters_and_db_dir(db, data_dir, databases_dir, platform)
+            .expect("failed to initialize AgentKernel databases")
+    }
+
+    pub fn try_with_adapters_and_db_dir(
+        db: MioDb,
+        data_dir: PathBuf,
+        databases_dir: PathBuf,
+        platform: PlatformAdapters,
+    ) -> Result<Self, String> {
+        Self::try_with_full_paths(
             db,
             LlmClient::default(),
             LlmRetryConfig::default(),
@@ -161,7 +175,7 @@ impl AgentKernel {
     }
 
     pub fn with_client(db: MioDb, llm: LlmClient, retry_config: LlmRetryConfig) -> Self {
-        let temp_root = std::env::temp_dir().join(format!("mio-kernel-{}", Uuid::new_v4()));
+        let temp_root = std::env::temp_dir().join(format!("mio-kernel-{}", Uuid::new_v4())); // temp-dir-ok: 测试/内存构造器专用
         Self::with_client_and_data_dir(db, llm, retry_config, temp_root)
     }
 
@@ -199,19 +213,33 @@ impl AgentKernel {
         databases_dir: PathBuf,
         platform: PlatformAdapters,
     ) -> Self {
+        Self::try_with_full_paths(db, llm, retry_config, data_dir, databases_dir, platform)
+            .expect("failed to initialize AgentKernel databases")
+    }
+
+    /// 严格打开所有内核持久化库（禁止静默降级为内存库造成重启数据丢失）。
+    pub fn try_with_full_paths(
+        db: MioDb,
+        llm: LlmClient,
+        retry_config: LlmRetryConfig,
+        data_dir: PathBuf,
+        databases_dir: PathBuf,
+        platform: PlatformAdapters,
+    ) -> Result<Self, String> {
         bootstrap::seed_builtin_defaults(&db);
         let (events_tx, _) = broadcast::channel(1024);
         let processes = Arc::new(
             ProcessManager::with_sandbox_executor(platform.sandbox_executor.clone())
                 .with_on_change(plugin_bridge::make_bg_job_hook(events_tx.clone())),
         );
-        let interactions = Arc::new(InteractionHub::new(events_tx.clone()));
+        let interactions = Arc::new(InteractionHub::with_data_dir(
+            events_tx.clone(),
+            data_dir.clone(),
+        ));
         let knowledge = KnowledgeStore::open(databases_dir.join("knowledge.db"))
-            .unwrap_or_else(|_| {
-                KnowledgeStore::open_in_memory().expect("in-memory knowledge db failed")
-            });
+            .map_err(|e| format!("打开 knowledge.db 失败（拒绝静默降级内存库）：{e}"))?;
         let memory = MemoryStore::open(databases_dir.join("memory.db"))
-            .unwrap_or_else(|_| MemoryStore::open_in_memory().expect("in-memory memory db failed"));
+            .map_err(|e| format!("打开 memory.db 失败（拒绝静默降级内存库）：{e}"))?;
         let trace = SessionTraceStore::open(data_dir.join("session_logs"));
         trace
             .checkpoints
@@ -340,8 +368,12 @@ impl AgentKernel {
         let context_views = ContextViewStore::new();
         let tool_spills = ToolOutputSpillStore::open(&data_dir);
         let goals = GoalStore::new(events_tx.clone());
+        let subagent_stalls = subagent_stall::SubagentStallMonitor::new();
 
         let hooks = AgentHookBus::new();
+        hooks.register(Arc::new(subagent_stall::StallActivityHook::new(
+            subagent_stalls.clone(),
+        )));
         hooks.register(Arc::new(plugin_bridge::UnifiedSignalBridge::new(
             plugin_runtime.daemon.clone(),
         )));
@@ -375,7 +407,11 @@ impl AgentKernel {
             store: web_search.clone(),
         }));
         appconfig_tools::register_appconfig_tools(&mut registry, db.clone(), events_tx.clone());
-        creation::register_creation_tools(&mut registry, creation.clone());
+        creation::register_creation_tools(
+            &mut registry,
+            creation.clone(),
+            creation_profiles.clone(),
+        );
         video_vercel_tools::register_video_and_vercel_tools(
             &mut registry,
             db.clone(),
@@ -486,10 +522,12 @@ impl AgentKernel {
 
         unified_skills::register_unified_skill_tools(
             &mut registry,
+            db.clone(),
             skills.clone(),
             plugins.clone(),
             mcp_runtime.clone(),
             tool_reveal.clone(),
+            plugin_runtime.workspace_hooks.clone(),
             reg_weak.clone(),
         );
         code_mode_tool::register_code_mode_tool(
@@ -530,6 +568,7 @@ impl AgentKernel {
             let u_mem_ext = memory_extractor.clone();
             let u_trace = trace.clone();
             let u_sub = subagents.clone();
+            let u_stalls = subagent_stalls.clone();
             let u_auto = automations.clone();
             let u_media = media.clone();
             let u_r2 = r2_media.clone();
@@ -576,6 +615,7 @@ impl AgentKernel {
                     memory_extractor: u_mem_ext.clone(),
                     trace: u_trace.clone(),
                     subagents: u_sub.clone(),
+                    subagent_stalls: u_stalls.clone(),
                     automations: u_auto.clone(),
                     media: u_media.clone(),
                     r2_media: u_r2.clone(),
@@ -610,7 +650,7 @@ impl AgentKernel {
         let tools = Arc::new(registry);
         let _ = reg_weak.set(Arc::downgrade(&tools));
 
-        Self {
+        Ok(Self {
             data_dir,
             databases_dir,
             db,
@@ -636,6 +676,7 @@ impl AgentKernel {
             memory_extractor,
             trace,
             subagents,
+            subagent_stalls,
             automations,
             media,
             r2_media,
@@ -654,7 +695,7 @@ impl AgentKernel {
             backup_cancel,
             round_auto_tx,
             round_auto_rx,
-        }
+        })
     }
 }
 

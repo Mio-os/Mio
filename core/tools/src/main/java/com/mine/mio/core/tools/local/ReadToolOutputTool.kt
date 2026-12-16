@@ -70,13 +70,21 @@ class ReadToolOutputTool(
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
-        val spillId = arguments["spill_id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        com.mine.mio.core.tools.ToolArgGuards.rejectUnknownKeys(arguments, ALLOWED_KEYS, TOOL_NAME)?.let { return it }
+        val spillId = (arguments["spill_id"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         if (spillId.isEmpty()) return ToolResultContent("❌ 缺少参数 spill_id。", isError = true)
-        val offset = (arguments["offset"]?.jsonPrimitive?.intOrNull ?: 0).coerceAtLeast(0)
-        val limit = (arguments["limit"]?.jsonPrimitive?.intOrNull ?: ToolOutputSpillStore.DEFAULT_READ_LIMIT)
-            .coerceIn(1, ToolOutputSpillStore.MAX_READ_LIMIT)
-        val tailChars = arguments["tail_chars"]?.jsonPrimitive?.intOrNull
-            ?.coerceIn(1, ToolOutputSpillStore.MAX_READ_LIMIT)
+        val offset = com.mine.mio.core.tools.ToolArgGuards.optNonNegativeInt(arguments, "offset", 0)
+        val limit = com.mine.mio.core.tools.ToolArgGuards.optPositiveInt(
+            arguments,
+            "limit",
+            ToolOutputSpillStore.DEFAULT_READ_LIMIT,
+            ToolOutputSpillStore.MAX_READ_LIMIT,
+        )
+        val tailChars = com.mine.mio.core.tools.ToolArgGuards.optPositiveIntOrNull(
+            arguments,
+            "tail_chars",
+            ToolOutputSpillStore.MAX_READ_LIMIT,
+        )
 
         val slice = spillStore.read(
             sessionId = call.sessionId,
@@ -100,5 +108,6 @@ class ReadToolOutputTool(
 
     companion object {
         const val TOOL_NAME = "read_tool_output"
+        private val ALLOWED_KEYS = setOf("spill_id", "offset", "limit", "tail_chars")
     }
 }

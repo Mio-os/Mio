@@ -2,6 +2,7 @@ package com.mine.mio.core.domain.toolloop
 
 import com.mine.mio.core.domain.prompt.macro.MacroContext
 import com.mine.mio.core.domain.repository.UserProfileRepository
+import com.mine.mio.core.domain.task.CompactionBreaker
 import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.domain.task.CompressionOutcome
 import com.mine.mio.core.domain.task.CompressionPlanner
@@ -27,16 +28,18 @@ class ToolLoopCompactor(
     private val engine: ContextCompressor,
     // 只为模板宏 {{user}}（用户档案名）
     private val settingsRepo: UserProfileRepository,
+    private val breaker: CompactionBreaker = CompactionBreaker(maxConsecutiveFailures = MAX_CONSECUTIVE_COMPACT_FAILURES),
 ) {
 
-    // 连续压缩失败熔断计数（连续失败 3 次即跳过 LLM 摘要，防死循环重复触发报错；任一成功或重置即清零）
-    private var consecutiveCompactFailures = 0
-
-    fun resetCircuitBreaker() {
-        consecutiveCompactFailures = 0
+    // 按会话隔离的连续压缩失败熔断（彻底杜绝单例字段跨会话污染）
+    fun resetCircuitBreaker(sessionId: String = DEFAULT_BREAKER_SESSION) {
+        synchronized(breaker) { breaker.clear(sessionId) }
     }
 
-    val isCircuitOpen: Boolean get() = consecutiveCompactFailures >= MAX_CONSECUTIVE_COMPACT_FAILURES
+    fun isCircuitOpen(sessionId: String = DEFAULT_BREAKER_SESSION): Boolean =
+        synchronized(breaker) { breaker.isPaused(sessionId) }
+
+    val isCircuitOpen: Boolean get() = isCircuitOpen(DEFAULT_BREAKER_SESSION)
 
     // 轮间预算编排（两段式）：估算越线 → 清旧 → 仍越线 → 前缀压缩；压缩失败降级为只清
     suspend fun shrinkIfNeeded(
@@ -53,6 +56,7 @@ class ToolLoopCompactor(
         additionalCompactInstruction: String? = null,
         skipLlmCompact: Boolean = false,
         onCompactError: (suspend (String) -> Unit)? = null,
+        sessionId: String = DEFAULT_BREAKER_SESSION,
     ): MutableList<PromptMessage> {
         if (windowTokens <= 0) return messages
         val line = ToolLoopBudget.triggerLine(windowTokens)
@@ -97,6 +101,7 @@ class ToolLoopCompactor(
                 toolDefinitions = toolDefinitions,
                 additionalCompactInstruction = additionalCompactInstruction,
                 onCompactError = onCompactError,
+                sessionId = sessionId,
             )?.let { shrunk = it.toMutableList() }
         }
         if (ProbeGate.agentDebugOn) {
@@ -124,6 +129,7 @@ class ToolLoopCompactor(
         windowTokens: Int,
         toolDefinitions: List<com.mine.mio.core.model.ToolDefinition> = emptyList(),
         additionalCompactInstruction: String? = null,
+        sessionId: String = DEFAULT_BREAKER_SESSION,
     ): MutableList<PromptMessage> {
         val cleared = clearOldToolResults(messages, ToolLoopBudget.KEEP_LAST_TOOL_RESULT).toMutableList()
         return (compactPrefix(
@@ -134,6 +140,7 @@ class ToolLoopCompactor(
             windowTokens = windowTokens,
             toolDefinitions = toolDefinitions,
             additionalCompactInstruction = additionalCompactInstruction,
+            sessionId = sessionId,
         ) ?: cleared).toMutableList()
     }
 
@@ -148,8 +155,10 @@ class ToolLoopCompactor(
         toolDefinitions: List<com.mine.mio.core.model.ToolDefinition> = emptyList(),
         additionalCompactInstruction: String? = null,
         onCompactError: (suspend (String) -> Unit)? = null,
+        sessionId: String = DEFAULT_BREAKER_SESSION,
     ): List<PromptMessage>? {
-        if (isCircuitOpen) return null
+        val key = sessionId.ifBlank { DEFAULT_BREAKER_SESSION }
+        if (isCircuitOpen(key)) return null
         val split = splitForCompact(messages, ToolLoopBudget.retainTokens(windowTokens)) ?: return null
         // 前缀 → 伪 ChatMessage 喂引擎（renderHistory 只取 Text part；工具结果此时已清成占位符，天然短）
         val fabricated = split.prefix.mapIndexedNotNull { i, m ->
@@ -186,7 +195,7 @@ class ToolLoopCompactor(
                 CompressionOutcome.Failed("同前缀压缩异常")
             }
             if (inline is CompressionOutcome.Success) {
-                consecutiveCompactFailures = 0
+                synchronized(breaker) { breaker.noteAutoSuccess(key) }
                 return assembleCompacted(split, inline.content)
             }
         }
@@ -195,7 +204,7 @@ class ToolLoopCompactor(
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            consecutiveCompactFailures++
+            synchronized(breaker) { breaker.noteAutoFailure(key) }
             onCompactError?.invoke(t.message ?: "读取用户档案失败")
             return null // 档案取不到只是少一段宏替换，不至于停整个生成
         }
@@ -214,18 +223,18 @@ class ToolLoopCompactor(
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            consecutiveCompactFailures++
+            synchronized(breaker) { breaker.noteAutoFailure(key) }
             onCompactError?.invoke(t.message ?: t.javaClass.simpleName)
             return null
         }
         return when (outcome) {
             is CompressionOutcome.Failed -> {
-                consecutiveCompactFailures++
+                synchronized(breaker) { breaker.noteAutoFailure(key) }
                 onCompactError?.invoke(outcome.reason)
                 null
             }
             is CompressionOutcome.Success -> {
-                consecutiveCompactFailures = 0
+                synchronized(breaker) { breaker.noteAutoSuccess(key) }
                 assembleCompacted(split, outcome.content)
             }
         }
@@ -251,6 +260,7 @@ class ToolLoopCompactor(
         // 逐级多清一轮的上限（防无限循环）
         private const val MAX_CLEAR_ROUNDS = 8
         internal const val MAX_CONSECUTIVE_COMPACT_FAILURES = 3
+        private const val DEFAULT_BREAKER_SESSION = "__default__"
         private const val INITIAL_KEEP_TOOL_RESULTS = 4
         internal const val LAST_RESULT_PRUNE_THRESHOLD_CHARS = 8_192
         internal const val LAST_RESULT_HEAD_CHARS = 4_096

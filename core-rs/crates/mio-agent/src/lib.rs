@@ -101,6 +101,7 @@ mod tests {
                     tool_name: c.name.clone(),
                     text: "Sunny 22C".into(),
                     is_error: false,
+                    required_receipt_id: None,
                 });
                 messages.push(PromptMessage::tool_result(
                     c.id.clone(),
@@ -392,6 +393,7 @@ mod tests {
                         tool_name: calls[0].name.clone(),
                         text: format!("ok-{step}"),
                         is_error: false,
+                        required_receipt_id: None,
                     }],
                     messages: vec![PromptMessage::tool_result(&calls[0].id, &calls[0].name, format!("ok-{step}"))],
                 })
@@ -469,6 +471,7 @@ mod tests {
                         tool_name: calls[0].name.clone(),
                         text: format!("res-{step}"),
                         is_error: false,
+                        required_receipt_id: None,
                     }],
                     messages: vec![PromptMessage::tool_result(&calls[0].id, &calls[0].name, format!("res-{step}"))],
                 })

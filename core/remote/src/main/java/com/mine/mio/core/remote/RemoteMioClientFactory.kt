@@ -119,19 +119,19 @@ internal object RemoteMioClientFactory {
         }
         val flowRegistry = RemoteFlowRegistry(stream)
         val sessionHub = RemoteSessionHub(http, stream)
-        val safeNodeDir = NodeStorageLayout.safeNodeId(profile.id)
+        val storageLayout = NodeStorageLayout(cacheRoot, cacheRoot)
         val snapshotStore = if (!profile.isLocal) {
-            RemoteNodeSnapshotStore(NodeStorageLayout(cacheRoot, cacheRoot).swrDir(profile.id))
+            RemoteNodeSnapshotStore(storageLayout.swrDir(profile.id))
         } else {
             null
         }
-        val mediaCache = File(cacheRoot, "remote-media/$safeNodeDir")
-        val nodeFilesCache = File(cacheRoot, "remote-files/$safeNodeDir")
-        val workEnvFilesCache = File(cacheRoot, "remote-workenv/$safeNodeDir")
-        val pluginUiCache = File(cacheRoot, "remote-plugin-ui/$safeNodeDir")
-        val videoCache = File(cacheRoot, "remote-videos/$safeNodeDir")
-        val avatarCache = File(cacheRoot, "remote-avatars/$safeNodeDir")
-        val assistantAssetsCache = File(cacheRoot, "remote-assistant-assets/$safeNodeDir")
+        val mediaCache = storageLayout.blobsDir(profile.id, "media")
+        val nodeFilesCache = storageLayout.blobsDir(profile.id, "files")
+        val workEnvFilesCache = storageLayout.blobsDir(profile.id, "workenv")
+        val pluginUiCache = storageLayout.blobsDir(profile.id, "plugin-ui")
+        val videoCache = storageLayout.blobsDir(profile.id, "videos")
+        val avatarCache = storageLayout.blobsDir(profile.id, "avatars")
+        val assistantAssetsCache = storageLayout.blobsDir(profile.id, "assistant-assets")
 
         val remoteMedia = RemoteMediaRepository(http, stream, mediaCache, scope)
         val providers = RemoteProviderRepository(

@@ -43,7 +43,7 @@ class PluginMediaStreamBridgesTest {
         }
         server.start()
         try {
-            val manifest = PluginManifest("stream", "stream", "1", permissions = listOf("http", "media.read"),
+            val manifest = PluginManifest("stream", "stream", "1", permissions = listOf("http:127.0.0.1", "media.read"),
                 tools = listOf(PluginToolSpec("upload", "upload")))
             val script = """
                 async function upload() {

@@ -1,6 +1,7 @@
 //! 四家大模型协议流式适配与瞬态重试引擎（OpenAI Chat / OpenAI Responses / Claude / Gemini）。
 
 pub mod client;
+pub mod comfy_graph;
 pub mod embeddings;
 pub mod format;
 pub mod multimodal;

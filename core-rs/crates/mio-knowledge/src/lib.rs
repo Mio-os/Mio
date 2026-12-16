@@ -1,14 +1,18 @@
 //! 独立知识库引擎（`knowledge.db` FTS5 + 余弦向量 RRF 混合检索）与两层记忆库（`memory.db` GLOBAL/WORKSPACE）。
 
 pub mod chunker;
+pub mod docx;
 pub mod knowledge_db;
+mod knowledge_schema;
 pub mod memory_db;
 pub mod memory_format;
 pub mod tools;
 
 pub use chunker::{
-    chunk_text, cosine_similarity, cosine_similarity_le_bytes, decode_embedding, encode_embedding,
+    chunk_document, chunk_text, cosine_similarity, cosine_similarity_le_bytes, decode_embedding,
+    encode_embedding, estimate_tokens,
 };
+pub use docx::{decode_stored_source_bytes, extract_document_text, extract_docx_text};
 pub use knowledge_db::{KnowledgeError, KnowledgeStore};
 pub use memory_db::MemoryStore;
 pub use memory_format::{compose_memory_content, parse_memory_frontmatter};

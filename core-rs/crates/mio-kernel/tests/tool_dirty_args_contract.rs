@@ -324,3 +324,159 @@ async fn dirty_zero_limits_and_strict_unknown_field_rejection_hold_on_core_tools
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn security_guards_reject_privilege_escalation_and_allow_valid_boundaries() {
+    let dir = std::env::temp_dir().join(format!("mio-sec-guards-{}", Uuid::new_v4()));
+    let ws = dir.join("workspace");
+    fs::create_dir_all(&ws).expect("mkdir ws");
+    let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).expect("open db");
+    let session_id = format!("sess-guard-{}", Uuid::new_v4());
+    db.upsert_session(&mio_model::ChatSession {
+        id: session_id.clone(),
+        assistant_id: String::new(),
+        title: "guard-test".into(),
+        created_at: 1_700_000_000_000,
+        updated_at: 1_700_000_000_000,
+        pinned: false,
+        model_id: None,
+        parent_session_id: None,
+        origin_message_id: None,
+        session_type: mio_model::SessionType::Main,
+        depth: 0,
+        config: None,
+        dispatched_by_automation: false,
+    })
+    .expect("create session");
+    let kernel = AgentKernel::with_data_dir(db.clone(), dir.clone());
+    let reg = kernel.tools();
+    let ctx = make_ctx(&session_id, ws.clone());
+
+    // 1. config_patch: 反例拦截提权键与跨会话篡改；正例放行当前会话安全字段
+    let patch_tool = reg.get("config_patch").expect("config_patch");
+    for blocked in ["localTools", "workenvId", "sandboxMode", "sandboxNetwork"] {
+        let res = patch_tool
+            .invoke(
+                json!({ "domain": "session_config", "fields": { blocked: "hijack" } })
+                    .as_object()
+                    .unwrap(),
+                &ctx,
+            )
+            .await;
+        assert!(
+            res.is_error,
+            "config_patch must block `{blocked}`, got ok: {}",
+            res.text
+        );
+    }
+    let cross_res = patch_tool
+        .invoke(
+            json!({
+                "domain": "session_config",
+                "id": "other-session-id",
+                "fields": { "regexEnabled": true }
+            })
+            .as_object()
+            .unwrap(),
+            &ctx,
+        )
+        .await;
+    assert!(
+        cross_res.is_error && cross_res.text.contains("跨会话"),
+        "config_patch must reject cross-session mutation, got: {}",
+        cross_res.text
+    );
+    let safe_res = patch_tool
+        .invoke(
+            json!({
+                "domain": "session_config",
+                "fields": { "regexEnabled": false }
+            })
+            .as_object()
+            .unwrap(),
+            &ctx,
+        )
+        .await;
+    assert!(
+        !safe_res.is_error,
+        "config_patch must allow safe key on own session, got: {}",
+        safe_res.text
+    );
+
+    // 2. code_exec: 反例在未开放任何会话工具时对嵌套工具调用失败关闭；正例放行纯 JS 计算
+    let code_tool = reg.get("code_exec").expect("code_exec");
+    let unexposed = code_tool
+        .invoke(
+            json!({
+                "code": "return await mio.callTool('workenv_list_dir', { path: '.' });"
+            })
+            .as_object()
+            .unwrap(),
+            &ctx,
+        )
+        .await;
+    assert!(
+        unexposed.is_error,
+        "code_exec must fail closed when session exposes no tools, got: {}",
+        unexposed.text
+    );
+    let pure_js = code_tool
+        .invoke(
+            json!({ "code": "return { sum: 20 + 22 };" })
+                .as_object()
+                .unwrap(),
+            &ctx,
+        )
+        .await;
+    assert!(
+        !pure_js.is_error && pure_js.text.contains("42"),
+        "code_exec must allow pure JS computation, got: {}",
+        pure_js.text
+    );
+
+    // 3. unfold_summary: 反例拒绝非摘要消息（防任意删消息）；正例成功展开真实摘要消息
+    let normal_msg = db
+        .append_user(
+            &session_id,
+            "msg-normal-1",
+            &[mio_model::ChatMessagePart::Text { content: "hi".into() }],
+            "USER",
+        )
+        .expect("append normal msg");
+    let err = db
+        .unfold_summary(&normal_msg.id)
+        .expect_err("unfold_summary must reject non-summary message");
+    assert!(
+        matches!(err, mio_db::DbError::Rejected(_)),
+        "expected DbError::Rejected, got: {err:?}"
+    );
+    assert!(
+        db.get_message(&normal_msg.id).expect("read").is_some(),
+        "rejected unfold_summary must not delete normal message"
+    );
+
+    let summary_part = mio_model::ChatMessagePart::Summary {
+        content: "summary body".into(),
+        folded_from_id: normal_msg.id.clone(),
+        folded_to_id: normal_msg.id.clone(),
+        created_at: 1_700_000_000_000,
+    };
+    let summary_msg = db
+        .insert_summary_after(
+            &session_id,
+            "msg-summary-1",
+            &summary_part,
+            None,
+            1_700_000_000_000,
+            &normal_msg.id,
+        )
+        .expect("insert summary");
+    db.unfold_summary(&summary_msg.id)
+        .expect("unfold real summary");
+    assert!(
+        db.get_message(&summary_msg.id).expect("read").is_none(),
+        "valid summary message must be removed on unfold"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -34,7 +34,8 @@ fn pbt_200_spill_preserves_utf8_boundaries_and_lru_bounds() {
                 "round {round}: payload of {char_len} chars should not spill"
             );
         } else {
-            let (id, preview) = res.expect("payload > 32K chars must spill");
+            let (id_opt, preview) = res.expect("payload > 32K chars must spill");
+            let id = id_opt.expect("spill file written");
             assert!(id.starts_with("sp_"));
             assert!(preview.contains(&id));
             assert!(preview.chars().count() < char_len);

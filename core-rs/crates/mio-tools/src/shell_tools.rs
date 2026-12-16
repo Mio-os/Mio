@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-const DEFAULT_WAIT_SECONDS: u64 = 30;
+pub(crate) const DEFAULT_WAIT_SECONDS: u64 = 30;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -106,7 +106,10 @@ impl Tool for WorkEnvShellTool {
             return ToolResult::err("缺少命令参数 command。");
         }
         let _desc_present = parsed.description.as_deref();
-        let wait_secs = parsed.wait_seconds.unwrap_or(DEFAULT_WAIT_SECONDS);
+        let wait_secs = parsed
+            .wait_seconds
+            .filter(|&v| v > 0)
+            .unwrap_or(DEFAULT_WAIT_SECONDS);
         let bg = parsed.run_in_background.unwrap_or(false);
         let target_arg = parsed
             .target
@@ -205,6 +208,8 @@ impl Tool for WorkEnvShellTool {
                         is_error: out.exit_code != 0 || out.timed_out,
                         deliverables: Vec::new(),
                         model_images: Vec::new(),
+                        mcp_app: None,
+                        required_receipt_id: None,
                     }
                 }
                 Err(e) => ToolResult::err(e),
@@ -244,6 +249,8 @@ fn format_spawn_result(
                 is_error: code != 0,
                 deliverables: Vec::new(),
                 model_images: Vec::new(),
+                mcp_app: None,
+                required_receipt_id: None,
             }
         }
         Ok((id, ProcessStatus::Running, tail)) => ToolResult::ok(format!(
@@ -383,37 +390,60 @@ pub fn safe_shell_remember_pattern(command: &str, target: Option<&str>) -> Optio
     }
     if trimmed.contains('\n')
         || trimmed.contains('\r')
+        || trimmed.contains('\0')
         || trimmed.contains("&&")
         || trimmed.contains("||")
         || trimmed.contains("$(")
+        || trimmed.contains("${")
         || trimmed.contains("<(")
         || trimmed.contains(">(")
+        || trimmed.contains("@(")
         || trimmed
             .chars()
-            .any(|c| matches!(c, ';' | '|' | '`' | '>' | '<' | '&'))
+            .any(|c| matches!(c, ';' | '|' | '`' | '>' | '<' | '&' | '^'))
     {
         return None;
     }
     let first_raw = trimmed.split_whitespace().next()?;
-    if first_raw.contains('=') || first_raw.starts_with(['\'', '"']) {
+    if first_raw.contains('=')
+        || first_raw.starts_with(['\'', '"', '.'])
+        || first_raw.contains(['/', '\\', ':'])
+    {
         return None;
     }
-    let base = first_raw
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or(first_raw)
-        .to_ascii_lowercase();
-    let verb = base.strip_suffix(".exe").unwrap_or(&base);
+    let lower = first_raw.to_ascii_lowercase();
+    let verb = [
+        ".exe", ".cmd", ".bat", ".ps1", ".com", ".vbs", ".js", ".wsf", ".sh",
+    ]
+    .iter()
+    .find_map(|ext| lower.strip_suffix(ext))
+    .unwrap_or(&lower);
+    if verb.is_empty()
+        || !verb
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+    {
+        return None;
+    }
     const DENIED_VERBS: &[&str] = &[
         "rm", "rmdir", "del", "erase", "format", "mkfs", "dd", "chmod", "chown", "chgrp",
         "icacls", "takeown", "sudo", "su", "doas", "runas", "sh", "bash", "zsh", "dash", "fish",
         "ash", "cmd", "powershell", "pwsh", "python", "python3", "node", "deno", "bun", "perl",
         "ruby", "php", "lua", "awk", "sed", "xargs", "find", "env", "eval", "exec", "source",
         "curl", "wget", "nc", "ncat", "netcat", "ssh", "scp", "rsync", "ftp", "reg", "regedit",
-        "sc", "net", "diskpart", "kill", "pkill", "killall", "taskkill", "shutdown", "reboot",
-        "git",
+        "sc", "net", "netsh", "diskpart", "kill", "pkill", "killall", "taskkill", "shutdown",
+        "reboot", "git", "iex", "invoke-expression", "iwr", "invoke-webrequest", "irm",
+        "invoke-restmethod", "saps", "start-process", "start", "ri", "remove-item", "set-content",
+        "add-content", "out-file", "new-object", "certutil", "bitsadmin", "mshta", "rundll32",
+        "regsvr32", "wmic", "cscript", "wscript", "schtasks", "msiexec", "robocopy", "xcopy",
+        "move", "copy", "ren", "rename", "mklink", "tar", "zip", "unzip", "cp", "mv", "ln", "tee",
+        "truncate", "mount", "umount", "crontab", "at", "systemctl", "service", "docker", "podman",
+        "kubectl", "nohup", "timeout", "nice", "strace", "gdb", "vim", "vi", "nano", "patch",
+        "openssl", "socat", "telnet", "chroot", "nsenter", "unshare", "passwd", "useradd",
+        "usermod", "iptables", "nft", "ufw", "make", "cmake", "npm", "npx", "pnpm", "yarn", "pip",
+        "pip3", "uv", "go", "gradle", "gradlew", "mvn",
     ];
-    if verb.is_empty() || DENIED_VERBS.contains(&verb) {
+    if DENIED_VERBS.contains(&verb) {
         return None;
     }
     Some((

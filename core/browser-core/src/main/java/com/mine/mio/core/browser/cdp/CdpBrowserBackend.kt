@@ -320,6 +320,9 @@ class CdpBrowserBackend(
     }
 
     private suspend fun createTabLocked(desktop: Boolean): CdpTabBridge {
+        if (tabs.size >= MAX_TABS) {
+            throw CdpProtocolException("浏览器标签页已达上限（$MAX_TABS），请先关闭不再使用的标签页。")
+        }
         val conn = processManager.ensureConnected()
         val created = conn.send("Target.createTarget", buildJsonObject { put("url", "about:blank") })
         val targetId = created.string("targetId") ?: throw CdpProtocolException("Target.createTarget 未返回 targetId")
@@ -344,5 +347,9 @@ class CdpBrowserBackend(
         put("status", "unavailable")
         put("browser_id", DEFAULT_BROWSER_ID)
         put("error", t.message ?: "浏览器不可用")
+    }
+
+    private companion object {
+        const val MAX_TABS = 12
     }
 }

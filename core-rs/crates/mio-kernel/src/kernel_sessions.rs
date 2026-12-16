@@ -4,8 +4,8 @@ use crate::actor::{SessionActor, SessionCommand, SubmitReply};
 use crate::runner::now_epoch_ms;
 use crate::AgentKernel;
 use mio_model::{
-    message_source, ChatMessagePart, ChatRole, ChatSession, NewChatDto, PendingMessageDto,
-    SessionPermission, SessionPermissionState, SessionSnapshotDto, SessionType,
+    message_source, ChatMessagePart, ChatRole, ChatSession, GreetingPreviewDto, NewChatDto,
+    SessionPermission, SessionPermissionState, SessionType,
 };
 use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
@@ -134,45 +134,6 @@ impl AgentKernel {
         true
     }
 
-    /// 停止并回收会话 Actor 后删除会话，避免在飞流式任务继续写回已删除会话。
-    pub async fn delete_session_clean(&self, session_id: &str) -> Result<(), String> {
-        self.delete_sessions_clean(&[session_id.to_string()]).await
-    }
-
-    pub async fn delete_sessions_clean(&self, ids: &[String]) -> Result<(), String> {
-        for id in ids {
-            self.teardown_session_runtime(id).await;
-        }
-        let owned = ids.to_vec();
-        let res = self
-            .db
-            .run_blocking(move |db| db.delete_sessions(&owned))
-            .await
-            .map_err(|e| e.to_string());
-        if res.is_ok() {
-            for id in ids {
-                self.hooks
-                    .emit(mio_agent::HookEvent::SessionDeleted {
-                        session_id: id.clone(),
-                    })
-                    .await;
-            }
-        }
-        res
-    }
-
-    async fn teardown_session_runtime(&self, session_id: &str) {
-        let _ = self.stop_session(session_id).await;
-        if let Some(actor) = self.sessions.lock().await.remove(session_id) {
-            let _ = actor.send(SessionCommand::Shutdown).await;
-        }
-        self.interactions.clear_session(session_id);
-        self.tool_reveal.clear_session(session_id);
-        self.context_views.clear_session(session_id);
-        self.goals.clear_session(session_id);
-        crate::actor::remove_runs_for_session(&self.runs, session_id);
-    }
-
     pub async fn submit_card(&self, session_id: &str, text: &str) -> Result<(), String> {
         let trimmed = text.trim();
         if trimmed.is_empty() {
@@ -240,74 +201,61 @@ impl AgentKernel {
 
     pub async fn permission_env(&self, session_id: &str) -> mio_model::PermissionEnvironmentDto {
         let sid = session_id.to_string();
-        let cfg = self
+        let eff_cfg = self
             .db
-            .run_blocking(move |db| db.get_session_config(&sid))
-            .await
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| serde_json::json!({}));
-        let we_id = cfg
-            .get("workenvId")
-            .and_then(|v| v.as_str())
-            .map(str::trim)
-            .unwrap_or("")
-            .to_string();
-        if !we_id.is_empty() {
-            if let Some(env) = self.workenvs.get(&we_id) {
-                let ext = self.workenvs.extension(&env.id).unwrap_or_default();
-                let resolved_path = if env.host_path.trim().is_empty() {
-                    self.workenvs
-                        .root_dir(&env.id)
-                        .map(|p| p.to_string_lossy().to_string())
-                        .unwrap_or_default()
-                } else {
-                    env.host_path.clone()
-                };
-                // 严格对齐 Kotlin `SessionStorageAccess` 枚举（NONE / SHARED / SHARED_UNAVAILABLE）
-                let storage = if ext.global {
-                    if !resolved_path.is_empty() && std::path::Path::new(&resolved_path).is_dir() {
-                        "SHARED"
-                    } else {
-                        "SHARED_UNAVAILABLE"
+            .run_blocking(move |db| {
+                let mut merged = db.get_global_config().unwrap_or_else(|_| serde_json::json!({}));
+                if let (Some(dst), Ok(Some(ov))) = (merged.as_object_mut(), db.get_session_config(&sid)) {
+                    if let Some(src) = ov.as_object() {
+                        for (k, v) in src {
+                            if !v.is_null() {
+                                dst.insert(k.clone(), v.clone());
+                            }
+                        }
                     }
-                } else {
-                    "NONE"
                 }
-                .to_string();
-                return mio_model::PermissionEnvironmentDto {
-                    workspace_id: env.id.clone(),
-                    storage,
-                    external_path: resolved_path.clone(),
-                    native_shell: ext.native_shell,
-                    binding_id: env.id,
-                    workspace_path: resolved_path,
-                };
-            }
+                Ok::<_, mio_db::DbError>(merged)
+            })
+            .await
+            .unwrap_or_else(|_| serde_json::json!({}));
+
+        let cfg_str = |k: &str| {
+            eff_cfg
+                .get(k)
+                .and_then(|v| v.as_str())
+                .map(str::trim)
+                .unwrap_or("")
+                .to_string()
+        };
+        // 严格对齐 ADR-0003：workspaceCwd > workspaceId > workenv.host_path > default_dir；废除旧 ext.global/ext.native_shell
+        let explicit_cwd = cfg_str("workspaceCwd");
+        let ws_id = cfg_str("workspaceId");
+        let (binding_id, ws_path) = if !explicit_cwd.is_empty() {
+            (ws_id.clone(), explicit_cwd)
+        } else if let Some(w) = (!ws_id.is_empty()).then(|| self.workspaces.get(&ws_id)).flatten() {
+            (w.id, w.path)
+        } else if let Some(env) = {
+            let we = cfg_str("workenvId");
+            (!we.is_empty()).then(|| self.workenvs.get(&we)).flatten()
         }
-        let ws_id = cfg
-            .get("workspaceId")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_string();
-        let ws = if ws_id.is_empty() {
-            None
+        .filter(|e| !e.host_path.trim().is_empty())
+        {
+            (env.id, env.host_path)
         } else {
-            self.workspaces.get(&ws_id)
+            (ws_id, self.workspaces.default_dir().to_string_lossy().to_string())
         };
-        let (storage, ws_path) = match ws {
-            Some(w) => ("SHARED".to_string(), w.path),
-            None => (
-                "SHARED".to_string(),
-                self.workspaces.default_dir().to_string_lossy().to_string(),
-            ),
-        };
+        let storage = if !ws_path.is_empty() && std::path::Path::new(&ws_path).is_dir() {
+            "SHARED"
+        } else {
+            "SHARED_UNAVAILABLE"
+        }
+        .to_string();
         mio_model::PermissionEnvironmentDto {
-            workspace_id: ws_id.clone(),
+            workspace_id: binding_id.clone(),
             storage,
             external_path: ws_path.clone(),
             native_shell: true,
-            binding_id: ws_id,
+            binding_id,
             workspace_path: ws_path,
         }
     }
@@ -369,11 +317,12 @@ impl AgentKernel {
         if confirmed {
             let sid = session_id.to_string();
             let mode = state.mode;
+            let grant = (mode == SessionPermission::Full).then(|| challenge_id.to_string());
             let _ = self
                 .db
                 .run_blocking(move |d| {
                     if d.get_session(&sid)?.is_some() {
-                        d.set_session_permission(&sid, mode, None)?;
+                        d.set_session_permission(&sid, mode, grant.as_deref())?;
                     }
                     Ok(())
                 })
@@ -407,7 +356,7 @@ impl AgentKernel {
             .answer_question(session_id, question_id, answer)
     }
 
-    async fn existing_session_actor(&self, session_id: &str) -> Option<mpsc::Sender<SessionCommand>> {
+    pub(crate) async fn existing_session_actor(&self, session_id: &str) -> Option<mpsc::Sender<SessionCommand>> {
         let map = self.sessions.lock().await;
         map.get(session_id).filter(|tx| !tx.is_closed()).cloned()
     }
@@ -551,6 +500,20 @@ impl AgentKernel {
         source: &str,
         request_id: Option<String>,
     ) -> Result<(String, SubmitReply), String> {
+        self.send_chat_with_greeting(session_id, new_chat, parts, source, request_id, None)
+            .await
+    }
+
+    /// 完整发送入口：对齐 JVM `UserTurnPreparation`，对空会话按 `greeting` 预览（或助手默认开场白）首发落库。
+    pub async fn send_chat_with_greeting(
+        &self,
+        session_id: Option<String>,
+        new_chat: &NewChatDto,
+        parts: Vec<ChatMessagePart>,
+        source: &str,
+        request_id: Option<String>,
+        greeting: Option<GreetingPreviewDto>,
+    ) -> Result<(String, SubmitReply), String> {
         if parts.is_empty() {
             return Err("消息内容不能为空".to_string());
         }
@@ -570,6 +533,68 @@ impl AgentKernel {
             }
             None => self.create_session(new_chat).await?.id,
         };
+        if source == message_source::USER || source.is_empty() {
+            let sid_seed = sid.clone();
+            let user_profile = self.user_profile.get();
+            let now = now_epoch_ms();
+            let _ = self
+                .db
+                .run_blocking(move |d| {
+                    if d.has_any_message(&sid_seed)? {
+                        return Ok(());
+                    }
+                    let (texts, selected_idx) = if let Some(g) =
+                        greeting.filter(|g| !g.texts.is_empty())
+                    {
+                        let idx = g.selected_index.max(0) as usize;
+                        (g.texts, idx)
+                    } else if let Some(sess) = d.get_session(&sid_seed)? {
+                        if sess.assistant_id.trim().is_empty() {
+                            (Vec::new(), 0)
+                        } else if let Some(a) = d.get_assistant(&sess.assistant_id)? {
+                            let main = a.first_message.trim();
+                            if main.is_empty() {
+                                (Vec::new(), 0)
+                            } else {
+                                let ctx = mio_prompt::MacroContext {
+                                    char_name: a.name.clone(),
+                                    user_name: if user_profile.name.trim().is_empty() {
+                                        "User".to_string()
+                                    } else {
+                                        user_profile.name.clone()
+                                    },
+                                    persona: user_profile.persona.clone(),
+                                    description: a.description.clone(),
+                                    personality: a.personality.clone(),
+                                    scenario: a.scenario.clone(),
+                                    chat_id: sid_seed.clone(),
+                                    ..Default::default()
+                                };
+                                let mut raw_list = Vec::with_capacity(1 + a.alternate_greetings.len());
+                                raw_list.push(a.first_message);
+                                raw_list.extend(a.alternate_greetings);
+                                let resolved: Vec<String> = raw_list
+                                    .into_iter()
+                                    .map(|raw| {
+                                        let mut eng = mio_prompt::MacroEngine::new(ctx.clone());
+                                        eng.apply(&raw)
+                                    })
+                                    .collect();
+                                (resolved, 0)
+                            }
+                        } else {
+                            (Vec::new(), 0)
+                        }
+                    } else {
+                        (Vec::new(), 0)
+                    };
+                    if !texts.is_empty() {
+                        let _ = d.seed_greeting(&sid_seed, &texts, selected_idx, now)?;
+                    }
+                    Ok(())
+                })
+                .await;
+        }
         let actor = self.ensure_session_actor(&sid).await;
         let (reply_tx, reply_rx) = oneshot::channel();
         actor
@@ -642,157 +667,5 @@ impl AgentKernel {
             .await
             .map_err(|_| "会话 Actor 不可用".to_string())?;
         reply_rx.await.map_err(|_| "会话 Actor 未响应".to_string())
-    }
-
-    pub async fn stop_session(&self, session_id: &str) -> Option<String> {
-        for child_sid in self.subagents.cancel_children(session_id) {
-            if let Some(actor) = self.existing_session_actor(&child_sid).await {
-                let (tx, _rx) = oneshot::channel();
-                let _ = actor.send(SessionCommand::Stop { reply: tx }).await;
-            }
-        }
-        let actor = self.existing_session_actor(session_id).await?;
-        let (tx, rx) = oneshot::channel();
-        let _ = actor.send(SessionCommand::Stop { reply: tx }).await;
-        rx.await.ok().flatten()
-    }
-
-    pub async fn cancel_session(&self, session_id: &str) -> bool {
-        for child_sid in self.subagents.cancel_children(session_id) {
-            if let Some(actor) = self.existing_session_actor(&child_sid).await {
-                let (tx, _rx) = oneshot::channel();
-                let _ = actor.send(SessionCommand::Cancel { reply: tx }).await;
-            }
-        }
-        let Some(actor) = self.existing_session_actor(session_id).await else {
-            return false;
-        };
-        let (tx, rx) = oneshot::channel();
-        let _ = actor.send(SessionCommand::Cancel { reply: tx }).await;
-        rx.await.unwrap_or(false)
-    }
-
-    pub async fn cancel_run(&self, run_id: &str) -> bool {
-        let session_id = self.runs.lock().ok().and_then(|r| {
-            r.get(run_id)
-                .filter(|v| v.state == "RUNNING")
-                .map(|v| v.session_id.clone())
-        });
-        let Some(sid) = session_id else {
-            return false;
-        };
-        self.cancel_session(&sid).await
-    }
-
-    pub async fn enqueue_steer(
-        &self,
-        session_id: &str,
-        parts: Vec<ChatMessagePart>,
-        source: &str,
-    ) -> bool {
-        let Some(actor) = self.existing_session_actor(session_id).await else {
-            return false;
-        };
-        let (tx, rx) = oneshot::channel();
-        let _ = actor
-            .send(SessionCommand::EnqueueSteer {
-                parts,
-                source: source.to_string(),
-                reply: tx,
-            })
-            .await;
-        rx.await.unwrap_or(false)
-    }
-
-    pub async fn pending(&self, session_id: &str) -> Vec<PendingMessageDto> {
-        let Some(actor) = self.existing_session_actor(session_id).await else {
-            return Vec::new();
-        };
-        let (tx, rx) = oneshot::channel();
-        let _ = actor.send(SessionCommand::PendingList { reply: tx }).await;
-        rx.await.unwrap_or_default()
-    }
-
-    pub async fn promote_pending(&self, session_id: &str, pending_id: &str) -> bool {
-        let Some(actor) = self.existing_session_actor(session_id).await else {
-            return false;
-        };
-        let (tx, rx) = oneshot::channel();
-        let _ = actor
-            .send(SessionCommand::PromotePending {
-                pending_id: pending_id.to_string(),
-                reply: tx,
-            })
-            .await;
-        rx.await.unwrap_or(false)
-    }
-
-    pub async fn remove_pending(&self, session_id: &str, pending_id: &str) -> bool {
-        let Some(actor) = self.existing_session_actor(session_id).await else {
-            return false;
-        };
-        let (tx, rx) = oneshot::channel();
-        let _ = actor
-            .send(SessionCommand::RemovePending {
-                pending_id: pending_id.to_string(),
-                reply: tx,
-            })
-            .await;
-        rx.await.unwrap_or(false)
-    }
-
-    pub async fn take_pending(&self, session_id: &str, pending_id: &str) -> Option<Vec<ChatMessagePart>> {
-        let actor = self.existing_session_actor(session_id).await?;
-        let (tx, rx) = oneshot::channel();
-        let _ = actor
-            .send(SessionCommand::TakePending {
-                pending_id: pending_id.to_string(),
-                reply: tx,
-            })
-            .await;
-        rx.await.ok().flatten()
-    }
-
-    async fn take_pending_item(
-        &self,
-        session_id: &str,
-        pending_id: &str,
-    ) -> Option<(Vec<ChatMessagePart>, String)> {
-        let actor = self.existing_session_actor(session_id).await?;
-        let (tx, rx) = oneshot::channel();
-        let _ = actor
-            .send(SessionCommand::TakePendingItem {
-                pending_id: pending_id.to_string(),
-                reply: tx,
-            })
-            .await;
-        rx.await.ok().flatten()
-    }
-
-    pub async fn snapshot(&self, session_id: &str) -> SessionSnapshotDto {
-        if let Some(actor) = self.existing_session_actor(session_id).await {
-            let (tx, rx) = oneshot::channel();
-            let _ = actor.send(SessionCommand::Snapshot { reply: tx }).await;
-            if let Ok(snap) = rx.await {
-                return snap;
-            }
-        }
-        let permission = self.permission_state(session_id).await;
-        let (approvals, questions) = self.interactions.snapshot_interactions(session_id);
-        let todos = self.interactions.todos(session_id);
-        SessionSnapshotDto {
-            session_id: session_id.to_string(),
-            running: false,
-            live: None,
-            goal: self.goals.get(session_id).map(|g| g.to_json()),
-            approvals,
-            questions,
-            permission,
-            pending: Vec::new(),
-            todos,
-            live_reply_id: None,
-            live_reply_parts: None,
-            live_reply_rev: 0,
-        }
     }
 }

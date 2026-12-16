@@ -33,7 +33,7 @@ internal class AssistantDomainHandler(private val deps: AppConfigDeps) : ConfigD
                 ?: return errResult("找不到助手（id 不对，或当前没有选中的助手）。")
             return okResult(renderAssistant(target))
         }
-        val limit = args.intOrNull("limit")?.coerceIn(1, 200) ?: 30
+        val limit = com.mine.mio.core.tools.ToolArgGuards.optPositiveInt(args, "limit", 30, 200)
         val all = deps.assistants.assistantsNow()
         if (all.isEmpty()) return okResult("当前还没有助手。")
         val shown = all.take(limit)

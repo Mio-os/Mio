@@ -191,6 +191,7 @@ async fn embed_batch_openai(
         }) if sent_input_type && message.to_ascii_lowercase().contains("input_type") => {
             if let Some(obj) = body.as_object_mut() {
                 obj.remove("input_type");
+                obj.remove("truncate");
             }
             send_json_post(http, provider, &url, &body, EMBEDDING_TIMEOUT, observer).await?
         }

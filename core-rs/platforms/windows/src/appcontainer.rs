@@ -15,8 +15,8 @@ pub mod imp {
     };
     use windows::Win32::Security::Authorization::{
         ConvertStringSidToSidW, GetNamedSecurityInfoW, SetEntriesInAclW, SetNamedSecurityInfoW,
-        EXPLICIT_ACCESS_W, GRANT_ACCESS, SE_FILE_OBJECT, TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN,
-        TRUSTEE_W,
+        EXPLICIT_ACCESS_W, GRANT_ACCESS, REVOKE_ACCESS, SE_FILE_OBJECT, TRUSTEE_IS_SID,
+        TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
     };
     use windows::Win32::Security::Isolation::{
         CreateAppContainerProfile, DeleteAppContainerProfile,
@@ -125,12 +125,153 @@ pub mod imp {
         ensure_appcontainer_sid_named(&name)
     }
 
-    /// 删除指定工作区对应的临时 AppContainer Profile（供测试清理使用）。
+    /// 删除指定工作区对应的临时 AppContainer Profile（供测试清理与孤儿回收使用）。
     pub fn delete_appcontainer_profile_for_root(dir: &Path) {
         let name_w = to_wide_null(&profile_name_for_root(dir));
         unsafe {
             let _ = DeleteAppContainerProfile(PCWSTR(name_w.as_ptr()));
         }
+    }
+
+    /// 撤销目录 DACL 上的指定 AppContainer SID 授权条目，防止删 Profile 后遗留孤儿 SID。
+    pub fn revoke_directory_appcontainer_acl(
+        dir: &Path,
+        ac: &AppContainerSid,
+    ) -> Result<(), String> {
+        if !dir.exists() {
+            return Ok(());
+        }
+        let clean = clean_win_path(dir);
+        let path_w = to_wide_null(&clean);
+        unsafe {
+            let mut old_dacl: *mut ACL = std::ptr::null_mut();
+            let mut sd = PSECURITY_DESCRIPTOR::default();
+            let get_err = GetNamedSecurityInfoW(
+                PCWSTR(path_w.as_ptr()),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                None,
+                None,
+                Some(&mut old_dacl),
+                None,
+                &mut sd,
+            );
+            if get_err.is_err() {
+                return Err(format!("读取目录 DACL 失败（{clean}）：{get_err:?}"));
+            }
+            let ea = EXPLICIT_ACCESS_W {
+                grfAccessPermissions: 0,
+                grfAccessMode: REVOKE_ACCESS,
+                grfInheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+                Trustee: TRUSTEE_W {
+                    pMultipleTrustee: std::ptr::null_mut(),
+                    MultipleTrusteeOperation: Default::default(),
+                    TrusteeForm: TRUSTEE_IS_SID,
+                    TrusteeType: TRUSTEE_IS_UNKNOWN,
+                    ptstrName: PWSTR(ac.sid.0.cast::<u16>()),
+                },
+            };
+            let mut new_dacl: *mut ACL = std::ptr::null_mut();
+            let acl_err = SetEntriesInAclW(Some(&[ea]), Some(old_dacl), &mut new_dacl);
+            if acl_err.is_err() {
+                let _ = LocalFree(Some(HLOCAL(sd.0)));
+                return Err(format!("撤销 AppContainer ACL 失败（{clean}）：{acl_err:?}"));
+            }
+            let set_err = SetNamedSecurityInfoW(
+                PCWSTR(path_w.as_ptr()),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                None,
+                None,
+                Some(new_dacl),
+                None,
+            );
+            let _ = LocalFree(Some(HLOCAL(new_dacl.cast::<c_void>())));
+            let _ = LocalFree(Some(HLOCAL(sd.0)));
+            if set_err.is_err() {
+                return Err(format!("写回撤销后的 DACL 失败（{clean}）：{set_err:?}"));
+            }
+        }
+        Ok(())
+    }
+
+    /// 完整清理工作区绑定的 AppContainer SID ACL 与 Windows Profile。
+    pub fn cleanup_appcontainer_for_root(dir: &Path) {
+        let name = profile_name_for_root(dir);
+        let name_w = to_wide_null(&name);
+        if let Ok(sid) =
+            unsafe { DeriveAppContainerSidFromAppContainerName(PCWSTR(name_w.as_ptr())) }
+        {
+            if !sid.0.is_null() {
+                let ac = AppContainerSid { sid };
+                let _ = revoke_directory_appcontainer_acl(dir, &ac);
+                let _ = revoke_directory_appcontainer_acl(&dir.join(".mio-sandbox-tmp"), &ac);
+            }
+        }
+        delete_appcontainer_profile_for_root(dir);
+    }
+
+    /// 记录曾经授予过 AppContainer 权限的目录，供下次启动自动回收已删除临时/worktree 目录对应的孤儿 Profile。
+    pub fn record_appcontainer_root(index_file: &Path, dir: &Path) {
+        let mut list: Vec<String> = std::fs::read_to_string(index_file)
+            .ok()
+            .map(|s| {
+                s.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .map(ToOwned::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let norm = clean_win_path(dir);
+        if !list.iter().any(|p| p.eq_ignore_ascii_case(&norm)) {
+            list.push(norm);
+            if list.len() > 256 {
+                let overflow = list.len() - 256;
+                for old in list.drain(..overflow) {
+                    let p = Path::new(&old);
+                    if !p.exists() {
+                        cleanup_appcontainer_for_root(p);
+                    }
+                }
+            }
+            if let Some(parent) = index_file.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(index_file, list.join("\n"));
+        }
+    }
+
+    /// 启动时自动回收已不存在目录的孤儿 AppContainer Profile（防止 Windows 长期运行后 Profile 泄漏）。
+    pub fn prune_orphan_appcontainer_profiles(index_file: &Path) -> usize {
+        let list: Vec<String> = std::fs::read_to_string(index_file)
+            .ok()
+            .map(|s| {
+                s.lines()
+                    .map(str::trim)
+                    .filter(|l| !l.is_empty())
+                    .map(ToOwned::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if list.is_empty() {
+            return 0;
+        }
+        let mut kept = Vec::with_capacity(list.len());
+        let mut pruned = 0usize;
+        for entry in list {
+            let p = Path::new(&entry);
+            if p.exists() {
+                kept.push(entry);
+            } else {
+                cleanup_appcontainer_for_root(p);
+                pruned += 1;
+            }
+        }
+        if pruned > 0 {
+            let _ = std::fs::write(index_file, kept.join("\n"));
+        }
+        pruned
     }
 
     /// 探测当前 Windows 主机是否支持 AppContainer 沙箱。

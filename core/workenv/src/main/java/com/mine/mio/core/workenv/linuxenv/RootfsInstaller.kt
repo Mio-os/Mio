@@ -223,6 +223,10 @@ class RootfsInstaller(
                     },
                     isActive = { job.isActive },
                 )
+                val expectedSha = spec.sha256.trim()
+                if (expectedSha.isNotEmpty() && !sha.equals(expectedSha, ignoreCase = true)) {
+                    throw IOException("镜像 SHA-256 校验失败（期望 $expectedSha，实际 $sha）")
+                }
                 return url to sha
             } catch (e: CancellationException) {
                 throw e

@@ -205,6 +205,8 @@ pub enum ChatStreamEvent {
     ToolCalls(Vec<ToolCall>),
     ContentOrder(Vec<BlockKind>),
     NativeBlockReceived(NativeBlock),
+    /// 原生联网搜索进度与引用更新（Claude `web_search` / Gemini `groundingMetadata` / OpenAI Responses `web_search_call`）。
+    SearchUpdate(Value),
     Done {
         usage: Option<TokenUsage>,
         paused: bool,

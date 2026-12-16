@@ -1,6 +1,7 @@
 //! 会话事件 append-only JSONL 账本与内容寻址 Prompt 快照存储。
 
 pub mod backup;
+pub(crate) mod backup_restore;
 pub mod checkpoint;
 pub mod eval;
 pub mod flow_hub;

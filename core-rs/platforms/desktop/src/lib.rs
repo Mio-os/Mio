@@ -35,20 +35,30 @@ fn default_device_backend() -> Option<Arc<dyn DeviceBackend>> {
     }
 }
 
-/// 返回本平台 OS 级执行沙箱插头（Windows = Low-IL 受限令牌；Linux = `bwrap`；macOS = Seatbelt）。
-pub fn default_sandbox_executor() -> Option<Arc<dyn SandboxExecutor>> {
+/// 返回本平台 OS 级执行沙箱插头（Windows = AppContainer 优先 + 孤儿 Profile 回收；Linux = `bwrap`；macOS = Seatbelt）。
+pub fn default_sandbox_executor_with_data_dir(data_dir: Option<&Path>) -> Option<Arc<dyn SandboxExecutor>> {
     #[cfg(target_os = "windows")]
     {
-        Some(Arc::new(mio_platform_windows::WindowsSandboxExecutor::new()))
+        let exec = match data_dir {
+            Some(dir) => mio_platform_windows::WindowsSandboxExecutor::with_data_dir(dir.to_path_buf()),
+            None => mio_platform_windows::WindowsSandboxExecutor::new(),
+        };
+        Some(Arc::new(exec))
     }
     #[cfg(target_os = "macos")]
     {
+        let _ = data_dir;
         Some(Arc::new(MacOsSeatbeltSandboxExecutor::detect()))
     }
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     {
+        let _ = data_dir;
         Some(Arc::new(LinuxBwrapSandboxExecutor::detect()))
     }
+}
+
+pub fn default_sandbox_executor() -> Option<Arc<dyn SandboxExecutor>> {
+    default_sandbox_executor_with_data_dir(None)
 }
 
 /// 返回本平台主密钥保护器：Windows 自动使用原生 DPAPI（`CryptProtectData`），其他平台返回 `None`（回退 0600 文件）。
@@ -86,7 +96,7 @@ pub fn desktop_adapters_with_data_dir(data_dir: &Path) -> PlatformAdapters {
         platform_name: format!("desktop-{}", std::env::consts::OS),
         browser,
         device: default_device_backend(),
-        sandbox_executor: default_sandbox_executor(),
+        sandbox_executor: default_sandbox_executor_with_data_dir(Some(data_dir)),
         linux_env: None,
         host_fs: None,
         ..PlatformAdapters::default()

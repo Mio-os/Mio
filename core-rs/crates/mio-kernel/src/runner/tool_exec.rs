@@ -178,6 +178,9 @@ impl DbChatPorts {
                             description: description.clone(),
                         }));
                     }
+                    if let Some(mcp_part) = tool_result.mcp_app.clone() {
+                        patches.push(guard.append_part(mcp_part));
+                    }
                 }
                 if !patches.is_empty() {
                     self.emit_patches(patches);
@@ -189,6 +192,7 @@ impl DbChatPorts {
                     tool_name: call.name.clone(),
                     text: tool_result.text.clone(),
                     is_error: tool_result.is_error,
+                    required_receipt_id: tool_result.required_receipt_id.clone(),
                 });
                 messages.push(PromptMessage::tool_result(
                     call.id.clone(),
@@ -289,6 +293,11 @@ impl DbChatPorts {
                         run_with_outer_timeout(&call.name, fut).await
                     }
                     Some(tool) => {
+                        if let Err(arg_err) =
+                            mio_tools::validate_known_args(tool.as_ref(), &effective_args)
+                        {
+                            ToolResult::err(arg_err)
+                        } else {
                         let display = tool.approval_display(&effective_args);
                         let remember = tool.remember_pattern(&effective_args);
                         let tool_port = classify_tool_port(&call.name);
@@ -394,19 +403,22 @@ impl DbChatPorts {
                                 res
                             }
                         }
+                        }
                     }
                 }
             }
         };
 
         if call.name != "read_tool_output" {
-            if let Some((_spill_id, notice)) =
+            if let Some((spill_id, notice)) =
                 self.tool_spills
                     .maybe_spill(&self.spec.session_id, &call.name, &tool_result.text)
             {
                 tool_result.text = notice;
-                self.tool_reveal
-                    .reveal(&self.spec.session_id, &["read_tool_output".to_string()]);
+                if spill_id.is_some() {
+                    self.tool_reveal
+                        .reveal(&self.spec.session_id, &["read_tool_output".to_string()]);
+                }
             }
         }
 

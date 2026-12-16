@@ -120,7 +120,7 @@
     ]
   },
   "agentLimits": {
-    "effectiveContextCeilingTokens": 400000,
+    "effectiveContextCeilingTokens": 162000,
     "defaultPrecompactPercent": 55,
     "spillThresholdChars": 32000,
     "spillHeadChars": 8000,

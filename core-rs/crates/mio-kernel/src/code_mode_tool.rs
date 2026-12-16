@@ -9,7 +9,8 @@
 
 use crate::mcp_runtime::McpRuntimeManager;
 use crate::plugin_bridge::{
-    find_plugin_tool, invoke_plugin_with_tracking, parse_plugin_access, plugin_tool_catalog,
+    effective_plugin_tool_access, find_plugin_tool, invoke_plugin_with_tracking,
+    plugin_tool_catalog,
 };
 use async_trait::async_trait;
 use mio_db::MioDb;
@@ -102,9 +103,7 @@ impl Tool for CodeExecTool {
         else {
             return ToolResult::err("❌ 缺少必填参数 code。");
         };
-        let timeout_ms = args
-            .get("timeout_ms")
-            .and_then(Value::as_u64)
+        let timeout_ms = mio_tools::opt_positive_u64(args, "timeout_ms")
             .unwrap_or(CODE_MODE_DEFAULT_TIMEOUT_MS)
             .clamp(500, CODE_MODE_MAX_TIMEOUT_MS);
 
@@ -193,14 +192,21 @@ struct KernelCodeModeInvoker {
 
 impl KernelCodeModeInvoker {
     fn is_tool_allowed(&self, group: &str, name: &str, always_on: bool) -> bool {
-        if always_on || self.revealed_tools.iter().any(|r| r == name) {
+        if always_on {
             return true;
         }
+        // Fail-Closed：无会话授权配置时仅放行 always_on；有会话配置时放行 localTools 授权项或经合法渠道揭示的本会话工具。
         let Some(ref list) = self.allowed_tools else {
-            return true;
+            return false;
         };
-        list.iter()
-            .any(|g| g.eq_ignore_ascii_case(group) || g == name || (group == "plugins" && g == "plugins"))
+        if self.revealed_tools.iter().any(|r| r == name) {
+            return true;
+        }
+        list.iter().any(|g| {
+            g.eq_ignore_ascii_case(group)
+                || g == name
+                || (group == "plugins" && g == "plugins")
+        })
     }
 }
 
@@ -262,6 +268,7 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                         meta.group_id
                     ));
                 }
+                mio_tools::validate_known_args(tool.as_ref(), &args)?;
                 let access = tool.access();
                 self.check_permission(tool_name, access, &args).await?;
                 let mut child_ctx = self.parent_ctx.clone();
@@ -283,7 +290,7 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                     "安全拦截：插件工具 '{tool_name}' 未在当前会话启用，禁止经 code_exec 越权调用。"
                 ));
             }
-            let access = parse_plugin_access(spec.access.as_deref());
+            let access = effective_plugin_tool_access(spec.access.as_deref());
             self.check_permission(tool_name, access, &args).await?;
             let handler = if spec.handler.trim().is_empty() {
                 spec.name.as_str()
@@ -355,7 +362,7 @@ impl KernelCodeModeInvoker {
         args: &Map<String, Value>,
     ) -> Result<(), String> {
         if self.parent_ctx.session_id.trim().is_empty() {
-            return Ok(());
+            return Err("安全拦截：缺少有效 session_id，拒绝在 code_exec 中执行工具。".to_string());
         }
         let display = format!(
             "[code_exec] {tool_name} {}",

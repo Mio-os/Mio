@@ -264,7 +264,7 @@ pub async fn comfy_poll_history_auth(
                     match dl_req.send().await {
                         Ok(dl) if dl.status().is_success() => match dl.bytes().await {
                             Ok(bytes) => {
-                                let mime = detect_image_mime(&bytes).to_string();
+                                let mime = detect_comfy_media_mime(filename, &bytes).to_string();
                                 images.push(ComfyOutputImage {
                                     filename: filename.to_string(),
                                     subfolder: subfolder.to_string(),
@@ -296,4 +296,15 @@ pub async fn comfy_poll_history_auth(
         error: None,
         images,
     })
+}
+
+fn detect_comfy_media_mime(filename: &str, bytes: &[u8]) -> &'static str {
+    let lower = filename.trim().to_ascii_lowercase();
+    if (bytes.len() >= 12 && &bytes[4..8] == b"ftyp") || lower.ends_with(".mp4") {
+        return "video/mp4";
+    }
+    if bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) || lower.ends_with(".webm") {
+        return "video/webm";
+    }
+    detect_image_mime(bytes)
 }

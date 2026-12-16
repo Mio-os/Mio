@@ -55,7 +55,7 @@ class PluginConfigBridgesTest {
         File(s1, "main.js").writeText(
             """async function probe_c() { return JSON.stringify({ u: (await mio.stats.usage()).totalTokens, pr: typeof mio.providers, mc: typeof mio.mcp, st: typeof mio.settings }); }""",
         )
-        manager.installFrom(s1, emptySet())
+        manager.installFrom(s1, emptySet(), confirmHighRisk = true)
         val t1 = manager.pluginTools().first { it.definition.name == "probe_c" }
         val r1 = t1.invoke(JsonObject(emptyMap()), ToolCallContext(t1, "probe_c", JsonObject(emptyMap()), "s1"))
         assertTrue(r1.text.contains(""""u":999"""))
@@ -78,7 +78,7 @@ class PluginConfigBridgesTest {
             }
             """.trimIndent(),
         )
-        manager.installFrom(s2, emptySet())
+        manager.installFrom(s2, emptySet(), confirmHighRisk = true)
         val t2 = manager.pluginTools().first { it.definition.name == "run_c" }
         val r2 = t2.invoke(JsonObject(emptyMap()), ToolCallContext(t2, "run_c", JsonObject(emptyMap()), "s1"))
         assertTrue(r2.text.contains(""""name":"Alice""""))

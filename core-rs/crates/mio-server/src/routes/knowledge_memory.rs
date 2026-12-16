@@ -159,17 +159,9 @@ async fn upload_document(
                 .invalidate(invalidate_scopes::KNOWLEDGE, Some(id));
             (StatusCode::CREATED, Json(BoolResponseDto { ok: true })).into_response()
         }
-        Err(e) if e.contains("not found") => not_found(e),
-        Err(e)
-            if e.contains("不支持")
-                || e.contains("为空")
-                || e.contains("非有效 UTF-8")
-                || e.contains("损坏")
-                || e.contains("二进制") =>
-        {
-            bad_request(e)
-        }
-        Err(e) => internal_error(e),
+        Err(mio_kernel::KnowledgeImportError::NotFound(e)) => not_found(e),
+        Err(mio_kernel::KnowledgeImportError::InvalidInput(e)) => bad_request(e),
+        Err(mio_kernel::KnowledgeImportError::Internal(e)) => internal_error(e),
     }
 }
 

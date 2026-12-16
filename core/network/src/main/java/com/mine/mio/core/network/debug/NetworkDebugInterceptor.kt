@@ -16,7 +16,11 @@ import java.util.concurrent.atomic.AtomicLong
 // 需要打码的敏感请求头（全小写比对）
 private val SensitiveHeaders = setOf(
     "authorization", "x-subscription-token", "x-api-key", "xi-api-key", "x-goog-api-key", "api-key",
-    "proxy-authorization", "cookie",
+    "proxy-authorization", "cookie", "set-cookie", "x-auth-token",
+)
+
+private val SensitiveQueryParams = setOf(
+    "key", "api_key", "apikey", "token", "access_token", "secret", "sig", "auth", "password",
 )
 
 // 非 2xx 错误体的主动抄取上限：只在 Content-Length 已知（0…64KB）时抄，不为抓包阻塞请求线程
@@ -63,7 +67,7 @@ class NetworkDebugInterceptor(
                 id = id,
                 timestamp = startedAt,
                 method = request.method,
-                url = request.url.toString(),
+                url = maskedUrl(request.url),
                 requestHeaders = maskedHeaders(request.headers),
                 requestBodyBytes = captured?.getOrNull(),
                 requestBodyCaptureFailed = captured?.isFailure == true,
@@ -158,6 +162,25 @@ class NetworkDebugInterceptor(
             // 采集失败仍发送原始请求。
             Result.failure(e)
         }
+    }
+
+    private fun maskedUrl(url: okhttp3.HttpUrl): String {
+        if (url.querySize == 0) return url.toString()
+        val hasSensitive = (0 until url.querySize).any { i ->
+            url.queryParameterName(i).lowercase() in SensitiveQueryParams
+        }
+        if (!hasSensitive) return url.toString()
+        val builder = url.newBuilder().query(null)
+        for (i in 0 until url.querySize) {
+            val name = url.queryParameterName(i)
+            val value = url.queryParameterValue(i)
+            if (name.lowercase() in SensitiveQueryParams && value != null) {
+                builder.addQueryParameter(name, maskToken(value))
+            } else {
+                builder.addQueryParameter(name, value)
+            }
+        }
+        return builder.build().toString()
     }
 
     private fun maskedHeaders(headers: Headers): Map<String, String> =

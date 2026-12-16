@@ -7,6 +7,9 @@ use futures_util::StreamExt;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
+/// 单条 SSE 缓冲安全上限（16 MiB，防畸形流无限撑爆内存）。
+const MAX_SSE_BUFFER_BYTES: usize = 16 * 1024 * 1024;
+
 pub(crate) async fn pump_mimo_pcm_stream<S, B>(
     stream: &mut S,
     tx: &mpsc::Sender<Result<Vec<u8>, String>>,
@@ -15,23 +18,34 @@ where
     S: futures_util::Stream<Item = Result<B, reqwest::Error>> + Unpin,
     B: AsRef<[u8]>,
 {
-    let mut line_buf = String::new();
+    let mut byte_buf: Vec<u8> = Vec::new();
     let mut has_audio = false;
     while let Some(item) = stream.next().await {
         let chunk = item.map_err(|e| format!("小米 MiMo：语音连接失败或响应提前断开（{e}）"))?;
-        line_buf.push_str(&String::from_utf8_lossy(chunk.as_ref()));
-        while let Some(pos) = line_buf.find('\n') {
-            let line = line_buf[..pos].trim_end_matches('\r').to_string();
-            line_buf.drain(..=pos);
+        let slice = chunk.as_ref();
+        if byte_buf.len().saturating_add(slice.len()) > MAX_SSE_BUFFER_BYTES {
+            return Err("MiMo 流式语音单帧超过 16 MiB 安全上限".to_string());
+        }
+        byte_buf.extend_from_slice(slice);
+        while let Some(pos) = byte_buf.iter().position(|&b| b == b'\n') {
+            let mut raw_line = byte_buf.drain(..=pos).collect::<Vec<u8>>();
+            raw_line.pop();
+            if raw_line.last() == Some(&b'\r') {
+                raw_line.pop();
+            }
+            let line = String::from_utf8_lossy(&raw_line);
             if process_mimo_sse_line(&line, &mut has_audio, tx).await? {
                 return Ok(());
             }
         }
     }
-    if !line_buf.trim().is_empty()
-        && process_mimo_sse_line(line_buf.trim(), &mut has_audio, tx).await?
-    {
-        return Ok(());
+    if !byte_buf.is_empty() {
+        let tail = String::from_utf8_lossy(&byte_buf);
+        if !tail.trim().is_empty()
+            && process_mimo_sse_line(tail.trim(), &mut has_audio, tx).await?
+        {
+            return Ok(());
+        }
     }
     Err("MiMo 音频连接提前结束".to_string())
 }
@@ -110,18 +124,29 @@ where
     S: futures_util::Stream<Item = Result<B, reqwest::Error>> + Unpin,
     B: AsRef<[u8]>,
 {
-    let mut line_buf = String::new();
+    let mut byte_buf: Vec<u8> = Vec::new();
     let mut data_buf = String::new();
     let mut carry_byte: Option<u8> = None;
     let mut has_audio = false;
 
     while let Some(item) = stream.next().await {
         let chunk = item.map_err(|e| format!("Gemini TTS：语音连接失败或响应提前断开（{e}）"))?;
-        line_buf.push_str(&String::from_utf8_lossy(chunk.as_ref()));
-        while let Some(pos) = line_buf.find('\n') {
-            let line = line_buf[..pos].trim_end_matches('\r').to_string();
-            line_buf.drain(..=pos);
+        let slice = chunk.as_ref();
+        if byte_buf.len().saturating_add(slice.len()) > MAX_SSE_BUFFER_BYTES {
+            return Err("Gemini TTS 流式单帧超过 16 MiB 安全上限".to_string());
+        }
+        byte_buf.extend_from_slice(slice);
+        while let Some(pos) = byte_buf.iter().position(|&b| b == b'\n') {
+            let mut raw_line = byte_buf.drain(..=pos).collect::<Vec<u8>>();
+            raw_line.pop();
+            if raw_line.last() == Some(&b'\r') {
+                raw_line.pop();
+            }
+            let line = String::from_utf8_lossy(&raw_line);
             if let Some(rest) = line.strip_prefix("data:") {
+                if data_buf.len().saturating_add(rest.len()) > MAX_SSE_BUFFER_BYTES {
+                    return Err("Gemini TTS 事件载荷超过 16 MiB 安全上限".to_string());
+                }
                 if !data_buf.is_empty() {
                     data_buf.push('\n');
                 }
@@ -135,6 +160,15 @@ where
             if process_gemini_sse_event(&event_raw, &mut carry_byte, &mut has_audio, tx).await? {
                 return Ok(());
             }
+        }
+    }
+    if !byte_buf.is_empty() {
+        let tail = String::from_utf8_lossy(&byte_buf);
+        if let Some(rest) = tail.trim_end_matches('\r').strip_prefix("data:") {
+            if !data_buf.is_empty() {
+                data_buf.push('\n');
+            }
+            data_buf.push_str(rest.strip_prefix(' ').unwrap_or(rest));
         }
     }
     if !data_buf.is_empty()

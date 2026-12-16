@@ -497,6 +497,7 @@ impl ChatTurnRunner {
                         self.memory_extractor.spawn_after_turn(
                             session_id.clone(),
                             mid.clone(),
+                            spec.user_source.clone(),
                             resolved.workspace_id.clone(),
                             resolved.provider.clone(),
                             resolved.model.clone(),

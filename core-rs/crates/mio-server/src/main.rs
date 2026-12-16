@@ -50,8 +50,13 @@ async fn main() -> Result<()> {
         let adapters = mio_tools::PlatformAdapters::minimal("android");
         (db, adapters)
     };
-    let kernel =
-        AgentKernel::with_adapters_and_db_dir(db, options.data_dir.clone(), databases_dir, adapters);
+    let kernel = AgentKernel::try_with_adapters_and_db_dir(
+        db,
+        options.data_dir.clone(),
+        databases_dir,
+        adapters,
+    )
+    .map_err(|e| anyhow::anyhow!(e))?;
     kernel.spawn_automation_scheduler();
     kernel.spawn_startup_housekeeping();
     kernel.reconcile_plugins();

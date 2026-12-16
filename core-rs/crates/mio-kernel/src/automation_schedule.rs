@@ -1,8 +1,10 @@
 //! 自动化任务 Cron 解析、时区偏移、下次触发时间计算与绑定覆盖字段同步辅助模块。
 
 use chrono::{
-    DateTime, Datelike, Duration as ChronoDuration, FixedOffset, Local, TimeZone, Timelike,
+    Datelike, Duration as ChronoDuration, FixedOffset, Local, LocalResult, NaiveDateTime,
+    TimeZone, Timelike,
 };
+use chrono_tz::Tz as IanaTz;
 use mio_model::{AutomationTask, AutomationTrigger};
 use std::collections::BTreeSet;
 
@@ -38,27 +40,39 @@ impl CronExpr {
     }
 
     pub fn next_match_ms_in_zone(&self, from_ms: i64, zone: &str) -> Option<i64> {
-        if let Some(offset) = parse_zone_offset(zone) {
+        let trimmed = zone.trim();
+        // 1. 优先精确解析 IANA 时区数据库（完整支持全球夏令时春季跳变与秋季回拨）
+        if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("local") {
+            if let Ok(iana) = trimmed.parse::<IanaTz>() {
+                return self.next_match_with_tz(from_ms, iana);
+            }
+        }
+        // 2. 兼容固定偏移格式（UTC / +08:00 / UTC-5 等）
+        if let Some(offset) = parse_zone_offset(trimmed) {
             return self.next_match_with_tz(from_ms, offset);
         }
+        // 3. 回落本机系统时区
         self.next_match_with_tz(from_ms, Local)
     }
 
+    /// 在目标时区的墙钟 `NaiveDateTime` 上安全步进匹配 Cron，
+    /// 正确跨越 DST 春季不存在时刻（`LocalResult::None`）并在秋季重叠时刻（`LocalResult::Ambiguous`）按先后取首个 > `from_ms` 的时刻。
     fn next_match_with_tz<Tz: TimeZone>(&self, from_ms: i64, tz: Tz) -> Option<i64> {
-        let base = tz.timestamp_millis_opt(from_ms).single()?;
-        let mut cursor: DateTime<Tz> =
-            base.with_second(0)?.with_nanosecond(0)? + ChronoDuration::minutes(1);
+        let base_utc = chrono::DateTime::from_timestamp_millis(from_ms)?;
+        let base_local = base_utc.with_timezone(&tz).naive_local();
+        let mut cursor: NaiveDateTime =
+            base_local.with_second(0)?.with_nanosecond(0)? + ChronoDuration::minutes(1);
 
         let max_iters = 4 * 366 * 24 * 60;
         for _ in 0..max_iters {
             if !self.months.contains(&cursor.month()) {
-                cursor += ChronoDuration::days(1);
-                cursor = cursor.with_hour(0)?.with_minute(0)?;
+                let next_day = cursor.date().succ_opt()?;
+                cursor = next_day.and_hms_opt(0, 0, 0)?;
                 continue;
             }
-            if !self.matches_day(&cursor) {
-                cursor += ChronoDuration::days(1);
-                cursor = cursor.with_hour(0)?.with_minute(0)?;
+            if !self.matches_day_naive(&cursor) {
+                let next_day = cursor.date().succ_opt()?;
+                cursor = next_day.and_hms_opt(0, 0, 0)?;
                 continue;
             }
             if !self.hours.contains(&cursor.hour()) {
@@ -67,14 +81,28 @@ impl CronExpr {
                 continue;
             }
             if self.minutes.contains(&cursor.minute()) {
-                return Some(cursor.timestamp_millis());
+                let resolved_ms = match tz.from_local_datetime(&cursor) {
+                    LocalResult::Single(dt) => Some(dt.timestamp_millis()),
+                    LocalResult::Ambiguous(early, late) => {
+                        let e_ms = early.timestamp_millis();
+                        if e_ms > from_ms {
+                            Some(e_ms)
+                        } else {
+                            Some(late.timestamp_millis())
+                        }
+                    }
+                    LocalResult::None => None,
+                };
+                if let Some(ts) = resolved_ms.filter(|&t| t > from_ms) {
+                    return Some(ts);
+                }
             }
             cursor += ChronoDuration::minutes(1);
         }
         None
     }
 
-    fn matches_day<Tz: TimeZone>(&self, dt: &DateTime<Tz>) -> bool {
+    fn matches_day_naive(&self, dt: &NaiveDateTime) -> bool {
         let dom = self.days.contains(&dt.day());
         let dow_num = dt.weekday().num_days_from_sunday();
         let dow =

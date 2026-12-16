@@ -11,7 +11,7 @@
 - **组织三层**：`全局（Global） → 工作区（Workspace） → 会话（Session）`（注：`agent_config` 表作用域为 `GLOBAL`、`SESSION`、`AUTOMATION`，工作区绑定存为会话的 `workspaceId` 及 `session.workspace_cwd`/`workspace_binding_id` 列）。
 - **配置二层（27 项 `SessionConfig` 字段，经 [contracts.json](../specs/contracts.json) 锁死）**：
   - **JVM 稀疏实时继承**（[AgentConfigResolver.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/session/AgentConfigResolver.kt) · [AgentConfigRows.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/AgentConfigRows.kt)）：活跃会话（`baseline_json == null`）读时动态合并 `GLOBAL + SESSION overrides`；仅写入差异键，清空 13 个绑定键时存 `JsonNull` 并在解析时映射为 `""` 以覆盖非空全局绑定；`workspaceCwd`/`workspaceBindingId` 单独落在 `session` 表列。
-  - **Rust 现态差异**（[sessions_db.rs](../../core-rs/crates/mio-db/src/sessions_db.rs) · [kernel_sessions.rs](../../core-rs/crates/mio-kernel/src/kernel_sessions.rs)）：合并时严格剥离 `Value::Null` 防止击穿强类型客户端解码（[pitfalls.md](../guides/pitfalls.md)）；但创建会话时当前会把全部 27 项全局配置快照拷贝进会话 `overrides_json`（冻结实时继承），且 `list_sessions`/`get_session` 暂未回读 `session.workspace_cwd`/`workspace_binding_id`。
+  - **Rust 现态对齐**（[sessions_db.rs](../../core-rs/crates/mio-db/src/sessions_db.rs) · [kernel_sessions.rs](../../core-rs/crates/mio-kernel/src/kernel_sessions.rs)）：合并时严格剥离 `Value::Null` 防止击穿强类型客户端解码（[pitfalls.md](../guides/pitfalls.md)），`list_sessions`/`get_session` 已完整回读 `session.workspace_cwd`/`workspace_binding_id` 并补填至会话配置；`/sessions/{id}/send` 透传 `greeting` 并在空会话自动种入开场白；`unfold_summary` 严格校验目标消息含 `summary` 部件，拒删普通消息（HTTP 400）。
 
 ---
 
@@ -39,7 +39,7 @@ flowchart LR
 
 - **16 类事件 × 32 个 `InvalidateScopes`**：严格对齐 [contracts.json](../specs/contracts.json)，`PartPatch` 统一 5 种操作（`append_text`、`append_thinking`、`append_part`、`replace_part`、`reset`）与 `MAX_INPLACE_PATCHES = 3`（[part_patch.rs](../../core-rs/crates/mio-model/src/part_patch.rs) · [PartPatchCodec.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/PartPatchCodec.kt)）。
 - **0ms 原位升格**：回复终态提交时在 `Invalidate(MESSAGES, Some(sessionId))` 中附带完整 `committedMessage` 与 `versions`，客户端原地替换在飞气泡，零闪烁。
-- **双核总线差异**：JVM [ServerEventBus.kt](../../core/server/src/main/java/com/mine/mio/core/server/ServerEventBus.kt) 为每订阅者维护 `2048` 槽独立队列并合并连续增量（`coalesceServerEventTail`），配合 `SessionLiveBridge`（`5s` 宽限 / `60s` 清理）；Rust [event_bus.rs](../../core-rs/crates/mio-server/src/event_bus.rs) 共享 `broadcast(1024)`（注：JVM `/messages/*` 5 条写路由当前 `id = null`，Rust 内核桥 `Lagged` 未补发 `Invalidate(ALL)`）。
+- **双核总线对齐**：JVM [ServerEventBus.kt](../../core/server/src/main/java/com/mine/mio/core/server/ServerEventBus.kt) 为每订阅者维护 `2048` 槽独立队列并合并连续增量（`coalesceServerEventTail`），5 条 `/messages/*` 写路由已全部回传真实 `sessionId`（[CoreRoutes.kt](../../core/server/src/main/java/com/mine/mio/core/server/routes/CoreRoutes.kt)）；Rust [event_bus.rs](../../core-rs/crates/mio-server/src/event_bus.rs) 与 [routes/runtime.rs](../../core-rs/crates/mio-server/src/routes/runtime.rs) 心跳事件省略 `.id("0")` 绝不覆写浏览器 `Last-Event-ID`，断连/跨圈统一发 `Invalidate(ALL)`。
 
 ---
 
@@ -48,7 +48,7 @@ flowchart LR
 | 能力 | Rust 核现态 | JVM 核现态 | 源码落点 |
 |---|---|---|---|
 | **JSONL 旁路审计** | `<data_dir>/session_logs/`，`16 MiB` 切段、保留 **`5`** 历史段、`64 KiB` 尾扫续号 | `<data_dir>/session-log/`，`16 MiB` 切段、**当前无 5 段裁剪上限**，带索引摘要与 8 KiB 倒扫分页 | [jsonl_log.rs](../../core-rs/crates/mio-session/src/jsonl_log.rs) · [JsonlSessionLog.kt](../../core/session/src/main/java/com/mine/mio/core/session/JsonlSessionLog.kt) |
-| **提示词快照** | 内容寻址 `blobs/<sha256>.json[.gz]`（`>8 KiB` 压缩，键 `snapshotHash`） | 同路径与 `8 KiB` 阈值（键 `hash`） | [snapshot_store.rs](../../core-rs/crates/mio-session/src/snapshot_store.rs) · [PromptSnapshotStore.kt](../../core/session/src/main/java/com/mine/mio/core/session/PromptSnapshotStore.kt) |
+| **提示词快照** | 内容寻址 `blobs/<sha256>.json[.gz]`（`>8 KiB` 压缩，键 `snapshotHash`/`hash` 双兼容；全部磁盘读路由在 `spawn_blocking` 中执行） | 同路径与 `8 KiB` 阈值（键 `hash`） | [snapshot_store.rs](../../core-rs/crates/mio-session/src/snapshot_store.rs) · [observability.rs](../../core-rs/crates/mio-server/src/routes/observability.rs) · [PromptSnapshotStore.kt](../../core/session/src/main/java/com/mine/mio/core/session/PromptSnapshotStore.kt) |
 | **活体数据流（`FlowHub`）** | 12 模块 × 7 相位 × 31 端口，`150ms` 节流、`256` 最近环、`300s` TTL、`512` 总线 | 100% 对称模型与限值（双核无订阅时跳过推送与 detail 构造，但仍记录 active/recent 以支持随时拉取 snapshot） | [flow_hub.rs](../../core-rs/crates/mio-session/src/flow_hub.rs) · [FlowTelemetryHub.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/observability/FlowTelemetryHub.kt) |
-| **会话删级联** | 停跑 + 删内存句柄 + 删传入 ID 数据库行（暂缺递归删子会话与 6 个旁路磁盘清理） | 挂起会话树 → `WITH RECURSIVE` 删整棵树 → 清理附件/自动化/日志/Spill/ContextView/记忆游标 | [kernel_sessions.rs](../../core-rs/crates/mio-kernel/src/kernel_sessions.rs) · [SessionLifecycle.kt](../../core/runtime/src/main/java/com/mine/mio/core/runtime/SessionLifecycle.kt) |
+| **会话删级联** | ✅ 递归收集整棵父子会话树 → 停跑拆 Actor 与子代理取消树 → 删 DB 行与会话锚定自动化 → 异步清理全部 6 类磁盘 Sidecar（`session_logs`+`session-log`、`checkpoints`、`tool_spills`、`subagents`、`checkpoints/index.db`、孤儿 `part_blobs`） | 挂起会话树 → `WITH RECURSIVE` 删整棵树 → 清理附件/自动化/日志/Spill/ContextView/记忆游标 | [session_cleanup.rs](../../core-rs/crates/mio-kernel/src/session_cleanup.rs) · [SessionLifecycle.kt](../../core/runtime/src/main/java/com/mine/mio/core/runtime/SessionLifecycle.kt) |
 | **离线评测（`mio_eval`）** | ✅ 独立评测库与 CLI（[eval.rs](../../core-rs/crates/mio-session/src/eval.rs) · [mio_eval.rs](../../core-rs/crates/mio-server/src/bin/mio_eval.rs)） | ❌ 仅 Rust 提供 | [eval.rs](../../core-rs/crates/mio-session/src/eval.rs) |

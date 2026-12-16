@@ -49,11 +49,11 @@ fn opt_i32(args: &Map<String, Value>, key: &str) -> Option<i32> {
 }
 
 fn opt_u64(args: &Map<String, Value>, key: &str) -> Option<u64> {
-    args.get(key).and_then(Value::as_u64)
+    crate::registry::opt_positive_u64(args, key)
 }
 
 fn opt_f64(args: &Map<String, Value>, key: &str) -> Option<f64> {
-    args.get(key).and_then(Value::as_f64)
+    crate::registry::opt_positive_f64(args, key)
 }
 
 fn to_res(r: Result<String, String>) -> ToolResult {

@@ -390,7 +390,94 @@ pub fn reset_after(conn: &Connection, message_id: &str) -> Result<(), DbError> {
 }
 
 pub fn unfold_summary(conn: &Connection, summary_id: &str) -> Result<(), DbError> {
+    let Some(row) = load_row_by_id(conn, summary_id)? else {
+        return Err(DbError::Rejected(format!(
+            "摘要消息 '{summary_id}' 不存在，无法展开"
+        )));
+    };
+    let has_summary_part: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM message_part WHERE message_id = ?1 AND type = 'summary')",
+        params![row.id],
+        |r| r.get(0),
+    )?;
+    if !has_summary_part {
+        return Err(DbError::Rejected(format!(
+            "消息 '{summary_id}' 不是摘要消息，拒绝通过展开摘要接口删除普通消息"
+        )));
+    }
     delete_message(conn, summary_id)
+}
+
+/// 首发开场白落库（仅空会话有效，多候选版本共用同一 `slot_id`，与 JVM `MessageRepository.seedGreeting` 1:1 对齐）。
+pub fn seed_greeting(
+    conn: &Connection,
+    session_id: &str,
+    texts: &[String],
+    selected_index: usize,
+    created_at: i64,
+    blob_store: Option<&MessagePartBlobStore>,
+) -> Result<Option<ChatMessage>, DbError> {
+    if texts.is_empty() || crate::messages::has_any_message(conn, session_id)? {
+        return Ok(None);
+    }
+    let chosen = selected_index.min(texts.len() - 1);
+    let slot_id = uuid::Uuid::new_v4().to_string();
+    let tx = conn.unchecked_transaction()?;
+    let slot_order = next_slot_order(&tx, session_id)?;
+    let mut selected_msg = None;
+
+    for (idx, text) in texts.iter().enumerate() {
+        let id = uuid::Uuid::new_v4().to_string();
+        let is_selected = idx == chosen;
+        let parts = vec![ChatMessagePart::Text {
+            content: text.clone(),
+        }];
+        let preview = ChatMessagePart::preview_text(&parts);
+        tx.execute(
+            "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected,
+                                  preview, source, receipt_placement, model_id, created_at, finished_at, stats_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, NULL, NULL, ?9, ?9, '')",
+            params![
+                id,
+                session_id,
+                ChatRole::Assistant.as_db_str(),
+                slot_id,
+                slot_order,
+                idx as i32,
+                i64::from(is_selected),
+                preview,
+                created_at,
+            ],
+        )?;
+        persist_parts(&tx, &id, &parts, blob_store)?;
+        if is_selected {
+            let mut parts_map = HashMap::new();
+            parts_map.insert(id.clone(), parts);
+            let row = MessageRow {
+                id,
+                session_id: session_id.to_string(),
+                role: ChatRole::Assistant.as_db_str().to_string(),
+                slot_id: slot_id.clone(),
+                slot_order,
+                version_index: idx as i32,
+                is_selected: true,
+                preview,
+                source: None,
+                receipt_placement: None,
+                model_id: None,
+                created_at,
+                finished_at: Some(created_at),
+                stats_json: String::new(),
+            };
+            selected_msg = Some(row_to_domain(row, &parts_map));
+        }
+    }
+    tx.execute(
+        "UPDATE session SET updated_at = ?1 WHERE id = ?2",
+        params![created_at, session_id],
+    )?;
+    tx.commit()?;
+    Ok(selected_msg)
 }
 
 /// 在 `after_message_id` 与下一条保留消息之间精确插入摘要行，确保 `ChainWindow::prompt_window`
@@ -509,217 +596,110 @@ fn persist_parts(
     for (idx, part) in parts.iter().enumerate() {
         let part_id = format!("{message_id}_p{idx}");
         let idx_i64 = idx as i64;
-        match part {
-            ChatMessagePart::Thinking {
-                content,
-                created_at,
-                finished_at,
-                signature,
-            } => {
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "thinking",
-                    idx_i64,
-                    store_text(content)?,
-                    Option::<&str>::None,
-                    (*created_at > 0).then_some(*created_at),
-                    *finished_at,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    signature.as_deref().filter(|s| !s.trim().is_empty()),
-                ])?;
-            }
-            ChatMessagePart::Text { content } => {
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "text",
-                    idx_i64,
-                    store_text(content)?,
-                    Option::<&str>::None,
-                    Option::<i64>::None,
-                    Option::<i64>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                ])?;
-            }
-            ChatMessagePart::Tool {
-                name,
-                content,
-                arguments,
-                tool_call_id,
-                ..
-            } => {
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "tool",
-                    idx_i64,
-                    store_text(content)?,
-                    name,
-                    Option::<i64>::None,
-                    Option::<i64>::None,
-                    (!arguments.trim().is_empty()).then_some(arguments.as_str()),
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    tool_call_id.as_deref().filter(|s| !s.trim().is_empty()),
-                    Option::<&str>::None,
-                ])?;
-            }
-            ChatMessagePart::Image { url } => {
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "image",
-                    idx_i64,
-                    url,
-                    Option::<&str>::None,
-                    Option::<i64>::None,
-                    Option::<i64>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                ])?;
-            }
-            ChatMessagePart::Document { url, file_name } => {
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "document",
-                    idx_i64,
-                    url,
-                    file_name,
-                    Option::<i64>::None,
-                    Option::<i64>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                ])?;
-            }
-            ChatMessagePart::Deliverable { path, description } => {
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "deliverable",
-                    idx_i64,
-                    path,
-                    description,
-                    Option::<i64>::None,
-                    Option::<i64>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                ])?;
-            }
-            ChatMessagePart::Summary {
-                content,
-                folded_from_id,
-                folded_to_id,
-                created_at,
-            } => {
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "summary",
-                    idx_i64,
-                    store_text(content)?,
-                    Option::<&str>::None,
-                    (*created_at > 0).then_some(*created_at),
-                    Option::<i64>::None,
-                    Option::<&str>::None,
-                    folded_from_id,
-                    folded_to_id,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                ])?;
-            }
-            ChatMessagePart::WebSearch { report } => {
-                let raw = serde_json::to_string(report).unwrap_or_else(|_| "{}".to_string());
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "web_search",
-                    idx_i64,
-                    store_text(&raw)?,
-                    Option::<&str>::None,
-                    Option::<i64>::None,
-                    Option::<i64>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                ])?;
-            }
-            ChatMessagePart::A2ui { raw } => {
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "a2ui",
-                    idx_i64,
-                    store_text(raw)?,
-                    Option::<&str>::None,
-                    Option::<i64>::None,
-                    Option::<i64>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                ])?;
-            }
-            ChatMessagePart::McpApp { .. } => {
-                // 对齐 JVM MessagePartMapping.kt：去掉多余的 "type" 标签（由 message_part.type 列承载），防止老版本 Kotlin 严格 JSON 崩溃
-                let raw = encode_untagged_part_json(part);
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "mcp_app",
-                    idx_i64,
-                    store_text(&raw)?,
-                    Option::<&str>::None,
-                    Option::<i64>::None,
-                    Option::<i64>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                ])?;
-            }
-            ChatMessagePart::Hook { .. } => {
-                let raw = encode_untagged_part_json(part);
-                stmt.execute(params![
-                    part_id,
-                    message_id,
-                    "hook",
-                    idx_i64,
-                    store_text(&raw)?,
-                    Option::<&str>::None,
-                    Option::<i64>::None,
-                    Option::<i64>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                    Option::<&str>::None,
-                ])?;
-            }
-        }
+        let row = build_part_row(part, &store_text)?;
+        stmt.execute(params![
+            part_id,
+            message_id,
+            row.kind,
+            idx_i64,
+            row.content,
+            row.name,
+            row.created_at,
+            row.finished_at,
+            row.arguments,
+            row.folded_from_id,
+            row.folded_to_id,
+            row.tool_call_id,
+            row.signature,
+        ])?;
     }
     Ok(())
+}
+
+#[derive(Default)]
+struct PartRow<'a> {
+    kind: &'static str,
+    content: String,
+    name: Option<&'a str>,
+    created_at: Option<i64>,
+    finished_at: Option<i64>,
+    arguments: Option<&'a str>,
+    folded_from_id: Option<&'a str>,
+    folded_to_id: Option<&'a str>,
+    tool_call_id: Option<&'a str>,
+    signature: Option<&'a str>,
+}
+
+fn build_part_row<'a, F>(part: &'a ChatMessagePart, store_text: &F) -> Result<PartRow<'a>, DbError>
+where
+    F: Fn(&str) -> Result<String, DbError>,
+{
+    Ok(match part {
+        ChatMessagePart::Thinking { content, created_at, finished_at, signature } => PartRow {
+            kind: "thinking",
+            content: store_text(content)?,
+            created_at: (*created_at > 0).then_some(*created_at),
+            finished_at: *finished_at,
+            signature: signature.as_deref().filter(|s| !s.trim().is_empty()),
+            ..Default::default()
+        },
+        ChatMessagePart::Text { content } => PartRow {
+            kind: "text",
+            content: store_text(content)?,
+            ..Default::default()
+        },
+        ChatMessagePart::Tool { name, content, arguments, tool_call_id, .. } => PartRow {
+            kind: "tool",
+            content: store_text(content)?,
+            name: Some(name.as_str()),
+            arguments: (!arguments.trim().is_empty()).then_some(arguments.as_str()),
+            tool_call_id: tool_call_id.as_deref().filter(|s| !s.trim().is_empty()),
+            ..Default::default()
+        },
+        ChatMessagePart::Image { url } => PartRow {
+            kind: "image",
+            content: url.clone(),
+            ..Default::default()
+        },
+        ChatMessagePart::Document { url, file_name } => PartRow {
+            kind: "document",
+            content: url.clone(),
+            name: Some(file_name.as_str()),
+            ..Default::default()
+        },
+        ChatMessagePart::Deliverable { path, description } => PartRow {
+            kind: "deliverable",
+            content: path.clone(),
+            name: Some(description.as_str()),
+            ..Default::default()
+        },
+        ChatMessagePart::Summary { content, folded_from_id, folded_to_id, created_at } => PartRow {
+            kind: "summary",
+            content: store_text(content)?,
+            created_at: (*created_at > 0).then_some(*created_at),
+            folded_from_id: Some(folded_from_id.as_str()),
+            folded_to_id: Some(folded_to_id.as_str()),
+            ..Default::default()
+        },
+        ChatMessagePart::WebSearch { report } => {
+            let raw = serde_json::to_string(report).unwrap_or_else(|_| "{}".to_string());
+            PartRow { kind: "web_search", content: store_text(&raw)?, ..Default::default() }
+        }
+        ChatMessagePart::A2ui { raw } => PartRow {
+            kind: "a2ui",
+            content: store_text(raw)?,
+            ..Default::default()
+        },
+        ChatMessagePart::McpApp { .. } => {
+            // 对齐 JVM MessagePartMapping.kt：去掉多余的 "type" 标签（由 message_part.type 列承载），防止老版本 Kotlin 严格 JSON 崩溃
+            let raw = encode_untagged_part_json(part);
+            PartRow { kind: "mcp_app", content: store_text(&raw)?, ..Default::default() }
+        }
+        ChatMessagePart::Hook { .. } => {
+            let raw = encode_untagged_part_json(part);
+            PartRow { kind: "hook", content: store_text(&raw)?, ..Default::default() }
+        }
+    })
 }
 
 fn encode_untagged_part_json(part: &ChatMessagePart) -> String {

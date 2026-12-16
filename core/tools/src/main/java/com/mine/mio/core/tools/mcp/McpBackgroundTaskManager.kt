@@ -122,6 +122,7 @@ class McpBackgroundTaskManager(
             if (cur.snapshot.state != "running") cur
             else cur.copy(snapshot = cur.snapshot.copy(state = "cancelled", finishedAt = nowMillis()))
         }
+        pruneTerminalEntries()
         publish()
     }
 
@@ -148,6 +149,7 @@ class McpBackgroundTaskManager(
                 output = output,
             )
         }
+        pruneTerminalEntries()
         publish()
         val succeeded = state == "finished"
         val eventText = formatJobSettlementText(
@@ -173,9 +175,21 @@ class McpBackgroundTaskManager(
         )
     }
 
+    private fun pruneTerminalEntries() {
+        val terminal = entries.values.filter { it.snapshot.state != "running" }
+        if (terminal.size <= MAX_TERMINAL_ENTRIES) return
+        terminal.sortedBy { it.snapshot.finishedAt ?: it.snapshot.startedAt }
+            .take(terminal.size - MAX_TERMINAL_ENTRIES)
+            .forEach { entries.remove(it.snapshot.id) }
+    }
+
     private fun publish() {
         _jobs.value = entries.values
             .map { it.snapshot }
             .sortedByDescending { it.startedAt }
+    }
+
+    private companion object {
+        const val MAX_TERMINAL_ENTRIES = 100
     }
 }

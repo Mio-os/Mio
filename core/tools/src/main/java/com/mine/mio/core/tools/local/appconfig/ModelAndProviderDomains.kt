@@ -137,7 +137,7 @@ internal class ModelDomainHandler(private val deps: AppConfigDeps) : ConfigDomai
         FieldSpec("type", "string", "模型能力类型（默认 CHAT）", enumValues = ModelType.entries.map { it.name }),
         FieldSpec("input_modalities", "string[]", "输入模态集合", enumValues = Modality.entries.map { it.name }),
         FieldSpec("output_modalities", "string[]", "输出模态集合", enumValues = Modality.entries.map { it.name }),
-        FieldSpec("context_tokens", "integer", "上下文窗口 token 数（0 = 使用默认 262000）"),
+        FieldSpec("context_tokens", "integer", "上下文窗口 token 数（0 = 使用默认 128000）"),
         FieldSpec("temperature", "number|null", "采样温度 0..2（null 恢复协议默认）"),
         FieldSpec("top_p", "number|null", "采样 Top-P 0..1（null 恢复协议默认）"),
         FieldSpec("max_output_tokens", "integer|null", "最大输出 token（null 恢复协议默认）"),
@@ -161,7 +161,7 @@ internal class ModelDomainHandler(private val deps: AppConfigDeps) : ConfigDomai
         val providerId = args.strOrNull("parent_id")
         val list = if (providerId != null) deps.models.getByProvider(providerId) else deps.models.models.first()
         if (list.isEmpty()) return okResult("当前没有符合条件的模型。")
-        val limit = args.intOrNull("limit")?.coerceIn(1, 200) ?: 60
+        val limit = com.mine.mio.core.tools.ToolArgGuards.optPositiveInt(args, "limit", 60, 200)
         val shown = list.take(limit)
         val lines = shown.map { m ->
             "· ${m.id}｜${m.displayName}（wire=${m.wireId}）｜type=${m.type}｜provider=${m.providerId}" +

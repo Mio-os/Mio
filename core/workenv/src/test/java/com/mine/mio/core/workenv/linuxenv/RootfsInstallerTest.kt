@@ -107,16 +107,23 @@ class RootfsInstallerTest {
     }
 
     @Test
-    fun `sha256 不符_照样装_用户令不校验`() = runBlocking {
+    fun `sha256 不符_拒绝并尝试下一镜像源_自定义空 sha256 仍放行`() = runBlocking {
         val bytesA = fixture("a.txt")
         val bytesB = fixture("b.txt")
         val envId = createEnv()
         val fake = FakeDownloader(bytesB)
         val installer = installer(fake, specFor(bytesA))
 
-        assertNull(installer.install(envId))
-        assertEquals(listOf(url1), fake.attempted)
-        assertTrue(installer.statusOf(envId) is LinuxEnvStatus.Installed)
+        val err = installer.install(envId)
+        assertTrue(err != null && err.contains("SHA-256"), "预期 SHA-256 校验拦截，实际：$err")
+        assertEquals(listOf(url1, url2), fake.attempted)
+        assertTrue(installer.statusOf(envId) is LinuxEnvStatus.NotInstalled)
+
+        // 正例：未声明预期 sha256（自定义源）时正常安装并记录实算值
+        val customSpec = specFor(bytesA).copy(sha256 = "")
+        val fakeCustom = FakeDownloader(bytesB)
+        val customInstaller = installer(fakeCustom, customSpec)
+        assertNull(customInstaller.install(envId))
         val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(envDir(envId)))
         assertEquals(sha256Of(bytesB), meta!!.sha256)
     }

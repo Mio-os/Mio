@@ -213,7 +213,7 @@ def verify_sqlite_column_golden(root: Path, errors: list[str]) -> None:
         (
             "knowledge",
             "core/knowledge/schemas/com.mine.mio.core.knowledge.db.KnowledgeDatabase/1.json",
-            "core-rs/crates/mio-knowledge/src/knowledge_db.rs",
+            "core-rs/crates/mio-knowledge/src/knowledge_schema.rs",
         ),
         (
             "memory",

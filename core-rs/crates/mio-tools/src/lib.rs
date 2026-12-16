@@ -11,6 +11,7 @@ pub mod device_tools;
 pub mod google_tools;
 pub mod interaction;
 pub mod mcp;
+pub mod mcp_apps;
 mod mcp_skills;
 mod mcp_transport;
 pub mod patch_git;
@@ -27,6 +28,7 @@ pub mod search_tools;
 pub mod shell_tools;
 pub mod skill_tools;
 pub mod skills;
+mod todo_store;
 pub mod vertical_search_tools;
 pub mod web_grab;
 pub mod web_search;
@@ -41,7 +43,7 @@ pub use checkpoint::{
     is_workspace_mutating_tool, CaptureCheckpointRequest, ShadowGitCheckpointManager,
     MAX_CHECKPOINTS_PER_WORKSPACE, MAX_CHECKPOINT_FILE_BYTES,
 };
-pub use worktree::{SubagentWorktreeManager, WorktreeLease, WorktreeSummary};
+pub use worktree::{SubagentWorktreeManager, WorktreeGuard, WorktreeLease, WorktreeSummary};
 pub use device::{
     escape_xml_attr, format_device_hits, match_text, text_overlap_score, DeviceAppEntry,
     DeviceBackend, DeviceCapabilities, DeviceElementHit, DeviceFindOutcome, DeviceForegroundApp,
@@ -54,7 +56,8 @@ pub use google_tools::{
 };
 pub use interaction::{AskUserTool, InteractionHub, PresentTool, TodoReadTool, TodoWriteTool};
 pub use mcp::{
-    parse_tool_call_result, McpCallOptions, McpClient, McpRemoteTool, McpRpcError, McpToolAdapter,
+    build_mcp_app_part, parse_tool_call_result, McpCallOptions, McpClient, McpRemoteTool,
+    McpRpcError, McpToolAdapter, NegotiatedHttpSession,
 };
 pub use patch_git::{apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool};
 pub use platform::{
@@ -64,8 +67,9 @@ pub use platform::{
 };
 pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
 pub use registry::{
-    opt_positive_usize, resolve_safe_path, tool_groups, Tool, ToolCallContext, ToolCatalogMeta,
-    ToolDescriptionStore, ToolRegistry, ToolResult,
+    opt_positive_f64, opt_positive_u64, opt_positive_usize, resolve_safe_path, tool_groups,
+    validate_known_args, Tool, ToolCallContext, ToolCatalogMeta, ToolDescriptionStore,
+    ToolRegistry, ToolResult,
 };
 pub use reveal::ToolRevealRegistry;
 pub use sandbox::{

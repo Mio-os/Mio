@@ -123,7 +123,7 @@ internal class SessionIndexDomainHandler(private val deps: AppConfigDeps) : Conf
                     if (s.id == call.sessionId) "｜当前会话" else "",
             )
         }
-        val limit = args.intOrNull("limit")?.coerceIn(1, 200) ?: 30
+        val limit = com.mine.mio.core.tools.ToolArgGuards.optPositiveInt(args, "limit", 30, 200)
         val all = deps.sessions.observeMainSessions().first()
         if (all.isEmpty()) return okResult("当前没有主会话。")
         val shown = all.take(limit)

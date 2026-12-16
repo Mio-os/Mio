@@ -69,18 +69,19 @@ class PluginAgentHookBridge(
     private val observerJob: Job
 
     init {
-        syncNow(pluginManager.plugins.value)
+        syncNow()
         observerJob = scope.launch {
-            combine(pluginManager.plugins, pluginManager.configVersion) { plugins, _ -> plugins }
-                .collect { syncNow(it) }
+            combine(pluginManager.plugins, pluginManager.configVersion) { _, _ -> Unit }
+                .collect { syncNow() }
         }
     }
 
-    fun syncNow(plugins: List<InstalledPlugin> = pluginManager.plugins.value) {
+    fun syncNow(plugins: List<InstalledPlugin>? = null) {
         synchronized(lock) {
+            val current = plugins ?: pluginManager.plugins.value
             activeRegistrations.forEach { it.unregister() }
             activeRegistrations.clear()
-            plugins
+            current
                 .filter { it.enabled && it.manifest.hooks.isNotEmpty() && PluginPermission.AGENT_HOOKS.key in it.manifest.permissions }
                 .forEach { plugin ->
                     plugin.manifest.hooks.forEachIndexed { index, spec ->

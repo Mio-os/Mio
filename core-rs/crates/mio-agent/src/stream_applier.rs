@@ -347,6 +347,28 @@ impl RoundStreamApplier {
                 self.step_block_order = order.clone();
                 self.block_order = order;
             }
+            ChatStreamEvent::SearchUpdate(incoming) => {
+                self.note_first_token(now);
+                if let Some((idx, ChatMessagePart::WebSearch { report })) = self
+                    .parts
+                    .iter_mut()
+                    .enumerate()
+                    .rev()
+                    .find(|(_, p)| matches!(p, ChatMessagePart::WebSearch { .. }))
+                {
+                    merge_search_reports(report, &incoming);
+                    out.patches.push(PartPatch::ReplacePart {
+                        index: idx,
+                        part: ChatMessagePart::WebSearch {
+                            report: report.clone(),
+                        },
+                    });
+                } else {
+                    let part = ChatMessagePart::WebSearch { report: incoming };
+                    self.parts.push(part.clone());
+                    out.patches.push(PartPatch::AppendPart { part });
+                }
+            }
             ChatStreamEvent::Done { usage, paused } => {
                 if let Some(close_patch) = self.close_open_thinking(now) {
                     out.patches.push(close_patch);
@@ -488,6 +510,44 @@ impl RoundStreamApplier {
             Some(self.current_stats(now))
         } else {
             None
+        }
+    }
+}
+
+fn merge_search_reports(dst: &mut serde_json::Value, src: &serde_json::Value) {
+    let (Some(d), Some(s)) = (dst.as_object_mut(), src.as_object()) else {
+        return;
+    };
+    if let Some(st) = s.get("status").and_then(|v| v.as_str()) {
+        d.insert("status".to_string(), serde_json::Value::String(st.to_string()));
+    }
+    if let Some(in_q) = s.get("queries").and_then(|v| v.as_array()) {
+        let entry = d
+            .entry("queries".to_string())
+            .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+        if let Some(arr) = entry.as_array_mut() {
+            for q in in_q {
+                if !arr.contains(q) {
+                    arr.push(q.clone());
+                }
+            }
+        }
+    }
+    if let Some(in_src) = s.get("sources").and_then(|v| v.as_array()) {
+        let entry = d
+            .entry("sources".to_string())
+            .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+        if let Some(arr) = entry.as_array_mut() {
+            for item in in_src {
+                let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                let dup = !url.is_empty()
+                    && arr
+                        .iter()
+                        .any(|e| e.get("url").and_then(|v| v.as_str()) == Some(url));
+                if !dup {
+                    arr.push(item.clone());
+                }
+            }
         }
     }
 }

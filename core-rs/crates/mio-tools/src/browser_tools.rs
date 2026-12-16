@@ -517,7 +517,7 @@ impl Tool for BrowserScreenshotTool {
         let img_path = if let Some(cached) = cap.cached_path.filter(|p| p.is_file()) {
             cached
         } else {
-            match write_ephemeral_browser_screenshot(&cap.bytes, cap.ext) {
+            match write_ephemeral_browser_screenshot(&ctx.workspace_root, &cap.bytes, cap.ext) {
                 Ok(p) => p,
                 Err(e) => return ToolResult::err(format!("缓存页面截图失败：{e}")),
             }
@@ -534,9 +534,20 @@ fn should_fallback_open_new_tab(err: &str) -> bool {
         || low.contains("no active tab")
 }
 
-fn write_ephemeral_browser_screenshot(bytes: &[u8], ext: &str) -> std::io::Result<std::path::PathBuf> {
+fn write_ephemeral_browser_screenshot(
+    workspace_root: &std::path::Path,
+    bytes: &[u8],
+    ext: &str,
+) -> std::io::Result<std::path::PathBuf> {
     const MAX_KEEP: usize = 20;
-    let dir = std::env::temp_dir().join("mio-browser-shots");
+    let base = if !workspace_root.as_os_str().is_empty() && workspace_root.is_dir() {
+        workspace_root.join(".mio-tmp")
+    } else if let Some(td) = std::env::var("TMPDIR").ok().filter(|s| !s.trim().is_empty()) {
+        std::path::PathBuf::from(td)
+    } else {
+        std::env::temp_dir() // temp-dir-ok: 仅无 workspace_root 与 TMPDIR 时的兜底
+    };
+    let dir = base.join("mio-browser-shots");
     std::fs::create_dir_all(&dir)?;
     if let Ok(entries) = std::fs::read_dir(&dir) {
         let mut files: Vec<(std::path::PathBuf, std::time::SystemTime)> = entries

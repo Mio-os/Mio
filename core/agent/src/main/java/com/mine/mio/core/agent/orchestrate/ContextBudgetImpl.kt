@@ -12,6 +12,7 @@ import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.session.AgentConfigResolver
 import com.mine.mio.core.domain.session.BudgetOutcome
 import com.mine.mio.core.domain.session.ContextBudget
+import com.mine.mio.core.domain.task.CompactionBreaker
 import com.mine.mio.core.domain.task.CompactionPrune
 import com.mine.mio.core.domain.task.CompressConfig
 import com.mine.mio.core.domain.task.CompressionBudget
@@ -52,6 +53,8 @@ class ContextBudgetImpl(
     private val contextViewStore: com.mine.mio.core.domain.context.ContextViewStore? = null,
     // 摘要正式落库后的即时通知口（生产接 RuntimeTimeline::changed，驱动摘要卡与上下文环实时刷新）。
     private val onCompacted: ((String) -> Unit)? = null,
+    // 按会话隔离的自动压缩熔断器（失败 3 次或压不动 3 次自动停手，手动 /compact 不受影响）。
+    private val compactionBreaker: CompactionBreaker = CompactionBreaker(),
 ) : ContextBudget {
 
     override suspend fun fold(
@@ -90,9 +93,13 @@ class ContextBudgetImpl(
         }
     }
 
-    // 后台预压缩入口（回复提交后异步调用）：越过预压缩线（默认 50%）即在后台正式摘要并落库当新锚点。
+    // 后台预压缩入口（回复提交后异步调用）：
+    // 先执行 L2 零成本观察遮蔽（有 ContextViewStore 且保护尾 8 条后可批量省出 ≥16K Token 时直接遮蔽，零 LLM 调用）；
+    // 若无法通过零成本遮蔽降回预压线以下，再落入 L3 后台摘要并落库当新锚点。
     suspend fun tryPreCompact(assistant: Assistant, sessionId: String, chain: List<ChatMessage>): Boolean {
-        if (preCompactionCache.isCircuitOpen(sessionId)) return false
+        if (preCompactionCache.isCircuitOpen(sessionId) || synchronized(compactionBreaker) { compactionBreaker.isPaused(sessionId) }) {
+            return false
+        }
         val session = sessionRepo.getById(sessionId) ?: return false
         val sessionConfig = AgentConfigResolver.forSession(session)
         val prePercent = sessionConfig.compressPrecompactPercent
@@ -106,6 +113,12 @@ class ContextBudgetImpl(
         val decision = CompressionPlanner.decide(chain, config, Trigger.Auto, budget, pinnedIds)
         val plan = (decision as? Decision.Compress)?.plan ?: return false
 
+        // L2 零成本观察遮蔽（对齐 docs/specs/agent-limits.md）：保护最近 8 条消息，仅批量遮蔽含大工具输出的早期消息。
+        if (tryZeroCostObservationMasking(sessionId, chain, pinnedIds)) {
+            onCompacted?.invoke(sessionId)
+            return true
+        }
+
         val flight = preCompactionCache.tryStartFlight(sessionId) ?: return false
         var outcome: BudgetOutcome = BudgetOutcome.Failed("预压缩未完成")
         return try {
@@ -113,10 +126,12 @@ class ContextBudgetImpl(
             when (outcome) {
                 is BudgetOutcome.Compressed -> {
                     preCompactionCache.recordSuccess(sessionId)
+                    synchronized(compactionBreaker) { compactionBreaker.noteAutoSuccess(sessionId) }
                     true
                 }
                 else -> {
                     preCompactionCache.recordFailure(sessionId)
+                    synchronized(compactionBreaker) { compactionBreaker.noteAutoFailure(sessionId) }
                     MineLog.w("Compaction", "后台预压缩失败：${(outcome as? BudgetOutcome.Failed)?.reason}，session=$sessionId")
                     false
                 }
@@ -126,12 +141,42 @@ class ContextBudgetImpl(
             throw e
         } catch (t: Throwable) {
             preCompactionCache.recordFailure(sessionId)
+            synchronized(compactionBreaker) { compactionBreaker.noteAutoFailure(sessionId) }
             outcome = BudgetOutcome.Failed(t.message ?: "预压缩失败")
             MineLog.w("Compaction", "后台预压缩异常：${t.message}，session=$sessionId")
             false
         } finally {
             preCompactionCache.finishFlight(sessionId, flight, outcome)
         }
+    }
+
+    private suspend fun tryZeroCostObservationMasking(
+        sessionId: String,
+        chain: List<ChatMessage>,
+        pinnedIds: Set<String>,
+    ): Boolean {
+        val store = contextViewStore ?: return false
+        val protectTail = 8
+        if (chain.size <= protectTail) return false
+        val view = store.get(sessionId)
+        val candidates = mutableListOf<String>()
+        var savedTokens = 0
+        for (i in 0 until (chain.size - protectTail)) {
+            val msg = chain[i]
+            if (msg.id in pinnedIds || msg.id in view.hiddenIds) continue
+            if (CompressionPlanner.isSummary(msg)) continue
+            val toolChars = msg.parts.filterIsInstance<com.mine.mio.core.model.ChatMessagePart.Tool>()
+                .sumOf { it.content.length }
+            if (toolChars >= 2_000) {
+                candidates += msg.id
+                savedTokens += toolChars / 3
+            }
+        }
+        if (candidates.isEmpty() || savedTokens < 16_000) return false
+        store.update(sessionId) { cur ->
+            cur.copy(hiddenIds = cur.hiddenIds + candidates, revision = cur.revision + 1L)
+        }
+        return true
     }
 
     private suspend fun foldBlocking(
@@ -174,7 +219,12 @@ class ContextBudgetImpl(
                     is Decision.Skip -> BudgetOutcome.Skipped(decision.reason)
                     is Decision.Compress -> {
                         executeAndPersist(assistant, sessionId, activeChain, decision.plan, sessionConfig, chatModelId)
-                            .also { if (it is BudgetOutcome.Compressed) preCompactionCache.recordSuccess(sessionId) }
+                            .also {
+                                if (it is BudgetOutcome.Compressed) {
+                                    preCompactionCache.recordSuccess(sessionId)
+                                    synchronized(compactionBreaker) { compactionBreaker.clear(sessionId) }
+                                }
+                            }
                     }
                 }
                 outcome

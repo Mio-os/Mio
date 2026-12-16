@@ -25,19 +25,25 @@ class ToolSettingsRepositoryImpl(
     private val json = Json { ignoreUnknownKeys = true }
 
     override val vercelGatewayApiKey: Flow<String> =
-        dao.observeValue(NAMESPACE, KEY_VERCEL_GATEWAY).map { it.orEmpty() }
+        dao.observeValue(NAMESPACE, KEY_VERCEL_GATEWAY).map { it?.let(cipher::decrypt).orEmpty() }
 
     override suspend fun setVercelGatewayApiKey(apiKey: String) {
         val value = apiKey.trim()
         if (value.isEmpty()) dao.delete(NAMESPACE, KEY_VERCEL_GATEWAY)
-        else dao.upsert(ServerSettingEntity(NAMESPACE, KEY_VERCEL_GATEWAY, value, System.currentTimeMillis()))
+        else dao.upsert(
+            ServerSettingEntity(NAMESPACE, KEY_VERCEL_GATEWAY, cipher.encrypt(value), System.currentTimeMillis()),
+        )
     }
 
     override val hanimeCookie: Flow<String> =
-        dao.observeValue(NAMESPACE, KEY_HANIME_COOKIE).map { it.orEmpty() }
+        dao.observeValue(NAMESPACE, KEY_HANIME_COOKIE).map { it?.let(cipher::decrypt).orEmpty() }
 
     override suspend fun setHanimeCookie(cookie: String) {
-        dao.upsert(ServerSettingEntity(NAMESPACE, KEY_HANIME_COOKIE, cookie, System.currentTimeMillis()))
+        val value = cookie.trim()
+        if (value.isEmpty()) dao.delete(NAMESPACE, KEY_HANIME_COOKIE)
+        else dao.upsert(
+            ServerSettingEntity(NAMESPACE, KEY_HANIME_COOKIE, cipher.encrypt(value), System.currentTimeMillis()),
+        )
     }
 
     override val mcpLongTaskServerIds: Flow<Set<String>> =

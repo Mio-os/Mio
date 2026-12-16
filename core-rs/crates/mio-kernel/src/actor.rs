@@ -91,6 +91,11 @@ pub enum SessionCommand {
         source: String,
         reply: oneshot::Sender<bool>,
     },
+    DeliverReceipt {
+        receipt_id: String,
+        parts: Vec<ChatMessagePart>,
+        source: String,
+    },
     PendingList {
         reply: oneshot::Sender<Vec<PendingMessageDto>>,
     },
@@ -468,6 +473,40 @@ impl SessionActor {
                         let _ = reply.send(false);
                     }
                 }
+                SessionCommand::DeliverReceipt {
+                    receipt_id,
+                    parts,
+                    source,
+                } => {
+                    if parts.is_empty() {
+                        continue;
+                    }
+                    self.inbox.offer_receipt(receipt_id, parts, source);
+                    self.publish_pending_queue();
+                    // 若父会话当前已空闲且未被用户硬停止，立即拉起后续回合消费该回执
+                    if !self.hard_stopped && self.active_run.is_none() {
+                        if let Some(next) = self.inbox.take_next_turn() {
+                            self.publish_pending_queue();
+                            let next_run_id = Uuid::new_v4().to_string();
+                            let next_reply_id = Uuid::new_v4().to_string();
+                            let next_source = RunSource::parse_wire(&next.source);
+                            self.start_turn(
+                                TurnSpec {
+                                    session_id: self.session_id.clone(),
+                                    run_id: next_run_id,
+                                    reply_id: next_reply_id,
+                                    user_message_id: None,
+                                    user_parts: Some(next.parts),
+                                    user_source: next.source,
+                                    target_slot_id: None,
+                                    truncate_after_message_id: None,
+                                    max_steps: None,
+                                },
+                                next_source,
+                            );
+                        }
+                    }
+                }
                 SessionCommand::PendingList { reply } => {
                     let _ = reply.send(self.inbox.snapshot_dtos());
                 }
@@ -540,14 +579,16 @@ impl SessionActor {
                     if let Some(rec) = terminal_rec {
                         let _ = self.db.save_run_terminal(&rec);
                     }
-                    if finished_source == RunSource::Schedule && outcome.state == "FAILED" {
-                        let reason = outcome
-                            .failure_code
-                            .clone()
-                            .unwrap_or_else(|| "自动化执行失败".to_string());
-                        self.automations.record_session_error(&self.session_id, reason);
+                    if finished_source == RunSource::Schedule {
+                        if outcome.state == "FAILED" {
+                            let reason = outcome
+                                .failure_code
+                                .clone()
+                                .unwrap_or_else(|| "自动化执行失败".to_string());
+                            self.automations.record_session_error(&self.session_id, reason);
+                        }
+                        self.automations.clear_active_run(&self.session_id);
                     }
-                    self.automations.clear_active_run(&self.session_id);
                     if self
                         .active_run
                         .as_ref()

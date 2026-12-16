@@ -110,7 +110,7 @@ class PluginHookAnchorsV3Test {
             )
 
             val manager = PluginManager(pluginsDir = pluginsDir, jsEngine = engine)
-            manager.installFrom(stagingDir, emptySet(), removeSource = false)
+            manager.installFrom(stagingDir, emptySet(), removeSource = false, confirmHighRisk = true)
             manager.setEnabled("p_anchors_v3", true)
 
             val registry = TurnPipelineRegistry()

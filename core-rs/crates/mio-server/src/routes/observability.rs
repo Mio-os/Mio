@@ -127,15 +127,22 @@ async fn read_session_logs(
     Query(query): Query<SessionLogQuery>,
 ) -> Response {
     let limit = query.limit.unwrap_or(DEFAULT_LOG_LIMIT);
-    let events = state.kernel.trace().read_tail(&session_id, limit);
-    Json(events).into_response()
+    let trace = state.kernel.trace().clone();
+    match tokio::task::spawn_blocking(move || trace.read_tail(&session_id, limit)).await {
+        Ok(events) => Json(events).into_response(),
+        Err(e) => crate::internal_error(e.to_string()),
+    }
 }
 
 async fn read_session_logs_indexed(
     State(state): State<Arc<AppState>>,
     Path(session_id): Path<String>,
 ) -> Response {
-    Json(state.kernel.trace().read_indexed(&session_id)).into_response()
+    let trace = state.kernel.trace().clone();
+    match tokio::task::spawn_blocking(move || trace.read_indexed(&session_id)).await {
+        Ok(indexed) => Json(indexed).into_response(),
+        Err(e) => crate::internal_error(e.to_string()),
+    }
 }
 
 async fn page_session_logs_before(
@@ -143,11 +150,15 @@ async fn page_session_logs_before(
     Path(session_id): Path<String>,
     Json(body): Json<SessionLogPageRequestDto>,
 ) -> Response {
-    let page = state
-        .kernel
-        .trace()
-        .page_before(&session_id, body.before.as_ref(), body.limit);
-    Json(page).into_response()
+    let trace = state.kernel.trace().clone();
+    match tokio::task::spawn_blocking(move || {
+        trace.page_before(&session_id, body.before.as_ref(), body.limit)
+    })
+    .await
+    {
+        Ok(page) => Json(page).into_response(),
+        Err(e) => crate::internal_error(e.to_string()),
+    }
 }
 
 async fn read_session_log_detail(
@@ -155,9 +166,11 @@ async fn read_session_log_detail(
     Path(session_id): Path<String>,
     Json(body): Json<SessionLogDetailRequestDto>,
 ) -> Response {
-    match state.kernel.trace().read_detail(&session_id, &body.entry) {
-        Some(detail) => Json(detail).into_response(),
-        None => not_found("Session event detail not found"),
+    let trace = state.kernel.trace().clone();
+    match tokio::task::spawn_blocking(move || trace.read_detail(&session_id, &body.entry)).await {
+        Ok(Some(detail)) => Json(detail).into_response(),
+        Ok(None) => not_found("Session event detail not found"),
+        Err(e) => crate::internal_error(e.to_string()),
     }
 }
 
@@ -165,9 +178,12 @@ async fn get_prompt_snapshot(
     State(state): State<Arc<AppState>>,
     Path(hash): Path<String>,
 ) -> Response {
-    match state.kernel.trace().read_snapshot(&hash) {
-        Some(text) => Json(StringValueDto::some(text)).into_response(),
-        None => not_found(format!("Snapshot '{hash}' not found")),
+    let trace = state.kernel.trace().clone();
+    let hash_for_err = hash.clone();
+    match tokio::task::spawn_blocking(move || trace.read_snapshot(&hash)).await {
+        Ok(Some(text)) => Json(StringValueDto::some(text)).into_response(),
+        Ok(None) => not_found(format!("Snapshot '{hash_for_err}' not found")),
+        Err(e) => crate::internal_error(e.to_string()),
     }
 }
 
@@ -179,9 +195,12 @@ async fn get_network_request_body(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    match state.kernel.trace().network_logs.request_body(&id) {
-        Some(body) => ([(CONTENT_TYPE, "application/octet-stream")], body).into_response(),
-        None => not_found(format!("Request body '{id}' not found")),
+    let logs = state.kernel.trace().network_logs.clone();
+    let id_for_err = id.clone();
+    match tokio::task::spawn_blocking(move || logs.request_body(&id)).await {
+        Ok(Some(body)) => ([(CONTENT_TYPE, "application/octet-stream")], body).into_response(),
+        Ok(None) => not_found(format!("Request body '{id_for_err}' not found")),
+        Err(e) => crate::internal_error(e.to_string()),
     }
 }
 

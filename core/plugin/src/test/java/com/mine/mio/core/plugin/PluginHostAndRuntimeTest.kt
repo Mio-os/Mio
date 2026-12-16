@@ -73,7 +73,7 @@ class PluginHostAndRuntimeTest {
         File(dir, "main.js").writeText("function on_start() {}\nfunction on_poll() {}")
         val manager = PluginManager(tempDir("rt-plugins"), jsEngine = NodeTestJsEngine())
         val ex = assertThrows(PluginException::class.java) {
-            runBlocking { manager.installFrom(dir, emptySet()) }
+            runBlocking { manager.installFrom(dir, emptySet(), confirmHighRisk = true) }
         }
         assertTrue(ex.message.orEmpty().contains("on_event"))
     }
@@ -114,7 +114,7 @@ class PluginHostAndRuntimeTest {
             }
             """.trimIndent(),
         )
-        manager.installFrom(staging, emptySet())
+        manager.installFrom(staging, emptySet(), confirmHighRisk = true)
         val tool = manager.pluginTools().single()
         val emptyArgs = JsonObject(emptyMap())
         val out = tool.invoke(emptyArgs, ToolCallContext(tool = tool, name = tool.definition.name, arguments = emptyArgs, sessionId = "s1"))
@@ -146,7 +146,7 @@ class PluginHostAndRuntimeTest {
             }
             """.trimIndent(),
         )
-        manager.installFrom(staging, emptySet())
+        manager.installFrom(staging, emptySet(), confirmHighRisk = true)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val bridge = PluginRuntimeBridge(manager, scope)

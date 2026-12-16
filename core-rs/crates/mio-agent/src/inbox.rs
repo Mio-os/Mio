@@ -1,7 +1,9 @@
 use mio_llm::{PromptImage, PromptMessage, PromptVideo};
 use mio_model::{ChatMessagePart, PendingMessageDto, RunSource};
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
+use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 /// 会话收件箱条目档位：
@@ -55,6 +57,7 @@ pub const MAX_INBOX_ITEMS: usize = 64;
 #[derive(Debug, Clone, Default)]
 pub struct SessionInbox {
     inner: Arc<Mutex<VecDeque<PendingInput>>>,
+    notify: Arc<Notify>,
 }
 
 impl SessionInbox {
@@ -132,6 +135,8 @@ impl SessionInbox {
             parts,
         };
         q.push_back(item.clone());
+        drop(q);
+        self.notify.notify_waiters();
         Ok(item)
     }
 
@@ -161,6 +166,8 @@ impl SessionInbox {
             }
         }
         q.push_back(item.clone());
+        drop(q);
+        self.notify.notify_waiters();
         item
     }
 
@@ -169,6 +176,8 @@ impl SessionInbox {
         let mut q = self.inner.lock().expect("session inbox lock poisoned");
         if let Some(item) = q.iter_mut().find(|i| i.id == id && i.kind == PendingKind::Turn) {
             item.kind = PendingKind::Steer;
+            drop(q);
+            self.notify.notify_waiters();
             return true;
         }
         false
@@ -225,6 +234,56 @@ impl SessionInbox {
     pub fn has_steer(&self) -> bool {
         let q = self.inner.lock().expect("session inbox lock poisoned");
         q.iter().any(|i| i.kind == PendingKind::Steer)
+    }
+
+    /// 原子认领队列中匹配 `wanted` ID 集合的全部 `Receipt` 条目（保序移除并返回）。
+    pub fn claim_receipts(&self, wanted: &HashSet<String>) -> Vec<PendingInput> {
+        if wanted.is_empty() {
+            return Vec::new();
+        }
+        let mut q = self.inner.lock().expect("session inbox lock poisoned");
+        let mut claimed = Vec::new();
+        let mut keep = VecDeque::with_capacity(q.len());
+        while let Some(item) = q.pop_front() {
+            if item.kind == PendingKind::Receipt && wanted.contains(&item.id) {
+                claimed.push(item);
+            } else {
+                keep.push_back(item);
+            }
+        }
+        *q = keep;
+        claimed
+    }
+
+    pub fn has_any_receipt(&self, wanted: &HashSet<String>) -> bool {
+        if wanted.is_empty() {
+            return false;
+        }
+        let q = self.inner.lock().expect("session inbox lock poisoned");
+        q.iter()
+            .any(|i| i.kind == PendingKind::Receipt && wanted.contains(&i.id))
+    }
+
+    /// 协作等待目标回执或用户即时插话到达（严格在检查状态前注册 `notified()` 杜绝丢失唤醒，支持 `CancellationToken` 秒级中断）。
+    pub async fn wait_for_receipt_or_steer(
+        &self,
+        wanted: &HashSet<String>,
+        cancel: &CancellationToken,
+    ) -> bool {
+        loop {
+            let notified = self.notify.notified();
+            if cancel.is_cancelled() {
+                return false;
+            }
+            if self.has_steer() || self.has_any_receipt(wanted) {
+                return true;
+            }
+            tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return false,
+                _ = notified => {}
+            }
+        }
     }
 
     pub fn snapshot_dtos(&self) -> Vec<PendingMessageDto> {

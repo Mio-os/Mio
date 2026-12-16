@@ -168,11 +168,16 @@ pub fn upsert_automation_task(conn: &Connection, task: &AutomationTask) -> Resul
 
 pub fn delete_automation_task(conn: &Connection, id: &str) -> Result<bool, DbError> {
     let tx = conn.unchecked_transaction()?;
-    tx.execute(
-        "DELETE FROM agent_config WHERE scope = 'AUTOMATION' AND owner_id = ?1",
+    let n = tx.execute(
+        "DELETE FROM automation_tasks WHERE id = ?1 AND kind != 'SYSTEM'",
         params![id],
     )?;
-    let n = tx.execute("DELETE FROM automation_tasks WHERE id = ?1", params![id])?;
+    if n > 0 {
+        tx.execute(
+            "DELETE FROM agent_config WHERE scope = 'AUTOMATION' AND owner_id = ?1",
+            params![id],
+        )?;
+    }
     tx.commit()?;
     Ok(n > 0)
 }

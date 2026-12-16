@@ -25,6 +25,82 @@ impl DbChatPorts {
         cancel: CancellationToken,
         allow_tools: bool,
     ) -> Result<AgentStepResult, AgentLoopError> {
+        let initial = self
+            .run_llm_request_once(step, messages, cancel.clone(), allow_tools)
+            .await;
+        let Err(AgentLoopError::Failed(err_str)) = initial else {
+            return initial;
+        };
+        if cancel.is_cancelled() {
+            return Err(AgentLoopError::Cancelled);
+        }
+
+        // 1. 图像不支持 / 过大响应式恢复：自动卸载历史图片后重试一次并冻结前缀
+        if super::target::is_image_error(&err_str) {
+            if let Some(rewritten) = super::target::offload_images_from_messages(messages) {
+                tracing::warn!(session_id = %self.spec.session_id, error = %err_str, "检测到模型拒绝图像载荷，自动卸载历史图片并重试");
+                let mut retried = self
+                    .run_llm_request_once(step, &rewritten, cancel.clone(), allow_tools)
+                    .await?;
+                retried.rewritten_messages = Some(rewritten);
+                return Ok(retried);
+            }
+        }
+
+        // 2. 上下文溢出响应式恢复：激进遮蔽工具输出 + 同模型 KV 复用内联压缩后重试一次
+        if super::target::is_context_overflow_error(&err_str) {
+            let masked = super::target::force_mask_tool_messages(messages);
+            let candidate = masked.as_deref().unwrap_or(messages);
+            let compacted = if !self
+                .context_views
+                .is_compaction_breaker_open(&self.spec.session_id)
+            {
+                match crate::compressor::compress_inline_with_prefix(
+                    &self.llm,
+                    &self.retry_config,
+                    &self.provider,
+                    &self.model,
+                    &self.active_tool_definitions(),
+                    candidate,
+                    cancel.clone(),
+                )
+                .await
+                {
+                    Ok(Some(c)) => {
+                        self.context_views
+                            .record_compaction_success(&self.spec.session_id);
+                        Some(c)
+                    }
+                    Ok(None) => None,
+                    Err(_) => {
+                        self.context_views
+                            .record_compaction_failure(&self.spec.session_id);
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            if let Some(rewritten) = compacted.or(masked) {
+                tracing::warn!(session_id = %self.spec.session_id, error = %err_str, "检测到上下文溢出，已完成应急压缩/遮蔽并重试");
+                let mut retried = self
+                    .run_llm_request_once(step, &rewritten, cancel.clone(), allow_tools)
+                    .await?;
+                retried.rewritten_messages = Some(rewritten);
+                return Ok(retried);
+            }
+        }
+
+        Err(AgentLoopError::Failed(err_str))
+    }
+
+    async fn run_llm_request_once(
+        &self,
+        step: u32,
+        messages: &[PromptMessage],
+        cancel: CancellationToken,
+        allow_tools: bool,
+    ) -> Result<AgentStepResult, AgentLoopError> {
         {
             let mut guard = self.applier.lock().expect("applier lock poisoned");
             guard.begin_step();

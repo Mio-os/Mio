@@ -15,9 +15,8 @@ use crate::media::MediaStore;
 use crate::r2_media::R2MediaStore;
 use crate::runner::now_epoch_ms;
 use mio_db::MioDb;
-use mio_llm::multimodal::{
-    comfy_submit_prompt_auth, generate_image, inject_comfy_placeholders,
-};
+use mio_llm::comfy_graph::compile_workflow_for_submit;
+use mio_llm::multimodal::{comfy_submit_prompt_auth, generate_image};
 use mio_llm::voice_asr::transcribe_asr_protocol;
 use mio_llm::voice_tts::{stream_tts_pcm_protocol, synthesize_tts_protocol};
 use mio_llm::LlmClient;
@@ -376,7 +375,7 @@ impl CreationProfileStore {
         if base_url.is_empty() {
             return Err("缺少 ComfyUI 服务地址（baseUrl）".to_string());
         }
-        let mut workflow = req
+        let workflow = req
             .offer
             .as_ref()
             .and_then(|o| o.get("graph").or_else(|| o.get("workflow")).cloned())
@@ -403,7 +402,7 @@ impl CreationProfileStore {
             .get("prompt")
             .cloned()
             .unwrap_or_else(|| req.operation.clone());
-        inject_comfy_placeholders(&mut workflow, &vars);
+        let workflow = compile_workflow_for_submit(&workflow, &req.args, &vars)?;
         let client_id = Uuid::new_v4().to_string();
         let pid = comfy_submit_prompt_auth(
             &self.llm.traced_http(),

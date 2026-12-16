@@ -132,12 +132,12 @@ impl Tool for ConfigSchemaTool {
         };
         let desc = match normalize_domain(raw) {
             "global_config" => "global_config（单态，get/patch）：\n\
-                - chatModelId / compressModelId / imageModelId / advancedImageProfileId / defaultAssistantId / presetId / knowledgeBaseId / workspaceId / workenvId: string\n\
-                - localTools: string[]（工具组或工具名）\n\
+                - chatModelId / compressModelId / imageModelId / advancedImageProfileId / defaultAssistantId / presetId / knowledgeBaseId: string\n\
                 - compressTriggerPercent / compressKeepPercent / compressPrecompactPercent / compressRatio: integer\n\
                 - memoryAutoExtract / regexEnabled: boolean\n\
-                - memoryExtractModelId / memoryExtractPresetId: string",
-            "session_config" => "session_config（单态，get/patch）：与 global_config 字段完全一致（稀疏覆盖）；传 null 可清除单项覆盖恢复跟随全局，传 reset=true 一键重置。",
+                - memoryExtractModelId / memoryExtractPresetId: string\n\
+                - 安全字段（localTools / workenvId / workspaceId / workspaceCwd / sandboxMode / sandboxNetwork / enabledHooks / enabledMcpServers / enabledPlugins）禁止经 config_patch 修改，请在设置界面调整。",
+            "session_config" => "session_config（单态，get/patch）：仅限修改当前会话的非安全覆盖字段（与 global_config 同口径）；禁止跨会话篡改与修改安全字段。传 null 可清除单项覆盖恢复跟随全局，传 reset=true 一键重置。",
             "selection" => "selection（单态，只读 get）：返回 { modelId: string, assistantId: string, sessionId: string }。",
             "provider" => "provider（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
                 - 必填：name(string), type(\"OpenAI\"|\"Claude\"|\"Google\"|\"OpenAIResponses\")\n\
@@ -207,10 +207,7 @@ impl Tool for ConfigGetTool {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
-        let limit = args
-            .get("limit")
-            .and_then(Value::as_u64)
-            .map(|n| n.clamp(1, 500) as usize);
+        let limit = mio_tools::opt_positive_usize(args, "limit").map(|n| n.clamp(1, 500));
         let fallback_sid = ctx.session_id.clone();
 
         let out = self
@@ -471,6 +468,20 @@ impl Tool for ConfigPatchTool {
             .cloned()
             .unwrap_or_default();
         let fallback_sid = ctx.session_id.clone();
+        if matches!(domain.as_str(), "global_config" | "session_config") {
+            if let Err(msg) = validate_config_patch_keys(&patch_obj) {
+                return ToolResult::err(msg);
+            }
+        }
+        if domain == "session_config" {
+            if let Some(ref target_sid) = id {
+                if !fallback_sid.trim().is_empty() && target_sid != fallback_sid.trim() {
+                    return ToolResult::err(
+                        "安全拦截：session_config 仅允许修改当前会话自身配置，禁止跨会话篡改。",
+                    );
+                }
+            }
+        }
         let events = self.events_tx.clone();
 
         let out: Result<Result<String, String>, mio_db::DbError> = self
@@ -689,6 +700,41 @@ impl Tool for ConfigDeleteTool {
             Err(e) => ToolResult::err(format!("删除配置失败：{e}")),
         }
     }
+}
+
+fn validate_config_patch_keys(patch: &Map<String, Value>) -> Result<(), String> {
+    const BLOCKED: &[&str] = &[
+        "localTools",
+        "local_tools",
+        "workenvId",
+        "workenv_id",
+        "workspaceId",
+        "workspace_id",
+        "workspaceCwd",
+        "workspace_cwd",
+        "sandboxMode",
+        "sandbox_mode",
+        "sandboxNetwork",
+        "sandbox_network",
+        "enabledHooks",
+        "enabled_hooks",
+        "enabledMcpServers",
+        "enabled_mcp_servers",
+        "enabledPlugins",
+        "enabled_plugins",
+        "sessionPermission",
+        "session_permission",
+        "permissionMode",
+        "permission_mode",
+    ];
+    for key in patch.keys() {
+        if BLOCKED.iter().any(|b| b.eq_ignore_ascii_case(key)) {
+            return Err(format!(
+                "安全拦截：字段 '{key}' 属于权限/沙箱/工具授权边界，禁止模型通过 config_patch 自提权修改，请由用户在设置页操作。"
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn merge_config_patch(base: &mut Value, patch: &Map<String, Value>) {

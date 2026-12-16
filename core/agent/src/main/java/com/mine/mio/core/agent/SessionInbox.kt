@@ -76,6 +76,16 @@ class SessionInbox(
         workspaceBindingId: String? = null,
     ): String {
         val id = (if (kind == PendingKind.STEER) "s_" else "t_") + UUID.randomUUID().toString()
+        while (nextStep.size + nextTurn.size >= MAX_PENDING_ITEMS) {
+            val dropTurnIdx = nextTurn.indexOfFirst { it.handoffRunId == null }
+            if (dropTurnIdx >= 0) {
+                nextTurn.removeAt(dropTurnIdx)
+            } else if (nextStep.isNotEmpty()) {
+                nextStep.removeAt(0)
+            } else {
+                break
+            }
+        }
         target.add(PendingInput(id, kind, preview, message, parts, source, runId, automationTaskId, context, useFrozenAutomationConfig, preparedRequest, workspaceBindingId = workspaceBindingId))
         publish()
         return id
@@ -290,5 +300,9 @@ class SessionInbox(
         _steers.value = nextStep.map { InboxSteer(it.id, it.preview) }
         _turns.value = nextTurn.map { InboxTurn(it.id, it.preview) }
         _pending.value = all - claimedReceipts.toSet()
+    }
+
+    companion object {
+        const val MAX_PENDING_ITEMS = 64
     }
 }

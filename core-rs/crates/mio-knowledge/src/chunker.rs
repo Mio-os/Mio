@@ -1,9 +1,242 @@
-//! 面向中英文混合文档的段落/句边界递归切块器，兼顾 FTS5 的 CJK 二元组分词与余弦相似度数学工具。
+//! 面向中英文混合文档的 Token 估算 + Markdown 标题上下文切块器，兼顾 FTS5 CJK 二元组分词与零分配余弦相似度。
 
 pub const DEFAULT_CHUNK_CHARS: usize = 600;
 pub const DEFAULT_CHUNK_OVERLAP: usize = 80;
+/// Contextual Retrieval 零成本上下文切块目标（~350 估算 Token，重叠 ~50 Token）。
+pub const TARGET_CHUNK_TOKENS: usize = 350;
+pub const OVERLAP_CHUNK_TOKENS: usize = 50;
 
-/// 将原文按段落/换行/中英文句末切分为语义完整的文本块（带滑动重叠）。
+/// 粗略 Token 估算（CJK 字符 ≈ 1 token，连续 ASCII 字母数字按 ceil(len/4) 估算，其余可见字符按 1 计）。
+pub fn estimate_tokens(text: &str) -> usize {
+    let mut tokens = 0usize;
+    let mut ascii_run = 0usize;
+    for ch in text.chars() {
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            ascii_run += 1;
+        } else {
+            if ascii_run > 0 {
+                tokens += ascii_run.div_ceil(4);
+                ascii_run = 0;
+            }
+            if is_cjk(ch) || !ch.is_whitespace() {
+                tokens += 1;
+            }
+        }
+    }
+    if ascii_run > 0 {
+        tokens += ascii_run.div_ceil(4);
+    }
+    tokens
+}
+
+/// 语义上下文切块：按 Markdown `#` / `##` / `###` 标题分段并维护标题栈（跳过代码块围栏），
+/// 将每段按 ~350 估算 Token（重叠 ~50 Token）切块，并为每块注入 `[文档名 > H1 > H2]` 上下文头。
+pub fn chunk_document(doc_name: &str, text: &str) -> Vec<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let clean_name = doc_name.trim();
+    let sections = split_markdown_sections(trimmed);
+    let mut chunks = Vec::new();
+    for (headings, body) in sections {
+        let body = body.trim();
+        if body.is_empty() {
+            continue;
+        }
+        let prefix = format_context_header(clean_name, &headings);
+        let prefix_tokens = estimate_tokens(&prefix);
+        let body_budget = TARGET_CHUNK_TOKENS.saturating_sub(prefix_tokens).max(160);
+        let sub_chunks = chunk_by_tokens(body, body_budget, OVERLAP_CHUNK_TOKENS);
+        for sc in sub_chunks {
+            if prefix.is_empty() {
+                chunks.push(sc);
+            } else {
+                chunks.push(format!("{prefix}\n{sc}"));
+            }
+        }
+    }
+    chunks
+}
+
+fn format_context_header(doc_name: &str, headings: &[String]) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    if !doc_name.is_empty() {
+        parts.push(doc_name);
+    }
+    for h in headings {
+        if !h.is_empty() {
+            parts.push(h.as_str());
+        }
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("[{}]", parts.join(" > "))
+    }
+}
+
+fn split_markdown_sections(text: &str) -> Vec<(Vec<String>, String)> {
+    let mut sections: Vec<(Vec<String>, String)> = Vec::new();
+    let mut stack: Vec<(usize, String)> = Vec::new();
+    let mut cur_buf = String::new();
+    let mut in_fence = false;
+    let mut fence_char = '`';
+
+    for line in text.lines() {
+        let stripped = line.trim_start();
+        if !in_fence {
+            if stripped.starts_with("```") {
+                in_fence = true;
+                fence_char = '`';
+            } else if stripped.starts_with("~~~") {
+                in_fence = true;
+                fence_char = '~';
+            } else if let Some((level, title)) = parse_md_heading(stripped) {
+                if !cur_buf.trim().is_empty() {
+                    let h = stack.iter().map(|(_, t)| t.clone()).collect();
+                    sections.push((h, std::mem::take(&mut cur_buf)));
+                }
+                while let Some((top_lvl, _)) = stack.last() {
+                    if *top_lvl >= level {
+                        stack.pop();
+                    } else {
+                        break;
+                    }
+                }
+                stack.push((level, title));
+                continue;
+            }
+        } else if (fence_char == '`' && stripped.starts_with("```"))
+            || (fence_char == '~' && stripped.starts_with("~~~"))
+        {
+            in_fence = false;
+        }
+        if !cur_buf.is_empty() {
+            cur_buf.push('\n');
+        }
+        cur_buf.push_str(line);
+    }
+    if !cur_buf.trim().is_empty() {
+        let h = stack.iter().map(|(_, t)| t.clone()).collect();
+        sections.push((h, cur_buf));
+    } else if sections.is_empty() && !stack.is_empty() {
+        // 仅含标题行时也保留一条摘要块，避免整篇文档被切成 0 块
+        let joined = stack
+            .iter()
+            .map(|(_, t)| t.as_str())
+            .collect::<Vec<_>>()
+            .join(" / ");
+        sections.push((Vec::new(), joined));
+    }
+    sections
+}
+
+fn parse_md_heading(stripped: &str) -> Option<(usize, String)> {
+    let hashes = stripped.bytes().take_while(|&b| b == b'#').count();
+    if !(1..=3).contains(&hashes) {
+        return None;
+    }
+    let after = &stripped[hashes..];
+    if !after.starts_with(' ') && !after.starts_with('\t') {
+        return None;
+    }
+    let title = after.trim().trim_end_matches('#').trim();
+    if title.is_empty() {
+        return None;
+    }
+    Some((hashes, title.to_string()))
+}
+
+fn chunk_by_tokens(text: &str, target_tokens: usize, overlap_tokens: usize) -> Vec<String> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let target = target_tokens.max(64);
+    let overlap = overlap_tokens.min(target / 2);
+    if estimate_tokens(trimmed) <= target {
+        return vec![trimmed.to_string()];
+    }
+    let chars: Vec<char> = trimmed.chars().collect();
+    let mut chunks = Vec::new();
+    let mut start = 0usize;
+
+    while start < chars.len() {
+        let max_end = advance_by_tokens(&chars, start, target);
+        let end = if max_end >= chars.len() {
+            chars.len()
+        } else {
+            find_split_boundary(&chars, start, max_end)
+        };
+        let slice: String = chars[start..end].iter().collect();
+        let cleaned = slice.trim();
+        if !cleaned.is_empty() {
+            chunks.push(cleaned.to_string());
+        }
+        if end >= chars.len() {
+            break;
+        }
+        let next_start = rewind_by_tokens(&chars, start, end, overlap);
+        start = if next_start <= start { end } else { next_start };
+    }
+    chunks
+}
+
+fn advance_by_tokens(chars: &[char], start: usize, budget: usize) -> usize {
+    let mut tokens = 0usize;
+    let mut ascii_run = 0usize;
+    let mut idx = start;
+    while idx < chars.len() {
+        let ch = chars[idx];
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            ascii_run += 1;
+            if ascii_run % 4 == 1 {
+                tokens += 1;
+            }
+        } else {
+            ascii_run = 0;
+            if is_cjk(ch) || !ch.is_whitespace() {
+                tokens += 1;
+            }
+        }
+        idx += 1;
+        if tokens >= budget {
+            break;
+        }
+    }
+    idx
+}
+
+fn rewind_by_tokens(chars: &[char], floor: usize, end: usize, overlap: usize) -> usize {
+    if overlap == 0 || end <= floor {
+        return end;
+    }
+    let mut tokens = 0usize;
+    let mut ascii_run = 0usize;
+    let mut idx = end;
+    while idx > floor {
+        idx -= 1;
+        let ch = chars[idx];
+        if ch.is_ascii_alphanumeric() || ch == '_' {
+            ascii_run += 1;
+            if ascii_run % 4 == 1 {
+                tokens += 1;
+            }
+        } else {
+            ascii_run = 0;
+            if is_cjk(ch) || !ch.is_whitespace() {
+                tokens += 1;
+            }
+        }
+        if tokens >= overlap {
+            break;
+        }
+    }
+    idx
+}
+
+/// 将原文按段落/换行/中英文句末切分为语义完整的文本块（按字符窗口，兼容旧调用方）。
 pub fn chunk_text(text: &str, target_chars: usize, overlap_chars: usize) -> Vec<String> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
@@ -71,9 +304,17 @@ fn find_split_boundary(chars: &[char], start: usize, max_end: usize) -> usize {
     max_end
 }
 
-/// 为 SQLite FTS5 生成中英文混合检索串：英文/数字保持小写词元，连续 CJK 字符展开为单字 + 二元组，
-/// 确保无额外分词插件时中文子串与英文单词都能精准命中 BM25。
+/// 索引期 FTS5 分词：英文/数字保持小写词元，连续 CJK 展开为单字 + 二元组，兼顾单字与短语检索。
 pub fn tokenize_for_fts(text: &str) -> String {
+    tokenize_internal(text, true)
+}
+
+/// 查询期 FTS5 分词：连续 CJK 长度 ≥ 2 时仅保留二元组（消除单字噪音泛滥），单字查询仍保留单字。
+pub fn tokenize_for_fts_query(text: &str) -> String {
+    tokenize_internal(text, false)
+}
+
+fn tokenize_internal(text: &str, emit_cjk_unigrams_for_runs: bool) -> String {
     let mut tokens: Vec<String> = Vec::new();
     let mut ascii_buf = String::new();
     let mut cjk_run: Vec<char> = Vec::new();
@@ -87,8 +328,10 @@ pub fn tokenize_for_fts(text: &str) -> String {
         if run.is_empty() {
             return;
         }
-        for &c in run.iter() {
-            out.push(c.to_string());
+        if run.len() == 1 || emit_cjk_unigrams_for_runs {
+            for &c in run.iter() {
+                out.push(c.to_string());
+            }
         }
         if run.len() >= 2 {
             for win in run.windows(2) {
@@ -119,15 +362,17 @@ pub fn tokenize_for_fts(text: &str) -> String {
     tokens.join(" ")
 }
 
-/// 将查询语句构造为安全的 FTS5 OR MATCH 表达式（自动转义特殊符号，避免 FTS5 语法报错）。
+/// 将查询语句构造为安全的 FTS5 OR MATCH 表达式（使用查询期二元组分词防中文单字噪音泛滥）。
 pub fn build_fts_query(raw_query: &str) -> Option<String> {
-    let tokenized = tokenize_for_fts(raw_query);
-    let mut parts: Vec<String> = tokenized
-        .split_whitespace()
-        .filter(|t| !t.is_empty())
-        .map(|t| format!("\"{}\"", t.replace('"', "")))
-        .collect();
-    parts.dedup();
+    let tokenized = tokenize_for_fts_query(raw_query);
+    let mut seen = std::collections::HashSet::new();
+    let mut parts: Vec<String> = Vec::new();
+    for t in tokenized.split_whitespace().filter(|t| !t.is_empty()) {
+        let clean = t.replace('"', "");
+        if !clean.is_empty() && seen.insert(clean.clone()) {
+            parts.push(format!("\"{clean}\""));
+        }
+    }
     if parts.is_empty() {
         None
     } else {
@@ -211,5 +456,28 @@ pub fn cosine_similarity_le_bytes(query: &[f32], blob: &[u8]) -> Option<f32> {
         Some(0.0)
     } else {
         Some((dot / denom) as f32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunk_document_injects_markdown_heading_context_and_ignores_code_fences() {
+        let md = "# 架构\n\n## 存储层\n```bash\n# 这是注释不是标题\necho hi\n```\n使用 SQLite WAL 模式。";
+        let chunks = chunk_document("arch.md", md);
+        assert_eq!(chunks.len(), 1);
+        assert!(chunks[0].starts_with("[arch.md > 架构 > 存储层]\n"));
+        assert!(chunks[0].contains("# 这是注释不是标题"));
+    }
+
+    #[test]
+    fn fts_query_uses_cjk_bigrams_for_multichar_runs_and_unigram_for_single_char() {
+        let q = build_fts_query("混合检索").unwrap();
+        assert!(q.contains("\"混合\"") && q.contains("\"合检\"") && q.contains("\"检索\""));
+        assert!(!q.contains("\"混\""), "multichar CJK query must not emit single-char noise: {q}");
+        let single = build_fts_query("猫").unwrap();
+        assert_eq!(single, "\"猫\"");
     }
 }

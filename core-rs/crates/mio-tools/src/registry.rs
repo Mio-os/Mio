@@ -95,13 +95,15 @@ impl Default for ToolCallContext {
     }
 }
 
-/// 单次工具执行产物（可选携带 `deliverables` 交付卡片列表与 `model_images` 视觉回灌图片路径，对齐 JVM `ToolResultContent`）。
+/// 单次工具执行产物（可选携带 `deliverables` 交付卡片、`model_images` 视觉回灌、`mcp_app` 交互卡片与 `required_receipt_id` 异步回执 ID）。
 #[derive(Debug, Clone)]
 pub struct ToolResult {
     pub text: String,
     pub is_error: bool,
     pub deliverables: Vec<(String, String)>,
     pub model_images: Vec<String>,
+    pub mcp_app: Option<mio_model::ChatMessagePart>,
+    pub required_receipt_id: Option<String>,
 }
 
 impl ToolResult {
@@ -111,6 +113,8 @@ impl ToolResult {
             is_error: false,
             deliverables: Vec::new(),
             model_images: Vec::new(),
+            mcp_app: None,
+            required_receipt_id: None,
         }
     }
 
@@ -124,11 +128,23 @@ impl ToolResult {
             is_error: false,
             deliverables: vec![(path.into(), description.into())],
             model_images: Vec::new(),
+            mcp_app: None,
+            required_receipt_id: None,
         }
     }
 
     pub fn with_model_images(mut self, images: Vec<String>) -> Self {
         self.model_images = images;
+        self
+    }
+
+    pub fn with_mcp_app(mut self, part: mio_model::ChatMessagePart) -> Self {
+        self.mcp_app = Some(part);
+        self
+    }
+
+    pub fn with_required_receipt(mut self, receipt_id: impl Into<String>) -> Self {
+        self.required_receipt_id = Some(receipt_id.into());
         self
     }
 
@@ -138,6 +154,8 @@ impl ToolResult {
             is_error: true,
             deliverables: Vec::new(),
             model_images: Vec::new(),
+            mcp_app: None,
+            required_receipt_id: None,
         }
     }
 }
@@ -166,6 +184,11 @@ pub trait Tool: Send + Sync {
     /// 可选「本会话记住」模式前缀。
     fn remember_pattern(&self, _args: &Map<String, Value>) -> Option<(String, String)> {
         None
+    }
+
+    /// 除 `definition().input_schema["properties"]` 之外允许的兼容旧别名键（默认空；供统一未知参数拦截器使用）。
+    fn extra_allowed_arg_keys(&self) -> &'static [&'static str] {
+        &[]
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult;
@@ -587,6 +610,57 @@ pub fn arg_usize(args: &Map<String, Value>, key: &str) -> Option<usize> {
 /// 防止模型把“不启用该可选项”填成 `0` 后被 `.clamp(1, MAX)` 误夹为 `1`。
 pub fn opt_positive_usize(args: &Map<String, Value>, key: &str) -> Option<usize> {
     arg_usize(args, key).filter(|&v| v > 0)
+}
+
+/// 解析可选正 `u64` 参数：`null`、省略、`0`、负数或非整数一律视同 `None`。
+pub fn opt_positive_u64(args: &Map<String, Value>, key: &str) -> Option<u64> {
+    args.get(key).and_then(Value::as_u64).filter(|&v| v > 0)
+}
+
+/// 解析可选正有限 `f64` 参数：`null`、省略、`<= 0.0`、`NaN`、`Inf` 一律视同 `None`。
+pub fn opt_positive_f64(args: &Map<String, Value>, key: &str) -> Option<f64> {
+    args.get(key)
+        .and_then(Value::as_f64)
+        .filter(|&v| v.is_finite() && v > 0.0)
+}
+
+/// 单一入口未知参数闸门（脏入参四件套第 ④ 条）：
+/// 凡工具声明了 `input_schema.properties` 对象，一律拒收未在 `properties` 或 `extra_allowed_arg_keys` 中的幻觉字段，
+/// 并返回合法参数清单供模型立刻自纠。
+pub fn validate_known_args(tool: &dyn Tool, args: &Map<String, Value>) -> Result<(), String> {
+    if args.is_empty() {
+        return Ok(());
+    }
+    let def = tool.definition();
+    let Some(props) = def.input_schema.get("properties").and_then(Value::as_object) else {
+        return Ok(());
+    };
+    if def
+        .input_schema
+        .get("additionalProperties")
+        .and_then(Value::as_bool)
+        == Some(true)
+    {
+        return Ok(());
+    }
+    let extra = tool.extra_allowed_arg_keys();
+    let mut unknown: Vec<&str> = args
+        .keys()
+        .filter(|k| !props.contains_key(k.as_str()) && !extra.contains(&k.as_str()))
+        .map(String::as_str)
+        .collect();
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    unknown.sort_unstable();
+    let mut allowed: Vec<&str> = props.keys().map(String::as_str).collect();
+    allowed.sort_unstable();
+    Err(format!(
+        "工具 '{}' 收到未知参数 [{}]。合法参数列表：[{}]。请移除未知字段后重试。",
+        tool.name(),
+        unknown.join(", "),
+        allowed.join(", ")
+    ))
 }
 
 pub fn arg_bool(args: &Map<String, Value>, key: &str) -> bool {

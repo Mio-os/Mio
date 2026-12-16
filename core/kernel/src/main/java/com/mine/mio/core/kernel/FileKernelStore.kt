@@ -81,7 +81,16 @@ class FileKernelStore(
 
     override fun saveRun(record: RunRecord) {
         records[record.runId] = record
+        pruneTerminalRecords()
         writes.trySend(Write.Run(record))
+    }
+
+    private fun pruneTerminalRecords() {
+        val terminal = records.values.filter { it.state != RunState.RUNNING && it.state != RunState.QUEUED }
+        if (terminal.size <= MAX_TERMINAL_RECORDS) return
+        terminal.sortedBy { it.startedAt }
+            .take(terminal.size - MAX_TERMINAL_RECORDS)
+            .forEach { records.remove(it.runId) }
     }
 
     override fun saveInbox(sessionId: String, items: List<PendingInput>) {
@@ -138,6 +147,7 @@ class FileKernelStore(
             parseRunRecord(line)?.let { disk[it.runId] = it }
         }
         disk.forEach { (id, rec) -> records.putIfAbsent(id, rec) }
+        pruneTerminalRecords()
         lines = read
         if (read > records.size * 4 + 16) rewriteRuns()
     }
@@ -278,5 +288,6 @@ class FileKernelStore(
 
     private companion object {
         const val TAG = "Mio"
+        const val MAX_TERMINAL_RECORDS = 500
     }
 }

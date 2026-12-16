@@ -141,13 +141,23 @@ pub fn evaluate_data_dir(
 pub fn export_session_case(data_dir: &Path, session_id: &str) -> Result<EvalCaseExport, String> {
     let events = load_session_events(data_dir, session_id)?;
     let summary = score_events(usize::from(!events.is_empty()), &events);
-    let snap_store = PromptSnapshotStore::open(data_dir);
+    let logs_dir = resolve_logs_dir(data_dir);
+    let snap_store = PromptSnapshotStore::open(&logs_dir);
+    let fallback_store = (logs_dir != data_dir).then(|| PromptSnapshotStore::open(data_dir));
     let mut snapshots = BTreeMap::new();
     for ev in &events {
         if ev.event_type == "prompt/assembled" {
-            if let Some(hash) = ev.payload.get("snapshotHash").and_then(|v| v.as_str()) {
+            let hash = ev
+                .payload
+                .get("snapshotHash")
+                .or_else(|| ev.payload.get("hash"))
+                .and_then(|v| v.as_str());
+            if let Some(hash) = hash {
                 if !snapshots.contains_key(hash) {
-                    if let Some(raw) = snap_store.get(hash) {
+                    if let Some(raw) = snap_store
+                        .get(hash)
+                        .or_else(|| fallback_store.as_ref().and_then(|s| s.get(hash)))
+                    {
                         snapshots.insert(hash.to_string(), raw);
                     }
                 }

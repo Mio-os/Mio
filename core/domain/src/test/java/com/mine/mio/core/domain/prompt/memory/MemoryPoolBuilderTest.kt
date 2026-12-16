@@ -144,6 +144,21 @@ class MemoryPoolBuilderTest {
         assertTrue(pools.workspace.toByteArray().size + pools.global.toByteArray().size < 52 * 1024)
     }
 
+    @Test
+    fun `CJK 多字节常驻记忆严格按 UTF-8 字节截断不超 48KiB 硬预算`() = runBlocking {
+        // 30,000 个中文字符 = 90,000 UTF-8 字节（远超 48 KiB 字节上限，但字符数 < 49,152）
+        val cjk30k = "记".repeat(30_000)
+        val pools = builder(
+            file(workspace, "ws_cjk", body = cjk30k, pinned = true, sortOrder = 0),
+            file(global, "g_cjk", body = "备".repeat(5_000), pinned = true, sortOrder = 1),
+        ).build("w1")
+        val totalUtf8Bytes = pools.workspace.toByteArray(Charsets.UTF_8).size +
+            pools.global.toByteArray(Charsets.UTF_8).size
+        // 反例防护：若误按 UTF-16 字符数截断，totalUtf8Bytes 会飙到 ~90 KiB；按 UTF-8 字节截断必须落于 48 KiB 预算附近
+        assertTrue(totalUtf8Bytes < 52 * 1024, "CJK 常驻记忆不得按字符数放行超 48KiB；实际字节=$totalUtf8Bytes")
+        assertTrue(pools.workspace.length < cjk30k.length, "超 48KiB 的中文块必须被截断")
+    }
+
     // 只真实现 getFiles（池装配唯一消费面）。
     private class FakeRepo(private val rows: List<Pair<MemoryScope, MemoryFile>>) : MemoryRepository {
         override fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>> = flowOf(getFilesSync(scope))

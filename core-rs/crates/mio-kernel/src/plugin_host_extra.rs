@@ -112,6 +112,7 @@ pub(crate) async fn handle_system_extra_bridges(
             let limit = args
                 .first()
                 .and_then(|s| s.trim().parse::<usize>().ok())
+                .filter(|&v| v > 0)
                 .unwrap_or(50)
                 .clamp(1, 200);
             let logs = kernel.trace().network_logs.list();
@@ -137,6 +138,7 @@ pub(crate) async fn handle_system_extra_bridges(
             let limit = args
                 .first()
                 .and_then(|s| s.trim().parse::<usize>().ok())
+                .filter(|&v| v > 0)
                 .unwrap_or(200)
                 .clamp(1, 500);
             let log_path = kernel.data_dir().join("logs").join("mine.log");

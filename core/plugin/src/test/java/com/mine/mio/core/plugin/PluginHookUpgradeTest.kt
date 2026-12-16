@@ -77,7 +77,7 @@ class PluginHookUpgradeTest {
             File(stagingDir, "main.js").writeText(script)
 
             val manager = PluginManager(pluginsDir = pluginsDir, jsEngine = engine)
-            manager.installFrom(stagingDir, emptySet(), removeSource = false)
+            manager.installFrom(stagingDir, emptySet(), removeSource = false, confirmHighRisk = true)
             manager.setEnabled("p_upgrade", true)
 
             val registry = TurnPipelineRegistry()
@@ -186,7 +186,7 @@ class PluginHookUpgradeTest {
             File(stagingDir, "main.js").writeText(script)
 
             val manager = PluginManager(pluginsDir = pluginsDir, jsEngine = engine)
-            manager.installFrom(stagingDir, emptySet(), removeSource = false)
+            manager.installFrom(stagingDir, emptySet(), removeSource = false, confirmHighRisk = true)
             manager.setEnabled("p_lossless", true)
 
             val registry = TurnPipelineRegistry()

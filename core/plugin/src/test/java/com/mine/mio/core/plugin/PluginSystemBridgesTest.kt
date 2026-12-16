@@ -54,7 +54,7 @@ class PluginSystemBridgesTest {
         File(sDeny, "main.js").writeText(
             """async function probe_d() { return JSON.stringify({ b: typeof mio.backup, st: typeof mio.storage, db: typeof mio.debug, dv: typeof mio.device }); }""",
         )
-        manager.installFrom(sDeny, emptySet())
+        manager.installFrom(sDeny, emptySet(), confirmHighRisk = true)
         val tDeny = manager.pluginTools().first { it.definition.name == "probe_d" }
         val rDeny = tDeny.invoke(JsonObject(emptyMap()), ToolCallContext(tDeny, "probe_d", JsonObject(emptyMap()), "s1"))
         assertTrue(rDeny.text.contains(""""b":"undefined""""))
@@ -82,7 +82,7 @@ class PluginSystemBridgesTest {
             }
             """.trimIndent(),
         )
-        manager.installFrom(sFull, emptySet())
+        manager.installFrom(sFull, emptySet(), confirmHighRisk = true)
         val tFull = manager.pluginTools().first { it.definition.name == "run_d" }
         val rFull = tFull.invoke(JsonObject(emptyMap()), ToolCallContext(tFull, "run_d", JsonObject(emptyMap()), "s1"))
         assertTrue(rFull.text.contains(""""estBytes":8192"""))

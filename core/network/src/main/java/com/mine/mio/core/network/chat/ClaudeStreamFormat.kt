@@ -46,46 +46,78 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
         // 鉴权（x-api-key + anthropic-version）收口在 Auth
         .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
         .apply { request.extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
-        // 思考类 beta 头按请求体字段配对发放，规则收口在 ClaudeBetaHeaders
-        .apply { ClaudeBetaHeaders.of(request.extraBody)?.let { addHeader("anthropic-beta", it) } }
+        // 思考类 beta 头与 extraHeaders 中已有 anthropic-beta 去重合并，避免重复头或互相覆盖
+        .apply {
+            ClaudeBetaHeaders.of(request.extraBody)?.let { autoBeta ->
+                val existing = request.extraHeaders.entries
+                    .firstOrNull { it.key.equals("anthropic-beta", ignoreCase = true) }
+                    ?.value
+                    .orEmpty()
+                val merged = (existing.split(',') + autoBeta.split(','))
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .joinToString(",")
+                if (merged.isNotEmpty()) header("anthropic-beta", merged)
+            }
+        }
         .addHeader("Content-Type", "application/json")
         .post(body(request).toRequestBody(jsonMediaType()))
         .build()
 
     // 组装 Claude 请求体（system 提到顶层、tools 用 input_schema、顶层自动提示词缓存）
-    private fun body(request: ChatStreamRequest): String = buildJsonObject {
-        put("model", request.modelId)
-        put("max_tokens", request.maxTokens ?: FALLBACK_MAX_TOKENS)
-        put("stream", true)
-        // Anthropic 顶层自动缓存：自动追踪并前推最长可缓存前缀，extraBody 可覆写 TTL 或置 null 关闭
-        put("cache_control", buildJsonObject { put("type", "ephemeral") })
-        request.temperature?.let { put("temperature", it) }
-        request.topP?.let { put("top_p", it) }
-        val partitioned = partitionLeadingSystem(request.messages)
-        if (partitioned.leadingSystem.isNotEmpty()) put("system", partitioned.leadingSystem)
-        val search = request.nativeWebSearch == NativeWebSearch.CLAUDE
-        if (request.tools.isNotEmpty() || search) {
-            put("tools", buildJsonArray {
-                if (search) add(buildJsonObject {
-                    put("type", "web_search_20250305")
-                    put("name", "web_search")
-                    put("max_uses", 3)
-                })
-                request.tools.forEach { tool ->
-                    add(buildJsonObject {
-                        put("name", tool.name)
-                        put("description", tool.description)
-                        put("input_schema", tool.inputSchema)
+    private fun body(request: ChatStreamRequest): String {
+        val base = buildJsonObject {
+            put("model", request.modelId)
+            put("max_tokens", request.maxTokens ?: FALLBACK_MAX_TOKENS)
+            put("stream", true)
+            // Anthropic 顶层自动缓存：自动追踪并前推最长可缓存前缀，extraBody 可覆写 TTL 或置 null 关闭
+            put("cache_control", buildJsonObject { put("type", "ephemeral") })
+            request.temperature?.let { put("temperature", it) }
+            request.topP?.let { put("top_p", it) }
+            val partitioned = partitionLeadingSystem(request.messages)
+            if (partitioned.leadingSystem.isNotEmpty()) put("system", partitioned.leadingSystem)
+            val search = request.nativeWebSearch == NativeWebSearch.CLAUDE
+            if (request.tools.isNotEmpty() || search) {
+                put("tools", buildJsonArray {
+                    if (search) add(buildJsonObject {
+                        put("type", "web_search_20250305")
+                        put("name", "web_search")
+                        put("max_uses", 3)
                     })
+                    request.tools.forEach { tool ->
+                        add(buildJsonObject {
+                            put("name", tool.name)
+                            put("description", tool.description)
+                            put("input_schema", tool.inputSchema)
+                        })
+                    }
+                })
+                if (request.disableToolCalls) {
+                    put("tool_choice", buildJsonObject { put("type", "none") })
                 }
-            })
-            if (request.disableToolCalls) {
-                put("tool_choice", buildJsonObject { put("type", "none") })
             }
+            val messages = partitioned.conversation.map { it.message }
+            put("messages", messagesJson(if (search) messages else messages.map(::withoutSearchReplay)))
+        }.deepMerge(request.extraBody?.withoutReservedKeys())
+        return sanitizeThinkingParams(base).toString()
+    }
+
+    // Claude 开启扩展思考（thinking.type = enabled / adaptive）时硬约束：不得传 temperature/top_p，且 max_tokens 须大于 budget_tokens。
+    private fun sanitizeThinkingParams(obj: JsonObject): JsonObject {
+        val thinking = obj["thinking"]?.jsonObjectOrNull ?: return obj
+        val tType = thinking["type"]?.jsonPrimitiveOrNull?.contentOrNull?.lowercase().orEmpty()
+        if (tType != "enabled" && tType != "adaptive") return obj
+        val mutable = obj.toMutableMap()
+        mutable.remove("temperature")
+        mutable.remove("top_p")
+        val budget = thinking["budget_tokens"]?.jsonPrimitiveOrNull?.intOrNull
+        val curMax = mutable["max_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: FALLBACK_MAX_TOKENS
+        if (budget != null && budget >= curMax) {
+            mutable["max_tokens"] = kotlinx.serialization.json.JsonPrimitive(budget + 4096)
         }
-        val messages = partitioned.conversation.map { it.message }
-        put("messages", messagesJson(if (search) messages else messages.map(::withoutSearchReplay)))
-    }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
+        return JsonObject(mutable)
+    }
 
     // 归一消息 → Claude 消息数组（工具调用转 tool_use 块、连续 tool 结果合并成 tool_result 块）
     private fun messagesJson(messages: List<PromptMessage>): JsonArray = buildJsonArray {
@@ -278,7 +310,9 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                 val slot = acc.getOrPut(index) { NativeBlockAcc() }
                 when (dt) {
                     "thinking_delta" -> delta["thinking"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.text.append(it) }
-                    "signature_delta" -> delta["signature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.signature = it }
+                    "signature_delta" -> delta["signature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { sig ->
+                        slot.signature = (slot.signature ?: "") + sig
+                    }
                 }
             }
         }
@@ -300,7 +334,7 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                     "text_delta" -> delta["text"]?.jsonPrimitiveOrNull?.contentOrNull
                         ?.let { listOf(ChatStreamEvent.TextDelta(it)) } ?: emptyList()
                     "thinking_delta" -> delta["thinking"]?.jsonPrimitiveOrNull?.contentOrNull
-                        ?.takeIf { it.isNotBlank() }
+                        ?.takeIf { it.isNotEmpty() }
                         ?.let { listOf(ChatStreamEvent.ThinkingDelta(it)) } ?: emptyList()
                     else -> emptyList()
                 }

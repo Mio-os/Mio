@@ -12,7 +12,7 @@ use mio_model::{
     MEMORY_FILE_MAX_BYTES,
 };
 use rusqlite::{params, Connection, OptionalExtension};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -43,6 +43,7 @@ impl MemoryStore {
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON;
              PRAGMA busy_timeout = 5000;",
         )?;
         conn.execute_batch(MEMORY_SCHEMA_SQL)?;
@@ -541,6 +542,59 @@ impl MemoryStore {
             params![norm.scope_type.as_db_str(), norm.id, message_id, now_epoch_ms()],
         )?;
         Ok(())
+    }
+
+    /// 读取会话级增量提取游标（与 JVM `MemoryRunDao.getExtractionCursor` 共享 `EXTRACT_CURSOR` 约定）。
+    pub fn get_extraction_cursor(&self, session_id: &str) -> Result<Option<String>, KnowledgeError> {
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        conn.query_row(
+            "SELECT message_id FROM memory_progress
+             WHERE scope_type = 'EXTRACT_CURSOR' AND scope_id = ?1
+             ORDER BY consolidated_at DESC LIMIT 1",
+            params![session_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(Into::into)
+    }
+
+    /// 原子推进会话级增量提取游标（先清该会话旧游标再写入新游标，保持单行幂等）。
+    pub fn set_extraction_cursor(
+        &self,
+        session_id: &str,
+        message_id: &str,
+    ) -> Result<(), KnowledgeError> {
+        let mut conn = self.conn.lock().expect("memory db lock poisoned");
+        let tx = conn.transaction()?;
+        tx.execute(
+            "DELETE FROM memory_progress WHERE scope_type = 'EXTRACT_CURSOR' AND scope_id = ?1",
+            params![session_id],
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO memory_progress
+             (scope_type, scope_id, message_id, consolidated_at)
+             VALUES ('EXTRACT_CURSOR', ?1, ?2, ?3)",
+            params![session_id, message_id, now_epoch_ms()],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// 列出该会话中被用户显式遗忘（`forgotten = 1`）的来源消息 ID，增量提炼窗口须跳过它们。
+    pub fn list_forgotten_source_messages(
+        &self,
+        session_id: &str,
+    ) -> Result<HashSet<String>, KnowledgeError> {
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        let mut stmt = conn.prepare(
+            "SELECT DISTINCT source_message FROM memory_changes
+             WHERE source_session = ?1 AND forgotten = 1 AND source_message != ''",
+        )?;
+        let rows = stmt
+            .query_map(params![session_id], |r| r.get::<_, String>(0))?
+            .filter_map(Result::ok)
+            .collect();
+        Ok(rows)
     }
 
     #[allow(clippy::too_many_arguments)]

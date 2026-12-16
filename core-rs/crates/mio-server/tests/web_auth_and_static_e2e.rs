@@ -133,7 +133,8 @@ async fn web_static_and_cookie_auth_full_lifecycle() {
     let spoofed = app.clone().oneshot(spoof_req).await.unwrap();
     assert_eq!(spoofed.status(), StatusCode::TOO_MANY_REQUESTS);
 
-    // 4. Unlock from clean peer IP succeeds and issues HttpOnly Cookie (with Secure on HTTPS proxy)
+    // 4. Unlock from clean peer IP succeeds and issues HttpOnly Cookie;
+    //    when MIO_TRUST_PROXY=false (default), untrusted X-Forwarded-Proto MUST NOT set Secure
     let clean_peer = axum::extract::ConnectInfo(std::net::SocketAddr::from(([192, 168, 1, 50], 12346)));
     let mut unlock_req = Request::builder()
         .method("POST")
@@ -156,7 +157,14 @@ async fn web_static_and_cookie_auth_full_lifecycle() {
     assert!(set_cookie.contains("HttpOnly"));
     assert!(set_cookie.contains("SameSite=Lax"));
     assert!(set_cookie.contains("Max-Age=604800"));
-    assert!(set_cookie.contains("Secure"));
+    assert!(
+        !set_cookie.contains("Secure"),
+        "MIO_TRUST_PROXY=false must ignore spoofed X-Forwarded-Proto"
+    );
+    let mut trust_headers = axum::http::HeaderMap::new();
+    trust_headers.insert("x-forwarded-proto", axum::http::HeaderValue::from_static("https"));
+    assert!(!mio_server::web_auth::is_secure_request_with_trust(&trust_headers, false));
+    assert!(mio_server::web_auth::is_secure_request_with_trust(&trust_headers, true));
     let cookie_pair = set_cookie.split(';').next().unwrap().to_string();
 
     // 5. Protected `/api/v1/info` succeeds using Cookie alone

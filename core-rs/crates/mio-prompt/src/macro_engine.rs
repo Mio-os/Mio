@@ -149,6 +149,20 @@ impl MacroEngine {
                         }
                     }
 
+                    // 惰性求值行内 {{if::cond::then::else}}：按顶层 `::` 切分后仅求值命中分支，避免未命中分支触发副作用（如 setvar）
+                    if let Some((cond_raw, then_raw, else_raw)) = split_inline_if_lazy(trimmed) {
+                        let cond_val = self.eval_str(cond_raw, depth + 1);
+                        let chosen = if is_truthy(&cond_val) {
+                            then_raw
+                        } else {
+                            else_raw.unwrap_or("")
+                        };
+                        let rendered = self.eval_str(chosen, depth + 1);
+                        out.push_str(&rendered);
+                        i = close_pos + 2;
+                        continue;
+                    }
+
                     // 先递归求值内部嵌套宏（如 {{if::{{hasTool::todo_write}}::...}}）
                     let resolved_inner = if inner.contains("{{") {
                         self.eval_str(inner, depth + 1)
@@ -569,4 +583,41 @@ fn format_time(now_millis: Option<i64>, offset_arg: Option<&str>) -> String {
         }
     }
     format_local(now_millis, "%-I:%M %p")
+}
+
+/// 顶层 `::` 惰性切分器：专用于 `{{if::cond::then::else}}`，尊重嵌套 `{{...}}` 深度，
+/// 仅识别以 `if::` 开头的行内条件宏，确保未命中分支完全不被求值。
+fn split_inline_if_lazy(trimmed: &str) -> Option<(&str, &str, Option<&str>)> {
+    let bytes = trimmed.as_bytes();
+    if bytes.len() < 4 || !bytes[..2].eq_ignore_ascii_case(b"if") || &bytes[2..4] != b"::" {
+        return None;
+    }
+    let rest = &trimmed[4..];
+    let rbytes = rest.as_bytes();
+    let mut depth = 0usize;
+    let mut splits: Vec<usize> = Vec::new();
+    let mut i = 0usize;
+    while i + 1 < rbytes.len() {
+        if rbytes[i] == b'{' && rbytes[i + 1] == b'{' {
+            depth += 1;
+            i += 2;
+            continue;
+        }
+        if rbytes[i] == b'}' && rbytes[i + 1] == b'}' && depth > 0 {
+            depth -= 1;
+            i += 2;
+            continue;
+        }
+        if depth == 0 && rbytes[i] == b':' && rbytes[i + 1] == b':' {
+            splits.push(i);
+            i += 2;
+            continue;
+        }
+        i += 1;
+    }
+    match splits.as_slice() {
+        [] => None,
+        [s1] => Some((&rest[..*s1], &rest[*s1 + 2..], None)),
+        [s1, s2, ..] => Some((&rest[..*s1], &rest[*s1 + 2..*s2], Some(&rest[*s2 + 2..]))),
+    }
 }

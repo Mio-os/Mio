@@ -1,7 +1,9 @@
 use crate::chunker::{
-    build_fts_query, chunk_text, cosine_similarity_le_bytes, encode_embedding, tokenize_for_fts,
-    DEFAULT_CHUNK_CHARS, DEFAULT_CHUNK_OVERLAP,
+    build_fts_query, chunk_document, cosine_similarity_le_bytes, encode_embedding, tokenize_for_fts,
 };
+use crate::docx::decode_stored_source_bytes;
+pub use crate::knowledge_schema::{KNOWLEDGE_ROOM_IDENTITY_HASH, KNOWLEDGE_ROOM_SCHEMA_VERSION};
+use crate::knowledge_schema::{now_epoch_ms, row_to_doc, row_to_kb, SCHEMA_SQL};
 use mio_model::{
     KnowledgeBase, KnowledgeDocSourceDto, KnowledgeDocument, KnowledgeDocumentStatus,
     KnowledgeSearchHit, KnowledgeSearchResult,
@@ -10,7 +12,6 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -195,19 +196,53 @@ impl KnowledgeStore {
         bytes: &[u8],
         embedder: Option<ChunkEmbedder<'_>>,
     ) -> Result<KnowledgeDocument, KnowledgeError> {
+        let text = decode_stored_source_bytes(file_name, mime, bytes);
+        let char_count = text.chars().count() as i32;
+        let chunks = chunk_document(file_name, &text);
+        let (model_id, vectors) = match embedder {
+            Some((mid, f)) => (Some(mid), Some(f(&chunks))),
+            None => (None, None),
+        };
+        self.import_document_prepared(
+            kb_id,
+            file_name,
+            mime,
+            bytes,
+            char_count,
+            &chunks,
+            model_id,
+            vectors.as_deref(),
+            KnowledgeDocumentStatus::Ready,
+            "",
+        )
+    }
+
+    /// 预切块单趟落库：保留原始上传字节于 `knowledge_document_source`（跨核兼容 DOCX/纯文本），
+    /// 并精确落盘文档状态（`READY` / `FAILED` / `INDEXING`）与失败原因。
+    #[allow(clippy::too_many_arguments)]
+    pub fn import_document_prepared(
+        &self,
+        kb_id: &str,
+        file_name: &str,
+        mime: &str,
+        raw_bytes: &[u8],
+        char_count: i32,
+        chunks: &[String],
+        model_id: Option<&str>,
+        vectors: Option<&[Vec<f32>]>,
+        status: KnowledgeDocumentStatus,
+        fail_reason: &str,
+    ) -> Result<KnowledgeDocument, KnowledgeError> {
         if self.get_base(kb_id)?.is_none() {
             return Err(KnowledgeError::Invalid(format!(
                 "KnowledgeBase '{kb_id}' not found"
             )));
         }
-        let text = String::from_utf8_lossy(bytes).to_string();
-        let char_count = text.chars().count() as i32;
-        let chunks = chunk_text(&text, DEFAULT_CHUNK_CHARS, DEFAULT_CHUNK_OVERLAP);
-        let embeddings = embedder.map(|(model_id, f)| (model_id.to_string(), f(&chunks)));
 
         let doc_id = Uuid::new_v4().to_string();
         let now = now_epoch_ms();
         let chunk_count = chunks.len() as i32;
+        let clean_model = model_id.map(str::trim).filter(|s| !s.is_empty());
 
         let mut conn = self.conn.lock().expect("knowledge db lock poisoned");
         let tx = conn.transaction()?;
@@ -215,7 +250,7 @@ impl KnowledgeStore {
         tx.execute(
             "INSERT INTO knowledge_document
              (id, kb_id, name, mime, char_count, chunk_count, status, fail_reason, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, '', ?8)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 doc_id,
                 kb_id,
@@ -223,13 +258,14 @@ impl KnowledgeStore {
                 mime,
                 char_count,
                 chunk_count,
-                KnowledgeDocumentStatus::Ready.as_db_str(),
+                status.as_db_str(),
+                fail_reason,
                 now,
             ],
         )?;
 
-        // 按 512KB 分段存原文，严格对齐 Room CursorWindow 约束
-        for (idx, part_bytes) in bytes.chunks(SOURCE_PART_BYTES).enumerate() {
+        // 按 512KB 分段存原始字节（兼容 JVM 写入的原始 DOCX / 纯文本）
+        for (idx, part_bytes) in raw_bytes.chunks(SOURCE_PART_BYTES).enumerate() {
             tx.execute(
                 "INSERT INTO knowledge_document_source (doc_id, part, content) VALUES (?1, ?2, ?3)",
                 params![doc_id, idx as i32, part_bytes],
@@ -238,21 +274,18 @@ impl KnowledgeStore {
 
         for (i, chunk) in chunks.iter().enumerate() {
             let chunk_id = Uuid::new_v4().to_string();
-            let (emb_blob, model_id, dim): (Option<Vec<u8>>, Option<String>, Option<i32>) =
-                match &embeddings {
-                    Some((mid, vecs)) => match vecs.get(i) {
-                        Some(v) if !v.is_empty() => {
-                            (Some(encode_embedding(v)), Some(mid.clone()), Some(v.len() as i32))
-                        }
-                        _ => (None, None, None),
-                    },
-                    None => (None, None, None),
+            let (emb_blob, mid_col, dim): (Option<Vec<u8>>, Option<&str>, Option<i32>) =
+                match (clean_model, vectors.and_then(|vs| vs.get(i))) {
+                    (Some(mid), Some(v)) if !v.is_empty() => {
+                        (Some(encode_embedding(v)), Some(mid), Some(v.len() as i32))
+                    }
+                    _ => (None, None, None),
                 };
 
             tx.execute(
                 "INSERT INTO knowledge_chunk (id, doc_id, kb_id, text, embedding, model, dim, created_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![chunk_id, doc_id, kb_id, chunk, emb_blob, model_id, dim, now],
+                params![chunk_id, doc_id, kb_id, chunk, emb_blob, mid_col, dim, now],
             )?;
             let tokenized = tokenize_for_fts(chunk);
             tx.execute(
@@ -269,10 +302,24 @@ impl KnowledgeStore {
             name: file_name.to_string(),
             char_count,
             chunk_count,
-            status: KnowledgeDocumentStatus::Ready,
-            fail_reason: String::new(),
+            status,
+            fail_reason: fail_reason.to_string(),
             created_at: now,
         })
+    }
+
+    pub fn set_document_status(
+        &self,
+        doc_id: &str,
+        status: KnowledgeDocumentStatus,
+        fail_reason: &str,
+    ) -> Result<(), KnowledgeError> {
+        let conn = self.conn.lock().expect("knowledge db lock poisoned");
+        conn.execute(
+            "UPDATE knowledge_document SET status = ?1, fail_reason = ?2 WHERE id = ?3",
+            params![status.as_db_str(), fail_reason, doc_id],
+        )?;
+        Ok(())
     }
 
     pub fn read_document_source(
@@ -280,14 +327,14 @@ impl KnowledgeStore {
         doc_id: &str,
     ) -> Result<Option<KnowledgeDocSourceDto>, KnowledgeError> {
         let conn = self.conn.lock().expect("knowledge db lock poisoned");
-        let name: Option<String> = conn
+        let meta: Option<(String, String)> = conn
             .query_row(
-                "SELECT name FROM knowledge_document WHERE id = ?1",
+                "SELECT name, mime FROM knowledge_document WHERE id = ?1",
                 params![doc_id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
-        let Some(name) = name else {
+        let Some((name, mime)) = meta else {
             return Ok(None);
         };
         let mut stmt = conn.prepare(
@@ -298,10 +345,8 @@ impl KnowledgeStore {
         for part in rows {
             raw.extend_from_slice(&part?);
         }
-        Ok(Some(KnowledgeDocSourceDto {
-            name,
-            text: String::from_utf8_lossy(&raw).to_string(),
-        }))
+        let text = decode_stored_source_bytes(&name, &mime, &raw);
+        Ok(Some(KnowledgeDocSourceDto { name, text }))
     }
 
     pub fn rename_document(&self, doc_id: &str, new_name: &str) -> Result<(), KnowledgeError> {
@@ -498,7 +543,7 @@ impl KnowledgeStore {
         };
         let top_k = override_top_k.unwrap_or_else(|| kb.top_k.max(1) as usize).max(1);
 
-        // 若该库曾被 JVM Room 增删过文档导致 FTS5 块数漂移，首次查询自动惰性重建 FTS5 索引
+        // 若该库曾被 JVM Room 增删/替换过文档导致 FTS5 块数或 chunk_id 集合漂移，自动惰性重建 FTS5 索引
         let need_fts_backfill = {
             let conn = self.conn.lock().expect("knowledge db lock poisoned");
             let chunk_total: i64 = conn.query_row(
@@ -511,7 +556,20 @@ impl KnowledgeStore {
                 params![kb_id],
                 |r| r.get(0),
             )?;
-            chunk_total != fts_total
+            if chunk_total != fts_total {
+                true
+            } else {
+                let missing: i64 = conn.query_row(
+                    "SELECT EXISTS(
+                         SELECT 1 FROM knowledge_chunk c
+                         LEFT JOIN knowledge_chunk_fts5 f ON f.chunk_id = c.id
+                         WHERE c.kb_id = ?1 AND f.chunk_id IS NULL
+                     )",
+                    params![kb_id],
+                    |r| r.get(0),
+                )?;
+                missing != 0
+            }
         };
         if need_fts_backfill {
             let _ = self.rebuild_base(kb_id);
@@ -693,101 +751,3 @@ impl KnowledgeStore {
         })
     }
 }
-
-fn row_to_kb(row: &rusqlite::Row<'_>) -> rusqlite::Result<KnowledgeBase> {
-    Ok(KnowledgeBase {
-        id: row.get(0)?,
-        name: row.get(1)?,
-        embedding_model_id: row.get(2)?,
-        rerank_model_id: row.get(3)?,
-        top_k: row.get(4)?,
-        threshold: row.get::<_, f64>(5)? as f32,
-        dimensions: row.get(6)?,
-        created_at: row.get(7)?,
-    })
-}
-
-fn row_to_doc(row: &rusqlite::Row<'_>) -> rusqlite::Result<KnowledgeDocument> {
-    let status_str: String = row.get(5)?;
-    Ok(KnowledgeDocument {
-        id: row.get(0)?,
-        kb_id: row.get(1)?,
-        name: row.get(2)?,
-        char_count: row.get(3)?,
-        chunk_count: row.get(4)?,
-        status: KnowledgeDocumentStatus::parse_db(&status_str),
-        fail_reason: row.get(6)?,
-        created_at: row.get(7)?,
-    })
-}
-
-fn now_epoch_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
-pub const KNOWLEDGE_ROOM_SCHEMA_VERSION: i32 = 1;
-pub const KNOWLEDGE_ROOM_IDENTITY_HASH: &str = "cbde3d3c0299247413bdf2948b8ac32a";
-
-const SCHEMA_SQL: &str = r#"
-CREATE TABLE IF NOT EXISTS `knowledge_base` (
-    `id` TEXT NOT NULL,
-    `name` TEXT NOT NULL,
-    `embedding_model_id` TEXT NOT NULL,
-    `rerank_model_id` TEXT NOT NULL,
-    `top_k` INTEGER NOT NULL,
-    `threshold` REAL NOT NULL,
-    `dimensions` INTEGER,
-    `created_at` INTEGER NOT NULL,
-    PRIMARY KEY(`id`)
-);
-
-CREATE TABLE IF NOT EXISTS `knowledge_document` (
-    `id` TEXT NOT NULL,
-    `kb_id` TEXT NOT NULL,
-    `name` TEXT NOT NULL,
-    `mime` TEXT NOT NULL,
-    `char_count` INTEGER NOT NULL,
-    `chunk_count` INTEGER NOT NULL,
-    `status` TEXT NOT NULL,
-    `fail_reason` TEXT NOT NULL,
-    `created_at` INTEGER NOT NULL,
-    PRIMARY KEY(`id`),
-    FOREIGN KEY(`kb_id`) REFERENCES `knowledge_base`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS `index_knowledge_document_kb_id` ON `knowledge_document` (`kb_id`);
-
-CREATE TABLE IF NOT EXISTS `knowledge_document_source` (
-    `doc_id` TEXT NOT NULL,
-    `part` INTEGER NOT NULL,
-    `content` BLOB NOT NULL,
-    PRIMARY KEY(`doc_id`, `part`),
-    FOREIGN KEY(`doc_id`) REFERENCES `knowledge_document`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
-);
-
-CREATE TABLE IF NOT EXISTS `knowledge_chunk` (
-    `id` TEXT NOT NULL,
-    `doc_id` TEXT NOT NULL,
-    `kb_id` TEXT NOT NULL,
-    `text` TEXT NOT NULL,
-    `embedding` BLOB,
-    `model` TEXT,
-    `dim` INTEGER,
-    `created_at` INTEGER NOT NULL,
-    PRIMARY KEY(`id`),
-    FOREIGN KEY(`doc_id`) REFERENCES `knowledge_document`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
-);
-CREATE INDEX IF NOT EXISTS `index_knowledge_chunk_doc_id` ON `knowledge_chunk` (`doc_id`);
-CREATE INDEX IF NOT EXISTS `index_knowledge_chunk_kb_id` ON `knowledge_chunk` (`kb_id`);
-
-CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT);
-
--- 独立使用 `knowledge_chunk_fts5`，彻底避免与 JVM Room `KnowledgeFtsIndex` 的 FTS4 表 `knowledge_chunk_fts` 同名冲突
-CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunk_fts5 USING fts5(
-    chunk_id UNINDEXED,
-    kb_id UNINDEXED,
-    tokenized_text
-);
-"#;

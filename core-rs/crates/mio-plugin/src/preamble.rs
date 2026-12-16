@@ -149,7 +149,7 @@ __mio_bind_json("media", "info", "__mio_media_info", (r) => [String(r ?? "")]);
 __mio_bind_json("media", "outboundUrl", "__mio_media_outbound_url", (r) => [String(r ?? "")]);
 __mio_bind_json("media", "toBase64", "__mio_media_to_base64", (r) => [String(r ?? "")]);
 __mio_bind_json("media", "fileInfo", "__mio_media_file_info", (r) => [String(r ?? "")]);
-__mio_bind_raw("media", "fileDigest", "__mio_media_file_digest", (r, off, len) => [String(r ?? ""), String(off ?? 0), String(len ?? 0)]);
+__mio_bind_raw("media", "fileDigest", "__mio_media_file_digest", (r, off, len) => [String(r ?? ""), String(off ?? 0), (len === undefined || len === null) ? "" : String(len)]);
 __mio_bind_json("media", "videoInfo", "__mio_media_video_info", (r) => [String(r ?? "")]);
 __mio_bind_json("media", "videoToBase64", "__mio_media_video_to_base64", (r) => [String(r ?? "")]);
 if (__mio_has("__mio_media_import_image")) {

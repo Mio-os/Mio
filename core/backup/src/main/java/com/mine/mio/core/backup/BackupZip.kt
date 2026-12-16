@@ -85,12 +85,40 @@ object BackupZip {
     fun relativeName(root: File, file: File): String =
         file.relativeTo(root).invariantSeparatorsPath
 
+    private val rustExtraFileSections: List<Pair<String, String>> = listOf(
+        "files/skills/" to "files/skills",
+        "files/plugins/" to "files/plugins",
+        "files/media/" to "files/media",
+        "files/assistant_assets/" to "files/assistant_assets",
+        "files/creation/" to "files/creation",
+        "files/videos/" to "files/videos",
+        "files/session-log/" to "files/session-log",
+        "files/session_logs/" to "files/session_logs",
+        "files/context-views/" to "files/context-views",
+        "files/subagents/" to "files/subagents",
+        "files/todo/" to "files/todo",
+        "files/workenv/" to "files/workenv",
+        "files/workenvs/" to "files/workenvs",
+        "files/attachments/" to "files/attachments",
+    )
+
+    private val rustTopConfigFiles: Set<String> = setOf(
+        "user_profile.json",
+        "tool_settings.json",
+        "tool_descriptions.json",
+        "web_search.json",
+        "creation_tasks.json",
+    )
+
     fun sectionOf(name: String): String? = when {
         name == MANIFEST -> null
         name.startsWith("db/") -> "db"
+        name.startsWith("databases/") -> "db"
         name.startsWith("datastore/") -> "datastore"
         name.startsWith("shared_prefs/") -> "shared_prefs"
+        name in rustTopConfigFiles -> "config"
         else -> mediaSectionPrefixes.firstOrNull { (prefix, _) -> name.startsWith(prefix) }?.second
+            ?: rustExtraFileSections.firstOrNull { (prefix, _) -> name.startsWith(prefix) }?.second
     }
 
     fun sha256(file: File): String {

@@ -18,6 +18,25 @@ object ZipGuard {
     val SECTIONS: List<String> = listOf("db", "datastore", "shared_prefs") +
         BackupPaths.MEDIA_DIR_NAMES.map { "files/$it" }
 
+    val ALL_KNOWN_SECTIONS: Set<String> = SECTIONS.toSet() + setOf(
+        "databases",
+        "config",
+        "files/skills",
+        "files/plugins",
+        "files/media",
+        "files/assistant_assets",
+        "files/creation",
+        "files/videos",
+        "files/session-log",
+        "files/session_logs",
+        "files/context-views",
+        "files/subagents",
+        "files/todo",
+        "files/workenv",
+        "files/workenvs",
+        "files/attachments",
+    )
+
     fun extract(
         zip: ZipInputStream,
         stagingDir: File,
@@ -25,7 +44,10 @@ object ZipGuard {
     ): ExtractedBackup {
         val root = stagingDir.canonicalFile
         val seen = mutableSetOf<String>()
-        val sectionFiles = SECTIONS.associateWith { mutableListOf<File>() }.toMutableMap()
+        val sectionFiles = (SECTIONS + manifest.sections.map { it.name })
+            .distinct()
+            .associateWith { mutableListOf<File>() }
+            .toMutableMap()
         var totalBytes = 0L
         var entries = 0
 
@@ -46,7 +68,8 @@ object ZipGuard {
             val section = BackupZip.sectionOf(name)
                 ?: throw DataBackupException("备份包含未知条目：$name")
             validateSectionPath(section, name)
-            val target = File(root, name)
+            val stagedName = if (name.startsWith("databases/")) "db/${name.removePrefix("databases/")}" else name
+            val target = File(root, stagedName)
             ensureInside(root, target)
             if (entry.isDirectory) {
                 target.mkdirs()
@@ -57,7 +80,7 @@ object ZipGuard {
             val written = copyEntry(zip, target, entry)
             totalBytes += written
             if (totalBytes > MAX_TOTAL_BYTES) throw DataBackupException("备份解压后体积超限")
-            sectionFiles.getValue(section).add(target)
+            sectionFiles.getOrPut(section) { mutableListOf() }.add(target)
             zip.closeEntry()
         }
 
@@ -104,11 +127,15 @@ object ZipGuard {
     private fun verifySections(actual: List<BackupSection>, expected: List<BackupSection>) {
         val actualMap = actual.associateBy { it.name }
         val expectedMap = expected.associateBy { it.name }
-        if (actualMap.keys != expectedMap.keys) {
-            throw DataBackupException("备份段清单不一致")
+        // 允许跨核备份省略空分段（fileCount == 0），但非空实际分段必须出现在 manifest 中且哈希精确匹配。
+        actualMap.forEach { (name, got) ->
+            if (got.fileCount > 0 && name !in expectedMap) {
+                throw DataBackupException("备份段清单不一致：缺少 $name")
+            }
         }
         expectedMap.forEach { (name, section) ->
-            val got = actualMap.getValue(name)
+            val got = actualMap[name]
+                ?: throw DataBackupException("备份段清单不一致：未解出 $name")
             if (got.fileCount != section.fileCount || got.bytes != section.bytes || got.sha256 != section.sha256) {
                 throw DataBackupException("备份段校验失败：$name")
             }
@@ -129,7 +156,11 @@ object ZipGuard {
         .toSet()
 
     private fun validateSectionPath(section: String, name: String) {
-        val rest = name.removePrefix("$section/")
+        val rest = when {
+            section == "db" && name.startsWith("databases/") -> name.removePrefix("databases/")
+            section == "config" -> name
+            else -> name.removePrefix("$section/")
+        }
         when (section) {
             "db" -> if (rest !in allowedDbEntries) {
                 throw DataBackupException("备份数据库条目非法：$name")

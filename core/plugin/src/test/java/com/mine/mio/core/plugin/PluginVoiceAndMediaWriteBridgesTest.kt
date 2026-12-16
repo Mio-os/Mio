@@ -55,7 +55,7 @@ class PluginVoiceAndMediaWriteBridgesTest {
         File(s1, "main.js").writeText(
             """async function probe() { return JSON.stringify({ voice: typeof mio.voice, imp: typeof mio.media.importImage, info: typeof mio.media.info }); }""",
         )
-        manager.installFrom(s1, emptySet())
+        manager.installFrom(s1, emptySet(), confirmHighRisk = true)
         val t1 = manager.pluginTools().first { it.definition.name == "probe" }
         val r1 = t1.invoke(JsonObject(emptyMap()), ToolCallContext(t1, "probe", JsonObject(emptyMap()), "s1"))
         assertTrue(r1.text.contains(""""voice":"undefined""""))
@@ -81,7 +81,7 @@ class PluginVoiceAndMediaWriteBridgesTest {
             }
             """.trimIndent(),
         )
-        manager.installFrom(s2, emptySet())
+        manager.installFrom(s2, emptySet(), confirmHighRisk = true)
         val t2 = manager.pluginTools().first { it.definition.name == "run_a" }
         val r2 = t2.invoke(JsonObject(emptyMap()), ToolCallContext(t2, "run_a", JsonObject(emptyMap()), "s1"))
         assertTrue(r2.text.contains(""""pCount":1"""))

@@ -353,18 +353,22 @@ impl ToolSettingsStore {
                 db.delete_server_setting(NS_TOOL_SETTINGS, KEY_VERCEL_GATEWAY)
                     .map_err(|e| e.to_string())?;
             } else {
-                db.upsert_server_setting(
-                    NS_TOOL_SETTINGS,
-                    KEY_VERCEL_GATEWAY,
-                    state.vercel_gateway_api_key.trim(),
-                )
-                .map_err(|e| e.to_string())?;
+                let stored = match self.cipher {
+                    Some(ref c) => c.try_encrypt(state.vercel_gateway_api_key.trim())?,
+                    None => state.vercel_gateway_api_key.trim().to_string(),
+                };
+                db.upsert_server_setting(NS_TOOL_SETTINGS, KEY_VERCEL_GATEWAY, &stored)
+                    .map_err(|e| e.to_string())?;
             }
             if state.hanime_cookie.is_empty() {
                 db.delete_server_setting(NS_TOOL_SETTINGS, KEY_HANIME_COOKIE)
                     .map_err(|e| e.to_string())?;
             } else {
-                db.upsert_server_setting(NS_TOOL_SETTINGS, KEY_HANIME_COOKIE, &state.hanime_cookie)
+                let stored = match self.cipher {
+                    Some(ref c) => c.try_encrypt(&state.hanime_cookie)?,
+                    None => state.hanime_cookie.clone(),
+                };
+                db.upsert_server_setting(NS_TOOL_SETTINGS, KEY_HANIME_COOKIE, &stored)
                     .map_err(|e| e.to_string())?;
             }
             if state.mcp_long_task_server_ids.is_empty() {

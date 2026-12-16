@@ -85,12 +85,13 @@ async fn send_chat(
     let request_id = (!body.request_id.trim().is_empty()).then_some(body.request_id);
     match state
         .kernel
-        .send_chat_with_request_id(
+        .send_chat_with_greeting(
             body.session_id,
             &body.new_chat,
             body.parts,
             message_source::USER,
             request_id,
+            body.greeting,
         )
         .await
     {
@@ -520,7 +521,8 @@ async fn session_stream(
                             event: ServerEvent::Heartbeat { server_time_ms: now, resumed: false },
                         };
                         let payload = serde_json::to_string(&hb).unwrap_or_else(|_| "{}".to_string());
-                        let ev = Event::default().event("session").id("0").data(payload);
+                        // 心跳帧严禁携带 `.id("0")`，避免覆盖客户端 SSE `Last-Event-ID` 断点导致断线重连回退丢失增量事件。
+                        let ev = Event::default().event("heartbeat").data(payload);
                         return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker, kernel, bus)));
                     }
                 }

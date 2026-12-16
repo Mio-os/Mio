@@ -15,11 +15,63 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 impl AgentKernel {
-    /// 派发隔离子代理会话：支持 `require_result` 同步等待回执与父会话停止级联取消。
-    /// 若在 `register_running` 后向子会话 Actor 提交失败，立即回滚并发槽位、终态快照与 Worktree，杜绝槽位泄漏。
+    /// 派发隔离子代理会话（支持 `require_result` 同步等待回执，供 REST 与直接调用方使用）。
     pub async fn dispatch_subagent(
         &self,
         req: SubagentDispatchDto,
+    ) -> Result<SubagentSnapshot, String> {
+        self.dispatch_subagent_inner(req, false).await
+    }
+
+    /// 异步扇出派发隔离子代理（供 `agent_run` 工具调用，立即返回子代理快照并在完成时向父会话投递回执）。
+    pub async fn dispatch_subagent_async(
+        &self,
+        req: SubagentDispatchDto,
+    ) -> Result<SubagentSnapshot, String> {
+        self.dispatch_subagent_inner(req, true).await
+    }
+
+    /// 向父会话投递子代理结算回执（同时唤醒 `AgentLoop` 扇出屏障或在父空闲时拉起续跑）。
+    pub async fn deliver_subagent_receipt(
+        &self,
+        parent_session_id: &str,
+        receipt_id: String,
+        content: String,
+    ) {
+        let actor = self.ensure_session_actor(parent_session_id).await;
+        let _ = actor
+            .send(crate::actor::SessionCommand::DeliverReceipt {
+                receipt_id,
+                parts: vec![ChatMessagePart::Text { content }],
+                source: mio_model::message_source::SUBAGENT.to_string(),
+            })
+            .await;
+    }
+
+    async fn resolve_root_session_id(&self, start_session_id: &str) -> String {
+        let start = start_session_id.to_string();
+        self.db
+            .run_blocking(move |d| {
+                let mut cur = start;
+                for _ in 0..8 {
+                    match d.get_session(&cur)? {
+                        Some(s) => match s.parent_session_id {
+                            Some(p) if !p.trim().is_empty() && p != cur => cur = p,
+                            _ => break,
+                        },
+                        None => break,
+                    }
+                }
+                Ok(cur)
+            })
+            .await
+            .unwrap_or_else(|_| start_session_id.to_string())
+    }
+
+    async fn dispatch_subagent_inner(
+        &self,
+        req: SubagentDispatchDto,
+        async_receipt_fanout: bool,
     ) -> Result<SubagentSnapshot, String> {
         let parent_id = req.parent_session_id.clone();
         let parent_opt = self
@@ -31,8 +83,7 @@ impl AgentKernel {
         if parent_depth >= MAX_SUBAGENT_DEPTH {
             return Err(format!("子代理嵌套深度超过上限（{MAX_SUBAGENT_DEPTH}）。"));
         }
-        self.subagents
-            .check_dispatch_capacity(&req.parent_session_id)?;
+        let root_session_id = self.resolve_root_session_id(&req.parent_session_id).await;
 
         let model_id = req
             .model_id
@@ -46,20 +97,41 @@ impl AgentKernel {
         let now = now_epoch_ms();
         let child_id = Uuid::new_v4().to_string();
         let agent_id = Uuid::new_v4().to_string();
-        let (worktree_lease, config) = crate::agent_tools::prepare_subagent_worktree(
+        let clean_title = if req.title.trim().is_empty() {
+            "子代理任务".to_string()
+        } else {
+            req.title.trim().to_string()
+        };
+
+        // 严格单锁原子占位（在建 Worktree 与写库之前执行，同时守住单父 12 与整树 24 并发上限，消除 TOCTOU）
+        let cancel = CancellationToken::new();
+        let (snap, mut slot_guard) = self.subagents.try_register_running_guarded(
+            agent_id.clone(),
+            req.parent_session_id.clone(),
+            root_session_id,
+            child_id.clone(),
+            clean_title.clone(),
+            req.require_result,
+            cancel.clone(),
+        )?;
+
+        let (worktree_lease, config) = match crate::agent_tools::prepare_subagent_worktree(
             self,
             req.isolation.as_deref(),
             parent_opt.as_ref().and_then(|s| s.config.as_ref()),
             &agent_id,
         )
-        .await?;
+        .await
+        {
+            Ok(v) => v,
+            Err(e) => {
+                slot_guard.set_failure_reason(e.clone());
+                return Err(e);
+            }
+        };
         let child_session = ChatSession {
             id: child_id.clone(),
-            title: if req.title.trim().is_empty() {
-                "子代理任务".to_string()
-            } else {
-                req.title.trim().to_string()
-            },
+            title: clean_title,
             assistant_id,
             model_id,
             created_at: now,
@@ -79,6 +151,7 @@ impl AgentKernel {
             .await
         {
             let _ = crate::agent_tools::finalize_subagent_worktree(worktree_lease, None).await;
+            slot_guard.set_failure_reason(e.to_string());
             return Err(e.to_string());
         }
 
@@ -108,15 +181,6 @@ impl AgentKernel {
             versions: None,
         });
 
-        let cancel = CancellationToken::new();
-        let (snap, mut slot_guard) = self.subagents.register_running_guarded(
-            agent_id.clone(),
-            req.parent_session_id.clone(),
-            child_id.clone(),
-            child_session.title.clone(),
-            req.require_result,
-            cancel.clone(),
-        );
         let subagent_port = format!("subagent.{agent_id}");
         let subagent_title = child_session.title.clone();
         let subagent_flow = self.trace.flow.begin_meta(
@@ -173,8 +237,15 @@ impl AgentKernel {
             return Err(err);
         }
 
-        // 提交已受理，将并发槽位生命周期正式移交给下方后台监视器
+        // 提交已受理，将并发槽位生命周期正式移交给下方后台监视器并纳入卡顿巡检
         slot_guard.disarm();
+        self.subagent_stalls.register(
+            child_id.clone(),
+            req.parent_session_id.clone(),
+            agent_id.clone(),
+            subagent_title.clone(),
+            now_epoch_ms(),
+        );
 
         self.hooks
             .emit(HookEvent::SubagentStart {
@@ -302,9 +373,26 @@ impl AgentKernel {
                     ..FlowMeta::default()
                 },
             );
+            kernel_bg.subagent_stalls.unregister(&child_bg);
             kernel_bg
                 .subagents
-                .mark_terminal(&agent_bg, status, summary);
+                .mark_terminal(&agent_bg, status, summary.clone());
+            if async_receipt_fanout && req.require_result {
+                let text = summary
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("（子代理未返回文本摘要）");
+                let receipt_body = format!(
+                    "[子代理回执] 「{title_bg}」（agent_id={agent_bg}，child_session_id={child_bg}，status={status:?}）：\n{text}"
+                );
+                kernel_bg
+                    .deliver_subagent_receipt(
+                        &parent_bg,
+                        format!("subagent:{agent_bg}"),
+                        receipt_body,
+                    )
+                    .await;
+            }
             let _ = kernel_bg.events_tx.send(ServerEvent::Invalidate {
                 scope: invalidate_scopes::SESSIONS.to_string(),
                 id: Some(child_bg.clone()),
@@ -321,7 +409,7 @@ impl AgentKernel {
             });
         };
 
-        if req.require_result {
+        if req.require_result && !async_receipt_fanout {
             monitor.await;
             Ok(self.subagents.get(&agent_id).unwrap_or(snap))
         } else {
@@ -342,6 +430,12 @@ impl AgentKernel {
         err: &str,
     ) {
         let _ = crate::agent_tools::finalize_subagent_worktree(worktree_lease, None).await;
+        self.subagent_stalls.unregister(child_session_id);
+        let orphan_cid = child_session_id.to_string();
+        let _ = self
+            .db
+            .run_blocking(move |d| d.delete_sessions(&[orphan_cid]))
+            .await;
         subagent_flow.finish_err(Some(&format!("子代理派发失败 · {title}")), err);
         self.subagents
             .mark_terminal(agent_id, SubagentStatus::Failed, Some(err.to_string()));

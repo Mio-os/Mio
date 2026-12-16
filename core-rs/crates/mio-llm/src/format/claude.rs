@@ -302,6 +302,57 @@ impl ChatStreamFormat for ClaudeFormat {
 
     fn parse_delta(&self, frame: &Map<String, Value>) -> Vec<ChatStreamEvent> {
         match json_str(frame, "type") {
+            Some("content_block_start") => {
+                let Some(block) = frame.get("content_block").and_then(Value::as_object) else {
+                    return Vec::new();
+                };
+                match json_str(block, "type") {
+                    Some("server_tool_use")
+                        if json_str(block, "name")
+                            .is_some_and(|n| n.contains("web_search") || n.contains("search")) =>
+                    {
+                        let mut queries = Vec::new();
+                        if let Some(q) = block
+                            .get("input")
+                            .and_then(|i| i.get("query"))
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                        {
+                            queries.push(Value::String(q.to_string()));
+                        }
+                        vec![ChatStreamEvent::SearchUpdate(json!({
+                            "provider": "claude",
+                            "status": "searching",
+                            "queries": queries,
+                            "sources": []
+                        }))]
+                    }
+                    Some("web_search_tool_result") => {
+                        let mut sources = Vec::new();
+                        if let Some(arr) = block.get("content").and_then(Value::as_array) {
+                            for item in arr {
+                                let Some(obj) = item.as_object() else { continue };
+                                if let Some(url) = json_str(obj, "url").filter(|u| !u.is_empty()) {
+                                    let title = json_str(obj, "title").unwrap_or(url);
+                                    sources.push(json!({ "title": title, "url": url }));
+                                }
+                            }
+                        }
+                        if sources.is_empty() {
+                            Vec::new()
+                        } else {
+                            vec![ChatStreamEvent::SearchUpdate(json!({
+                                "provider": "claude",
+                                "status": "completed",
+                                "queries": [],
+                                "sources": sources
+                            }))]
+                        }
+                    }
+                    _ => Vec::new(),
+                }
+            }
             Some("content_block_delta") => {
                 let Some(delta) = frame.get("delta").and_then(Value::as_object) else {
                     return Vec::new();

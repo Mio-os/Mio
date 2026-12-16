@@ -8,9 +8,9 @@ pub const COMPRESS_RATIO_MAX: i32 = 100;
 pub const COMPRESS_CHUNK_MAX_MESSAGES: usize = 256;
 pub const COMPRESS_CHUNK_MIN_TARGET_TOKENS: i32 = 256;
 pub const DEFAULT_SUMMARY_TARGET_TOKENS: i32 = 1024;
-/// 有效上下文防腐软顶（400K tokens）：基于 Context Rot / RULER / NoLiMa 实证，
-/// 标称 1M+ 窗口在 400K 后注意力显著退化，L2/L3 触发线统一以 `min(window, 400_000)` 为分母。
-pub const EFFECTIVE_CONTEXT_CEILING_TOKENS: i32 = 400_000;
+/// 有效上下文防腐软顶（162K tokens）：防止大标称窗口上下文衰减与注意力稀释，
+/// L2/L3 触发线统一以 `min(window, 162_000)` 为分母。
+pub const EFFECTIVE_CONTEXT_CEILING_TOKENS: i32 = 162_000;
 /// 模型未填写上下文窗口时的保守兜底值（128K tokens）。
 pub const FALLBACK_CONTEXT_WINDOW_TOKENS: i32 = 128_000;
 
@@ -131,17 +131,8 @@ impl CompressionBudget {
                 let output = extract_completion_tokens(m)
                     .filter(|&v| v > 0)
                     .unwrap_or_else(|| Self::estimate_tokens(&trailing_output_text(m)));
-                let tool_tokens: i32 = m
-                    .parts
-                    .iter()
-                    .filter_map(|p| match p {
-                        ChatMessagePart::Tool { content, .. } => {
-                            Some(Self::estimate_tokens(content))
-                        }
-                        _ => None,
-                    })
-                    .sum();
-                (prompt + output + tool_tokens, &window[idx + 1..])
+                // 锚点消息上的 `last_usage.promptTokens` 已涵盖该回合全部早期工具回灌结果，禁止再次叠加 `tool_tokens` 双重计费
+                (prompt + output, &window[idx + 1..])
             }
         };
 

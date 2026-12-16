@@ -4,6 +4,7 @@ use crate::ports::{
     AgentLoopError, AgentPorts, AgentRunResult, AgentSessionInfo, AgentStatus, AgentStepResult,
 };
 use mio_llm::PromptMessage;
+use std::collections::HashSet;
 use tokio_util::sync::CancellationToken;
 
 /// 异步 Rust Agent 主循环（对齐 `docs/specs/agent-limits.md`）：
@@ -55,6 +56,7 @@ impl<P: AgentPorts> AgentLoop<P> {
         let mut prefix_frozen = false;
         let mut defer_steer = false;
         let mut doom_loop = DoomLoopDetector::new();
+        let mut required_receipts: HashSet<String> = HashSet::new();
         const MAX_CONSECUTIVE_PAUSE_TURNS: u32 = 8;
         let mut consecutive_pauses: u32 = 0;
 
@@ -96,6 +98,15 @@ impl<P: AgentPorts> AgentLoop<P> {
                     };
                     self.ports.finish(&done).await?;
                     return Ok(done);
+                }
+            }
+
+            // 1.5 步边界拉取已就绪的子代理/后台必需回执
+            if !required_receipts.is_empty() {
+                let arrived = self.inbox.claim_receipts(&required_receipts);
+                for item in arrived {
+                    required_receipts.remove(&item.id);
+                    messages.push(item.message);
                 }
             }
 
@@ -159,10 +170,21 @@ impl<P: AgentPorts> AgentLoop<P> {
             }
             consecutive_pauses = 0;
 
-            // 5. 无工具调用或显式要求收口 → 检查是否还有新插话，否则完成回合
+            // 5. 无工具调用或显式要求收口 → 检查是否还有新插话或未到达的必需回执，否则完成回合
             if step_result.tool_calls.is_empty() || step_result.concludes_turn {
                 if self.inbox.has_steer() {
                     messages.push(assistant_message(&step_result));
+                    continue;
+                }
+                if !required_receipts.is_empty() {
+                    messages.push(assistant_message(&step_result));
+                    if !self
+                        .inbox
+                        .wait_for_receipt_or_steer(&required_receipts, &cancel)
+                        .await
+                    {
+                        return Err(AgentLoopError::Cancelled);
+                    }
                     continue;
                 }
                 let done = AgentRunResult {
@@ -184,6 +206,35 @@ impl<P: AgentPorts> AgentLoop<P> {
 
             messages.push(assistant_message(&step_result));
             messages.extend(tool_batch.messages);
+
+            let mut spawned_required = false;
+            for out in &tool_batch.outcomes {
+                if let Some(rid) = out.required_receipt_id.as_ref().filter(|s| !s.is_empty()) {
+                    required_receipts.insert(rid.clone());
+                    spawned_required = true;
+                }
+            }
+            if spawned_required {
+                // 异步扇出屏障：允许同批多个 `agent_run(require_result=true)` 并发起飞后统一等待回执到达，
+                // 且全程可被用户 `Steer` 或 `CancellationToken` 秒级打断，避免无意义空转步与单工具阻塞死锁。
+                while !required_receipts.is_empty() && !self.inbox.has_steer() {
+                    let arrived = self.inbox.claim_receipts(&required_receipts);
+                    for item in arrived {
+                        required_receipts.remove(&item.id);
+                        messages.push(item.message);
+                    }
+                    if required_receipts.is_empty() {
+                        break;
+                    }
+                    if !self
+                        .inbox
+                        .wait_for_receipt_or_steer(&required_receipts, &cancel)
+                        .await
+                    {
+                        return Err(AgentLoopError::Cancelled);
+                    }
+                }
+            }
 
             match doom_loop.observe_batch(&step_result.tool_calls, &tool_batch.outcomes) {
                 DoomLoopAction::Continue => {}

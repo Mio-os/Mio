@@ -295,6 +295,7 @@ class ChatAgentPorts(
                         messages = activeMessages,
                         turn = cur,
                         assistant = assistant,
+                        sessionId = curId.sessionId,
                         onCompactError = notifyCompactError,
                     ),
                 )
@@ -314,12 +315,13 @@ class ChatAgentPorts(
         lastModelId = cur.model.id
         comfyOffers = cur.comfyOffers
         offeredConfig = cur.sessionConfig
+        val promptToolNames = cur.toolDefinitions.mapTo(hashSetOf()) { it.name }
         val offered = if (allowTools) cur.toolDefinitions else emptyList()
         offeredTools = offered.mapTo(hashSetOf()) { it.name }
         offeredParallelTools = offered.asSequence()
             .filter { it.effectiveExecutionMode() == com.mine.mio.core.model.ToolExecutionMode.PARALLEL }
             .map { it.name }.toSet()
-        val outgoing = workspacePrompt?.render(activeMessages, offeredTools.orEmpty(), cur.windowTokens) ?: activeMessages
+        val outgoing = workspacePrompt?.render(activeMessages, promptToolNames, cur.windowTokens) ?: activeMessages
         val (effectiveTurn, request) = applyRequestOverrides(cur, outgoing, gate, fallbackModelId, resolveModelById, allowTools)
         lastModelId = effectiveTurn.model.id
         offeredMediaCapabilities = com.mine.mio.core.model.ModelMediaCapabilities(
@@ -497,6 +499,7 @@ class ChatAgentPorts(
                     messages = messages,
                     turn = cur,
                     assistant = assistant,
+                    sessionId = curId.sessionId,
                     lastUsage = lastRoundUsage,
                     newResultChars = lastResultChars,
                     additionalCompactInstruction = compactHook.additionalInstruction,

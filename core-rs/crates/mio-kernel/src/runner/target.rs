@@ -259,7 +259,7 @@ pub(super) fn extract_output_artifacts(parts: &[ChatMessagePart]) -> serde_json:
 }
 
 /// L2 批量观察遮蔽（KV-Cache 友好）：平时严格 Append-Only 绝不改历史；
-/// 仅当估算 Token 跨过有效窗口 `min(context_tokens, 400K)` 的 L2 线（默认 55%）且待遮蔽早期工具输出累积够批（≥16K 字符，或已逼近 L3 75% 线）时，
+/// 仅当估算 Token 跨过有效窗口 `min(context_tokens, 162K)` 的 L2 线（默认 55%）且待遮蔽早期工具输出累积够批（≥16K 字符，或已逼近 L3 75% 线）时，
 /// 一次性批量折叠早期（除尾部最近 8 条外）超 2000 字符的工具输出，保证 KV-Cache 只重建一次。
 pub(super) fn batch_mask_tool_messages(
     context_tokens: i32,
@@ -296,10 +296,7 @@ pub(super) fn batch_mask_tool_messages(
     } else {
         return None;
     };
-    let est_tokens: usize = messages
-        .iter()
-        .map(|m| m.texts.iter().map(|t| t.len() / 3 + 4).sum::<usize>())
-        .sum();
+    let est_tokens: usize = estimate_prompt_messages_tokens(messages);
     let l2_limit = eff_window.saturating_mul(l2_pct) / 100;
     if est_tokens < l2_limit {
         return None;
@@ -395,6 +392,96 @@ pub(super) fn summarize_tool_args(
 ) -> String {
     let sanitized = redact_sensitive_json(&serde_json::Value::Object(args.clone())).to_string();
     truncate_event_preview(&sanitized, max_chars)
+}
+
+pub(super) fn estimate_prompt_messages_tokens(messages: &[mio_llm::PromptMessage]) -> usize {
+    messages
+        .iter()
+        .map(|m| {
+            let text_toks: usize = m
+                .texts
+                .iter()
+                .map(|t| mio_prompt::CompressionBudget::estimate_tokens(t).max(0) as usize)
+                .sum();
+            let call_toks: usize = m
+                .tool_calls
+                .iter()
+                .map(|tc| {
+                    let s = serde_json::to_string(&tc.arguments).unwrap_or_default();
+                    mio_prompt::CompressionBudget::estimate_tokens(&tc.name).max(0) as usize
+                        + mio_prompt::CompressionBudget::estimate_tokens(&s).max(0) as usize
+                })
+                .sum();
+            let img_toks = m.images.len().saturating_mul(1_000);
+            let vid_toks = m.videos.len().saturating_mul(2_000);
+            text_toks + call_toks + img_toks + vid_toks + 4
+        })
+        .sum()
+}
+
+pub(super) fn is_context_overflow_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    lower.contains("context_length_exceeded")
+        || lower.contains("maximum context length")
+        || lower.contains("prompt is too long")
+        || lower.contains("input is too long")
+        || lower.contains("exceeds the maximum number of tokens")
+        || lower.contains("token limit")
+        || lower.contains("too many tokens")
+        || lower.contains("request too large")
+}
+
+pub(super) fn is_image_error(err: &str) -> bool {
+    let lower = err.to_ascii_lowercase();
+    (lower.contains("image") || lower.contains("vision") || lower.contains("multimodal"))
+        && (lower.contains("too large")
+            || lower.contains("exceeds")
+            || lower.contains("not support")
+            || lower.contains("unsupported")
+            || lower.contains("invalid image")
+            || lower.contains("failed to decode")
+            || lower.contains("unable to process"))
+}
+
+/// 溢出应急遮蔽：激进压缩全部非尾部 4 条的较长工具输出，立减 Token 占用。
+pub(super) fn force_mask_tool_messages(
+    messages: &[mio_llm::PromptMessage],
+) -> Option<Vec<mio_llm::PromptMessage>> {
+    let prune_end = messages.len().saturating_sub(4);
+    let mut next = messages.to_vec();
+    let mut changed = false;
+    for msg in &mut next[..prune_end] {
+        if msg.role == "tool" {
+            for t in &mut msg.texts {
+                if !t.contains(L2_MASK_MARKER) && t.chars().count() > 600 {
+                    let head: String = t.chars().take(200).collect();
+                    let orig_len = t.chars().count();
+                    *t = format!("{head}\n...{L2_MASK_MARKER}（溢出恢复折叠，原 {orig_len} 字符）");
+                    changed = true;
+                }
+            }
+        }
+    }
+    changed.then_some(next)
+}
+
+/// 图像卸载恢复：剥离消息中的图片载荷并替换为占位说明，避免模型拒收旧图/大图导致整轮失败。
+pub(super) fn offload_images_from_messages(
+    messages: &[mio_llm::PromptMessage],
+) -> Option<Vec<mio_llm::PromptMessage>> {
+    if !messages.iter().any(|m| !m.images.is_empty()) {
+        return None;
+    }
+    let mut next = messages.to_vec();
+    for msg in &mut next {
+        if !msg.images.is_empty() {
+            let cnt = msg.images.len();
+            msg.images.clear();
+            msg.texts
+                .push(format!("[{cnt} 张历史图片已自动卸载以适配模型上下文/图像限制]"));
+        }
+    }
+    Some(next)
 }
 
 pub(super) fn truncate_event_preview(raw: &str, max_chars: usize) -> String {

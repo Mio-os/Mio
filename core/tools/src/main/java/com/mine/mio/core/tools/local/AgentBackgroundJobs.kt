@@ -53,111 +53,125 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
     ): StartOutcome {
         if (!acquire(sessionId)) return StartOutcome.AtCapacity
         val childId = UUID.randomUUID().toString()
-        val worktreeHandle: SubagentWorktreeHandle? = if (isolation == "worktree") {
-            val port = deps.worktrees
-            if (port == null) {
-                release(sessionId)
-                return StartOutcome.Failed("当前环境未启用 git worktree 隔离支持。")
-            }
-            val baseConfig = parentConfig ?: run {
-                val parent = deps.sessions.getById(sessionId)
-                if (parent != null) AgentConfigResolver.forSession(parent) else null
-            }
-            val created = port.create(
-                workenvId = baseConfig?.workenvId.orEmpty(),
-                baseCwd = baseConfig?.workspaceCwd.orEmpty(),
-                agentId = childId,
-            )
-            created.getOrElse { err ->
-                release(sessionId)
-                return StartOutcome.Failed(reason(err))
-            }
-        } else {
-            null
-        }
-        val effectiveParentConfig = if (worktreeHandle != null) {
-            val base = parentConfig ?: run {
-                val parent = deps.sessions.getById(sessionId)
-                if (parent != null) AgentConfigResolver.forSession(parent) else null
-            }
-            base?.copy(workspaceCwd = worktreeHandle.workspaceCwd)
-        } else {
-            parentConfig
-        }
-        val store = SubagentRunStore(deps.sessions, deps.assistants)
+        var worktreeHandle: SubagentWorktreeHandle? = null
+        var childOpened = false
+        var handedOff = false
         try {
-            store.openChild(childId, sessionId, assistantId, modelId, title, task, originMessageId, effectiveParentConfig)
-        } catch (e: Throwable) {
-            release(sessionId)
-            worktreeHandle?.let { runSuspendCatching { deps.worktrees?.forceCleanup(it) } }
-            deps.events?.submit(
-                AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 会话创建失败：${reason(e)}", context = parentContext.continuation()),
-            )
-            return StartOutcome.Failed("会话创建失败：${reason(e)}")
-        }
-        // 真 fork：父会话窗口拷进子会话（失败 = 整单拒收可读报错，不留缺背景的半吊子子代理）
-        if (forkMessageIds.isNotEmpty()) {
-            val sourceId = forkSourceSessionId
-            val forkRepo = deps.forks
-            if (sourceId.isNullOrBlank() || forkRepo == null) {
-                release(sessionId)
-                worktreeHandle?.let { runSuspendCatching { deps.worktrees?.forceCleanup(it) } }
-                runSuspendCatching { deps.sessions.delete(childId) }
-                return StartOutcome.Failed("fork 服务未装配，无法携带父会话背景。")
-            }
-            val forked = runSuspendCatching { forkRepo.forkWindow(sourceId, childId, forkMessageIds) }
-            if (forked.isFailure) {
-                val why = forked.exceptionOrNull()?.let { reason(it) } ?: "未知原因"
-                release(sessionId)
-                worktreeHandle?.let { runSuspendCatching { deps.worktrees?.forceCleanup(it) } }
-                runSuspendCatching { deps.sessions.delete(childId) }
-                deps.events?.submit(
-                    AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 携带父会话背景失败：$why", context = parentContext.continuation()),
+            worktreeHandle = if (isolation == "worktree") {
+                val port = deps.worktrees
+                    ?: return StartOutcome.Failed("当前环境未启用 git worktree 隔离支持。")
+                val baseConfig = parentConfig ?: run {
+                    val parent = deps.sessions.getById(sessionId)
+                    if (parent != null) AgentConfigResolver.forSession(parent) else null
+                }
+                val created = port.create(
+                    workenvId = baseConfig?.workenvId.orEmpty(),
+                    baseCwd = baseConfig?.workspaceCwd.orEmpty(),
+                    agentId = childId,
                 )
-                return StartOutcome.Failed("携带父会话背景失败：$why")
+                created.getOrElse { err ->
+                    return StartOutcome.Failed(reason(err))
+                }
+            } else {
+                null
+            }
+            val effectiveParentConfig = if (worktreeHandle != null) {
+                val base = parentConfig ?: run {
+                    val parent = deps.sessions.getById(sessionId)
+                    if (parent != null) AgentConfigResolver.forSession(parent) else null
+                }
+                base?.copy(workspaceCwd = worktreeHandle.workspaceCwd)
+            } else {
+                parentConfig
+            }
+            val store = SubagentRunStore(deps.sessions, deps.assistants)
+            try {
+                store.openChild(childId, sessionId, assistantId, modelId, title, task, originMessageId, effectiveParentConfig)
+                childOpened = true
+            } catch (e: Throwable) {
+                deps.events?.submit(
+                    AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 会话创建失败：${reason(e)}", context = parentContext.continuation()),
+                )
+                return StartOutcome.Failed("会话创建失败：${reason(e)}")
+            }
+            // 真 fork：父会话窗口拷进子会话（失败 = 整单拒收可读报错，不留缺背景的半吊子子代理）
+            if (forkMessageIds.isNotEmpty()) {
+                val sourceId = forkSourceSessionId
+                val forkRepo = deps.forks
+                if (sourceId.isNullOrBlank() || forkRepo == null) {
+                    return StartOutcome.Failed("fork 服务未装配，无法携带父会话背景。")
+                }
+                val forked = runSuspendCatching { forkRepo.forkWindow(sourceId, childId, forkMessageIds) }
+                if (forked.isFailure) {
+                    val why = forked.exceptionOrNull()?.let { reason(it) } ?: "未知原因"
+                    deps.events?.submit(
+                        AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 携带父会话背景失败：$why", context = parentContext.continuation()),
+                    )
+                    return StartOutcome.Failed("携带父会话背景失败：$why")
+                }
+            }
+            val capturedWorktree = worktreeHandle
+            val executionId = deps.turns?.startExecution(
+                SessionTurnRequest(
+                    sessionId = childId,
+                    context = parentContext.continuation().copy(authority = parentContext.authority?.delegate(), overrideConfig = null),
+                    parentContinuation = parentContext.continuation(),
+                    requiredParentSessionId = sessionId.takeIf { requireResult },
+                    parentSessionId = sessionId,
+                    cascadeStopWithParent = if (requireResult) true else cascadeStopWithParent,
+                    allowedToolNames = allowedToolNames,
+                    maxPermissionMode = maxPermissionMode,
+                    maxSteps = maxSteps,
+                    rolePromptOverride = rolePromptOverride,
+                    input = listOf(ChatMessagePart.Text(task)),
+                    modelId = modelId,
+                    onDelta = { parts -> deps.live?.pushSteps(childId, parts) },
+                    onFinished = {
+                        try {
+                            deps.live?.clear(childId)
+                            capturedWorktree?.let { handle ->
+                                val outcome = runSuspendCatching {
+                                    withContext(Dispatchers.IO) { deps.worktrees?.finish(handle) }
+                                }.getOrNull()
+                                if (outcome is com.mine.mio.core.domain.tool.WorktreeFinishOutcome.Preserved) {
+                                    deps.events?.submit(
+                                        AgentEvent(
+                                            jobId = childId,
+                                            sessionId = sessionId,
+                                            kind = AgentEvent.Kind.FINISHED,
+                                            text = "子代理 $childId 在独立 Git Worktree 保留了变更：分支 `${outcome.branchName}`，路径 `${outcome.worktreePath}`（${outcome.summary}）。",
+                                            context = parentContext.continuation(),
+                                        ),
+                                    )
+                                }
+                            }
+                        } finally {
+                            release(sessionId)
+                        }
+                    },
+                ),
+            )
+            if (executionId == null) {
+                deps.live?.clear(childId)
+                deps.events?.submit(
+                    AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 启动失败（生成服务未装配或已在运行）。", context = parentContext.continuation()),
+                )
+                return StartOutcome.Failed("生成服务未装配或子会话已在运行。")
+            }
+            handedOff = true
+            return StartOutcome.Started(
+                jobId = childId,
+                executionId = executionId,
+                worktreeBranch = worktreeHandle?.branchName,
+                worktreePath = worktreeHandle?.workspaceCwd,
+            )
+        } finally {
+            if (!handedOff) {
+                release(sessionId)
+                worktreeHandle?.let { runSuspendCatching { deps.worktrees?.forceCleanup(it) } }
+                if (childOpened) runSuspendCatching { deps.sessions.delete(childId) }
             }
         }
-        val executionId = deps.turns?.startExecution(
-            SessionTurnRequest(
-                sessionId = childId,
-                context = parentContext.continuation().copy(authority = parentContext.authority?.delegate(), overrideConfig = null),
-                parentContinuation = parentContext.continuation(),
-                requiredParentSessionId = sessionId.takeIf { requireResult },
-                parentSessionId = sessionId,
-                cascadeStopWithParent = if (requireResult) true else cascadeStopWithParent,
-                allowedToolNames = allowedToolNames,
-                maxPermissionMode = maxPermissionMode,
-                maxSteps = maxSteps,
-                rolePromptOverride = rolePromptOverride,
-                input = listOf(ChatMessagePart.Text(task)),
-                modelId = modelId,
-                onDelta = { parts -> deps.live?.pushSteps(childId, parts) },
-                onFinished = {
-                    deps.live?.clear(childId)
-                    worktreeHandle?.let { handle ->
-                        runSuspendCatching { withContext(Dispatchers.IO) { deps.worktrees?.finish(handle) } }
-                    }
-                    release(sessionId)
-                },
-            ),
-        )
-        if (executionId == null) {
-            deps.live?.clear(childId)
-            release(sessionId)
-            worktreeHandle?.let { runSuspendCatching { deps.worktrees?.forceCleanup(it) } }
-            // 生成服务拒收时子行还没消息，整行撤回，不留空的「运行中」子会话
-            runSuspendCatching { deps.sessions.delete(childId) }
-            deps.events?.submit(
-                AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 启动失败（生成服务未装配或已在运行）。", context = parentContext.continuation()),
-            )
-            return StartOutcome.Failed("生成服务未装配或子会话已在运行。")
-        }
-        return StartOutcome.Started(
-            jobId = childId,
-            executionId = executionId,
-            worktreeBranch = worktreeHandle?.branchName,
-            worktreePath = worktreeHandle?.workspaceCwd,
-        )
     }
 
     private fun acquire(sessionId: String): Boolean {

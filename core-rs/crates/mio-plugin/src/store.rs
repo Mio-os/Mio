@@ -260,26 +260,69 @@ impl PluginStore {
         out
     }
 
-    /// 预检解包 ZIP 插件至暂存目录（严防 Zip-Slip，解析清单并返回三档风险报告供前端确认）。
+    /// 预检解包 ZIP 插件至暂存目录（严防 Zip-Slip、符号链接与 Zip-Bomb，解析清单并返回三档风险报告供前端确认）。
     pub fn stage_zip(&self, zip_bytes: &[u8]) -> Result<StagedPluginDto, String> {
+        const MAX_PLUGIN_ZIP_BYTES: usize = 32 * 1024 * 1024;
+        const MAX_PLUGIN_ENTRIES: usize = 1000;
+        const MAX_PLUGIN_SINGLE_FILE_BYTES: u64 = 16 * 1024 * 1024;
+        const MAX_PLUGIN_TOTAL_UNCOMPRESSED_BYTES: u64 = 64 * 1024 * 1024;
+
+        if zip_bytes.len() > MAX_PLUGIN_ZIP_BYTES {
+            return Err(format!(
+                "插件 ZIP 包体积超限（上限 {} MiB）",
+                MAX_PLUGIN_ZIP_BYTES / (1024 * 1024)
+            ));
+        }
         let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
             .map_err(|e| format!("无效的插件 ZIP 包：{e}"))?;
+        if archive.len() > MAX_PLUGIN_ENTRIES {
+            return Err(format!(
+                "插件 ZIP 条目数超限（{} > 上限 {MAX_PLUGIN_ENTRIES}）",
+                archive.len()
+            ));
+        }
         let stage_dir = self.staging_root.join(Uuid::new_v4().to_string());
         fs::create_dir_all(&stage_dir).map_err(|e| e.to_string())?;
 
         let extract_res = (|| -> Result<(), String> {
+            let mut total_uncompressed: u64 = 0;
             for i in 0..archive.len() {
-                let mut file = archive.by_index(i).map_err(|e| e.to_string())?;
+                let file = archive.by_index(i).map_err(|e| e.to_string())?;
+                if file.is_symlink()
+                    || file
+                        .unix_mode()
+                        .is_some_and(|m| (m & 0o170000) == 0o120000)
+                {
+                    return Err(format!("安全拦截：插件 ZIP 禁止包含符号链接条目 '{}'", file.name()));
+                }
                 let rel = file.name().to_string();
                 let dest = safe_join(&stage_dir, &rel)?;
                 if file.is_dir() {
                     fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
                 } else {
+                    if file.size() > MAX_PLUGIN_SINGLE_FILE_BYTES {
+                        return Err(format!(
+                            "插件 ZIP 单文件 '{rel}' 超出大小上限（{} MiB）",
+                            MAX_PLUGIN_SINGLE_FILE_BYTES / (1024 * 1024)
+                        ));
+                    }
                     if let Some(parent) = dest.parent() {
                         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                     }
+                    let remaining = MAX_PLUGIN_TOTAL_UNCOMPRESSED_BYTES
+                        .saturating_sub(total_uncompressed);
+                    let limit = remaining.min(MAX_PLUGIN_SINGLE_FILE_BYTES);
                     let mut buf = Vec::new();
-                    file.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+                    let read_n = file
+                        .take(limit.saturating_add(1))
+                        .read_to_end(&mut buf)
+                        .map_err(|e| e.to_string())? as u64;
+                    if read_n > limit {
+                        return Err(format!(
+                            "安全拦截：插件 ZIP 解压体积超限（疑似 Zip-Bomb，条目 '{rel}'）"
+                        ));
+                    }
+                    total_uncompressed = total_uncompressed.saturating_add(read_n);
                     fs::write(&dest, &buf).map_err(|e| e.to_string())?;
                 }
             }

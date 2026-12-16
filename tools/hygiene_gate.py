@@ -10,6 +10,12 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H4. Android `feature/**/*ViewModel.kt` combining Repository flows into `loaded = false` skeleton state
       must guard each auxiliary Repository flow per `combine(...)` block with `.catch` / `.onStart` /
       resilient fallback (or `// combine-guarded: <reason>`).
+  H5. Rust `core-rs/crates/` production code must NOT call `std::env::temp_dir()` directly (Android SELinux
+      blocks `/data/local/tmp` with EACCES; use `data_dir` / `workspace_root` / source DB dir, or explicitly
+      mark `// temp-dir-ok: <reason>`).
+  H6. Rust tool argument parsers in `core-rs/crates/` must NOT clamp raw `arg_usize` / `as_u64` / `as_i64`
+      directly to `.clamp(1, ...)` / `.max(1)` (silently turns `0` into `1`; use `opt_positive_*` or
+      `.filter(|&v| v > 0)`).
 """
 
 from __future__ import annotations
@@ -20,6 +26,12 @@ from pathlib import Path
 KOTLIN_ROOTS = ("app", "feature", "core", "client", "platform")
 TYPED_EMPTY_CATCH_RE = re.compile(r"\bcatch\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*[^)]+\)\s*\{\s*\}")
 RS_STDERR_NULL_RE = re.compile(r"\.stderr\s*\(\s*(?:std::process::)?Stdio::null\(\s*\)\s*\)")
+RS_TEMP_DIR_RE = re.compile(r"\b(?:std::env::)?temp_dir\s*\(\s*\)")
+RS_RAW_ZERO_CLAMP_RE = re.compile(
+    r"(?:arg_usize\s*\([^)]*\)|args\.get\s*\([^)]*\)\s*\.and_then\s*\(\s*Value::as_(?:u64|i64)\s*\))"
+    r"\s*(?:\.unwrap_or\s*\([^)]*\)\s*\.(?:clamp\s*\(\s*1\b|max\s*\(\s*1\s*\))|\.map\s*\(\s*\|\s*[A-Za-z_][A-Za-z0-9_]*\s*\|\s*[A-Za-z_][A-Za-z0-9_]*\.clamp\s*\(\s*1\b)",
+    re.S,
+)
 
 
 def _find_matching_brace(text: str, open_pos: int) -> int:
@@ -422,6 +434,33 @@ def _check_viewmodel_skeleton_combine(rel: str, text: str, errors: list[str]) ->
                 )
 
 
+def _check_rust_temp_dir_and_zero_clamp(root: Path, errors: list[str]) -> None:
+    scan_dir = root / "core-rs" / "crates"
+    if not scan_dir.is_dir():
+        return
+    for p in sorted(scan_dir.rglob("*.rs")):
+        if "target" in p.parts or "tests" in p.parts:
+            continue
+        raw = p.read_text(encoding="utf-8")
+        prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+        rel = p.relative_to(root).as_posix()
+        for m in RS_TEMP_DIR_RE.finditer(prod):
+            line_start = prod.rfind("\n", 0, m.start()) + 1
+            line_end = prod.find("\n", m.end())
+            line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
+            if "temp-dir-ok:" in line:
+                continue
+            ln = prod[: m.start()].count("\n") + 1
+            errors.append(
+                f"hygieneGate[H5]: {rel}:{ln} 禁止在核心生产路径直接调用 `std::env::temp_dir()`（Android SELinux 下 `/data/local/tmp` 必报 EACCES；请改用 `data_dir` / 同目录，确属兜底请标 `// temp-dir-ok: <原因>`）"
+            )
+        for m in RS_RAW_ZERO_CLAMP_RE.finditer(prod):
+            ln = prod[: m.start()].count("\n") + 1
+            errors.append(
+                f"hygieneGate[H6]: {rel}:{ln} 禁止对原始 `arg_usize`/`Value::as_u64` 直接 `.clamp(1, ...)` 或 `.max(1)`（会把显式 0 误夹成 1；请改用 `opt_positive_usize`/`opt_positive_u64` 或 `.filter(|&v| v > 0)`）"
+            )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
     for p in _iter_prod_kotlin(root):
@@ -431,4 +470,5 @@ def run_hygiene_gate(root: Path) -> list[str]:
         _check_kotlin_empty_catch(rel, text, errors)
         _check_viewmodel_skeleton_combine(rel, text, errors)
     _check_rust_stderr_null(root, errors)
+    _check_rust_temp_dir_and_zero_clamp(root, errors)
     return errors

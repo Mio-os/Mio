@@ -1,13 +1,15 @@
 //! 多模态创作与语音服务（生图 / ComfyUI / 视频任务 / ASR / TTS）及对应 3 个 AI 工具
 //! （`generate_image`、`generate_image_advanced`、`get_image_task`）。
 
+use crate::creation_profiles::CreationProfileStore;
 use crate::media::MediaStore;
 use crate::r2_media::R2MediaStore;
 use crate::runner::now_epoch_ms;
 use async_trait::async_trait;
 use mio_db::MioDb;
+use mio_llm::comfy_graph::compile_workflow_for_submit;
 use mio_llm::multimodal::{
-    comfy_poll_history_auth, comfy_submit_prompt_auth, generate_image, inject_comfy_placeholders,
+    comfy_poll_history_auth, comfy_submit_prompt_auth, generate_image,
 };
 use mio_llm::{LlmClient, ToolDefinition};
 use mio_model::{
@@ -42,6 +44,8 @@ pub struct CreationTaskDto {
     pub video_url: Option<String>,
     #[serde(default)]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
 }
@@ -206,6 +210,18 @@ impl CreationService {
         size: Option<&str>,
         n: u32,
     ) -> Result<CreationTaskDto, String> {
+        self.run_generate_image_for_session(model_id, prompt, size, n, None)
+            .await
+    }
+
+    pub async fn run_generate_image_for_session(
+        &self,
+        model_id: Option<&str>,
+        prompt: &str,
+        size: Option<&str>,
+        n: u32,
+        session_id: Option<String>,
+    ) -> Result<CreationTaskDto, String> {
         let (provider, model) = self
             .resolve_model_by_hint(model_id, None, Some(ModelType::Image))
             .await?;
@@ -233,7 +249,7 @@ impl CreationService {
                 binding_id: model.id.clone(),
                 origin: ImageCreationOrigin::Toolcall,
                 prompt: prompt.to_string(),
-                session_id: None,
+                session_id: session_id.clone(),
                 operation_id: None,
             };
             let entry = self.media.publish_creation_with_r2_key(
@@ -259,6 +275,7 @@ impl CreationService {
             provider_id: Some(provider.id),
             video_url: None,
             error: None,
+            session_id,
             created_at: now,
             updated_at: now,
         }))
@@ -267,16 +284,40 @@ impl CreationService {
     pub async fn submit_comfy(
         &self,
         base_url: &str,
-        mut workflow: Value,
+        workflow: Value,
         vars: &HashMap<String, String>,
     ) -> Result<CreationTaskDto, String> {
-        inject_comfy_placeholders(&mut workflow, vars);
+        self.submit_comfy_for_session(base_url, workflow, vars, None)
+            .await
+    }
+
+    pub async fn submit_comfy_for_session(
+        &self,
+        base_url: &str,
+        workflow: Value,
+        vars: &HashMap<String, String>,
+        session_id: Option<String>,
+    ) -> Result<CreationTaskDto, String> {
+        self.submit_comfy_for_session_auth(base_url, None, workflow, &Map::new(), vars, session_id)
+            .await
+    }
+
+    pub async fn submit_comfy_for_session_auth(
+        &self,
+        base_url: &str,
+        api_key: Option<&str>,
+        workflow: Value,
+        typed_args: &Map<String, Value>,
+        vars: &HashMap<String, String>,
+        session_id: Option<String>,
+    ) -> Result<CreationTaskDto, String> {
+        let compiled = compile_workflow_for_submit(&workflow, typed_args, vars)?;
         let client_id = Uuid::new_v4().to_string();
         let prompt_id = comfy_submit_prompt_auth(
             &self.llm.traced_http(),
             base_url,
-            None,
-            &workflow,
+            api_key,
+            &compiled,
             &client_id,
         )
         .await
@@ -286,6 +327,10 @@ impl CreationService {
             .get("prompt")
             .cloned()
             .unwrap_or_else(|| "ComfyUI workflow".into());
+        let enc_key = api_key
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|k| self.db.cipher().encrypt(k));
         Ok(self.save_task(CreationTaskDto {
             task_id: Uuid::new_v4().to_string(),
             kind: "comfy".into(),
@@ -294,9 +339,10 @@ impl CreationService {
             media_refs: Vec::new(),
             remote_task_id: Some(prompt_id),
             remote_base_url: Some(base_url.to_string()),
-            provider_id: None,
+            provider_id: enc_key,
             video_url: None,
             error: None,
+            session_id,
             created_at: now,
             updated_at: now,
         }))
@@ -317,10 +363,20 @@ impl CreationService {
             .remote_task_id
             .clone()
             .ok_or_else(|| "缺少 ComfyUI prompt_id".to_string())?;
+        let api_key = task
+            .provider_id
+            .as_deref()
+            .map(|k| self.db.cipher().decrypt(k))
+            .filter(|k| !k.trim().is_empty());
 
-        let polled = comfy_poll_history_auth(&self.llm.traced_http(), &base_url, None, &prompt_id)
-            .await
-            .map_err(|e| e.to_string())?;
+        let polled = comfy_poll_history_auth(
+            &self.llm.traced_http(),
+            &base_url,
+            api_key.as_deref(),
+            &prompt_id,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
         if polled.failed {
             task.status = "failed".into();
             task.error = polled.error;
@@ -366,12 +422,17 @@ impl CreationService {
 
 // ── 3 个多模态生图 AI 工具注册（1:1 对齐 JVM）──────────────────────────────────
 
-pub fn register_creation_tools(registry: &mut ToolRegistry, creation: CreationService) {
+pub fn register_creation_tools(
+    registry: &mut ToolRegistry,
+    creation: CreationService,
+    profiles: CreationProfileStore,
+) {
     registry.register(Arc::new(GenerateImageTool {
         creation: creation.clone(),
     }));
     registry.register(Arc::new(GenerateImageAdvancedTool {
         creation: creation.clone(),
+        profiles,
     }));
     registry.register(Arc::new(GetImageTaskTool { creation }));
 }
@@ -443,10 +504,13 @@ impl Tool for GenerateImageTool {
             .flatten()
         };
         let size = args.get("size").and_then(Value::as_str);
-        let n = args.get("n").and_then(Value::as_u64).unwrap_or(1) as u32;
+        let n = mio_tools::opt_positive_u64(args, "n")
+            .unwrap_or(1)
+            .clamp(1, 4) as u32;
+        let owner = (!ctx.session_id.trim().is_empty()).then(|| ctx.session_id.clone());
         match self
             .creation
-            .run_generate_image(bound_model.as_deref(), prompt, size, n)
+            .run_generate_image_for_session(bound_model.as_deref(), prompt, size, n, owner)
             .await
         {
             Ok(task) => ToolResult::ok(
@@ -459,6 +523,7 @@ impl Tool for GenerateImageTool {
 
 pub struct GenerateImageAdvancedTool {
     creation: CreationService,
+    profiles: CreationProfileStore,
 }
 
 #[async_trait]
@@ -474,41 +539,113 @@ impl Tool for GenerateImageAdvancedTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "向 ComfyUI 提交自定义节点工作流（自动注入 {{prompt}}/{{seed}} 等占位符），返回任务 ID 供 get_image_task 轮询。".into(),
+            description: "向 ComfyUI 提交画布或 API 工作流（支持直接传 profile_id 复用已保存高级绘图配置与密钥，或传 base_url + workflow），返回任务 ID 供 get_image_task 轮询。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
+                    "profile_id": { "type": "string", "description": "已保存的高级绘图配置 ID（留空时回落会话/全局绑定配置）" },
                     "base_url": { "type": "string", "description": "ComfyUI 服务地址，如 http://127.0.0.1:8188" },
-                    "workflow": { "type": "object", "description": "ComfyUI API 格式工作流 JSON" },
-                    "variables": { "type": "object", "description": "占位符替换表（键值字符串）" }
-                },
-                "required": ["base_url", "workflow"]
+                    "workflow": { "type": "object", "description": "ComfyUI 画布或 API 格式工作流 JSON" },
+                    "variables": { "type": "object", "description": "工作流参数/占位符键值对" }
+                }
             }),
         }
     }
 
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(base_url) = args
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let explicit_profile_id = args
+            .get("profile_id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+        let bound_profile_id = if explicit_profile_id.is_some() {
+            explicit_profile_id
+        } else {
+            let sid = ctx.session_id.clone();
+            self.creation
+                .db
+                .run_blocking(move |d| {
+                    let s_cfg = if !sid.trim().is_empty() {
+                        d.get_session_config(&sid).ok().flatten()
+                    } else {
+                        None
+                    };
+                    let g_cfg = d.get_global_config().ok();
+                    let pick = |v: Option<&Value>| {
+                        v.and_then(|c| c.get("advancedImageProfileId"))
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(ToOwned::to_owned)
+                    };
+                    Ok(pick(s_cfg.as_ref()).or_else(|| pick(g_cfg.as_ref())))
+                })
+                .await
+                .ok()
+                .flatten()
+        };
+        let profile_access = bound_profile_id
+            .as_deref()
+            .and_then(|pid| self.profiles.get_image_profile_access(pid));
+        let base_url = args
             .get("base_url")
             .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-        else {
-            return ToolResult::err("缺少参数 base_url。");
-        };
-        let Some(workflow) = args.get("workflow").cloned() else {
-            return ToolResult::err("缺少参数 workflow。");
-        };
-        let mut vars = HashMap::new();
-        if let Some(obj) = args.get("variables").and_then(Value::as_object) {
-            for (k, v) in obj {
-                let s = v
-                    .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .or_else(|| {
+                profile_access
+                    .as_ref()
+                    .and_then(|a| a.profile.get("baseUrl").and_then(Value::as_str))
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
                     .map(ToOwned::to_owned)
-                    .unwrap_or_else(|| v.to_string());
-                vars.insert(k.clone(), s);
-            }
+            });
+        let Some(base_url) = base_url else {
+            return ToolResult::err("缺少参数 base_url，且未找到可用的已保存高级绘图配置。");
+        };
+        let workflow = args.get("workflow").cloned().or_else(|| {
+            profile_access.as_ref().and_then(|a| {
+                a.profile
+                    .get("workflow")
+                    .or_else(|| a.profile.get("graph"))
+                    .cloned()
+            })
+        });
+        let Some(workflow) = workflow else {
+            return ToolResult::err("缺少参数 workflow，且所选配置未包含工作流 JSON。");
+        };
+        let api_key = profile_access
+            .as_ref()
+            .map(|a| a.api_key.trim().to_string())
+            .filter(|k| !k.is_empty());
+        let mut vars = HashMap::new();
+        let typed_args = args
+            .get("variables")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        for (k, v) in &typed_args {
+            let s = v
+                .as_str()
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| v.to_string());
+            vars.insert(k.clone(), s);
         }
-        match self.creation.submit_comfy(base_url, workflow, &vars).await {
+        let owner = (!ctx.session_id.trim().is_empty()).then(|| ctx.session_id.clone());
+        match self
+            .creation
+            .submit_comfy_for_session_auth(
+                &base_url,
+                api_key.as_deref(),
+                workflow,
+                &typed_args,
+                &vars,
+                owner,
+            )
+            .await
+        {
             Ok(task) => ToolResult::ok(
                 serde_json::to_string_pretty(&task).unwrap_or(task.task_id),
             ),
@@ -545,7 +682,7 @@ impl Tool for GetImageTaskTool {
         }
     }
 
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let Some(task_id) = args
             .get("task_id")
             .and_then(Value::as_str)
@@ -556,6 +693,14 @@ impl Tool for GetImageTaskTool {
         let Some(existing) = self.creation.get_task(task_id) else {
             return ToolResult::err(format!("任务 '{task_id}' 不存在。"));
         };
+        if let Some(ref owner) = existing.session_id {
+            if !owner.trim().is_empty()
+                && !ctx.session_id.trim().is_empty()
+                && owner != &ctx.session_id
+            {
+                return ToolResult::err("无权访问其他会话的绘图任务。");
+            }
+        }
         let updated = match existing.kind.as_str() {
             "comfy" => self.creation.poll_comfy_task(task_id).await,
             _ => Ok(existing),
@@ -611,6 +756,7 @@ mod tests {
             provider_id: None,
             video_url: None,
             error: None,
+            session_id: None,
             created_at: updated_at,
             updated_at,
         }

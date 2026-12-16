@@ -72,13 +72,14 @@ class JobOutputTool(private val center: BackgroundJobCenter) : Tool {
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
-        val id = (arguments["job_id"] as? JsonPrimitive)?.content?.trim().orEmpty()
+        com.mine.mio.core.tools.ToolArgGuards.rejectUnknownKeys(arguments, ALLOWED_KEYS, TOOL_NAME)?.let { return it }
+        val id = (arguments["job_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
         if (id.isEmpty()) return ToolResultContent("缺少参数 job_id。", isError = true)
         var snapshot = center.jobs.value.firstOrNull { it.id == id && it.visibleTo(call.sessionId) }
             ?: return ToolResultContent("未找到后台作业 $id（进程重启后内存作业会清空，或作业不属于当前会话）。", isError = true)
 
-        val waitSeconds = ((arguments["wait_seconds"] as? JsonPrimitive)?.intOrNull ?: 0)
-            .coerceIn(0, MAX_WAIT_SECONDS)
+        val waitSeconds = com.mine.mio.core.tools.ToolArgGuards.optNonNegativeInt(arguments, "wait_seconds", 0)
+            .coerceAtMost(MAX_WAIT_SECONDS)
         if (waitSeconds > 0 && snapshot.state == "running") {
             withTimeoutOrNull(waitSeconds * 1_000L) {
                 center.jobs.first { list ->
@@ -89,12 +90,9 @@ class JobOutputTool(private val center: BackgroundJobCenter) : Tool {
             snapshot = center.jobs.value.firstOrNull { it.id == id && it.visibleTo(call.sessionId) } ?: snapshot
         }
 
-        val offset = ((arguments["offset"] as? JsonPrimitive)?.intOrNull ?: 0).coerceAtLeast(0)
-        val limit = ((arguments["limit"] as? JsonPrimitive)?.intOrNull ?: DEFAULT_OUTPUT_LIMIT)
-            .coerceIn(1, MAX_OUTPUT_LIMIT)
-        val tailChars = (arguments["tail_chars"] as? JsonPrimitive)?.intOrNull
-            ?.takeIf { it > 0 }
-            ?.coerceIn(1, MAX_OUTPUT_LIMIT)
+        val offset = com.mine.mio.core.tools.ToolArgGuards.optNonNegativeInt(arguments, "offset", 0)
+        val limit = com.mine.mio.core.tools.ToolArgGuards.optPositiveInt(arguments, "limit", DEFAULT_OUTPUT_LIMIT, MAX_OUTPUT_LIMIT)
+        val tailChars = com.mine.mio.core.tools.ToolArgGuards.optPositiveIntOrNull(arguments, "tail_chars", MAX_OUTPUT_LIMIT)
         val full = center.readOutput(id)
         if (full.isEmpty()) {
             val hint = when {
@@ -121,6 +119,7 @@ class JobOutputTool(private val center: BackgroundJobCenter) : Tool {
 
     companion object {
         const val TOOL_NAME = "job_output"
+        private val ALLOWED_KEYS = setOf("job_id", "offset", "limit", "tail_chars", "wait_seconds")
     }
 }
 
@@ -147,7 +146,8 @@ class JobCancelTool(private val center: BackgroundJobCenter) : Tool {
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
-        val id = (arguments["job_id"] as? JsonPrimitive)?.content?.trim().orEmpty()
+        com.mine.mio.core.tools.ToolArgGuards.rejectUnknownKeys(arguments, setOf("job_id"), TOOL_NAME)?.let { return it }
+        val id = (arguments["job_id"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
         if (id.isEmpty()) return ToolResultContent("缺少参数 job_id。", isError = true)
         val snapshot = center.jobs.value.firstOrNull { it.id == id && it.visibleTo(call.sessionId) }
             ?: return ToolResultContent("未找到后台作业 $id。", isError = true)

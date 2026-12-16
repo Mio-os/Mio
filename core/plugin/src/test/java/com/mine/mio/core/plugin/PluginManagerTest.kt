@@ -192,6 +192,52 @@ class PluginManagerTest {
         assertEquals(1, m.enabledSkillDirs().size)
     }
 
+    @Test
+    fun `高危权限插件未二次确认必被拒装且确认后可成功安装`() = runBlocking {
+        val dir = File(root, "staging/high-risk").apply { mkdirs() }
+        File(dir, "manifest.json").writeText(
+            """{"id":"hr_demo","name":"高危示例","version":"1.0.0","permissions":["providers.read"],"tools":[{"name":"hr_tool","description":"读取"}]}""",
+        )
+        File(dir, "main.js").writeText("function hr_tool() { return 'ok'; }")
+        val m = manager()
+        // 反例：默认 confirmHighRisk=false 必拦截
+        assertFailsWith<PluginException> {
+            m.installFrom(dir, existingToolNames = emptySet(), removeSource = false)
+        }
+        assertTrue(m.plugins.value.none { it.manifest.id == "hr_demo" })
+        // 正例：confirmHighRisk=true 放行
+        val installed = m.installFrom(dir, existingToolNames = emptySet(), removeSource = false, confirmHighRisk = true)
+        assertEquals("hr_demo", installed.id)
+    }
+
+    @Test
+    fun `Agent Plugins 1_0_0 标准包可直接预检与安装`() = runBlocking {
+        val badDir = File(root, "staging/std-bad-schema").apply { mkdirs() }
+        File(badDir, "plugin.json").writeText("""{"name":"bad_demo","version":"1.0.0"}""")
+        val m = manager()
+        // 反例：缺少 Agent Plugins 1.0.0 $schema 必拒装
+        assertFailsWith<PluginException> {
+            m.installFrom(badDir, existingToolNames = emptySet(), removeSource = false)
+        }
+
+        val dir = File(root, "staging/std-100").apply {
+            resolve("com.mine.mio").mkdirs()
+            resolve("skills/demo_skill").mkdirs()
+        }
+        File(dir, "plugin.json").writeText(
+            """{"${'$'}schema":"https://agent-plugins.org/schemas/1.0.0/plugin.json","name":"std_demo","version":"1.2.3","description":"Agent Plugins 1.0.0 测试包"}""",
+        )
+        File(dir, "com.mine.mio/extension.json").writeText(
+            """{"id":"std_demo","displayName":"标准包","permissions":["http:api.example.com"],"tools":[{"name":"std_ping","description":"ping"}]}""",
+        )
+        File(dir, "com.mine.mio/main.js").writeText("function std_ping() { return 'pong'; }")
+        File(dir, "skills/demo_skill/SKILL.md").writeText("---\nname: demo_skill\ndescription: demo\n---\nhi")
+        val manifest = m.installFrom(dir, existingToolNames = emptySet(), removeSource = false)
+        assertEquals("std_demo", manifest.id)
+        assertEquals("1.2.3", manifest.version)
+        assertEquals(listOf("demo_skill"), m.plugins.value.first { it.manifest.id == "std_demo" }.skillNames)
+    }
+
     private fun manifestText() =
         """{"id":"weather","name":"天气","version":"1.0.0","tools":[{"name":"weather_query","description":"查询天气"}]}"""
 

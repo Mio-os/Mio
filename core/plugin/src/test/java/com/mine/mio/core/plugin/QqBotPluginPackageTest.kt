@@ -83,7 +83,7 @@ class QqBotPluginPackageTest {
         assertTrue("ws" in staged.manifest.permissions && "media.read" in staged.manifest.permissions && "voice" in staged.manifest.permissions)
         assertEquals(listOf("qq_style"), staged.skillNames)
 
-        manager.installFrom(staged.stagingDir, emptySet())
+        manager.installFrom(staged.stagingDir, emptySet(), confirmHighRisk = true)
         manager.setConfigValue("qq_bot", "app_id", "10203040")
         manager.setConfigValue("qq_bot", "app_secret", "SECRET_XYZ")
         manager.setConfigValue("qq_bot", "assistant_id", "ast-1")

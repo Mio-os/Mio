@@ -260,10 +260,11 @@ mod tests {
     }
 
     #[test]
-    fn effective_context_ceiling_caps_1m_models_at_400k_and_preserves_smaller_windows() {
+    fn effective_context_ceiling_caps_1m_models_at_162k_and_preserves_smaller_windows() {
         assert_eq!(effective_context_window(0), 0);
         assert_eq!(effective_context_window(128_000), 128_000);
-        assert_eq!(effective_context_window(200_000), 200_000);
+        assert_eq!(effective_context_window(162_000), 162_000);
+        assert_eq!(effective_context_window(200_000), EFFECTIVE_CONTEXT_CEILING_TOKENS);
         assert_eq!(effective_context_window(1_000_000), EFFECTIVE_CONTEXT_CEILING_TOKENS);
 
         let chain: Vec<ChatMessage> = (0..10)
@@ -279,13 +280,13 @@ mod tests {
             keep_percent: 20,
             ratio: 4,
         };
-        // 1M 窗口按 400K 有效软顶计算，75% 触发线 = 300_000（而非 750_000）
+        // 1M 窗口按 162K 有效软顶计算，75% 触发线 = 121_500（而非 750_000）
         assert!(matches!(
-            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 300_000, &HashSet::new()),
+            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 121_500, &HashSet::new()),
             CompressDecision::Skip(SkipReason::BelowThreshold)
         ));
         assert!(matches!(
-            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 300_001, &HashSet::new()),
+            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 121_501, &HashSet::new()),
             CompressDecision::Compress(_)
         ));
     }

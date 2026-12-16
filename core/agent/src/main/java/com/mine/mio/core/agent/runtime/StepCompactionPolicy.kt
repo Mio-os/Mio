@@ -20,6 +20,7 @@ data class StepCompactionInput(
     val messages: List<PromptMessage>,
     val turn: ResolvedTurn,
     val assistant: Assistant,
+    val sessionId: String = "",
     val lastUsage: TokenUsage? = null,
     val newResultChars: Int = 0,
     val additionalCompactInstruction: String? = null,
@@ -61,6 +62,7 @@ class ToolLoopCompactionPolicy(
             round = input.step,
             toolDefinitions = input.turn.toolDefinitions,
             onCompactError = input.onCompactError,
+            sessionId = input.sessionId,
         )
     }
 
@@ -80,6 +82,7 @@ class ToolLoopCompactionPolicy(
             additionalCompactInstruction = input.additionalCompactInstruction,
             skipLlmCompact = input.skipLlmCompact,
             onCompactError = input.onCompactError,
+            sessionId = input.sessionId,
         )
     }
 }

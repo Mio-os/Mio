@@ -79,9 +79,15 @@ data class PluginBridgeMethod(
     val handler: PluginBridge = PluginBridge { "" },
 ) {
     fun isPermitted(permissions: Set<String>): Boolean = when {
-        permission != null -> permission in permissions
-        anyOfPermissions.isNotEmpty() -> anyOfPermissions.any { it in permissions }
+        permission != null -> matchesPermission(permissions, permission)
+        anyOfPermissions.isNotEmpty() -> anyOfPermissions.any { matchesPermission(permissions, it) }
         else -> true
+    }
+
+    private fun matchesPermission(granted: Set<String>, required: String): Boolean {
+        if (required in granted) return true
+        val prefix = "$required:"
+        return granted.any { it.startsWith(prefix) }
     }
 
     internal fun effectiveReturnMode(): PluginBridgeReturnMode =

@@ -149,6 +149,7 @@ class MediaJobProvider(
             if (cur.snapshot.state != "running") cur
             else cur.copy(snapshot = cur.snapshot.copy(state = "cancelled", finishedAt = nowMillis()))
         }
+        pruneTerminalInlineEntries()
         publish()
     }
 
@@ -167,6 +168,7 @@ class MediaJobProvider(
                 output = output,
             )
         }
+        pruneTerminalInlineEntries()
         publish()
         sink?.submit(settlement(id, "媒体作业", title, state == "finished", output, artifacts, sessionId,
             context, notify, sourceTool))
@@ -234,12 +236,24 @@ class MediaJobProvider(
                 notify = notify, artifacts = artifacts, jobKind = JobKind.MEDIA, sourceTool = sourceTool,
         )
 
+    private fun pruneTerminalInlineEntries() {
+        val terminal = inlineEntries.values.filter { it.snapshot.state != "running" }
+        if (terminal.size <= MAX_TERMINAL_INLINE_ENTRIES) return
+        terminal.sortedBy { it.snapshot.finishedAt ?: it.snapshot.startedAt }
+            .take(terminal.size - MAX_TERMINAL_INLINE_ENTRIES)
+            .forEach { inlineEntries.remove(it.snapshot.id) }
+    }
+
     private fun publish() {
         _jobs.value = buildList {
             inlineEntries.values.forEach { add(it.snapshot) }
             addAll(videoSnapshots.values)
             addAll(comfySnapshots.values)
         }.sortedByDescending { it.startedAt }
+    }
+
+    private companion object {
+        const val MAX_TERMINAL_INLINE_ENTRIES = 100
     }
 }
 

@@ -37,7 +37,20 @@ internal class ComfyImageJobsImpl(private val root: File, private val profiles: 
         val stage = root.resolve(record.job.id+".tmp")
         stage.outputStream().use { it.write(Json.encodeToString(record).toByteArray()); it.fd.sync() }
         Files.move(stage.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        pruneTerminalFiles()
         revision.update { it + 1 }
+    }
+
+    private fun pruneTerminalFiles() {
+        val terminal = root.listFiles { f -> f.isFile && f.extension == "json" }.orEmpty()
+            .mapNotNull { file ->
+                val rec = runCatching { Json.decodeFromString<ImageRecord>(file.readText()) }.getOrNull()
+                if (rec != null && rec.job.state in setOf("已保存", "失败")) file to file.lastModified() else null
+            }
+        if (terminal.size <= MAX_TERMINAL_FILES) return
+        terminal.sortedBy { it.second }
+            .take(terminal.size - MAX_TERMINAL_FILES)
+            .forEach { (file, _) -> runCatching { file.delete() } }
     }
     override suspend fun submit(source: ImageCreationSource, args: JsonObject, owner: String, operation: String, offer: com.mine.mio.core.comfy.ComfyOffer?): ImageJob =
         withContext(Dispatchers.IO) { gate.withLock {
@@ -124,5 +137,9 @@ internal class ComfyImageJobsImpl(private val root: File, private val profiles: 
             else update("生成中","等待实例恢复",delay=10000)
         } catch (_: IOException) { update("生成中","等待网络恢复",delay=10000) }
         catch (e: Exception) { update("失败",e.message.orEmpty()) }
+    }
+
+    private companion object {
+        const val MAX_TERMINAL_FILES = 200
     }
 }

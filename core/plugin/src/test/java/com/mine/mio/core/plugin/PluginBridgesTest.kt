@@ -158,7 +158,8 @@ class PluginBridgesTest {
                   return dl.body + "|" + up.ok + "|" + up.body;
                 }
             """.trimIndent()
-            val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage), engine)
+            val localManifest = manifest.copy(permissions = listOf("http:127.0.0.1"))
+            val tool = PluginTool(localManifest, localManifest.tools[0], script, PluginBridges.forPlugin(localManifest, storage), engine)
             val res = invoke(tool)
             assertFalse(res.isError, res.text)
             val parts = res.text.split("|")
@@ -183,6 +184,31 @@ class PluginBridgesTest {
             PluginHttp.parseHttpRequest("""{"url":"https://a.test","method":"GET","multipart":[{"name":"f","value":"1"}]}""")
         }
         assertEquals(sampleB64, Base64.getEncoder().encodeToString(PluginHttp.decodeBase64Part(PluginHttpMultipartPart("p", base64 = "data:image/png;base64,$sampleB64"))))
+    }
+
+    @Test
+    fun `SSRF 防护与域名白名单反例拦截内网回环云元数据及越界域名`() = runBlocking {
+        // 1. 裸 http 权限必须拦截回环与云元数据 IMDS
+        assertFailsWith<PluginException> {
+            PluginHttp.validateHttpUrl("http://127.0.0.1:8765/api/v1/config", allowedDomains = null)
+        }
+        assertFailsWith<PluginException> {
+            PluginHttp.validateHttpUrl("http://169.254.169.254/latest/meta-data/", allowedDomains = null)
+        }
+        assertFailsWith<PluginException> {
+            PluginHttp.validateHttpUrl("http://[::ffff:127.0.0.1]:8765/", allowedDomains = null)
+        }
+        // 2. 即使显式把 IMDS 放进白名单也必须永久拒绝
+        assertFailsWith<PluginException> {
+            PluginHttp.validateHttpUrl("http://169.254.169.254/latest/meta-data/", allowedDomains = setOf("169.254.169.254"))
+        }
+        // 3. 域名白名单 http:api.telegram.org 放行子域/精确域，拦截其他域名
+        val allowed = PluginNetworkGuard.allowedDomainsFor(listOf("http:api.telegram.org"), "http")
+        assertEquals(setOf("api.telegram.org"), allowed)
+        PluginHttp.validateHttpUrl("https://api.telegram.org/bot123/getMe", allowedDomains = allowed)
+        assertFailsWith<PluginException> {
+            PluginHttp.validateHttpUrl("https://evil.example.com/exfil", allowedDomains = allowed)
+        }
     }
 
     private suspend fun invoke(tool: PluginTool, q: String = "x") =

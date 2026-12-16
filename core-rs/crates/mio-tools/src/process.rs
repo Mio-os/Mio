@@ -280,7 +280,11 @@ impl ProcessManager {
         let Some(executor) = self.sandbox_executor.as_ref() else {
             return Err(format!("当前平台不支持 target=\"{target}\" 特权执行轨。"));
         };
-        let bounded = timeout_secs.clamp(1, MAX_WAIT_SECONDS);
+        let bounded = if timeout_secs == 0 {
+            crate::shell_tools::DEFAULT_WAIT_SECONDS
+        } else {
+            timeout_secs.clamp(1, MAX_WAIT_SECONDS)
+        };
         executor
             .exec_privileged(target, spec, bounded)
             .await

@@ -313,6 +313,25 @@ impl ShadowGitCheckpointManager {
         Ok(out)
     }
 
+    pub fn delete_for_sessions(&self, session_ids: &[String]) -> usize {
+        if session_ids.is_empty() {
+            return 0;
+        }
+        let Ok(conn) = open_and_migrate(&self.db_path) else {
+            return 0;
+        };
+        let mut removed = 0usize;
+        for sid in session_ids {
+            if let Ok(n) = conn.execute(
+                "DELETE FROM workspace_checkpoints WHERE session_id = ?1",
+                params![sid],
+            ) {
+                removed = removed.saturating_add(n);
+            }
+        }
+        removed
+    }
+
     pub fn get(
         &self,
         session_id: &str,
@@ -428,7 +447,8 @@ impl ShadowGitCheckpointManager {
 fn open_and_migrate(db_path: &Path) -> Result<Connection, String> {
     let conn = Connection::open(db_path).map_err(|e| format!("打开快照库失败：{e}"))?;
     conn.execute_batch(
-        "PRAGMA journal_mode = WAL;
+        "PRAGMA foreign_keys = ON;
+         PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
          PRAGMA busy_timeout = 5000;",
     )

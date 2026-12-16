@@ -106,7 +106,7 @@ class PluginDeclarativeBridgeAndEventBusTest {
                 }
                 """.trimIndent(),
             )
-            manager.installFrom(stageA, setOf(PluginPermission.AGENT_HOOKS.key), removeSource = false)
+            manager.installFrom(stageA, setOf(PluginPermission.AGENT_HOOKS.key), removeSource = false, confirmHighRisk = true)
             manager.setEnabled("emitter_a", true)
 
             // 插件 B：订阅 session=s1 作用域下的 custom.order，并把收到的载荷写入自有 KV
@@ -131,7 +131,7 @@ class PluginDeclarativeBridgeAndEventBusTest {
                 }
                 """.trimIndent(),
             )
-            manager.installFrom(stageB, setOf(PluginPermission.AGENT_HOOKS.key), removeSource = false)
+            manager.installFrom(stageB, setOf(PluginPermission.AGENT_HOOKS.key), removeSource = false, confirmHighRisk = true)
             manager.setEnabled("listener_b", true)
 
             val bridge = PluginAgentHookBridge(

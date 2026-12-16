@@ -186,6 +186,30 @@ class HygieneGateTests(unittest.TestCase):
         hg._check_viewmodel_skeleton_combine("feature/workenv/GoodViewModel.kt", good_vm, errs3)
         self.assertEqual(errs3, [], f"H4 must allow guarded flows, got: {errs3}")
 
+    def test_h5_and_h6_catch_prod_temp_dir_and_raw_zero_clamp_while_allowing_safe_patterns(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_rs = root / "core-rs/crates/demo/src/bad.rs"
+            good_rs = root / "core-rs/crates/demo/src/good.rs"
+            bad_rs.parent.mkdir(parents=True)
+            bad_rs.write_text(
+                "fn a() { let _ = std::env::temp_dir(); }\n"
+                "fn b(args: &Map<String, Value>) -> usize { arg_usize(args, \"limit\").unwrap_or(5).clamp(1, 20) }\n"
+                "fn c(args: &Map<String, Value>) -> Option<usize> { args.get(\"limit\").and_then(Value::as_u64).map(|n| n.clamp(1, 50) as usize) }\n",
+                encoding="utf-8",
+            )
+            good_rs.write_text(
+                "fn ok_tmp() { let _ = std::env::temp_dir(); // temp-dir-ok: test fallback\n}\n"
+                "fn ok_arg(args: &Map<String, Value>) -> usize { opt_positive_usize(args, \"limit\").unwrap_or(5).clamp(1, 20) }\n"
+                "#[cfg(test)]\nmod tests { fn t() { let _ = std::env::temp_dir(); } }\n",
+                encoding="utf-8",
+            )
+            errors: list[str] = []
+            hg._check_rust_temp_dir_and_zero_clamp(root, errors)
+            self.assertEqual(len(errors), 3, f"expected 1 H5 + 2 H6 errors, got: {errors}")
+            self.assertTrue(any("H5" in e and "bad.rs" in e for e in errors))
+            self.assertEqual(sum(1 for e in errors if "H6" in e and "bad.rs" in e), 2)
+
 
 class LiveSchemaContractWiringTests(unittest.TestCase):
     def test_live_repo_schema_and_dto_contracts_green_and_catches_column_drift(self) -> None:

@@ -211,8 +211,57 @@ impl MioDb {
     pub fn upsert_session(&self, session: &ChatSession) -> Result<(), DbError> {
         self.with_conn(|c| sessions_db::upsert_session(c, session))
     }
+    pub fn collect_descendant_sessions(&self, seed_ids: &[String]) -> Result<Vec<String>, DbError> {
+        self.with_conn(|c| sessions_db::collect_descendant_sessions(c, seed_ids))
+    }
     pub fn delete_sessions(&self, ids: &[String]) -> Result<(), DbError> {
         self.with_conn(|c| sessions_db::delete_sessions(c, ids))
+    }
+    /// 清理已无任何 `message_part` 引用的孤儿溢出分片（仅清理 60 秒前落盘的 `.utf8` 文件，避免误删并发在写分片）。
+    pub fn prune_unreferenced_blobs(&self) -> Result<usize, DbError> {
+        let Some(ref store) = self.blob_store else {
+            return Ok(0);
+        };
+        let active_hashes: std::collections::HashSet<String> = self.with_conn(|c| {
+            let mut stmt = c.prepare(
+                "SELECT content FROM message_part WHERE content LIKE 'mio-blob://v1/%'",
+            )?;
+            let mut set = std::collections::HashSet::new();
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            for raw in rows.flatten() {
+                if let Some(h) = blob_store::extract_blob_hash(&raw) {
+                    set.insert(h);
+                }
+            }
+            Ok(set)
+        })?;
+        let Ok(rd) = std::fs::read_dir(store.root_dir()) else {
+            return Ok(0);
+        };
+        let now = std::time::SystemTime::now();
+        let mut removed = 0usize;
+        for entry in rd.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            let Some(hash) = name.strip_suffix(".utf8") else {
+                continue;
+            };
+            if hash.len() != 64 || active_hashes.contains(hash) {
+                continue;
+            }
+            let too_recent = path
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| now.duration_since(t).ok())
+                .is_some_and(|age| age.as_secs() < 60);
+            if !too_recent && std::fs::remove_file(&path).is_ok() {
+                removed += 1;
+            }
+        }
+        Ok(removed)
     }
     pub fn rename_session(&self, id: &str, title: &str) -> Result<(), DbError> {
         self.with_conn(|c| sessions_db::rename_session(c, id, title))
@@ -285,6 +334,18 @@ impl MioDb {
     }
 
     // ---- Messages & Timeline ----
+    pub fn seed_greeting(
+        &self,
+        session_id: &str,
+        texts: &[String],
+        selected_index: usize,
+        created_at: i64,
+    ) -> Result<Option<ChatMessage>, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| {
+            messages_write::seed_greeting(c, session_id, texts, selected_index, created_at, bs)
+        })
+    }
     pub fn has_any_message(&self, session_id: &str) -> Result<bool, DbError> {
         self.with_conn(|c| messages::has_any_message(c, session_id))
     }

@@ -220,6 +220,7 @@ mod tests {
             tool_name: name.into(),
             text: text.into(),
             is_error,
+            required_receipt_id: None,
         }
     }
 

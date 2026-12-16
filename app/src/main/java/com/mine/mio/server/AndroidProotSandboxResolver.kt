@@ -107,7 +107,7 @@ internal object AndroidProotSandboxResolver {
                 command = req.command,
                 cwd = req.cwd.ifBlank { workspaceDir.absolutePath },
                 cwdFile = cwdFile,
-                timeoutMs = req.timeoutMs.coerceIn(1_000L, 120_000L),
+                timeoutMs = req.timeoutMs.coerceIn(1_000L, 300_000L),
                 workspaceDir = workspaceDir,
                 externalDir = engine.defaultNativeRoots().external,
                 skillsDir = engine.skillsDir,

@@ -111,6 +111,8 @@ interface MessageRepository {
     // 同槽位全部版本（左右切换时遍历）
     suspend fun versionsOf(messageId: String): List<ChatMessage>
 
+    suspend fun sessionIdOf(messageId: String): String? = null
+
     suspend fun messageVersion(id: String): ChatMessage? = versionsOf(id).firstOrNull { it.id == id }
 
     // 左右切换：把该版本置为当前槽位选中，不动下游槽位

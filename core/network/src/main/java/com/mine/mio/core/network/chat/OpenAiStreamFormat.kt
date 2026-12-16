@@ -139,7 +139,7 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
             val fn = e["function"]?.jsonObjectOrNull
             val name = fn?.get("name")?.jsonPrimitiveOrNull?.contentOrNull
                 ?: e["name"]?.jsonPrimitiveOrNull?.contentOrNull
-            if (!name.isNullOrEmpty()) {
+            if (!name.isNullOrEmpty() && slot.name != name) {
                 slot.name = if (slot.name.isNullOrEmpty()) name else slot.name + name
             }
             fn?.get("arguments")?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.arguments.append(it) }
