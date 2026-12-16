@@ -119,6 +119,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
     }
     let cancelled = false;
     let objUrl: string | null = null;
+    setAvatarPreviewUrl(null);
     client
       .fetchAssistantAvatarBlob(draft.id)
       .then((blob) => {

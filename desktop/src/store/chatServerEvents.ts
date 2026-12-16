@@ -3,6 +3,20 @@ import { applyPartPatches } from "@/api/partPatch";
 import { useCreationStore } from "@/features/creation/creationStore";
 import type { ChatState } from "./chatStateTypes";
 import {
+  applySnapshotPatch,
+  bumpLifecycleTick,
+  clearPendingSessionError,
+  clearSessionInteractions,
+  clearSessionStreamingPatch,
+  flattenBySession,
+  getLifecycleTick,
+  isReplyTerminated,
+  isRunTerminated,
+  markReplyTerminated,
+  markRunTerminated,
+  recordPendingSessionError,
+} from "./chatStreamLifecycle";
+import {
   mergeCommittedMessage,
   reconcileServerTimeline,
   shouldClearLiveReplyOnCommit,
@@ -19,12 +33,12 @@ import type {
   ServerEventEnvelope,
   SessionGoalInfo,
   SessionPermissionState,
-  SessionSnapshot,
   TodoItemInfo,
   TokenUsage,
   ToolApprovalInfo,
 } from "@/api/types";
 
+export { applySnapshotPatch, clearSessionInteractions };
 export type { ChatState, LiveReplyOverlay } from "./chatStateTypes";
 
 export function makeClientId(prefix: string): string {
@@ -32,28 +46,6 @@ export function makeClientId(prefix: string): string {
     return `${prefix}-${crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function flattenBySession<T extends { id: string }>(
-  activeSessionId: string | null,
-  bySession: Record<string, T[]>,
-): T[] {
-  const seen = new Set<string>();
-  const out: T[] = [];
-  const pushList = (list?: T[]) => {
-    if (!list) return;
-    for (const item of list) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        out.push(item);
-      }
-    }
-  };
-  if (activeSessionId) pushList(bySession[activeSessionId]);
-  for (const [sid, list] of Object.entries(bySession)) {
-    if (sid !== activeSessionId) pushList(list);
-  }
-  return out;
 }
 
 function isTrackedInteractionSession(state: ChatState, sid: string): boolean {
@@ -71,95 +63,9 @@ function isTrackedInteractionSession(state: ChatState, sid: string): boolean {
   return false;
 }
 
-export function applySnapshotPatch(
-  prev: ChatState,
-  sid: string,
-  snap: SessionSnapshot,
-): Partial<ChatState> {
-  const nextGen = { ...prev.generatingSessions };
-  if (snap.running) nextGen[sid] = true;
-  else delete nextGen[sid];
-
-  const isCurrent = prev.activeSessionId === sid;
-  let nextLive = prev.liveReply;
-  if (isCurrent) {
-    if (snap.running && snap.liveReplyId) {
-      const keepReplacing =
-        prev.liveReply?.sessionId === sid && prev.liveReply.replyId === snap.liveReplyId
-          ? prev.liveReply.replacingMessageId
-          : null;
-      nextLive = {
-        sessionId: sid,
-        replyId: snap.liveReplyId,
-        parts: snap.liveReplyParts ?? prev.liveReply?.parts ?? [],
-        rev: snap.liveReplyRev ?? prev.liveReply?.rev ?? 0,
-        startedAt: prev.liveReply?.startedAt ?? Date.now(),
-        replacingMessageId: keepReplacing,
-      };
-    } else if (!snap.running && prev.liveReply?.sessionId === sid) {
-      nextLive = null;
-    }
-  }
-
-  const normalizedApprovals = (Array.isArray(snap.approvals) ? snap.approvals : []).map((a) => ({
-    ...a,
-    sessionId: a.sessionId || sid,
-  }));
-  const normalizedQuestions = (Array.isArray(snap.questions) ? snap.questions : []).map((q) => ({
-    ...q,
-    sessionId: q.sessionId || sid,
-  }));
-
-  const nextApprovalsMap = isCurrent
-    ? { ...prev.approvalsBySession, [sid]: normalizedApprovals }
-    : prev.approvalsBySession;
-  const nextQuestionsMap = isCurrent
-    ? { ...prev.questionsBySession, [sid]: normalizedQuestions }
-    : prev.questionsBySession;
-
-  return {
-    generatingSessions: nextGen,
-    liveReply: nextLive,
-    ...(isCurrent
-      ? {
-          activeRunId: snap.running ? (snap.live?.runId ?? prev.activeRunId) : null,
-          liveView: snap.running ? (snap.live ?? prev.liveView) : null,
-          activeGoal: snap.goal ?? null,
-          todos: Array.isArray(snap.todos) ? snap.todos : [],
-          pendingQueue: Array.isArray(snap.pending) ? snap.pending : [],
-          approvalsBySession: nextApprovalsMap,
-          questionsBySession: nextQuestionsMap,
-          pendingApprovals: flattenBySession(sid, nextApprovalsMap),
-          pendingQuestions: flattenBySession(sid, nextQuestionsMap),
-          ...(!snap.running ? { liveStats: null } : {}),
-        }
-      : {}),
-    ...(isCurrent && snap.permission
-      ? {
-          sessionPermission: snap.permission.mode,
-          permissionChallengeId: snap.permission.challengeId ?? null,
-        }
-      : {}),
-  };
-}
-
 type SetState = (
   partial: Partial<ChatState> | ((state: ChatState) => Partial<ChatState>),
 ) => void;
-
-function clearSessionInteractions(state: ChatState, sid: string): Partial<ChatState> {
-  if (!state.approvalsBySession[sid] && !state.questionsBySession[sid]) return {};
-  const nextApprovals = { ...state.approvalsBySession };
-  const nextQuestions = { ...state.questionsBySession };
-  delete nextApprovals[sid];
-  delete nextQuestions[sid];
-  return {
-    approvalsBySession: nextApprovals,
-    questionsBySession: nextQuestions,
-    pendingApprovals: flattenBySession(state.activeSessionId, nextApprovals),
-    pendingQuestions: flattenBySession(state.activeSessionId, nextQuestions),
-  };
-}
 
 function reconcileOptimisticIfNeeded(
   set: SetState,
@@ -203,7 +109,11 @@ export function dispatchServerEvent(
     }
     case "display_started": {
       const sid = String(ev.sessionId);
-      const replyId = ev.replyId ? String(ev.replyId) : makeClientId("live");
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
+      if (evReplyId && isReplyTerminated(sid, evReplyId)) break;
+      bumpLifecycleTick();
+      clearPendingSessionError(sid);
+      const replyId = evReplyId ?? makeClientId("live");
       set((s) => {
         const keepReplacing =
           s.liveReply?.sessionId === sid && s.liveReply.replyId === replyId
@@ -230,8 +140,9 @@ export function dispatchServerEvent(
     case "display_parts": {
       const sid = String(ev.sessionId);
       if (get().activeSessionId !== sid) break;
-      const replyId =
-        ev.replyId ? String(ev.replyId) : get().liveReply?.replyId ?? makeClientId("live");
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
+      if (evReplyId && isReplyTerminated(sid, evReplyId)) break;
+      const replyId = evReplyId ?? get().liveReply?.replyId ?? makeClientId("live");
       const parts = (ev.parts as ChatMessagePart[]) ?? [];
       set((s) => ({
         generatingSessions: { ...s.generatingSessions, [sid]: true },
@@ -252,8 +163,9 @@ export function dispatchServerEvent(
     case "display_parts_delta": {
       const sid = String(ev.sessionId);
       if (get().activeSessionId !== sid) break;
-      const replyId =
-        ev.replyId ? String(ev.replyId) : get().liveReply?.replyId ?? makeClientId("live");
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
+      if (evReplyId && isReplyTerminated(sid, evReplyId)) break;
+      const replyId = evReplyId ?? get().liveReply?.replyId ?? makeClientId("live");
       const ops = (ev.ops as Parameters<typeof applyPartPatches>[1]) ?? [];
       const rev = typeof ev.rev === "number" ? ev.rev : 0;
       const baseRev = typeof ev.baseRev === "number" ? ev.baseRev : null;
@@ -288,11 +200,12 @@ export function dispatchServerEvent(
         };
       });
       if (needResync && client) {
+        const snapStartTick = getLifecycleTick();
         client
           .watchSession(sid)
           .then((snap) => {
             if (!isStale() && get().activeSessionId === sid) {
-              set((s) => applySnapshotPatch(s, sid, snap));
+              set((s) => applySnapshotPatch(s, sid, snap, { startedAtTick: snapStartTick }));
             }
           })
           .catch(() => {});
@@ -313,34 +226,30 @@ export function dispatchServerEvent(
     }
     case "display_ended": {
       const sid = String(ev.sessionId);
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
+      markReplyTerminated(sid, evReplyId);
       set((s) => {
-        const nextGen = { ...s.generatingSessions };
-        delete nextGen[sid];
-        const isCurrent = s.activeSessionId === sid;
-        return {
-          generatingSessions: nextGen,
-          liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
-          ...clearSessionInteractions(s, sid),
-          ...(isCurrent ? { activeRunId: null, liveStats: null } : {}),
-        };
+        if (evReplyId && s.liveReply?.sessionId === sid && s.liveReply.replyId !== evReplyId) {
+          return {};
+        }
+        return clearSessionStreamingPatch(s, sid);
       });
       reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
       break;
     }
     case "display_failed": {
       const sid = String(ev.sessionId);
-      set((s) => {
-        const nextGen = { ...s.generatingSessions };
-        delete nextGen[sid];
-        const isCurrent = s.activeSessionId === sid;
-        return {
-          generatingSessions: nextGen,
-          liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
-          ...clearSessionInteractions(s, sid),
-          ...(isCurrent ? { activeRunId: null, liveStats: null } : {}),
-          bannerError: isCurrent ? String(ev.message || "生成失败") : s.bannerError,
-        };
-      });
+      const evRunId = ev.runId ? String(ev.runId) : null;
+      const msg = String(ev.message || "生成失败");
+      markRunTerminated(sid, evRunId, null);
+      if (get().activeSessionId !== sid) {
+        recordPendingSessionError(sid, msg, evRunId);
+      }
+      set((s) => ({
+        ...clearSessionStreamingPatch(s, sid),
+        ...(s.activeSessionId === sid ? { bannerError: msg } : {}),
+      }));
+      reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
       break;
     }
     case "interactions": {
@@ -386,25 +295,20 @@ export function dispatchServerEvent(
     }
     case "terminal": {
       const sid = String(ev.sessionId);
+      const evRunId = ev.runId ? String(ev.runId) : null;
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
       const kind = String(ev.kind ?? "").toUpperCase();
       const termMsg = typeof ev.message === "string" && ev.message.trim() ? ev.message.trim() : null;
+      markRunTerminated(sid, evRunId, evReplyId);
+      if (kind === "FAILED" && termMsg && get().activeSessionId !== sid) {
+        recordPendingSessionError(sid, termMsg, evRunId);
+      }
       set((s) => {
-        const nextGen = { ...s.generatingSessions };
-        delete nextGen[sid];
         const isCurrent = s.activeSessionId === sid;
         return {
-          generatingSessions: nextGen,
-          liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
-          ...clearSessionInteractions(s, sid),
-          ...(isCurrent
-            ? {
-                activeRunId: null,
-                liveView: null,
-                liveStats: null,
-                ...(kind === "FAILED" && termMsg && !s.bannerError
-                  ? { bannerError: termMsg }
-                  : {}),
-              }
+          ...clearSessionStreamingPatch(s, sid),
+          ...(isCurrent && kind === "FAILED" && termMsg && !s.bannerError
+            ? { bannerError: termMsg }
             : {}),
         };
       });
@@ -416,6 +320,13 @@ export function dispatchServerEvent(
       const running = Boolean(ev.running);
       const liveView = ev.live as LiveViewInfo | null | undefined;
       const goalVal = ev.goal as SessionGoalInfo | null | undefined;
+      if (
+        running &&
+        (isRunTerminated(sid, liveView?.runId) || isReplyTerminated(sid, liveView?.replyId))
+      ) {
+        break;
+      }
+      bumpLifecycleTick();
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         if (running) nextGen[sid] = true;
@@ -428,6 +339,7 @@ export function dispatchServerEvent(
             ? {
                 activeRunId: running ? (liveView?.runId ?? s.activeRunId) : null,
                 liveView: running ? (liveView ?? s.liveView) : null,
+                ...(!running ? { liveStats: null } : {}),
                 ...(ev.goal !== undefined ? { activeGoal: goalVal ?? null } : {}),
               }
             : {}),
