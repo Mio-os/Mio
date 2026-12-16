@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useLayoutEffect, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MediaImageEntry } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
@@ -141,6 +142,7 @@ describe("BUG-0002: ImageWithFallback 与全聊天/同类图片表面的损坏 P
       expect(onConfirm).toHaveBeenCalledTimes(1);
     });
     expect(onConfirm.mock.calls[0][0][0].kind).toBe("image");
+    expect(onConfirm.mock.calls[0][0][0].previewUrl).toBeUndefined();
     expect(onConfirm.mock.calls[0][0][0].part).toEqual({ type: "image", url: SAMPLE_IMG.reference });
 
     // 场景 B：fetchMediaBlob HTTP 报错 -> 直接展示「图片加载或解码失败」且零 img
@@ -186,11 +188,9 @@ describe("BUG-0002: ImageWithFallback 与全聊天/同类图片表面的损坏 P
     fireEvent.click(screen.getByText("图片加载或解码失败").closest("button")!);
     fireEvent.click(screen.getByRole("button", { name: "添加 (1)" }));
 
-    // 芯片渲染出图片后触发 onError -> 卸载损坏 <img>，呈现「图片预览失败」徽章而非代码图标
-    const chipImg = await screen.findByAltText(SAMPLE_IMG.reference);
-    fireEvent.error(chipImg);
+    // 缩略图已在选择器内解码失败，确认添加后不再透传损坏 data: URI，芯片直接显示「图片预览失败」徽章且零 <img>
+    const badge = await screen.findByLabelText("图片预览失败");
     expect(screen.queryByAltText(SAMPLE_IMG.reference)).not.toBeInTheDocument();
-    const badge = screen.getByLabelText("图片预览失败");
     expect(badge).toHaveAttribute("title", "图片加载或解码失败");
     expect(badge.closest("div")?.querySelectorAll("img")).toHaveLength(0);
     expect(badge.querySelector("svg.lucide-file-code")).toBeNull();
@@ -227,6 +227,46 @@ describe("BUG-0002: ImageWithFallback 与全聊天/同类图片表面的损坏 P
     expect(screen.queryByAltText(SAMPLE_IMG.reference)).not.toBeInTheDocument();
     expect(noPreviewBadge.closest("div")?.querySelectorAll("img")).toHaveLength(0);
     expect(noPreviewBadge.querySelector("svg.lucide-file-code")).toBeNull();
+
+    // 场景 C：即使通过本地图库上传损坏 PNG（直接生成 data: URI），芯片挂出 <img> 触发早到 onError 也立即卸载并显徽章
+    cleanup();
+    const origSetAttr = Element.prototype.setAttribute;
+    const setAttrSpy = vi
+      .spyOn(Element.prototype, "setAttribute")
+      .mockImplementation(function (this: Element, name: string, value: string) {
+        const ret = origSetAttr.call(this, name, value);
+        if (this.tagName === "IMG" && name.toLowerCase() === "src" && value.startsWith("data:image/png;base64,")) {
+          queueMicrotask(() => {
+            this.dispatchEvent(new Event("error"));
+          });
+        }
+        return ret;
+      });
+    try {
+      const { container } = render(
+        <ComposerBar
+          activeSessionId="s1"
+          models={[TEST_MODEL]}
+          selectedModelId={TEST_MODEL.id}
+          generating={false}
+          disabled={false}
+          onSelectModel={() => {}}
+          onSend={async () => {}}
+          onStop={async () => {}}
+        />,
+      );
+      const imageInput = container.querySelector('input[type="file"][accept="image/*"]') as HTMLInputElement;
+      const corruptFile = new File(["not-a-png"], "corrupt_local.png", { type: "image/png" });
+      fireEvent.change(imageInput, { target: { files: [corruptFile] } });
+
+      const localBadge = await screen.findByLabelText("图片预览失败");
+      expect(localBadge).toHaveAttribute("title", "图片加载或解码失败");
+      expect(screen.queryByAltText("corrupt_local.png")).not.toBeInTheDocument();
+      expect(localBadge.closest("div")?.querySelectorAll("img")).toHaveLength(0);
+      expect(localBadge.querySelector("svg.lucide-file-code")).toBeNull();
+    } finally {
+      setAttrSpy.mockRestore();
+    }
   });
 
   it("表面 3 & 4（消息气泡与图片预览灯箱）：覆盖损坏 PNG 与拉取失败，点击预览打开灯箱并展示兜底，切换有效图恢复正常", async () => {
@@ -404,5 +444,194 @@ describe("BUG-0002: ImageWithFallback 与全聊天/同类图片表面的损坏 P
     rerenderNodeModal(<NodeFilePreviewModal open={false} path="/tmp/chart.png" onClose={() => {}} />);
     rerenderNodeModal(<NodeFilePreviewModal open path="/tmp/chart.png" onClose={() => {}} />);
     expect(await screen.findByAltText("chart.png")).toBeInTheDocument();
+  });
+
+  it("反例回归（data: URI 首帧早到 onError）：在 passive useEffect 之前触发 error 绝不被重置回破图", () => {
+    function ImmediateFailHarness({ src, resetKey }: { src: string; resetKey?: number }) {
+      const boxRef = useRef<HTMLDivElement>(null);
+      useLayoutEffect(() => {
+        const img = boxRef.current?.querySelector("img");
+        if (img && src.startsWith("data:image/png;base64,CORRUPT")) {
+          img.dispatchEvent(new Event("error"));
+        }
+      }, [src, resetKey]);
+      return (
+        <div ref={boxRef}>
+          <ImageWithFallback
+            src={src}
+            resetKey={resetKey}
+            alt="损坏data图"
+            fallback={<span>图片加载或解码失败</span>}
+          />
+        </div>
+      );
+    }
+
+    // 1. 首次挂载即为损坏 data: URI，layout 阶段早到 onError 不得被任何挂载期 useEffect 覆盖
+    const { container, rerender } = render(
+      <ImmediateFailHarness src="data:image/png;base64,CORRUPT1" resetKey={1} />,
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("图片加载或解码失败")).toBeInTheDocument();
+
+    // 2. 切到有效图片（正例边界）-> 正常挂载 <img>，无报错兜底
+    rerender(<ImmediateFailHarness src="data:image/png;base64,VALID" resetKey={1} />);
+    expect(screen.getByAltText("损坏data图")).toHaveAttribute(
+      "src",
+      "data:image/png;base64,VALID",
+    );
+    expect(screen.queryByText("图片加载或解码失败")).not.toBeInTheDocument();
+
+    // 3. 切到另一张损坏 data: URI -> 切换后首帧早到 onError 同样立刻卸载 <img>
+    rerender(<ImmediateFailHarness src="data:image/png;base64,CORRUPT2" resetKey={2} />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.getByText("图片加载或解码失败")).toBeInTheDocument();
+  });
+
+  it("反例回归（InAppFilesModal 关开重进）：绝不向 DOM 挂载已 revoke 的旧 blob: URL，有效图添加仍携带 previewUrl", async () => {
+    let seq = 0;
+    const revoked: string[] = [];
+    const assignedImgSrcs: string[] = [];
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => `blob:inapp-open-${++seq}`),
+      revokeObjectURL: vi.fn((u: string) => {
+        revoked.push(u);
+      }),
+    });
+
+    const origSetAttr = Element.prototype.setAttribute;
+    const setAttrSpy = vi
+      .spyOn(Element.prototype, "setAttribute")
+      .mockImplementation(function (this: Element, name: string, value: string) {
+        if (this.tagName === "IMG" && name.toLowerCase() === "src") {
+          assignedImgSrcs.push(value);
+        }
+        return origSetAttr.call(this, name, value);
+      });
+
+    let resolveSecondFetch!: (blob: Blob) => void;
+    const fetchMediaBlob = vi
+      .fn<() => Promise<Blob>>()
+      .mockResolvedValueOnce(new Blob(["valid-png"], { type: "image/png" }))
+      .mockImplementationOnce(
+        () =>
+          new Promise<Blob>((resolve) => {
+            resolveSecondFetch = resolve;
+          }),
+      );
+    const mockClient = {
+      listMediaImages: vi.fn().mockResolvedValue([SAMPLE_IMG]),
+      listAttachmentDocuments: vi.fn().mockResolvedValue([]),
+      fetchMediaBlob,
+    } as unknown as MioBackendClient;
+    useNodeStore.setState({ client: mockClient });
+
+    const onConfirm = vi.fn();
+    try {
+      // 首次打开：挂载 blob:inapp-open-1，验证正例（未报错图片添加时携带 data: previewUrl）
+      const { rerender } = render(
+        <InAppFilesModal open onClose={vi.fn()} onConfirm={onConfirm} />,
+      );
+      const firstImg = await screen.findByAltText(SAMPLE_IMG.reference);
+      expect(firstImg).toHaveAttribute("src", "blob:inapp-open-1");
+
+      fireEvent.click(firstImg.closest("button")!);
+      fireEvent.click(screen.getByRole("button", { name: "添加 (1)" }));
+      await waitFor(() => {
+        expect(onConfirm).toHaveBeenCalledTimes(1);
+      });
+      expect(onConfirm.mock.calls[0][0][0].previewUrl).toMatch(/^data:image\/png;base64,/);
+
+      // 关闭弹窗：必须 revoke blob:inapp-open-1
+      rerender(<InAppFilesModal open={false} onClose={vi.fn()} onConfirm={onConfirm} />);
+      expect(revoked).toContain("blob:inapp-open-1");
+
+      // 清空观测记录后重新打开：首帧严禁向任何 <img> 写入已 revoke 的 blob:inapp-open-1
+      assignedImgSrcs.length = 0;
+      rerender(<InAppFilesModal open onClose={vi.fn()} onConfirm={onConfirm} />);
+      expect(assignedImgSrcs).not.toContain("blob:inapp-open-1");
+      expect(document.querySelectorAll("img")).toHaveLength(0);
+
+      // 等待第二次 fetchMediaBlob 发出后放行 -> 应挂载新 blob:inapp-open-2，全程零 revoked URL
+      await waitFor(() => {
+        expect(fetchMediaBlob).toHaveBeenCalledTimes(2);
+      });
+      resolveSecondFetch(new Blob(["valid-png-2"], { type: "image/png" }));
+      const secondImg = await screen.findByAltText(SAMPLE_IMG.reference);
+      expect(secondImg).toHaveAttribute("src", "blob:inapp-open-2");
+      expect(assignedImgSrcs).not.toContain("blob:inapp-open-1");
+    } finally {
+      setAttrSpy.mockRestore();
+    }
+  });
+
+  it("反例回归（NodeFilePreviewModal 关开重进）：绝不挂载已 revoke 的旧 blob: URL", async () => {
+    let seq = 0;
+    const revoked: string[] = [];
+    const assignedImgSrcs: string[] = [];
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: vi.fn(() => `blob:node-preview-${++seq}`),
+      revokeObjectURL: vi.fn((u: string) => {
+        revoked.push(u);
+      }),
+    });
+
+    const origSetAttr = Element.prototype.setAttribute;
+    const setAttrSpy = vi
+      .spyOn(Element.prototype, "setAttribute")
+      .mockImplementation(function (this: Element, name: string, value: string) {
+        if (this.tagName === "IMG" && name.toLowerCase() === "src") {
+          assignedImgSrcs.push(value);
+        }
+        return origSetAttr.call(this, name, value);
+      });
+
+    let resolveSecondRaw!: (blob: Blob) => void;
+    const fetchNodeFileRaw = vi
+      .fn<() => Promise<Blob>>()
+      .mockResolvedValueOnce(new Blob(["png-1"], { type: "image/png" }))
+      .mockImplementationOnce(
+        () =>
+          new Promise<Blob>((resolve) => {
+            resolveSecondRaw = resolve;
+          }),
+      );
+    const nodeClient = {
+      statNodeFile: vi.fn().mockResolvedValue({
+        name: "chart.png",
+        sizeBytes: 128,
+        mimeType: "image/png",
+        isText: false,
+      }),
+      fetchNodeFileRaw,
+    } as unknown as MioBackendClient;
+    useNodeStore.setState({ client: nodeClient });
+
+    try {
+      const { rerender } = render(
+        <NodeFilePreviewModal open path="/tmp/chart.png" onClose={() => {}} />,
+      );
+      expect(await screen.findByAltText("chart.png")).toHaveAttribute("src", "blob:node-preview-1");
+
+      rerender(<NodeFilePreviewModal open={false} path="/tmp/chart.png" onClose={() => {}} />);
+      expect(revoked).toContain("blob:node-preview-1");
+
+      // 重新打开后首帧绝不能向任何 <img> 写入已 revoke 的 blob:node-preview-1
+      assignedImgSrcs.length = 0;
+      rerender(<NodeFilePreviewModal open path="/tmp/chart.png" onClose={() => {}} />);
+      expect(assignedImgSrcs).not.toContain("blob:node-preview-1");
+      expect(document.querySelectorAll("img")).toHaveLength(0);
+
+      await waitFor(() => {
+        expect(fetchNodeFileRaw).toHaveBeenCalledTimes(2);
+      });
+      resolveSecondRaw(new Blob(["png-2"], { type: "image/png" }));
+      expect(await screen.findByAltText("chart.png")).toHaveAttribute("src", "blob:node-preview-2");
+      expect(assignedImgSrcs).not.toContain("blob:node-preview-1");
+    } finally {
+      setAttrSpy.mockRestore();
+    }
   });
 });

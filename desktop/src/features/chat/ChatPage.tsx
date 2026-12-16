@@ -169,6 +169,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
     }
     let cancelled = false;
     let url: string | null = null;
+    setUserAvatarUrl(null);
     client
       .fetchUserAvatarBlob()
       .then((blob) => {

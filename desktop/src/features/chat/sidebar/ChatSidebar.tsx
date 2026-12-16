@@ -135,6 +135,7 @@ export function ChatSidebar({
     }
     let cancelled = false;
     let objUrl: string | null = null;
+    setAvatarUrl(null);
     client
       .fetchUserAvatarBlob()
       .then((blob) => {

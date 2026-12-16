@@ -28,16 +28,32 @@ export function NodeFilePreviewModal({
   title,
   onClose,
 }: NodeFilePreviewModalProps) {
+  if (!open) return null;
+  return <NodeFilePreviewModalContent path={path} title={title} onClose={onClose} />;
+}
+
+function NodeFilePreviewModalContent({
+  path,
+  title,
+  onClose,
+}: Omit<NodeFilePreviewModalProps, "open">) {
   const client = useNodeStore((s) => s.client);
   const [stat, setStat] = useState<NodeFileStat | null>(null);
   const [textData, setTextData] = useState<NodeFileText | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => Boolean(path && client));
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !path || !client) return;
+    if (!path || !client) {
+      setStat(null);
+      setTextData(null);
+      setImageUrl(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     let objUrl: string | null = null;
     setLoading(true);
@@ -72,7 +88,7 @@ export function NodeFilePreviewModal({
       cancelled = true;
       if (objUrl) URL.revokeObjectURL(objUrl);
     };
-  }, [open, path, client]);
+  }, [path, client]);
 
   async function handleDownload() {
     if (!client || !path || downloading) return;
@@ -95,7 +111,7 @@ export function NodeFilePreviewModal({
 
   return (
     <ModalDialog
-      open={open}
+      open
       onClose={onClose}
       maxWidthClass="max-w-[min(780px,calc(100vw-48px))]"
     >
@@ -152,7 +168,6 @@ export function NodeFilePreviewModal({
           <div className="flex justify-center">
             <ImageWithFallback
               src={imageUrl}
-              resetKey={open}
               alt={stat?.name || "图片预览"}
               className="max-h-[60vh] max-w-full rounded-[10px]"
               fallback={
