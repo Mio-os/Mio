@@ -16,6 +16,9 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H6. Rust tool argument parsers in `core-rs/crates/` must NOT clamp raw `arg_usize` / `as_u64` / `as_i64`
       directly to `.clamp(1, ...)` / `.max(1)` (silently turns `0` into `1`; use `opt_positive_*` or
       `.filter(|&v| v > 0)`).
+  H7. Android dialog files (`feature/**/*Dialog*.kt`) must NOT use `surfaceContainerLowest` inside dialog
+      surfaces (nearly pure black in dark mode, clashing with `surfaceContainerHigh`; use `AppDialogInsetSurface`
+      or `surfaceContainer` instead).
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from pathlib import Path
 
 KOTLIN_ROOTS = ("app", "feature", "core", "client", "platform")
 TYPED_EMPTY_CATCH_RE = re.compile(r"\bcatch\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*[^)]+\)\s*\{\s*\}")
+KT_DIALOG_LOWEST_SURFACE_RE = re.compile(r"\bsurfaceContainerLowest\b")
 RS_STDERR_NULL_RE = re.compile(r"\.stderr\s*\(\s*(?:std::process::)?Stdio::null\(\s*\)\s*\)")
 RS_TEMP_DIR_RE = re.compile(r"\b(?:std::env::)?temp_dir\s*\(\s*\)")
 RS_RAW_ZERO_CLAMP_RE = re.compile(
@@ -461,6 +465,21 @@ def _check_rust_temp_dir_and_zero_clamp(root: Path, errors: list[str]) -> None:
             )
 
 
+def _check_dialog_lowest_surface(rel: str, text: str, errors: list[str]) -> None:
+    if not rel.startswith("feature/") or "Dialog" not in Path(rel).name:
+        return
+    for m in KT_DIALOG_LOWEST_SURFACE_RE.finditer(text):
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        line_end = text.find("\n", m.end())
+        line = text[line_start : (line_end if line_end >= 0 else len(text))]
+        if line.lstrip().startswith("//"):
+            continue
+        ln = text[: m.start()].count("\n") + 1
+        errors.append(
+            f"hygieneGate[H7]: {rel}:{ln} 弹窗内禁止使用 `surfaceContainerLowest`（暗色下近纯黑会与外层 `surfaceContainerHigh` 严重割裂，请改用公共 `AppDialogInsetSurface` 或 `surfaceContainer`）"
+        )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
     for p in _iter_prod_kotlin(root):
@@ -469,6 +488,7 @@ def run_hygiene_gate(root: Path) -> list[str]:
         _check_kotlin_run_catching(rel, text, errors)
         _check_kotlin_empty_catch(rel, text, errors)
         _check_viewmodel_skeleton_combine(rel, text, errors)
+        _check_dialog_lowest_surface(rel, text, errors)
     _check_rust_stderr_null(root, errors)
     _check_rust_temp_dir_and_zero_clamp(root, errors)
     return errors

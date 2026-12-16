@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.mine.mio.core.designsystem.component.AppDialogInsetSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,9 +120,8 @@ private fun CheckpointRow(
     enabled: Boolean,
     onRestoreClick: () -> Unit,
 ) {
-    Surface(
+    AppDialogInsetSurface(
         shape = RoundedCornerShape(CheckpointRowCorner),
-        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

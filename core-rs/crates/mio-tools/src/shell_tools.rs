@@ -78,10 +78,27 @@ impl Tool for WorkEnvShellTool {
     fn approval_display(&self, args: &Map<String, Value>) -> String {
         if let Ok(parsed) = serde_json::from_value::<WorkEnvShellArgs>(Value::Object(args.clone())) {
             let cmd = parsed.command.as_deref().unwrap_or("").trim();
-            if let Some(desc) = parsed.description.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                return format!("{desc}\n$ {cmd}");
+            let target_tag = match parsed
+                .target
+                .as_deref()
+                .map(|s| s.trim().to_ascii_lowercase())
+                .as_deref()
+            {
+                Some("root") => "[root] ",
+                Some("adb") => "[adb] ",
+                _ => "",
+            };
+            let cmd_line = format!("{target_tag}{cmd}");
+            if let Some(desc) = parsed
+                .description
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                let short_desc = crate::approval_format::truncate_chars(desc, 48);
+                return format!("{short_desc}\n$ {cmd_line}");
             }
-            return cmd.to_string();
+            return cmd_line;
         }
         arg_str(args, "command").unwrap_or("").to_string()
     }

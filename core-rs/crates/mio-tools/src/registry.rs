@@ -172,13 +172,9 @@ pub trait Tool: Send + Sync {
         infer_default_catalog_meta(self.name())
     }
 
-    /// 审批卡片展示文案（如 shell 命令或待写入路径）。
+    /// 审批卡片展示文案（如 shell 命令或待写入路径；默认输出精简参数摘要，避免灌入原始大段 JSON）。
     fn approval_display(&self, args: &Map<String, Value>) -> String {
-        format!(
-            "{} {}",
-            self.name(),
-            serde_json::to_string(args).unwrap_or_default()
-        )
+        crate::approval_format::format_compact_approval_display(self.name(), args)
     }
 
     /// 可选「本会话记住」模式前缀。

@@ -227,6 +227,8 @@ impl InteractionHub {
 
         let request_id = Uuid::new_v4().to_string();
         let (tx, rx) = oneshot::channel();
+        let risk_warning =
+            crate::approval_format::infer_approval_risk_warning(tool_name, access, &display_text);
         let dto = ToolApprovalDto {
             id: request_id.clone(),
             session_id: session_id.to_string(),
@@ -234,8 +236,7 @@ impl InteractionHub {
             display_text,
             remember_option: remember_option
                 .map(|(pattern, label)| ApprovalRememberOptionDto { pattern, label }),
-            risk_warning: (access == ToolAccess::Shell || access == ToolAccess::Change)
-                .then(|| "此操作将修改工作区或执行宿主机命令，请确认后放行。".to_string()),
+            risk_warning,
         };
 
         {

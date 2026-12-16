@@ -1,6 +1,9 @@
 package com.mine.mio.feature.chat.component
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,14 +23,20 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.AppDialogInsetSurface
 import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -36,17 +45,171 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.ToolApprovalRequest
 import com.mine.mio.feature.chat.R
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
-private val ApprovalCardCorner = 20.dp
 private val ApprovalCardMaxWidth = 340.dp
-private const val ApprovalCardWidthFraction = 0.88f
+private const val ApprovalCardWidthFraction = 0.86f
 private val ApprovalCodeCorner = 12.dp
-private val ApprovalCommandMaxHeight = 180.dp
+private val ApprovalRiskCorner = 10.dp
+private val ApprovalExpandedMaxHeight = 180.dp
 private val ApprovalTitleIconSize = 20.dp
+private const val ApprovalPreviewMaxLines = 3
+private const val ApprovalPreviewMaxChars = 140
+private const val ApprovalSubtitleMaxChars = 48
+private const val ApprovalRiskContainerAlpha = 0.55f
+private const val LegacyGenericRiskWarning = "此操作将修改工作区或执行宿主机命令，请确认后放行。"
+
+private val RawToolJsonPattern = Regex("""^([A-Za-z0-9_.:-]+)\s+(\{[\s\S]*\})$""")
+private val PatchFileLinePattern = Regex("""^(?:\*\*\*\s+(?:Add|Update|Delete)\s+File:\s+|\+\+\+\s+(?:b/)?)(.+)$""")
+private val PrioritySummaryKeys = listOf(
+    "command", "path", "file_path", "source", "url", "task", "prompt", "title", "name", "action", "query",
+)
+
+internal data class ApprovalDisplaySummary(
+    val subtitle: String?,
+    val previewText: String,
+    val fullText: String,
+    val expandable: Boolean,
+    val riskWarning: String?,
+)
+
+// 将后端传来的 displayText 与 riskWarning 收口为「精简预览 + 可按需展开全文」：
+// - 过滤旧版对所有普通命令盲发的大段样板警告；
+// - 拆分描述与命令本体，并对未重写摘要的工具 JSON 自动提取核心参数，杜绝弹窗中间塞满原始大段文本。
+internal fun summarizeApprovalDisplay(
+    toolName: String,
+    displayText: String,
+    riskWarning: String?,
+): ApprovalDisplaySummary {
+    val cleanWarning = riskWarning
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && it != LegacyGenericRiskWarning }
+
+    val normalized = displayText.replace("\r\n", "\n").trim()
+    if (normalized.isEmpty()) {
+        val fallback = toolName.ifBlank { "执行操作" }
+        return ApprovalDisplaySummary(null, fallback, fallback, false, cleanWarning)
+    }
+
+    var subtitle: String? = null
+    var body = normalized
+    var full = normalized
+
+    val dollarIdx = normalized.indexOf("\n$ ")
+    if (dollarIdx > 0) {
+        subtitle = normalized.substring(0, dollarIdx).trim().take(ApprovalSubtitleMaxChars).ifBlank { null }
+        body = normalized.substring(dollarIdx + 3).trim()
+        full = body
+    } else {
+        val firstNewline = normalized.indexOf('\n')
+        if (firstNewline > 0) {
+            val head = normalized.substring(0, firstNewline).trim()
+            val tail = normalized.substring(firstNewline + 1).trim()
+            val looksLikeEnvHeader = head.length <= 40 && (
+                head.contains("Shell", ignoreCase = true) ||
+                    head.contains("容器") ||
+                    head.contains("后台执行") ||
+                    head.contains("常驻服务") ||
+                    head.contains("Root", ignoreCase = true) ||
+                    head.contains("ADB", ignoreCase = true)
+                )
+            if (looksLikeEnvHeader && tail.isNotEmpty()) {
+                subtitle = head.take(ApprovalSubtitleMaxChars)
+                body = tail
+                full = tail
+            }
+        }
+    }
+
+    val jsonMatch = RawToolJsonPattern.matchEntire(body)
+    if (jsonMatch != null) {
+        val parsed = runCatching { Json.parseToJsonElement(jsonMatch.groupValues[2]) as? JsonObject }.getOrNull()
+        if (parsed != null) {
+            val compacted = compactJsonArgs(jsonMatch.groupValues[1], parsed)
+            if (compacted != null) {
+                body = compacted
+            }
+        }
+    }
+
+    val lines = body.lines().filter { it.isNotBlank() }
+    val compactPreview = buildPreview(lines)
+    val normalizedFull = full.lines().filter { it.isNotBlank() }.joinToString("\n")
+    val expandable = lines.size > ApprovalPreviewMaxLines ||
+        body.length > ApprovalPreviewMaxChars ||
+        normalizedFull != compactPreview
+
+    return ApprovalDisplaySummary(
+        subtitle = subtitle,
+        previewText = compactPreview,
+        fullText = full,
+        expandable = expandable,
+        riskWarning = cleanWarning,
+    )
+}
+
+private fun compactJsonArgs(toolName: String, obj: JsonObject): String? {
+    val patchRaw = (obj["patch"] ?: obj["patch_text"])?.let { (it as? JsonPrimitive)?.contentOrNull }
+    if (!patchRaw.isNullOrBlank()) {
+        val files = patchRaw.lineSequence()
+            .mapNotNull { line -> PatchFileLinePattern.matchEntire(line.trim())?.groupValues?.get(1)?.trim() }
+            .filter { it.isNotEmpty() && it != "/dev/null" }
+            .distinct()
+            .toList()
+        return if (files.isEmpty()) {
+            "应用补丁"
+        } else {
+            val shown = files.take(3).joinToString(", ")
+            val suffix = if (files.size > 3) " 等 ${files.size} 个文件" else ""
+            "应用补丁：$shown$suffix"
+        }
+    }
+
+    val codeRaw = (obj["code"] ?: obj["script"])?.let { (it as? JsonPrimitive)?.contentOrNull }
+    if (!codeRaw.isNullOrBlank()) {
+        val codeLines = codeRaw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val head = codeLines.firstOrNull().orEmpty().take(80)
+        return if (codeLines.size > 1) "$head（共 ${codeLines.size} 行）" else head
+    }
+
+    val src = (obj["source"] as? JsonPrimitive)?.contentOrNull?.trim()
+    val dst = (obj["destination"] as? JsonPrimitive)?.contentOrNull?.trim()
+    if (!src.isNullOrEmpty() && !dst.isNullOrEmpty()) return "$src -> $dst"
+
+    for (key in PrioritySummaryKeys) {
+        val value = (obj[key] as? JsonPrimitive)?.contentOrNull?.trim()
+        if (!value.isNullOrEmpty()) return value
+    }
+
+    return if (obj.isEmpty()) toolName else "$toolName（${obj.keys.take(3).joinToString(", ")}）"
+}
+
+private fun buildPreview(nonEmptyLines: List<String>): String {
+    if (nonEmptyLines.isEmpty()) return ""
+    val joined = nonEmptyLines.take(ApprovalPreviewMaxLines).joinToString("\n")
+    return if (joined.length <= ApprovalPreviewMaxChars) {
+        joined
+    } else {
+        joined.take(ApprovalPreviewMaxChars - 1).trimEnd() + "…"
+    }
+}
+
+private fun approvalTitleRes(toolName: String): Int = when (toolName) {
+    "workenv_shell" -> R.string.chat_tool_approval_shell_title
+    "workenv_write_file", "workenv_edit_file", "workenv_apply_patch", "workenv_move_file" ->
+        R.string.chat_tool_approval_file_write_title
+    "workenv_delete_file" -> R.string.chat_tool_approval_file_delete_title
+    "agent_run", "agent_send" -> R.string.chat_tool_approval_subagent_title
+    else -> R.string.chat_tool_approval_title
+}
 
 // 命令授权居中浮窗（套无焦点遮罩壳 FocuslessScrimDialog）：
 // - 正在打字时弹出绝不抢焦点、不收软键盘，卡片自动居中于键盘上方可视区；
-// - 按钮统一精简为左右等宽单行两态：「拒绝」/「允许本次」，绝不动态拼命令前缀导致换行。
+// - 外层 AppDialogSurface（surfaceContainerHigh）+ 内层 AppDialogInsetSurface（surfaceContainer），色彩自然过渡不割裂；
+// - 默认精简展示最多 3 行核心命令/摘要，超长内容按需展开，按钮精简为左右等宽单行两态。
 @Composable
 internal fun ShellApprovalDialog(
     request: ToolApprovalRequest,
@@ -62,67 +225,116 @@ internal fun ShellApprovalDialog(
 }
 
 @Composable
-private fun ShellApprovalCard(
+internal fun ShellApprovalCard(
     request: ToolApprovalRequest,
     onDecision: (allow: Boolean, rememberPattern: String?) -> Unit,
 ) {
+    val summary = remember(request.id, request.toolName, request.displayText, request.riskWarning) {
+        summarizeApprovalDisplay(request.toolName, request.displayText, request.riskWarning)
+    }
+    var expanded by remember(request.id) { mutableStateOf(false) }
+
     AppDialogSurface(
         modifier = Modifier
             .fillMaxWidth(ApprovalCardWidthFraction)
             .widthIn(max = ApprovalCardMaxWidth),
-        shape = RoundedCornerShape(ApprovalCardCorner),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize()
                 .padding(Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            ) {
-                Icon(
-                    imageVector = AppIcons.Workenv_Shell,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(ApprovalTitleIconSize),
-                )
-                Text(
-                    text = stringResource(R.string.chat_tool_approval_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.textColors.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Workenv_Shell,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(ApprovalTitleIconSize),
+                    )
+                    Text(
+                        text = stringResource(approvalTitleRes(request.toolName)),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.textColors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                summary.subtitle?.let { sub ->
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.textColors.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
-            request.riskWarning?.takeIf { it.isNotBlank() }?.let { warning ->
-                Text(
-                    text = warning,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.danger,
-                )
+            summary.riskWarning?.let { warning ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(ApprovalRiskCorner),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = ApprovalRiskContainerAlpha),
+                ) {
+                    Text(
+                        text = warning,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
+                    )
+                }
             }
 
-            Surface(
+            AppDialogInsetSurface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(ApprovalCodeCorner),
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
             ) {
-                SelectionContainer {
-                    Text(
-                        text = request.displayText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.textColors.primary,
-                        modifier = Modifier
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SelectionContainer {
+                        val contentModifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = ApprovalCommandMaxHeight)
-                            .verticalScroll(rememberScrollState())
-                            .padding(Dimens.spacingM),
-                    )
+                            .then(
+                                if (expanded) {
+                                    Modifier
+                                        .heightIn(max = ApprovalExpandedMaxHeight)
+                                        .verticalScroll(rememberScrollState())
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS)
+                        Text(
+                            text = if (expanded) summary.fullText else summary.previewText,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.textColors.primary,
+                            maxLines = if (expanded) Int.MAX_VALUE else ApprovalPreviewMaxLines,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = contentModifier,
+                        )
+                    }
+                    if (summary.expandable) {
+                        Text(
+                            text = stringResource(
+                                if (expanded) R.string.chat_tool_approval_collapse else R.string.chat_tool_approval_expand,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .padding(end = Dimens.spacingS, bottom = Dimens.spacingXs)
+                                .clip(RoundedCornerShape(Dimens.spacingS))
+                                .clickable { expanded = !expanded }
+                                .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
+                        )
+                    }
                 }
             }
 
@@ -132,6 +344,7 @@ private fun ShellApprovalCard(
             ) {
                 OutlinedButton(
                     onClick = { onDecision(false, null) },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(
@@ -167,7 +380,7 @@ private fun ShellApprovalDialogPreview() {
                 id = "req-1",
                 sessionId = "session-1",
                 toolName = "workenv_shell",
-                displayText = "./gradlew :core:workenv:test",
+                displayText = "运行模块测试\n$ ./gradlew :core:workenv:test",
                 riskWarning = null,
             ),
             onDecision = { _, _ -> },

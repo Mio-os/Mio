@@ -73,6 +73,12 @@
     <string name="chat_permission_confirm_message">启用后，当前会话的工具调用无需逐次批准。操作可能导致数据丢失或泄露。切换档位可以收回权限。</string>
     <string name="chat_permission_confirm">启用完全访问</string>
     <string name="chat_tool_approval_title">确认工具操作</string>
+    <string name="chat_tool_approval_shell_title">允许执行命令？</string>
+    <string name="chat_tool_approval_file_write_title">允许修改文件？</string>
+    <string name="chat_tool_approval_file_delete_title">允许删除文件？</string>
+    <string name="chat_tool_approval_subagent_title">允许启动子代理？</string>
+    <string name="chat_tool_approval_expand">展开完整内容</string>
+    <string name="chat_tool_approval_collapse">收起</string>
     <string name="chat_tool_approval_session">会话 %1$s · %2$s</string>
     <string name="chat_config_thinking_off">关闭</string>
     <!-- 压缩详情页（#70 R2：压缩模型 + 压缩比/保留比例 + 手动压缩同页） -->
