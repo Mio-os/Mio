@@ -397,6 +397,20 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
         .await
         .unwrap();
 
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/config")
+                .header(AUTHORIZATION, "Bearer tok-b5")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"localTools":["workenv_delete_file"]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
     let mut rx = bus.subscribe(None).2;
     let send = app
         .clone()

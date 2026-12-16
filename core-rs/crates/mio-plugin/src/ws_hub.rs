@@ -111,6 +111,7 @@ impl PluginWebSocketHub {
         req: PluginWsConnectRequest,
     ) -> Result<PluginWsStatus, String> {
         let parsed = validate_url_permission(permissions, "ws", &req.url, &["ws", "wss"])?;
+        crate::ssrf::validate_resolved_dns_ssrf(&parsed, permissions, "ws").await?;
         let conn_id = if req.connection_id.trim().is_empty() {
             "default".to_string()
         } else {

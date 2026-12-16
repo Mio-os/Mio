@@ -18,8 +18,8 @@
 | **`usage.db`** | 永久用量账本与日序列统计（2 表） | ⚠️ **仅 JVM 打开/维护**（`63ed0876fc113861fd6fc1f9cf3d651f`）；Rust [stats.rs](../../core-rs/crates/mio-db/src/stats.rs) 直接全表扫描 `mio.db` `message`（删会话会连带丢统计） | [UsageDatabase.kt](../../core/database/src/commonMain/kotlin/com/mine/mio/core/database/db/UsageDatabase.kt) · [mio-db/src/stats.rs](../../core-rs/crates/mio-db/src/stats.rs) |
 | **`runtime.db`** | 自动化运行账本 `automation_runs`（1 表） | ⚠️ **仅 JVM 打开/维护**（`50d7525db83bec9e8167432d15034470`）；Rust 自动化运行错误仅留内存 | [RuntimeLogDatabase.kt](../../core/database/src/commonMain/kotlin/com/mine/mio/core/database/db/RuntimeLogDatabase.kt) |
 
-- **敏感字段加密**：API Key 双核共享 `enc:v1:` AES-256-GCM 密文格式（Rust 失败关闭并经 DPAPI / Android Keystore / `0600` 托管，[cipher.rs](../../core-rs/crates/mio-db/src/cipher.rs)；JVM 捕获异常后回退明文，[ApiKeyCipher.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/security/ApiKeyCipher.kt)）。`server_setting` 中 `vercel_gateway_api_key` 与 `hanime_cookie` 当前双核均为明文。
-- **Android 单进程 FFI 与内存收缩**：[android_jni.rs](../../core-rs/crates/mio-ffi/src/android_jni.rs) 以单调句柄表（`ACTIVE_SERVERS`）避免 ARM64 指针标签异常，支持分目录 `databases_dir` 打开 3 库并通过 `nativeTrimMemory` 触发 `PRAGMA shrink_memory`、驱逐空闲 QuickJS 与裁剪内存终态 Run（注：Android 入口 [MioApp.kt](../../app/src/main/java/com/mine/mio/MioApp.kt) 的 `onTrimMemory` 阈值判断存在反向缺陷待修）。
+- **敏感字段加密**：API Key 双核共享 `enc:v1:` AES-256-GCM 密文格式，且**双核均严格失败关闭**（Rust [cipher.rs](../../core-rs/crates/mio-db/src/cipher.rs) 与 JVM [ApiKeyCipher.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/security/ApiKeyCipher.kt) / [KeystoreApiKeyCipher.kt](../../platform/android/repository-android/src/main/java/com/mine/mio/core/repository/security/KeystoreApiKeyCipher.kt) 加密失败一律抛错拒绝回退明文）。`server_setting` 中 `vercel_gateway_api_key` 与 `hanime_cookie` 当前双核均为明文。
+- **Android 单进程 FFI 与内存收缩**：[android_jni.rs](../../core-rs/crates/mio-ffi/src/android_jni.rs) 以单调句柄表（`ACTIVE_SERVERS`）避免 ARM64 指针标签异常，支持分目录 `databases_dir` 打开 3 库并通过 `nativeTrimMemory` 触发 `PRAGMA shrink_memory`、驱逐空闲 QuickJS 与裁剪内存终态 Run；[MioApp.kt](../../app/src/main/java/com/mine/mio/MioApp.kt) 已按 Android `ComponentCallbacks2` 分级正确区分轻度（`RUNNING_LOW`/`UI_HIDDEN`/`BACKGROUND`）与激进（`RUNNING_CRITICAL`/`MODERATE`/`COMPLETE`）内存收缩。
 
 ---
 
@@ -28,7 +28,7 @@
 - 已彻底移除旧版 `.mcb` 密码加密包，双核均采用 `manifest.json`（`formatVersion = 3`）+ SQLite 一致性快照 + `PRAGMA quick_check` 校验。
 - **双核实现与当前互通限制**：
   - **JVM**（[DataBackupRepositoryImpl.kt](../../core/backup/src/main/java/com/mine/mio/core/backup/DataBackupRepositoryImpl.kt) · [RestoreStateMachine.kt](../../core/backup/src/main/java/com/mine/mio/core/backup/RestoreStateMachine.kt) · [ZipGuard.kt](../../core/backup/src/main/java/com/mine/mio/core/backup/ZipGuard.kt)）：独占 `MaintenanceGate` → `wal_checkpoint(TRUNCATE)` 快照 4 库 → 流式打包 13 个固定分区 → 恢复时经 `ZipGuard`（限文件数/总字节/200×压缩比）+ 4 相位回滚日志状态机 + 恢复后自动暂停视频/生图任务。
-  - **Rust**（[backup.rs](../../core-rs/crates/mio-session/src/backup.rs)）：`VACUUM INTO` 快照 3 库 → 全内存 ZIP → 写入 `.pending-restore/` 于下次启动开库前落位。**现态限制**：① 当前跨核互导尚未打通（JVM 强校 4 库与 13 固定段；Rust 遇 JVM 空段与 `files/videos/works` 校验报错）；② Rust `VACUUM INTO` 误用 `std::env::temp_dir()`（Android 上 EACCES），受 `64 MiB` HTTP 请求体封顶，且缺 Zip-Bomb 校验与回滚日志；③ 主密钥文件未随包导出，换机恢复后 `enc:v1:` 密文需重填。
+  - **Rust**（[backup.rs](../../core-rs/crates/mio-session/src/backup.rs)）：`VACUUM INTO` 快照 3 库（临时快照落在源库同级可写目录并配 RAII `Drop` 清理，兼容 Android 无 `/data/local/tmp` 权限）→ ZIP 导出；导入时强制流式解压字节上限与禁符号链接（防 Zip-Bomb/逃逸），校验通过后写入 `.pending_restore/` 于下次启动开库前落位。**现态限制**：① 当前跨核互导尚未打通（JVM 强校 4 库与 13 固定段；Rust 遇 JVM 空段与 `files/videos/works` 校验报错）；② 仍受 `64 MiB` HTTP 请求体封顶且缺多阶段回滚日志；③ 主密钥文件未随包导出，换机恢复后 `enc:v1:` 密文需重填。
 
 ---
 

@@ -38,8 +38,10 @@ enum class TextEncoding(val displayName: String) {
         }
 
     companion object {
-        // 存盘时用的编码名（如 WorkEnvFileText.encoding）→ 枚举；认不出回落 UTF-8
+        // 存盘时用的编码名（如 WorkEnvFileText.encoding）→ 枚举；同时兼容 displayName 与枚举名，认不出回落 UTF-8
         fun fromName(name: String): TextEncoding =
-            entries.firstOrNull { it.displayName.equals(name, ignoreCase = true) } ?: Utf8
+            entries.firstOrNull {
+                it.displayName.equals(name, ignoreCase = true) || it.name.equals(name, ignoreCase = true)
+            } ?: Utf8
     }
 }

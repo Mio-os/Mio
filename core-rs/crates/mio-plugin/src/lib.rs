@@ -7,6 +7,7 @@ pub mod host_bridge;
 pub mod manifest;
 pub mod preamble;
 pub mod quickjs_engine;
+mod ssrf;
 pub mod store;
 pub mod web_polyfills;
 pub mod ws_bridge;

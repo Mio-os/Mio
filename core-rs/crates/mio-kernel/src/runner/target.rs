@@ -260,13 +260,14 @@ pub(super) fn extract_output_artifacts(parts: &[ChatMessagePart]) -> serde_json:
 
 /// L2 批量观察遮蔽（KV-Cache 友好）：平时严格 Append-Only 绝不改历史；
 /// 仅当估算 Token 跨过有效窗口 `min(context_tokens, 400K)` 的 L2 线（默认 55%）且待遮蔽早期工具输出累积够批（≥16K 字符，或已逼近 L3 75% 线）时，
-/// 一次性批量折叠早期（除尾部最近 4 条外）超 2000 字符的工具输出，保证 KV-Cache 只重建一次。
+/// 一次性批量折叠早期（除尾部最近 8 条外）超 2000 字符的工具输出，保证 KV-Cache 只重建一次。
 pub(super) fn batch_mask_tool_messages(
     context_tokens: i32,
     effective_config: &serde_json::Value,
     messages: &[mio_llm::PromptMessage],
 ) -> Option<Vec<mio_llm::PromptMessage>> {
-    if messages.len() <= 6 {
+    const L2_KEEP_TAIL_MESSAGES: usize = 8;
+    if messages.len() <= L2_KEEP_TAIL_MESSAGES {
         return None;
     }
     let raw_window = if context_tokens > 0 {
@@ -308,7 +309,7 @@ pub(super) fn batch_mask_tool_messages(
     } else {
         usize::MAX
     };
-    let prune_end = messages.len().saturating_sub(4);
+    let prune_end = messages.len().saturating_sub(L2_KEEP_TAIL_MESSAGES);
     let maskable_chars: usize = messages[..prune_end]
         .iter()
         .filter(|m| m.role == "tool")

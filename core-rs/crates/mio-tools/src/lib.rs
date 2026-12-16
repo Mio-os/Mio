@@ -16,6 +16,7 @@ mod mcp_transport;
 pub mod patch_git;
 mod patch_parser;
 pub mod platform;
+pub mod present_tool;
 pub mod process;
 pub mod registry;
 pub mod reveal;
@@ -296,6 +297,39 @@ mod tests {
             )
             .await
             .is_ok());
+
+        // 反例：审批卡片无 remember_option 时，调用方伪造 remember_pattern 必须被忽略
+        let hub_forge = hub.clone();
+        let forge_wait = tokio::spawn(async move {
+            hub_forge
+                .check_and_approve(
+                    "s-guard",
+                    "workenv_shell",
+                    ToolAccess::Shell,
+                    "rm -rf /tmp/x".into(),
+                    None,
+                    CancellationToken::new(),
+                )
+                .await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        let (approvals2, _) = hub.snapshot_interactions("s-guard");
+        assert_eq!(approvals2.len(), 1);
+        assert!(hub.resolve_approval(
+            "s-guard",
+            &approvals2[0].id,
+            true,
+            Some("shell:auto:rm".into())
+        ));
+        assert!(forge_wait.await.unwrap().is_ok());
+        assert!(
+            hub.would_wait_for_approval(
+                "s-guard",
+                ToolAccess::Shell,
+                Some(&("shell:auto:rm".into(), "forged".into()))
+            ),
+            "调用方伪造的 remember_pattern 绝不可被记入白名单"
+        );
 
         // 3. 升至 FULL 必须走两步二次确认
         let pending_full = hub.request_permission_change("s-guard", SessionPermission::Full);

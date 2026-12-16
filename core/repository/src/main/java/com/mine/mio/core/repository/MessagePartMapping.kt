@@ -40,6 +40,12 @@ internal suspend fun ChatMessage.recordCommitted(sessionId: String): ChatMessage
 
 // 消息纯内容分片映射与存取（回执交付边界与上下文预算均住 message 表，message_part 不再混存元数据）。
 
+// 宽容反序列化器：兼容 Rust 端历史带 "type" 标签或未来新增字段的 mcp_app / hook 分片，绝不因单行字段差异崩掉整段聊天记录
+private val lenientPartJson = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+}
+
 // 单条分片行 → domain 分片；未知 type 记 W 后丢弃（返回 null，行仍在库）
 internal fun MessagePartEntity.toPart(blobStore: MessagePartBlobStore? = null): ChatMessagePart? {
     fun raw(): String = blobStore?.decodeIfSentinel(content) ?: content
@@ -50,10 +56,16 @@ internal fun MessagePartEntity.toPart(blobStore: MessagePartBlobStore? = null): 
         MessagePartType.IMAGE -> ChatMessagePart.Image(content)
         MessagePartType.DOCUMENT -> ChatMessagePart.Document(content, name.orEmpty())
         MessagePartType.DELIVERABLE -> ChatMessagePart.Deliverable(content, name.orEmpty())
-        MessagePartType.WEB_SEARCH -> ChatMessagePart.WebSearch(Json.decodeFromString(raw()))
+        MessagePartType.WEB_SEARCH -> runCatching {
+            ChatMessagePart.WebSearch(lenientPartJson.decodeFromString(raw()))
+        }.onFailure { MineLog.w("MessagePart", "web_search 分片反序列化失败（messageId=$messageId）：${it.message}") }.getOrNull()
         MessagePartType.A2UI -> ChatMessagePart.A2ui(raw())
-        MessagePartType.MCP_APP -> Json.decodeFromString<ChatMessagePart.McpApp>(raw())
-        MessagePartType.HOOK -> Json.decodeFromString<ChatMessagePart.Hook>(raw())
+        MessagePartType.MCP_APP -> runCatching {
+            lenientPartJson.decodeFromString<ChatMessagePart.McpApp>(raw())
+        }.onFailure { MineLog.w("MessagePart", "mcp_app 分片反序列化失败（messageId=$messageId）：${it.message}") }.getOrNull()
+        MessagePartType.HOOK -> runCatching {
+            lenientPartJson.decodeFromString<ChatMessagePart.Hook>(raw())
+        }.onFailure { MineLog.w("MessagePart", "hook 分片反序列化失败（messageId=$messageId）：${it.message}") }.getOrNull()
         MessagePartType.SUMMARY -> ChatMessagePart.Summary(
             content = raw(),
             foldedFromId = foldedFromId.orEmpty(),

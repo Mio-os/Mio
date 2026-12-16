@@ -262,7 +262,20 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
         .await
         .unwrap();
 
-    // 6. 发聊天请求触发 AI 连续调 web_search + 反爬 web_grab
+    // 6. 开启联网工具组并发聊天请求：验证 web_search 正常检索 + web_grab 端到端 SSRF 防护拦截 127.0.0.1 回环目标
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/config")
+                .header(AUTHORIZATION, "Bearer tok-b1")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"localTools":["web_search","url_content"]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     let mut rx = bus.subscribe(None).2;
     let send = app
         .oneshot(
@@ -304,9 +317,12 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
     let outputs = captured_tools.lock().unwrap().clone();
     assert_eq!(outputs.len(), 2);
     assert!(outputs[0].contains("Rust Result for Mio Rust"));
-    assert!(outputs[1].contains("# Mio News"));
-    assert!(outputs[1].contains("[Mio](https://mio.dev)"));
-    assert!(!outputs[1].contains("alert(1)"));
+    // 生产级 web_grab 必须对 127.0.0.1 回环目标执行 SSRF 拦截（反爬 403→Cookie→Markdown 闭环由 mio-tools 单测独立覆盖）
+    assert!(
+        outputs[1].contains("SSRF"),
+        "web_grab must block loopback SSRF target, got: {}",
+        outputs[1]
+    );
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

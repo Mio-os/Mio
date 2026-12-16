@@ -301,7 +301,7 @@ impl AgentHook for WorkspaceHookRunner {
                     .await
             } else {
                 self.processes
-                    .spawn_shell_with_options(
+                    .spawn_shell_with_env(
                         sid,
                         &rule.command,
                         root.clone(),
@@ -309,6 +309,7 @@ impl AgentHook for WorkspaceHookRunner {
                         false,
                         true,
                         Some(&root),
+                        &extra_env,
                     )
                     .await
             };
@@ -320,6 +321,14 @@ impl AgentHook for WorkspaceHookRunner {
                         format!("工作区钩子拦截了 {}", event.signal_name())
                     } else {
                         reason.to_string()
+                    });
+                }
+                Ok((_, ProcessStatus::Exited(code), out)) if code != 0 && deny_on_error => {
+                    let detail = out.trim();
+                    return HookVerdict::Block(if detail.is_empty() {
+                        format!("工作区钩子异常退出（exit={code}），按 onError=deny 阻断")
+                    } else {
+                        format!("工作区钩子异常退出（exit={code}）：{detail}")
                     });
                 }
                 Ok((_, ProcessStatus::Exited(0), out)) => {
@@ -398,6 +407,66 @@ mod tests {
         assert!(!st3.trusted, "modified .mio/hooks.json must revoke trust automatically");
         assert!(mgr.trust("ws1", &ws, st1.sha256.as_deref()).is_err());
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn non_sandbox_hook_receives_env_payload_and_blocks_nonzero_exit_when_deny_on_error() {
+        let dir = std::env::temp_dir().join(format!("mio_wshooks_env_{}", uuid::Uuid::new_v4()));
+        let ws = dir.join("ws");
+        fs::create_dir_all(ws.join(".mio")).unwrap();
+        let out_file = ws.join("captured.txt");
+        let out_str = out_file.to_string_lossy().replace('\\', "\\\\");
+        #[cfg(windows)]
+        let cmd_check = format!(
+            "$env:MIO_HOOK_EVENT + '|' + $env:MIO_HOOK_TOOL | Out-File -Encoding utf8 -NoNewline '{out_str}'; exit 1"
+        );
+        #[cfg(not(windows))]
+        let cmd_check = format!("printf '%s|%s' \"$MIO_HOOK_EVENT\" \"$MIO_HOOK_TOOL\" > '{out_str}'; exit 1");
+
+        fs::write(
+            ws.join(".mio").join("hooks.json"),
+            serde_json::json!({
+                "hooks": [{
+                    "event": "tool.before",
+                    "command": cmd_check,
+                    "onError": "deny",
+                    "timeoutSeconds": 10
+                }]
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let db = MioDb::open_in_memory().unwrap();
+        let ws_store = Arc::new(WorkspaceStore::open(dir.join("workspaces.json"), &dir));
+        let default_ws_dir = ws_store.default_dir().to_path_buf();
+        fs::create_dir_all(default_ws_dir.join(".mio")).unwrap();
+        fs::copy(ws.join(".mio").join("hooks.json"), default_ws_dir.join(".mio").join("hooks.json")).unwrap();
+        let mgr = WorkspaceHooksManager::open(&dir);
+        let st = mgr.inspect("default", &default_ws_dir);
+        mgr.trust("default", &default_ws_dir, st.sha256.as_deref()).unwrap();
+
+        let processes = Arc::new(ProcessManager::new());
+        let runner = WorkspaceHookRunner::new(db, ws_store, processes, mgr);
+        let verdict = runner
+            .on_event(&HookEvent::ToolBefore {
+                session_id: "s1".into(),
+                run_id: "r1".into(),
+                call_id: "c1".into(),
+                tool_name: "workenv_write_file".into(),
+                arguments: serde_json::json!({"path": "a.txt"}),
+            })
+            .await;
+        assert!(
+            matches!(verdict, HookVerdict::Block(ref msg) if msg.contains("exit=1")),
+            "onError=deny 必须在非 0 退出码时阻断，实际={verdict:?}"
+        );
+        let captured = fs::read_to_string(&out_file).unwrap_or_default();
+        assert!(
+            captured.contains("tool.before|workenv_write_file"),
+            "非沙箱工作区钩子必须收到 MIO_HOOK_EVENT/MIO_HOOK_TOOL，实际={captured:?}"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

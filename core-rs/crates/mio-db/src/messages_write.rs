@@ -173,22 +173,21 @@ pub fn save_assistant_reply(
     let (slot_id, slot_order, version_index) = if let Some(ref ex) = existing {
         (ex.slot_id.clone(), ex.slot_order, ex.version_index)
     } else if let Some(target_slot) = target_slot_id {
-        let slot_meta: Option<(i64, i32)> = tx
-            .query_row(
-                "SELECT MIN(slot_order), MAX(version_index) FROM message WHERE slot_id = ?1",
-                params![target_slot],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()?;
-        match slot_meta {
-            Some((order, max_ver)) => {
+        // SQLite 对空结果集执行 SELECT MIN(...), MAX(...) 恒返回 1 行 (NULL, NULL)，必须用 Option 解包防 InvalidColumnType 崩溃
+        let (min_order, max_ver): (Option<i64>, Option<i32>) = tx.query_row(
+            "SELECT MIN(slot_order), MAX(version_index) FROM message WHERE slot_id = ?1",
+            params![target_slot],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        match (min_order, max_ver) {
+            (Some(order), Some(max_ver)) => {
                 tx.execute(
                     "UPDATE message SET is_selected = 0 WHERE slot_id = ?1",
                     params![target_slot],
                 )?;
                 (target_slot.to_string(), order, max_ver + 1)
             }
-            None => (target_slot.to_string(), next_slot_order(&tx, session_id)?, 0),
+            _ => (target_slot.to_string(), next_slot_order(&tx, session_id)?, 0),
         }
     } else {
         (id.to_string(), next_slot_order(&tx, session_id)?, 0)
@@ -682,7 +681,8 @@ fn persist_parts(
                 ])?;
             }
             ChatMessagePart::McpApp { .. } => {
-                let raw = serde_json::to_string(part).unwrap_or_else(|_| "{}".to_string());
+                // 对齐 JVM MessagePartMapping.kt：去掉多余的 "type" 标签（由 message_part.type 列承载），防止老版本 Kotlin 严格 JSON 崩溃
+                let raw = encode_untagged_part_json(part);
                 stmt.execute(params![
                     part_id,
                     message_id,
@@ -700,7 +700,7 @@ fn persist_parts(
                 ])?;
             }
             ChatMessagePart::Hook { .. } => {
-                let raw = serde_json::to_string(part).unwrap_or_else(|_| "{}".to_string());
+                let raw = encode_untagged_part_json(part);
                 stmt.execute(params![
                     part_id,
                     message_id,
@@ -720,4 +720,14 @@ fn persist_parts(
         }
     }
     Ok(())
+}
+
+fn encode_untagged_part_json(part: &ChatMessagePart) -> String {
+    match serde_json::to_value(part) {
+        Ok(serde_json::Value::Object(mut obj)) => {
+            obj.remove("type");
+            serde_json::to_string(&obj).unwrap_or_else(|_| "{}".to_string())
+        }
+        _ => "{}".to_string(),
+    }
 }

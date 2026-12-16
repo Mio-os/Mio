@@ -608,6 +608,37 @@ impl MemoryStore {
         Ok(())
     }
 
+    /// 列出用户已显式遗忘（`forgotten = 1`）的近期摘要，供后台记忆提炼器回避重生已忘事实。
+    pub fn list_forgotten_summaries(
+        &self,
+        scope: &MemoryScope,
+        limit: usize,
+    ) -> Result<Vec<String>, KnowledgeError> {
+        let norm = scope.normalized();
+        let conn = self.conn.lock().expect("memory db lock poisoned");
+        let mut stmt = conn.prepare(
+            "SELECT file_name, summary FROM memory_changes
+             WHERE scope_type = ?1 AND scope_id = ?2 AND forgotten = 1
+             ORDER BY at DESC LIMIT ?3",
+        )?;
+        let rows = stmt
+            .query_map(
+                params![norm.scope_type.as_db_str(), norm.id, limit.clamp(1, 100) as i64],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )?
+            .filter_map(Result::ok)
+            .filter_map(|(fname, summary)| {
+                let s = summary.trim();
+                if s.is_empty() {
+                    (!fname.trim().is_empty()).then(|| format!("文件 {}", fname.trim()))
+                } else {
+                    Some(format!("[{}] {s}", fname.trim()))
+                }
+            })
+            .collect();
+        Ok(rows)
+    }
+
     /// 拼装 4 个标准记忆宏（共享 48 KiB 常驻注入总预算，工作区优先，超限附 `memory_read` 索引）。
     pub fn build_prompt_macros(&self, workspace_id: Option<&str>) -> HashMap<String, String> {
         let mut map = HashMap::new();

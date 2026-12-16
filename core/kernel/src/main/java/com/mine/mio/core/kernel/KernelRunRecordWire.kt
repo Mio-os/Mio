@@ -11,11 +11,16 @@ import kotlinx.serialization.json.longOrNull
 
 internal fun parseRunRecord(line: String): RunRecord? = runCatching {
         val o = Json.parseToJsonElement(line).jsonObject
+        val rawState = o.str("state")
+        val state = when {
+            rawState.equals("DOOM_LOOP_TRIPPED", ignoreCase = true) -> RunState.FAILED
+            else -> enumValueOf(rawState)
+        }
         RunRecord(
             runId = RunId(o.str("runId")),
             sessionId = o.str("sessionId"),
             source = enumValueOf(o.str("source")),
-            state = enumValueOf(o.str("state")),
+            state = state,
             startedAt = o.long("startedAt"),
             turn = o["turn"]?.jsonPrimitive?.longOrNull?.toInt() ?: 0,
             step = o["step"]?.jsonPrimitive?.longOrNull?.toInt() ?: 0,

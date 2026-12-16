@@ -212,7 +212,20 @@ async fn end_to_end_rag_memory_macros_and_jsonl_prompt_snapshot() {
         .unwrap();
     assert_eq!(up_doc.status(), StatusCode::CREATED);
 
-    // 4. 发消息，触发 {{profile_global}} 注入 + search_knowledge 只读工具（GUARDED 自动放行）+ JSONL 快照落盘
+    // 4. 开启知识库检索工具组并发消息，触发 {{profile_global}} 注入 + search_knowledge 只读工具（GUARDED 自动放行）+ JSONL 快照落盘
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/config")
+                .header(AUTHORIZATION, "Bearer tok-s6")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"localTools":["search_knowledge"]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
     let mut rx = bus.subscribe(None).2;
     let send_resp = app
         .clone()

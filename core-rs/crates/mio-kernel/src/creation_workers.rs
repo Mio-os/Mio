@@ -181,7 +181,16 @@ pub fn spawn_video_worker(
                 Ok(poll) => {
                     remote_id = poll.remote_task_id.clone();
                     if let Some(url) = poll.video_url {
-                        finish_video_download(&deps, &task_id, &remote_id, &url, &provider.api_key, &cancel).await;
+                        finish_video_download(
+                            &deps,
+                            &task_id,
+                            &remote_id,
+                            &url,
+                            &provider.api_key,
+                            &provider.base_url,
+                            &cancel,
+                        )
+                        .await;
                         remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                         return;
                     }
@@ -261,7 +270,7 @@ pub fn spawn_video_worker(
             match polled {
                 Ok(p) => {
                     if let Some(url) = p.video_url.filter(|u| !u.trim().is_empty()) {
-                        finish_video_download(&deps, &task_id, &remote_id, &url, &provider.api_key, &cancel).await;
+                        finish_video_download(&deps, &task_id, &remote_id, &url, &provider.base_url, &provider.api_key, &cancel).await;
                         remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                         return;
                     }
@@ -344,10 +353,13 @@ async fn finish_video_download(
     task_id: &str,
     remote_id: &str,
     url: &str,
+    provider_base_url: &str,
     api_key: &str,
     cancel: &Arc<CancellationToken>,
 ) {
-    let bearer = (!api_key.trim().is_empty()).then_some(api_key.trim());
+    // 严禁把 LLM Provider API Key 泄漏给外部第三方 CDN/S3/OSS 预签名地址：仅当下载 URL 与 provider baseUrl 同源时才附带 Bearer。
+    let bearer = (!api_key.trim().is_empty() && same_origin(url, provider_base_url))
+        .then_some(api_key.trim());
     let http = deps.llm.traced_http();
     let downloaded = tokio::select! {
         biased;
@@ -761,6 +773,15 @@ pub(crate) fn prune_comfy_history(
     meta.retain(|id, _| live_ids.contains(id.as_str()));
 }
 
+pub(crate) fn same_origin(url_a: &str, url_b: &str) -> bool {
+    let (Ok(a), Ok(b)) = (reqwest::Url::parse(url_a.trim()), reqwest::Url::parse(url_b.trim())) else {
+        return false;
+    };
+    a.scheme().eq_ignore_ascii_case(b.scheme())
+        && a.host_str().map(|h| h.to_ascii_lowercase()) == b.host_str().map(|h| h.to_ascii_lowercase())
+        && a.port_or_known_default() == b.port_or_known_default()
+}
+
 pub(crate) fn prune_video_history(tasks: &mut Vec<VideoTaskDto>, max_terminal: usize) {
     let mut terminal_seen = 0usize;
     tasks.retain(|t| {
@@ -803,5 +824,9 @@ mod tests {
         prune_video_history(&mut vtasks, 1);
         let vids: Vec<&str> = vtasks.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(vids, vec!["v-run", "v-done1"]);
+
+        assert!(same_origin("https://api.openai.com/v1/videos/1/content", "https://api.openai.com/v1"));
+        assert!(!same_origin("https://cdn.s3.amazonaws.com/video.mp4?sig=1", "https://api.openai.com/v1"));
+        assert!(!same_origin("http://api.openai.com/v1/videos/1", "https://api.openai.com/v1"));
     }
 }

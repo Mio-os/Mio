@@ -194,7 +194,28 @@ impl WebAuthManager {
         if map.len() >= 1024 {
             map.retain(|_, rec| rec.locked_until_ms > now_ms || rec.failures > 0);
             if map.len() >= 1024 {
-                map.clear();
+                // 优先淘汰未锁定条目，绝不整表清空活跃 IP 锁定记录（防攻击者用 1024 假 IP 冲刷解锁）
+                let unlocked: Vec<String> = map
+                    .iter()
+                    .filter(|(k, rec)| k.as_str() != client_key && rec.locked_until_ms <= now_ms)
+                    .map(|(k, _)| k.clone())
+                    .collect();
+                for k in unlocked {
+                    map.remove(&k);
+                    if map.len() < 1024 {
+                        break;
+                    }
+                }
+            }
+            if map.len() >= 1024 {
+                if let Some(oldest_key) = map
+                    .iter()
+                    .filter(|(k, _)| k.as_str() != client_key)
+                    .min_by_key(|(_, rec)| rec.locked_until_ms)
+                    .map(|(k, _)| k.clone())
+                {
+                    map.remove(&oldest_key);
+                }
             }
         }
         let entry = map.entry(client_key.to_string()).or_default();
@@ -639,5 +660,24 @@ mod tests {
         assert!(mgr.check_rate_limit("10.0.0.9").is_err());
         mgr.clear_failures("10.0.0.9");
         assert!(mgr.check_rate_limit("10.0.0.9").is_ok());
+    }
+
+    #[test]
+    fn rate_limiter_eviction_at_capacity_preserves_active_lockouts() {
+        let mgr = WebAuthManager::from_config(&WebRuntimeConfig::default());
+        // 先将攻击源锁定
+        for _ in 0..MAX_FAILED_ATTEMPTS {
+            mgr.record_failure("203.0.113.50");
+        }
+        assert!(mgr.check_rate_limit("203.0.113.50").is_err());
+
+        // 灌入 1200 个不同 IP 触发容量淘汰（绝不能 clear() 洗白已锁定攻击源）
+        for i in 0..1200 {
+            mgr.record_failure(&format!("198.51.100.{i}"));
+        }
+        assert!(
+            mgr.check_rate_limit("203.0.113.50").is_err(),
+            "active lockout must survive high-cardinality flood"
+        );
     }
 }

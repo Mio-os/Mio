@@ -500,4 +500,91 @@ mod tests {
         assert_eq!(final_called.load(Ordering::SeqCst), 1);
         assert_eq!(finished.load(Ordering::SeqCst), 1);
     }
+
+    #[tokio::test]
+    async fn consecutive_pause_turns_are_capped_while_finite_pauses_succeed() {
+        struct PausePorts {
+            pauses_before_done: u32,
+            calls: Arc<AtomicU32>,
+        }
+        #[async_trait]
+        impl AgentPorts for PausePorts {
+            async fn assemble(&self, _step: u32) -> Result<Vec<PromptMessage>, AgentLoopError> {
+                Ok(vec![PromptMessage::text("user", "search")])
+            }
+            async fn request(
+                &self,
+                _step: u32,
+                _messages: &[PromptMessage],
+                _cancel: CancellationToken,
+            ) -> Result<AgentStepResult, AgentLoopError> {
+                let n = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+                if n <= self.pauses_before_done {
+                    Ok(AgentStepResult {
+                        text: format!("part-{n}"),
+                        paused: true,
+                        ..Default::default()
+                    })
+                } else {
+                    Ok(AgentStepResult {
+                        text: "final answer".into(),
+                        paused: false,
+                        ..Default::default()
+                    })
+                }
+            }
+            async fn execute_tools(
+                &self,
+                _step: u32,
+                _calls: &[ToolCall],
+                _cancel: CancellationToken,
+            ) -> Result<ToolBatchOutput, AgentLoopError> {
+                Ok(ToolBatchOutput::default())
+            }
+            async fn finish(&self, _result: &AgentRunResult) -> Result<(), AgentLoopError> {
+                Ok(())
+            }
+        }
+
+        // 正例：连续 2 次 pause_turn 后正常输出最终答案，成功完成
+        let ok_calls = Arc::new(AtomicU32::new(0));
+        let ok_loop = AgentLoop::new(
+            PausePorts {
+                pauses_before_done: 2,
+                calls: ok_calls.clone(),
+            },
+            AgentSessionInfo {
+                session_id: "s-pause-ok".into(),
+                run_id: "r-ok".into(),
+                assistant_id: String::new(),
+                model_wire_id: "claude".into(),
+            },
+            SessionInbox::new(),
+        );
+        let ok_res = ok_loop.run(CancellationToken::new()).await.unwrap();
+        assert_eq!(ok_res.status, AgentStatus::Completed);
+        assert_eq!(ok_calls.load(Ordering::SeqCst), 3);
+
+        // 反例：无限连续 pause_turn 必须在第 9 次触发熔断报错，绝不死循环
+        let bad_calls = Arc::new(AtomicU32::new(0));
+        let bad_loop = AgentLoop::new(
+            PausePorts {
+                pauses_before_done: 100,
+                calls: bad_calls.clone(),
+            },
+            AgentSessionInfo {
+                session_id: "s-pause-inf".into(),
+                run_id: "r-inf".into(),
+                assistant_id: String::new(),
+                model_wire_id: "claude".into(),
+            },
+            SessionInbox::new(),
+        );
+        let err = bad_loop
+            .run(CancellationToken::new())
+            .await
+            .expect_err("infinite pause_turn must trip cap");
+        assert!(err.to_string().contains("pause_turn"), "unexpected err: {err}");
+        assert_eq!(bad_calls.load(Ordering::SeqCst), 9);
+    }
 }

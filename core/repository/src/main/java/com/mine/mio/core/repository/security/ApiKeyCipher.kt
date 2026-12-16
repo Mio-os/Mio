@@ -99,8 +99,8 @@ class LocalFileAesKeyCipher(keyFile: File) : ApiKeyCipher {
             val ciphertext = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
             PREFIX + Base64.getEncoder().encodeToString(iv + ciphertext)
         } catch (e: Exception) {
-            MineLog.w(TAG, "API Key 加密失败，退回明文落盘", e)
-            plain
+            MineLog.e(TAG, "API Key 加密失败，已拒绝明文落盘", e)
+            throw IllegalStateException("API Key 加密失败，已拒绝明文落盘：${e.message}", e)
         }
     }
 

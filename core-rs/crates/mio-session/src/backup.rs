@@ -16,6 +16,10 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 const MANIFEST_NAME: &str = "manifest.json";
+const MAX_BACKUP_ENTRIES: usize = 50_000;
+const MAX_SINGLE_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_TOTAL_UNCOMPRESSED_BYTES: u64 = 1024 * 1024 * 1024;
+const SNAP_TMP_PREFIX: &str = ".mio-backup-snap-";
 const BACKUP_DIRS: &[&str] = &[
     "databases",
     "part_blobs",
@@ -71,7 +75,7 @@ impl BackupEngine {
             }
             let filtered: Vec<_> = files
                 .into_iter()
-                .filter(|(rel, _)| !rel.ends_with("-wal") && !rel.ends_with("-shm"))
+                .filter(|(rel, _)| !is_transient_db_file(rel))
                 .collect();
             let mut bytes = 0i64;
             for (_, p) in &filtered {
@@ -213,7 +217,7 @@ impl BackupEngine {
                 if cancel.load(Ordering::Relaxed) {
                     return Err("备份导出已取消。".to_string());
                 }
-                if rel.ends_with("-wal") || rel.ends_with("-shm") {
+                if is_transient_db_file(&rel) {
                     continue;
                 }
                 let (bytes, db_meta) = if sec_name == "databases" && rel.ends_with(".db") {
@@ -425,6 +429,26 @@ fn unpack_and_verify_to_dir(
     stage_dir: &Path,
     cancel: &AtomicBool,
 ) -> Result<Vec<String>, String> {
+    unpack_and_verify_with_limits(
+        zip_bytes,
+        target_dir,
+        databases_dir,
+        stage_dir,
+        cancel,
+        MAX_SINGLE_ENTRY_BYTES,
+        MAX_TOTAL_UNCOMPRESSED_BYTES,
+    )
+}
+
+fn unpack_and_verify_with_limits(
+    zip_bytes: &[u8],
+    target_dir: &Path,
+    databases_dir: &Path,
+    stage_dir: &Path,
+    cancel: &AtomicBool,
+    max_entry_bytes: u64,
+    max_total_bytes: u64,
+) -> Result<Vec<String>, String> {
     let inspection = BackupEngine::inspect(zip_bytes)?;
     let expected_db_hashes: BTreeMap<String, String> = inspection
         .manifest
@@ -442,23 +466,49 @@ fn unpack_and_verify_to_dir(
 
     let mut archive = ZipArchive::new(Cursor::new(zip_bytes))
         .map_err(|e| format!("打开 ZIP 备份包失败：{e}"))?;
+    if archive.len() > MAX_BACKUP_ENTRIES {
+        return Err(format!(
+            "备份包条目数过多（{} > {}），疑似 ZIP 炸弹，已拒绝导入。",
+            archive.len(),
+            MAX_BACKUP_ENTRIES
+        ));
+    }
     let mut staged_rel_paths: Vec<String> = Vec::new();
     let mut section_entries: BTreeMap<String, Vec<(String, String, PathBuf)>> = BTreeMap::new();
+    let mut total_uncompressed: u64 = 0;
 
     for idx in 1..archive.len() {
         if cancel.load(Ordering::Relaxed) {
             return Err("备份导入已取消。".to_string());
         }
-        let mut entry = archive.by_index(idx).map_err(|e| e.to_string())?;
+        let entry = archive.by_index(idx).map_err(|e| e.to_string())?;
         let raw_name = entry.name().replace('\\', "/");
         if entry.is_dir() {
             continue;
         }
+        if entry.is_symlink()
+            || entry
+                .unix_mode()
+                .is_some_and(|m| (m & 0o170000) == 0o120000)
+        {
+            return Err(format!("非法备份条目（禁止符号链接）：{raw_name}"));
+        }
         let stage_dest = safe_join(stage_dir, &raw_name)?;
         let _ = resolve_restore_destination(target_dir, databases_dir, &raw_name)?;
 
+        let remaining_total = max_total_bytes.saturating_sub(total_uncompressed);
+        let read_cap = max_entry_bytes.min(remaining_total);
         let mut buf = Vec::new();
-        entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+        entry
+            .take(read_cap.saturating_add(1))
+            .read_to_end(&mut buf)
+            .map_err(|e| e.to_string())?;
+        if buf.len() as u64 > read_cap {
+            return Err(format!(
+                "备份解压体积超过安全上限（条目 {raw_name} 超出单文件 {max_entry_bytes} / 总量 {max_total_bytes} 字节），疑似 ZIP 炸弹，已拒绝导入。"
+            ));
+        }
+        total_uncompressed = total_uncompressed.saturating_add(buf.len() as u64);
         let file_sha = sha256_hex(&buf);
 
         if let Some(fname) = raw_name
@@ -655,71 +705,84 @@ struct SqliteSnapshot {
     identity_hash: String,
 }
 
+fn is_transient_db_file(rel: &str) -> bool {
+    rel.ends_with("-wal")
+        || rel.ends_with("-shm")
+        || Path::new(rel)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .is_some_and(|n| n.starts_with(SNAP_TMP_PREFIX))
+}
+
+struct TempSnapGuard(PathBuf);
+impl Drop for TempSnapGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+        let _ = fs::remove_file(format!("{}-wal", self.0.display()));
+        let _ = fs::remove_file(format!("{}-shm", self.0.display()));
+    }
+}
+
 /// 原子一致性 SQLite 快照：使用 `VACUUM INTO` 合并全部 WAL 事务且不阻塞在线写入，
-/// 再通过 `PRAGMA quick_check`、真实 `user_version` 与 `room_master_table.identity_hash` 自校验（对齐 JVM `DbSnapshot.kt`）。
+/// 快照临时文件落在源库同级可写目录（兼容 Android 无 `/data/local/tmp` 写权限），并用 RAII 守卫确保任意早退清理。
 fn snapshot_sqlite_database(source: &Path) -> Result<SqliteSnapshot, String> {
     let fname = source
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or("database.db");
     static SNAP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let snap_path = std::env::temp_dir().join(format!(
-        "mio-backup-snap-{}-{}-{}-{fname}",
+    let snap_dir = source.parent().unwrap_or_else(|| Path::new("."));
+    let snap_path = snap_dir.join(format!(
+        "{SNAP_TMP_PREFIX}{}-{}-{}-{fname}",
         std::process::id(),
         now_epoch_ms(),
         SNAP_SEQ.fetch_add(1, Ordering::Relaxed)
     ));
     let _ = fs::remove_file(&snap_path);
+    let _guard = TempSnapGuard(snap_path.clone());
 
-    let result = (|| -> Result<SqliteSnapshot, String> {
-        let src_conn = rusqlite::Connection::open_with_flags(
-            source,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+    let src_conn = rusqlite::Connection::open_with_flags(
+        source,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+    )
+    .map_err(|e| format!("打开数据库 {fname} 失败：{e}"))?;
+    let _ = src_conn.busy_timeout(std::time::Duration::from_secs(5));
+    let escaped = snap_path.to_string_lossy().replace('\'', "''");
+    src_conn
+        .execute_batch(&format!("VACUUM INTO '{escaped}';"))
+        .map_err(|e| format!("生成数据库一致性快照 {fname} 失败：{e}"))?;
+    drop(src_conn);
+
+    let verify_conn = rusqlite::Connection::open_with_flags(
+        &snap_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .map_err(|e| format!("校验数据库快照 {fname} 失败：{e}"))?;
+    let quick_ok: String = verify_conn
+        .query_row("PRAGMA quick_check", [], |row| row.get(0))
+        .map_err(|e| format!("执行 quick_check 失败（{fname}）：{e}"))?;
+    if !quick_ok.eq_ignore_ascii_case("ok") {
+        return Err(format!("数据库快照完整性校验失败：{fname} ({quick_ok})"));
+    }
+    let schema_version: i32 = verify_conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap_or(1);
+    let identity_hash: String = verify_conn
+        .query_row(
+            "SELECT identity_hash FROM room_master_table LIMIT 1",
+            [],
+            |row| row.get(0),
         )
-        .map_err(|e| format!("打开数据库 {fname} 失败：{e}"))?;
-        let _ = src_conn.busy_timeout(std::time::Duration::from_secs(5));
-        let escaped = snap_path.to_string_lossy().replace('\'', "''");
-        src_conn
-            .execute_batch(&format!("VACUUM INTO '{escaped}';"))
-            .map_err(|e| format!("生成数据库一致性快照 {fname} 失败：{e}"))?;
-        drop(src_conn);
+        .unwrap_or_default();
+    drop(verify_conn);
 
-        let verify_conn = rusqlite::Connection::open_with_flags(
-            &snap_path,
-            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-        )
-        .map_err(|e| format!("校验数据库快照 {fname} 失败：{e}"))?;
-        let quick_ok: String = verify_conn
-            .query_row("PRAGMA quick_check", [], |row| row.get(0))
-            .map_err(|e| format!("执行 quick_check 失败（{fname}）：{e}"))?;
-        if !quick_ok.eq_ignore_ascii_case("ok") {
-            return Err(format!("数据库快照完整性校验失败：{fname} ({quick_ok})"));
-        }
-        let schema_version: i32 = verify_conn
-            .query_row("PRAGMA user_version", [], |row| row.get(0))
-            .unwrap_or(1);
-        let identity_hash: String = verify_conn
-            .query_row(
-                "SELECT identity_hash FROM room_master_table LIMIT 1",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or_default();
-        drop(verify_conn);
-
-        let bytes = fs::read(&snap_path)
-            .map_err(|e| format!("读取数据库快照 {fname} 失败：{e}"))?;
-        Ok(SqliteSnapshot {
-            bytes,
-            schema_version,
-            identity_hash,
-        })
-    })();
-
-    let _ = fs::remove_file(&snap_path);
-    let _ = fs::remove_file(format!("{}-wal", snap_path.display()));
-    let _ = fs::remove_file(format!("{}-shm", snap_path.display()));
-    result
+    let bytes = fs::read(&snap_path)
+        .map_err(|e| format!("读取数据库快照 {fname} 失败：{e}"))?;
+    Ok(SqliteSnapshot {
+        bytes,
+        schema_version,
+        identity_hash,
+    })
 }
 
 #[cfg(test)]
@@ -804,6 +867,93 @@ mod tests {
         let val: String = check.query_row("SELECT x FROM t", [], |r| r.get(0)).unwrap();
         assert_eq!(val, "ok");
         drop(check);
+        // 验证数据库快照临时文件落地在源库目录且 RAII 守卫退出即清理，不遗留 .mio-backup-snap-*
+        let leftovers: Vec<_> = fs::read_dir(&db_dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(SNAP_TMP_PREFIX))
+            .collect();
+        assert!(leftovers.is_empty(), "temp snapshot leaked: {leftovers:?}");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn import_rejects_zip_bomb_and_symlink_entries_and_accepts_normal_payload() {
+        let base = std::env::temp_dir().join(format!("mio-backup-bomb-{}", now_epoch_ms()));
+        let stage = base.join("stage");
+        fs::create_dir_all(&stage).unwrap();
+
+        let make_zip = |entry_name: &str, data: &[u8], symlink_target: Option<&str>| -> Vec<u8> {
+            let manifest = DataBackupManifest {
+                format_version: DATA_BACKUP_FORMAT_VERSION,
+                app_version_name: "1.0".into(),
+                app_version_code: 1,
+                exported_at: 1,
+                device: "t".into(),
+                files_dir: "/tmp".into(),
+                databases: vec![],
+                sections: vec![],
+                refs: BTreeMap::new(),
+            };
+            let mut buf = Cursor::new(Vec::new());
+            {
+                let mut z = ZipWriter::new(&mut buf);
+                let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+                z.start_file(MANIFEST_NAME, opts).unwrap();
+                z.write_all(&serde_json::to_vec(&manifest).unwrap()).unwrap();
+                if let Some(target) = symlink_target {
+                    z.add_symlink(entry_name, target, opts).unwrap();
+                } else {
+                    z.start_file(entry_name, opts).unwrap();
+                    z.write_all(data).unwrap();
+                }
+                z.finish().unwrap();
+            }
+            buf.into_inner()
+        };
+
+        // 反例 1：高度压缩的 64 KiB 全零 payload 超过 4 KiB 解压上限必须拦截
+        let bomb_zip = make_zip("skills/bomb.txt", &vec![0u8; 64 * 1024], None);
+        let err = unpack_and_verify_with_limits(
+            &bomb_zip,
+            &base,
+            &base.join("databases"),
+            &stage,
+            &AtomicBool::new(false),
+            4 * 1024,
+            8 * 1024,
+        )
+        .expect_err("zip bomb must be rejected");
+        assert!(err.contains("ZIP 炸弹"), "unexpected error: {err}");
+
+        // 反例 2：真实 ZIP 符号链接条目必须拒绝
+        let sym_zip = make_zip("skills/evil_link", b"", Some("/etc/passwd"));
+        let sym_err = unpack_and_verify_with_limits(
+            &sym_zip,
+            &base,
+            &base.join("databases"),
+            &stage,
+            &AtomicBool::new(false),
+            64 * 1024,
+            64 * 1024,
+        )
+        .expect_err("symlink entry must be rejected");
+        assert!(sym_err.contains("符号链接"), "unexpected error: {sym_err}");
+
+        // 正例：普通文件在上限内正常通过
+        let ok_zip = make_zip("skills/ok.md", b"hello world", None);
+        let ok_files = unpack_and_verify_with_limits(
+            &ok_zip,
+            &base,
+            &base.join("databases"),
+            &stage,
+            &AtomicBool::new(false),
+            64 * 1024,
+            64 * 1024,
+        )
+        .unwrap();
+        assert_eq!(ok_files, vec!["skills/ok.md".to_string()]);
+
         let _ = fs::remove_dir_all(&base);
     }
 }

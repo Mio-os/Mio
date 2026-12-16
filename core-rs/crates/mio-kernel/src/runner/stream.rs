@@ -121,8 +121,11 @@ impl DbChatPorts {
         );
         let modality_filtered =
             filter_images_for_modalities(messages, &self.model.input_modalities);
-        let outgoing_messages =
-            mio_llm::evict_historical_images(&modality_filtered, mio_llm::MAX_HISTORICAL_IMAGES);
+        let outgoing_messages = mio_llm::evict_historical_images_hysteresis(
+            &modality_filtered,
+            mio_llm::HISTORICAL_IMAGE_HIGH_WATER,
+            mio_llm::HISTORICAL_IMAGE_LOW_WATER,
+        );
         let has_videos = outgoing_messages.iter().any(|m| !m.videos.is_empty());
         let video_input_format = if has_videos {
             resolve_video_input(&self.provider, &self.model)

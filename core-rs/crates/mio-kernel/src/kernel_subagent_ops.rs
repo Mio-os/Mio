@@ -208,7 +208,7 @@ impl AgentKernel {
                             Ok(_) => {}
                             Err(broadcast::error::RecvError::Lagged(_)) => {
                                 if !kernel_bg.is_session_running(&child_bg).await {
-                                    break mio_model::terminal_kind::COMPLETED.to_string();
+                                    break resolve_lagged_terminal_kind(&kernel_bg, &child_bg);
                                 }
                             }
                             Err(broadcast::error::RecvError::Closed) => break mio_model::terminal_kind::FAILED.to_string(),
@@ -362,6 +362,20 @@ impl AgentKernel {
     }
 }
 
+fn resolve_lagged_terminal_kind(kernel: &AgentKernel, child_session_id: &str) -> String {
+    match kernel
+        .trace
+        .checkpoints
+        .latest_for_session(child_session_id)
+        .map(|cp| cp.status)
+        .as_deref()
+    {
+        Some("COMPLETED") => mio_model::terminal_kind::COMPLETED.to_string(),
+        Some("CANCELLED") => mio_model::terminal_kind::CANCELLED.to_string(),
+        _ => mio_model::terminal_kind::FAILED.to_string(),
+    }
+}
+
 fn narrow_permission(
     parent: SessionPermission,
     requested: Option<&str>,
@@ -443,6 +457,63 @@ mod tests {
             snap.result_summary.as_deref(),
             Some("子代理会话 Actor 不可用")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lagged_terminal_kind_queries_checkpoint_instead_of_faking_completed() {
+        let dir = std::env::temp_dir().join(format!("mio-subagent-lagged-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).expect("db");
+        let kernel = AgentKernel::with_data_dir(db, dir.clone());
+
+        // 反例 1：无检查点时按失败兜底，绝不假报 COMPLETED
+        assert_eq!(
+            resolve_lagged_terminal_kind(&kernel, "child-missing"),
+            mio_model::terminal_kind::FAILED
+        );
+
+        let save_cp = |run_id: &str, sid: &str, status: &str, updated_at: i64| {
+            kernel
+                .trace
+                .checkpoints
+                .save(&mio_model::RunCheckpoint {
+                    run_id: run_id.into(),
+                    session_id: sid.into(),
+                    step: 1,
+                    status: status.into(),
+                    updated_at,
+                    pending_tool_calls: Vec::new(),
+                    partial_text: String::new(),
+                    metadata: std::collections::BTreeMap::new(),
+                })
+                .unwrap();
+        };
+
+        // 反例 2：子代理失败或被取消后 Lagged，必须还原真实 FAILED / CANCELLED
+        save_cp("r-fail", "child-fail", "FAILED", 10);
+        assert_eq!(
+            resolve_lagged_terminal_kind(&kernel, "child-fail"),
+            mio_model::terminal_kind::FAILED
+        );
+        save_cp("r-doom", "child-doom", "DOOM_LOOP_TRIPPED", 10);
+        assert_eq!(
+            resolve_lagged_terminal_kind(&kernel, "child-doom"),
+            mio_model::terminal_kind::FAILED
+        );
+        save_cp("r-cancel", "child-cancel", "CANCELLED", 10);
+        assert_eq!(
+            resolve_lagged_terminal_kind(&kernel, "child-cancel"),
+            mio_model::terminal_kind::CANCELLED
+        );
+
+        // 正例：仅当最新检查点确实为 COMPLETED 才返回 COMPLETED
+        save_cp("r-ok", "child-ok", "COMPLETED", 20);
+        assert_eq!(
+            resolve_lagged_terminal_kind(&kernel, "child-ok"),
+            mio_model::terminal_kind::COMPLETED
+        );
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -19,7 +19,7 @@ flowchart TD
     WT --> Spawn["创建 SUBAGENT 会话 (收窄继承父权限)"]
     Inherit --> Spawn
     Spawn --> Mode{"require_result?"}
-    Mode -->|Rust: 同步等待| Sync["阻塞等待终态 (Lagged 降级查快照) -> 收尾 Worktree 返回摘要"]
+    Mode -->|Rust: 同步等待| Sync["阻塞等待终态 (Lagged 查检查点真终态) -> 收尾 Worktree 返回摘要"]
     Mode -->|JVM: 异步回执扇出| Async["立即返回 requiredReceiptId -> AgentLoop 汇合等待回执"]
 ```
 

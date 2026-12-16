@@ -115,6 +115,21 @@ async fn end_to_end_multi_step_tool_loop_writes_reads_and_updates_todos() {
     let tmp_dir = std::env::temp_dir().join(format!("mio_m2_e2e_{}", uuid::Uuid::new_v4()));
     let (app, bus, kernel) = test_app_with_data_dir(tmp_dir.clone());
     setup_provider_and_model(&app, llm_addr).await;
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/config")
+                .header(AUTHORIZATION, "Bearer tok-m2")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    r#"{"localTools":["workenv_write_file","workenv_read_file","todo_write"]}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
 
     // 1. 创建会话并通过两步二次确认升至 FULL 模式
     let new_resp = app
@@ -289,6 +304,19 @@ async fn end_to_end_guarded_approval_gate_pauses_then_runs_shell() {
     let tmp_dir = std::env::temp_dir().join(format!("mio_m2_guard_{}", uuid::Uuid::new_v4()));
     let (app, bus, _kernel) = test_app_with_data_dir(tmp_dir.clone());
     setup_provider_and_model(&app, llm_addr).await;
+    let _ = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/config")
+                .header(AUTHORIZATION, "Bearer tok-m2")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(r#"{"localTools":["workenv_shell"]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
 
     let mut rx = bus.subscribe(None).2;
 

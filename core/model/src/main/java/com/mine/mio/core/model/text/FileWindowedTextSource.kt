@@ -180,7 +180,7 @@ class FileWindowedTextSource(
                 }
             }
             val detected = TextCodec.detect(sample)
-            return FileWindowedTextSource(file, detected.name)
+            return FileWindowedTextSource(file, detected.displayName)
         }
     }
 }

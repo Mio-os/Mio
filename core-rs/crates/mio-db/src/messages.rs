@@ -384,10 +384,21 @@ fn decode_part(
             .ok()
             .map(|report| ChatMessagePart::WebSearch { report }),
         "a2ui" => Some(ChatMessagePart::A2ui { raw: raw() }),
-        "mcp_app" => serde_json::from_str::<ChatMessagePart>(&raw()).ok(),
-        "hook" => serde_json::from_str::<ChatMessagePart>(&raw()).ok(),
+        "mcp_app" => decode_tagged_json_part("mcp_app", &raw()),
+        "hook" => decode_tagged_json_part("hook", &raw()),
         _ => None,
     }
+}
+
+/// 兼容双核存储格式：JVM `MessagePartMapping.kt` 存无 `"type"` 标签的扁平 JSON，旧版 Rust 存带 `"type"` 标签 JSON；
+/// 读取时自动补齐缺失的 `"type"` 字段，保证双向 100% 互通不丢片。
+fn decode_tagged_json_part(tag: &str, raw: &str) -> Option<ChatMessagePart> {
+    let mut val: serde_json::Value = serde_json::from_str(raw).ok()?;
+    if let Some(obj) = val.as_object_mut() {
+        obj.entry("type".to_string())
+            .or_insert_with(|| serde_json::Value::String(tag.to_string()));
+    }
+    serde_json::from_value::<ChatMessagePart>(val).ok()
 }
 
 pub(super) fn row_to_domain(

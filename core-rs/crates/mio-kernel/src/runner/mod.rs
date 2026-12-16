@@ -5,6 +5,7 @@ mod flow_probes;
 mod ports;
 mod stream;
 mod target;
+mod tool_exec;
 
 use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 use crate::job_goal_tools::GoalStore;
@@ -392,20 +393,21 @@ impl ChatTurnRunner {
         let agent_loop =
             AgentLoop::new(ports, info, self.inbox.clone()).with_optional_max_steps(spec.max_steps);
         let result = agent_loop.run(cancel).await;
+        let final_reply_id = current_reply_id
+            .lock()
+            .map(|g| g.clone())
+            .unwrap_or_else(|_| reply_id.clone());
+        let segment_switched = final_reply_id != reply_id;
 
         match result {
             Ok(run_result) => {
-                let final_reply_id = current_reply_id
-                    .lock()
-                    .map(|g| g.clone())
-                    .unwrap_or_else(|_| reply_id.clone());
                 let msg_id = committed_message_id.lock().unwrap().clone();
                 let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
                 let doom_tripped = run_result.status == mio_agent::AgentStatus::DoomLoopTripped;
-                let (reason, cp_status) = if doom_tripped {
-                    ("doom_loop_tripped", "DOOM_LOOP_TRIPPED")
+                let (reason, cp_status, run_state) = if doom_tripped {
+                    ("doom_loop_tripped", "DOOM_LOOP_TRIPPED", "FAILED")
                 } else {
-                    ("completed", "COMPLETED")
+                    ("completed", "COMPLETED", "COMPLETED")
                 };
                 let candidate_text = shared_applier
                     .lock()
@@ -519,15 +521,21 @@ impl ChatTurnRunner {
                     message: doom_tripped.then(|| "检测到重复失败循环，已安全熔断".to_string()),
                 });
                 TurnOutcome {
-                    state: cp_status,
+                    state: run_state,
                     result_message_id: msg_id,
                     failure_code: doom_tripped.then(|| "doom_loop_tripped".to_string()),
                 }
             }
             Err(AgentLoopError::Cancelled) => {
-                // 非取消落盘路径（对齐 Kotlin NonCancellable）：只要已吐出内容，必须安全落库
+                // 非取消落盘路径（对齐 Kotlin NonCancellable）：只要已吐出内容，必须安全落库至当前活动分段 ID
                 let msg_id = self
-                    .persist_partial_if_any(&spec, &resolved.model.id, &shared_applier)
+                    .persist_partial_if_any(
+                        &spec,
+                        &final_reply_id,
+                        segment_switched,
+                        &resolved.model.id,
+                        &shared_applier,
+                    )
                     .await;
                 let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
                 self.trace.record_event_async(
@@ -546,13 +554,13 @@ impl ChatTurnRunner {
                 self.clear_live_reply(&session_id);
                 let _ = self.events_tx.send(ServerEvent::DisplayEnded {
                     session_id: session_id.clone(),
-                    reply_id: Some(reply_id.clone()),
+                    reply_id: Some(final_reply_id.clone()),
                 });
                 let _ = self.events_tx.send(ServerEvent::Terminal {
                     session_id: session_id.clone(),
                     run_id: run_id.clone(),
                     kind: mio_model::terminal_kind::CANCELLED.to_string(),
-                    reply_id: Some(reply_id),
+                    reply_id: Some(final_reply_id),
                     message: None,
                 });
                 self.hooks
@@ -572,7 +580,13 @@ impl ChatTurnRunner {
             Err(err) => {
                 let msg = err.to_string();
                 let msg_id = self
-                    .persist_partial_if_any(&spec, &resolved.model.id, &shared_applier)
+                    .persist_partial_if_any(
+                        &spec,
+                        &final_reply_id,
+                        segment_switched,
+                        &resolved.model.id,
+                        &shared_applier,
+                    )
                     .await;
                 let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
                 self.trace.record_event_async(
@@ -597,13 +611,13 @@ impl ChatTurnRunner {
                 });
                 let _ = self.events_tx.send(ServerEvent::DisplayEnded {
                     session_id: session_id.clone(),
-                    reply_id: Some(reply_id.clone()),
+                    reply_id: Some(final_reply_id.clone()),
                 });
                 let _ = self.events_tx.send(ServerEvent::Terminal {
                     session_id: session_id.clone(),
                     run_id: run_id.clone(),
                     kind: mio_model::terminal_kind::FAILED.to_string(),
-                    reply_id: Some(reply_id),
+                    reply_id: Some(final_reply_id),
                     message: Some(msg.clone()),
                 });
                 self.hooks
@@ -627,99 +641,6 @@ impl ChatTurnRunner {
                     failure_code: Some(msg),
                 }
             }
-        }
-    }
-
-    async fn persist_partial_if_any(
-        &self,
-        spec: &TurnSpec,
-        model_id: &str,
-        applier: &Arc<Mutex<RoundStreamApplier>>,
-    ) -> Option<String> {
-        let (parts, created_at, stats_json) = {
-            let mut guard = applier.lock().expect("applier lock poisoned");
-            let current_parts = guard.parts().to_vec();
-            if current_parts.is_empty() {
-                return None;
-            }
-            guard.mark_interrupted();
-            let now = now_epoch_ms();
-            let (usage, stats) = guard.current_stats(now);
-            let last_usage = guard.last_wire_usage();
-            let mut finalized = RoundStreamApplier::new(current_parts);
-            let _ = finalized.apply(mio_llm::ChatStreamEvent::done());
-            let sj = encode_stats_json(usage, last_usage, stats);
-            (finalized.into_parts(), guard.started_at_ms(), sj)
-        };
-        let finished_at = Some(now_epoch_ms());
-        let db = self.db.clone();
-        let sid = spec.session_id.clone();
-        let rid = spec.reply_id.clone();
-        let mid = model_id.to_string();
-        let slot = spec.target_slot_id.clone();
-
-        match db
-            .run_blocking(move |d| {
-                d.save_assistant_reply(
-                    &sid,
-                    &rid,
-                    &parts,
-                    Some(&mid),
-                    created_at,
-                    finished_at,
-                    slot.as_deref(),
-                    &stats_json,
-                )
-            })
-            .await
-        {
-            Ok((saved, versions)) => {
-                let _ = self.events_tx.send(ServerEvent::Invalidate {
-                    scope: invalidate_scopes::MESSAGES.to_string(),
-                    id: Some(spec.session_id.clone()),
-                    reply_id: Some(spec.reply_id.clone()),
-                    message: Some(saved.clone()),
-                    versions: Some(versions),
-                });
-                Some(saved.id)
-            }
-            Err(e) => {
-                tracing::error!(error = %e, "取消/异常中断后保存半成品回复失败");
-                None
-            }
-        }
-    }
-
-    async fn finish_with_error(&self, spec: &TurnSpec, message: String) -> TurnOutcome {
-        self.clear_live_reply(&spec.session_id);
-        let _ = self.events_tx.send(ServerEvent::DisplayFailed {
-            session_id: spec.session_id.clone(),
-            message: message.clone(),
-            run_id: Some(spec.run_id.clone()),
-        });
-        let _ = self.events_tx.send(ServerEvent::DisplayEnded {
-            session_id: spec.session_id.clone(),
-            reply_id: Some(spec.reply_id.clone()),
-        });
-        let _ = self.events_tx.send(ServerEvent::Terminal {
-            session_id: spec.session_id.clone(),
-            run_id: spec.run_id.clone(),
-            kind: mio_model::terminal_kind::FAILED.to_string(),
-            reply_id: Some(spec.reply_id.clone()),
-            message: Some(message.clone()),
-        });
-        self.hooks
-            .emit(HookEvent::TurnAfter {
-                session_id: spec.session_id.clone(),
-                run_id: spec.run_id.clone(),
-                state: "FAILED".to_string(),
-                candidate_text: String::new(),
-            })
-            .await;
-        TurnOutcome {
-            state: "FAILED",
-            result_message_id: None,
-            failure_code: Some(message),
         }
     }
 

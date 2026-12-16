@@ -55,6 +55,8 @@ impl<P: AgentPorts> AgentLoop<P> {
         let mut prefix_frozen = false;
         let mut defer_steer = false;
         let mut doom_loop = DoomLoopDetector::new();
+        const MAX_CONSECUTIVE_PAUSE_TURNS: u32 = 8;
+        let mut consecutive_pauses: u32 = 0;
 
         loop {
             if cancel.is_cancelled() {
@@ -144,11 +146,18 @@ impl<P: AgentPorts> AgentLoop<P> {
                 prefix_frozen = true;
             }
 
-            // 4. Claude pause_turn 续跑：把当前助手段原样回传继续推演
+            // 4. Claude pause_turn 续跑：把当前助手段原样回传继续推演（连续 pause_turn 硬封顶 8 次防死循环）
             if step_result.paused && !step_result.concludes_turn {
+                consecutive_pauses += 1;
+                if consecutive_pauses > MAX_CONSECUTIVE_PAUSE_TURNS {
+                    return Err(AgentLoopError::Failed(format!(
+                        "模型连续触发 pause_turn 超过上限（{MAX_CONSECUTIVE_PAUSE_TURNS} 次），已终止以防死循环"
+                    )));
+                }
                 messages.push(assistant_message(&step_result));
                 continue;
             }
+            consecutive_pauses = 0;
 
             // 5. 无工具调用或显式要求收口 → 检查是否还有新插话，否则完成回合
             if step_result.tool_calls.is_empty() || step_result.concludes_turn {

@@ -167,6 +167,31 @@ impl ProcessManager {
         sandboxed: bool,
         workspace_root: Option<&std::path::Path>,
     ) -> Result<(String, ProcessStatus, String), String> {
+        self.spawn_shell_with_env(
+            session_id,
+            command,
+            cwd,
+            wait_seconds,
+            run_in_background,
+            sandboxed,
+            workspace_root,
+            &std::collections::BTreeMap::new(),
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn spawn_shell_with_env(
+        &self,
+        session_id: &str,
+        command: &str,
+        cwd: PathBuf,
+        wait_seconds: u64,
+        run_in_background: bool,
+        sandboxed: bool,
+        workspace_root: Option<&std::path::Path>,
+        extra_env: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(String, ProcessStatus, String), String> {
         self.check_running_capacity(session_id)?;
         let mut cmd = build_os_shell(command);
         cmd.current_dir(&cwd)
@@ -176,6 +201,9 @@ impl ProcessManager {
             .kill_on_drop(true);
         if sandboxed {
             apply_scrubbed_env(&mut cmd, workspace_root.unwrap_or(&cwd), "env_scrubbed");
+        }
+        for (k, v) in extra_env {
+            cmd.env(k, v);
         }
 
         let child = cmd

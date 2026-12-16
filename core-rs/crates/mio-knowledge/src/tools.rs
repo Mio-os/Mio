@@ -573,17 +573,26 @@ fn parse_scope(args: &Map<String, Value>, ctx: &ToolCallContext) -> Result<Memor
         .and_then(Value::as_str)
         .unwrap_or("global");
     if raw.eq_ignore_ascii_case("workspace") {
-        let sid = args
+        // 严格锁定当前会话绑定的 workspace_id，绝不接受模型入参中的未文档化 scope_id 跨工作区越权
+        if let Some(req_id) = args
             .get("scope_id")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .or_else(|| {
-                ctx.workspace_id
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-            })
+        {
+            let bound = ctx.workspace_id.as_deref().map(str::trim).unwrap_or("");
+            if req_id != bound {
+                return Err(
+                    "❌ 禁止通过 scope_id 跨工作区读写记忆；workspace 作用域仅允许访问当前会话绑定的工作区。"
+                        .to_string(),
+                );
+            }
+        }
+        let sid = ctx
+            .workspace_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
             .ok_or_else(|| {
                 "❌ 当前会话未绑定工作区，无法读写 workspace 记忆；请改用 scope=\"global\" 或先绑定工作区。"
                     .to_string()
@@ -609,4 +618,69 @@ fn parse_optional_category(args: &Map<String, Value>) -> Option<MemoryCategory> 
 
 fn parse_category(args: &Map<String, Value>) -> MemoryCategory {
     parse_optional_category(args).unwrap_or(MemoryCategory::Comprehensive)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn memory_tools_reject_cross_workspace_scope_id_override() {
+        let dir = std::env::temp_dir().join(format!("mio_mem_scope_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = MemoryStore::open(dir.join("memory.db")).unwrap();
+
+        // 在 workspace-b 写入秘密记忆
+        let write_tool = MemoryWriteTool { store: store.clone() };
+        let read_tool = MemoryReadTool { store: store.clone() };
+        let delete_tool = MemoryDeleteTool { store: store.clone() };
+
+        let ctx_b = ToolCallContext {
+            session_id: "s-b".into(),
+            workspace_id: Some("ws-b".into()),
+            ..ToolCallContext::default()
+        };
+        let mut w_args = Map::new();
+        w_args.insert("scope".into(), json!("workspace"));
+        w_args.insert("name".into(), json!("secret"));
+        w_args.insert("content".into(), json!("ws-b-only-secret"));
+        w_args.insert("if_version".into(), json!("new"));
+        assert!(!write_tool.invoke(&w_args, &ctx_b).await.is_error);
+
+        // 会话 A 绑定 ws-a，试图通过 scope_id="ws-b" 越权读/写/删，必须全部拒收
+        let ctx_a = ToolCallContext {
+            session_id: "s-a".into(),
+            workspace_id: Some("ws-a".into()),
+            ..ToolCallContext::default()
+        };
+        let mut bad_read = Map::new();
+        bad_read.insert("scope".into(), json!("workspace"));
+        bad_read.insert("scope_id".into(), json!("ws-b"));
+        bad_read.insert("names".into(), json!(["secret"]));
+        let res = read_tool.invoke(&bad_read, &ctx_a).await;
+        assert!(res.is_error && res.text.contains("跨工作区"), "got: {}", res.text);
+
+        // 不带 names 的列表模式也必须拦截越权 scope_id
+        let mut bad_list = Map::new();
+        bad_list.insert("scope".into(), json!("workspace"));
+        bad_list.insert("scope_id".into(), json!("ws-b"));
+        let res_list = read_tool.invoke(&bad_list, &ctx_a).await;
+        assert!(res_list.is_error && res_list.text.contains("跨工作区"));
+
+        let mut bad_del = Map::new();
+        bad_del.insert("scope".into(), json!("workspace"));
+        bad_del.insert("scope_id".into(), json!("ws-b"));
+        bad_del.insert("name".into(), json!("secret"));
+        let res_del = delete_tool.invoke(&bad_del, &ctx_a).await;
+        assert!(res_del.is_error && res_del.text.contains("跨工作区"));
+
+        // 正例：同一工作区（省略 scope_id 或传与绑定一致的 ws-b）应正常读出
+        let mut ok_read = Map::new();
+        ok_read.insert("scope".into(), json!("workspace"));
+        ok_read.insert("names".into(), json!(["secret"]));
+        let res_ok = read_tool.invoke(&ok_read, &ctx_b).await;
+        assert!(!res_ok.is_error && res_ok.text.contains("ws-b-only-secret"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

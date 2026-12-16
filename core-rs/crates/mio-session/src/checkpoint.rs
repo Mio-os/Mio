@@ -61,6 +61,13 @@ impl CheckpointStore {
             .collect()
     }
 
+    /// 返回指定会话最近更新的运行检查点（用于事件广播 Lagged 后核实真实终态，绝不误报 COMPLETED）。
+    pub fn latest_for_session(&self, session_id: &str) -> Option<RunCheckpoint> {
+        self.list_all()
+            .into_iter()
+            .find(|c| c.session_id == session_id)
+    }
+
     pub fn mark_terminal(&self, run_id: &str, status: &str, updated_at: i64) {
         if let Some(mut cp) = self.load(run_id) {
             cp.status = status.to_string();

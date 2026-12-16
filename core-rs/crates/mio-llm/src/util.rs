@@ -26,15 +26,30 @@ fn try_host_encode_image(path: &Path) -> Option<(String, Vec<u8>)> {
 
 /// 单次请求内联原始 MP4 体积预算（4 MB，最新用户轮优先，与 JVM `ChatRequestMedia.kt` 1:1 对齐）。
 const MAX_INLINE_VIDEO_BYTES: usize = 4 * 1024 * 1024;
-/// 单次请求最多保留的历史非当前轮图片数量（防浏览器/设备长循环视觉 Token 爆炸，见 `docs/specs/agent-limits.md`）。
+/// 单次请求历史图片固定上限（向后兼容原 `evict_historical_images` 语义）。
 pub const MAX_HISTORICAL_IMAGES: usize = 6;
+/// 滞回批量逐出高水位：历史旧图累计超过 10 张才触发一次批量清理（0..=10 张期间前缀零变异，100% 命中 KV-Cache）。
+pub const HISTORICAL_IMAGE_HIGH_WATER: usize = 10;
+/// 滞回批量逐出低水位：触发清理后一次性回落至保留最近 4 张历史旧图，为后续 6 轮留足缓冲。
+pub const HISTORICAL_IMAGE_LOW_WATER: usize = 4;
 const EVICTED_IMAGE_PLACEHOLDER: &str = "[历史图片已卸载：如需查看请重新截屏或读取原文件]";
 
-/// 历史旧图窗口逐出：无条件保留最新一条用户消息里的全部图片，其余更早消息仅从新到旧保留最近 `max_historical` 张，
-/// 超出部分原地替换为紧凑中文占位，避免长程多模态循环视觉 Token 爆炸。
+/// 历史旧图窗口逐出（固定上限版）：无条件保留最新一条用户消息里的全部图片，其余更早消息最多保留最近 `max_historical` 张。
 pub fn evict_historical_images(
     messages: &[PromptMessage],
     max_historical: usize,
+) -> Vec<PromptMessage> {
+    evict_historical_images_hysteresis(messages, max_historical, max_historical)
+}
+
+/// 历史旧图滞回批量逐出（KV-Cache 友好）：
+/// - 最新一条用户消息内的全部图片无条件 100% 保留；
+/// - 历史图片数 `<= high_water` 时原样返回（绝不逐轮改动前缀破坏 KV-Cache）；
+/// - 仅当超过 `high_water` 时一次性批量卸载最早图片回落至 `low_water` 张。
+pub fn evict_historical_images_hysteresis(
+    messages: &[PromptMessage],
+    high_water: usize,
+    low_water: usize,
 ) -> Vec<PromptMessage> {
     let last_user_idx = messages.iter().rposition(|m| m.role == "user");
     let historical_total: usize = messages
@@ -43,10 +58,10 @@ pub fn evict_historical_images(
         .filter(|(i, _)| Some(*i) != last_user_idx)
         .map(|(_, m)| m.images.len())
         .sum();
-    if historical_total <= max_historical {
+    if historical_total <= high_water {
         return messages.to_vec();
     }
-    let mut keep_budget = max_historical;
+    let mut keep_budget = low_water.min(high_water);
     let mut out = messages.to_vec();
     for idx in (0..out.len()).rev() {
         if Some(idx) == last_user_idx || out[idx].images.is_empty() {
@@ -425,12 +440,14 @@ pub struct ToolCallAcc {
     pub thought_signature: Option<String>,
 }
 
-/// 流式协议专有块单槽位累积器（Claude thinking / OpenAI Responses 加密推理块）。
+/// 流式协议专有块单槽位累积器（Claude thinking / server_tool_use / web_search_tool_result / OpenAI Responses 加密推理块）。
 #[derive(Debug, Default)]
 pub struct NativeBlockAcc {
     pub block_type: Option<String>,
     pub text: String,
     pub signature: Option<String>,
+    pub raw_block: Option<Map<String, Value>>,
+    pub input_json: String,
 }
 
 /// 协议给出终止原因时只放行成功原因；其余一律转 Failed（防止截断回复授权工具执行）。
