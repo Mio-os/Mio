@@ -259,7 +259,8 @@ pub(super) fn extract_output_artifacts(parts: &[ChatMessagePart]) -> serde_json:
 }
 
 /// L2 批量观察遮蔽（KV-Cache 友好）：平时严格 Append-Only 绝不改历史；
-/// 仅当估算 Token 跨过有效窗口 `min(context_tokens, 162K)` 的 L2 线（默认 55%）且待遮蔽早期工具输出累积够批（≥16K 字符，或已逼近 L3 75% 线）时，
+/// 仅当估算 Token 跨过模型上下文窗口（未填默认 162K，已填则按真实窗口动态计算）的 L2 线（默认 50%）
+/// 且待遮蔽早期工具输出累积够批（≥16K 字符，或已逼近 L3 动态触顶线）时，
 /// 一次性批量折叠早期（除尾部最近 8 条外）超 2000 字符的工具输出，保证 KV-Cache 只重建一次。
 pub(super) fn batch_mask_tool_messages(
     context_tokens: i32,
@@ -270,19 +271,14 @@ pub(super) fn batch_mask_tool_messages(
     if messages.len() <= L2_KEEP_TAIL_MESSAGES {
         return None;
     }
-    let raw_window = if context_tokens > 0 {
-        context_tokens
-    } else {
-        mio_prompt::FALLBACK_CONTEXT_WINDOW_TOKENS
-    };
-    let eff_window = mio_prompt::effective_context_window(raw_window) as usize;
+    let eff_window = mio_prompt::resolve_context_window(context_tokens) as usize;
     if eff_window == 0 {
         return None;
     }
     let precompact_pct = effective_config
         .get("compressPrecompactPercent")
         .and_then(|v| v.as_i64())
-        .unwrap_or(55)
+        .unwrap_or(50)
         .clamp(0, 90) as usize;
     let trigger_pct = effective_config
         .get("compressTriggerPercent")

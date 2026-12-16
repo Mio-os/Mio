@@ -65,7 +65,7 @@ impl Default for PipelineConfig {
             tool_names: BTreeSet::new(),
             extra_macros: BTreeMap::new(),
             chat_id: String::new(),
-            max_context: 128_000,
+            max_context: crate::DEFAULT_CONTEXT_WINDOW_TOKENS,
             max_response: 4096,
             now_millis: None,
         }

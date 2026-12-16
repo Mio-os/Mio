@@ -27,7 +27,11 @@ describeIfSidecar("桌面端 ↔ 真实最新 Rust Sidecar 跨端契约与脏数
     const contracts = JSON.parse(fs.readFileSync(CONTRACTS_PATH, "utf8")) as {
       protocolVersion: number;
       nodeCapabilities: { core: string[]; platform: string[] };
-      agentLimits: { defaultPrecompactPercent: number; effectiveContextCeilingTokens: number };
+      agentLimits: {
+        defaultContextWindowTokens: number;
+        defaultPrecompactPercent: number;
+        defaultTriggerPercent: number;
+      };
     };
     const allKnown = new Set([
       ...contracts.nodeCapabilities.core,
@@ -36,7 +40,9 @@ describeIfSidecar("桌面端 ↔ 真实最新 Rust Sidecar 跨端契约与脏数
 
     const info = await sidecar.client.info();
     expect(info.protocolVersion).toBe(contracts.protocolVersion);
-    expect(contracts.agentLimits.effectiveContextCeilingTokens).toBe(162000);
+    expect(contracts.agentLimits.defaultContextWindowTokens).toBe(162000);
+    expect(contracts.agentLimits.defaultPrecompactPercent).toBe(50);
+    expect(contracts.agentLimits.defaultTriggerPercent).toBe(75);
     for (const cap of info.capabilities) {
       expect(allKnown.has(cap), `Rust /info 返回未登记能力: ${cap}`).toBe(true);
     }
@@ -44,6 +50,9 @@ describeIfSidecar("桌面端 ↔ 真实最新 Rust Sidecar 跨端契约与脏数
     const globalCfg = await sidecar.client.getGlobalConfig();
     expect(globalCfg.compressPrecompactPercent).toBe(
       contracts.agentLimits.defaultPrecompactPercent,
+    );
+    expect(globalCfg.compressTriggerPercent).toBe(
+      contracts.agentLimits.defaultTriggerPercent,
     );
   });
 

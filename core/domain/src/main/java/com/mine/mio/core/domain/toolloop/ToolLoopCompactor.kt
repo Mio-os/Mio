@@ -58,8 +58,9 @@ class ToolLoopCompactor(
         onCompactError: (suspend (String) -> Unit)? = null,
         sessionId: String = DEFAULT_BREAKER_SESSION,
     ): MutableList<PromptMessage> {
-        if (windowTokens <= 0) return messages
-        val line = ToolLoopBudget.triggerLine(windowTokens)
+        val triggerPercent = sessionConfig.compressTriggerPercent
+        if (windowTokens <= 0 || triggerPercent <= 0) return messages
+        val line = ToolLoopBudget.triggerLine(windowTokens, triggerPercent)
         val estimate = ToolLoopBudget.estimateIncremental(lastUsage, newResultChars)
             ?: ToolLoopBudget.estimateFallback(messages, toolDefsChars)
         if (estimate < line) return messages

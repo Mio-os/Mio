@@ -16,7 +16,6 @@ use mio_model::{
 use mio_prompt::{
     effective_context_window, CompressConfig, CompressDecision, CompressTrigger, CompressionBudget,
     CompressionPlanner, FoldPlan, SkipReason, COMPRESS_CHUNK_MAX_MESSAGES,
-    FALLBACK_CONTEXT_WINDOW_TOKENS,
 };
 use mio_session::{FlowMeta, FlowTelemetryHub};
 use std::collections::{BTreeMap, HashSet};
@@ -150,15 +149,9 @@ pub async fn compress_session(
 
             let window_tokens = chat_model
                 .as_ref()
-                .map(|m| {
-                    if m.context_tokens > 0 {
-                        m.context_tokens
-                    } else {
-                        FALLBACK_CONTEXT_WINDOW_TOKENS
-                    }
-                })
+                .map(|m| mio_prompt::resolve_context_window(m.context_tokens))
                 .unwrap_or(0);
-            let precompact_percent = read_percent(&eff, "compressPrecompactPercent", 55).clamp(0, 90);
+            let precompact_percent = read_percent(&eff, "compressPrecompactPercent", 50).clamp(0, 90);
             let cfg = CompressConfig {
                 model_id: compress_model
                     .as_ref()
@@ -187,7 +180,7 @@ pub async fn compress_session(
     let pinned_ids: HashSet<String> = view_state.pinned_ids.iter().cloned().collect();
     let projected = deps.context_views.project(session_id, &messages);
 
-    // L2 批量观察遮蔽（对应「预压缩」）：按有效窗口 min(model_window, 162K) 判定，零 LLM 成本
+    // L2 批量观察遮蔽（对应「预压缩」）：按模型真实上下文窗口（未填默认 162K）× 动态预压缩比例判定，零 LLM 成本
     let mut pruned_calls: i32 = 0;
     let mut precompact_freed: i32 = 0;
     let mut effective_messages = projected;

@@ -55,13 +55,18 @@ class CompressionPlannerTest {
     }
 
     @Test
-    fun `162K 有效窗口软顶：1M 标称模型在 121500 触顶压缩且小窗口不受影响`() {
+    fun `尊重模型真实上下文窗口不硬编码截断：1M 模型在 750000 才触顶且绝不在旧 162K 处误压`() {
+        assertEquals(0, CompressionPlanner.effectiveWindowTokens(0))
         assertEquals(128_000, CompressionPlanner.effectiveWindowTokens(128_000))
-        assertEquals(162_000, CompressionPlanner.effectiveWindowTokens(1_000_000))
+        assertEquals(162_000, CompressionPlanner.effectiveWindowTokens(162_000))
+        assertEquals(1_000_000, CompressionPlanner.effectiveWindowTokens(1_000_000))
         val chain = chainOf(100)
         val oneMillion = plannerConfig(window = 1_000_000, triggerPercent = 75, keepPercent = 10)
-        assertEquals(SkipReason.BelowThreshold, plannerSkip(chain, oneMillion, Trigger.Auto, 121_500))
-        assertIs<Decision.Compress>(CompressionPlanner.decide(chain, oneMillion, Trigger.Auto, 121_501))
+        // 反例：配置了 1M 窗口后，旧 162K×75%=121_501 绝不可误触发压缩
+        assertEquals(SkipReason.BelowThreshold, plannerSkip(chain, oneMillion, Trigger.Auto, 121_501))
+        assertEquals(SkipReason.BelowThreshold, plannerSkip(chain, oneMillion, Trigger.Auto, 750_000))
+        // 正例：越过真实窗口 75% (750_001) 才触发
+        assertIs<Decision.Compress>(CompressionPlanner.decide(chain, oneMillion, Trigger.Auto, 750_001))
     }
 
     // 手动档不受「自动档开关 + 触发线」约束；其余门禁照旧全拦。

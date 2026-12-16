@@ -101,7 +101,7 @@
     <string name="chat_config_compress_off">关闭</string>
     <string name="chat_config_compress_ratio_label">压缩比</string>
     <string name="chat_config_compress_keep_label">保留比例</string>
-    <string name="chat_config_compress_ceiling_hint">按有效上限 min(模型窗口, 162K) 计算</string>
+    <string name="chat_config_compress_ceiling_hint">按所选模型上下文窗口计算（未配置默认 162K）</string>
     <string name="chat_config_compress_now">立即压缩</string>
 
     <!-- 斜杠命令悬浮面板与回执 -->

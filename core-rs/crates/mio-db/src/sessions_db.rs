@@ -510,7 +510,7 @@ pub fn get_global_config(conn: &Connection) -> Result<serde_json::Value, DbError
         "regexEnabled": true,
         "regexGroupIds": [],
         "compressModelId": "",
-        "compressPrecompactPercent": 55,
+        "compressPrecompactPercent": 50,
         "compressTriggerPercent": 75,
         "compressKeepPercent": 30,
         "compressRatio": 4,

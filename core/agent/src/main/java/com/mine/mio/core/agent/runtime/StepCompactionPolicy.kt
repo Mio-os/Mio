@@ -47,9 +47,11 @@ class ToolLoopCompactionPolicy(
 ) : StepCompactionPolicy {
 
     override suspend fun compactOnModelSwitch(input: StepCompactionInput): List<PromptMessage> {
-        if (!config.enabledOnModelSwitch || input.turn.windowTokens <= 0) return input.messages
+        val sessionSnapshot = AgentConfigResolver.sessionSnapshot(input.turn.sessionConfig)
+        val triggerPercent = sessionSnapshot.compressTriggerPercent
+        if (!config.enabledOnModelSwitch || input.turn.windowTokens <= 0 || triggerPercent <= 0) return input.messages
         val est = ToolLoopBudget.estimateFallback(input.messages, input.turn.toolDefsChars)
-        if (est < ToolLoopBudget.triggerLine(input.turn.windowTokens)) return input.messages
+        if (est < ToolLoopBudget.triggerLine(input.turn.windowTokens, triggerPercent)) return input.messages
         return compactor.shrinkIfNeeded(
             messages = input.messages.toMutableList(),
             lastUsage = null,
@@ -57,7 +59,7 @@ class ToolLoopCompactionPolicy(
             toolDefsChars = input.turn.toolDefsChars,
             windowTokens = input.turn.windowTokens,
             assistant = input.assistant,
-            sessionConfig = AgentConfigResolver.sessionSnapshot(input.turn.sessionConfig),
+            sessionConfig = sessionSnapshot,
             chatModelId = input.turn.model.id,
             round = input.step,
             toolDefinitions = input.turn.toolDefinitions,

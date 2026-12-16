@@ -26,7 +26,7 @@
     <string name="global_config_compress_trigger">触顶压缩比例</string>
     <string name="global_config_compress_off">关闭</string>
     <string name="global_config_compress_keep">保留比例</string>
-    <string name="global_config_compress_ceiling_hint">按有效上限 min(模型窗口, 162K) 计算</string>
+    <string name="global_config_compress_ceiling_hint">按所选模型上下文窗口计算（未配置默认 162K）</string>
     <string name="global_config_compress_ratio">压缩比</string>
 
     <!-- 选择弹层标题 -->

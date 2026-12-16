@@ -12,9 +12,10 @@ pub use builtin_presets::{
     builtin_seed_presets, create_default_builtin_preset, create_memory_preset, create_zcode_preset,
 };
 pub use compression::{
-    effective_context_window, ChainWindow, CompressConfig, CompressDecision, CompressTrigger,
-    CompressionBudget, CompressionPlanner, FoldPlan, SkipReason, COMPRESS_CHUNK_MAX_MESSAGES,
-    EFFECTIVE_CONTEXT_CEILING_TOKENS, FALLBACK_CONTEXT_WINDOW_TOKENS,
+    effective_context_window, resolve_context_window, ChainWindow, CompressConfig,
+    CompressDecision, CompressTrigger, CompressionBudget, CompressionPlanner, FoldPlan,
+    SkipReason, COMPRESS_CHUNK_MAX_MESSAGES, DEFAULT_CONTEXT_WINDOW_TOKENS,
+    FALLBACK_CONTEXT_WINDOW_TOKENS,
 };
 pub use macro_engine::{MacroChatMessage, MacroContext, MacroEngine};
 pub use preset::{
@@ -262,12 +263,15 @@ mod tests {
     }
 
     #[test]
-    fn effective_context_ceiling_caps_1m_models_at_162k_and_preserves_smaller_windows() {
+    fn context_window_defaults_to_162k_when_unset_and_respects_real_model_window_without_clamping() {
+        assert_eq!(DEFAULT_CONTEXT_WINDOW_TOKENS, 162_000);
+        assert_eq!(resolve_context_window(0), 162_000);
+        assert_eq!(resolve_context_window(-1), 162_000);
+        assert_eq!(resolve_context_window(64_000), 64_000);
+        assert_eq!(resolve_context_window(200_000), 200_000);
+        assert_eq!(resolve_context_window(1_000_000), 1_000_000);
         assert_eq!(effective_context_window(0), 0);
-        assert_eq!(effective_context_window(128_000), 128_000);
-        assert_eq!(effective_context_window(162_000), 162_000);
-        assert_eq!(effective_context_window(200_000), EFFECTIVE_CONTEXT_CEILING_TOKENS);
-        assert_eq!(effective_context_window(1_000_000), EFFECTIVE_CONTEXT_CEILING_TOKENS);
+        assert_eq!(effective_context_window(1_000_000), 1_000_000);
 
         let chain: Vec<ChatMessage> = (0..10)
             .map(|i| {
@@ -282,13 +286,18 @@ mod tests {
             keep_percent: 20,
             ratio: 4,
         };
-        // 1M 窗口按 162K 有效软顶计算，75% 触发线 = 121_500（而非 750_000）
+        // 反例：配置了 1M 真实窗口时，绝不能在旧 162K×75%=121_501 处被误压；须按 1M×75%=750_000 动态触发
         assert!(matches!(
-            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 121_500, &HashSet::new()),
+            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 121_501, &HashSet::new()),
             CompressDecision::Skip(SkipReason::BelowThreshold)
         ));
         assert!(matches!(
-            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 121_501, &HashSet::new()),
+            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 750_000, &HashSet::new()),
+            CompressDecision::Skip(SkipReason::BelowThreshold)
+        ));
+        // 正例：越过真实窗口 75% (750_001) 才触发摘要
+        assert!(matches!(
+            CompressionPlanner::decide(&chain, &cfg, CompressTrigger::Auto, 750_001, &HashSet::new()),
             CompressDecision::Compress(_)
         ));
     }
