@@ -140,8 +140,13 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
       requestId: req.requestId,
     });
   };
-  stopSession = async (sid: string): Promise<void> => {
-    await this.http.requestJson("POST", `/sessions/${enc(sid)}/stop`, {});
+  stopSession = async (sid: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "POST",
+      `/sessions/${enc(sid)}/stop`,
+      {},
+    );
+    return Boolean(res?.ok);
   };
   regenerateMessage = async (
     sid: string,

@@ -1,4 +1,5 @@
 import { resolveProviderIconUrl } from "../assets/assetRegistry";
+import { ImageWithFallback } from "./ImageWithFallback";
 import {
   ModelBrandIcon,
   modelFallbackLetter,
@@ -52,6 +53,10 @@ export function EntityIcon({
   const modelAsset =
     !isImageUrl && !providerAsset && isModel ? resolveModelBrandAsset(modelWireId, name) : null;
 
+  const initialNode = (
+    <span>{isModel ? modelFallbackLetter(modelWireId, name) : fallbackInitial(name)}</span>
+  );
+
   return (
     <span
       style={{
@@ -67,20 +72,27 @@ export function EntityIcon({
       } ${className}`}
     >
       {isImageUrl ? (
-        <img src={imgSrc} alt={name} draggable={false} className="h-full w-full object-cover" />
+        <ImageWithFallback
+          src={imgSrc}
+          alt={name}
+          draggable={false}
+          className="h-full w-full object-cover"
+          fallback={initialNode}
+        />
       ) : providerAsset ? (
-        <img
+        <ImageWithFallback
           src={resolveProviderIconUrl(providerAsset.file)}
           alt={name}
           draggable={false}
           className={`h-[62%] w-[62%] select-none object-contain ${
             providerAsset.monochrome ? "mio-monochrome-icon" : ""
           }`}
+          fallback={initialNode}
         />
       ) : modelAsset ? (
         <ModelBrandIcon wireId={modelWireId} name={name} className="h-[60%] w-[60%]" />
       ) : (
-        <span>{isModel ? modelFallbackLetter(modelWireId, name) : fallbackInitial(name)}</span>
+        initialNode
       )}
     </span>
   );

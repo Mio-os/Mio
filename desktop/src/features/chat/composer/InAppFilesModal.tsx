@@ -5,6 +5,7 @@ import {
   Button,
   EmptyState,
   IconButton,
+  ImageWithFallback,
   ModalDialog,
   StatusBanner,
 } from "@/designsystem";
@@ -27,6 +28,7 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
   const [images, setImages] = useState<MediaImageEntry[]>([]);
   const [docs, setDocs] = useState<StoredDocumentInfo[]>([]);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [failedThumbs, setFailedThumbs] = useState<Record<string, boolean>>({});
   const [blobs, setBlobs] = useState<Record<string, Blob>>({});
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [selectedDocs, setSelectedDocs] = useState<string[]>([]);
@@ -42,6 +44,7 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
     setSelectedImages([]);
     setSelectedDocs([]);
     setThumbs({});
+    setFailedThumbs({});
     setBlobs({});
 
     Promise.all([
@@ -66,7 +69,9 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
               setThumbs((prev) => ({ ...prev, [entry.reference]: url }));
               setBlobs((prev) => ({ ...prev, [entry.reference]: blob }));
             } catch {
-              // 单张读取失败忽略，保留占位
+              if (!cancelled) {
+                setFailedThumbs((prev) => ({ ...prev, [entry.reference]: true }));
+              }
             }
           }),
         );
@@ -162,6 +167,13 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
                     {images.map((img) => {
                       const active = selectedImages.includes(img.reference);
                       const thumb = thumbs[img.reference];
+                      const failedThumb = Boolean(failedThumbs[img.reference]);
+                      const fallbackTile = (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-1 px-1.5 text-center text-[11px] text-[var(--mio-text-muted)]">
+                          <AppIcons.Image className="h-4 w-4 opacity-50" />
+                          <span className="leading-tight">图片加载或解码失败</span>
+                        </div>
+                      );
                       return (
                         <button
                           key={img.reference}
@@ -173,11 +185,15 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
                               : "border-[var(--mio-border)]/75"
                           }`}
                         >
-                          {thumb ? (
-                            <img
+                          {failedThumb ? (
+                            fallbackTile
+                          ) : thumb ? (
+                            <ImageWithFallback
                               src={thumb}
+                              resetKey={open}
                               alt={img.reference}
                               className="h-full w-full object-cover"
+                              fallback={fallbackTile}
                             />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-[var(--mio-text-muted)]">

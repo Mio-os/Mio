@@ -583,7 +583,7 @@ impl SessionActor {
                     let todos = self.interactions.todos(&self.session_id);
                     let snap = SessionSnapshotDto {
                         session_id: self.session_id.clone(),
-                        running: self.active_run.is_some() || live.running,
+                        running: live.running,
                         live: live.live,
                         goal: self.goals.get(&self.session_id).map(|g| g.to_json()),
                         approvals,
@@ -630,6 +630,13 @@ impl SessionActor {
                         .unwrap_or(false)
                     {
                         self.active_run = None;
+                        if let Ok(mut live) = self.live_state.lock() {
+                            if live.live.as_ref().and_then(|v| v.run_id.as_deref())
+                                == Some(run_id.as_str())
+                            {
+                                live.clear();
+                            }
+                        }
                     }
                     // 非定时触发回合完成时，推进所有匹配的 ROUNDS 自动化游标并派发到期任务
                     if outcome.state == "COMPLETED" && finished_source != RunSource::Schedule {
@@ -726,6 +733,9 @@ impl SessionActor {
             run_id: run_id.clone(),
             cancel: cancel.clone(),
         });
+        if let Ok(mut live) = self.live_state.lock() {
+            live.begin_turn(&run_id, &spec.reply_id);
+        }
 
         let runner = ChatTurnRunner {
             db: self.db.clone(),

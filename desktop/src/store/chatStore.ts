@@ -31,6 +31,13 @@ import {
   type LiveReplyOverlay,
 } from "./chatServerEvents";
 import {
+  clearPendingSessionError,
+  clearSessionStreamingPatch,
+  getLifecycleTick,
+  resetStreamLifecycle,
+} from "./chatStreamLifecycle";
+import { reconcileServerTimeline } from "./chatTimelineMerge";
+import {
   resolveEffectiveSessionConfig,
   runAnswerQuestion,
   runCompressSession,
@@ -96,6 +103,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   resetForNodeSwitch() {
     chatEpoch += 1;
+    resetStreamLifecycle();
     useObserverStore.getState().resetAll();
     set({
       workspaces: [],
@@ -419,10 +427,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return;
     }
     try {
+      clearPendingSessionError(sessionId);
       if (targetMain) {
         client.updateSelection({ sessionId }).catch(() => {});
       }
       const parentForSubs = matchedSub?.parentSessionId || sessionId;
+      const snapStartTick = getLifecycleTick();
       const [snap, timeline, subs] = await Promise.all([
         client.watchSession(sessionId).catch(() => null),
         client.getTimeline(sessionId),
@@ -434,7 +444,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         versions: timeline.versions,
         activeSubagents: subs,
         loadingTimeline: false,
-        ...(snap ? applySnapshotPatch(s, sessionId, snap) : {}),
+        ...(snap ? applySnapshotPatch(s, sessionId, snap, { startedAtTick: snapStartTick }) : {}),
       }));
     } catch (err) {
       if (get().activeSessionId !== sessionId) return;
@@ -483,8 +493,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
   async stopCurrent(client) {
     const sid = get().activeSessionId;
     if (!client || !sid) return;
+    const epoch = chatEpoch;
     try {
-      await client.stopSession(sid);
+      const stopped = await client.stopSession(sid);
+      if (!stopped) {
+        set((s) => clearSessionStreamingPatch(s, sid));
+        if (typeof client.getTimeline === "function") {
+          const tl = await client.getTimeline(sid).catch(() => null);
+          if (tl && epoch === chatEpoch && get().activeSessionId === sid) {
+            set((s) => {
+              const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
+              return rec.reconciled ? { messages: rec.messages, versions: rec.versions } : {};
+            });
+          }
+        }
+      }
     } catch (err) {
       set({ bannerError: err instanceof Error ? err.message : String(err) });
     }

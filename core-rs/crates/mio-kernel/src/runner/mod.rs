@@ -50,6 +50,35 @@ pub struct ActiveReplyState {
     pub rev: i64,
 }
 
+impl ActiveReplyState {
+    /// 同步登记新回合开始时的在飞态，确保 `send_chat` 返回后的瞬时 `Snapshot` 不会早退，
+    /// 且在 `clear()` 后立刻归零（不再被滞留的后置钩子窗口拉回 `running=true`）。
+    pub fn begin_turn(&mut self, run_id: &str, reply_id: &str) {
+        self.running = true;
+        self.reply_id = Some(reply_id.to_string());
+        self.parts.clear();
+        self.rev = 0;
+        self.live = Some(LiveViewDto {
+            reply_id: Some(reply_id.to_string()),
+            phase: "ASSEMBLING".to_string(),
+            flow_node: None,
+            retry: None,
+            run_id: Some(run_id.to_string()),
+            output: None,
+            awaiting_confirmation: false,
+            activity: None,
+        });
+    }
+
+    pub fn clear(&mut self) {
+        self.running = false;
+        self.live = None;
+        self.reply_id = None;
+        self.parts.clear();
+        self.rev = 0;
+    }
+}
+
 /// 单次聊天回合执行规格。
 #[derive(Debug, Clone)]
 pub struct TurnSpec {
@@ -690,11 +719,7 @@ impl ChatTurnRunner {
     fn clear_live_reply(&self, session_id: &str) {
         {
             let mut guard = self.live_state.lock().expect("live_state lock poisoned");
-            guard.running = false;
-            guard.live = None;
-            guard.reply_id = None;
-            guard.parts.clear();
-            guard.rev = 0;
+            guard.clear();
         }
         self.goals.update_live_view(session_id, None);
         let _ = self.events_tx.send(ServerEvent::LiveState {

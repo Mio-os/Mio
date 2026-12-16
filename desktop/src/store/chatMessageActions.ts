@@ -3,6 +3,11 @@ import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { filterSessionsByWorkspace, resolveEffectiveModelId } from "./chatModelHelpers";
 import { applySnapshotPatch, makeClientId, type ChatState } from "./chatServerEvents";
+import {
+  consumePendingSessionError,
+  getLifecycleTick,
+  isRunOrReplyTerminated,
+} from "./chatStreamLifecycle";
 import { reconcileServerTimeline } from "./chatTimelineMerge";
 
 type SetState = StoreApi<ChatState>["setState"];
@@ -300,6 +305,7 @@ export async function runSendMessage(
     generatingSessions: { ...s.generatingSessions, [pendingKey]: true },
   }));
 
+  const sendStartTick = getLifecycleTick();
   try {
     const resp = await client.sendMessage({
       sessionId: activeSid,
@@ -326,19 +332,38 @@ export async function runSendMessage(
 
     const targetSid = resp.sessionId || activeSid;
     if (targetSid) {
+      const alreadyTerminated = isRunOrReplyTerminated(
+        targetSid,
+        resp.runId,
+        requestId,
+        sendStartTick,
+      );
+      const pendingErr = consumePendingSessionError(targetSid, resp.runId, sendStartTick);
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         delete nextGen["__new__"];
-        nextGen[targetSid] = true;
+        if (alreadyTerminated) {
+          delete nextGen[targetSid];
+        } else {
+          nextGen[targetSid] = true;
+        }
         return {
           activeSessionId: targetSid,
-          activeRunId: resp.runId || null,
+          activeRunId: alreadyTerminated ? null : (resp.runId || null),
           generatingSessions: nextGen,
+          ...(alreadyTerminated
+            ? {
+                liveReply: s.liveReply?.sessionId === targetSid ? null : s.liveReply,
+                liveView: null,
+                liveStats: null,
+              }
+            : {}),
+          ...(pendingErr && !s.bannerError ? { bannerError: pendingErr } : {}),
         };
       });
       const expectedUserMsgId = `user_${requestId}`;
       const shouldFetchInitialTimeline =
-        !activeSid || get().messages.some((m) => m.id.startsWith("optimistic-"));
+        !activeSid || alreadyTerminated || get().messages.some((m) => m.id.startsWith("optimistic-"));
       const [snap, sessions, initialTl] = await Promise.all([
         client.watchSession(targetSid).catch(() => null),
         client.listSessions().catch(() => null),
@@ -346,10 +371,12 @@ export async function runSendMessage(
           ? client.getTimeline(targetSid).catch(() => null)
           : Promise.resolve(null),
       ]);
+      const lateErr = consumePendingSessionError(targetSid, resp.runId, sendStartTick);
       set((s) => {
         const patch: Partial<ChatState> = {
           ...(sessions ? { sessions } : {}),
-          ...(snap ? applySnapshotPatch(s, targetSid, snap) : {}),
+          ...(snap ? applySnapshotPatch(s, targetSid, snap, { startedAtTick: sendStartTick }) : {}),
+          ...(lateErr && !s.bannerError ? { bannerError: lateErr } : {}),
         };
         if (initialTl && s.activeSessionId === targetSid) {
           const reconciled = reconcileServerTimeline(
@@ -366,9 +393,13 @@ export async function runSendMessage(
         }
         return patch;
       });
+      const runEnded =
+        alreadyTerminated ||
+        !get().generatingSessions[targetSid] ||
+        (snap !== null && !snap.running);
       if (
         get().activeSessionId === targetSid &&
-        ((snap && !snap.running) || get().messages.some((m) => m.id.startsWith("optimistic-")))
+        (runEnded || get().messages.some((m) => m.id.startsWith("optimistic-")))
       ) {
         const tl = await client.getTimeline(targetSid).catch(() => null);
         if (tl && get().activeSessionId === targetSid) {
