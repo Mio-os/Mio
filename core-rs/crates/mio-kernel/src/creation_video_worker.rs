@@ -1,12 +1,15 @@
 //! 视频生成后台异步轮询与 MP4 落盘执行器（从 `creation_workers.rs` 拆出以严守单文件 800 行硬门）。
 
 use crate::creation_workers::{
-    build_video_provider, is_current_cancel, is_terminal_failure, is_terminal_success,
-    prune_video_history, remove_cancel_if_current, same_origin, MAX_TERMINAL_CREATION_HISTORY,
+    is_current_cancel, is_terminal_failure, is_terminal_success, prune_video_history,
+    remove_cancel_if_current, resolve_video_profile, same_origin, MAX_TERMINAL_CREATION_HISTORY,
 };
 use crate::runner::now_epoch_ms;
 use mio_db::MioDb;
-use mio_llm::multimodal::{download_media_bytes, poll_video_task, submit_video_task};
+use mio_llm::multimodal::{
+    download_media_bytes, poll_video_task_with_protocol, submit_video_task_with_protocol,
+    VideoTaskSubmitRequest,
+};
 use mio_llm::LlmClient;
 use mio_model::{invalidate_scopes, ServerEvent, VideoAccessDto, VideoTaskDto};
 use std::collections::HashMap;
@@ -41,7 +44,7 @@ pub fn spawn_video_worker(
     cancel: Arc<CancellationToken>,
 ) {
     tokio::spawn(async move {
-        let (provider, model_wire_id) = match build_video_provider(&access) {
+        let resolved = match resolve_video_profile(&access) {
             Ok(v) => v,
             Err(e) => {
                 if is_current_cancel(&deps.cancels, &task_id, &cancel) {
@@ -51,11 +54,24 @@ pub fn spawn_video_worker(
                 return;
             }
         };
+        let provider = resolved.provider;
+        let model_wire_id = resolved.model_wire_id;
+        let protocol = resolved.protocol;
+        let effective_duration = duration_sec.or(resolved.default_duration_sec);
 
         let http = deps.llm.traced_http();
         let mut remote_id = existing_remote_id.unwrap_or_default();
         if remote_id.trim().is_empty() {
             update_video_state(&deps, &task_id, None, "RUNNING", "正在提交视频生成任务...", 0, 0, 0, 0);
+            let submit_req = VideoTaskSubmitRequest {
+                protocol,
+                model_wire_id: &model_wire_id,
+                prompt: &prompt,
+                aspect_ratio: resolved.aspect_ratio.as_deref(),
+                resolution: resolved.resolution.as_deref(),
+                duration_sec: effective_duration,
+                image_url: image_url.as_deref(),
+            };
             let submitted = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => {
@@ -65,14 +81,7 @@ pub fn spawn_video_worker(
                     remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                     return;
                 }
-                res = submit_video_task(
-                    &http,
-                    &provider,
-                    &model_wire_id,
-                    &prompt,
-                    image_url.as_deref(),
-                    duration_sec,
-                ) => res,
+                res = submit_video_task_with_protocol(&http, &provider, &submit_req) => res,
             };
             match submitted {
                 Ok(poll) => {
@@ -161,7 +170,7 @@ pub fn spawn_video_worker(
                     remove_cancel_if_current(&deps.cancels, &task_id, &cancel);
                     return;
                 }
-                res = poll_video_task(&http, &provider, &remote_id) => res,
+                res = poll_video_task_with_protocol(&http, &provider, protocol, &remote_id) => res,
             };
             match polled {
                 Ok(p) => {

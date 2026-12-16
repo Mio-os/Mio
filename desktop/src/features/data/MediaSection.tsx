@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { GalleryImageStorage, MediaImageEntry } from "@/api/configTypes";
+import type { MioBackendClient } from "@/api/mioClient";
 import type { MediaImageInfo } from "@/api/runtimeTypes";
 import {
   AppIcons,
@@ -13,9 +14,81 @@ import {
   StatusBanner,
 } from "@/designsystem";
 import { DisconnectedCard, formatBytes } from "@/shared";
+import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { R2MediaSettingsCard } from "./R2MediaSettingsCard";
+
+function triggerMediaDownload(url: string, reference: string, mime?: string | null) {
+  const ext = mime?.includes("jpeg")
+    ? "jpg"
+    : mime?.includes("webp")
+      ? "webp"
+      : mime?.includes("gif")
+        ? "gif"
+        : "png";
+  const safeRef = reference.replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 32) || "media";
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${safeRef}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function MediaListThumb({
+  client,
+  reference,
+  alt,
+}: {
+  client: MioBackendClient;
+  reference: string;
+  alt: string;
+}) {
+  const [thumbUrl, setThumbUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    let objUrl: string | null = null;
+    setThumbUrl(null);
+    setFailed(false);
+    void client
+      .fetchMediaBlob(reference)
+      .then((blob) => {
+        if (cancelled) return;
+        objUrl = URL.createObjectURL(blob);
+        setThumbUrl(objUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      if (objUrl) URL.revokeObjectURL(objUrl);
+    };
+  }, [client, reference]);
+
+  return (
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]">
+      {thumbUrl && !failed ? (
+        <img
+          src={thumbUrl}
+          alt={alt}
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : failed ? (
+        <AppIcons.Image
+          aria-label="缩略图加载失败"
+          className="h-4 w-4 text-[var(--mio-text-muted)] opacity-55"
+        />
+      ) : (
+        <AppIcons.Loading className="h-3.5 w-3.5 animate-spin text-[var(--mio-text-muted)] opacity-55" />
+      )}
+    </div>
+  );
+}
 
 /**
  * 应用数据 · 媒体中转与管理（独立模块 `features/data`，仅保留唯一只读大图灯箱白名单）。
@@ -23,12 +96,15 @@ import { R2MediaSettingsCard } from "./R2MediaSettingsCard";
 export function MediaSection() {
   const client = useNodeStore((s) => s.client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
+  const activePage = useNavStore((s) => s.activePage);
   const scopeRev = useScopeRevision("media");
   const [storage, setStorage] = useState<GalleryImageStorage | null>(null);
   const [images, setImages] = useState<MediaImageEntry[]>([]);
   const [previewTarget, setPreviewTarget] = useState<MediaImageEntry | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewInfo, setPreviewInfo] = useState<MediaImageInfo | null>(null);
+  const [previewImgError, setPreviewImgError] = useState(false);
+  const [previewBlobFailed, setPreviewBlobFailed] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MediaImageEntry | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -43,13 +119,27 @@ export function MediaSection() {
 
   useEffect(() => {
     if (!client) return;
-    reload().catch((e) => setError(String(e)));
+    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client, scopeRev]);
+
+  useEffect(() => {
+    if (activePage !== "settings") {
+      setNotice(null);
+      setError(null);
+    }
+  }, [activePage]);
+
+  useEffect(() => {
+    setNotice(null);
+    setError(null);
+  }, [activeNodeId]);
 
   useEffect(() => {
     if (!client || !previewTarget) {
       setPreviewUrl(null);
       setPreviewInfo(null);
+      setPreviewImgError(false);
+      setPreviewBlobFailed(false);
       return;
     }
     let cancelled = false;
@@ -57,6 +147,8 @@ export function MediaSection() {
     setLoadingPreview(true);
     setPreviewInfo(null);
     setPreviewUrl(null);
+    setPreviewImgError(false);
+    setPreviewBlobFailed(false);
     Promise.allSettled([
       client.getMediaImageInfo(previewTarget.reference),
       client.fetchMediaBlob(previewTarget.reference),
@@ -67,6 +159,8 @@ export function MediaSection() {
         if (blobRes.status === "fulfilled") {
           objUrl = URL.createObjectURL(blobRes.value);
           setPreviewUrl(objUrl);
+        } else {
+          setPreviewBlobFailed(true);
         }
       })
       .finally(() => {
@@ -82,7 +176,14 @@ export function MediaSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <R2MediaSettingsCard
         client={client}
@@ -94,7 +195,10 @@ export function MediaSection() {
       <CardGroup
         title="媒体存储概览"
         titleAction={
-          <Button onClick={() => void reload()} variant="secondary">
+          <Button
+            onClick={() => void reload().catch((e) => setError(e instanceof Error ? e.message : String(e)))}
+            variant="secondary"
+          >
             刷新
           </Button>
         }
@@ -118,6 +222,13 @@ export function MediaSection() {
               appearance="grouped"
               stopTrailingPropagation
               onClick={() => setPreviewTarget(img)}
+              leading={
+                <MediaListThumb
+                  client={client}
+                  reference={img.reference}
+                  alt={img.creation?.prompt || img.reference}
+                />
+              }
               title={
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-mono text-[12px]">{img.reference}</span>
@@ -156,13 +267,34 @@ export function MediaSection() {
       >
         {previewTarget && (
           <>
-            <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+            <div className="flex h-[52px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
               <span className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
                 {previewInfo?.title || previewInfo?.originalFileName || previewTarget.reference}
               </span>
-              <IconButton label="关闭" size="sm" onClick={() => setPreviewTarget(null)}>
-                <AppIcons.Close className="h-4 w-4" />
-              </IconButton>
+              <div className="flex shrink-0 items-center gap-1">
+                {previewUrl && (
+                  <IconButton
+                    label="下载媒体"
+                    size="sm"
+                    onClick={() =>
+                      triggerMediaDownload(previewUrl, previewTarget.reference, previewInfo?.mime)
+                    }
+                  >
+                    <AppIcons.Export className="h-4 w-4" />
+                  </IconButton>
+                )}
+                <IconButton
+                  label="删除媒体"
+                  size="sm"
+                  danger
+                  onClick={() => setDeleteTarget(previewTarget)}
+                >
+                  <AppIcons.Delete className="h-4 w-4" />
+                </IconButton>
+                <IconButton label="关闭" size="sm" onClick={() => setPreviewTarget(null)}>
+                  <AppIcons.Close className="h-4 w-4" />
+                </IconButton>
+              </div>
             </div>
             <div className="flex max-h-[75vh] flex-col gap-3.5 overflow-y-auto p-5">
               {loadingPreview ? (
@@ -171,16 +303,22 @@ export function MediaSection() {
                 </div>
               ) : (
                 <>
-                  {previewUrl && (
-                    <div className="flex max-h-[280px] items-center justify-center overflow-hidden rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/40 p-2">
+                  {previewUrl && !previewImgError ? (
+                    <div className="flex max-h-[280px] min-h-[140px] items-center justify-center overflow-hidden rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] p-2">
                       <img
                         src={previewUrl}
                         alt={previewInfo?.title || previewTarget.reference}
+                        onError={() => setPreviewImgError(true)}
                         className="max-h-[260px] max-w-full rounded-[8px] object-contain"
                       />
                     </div>
-                  )}
-                  <div className="divide-y divide-[var(--mio-border)]/60 rounded-[12px] border border-[var(--mio-border)]/70 px-3 text-[12px]">
+                  ) : previewBlobFailed || previewImgError ? (
+                    <div className="flex min-h-[140px] flex-col items-center justify-center gap-2 rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] px-4 py-8 text-[12.5px] text-[var(--mio-text-muted)]">
+                      <AppIcons.Image className="h-6 w-6 opacity-45" />
+                      <span>图片加载或解码失败</span>
+                    </div>
+                  ) : null}
+                  <div className="divide-y divide-[var(--mio-border)]/60 rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/75 px-3 text-[12px]">
                     <div className="flex justify-between gap-2 py-2">
                       <span className="text-[var(--mio-text-muted)]">引用键</span>
                       <span className="select-text break-all font-mono text-[var(--mio-text)]">

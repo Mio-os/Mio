@@ -6,6 +6,7 @@ pub mod embeddings;
 pub mod format;
 pub mod multimodal;
 pub mod multimodal_comfy;
+pub mod multimodal_video;
 pub mod retry;
 pub mod traced_http;
 pub mod types;

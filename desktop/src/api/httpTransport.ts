@@ -2,6 +2,144 @@ import type { ServerEventEnvelope } from "./types";
 
 const DEV_PROXY_PREFIX = "/__mio_proxy";
 
+export interface MioApiErrorMeta {
+  status: number;
+  code?: string;
+  retryable?: boolean;
+}
+
+/**
+ * 桌面端统一 HTTP 接口错误类：
+ * - `message` 永远是面向用户的人类可读文本（严禁裸露原始 `HTTP 400: {"code":...}` JSON 或 HTML）；
+ * - `status` / `code` / `retryable` 保留结构化元数据供业务层精确分支处理。
+ */
+export class MioApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly retryable?: boolean;
+
+  constructor(message: string, meta: MioApiErrorMeta) {
+    super(message);
+    this.name = "MioApiError";
+    this.status = meta.status;
+    this.code = meta.code;
+    this.retryable = meta.retryable;
+  }
+}
+
+function nonEmptyString(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function fallbackHttpErrorMessage(status: number, statusText: string): string {
+  switch (status) {
+    case 400:
+      return "请求参数无效，请检查后重试";
+    case 401:
+      return "认证已失效，请重新登录";
+    case 403:
+      return "没有权限执行此操作";
+    case 404:
+      return "请求的资源不存在";
+    case 408:
+      return "请求超时，请稍后重试";
+    case 413:
+      return "提交内容过大";
+    case 429:
+      return "请求过于频繁，请稍后重试";
+    default:
+      if (status >= 500 && status <= 599) {
+        return `服务暂时不可用（${status}），请稍后重试`;
+      }
+      return statusText.trim()
+        ? `请求失败（${status} ${statusText.trim()}）`
+        : `请求失败（${status}）`;
+  }
+}
+
+function looksLikeHtml(text: string): boolean {
+  return (
+    /^<!doctype\s+html/i.test(text) ||
+    /^<html[\s>]/i.test(text) ||
+    /^<(?:head|body|div|p|h1|title)[\s>]/i.test(text)
+  );
+}
+
+interface ParsedApiErrorPayload {
+  message: string;
+  code?: string;
+  retryable?: boolean;
+}
+
+function parseFallbackErrorPayload(
+  status: number,
+  statusText: string,
+  trimmed: string,
+): ParsedApiErrorPayload {
+  if (!trimmed || looksLikeHtml(trimmed)) {
+    return { message: fallbackHttpErrorMessage(status, statusText) };
+  }
+  return {
+    message: trimmed.length > 240 ? `${trimmed.slice(0, 240)}…` : trimmed,
+  };
+}
+
+function parseApiErrorPayload(
+  status: number,
+  statusText: string,
+  rawText: string,
+): ParsedApiErrorPayload {
+  const trimmed = rawText.trim();
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const obj = parsed as Record<string, unknown>;
+        const nestedErr =
+          obj.error && typeof obj.error === "object" && !Array.isArray(obj.error)
+            ? (obj.error as Record<string, unknown>)
+            : undefined;
+        const code = nonEmptyString(obj.code) ?? nonEmptyString(nestedErr?.code);
+        const retryable = typeof obj.retryable === "boolean" ? obj.retryable : undefined;
+        if (status === 202 && code === "VOICE_UNCONFIRMED") {
+          return {
+            message:
+              nonEmptyString(obj.message) ??
+              "复刻结果尚未确认，请先点击「获取云端音色」核对是否已生成",
+            code,
+            retryable,
+          };
+        }
+        const extracted =
+          nonEmptyString(obj.message) ??
+          nonEmptyString(nestedErr?.message) ??
+          nonEmptyString(obj.error) ??
+          nonEmptyString(obj.detail) ??
+          nonEmptyString(obj.error_description);
+        return {
+          message: extracted ?? fallbackHttpErrorMessage(status, statusText),
+          code,
+          retryable,
+        };
+      }
+    } catch {
+      return parseFallbackErrorPayload(status, statusText, trimmed);
+    }
+  }
+  return parseFallbackErrorPayload(status, statusText, trimmed);
+}
+
+/** 纯函数：从 HTTP 非 2xx / 202 响应体提取人类可读错误文案（绝不裸露原始 JSON 或 HTML）。 */
+export function extractApiErrorMessage(
+  status: number,
+  statusText: string,
+  rawText: string,
+): string {
+  return parseApiErrorPayload(status, statusText, rawText).message;
+}
+
 function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
@@ -75,20 +213,12 @@ export class HttpTransport {
   private async throwHttpError(url: string, resp: Response): Promise<never> {
     this.notifyIfUnauthorized(url, resp.status);
     const text = await resp.text().catch(() => "");
-    if (resp.status === 202) {
-      try {
-        const parsed = JSON.parse(text) as { code?: string; message?: string };
-        if (parsed?.code === "VOICE_UNCONFIRMED") {
-          throw new Error(
-            parsed.message || "复刻结果尚未确认，请先点击「获取云端音色」核对是否已生成",
-          );
-        }
-        if (parsed?.message) throw new Error(parsed.message);
-      } catch (err) {
-        if (err instanceof Error && !err.message.includes("JSON")) throw err;
-      }
-    }
-    throw new Error(`HTTP ${resp.status}: ${text || resp.statusText}`);
+    const parsed = parseApiErrorPayload(resp.status, resp.statusText, text);
+    throw new MioApiError(parsed.message, {
+      status: resp.status,
+      code: parsed.code,
+      retryable: parsed.retryable,
+    });
   }
 
   async requestJson<T>(

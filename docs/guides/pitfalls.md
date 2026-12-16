@@ -18,6 +18,11 @@
   - **硬禁令**：禁止调工具时**必须保留原 `tools` 列表不变**，改用协议级 `tool_choice` 禁调（Claude `{"type":"none"}`、OpenAI `"none"`、Gemini `toolConfig.functionCallingConfig.mode = "NONE"`）；双核软着陆统一返回 `steps = limit`。
   - **机械锁点**：[mio-llm/src/lib.rs](../../core-rs/crates/mio-llm/src/lib.rs) · [SoftLandingToolChoiceTest.kt](../../core/network/src/test/java/com/mine/mio/core/network/chat/SoftLandingToolChoiceTest.kt) · [loop_runner.rs](../../core-rs/crates/mio-agent/src/loop_runner.rs)
 
+- **通用提供商聊天 `path` 劫持非聊天端点 + 版本段（`/api/v3`）重复拼 `/v1` 与视频多协议分叉**
+  - **同类变体**：通用 OpenAI/Responses/Claude/Google 提供商携带 `/chat/completions`、`/responses`、`/messages`、`/models` 并挂载生图/嵌入/精排/语音模型时被聊天 `path` 劫持返回 400/502；仅硬编码 `/v1`/`/v2` 判断版本段致 `/api/v3` 误拼成 `/api/v3/v1/...`；视频生成未按 `VideoProtocol` 分发致火山 Seedance 与阿里云通义视频全部误打 `/videos/generations` 报 404 且 `UNKNOWN` 状态未判终态失败。
+  - **硬禁令**：所有非聊天端点 URL 统一收口 `resolve_service_api_url`（自动忽略默认聊天路径、按 `^v\d+(?:alpha|beta)?$` 识别路径版本段绝不重复拼 `/v1`）；视频提交与轮询一律经 `multimodal_video.rs` 按协议分发（Seedance `/contents/generations/tasks`、HappyHorse `/api/v1/services/aigc/video-generation/video-synthesis` + `X-DashScope-Async: enable` + `/tasks/{id}` 并将 `UNKNOWN` 映射终态失败）。
+  - **机械锁点**：[util.rs](../../core-rs/crates/mio-llm/src/util.rs) · [multimodal.rs](../../core-rs/crates/mio-llm/src/multimodal.rs) · [multimodal_video.rs](../../core-rs/crates/mio-llm/src/multimodal_video.rs) · [creation_workers.rs](../../core-rs/crates/mio-kernel/src/creation_workers.rs)
+
 ---
 
 ## 2. LLM 脏入参四件套（省略 / `null` / `0` 与空串 / 未知幻觉字段）
@@ -148,3 +153,12 @@
   - **同类变体**：自定义弹窗手写 `Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest)`（暗色下近纯黑，与外层亮灰弹窗形成强烈割裂）；后端默认 `approval_display` 无上限拼接 `serde_json::to_string(args)` 且 `InteractionHub` 对所有普通 Shell/Change 一刀切塞入 24 字样板 `risk_warning`。
   - **硬禁令**：弹窗内嵌容器统一收口为公共原语 `AppDialogInsetSurface`（`surfaceContainer` + 细描边），`hygieneGate[H7]` 机械封禁 `feature/**/*Dialog*.kt` 内出现 `surfaceContainerLowest`；审批摘要统一走 `format_compact_approval_display` 与前端 3 行折叠按需展开，`risk_warning` 仅对真正高危/特权/删除操作触发。
   - **机械锁点**：[FocuslessDialog.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/FocuslessDialog.kt) · [ShellApprovalDialog.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/component/ShellApprovalDialog.kt) · [approval_format.rs](../../core-rs/crates/mio-tools/src/approval_format.rs) · [hygiene_gate.py](../../tools/hygiene_gate.py)（`H7`）
+
+---
+
+## 11. 桌面端 React 竞态、传输层错误透传与媒体容错
+
+- **父组件 `useEffect([section])` 晚于子组件执行覆盖深链状态 + 传输层裸抛 `HTTP 400: {"code":...}` 与 R2 校验复用空值提示**
+  - **同类变体**：子页签聚合页（`ProviderHubSection` / `PromptsSection` / `ToolsHubSection`）深链首帧通过 `useEffect` 上报子页签 CTA 文案，随即被父 `SettingsPage` 的 `useEffect([section])` 重置覆盖回默认文案；`HttpTransport.throwHttpError` 直接把原始后端 JSON/HTML 拼进 `Error.message` 致全局横幅裸露 JSON；`R2Signer::new` 把格式非法域名误报为「请输入 R2 S3 API Endpoint」；`<img>` 漏绑 `onError` 致解码失败空白；`ModalDialog` 沿用 82% 半透明 `mio-slot-float` 致底层文字透视叠影；保活设置页 `StatusBanner` 缺关闭按钮且切页返回后长期滞留。
+  - **硬禁令**：父子动态状态按 `section` 归属隔离并由子组件 `useLayoutEffect` 同步上报，严禁父 `useEffect` 无差别清零；`HttpTransport` 统一经 `extractApiErrorMessage` 抛出携带结构化元数据的 `MioApiError`（绝不裸露 JSON/HTML），后端校验严格区分空值与格式非法；画廊/媒体所有 `<img>` 必绑 `onError` 破图兜底占位；居中弹窗必叠加高不透明度 `.mio-modal-surface`；页内横幅支持 `onDismiss` 且保活页离页/切节点自动清零。
+  - **机械锁点**：[httpTransport.ts](../../desktop/src/api/httpTransport.ts) · [SettingsPage.tsx](../../desktop/src/shell/SettingsPage.tsx) · [r2_media.rs](../../core-rs/crates/mio-kernel/src/r2_media.rs) · [wave1CreationMediaErrors.test.tsx](../../desktop/tests/wave1CreationMediaErrors.test.tsx) · [mediaCreationsR2.test.tsx](../../desktop/tests/mediaCreationsR2.test.tsx)

@@ -165,6 +165,7 @@ export {
   Checkbox,
   SwitchRow,
   StatusBanner,
+  type StatusBannerProps,
   type SliderProps,
   type CheckboxProps,
 } from "./components/FormControls";
