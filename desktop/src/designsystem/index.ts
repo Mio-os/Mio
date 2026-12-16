@@ -140,6 +140,10 @@ export { ListRow, type ListRowProps } from "./components/ListRow";
 export { EntityCard } from "./components/EntityCard";
 export { EntityIcon, type EntityIconShape, type EntityBrandType } from "./components/EntityIcon";
 export {
+  ImageWithFallback,
+  type ImageWithFallbackProps,
+} from "./components/ImageWithFallback";
+export {
   Badge,
   StatusDot,
   type BadgeProps,

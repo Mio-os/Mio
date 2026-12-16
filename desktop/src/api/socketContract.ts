@@ -169,7 +169,7 @@ export interface MioBackendClient {
   promotePending(sessionId: string, pendingId: string): Promise<boolean>;
   deletePending(sessionId: string, pendingId: string): Promise<boolean>;
   listTodos(sessionId: string): Promise<TodoItemInfo[]>;
-  stopSession(sessionId: string): Promise<void>;
+  stopSession(sessionId: string): Promise<boolean>;
   branchSession(sessionId: string): Promise<SessionBranchResponse>;
   editMessage(sessionId: string, messageId: string, text: string): Promise<void>;
   resetAfterMessage(messageId: string): Promise<void>;

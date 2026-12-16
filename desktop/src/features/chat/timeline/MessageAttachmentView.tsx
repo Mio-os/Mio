@@ -1,4 +1,4 @@
-import { AppIcons, IconButton, ModalDialog, Surface } from "@/designsystem";
+import { AppIcons, IconButton, ImageWithFallback, ModalDialog, Surface } from "@/designsystem";
 import { NodeFilePreviewModal } from "@/shared";
 import { useEffect, useState } from "react";
 import { useNodeStore } from "@/store/nodeStore";
@@ -31,19 +31,26 @@ export function MessageImageAttachment({ url }: { url: string }) {
   const [resolvedSrc, setResolvedSrc] = useState<string | null>(() =>
     isDirectImageSrc(url) ? url : null,
   );
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(() =>
+    isDirectImageSrc(url) ? "ready" : client && url.trim() ? "loading" : "error",
+  );
   const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
     if (isDirectImageSrc(url)) {
       setResolvedSrc(url);
+      setLoadState("ready");
       return;
     }
     if (!client || !url.trim()) {
       setResolvedSrc(null);
+      setLoadState("error");
       return;
     }
     let revoked = false;
     let objectUrl: string | null = null;
+    setResolvedSrc(null);
+    setLoadState("loading");
     const loader = url.startsWith("file://")
       ? client.fetchNodeFileRaw(fileUriToNodePath(url))
       : client.fetchMediaBlob(url);
@@ -52,9 +59,13 @@ export function MessageImageAttachment({ url }: { url: string }) {
         if (revoked) return;
         objectUrl = URL.createObjectURL(blob);
         setResolvedSrc(objectUrl);
+        setLoadState("ready");
       })
       .catch(() => {
-        if (!revoked) setResolvedSrc(null);
+        if (!revoked) {
+          setResolvedSrc(null);
+          setLoadState("error");
+        }
       });
     return () => {
       revoked = true;
@@ -62,14 +73,19 @@ export function MessageImageAttachment({ url }: { url: string }) {
     };
   }, [client, url]);
 
-  if (!resolvedSrc) {
+  if (loadState === "loading") {
     return (
-      <Surface slot="inset" className="inline-flex items-center gap-2 rounded-[12px] px-3 py-2 text-[12px] text-[var(--mio-text-muted)]">
-        <AppIcons.Image className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
-        <span className="max-w-[240px] truncate">{url}</span>
+      <Surface
+        slot="inset"
+        className="inline-flex min-h-[84px] min-w-[140px] items-center justify-center gap-2 rounded-[12px] px-3 py-2 text-[12px] text-[var(--mio-text-muted)]"
+      >
+        <AppIcons.Loading className="h-4 w-4 shrink-0 animate-spin text-[var(--mio-accent)]" />
+        <span>正在加载图片…</span>
       </Surface>
     );
   }
+
+  const effectiveSrc = loadState === "ready" ? resolvedSrc : null;
 
   return (
     <>
@@ -83,10 +99,16 @@ export function MessageImageAttachment({ url }: { url: string }) {
         }}
         className="mio-tactile block cursor-pointer overflow-hidden rounded-[12px] border border-[var(--mio-border)]/60"
       >
-        <img
-          src={resolvedSrc}
+        <ImageWithFallback
+          src={effectiveSrc}
           alt="图片附件"
           className="max-h-[240px] max-w-[300px] object-cover"
+          fallback={
+            <div className="flex min-h-[84px] min-w-[168px] flex-col items-center justify-center gap-1.5 bg-[var(--mio-surface-container)]/75 px-4 py-3 text-[12px] text-[var(--mio-text-muted)]">
+              <AppIcons.Image className="h-5 w-5 opacity-55" />
+              <span>图片加载或解码失败</span>
+            </div>
+          }
         />
       </button>
 
@@ -101,8 +123,19 @@ export function MessageImageAttachment({ url }: { url: string }) {
             <AppIcons.Close className="h-4 w-4" />
           </IconButton>
         </div>
-        <div className="flex max-h-[75vh] items-center justify-center overflow-auto p-4">
-          <img src={resolvedSrc} alt="图片附件大图" className="max-h-[68vh] max-w-full rounded-[10px]" />
+        <div className="flex max-h-[75vh] min-h-[200px] items-center justify-center overflow-auto p-4">
+          <ImageWithFallback
+            src={effectiveSrc}
+            resetKey={previewOpen}
+            alt="图片附件大图"
+            className="max-h-[68vh] max-w-full rounded-[10px]"
+            fallback={
+              <div className="flex min-h-[180px] w-full flex-col items-center justify-center gap-2 py-8 text-[13px] text-[var(--mio-text-muted)]">
+                <AppIcons.Image className="h-7 w-7 opacity-45" />
+                <span>图片加载或解码失败</span>
+              </div>
+            }
+          />
         </div>
       </ModalDialog>
     </>
@@ -128,7 +161,11 @@ export function MessageDocumentAttachment({
   const [videoErr, setVideoErr] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !isVideo) return;
+    if (!open || !isVideo) {
+      setVideoSrc(null);
+      setVideoErr(null);
+      return;
+    }
     if (isDirectImageSrc(url)) {
       setVideoSrc(url);
       setVideoErr(null);

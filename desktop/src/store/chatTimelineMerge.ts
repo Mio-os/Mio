@@ -119,6 +119,26 @@ export function reconcileServerTimeline(
 ): TimelineReconcileResult {
   const firstOptimisticIdx = currentMessages.findIndex((m) => m.id.startsWith("optimistic-"));
   if (firstOptimisticIdx < 0) {
+    if (expectedUserMessageId) {
+      const expectedIdx = currentMessages.findIndex((m) => m.id === expectedUserMessageId);
+      if (expectedIdx >= 0) {
+        const serverHasExpected = serverMessages.some((m) => m.id === expectedUserMessageId);
+        if (!serverHasExpected) {
+          return { messages: currentMessages, versions: currentVersions, reconciled: false };
+        }
+        const serverIds = new Set(serverMessages.map((m) => m.id));
+        const extraCommitted = currentMessages
+          .slice(expectedIdx + 1)
+          .filter((m) => !m.id.startsWith("optimistic-") && !serverIds.has(m.id));
+        if (extraCommitted.length > 0) {
+          const merged = [...serverMessages, ...extraCommitted];
+          const nextVersions: Record<string, string[]> = Object.fromEntries(
+            merged.map((m) => [m.id, [m.id]]),
+          );
+          return { messages: merged, versions: nextVersions, reconciled: true };
+        }
+      }
+    }
     return { messages: serverMessages, versions: serverVersions, reconciled: true };
   }
 
