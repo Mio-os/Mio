@@ -1,9 +1,9 @@
 //! 远端向量嵌入（`/embeddings`、Gemini `batchEmbedContents`）与精排（`/rerank`）纯异步 HTTP 适配。
 
-use crate::client::classify_reqwest_error;
+use crate::client::{classify_reqwest_error, read_capped_error_body};
 use crate::types::LlmError;
-use crate::util::{auth_headers, http_failure_message, resolve_service_api_url};
-use crate::wire_trace::{build_dedup_json_headers, extract_error_detail, HttpWireTrace, WireLogObserver};
+use crate::util::{auth_headers, resolve_service_api_url};
+use crate::wire_trace::{build_dedup_json_headers, format_http_error, HttpWireTrace, WireLogObserver};
 use mio_model::{Provider, ProviderType};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
@@ -340,16 +340,13 @@ async fn send_json_post(
     if let Some(ref mut wt) = trace {
         wt.record_response_head(status.as_u16(), resp.headers());
     }
-    let text = resp.text().await.unwrap_or_default();
-    if let Some(ref mut wt) = trace {
-        wt.append_response_chunk(&text);
-    }
     if !status.is_success() {
         let code = status.as_u16();
-        let msg = match extract_error_detail(&text) {
-            Some(detail) => format!("{}：{}", http_failure_message(code), detail),
-            None => http_failure_message(code),
-        };
+        let text = read_capped_error_body(resp).await;
+        if let Some(ref mut wt) = trace {
+            wt.append_response_chunk(&text);
+        }
+        let msg = format_http_error(code, &text);
         if let (Some(obs), Some(wt)) = (observer, trace) {
             obs(wt, started.elapsed().as_millis() as i64, Some(&msg));
         }
@@ -358,6 +355,10 @@ async fn send_json_post(
             message: msg,
             retry_after_ms: None,
         });
+    }
+    let text = resp.text().await.unwrap_or_default();
+    if let Some(ref mut wt) = trace {
+        wt.append_response_chunk(&text);
     }
     if let (Some(obs), Some(wt)) = (observer, trace) {
         obs(wt, started.elapsed().as_millis() as i64, None);

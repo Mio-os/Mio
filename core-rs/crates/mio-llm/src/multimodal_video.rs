@@ -5,10 +5,9 @@ use crate::client::classify_reqwest_error;
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
 use crate::util::{
-    auth_headers, has_version_path_segment, http_failure_message, is_default_chat_path,
-    resolve_service_api_url,
+    auth_headers, has_version_path_segment, is_default_chat_path, resolve_service_api_url,
 };
-use crate::wire_trace::extract_error_detail;
+use crate::wire_trace::format_http_error;
 use mio_model::Provider;
 use reqwest::header::{HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
@@ -261,14 +260,10 @@ pub async fn poll_video_task_with_protocol(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
-        let message = match extract_error_detail(&detail) {
-            Some(d) => format!("{}：{}", http_failure_message(code), d),
-            None => http_failure_message(code),
-        };
+        let detail = resp.read_error_body().await;
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message,
+            message: format_http_error(code, &detail),
             retry_after_ms: None,
         });
     }
@@ -436,12 +431,17 @@ fn extract_json_error(val: &Value) -> Option<String> {
     if let Some(s) = err.as_str() {
         return (!s.trim().is_empty()).then(|| s.trim().to_string());
     }
-    err.get("message")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .or_else(|| Some(err.to_string()))
+    for key in ["message", "detail", "msg", "error_description", "code"] {
+        if let Some(s) = err
+            .get(key)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return Some(s.to_string());
+        }
+    }
+    Some("远端视频任务返回错误".to_string())
 }
 
 async fn send_video_json_post(
@@ -474,18 +474,10 @@ async fn send_video_json_post(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
+        let detail = resp.read_error_body().await;
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: if detail.trim().is_empty() {
-                http_failure_message(code)
-            } else {
-                format!(
-                    "{} ({})",
-                    http_failure_message(code),
-                    detail.chars().take(180).collect::<String>()
-                )
-            },
+            message: format_http_error(code, &detail),
             retry_after_ms: None,
         });
     }

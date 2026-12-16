@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { PendingQuestionInfo, ToolApprovalInfo } from "@/api/types";
 import { AppIcons, Button, Surface, TextInput } from "@/designsystem";
 
@@ -121,12 +121,15 @@ export function ChatInteractionDock({
   const [selected, setSelected] = useState<string[]>([]);
   const [customAnswer, setCustomAnswer] = useState("");
 
-  useEffect(() => {
+  const interactionKey = `${headApproval?.id ?? ""}|${headQuestion?.id ?? ""}`;
+  const [prevInteractionKey, setPrevInteractionKey] = useState(interactionKey);
+  if (prevInteractionKey !== interactionKey) {
+    setPrevInteractionKey(interactionKey);
     setSelected([]);
     setCustomAnswer("");
     setExpandedApproval(false);
     setBusyId(null);
-  }, [headApproval?.id, headQuestion?.id]);
+  }
 
   if (!headApproval && !headQuestion) return null;
 

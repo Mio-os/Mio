@@ -69,6 +69,10 @@ pub async fn fetch_remote_models(
         .await
         .map_err(|e| format!("请求 {display_url} 失败：{}", mio_llm::classify_reqwest_error(e)))?;
     let status = resp.status();
+    if !status.is_success() {
+        let err_text = resp.read_error_body().await;
+        return Err(mio_llm::format_http_error(status.as_u16(), &err_text));
+    }
     const MAX_MODELS_JSON_BYTES: usize = 8 * 1024 * 1024;
     let mut raw_buf = Vec::new();
     while let Ok(Some(chunk)) = resp.chunk().await {
@@ -78,9 +82,6 @@ pub async fn fetch_remote_models(
         raw_buf.extend_from_slice(&chunk);
     }
     let body_text = String::from_utf8_lossy(&raw_buf).into_owned();
-    if !status.is_success() {
-        return Err(format!("HTTP {}: {}", status.as_u16(), truncate(&body_text, 240)));
-    }
     let json: serde_json::Value =
         serde_json::from_str(&body_text).map_err(|e| format!("解析模型目录 JSON 失败：{e}"))?;
 
@@ -764,8 +765,4 @@ fn count_dir_files(dir: &Path) -> (i32, i64) {
         }
     }
     (count, bytes)
-}
-
-fn truncate(s: &str, max: usize) -> String {
-    s.chars().take(max).collect()
 }
