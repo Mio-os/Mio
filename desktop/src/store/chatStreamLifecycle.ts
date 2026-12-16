@@ -1,4 +1,5 @@
 import type { SessionSnapshot } from "@/api/types";
+import { bumpPendingQueueVersion, isPendingQueueVersionCurrent } from "./chatPendingActions";
 import type { ChatState } from "./chatStateTypes";
 
 const MAX_TERMINATED_ENTRIES = 256;
@@ -242,7 +243,7 @@ export function applySnapshotPatch(
   prev: ChatState,
   sid: string,
   snap: SessionSnapshot,
-  opts?: { startedAtTick?: number },
+  opts?: { startedAtTick?: number; pendingVersionAtStart?: number },
 ): Partial<ChatState> {
   const effectiveRunning = snap.running && !isStaleRunningSnapshot(sid, snap, opts?.startedAtTick);
   const nextGen = { ...prev.generatingSessions };
@@ -286,6 +287,14 @@ export function applySnapshotPatch(
     ? { ...prev.questionsBySession, [sid]: normalizedQuestions }
     : prev.questionsBySession;
 
+  const shouldApplyPending =
+    isCurrent &&
+    (opts?.pendingVersionAtStart === undefined ||
+      isPendingQueueVersionCurrent(opts.pendingVersionAtStart));
+  if (shouldApplyPending) {
+    bumpPendingQueueVersion();
+  }
+
   return {
     generatingSessions: nextGen,
     liveReply: nextLive,
@@ -295,7 +304,9 @@ export function applySnapshotPatch(
           liveView: effectiveRunning ? (snap.live ?? prev.liveView) : null,
           activeGoal: snap.goal ?? null,
           todos: Array.isArray(snap.todos) ? snap.todos : [],
-          pendingQueue: Array.isArray(snap.pending) ? snap.pending : [],
+          ...(shouldApplyPending
+            ? { pendingQueue: Array.isArray(snap.pending) ? snap.pending : [] }
+            : {}),
           approvalsBySession: nextApprovalsMap,
           questionsBySession: nextQuestionsMap,
           pendingApprovals: flattenBySession(sid, nextApprovalsMap),
