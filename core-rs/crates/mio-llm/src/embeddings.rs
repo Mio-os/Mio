@@ -1,5 +1,6 @@
 //! 远端向量嵌入（`/embeddings`、Gemini `batchEmbedContents`）与精排（`/rerank`）纯异步 HTTP 适配。
 
+use crate::client::classify_reqwest_error;
 use crate::types::LlmError;
 use crate::util::{auth_headers, http_failure_message, resolve_service_api_url};
 use crate::wire_trace::{build_dedup_json_headers, extract_error_detail, HttpWireTrace, WireLogObserver};
@@ -326,7 +327,7 @@ async fn send_json_post(
             let err = if e.is_timeout() {
                 LlmError::Timeout("远端模型接口请求超时".into())
             } else {
-                LlmError::Network(e.to_string())
+                classify_reqwest_error(e)
             };
             if let (Some(obs), Some(wt)) = (observer, trace) {
                 let msg = err.to_string();

@@ -94,6 +94,32 @@ async fn put_mcp_server(
     Path(id): Path<String>,
     Json(mut server): Json<McpServer>,
 ) -> Response {
+    let trimmed_name = server.name.trim();
+    if trimmed_name.is_empty() {
+        return bad_request("请填写 MCP 服务名称");
+    }
+    server.name = trimmed_name.to_string();
+    match server.transport {
+        mio_model::McpTransport::Http | mio_model::McpTransport::Sse => {
+            match mio_kernel::validate_http_url(&server.url, "MCP 服务 URL") {
+                Ok(u) => server.url = u,
+                Err(msg) => return bad_request(msg),
+            }
+            if !server.headers_json.trim().is_empty() {
+                match serde_json::from_str::<serde_json::Value>(server.headers_json.trim()) {
+                    Ok(serde_json::Value::Object(_)) => {}
+                    _ => return bad_request("自定义请求头必须是合法 JSON 对象"),
+                }
+            }
+        }
+        mio_model::McpTransport::Stdio => {
+            let cmd = server.command.trim();
+            if cmd.is_empty() {
+                return bad_request("请填写 STDIO 启动命令");
+            }
+            server.command = cmd.to_string();
+        }
+    }
     server.id = id.clone();
     let to_save = server.clone();
     match state

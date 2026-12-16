@@ -10,14 +10,16 @@ pub mod multimodal_video;
 pub mod retry;
 pub mod traced_http;
 pub mod types;
+pub mod url_validate;
 pub mod util;
 pub mod voice_asr;
 pub mod voice_tts;
 pub mod voice_tts_parse;
 pub mod wire_trace;
 
-pub use client::LlmClient;
+pub use client::{classify_reqwest_error, LlmClient};
 pub use embeddings::{EmbeddingInputType, RerankItem};
+pub use url_validate::{validate_http_url, validate_optional_http_url};
 pub use format::{format_for, replay_sse_lines, ChatStreamFormat, HttpRequestSpec, StreamDriver};
 pub use retry::{
     classify_retry, retry_reason, LlmRetryConfig, RetryDecision, DEFAULT_FIRST_BYTE_TIMEOUT,
@@ -332,6 +334,30 @@ data: [DONE]
         assert_eq!(classify_retry(&err_429, true, 0, &cfg), RetryDecision::Stop);
         // 超过重试次数停止（默认 max_retries = 5）
         assert_eq!(classify_retry(&err_429, false, cfg.max_retries, &cfg), RetryDecision::Stop);
+
+        // 非法 Base URL 永不重试
+        let err_url = LlmError::InvalidUrl("relative URL without a base".into());
+        assert_eq!(classify_retry(&err_url, false, 0, &cfg), RetryDecision::Stop);
+        assert_eq!(retry_reason(&err_url), "Base URL 格式无效");
+    }
+
+    #[tokio::test]
+    async fn classify_reqwest_error_distinguishes_invalid_url_builder_error_from_network() {
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let raw_err = client
+            .post("not-a-url-at-all/chat/completions")
+            .send()
+            .await
+            .expect_err("malformed URL must fail reqwest builder");
+        assert!(raw_err.is_builder(), "expected builder error, got {raw_err:?}");
+        let classified = classify_reqwest_error(raw_err);
+        assert!(
+            matches!(classified, LlmError::InvalidUrl(_)),
+            "builder error must map to LlmError::InvalidUrl, got {classified:?}"
+        );
+        let msg = classified.to_string();
+        assert!(msg.contains("Base URL 格式无效"), "unexpected display: {msg}");
+        assert!(!msg.contains("网络断开"), "must never disguise invalid URL as network error: {msg}");
     }
 
     #[tokio::test]

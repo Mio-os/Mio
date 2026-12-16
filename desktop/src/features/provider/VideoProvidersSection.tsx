@@ -14,7 +14,7 @@ import {
   StatusBanner,
   TextInput,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, validateHttpUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { ComfyWorkflowFieldset, parseComfyWorkflowOrFallback } from "./ComfyWorkflowFieldset";
@@ -59,6 +59,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const prevSavedIdRef = useRef<string | null>(null);
 
   async function selectProfile(item: VideoProfile) {
     if (!client) return;
@@ -99,6 +100,9 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
+      if (draft && list.some((x) => x.id === draft.profile.id)) {
+        prevSavedIdRef.current = draft.profile.id;
+      }
       setError(null);
       setNotice(null);
       setComfyGraphJson("{}");
@@ -126,8 +130,30 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
     VIDEO_PROTOCOLS.find((p) => p.value === draft?.profile.protocol) ?? VIDEO_PROTOCOLS[0];
   const isSaved = Boolean(draft && list.some((x) => x.id === draft.profile.id));
 
+  function handleCancelDraft() {
+    setError(null);
+    setNotice(null);
+    const prev =
+      (prevSavedIdRef.current && list.find((x) => x.id === prevSavedIdRef.current)) ||
+      list[0] ||
+      null;
+    if (prev) void selectProfile(prev);
+    else setDraft(null);
+  }
+
   async function handleSave() {
-    if (!client || !draft || !draft.profile.name.trim()) return;
+    if (!client || !draft) return;
+    if (!draft.profile.name.trim()) {
+      setError("请填写视频渠道名称");
+      setNotice(null);
+      return;
+    }
+    const urlErr = validateHttpUrl(draft.profile.baseUrl, "Base URL");
+    if (urlErr) {
+      setError(urlErr);
+      setNotice(null);
+      return;
+    }
     let nextWorkflow: ComfyWorkflow | null | undefined = draft.profile.workflow;
     if (draft.profile.protocol === "COMFYUI") {
       try {
@@ -143,7 +169,12 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
     setError(null);
     try {
       await client.saveVideoProfile(
-        { ...draft.profile, name: draft.profile.name.trim(), workflow: nextWorkflow },
+        {
+          ...draft.profile,
+          name: draft.profile.name.trim(),
+          baseUrl: draft.profile.baseUrl.trim(),
+          workflow: nextWorkflow,
+        },
         draft.apiKey.trim(),
       );
       await reload(draft.profile.id);
@@ -157,7 +188,14 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <MasterDetailLayout
         listTitle={`视频渠道（${list.length}）`}
@@ -359,6 +397,11 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
               )}
 
               <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+                {!isSaved && (
+                  <Button disabled={busy} onClick={handleCancelDraft} variant="secondary">
+                    取消
+                  </Button>
+                )}
                 <Button
                   disabled={busy || !draft.profile.name.trim()}
                   onClick={() => void handleSave()}

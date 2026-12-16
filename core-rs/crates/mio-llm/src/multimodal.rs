@@ -1,6 +1,7 @@
 //! 多模态纯 HTTP 管线：生图（OpenAI / Gemini Imagen / Seedream / Wanx）、ComfyUI 工作流提交与轮询、
 //! 异步视频生成任务，以及语音识别（ASR `multipart/form-data`）与语音合成（TTS）。
 
+use crate::client::classify_reqwest_error;
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
 use crate::util::{auth_headers, http_failure_message, resolve_service_api_url};
@@ -91,7 +92,7 @@ pub async fn generate_image(
                 .timeout(MEDIA_HTTP_TIMEOUT)
                 .send()
                 .await
-                .map_err(|e| LlmError::Network(e.to_string()))?;
+                .map_err(classify_reqwest_error)?;
             if !dl.status().is_success() {
                 let code = dl.status().as_u16();
                 let detail = dl.text().await.unwrap_or_default();
@@ -208,7 +209,7 @@ pub async fn download_media_bytes(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();
@@ -281,7 +282,7 @@ pub async fn transcribe_audio(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();
@@ -345,7 +346,7 @@ pub async fn synthesize_speech(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();
@@ -402,7 +403,7 @@ async fn send_json_post(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();
