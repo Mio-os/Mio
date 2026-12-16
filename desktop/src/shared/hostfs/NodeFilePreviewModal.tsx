@@ -4,6 +4,7 @@ import {
   AppIcons,
   Button,
   IconButton,
+  ImageWithFallback,
   ModalDialog,
   showToast,
   Surface,
@@ -149,7 +150,18 @@ export function NodeFilePreviewModal({
 
         {!loading && !error && imageUrl && (
           <div className="flex justify-center">
-            <img src={imageUrl} alt={stat?.name || "图片预览"} className="max-h-[60vh] max-w-full rounded-[10px]" />
+            <ImageWithFallback
+              src={imageUrl}
+              resetKey={open}
+              alt={stat?.name || "图片预览"}
+              className="max-h-[60vh] max-w-full rounded-[10px]"
+              fallback={
+                <div className="flex min-h-[180px] w-full flex-col items-center justify-center gap-2 py-8 text-[13px] text-[var(--mio-text-muted)]">
+                  <AppIcons.Image className="h-7 w-7 opacity-45" />
+                  <span>图片加载或解码失败</span>
+                </div>
+              }
+            />
           </div>
         )}
 

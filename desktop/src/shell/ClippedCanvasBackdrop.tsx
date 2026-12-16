@@ -2,6 +2,7 @@ import { useId, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   FRAME_OUTER_RADIUS_PX,
+  ImageWithFallback,
   resolveGradientPreset,
   TOP_BAR_HEIGHT_PX,
   Z_CLASS,
@@ -117,7 +118,7 @@ export function TroughAmbientBackdrop() {
 
       {isAmbientImage && (
         <>
-          <img
+          <ImageWithFallback
             src={activeImageUrl}
             alt=""
             draggable={false}
@@ -126,6 +127,7 @@ export function TroughAmbientBackdrop() {
               filter: "blur(28px) saturate(138%)",
             }}
             className="h-full w-full scale-[1.15] select-none object-cover"
+            fallback={null}
           />
           <div
             style={{
@@ -176,12 +178,13 @@ function CanvasFillLayer({
       } ${bgMode === "default" || bgMode === "image" ? "mio-bg-canvas" : ""}`}
     >
       {activeImageUrl && (
-        <img
+        <ImageWithFallback
           src={activeImageUrl}
           alt=""
           draggable={false}
           style={{ opacity: bgOpacity }}
           className="h-full w-full select-none object-cover"
+          fallback={null}
         />
       )}
     </div>

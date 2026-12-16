@@ -2,6 +2,7 @@ import {
   AppIcons,
   EntityIcon,
   IconButton,
+  ImageWithFallback,
   Surface,
   surfaceSlotClass,
 } from "@/designsystem";
@@ -149,16 +150,14 @@ export function UserMessageBubble({
             )
           )}
         </div>
-        {showUserAvatar &&
-          (userAvatarUrl ? (
-            <img
-              src={userAvatarUrl}
-              alt={userName || "用户"}
-              className="h-[30px] w-[30px] shrink-0 rounded-full object-cover"
-            />
-          ) : (
-            <EntityIcon name={userName || "我"} size={30} shape="circle" accent />
-          ))}
+        {showUserAvatar && (
+          <ImageWithFallback
+            src={userAvatarUrl}
+            alt={userName || "用户"}
+            className="h-[30px] w-[30px] shrink-0 rounded-full object-cover"
+            fallback={<EntityIcon name={userName || "我"} size={30} shape="circle" accent />}
+          />
+        )}
       </div>
 
       <div className="flex select-none items-center gap-1 px-1">
