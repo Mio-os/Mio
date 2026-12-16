@@ -172,6 +172,8 @@ pub struct NetworkLogEntry {
     pub cancel_source: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ms: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -260,5 +262,51 @@ pub fn classify_tool_port(tool_name: &str) -> String {
         format!("mcp.{server}.{tool}")
     } else {
         format!("tool.{name}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn network_log_entry_session_id_roundtrip_and_backward_compat() {
+        let with_session = NetworkLogEntry {
+            id: "req-1".to_string(),
+            timestamp: 1000,
+            method: "POST".to_string(),
+            url: "http://127.0.0.1/v1/chat/completions".to_string(),
+            request_headers: BTreeMap::new(),
+            request_body_bytes: Some(42),
+            request_body_capture_failed: false,
+            response_code: Some(200),
+            response_headers: BTreeMap::new(),
+            response_body: None,
+            response_body_truncated: false,
+            response_body_bytes: 10,
+            response_body_done: true,
+            response_body_status: "EOF".to_string(),
+            response_body_error: None,
+            last_byte_at: Some(1020),
+            cancel_source: None,
+            run_id: Some("run-1".to_string()),
+            session_id: Some("sess-1".to_string()),
+            duration_ms: Some(20),
+            error: None,
+        };
+        let encoded = serde_json::to_value(&with_session).unwrap();
+        assert_eq!(encoded.get("sessionId").and_then(|v| v.as_str()), Some("sess-1"));
+        assert_eq!(encoded.get("runId").and_then(|v| v.as_str()), Some("run-1"));
+
+        // 反例：全局请求（session_id = None）序列化时省略 sessionId，避免误归属会话
+        let mut global_entry = with_session.clone();
+        global_entry.session_id = None;
+        global_entry.run_id = None;
+        let global_encoded = serde_json::to_value(&global_entry).unwrap();
+        assert!(global_encoded.get("sessionId").is_none());
+
+        // 向后兼容：旧版无 sessionId 字段的 JSON 可反序列化为 session_id: None
+        let decoded: NetworkLogEntry = serde_json::from_value(global_encoded).unwrap();
+        assert_eq!(decoded.session_id, None);
     }
 }

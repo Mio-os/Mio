@@ -96,3 +96,56 @@ export function shouldClearLiveReplyOnCommit(
   if (liveReply.replacingMessageId && siblingIds.has(liveReply.replacingMessageId)) return true;
   return false;
 }
+
+export interface TimelineReconcileResult {
+  messages: ChatMessage[];
+  versions: Record<string, string[]>;
+  reconciled: boolean;
+}
+
+/**
+ * 将服务端权威时间线与当前前端状态对账：
+ * - 若当前不存在 `optimistic-*` 占位气泡，直接采用服务端时间线；
+ * - 若服务端已落库目标用户消息（精确命中 `user_${requestId}`，或服务端用户消息数已覆盖本地含乐观占位时的用户数），
+ *   则立即采用服务端权威消息（同时保留在 `getTimeline` 在途期间由 SSE 抢先落库的后续非乐观消息防闪丢）；
+ * - 若服务端尚未落库该用户消息，则保留本地乐观气泡，避免刚发出的消息短暂消失。
+ */
+export function reconcileServerTimeline(
+  currentMessages: ChatMessage[],
+  currentVersions: Record<string, string[]>,
+  serverMessages: ChatMessage[],
+  serverVersions: Record<string, string[]>,
+  expectedUserMessageId?: string | null,
+): TimelineReconcileResult {
+  const firstOptimisticIdx = currentMessages.findIndex((m) => m.id.startsWith("optimistic-"));
+  if (firstOptimisticIdx < 0) {
+    return { messages: serverMessages, versions: serverVersions, reconciled: true };
+  }
+
+  const matchedExpected = Boolean(
+    expectedUserMessageId && serverMessages.some((m) => m.id === expectedUserMessageId),
+  );
+  const currentUserCount = currentMessages.filter((m) => m.role === "User").length;
+  const serverUserCount = serverMessages.filter((m) => m.role === "User").length;
+
+  if (!matchedExpected && serverUserCount < currentUserCount) {
+    return { messages: currentMessages, versions: currentVersions, reconciled: false };
+  }
+
+  const serverIds = new Set(serverMessages.map((m) => m.id));
+  const merged = [...serverMessages];
+  for (let i = firstOptimisticIdx + 1; i < currentMessages.length; i++) {
+    const m = currentMessages[i];
+    if (!m.id.startsWith("optimistic-") && !serverIds.has(m.id)) {
+      merged.push(m);
+      serverIds.add(m.id);
+    }
+  }
+
+  const hasUser = merged.some((m) => m.role === "User");
+  const nextVersions: Record<string, string[]> = hasUser
+    ? Object.fromEntries(merged.map((m) => [m.id, [m.id]]))
+    : { ...serverVersions };
+
+  return { messages: merged, versions: nextVersions, reconciled: true };
+}

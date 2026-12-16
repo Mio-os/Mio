@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { HostDirectoryEntry, HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
 import { AppIcons, EmptyState, IconButton } from "@/designsystem";
 
@@ -67,8 +67,41 @@ export function HostDirectoryBrowserPanel({
 }: HostDirectoryBrowserPanelProps) {
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
+  const breadcrumbRef = useRef<HTMLDivElement | null>(null);
 
   const crumbs = splitBreadcrumbs(listing.currentPath);
+
+  useEffect(() => {
+    const el = breadcrumbRef.current;
+    if (!el) return;
+
+    const scrollToEnd = () => {
+      el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth);
+    };
+
+    scrollToEnd();
+    const rafId =
+      typeof requestAnimationFrame === "function" ? requestAnimationFrame(scrollToEnd) : 0;
+
+    let ro: ResizeObserver | null = null;
+    if (el.clientWidth === 0 && typeof ResizeObserver === "function") {
+      ro = new ResizeObserver(() => {
+        if (el.clientWidth > 0) {
+          scrollToEnd();
+          ro?.disconnect();
+          ro = null;
+        }
+      });
+      ro.observe(el);
+    }
+
+    return () => {
+      if (rafId && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
+      ro?.disconnect();
+    };
+  }, [listing.currentPath, loaded]);
 
   async function submitNewFolder() {
     const clean = folderName.trim();
@@ -131,7 +164,11 @@ export function HostDirectoryBrowserPanel({
       )}
 
       {/* 面包屑路径条 */}
-      <div className="flex items-center gap-1 overflow-x-auto border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-low)]/65 px-4 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+      <div
+        ref={breadcrumbRef}
+        aria-label="当前路径"
+        className="flex items-center gap-1 overflow-x-auto border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-low)]/65 px-4 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]"
+      >
         {crumbs.length === 0 ? (
           <span>{listing.currentPath || "/"}</span>
         ) : (
@@ -140,6 +177,7 @@ export function HostDirectoryBrowserPanel({
               {idx > 0 && <AppIcons.ChevronRight className="h-3 w-3 opacity-50" />}
               <button
                 type="button"
+                aria-current={idx === crumbs.length - 1 ? "location" : undefined}
                 onClick={() => onBrowse(c.path)}
                 className={`cursor-pointer rounded px-1 py-0.5 transition-colors hover:text-[var(--mio-text)] ${
                   idx === crumbs.length - 1 ? "font-semibold text-[var(--mio-text)]" : ""

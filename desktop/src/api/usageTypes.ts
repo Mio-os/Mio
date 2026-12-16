@@ -150,6 +150,8 @@ export interface NetworkLogEntry {
   responseBodyDone: boolean;
   responseBodyStatus: string;
   responseBodyError?: string | null;
+  runId?: string | null;
+  sessionId?: string | null;
   durationMs?: number | null;
   error?: string | null;
 }

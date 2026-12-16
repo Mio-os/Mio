@@ -1,4 +1,4 @@
-import type { SessionLogRecord } from "@/api/configTypes";
+import type { NetworkLogEntry, SessionLogRecord } from "@/api/configTypes";
 
 export type TraceFilter = "all" | "tool" | "llm" | "error";
 export type TraceSource = "waterfall" | "network";
@@ -19,6 +19,7 @@ export interface TraceSpan {
 
 export interface TraceTurn {
   index: number;
+  runId?: string;
   model: string;
   startMs: number;
   endMs: number;
@@ -26,12 +27,117 @@ export interface TraceTurn {
   spans: TraceSpan[];
 }
 
+const PRE_TURN_HOOK_EVENTS = new Set(["turn_before"]);
+const POST_TURN_HOOK_EVENTS = new Set(["turn_committed", "turn_after", "turn_error"]);
+
 function recTime(r: SessionLogRecord): number {
   return typeof r.ts === "number" ? r.ts : typeof r.timestamp === "number" ? r.timestamp : 0;
 }
 
 function recType(r: SessionLogRecord): string {
   return String(r.type || r.kind || "event");
+}
+
+function recRunId(r: SessionLogRecord, p: Record<string, unknown>): string {
+  if (typeof p.runId === "string" && p.runId.trim()) return p.runId.trim();
+  if (typeof r.runId === "string" && r.runId.trim()) return r.runId.trim();
+  return "";
+}
+
+/** 将回合终态或运行状态统一映射为规范中文徽章文案，杜绝裸英文 `running` 等泄露到界面。 */
+export function formatTraceTurnReason(reason: string): string {
+  const raw = String(reason ?? "").trim();
+  if (!raw) return "运行中";
+  const lower = raw.toLowerCase();
+  if (lower === "completed" || lower === "done" || lower === "ok" || lower === "success" || raw === "完成") {
+    return "完成";
+  }
+  if (lower === "running" || lower === "in_progress" || lower === "active" || raw === "运行中") {
+    return "运行中";
+  }
+  if (
+    lower === "aborted" ||
+    lower === "cancelled" ||
+    lower === "canceled" ||
+    lower === "stopped" ||
+    raw === "中止"
+  ) {
+    return "中止";
+  }
+  if (lower === "failed" || lower === "error" || raw === "失败") {
+    return "失败";
+  }
+  if (lower === "doom_loop_tripped" || raw === "死循环已熔断") {
+    return "死循环已熔断";
+  }
+  if (lower === "blocked" || lower === "denied" || raw === "已拦截") {
+    return "已拦截";
+  }
+  if (lower === "queued" || lower === "pending" || raw === "排队中") {
+    return "排队中";
+  }
+  if (lower === "timeout" || raw === "超时") {
+    return "超时";
+  }
+  return /[\u4e00-\u9fff]/.test(raw) ? raw : "异常结束";
+}
+
+/** 判定回合终态是否属于异常/阻断态（用于「异常」筛选与危险徽章着色）。 */
+export function isErrorTraceTurnReason(reason: string): boolean {
+  const lower = String(reason ?? "").trim().toLowerCase();
+  return (
+    lower === "failed" ||
+    lower === "error" ||
+    lower === "doom_loop_tripped" ||
+    lower === "blocked" ||
+    lower === "denied" ||
+    lower === "timeout" ||
+    reason === "失败" ||
+    reason === "死循环已熔断" ||
+    reason === "已拦截" ||
+    reason === "超时"
+  );
+}
+
+/**
+ * 将全局网络抓包过滤为仅归属当前会话的请求：
+ * - 无当前会话时直接返回空数组；
+ * - 抓包条目携带 `sessionId`（新内核权威字段）时严格按 `entry.sessionId === sessionId` 匹配；
+ * - 兼容无 `sessionId` 的旧节点：仅当 `entry.runId` 或 `entry.id` 命中当前会话日志中的 `runId` / `requestId` 时纳入，
+ *   严格排除其他会话请求与设置页「测试连通 / 获取远端模型」等全局无归属请求。
+ */
+export function filterSessionNetworkLogs(
+  netLogs: NetworkLogEntry[],
+  records: SessionLogRecord[],
+  sessionId: string | null | undefined,
+): NetworkLogEntry[] {
+  const targetSid = typeof sessionId === "string" ? sessionId.trim() : "";
+  if (!targetSid || netLogs.length === 0) return [];
+
+  const sessionRunIds = new Set<string>();
+  const sessionRequestIds = new Set<string>();
+  for (const r of records) {
+    const p = (r.payload ?? {}) as Record<string, unknown>;
+    const rid = recRunId(r, p);
+    if (rid) sessionRunIds.add(rid);
+    const reqId = typeof p.requestId === "string" ? p.requestId.trim() : "";
+    if (reqId) sessionRequestIds.add(reqId);
+  }
+
+  return netLogs.filter((entry) => {
+    const entrySid = typeof entry.sessionId === "string" ? entry.sessionId.trim() : "";
+    if (entrySid) {
+      return entrySid === targetSid;
+    }
+    const entryRunId = typeof entry.runId === "string" ? entry.runId.trim() : "";
+    if (entryRunId && sessionRunIds.has(entryRunId)) {
+      return true;
+    }
+    if (entry.id && sessionRequestIds.has(entry.id)) {
+      return true;
+    }
+    return false;
+  });
 }
 
 export function fmtTraceDuration(ms: number): string {
@@ -63,27 +169,78 @@ export function spanBarColor(span: TraceSpan): string {
   }
 }
 
+function isPreTurnHookSpan(span: TraceSpan): boolean {
+  const raw = span.raw as SessionLogRecord | undefined;
+  if (!raw || recType(raw) !== "hook/run") return false;
+  const ev = String((raw.payload as Record<string, unknown> | undefined)?.event ?? "").toLowerCase();
+  return PRE_TURN_HOOK_EVENTS.has(ev);
+}
+
 export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
   const turns: TraceTurn[] = [];
+  const turnsByRunId = new Map<string, TraceTurn>();
   let cur: TraceTurn | null = null;
   const openSteps = new Map<string, TraceSpan>();
   const openTools = new Map<string, TraceSpan>();
   const openNodes = new Map<string, TraceSpan>();
 
-  const ensureTurn = (ts: number, model = "") => {
-    if (!cur) {
-      cur = {
-        index: turns.length + 1,
-        model,
-        startMs: ts,
-        endMs: ts,
-        reason: "running",
-        spans: [],
-      };
-      turns.push(cur);
+  const touchTurnBounds = (turn: TraceTurn, ts: number) => {
+    if (ts > 0 && (turn.startMs === 0 || ts < turn.startMs)) turn.startMs = ts;
+    if (ts > turn.endMs) turn.endMs = ts;
+  };
+
+  const createTurn = (ts: number, runId: string, model = ""): TraceTurn => {
+    const created: TraceTurn = {
+      index: turns.length + 1,
+      runId: runId || undefined,
+      model,
+      startMs: ts,
+      endMs: ts,
+      reason: "running",
+      spans: [],
+    };
+    turns.push(created);
+    if (runId) turnsByRunId.set(runId, created);
+    return created;
+  };
+
+  const resolveTurn = (
+    ts: number,
+    runId: string,
+    type: string,
+    p: Record<string, unknown>,
+  ): TraceTurn => {
+    if (runId) {
+      const existing = turnsByRunId.get(runId);
+      if (existing) {
+        touchTurnBounds(existing, ts);
+        return existing;
+      }
+      if (cur && !cur.runId && cur.reason === "running" && cur.spans.every(isPreTurnHookSpan)) {
+        cur.runId = runId;
+        turnsByRunId.set(runId, cur);
+        touchTurnBounds(cur, ts);
+        return cur;
+      }
+      cur = createTurn(ts, runId);
+      return cur;
     }
-    if (ts > cur.endMs) cur.endMs = ts;
-    if (cur.startMs === 0 && ts > 0) cur.startMs = ts;
+
+    // 兼容无 runId 的旧日志：将 turn/end 之后到达的后置钩子归并回上一轮
+    if (!cur && turns.length > 0 && type === "hook/run") {
+      const hookEv = String(p.event ?? "").toLowerCase();
+      if (POST_TURN_HOOK_EVENTS.has(hookEv)) {
+        const last = turns[turns.length - 1];
+        touchTurnBounds(last, ts);
+        return last;
+      }
+    }
+
+    if (!cur) {
+      cur = createTurn(ts, "");
+    } else {
+      touchTurnBounds(cur, ts);
+    }
     return cur;
   };
 
@@ -93,26 +250,45 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
     const ts = recTime(r);
     const p = (r.payload ?? {}) as Record<string, unknown>;
     const key = String(r.seq ?? i);
-
-    if (type === "turn/start" || (type === "run/start" && !cur)) {
-      cur = {
-        index: turns.length + 1,
-        model: String(p.modelWireId || p.model || ""),
-        startMs: ts,
-        endMs: ts,
-        reason: "running",
-        spans: [],
-      };
-      turns.push(cur);
-      openSteps.clear();
-      openTools.clear();
-      openNodes.clear();
-      continue;
-    }
+    const runId = recRunId(r, p);
 
     if (type === "run/queued") continue;
 
-    const turn = ensureTurn(ts);
+    if (type === "turn/start" || type === "run/start") {
+      const model = String(p.modelWireId || p.model || "");
+      const byRun = runId ? turnsByRunId.get(runId) : undefined;
+      if (byRun) {
+        if (!byRun.model && model) byRun.model = model;
+        touchTurnBounds(byRun, ts);
+        cur = byRun;
+        continue;
+      }
+      if (
+        !runId &&
+        cur &&
+        !cur.runId &&
+        cur.reason === "running" &&
+        cur.spans.every(isPreTurnHookSpan)
+      ) {
+        if (!cur.model && model) cur.model = model;
+        touchTurnBounds(cur, ts);
+        continue;
+      }
+      if (type === "run/start" && cur && (!runId || !cur.runId || cur.runId === runId)) {
+        if (runId && !cur.runId) {
+          cur.runId = runId;
+          turnsByRunId.set(runId, cur);
+        }
+        if (!cur.model && model) cur.model = model;
+        touchTurnBounds(cur, ts);
+        continue;
+      }
+      cur = createTurn(ts, runId, model);
+      continue;
+    }
+
+    const turn = resolveTurn(ts, runId, type, p);
+    const spanScope = `${turn.index}:`;
 
     if (type === "turn/end" || type === "run/end") {
       turn.endMs = Math.max(turn.endMs, ts);
@@ -127,7 +303,7 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
           id: `err-${key}`,
           category: "other",
           label: "运行异常",
-          sublabel: reason,
+          sublabel: formatTraceTurnReason(reason),
           startMs: ts,
           endMs: ts,
           isError: true,
@@ -135,7 +311,7 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
           raw: r,
         });
       }
-      cur = null;
+      if (cur === turn) cur = null;
     } else if (type === "turn/doom_loop") {
       const action = String(p.action || "break");
       const reason = String(p.reason || "检测到连续重复无效工具调用");
@@ -153,14 +329,16 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
       });
     } else if (type === "hook/run") {
       const hookId = String(p.hookId || "hook");
-      const dur = Number(p.durationMs ?? 0);
+      const dur = Math.max(0, Number(p.durationMs ?? 0));
       const outcome = String(p.outcome || "completed");
+      const spanStart = Math.max(0, ts - dur);
+      touchTurnBounds(turn, spanStart);
       turn.spans.push({
         id: `hook-${key}`,
         category: "context",
         label: `钩子 · ${hookId}`,
         sublabel: `${String(p.event || "")} · ${outcome}`,
-        startMs: Math.max(turn.startMs, ts - dur),
+        startMs: spanStart,
         endMs: ts,
         isError: /fail|error|deny|block/i.test(outcome),
         detailText: `钩子：${hookId}\n阶段：${String(p.event || "—")}\n结果：${outcome}\n耗时：${dur}ms`,
@@ -179,11 +357,11 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
         endMs: ts,
         raw: { start: r },
       };
-      openSteps.set(`req:${reqId}`, span);
+      openSteps.set(`${spanScope}req:${reqId}`, span);
       turn.spans.push(span);
     } else if (type === "request/first") {
       const reqId = String(p.requestId || "");
-      const existing = openSteps.get(`req:${reqId}`);
+      const existing = openSteps.get(`${spanScope}req:${reqId}`);
       if (existing) {
         existing.sublabel = `首字 ${fmtTraceDuration(Number(p.firstMs ?? 0))}`;
         existing.endMs = Math.max(existing.endMs, ts);
@@ -203,14 +381,14 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
       ]
         .filter(Boolean)
         .join("\n");
-      const existing = openSteps.get(`req:${reqId}`);
+      const existing = openSteps.get(`${spanScope}req:${reqId}`);
       if (existing) {
         existing.endMs = Math.max(existing.startMs, ts);
         existing.isError = isErr;
         existing.sublabel = isErr ? "失败" : `入 ${inTok} / 出 ${outTok}`;
         existing.detailText = detail;
         existing.raw = { ...(existing.raw as object), end: r };
-        openSteps.delete(`req:${reqId}`);
+        openSteps.delete(`${spanScope}req:${reqId}`);
       } else {
         turn.spans.push({
           id: `reqend-${key}`,
@@ -245,14 +423,14 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
         endMs: ts,
         raw: r,
       };
-      openSteps.set(stepKey, span);
+      openSteps.set(`${spanScope}${stepKey}`, span);
       turn.spans.push(span);
     } else if (type === "step/end") {
       const stepKey = String(p.step ?? "");
-      const existing = openSteps.get(stepKey);
+      const existing = openSteps.get(`${spanScope}${stepKey}`);
       if (existing) {
         existing.endMs = Math.max(existing.startMs, ts);
-        openSteps.delete(stepKey);
+        openSteps.delete(`${spanScope}${stepKey}`);
       }
     } else if (type === "prompt/assembled") {
       const bytes = Number(p.bytes ?? 0);
@@ -295,14 +473,14 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
         detailText: args ? `入参：\n${args}` : undefined,
         raw: { call: r },
       };
-      openTools.set(callId, span);
+      openTools.set(`${spanScope}${callId}`, span);
       turn.spans.push(span);
     } else if (type === "tool/result") {
       const callId = String(p.callId || "");
       const isError = Boolean(p.isError);
       const text = String(p.text || "");
       const bytes = Number(p.bytes ?? text.length);
-      const existing = openTools.get(callId);
+      const existing = openTools.get(`${spanScope}${callId}`);
       if (existing) {
         existing.endMs = Math.max(existing.startMs, ts);
         existing.isError = isError;
@@ -314,7 +492,7 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
           .filter(Boolean)
           .join("\n\n");
         existing.raw = { ...(existing.raw as object), result: r };
-        openTools.delete(callId);
+        openTools.delete(`${spanScope}${callId}`);
       } else {
         turn.spans.push({
           id: `tresult-${key}`,
@@ -338,14 +516,14 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
         endMs: ts,
         raw: r,
       };
-      openNodes.set(nodeId, span);
+      openNodes.set(`${spanScope}${nodeId}`, span);
       turn.spans.push(span);
     } else if (type === "node/end") {
       const nodeId = String(p.nodeId || p.name || "");
-      const existing = openNodes.get(nodeId);
+      const existing = openNodes.get(`${spanScope}${nodeId}`);
       if (existing) {
         existing.endMs = Math.max(existing.startMs, ts);
-        openNodes.delete(nodeId);
+        openNodes.delete(`${spanScope}${nodeId}`);
       }
     } else {
       turn.spans.push({
