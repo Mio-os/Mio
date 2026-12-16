@@ -227,16 +227,13 @@ class PluginWebSocketHub(
             throw PluginException("当前宿主未注入 WebSocket 客户端")
         }
 
-        fun validateWsUrl(url: String): URI {
+        fun validateWsUrl(url: String, allowedDomains: Set<String>? = null): URI {
             val uri = try {
                 URI(url)
             } catch (_: Throwable) {
                 throw PluginException("WebSocket URL 非法：$url")
             }
-            if (uri.scheme != "ws" && uri.scheme != "wss") {
-                throw PluginException("WebSocket 只允许 ws/wss，拒绝：${uri.scheme ?: "无协议"}")
-            }
-            if (uri.host.isNullOrBlank()) throw PluginException("WebSocket URL 缺少主机名：$url")
+            PluginNetworkGuard.validateTarget(uri, setOf("ws", "wss"), allowedDomains)
             return uri
         }
 

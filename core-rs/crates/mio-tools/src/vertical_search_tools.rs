@@ -2,7 +2,9 @@
 //! - `moegirl` 组：`moegirl_search`、`moegirl_page`、`moegirl_sections`（MediaWiki API）
 //! - `hanime` 组：`hanime_search`、`hanime_details`（支持实时读取 `ToolSettingsStore::hanime_cookie`）
 
-use crate::registry::{arg_str, arg_usize, Tool, ToolCallContext, ToolRegistry, ToolResult};
+use crate::registry::{
+    arg_str, opt_positive_usize, Tool, ToolCallContext, ToolRegistry, ToolResult,
+};
 use async_trait::async_trait;
 use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
@@ -85,7 +87,7 @@ impl Tool for MoegirlSearchTool {
         let Some(keyword) = arg_str(args, "keyword") else {
             return ToolResult::err("❌ 未提供搜索关键词");
         };
-        let limit = arg_usize(args, "limit").unwrap_or(5).clamp(1, 20);
+        let limit = opt_positive_usize(args, "limit").unwrap_or(5).clamp(1, 20);
         let raw = match moegirl_get(
             &self.http,
             &[
@@ -163,7 +165,7 @@ impl Tool for MoegirlPageTool {
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
         let pageid = args.get("pageid").and_then(Value::as_i64).unwrap_or(0);
         let title = arg_str(args, "title").unwrap_or("");
-        let max_len = arg_usize(args, "max_length").unwrap_or(2000).clamp(200, 32_000);
+        let max_len = opt_positive_usize(args, "max_length").unwrap_or(2000).clamp(200, 32_000);
         if pageid == 0 && title.is_empty() {
             return ToolResult::err("❌ 请提供 pageid 或 title");
         }
@@ -247,7 +249,7 @@ impl Tool for MoegirlSectionsTool {
             .and_then(Value::as_array)
             .map(|a| a.iter().filter_map(|v| v.as_str().map(ToOwned::to_owned)).collect())
             .unwrap_or_default();
-        let max_len = arg_usize(args, "max_length").unwrap_or(5000).clamp(200, 32_000);
+        let max_len = opt_positive_usize(args, "max_length").unwrap_or(5000).clamp(200, 32_000);
 
         if section_titles.is_empty() && template_names.is_empty() {
             return ToolResult::err("❌ 请提供 section_titles 或 template_names");
@@ -432,7 +434,7 @@ impl Tool for HanimeSearchTool {
         let genre = arg_str(args, "genre").filter(|s| *s != "全部").unwrap_or("");
         let sort = arg_str(args, "sort").filter(|s| *s != "全部").unwrap_or("");
         let duration = arg_str(args, "duration").filter(|s| *s != "全部").unwrap_or("");
-        let page = arg_usize(args, "page").unwrap_or(1).max(1);
+        let page = opt_positive_usize(args, "page").unwrap_or(1);
         let page_str = page.to_string();
         let cookie = (self.cookie)();
 

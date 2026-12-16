@@ -1,6 +1,6 @@
 //! 会话 CRUD、分支/配置与消息树/时间线/版本路由（1:1 对齐 JVM `CoreRoutes.kt`）。
 
-use crate::{internal_error, not_found, AppState};
+use crate::{bad_request, internal_error, not_found, AppState};
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -445,6 +445,7 @@ async fn delete_message(State(state): State<Arc<AppState>>, Path(id): Path<Strin
             state.event_bus.invalidate(invalidate_scopes::MESSAGES, sid);
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -464,6 +465,7 @@ async fn reset_after(State(state): State<Arc<AppState>>, Path(id): Path<String>)
             state.event_bus.invalidate(invalidate_scopes::MESSAGES, sid);
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -486,6 +488,7 @@ async fn unfold_summary(
             state.event_bus.invalidate(invalidate_scopes::MESSAGES, sid);
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }

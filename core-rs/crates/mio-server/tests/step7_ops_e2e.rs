@@ -565,9 +565,12 @@ async fn network_capture_records_get_models_and_emits_net_log_invalidate() {
     assert_eq!(gg["method"], "GET");
     let gg_url = gg["url"].as_str().unwrap();
     assert!(
-        gg_url.contains("/v1beta/models?key=••••5678") && !gg_url.contains("AIzaSyMockSecret"),
-        "Google API key query param must be masked: {gg_url}"
+        gg_url.ends_with("/v1beta/models")
+            && !gg_url.contains("AIzaSyMockSecret")
+            && !gg_url.contains("key="),
+        "Google API key must be sent in header instead of URL query string: {gg_url}"
     );
+    assert_eq!(gg["requestHeaders"]["x-goog-api-key"], "••••5678");
     assert_eq!(gg["responseCode"], 200);
     assert!(gg["requestBodyBytes"].is_null());
     assert!(gg["responseBody"].as_str().unwrap().contains("gemini-2.5-flash"));

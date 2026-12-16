@@ -1,8 +1,9 @@
 //! 媒体签名直链、纯标准 ZIP 备份、工具目录与联网搜索路由（1:1 对齐 JVM 契约）。
 
+use crate::web_auth::WebAuthManager;
 use crate::{bad_request, internal_error, not_found, percent_encode_query, AppState};
-use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, Extension, Path, Query, State};
 use axum::http::header::{
     ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, IF_NONE_MATCH, RANGE,
 };
@@ -11,6 +12,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use base64::Engine;
+use futures_util::StreamExt;
 use mio_kernel::{parse_single_byte_range, MediaStore};
 use mio_model::{
     invalidate_scopes, ApiError, BoolResponseDto, CloudOutputDto, ConnectR2Dto, IdListDto,
@@ -25,6 +27,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MEDIA_SIGN_TTL_SEC: i64 = 300;
+const MAX_BACKUP_UPLOAD_BYTES: usize = 1024 * 1024 * 1024;
 
 pub fn ops_routes() -> Router<Arc<AppState>> {
     Router::new()
@@ -39,11 +42,17 @@ pub fn ops_routes() -> Router<Arc<AppState>> {
         .route("/media/sign", get(sign_media))
         .route("/media/content", get(serve_media_content))
         .route("/media/images/delete", post(delete_media))
-        // Pure Standard Unencrypted ZIP v3 Backup (all 5 JVM routes)
+        // Pure Standard Unencrypted ZIP v3 Backup (all 5 JVM routes; 流式收发并放宽至 1 GiB)
         .route("/backup/estimate", get(estimate_backup))
-        .route("/backup/inspect", post(inspect_backup))
+        .route(
+            "/backup/inspect",
+            post(inspect_backup).layer(DefaultBodyLimit::max(MAX_BACKUP_UPLOAD_BYTES)),
+        )
         .route("/backup/export", post(export_backup))
-        .route("/backup/import", post(import_backup))
+        .route(
+            "/backup/import",
+            post(import_backup).layer(DefaultBodyLimit::max(MAX_BACKUP_UPLOAD_BYTES)),
+        )
         .route("/backup/cancel", post(cancel_backup))
         // Dynamic Tool Catalog & Description Overrides
         .route("/tools/catalog", get(get_tool_catalog))
@@ -70,6 +79,7 @@ async fn list_media(State(state): State<Arc<AppState>>) -> Response {
 
 async fn upload_media(
     State(state): State<Arc<AppState>>,
+    Extension(web_auth): Extension<Arc<WebAuthManager>>,
     Json(body): Json<MediaUploadDto>,
 ) -> Response {
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
@@ -83,7 +93,8 @@ async fn upload_media(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MEDIA, Some(entry.reference.clone()));
-            let signed = build_signed_media(&state, &entry.reference);
+            let secret = web_auth.effective_media_secret(&state.auth);
+            let signed = build_signed_media(&secret, &entry.reference);
             (
                 StatusCode::CREATED,
                 Json(MediaUploadResponseDto {
@@ -100,6 +111,7 @@ async fn upload_media(
 
 async fn publish_creation_media(
     State(state): State<Arc<AppState>>,
+    Extension(web_auth): Extension<Arc<WebAuthManager>>,
     Json(body): Json<MediaPublishCreationDto>,
 ) -> Response {
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
@@ -125,7 +137,8 @@ async fn publish_creation_media(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MEDIA, Some(entry.reference.clone()));
-            let signed = build_signed_media(&state, &entry.reference);
+            let secret = web_auth.effective_media_secret(&state.auth);
+            let signed = build_signed_media(&secret, &entry.reference);
             (
                 StatusCode::CREATED,
                 Json(MediaUploadResponseDto {
@@ -190,13 +203,15 @@ struct MediaRefQuery {
 
 async fn sign_media(
     State(state): State<Arc<AppState>>,
+    Extension(web_auth): Extension<Arc<WebAuthManager>>,
     Query(q): Query<MediaRefQuery>,
 ) -> Response {
     let reference = q.reference.trim();
     if reference.is_empty() {
         return bad_request("Missing query param 'ref'");
     }
-    Json(build_signed_media(&state, reference)).into_response()
+    let secret = web_auth.effective_media_secret(&state.auth);
+    Json(build_signed_media(&secret, reference)).into_response()
 }
 
 async fn serve_media_content(
@@ -329,13 +344,13 @@ async fn delete_media(
     .into_response()
 }
 
-fn build_signed_media(state: &AppState, reference: &str) -> SignedMediaUrlDto {
+fn build_signed_media(secret: &str, reference: &str) -> SignedMediaUrlDto {
     let now_sec = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
     let exp = now_sec + MEDIA_SIGN_TTL_SEC;
-    let sig = MediaStore::sign_token(state.auth.secret_token(), reference, exp);
+    let sig = MediaStore::sign_token(secret, reference, exp);
     let enc_ref = percent_encode_query(reference);
     let enc_sig = percent_encode_query(&sig);
     SignedMediaUrlDto {
@@ -359,8 +374,60 @@ async fn estimate_backup(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
-async fn inspect_backup(body: Bytes) -> Response {
-    match tokio::task::spawn_blocking(move || BackupEngine::inspect(&body)).await {
+struct TempBackupFileGuard(std::path::PathBuf);
+impl Drop for TempBackupFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+async fn stream_body_to_temp_file(
+    data_dir: &std::path::Path,
+    prefix: &str,
+    body: Body,
+    max_bytes: usize,
+) -> Result<(std::path::PathBuf, TempBackupFileGuard), String> {
+    let _ = tokio::fs::create_dir_all(data_dir).await;
+    let tmp_path = data_dir.join(format!("{prefix}-{}.zip", uuid::Uuid::new_v4()));
+    let guard = TempBackupFileGuard(tmp_path.clone());
+    let mut file = tokio::fs::File::create(&tmp_path)
+        .await
+        .map_err(|e| format!("创建临时备份上传文件失败：{e}"))?;
+    let mut stream = body.into_data_stream();
+    let mut total: usize = 0;
+    while let Some(chunk) = stream.next().await {
+        let bytes = chunk.map_err(|e| format!("读取上传备份流失败：{e}"))?;
+        total = total.saturating_add(bytes.len());
+        if total > max_bytes {
+            return Err(format!(
+                "上传备份文件超出安全上限（最大 {} MiB）",
+                max_bytes / (1024 * 1024)
+            ));
+        }
+        tokio::io::AsyncWriteExt::write_all(&mut file, &bytes)
+            .await
+            .map_err(|e| format!("写入临时备份文件失败：{e}"))?;
+    }
+    tokio::io::AsyncWriteExt::flush(&mut file)
+        .await
+        .map_err(|e| format!("刷盘临时备份文件失败：{e}"))?;
+    Ok((tmp_path, guard))
+}
+
+async fn inspect_backup(State(state): State<Arc<AppState>>, body: Body) -> Response {
+    let data_dir = state.kernel.data_dir().to_path_buf();
+    let (tmp_path, _guard) =
+        match stream_body_to_temp_file(&data_dir, ".mio-backup-inspect", body, MAX_BACKUP_UPLOAD_BYTES).await {
+            Ok(v) => v,
+            Err(e) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(ApiError::new("BACKUP_ERROR", e)),
+                )
+                    .into_response();
+            }
+        };
+    match tokio::task::spawn_blocking(move || BackupEngine::inspect_file(&tmp_path)).await {
         Ok(Ok(inspection)) => Json(inspection).into_response(),
         Ok(Err(e)) => (
             StatusCode::BAD_REQUEST,
@@ -377,35 +444,94 @@ async fn export_backup(State(state): State<Arc<AppState>>) -> Response {
     let data_dir = state.kernel.data_dir().to_path_buf();
     let databases_dir = state.kernel.databases_dir().to_path_buf();
     let device = state.node_name.clone();
+    let out_path = data_dir.join(format!(".mio-backup-export-{}.zip", uuid::Uuid::new_v4()));
+    let out_for_task = out_path.clone();
     match tokio::task::spawn_blocking(move || {
-        BackupEngine::export_with_db_dir(&data_dir, &databases_dir, &device, &cancel)
+        BackupEngine::export_to_file_with_db_dir(
+            &data_dir,
+            &databases_dir,
+            &device,
+            &cancel,
+            &out_for_task,
+        )
     })
     .await
     {
-        Ok(Ok((bytes, _manifest))) => axum::response::Response::builder()
-            .status(StatusCode::OK)
-            .header(CONTENT_TYPE, "application/zip")
-            .header(CONTENT_LENGTH, bytes.len().to_string())
-            .body(axum::body::Body::from(bytes))
-            .unwrap()
-            .into_response(),
-        Ok(Err(e)) if e.contains("已取消") => (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError::new("BACKUP_ERROR", e)),
-        )
-            .into_response(),
-        Ok(Err(e)) => internal_error(e),
-        Err(e) => internal_error(e.to_string()),
+        Ok(Ok(_manifest)) => {
+            let guard = TempBackupFileGuard(out_path.clone());
+            let file_len = tokio::fs::metadata(&out_path)
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0);
+            match tokio::fs::File::open(&out_path).await {
+                Ok(file) => {
+                    let stream = futures_util::stream::unfold(
+                        (file, guard),
+                        |(mut file, guard)| async move {
+                            let mut buf = vec![0u8; 64 * 1024];
+                            match tokio::io::AsyncReadExt::read(&mut file, &mut buf).await {
+                                Ok(0) => None,
+                                Ok(n) => {
+                                    buf.truncate(n);
+                                    Some((Ok::<_, std::io::Error>(axum::body::Bytes::from(buf)), (file, guard)))
+                                }
+                                Err(err) => Some((Err(err), (file, guard))),
+                            }
+                        },
+                    );
+                    axum::response::Response::builder()
+                        .status(StatusCode::OK)
+                        .header(CONTENT_TYPE, "application/zip")
+                        .header(CONTENT_LENGTH, file_len.to_string())
+                        .body(Body::from_stream(stream))
+                        .unwrap()
+                        .into_response()
+                }
+                Err(e) => internal_error(format!("打开导出备份文件失败：{e}")),
+            }
+        }
+        Ok(Err(e)) if e.contains("已取消") => {
+            let _ = std::fs::remove_file(&out_path);
+            (
+                StatusCode::BAD_REQUEST,
+                Json(ApiError::new("BACKUP_ERROR", e)),
+            )
+                .into_response()
+        }
+        Ok(Err(e)) => {
+            let _ = std::fs::remove_file(&out_path);
+            internal_error(e)
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&out_path);
+            internal_error(e.to_string())
+        }
     }
 }
 
-async fn import_backup(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
+async fn import_backup(State(state): State<Arc<AppState>>, body: Body) -> Response {
     state.kernel.reset_backup_cancel();
     let cancel = state.kernel.backup_cancel_flag();
     let target_dir = state.kernel.data_dir().to_path_buf();
     let databases_dir = state.kernel.databases_dir().to_path_buf();
+    let (tmp_path, _guard) =
+        match stream_body_to_temp_file(&target_dir, ".mio-backup-import", body, MAX_BACKUP_UPLOAD_BYTES).await {
+            Ok(v) => v,
+            Err(e) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(ApiError::new("BACKUP_ERROR", e)),
+                )
+                    .into_response();
+            }
+        };
     match tokio::task::spawn_blocking(move || {
-        BackupEngine::stage_pending_import_with_db_dir(&body, &target_dir, &databases_dir, &cancel)
+        BackupEngine::stage_pending_import_file_with_db_dir(
+            &tmp_path,
+            &target_dir,
+            &databases_dir,
+            &cancel,
+        )
     })
     .await
     {

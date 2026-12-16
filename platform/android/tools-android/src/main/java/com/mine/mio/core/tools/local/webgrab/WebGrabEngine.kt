@@ -3,9 +3,11 @@ package com.mine.mio.core.tools.local.webgrab
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 // 无界面 WebView 抓取引擎（Android 适配层）：进 URL → 等 JS 渲染稳定 → 注入脚本取结果 → 分块读回。
 // 硬约束：全程主线程（Handler 推进）；detached 视图须显式 MATCH_PARENT + 手动 measure/layout；
@@ -25,18 +27,22 @@ internal class WebGrabEngine(
 
     override suspend fun fetch(url: String, format: GrabFormat): GrabOutcome = grab(url, format)
 
-    suspend fun grab(url: String, format: GrabFormat): GrabOutcome = gate.withLock {
-        suspendCancellableCoroutine { cont ->
-            val session = WebGrabSession(
-                appContext = appContext,
-                main = main,
-                turndownJs = turndownJs,
-                url = url,
-                format = format,
-                cont = cont,
-            )
-            cont.invokeOnCancellation { main.post { session.abort() } }
-            main.post { session.start() }
+    suspend fun grab(url: String, format: GrabFormat): GrabOutcome {
+        val blocked = withContext(Dispatchers.IO) { WebGrabSsrfGuard.checkUrl(url) }
+        if (blocked != null) return GrabOutcome.Fail(blocked)
+        return gate.withLock {
+            suspendCancellableCoroutine { cont ->
+                val session = WebGrabSession(
+                    appContext = appContext,
+                    main = main,
+                    turndownJs = turndownJs,
+                    url = url,
+                    format = format,
+                    cont = cont,
+                )
+                cont.invokeOnCancellation { main.post { session.abort() } }
+                main.post { session.start() }
+            }
         }
     }
 

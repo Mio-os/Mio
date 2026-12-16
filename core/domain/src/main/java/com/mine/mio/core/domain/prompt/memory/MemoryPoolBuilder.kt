@@ -48,8 +48,9 @@ class MemoryPoolBuilder(private val repo: MemoryRepository) {
                 remaining[0] -= (bytes + sep)
                 blocks += text
             } else if (remaining[0] > 256 && blocks.isEmpty()) {
-                val maxChars = (remaining[0] - 64).coerceAtLeast(1)
-                blocks += text.take(maxChars) + "...(已截断，完整内容请调用 memory_read)"
+                val suffix = "...(已截断，完整内容请调用 memory_read)"
+                val maxBytes = (remaining[0] - suffix.toByteArray(Charsets.UTF_8).size).coerceAtLeast(1)
+                blocks += truncateUtf8Bytes(text, maxBytes) + suffix
                 remaining[0] = 0
             } else {
                 omitted += file.name
@@ -59,6 +60,27 @@ class MemoryPoolBuilder(private val repo: MemoryRepository) {
             blocks += "（常驻记忆已达 48 KiB 注入预算上限，以下常驻文件未内联，请按需调用 memory_read 查看：${omitted.joinToString("、")}）"
         }
         return blocks.joinToString("\n\n")
+    }
+
+    private fun truncateUtf8Bytes(text: String, maxBytes: Int): String {
+        var used = 0
+        var endIndex = 0
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val byteCount = when {
+                cp <= 0x7F -> 1
+                cp <= 0x7FF -> 2
+                cp <= 0xFFFF -> 3
+                else -> 4
+            }
+            if (used + byteCount > maxBytes) break
+            used += byteCount
+            i += charCount
+            endIndex = i
+        }
+        return text.substring(0, endIndex)
     }
 
     companion object {

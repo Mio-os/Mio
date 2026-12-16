@@ -15,11 +15,11 @@ use std::path::Path;
 
 const LIST_MAX_ENTRIES: usize = 500;
 const READ_MAX_BYTES: usize = 512 * 1024;
-const READ_DEFAULT_LIMIT_LINES: usize = 400;
-const READ_MAX_LINE_CHARS: usize = 4_000;
+pub(crate) const READ_DEFAULT_LIMIT_LINES: usize = 400;
+pub(crate) const READ_MAX_LINE_CHARS: usize = 4_000;
 const WRITE_MAX_BYTES: usize = 2 * 1024 * 1024;
 
-fn truncate_long_line(line: &str) -> std::borrow::Cow<'_, str> {
+pub(crate) fn truncate_long_line(line: &str) -> std::borrow::Cow<'_, str> {
     if line.len() <= READ_MAX_LINE_CHARS || line.chars().count() <= READ_MAX_LINE_CHARS {
         return std::borrow::Cow::Borrowed(line);
     }
@@ -71,7 +71,19 @@ impl Tool for WorkEnvListFilesTool {
         let local = tokio::task::spawn_blocking(move || {
             let rd = fs::read_dir(&target_bg)?;
             let mut entries = Vec::new();
-            for item in rd.flatten() {
+            let mut io_errors: usize = 0;
+            let mut first_err: Option<std::io::Error> = None;
+            for item_res in rd {
+                let item = match item_res {
+                    Ok(e) => e,
+                    Err(e) => {
+                        io_errors += 1;
+                        if first_err.is_none() {
+                            first_err = Some(e);
+                        }
+                        continue;
+                    }
+                };
                 let meta = item.metadata().ok();
                 let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
                 let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
@@ -83,13 +95,18 @@ impl Tool for WorkEnvListFilesTool {
                     .replace('\\', "/");
                 entries.push((rel_path, is_dir, size));
             }
+            if entries.is_empty() && io_errors > 0 {
+                if let Some(err) = first_err {
+                    return Err(err);
+                }
+            }
             entries.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
             let truncated = entries.len() > LIST_MAX_ENTRIES;
             entries.truncate(LIST_MAX_ENTRIES);
             if entries.is_empty() {
                 return Ok(ToolResult::ok(format!("（目录为空：{}）", if rel_bg.is_empty() { "/" } else { &rel_bg })));
             }
-            let mut lines = Vec::with_capacity(entries.len() + 1);
+            let mut lines = Vec::with_capacity(entries.len() + 2);
             lines.push(format!(
                 "目录 {} 共 {} 条{}",
                 if rel_bg.is_empty() { "/" } else { &rel_bg },
@@ -102,6 +119,9 @@ impl Tool for WorkEnvListFilesTool {
                 } else {
                     lines.push(format!("{p} ({})", fmt_bytes(size)));
                 }
+            }
+            if io_errors > 0 {
+                lines.push(format!("（警告：枚举目录时遇到 {io_errors} 个条目读取错误已跳过）"));
             }
             Ok::<ToolResult, std::io::Error>(ToolResult::ok(lines.join("\n")))
         })

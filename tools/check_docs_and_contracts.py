@@ -442,7 +442,7 @@ def _verify_sqlite_tables(tables_spec: dict[str, list[str]], errors: list[str]) 
         _extract_kotlin_entity_tables("core/database/src/commonMain/kotlin/com/mine/mio/core/database", mio_classes),
         errors,
     )
-    compare_sets("Rust knowledge.db tables", set(tables_spec["knowledge"]), _extract_rs_tables("core-rs/crates/mio-knowledge/src/knowledge_db.rs"), errors)
+    compare_sets("Rust knowledge.db tables", set(tables_spec["knowledge"]), _extract_rs_tables("core-rs/crates/mio-knowledge/src/knowledge_schema.rs"), errors)
     compare_sets(
         "Kotlin knowledge.db tables",
         set(tables_spec["knowledge"]),

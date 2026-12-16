@@ -181,9 +181,7 @@ pub fn build_touch_js(action: &str, args: &Map<String, Value>) -> Result<String,
         "long_press" => {
             let x = args.get("x").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
             let y = args.get("y").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
-            let dur = args
-                .get("duration_ms")
-                .and_then(Value::as_u64)
+            let dur = crate::registry::opt_positive_u64(args, "duration_ms")
                 .unwrap_or(600)
                 .clamp(200, 5_000);
             Ok(format!(
@@ -208,9 +206,7 @@ pub fn build_touch_js(action: &str, args: &Map<String, Value>) -> Result<String,
             let fy = args.get("from_y").and_then(Value::as_i64).unwrap_or(700).clamp(0, 1000);
             let tx = args.get("to_x").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
             let ty = args.get("to_y").and_then(Value::as_i64).unwrap_or(200).clamp(0, 1000);
-            let dur = args
-                .get("duration_ms")
-                .and_then(Value::as_u64)
+            let dur = crate::registry::opt_positive_u64(args, "duration_ms")
                 .unwrap_or(260)
                 .clamp(50, 3_000);
             Ok(format!(

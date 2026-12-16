@@ -95,6 +95,32 @@ class ToolOutputSpillTest {
             assertFalse(tail.isError)
             assertTrue(tail.text.endsWith("T".repeat(20)))
 
+            // 脏入参四件套回归：tail_chars=0, limit=0, offset=0 必须走默认头读窗口而非夹成 1 字符
+            val zeroDirty = dispatcher.dispatch(
+                name = ReadToolOutputTool.TOOL_NAME,
+                arguments = buildJsonObject {
+                    put("spill_id", JsonPrimitive(spillId))
+                    put("offset", 0)
+                    put("limit", 0)
+                    put("tail_chars", 0)
+                },
+                identity = TurnIdentity(sessionId = "sess-A"),
+            )
+            assertFalse(zeroDirty.isError, zeroDirty.text)
+            assertTrue(zeroDirty.text.contains("H".repeat(200)), "tail_chars=0 不得夹成 1 字符尾读：${zeroDirty.text.take(200)}")
+
+            // 未知幻觉字段必须被明确拦截
+            val unknownArg = dispatcher.dispatch(
+                name = ReadToolOutputTool.TOOL_NAME,
+                arguments = buildJsonObject {
+                    put("spill_id", JsonPrimitive(spillId))
+                    put("__mio_unknown__", JsonPrimitive(1))
+                },
+                identity = TurnIdentity(sessionId = "sess-A"),
+            )
+            assertTrue(unknownArg.isError)
+            assertTrue(unknownArg.text.contains("__mio_unknown__"))
+
             // 跨会话隔离：sess-B 禁止读 sess-A 的溢出文件
             val cross = dispatcher.dispatch(
                 name = ReadToolOutputTool.TOOL_NAME,

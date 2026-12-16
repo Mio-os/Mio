@@ -150,7 +150,7 @@ impl Tool for AgentRunTool {
             return ToolResult::err("❌ 运行内核已停止，无法派遣子代理。");
         };
         match kernel
-            .dispatch_subagent(SubagentDispatchDto {
+            .dispatch_subagent_async(SubagentDispatchDto {
                 parent_session_id: ctx.session_id.clone(),
                 title: title.clone(),
                 prompt: task.to_string(),
@@ -164,13 +164,11 @@ impl Tool for AgentRunTool {
         {
             Ok(snap) => {
                 if require_result {
-                    let summary = snap
-                        .result_summary
-                        .unwrap_or_else(|| "（子代理未返回文本摘要）".to_string());
                     ToolResult::ok(format!(
-                        "✅ 子代理「{}」已结算（agent_id={}，child_session_id={}，status={:?}）：\n{}",
-                        snap.title, snap.agent_id, snap.child_session_id, snap.status, summary
+                        "✅ 已异步派遣子代理「{}」（agent_id={}，child_session_id={}），本轮将并发等待其回执到达后汇总。",
+                        snap.title, snap.agent_id, snap.child_session_id
                     ))
+                    .with_required_receipt(format!("subagent:{}", snap.agent_id))
                 } else {
                     ToolResult::ok(format!(
                         "✅ 已在后台派遣子代理「{}」（agent_id={}，child_session_id={}），可用 agent_list / agent_send / agent_interrupt 管理。",
@@ -477,11 +475,9 @@ impl Tool for SessionSearchTool {
         else {
             return ToolResult::err("❌ 缺少参数 query。");
         };
-        let limit = args
-            .get("limit")
-            .and_then(Value::as_u64)
+        let limit = mio_tools::opt_positive_usize(args, "limit")
             .unwrap_or(10)
-            .clamp(1, 30) as usize;
+            .clamp(1, 30);
         let session_arg = args
             .get("session_id")
             .and_then(Value::as_str)

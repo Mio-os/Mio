@@ -241,13 +241,48 @@ impl LaunchOptions {
         };
         if existing.as_ref() != Some(&state) || !state_file.is_file() {
             let text = serde_json::to_string_pretty(&state)?;
-            std::fs::write(&state_file, text)?;
+            write_private_state_file(&state_file, text.as_bytes())?;
+        } else {
+            harden_private_file_permissions(&state_file);
         }
         Ok(ResolvedIdentity {
             state,
             state_file,
             generated_now,
         })
+    }
+}
+
+fn write_private_state_file(path: &Path, bytes: &[u8]) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path)?;
+        f.write_all(bytes)?;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::write(path, bytes)?;
+    }
+    Ok(())
+}
+
+fn harden_private_file_permissions(path: &Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
     }
 }
 

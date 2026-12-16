@@ -30,7 +30,7 @@ internal class QqBotTestFixture : AutoCloseable {
     init {
         kotlinx.coroutines.runBlocking {
             val staged = manager.stageFromZip(zip().readBytes(), File(directory, "staging"))
-            manager.installFrom(staged.stagingDir, emptySet())
+            manager.installFrom(staged.stagingDir, emptySet(), confirmHighRisk = true)
             config("app_id", "fixture-app")
             config("app_secret", "fixture-secret")
             config("assistant_id", "assistant")

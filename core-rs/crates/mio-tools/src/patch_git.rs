@@ -530,7 +530,8 @@ pub fn export_workspace_zip(root: &Path) -> Result<Vec<u8>, String> {
         })
         .build();
 
-    for entry in walker.flatten() {
+    for entry_res in walker {
+        let entry = entry_res.map_err(|e| format!("遍历工作区导出 ZIP 失败：{e}"))?;
         let path = entry.path();
         let Ok(meta) = fs::symlink_metadata(path) else {
             continue;

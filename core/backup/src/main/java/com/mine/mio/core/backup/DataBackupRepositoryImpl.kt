@@ -192,13 +192,10 @@ class DataBackupRepositoryImpl(
         if (manifest.formatVersion != DATA_BACKUP_FORMAT_VERSION) {
             throw DataBackupException("不支持的备份格式版本：v${manifest.formatVersion}")
         }
-        if (manifest.filesDir != paths.filesDir.absolutePath) {
-            throw DataBackupException("备份来自不同的应用数据目录，不能直接恢复")
-        }
-        val expected = BackupPaths.DB_NAMES.toSet()
+        val knownDbs = BackupPaths.DB_NAMES.toSet()
         val got = manifest.databases.map { it.name }.toSet()
-        if (got != expected) {
-            throw DataBackupException("备份数据库清单不完整：$got")
+        if (got.isEmpty() || !got.all { it in knownDbs }) {
+            throw DataBackupException("备份数据库清单不合法：$got")
         }
         val live = mapOf<String, androidx.room.RoomDatabase>(
             BackupPaths.MAIN_DB to mainDb,
@@ -209,16 +206,17 @@ class DataBackupRepositoryImpl(
         manifest.databases.forEach { info ->
             val db = live[info.name] ?: throw DataBackupException("未知数据库：${info.name}")
             val (version, identity) = DbSnapshot.readVersionAndIdentity(db)
-            if (version != info.schemaVersion || identity != info.identityHash) {
+            val identityMismatch = info.identityHash.isNotEmpty() && identity != info.identityHash
+            if (version != info.schemaVersion || identityMismatch) {
                 throw DataBackupException(
                     "备份版本不匹配：${info.name} 备份 v${info.schemaVersion}，当前 v$version",
                 )
             }
         }
-        val expectedSections = ZipGuard.SECTIONS.toSet()
+        val knownSections = ZipGuard.ALL_KNOWN_SECTIONS
         val gotSections = manifest.sections.map { it.name }.toSet()
-        if (gotSections != expectedSections) {
-            throw DataBackupException("备份段清单不完整：$gotSections")
+        if (!gotSections.all { it in knownSections }) {
+            throw DataBackupException("备份段清单包含未知分段：$gotSections")
         }
     }
 

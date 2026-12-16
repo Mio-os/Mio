@@ -255,7 +255,7 @@ impl PluginHostDispatcher for KernelPluginHost {
             _ if bridge_name.starts_with("__mio_agent_") || bridge_name == "__mio_llm_complete" => {
                 handle_agent_llm_bridges(&kernel, plugin_id, permissions, bridge_name, &args).await
             }
-            _ => handle_media_voice_tools_data(&kernel, bridge_name, &args).await,
+            _ => handle_media_voice_tools_data(&kernel, plugin_id, bridge_name, &args).await,
         };
         if res.is_ok() {
             crate::plugin_host_helpers::emit_plugin_write_invalidate(&kernel, bridge_name, &args);
@@ -282,7 +282,12 @@ async fn handle_db_bridges(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(ToOwned::to_owned);
-            let limit = q.get("limit").and_then(Value::as_u64).unwrap_or(50).clamp(1, 200) as usize;
+            let limit = q
+                .get("limit")
+                .and_then(Value::as_u64)
+                .filter(|&v| v > 0)
+                .unwrap_or(50)
+                .clamp(1, 200) as usize;
             let list = db
                 .run_blocking(move |d| d.list_sessions(aid.as_deref(), None))
                 .await
@@ -412,7 +417,12 @@ async fn handle_db_bridges(
                 .get(1)
                 .and_then(|s| serde_json::from_str(s).ok())
                 .unwrap_or_else(|| json!({}));
-            let limit = q.get("limit").and_then(Value::as_u64).unwrap_or(50).clamp(1, 200) as usize;
+            let limit = q
+                .get("limit")
+                .and_then(Value::as_u64)
+                .filter(|&v| v > 0)
+                .unwrap_or(50)
+                .clamp(1, 200) as usize;
             let role_filter = q
                 .get("role")
                 .and_then(Value::as_str)

@@ -311,12 +311,35 @@ mod imp {
     #[derive(Debug, Default, Clone)]
     pub struct WindowsSandboxExecutor {
         prefer_appcontainer: bool,
+        profile_index: Option<std::path::PathBuf>,
     }
 
     impl WindowsSandboxExecutor {
         pub fn new() -> Self {
             Self {
                 prefer_appcontainer: ac_imp::is_appcontainer_available(),
+                profile_index: None,
+            }
+        }
+
+        pub fn with_data_dir(data_dir: std::path::PathBuf) -> Self {
+            let index = data_dir.join("appcontainer-roots.txt");
+            let prefer = ac_imp::is_appcontainer_available();
+            if prefer {
+                let _ = ac_imp::prune_orphan_appcontainer_profiles(&index);
+            }
+            Self {
+                prefer_appcontainer: prefer,
+                profile_index: Some(index),
+            }
+        }
+
+        /// 测试/降级辅助：显式构造仅 Low-IL 模式的执行器（用于验证 `allow_network=false` Fail-Closed）。
+        #[cfg(test)]
+        pub fn new_low_il_only_for_test() -> Self {
+            Self {
+                prefer_appcontainer: false,
+                profile_index: None,
             }
         }
     }
@@ -449,6 +472,9 @@ mod imp {
                         let _ = label_directory_low_integrity(&root_canon);
                         match grant_res {
                             Ok(()) => {
+                                if let Some(ref idx) = self.profile_index {
+                                    ac_imp::record_appcontainer_root(idx, &root_canon);
+                                }
                                 let env_block = build_scrubbed_env_block(
                                     &root_canon,
                                     &spec.extra_env,
@@ -477,8 +503,13 @@ mod imp {
                     }),
                     Err(e) => Err(e),
                 }
-            } else {
+            } else if spec.allow_network {
                 spawn_low_il()
+            } else {
+                Err(
+                    "Windows AppContainer 不可用，Low-IL 无法提供内核级断网隔离（Fail-Closed 已拒绝 sandboxNetwork=deny）。"
+                        .to_string(),
+                )
             };
 
             // 无论成败立即关闭子进程侧管道句柄
@@ -529,13 +560,37 @@ mod imp {
 #[cfg(target_os = "windows")]
 pub use imp::WindowsSandboxExecutor;
 
-#[cfg(all(test, target_os = "windows"))]
+#[cfg(test)]
 mod tests {
+    #[cfg(target_os = "windows")]
     use super::*;
+    #[cfg(target_os = "windows")]
     use mio_tools::{ProcessManager, ProcessStatus, SandboxExecSpec, SandboxExecutor};
+    #[cfg(target_os = "windows")]
     use std::collections::BTreeMap;
+    #[cfg(target_os = "windows")]
     use std::sync::Arc;
 
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn windows_low_il_fallback_fails_closed_when_network_denied() {
+        let base = std::env::temp_dir().join(format!("mio_win_lowil_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&base).unwrap();
+        let exec = WindowsSandboxExecutor::new_low_il_only_for_test();
+        let spec = SandboxExecSpec {
+            command: "echo hi".into(),
+            sandbox_root: base.clone(),
+            cwd: base.clone(),
+            allow_network: false,
+            extra_env: BTreeMap::new(),
+            workenv_id: None,
+        };
+        let err = exec.spawn_sandboxed(&spec).await.err().expect("Low-IL must reject allow_network=false");
+        assert!(err.to_string().contains("Fail-Closed"), "unexpected err: {err}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(target_os = "windows")]
     #[tokio::test]
     async fn windows_appcontainer_sandbox_blocks_both_outside_write_and_outside_read() {
         let base = std::env::temp_dir().join(format!("mio_win_sbx_{}", uuid::Uuid::new_v4()));

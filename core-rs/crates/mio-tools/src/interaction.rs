@@ -1,4 +1,5 @@
 use crate::registry::{arg_bool, arg_str, Tool, ToolCallContext, ToolResult};
+use crate::todo_store::TodoDiskStore;
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::{
@@ -8,6 +9,7 @@ use mio_model::{
 };
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::{broadcast, oneshot};
@@ -31,12 +33,14 @@ struct SessionInteractionState {
     approvals: Vec<PendingApproval>,
     questions: Vec<PendingQuestion>,
     todos: Vec<TodoItem>,
+    todos_loaded: bool,
 }
 
 /// Harness 三档权限、工具审批、问答与待办中枢（跨端 SSE 实时同步）。
 pub struct InteractionHub {
     sessions: Mutex<HashMap<String, SessionInteractionState>>,
     events_tx: broadcast::Sender<ServerEvent>,
+    todo_store: Option<TodoDiskStore>,
 }
 
 impl InteractionHub {
@@ -44,6 +48,15 @@ impl InteractionHub {
         Self {
             sessions: Mutex::new(HashMap::new()),
             events_tx,
+            todo_store: None,
+        }
+    }
+
+    pub fn with_data_dir(events_tx: broadcast::Sender<ServerEvent>, data_dir: PathBuf) -> Self {
+        Self {
+            sessions: Mutex::new(HashMap::new()),
+            events_tx,
+            todo_store: Some(TodoDiskStore::open(&data_dir)),
         }
     }
 
@@ -167,6 +180,9 @@ impl InteractionHub {
     pub fn clear_session(&self, session_id: &str) {
         if let Ok(mut guard) = self.sessions.lock() {
             guard.remove(session_id);
+        }
+        if let Some(ref store) = self.todo_store {
+            store.delete(session_id);
         }
     }
 
@@ -370,7 +386,12 @@ impl InteractionHub {
     pub fn set_todos(&self, session_id: &str, items: Vec<TodoItem>) {
         {
             let mut guard = self.sessions.lock().expect("interaction lock poisoned");
-            guard.entry(session_id.to_string()).or_default().todos = items.clone();
+            let entry = guard.entry(session_id.to_string()).or_default();
+            entry.todos = items.clone();
+            entry.todos_loaded = true;
+        }
+        if let Some(ref store) = self.todo_store {
+            store.save(session_id, &items);
         }
         let _ = self.events_tx.send(ServerEvent::TodoState {
             session_id: session_id.to_string(),
@@ -379,11 +400,15 @@ impl InteractionHub {
     }
 
     pub fn todos(&self, session_id: &str) -> Vec<TodoItem> {
-        let guard = self.sessions.lock().expect("interaction lock poisoned");
-        guard
-            .get(session_id)
-            .map(|e| e.todos.clone())
-            .unwrap_or_default()
+        let mut guard = self.sessions.lock().expect("interaction lock poisoned");
+        let entry = guard.entry(session_id.to_string()).or_default();
+        if !entry.todos_loaded {
+            entry.todos_loaded = true;
+            if let Some(loaded) = self.todo_store.as_ref().and_then(|s| s.load(session_id)) {
+                entry.todos = loaded;
+            }
+        }
+        entry.todos.clone()
     }
 
     pub fn snapshot_interactions(
@@ -449,13 +474,13 @@ impl Tool for TodoWriteTool {
     }
 
     fn access(&self) -> ToolAccess {
-        ToolAccess::Read
+        ToolAccess::Write
     }
 
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "更新当前会话的多步骤待办任务清单。".into(),
+            description: "更新当前会话的多步骤待办任务清单（自动持久化落盘）。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -464,11 +489,11 @@ impl Tool for TodoWriteTool {
                         "items": {
                             "type": "object",
                             "properties": {
-                                "text": { "type": "string" },
-                                "status": { "type": "string", "enum": ["pending", "in_progress", "completed"] },
+                                "content": { "type": "string", "description": "待办事项内容（兼容旧别名 text）" },
+                                "text": { "type": "string", "description": "content 的兼容别名" },
+                                "status": { "type": "string", "enum": ["pending", "in_progress", "completed", "skipped", "failed"] },
                                 "priority": { "type": "string", "enum": ["high", "medium", "low"] }
-                            },
-                            "required": ["text"]
+                            }
                         }
                     }
                 },
@@ -482,34 +507,38 @@ impl Tool for TodoWriteTool {
             return ToolResult::err("缺少数组参数 items。");
         };
         let mut parsed = Vec::with_capacity(arr.len());
-        for item in arr {
+        for (idx, item) in arr.iter().enumerate() {
             let Some(obj) = item.as_object() else {
-                continue;
+                return ToolResult::err(format!("items[{idx}] 必须是 JSON 对象。"));
             };
-            let Some(text) = obj.get("text").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) else {
-                continue;
-            };
-            let status = match obj
-                .get("status")
+            let Some(text) = obj
+                .get("content")
+                .or_else(|| obj.get("text"))
                 .and_then(Value::as_str)
-                .map(|s| s.to_ascii_lowercase())
-                .as_deref()
-            {
-                Some("in_progress") => TodoStatus::InProgress,
-                Some("completed") => TodoStatus::Completed,
-                Some("skipped") => TodoStatus::Skipped,
-                Some("failed") => TodoStatus::Failed,
-                _ => TodoStatus::Pending,
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
+                return ToolResult::err(format!("items[{idx}] 缺少非空的 content（或 text）字段。"));
             };
-            let priority = match obj
-                .get("priority")
-                .and_then(Value::as_str)
-                .map(|s| s.to_ascii_lowercase())
-                .as_deref()
-            {
-                Some("high") => TodoPriority::High,
-                Some("low") => TodoPriority::Low,
-                _ => TodoPriority::Medium,
+            let status = match obj.get("status").filter(|v| !v.is_null()) {
+                None => TodoStatus::Pending,
+                Some(v) => match v.as_str().map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+                    Some("pending") => TodoStatus::Pending,
+                    Some("in_progress") => TodoStatus::InProgress,
+                    Some("completed") => TodoStatus::Completed,
+                    Some("skipped") => TodoStatus::Skipped,
+                    Some("failed") => TodoStatus::Failed,
+                    _ => return ToolResult::err(format!("items[{idx}].status 非法：仅支持 pending / in_progress / completed / skipped / failed。")),
+                },
+            };
+            let priority = match obj.get("priority").filter(|v| !v.is_null()) {
+                None => TodoPriority::Medium,
+                Some(v) => match v.as_str().map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+                    Some("high") => TodoPriority::High,
+                    Some("medium") => TodoPriority::Medium,
+                    Some("low") => TodoPriority::Low,
+                    _ => return ToolResult::err(format!("items[{idx}].priority 非法：仅支持 high / medium / low。")),
+                },
             };
             parsed.push(TodoItem {
                 text: text.to_string(),

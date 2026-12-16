@@ -127,6 +127,11 @@ async fn create_automation(
             }
             Json(StringValueDto::some(result_name)).into_response()
         }
+        Err(e) if e.starts_with("SYSTEM_PROTECTED:") => (
+            StatusCode::FORBIDDEN,
+            Json(ApiError::new("FORBIDDEN", e)),
+        )
+            .into_response(),
         Err(e) => bad_request(e),
     }
 }
@@ -154,6 +159,11 @@ async fn put_automation(
                 .invalidate(invalidate_scopes::AUTOMATIONS, Some(id));
             Json(saved).into_response()
         }
+        Err(e) if e.starts_with("SYSTEM_PROTECTED:") => (
+            StatusCode::FORBIDDEN,
+            Json(ApiError::new("FORBIDDEN", e)),
+        )
+            .into_response(),
         Err(e) => bad_request(e),
     }
 }
@@ -171,6 +181,11 @@ async fn copy_automation(
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Ok(false) => not_found(format!("Automation '{id}' not found")),
+        Err(e) if e.starts_with("SYSTEM_PROTECTED:") => (
+            StatusCode::FORBIDDEN,
+            Json(ApiError::new("FORBIDDEN", e)),
+        )
+            .into_response(),
         Err(e) => internal_error(e),
     }
 }
@@ -216,6 +231,11 @@ async fn set_automation_scope(
             }
             Json(StringValueDto::some(res)).into_response()
         }
+        Err(e) if e.starts_with("SYSTEM_PROTECTED:") => (
+            StatusCode::FORBIDDEN,
+            Json(ApiError::new("FORBIDDEN", e)),
+        )
+            .into_response(),
         Err(e) => internal_error(e),
     }
 }
@@ -238,6 +258,11 @@ async fn patch_automation_binding(
         }
         Ok(false) => not_found(format!("Automation '{id}' not found")),
         Err(e) if e.starts_with("INVALID_BINDING:") => bad_request(e),
+        Err(e) if e.starts_with("SYSTEM_PROTECTED:") => (
+            StatusCode::FORBIDDEN,
+            Json(ApiError::new("FORBIDDEN", e)),
+        )
+            .into_response(),
         Err(e) => internal_error(e),
     }
 }
@@ -253,6 +278,11 @@ async fn delete_automation(
                 .invalidate(invalidate_scopes::AUTOMATIONS, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Err(e) if e.starts_with("SYSTEM_PROTECTED:") => (
+            StatusCode::FORBIDDEN,
+            Json(ApiError::new("FORBIDDEN", e)),
+        )
+            .into_response(),
         Err(e) => internal_error(e),
     }
 }

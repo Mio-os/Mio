@@ -68,7 +68,7 @@ class PluginExtendedBridgesTest {
             }
             """.trimIndent(),
         )
-        manager.installFrom(staging, emptySet())
+        manager.installFrom(staging, emptySet(), confirmHighRisk = true)
         val t = manager.pluginTools().single()
         val empty = JsonObject(emptyMap())
         val out = t.invoke(empty, ToolCallContext(t, t.definition.name, empty, "s1")).text
@@ -118,7 +118,7 @@ class PluginExtendedBridgesTest {
             }
             """.trimIndent(),
         )
-        manager.installFrom(staging, emptySet())
+        manager.installFrom(staging, emptySet(), confirmHighRisk = true)
         val t = manager.pluginTools().single()
         val empty = JsonObject(emptyMap())
         val out = t.invoke(empty, ToolCallContext(t, t.definition.name, empty, "s1")).text

@@ -111,7 +111,19 @@ async fn agent_config_null_stripping_message_session_ids_and_protocol_alignment_
         .run_blocking(move |db| {
             db.append_user(&sid_seed, "m-u1", &[ChatMessagePart::Text { content: "hi".into() }], "user")?;
             db.append_user(&sid_seed, "m-u2", &[ChatMessagePart::Text { content: "second".into() }], "user")?;
-            db.append_user(&sid_seed, "m-sum", &[ChatMessagePart::Text { content: "summary".into() }], "summary")?;
+            db.insert_summary_after(
+                &sid_seed,
+                "m-sum",
+                &ChatMessagePart::Summary {
+                    content: "summary".into(),
+                    folded_from_id: "m-u1".into(),
+                    folded_to_id: "m-u2".into(),
+                    created_at: 1_700_000_000_000,
+                },
+                None,
+                1_700_000_000_000,
+                "m-u2",
+            )?;
             Ok(())
         })
         .await
@@ -131,6 +143,13 @@ async fn agent_config_null_stripping_message_session_ids_and_protocol_alignment_
     assert_eq!(st, StatusCode::OK);
     assert!(drain_invalidates(&mut sse_rx).contains(&(invalidate_scopes::MESSAGES.into(), Some(sid.clone()))));
 
+    // 反例：对非摘要普通消息调用 unfold-summary 必须返回 400 BAD_REQUEST
+    let (st, _) = srv
+        .post("/api/v1/messages/unfold-summary", json!({ "summaryId": "m-u1" }))
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // 正例：真实摘要消息 unfold-summary 返回 200 并推送带 sessionId 的 MESSAGES 失效
     let (st, _) = srv
         .post("/api/v1/messages/unfold-summary", json!({ "summaryId": "m-sum" }))
         .await;

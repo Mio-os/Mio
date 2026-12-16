@@ -80,7 +80,7 @@ object PromptBuilder {
             msgs = listOf(PipelineMessage(ROLE_SYSTEM, config.systemPromptOverride, "systemOverride")) + msgs
         }
 
-        // 6. 最终宏替换（跨消息共享变量表；结构化工具历史行跳过宏改写）
+        // 6. 最终宏替换（仅对受信任的预设与系统槽位求值；严禁对不可信 chatHistory·* 聊天历史正文求值宏，防 OWASP LLM01 注入）
         ctx.input = lastUser
         eng.feedChat(
             msgs.map {
@@ -91,11 +91,11 @@ object PromptBuilder {
             },
         )
         for (m in msgs) {
-            if (m.segments.isEmpty()) {
+            if (m.segments.isEmpty() && !m.slot.startsWith("chatHistory·")) {
                 val evaluated = eng.apply(m.content) ?: m.content
                 // 预设块内多宏拼接（如 {{memory_global}}\n\n{{memory_assistant}}\n\n{{memory_session}}）
-                // 若部分为空，自动折合多余空行并修剪首尾空白；历史行原文不动。
-                m.content = if (m.slot.startsWith("chatHistory·") || !config.dropEmpty) {
+                // 若部分为空，自动折合多余空行并修剪首尾空白。
+                m.content = if (!config.dropEmpty) {
                     evaluated
                 } else {
                     evaluated.replace(EXCESS_BLANK_LINES, "\n\n").trim()

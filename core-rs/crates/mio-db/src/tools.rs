@@ -102,6 +102,11 @@ pub fn set_session_permission(
     grant_id: Option<&str>,
 ) -> Result<(), DbError> {
     let now = now_ms();
+    let effective_grant = match grant_id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(g) => g.to_string(),
+        None if mode == SessionPermission::Full => uuid::Uuid::new_v4().to_string(),
+        None => String::new(),
+    };
     conn.execute(
         "INSERT INTO session_permission (session_id, mode, grant_id, updated_at)
          VALUES (?1, ?2, ?3, ?4)
@@ -109,7 +114,7 @@ pub fn set_session_permission(
             mode=excluded.mode,
             grant_id=excluded.grant_id,
             updated_at=excluded.updated_at",
-        params![session_id, mode.as_db_str(), grant_id.unwrap_or(""), now],
+        params![session_id, mode.as_db_str(), effective_grant, now],
     )?;
     Ok(())
 }

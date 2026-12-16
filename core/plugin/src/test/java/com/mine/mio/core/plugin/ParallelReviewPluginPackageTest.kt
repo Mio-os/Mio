@@ -88,7 +88,7 @@ class ParallelReviewPluginPackageTest {
             assertEquals("parallel_review", staged.manifest.id)
             assertEquals(2, staged.manifest.hooks.size)
             assertTrue(staged.manifest.hooks.all { it.attachment == "opt_in" })
-            manager.installFrom(staged.stagingDir, existingToolNames = emptySet(), removeSource = true)
+            manager.installFrom(staged.stagingDir, existingToolNames = emptySet(), removeSource = true, confirmHighRisk = true)
             bridge.syncNow()
 
             val activities = CopyOnWriteArrayList<String>()

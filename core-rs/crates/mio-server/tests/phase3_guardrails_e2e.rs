@@ -73,6 +73,7 @@ impl AgentPorts for StuckToolPorts {
                 tool_name: call.name.clone(),
                 text: "exit code 1: unknown flag --fail".into(),
                 is_error: true,
+                required_receipt_id: None,
             }],
             messages: vec![PromptMessage::tool_result(
                 &call.id,

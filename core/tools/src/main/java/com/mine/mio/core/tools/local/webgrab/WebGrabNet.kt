@@ -1,5 +1,76 @@
 package com.mine.mio.core.tools.local.webgrab
 
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.URI
+
+// WebGrab SSRF 防护：DNS 实解拦截回环/私网/链路本地/云元数据/CGNAT/ULA 地址，防止模型或 302 重定向探测内网服务。
+object WebGrabSsrfGuard {
+    private val blockedHosts = setOf(
+        "localhost",
+        "localhost.localdomain",
+        "metadata.google.internal",
+        "metadata.goog",
+        "instance-data",
+    )
+
+    // 返回 null 表示通过；返回非空中文错误说明表示被 SSRF 守卫拒绝。
+    fun checkUrl(rawUrl: String): String? {
+        val uri = try {
+            URI(rawUrl)
+        } catch (_: Throwable) {
+            return "非法 URL：$rawUrl"
+        }
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (scheme != "http" && scheme != "https") {
+            return "仅允许 http/https 协议，已拒绝：$scheme"
+        }
+        val host = uri.host?.trim()?.lowercase()?.trim('[', ']')?.trimEnd('.').orEmpty()
+        if (host.isEmpty()) return "URL 缺少合法主机名：$rawUrl"
+        if (host in blockedHosts || host.endsWith(".localhost") || host.endsWith(".local")) {
+            return "SSRF 防护拦截：禁止抓取本地或保留域名「$host」"
+        }
+        val addrs = try {
+            InetAddress.getAllByName(host)
+        } catch (_: Throwable) {
+            return null
+        }
+        for (addr in addrs) {
+            if (isBlockedAddress(addr)) {
+                return "SSRF 防护拦截：禁止抓取内网/回环/元数据地址（$host → ${addr.hostAddress}）"
+            }
+        }
+        return null
+    }
+
+    internal fun isBlockedAddress(addr: InetAddress): Boolean {
+        if (addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress ||
+            addr.isSiteLocalAddress || addr.isMulticastAddress
+        ) {
+            return true
+        }
+        val bytes = addr.address
+        if (addr is Inet4Address && bytes.size == 4) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            // 不拦截 198.18.0.0/15，避免误杀 Clash/Mihomo/Surge TUN Fake-IP 代理用户
+            if (b0 == 0 || (b0 == 100 && b1 in 64..127) || (b0 == 169 && b1 == 254) || b0 >= 240) {
+                return true
+            }
+        } else if (addr is Inet6Address && bytes.size == 16) {
+            val b0 = bytes[0].toInt() and 0xFF
+            if ((b0 and 0xFE) == 0xFC) return true
+            val isMappedV4 = (0..9).all { bytes[it] == 0.toByte() } &&
+                bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
+            if (isMappedV4) {
+                return isBlockedAddress(InetAddress.getByAddress(bytes.copyOfRange(12, 16)))
+            }
+        }
+        return false
+    }
+}
+
 // 地址规范化：只放行 http/https，其余协议一律拒绝（进 WebView 前的唯一地址闸门）。
 object WebGrabUrl {
 

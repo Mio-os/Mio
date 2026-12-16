@@ -60,6 +60,7 @@ pub struct WebAuthManager {
     web_password: Option<String>,
     hide_lock_profile: bool,
     web_ui_enabled: bool,
+    media_ephemeral_secret: String,
     sessions: Mutex<HashMap<String, SessionRecord>>,
     rate_limits: Mutex<HashMap<String, RateLimitRecord>>,
 }
@@ -72,13 +73,30 @@ impl WebAuthManager {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
+        let mut raw = [0u8; 32];
+        rand::rng().fill_bytes(&mut raw);
+        let media_ephemeral_secret = URL_SAFE_NO_PAD.encode(raw);
         Self {
             web_password,
             hide_lock_profile: cfg.hide_lock_profile,
             web_ui_enabled: cfg.web_dir.is_some(),
+            media_ephemeral_secret,
             sessions: Mutex::new(HashMap::new()),
             rate_limits: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// 媒体直链 HMAC 签发/验签密钥：优先用 `--token`；当仅配 `--web-password` 而 `--token` 为空时
+    /// 绝不退回空串放空门，改用进程级 CSPRNG 密钥签名；完全无鉴权模式才允许返回空串。
+    pub fn effective_media_secret(&self, auth: &ServerAuth) -> String {
+        let tok = auth.secret_token().trim();
+        if !tok.is_empty() {
+            return tok.to_string();
+        }
+        if self.is_auth_required(auth) {
+            return self.media_ephemeral_secret.clone();
+        }
+        String::new()
     }
 
     pub fn is_web_ui_enabled(&self) -> bool {
@@ -522,7 +540,20 @@ pub fn extract_session_cookie(headers: &HeaderMap) -> Option<String> {
     None
 }
 
+pub fn is_trust_proxy_enabled() -> bool {
+    std::env::var("MIO_TRUST_PROXY")
+        .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes"))
+        .unwrap_or(false)
+}
+
 pub fn is_secure_request(headers: &HeaderMap) -> bool {
+    is_secure_request_with_trust(headers, is_trust_proxy_enabled())
+}
+
+pub fn is_secure_request_with_trust(headers: &HeaderMap, trust_proxy: bool) -> bool {
+    if !trust_proxy {
+        return false;
+    }
     if let Some(proto) = headers
         .get("x-forwarded-proto")
         .and_then(|v| v.to_str().ok())
@@ -575,10 +606,7 @@ pub fn build_clear_cookie(secure: bool) -> String {
 }
 
 fn resolve_rate_limit_key(headers: &HeaderMap, peer_ip: Option<&str>) -> String {
-    let trust_proxy = std::env::var("MIO_TRUST_PROXY")
-        .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes"))
-        .unwrap_or(false);
-    if trust_proxy {
+    if is_trust_proxy_enabled() {
         if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
             if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
                 return first.to_string();

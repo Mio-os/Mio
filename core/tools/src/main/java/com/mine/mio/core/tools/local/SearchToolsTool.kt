@@ -61,12 +61,12 @@ class SearchToolsTool(
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent {
-        val query = (arguments["query"] as? JsonPrimitive)?.content?.trim().orEmpty()
+        com.mine.mio.core.tools.ToolArgGuards.rejectUnknownKeys(arguments, setOf("query", "limit"), SEARCH_TOOL_NAME)?.let { return it }
+        val query = (arguments["query"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
         if (query.isEmpty()) {
             return ToolResultContent("❌ 缺少搜索关键词（参数 query）", isError = true)
         }
-        val limit = ((arguments["limit"] as? JsonPrimitive)?.content?.toIntOrNull() ?: DEFAULT_LIMIT)
-            .coerceIn(1, MAX_LIMIT)
+        val limit = com.mine.mio.core.tools.ToolArgGuards.optPositiveInt(arguments, "limit", DEFAULT_LIMIT, MAX_LIMIT)
 
         val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
         val identity = com.mine.mio.core.domain.tool.TurnIdentity(call.sessionId, runSource = call.runSource, context = call.context)

@@ -43,6 +43,12 @@ internal class BrowserSessionCoordinator(
     }
 
     fun createTab(owner: Activity, url: String, desktopMode: Boolean = false): BrowserTabRuntime {
+        while (tabs.size >= MAX_TABS) {
+            val victim = tabs.firstOrNull { it.id != activeTabId } ?: tabs.first()
+            tabs.remove(victim)
+            victim.bridge?.close()
+            victim.view?.let(::releaseWebView)
+        }
         val view = createBrowserView(owner, navigation, desktopMode)
         val tab = BrowserTabRuntime(
             id = "tab-${++nextTabSeq}",
@@ -264,5 +270,9 @@ internal class BrowserSessionCoordinator(
         override fun closeWindow(view: WebView) {
             tabFor(view)?.let { closeTab(it.id) }
         }
+    }
+
+    private companion object {
+        const val MAX_TABS = 12
     }
 }

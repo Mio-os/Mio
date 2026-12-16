@@ -560,6 +560,7 @@ impl PluginHttpClient {
             .map_err(|_| format!("不支持的 HTTP 方法：{}", req.method))?;
         let timeout = Duration::from_millis(
             req.timeout_ms
+                .filter(|&v| v > 0)
                 .unwrap_or(DEFAULT_HTTP_TIMEOUT_MS)
                 .clamp(MIN_HTTP_TIMEOUT_MS, MAX_HTTP_TIMEOUT_MS),
         );

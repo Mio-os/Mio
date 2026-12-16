@@ -1,7 +1,10 @@
 package com.mine.mio.core.plugin
 
 import com.mine.mio.core.domain.tool.PluginHostApi
+import com.mine.mio.core.domain.tool.PluginPermission
+import com.mine.mio.core.domain.tool.PluginPermissionTier
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.model.McpTransport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,20 +64,15 @@ class PluginManager(
         pluginsDir.listFiles { f ->
             f.isDirectory && !f.name.startsWith(".") && !f.name.endsWith(".installing")
         }?.forEach { dir ->
-            val manifestFile = File(dir, MANIFEST_FILE)
-            val scriptFile = File(dir, SCRIPT_FILE)
-            if (!manifestFile.exists() || !scriptFile.exists()) {
-                broken += BrokenPlugin(dir.name, dir, "缺少 manifest.json 或 main.js")
-                return@forEach
-            }
             try {
+                val loaded = AgentPluginLoader.loadFromDir(dir)
                 valid += InstalledPlugin(
-                    manifest = PluginManifestParser.parse(manifestFile.readText()),
-                    script = scriptFile.readText(),
-                    enabled = state.enabled[dir.name] ?: true,
+                    manifest = loaded.manifest,
+                    script = loaded.script,
+                    enabled = state.enabled[loaded.manifest.id] ?: state.enabled[dir.name] ?: true,
                     dir = dir,
                     skillNames = scanSkillNames(dir),
-                    uiEnabled = state.uiEnabled[dir.name] ?: true,
+                    uiEnabled = state.uiEnabled[loaded.manifest.id] ?: state.uiEnabled[dir.name] ?: true,
                 )
             } catch (e: PluginException) {
                 broken += BrokenPlugin(dir.name, dir, e.message ?: "清单不兼容")
@@ -117,31 +115,68 @@ class PluginManager(
     override suspend fun stageFromZip(zipBytes: ByteArray): StagedPlugin =
         stageFromZip(zipBytes, File(pluginsDir.parentFile, "plugin-staging"))
 
-    // zip → 暂存目录（.zip/.minepkg 导入第一步）：解压 + zip-slip 守卫 + manifest 预检；授权安装走 installFrom。
+    // zip → 暂存目录（.zip/.minepkg 导入第一步）：解压 + zip-slip/zip-bomb/软链守卫 + 顶层平铺 + manifest 预检；授权安装走 installFrom。
     suspend fun stageFromZip(zipBytes: ByteArray, stagingRoot: File): StagedPlugin {
-        val stagingDir = File(stagingRoot, "stage-${System.currentTimeMillis()}")
+        if (zipBytes.size > MAX_ZIP_BYTES) {
+            throw PluginException("插件 ZIP 压缩包超过上限（最大 ${MAX_ZIP_BYTES / (1024 * 1024)} MiB）")
+        }
+        val stagingDir = File(stagingRoot, "stage-${System.currentTimeMillis()}-${java.util.UUID.randomUUID().toString().take(8)}")
         stagingDir.mkdirs()
         try {
+            val stageCanon = stagingDir.canonicalFile
+            var entryCount = 0
+            var totalBytes = 0L
+            val buf = ByteArray(16 * 1024)
             ZipInputStream(zipBytes.inputStream()).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
-                    val target = File(stagingDir, entry.name)
-                    if (!target.canonicalPath.startsWith(stagingDir.canonicalPath + File.separator)) {
+                    entryCount++
+                    if (entryCount > MAX_ZIP_ENTRIES) {
+                        throw PluginException("插件 ZIP 条目数过多（>$MAX_ZIP_ENTRIES），疑似 ZIP 炸弹，已拒装")
+                    }
+                    val cleanName = entry.name.replace('\\', '/')
+                    if (cleanName.startsWith("/") || cleanName.contains('\u0000') ||
+                        cleanName.split('/').any { it == ".." }
+                    ) {
+                        throw PluginException("zip 条目越界（疑似 zip-slip）：${entry.name}")
+                    }
+                    val target = File(stageCanon, cleanName)
+                    val targetCanon = target.canonicalFile
+                    if (targetCanon != stageCanon && !targetCanon.path.startsWith(stageCanon.path + File.separator)) {
                         throw PluginException("zip 条目越界（疑似 zip-slip）：${entry.name}")
                     }
                     if (entry.isDirectory) {
                         target.mkdirs()
                     } else {
                         target.parentFile?.mkdirs()
-                        target.outputStream().use { zip.copyTo(it) }
+                        var entryBytes = 0L
+                        target.outputStream().use { out ->
+                            while (true) {
+                                val n = zip.read(buf)
+                                if (n < 0) break
+                                entryBytes += n
+                                totalBytes += n
+                                if (entryBytes > MAX_ZIP_ENTRY_BYTES || totalBytes > MAX_ZIP_TOTAL_BYTES) {
+                                    throw PluginException("插件 ZIP 解压体积超过安全上限，疑似 ZIP 炸弹，已拒装")
+                                }
+                                out.write(buf, 0, n)
+                            }
+                        }
+                        if (java.nio.file.Files.isSymbolicLink(target.toPath())) {
+                            throw PluginException("插件包禁止包含符号链接：${entry.name}")
+                        }
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
                 }
             }
+            AgentPluginLoader.normalizeExtractedDir(stagingDir)
         } catch (e: PluginException) {
             stagingDir.deleteRecursively()
             throw e
+        } catch (e: Throwable) {
+            stagingDir.deleteRecursively()
+            throw PluginException("解压插件 ZIP 失败：${e.message ?: e.javaClass.simpleName}")
         }
         val manifest = try {
             precheck(stagingDir)
@@ -152,7 +187,7 @@ class PluginManager(
         return StagedPlugin(manifest, stagingDir, skillNames = scanSkillNames(stagingDir))
     }
 
-    // 授权安装（D6 安装门后的落地）：预检 → 原子换位 → 重扫。
+    // 授权安装（D6 安装门后的落地）：预检 → 高危权限二次确认门 → 原子换位 → 重扫。
     // existingToolNames = 现役工具名；同名插件覆盖升级时自动排除旧版本自身的工具名，但仍拦截与其他工具撞名。
     override suspend fun installFrom(
         stagingDir: File,
@@ -161,13 +196,27 @@ class PluginManager(
         confirmHighRisk: Boolean,
     ): PluginManifest {
         val manifest = precheck(stagingDir)
+        val hasHighRisk = PluginPermission.resolveAll(manifest.permissions)
+            .any { it.tier == PluginPermissionTier.HIGH_RISK } ||
+            manifest.mcpServers.any { it.transport == McpTransport.STDIO }
+        if (hasHighRisk && !confirmHighRisk) {
+            throw PluginException(
+                "插件「${manifest.name}」包含高危权限或本地子进程 MCP，必须经用户二次确认（confirmHighRisk=true）后才允许安装",
+            )
+        }
         val ownOldTools = _plugins.value.firstOrNull { it.manifest.id == manifest.id }
             ?.manifest?.tools?.map { it.name }?.toSet().orEmpty()
         val incoming = manifest.tools.map { it.name }.toSet()
         val clash = incoming.intersect(existingToolNames - ownOldTools)
         if (clash.isNotEmpty()) throw PluginException("工具名与现役工具撞名，拒装：${clash.joinToString()}")
-        val target = File(pluginsDir, manifest.id)
-        val tmp = File(pluginsDir, "${manifest.id}.installing")
+        val rootCanon = pluginsDir.canonicalFile
+        val target = File(rootCanon, manifest.id)
+        val tmp = File(rootCanon, "${manifest.id}.installing")
+        if (!target.canonicalFile.path.startsWith(rootCanon.path + File.separator) ||
+            !tmp.canonicalFile.path.startsWith(rootCanon.path + File.separator)
+        ) {
+            throw PluginException("插件安装目录越界：${manifest.id}")
+        }
         tmp.deleteRecursively()
         stagingDir.copyRecursively(tmp)
         target.deleteRecursively()
@@ -181,7 +230,7 @@ class PluginManager(
         return manifest
     }
 
-    // 生成区扫描：各工作环境 /workspace（= envs/<id>/files）根与其一级子目录里「manifest.json + main.js」齐备的目录。
+    // 生成区扫描：各工作环境 /workspace（= envs/<id>/files）根与其一级子目录里符合插件规范的目录。
     override suspend fun scanDevPlugins(): List<DevPlugin> {
         val envsRoot = devEnvsRoot ?: return emptyList()
         return envsRoot.listFiles { f -> f.isDirectory }.orEmpty()
@@ -189,13 +238,15 @@ class PluginManager(
             .flatMap { envDir ->
                 val envName = readEnvName(envDir)
                 val workspace = File(envDir, "files")
-                candidateDirs(workspace).map { dir ->
-                    DevPlugin(
-                        manifest = PluginManifestParser.parse(File(dir, MANIFEST_FILE).readText()),
-                        dir = dir,
-                        envName = envName,
-                        skillNames = scanSkillNames(dir),
-                    )
+                candidateDirs(workspace).mapNotNull { dir ->
+                    runCatching { AgentPluginLoader.loadFromDir(dir) }.getOrNull()?.let { loaded ->
+                        DevPlugin(
+                            manifest = loaded.manifest,
+                            dir = dir,
+                            envName = envName,
+                            skillNames = scanSkillNames(dir),
+                        )
+                    }
                 }
             }
     }
@@ -206,10 +257,10 @@ class PluginManager(
             if (looksLikePlugin(workspace)) add(workspace)
             workspace.listFiles { f -> f.isDirectory && looksLikePlugin(f) }?.let(::addAll)
         }
-        return dirs.filter { runCatching { PluginManifestParser.parse(File(it, MANIFEST_FILE).readText()) }.isSuccess }
+        return dirs.filter { runCatching { AgentPluginLoader.loadFromDir(it) }.isSuccess }
     }
 
-    private fun looksLikePlugin(dir: File) = File(dir, MANIFEST_FILE).isFile && File(dir, SCRIPT_FILE).isFile
+    private fun looksLikePlugin(dir: File) = AgentPluginLoader.looksLikePlugin(dir)
 
     private fun scanSkillNames(pluginDir: File): List<String> =
         File(pluginDir, SKILLS_DIR).takeIf { it.isDirectory }?.listFiles().orEmpty()
@@ -227,15 +278,12 @@ class PluginManager(
         (json.parseToJsonElement(meta.readText()) as? JsonObject)?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }
     }.getOrNull() ?: envDir.name
 
-    // 预检：manifest 解析校验 + main.js 语法与函数在场干跑（生产走真 V8 无桥沙箱；无引擎单测走静态声明检查）。
+    // 预检：清单解析校验（兼容 Agent Plugins 1.0.0 与历史 manifest.json）+ JS 语法与函数在场干跑。
     private suspend fun precheck(dir: File): PluginManifest {
-        val manifestFile = File(dir, MANIFEST_FILE)
-        if (!manifestFile.exists()) throw PluginException("缺少 manifest.json")
-        val scriptFile = File(dir, SCRIPT_FILE)
-        if (!scriptFile.exists()) throw PluginException("缺少 main.js")
-        val manifest = PluginManifestParser.parse(manifestFile.readText())
+        val loaded = AgentPluginLoader.loadFromDir(dir)
+        val manifest = loaded.manifest
         manifest.ui?.let { ui -> verifyUiEntryExists(dir, ui.entry) }
-        val script = scriptFile.readText()
+        val script = loaded.script
         val runtimeHooks = manifest.runtime?.let { rt ->
             listOfNotNull(
                 rt.onStart?.takeIf { it.isNotBlank() },
@@ -246,11 +294,13 @@ class PluginManager(
         val agentHooks = manifest.hooks.map { it.handler to false }
         val commandHandlers = manifest.commands.map { it.handler to false }
         val requiredFunctions = manifest.tools.map { it.name to true } + runtimeHooks + agentHooks + commandHandlers
-        val engine = jsEngine
-        if (engine != null) {
-            engine.precheck(script, manifest.id, requiredFunctions)
-        } else {
-            PluginStaticScriptChecker.precheck(script, requiredFunctions)
+        if (script.isNotEmpty() || requiredFunctions.isNotEmpty()) {
+            val engine = jsEngine
+            if (engine != null) {
+                engine.precheck(script, manifest.id, requiredFunctions)
+            } else {
+                PluginStaticScriptChecker.precheck(script, requiredFunctions)
+            }
         }
         return manifest
     }
@@ -344,5 +394,9 @@ class PluginManager(
         const val STATE_FILE = "state.json"
         const val SKILLS_DIR = "skills"
         const val DATA_DIR = ".data"
+        const val MAX_ZIP_BYTES = 32 * 1024 * 1024
+        const val MAX_ZIP_ENTRIES = 1_000
+        const val MAX_ZIP_ENTRY_BYTES = 16L * 1024 * 1024
+        const val MAX_ZIP_TOTAL_BYTES = 64L * 1024 * 1024
     }
 }

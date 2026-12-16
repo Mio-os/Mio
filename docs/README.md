@@ -11,18 +11,18 @@
 |---|---|---|
 | **系统总览与运行时** | [system-overview.md](architecture/system-overview.md) | ✅ 双核同协议 + 三端 UI 共集 + Android 单进程默认主进程 Rust 与 Desktop Sidecar 已落地 |
 | **Agent 循环与 Harness** | [agent-loop-and-harness.md](architecture/agent-loop-and-harness.md) | ✅ 双核无硬步数循环 + 软着陆 + DoomLoop + Steer 已落地（双核在并行工具批、Harness 形态与恢复链存在差异，见正文核对表） |
-| **权限、审批与零信任安全** | [permissions-and-safety.md](architecture/permissions-and-safety.md) | ✅ 三档权限格 + `.mio/hooks.json` SHA-256 零信任 + 常量时间鉴权 + `enc:v1:` 已落地（双核安全缺口如实标注于正文） |
+| **权限、审批与零信任安全** | [permissions-and-safety.md](architecture/permissions-and-safety.md) | ✅ 双核三档权限格（`ALWAYS_ASK` 优先于 `FULL`）+ `config_patch` 防提权 + `.mio/hooks.json` SHA-256 零信任 + 双核插件 `confirmHighRisk`/SSRF/白名单/密钥脱敏 + 全字段 `enc:v1:` 已落地 |
 | **工具管线与内置工具生态** | [tools-pipeline-and-builtins.md](architecture/tools-pipeline-and-builtins.md) | ✅ 25 组默认关闭 + 渐进揭示 `search_tools` + L1 32K 外置膜 + 97/96 内置工具已落地 |
 | **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](architecture/workspace-and-workenv.md) | ✅ Rust 全平台 OS 沙箱、PRoot `rootfs/`、`HostFsBackend`、特权文件桥与 Shadow-Git 已落地（JVM 未接线 `sandboxMode` 与 Shadow-Git） |
-| **LLM 协议、多模态与语音** | [llm-and-multimodal.md](architecture/llm-and-multimodal.md) | ✅ 4 大 LLM 线协议、180s/5× 重试、6 视觉窗口、6 ASR / 11 TTS 已落地（ComfyUI/高级创作与原生联网解析双核存差） |
-| **提示词、宏正则与上下文漏斗** | [prompt-and-context-engine.md](architecture/prompt-and-context-engine.md) | ✅ 单轨预设装配 + 400K 有效窗口三层漏斗已落地（JVM 55% 实为 LLM 摘要、ST Macros/Regex 双核存差） |
-| **会话模型、SSE 与可观测性** | [session-timeline-and-events.md](architecture/session-timeline-and-events.md) | ✅ 线性槽位版本 + Blob 外置 + 单连接 SSE/PartPatch/32 作用域 + FlowHub/`mio_eval` 已落地 |
-| **子代理、目标与自动化调度** | [subagents-and-automation.md](architecture/subagents-and-automation.md) | ✅ `SUBAGENT`（深度 3/并发 12/Worktree）+ 无顶 `Goal` + 7 类自动化触发器与 Doze 唤醒已落地 |
-| **知识库（RAG）与长期记忆** | [knowledge-and-memory.md](architecture/knowledge-and-memory.md) | ✅ `knowledge.db` 混合 RRF+重排 + 双层 `memory.db` 乐观锁与自动提取已落地 |
-| **插件、技能与 MCP 扩展** | [plugins-and-skills.md](architecture/plugins-and-skills.md) | ✅ Rust 落地 Agent Plugins 1.0.0 + QuickJS + 4 合 1/SEP-2640 + `code_exec`；JVM 落地 `2026-07-28` MCP Apps/Tasks 与旧 `manifest.json` |
-| **存储基线、备份与多节点隔离** | [storage-and-multi-node.md](architecture/storage-and-multi-node.md) | ✅ `mio`/`knowledge`/`memory` 三库字节互通 + `enc:v1:` + L0–L3 多节点隔离已落地（`usage`/`runtime` 为 JVM 独有，ZIP v3 跨核互导待对齐） |
+| **LLM 协议、多模态与语音** | [llm-and-multimodal.md](architecture/llm-and-multimodal.md) | ✅ 4 大 LLM 线协议、180s/5× 重试、6/10→4 视觉窗口、Rust ComfyUI Canvas 图编译与原生搜索 `SearchUpdate`、6 ASR / 11 TTS 已落地 |
+| **提示词、宏正则与上下文漏斗** | [prompt-and-context-engine.md](architecture/prompt-and-context-engine.md) | ✅ 单轨预设装配（免对 `chatHistory` 求值宏）+ 双核统一 `162K` 软顶/`128K` 兜底 + 零成本 L2 观察遮蔽与按会话 L3 熔断已落地 |
+| **会话模型、SSE 与可观测性** | [session-timeline-and-events.md](architecture/session-timeline-and-events.md) | ✅ 线性槽位版本 + Blob 外置 + 单连接 SSE（心跳不篡改 `Last-Event-ID`）/32 作用域 + 6 类磁盘 Sidecar 级联清理 + `spawn_blocking` 可观测/FlowHub/`mio_eval` 已落地 |
+| **子代理、目标与自动化调度** | [subagents-and-automation.md](architecture/subagents-and-automation.md) | ✅ 双核真 3 层 `SUBAGENT`（12/父、24/树、异步并行扇出、Worktree RAII、停滞监控）+ 无顶 `Goal` + IANA DST Cron 与统一后台作业中心已落地 |
+| **知识库（RAG）与长期记忆** | [knowledge-and-memory.md](architecture/knowledge-and-memory.md) | ✅ `knowledge.db` 混合 RRF+重排 + 双层 `memory.db`（`foreign_keys = ON` + `EXTRACT_CURSOR` 对齐 + UTF-8 字节预算 + Mem0 增量提取）已落地 |
+| **插件、技能与 MCP 扩展** | [plugins-and-skills.md](architecture/plugins-and-skills.md) | ✅ 双核 Agent Plugins 1.0.0（JVM 兼容旧 `manifest.json`）+ `2026-07-28` MCP Apps/Tasks/分页/连接池/OAuth + Rust 4 合 1/SEP-2640 + `code_exec` 失败关闭与 L1 外置已落地 |
+| **存储基线、备份与多节点隔离** | [storage-and-multi-node.md](architecture/storage-and-multi-node.md) | ✅ `mio`/`knowledge`/`memory` 三库字节互通 + 双向流式 ZIP v3（`1 GiB`、`PRAGMA integrity_check`、回滚日志与暂停媒体任务）+ L0–L3 `NodeStorageLayout` 全收口已落地 |
 | **Client-Server 协议与契约** | [api-and-protocol.md](specs/api-and-protocol.md) · [contracts.json](specs/contracts.json) | ✅ 19 项节点能力、32 项 SSE `invalidate` 作用域与线协议枚举三方机器锁死 |
-| **Agent 限制与上下文漏斗契约** | [agent-limits.md](specs/agent-limits.md) | ✅ 无硬步数锁 + 可选上限软着陆 + 400K 有效窗口三层漏斗 + 极简物理安全底座 |
+| **Agent 限制与上下文漏斗契约** | [agent-limits.md](specs/agent-limits.md) | ✅ 无硬步数锁 + 可选上限软着陆 + `162K` 有效窗口三层漏斗 + 双核极简物理安全底座 |
 
 ---
 

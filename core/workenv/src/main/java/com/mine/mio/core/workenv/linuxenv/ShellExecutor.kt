@@ -150,11 +150,15 @@ class ShellExecutor(
         }
         val hostBinds = collectHostBinds(rootDir, workspace, effectiveExternal, skills, effectiveCwdFile)
         val effectiveCwd = resolveEffectiveCwd(rawCwd, workspace, effectiveCwdFile, hostBinds)
-        val offlineResolvFile = if (!allowNetwork) {
-            File(envTmpDir, ".mio-offline-resolv.conf").apply { writeBytes(ByteArray(0)) }
-        } else {
-            null
+        // Fail-Closed：Android 非 Root PRoot 共享宿主机网络命名空间且不拦直连 IP，
+        // 严禁仅靠挂载 /etc/resolv.conf 伪装为“已物理断网”；请求断网时直接诚实拒绝。
+        if (!allowNetwork) {
+            throw WorkEnvShellException(
+                "Android 非 Root PRoot 无法提供内核级网络命名空间断网隔离（Fail-Closed 已拒绝 sandboxNetwork=deny）。" +
+                    "如需在严格沙箱中运行容器命令，请将 sandboxNetwork 设为 inherit。",
+            )
         }
+        val offlineResolvFile: File? = null
         return Prep(
             envId = envId,
             imageId = imageId,

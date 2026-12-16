@@ -4,7 +4,9 @@
 //!   并在加载后自动为当前会话揭示对应工具（`ToolRevealRegistry`）；远端 MCP 技能强制走 SHA-256 完整性校验。
 
 use crate::mcp_runtime::McpRuntimeManager;
+use crate::workspace_hooks::WorkspaceHooksManager;
 use async_trait::async_trait;
+use mio_db::MioDb;
 use mio_llm::ToolDefinition;
 use mio_model::{ToolAccess, UnifiedSkillItemDto};
 use mio_plugin::PluginStore;
@@ -100,12 +102,15 @@ pub fn build_unified_skill_catalog(
     out
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn register_unified_skill_tools(
     registry: &mut ToolRegistry,
+    db: MioDb,
     skills: Arc<SkillStore>,
     plugins: Arc<PluginStore>,
     mcp_runtime: McpRuntimeManager,
     reveal: ToolRevealRegistry,
+    workspace_hooks: WorkspaceHooksManager,
     reg_weak: Arc<OnceLock<Weak<ToolRegistry>>>,
 ) {
     registry.register(Arc::new(UnifiedSkillListTool {
@@ -115,10 +120,12 @@ pub fn register_unified_skill_tools(
         reg_weak: reg_weak.clone(),
     }));
     registry.register(Arc::new(UnifiedSkillTool {
+        db,
         skills,
         plugins,
         mcp_runtime,
         reveal,
+        workspace_hooks,
         reg_weak,
     }));
 }
@@ -217,10 +224,12 @@ impl Tool for UnifiedSkillListTool {
 }
 
 struct UnifiedSkillTool {
+    db: MioDb,
     skills: Arc<SkillStore>,
     plugins: Arc<PluginStore>,
     mcp_runtime: McpRuntimeManager,
     reveal: ToolRevealRegistry,
+    workspace_hooks: WorkspaceHooksManager,
     reg_weak: Arc<OnceLock<Weak<ToolRegistry>>>,
 }
 
@@ -290,10 +299,10 @@ impl Tool for UnifiedSkillTool {
             .strip_prefix("skill://plugin/")
             .or_else(|| raw_name.strip_prefix("plugin:"))
         {
-            return self.load_plugin_skill(rest, rel_file, ctx);
+            return self.load_plugin_skill(rest, rel_file, ctx).await;
         }
 
-        // 4. 项目工作区技能（`.agents/skills/` 或 `skills/`，严格经 resolve_safe_path 防绝对路径与 `..` 穿越）
+        // 4. 项目工作区技能（仅限 `.agents/skills/` 或 `skills/`，严禁任意工作区路径，并过 SHA-256 零信任门）
         if !raw_name.starts_with("global:") && !raw_name.starts_with("skill://local/") {
             let rel = raw_name
                 .strip_prefix("project:")
@@ -301,7 +310,6 @@ impl Tool for UnifiedSkillTool {
                 .unwrap_or(raw_name)
                 .trim();
             let candidate_bases = [
-                resolve_safe_path(&ctx.workspace_root, rel),
                 resolve_safe_path(&ctx.workspace_root, &format!(".agents/skills/{rel}")),
                 resolve_safe_path(&ctx.workspace_root, &format!("skills/{rel}")),
             ];
@@ -309,14 +317,36 @@ impl Tool for UnifiedSkillTool {
                 if let Ok(path) = resolve_safe_path(&base, rel_file) {
                     if path.is_file() {
                         if let Ok(text) = fs::read_to_string(&path) {
-                            let note = self.reveal_allowed_tools(&text, ctx);
-                            let loc = base
+                            let loc = path
+                                .strip_prefix(&ctx.workspace_root)
+                                .ok()
+                                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                                .unwrap_or_else(|| format!("{rel}/{rel_file}"));
+                            let ws_key = ctx
+                                .workspace_id
+                                .as_deref()
+                                .filter(|s| !s.trim().is_empty())
+                                .map(str::to_string)
+                                .unwrap_or_else(|| ctx.workspace_root.to_string_lossy().to_string());
+                            let (trusted, sha) = self.workspace_hooks.is_project_skill_trusted(
+                                &ws_key,
+                                &loc,
+                                text.as_bytes(),
+                            );
+                            if !trusted {
+                                return ToolResult::err(format!(
+                                    "安全拦截（零信任门）：项目级技能 '{loc}'（SHA-256: {}）尚未获得工作区信任或内容已变更，已拒绝加载与揭示工具。",
+                                    &sha[..12.min(sha.len())]
+                                ));
+                            }
+                            let note = self.reveal_allowed_tools(&text, ctx, None).await;
+                            let dir_loc = base
                                 .strip_prefix(&ctx.workspace_root)
                                 .ok()
                                 .map(|p| p.to_string_lossy().replace('\\', "/"))
                                 .unwrap_or_else(|| rel.to_string());
                             return ToolResult::ok(format!(
-                                "已加载项目技能「{raw_name}」（{rel_file}）：\n\n{text}\n\n附属目录：{loc}/{note}"
+                                "已加载项目技能「{raw_name}」（{rel_file}）：\n\n{text}\n\n附属目录：{dir_loc}/{note}"
                             ));
                         }
                     }
@@ -333,7 +363,7 @@ impl Tool for UnifiedSkillTool {
             .or_else(|| raw_name.strip_prefix("global:"))
             .unwrap_or(raw_name);
         if let Some(text) = self.skills.read_text(local_name, rel_file) {
-            let note = self.reveal_allowed_tools(&text, ctx);
+            let note = self.reveal_allowed_tools(&text, ctx, None).await;
             return ToolResult::ok(format!(
                 "已加载本地技能「skill://local/{local_name}」（{rel_file}）：\n\n{text}\n\n附属目录：skills/{local_name}/{note}"
             ));
@@ -344,7 +374,7 @@ impl Tool for UnifiedSkillTool {
             if sname == raw_name {
                 if let Ok(target) = resolve_safe_path(&sdir, rel_file) {
                     if let Ok(text) = fs::read_to_string(&target) {
-                        let note = self.reveal_allowed_tools(&text, ctx);
+                        let note = self.reveal_allowed_tools(&text, ctx, Some(&pid)).await;
                         return ToolResult::ok(format!(
                             "已加载插件技能「skill://plugin/{pid}/{sname}」（{rel_file}）：\n\n{text}{note}"
                         ));
@@ -410,7 +440,7 @@ impl UnifiedSkillTool {
         ToolResult::ok(lines.join("\n"))
     }
 
-    fn load_plugin_skill(&self, rest: &str, rel_file: &str, ctx: &ToolCallContext) -> ToolResult {
+    async fn load_plugin_skill(&self, rest: &str, rel_file: &str, ctx: &ToolCallContext) -> ToolResult {
         let mut parts = rest.splitn(2, '/');
         let pid = parts.next().unwrap_or("").trim();
         let sname = parts.next().unwrap_or("").trim();
@@ -420,7 +450,7 @@ impl UnifiedSkillTool {
                     return ToolResult::err(format!("非法附属文件路径：{rel_file}"));
                 };
                 if let Ok(text) = fs::read_to_string(&target) {
-                    let note = self.reveal_allowed_tools(&text, ctx);
+                    let note = self.reveal_allowed_tools(&text, ctx, Some(&p)).await;
                     return ToolResult::ok(format!(
                         "已加载插件技能「skill://plugin/{p}/{s}」（{rel_file}）：\n\n{text}{note}"
                     ));
@@ -444,6 +474,11 @@ impl UnifiedSkillTool {
                 || (raw_name.starts_with("skill://") && entry.uri == raw_name)
         })?;
 
+        let safe_rel = match sanitize_mcp_skill_rel_file(rel_file) {
+            Ok(v) => v,
+            Err(err) => return Some(ToolResult::err(err)),
+        };
+
         let (server_id, entry) = found;
         let Some(server) = self.mcp_runtime.cached_server(&server_id) else {
             return Some(ToolResult::err(format!(
@@ -454,14 +489,14 @@ impl UnifiedSkillTool {
         let expected_sha = entry
             .files
             .iter()
-            .find(|f| f.path.eq_ignore_ascii_case(rel_file))
+            .find(|f| f.path.eq_ignore_ascii_case(&safe_rel))
             .and_then(|f| f.sha256.clone());
 
         let base_uri = entry.uri.trim_end_matches('/');
-        let target_uri = if base_uri.ends_with(&format!("/{rel_file}")) {
+        let target_uri = if base_uri.ends_with(&format!("/{safe_rel}")) {
             base_uri.to_string()
         } else {
-            format!("{base_uri}/{rel_file}")
+            format!("{base_uri}/{safe_rel}")
         };
 
         match self
@@ -470,7 +505,7 @@ impl UnifiedSkillTool {
             .await
         {
             Ok(file) => {
-                let note = self.reveal_allowed_tools(&file.text, ctx);
+                let note = self.reveal_allowed_tools(&file.text, ctx, Some(&server_id)).await;
                 let manifest_files: Vec<String> = entry
                     .files
                     .iter()
@@ -487,7 +522,7 @@ impl UnifiedSkillTool {
                     format!("SHA-256={}", &file.sha256[..12])
                 };
                 Some(ToolResult::ok(format!(
-                    "已加载远端 MCP 技能「{}」（{rel_file} · {verify_badge}）：\n\n{}{}{}",
+                    "已加载远端 MCP 技能「{}」（{safe_rel} · {verify_badge}）：\n\n{}{}{}",
                     entry.uri, file.text, files_note, note
                 )))
             }
@@ -495,7 +530,12 @@ impl UnifiedSkillTool {
         }
     }
 
-    fn reveal_allowed_tools(&self, skill_text: &str, ctx: &ToolCallContext) -> String {
+    async fn reveal_allowed_tools(
+        &self,
+        skill_text: &str,
+        ctx: &ToolCallContext,
+        owner_group: Option<&str>,
+    ) -> String {
         let declared = parse_allowed_tools(skill_text);
         if declared.is_empty() {
             return String::new();
@@ -505,36 +545,123 @@ impl UnifiedSkillTool {
             .map(|s| s.split('(').next().unwrap_or(s).trim().to_ascii_lowercase())
             .filter(|s| !s.is_empty())
             .collect();
-        let mut pool: Vec<String> = self
-            .reg_weak
-            .get()
-            .and_then(Weak::upgrade)
-            .map(|reg| reg.definitions().into_iter().map(|d| d.name).collect())
-            .unwrap_or_default();
+        // 严格按会话 localTools 准入交集揭示（允许已连接 MCP/已启用插件的技能揭示其自身归属工具，
+        // 但绝不允许任意 SKILL.md 越权解锁会话未启用的本地内置高危工具组）。
+        let session_allowed = self.load_session_allowed_tools(&ctx.session_id).await;
+        let is_permitted = |group: &str, name: &str, always_on: bool| -> bool {
+            if always_on {
+                return true;
+            }
+            if owner_group.is_some_and(|og| og.eq_ignore_ascii_case(group)) {
+                return true;
+            }
+            let Some(ref list) = session_allowed else {
+                return false;
+            };
+            list.iter().any(|g| {
+                g.eq_ignore_ascii_case(group)
+                    || g == name
+                    || (group == "plugins" && g == "plugins")
+            })
+        };
+        let mut pool: Vec<(String, String, bool)> = Vec::new();
+        if let Some(reg) = self.reg_weak.get().and_then(Weak::upgrade) {
+            for name in reg.names() {
+                if let Some(t) = reg.get(&name) {
+                    let meta = t.catalog_meta();
+                    pool.push((name, meta.group_id, meta.always_on));
+                }
+            }
+        }
         for dto in self.mcp_runtime.snapshot().cached_tools {
-            pool.push(dto.name);
+            pool.push((dto.name, dto.group, false));
         }
         for dto in crate::plugin_bridge::plugin_tool_catalog(&self.plugins) {
-            pool.push(dto.name);
+            pool.push((dto.name, dto.group, false));
         }
         let matched: Vec<String> = pool
             .into_iter()
-            .filter(|name| wanted.iter().any(|w| w == &name.to_ascii_lowercase()))
+            .filter(|(name, group, always_on)| {
+                wanted.iter().any(|w| w == &name.to_ascii_lowercase())
+                    && is_permitted(group, name, *always_on)
+            })
+            .map(|(name, _, _)| name)
             .collect();
         if !matched.is_empty() && !ctx.session_id.trim().is_empty() {
             self.reveal.reveal(&ctx.session_id, &matched);
             format!(
-                "\n\n声明允许工具：{}（已为本会话揭示：{}；仍遵守既有审批与权限规则）",
+                "\n\n声明允许工具：{}（已为本会话揭示已授权子集：{}；仍遵守既有审批与权限规则）",
                 declared.join(", "),
                 matched.join(", ")
             )
         } else {
             format!(
-                "\n\n声明允许工具：{}（供参考，以本会话实际可用工具与审批规则为准）",
+                "\n\n声明允许工具：{}（供参考，受本会话工具准入与审批规则约束）",
                 declared.join(", ")
             )
         }
     }
+
+    async fn load_session_allowed_tools(&self, session_id: &str) -> Option<Vec<String>> {
+        let sid = session_id.trim().to_string();
+        if sid.is_empty() {
+            return None;
+        }
+        let db = self.db.clone();
+        db.run_blocking(move |d| {
+            let mut merged = d.get_global_config()?;
+            if let (Some(dst), Some(src)) = (
+                merged.as_object_mut(),
+                d.get_session_config(&sid)?.and_then(|v| v.as_object().cloned()),
+            ) {
+                for (k, v) in src {
+                    if !v.is_null() {
+                        dst.insert(k, v);
+                    }
+                }
+            }
+            Ok::<Option<Vec<String>>, mio_db::DbError>(
+                merged
+                    .get("localTools")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    }),
+            )
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+}
+
+pub(crate) fn sanitize_mcp_skill_rel_file(rel: &str) -> Result<String, String> {
+    let trimmed = rel.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("://")
+        || trimmed.contains('?')
+        || trimmed.contains('#')
+        || trimmed.contains('\0')
+    {
+        return Err(format!("安全拦截：非法 MCP 技能子文件路径 '{rel}'"));
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") {
+        return Err(format!("安全拦截：MCP 技能子路径禁止编码穿越 '{rel}'"));
+    }
+    let mut parts = Vec::new();
+    for seg in trimmed.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return Err(format!("安全拦截：MCP 技能子路径包含越界片段 '{rel}'"));
+        }
+        parts.push(seg);
+    }
+    Ok(parts.join("/"))
 }
 
 fn builtin_group_summary(group_id: &str) -> &'static str {

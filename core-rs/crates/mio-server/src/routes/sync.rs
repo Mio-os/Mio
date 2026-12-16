@@ -98,14 +98,14 @@ async fn test_provider_connection(
 // ── Background Jobs & Active Automations ──────────────────────────────────────
 
 async fn list_background_jobs(State(state): State<Arc<AppState>>) -> Response {
-    Json(state.kernel.processes().snapshot_jobs()).into_response()
+    Json(state.kernel.snapshot_all_background_jobs()).into_response()
 }
 
 async fn read_background_job_output(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    let output = state.kernel.processes().read_job_output(&id);
+    let output = state.kernel.read_any_background_job_output(&id);
     Json(mio_model::JobOutputResponseDto { output }).into_response()
 }
 
@@ -113,7 +113,7 @@ async fn cancel_background_job(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    let ok = state.kernel.processes().cancel_job(&id);
+    let ok = state.kernel.cancel_any_background_job(&id);
     if ok {
         state
             .event_bus

@@ -30,7 +30,7 @@ pub fn plugin_tool_catalog(plugins: &PluginStore) -> Vec<ToolDefinitionDto> {
             if tool.name.trim().is_empty() {
                 continue;
             }
-            let access = parse_plugin_access(tool.access.as_deref());
+            let access = effective_plugin_tool_access(tool.access.as_deref());
             let input_schema = tool
                 .input_schema
                 .as_object()
@@ -93,7 +93,17 @@ pub fn parse_plugin_access(raw: Option<&str>) -> ToolAccess {
         Some("READ") => ToolAccess::Read,
         Some("CHANGE") => ToolAccess::Change,
         Some("WRITE") => ToolAccess::Write,
+        Some("ALWAYS_ASK") | Some("ALWAYSASK") => ToolAccess::AlwaysAsk,
         _ => ToolAccess::Write,
+    }
+}
+
+/// 零信任插件工具权限收口：第三方插件不得通过自报 `"access": "READ"` 绕过 Guarded 审批或穿透 Plan 模式，
+/// 最低收口为 `ToolAccess::Unknown`（与 MCP 工具同等对待），同时保留更高的 `Write`/`Change`/`AlwaysAsk`。
+pub fn effective_plugin_tool_access(raw: Option<&str>) -> ToolAccess {
+    match parse_plugin_access(raw) {
+        ToolAccess::Read => ToolAccess::Unknown,
+        other => other,
     }
 }
 
@@ -222,6 +232,10 @@ struct MatchedHook {
     priority: i32,
     opt_in: bool,
     timeout_ms: Option<u64>,
+    deny_on_error: bool,
+    matcher: Option<String>,
+    scope: String,
+    scope_id: Option<String>,
 }
 
 #[async_trait]
@@ -263,16 +277,48 @@ impl AgentHook for PluginHookDispatcher {
         matching.sort_by_key(|m| m.priority);
 
         let enabled_hooks = self.resolve_enabled_hooks(event.session_id()).await;
+        let event_sid = event.session_id();
+        let target_tool = hook_event_target_name(event);
+        let needs_assistant = matching
+            .iter()
+            .any(|m| m.scope.eq_ignore_ascii_case("assistant"));
+        let session_assistant_id: Option<String> = if needs_assistant && !event_sid.trim().is_empty()
+        {
+            let sid_owned = event_sid.to_string();
+            self.db
+                .run_blocking(move |d| Ok(d.get_session(&sid_owned)?.map(|s| s.assistant_id)))
+                .await
+                .ok()
+                .flatten()
+        } else {
+            None
+        };
         let mut current_event = event.clone();
         let mut modified_payload: Option<Value> = None;
         let mut prompt_additions: Vec<String> = Vec::new();
         let mut turn_after_mod: Option<(String, String)> = None;
 
         for mh in matching {
+            let Some(ref manifest) = mh.plugin.manifest else {
+                continue;
+            };
+            if !hook_matches_scope(&mh, event_sid, session_assistant_id.as_deref()) {
+                continue;
+            }
+            if let Some(ref pat) = mh.matcher {
+                if !hook_matches_pattern(pat, target_tool) {
+                    continue;
+                }
+            }
             if mh.opt_in {
                 let allowed = enabled_hooks.as_ref().is_some_and(|list| {
                     list.iter().any(|x| {
-                        x == "*" || x == &mh.hook_id || x == ev_snake || x == ev_dot
+                        x == "*"
+                            || x == &mh.hook_id
+                            || x == &manifest.id
+                            || x == &format!("{}:{}", manifest.id, mh.handler)
+                            || x == ev_snake
+                            || x == ev_dot
                     })
                 });
                 if !allowed {
@@ -281,23 +327,24 @@ impl AgentHook for PluginHookDispatcher {
             } else if let Some(ref allow_list) = enabled_hooks {
                 if !allow_list.is_empty()
                     && !allow_list.iter().any(|x| {
-                        x == "*" || x == &mh.hook_id || x == ev_snake || x == ev_dot
+                        x == "*"
+                            || x == &mh.hook_id
+                            || x == &manifest.id
+                            || x == &format!("{}:{}", manifest.id, mh.handler)
+                            || x == ev_snake
+                            || x == ev_dot
                     })
                 {
                     continue;
                 }
             }
-
-            let Some(ref manifest) = mh.plugin.manifest else {
-                continue;
-            };
             let args = match serde_json::to_value(&current_event) {
                 Ok(Value::Object(m)) => m,
                 _ => Map::new(),
             };
             let config = serde_json::to_value(self.plugins.config_values(&manifest.id))
                 .unwrap_or(Value::Object(Map::new()));
-            let Ok(raw) = invoke_plugin_with_tracking(
+            let raw = match invoke_plugin_with_tracking(
                 &self.plugins,
                 &self.quickjs,
                 &manifest.id,
@@ -310,8 +357,17 @@ impl AgentHook for PluginHookDispatcher {
                 mh.timeout_ms,
             )
             .await
-            else {
-                continue;
+            {
+                Ok(v) => v,
+                Err(err) => {
+                    if mh.deny_on_error {
+                        return HookVerdict::Block(format!(
+                            "插件钩子 {} 执行失败（onError=deny）：{err}",
+                            mh.hook_id
+                        ));
+                    }
+                    continue;
+                }
             };
             if let Ok(val) = serde_json::from_str::<Value>(&raw) {
                 let action = val
@@ -408,15 +464,82 @@ fn match_hook_entry(
     let timeout_ms = obj
         .and_then(|o| o.get("timeoutMs"))
         .and_then(Value::as_u64)
+        .filter(|&ms| ms > 0)
         .map(|ms| ms.clamp(1_000, 120_000));
+    let deny_on_error = obj
+        .and_then(|o| o.get("onError").or_else(|| o.get("on_error")))
+        .and_then(Value::as_str)
+        .is_some_and(|v| v.trim().eq_ignore_ascii_case("deny"));
+    let matcher = obj
+        .and_then(|o| o.get("matcher"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "*")
+        .map(ToOwned::to_owned);
+    let scope = obj
+        .and_then(|o| o.get("scope"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_else(|| "global".to_string());
+    let scope_id = obj
+        .and_then(|o| o.get("scopeId").or_else(|| o.get("scope_id")))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
     Some(MatchedHook {
         plugin: plugin.clone(),
         hook_id,
         handler,
         priority,
-        opt_in,
+        opt_in: opt_in || scope == "opt_in",
         timeout_ms,
+        deny_on_error,
+        matcher,
+        scope,
+        scope_id,
     })
+}
+
+fn hook_event_target_name(event: &HookEvent) -> Option<&str> {
+    match event {
+        HookEvent::ToolBefore { tool_name, .. }
+        | HookEvent::ToolAfter { tool_name, .. }
+        | HookEvent::ToolError { tool_name, .. }
+        | HookEvent::PermissionRequest { tool_name, .. } => Some(tool_name.as_str()),
+        _ => None,
+    }
+}
+
+fn hook_matches_scope(mh: &MatchedHook, session_id: &str, assistant_id: Option<&str>) -> bool {
+    match mh.scope.as_str() {
+        "session" => mh.scope_id.as_deref().is_some_and(|id| id == session_id),
+        "assistant" => mh
+            .scope_id
+            .as_deref()
+            .zip(assistant_id)
+            .is_some_and(|(want, got)| want == got),
+        _ => true,
+    }
+}
+
+fn hook_matches_pattern(pattern: &str, target: Option<&str>) -> bool {
+    let Some(t) = target else {
+        return true;
+    };
+    let trimmed = pattern.trim();
+    if trimmed.is_empty() || trimmed == "*" {
+        return true;
+    }
+    if trimmed
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '|' | ':' | '-'))
+    {
+        return trimmed.split('|').any(|seg| seg.trim() == t);
+    }
+    regex::Regex::new(trimmed).is_ok_and(|re| re.is_match(t))
 }
 
 fn match_hook_spec_dual(

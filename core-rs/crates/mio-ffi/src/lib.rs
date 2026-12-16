@@ -121,12 +121,13 @@ impl EmbeddedMioServer {
         let blob_root = options.data_dir.join(mio_db::blob_store::DIR_NAME);
         let key_dir = options.data_dir.join("no-backup");
         let db = MioDb::open_with_paths(&db_path, &blob_root, &key_dir, key_protector)?;
-        let kernel = AgentKernel::with_adapters_and_db_dir(
+        let kernel = AgentKernel::try_with_adapters_and_db_dir(
             db,
             options.data_dir.clone(),
             resolved_databases_dir,
             adapters,
-        );
+        )
+        .map_err(|e| anyhow::anyhow!(e))?;
 
         let state = Arc::new(AppState {
             node_id: identity.state.node_id.clone(),

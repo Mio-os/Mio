@@ -145,7 +145,7 @@ impl AgentKernel {
 
     pub fn active_automation_runs(&self) -> Vec<mio_model::ActiveBackgroundRunDto> {
         let runs = self.runs();
-        let tasks = self.automations.list();
+        let tasks = self.automations.list_all();
         runs.into_iter()
             .filter(|r| r.state == "RUNNING" && r.source == mio_model::RunSource::Schedule)
             .map(|r| {
@@ -168,6 +168,115 @@ impl AgentKernel {
                 }
             })
             .collect()
+    }
+
+    /// 统一聚合后台任务快照（Shell 进程 + 后台视频任务 + ComfyUI 绘图任务，1:1 对齐 JVM `BackgroundJobRegistry`）。
+    pub fn snapshot_all_background_jobs(&self) -> Vec<mio_model::BackgroundJobSnapshotDto> {
+        let mut jobs = self.processes.snapshot_jobs();
+        for vt in self.creation_profiles.list_video_tasks() {
+            let state = match vt.phase.trim() {
+                "已完成" | "COMPLETED" => "finished",
+                "失败" | "FAILED" => "failed",
+                "已暂停" | "已停止" | "已取消" | "CANCELLED" => "cancelled",
+                _ => "running",
+            }
+            .to_string();
+            let finished_at = (state != "running").then_some(vt.updated);
+            let title = if vt.prompt.trim().is_empty() {
+                format!("视频生成 · {}", vt.profile_name)
+            } else {
+                vt.prompt.chars().take(48).collect()
+            };
+            jobs.push(mio_model::BackgroundJobSnapshotDto {
+                id: vt.id,
+                env_id: "media".to_string(),
+                command: format!("video:{}", vt.profile_name),
+                state,
+                started_at: vt.updated,
+                finished_at,
+                exit: None,
+                error: (vt.phase == "失败").then(|| vt.detail.clone()),
+                kind: "MEDIA".to_string(),
+                title,
+                session_id: (!vt.owner.trim().is_empty()).then_some(vt.owner),
+                summary: if vt.detail.is_empty() {
+                    vt.phase
+                } else {
+                    vt.detail
+                },
+                artifacts: Vec::new(),
+                cancel_action: "STOP_TRACKING".to_string(),
+            });
+        }
+        for cj in self.creation_profiles.list_comfy_jobs() {
+            let state = match cj.state.trim() {
+                "已完成" | "COMPLETED" => "finished",
+                "失败" | "FAILED" => "failed",
+                "已暂停" | "已取消" | "CANCELLED" => "cancelled",
+                _ => "running",
+            }
+            .to_string();
+            jobs.push(mio_model::BackgroundJobSnapshotDto {
+                id: cj.id,
+                env_id: "media".to_string(),
+                command: "comfyui".to_string(),
+                state,
+                started_at: 0,
+                finished_at: None,
+                exit: None,
+                error: (cj.state == "失败").then(|| cj.detail.clone()),
+                kind: "MEDIA".to_string(),
+                title: "ComfyUI 图像任务".to_string(),
+                session_id: (!cj.owner.trim().is_empty()).then_some(cj.owner),
+                summary: if cj.detail.is_empty() {
+                    cj.state
+                } else {
+                    cj.detail
+                },
+                artifacts: cj
+                    .image
+                    .into_iter()
+                    .map(|uri| mio_model::JobArtifactDto {
+                        kind: "image".to_string(),
+                        uri,
+                        label: "生成图片".to_string(),
+                    })
+                    .collect(),
+                cancel_action: "UNSUPPORTED".to_string(),
+            });
+        }
+        jobs.sort_by_key(|j| std::cmp::Reverse(j.started_at));
+        jobs
+    }
+
+    pub fn read_any_background_job_output(&self, id: &str) -> String {
+        let shell = self.processes.read_job_output(id);
+        if !shell.is_empty() {
+            return shell;
+        }
+        if let Some(vt) = self.creation_profiles.get_video_task(id) {
+            return format!("[{}] {}", vt.phase, vt.detail);
+        }
+        if let Some(cj) = self
+            .creation_profiles
+            .list_comfy_jobs()
+            .into_iter()
+            .find(|j| j.id == id)
+        {
+            return format!("[{}] {}", cj.state, cj.detail);
+        }
+        String::new()
+    }
+
+    pub fn cancel_any_background_job(&self, id: &str) -> bool {
+        if self.processes.cancel_job(id) {
+            return true;
+        }
+        if self.creation_profiles.get_video_task(id).is_some() {
+            self.creation_profiles.stop_video_task(id);
+            return true;
+        }
+        false
     }
 
     pub fn tool_catalog(&self) -> Vec<mio_model::ToolDefinitionDto> {
@@ -222,8 +331,15 @@ impl AgentKernel {
         task_id: &str,
         override_session_id: Option<String>,
     ) -> Result<String, String> {
-        self.automations.check_dispatch_slot(task_id)?;
-        let mut task = self.automations.get(task_id).ok_or_else(|| format!("自动化任务 '{task_id}' 不存在。"))?;
+        let mut task = self
+            .automations
+            .get_internal(task_id)
+            .ok_or_else(|| format!("自动化任务 '{task_id}' 不存在。"))?;
+        let mut active_guard = self.automations.try_claim_slot(
+            task_id,
+            &format!("pending:{task_id}:{}", Uuid::new_v4()),
+            &task.title,
+        )?;
 
         if let Some(watch_job) = task
             .cancel_on_job_id
@@ -233,13 +349,12 @@ impl AgentKernel {
             .map(ToOwned::to_owned)
         {
             let still_running = self
-                .processes
-                .snapshot_jobs()
+                .snapshot_all_background_jobs()
                 .iter()
                 .any(|j| j.id == watch_job && j.state.eq_ignore_ascii_case("running"));
             if !still_running {
                 task.enabled = false;
-                let _ = self.automations.upsert(task);
+                let _ = self.automations.upsert_internal(task);
                 let _ = self.events_tx.send(ServerEvent::Invalidate {
                     scope: invalidate_scopes::AUTOMATIONS.to_string(),
                     id: Some(task_id.to_string()),
@@ -410,16 +525,15 @@ impl AgentKernel {
         let parts = vec![ChatMessagePart::Text {
             content: prompt_text,
         }];
-        let mut active_guard = self
-            .automations
-            .register_active_task_run_guarded(task_id, &session_id, &task.title);
+        active_guard.rebind_session(&session_id);
 
         if task.execution == mio_model::ExecutionKind::Inject
             && self
                 .enqueue_steer(&session_id, parts.clone(), message_source::SCHEDULE)
                 .await
         {
-            active_guard.disarm();
+            // Inject 仅将提示词插话进既有运行回合（非独立 Schedule Run），必须立即释放自动化占位槽防永久泄漏
+            drop(active_guard);
             self.automations
                 .record_outcome(task_id, Some(&session_id), None);
             return Ok(session_id);
@@ -482,5 +596,33 @@ impl AgentKernel {
                 }
             });
         }
+        // 子代理卡顿看护后台巡检（每 30 秒检查一次；人工审批/问答期间暂停计时）
+        let kernel_stall = self.clone();
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(std::time::Duration::from_secs(30));
+            loop {
+                ticker.tick().await;
+                let notices = kernel_stall
+                    .subagent_stalls
+                    .poll_stalled(now_epoch_ms(), |child_sid| {
+                        let (approvals, questions) =
+                            kernel_stall.interactions.snapshot_interactions(child_sid);
+                        !approvals.is_empty() || !questions.is_empty()
+                    });
+                for notice in notices {
+                    let msg = format!(
+                        "[子代理卡顿提醒] 子代理「{}」（agent_id={}，child_session_id={}）已连续 {} 分钟无新进展，可调用 agent_list / agent_send / agent_interrupt 检查或干预。",
+                        notice.title, notice.agent_id, notice.child_session_id, notice.elapsed_minutes
+                    );
+                    kernel_stall
+                        .deliver_subagent_receipt(
+                            &notice.parent_session_id,
+                            format!("stall:{}:{}", notice.agent_id, notice.stage),
+                            msg,
+                        )
+                        .await;
+                }
+            }
+        });
     }
 }

@@ -219,6 +219,61 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
                     None => Vec::new(),
                 }
             }
+            Some("response.output_item.done") => {
+                let Some(item) = frame.get("item").and_then(Value::as_object) else {
+                    return Vec::new();
+                };
+                if json_str(item, "type") != Some("web_search_call") {
+                    return Vec::new();
+                }
+                let mut queries = Vec::new();
+                if let Some(q) = item
+                    .get("action")
+                    .and_then(|a| a.get("query"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    queries.push(Value::String(q.to_string()));
+                }
+                let mut sources = Vec::new();
+                if let Some(arr) = item
+                    .get("action")
+                    .and_then(|a| a.get("sources"))
+                    .and_then(Value::as_array)
+                {
+                    for s in arr {
+                        if let Some(url) = s.get("url").and_then(Value::as_str).filter(|u| !u.is_empty()) {
+                            let title = s.get("title").and_then(Value::as_str).unwrap_or(url);
+                            sources.push(json!({ "title": title, "url": url }));
+                        }
+                    }
+                }
+                vec![ChatStreamEvent::SearchUpdate(json!({
+                    "provider": "openai_responses",
+                    "status": json_str(item, "status").unwrap_or("completed"),
+                    "queries": queries,
+                    "sources": sources
+                }))]
+            }
+            Some("response.output_text.annotation.added") => {
+                let Some(ann) = frame.get("annotation").and_then(Value::as_object) else {
+                    return Vec::new();
+                };
+                if json_str(ann, "type") != Some("url_citation") {
+                    return Vec::new();
+                }
+                let Some(url) = json_str(ann, "url").filter(|u| !u.is_empty()) else {
+                    return Vec::new();
+                };
+                let title = json_str(ann, "title").unwrap_or(url);
+                vec![ChatStreamEvent::SearchUpdate(json!({
+                    "provider": "openai_responses",
+                    "status": "completed",
+                    "queries": [],
+                    "sources": [{ "title": title, "url": url }]
+                }))]
+            }
             Some("response.completed") => vec![ChatStreamEvent::done()],
             Some("response.incomplete") => {
                 let reason = frame

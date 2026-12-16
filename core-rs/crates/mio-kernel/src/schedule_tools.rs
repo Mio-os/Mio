@@ -241,10 +241,13 @@ impl Tool for ScheduleCreateTool {
             Ok(v) => v,
             Err(e) => return ToolResult::err(e),
         };
-        let max_runs = args
-            .get("max_runs")
-            .and_then(Value::as_i64)
-            .and_then(|n| (n >= 1).then_some(n as i32));
+        let max_runs = match args.get("max_runs").filter(|v| !v.is_null()) {
+            None => None,
+            Some(v) => match v.as_i64() {
+                Some(n) if n >= 1 => Some(n as i32),
+                _ => return ToolResult::err("max_runs 必须是 ≥1 的整数。"),
+            },
+        };
         let cancel_on_job_id = args
             .get("cancel_on_job_id")
             .and_then(Value::as_str)
@@ -435,7 +438,7 @@ impl Tool for ScheduleUpdateTool {
         }
         let has_timing = ["after_seconds", "at", "daily", "weekly", "cron"]
             .iter()
-            .any(|k| args.contains_key(*k));
+            .any(|k| args.get(*k).is_some_and(|v| !v.is_null()));
         if has_timing {
             match parse_schedule_trigger(args) {
                 Ok((trigger, recurring, _)) => {

@@ -44,7 +44,7 @@ class PluginWorkspaceBridgesTest {
         File(sRo, "main.js").writeText(
             """async function probe_ro() { return JSON.stringify({ wWrite: typeof mio.workenv.writeText, aTrig: typeof mio.automation.trigger, skDel: typeof mio.skills.delete, fork: typeof mio.sessions }); }""",
         )
-        manager.installFrom(sRo, emptySet())
+        manager.installFrom(sRo, emptySet(), confirmHighRisk = true)
         val tRo = manager.pluginTools().first { it.definition.name == "probe_ro" }
         val rRo = tRo.invoke(JsonObject(emptyMap()), ToolCallContext(tRo, "probe_ro", JsonObject(emptyMap()), "s1"))
         assertTrue(rRo.text.contains(""""wWrite":"undefined""""))
@@ -71,7 +71,7 @@ class PluginWorkspaceBridgesTest {
             }
             """.trimIndent(),
         )
-        manager.installFrom(sRw, emptySet())
+        manager.installFrom(sRw, emptySet(), confirmHighRisk = true)
         val tRw = manager.pluginTools().first { it.definition.name == "run_b" }
         val rRw = tRw.invoke(JsonObject(emptyMap()), ToolCallContext(tRw, "run_b", JsonObject(emptyMap()), "s1"))
         assertTrue(rRw.text.contains(""""okW":true"""))

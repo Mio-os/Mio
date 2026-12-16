@@ -68,12 +68,13 @@ class SessionSearchTool(private val query: SessionQuery) : Tool {
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
-        val q = arguments["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        com.mine.mio.core.tools.ToolArgGuards.rejectUnknownKeys(arguments, setOf("query", "session_id", "limit", "in_events"), TOOL_NAME)?.let { return it }
+        val q = (arguments["query"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         if (q.isEmpty()) return ToolResultContent("❌ 缺少参数 query。", isError = true)
-        val limit = (arguments["limit"]?.jsonPrimitive?.intOrNull ?: DEFAULT_LIMIT).coerceIn(1, MAX_LIMIT)
-        val sessionIdArg = arguments["session_id"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        val limit = com.mine.mio.core.tools.ToolArgGuards.optPositiveInt(arguments, "limit", DEFAULT_LIMIT, MAX_LIMIT)
+        val sessionIdArg = (arguments["session_id"] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
 
-        if (arguments["in_events"]?.jsonPrimitive?.booleanOrNull == true) {
+        if ((arguments["in_events"] as? kotlinx.serialization.json.JsonPrimitive)?.booleanOrNull == true) {
             val sid = sessionIdArg ?: call.sessionId.takeIf { it.isNotBlank() }
                 ?: return ToolResultContent("❌ 事件检索需要会话（缺 session_id 且无会话上下文）。", isError = true)
             val lines = query.searchEvents(sid, q, limit)

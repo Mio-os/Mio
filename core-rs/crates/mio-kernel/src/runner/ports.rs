@@ -204,19 +204,21 @@ impl AgentPorts for DbChatPorts {
         if let Some(proj) = read_project_instructions(&self.workspace_root) {
             extra_macros.insert("project_instructions".to_string(), proj);
         }
-        if let Some(kb_id) = self.knowledge_base_id.as_deref().filter(|s| !s.trim().is_empty()) {
-            if let Some(query) = latest_user_query(&filtered) {
-                if let Ok(res) = self.knowledge_pipeline.search_base(kb_id, &query).await {
-                    if !res.hits.is_empty() {
-                        let rendered = res
-                            .hits
-                            .iter()
-                            .take(5)
-                            .enumerate()
-                            .map(|(i, h)| format!("[知识片段 {} | {}]\n{}", i + 1, h.doc_name, h.text))
-                            .collect::<Vec<_>>()
-                            .join("\n\n");
-                        extra_macros.insert("knowledge_retrieval".to_string(), rendered);
+        if step == 0 && preset_uses_knowledge_retrieval(&self.card, self.preset.as_ref()) {
+            if let Some(kb_id) = self.knowledge_base_id.as_deref().filter(|s| !s.trim().is_empty()) {
+                if let Some(query) = latest_user_query(&filtered) {
+                    if let Ok(res) = self.knowledge_pipeline.search_base(kb_id, &query).await {
+                        if !res.hits.is_empty() {
+                            let rendered = res
+                                .hits
+                                .iter()
+                                .take(5)
+                                .enumerate()
+                                .map(|(i, h)| format!("[知识片段 {} | {}]\n{}", i + 1, h.doc_name, h.text))
+                                .collect::<Vec<_>>()
+                                .join("\n\n");
+                            extra_macros.insert("knowledge_retrieval".to_string(), rendered);
+                        }
                     }
                 }
             }
@@ -262,10 +264,11 @@ impl AgentPorts for DbChatPorts {
         let built = PromptBuilder::build(&self.card, self.preset.as_ref(), &history_lines, &cfg);
         let mut prompt_msgs = built.to_prompt_messages();
         if !self.hook_prompt_additions.is_empty() {
-            prompt_msgs.insert(
-                0,
-                PromptMessage::text("system", self.hook_prompt_additions.join("\n\n")),
-            );
+            // 追加至动态尾部（绝不 insert(0) 破坏静态系统提示前缀），保障 Prompt KV-Cache 命中率
+            prompt_msgs.push(PromptMessage::text(
+                "system",
+                self.hook_prompt_additions.join("\n\n"),
+            ));
         }
         assemble_flow.finish_ok(
             Some("上下文组装完成"),
@@ -276,7 +279,9 @@ impl AgentPorts for DbChatPorts {
     }
 
     fn prefix_revision(&self) -> Option<u64> {
-        Some(self.context_views.get(&self.spec.session_id).revision.max(1))
+        let cv = self.context_views.get(&self.spec.session_id).revision.max(1);
+        let rv = self.tool_reveal.revision(&self.spec.session_id);
+        Some((cv << 32) ^ rv)
     }
 
     async fn request(
@@ -408,11 +413,57 @@ impl AgentPorts for DbChatPorts {
         _step: u32,
         messages: &[PromptMessage],
     ) -> Result<Option<Vec<PromptMessage>>, AgentLoopError> {
-        Ok(batch_mask_tool_messages(
+        let masked = batch_mask_tool_messages(
             self.model.context_tokens,
             &self.effective_config,
             messages,
-        ))
+        );
+        let candidate = masked.as_deref().unwrap_or(messages);
+        let raw_window = if self.model.context_tokens > 0 {
+            self.model.context_tokens
+        } else {
+            mio_prompt::FALLBACK_CONTEXT_WINDOW_TOKENS
+        };
+        let eff_window = mio_prompt::effective_context_window(raw_window) as usize;
+        let trigger_pct = self
+            .effective_config
+            .get("compressTriggerPercent")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(75)
+            .clamp(0, 95) as usize;
+        let est = super::target::estimate_prompt_messages_tokens(candidate);
+        if eff_window > 0
+            && trigger_pct > 0
+            && est >= eff_window.saturating_mul(trigger_pct) / 100
+            && !self
+                .context_views
+                .is_compaction_breaker_open(&self.spec.session_id)
+        {
+            match crate::compressor::compress_inline_with_prefix(
+                &self.llm,
+                &self.retry_config,
+                &self.provider,
+                &self.model,
+                &self.active_tool_definitions(),
+                candidate,
+                self.turn_cancel.clone(),
+            )
+            .await
+            {
+                Ok(Some(compacted)) => {
+                    self.context_views
+                        .record_compaction_success(&self.spec.session_id);
+                    return Ok(Some(compacted));
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    self.context_views
+                        .record_compaction_failure(&self.spec.session_id);
+                    tracing::warn!(session_id = %self.spec.session_id, error = %e, "步内同模型 KV 复用压缩失败，保留现有消息继续");
+                }
+            }
+        }
+        Ok(masked)
     }
 
     async fn finish(&self, _result: &AgentRunResult) -> Result<(), AgentLoopError> {
@@ -501,4 +552,21 @@ impl AgentPorts for DbChatPorts {
         self.record_doom_loop(step, nudged_only, reason);
         Ok(())
     }
+}
+
+fn preset_uses_knowledge_retrieval(card: &PipelineCard, preset: Option<&TavernPreset>) -> bool {
+    const NEEDLE: &str = "{{knowledge_retrieval}}";
+    if card.description.contains(NEEDLE)
+        || card.personality.contains(NEEDLE)
+        || card.scenario.contains(NEEDLE)
+    {
+        return true;
+    }
+    if let Some(p) = preset {
+        return p
+            .entries
+            .iter()
+            .any(|e| e.enabled && !e.marker && e.content.contains(NEEDLE));
+    }
+    false
 }

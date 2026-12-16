@@ -329,33 +329,38 @@ private fun Route.installSessionAndMessageRoutes(services: MioServerServices, ev
         }
         post("/{id}/select") {
             val id = call.requirePathParam("id") ?: return@post
+            val sid = services.messages.sessionIdOf(id)
             services.messages.selectVersion(id)
-            eventBus.invalidate(InvalidateScopes.MESSAGES)
+            eventBus.invalidate(InvalidateScopes.MESSAGES, sid)
             call.respond(BoolResponseDto(true))
         }
         put("/{id}") {
             val id = call.requirePathParam("id") ?: return@put
             val body = call.receive<EditPartsDto>()
+            val sid = services.messages.sessionIdOf(id)
             val updated = services.messages.editMessage(id, body.parts)
-            eventBus.invalidate(InvalidateScopes.MESSAGES)
+            eventBus.invalidate(InvalidateScopes.MESSAGES, sid)
             call.respond(updated)
         }
         delete("/{id}") {
             val id = call.requirePathParam("id") ?: return@delete
+            val sid = services.messages.sessionIdOf(id)
             services.messages.delete(id)
-            eventBus.invalidate(InvalidateScopes.MESSAGES)
+            eventBus.invalidate(InvalidateScopes.MESSAGES, sid)
             call.respond(BoolResponseDto(true))
         }
         post("/{id}/reset-after") {
             val id = call.requirePathParam("id") ?: return@post
+            val sid = services.messages.sessionIdOf(id)
             services.messages.resetAfter(id)
-            eventBus.invalidate(InvalidateScopes.MESSAGES)
+            eventBus.invalidate(InvalidateScopes.MESSAGES, sid)
             call.respond(BoolResponseDto(true))
         }
         post("/unfold-summary") {
             val body = call.receive<UnfoldSummaryDto>()
+            val sid = services.messages.sessionIdOf(body.summaryId)
             services.messages.unfoldSummary(body.summaryId)
-            eventBus.invalidate(InvalidateScopes.MESSAGES)
+            eventBus.invalidate(InvalidateScopes.MESSAGES, sid)
             call.respond(BoolResponseDto(true))
         }
         post("/attachment-referenced") {

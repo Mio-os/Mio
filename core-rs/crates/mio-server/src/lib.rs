@@ -107,6 +107,7 @@ pub fn build_router_with_web(state: Arc<AppState>, web_cfg: WebRuntimeConfig) ->
         .merge(routes::runtime::runtime_routes())
         .merge(routes::sync::sync_routes())
         .with_state(state)
+        .layer(axum::Extension(auth_state.web_auth.clone()))
         .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
         .layer(middleware::from_fn_with_state(
             auth_state.clone(),
@@ -143,7 +144,8 @@ fn spawn_kernel_event_bridge(kernel: &AgentKernel, event_bus: &ServerEventBus) {
                     bus.publish(event);
                 }
                 Err(RecvError::Lagged(n)) => {
-                    tracing::warn!(skipped = n, "kernel event bridge lagged");
+                    tracing::warn!(skipped = n, "kernel event bridge lagged; broadcasting Invalidate(ALL)");
+                    bus.invalidate(mio_model::invalidate_scopes::ALL, None);
                 }
                 Err(RecvError::Closed) => break,
             }
@@ -158,9 +160,14 @@ async fn bearer_auth_middleware(
 ) -> Response {
     let path = req.uri().path().to_string();
     let is_health = path == format!("{API_PREFIX}/health") || path == "/health";
+    let media_secret = auth_state
+        .web_auth
+        .effective_media_secret(&auth_state.app.auth);
     let is_signed_media = (path == format!("{API_PREFIX}/media/content")
         || path == "/media/content")
-        && verify_signed_media_query(auth_state.app.auth.secret_token(), req.uri().query());
+        && !(auth_state.web_auth.is_auth_required(&auth_state.app.auth)
+            && media_secret.trim().is_empty())
+        && verify_signed_media_query(&media_secret, req.uri().query());
 
     if !is_health
         && !is_signed_media

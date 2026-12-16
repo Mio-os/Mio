@@ -65,9 +65,13 @@ internal object DbSnapshot {
         // 副本在暂存区，走 BundledSQLiteDriver 打开校验，关闭后清理副作用 -wal/-shm。
         val conn = BundledSQLiteDriver().open(file.path)
         try {
-            val ok = conn.prepare("PRAGMA quick_check").use { stmt ->
-                stmt.step() && stmt.getText(0).equals("ok", ignoreCase = true)
+            val rows = mutableListOf<String>()
+            conn.prepare("PRAGMA integrity_check").use { stmt ->
+                while (stmt.step()) {
+                    rows += stmt.getText(0)
+                }
             }
+            val ok = rows.size == 1 && rows[0].equals("ok", ignoreCase = true)
             if (!ok) throw DataBackupException("数据库快照完整性校验失败：${file.name}")
             val version = conn.prepare("PRAGMA user_version").use { stmt ->
                 if (!stmt.step()) -1 else stmt.getInt(0)

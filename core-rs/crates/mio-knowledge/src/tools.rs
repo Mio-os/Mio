@@ -38,7 +38,7 @@ impl Tool for SearchKnowledgeTool {
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "kb_id": { "type": "string", "description": "目标知识库 ID（留空则自动匹配首个可用知识库）" },
+                    "kb_id": { "type": "string", "description": "目标知识库 ID（留空则使用当前会话绑定的知识库）" },
                     "query": { "type": "string", "description": "检索关键词或自然语言问题" }
                 },
                 "required": ["query"]
@@ -69,17 +69,19 @@ impl Tool for SearchKnowledgeTool {
             });
         let q = query.to_string();
 
-        let kb_id_opt = match requested_kb {
-            Some(id) => Some(id),
-            None => self
-                .store
-                .run_blocking(|s| Ok(s.list_bases()?.into_iter().next().map(|b| b.id)))
-                .await
-                .unwrap_or(None),
+        let Some(kb_id) = requested_kb else {
+            return ToolResult::err(
+                "当前会话未绑定知识库，且调用未指定 kb_id；请先绑定知识库或显式传入目标 kb_id。",
+            );
         };
-        let Some(kb_id) = kb_id_opt else {
-            return ToolResult::ok("当前节点尚未创建任何知识库。");
-        };
+        let check_id = kb_id.clone();
+        match self.store.run_blocking(move |s| s.get_base(&check_id)).await {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                return ToolResult::err(format!("指定的知识库「{kb_id}」不存在或已被删除。"));
+            }
+            Err(e) => return ToolResult::err(format!("校验知识库失败：{e}")),
+        }
 
         let res: Result<KnowledgeSearchResult, String> = if let Some(searcher) = &self.searcher {
             searcher.search(&kb_id, &q).await

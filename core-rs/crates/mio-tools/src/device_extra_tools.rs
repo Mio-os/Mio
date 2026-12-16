@@ -24,7 +24,7 @@ pub(crate) fn register_extra_device_tools(
 }
 
 fn opt_u64(args: &Map<String, Value>, key: &str) -> Option<u64> {
-    args.get(key).and_then(Value::as_u64)
+    crate::registry::opt_positive_u64(args, key)
 }
 
 fn format_notifications(items: &[DeviceNotification]) -> String {

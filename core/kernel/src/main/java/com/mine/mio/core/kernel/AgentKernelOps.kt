@@ -173,6 +173,7 @@ private suspend fun AgentKernel.finishRun(sessionId: String, runId: RunId, state
         val s = slots[sessionId] ?: return saved.state
         if (s.activeRunId != runId) return saved.state
         records[runId] = saved
+        pruneTerminalRunsLocked()
         progress.emitTerminal(saved)
         liveRuns.end(sessionId, runId)
         when (val next = s.onRunFinished(runId, receiptCommitFailed = unconfirmed)) {
@@ -251,4 +252,17 @@ internal fun AgentKernel.unregisterCascadeChildLocked(childSessionId: String): S
         }
     }
     return if (lastRemoved) parentId else null
+}
+
+private const val MAX_TERMINAL_RUNS_IN_MEMORY = 500
+
+internal fun AgentKernel.pruneTerminalRunsLocked() {
+    val terminal = records.values.filter { it.state != RunState.RUNNING && it.state != RunState.QUEUED }
+    if (terminal.size <= MAX_TERMINAL_RUNS_IN_MEMORY) return
+    terminal.sortedBy { it.startedAt }
+        .take(terminal.size - MAX_TERMINAL_RUNS_IN_MEMORY)
+        .forEach { old ->
+            records.remove(old.runId)
+            done.remove(old.runId)?.complete(Unit)
+        }
 }

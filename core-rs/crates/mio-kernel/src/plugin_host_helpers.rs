@@ -68,10 +68,7 @@ pub async fn run_llm_complete(kernel: &AgentKernel, input: &Value) -> Result<Val
         .get("temperature")
         .and_then(Value::as_f64)
         .map(|f| f as f32);
-    let max_tokens = input
-        .get("maxTokens")
-        .and_then(Value::as_i64)
-        .map(|n| n.clamp(1, 32_768) as i32);
+    let max_tokens = input.get("maxTokens").and_then(Value::as_i64).filter(|&n| n > 0).map(|n| n.clamp(1, 32_768) as i32);
 
     let (model, provider) = resolve_plugin_model(kernel, model_id).await?;
     let mut messages = Vec::new();
@@ -140,24 +137,13 @@ pub async fn run_isolated_agent_task(
     if prompt.trim().is_empty() {
         return Err("mio.agent.runTask 缺少 prompt".to_string());
     }
-    let max_steps = input
-        .get("maxSteps")
-        .and_then(Value::as_u64)
-        .unwrap_or(4)
-        .clamp(1, 10) as usize;
-    let timeout_ms = input
-        .get("timeoutMs")
-        .and_then(Value::as_u64)
-        .unwrap_or(60_000)
-        .clamp(1_000, 120_000);
+    let max_steps = input.get("maxSteps").and_then(Value::as_u64).filter(|&n| n > 0).unwrap_or(4).clamp(1, 10) as usize;
+    let timeout_ms = input.get("timeoutMs").and_then(Value::as_u64).filter(|&n| n > 0).unwrap_or(60_000).clamp(1_000, 120_000);
     let temperature = input
         .get("temperature")
         .and_then(Value::as_f64)
         .map(|f| f as f32);
-    let max_tokens = input
-        .get("maxTokens")
-        .and_then(Value::as_i64)
-        .map(|n| n.clamp(1, 32_768) as i32);
+    let max_tokens = input.get("maxTokens").and_then(Value::as_i64).filter(|&n| n > 0).map(|n| n.clamp(1, 32_768) as i32);
 
     let (model, provider) = resolve_plugin_model(kernel, model_id).await?;
     let mut messages = Vec::new();
@@ -493,6 +479,7 @@ pub fn parse_json_obj(raw: Option<&String>) -> Map<String, Value> {
 
 pub(crate) async fn handle_media_voice_tools_data(
     kernel: &AgentKernel,
+    plugin_id: &str,
     bridge_name: &str,
     args: &[String],
 ) -> Result<Option<String>, String> {
@@ -534,7 +521,12 @@ pub(crate) async fn handle_media_voice_tools_data(
         "__mio_media_file_digest" => {
             let r = req_arg(args, 0, "reference")?;
             let off: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(0);
-            let len: Option<u64> = args.get(2).and_then(|s| s.parse().ok());
+            let len: Option<u64> = args
+                .get(2)
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(|s| s.parse::<u64>().map_err(|_| format!("非法的 length 参数：{s}")))
+                .transpose()?;
             let (slice, _) = media_file_slice(kernel, &r, off, len)?;
             Ok(Some(md5_hex(&slice)))
         }
@@ -596,6 +588,12 @@ pub(crate) async fn handle_media_voice_tools_data(
         }
         "__mio_tools_call" => {
             let name = req_arg(args, 0, "name")?;
+            if matches!(
+                name.as_str(),
+                "config_patch" | "config_create" | "config_delete" | "agent_run" | "code_exec"
+            ) {
+                return Err(format!("安全拦截：禁止插件经 tools.call 调用高危工具 '{name}'"));
+            }
             let tool = kernel
                 .tools()
                 .get(&name)
@@ -605,25 +603,15 @@ pub(crate) async fn handle_media_voice_tools_data(
                 .and_then(|s| serde_json::from_str::<Value>(s).ok())
                 .and_then(|v| v.as_object().cloned())
                 .unwrap_or_default();
-            let sid = args
-                .get(2)
-                .map(|s| s.trim())
-                .filter(|s| !s.is_empty())
-                .unwrap_or("plugin-tool-call")
-                .to_string();
+            mio_tools::validate_known_args(tool.as_ref(), &map)?;
+            // 严禁信任插件入参 session_id（防借壳任意 FULL 会话免审跑 Shell），恒绑定隔离插件域（默认 GUARDED）
+            let sid = format!("plugin:{}", plugin_id.trim());
             let access = tool.access();
             if access != mio_model::ToolAccess::Read {
-                let display = format!("[plugin] {}", tool.approval_display(&map));
+                let display = format!("[plugin:{plugin_id}] {}", tool.approval_display(&map));
                 kernel
                     .interactions()
-                    .check_and_approve(
-                        &sid,
-                        &name,
-                        access,
-                        display,
-                        None,
-                        CancellationToken::new(),
-                    )
+                    .check_and_approve(&sid, &name, access, display, None, CancellationToken::new())
                     .await?;
             }
             let (sandbox_mode, sandbox_allow_network) = resolve_global_sandbox(kernel).await;
@@ -637,9 +625,7 @@ pub(crate) async fn handle_media_voice_tools_data(
                 ..ToolCallContext::default()
             };
             let res = tool.invoke(&map, &ctx).await;
-            Ok(Some(
-                json!({ "text": res.text, "isError": res.is_error }).to_string(),
-            ))
+            Ok(Some(json!({ "text": res.text, "isError": res.is_error }).to_string()))
         }
         "__mio_memory_list" => {
             let q: Value = args

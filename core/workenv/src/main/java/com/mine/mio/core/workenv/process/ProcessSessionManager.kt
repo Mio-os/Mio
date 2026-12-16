@@ -112,6 +112,16 @@ class ProcessSessionManager(
         onProgressReminder: (suspend (ManagedProcessSnapshot, tailPreview: String) -> Unit)? = null,
         starter: (logFile: File) -> ManagedProcessHandle,
     ): ProcessStartOutcome {
+        val globalActive = live.size
+        if (globalActive >= MAX_ACTIVE_GLOBAL) {
+            throw IllegalStateException("全局活跃受管进程数已达上限（$globalActive/$MAX_ACTIVE_GLOBAL），请先停止空闲进程。")
+        }
+        if (sessionId.isNotBlank()) {
+            val sessionActive = entries.values.count { it.sessionId == sessionId && it.state == ProcessState.RUNNING }
+            if (sessionActive >= MAX_ACTIVE_PER_SESSION) {
+                throw IllegalStateException("当前会话活跃受管进程数已达上限（$sessionActive/$MAX_ACTIVE_PER_SESSION），请先停止空闲进程。")
+            }
+        }
         val id = "proc-" + UUID.randomUUID().toString().take(8)
         val logFile = File(jobsDir, "$id.log")
         val handle = starter(logFile)
@@ -147,6 +157,7 @@ class ProcessSessionManager(
             val claimedSync = deliveryMode.compareAndSet(DeliveryMode.FOREGROUND, DeliveryMode.SYNC_SETTLED)
             entries[id] = next
             live.remove(id)
+            pruneCompletedEntries()
             publish()
             completion.complete(next)
             if (!claimedSync && notifyIfBackground && deliveryMode.get() == DeliveryMode.BACKGROUNDED && onBackgroundSettled != null) {
@@ -378,8 +389,22 @@ class ProcessSessionManager(
         live.clear()
     }
 
+    private fun pruneCompletedEntries() {
+        val terminal = entries.values.filter { it.state != ProcessState.RUNNING }
+        if (terminal.size <= MAX_COMPLETED_ENTRIES) return
+        terminal.sortedBy { it.finishedAt ?: it.startedAt }
+            .take(terminal.size - MAX_COMPLETED_ENTRIES)
+            .forEach { old ->
+                entries.remove(old.id)
+                runCatching { old.logFile.delete() }
+            }
+    }
+
     companion object {
         const val DEFAULT_MAX_LOG_BYTES = 256L * 1024L * 1024L
+        const val MAX_ACTIVE_PER_SESSION = 16
+        const val MAX_ACTIVE_GLOBAL = 32
+        const val MAX_COMPLETED_ENTRIES = 30
         private const val DEFAULT_WATCHDOG_INTERVAL_MS = 2_000L
         private const val POLL_SLICE_MS = 100L
         private const val EXIT_KILLED = 137

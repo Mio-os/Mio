@@ -344,12 +344,21 @@ impl TracedResponse {
         let Some(resp) = self.inner.as_mut() else {
             return Ok(None);
         };
+        let is_textual = is_textual_content_type(
+            resp.headers()
+                .get(CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+        );
         match resp.chunk().await {
             Ok(Some(chunk)) => {
                 let bytes = chunk.to_vec();
                 if self.observer.is_some() {
-                    let lossy = String::from_utf8_lossy(&bytes);
-                    self.trace.append_response_chunk(&lossy);
+                    if is_textual {
+                        let lossy = String::from_utf8_lossy(&bytes);
+                        self.trace.append_response_chunk(&lossy);
+                    } else {
+                        self.trace.record_binary_response_bytes(bytes.len());
+                    }
                 }
                 Ok(Some(bytes))
             }

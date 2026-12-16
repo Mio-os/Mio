@@ -19,6 +19,8 @@ pub use crate::multimodal_comfy::{
 };
 
 const MEDIA_HTTP_TIMEOUT: Duration = Duration::from_secs(120);
+/// 远端生图 URL 下载字节上限（20 MiB，防超大响应或恶意重定向耗尽内存）。
+const MAX_GENERATED_IMAGE_BYTES: usize = 20 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct GeneratedMedia {
@@ -88,7 +90,8 @@ pub async fn generate_image(
                 remote_url: None,
             });
         } else if let Some(img_url) = item.get("url").and_then(Value::as_str) {
-            let dl = http
+            validate_generated_image_url(img_url, &provider.base_url)?;
+            let mut dl = http
                 .get(img_url)
                 .timeout(MEDIA_HTTP_TIMEOUT)
                 .send()
@@ -113,10 +116,20 @@ pub async fn generate_image(
                 .and_then(|v| v.to_str().ok())
                 .map(|s| s.split(';').next().unwrap_or("image/png").trim().to_string())
                 .unwrap_or_else(|| "image/png".to_string());
-            let bytes = dl
-                .bytes()
+            let mut bytes = Vec::new();
+            while let Some(chunk) = dl
+                .chunk()
                 .await
-                .map_err(|e| LlmError::Network(e.to_string()))?;
+                .map_err(|e| LlmError::Network(e.to_string()))?
+            {
+                if bytes.len().saturating_add(chunk.len()) > MAX_GENERATED_IMAGE_BYTES {
+                    return Err(LlmError::Protocol(format!(
+                        "下载生图结果超过 {} MiB 安全上限",
+                        MAX_GENERATED_IMAGE_BYTES / (1024 * 1024)
+                    )));
+                }
+                bytes.extend_from_slice(&chunk);
+            }
             out.push(GeneratedMedia {
                 bytes,
                 mime,
@@ -339,16 +352,8 @@ pub async fn transcribe_audio(
     let boundary = format!("----MioBoundary{}", Uuid::new_v4().simple());
     let mut body = Vec::with_capacity(audio_bytes.len() + 512);
 
-    let safe_name = if file_name.trim().is_empty() {
-        "audio.wav"
-    } else {
-        file_name.trim()
-    };
-    let safe_mime = if mime.trim().is_empty() {
-        "audio/wav"
-    } else {
-        mime.trim()
-    };
+    let safe_name = sanitize_multipart_header_token(file_name, "audio.wav");
+    let safe_mime = sanitize_multipart_header_token(mime, "audio/wav");
 
     append_multipart_field(&mut body, &boundary, "model", model_wire_id);
     if let Some(lang) = language.filter(|s| !s.trim().is_empty()) {
@@ -580,6 +585,73 @@ fn extract_json_error(val: &Value) -> Option<String> {
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)
         .or_else(|| Some(err.to_string()))
+}
+
+fn sanitize_multipart_header_token(raw: &str, fallback: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .filter(|&c| !matches!(c, '\r' | '\n' | '"' | '\\' | '\0' | ';'))
+        .collect();
+    if cleaned.is_empty() {
+        fallback.to_string()
+    } else {
+        cleaned
+    }
+}
+
+fn validate_generated_image_url(img_url: &str, provider_base_url: &str) -> Result<(), LlmError> {
+    let parsed = reqwest::Url::parse(img_url.trim())
+        .map_err(|e| LlmError::Protocol(format!("非法生图下载 URL：{e}")))?;
+    let scheme = parsed.scheme();
+    if scheme != "https" && scheme != "http" {
+        return Err(LlmError::Protocol(format!(
+            "生图下载 URL 协议受限：{scheme}"
+        )));
+    }
+    let Some(host) = parsed.host_str() else {
+        return Err(LlmError::Protocol("生图下载 URL 缺少主机名".into()));
+    };
+    // 与已配置的 provider baseUrl 同源时放行（兼容局域网/自托管代理）；否则阻断私网/回环/云元数据 SSRF
+    if let Ok(base) = reqwest::Url::parse(provider_base_url.trim()) {
+        if base.host_str().map(|h| h.to_ascii_lowercase()) == Some(host.to_ascii_lowercase())
+            && base.port_or_known_default() == parsed.port_or_known_default()
+        {
+            return Ok(());
+        }
+    }
+    if is_blocked_ssrf_host(host) {
+        return Err(LlmError::Protocol(format!(
+            "安全策略拦截生图下载指向内网或回环地址：{host}"
+        )));
+    }
+    Ok(())
+}
+
+fn is_blocked_ssrf_host(host: &str) -> bool {
+    let h = host.trim().trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
+    if h == "localhost" || h.ends_with(".localhost") || h.ends_with(".local") || h == "metadata.google.internal" {
+        return true;
+    }
+    if let Ok(ip) = h.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_unspecified()
+                    || v4.is_broadcast()
+                    || (v4.octets()[0] == 100 && (64..=127).contains(&v4.octets()[1]))
+            }
+            std::net::IpAddr::V6(v6) => {
+                v6.is_loopback()
+                    || v6.is_unspecified()
+                    || (v6.segments()[0] & 0xfe00) == 0xfc00
+                    || (v6.segments()[0] & 0xffc0) == 0xfe80
+            }
+        };
+    }
+    false
 }
 
 pub fn detect_image_mime(bytes: &[u8]) -> &'static str {

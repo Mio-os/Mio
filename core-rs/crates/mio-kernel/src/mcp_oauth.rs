@@ -10,7 +10,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 pub const OAUTH_REDIRECT_URI: &str = "mio://mcp-oauth/callback";
+pub const PENDING_OAUTH_TTL_MS: i64 = 10 * 60_000;
 const OAUTH_TIMEOUT: Duration = Duration::from_secs(20);
+const TOKEN_REFRESH_MARGIN_MS: i64 = 60_000;
 
 #[derive(Debug, Clone)]
 pub struct McpAuthMetadata {
@@ -35,6 +37,7 @@ pub struct PendingOAuthSession {
     pub client_id: String,
     pub code_verifier: String,
     pub resource: String,
+    pub created_at_ms: i64,
 }
 
 /// 生成 PKCE S256 对与随机 `state`。
@@ -111,8 +114,10 @@ pub async fn discover_metadata(
         .as_ref()
         .and_then(|v| v.get("resource"))
         .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned)
-        .unwrap_or_else(|| server_url.trim().to_string());
+        .unwrap_or_else(|| canonicalize_rfc8707_resource(&parsed));
     let scopes: Vec<String> = if let Some(hs) = hint_scope {
         hs.split_whitespace().map(ToOwned::to_owned).collect()
     } else {
@@ -236,10 +241,32 @@ pub async fn exchange_code(
     )
 }
 
-/// 从已存储的 token JSON 中提取有效 `access_token`（若即将过期且含 `refresh_token` 则自动刷新）。
+/// 按 RFC 8707 规范化资源标识符：剥离 `#fragment`，保留精确 scheme/host/port/path。
+pub fn canonicalize_rfc8707_resource(parsed: &reqwest::Url) -> String {
+    let mut clean = parsed.clone();
+    clean.set_fragment(None);
+    clean.to_string()
+}
+
+/// 从已存储的 token JSON 中提取有效 `access_token`（若即将过期或 `force_refresh=true` 且含 `refresh_token` 则自动刷新）。
 pub async fn resolve_fresh_access_token(
     http: &TracedHttpClient,
     raw_token_json: &str,
+) -> Option<(String, Option<String>)> {
+    resolve_access_token_inner(http, raw_token_json, false).await
+}
+
+pub async fn force_refresh_access_token(
+    http: &TracedHttpClient,
+    raw_token_json: &str,
+) -> Option<(String, Option<String>)> {
+    resolve_access_token_inner(http, raw_token_json, true).await
+}
+
+async fn resolve_access_token_inner(
+    http: &TracedHttpClient,
+    raw_token_json: &str,
+    force_refresh: bool,
 ) -> Option<(String, Option<String>)> {
     let val: Value = serde_json::from_str(raw_token_json).ok()?;
     let access = val
@@ -251,7 +278,7 @@ pub async fn resolve_fresh_access_token(
         .map(ToOwned::to_owned)?;
     let now_ms = now_epoch_ms();
     let expires_at = val.get("expiresAtMs").and_then(Value::as_i64);
-    let is_expiring = expires_at.is_some_and(|exp| exp <= now_ms + 30_000);
+    let is_expiring = force_refresh || expires_at.is_some_and(|exp| exp <= now_ms + TOKEN_REFRESH_MARGIN_MS);
     if !is_expiring {
         return Some((access, None));
     }

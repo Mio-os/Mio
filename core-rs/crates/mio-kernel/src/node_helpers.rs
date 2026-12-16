@@ -31,13 +31,16 @@ pub async fn fetch_remote_models(
                 None => (base.trim_end_matches('/'), None),
             };
             let display_url = format!("{base_path}/models");
-            let req_url = match (existing_query, key.is_empty()) {
-                (Some(q), false) => format!("{base_path}/models?{q}&key={key}"),
-                (Some(q), true) => format!("{base_path}/models?{q}"),
-                (None, false) => format!("{base_path}/models?key={key}"),
-                (None, true) => format!("{base_path}/models"),
+            let req_url = match existing_query {
+                Some(q) => format!("{base_path}/models?{q}"),
+                None => display_url.clone(),
             };
-            (display_url, http.get(&req_url))
+            // 使用 x-goog-api-key 请求头传密钥，禁止拼进 ?key= 查询串泄漏至日志或代理
+            let mut b = http.get(&req_url);
+            if !key.is_empty() {
+                b = b.header("x-goog-api-key", key);
+            }
+            (display_url, b)
         }
         ProviderType::Claude => {
             let url = format!("{base}/models");
@@ -57,13 +60,21 @@ pub async fn fetch_remote_models(
         }
     };
 
-    let resp = req_builder
+    let mut resp = req_builder
         .timeout(Duration::from_secs(20))
         .send()
         .await
         .map_err(|e| format!("请求 {display_url} 失败：{e}"))?;
     let status = resp.status();
-    let body_text = resp.text().await.unwrap_or_default();
+    const MAX_MODELS_JSON_BYTES: usize = 8 * 1024 * 1024;
+    let mut raw_buf = Vec::new();
+    while let Ok(Some(chunk)) = resp.chunk().await {
+        if raw_buf.len().saturating_add(chunk.len()) > MAX_MODELS_JSON_BYTES {
+            return Err("上游模型目录响应超过 8 MiB 安全上限".to_string());
+        }
+        raw_buf.extend_from_slice(&chunk);
+    }
+    let body_text = String::from_utf8_lossy(&raw_buf).into_owned();
     if !status.is_success() {
         return Err(format!("HTTP {}: {}", status.as_u16(), truncate(&body_text, 240)));
     }

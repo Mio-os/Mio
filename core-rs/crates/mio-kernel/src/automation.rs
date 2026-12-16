@@ -23,6 +23,25 @@ pub struct AutomationRunGuard {
 }
 
 impl AutomationRunGuard {
+    pub fn rebind_session(&mut self, new_session_id: &str) {
+        let Some(old_sid) = self.session_id.as_deref() else {
+            return;
+        };
+        if old_sid == new_session_id {
+            return;
+        }
+        if let Ok(mut g) = self.store.active_runs.lock() {
+            if let Some(entry) = g.remove(old_sid) {
+                g.insert(new_session_id.to_string(), entry);
+            }
+        }
+        self.session_id = Some(new_session_id.to_string());
+        self.store.emit_invalidate(
+            mio_model::invalidate_scopes::ACTIVE_AUTOMATIONS,
+            Some(new_session_id.to_string()),
+        );
+    }
+
     pub fn disarm(&mut self) {
         self.session_id = None;
     }
@@ -41,7 +60,7 @@ impl Drop for AutomationRunGuard {
 pub struct AutomationStore {
     db: MioDb,
     tasks: Arc<Mutex<Vec<AutomationTask>>>,
-    execution_errors: Arc<Mutex<HashMap<String, String>>>,
+    execution_errors: Arc<Mutex<HashMap<String, (String, i64)>>>,
     /// `session_id -> (task_id, title)`，支撑同任务单飞互斥与全局最大并发上限。
     active_runs: Arc<Mutex<HashMap<String, (String, String)>>>,
     events_tx: Option<tokio::sync::broadcast::Sender<mio_model::ServerEvent>>,
@@ -114,6 +133,36 @@ impl AutomationStore {
             ));
         }
         Ok(())
+    }
+
+    /// 单锁原子占位（检查单飞互斥 + 全局并发上限 + 立即插入活跃表），彻底消除并发触发 TOCTOU 竞态。
+    pub fn try_claim_slot(
+        &self,
+        task_id: &str,
+        session_key: &str,
+        title: &str,
+    ) -> Result<AutomationRunGuard, String> {
+        {
+            let mut g = self.active_runs.lock().expect("active runs lock poisoned");
+            if g.values().any(|(tid, _)| tid == task_id) {
+                return Err(format!("自动化任务 '{task_id}' 正在运行中（单飞互斥），已跳过重叠触发。"));
+            }
+            if g.len() >= MAX_CONCURRENT_AUTOMATIONS {
+                return Err(format!(
+                    "自动化任务全局并发已达上限（{}/{MAX_CONCURRENT_AUTOMATIONS}），请等待空闲后顺延执行。",
+                    g.len()
+                ));
+            }
+            g.insert(session_key.to_string(), (task_id.to_string(), title.to_string()));
+        }
+        self.emit_invalidate(
+            mio_model::invalidate_scopes::ACTIVE_AUTOMATIONS,
+            Some(session_key.to_string()),
+        );
+        Ok(AutomationRunGuard {
+            store: self.clone(),
+            session_id: Some(session_key.to_string()),
+        })
     }
 
     pub fn register_active_run(&self, session_id: &str, title: &str) {
@@ -209,11 +258,33 @@ impl AutomationStore {
         due
     }
 
+    /// 对外列出所有非系统内置（`kind != SYSTEM`）的自动化任务。
     pub fn list(&self) -> Vec<AutomationTask> {
+        self.tasks
+            .lock()
+            .expect("automation lock poisoned")
+            .iter()
+            .filter(|t| t.kind != mio_model::AutomationKind::System)
+            .cloned()
+            .collect()
+    }
+
+    /// 内核调度专用全量列表（含系统内置任务）。
+    pub(crate) fn list_all(&self) -> Vec<AutomationTask> {
         self.tasks.lock().expect("automation lock poisoned").clone()
     }
 
+    /// 对外读取单个非系统内置任务（系统内置任务不可外部读取或修改）。
     pub fn get(&self, id: &str) -> Option<AutomationTask> {
+        self.tasks
+            .lock()
+            .expect("automation lock poisoned")
+            .iter()
+            .find(|t| t.id == id && t.kind != mio_model::AutomationKind::System)
+            .cloned()
+    }
+
+    pub(crate) fn get_internal(&self, id: &str) -> Option<AutomationTask> {
         self.tasks
             .lock()
             .expect("automation lock poisoned")
@@ -244,7 +315,19 @@ impl AutomationStore {
         Ok(("CREATED", saved.id))
     }
 
-    pub fn upsert(&self, mut task: AutomationTask) -> Result<AutomationTask, String> {
+    pub fn upsert(&self, task: AutomationTask) -> Result<AutomationTask, String> {
+        if task.kind == mio_model::AutomationKind::System {
+            return Err("SYSTEM_PROTECTED: 系统内置自动化任务不可由外部创建或修改。".to_string());
+        }
+        if let Some(existing) = self.get_internal(&task.id) {
+            if existing.kind == mio_model::AutomationKind::System {
+                return Err("SYSTEM_PROTECTED: 系统内置自动化任务不可由外部修改。".to_string());
+            }
+        }
+        self.upsert_internal(task)
+    }
+
+    pub(crate) fn upsert_internal(&self, mut task: AutomationTask) -> Result<AutomationTask, String> {
         let now = now_epoch_ms();
         if task.created_at == 0 {
             task.created_at = now;
@@ -273,9 +356,13 @@ impl AutomationStore {
     }
 
     pub fn copy_task(&self, id: &str, new_title: &str) -> Result<bool, String> {
-        let Some(mut task) = self.get(id) else {
+        let Some(existing) = self.get_internal(id) else {
             return Ok(false);
         };
+        if existing.kind == mio_model::AutomationKind::System {
+            return Err("SYSTEM_PROTECTED: 系统内置自动化任务不可复制。".to_string());
+        }
+        let mut task = existing;
         let now = now_epoch_ms();
         task.id = Uuid::new_v4().to_string();
         task.kind = mio_model::AutomationKind::User;
@@ -300,6 +387,9 @@ impl AutomationStore {
         let Some(pos) = guard.iter().position(|t| t.id == id) else {
             return Ok("MISSING_TASK");
         };
+        if guard[pos].kind == mio_model::AutomationKind::System {
+            return Err("SYSTEM_PROTECTED: 系统内置自动化任务不可修改作用域。".to_string());
+        }
         let mut updated = guard[pos].clone();
         updated.anchor_type = anchor_type.to_string();
         updated.anchor_id = if anchor_type.eq_ignore_ascii_case("SESSION") {
@@ -329,6 +419,9 @@ impl AutomationStore {
         let Some(pos) = guard.iter().position(|t| t.id == id) else {
             return Ok(false);
         };
+        if guard[pos].kind == mio_model::AutomationKind::System {
+            return Err("SYSTEM_PROTECTED: 系统内置自动化任务不可修改绑定覆盖。".to_string());
+        }
         let mut updated = guard[pos].clone();
         updated.binding_overrides = normalize_binding_overrides(&updated.binding_overrides);
         let fields = updated
@@ -379,17 +472,18 @@ impl AutomationStore {
 
     pub fn record_session_error(&self, session_id: &str, error: String) {
         if let Ok(mut errs) = self.execution_errors.lock() {
-            if errs.len() >= MAX_AUTOMATION_HISTORY_RECORDS && !errs.contains_key(session_id) {
-                if let Some(old_k) = errs.keys().next().cloned() {
-                    errs.remove(&old_k);
-                }
-            }
-            errs.insert(session_id.to_string(), error);
+            insert_bounded_error(&mut errs, session_id, error);
         }
     }
 
     pub fn delete(&self, id: &str) -> Result<bool, String> {
         let mut guard = self.tasks.lock().expect("automation lock poisoned");
+        if guard
+            .iter()
+            .any(|t| t.id == id && t.kind == mio_model::AutomationKind::System)
+        {
+            return Err("SYSTEM_PROTECTED: 系统内置自动化任务不可删除。".to_string());
+        }
         let before = guard.len();
         guard.retain(|t| t.id != id);
         if guard.len() != before {
@@ -475,7 +569,7 @@ impl AutomationStore {
             let mut errs = self.execution_errors.lock().expect("auto err lock poisoned");
             match error {
                 Some(e) => {
-                    errs.insert(sid.to_string(), e);
+                    insert_bounded_error(&mut errs, sid, e);
                 }
                 None => {
                     errs.remove(sid);
@@ -498,8 +592,26 @@ impl AutomationStore {
             .lock()
             .expect("auto err lock poisoned")
             .get(session_id)
-            .cloned()
+            .map(|(e, _)| e.clone())
     }
+}
+
+fn insert_bounded_error(
+    errs: &mut HashMap<String, (String, i64)>,
+    session_id: &str,
+    error: String,
+) {
+    let now = now_epoch_ms();
+    if errs.len() >= MAX_AUTOMATION_HISTORY_RECORDS && !errs.contains_key(session_id) {
+        if let Some(oldest_k) = errs
+            .iter()
+            .min_by_key(|(_, (_, ts))| *ts)
+            .map(|(k, _)| k.clone())
+        {
+            errs.remove(&oldest_k);
+        }
+    }
+    errs.insert(session_id.to_string(), (error, now));
 }
 
 fn now_epoch_ms() -> i64 {
@@ -628,5 +740,86 @@ mod tests {
         assert!(store.check_dispatch_slot("t2").is_err(), "disarmed guard must keep slot active");
         store.clear_active_run("s-ok");
         assert!(store.check_dispatch_slot("t2").is_ok());
+    }
+
+    #[test]
+    fn cron_handles_iana_dst_spring_forward_gap_and_fall_back_ambiguity() {
+        // 2026-03-08 02:00 America/New_York springs forward to 03:00 (02:30 does not exist)
+        let pre_gap_utc = chrono::Utc
+            .with_ymd_and_hms(2026, 3, 8, 6, 30, 0) // 01:30 EST (-05:00)
+            .unwrap()
+            .timestamp_millis();
+        let expr_0230 = CronExpr::parse("30 2 * * *").unwrap();
+        let next_after_gap = expr_0230
+            .next_match_ms_in_zone(pre_gap_utc, "America/New_York")
+            .expect("must skip DST gap to next day rather than returning None");
+        // Next valid 02:30 is 2026-03-09 02:30 EDT (-04:00) = 2026-03-09 06:30 UTC
+        let expected_next = chrono::Utc
+            .with_ymd_and_hms(2026, 3, 9, 6, 30, 0)
+            .unwrap()
+            .timestamp_millis();
+        assert_eq!(next_after_gap, expected_next);
+
+        // 2026-11-01 01:30 America/New_York occurs twice (EDT -04:00 = 05:30 UTC, EST -05:00 = 06:30 UTC)
+        let pre_fallback_utc = chrono::Utc
+            .with_ymd_and_hms(2026, 11, 1, 5, 0, 0) // 01:00 EDT
+            .unwrap()
+            .timestamp_millis();
+        let expr_0130 = CronExpr::parse("30 1 * * *").unwrap();
+        let first_hit = expr_0130
+            .next_match_ms_in_zone(pre_fallback_utc, "America/New_York")
+            .expect("must resolve ambiguous fall-back hour");
+        assert_eq!(
+            first_hit,
+            chrono::Utc
+                .with_ymd_and_hms(2026, 11, 1, 5, 30, 0)
+                .unwrap()
+                .timestamp_millis()
+        );
+    }
+
+    #[test]
+    fn system_automations_are_hidden_and_protected_from_external_mutation() {
+        let db = MioDb::open_in_memory().unwrap();
+        let store = AutomationStore::open(db);
+        let sys_task = AutomationTask {
+            id: "sys-1".into(),
+            title: "系统维护".into(),
+            kind: AutomationKind::System,
+            enabled: true,
+            triggers: vec![AutomationTrigger::Every {
+                interval_seconds: 3600,
+            }],
+            anchor_type: "GLOBAL".into(),
+            anchor_id: String::new(),
+            execution: ExecutionKind::Child,
+            model_id: String::new(),
+            preset_id: String::new(),
+            tool_groups: Vec::new(),
+            recurring: true,
+            max_runs: None,
+            created_at: 1,
+            updated_at: 1,
+            next_fire_at: None,
+            last_run_at: None,
+            run_count: 0,
+            consecutive_misses: 0,
+            action: AutomationAction::Prompt,
+            position: AutomationPosition::AfterReply,
+            return_result: false,
+            preset_binding_required: false,
+            binding_overrides: serde_json::json!({"fields": {}}),
+            resolved_config: None,
+            scope_available: true,
+            recipe: None,
+            prompt: "sys".into(),
+            cancel_on_job_id: None,
+        };
+        assert!(store.upsert(sys_task.clone()).is_err());
+        store.upsert_internal(sys_task).unwrap();
+        assert!(store.list().is_empty());
+        assert!(store.get("sys-1").is_none());
+        assert!(store.delete("sys-1").is_err());
+        assert!(store.copy_task("sys-1", "clone").is_err());
     }
 }

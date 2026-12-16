@@ -8,8 +8,10 @@ use tokio_util::sync::CancellationToken;
 
 pub const MAX_SUBAGENT_DEPTH: i32 = 3;
 pub const MAX_CONCURRENT_SUBAGENTS_PER_PARENT: usize = 12;
+pub const MAX_CONCURRENT_SUBAGENTS_PER_TREE: usize = 24;
 
 struct ActiveSubagent {
+    root_session_id: String,
     child_session_id: String,
     cancel: CancellationToken,
 }
@@ -102,6 +104,19 @@ impl SubagentManager {
             .unwrap_or(0)
     }
 
+    pub fn active_count_for_tree(&self, root_session_id: &str) -> usize {
+        self.active_by_parent
+            .lock()
+            .ok()
+            .map(|m| {
+                m.values()
+                    .flat_map(|v| v.iter())
+                    .filter(|(_, a)| a.root_session_id == root_session_id)
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
     pub fn check_dispatch_capacity(&self, parent_session_id: &str) -> Result<(), String> {
         let active = self.active_count_for_parent(parent_session_id);
         if active >= MAX_CONCURRENT_SUBAGENTS_PER_PARENT {
@@ -110,6 +125,72 @@ impl SubagentManager {
             ));
         }
         Ok(())
+    }
+
+    /// 单锁原子占位：同时校验单父上限（12）与整棵会话树上限（24）并立即插入活跃表，彻底消除并发派发 TOCTOU 竞态。
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_register_running_guarded(
+        &self,
+        agent_id: String,
+        parent_session_id: String,
+        root_session_id: String,
+        child_session_id: String,
+        title: String,
+        require_result: bool,
+        cancel: CancellationToken,
+    ) -> Result<(SubagentSnapshot, SubagentSlotGuard), String> {
+        {
+            let mut active = self
+                .active_by_parent
+                .lock()
+                .expect("subagent active lock poisoned");
+            let parent_active = active.get(&parent_session_id).map_or(0, Vec::len);
+            if parent_active >= MAX_CONCURRENT_SUBAGENTS_PER_PARENT {
+                return Err(format!(
+                    "当前父会话活跃子代理已达并发上限（{parent_active}/{MAX_CONCURRENT_SUBAGENTS_PER_PARENT}），请等待已有子代理完成或取消后再派发。"
+                ));
+            }
+            let tree_active: usize = active
+                .values()
+                .flat_map(|v| v.iter())
+                .filter(|(_, a)| a.root_session_id == root_session_id)
+                .count();
+            if tree_active >= MAX_CONCURRENT_SUBAGENTS_PER_TREE {
+                return Err(format!(
+                    "当前会话树活跃子代理已达总并发上限（{tree_active}/{MAX_CONCURRENT_SUBAGENTS_PER_TREE}），请等待已有子代理完成或取消后再派发。"
+                ));
+            }
+            active.entry(parent_session_id.clone()).or_default().push((
+                agent_id.clone(),
+                ActiveSubagent {
+                    root_session_id,
+                    child_session_id: child_session_id.clone(),
+                    cancel,
+                },
+            ));
+        }
+        let snap = SubagentSnapshot {
+            agent_id: agent_id.clone(),
+            parent_session_id,
+            child_session_id,
+            title,
+            status: SubagentStatus::Running,
+            require_result,
+            started_at: now_epoch_ms(),
+            finished_at: None,
+            result_summary: None,
+        };
+        {
+            let mut guard = self.snapshots.lock().expect("subagent lock poisoned");
+            guard.insert(agent_id.clone(), snap.clone());
+            self.persist_snapshot(&snap);
+        }
+        let guard = SubagentSlotGuard {
+            manager: self.clone(),
+            agent_id: Some(agent_id),
+            failure_reason: "子代理派发中途异常退出，槽位已由 RAII 守卫自动回滚".to_string(),
+        };
+        Ok((snap, guard))
     }
 
     pub fn register_running_guarded(
@@ -167,9 +248,10 @@ impl SubagentManager {
                 .active_by_parent
                 .lock()
                 .expect("subagent active lock poisoned");
-            active.entry(parent_session_id).or_default().push((
+            active.entry(parent_session_id.clone()).or_default().push((
                 agent_id,
                 ActiveSubagent {
+                    root_session_id: parent_session_id,
                     child_session_id,
                     cancel,
                 },
@@ -222,23 +304,27 @@ impl SubagentManager {
         child_sessions
     }
 
-    /// 按 `agent_id` 取消单个子代理，返回对应子会话 ID。
-    pub fn cancel_one(&self, agent_id: &str) -> Option<String> {
-        let mut found = None;
+    /// 按 `agent_id` 或 `child_session_id` 取消单个子代理，返回对应子会话 ID。
+    pub fn cancel_one(&self, target: &str) -> Option<String> {
+        let mut found: Option<(String, String)> = None;
         if let Ok(mut active) = self.active_by_parent.lock() {
             for children in active.values_mut() {
-                if let Some(pos) = children.iter().position(|(id, _)| id == agent_id) {
-                    let (_, item) = children.remove(pos);
+                if let Some(pos) = children
+                    .iter()
+                    .position(|(id, item)| id == target || item.child_session_id == target)
+                {
+                    let (matched_id, item) = children.remove(pos);
                     item.cancel.cancel();
-                    found = Some(item.child_session_id);
+                    found = Some((matched_id, item.child_session_id));
                     break;
                 }
             }
         }
-        if found.is_some() {
-            self.mark_terminal(agent_id, SubagentStatus::Aborted, Some("用户手动取消。".into()));
+        if let Some((matched_id, child_sid)) = found {
+            self.mark_terminal(&matched_id, SubagentStatus::Aborted, Some("用户手动取消。".into()));
+            return Some(child_sid);
         }
-        found
+        None
     }
 
     pub fn list(&self) -> Vec<SubagentSnapshot> {
@@ -272,6 +358,51 @@ impl SubagentManager {
             }
         }
         None
+    }
+
+    /// 删除与指定会话集合关联的子代理内存快照与磁盘 `<agent_id>.json` 文件。
+    pub fn delete_for_sessions(&self, session_ids: &std::collections::HashSet<String>) -> usize {
+        if session_ids.is_empty() {
+            return 0;
+        }
+        let mut removed_ids = std::collections::HashSet::new();
+        {
+            let mut guard = self.snapshots.lock().expect("subagent lock poisoned");
+            guard.retain(|id, snap| {
+                let drop_it = session_ids.contains(&snap.parent_session_id)
+                    || session_ids.contains(&snap.child_session_id);
+                if drop_it {
+                    removed_ids.insert(id.clone());
+                }
+                !drop_it
+            });
+        }
+        if let Ok(rd) = fs::read_dir(&self.dir) {
+            for entry in rd.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|s| s.to_str()) != Some("json") {
+                    continue;
+                }
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or_default()
+                    .to_string();
+                let matches_disk = removed_ids.contains(&stem)
+                    || fs::read_to_string(&path)
+                        .ok()
+                        .and_then(|raw| serde_json::from_str::<SubagentSnapshot>(&raw).ok())
+                        .is_some_and(|snap| {
+                            session_ids.contains(&snap.parent_session_id)
+                                || session_ids.contains(&snap.child_session_id)
+                        });
+                if matches_disk {
+                    let _ = fs::remove_file(&path);
+                    removed_ids.insert(stem);
+                }
+            }
+        }
+        removed_ids.len()
     }
 
     pub fn in_memory_snapshot_count(&self) -> usize {

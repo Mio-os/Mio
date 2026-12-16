@@ -38,6 +38,7 @@ data class PluginHttpRequest(
     val multipart: List<PluginHttpMultipartPart> = emptyList(),
     val bodyMedia: PluginHttpMediaBody? = null,
     @Transient val resolvedBody: PluginMediaBody? = null,
+    @Transient val allowedDomains: Set<String>? = null,
 )
 
 @Serializable
@@ -58,7 +59,9 @@ fun interface PluginHttpClient {
 // 通用 HTTP 协议解析、安全校验、Base64 二进制响应与 multipart/form-data 编码。
 object PluginHttp {
     const val MAX_BODY_BYTES = 1_000_000
+    const val MAX_TEXT_RESPONSE_BYTES = 16 * 1024 * 1024
     const val MAX_BINARY_BYTES = 10 * 1024 * 1024
+    const val MAX_REDIRECTS = 5
     const val RESPONSE_TEXT = "text"
     const val RESPONSE_BASE64 = "base64"
     const val DEFAULT_TIMEOUT_MS = 15_000
@@ -105,15 +108,13 @@ object PluginHttp {
         )
     }
 
-    fun validateHttpUrl(url: String): URI {
+    fun validateHttpUrl(url: String, allowedDomains: Set<String>? = null): URI {
         val uri = try {
             URI(url)
         } catch (_: Throwable) {
             throw PluginException("URL 非法：$url")
         }
-        if (uri.scheme != "http" && uri.scheme != "https") {
-            throw PluginException("桥只允许 http/https，拒绝：${uri.scheme ?: "无协议"}")
-        }
+        PluginNetworkGuard.validateTarget(uri, setOf("http", "https"), allowedDomains)
         return uri
     }
 
@@ -164,7 +165,7 @@ object PluginHttp {
         }
 
     private inline fun checked(request: PluginHttpRequest, execute: (PluginHttpRequest) -> PluginHttpResponse): PluginHttpResponse {
-        validateHttpUrl(request.url)
+        validateHttpUrl(request.url, request.allowedDomains)
         if (request.bodyMedia != null && request.resolvedBody == null) throw PluginException("媒体请求体未授权")
         val clamped = request.copy(timeoutMs = request.timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS))
         val resp = try {
@@ -187,56 +188,86 @@ object PluginHttp {
     }
 
     private fun executeWithUrlConnection(request: PluginHttpRequest): PluginHttpResponse {
-        val uri = validateHttpUrl(request.url)
+        var currentUri = validateHttpUrl(request.url, request.allowedDomains)
+        var currentMethod = request.method
         val hasMultipart = request.multipart.isNotEmpty()
-        val hasBody = (request.body != null || request.resolvedBody != null) && request.method != "GET" && request.method != "HEAD"
+        val hasBody = (request.body != null || request.resolvedBody != null) && currentMethod != "GET" && currentMethod != "HEAD"
         val boundary = if (hasMultipart) "----MioBoundary${UUID.randomUUID().toString().replace("-", "")}" else ""
 
-        val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
-            requestMethod = request.method
-            connectTimeout = request.timeoutMs
-            readTimeout = request.timeoutMs
-            request.headers.forEach { (k, v) ->
-                if (!hasMultipart || !k.equals("Content-Type", ignoreCase = true)) {
-                    setRequestProperty(k, v)
+        var redirects = 0
+        while (true) {
+            val conn = (currentUri.toURL().openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                requestMethod = currentMethod
+                connectTimeout = request.timeoutMs
+                readTimeout = request.timeoutMs
+                request.headers.forEach { (k, v) ->
+                    if (!hasMultipart || !k.equals("Content-Type", ignoreCase = true)) {
+                        setRequestProperty(k, v)
+                    }
+                }
+                if (redirects == 0) {
+                    if (hasMultipart) {
+                        doOutput = true
+                        setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                    } else if (hasBody) {
+                        doOutput = true
+                        if (request.headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+                            setRequestProperty("Content-Type", if (request.resolvedBody != null) "application/octet-stream" else "application/json")
+                        }
+                        request.resolvedBody?.let { setFixedLengthStreamingMode(it.length) }
+                    }
                 }
             }
-            if (hasMultipart) {
-                doOutput = true
-                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-            } else if (hasBody) {
-                doOutput = true
-                if (request.headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
-                    setRequestProperty("Content-Type", if (request.resolvedBody != null) "application/octet-stream" else "application/json")
+            try {
+                if (redirects == 0) {
+                    if (hasMultipart) {
+                        conn.outputStream.use { os -> writeMultipart(os, boundary, request.multipart) }
+                    } else if (hasBody) {
+                        conn.outputStream.use { os ->
+                            request.resolvedBody?.writeTo(os) ?: os.write(request.body!!.toByteArray(Charsets.UTF_8))
+                        }
+                    }
                 }
-                request.resolvedBody?.let { setFixedLengthStreamingMode(it.length) }
-            }
-        }
-        try {
-            if (hasMultipart) {
-                conn.outputStream.use { os -> writeMultipart(os, boundary, request.multipart) }
-            } else if (hasBody) {
-                conn.outputStream.use { os ->
-                    request.resolvedBody?.writeTo(os) ?: os.write(request.body!!.toByteArray(Charsets.UTF_8))
+                val code = conn.responseCode
+                if (code in setOf(301, 302, 303, 307, 308)) {
+                    val loc = conn.getHeaderField("Location")?.trim().orEmpty()
+                    if (loc.isNotEmpty()) {
+                        redirects++
+                        if (redirects > MAX_REDIRECTS) {
+                            throw PluginException("HTTP 重定向次数超过上限（$MAX_REDIRECTS）")
+                        }
+                        val nextUri = try {
+                            currentUri.resolve(loc)
+                        } catch (_: Throwable) {
+                            throw PluginException("重定向地址非法：$loc")
+                        }
+                        validateHttpUrl(nextUri.toString(), request.allowedDomains)
+                        currentUri = nextUri
+                        if (code == 303 || ((code == 301 || code == 302) && currentMethod == "POST")) {
+                            currentMethod = "GET"
+                        }
+                        continue
+                    }
                 }
-            }
-            val code = conn.responseCode
-            val ok = code in 200..299
-            val stream = if (ok) conn.inputStream else conn.errorStream
-            val bodyText = if (isBase64Response(request) && ok) {
-                val bytes = stream?.use { readBytesCapped(it) } ?: ByteArray(0)
-                Base64.getEncoder().encodeToString(bytes)
-            } else {
-                truncateBody(stream?.use { String(it.readBytes(), Charsets.UTF_8) } ?: "HTTP $code（无响应体）")
-            }
-            val respHeaders = buildMap {
-                conn.headerFields?.forEach { (k, vals) ->
-                    if (!k.isNullOrBlank() && !vals.isNullOrEmpty()) put(k, vals.joinToString(", "))
+                val ok = code in 200..299
+                val stream = if (ok) conn.inputStream else conn.errorStream
+                val bodyText = if (isBase64Response(request) && ok) {
+                    val bytes = stream?.use { readBytesCapped(it) } ?: ByteArray(0)
+                    Base64.getEncoder().encodeToString(bytes)
+                } else {
+                    val bytes = stream?.use { readBytesCapped(it, MAX_TEXT_RESPONSE_BYTES) }
+                    if (bytes == null) "HTTP $code（无响应体）" else truncateBody(String(bytes, Charsets.UTF_8))
                 }
+                val respHeaders = buildMap {
+                    conn.headerFields?.forEach { (k, vals) ->
+                        if (!k.isNullOrBlank() && !vals.isNullOrEmpty()) put(k, vals.joinToString(", "))
+                    }
+                }
+                return PluginHttpResponse(status = code, ok = ok, headers = respHeaders, body = bodyText)
+            } finally {
+                conn.disconnect()
             }
-            return PluginHttpResponse(status = code, ok = ok, headers = respHeaders, body = bodyText)
-        } finally {
-            conn.disconnect()
         }
     }
 

@@ -1,8 +1,8 @@
 use crate::compression::ChainWindow;
 use crate::macro_engine::{MacroChatMessage, MacroContext, MacroEngine};
 use crate::preset::{ChatHistoryLine, DefaultPresetFactory, PresetExpander, PresetTrace};
-use mio_llm::{PromptImage, PromptMessage, PromptVideo};
-use mio_model::{Assistant, ChatMessage, ChatMessagePart, ChatRole, TavernPreset};
+use mio_llm::{NativeBlock, PromptImage, PromptMessage, PromptVideo, ToolCall};
+use mio_model::{Assistant, ChatMessage, ChatMessagePart, ChatRole, ProviderType, TavernPreset};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
@@ -72,7 +72,7 @@ impl Default for PipelineConfig {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct PipelineMessage {
     pub role: String,
     pub content: String,
@@ -80,6 +80,10 @@ pub struct PipelineMessage {
     pub reasoning: String,
     pub images: Vec<PromptImage>,
     pub videos: Vec<PromptVideo>,
+    pub tool_calls: Vec<ToolCall>,
+    pub tool_call_id: Option<String>,
+    pub tool_name: Option<String>,
+    pub native_blocks: Vec<NativeBlock>,
 }
 
 #[derive(Debug, Clone)]
@@ -95,14 +99,23 @@ impl PipelineResult {
             .iter()
             .map(|m| PromptMessage {
                 role: m.role.clone(),
-                texts: if m.content.is_empty() && (!m.images.is_empty() || !m.videos.is_empty()) {
+                texts: if m.content.is_empty()
+                    && (!m.images.is_empty()
+                        || !m.videos.is_empty()
+                        || !m.tool_calls.is_empty()
+                        || !m.native_blocks.is_empty())
+                {
                     Vec::new()
                 } else {
                     vec![m.content.clone()]
                 },
                 images: m.images.clone(),
                 videos: m.videos.clone(),
+                tool_calls: m.tool_calls.clone(),
+                tool_call_id: m.tool_call_id.clone(),
+                tool_name: m.tool_name.clone(),
                 reasoning: m.reasoning.clone(),
+                native_blocks: m.native_blocks.clone(),
                 ..PromptMessage::default()
             })
             .collect()
@@ -152,9 +165,7 @@ impl PromptBuilder {
             hist.push(ChatHistoryLine {
                 role: "assistant".to_string(),
                 content: first_mes,
-                reasoning: String::new(),
-                images: Vec::new(),
-                videos: Vec::new(),
+                ..ChatHistoryLine::default()
             });
         }
         let last_user = hist
@@ -200,6 +211,10 @@ impl PromptBuilder {
                     reasoning: m.reasoning,
                     images: m.images,
                     videos: m.videos,
+                    tool_calls: m.tool_calls,
+                    tool_call_id: m.tool_call_id,
+                    tool_name: m.tool_name,
+                    native_blocks: m.native_blocks,
                 })
                 .collect();
             (mapped, expanded.trace)
@@ -209,9 +224,7 @@ impl PromptBuilder {
                 role: "system".to_string(),
                 content: desc,
                 slot: "charDescription".to_string(),
-                reasoning: String::new(),
-                images: Vec::new(),
-                videos: Vec::new(),
+                ..PipelineMessage::default()
             });
             for h in hist {
                 out.push(PipelineMessage {
@@ -221,6 +234,10 @@ impl PromptBuilder {
                     reasoning: h.reasoning,
                     images: h.images,
                     videos: h.videos,
+                    tool_calls: h.tool_calls,
+                    tool_call_id: h.tool_call_id,
+                    tool_name: h.tool_name,
+                    native_blocks: h.native_blocks,
                 });
             }
             (out, Vec::new())
@@ -234,18 +251,19 @@ impl PromptBuilder {
                     role: "system".to_string(),
                     content: config.system_prompt_override.clone(),
                     slot: "systemOverride".to_string(),
-                    reasoning: String::new(),
-                    images: Vec::new(),
-                    videos: Vec::new(),
+                    ..PipelineMessage::default()
                 },
             );
         }
 
-        // 5. 最终宏替换（跨消息共享变量表；历史行原文不折合空行）
+        // 5. 最终宏替换（严格跳过 `chatHistory·*` 用户/助手历史消息，彻底防范 OWASP LLM01 聊天文本宏模板注入）
         engine.ctx.input = last_user.clone();
         for m in &mut msgs {
+            if m.slot.starts_with("chatHistory·") {
+                continue;
+            }
             let evaluated = engine.apply(&m.content);
-            m.content = if m.slot.starts_with("chatHistory·") || !config.drop_empty {
+            m.content = if !config.drop_empty {
                 evaluated
             } else {
                 EXCESS_BLANK_LINES
@@ -255,13 +273,16 @@ impl PromptBuilder {
             };
         }
 
-        // 6. 丢空（多模态/思考回传行即使正文空也保留）
+        // 6. 丢空（多模态/思考/工具/专有块回传行即使正文空也保留）
         if config.drop_empty {
             msgs.retain(|m| {
                 !m.content.trim().is_empty()
                     || !m.reasoning.is_empty()
                     || !m.images.is_empty()
                     || !m.videos.is_empty()
+                    || !m.tool_calls.is_empty()
+                    || m.tool_call_id.is_some()
+                    || !m.native_blocks.is_empty()
             });
         }
 
@@ -282,40 +303,28 @@ impl PromptBuilder {
         }
     }
 
-    /// 把 `mio-db` 聊天时间线转换为 `ChatHistoryLine`（保留文本、摘要、思考、图片、视频、非 MP4 文档附件正文与工具调用历史）。
+    /// 把 `mio-db` 聊天时间线转换为 `ChatHistoryLine`：
+    /// 原生回放历史 `Tool` 调用与配对 `role: tool` 结果、保留 `Thinking.signature` 专有块及 `A2ui` 卡片摘要。
     pub fn history_from_timeline(
         chain: &[ChatMessage],
         thinking_passback: bool,
     ) -> Vec<ChatHistoryLine> {
         let window = ChainWindow::prompt_window(chain);
-        window
-            .iter()
-            .map(|msg| {
-                let role = match msg.role {
-                    ChatRole::User => "user",
-                    ChatRole::Assistant => "assistant",
-                };
+        let mut out: Vec<ChatHistoryLine> = Vec::with_capacity(window.len());
+        for msg in window {
+            if msg.role == ChatRole::User {
                 let mut texts: Vec<String> = Vec::new();
-                let mut reasoning = String::new();
                 let mut images = Vec::new();
                 let mut videos = Vec::new();
                 for part in &msg.parts {
                     match part {
                         ChatMessagePart::Text { content } => texts.push(content.clone()),
                         ChatMessagePart::Summary { content, .. } => texts.push(content.clone()),
-                        ChatMessagePart::Thinking { content, .. } if thinking_passback => {
-                            if !reasoning.is_empty() {
-                                reasoning.push('\n');
-                            }
-                            reasoning.push_str(content);
-                        }
-                        ChatMessagePart::Image { url } => {
-                            images.push(PromptImage {
-                                url: url.clone(),
-                                mime_type: None,
-                                base64_data: None,
-                            });
-                        }
+                        ChatMessagePart::Image { url } => images.push(PromptImage {
+                            url: url.clone(),
+                            mime_type: None,
+                            base64_data: None,
+                        }),
                         ChatMessagePart::Document { url, file_name }
                             if file_name.to_ascii_lowercase().ends_with(".mp4")
                                 || url.to_ascii_lowercase().ends_with(".mp4") =>
@@ -328,35 +337,201 @@ impl PromptBuilder {
                         ChatMessagePart::Document { url, file_name } => {
                             texts.push(render_document_part_for_prompt(url, file_name));
                         }
-                        ChatMessagePart::Tool {
-                            name,
-                            arguments,
-                            content,
-                            ..
-                        } => {
-                            let arg_preview: String = arguments.chars().take(240).collect();
-                            let out_preview: String = content.chars().take(600).collect();
-                            texts.push(format!(
-                                "[历史工具调用 {name}({arg_preview}) => {out_preview}]"
-                            ));
-                        }
-                        ChatMessagePart::Deliverable {
-                            description, path, ..
-                        } => {
-                            texts.push(format!("[交付文件: {description} ({path})]"));
-                        }
                         _ => {}
                     }
                 }
-                ChatHistoryLine {
-                    role: role.to_string(),
+                out.push(ChatHistoryLine {
+                    role: "user".to_string(),
                     content: texts.join("\n"),
-                    reasoning,
                     images,
                     videos,
+                    ..ChatHistoryLine::default()
+                });
+                continue;
+            }
+
+            // Assistant 消息：按分段顺序原生回放 Thinking(+signature)、Text、Tool(assistant tool_calls + role:tool 结果)、A2ui
+            let mut seg_texts: Vec<String> = Vec::new();
+            let mut seg_reasoning = String::new();
+            let mut seg_native: Vec<NativeBlock> = Vec::new();
+            let mut seg_images: Vec<PromptImage> = Vec::new();
+            let mut seg_videos: Vec<PromptVideo> = Vec::new();
+            let mut pending_calls: Vec<ToolCall> = Vec::new();
+            let mut pending_results: Vec<(String, String, String)> = Vec::new();
+            let mut tool_seq = 0usize;
+
+            let flush_tool_batch = |out: &mut Vec<ChatHistoryLine>,
+                                    seg_texts: &mut Vec<String>,
+                                    seg_reasoning: &mut String,
+                                    seg_native: &mut Vec<NativeBlock>,
+                                    seg_images: &mut Vec<PromptImage>,
+                                    seg_videos: &mut Vec<PromptVideo>,
+                                    pending_calls: &mut Vec<ToolCall>,
+                                    pending_results: &mut Vec<(String, String, String)>| {
+                if pending_calls.is_empty() {
+                    return;
                 }
-            })
-            .collect()
+                out.push(ChatHistoryLine {
+                    role: "assistant".to_string(),
+                    content: std::mem::take(seg_texts).join("\n"),
+                    reasoning: std::mem::take(seg_reasoning),
+                    images: std::mem::take(seg_images),
+                    videos: std::mem::take(seg_videos),
+                    tool_calls: std::mem::take(pending_calls),
+                    native_blocks: std::mem::take(seg_native),
+                    ..ChatHistoryLine::default()
+                });
+                for (cid, tname, res_text) in std::mem::take(pending_results) {
+                    out.push(ChatHistoryLine {
+                        role: "tool".to_string(),
+                        content: res_text,
+                        tool_call_id: Some(cid),
+                        tool_name: Some(tname),
+                        ..ChatHistoryLine::default()
+                    });
+                }
+            };
+
+            for part in &msg.parts {
+                match part {
+                    ChatMessagePart::Tool {
+                        name,
+                        arguments,
+                        content,
+                        tool_call_id,
+                        ..
+                    } => {
+                        tool_seq += 1;
+                        let cid = tool_call_id
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(ToOwned::to_owned)
+                            .unwrap_or_else(|| format!("hist_{}_{}", msg.id, tool_seq));
+                        let args_map = serde_json::from_str::<serde_json::Value>(arguments)
+                            .ok()
+                            .and_then(|v| v.as_object().cloned())
+                            .unwrap_or_default();
+                        pending_calls.push(ToolCall {
+                            id: cid.clone(),
+                            name: name.clone(),
+                            arguments: args_map,
+                            thought_signature: None,
+                        });
+                        pending_results.push((cid, name.clone(), content.clone()));
+                    }
+                    other => {
+                        if !pending_calls.is_empty() {
+                            flush_tool_batch(
+                                &mut out,
+                                &mut seg_texts,
+                                &mut seg_reasoning,
+                                &mut seg_native,
+                                &mut seg_images,
+                                &mut seg_videos,
+                                &mut pending_calls,
+                                &mut pending_results,
+                            );
+                        }
+                        match other {
+                            ChatMessagePart::Text { content } => seg_texts.push(content.clone()),
+                            ChatMessagePart::Summary { content, .. } => {
+                                seg_texts.push(content.clone());
+                            }
+                            ChatMessagePart::Thinking {
+                                content, signature, ..
+                            } if thinking_passback => {
+                                if !seg_reasoning.is_empty() {
+                                    seg_reasoning.push('\n');
+                                }
+                                seg_reasoning.push_str(content);
+                                if let Some(sig) =
+                                    signature.as_deref().map(str::trim).filter(|s| !s.is_empty())
+                                {
+                                    let mut payload = serde_json::Map::new();
+                                    payload.insert(
+                                        "type".to_string(),
+                                        serde_json::Value::String("thinking".to_string()),
+                                    );
+                                    payload.insert(
+                                        "thinking".to_string(),
+                                        serde_json::Value::String(content.clone()),
+                                    );
+                                    payload.insert(
+                                        "signature".to_string(),
+                                        serde_json::Value::String(sig.to_string()),
+                                    );
+                                    seg_native.push(NativeBlock {
+                                        protocol: ProviderType::Claude,
+                                        payload,
+                                    });
+                                }
+                            }
+                            ChatMessagePart::Image { url } => seg_images.push(PromptImage {
+                                url: url.clone(),
+                                mime_type: None,
+                                base64_data: None,
+                            }),
+                            ChatMessagePart::Document { url, file_name }
+                                if file_name.to_ascii_lowercase().ends_with(".mp4")
+                                    || url.to_ascii_lowercase().ends_with(".mp4") =>
+                            {
+                                seg_videos.push(PromptVideo {
+                                    url: url.clone(),
+                                    mime: "video/mp4".to_string(),
+                                });
+                            }
+                            ChatMessagePart::Document { url, file_name } => {
+                                seg_texts.push(render_document_part_for_prompt(url, file_name));
+                            }
+                            ChatMessagePart::Deliverable {
+                                description, path, ..
+                            } => {
+                                seg_texts.push(format!("[交付文件: {description} ({path})]"));
+                            }
+                            ChatMessagePart::A2ui { raw } => {
+                                let preview: String = raw.trim().chars().take(400).collect();
+                                if !preview.is_empty() {
+                                    seg_texts.push(format!("[交互卡片 A2UI: {preview}]"));
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+
+            if !pending_calls.is_empty() {
+                flush_tool_batch(
+                    &mut out,
+                    &mut seg_texts,
+                    &mut seg_reasoning,
+                    &mut seg_native,
+                    &mut seg_images,
+                    &mut seg_videos,
+                    &mut pending_calls,
+                    &mut pending_results,
+                );
+            }
+            if !seg_texts.is_empty()
+                || !seg_reasoning.is_empty()
+                || !seg_native.is_empty()
+                || !seg_images.is_empty()
+                || !seg_videos.is_empty()
+                || out.last().is_none_or(|m| m.role != "tool")
+            {
+                out.push(ChatHistoryLine {
+                    role: "assistant".to_string(),
+                    content: seg_texts.join("\n"),
+                    reasoning: seg_reasoning,
+                    images: seg_images,
+                    videos: seg_videos,
+                    native_blocks: seg_native,
+                    ..ChatHistoryLine::default()
+                });
+            }
+        }
+        out
     }
 }
 

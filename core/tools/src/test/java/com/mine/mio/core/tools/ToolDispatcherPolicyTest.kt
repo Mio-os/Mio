@@ -148,4 +148,32 @@ class ToolDispatcherPolicyTest {
         assertFalse(result.isError, "禁用闸已拆除：注册即放行")
         assertEquals(1, tool.calls)
     }
+
+    @Test
+    fun `ALWAYS_ASK 即使在 FULL 模式下也必须要求审批而普通 WRITE 在 FULL 下直放`() {
+        val alwaysAskTool = ToolDefinition(
+            name = "sensitive_confirm",
+            description = "always ask",
+            inputSchema = JsonObject(emptyMap()),
+            source = ToolSource.LOCAL,
+            access = com.mine.mio.core.model.ToolAccess.ALWAYS_ASK,
+        )
+        val writeTool = ToolDefinition(
+            name = "normal_write",
+            description = "write",
+            inputSchema = JsonObject(emptyMap()),
+            source = ToolSource.LOCAL,
+            access = com.mine.mio.core.model.ToolAccess.WRITE,
+        )
+        // 反例：FULL 模式绝不得绕过 ALWAYS_ASK
+        assertEquals(
+            ToolAdmission.ASK,
+            SessionToolPolicy.decide(com.mine.mio.core.model.SessionPermission.FULL, alwaysAskTool),
+        )
+        // 正例：普通 WRITE 在 FULL 模式下正常免审放行
+        assertEquals(
+            ToolAdmission.ALLOW,
+            SessionToolPolicy.decide(com.mine.mio.core.model.SessionPermission.FULL, writeTool),
+        )
+    }
 }

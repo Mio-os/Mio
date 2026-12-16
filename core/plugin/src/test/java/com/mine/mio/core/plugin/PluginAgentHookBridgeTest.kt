@@ -46,7 +46,7 @@ class PluginAgentHookBridgeTest {
         val stage = File(tempDir, "stage-$id").apply { mkdirs() }
         File(stage, PluginManager.MANIFEST_FILE).writeText(manifestJson)
         File(stage, PluginManager.SCRIPT_FILE).writeText(script)
-        kotlinx.coroutines.runBlocking { manager.installFrom(stage, existingToolNames = emptySet(), removeSource = true) }
+        kotlinx.coroutines.runBlocking { manager.installFrom(stage, existingToolNames = emptySet(), removeSource = true, confirmHighRisk = true) }
     }
 
     private fun fakeTool(name: String): Tool = object : Tool {

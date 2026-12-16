@@ -28,6 +28,11 @@ import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.util.UUID
 
 // Batch C 宿主实现（core:runtime）：直连节点用户档案、统计/后台作业、服务商与 MCP 仓库。
@@ -133,12 +138,19 @@ class PluginConfigAndProviderApiImpl(
         val id = dto.id.trim().ifBlank { UUID.randomUUID().toString() }
         val name = dto.name.trim().ifBlank { throw IllegalArgumentException("服务商名称不能为空") }
         val type = ProviderType.entries.firstOrNull { it.name.equals(dto.type.trim(), ignoreCase = true) } ?: ProviderType.OpenAI
+        val existing = providers.getById(id)
+        val incomingKey = dto.apiKey.trim()
+        val effectiveApiKey = if (isRedactedPlaceholder(incomingKey)) {
+            existing?.apiKey.orEmpty()
+        } else {
+            incomingKey
+        }
         val model = Provider(
             id = id,
             name = name,
             type = type,
             baseUrl = dto.baseUrl.trim(),
-            apiKey = dto.apiKey.trim(),
+            apiKey = effectiveApiKey,
             path = dto.path.trim(),
             enabled = dto.enabled,
             thinkingPassback = dto.thinkingPassback,
@@ -190,6 +202,8 @@ class PluginConfigAndProviderApiImpl(
         val id = dto.id.trim().ifBlank { UUID.randomUUID().toString() }
         val name = dto.name.trim().ifBlank { throw IllegalArgumentException("MCP 服务器名称不能为空") }
         val transport = McpTransport.entries.firstOrNull { it.name.equals(dto.transport.trim(), ignoreCase = true) } ?: McpTransport.HTTP
+        val existing = mcpServers.getById(id)
+        val mergedHeaders = mergeRedactedHeaders(dto.headersJson, existing?.headersJson.orEmpty())
         val server = McpServer(
             id = id,
             name = name,
@@ -197,7 +211,7 @@ class PluginConfigAndProviderApiImpl(
             url = dto.url.trim(),
             command = dto.command.trim(),
             args = dto.args,
-            headersJson = dto.headersJson,
+            headersJson = mergedHeaders,
             enabled = dto.enabled,
         )
         mcpServers.upsert(server)
@@ -214,12 +228,50 @@ class PluginConfigAndProviderApiImpl(
     }
 
     private fun toProviderDto(p: Provider) = PluginProviderDto(
-        id = p.id, name = p.name, type = p.type.name, baseUrl = p.baseUrl, apiKey = p.apiKey,
+        id = p.id, name = p.name, type = p.type.name, baseUrl = p.baseUrl,
+        apiKey = redactSecret(p.apiKey),
         path = p.path, enabled = p.enabled, thinkingPassback = p.thinkingPassback,
     )
 
     private fun toMcpDto(s: McpServer) = PluginMcpServerDto(
         id = s.id, name = s.name, transport = s.transport.name, url = s.url,
-        command = s.command, args = s.args, headersJson = s.headersJson, enabled = s.enabled,
+        command = s.command, args = s.args, headersJson = redactHeadersJson(s.headersJson), enabled = s.enabled,
     )
+
+    private fun redactSecret(secret: String): String =
+        if (secret.isBlank()) "" else REDACTED_MASK
+
+    private fun isRedactedPlaceholder(raw: String): Boolean =
+        raw == REDACTED_MASK || (raw.startsWith("••") && raw.length <= 12)
+
+    private fun redactHeadersJson(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        val parsed = runCatching { Json.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
+            ?: return REDACTED_MASK
+        val redacted = parsed.mapValues { (_, v) ->
+            val s = (v as? JsonPrimitive)?.contentOrNull.orEmpty()
+            JsonPrimitive(if (s.isBlank()) "" else REDACTED_MASK)
+        }
+        return Json.encodeToString(JsonObject(redacted))
+    }
+
+    private fun mergeRedactedHeaders(incomingRaw: String, existingRaw: String): String {
+        val incoming = incomingRaw.trim()
+        if (incoming.isEmpty()) return ""
+        if (isRedactedPlaceholder(incoming)) return existingRaw
+        val inObj = runCatching { Json.parseToJsonElement(incoming) as? JsonObject }.getOrNull()
+            ?: return incoming
+        val oldObj = runCatching { Json.parseToJsonElement(existingRaw.trim()) as? JsonObject }.getOrNull()
+            ?: JsonObject(emptyMap())
+        val merged = inObj.mapValues { (k, v) ->
+            val s = (v as? JsonPrimitive)?.contentOrNull
+            if (s != null && isRedactedPlaceholder(s) && k in oldObj) oldObj.getValue(k) else v
+        }
+        return Json.encodeToString(JsonObject(merged))
+    }
+
+    private companion object {
+        const val REDACTED_MASK = "***"
+    }
 }

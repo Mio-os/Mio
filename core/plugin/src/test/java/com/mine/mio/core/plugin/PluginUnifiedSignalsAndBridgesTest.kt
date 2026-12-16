@@ -176,7 +176,7 @@ class PluginUnifiedSignalsAndBridgesTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val manager = PluginManager(File(dir, "plugins"), jsEngine = engine)
-            manager.installFrom(staging, emptySet())
+            manager.installFrom(staging, emptySet(), confirmHighRisk = true)
             val registry = TurnPipelineRegistry()
             val bridge = PluginAgentHookBridge(manager, registry, scope, engine = engine)
             try {
@@ -268,7 +268,7 @@ class PluginUnifiedSignalsAndBridgesTest {
                 }
                 """.trimIndent(),
             )
-            manager.installFrom(stageA, emptySet())
+            manager.installFrom(stageA, emptySet(), confirmHighRisk = true)
             val toolA = manager.pluginTools().single { it.definition.name == "run_probe" }
             val outA = toolA.invoke(JsonObject(emptyMap()), ToolCallContext(toolA, "run_probe", JsonObject(emptyMap()), "s1"))
             assertFalse(outA.isError, outA.text)
@@ -309,7 +309,7 @@ class PluginUnifiedSignalsAndBridgesTest {
                 }
                 """.trimIndent(),
             )
-            manager.installFrom(stageB, emptySet())
+            manager.installFrom(stageB, emptySet(), confirmHighRisk = true)
             val toolB = manager.pluginTools().single { it.definition.name == "check_ro" }
             val outB = toolB.invoke(JsonObject(emptyMap()), ToolCallContext(toolB, "check_ro", JsonObject(emptyMap()), "s1"))
             assertTrue(outB.text.contains(""""listDocs":"function""""))

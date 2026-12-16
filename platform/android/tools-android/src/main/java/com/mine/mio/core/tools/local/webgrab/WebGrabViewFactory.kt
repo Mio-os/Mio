@@ -59,6 +59,28 @@ internal object WebGrabViewFactory {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
         view.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
+                val target = req.url?.toString().orEmpty()
+                val blocked = WebGrabSsrfGuard.checkUrl(target)
+                if (blocked != null) {
+                    events.onLoadError(v, blocked, -1)
+                    return true
+                }
+                return false
+            }
+
+            override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest): WebResourceResponse? {
+                val target = req.url?.toString().orEmpty()
+                val blocked = WebGrabSsrfGuard.checkUrl(target)
+                if (blocked != null) {
+                    if (req.isForMainFrame) {
+                        v.post { events.onLoadError(v, blocked, -1) }
+                    }
+                    return WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+                }
+                return null
+            }
+
             override fun onPageFinished(v: WebView, u: String?) = events.onPageFinished(v)
 
             override fun onReceivedHttpError(

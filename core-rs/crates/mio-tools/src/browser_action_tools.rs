@@ -337,9 +337,7 @@ impl Tool for BrowserEvalTool {
                 "browser_eval 脚本过长（{char_len} 字符，上限 {MAX_EVAL_EXPR_CHARS} 字符），请精简或拆分执行。"
             ));
         }
-        let timeout_ms = args
-            .get("timeout_ms")
-            .and_then(Value::as_u64)
+        let timeout_ms = crate::registry::opt_positive_u64(args, "timeout_ms")
             .unwrap_or(15_000)
             .clamp(100, 30_000);
         match tokio::time::timeout(

@@ -1,10 +1,12 @@
 //! MCP 运行时探测、缓存快照与 OAuth 2.1 协调器（严格对齐 JVM `RuntimeSyncRoutes.kt` `/mcp-runtime/*`）。
 
 use crate::mcp_oauth::{
-    build_authorize_url, discover_metadata, exchange_code, generate_pkce, register_client,
-    resolve_fresh_access_token, PendingOAuthSession,
+    build_authorize_url, discover_metadata, exchange_code, force_refresh_access_token,
+    generate_pkce, register_client, resolve_fresh_access_token, PendingOAuthSession,
+    PENDING_OAUTH_TTL_MS,
 };
 use crate::node_stores::ToolSettingsStore;
+use crate::runner::now_epoch_ms;
 use mio_llm::{TracedHttpClient, WireLogObserver};
 use mio_model::{
     McpAppResourceDto, McpOAuthCallbackResponseDto, McpOAuthStateDto, McpRuntimeSnapshotDto,
@@ -87,6 +89,32 @@ impl McpRuntimeManager {
         McpCallOptions {
             bearer_token,
             timeout,
+            cancel: None,
+        }
+    }
+
+    async fn try_refresh_after_401(&self, server_id: &str) -> Option<McpCallOptions> {
+        let settings = self.tool_settings.get();
+        let raw_tok = settings.mcp_o_auth_tokens.get(server_id)?;
+        let (access, maybe_updated) = force_refresh_access_token(&self.http, raw_tok).await?;
+        if let Some(updated_json) = maybe_updated {
+            let _ = self
+                .tool_settings
+                .set_mcp_oauth_token(server_id, Some(&updated_json));
+        }
+        self.client.invalidate_session(server_id);
+        let is_long = settings.mcp_long_task_server_ids.iter().any(|id| id == server_id);
+        Some(McpCallOptions {
+            bearer_token: Some(access),
+            timeout: Some(Duration::from_secs(if is_long { 300 } else { 120 })),
+            cancel: None,
+        })
+    }
+
+    fn prune_expired_pending_oauth(&self) {
+        let cutoff = now_epoch_ms().saturating_sub(PENDING_OAUTH_TTL_MS);
+        if let Ok(mut guard) = self.pending_oauth.lock() {
+            guard.retain(|_, s| s.created_at_ms >= cutoff);
         }
     }
 
@@ -118,8 +146,19 @@ impl McpRuntimeManager {
             mio_model::McpTransport::Stdio => None,
         };
         let opts = self.call_options_for(&server.id).await;
-        match self.client.list_tools_with_options(server, &opts).await {
+        let list_res = match self.client.list_tools_with_options(server, &opts).await {
+            Err(ref e) if e.status == Some(401) => {
+                if let Some(refreshed) = self.try_refresh_after_401(&server.id).await {
+                    self.client.list_tools_with_options(server, &refreshed).await
+                } else {
+                    self.client.list_tools_with_options(server, &opts).await
+                }
+            }
+            other => other,
+        };
+        match list_res {
             Ok(raw_tools) => {
+                let negotiated = self.client.negotiated_status(&server.id);
                 let dtos: Vec<ToolDefinitionDto> = raw_tools
                     .into_iter()
                     .map(|t| ToolDefinitionDto {
@@ -128,11 +167,15 @@ impl McpRuntimeManager {
                         input_schema: t.input_schema.as_object().cloned().unwrap_or_default(),
                         source: "MCP".to_string(),
                         group: server.id.clone(),
-                        approval: "ASK".to_string(),
-                        access: ToolAccess::Unknown,
+                        approval: if t.access == ToolAccess::Read {
+                            "ALLOW".to_string()
+                        } else {
+                            "ASK".to_string()
+                        },
+                        access: t.access,
                         execution_mode: "AUTO".to_string(),
                         timeout_ms: None,
-                        mcp_ui: None,
+                        mcp_ui: t.mcp_ui,
                         requires_interaction_host: false,
                         hidden_from_model_catalog: false,
                     })
@@ -144,10 +187,19 @@ impl McpRuntimeManager {
                     g.server_statuses.insert(
                         server.id.clone(),
                         McpServerStatusDto {
-                            protocol_version: Some("2025-03-26".to_string()),
-                            mode: wire_mode,
-                            server_name: Some(server.name.clone()),
-                            supports_tasks: false,
+                            protocol_version: negotiated
+                                .as_ref()
+                                .map(|n| n.protocol_version.clone())
+                                .or_else(|| Some("2025-11-25".to_string())),
+                            mode: negotiated
+                                .as_ref()
+                                .map(|n| n.mode.clone())
+                                .or(wire_mode),
+                            server_name: negotiated
+                                .as_ref()
+                                .and_then(|n| n.server_name.clone())
+                                .or_else(|| Some(server.name.clone())),
+                            supports_tasks: negotiated.as_ref().is_some_and(|n| n.supports_tasks),
                             auth_required: false,
                             auth_challenge: None,
                             error_message: None,
@@ -356,18 +408,55 @@ impl McpRuntimeManager {
             .map_err(Into::into)
     }
 
-    /// 供 Agent 主循环执行 MCP 工具：正确解析 `isError` 标志并自动注入 OAuth Bearer 与长时任务超时。
+    /// 供 Agent 主循环执行 MCP 工具：解析多模态结果、401 刷新重试一次、自动轮询 MCP Tasks，
+    /// 并在工具声明了 `_meta.ui` 时同步产出 `ChatMessagePart::McpApp`。
     pub async fn call_tool(
         &self,
         server: &McpServer,
         name: &str,
         arguments: &Map<String, Value>,
     ) -> Result<ToolResult, String> {
-        let opts = self.call_options_for(&server.id).await;
-        self.client
-            .call_tool_with_options(server, name, arguments, &opts)
+        self.call_tool_with_ui(server, name, arguments, None, None)
             .await
-            .map_err(Into::into)
+    }
+
+    pub async fn call_tool_with_ui(
+        &self,
+        server: &McpServer,
+        name: &str,
+        arguments: &Map<String, Value>,
+        mcp_ui: Option<&mio_model::McpAppUiMeta>,
+        cancel: Option<tokio_util::sync::CancellationToken>,
+    ) -> Result<ToolResult, String> {
+        let mut opts = self.call_options_for(&server.id).await;
+        opts.cancel = cancel.clone();
+        let raw = match self
+            .client
+            .call_tool_raw_with_options(server, name, arguments, &opts)
+            .await
+        {
+            Ok(v) => v,
+            Err(e) if e.status == Some(401) => {
+                if let Some(mut refreshed) = self.try_refresh_after_401(&server.id).await {
+                    refreshed.cancel = cancel;
+                    self.client
+                        .call_tool_raw_with_options(server, name, arguments, &refreshed)
+                        .await
+                        .map_err(String::from)?
+                } else {
+                    return Err(e.into());
+                }
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let mut res = mio_tools::parse_tool_call_result(&raw);
+        if let Some(ui) = mcp_ui {
+            if let Some(part) = mio_tools::build_mcp_app_part(&server.id, name, ui, arguments, &raw)
+            {
+                res = res.with_mcp_app(part);
+            }
+        }
+        Ok(res)
     }
 
     pub fn oauth_state(&self) -> McpOAuthStateDto {
@@ -382,10 +471,11 @@ impl McpRuntimeManager {
         server: &McpServer,
         www_authenticate: Option<&str>,
     ) -> Result<String, String> {
-        let base = server.url.trim().trim_end_matches('/');
+        let base = server.url.trim();
         if base.is_empty() {
             return Err("MCP OAuth 需要有效的 HTTP 服务器 URL".to_string());
         }
+        self.prune_expired_pending_oauth();
         let meta = discover_metadata(&self.http, base, www_authenticate).await?;
         let client_id = if let Some(ref reg_url) = meta.registration_endpoint {
             register_client(&self.http, reg_url).await?
@@ -402,6 +492,7 @@ impl McpRuntimeManager {
                 client_id,
                 code_verifier: pkce.verifier,
                 resource: meta.resource,
+                created_at_ms: now_epoch_ms(),
             },
         );
         Ok(authorize_url)
@@ -442,9 +533,11 @@ impl McpRuntimeManager {
                 _ => {}
             }
         }
+        self.prune_expired_pending_oauth();
         let pending = state_param
             .as_deref()
-            .and_then(|st| self.pending_oauth.lock().unwrap().remove(st));
+            .and_then(|st| self.pending_oauth.lock().unwrap().remove(st))
+            .filter(|s| now_epoch_ms().saturating_sub(s.created_at_ms) <= PENDING_OAUTH_TTL_MS);
         if let Some(err) = err_param {
             let msg = err_desc
                 .filter(|s| !s.trim().is_empty())

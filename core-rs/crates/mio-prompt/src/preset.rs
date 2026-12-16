@@ -2,7 +2,7 @@ use crate::builtin_presets::{
     ENTRY_GEN_UI, ENTRY_GEN_UI_NAME, ENTRY_PLUGIN_DEV, ENTRY_PLUGIN_DEV_NAME, GEN_UI_TEXT,
     PLUGIN_DEV_TEXT,
 };
-use mio_llm::{PromptImage, PromptVideo};
+use mio_llm::{NativeBlock, PromptImage, PromptVideo, ToolCall};
 use mio_model::{PresetEntry, TavernPreset};
 use std::collections::{HashMap, HashSet};
 
@@ -106,6 +106,10 @@ pub struct ChatHistoryLine {
     pub reasoning: String,
     pub images: Vec<PromptImage>,
     pub videos: Vec<PromptVideo>,
+    pub tool_calls: Vec<ToolCall>,
+    pub tool_call_id: Option<String>,
+    pub tool_name: Option<String>,
+    pub native_blocks: Vec<NativeBlock>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -116,6 +120,10 @@ pub struct PresetMsg {
     pub reasoning: String,
     pub images: Vec<PromptImage>,
     pub videos: Vec<PromptVideo>,
+    pub tool_calls: Vec<ToolCall>,
+    pub tool_call_id: Option<String>,
+    pub tool_name: Option<String>,
+    pub native_blocks: Vec<NativeBlock>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,9 +202,7 @@ impl PresetExpander {
                 role: e.role.clone(),
                 content: e.content.clone(),
                 slot: e.identifier.clone(),
-                reasoning: String::new(),
-                images: Vec::new(),
-                videos: Vec::new(),
+                ..PresetMsg::default()
             });
             trace.push(PresetTrace {
                 idx: e.entry_index,
@@ -231,9 +237,7 @@ fn inject_history(
                     role: d.role.clone(),
                     content: d.content.clone(),
                     slot: format!("{}·d{depth}", d.identifier),
-                    reasoning: String::new(),
-                    images: Vec::new(),
-                    videos: Vec::new(),
+                    ..PresetMsg::default()
                 });
                 trace.push(PresetTrace {
                     idx: d.entry_index,
@@ -251,6 +255,10 @@ fn inject_history(
                 reasoning: h.reasoning.clone(),
                 images: h.images.clone(),
                 videos: h.videos.clone(),
+                tool_calls: h.tool_calls.clone(),
+                tool_call_id: h.tool_call_id.clone(),
+                tool_name: h.tool_name.clone(),
+                native_blocks: h.native_blocks.clone(),
             });
             trace.push(PresetTrace {
                 idx: slot_entry.entry_index,

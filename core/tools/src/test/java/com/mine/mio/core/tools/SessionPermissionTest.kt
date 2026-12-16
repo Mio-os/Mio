@@ -53,14 +53,18 @@ class SessionPermissionTest {
     }
 
     @Test
-    fun `full access runs every offered eligible tool without another approval`() = fixture {
+    fun `full access runs every offered eligible tool without another approval except ALWAYS_ASK`() = fixture {
         controller.attachApprovalHost("a").use {
             grant("a")
-            val tools = ToolAccess.entries.map { definition(it, ToolApprovalPolicy.ASK) } +
+            val autoTools = ToolAccess.entries
+                .filter { it != ToolAccess.ALWAYS_ASK }
+                .map { definition(it, ToolApprovalPolicy.ASK) } +
                 listOf(definition(ToolAccess.READ, source = ToolSource.MCP), definition(ToolAccess.READ, source = ToolSource.PLUGIN))
+            val alwaysAskDef = definition(ToolAccess.ALWAYS_ASK, ToolApprovalPolicy.ASK)
+            val allTools = autoTools + alwaysAskDef
             val identity = com.mine.mio.core.domain.tool.TurnIdentity("a", runSource = RunSource.USER, context = com.mine.mio.core.model.RunContext.user("a"))
-            assertEquals(tools, controller.filterOffers(identity, tools))
-            for (definition in tools) {
+            assertEquals(allTools, controller.filterOffers(identity, allTools))
+            for (definition in autoTools) {
                 val tool = object : Tool {
                     override val definition = definition
                     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("stub")
@@ -69,6 +73,17 @@ class SessionPermissionTest {
                 assertFalse(controller.execute(call) { ToolResultContent("ok") }.isError)
             }
             assertTrue(controller.pending("a").first().isEmpty())
+
+            // 反例：即使处于 FULL 模式，ALWAYS_ASK 工具也绝不得免审放行
+            val alwaysAskTool = object : Tool {
+                override val definition = alwaysAskDef
+                override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("stub")
+            }
+            val askCall = ToolCallContext(alwaysAskTool, alwaysAskDef.name, JsonObject(emptyMap()), "a", runSource = RunSource.USER, context = com.mine.mio.core.model.RunContext.user("a"))
+            val pendingRun = async { controller.execute(askCall) { ToolResultContent("approved-ok") } }
+            val card = controller.pending("a").first { it.isNotEmpty() }.single()
+            controller.resolve("a", card.id, true)
+            assertFalse(pendingRun.await().isError)
         }
     }
 

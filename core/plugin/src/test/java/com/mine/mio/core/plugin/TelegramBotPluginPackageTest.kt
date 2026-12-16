@@ -130,7 +130,7 @@ class TelegramBotPluginPackageTest {
         )
         assertEquals(listOf("telegram_style"), staged.skillNames)
 
-        manager.installFrom(staged.stagingDir, existingToolNames = emptySet())
+        manager.installFrom(staged.stagingDir, existingToolNames = emptySet(), confirmHighRisk = true)
         manager.setConfigValue("telegram_bot", "bot_token", "123456:FAKE_TOKEN")
         manager.setConfigValue("telegram_bot", "assistant_id", "ast-1")
 
@@ -276,7 +276,7 @@ class TelegramBotPluginPackageTest {
         val root = Files.createTempDirectory("tg-asr-placeholder-test").toFile()
         val manager = PluginManager(File(root, "plugins"), httpClient = fakeHttp, hostApiProvider = { host }, jsEngine = NodeTestJsEngine())
         val staged = manager.stageFromZip(locateZip().readBytes(), File(root, "staging"))
-        manager.installFrom(staged.stagingDir, emptySet())
+        manager.installFrom(staged.stagingDir, emptySet(), confirmHighRisk = true)
         manager.setConfigValue("telegram_bot", "bot_token", "999999:SECRET_TOK")
         manager.setConfigValue("telegram_bot", "assistant_id", "ast-1")
 

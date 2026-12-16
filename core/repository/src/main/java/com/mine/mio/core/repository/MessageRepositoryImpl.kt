@@ -39,6 +39,9 @@ class MessageRepositoryImpl(
     override suspend fun getTimeline(sessionId: String): SessionTimeline =
         readFullTimeline(sessionId, messageDao, messagePartDao, tx, blobStore)
 
+    override suspend fun sessionIdOf(messageId: String): String? =
+        messageDao.getById(messageId)?.sessionId
+
     override suspend fun getWindow(
         sessionId: String,
         request: com.mine.mio.core.model.TimelineWindowRequest,

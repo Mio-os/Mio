@@ -108,6 +108,17 @@ impl CheckpointStore {
             let _ = fs::remove_file(self.dir.join(format!("{safe}.json")));
         }
     }
+
+    pub fn delete_for_session(&self, session_id: &str) -> usize {
+        let mut removed = 0usize;
+        for cp in self.list_all() {
+            if cp.session_id == session_id {
+                self.delete(&cp.run_id);
+                removed += 1;
+            }
+        }
+        removed
+    }
 }
 
 fn sanitize_id(raw: &str) -> Result<String, String> {

@@ -16,7 +16,11 @@ internal object PluginWebSocketBridges {
         val reason: String = "",
     )
 
-    private fun groupFor(pluginId: String, hub: PluginWebSocketHub?): PluginBridgeGroup = PluginBridgeGroup(
+    private fun groupFor(
+        pluginId: String,
+        permissions: Collection<String>,
+        hub: PluginWebSocketHub?,
+    ): PluginBridgeGroup = PluginBridgeGroup(
         namespace = "ws",
         methods = listOf(
             PluginBridgeMethod(
@@ -28,6 +32,9 @@ internal object PluginWebSocketBridges {
                 },
                 handler = PluginBridge { args ->
                     val req = PluginBridgeCodec.decodeRequired<PluginWsConnectRequest>(args.getOrNull(0), "mio.ws.connect")
+                    val allowedDomains = PluginNetworkGuard.allowedDomainsFor(permissions, PluginPermission.WEBSOCKET.key)
+                    val uri = try { java.net.URI(req.url) } catch (_: Throwable) { throw PluginException("WebSocket URL 非法：${req.url}") }
+                    PluginNetworkGuard.validateTarget(uri, setOf("ws", "wss"), allowedDomains)
                     json.encodeToString(PluginWsStatus.serializer(), checkNotNull(hub).connect(pluginId, req))
                 },
             ),
@@ -81,7 +88,7 @@ internal object PluginWebSocketBridges {
     )
 
     fun forPlugin(manifest: PluginManifest, hub: PluginWebSocketHub?): Map<String, PluginBridge> =
-        if (hub == null) emptyMap() else groupFor(manifest.id, hub).toBridges(manifest.permissions)
+        if (hub == null) emptyMap() else groupFor(manifest.id, manifest.permissions, hub).toBridges(manifest.permissions)
 
-    val MIO_WS_PREAMBLE: String = groupFor("", null).generateJsPreamble()
+    val MIO_WS_PREAMBLE: String = groupFor("", emptyList(), null).generateJsPreamble()
 }

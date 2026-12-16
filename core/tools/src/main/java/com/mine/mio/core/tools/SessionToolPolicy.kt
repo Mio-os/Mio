@@ -49,13 +49,15 @@ internal object SessionToolPolicy {
         registry: ToolPolicyRegistry = defaultRegistry,
     ): PolicyEvaluation {
         if (tool.approval == ToolApprovalPolicy.DENY) return PolicyEvaluation(ToolAdmission.DENY)
+        val access = access(tool)
+        // ALWAYS_ASK 最高硬守卫：即便处于 FULL 模式也绝不免审直放。
+        if (access == ToolAccess.ALWAYS_ASK) return PolicyEvaluation(ToolAdmission.ASK)
         if (mode == SessionPermission.FULL) return PolicyEvaluation(ToolAdmission.ALLOW)
 
         if (arguments != null) {
             registry.evaluate(mode, tool, arguments, rememberedPrefixes)?.let { return it }
         }
 
-        val access = access(tool)
         val admission = when {
             mode == SessionPermission.PLAN -> {
                 if (access == ToolAccess.READ && tool.approval == ToolApprovalPolicy.ALLOW) ToolAdmission.ALLOW

@@ -106,7 +106,7 @@ class PluginPhase1PrimitivesTest {
             val stage = File(tempDir, "stage-workflow").apply { mkdirs() }
             File(stage, PluginManager.MANIFEST_FILE).writeText(manifest)
             File(stage, PluginManager.SCRIPT_FILE).writeText(script)
-            manager.installFrom(stage, existingToolNames = emptySet(), removeSource = true)
+            manager.installFrom(stage, existingToolNames = emptySet(), removeSource = true, confirmHighRisk = true)
             bridge.syncNow()
 
             val activities = CopyOnWriteArrayList<String>()

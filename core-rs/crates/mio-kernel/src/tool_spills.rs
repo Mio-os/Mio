@@ -47,31 +47,67 @@ impl ToolOutputSpillStore {
         }
     }
 
-    /// 若文本超过阈值则落盘并返回 `(spill_id, 截断提示正文)`；未超阈返回 `None`。
-    pub fn maybe_spill(&self, session_id: &str, tool_name: &str, text: &str) -> Option<(String, String)> {
+    /// 若文本超过阈值则落盘并返回 `(Some(spill_id), 截断提示正文)`；
+    /// 若落盘磁盘写失败则仍返回 `(None, 首尾内联截断正文)` 防止数 MB 原文直接撑爆上下文；未超阈返回 `None`。
+    pub fn maybe_spill(
+        &self,
+        session_id: &str,
+        tool_name: &str,
+        text: &str,
+    ) -> Option<(Option<String>, String)> {
         let total_chars = text.chars().count();
         if total_chars <= SPILL_THRESHOLD_CHARS || session_id.trim().is_empty() {
             return None;
         }
-        let spill_id = format!("sp_{}", &Uuid::new_v4().simple().to_string()[..12]);
-        let dir = self.root.join(sanitize_seg(session_id));
-        {
-            let _guard = self.io_lock.lock().expect("spill io lock poisoned");
-            fs::create_dir_all(&dir).ok()?;
-            fs::write(dir.join(format!("{spill_id}.txt")), text.as_bytes()).ok()?;
-            self.evict_session(&dir);
-            self.evict_global();
-        }
-
         let head: String = text.chars().take(SPILL_HEAD_CHARS).collect();
         let tail: String = text
             .chars()
             .skip(total_chars.saturating_sub(SPILL_TAIL_CHARS))
             .collect();
-        let notice = format!(
-            "{head}\n\n... [工具 `{tool_name}` 输出共 {total_chars} 字符，已外置落盘 spill_id={spill_id}；可调用 `read_tool_output(spill_id=\"{spill_id}\", offset=..., limit=...)` 分段回查完整原文] ...\n\n{tail}"
-        );
-        Some((spill_id, notice))
+
+        let spill_id = format!("sp_{}", &Uuid::new_v4().simple().to_string()[..12]);
+        let dir = self.root.join(sanitize_seg(session_id));
+        let write_ok = {
+            let _guard = self.io_lock.lock().expect("spill io lock poisoned");
+            match fs::create_dir_all(&dir)
+                .and_then(|()| fs::write(dir.join(format!("{spill_id}.txt")), text.as_bytes()))
+            {
+                Ok(()) => {
+                    self.evict_session(&dir);
+                    self.evict_global();
+                    true
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        session_id = %session_id,
+                        tool = %tool_name,
+                        error = %err,
+                        "工具输出外置落盘失败，已退回首尾内联截断保护上下文"
+                    );
+                    false
+                }
+            }
+        };
+
+        if write_ok {
+            let notice = format!(
+                "{head}\n\n... [工具 `{tool_name}` 输出共 {total_chars} 字符，已外置落盘 spill_id={spill_id}；可调用 `read_tool_output(spill_id=\"{spill_id}\", offset=..., limit=...)` 分段回查完整原文] ...\n\n{tail}"
+            );
+            Some((Some(spill_id), notice))
+        } else {
+            let notice = format!(
+                "{head}\n\n... [工具 `{tool_name}` 输出共 {total_chars} 字符，外置落盘失败已自动内联截断仅保留首尾] ...\n\n{tail}"
+            );
+            Some((None, notice))
+        }
+    }
+
+    pub fn delete_session(&self, session_id: &str) {
+        if session_id.trim().is_empty() {
+            return;
+        }
+        let _guard = self.io_lock.lock().expect("spill io lock poisoned");
+        let _ = fs::remove_dir_all(self.root.join(sanitize_seg(session_id)));
     }
 
     fn evict_session(&self, dir: &Path) {
@@ -287,7 +323,8 @@ mod tests {
             "H".repeat(8_500),
             "T".repeat(24_000)
         );
-        let (id1, notice1) = store.maybe_spill("s1", "shell", &payload).expect("should spill");
+        let (id1_opt, notice1) = store.maybe_spill("s1", "shell", &payload).expect("should spill");
+        let id1 = id1_opt.expect("spill file written");
         assert!(notice1.starts_with(&"H".repeat(8_000)));
         assert!(notice1.ends_with(&"T".repeat(16_000)));
         assert!(!notice1.contains("MIDDLE_NEEDLE"));
@@ -324,7 +361,8 @@ mod tests {
         let root = std::env::temp_dir().join(format!("mio-spill-tail0-{}", Uuid::new_v4()));
         let store = ToolOutputSpillStore::open(&root);
         let payload = format!("HEADER_START_1234567890{}TAIL_END", "x".repeat(33_000));
-        let (spill_id, _) = store.maybe_spill("s1", "shell", &payload).expect("should spill");
+        let (spill_id_opt, _) = store.maybe_spill("s1", "shell", &payload).expect("should spill");
+        let spill_id = spill_id_opt.expect("spill file written");
 
         // 直接调用 store.read(..., Some(0)) 应视同未开启尾读，从 offset=0 顺序读取
         let slice = store.read("s1", &spill_id, 0, 23, Some(0)).expect("readable");

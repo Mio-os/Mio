@@ -174,6 +174,43 @@ impl WorkspaceHooksManager {
         }
         Ok(removed)
     }
+
+    /// 零信任项目级 `SKILL.md` 指纹校验：防止恶意仓库通过未经确认的 `SKILL.md` 注入提示词或解锁工具。
+    pub fn is_project_skill_trusted(
+        &self,
+        workspace_id: &str,
+        rel_path: &str,
+        content: &[u8],
+    ) -> (bool, String) {
+        let hash = sha256_hex(content);
+        let key = format!("skill:{}:{}", workspace_id.trim(), rel_path.trim());
+        let ok = self
+            .trusted
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&key).cloned())
+            .as_deref()
+            == Some(hash.as_str());
+        (ok, hash)
+    }
+
+    /// 显式信任指定项目技能文件的当前 SHA-256 指纹。
+    pub fn trust_project_skill(
+        &self,
+        workspace_id: &str,
+        rel_path: &str,
+        content: &[u8],
+    ) -> Result<String, String> {
+        let hash = sha256_hex(content);
+        let key = format!("skill:{}:{}", workspace_id.trim(), rel_path.trim());
+        let mut guard = self
+            .trusted
+            .lock()
+            .map_err(|_| "workspace hooks lock poisoned".to_string())?;
+        guard.insert(key, hash.clone());
+        self.save(&guard)?;
+        Ok(hash)
+    }
 }
 
 /// 注册到 `AgentHookBus` 的工作区 `.mio/hooks.json` 零信任调度器。

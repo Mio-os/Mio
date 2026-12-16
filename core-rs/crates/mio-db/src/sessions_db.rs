@@ -170,6 +170,35 @@ pub fn upsert_session(conn: &Connection, s: &ChatSession) -> Result<(), DbError>
     Ok(())
 }
 
+/// 递归收集种子会话及其全部子代理后代会话 ID（按拓扑广度优先去重）。
+pub fn collect_descendant_sessions(
+    conn: &Connection,
+    seed_ids: &[String],
+) -> Result<Vec<String>, DbError> {
+    let mut visited = std::collections::HashSet::new();
+    let mut queue = std::collections::VecDeque::new();
+    let mut ordered = Vec::new();
+    for id in seed_ids {
+        if visited.insert(id.clone()) {
+            queue.push_back(id.clone());
+            ordered.push(id.clone());
+        }
+    }
+    let mut stmt = conn.prepare("SELECT id FROM session WHERE parent_session_id = ?1")?;
+    while let Some(parent) = queue.pop_front() {
+        let children: Vec<String> = stmt
+            .query_map(params![parent], |r| r.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for child in children {
+            if visited.insert(child.clone()) {
+                queue.push_back(child.clone());
+                ordered.push(child);
+            }
+        }
+    }
+    Ok(ordered)
+}
+
 pub fn delete_sessions(conn: &Connection, ids: &[String]) -> Result<(), DbError> {
     let tx = conn.unchecked_transaction()?;
     for id in ids {
@@ -179,6 +208,24 @@ pub fn delete_sessions(conn: &Connection, ids: &[String]) -> Result<(), DbError>
             params![id],
         )?;
         tx.execute("DELETE FROM session_permission WHERE session_id = ?1", params![id])?;
+        // 清理锚定在该会话的非系统自动化任务及其独立配置覆盖
+        let anchored_auto_ids: Vec<String> = {
+            let mut stmt = tx.prepare(
+                "SELECT id FROM automation_tasks WHERE anchor_type = 'SESSION' AND anchor_id = ?1 AND kind != 'SYSTEM'",
+            )?;
+            let rows = stmt.query_map(params![id], |r| r.get(0))?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+        for auto_id in anchored_auto_ids {
+            tx.execute(
+                "DELETE FROM automation_tasks WHERE id = ?1 AND kind != 'SYSTEM'",
+                params![auto_id],
+            )?;
+            tx.execute(
+                "DELETE FROM agent_config WHERE scope = 'AUTOMATION' AND owner_id = ?1",
+                params![auto_id],
+            )?;
+        }
         tx.execute("DELETE FROM session WHERE id = ?1", params![id])?;
     }
     tx.commit()?;

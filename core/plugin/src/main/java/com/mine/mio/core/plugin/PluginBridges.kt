@@ -107,11 +107,13 @@ object PluginBridges {
                 argMode = PluginBridgeArgMode.JSON_OBJECT,
                 handler = PluginBridge { args ->
                     val req = PluginHttp.parseHttpRequest(args.getOrNull(0).orEmpty())
-                    val resolved = req.bodyMedia?.let { body ->
+                    val allowedDomains = PluginNetworkGuard.allowedDomainsFor(permissions, PERMISSION_HTTP)
+                    val scopedReq = req.copy(allowedDomains = allowedDomains)
+                    val resolved = scopedReq.bodyMedia?.let { body ->
                         PluginMediaBridges.requireRead(permissions, body.reference)
                         val api = media ?: throw PluginException("媒体读取不可用")
-                        req.copy(resolvedBody = api.openBody(body.reference, body.offset, body.length))
-                    } ?: req
+                        scopedReq.copy(resolvedBody = api.openBody(body.reference, body.offset, body.length))
+                    } ?: scopedReq
                     val resp = PluginHttp.executeCheckedAsync(resolved, httpClient)
                     json.encodeToString(PluginHttpResponse.serializer(), resp)
                 },

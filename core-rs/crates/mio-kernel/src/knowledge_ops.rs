@@ -1,16 +1,43 @@
-//! 知识库异步协调器：自动串联远端 `/embeddings` 批量向量化、混合 RRF 检索与 `/rerank` 精排（失败静默降级至本地 FTS5）。
+//! 知识库异步协调器：串联文档正文解析、单趟上下文切块、远端 `/embeddings` 批量向量化、混合 RRF 检索与 `/rerank` 精排。
+//! 导入/重试时若知识库配置了嵌入模型而远端向量化失败，如实将文档标为 `FAILED` 并落盘 `fail_reason`，绝不静默标为 `READY`。
 
 use async_trait::async_trait;
 use mio_db::MioDb;
-use mio_knowledge::{chunk_text, KnowledgeSearcher, KnowledgeStore};
+use mio_knowledge::{
+    chunk_document, extract_document_text as parse_document_text, KnowledgeSearcher,
+    KnowledgeStore,
+};
 use mio_llm::{EmbeddingInputType, LlmClient};
 use mio_model::{
-    flow_modules, flow_ports, KnowledgeDocument, KnowledgeSearchResult, ModelInfo, Provider,
+    flow_modules, flow_ports, KnowledgeDocument, KnowledgeDocumentStatus, KnowledgeSearchResult,
+    ModelInfo, Provider,
 };
 use mio_session::{FlowMeta, FlowTelemetryHub};
+use std::fmt;
 
-const DEFAULT_CHUNK_CHARS: usize = 600;
-const DEFAULT_CHUNK_OVERLAP: usize = 80;
+/// 类型化文档导入错误，供 HTTP 路由精确映射 `404` / `400` / `500`（取代脆弱子串匹配）。
+#[derive(Debug, Clone)]
+pub enum KnowledgeImportError {
+    NotFound(String),
+    InvalidInput(String),
+    Internal(String),
+}
+
+impl fmt::Display for KnowledgeImportError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound(m) | Self::InvalidInput(m) | Self::Internal(m) => f.write_str(m),
+        }
+    }
+}
+
+impl std::error::Error for KnowledgeImportError {}
+
+impl From<KnowledgeImportError> for String {
+    fn from(err: KnowledgeImportError) -> Self {
+        err.to_string()
+    }
+}
 
 #[derive(Clone)]
 pub struct KnowledgePipeline {
@@ -55,54 +82,79 @@ impl KnowledgePipeline {
         .flatten()
     }
 
-    /// 导入文档：若知识库配置了嵌入模型，异步批量计算向量后原子落盘；远端失败自动降级纯 FTS5。
+    /// 导入文档：提取文本 → 单趟上下文切块 → 保留原始上传字节落库；
+    /// 若知识库配置了嵌入模型但模型缺失/远端失败/维度条数不匹配，如实落盘 `FAILED` + `fail_reason`。
     pub async fn import_document(
         &self,
         kb_id: &str,
         file_name: &str,
         mime: &str,
         bytes: Vec<u8>,
-    ) -> Result<KnowledgeDocument, String> {
+    ) -> Result<KnowledgeDocument, KnowledgeImportError> {
         let kb_key = kb_id.to_string();
         let kb = self
             .store
             .run_blocking(move |k| k.get_base(&kb_key))
             .await
-            .map_err(|e| e.to_string())?
-            .ok_or_else(|| format!("KnowledgeBase '{kb_id}' not found"))?;
+            .map_err(|e| KnowledgeImportError::Internal(e.to_string()))?
+            .ok_or_else(|| {
+                KnowledgeImportError::NotFound(format!("KnowledgeBase '{kb_id}' not found"))
+            })?;
 
-        let text = extract_document_text(file_name, mime, &bytes)?;
-        let chunks = chunk_text(&text, DEFAULT_CHUNK_CHARS, DEFAULT_CHUNK_OVERLAP);
+        let text = parse_document_text(file_name, mime, &bytes)
+            .map_err(KnowledgeImportError::InvalidInput)?;
+        let char_count = text.chars().count() as i32;
+        let chunks = chunk_document(file_name, &text);
 
         let mut vectors: Option<Vec<Vec<f32>>> = None;
         let mut model_tag: Option<String> = None;
+        let mut status = KnowledgeDocumentStatus::Ready;
+        let mut fail_reason = String::new();
+
         if !kb.embedding_model_id.trim().is_empty() && !chunks.is_empty() {
-            if let Some((provider, model)) = self.resolve_model(&kb.embedding_model_id).await {
-                match self
-                    .llm
-                    .embed_texts_with_type(
-                        &provider,
-                        &model.wire_id,
-                        &chunks,
-                        kb.dimensions,
-                        Some(EmbeddingInputType::Passage),
-                    )
-                    .await
-                {
-                    Ok(vecs) if vecs.len() == chunks.len() => {
-                        vectors = Some(vecs);
-                        model_tag = Some(kb.embedding_model_id.clone());
+            match self.resolve_model(&kb.embedding_model_id).await {
+                Some((provider, model)) => {
+                    match self
+                        .llm
+                        .embed_texts_with_type(
+                            &provider,
+                            &model.wire_id,
+                            &chunks,
+                            kb.dimensions,
+                            Some(EmbeddingInputType::Passage),
+                        )
+                        .await
+                    {
+                        Ok(vecs) if vecs.len() == chunks.len() => {
+                            vectors = Some(vecs);
+                            model_tag = Some(kb.embedding_model_id.clone());
+                        }
+                        Ok(vecs) => {
+                            let msg = format!(
+                                "远端嵌入返回条数不匹配（期望 {}，实际 {}）",
+                                chunks.len(),
+                                vecs.len()
+                            );
+                            tracing::warn!(expected = chunks.len(), got = vecs.len(), "{msg}");
+                            status = KnowledgeDocumentStatus::Failed;
+                            fail_reason = msg;
+                        }
+                        Err(e) => {
+                            let msg = format!("远端向量嵌入失败：{e}");
+                            tracing::warn!(error = %e, "远端向量嵌入失败，文档已标记 FAILED");
+                            status = KnowledgeDocumentStatus::Failed;
+                            fail_reason = msg;
+                        }
                     }
-                    Ok(vecs) => {
-                        tracing::warn!(
-                            expected = chunks.len(),
-                            got = vecs.len(),
-                            "远端嵌入返回条数不匹配，降级为纯 FTS5 索引"
-                        );
-                    }
-                    Err(e) => {
-                        tracing::warn!(error = %e, "远端向量嵌入失败，自动降级为纯 FTS5 索引");
-                    }
+                }
+                None => {
+                    let msg = format!(
+                        "未找到已启用的嵌入模型「{}」，请检查提供商与模型配置",
+                        kb.embedding_model_id
+                    );
+                    tracing::warn!("{msg}");
+                    status = KnowledgeDocumentStatus::Failed;
+                    fail_reason = msg;
                 }
             }
         }
@@ -110,8 +162,8 @@ impl KnowledgePipeline {
         let kb_owned = kb_id.to_string();
         let name_owned = file_name.to_string();
         let mime_owned = mime.to_string();
-        let text_bytes = text.into_bytes();
-        let byte_len = text_bytes.len() as i64;
+        let byte_len = bytes.len() as i64;
+        let chunk_len = chunks.len() as i64;
         let flow_guard = self.flow.begin(
             flow_modules::KNOWLEDGE,
             flow_modules::STORAGE,
@@ -120,23 +172,34 @@ impl KnowledgePipeline {
             None,
             Some("ingest"),
         );
+        let status_for_flow = status;
+        let fail_for_flow = fail_reason.clone();
         let res = self
             .store
             .run_blocking(move |k| {
-                k.import_document_with_precomputed_vectors(
+                k.import_document_prepared(
                     &kb_owned,
                     &name_owned,
                     &mime_owned,
-                    &text_bytes,
+                    &bytes,
+                    char_count,
+                    &chunks,
                     model_tag.as_deref(),
                     vectors.as_deref(),
+                    status,
+                    &fail_reason,
                 )
             })
             .await
-            .map_err(|e| e.to_string());
+            .map_err(|e| KnowledgeImportError::Internal(e.to_string()));
         match &res {
-            Ok(_) => flow_guard.finish_ok(Some("文档索引已落库"), Some(byte_len), Some(chunks.len() as i64)),
-            Err(e) => flow_guard.finish_err(Some("文档索引失败"), e),
+            Ok(_) if status_for_flow == KnowledgeDocumentStatus::Ready => {
+                flow_guard.finish_ok(Some("文档索引已落库"), Some(byte_len), Some(chunk_len));
+            }
+            Ok(_) => {
+                flow_guard.finish_err(Some("文档已入库但向量化失败"), &fail_for_flow);
+            }
+            Err(e) => flow_guard.finish_err(Some("文档索引失败"), &e.to_string()),
         }
         res
     }
@@ -168,12 +231,16 @@ impl KnowledgePipeline {
             .run_blocking(move |k| k.list_chunks_for_kb(&kb_key3))
             .await
             .map_err(|e| e.to_string())?;
-        self.embed_and_update_chunks(&kb.embedding_model_id, kb.dimensions, chunks)
-            .await;
+        if let Err(e) = self
+            .embed_and_update_chunks(&kb.embedding_model_id, kb.dimensions, chunks)
+            .await
+        {
+            tracing::warn!(kb_id = %kb_id, error = %e, "整库向量重建部分失败");
+        }
         Ok(rebuilt)
     }
 
-    /// 重试单个文档索引与向量化。
+    /// 重试单个文档索引与向量化：先置 `INDEXING`，嵌入成功才置 `READY`，失败如实回写 `FAILED` + `fail_reason`。
     pub async fn retry_document(&self, doc_id: &str) -> Result<(), String> {
         let doc_key = doc_id.to_string();
         let info = self
@@ -184,24 +251,57 @@ impl KnowledgePipeline {
         let Some((kb_id, chunks)) = info else {
             return Ok(());
         };
-        let doc_key2 = doc_id.to_string();
+        let doc_idx = doc_id.to_string();
+        let _ = self
+            .store
+            .run_blocking(move |k| {
+                k.set_document_status(&doc_idx, KnowledgeDocumentStatus::Indexing, "")
+            })
+            .await;
+
+        let kb_for_fts = kb_id.clone();
         self.store
-            .run_blocking(move |k| k.retry_document(&doc_key2))
+            .run_blocking(move |k| k.rebuild_base(&kb_for_fts))
             .await
             .map_err(|e| e.to_string())?;
 
         let kb_key = kb_id.clone();
-        if let Ok(Some(kb)) = self
+        let kb_opt = self
             .store
             .run_blocking(move |k| k.get_base(&kb_key))
             .await
-        {
-            if !kb.embedding_model_id.trim().is_empty() {
+            .map_err(|e| e.to_string())?;
+
+        let embed_outcome = match kb_opt {
+            Some(kb) if !kb.embedding_model_id.trim().is_empty() && !chunks.is_empty() => {
                 self.embed_and_update_chunks(&kb.embedding_model_id, kb.dimensions, chunks)
+                    .await
+            }
+            _ => Ok(()),
+        };
+
+        let doc_done = doc_id.to_string();
+        match embed_outcome {
+            Ok(()) => {
+                self.store
+                    .run_blocking(move |k| {
+                        k.set_document_status(&doc_done, KnowledgeDocumentStatus::Ready, "")
+                    })
+                    .await
+                    .map_err(|e| e.to_string())?;
+                Ok(())
+            }
+            Err(reason) => {
+                let r_clone = reason.clone();
+                let _ = self
+                    .store
+                    .run_blocking(move |k| {
+                        k.set_document_status(&doc_done, KnowledgeDocumentStatus::Failed, &r_clone)
+                    })
                     .await;
+                Err(reason)
             }
         }
-        Ok(())
     }
 
     /// 完整混合检索：远端 query 嵌入 → 本地 FTS5 + 余弦 RRF 召回 → 可选 `/rerank` 精排（任何远端异常静默降级）。
@@ -344,15 +444,17 @@ impl KnowledgePipeline {
         embedding_model_id: &str,
         dimensions: Option<i32>,
         chunks: Vec<(String, String)>,
-    ) {
+    ) -> Result<(), String> {
         if chunks.is_empty() {
-            return;
+            return Ok(());
         }
         let Some((provider, model)) = self.resolve_model(embedding_model_id).await else {
-            return;
+            return Err(format!(
+                "未找到已启用的嵌入模型「{embedding_model_id}」"
+            ));
         };
         let texts: Vec<String> = chunks.iter().map(|(_, t)| t.clone()).collect();
-        match self
+        let vecs = self
             .llm
             .embed_texts_with_type(
                 &provider,
@@ -362,27 +464,25 @@ impl KnowledgePipeline {
                 Some(EmbeddingInputType::Passage),
             )
             .await
-        {
-            Ok(vecs) if vecs.len() == chunks.len() => {
-                let updates: Vec<(String, Vec<f32>)> = chunks
-                    .into_iter()
-                    .zip(vecs)
-                    .map(|((id, _), v)| (id, v))
-                    .collect();
-                let mid = embedding_model_id.to_string();
-                if let Err(e) = self
-                    .store
-                    .run_blocking(move |k| k.update_chunk_embeddings(&mid, &updates))
-                    .await
-                {
-                    tracing::warn!(error = %e, "回写切块向量失败");
-                }
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "批量补算切块向量失败，保留现有索引");
-            }
-            _ => {}
+            .map_err(|e| format!("批量补算切块向量失败：{e}"))?;
+        if vecs.len() != chunks.len() {
+            return Err(format!(
+                "远端嵌入返回条数不匹配（期望 {}，实际 {}）",
+                chunks.len(),
+                vecs.len()
+            ));
         }
+        let updates: Vec<(String, Vec<f32>)> = chunks
+            .into_iter()
+            .zip(vecs)
+            .map(|((id, _), v)| (id, v))
+            .collect();
+        let mid = embedding_model_id.to_string();
+        self.store
+            .run_blocking(move |k| k.update_chunk_embeddings(&mid, &updates))
+            .await
+            .map_err(|e| format!("回写切块向量失败：{e}"))?;
+        Ok(())
     }
 }
 
@@ -393,98 +493,8 @@ impl KnowledgeSearcher for KnowledgePipeline {
     }
 }
 
-/// 文档正文提取器：真实解析 `.docx`（解压 `word/document.xml` 提取 `<w:t>` 文本与段落换行）、
-/// `.html`（转纯文本）及 UTF-8 文本；拒绝 `.pdf`/`.xlsx`/`.pptx`/未知二进制防止乱码入库标记 READY。
 pub fn extract_document_text(file_name: &str, mime: &str, bytes: &[u8]) -> Result<String, String> {
-    let lower_name = file_name.trim().to_ascii_lowercase();
-    let lower_mime = mime.trim().to_ascii_lowercase();
-    let is_docx = lower_name.ends_with(".docx")
-        || lower_mime.contains("wordprocessingml.document");
-    if is_docx {
-        return extract_docx_text(file_name, bytes);
-    }
-
-    let unsupported_ext = [".pdf", ".xlsx", ".xls", ".pptx", ".ppt", ".doc", ".zip", ".png", ".jpg", ".jpeg", ".webp", ".mp4"]
-        .iter()
-        .any(|ext| lower_name.ends_with(ext));
-    let is_pdf_magic = bytes.starts_with(b"%PDF-");
-    let is_zip_magic = bytes.starts_with(b"PK\x03\x04");
-    if unsupported_ext || is_pdf_magic || is_zip_magic {
-        return Err(format!(
-            "暂不支持直接解析二进制文档「{file_name}」；当前原生支持 .txt / .md / .docx / .html / .json / .csv / 代码文本，请转换后再导入。"
-        ));
-    }
-
-    let sample = &bytes[..bytes.len().min(8192)];
-    if sample.contains(&0u8) {
-        return Err(format!(
-            "检测到二进制文件「{file_name}」（包含 NUL 字节），无法作为纯文本建立知识库索引。"
-        ));
-    }
-    let raw_text = std::str::from_utf8(bytes)
-        .map(ToOwned::to_owned)
-        .map_err(|_| {
-            format!("文档「{file_name}」不是有效的 UTF-8 文本，请转为 UTF-8 纯文本或 .docx 后再导入。")
-        })?;
-    let trimmed = if lower_name.ends_with(".html") || lower_name.ends_with(".htm") || lower_mime.contains("text/html") {
-        mio_tools::html_to_plain_text(&raw_text)
-    } else {
-        raw_text
-    };
-    if trimmed.trim().is_empty() {
-        return Err(format!("文档「{file_name}」未提取到有效文本内容。"));
-    }
-    Ok(trimmed)
-}
-
-fn extract_docx_text(file_name: &str, bytes: &[u8]) -> Result<String, String> {
-    use std::io::Read;
-    let cursor = std::io::Cursor::new(bytes);
-    let mut archive = zip::ZipArchive::new(cursor)
-        .map_err(|e| format!("DOCX 文件「{file_name}」损坏或非标准压缩包：{e}"))?;
-    let mut doc_xml = String::new();
-    archive
-        .by_name("word/document.xml")
-        .map_err(|_| format!("DOCX 文件「{file_name}」缺少 word/document.xml 正文节。"))?
-        .read_to_string(&mut doc_xml)
-        .map_err(|e| format!("读取 DOCX 正文 XML 失败：{e}"))?;
-
-    let mut out = String::new();
-    let mut rest = doc_xml.as_str();
-    while let Some(lt) = rest.find('<') {
-        let after_lt = &rest[lt + 1..];
-        let Some(gt) = after_lt.find('>') else {
-            break;
-        };
-        let tag = &after_lt[..gt];
-        rest = &after_lt[gt + 1..];
-        let tag_name = tag.split_whitespace().next().unwrap_or("");
-        if tag_name == "/w:p" || tag_name == "w:br" || tag_name == "w:br/" {
-            if !out.ends_with('\n') && !out.is_empty() {
-                out.push('\n');
-            }
-        } else if tag_name == "w:tab" || tag_name == "w:tab/" {
-            out.push('\t');
-        } else if tag_name == "w:t" && !tag.ends_with('/') {
-            if let Some(close) = rest.find("</w:t>") {
-                out.push_str(&decode_xml_entities(&rest[..close]));
-                rest = &rest[close + 6..];
-            }
-        }
-    }
-    let cleaned = out.trim().to_string();
-    if cleaned.is_empty() {
-        return Err(format!("DOCX 文件「{file_name}」中未提取到可见正文文字。"));
-    }
-    Ok(cleaned)
-}
-
-fn decode_xml_entities(raw: &str) -> String {
-    raw.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
+    parse_document_text(file_name, mime, bytes)
 }
 
 #[cfg(test)]
@@ -510,8 +520,8 @@ mod tests {
         assert!(text.contains("Hello & Mio"));
         assert!(text.contains("Second line"));
 
-        let pdf_err = extract_document_text("report.pdf", "application/pdf", b"%PDF-1.7\n...")
-            .unwrap_err();
+        let pdf_err =
+            extract_document_text("report.pdf", "application/pdf", b"%PDF-1.7\n...").unwrap_err();
         assert!(pdf_err.contains("暂不支持"));
     }
 }

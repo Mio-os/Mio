@@ -513,21 +513,20 @@ fn extract_code_blocks(text: &str) -> Vec<String> {
 }
 
 fn extract_selected_content(raw: &str, args: &Map<String, Value>) -> Option<String> {
-    let base = if let Some(bi) = args.get("block_index").and_then(Value::as_u64) {
+    let base = if let Some(bi) = mio_tools::opt_positive_usize(args, "block_index") {
         let blocks = extract_code_blocks(raw);
-        let idx = (bi as usize).checked_sub(1)?;
-        blocks.get(idx)?.clone()
+        blocks.get(bi - 1)?.clone()
     } else {
         raw.to_string()
     };
-    let start_line = args.get("start_line").and_then(Value::as_u64);
-    let end_line = args.get("end_line").and_then(Value::as_u64);
+    let start_line = mio_tools::opt_positive_usize(args, "start_line");
+    let end_line = mio_tools::opt_positive_usize(args, "end_line");
     if start_line.is_none() && end_line.is_none() {
         return Some(base);
     }
     let lines: Vec<&str> = base.lines().collect();
-    let s = start_line.unwrap_or(1).max(1) as usize;
-    let e = end_line.unwrap_or(lines.len() as u64).max(s as u64) as usize;
+    let s = start_line.unwrap_or(1);
+    let e = end_line.unwrap_or(lines.len()).max(s);
     if s > lines.len() {
         return Some(String::new());
     }

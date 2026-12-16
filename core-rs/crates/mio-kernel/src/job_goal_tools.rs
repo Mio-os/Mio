@@ -576,16 +576,29 @@ impl Tool for GoalCompleteTool {
         ToolDefinition {
             name: self.name().into(),
             description: "将当前会话目标标记为完成，停止该目标的自动续跑。".into(),
-            input_schema: json!({ "type": "object", "properties": {} }),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "summary": { "type": "string", "description": "可选：目标完成总结说明" }
+                }
+            }),
         }
     }
 
-    async fn invoke(&self, _args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         if ctx.session_id.trim().is_empty() {
             return ToolResult::err("❌ goal_complete 缺少会话上下文。");
         }
+        let summary = args
+            .get("summary")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         match self.goals.complete(&ctx.session_id) {
-            Some(goal) => ToolResult::ok(format!("✅ 目标已完成：{}", goal.text)),
+            Some(goal) => match summary {
+                Some(s) => ToolResult::ok(format!("✅ 目标已完成：{}（{s}）", goal.text)),
+                None => ToolResult::ok(format!("✅ 目标已完成：{}", goal.text)),
+            },
             None => ToolResult::ok("当前没有活跃目标，无需 complete。"),
         }
     }

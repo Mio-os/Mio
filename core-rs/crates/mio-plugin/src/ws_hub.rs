@@ -254,18 +254,12 @@ impl PluginWebSocketHub {
                 }
             }
 
-            // 仅当本连接仍是当前代次时才更新状态与广播关闭/错误事件
+            // 仅当本连接仍是当前代次时才移除槽位（立即释放 4 连接配额防永久耗尽与表泄漏）并广播关闭/错误事件
             let is_current = {
                 let mut guard = hub.conns.lock().expect("ws hub lock poisoned");
-                if guard
-                    .get(&(pid_owned.clone(), cid_owned.clone()))
-                    .is_some_and(|c| c.generation == gen)
-                {
-                    if let Some(c) = guard.get_mut(&(pid_owned.clone(), cid_owned.clone())) {
-                        c.connected = false;
-                        c.state = "closed".to_string();
-                        c.last_error = err_msg.clone();
-                    }
+                let key = (pid_owned.clone(), cid_owned.clone());
+                if guard.get(&key).is_some_and(|c| c.generation == gen) {
+                    guard.remove(&key);
                     true
                 } else {
                     false

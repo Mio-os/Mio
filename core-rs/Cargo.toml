@@ -31,6 +31,7 @@ async-trait = "0.1"
 axum = "0.8"
 base64 = "0.23"
 chrono = { version = "0.4", features = ["clock"] }
+chrono-tz = "0.10"
 eventsource-stream = "0.2"
 fancy-regex = "0.14"
 flate2 = "1"

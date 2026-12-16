@@ -6,14 +6,50 @@
 //!   - 若产出修改：保留 worktree 目录与分支名并在回执摘要中清晰汇报，供父代理或用户安全审查/合并。
 
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const GIT_CMD_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone)]
 pub struct WorktreeLease {
     pub repo_root: PathBuf,
     pub worktree_dir: PathBuf,
     pub branch_name: String,
+}
+
+/// RAII 作用域守卫：凡创建了子代理隔离 worktree，未显式 `.disarm()` 前任意 panic/早退/取消均自动回收，
+/// 杜绝孤儿工作树目录与临时分支泄漏。
+pub struct WorktreeGuard {
+    lease: Option<WorktreeLease>,
+    keep_if_dirty: bool,
+}
+
+impl WorktreeGuard {
+    pub fn new(lease: WorktreeLease, keep_if_dirty: bool) -> Self {
+        Self {
+            lease: Some(lease),
+            keep_if_dirty,
+        }
+    }
+
+    pub fn lease(&self) -> Option<&WorktreeLease> {
+        self.lease.as_ref()
+    }
+
+    pub fn disarm(&mut self) -> Option<WorktreeLease> {
+        self.lease.take()
+    }
+}
+
+impl Drop for WorktreeGuard {
+    fn drop(&mut self) {
+        if let Some(lease) = self.lease.take() {
+            let _ = SubagentWorktreeManager::finalize_lease(&lease, self.keep_if_dirty);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -78,10 +114,13 @@ impl SubagentWorktreeManager {
         fs::create_dir_all(&self.root_dir)
             .map_err(|e| format!("创建 worktrees 目录失败：{e}"))?;
         let worktree_dir = self.root_dir.join(&slug);
+        let branch_name = format!("mio/subagent/{slug}");
         if worktree_dir.exists() {
             let _ = fs::remove_dir_all(&worktree_dir);
         }
-        let branch_name = format!("mio/subagent/{slug}");
+        // 先修剪陈旧 worktree 元数据并清理上次异常遗留的同名孤儿分支，避免 git worktree add 冲突
+        let _ = run_git(&repo_root, &["worktree", "prune"]);
+        let _ = run_git(&repo_root, &["branch", "-D", &branch_name]);
         let wt_str = worktree_dir.to_string_lossy().to_string();
         run_git(
             &repo_root,
@@ -179,8 +218,10 @@ impl SubagentWorktreeManager {
 }
 
 fn git_cmd() -> Command {
-    #[allow(unused_mut)]
     let mut cmd = Command::new("git");
+    cmd.stdin(Stdio::null())
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never");
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -190,19 +231,60 @@ fn git_cmd() -> Command {
 }
 
 fn run_git(cwd: &Path, args: &[&str]) -> Result<String, String> {
-    let out = git_cmd()
+    let sub = args.first().copied().unwrap_or("");
+    let mut child = git_cmd()
         .current_dir(cwd)
         .args(args)
-        .output()
-        .map_err(|e| format!("无法执行 git {:?}：{e}", args.first().copied().unwrap_or("")))?;
-    if !out.status.success() {
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("无法执行 git {sub}：{e}"))?;
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+    let out_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut r) = stdout_pipe {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut r) = stderr_pipe {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let deadline = Instant::now() + GIT_CMD_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = out_handle.join();
+                    let _ = err_handle.join();
+                    return Err(format!("git {sub} 执行超时（>{}s）已中止", GIT_CMD_TIMEOUT.as_secs()));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("等待 git {sub} 失败：{e}"));
+            }
+        }
+    };
+    let stdout = out_handle.join().unwrap_or_default();
+    let stderr = err_handle.join().unwrap_or_default();
+    if !status.success() {
         return Err(format!(
-            "git {:?} 失败：{}",
-            args.first().copied().unwrap_or(""),
-            String::from_utf8_lossy(&out.stderr).trim()
+            "git {sub} 失败：{}",
+            String::from_utf8_lossy(&stderr).trim()
         ));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    Ok(String::from_utf8_lossy(&stdout).to_string())
 }
 
 #[cfg(test)]

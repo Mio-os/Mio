@@ -234,6 +234,41 @@ impl ChatStreamFormat for GeminiFormat {
             }
         }
 
+        if let Some(gm) = candidate.get("groundingMetadata").and_then(Value::as_object) {
+            let queries: Vec<Value> = gm
+                .get("webSearchQueries")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()))
+                        .map(|s| Value::String(s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let sources: Vec<Value> = gm
+                .get("groundingChunks")
+                .and_then(Value::as_array)
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.get("web").and_then(Value::as_object))
+                        .filter_map(|w| {
+                            let url = json_str(w, "uri").filter(|u| !u.is_empty())?;
+                            let title = json_str(w, "title").unwrap_or(url);
+                            Some(json!({ "title": title, "url": url }))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            if !queries.is_empty() || !sources.is_empty() {
+                events.push(ChatStreamEvent::SearchUpdate(json!({
+                    "provider": "gemini",
+                    "status": "completed",
+                    "queries": queries,
+                    "sources": sources
+                })));
+            }
+        }
+
         if let Some(end) = stream_end(json_str(candidate, "finishReason"), SUCCESSFUL_FINISH_REASONS)
         {
             events.push(end);

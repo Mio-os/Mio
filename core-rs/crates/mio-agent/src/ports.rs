@@ -48,6 +48,9 @@ pub struct ToolOutcome {
     pub tool_name: String,
     pub text: String,
     pub is_error: bool,
+    /// 可选必需回执 ID（如 `agent_run(require_result=true)` 返 `"subagent:<id>"`），
+    /// 供 `AgentLoop` 并行扇出后协作等待回执到达而不阻塞单工具调用。
+    pub required_receipt_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]

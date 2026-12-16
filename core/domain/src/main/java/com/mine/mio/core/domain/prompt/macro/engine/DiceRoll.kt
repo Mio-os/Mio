@@ -12,11 +12,15 @@ internal object DiceRoll {
 
     private val PARSE_REGEX = Regex("^([1-9]\\d*)?d([1-9]\\d*)([+-]\\d+)?$", RegexOption.IGNORE_CASE)
 
+    private const val MAX_DICE = 100
+    private const val MAX_SIDES = 10_000
+
     private fun parse(formula: String): Formula? {
         val m = PARSE_REGEX.matchEntire(formula) ?: return null
         val g = m.groupValues
         val numDice = if (g[1].isEmpty()) 1 else g[1].toIntOrNull() ?: return null
         val numSides = g[2].toIntOrNull() ?: return null
+        if (numDice !in 1..MAX_DICE || numSides !in 1..MAX_SIDES) return null
         val modifier = if (g[3].isEmpty()) 0 else g[3].toIntOrNull() ?: return null
         return Formula(numDice, numSides, modifier)
     }

@@ -2,7 +2,8 @@
 
 use super::ports::DbChatPorts;
 use crate::plugin_bridge::{
-    find_plugin_tool, invoke_plugin_with_tracking, parse_plugin_access, plugin_tool_catalog,
+    effective_plugin_tool_access, find_plugin_tool, invoke_plugin_with_tracking,
+    plugin_tool_catalog,
 };
 use mio_llm::ToolDefinition;
 use mio_model::{classify_tool_port, flow_modules, flow_ports, ToolAccess};
@@ -96,7 +97,7 @@ impl DbChatPorts {
         let Some(ref manifest) = plugin.manifest else {
             return ToolResult::err(format!("插件工具 '{}' 缺少清单信息", spec.name));
         };
-        let access = parse_plugin_access(spec.access.as_deref());
+        let access = effective_plugin_tool_access(spec.access.as_deref());
         let plugin_port = classify_tool_port(&format!("plugin__{}__{}", manifest.id, spec.name));
         let display = format!(
             "插件({}) {} {}",
@@ -225,16 +226,21 @@ impl DbChatPorts {
                 ..FlowMeta::default()
             },
         );
+        let access = if dto.access == ToolAccess::Read {
+            ToolAccess::Unknown
+        } else {
+            dto.access
+        };
         guard_flow.mark_waiting(&format!("等待权限裁决 · {tool_name}"), None);
         if let Err(denied) = self
             .interactions
             .check_and_approve(
                 &self.spec.session_id,
                 tool_name,
-                ToolAccess::Unknown,
+                access,
                 display,
                 None,
-                cancel,
+                cancel.clone(),
             )
             .await
         {
@@ -272,7 +278,10 @@ impl DbChatPorts {
                 ..FlowMeta::default()
             },
         );
-        match self.mcp_runtime.call_tool(&server, tool_name, args).await {
+        match self
+            .mcp_runtime
+            .call_tool_with_ui(&server, tool_name, args, dto.mcp_ui.as_ref(), Some(cancel))
+            .await {
             Ok(res) => {
                 if res.is_error {
                     exec_flow.finish_err(Some(&format!("{tool_name} 返回错误")), &res.text);

@@ -121,7 +121,7 @@ pub(crate) async fn priv_read_file(
     let text = String::from_utf8_lossy(&bytes);
     if offset.is_some() || limit.is_some() {
         let start_line = offset.unwrap_or(1).max(1);
-        let max_lines = limit.unwrap_or(200).max(1);
+        let max_lines = limit.unwrap_or(crate::workenv_files::READ_DEFAULT_LIMIT_LINES).max(1);
         let all_lines: Vec<&str> = text.lines().collect();
         let total_lines = all_lines.len();
         let mut out = String::new();
@@ -134,7 +134,8 @@ pub(crate) async fn priv_read_file(
             if collected >= max_lines {
                 break;
             }
-            let formatted = format!("{line_no}: {line}\n");
+            let clipped = crate::workenv_files::truncate_long_line(line);
+            let formatted = format!("{line_no}: {clipped}\n");
             if out.len() + formatted.len() > max_bytes {
                 break;
             }
@@ -149,15 +150,23 @@ pub(crate) async fn priv_read_file(
     }
 
     let truncated = bytes.len() > max_bytes || total > max_bytes as u64;
+    let body_raw = if truncated {
+        String::from_utf8_lossy(&bytes[..bytes.len().min(max_bytes)]).into_owned()
+    } else {
+        text.into_owned()
+    };
+    let rendered: String = body_raw
+        .lines()
+        .map(|l| crate::workenv_files::truncate_long_line(l).into_owned())
+        .collect::<Vec<_>>()
+        .join("\n");
     if truncated {
-        let slice = &bytes[..bytes.len().min(max_bytes)];
         let remain = total.saturating_sub(max_bytes as u64);
         ToolResult::ok(format!(
-            "{}\n\n（文件过大，已截断至 512KB，剩余约 {remain} 字节；请用 offset/limit 分段读取）",
-            String::from_utf8_lossy(slice)
+            "{rendered}\n\n（文件过大，已截断至 512KB，剩余约 {remain} 字节；请用 offset/limit 分段读取）"
         ))
     } else {
-        ToolResult::ok(text.into_owned())
+        ToolResult::ok(rendered)
     }
 }
 
