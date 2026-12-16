@@ -144,6 +144,36 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[tokio::test]
+    async fn jsonl_append_async_does_not_recreate_file_after_delete_session() {
+        let dir = std::env::temp_dir().join(format!(
+            "mio_session_log_del_race_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let log = JsonlSessionLog::open(&dir);
+        // 反例：入队一批后台异步日志后立刻删除会话，滞留的 blocking 任务不得在删后重建 jsonl 文件
+        for i in 0..32 {
+            log.append_async("s-del-race".into(), "tool/call".into(), json!({ "i": i }));
+        }
+        log.delete_session("s-del-race");
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        assert!(
+            !dir.join("s-del-race.jsonl").exists(),
+            "删会话后更早入队的 append_async 绝不能重建 session_logs/<sid>.jsonl"
+        );
+
+        // 正例边界：删除之后重新写入的新事件仍可正常落盘
+        log.append_async("s-del-race".into(), "fresh".into(), json!({ "ok": true }));
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
+        let tail = log.read_tail("s-del-race", 10);
+        assert_eq!(tail.len(), 1);
+        assert_eq!(tail[0].event_type, "fresh");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn jsonl_log_retains_at_most_5_rotated_segments() {
         let dir = std::env::temp_dir().join(format!(

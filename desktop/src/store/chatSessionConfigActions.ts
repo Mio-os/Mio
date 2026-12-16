@@ -2,6 +2,11 @@ import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { CompressResponse, SessionConfig } from "@/api/types";
 import type { ChatState } from "./chatServerEvents";
+import {
+  bumpSessionDomain,
+  flattenBySession,
+  isSessionDomainCurrent,
+} from "./chatStreamLifecycle";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
@@ -178,24 +183,33 @@ export async function runResolveApproval(
   const target = state.pendingApprovals.find((a) => a.id === requestId);
   const sid = target?.sessionId || state.activeSessionId;
   if (!client || !sid) return;
+  const activeAtStart = state.activeSessionId;
   const prevApprovals = state.pendingApprovals;
   const prevBySession = state.approvalsBySession;
-  const nextBySession = {
-    ...prevBySession,
-    [sid]: (prevBySession[sid] ?? []).filter((a) => a.id !== requestId),
-  };
+  const remaining = (prevBySession[sid] ?? []).filter((a) => a.id !== requestId);
+  const nextBySession = { ...prevBySession };
+  if (remaining.length > 0) nextBySession[sid] = remaining;
+  else delete nextBySession[sid];
+  const optimisticVer = bumpSessionDomain(sid, "interactions");
   set({
     approvalsBySession: nextBySession,
-    pendingApprovals: prevApprovals.filter((a) => a.id !== requestId),
+    pendingApprovals: flattenBySession(activeAtStart, nextBySession),
   });
   try {
     await client.resolveApproval(requestId, sid, allow, rememberPattern);
   } catch (err) {
-    set({
-      approvalsBySession: prevBySession,
-      pendingApprovals: prevApprovals,
-      bannerError: err instanceof Error ? err.message : String(err),
-    });
+    const errMsg = err instanceof Error ? err.message : String(err);
+    if (get().activeSessionId !== activeAtStart) return;
+    if (isSessionDomainCurrent(sid, "interactions", optimisticVer)) {
+      bumpSessionDomain(sid, "interactions");
+      set({
+        approvalsBySession: prevBySession,
+        pendingApprovals: prevApprovals,
+        bannerError: errMsg,
+      });
+    } else {
+      set({ bannerError: errMsg });
+    }
   }
 }
 
@@ -210,23 +224,32 @@ export async function runAnswerQuestion(
   const target = state.pendingQuestions.find((q) => q.id === questionId);
   const sid = target?.sessionId || state.activeSessionId;
   if (!client || !sid || !answer.trim()) return;
+  const activeAtStart = state.activeSessionId;
   const prevQuestions = state.pendingQuestions;
   const prevBySession = state.questionsBySession;
-  const nextBySession = {
-    ...prevBySession,
-    [sid]: (prevBySession[sid] ?? []).filter((q) => q.id !== questionId),
-  };
+  const remaining = (prevBySession[sid] ?? []).filter((q) => q.id !== questionId);
+  const nextBySession = { ...prevBySession };
+  if (remaining.length > 0) nextBySession[sid] = remaining;
+  else delete nextBySession[sid];
+  const optimisticVer = bumpSessionDomain(sid, "interactions");
   set({
     questionsBySession: nextBySession,
-    pendingQuestions: prevQuestions.filter((q) => q.id !== questionId),
+    pendingQuestions: flattenBySession(activeAtStart, nextBySession),
   });
   try {
     await client.answerQuestion(questionId, sid, answer.trim());
   } catch (err) {
-    set({
-      questionsBySession: prevBySession,
-      pendingQuestions: prevQuestions,
-      bannerError: err instanceof Error ? err.message : String(err),
-    });
+    const errMsg = err instanceof Error ? err.message : String(err);
+    if (get().activeSessionId !== activeAtStart) return;
+    if (isSessionDomainCurrent(sid, "interactions", optimisticVer)) {
+      bumpSessionDomain(sid, "interactions");
+      set({
+        questionsBySession: prevBySession,
+        pendingQuestions: prevQuestions,
+        bannerError: errMsg,
+      });
+    } else {
+      set({ bannerError: errMsg });
+    }
   }
 }

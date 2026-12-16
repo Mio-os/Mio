@@ -1,8 +1,23 @@
 import type { SessionSnapshot } from "@/api/types";
-import { bumpPendingQueueVersion, isPendingQueueVersionCurrent } from "./chatPendingActions";
 import type { ChatState } from "./chatStateTypes";
 
+export type SnapshotDomain =
+  | "interactions"
+  | "pendingQueue"
+  | "todos"
+  | "permission"
+  | "liveState";
+
+export interface SessionDomainVersions {
+  interactions: number;
+  pendingQueue: number;
+  todos: number;
+  permission: number;
+  liveState: number;
+}
+
 const MAX_TERMINATED_ENTRIES = 256;
+const MAX_DOMAIN_SESSIONS = 256;
 
 interface TerminalRecord {
   tick: number;
@@ -16,6 +31,23 @@ interface PendingSessionError {
 }
 
 let logicalTick = 0;
+let domainVersionSeq = 0;
+let domainResetFloor = 0;
+const domainGlobalFloor: SessionDomainVersions = {
+  interactions: 0,
+  pendingQueue: 0,
+  todos: 0,
+  permission: 0,
+  liveState: 0,
+};
+const domainGlobalLatest: SessionDomainVersions = {
+  interactions: 0,
+  pendingQueue: 0,
+  todos: 0,
+  permission: 0,
+  liveState: 0,
+};
+const domainVersionsBySession = new Map<string, SessionDomainVersions>();
 const terminatedRuns = new Map<string, number>();
 const terminatedReplies = new Map<string, number>();
 const lastTerminalBySession = new Map<string, TerminalRecord>();
@@ -43,6 +75,105 @@ function scopedKey(sid: string, id: string): string {
   return `${sid}\0${id}`;
 }
 
+function getOrCreateDomainRecord(sid: string): SessionDomainVersions {
+  const existing = domainVersionsBySession.get(sid);
+  if (existing) {
+    domainVersionsBySession.delete(sid);
+    domainVersionsBySession.set(sid, existing);
+    return existing;
+  }
+  const created: SessionDomainVersions = {
+    interactions: Math.max(domainResetFloor, domainGlobalFloor.interactions),
+    pendingQueue: Math.max(domainResetFloor, domainGlobalFloor.pendingQueue),
+    todos: Math.max(domainResetFloor, domainGlobalFloor.todos),
+    permission: Math.max(domainResetFloor, domainGlobalFloor.permission),
+    liveState: Math.max(domainResetFloor, domainGlobalFloor.liveState),
+  };
+  domainVersionsBySession.set(sid, created);
+  while (domainVersionsBySession.size > MAX_DOMAIN_SESSIONS) {
+    const oldest = domainVersionsBySession.keys().next().value;
+    if (oldest === undefined) break;
+    domainVersionsBySession.delete(oldest);
+  }
+  return created;
+}
+
+export function getSessionDomainVersion(sid: string, domain: SnapshotDomain): number {
+  const floor = Math.max(domainResetFloor, domainGlobalFloor[domain]);
+  const perSession = domainVersionsBySession.get(sid)?.[domain] ?? 0;
+  return Math.max(floor, perSession);
+}
+
+export function getGlobalDomainVersion(domain: SnapshotDomain): number {
+  return Math.max(domainResetFloor, domainGlobalFloor[domain], domainGlobalLatest[domain]);
+}
+
+export function captureSessionDomainVersions(sid: string): SessionDomainVersions {
+  return {
+    interactions: getSessionDomainVersion(sid, "interactions"),
+    pendingQueue: getSessionDomainVersion(sid, "pendingQueue"),
+    todos: getSessionDomainVersion(sid, "todos"),
+    permission: getSessionDomainVersion(sid, "permission"),
+    liveState: getSessionDomainVersion(sid, "liveState"),
+  };
+}
+
+export function bumpSessionDomain(sid: string, domain: SnapshotDomain): number {
+  const next = ++domainVersionSeq;
+  const rec = getOrCreateDomainRecord(sid);
+  rec[domain] = next;
+  domainGlobalLatest[domain] = next;
+  return next;
+}
+
+export function bumpSessionAllDomains(sid: string): number {
+  const next = ++domainVersionSeq;
+  const rec = getOrCreateDomainRecord(sid);
+  rec.interactions = next;
+  rec.pendingQueue = next;
+  rec.todos = next;
+  rec.permission = next;
+  rec.liveState = next;
+  domainGlobalLatest.interactions = next;
+  domainGlobalLatest.pendingQueue = next;
+  domainGlobalLatest.todos = next;
+  domainGlobalLatest.permission = next;
+  domainGlobalLatest.liveState = next;
+  return next;
+}
+
+export function bumpDomainGlobal(domain: SnapshotDomain): number {
+  const next = ++domainVersionSeq;
+  domainGlobalFloor[domain] = next;
+  domainGlobalLatest[domain] = next;
+  return next;
+}
+
+export function bumpAllDomains(): number {
+  const next = ++domainVersionSeq;
+  domainResetFloor = next;
+  domainGlobalFloor.interactions = next;
+  domainGlobalFloor.pendingQueue = next;
+  domainGlobalFloor.todos = next;
+  domainGlobalFloor.permission = next;
+  domainGlobalFloor.liveState = next;
+  domainGlobalLatest.interactions = next;
+  domainGlobalLatest.pendingQueue = next;
+  domainGlobalLatest.todos = next;
+  domainGlobalLatest.permission = next;
+  domainGlobalLatest.liveState = next;
+  domainVersionsBySession.clear();
+  return next;
+}
+
+export function isSessionDomainCurrent(
+  sid: string,
+  domain: SnapshotDomain,
+  versionAtStart: number,
+): boolean {
+  return getSessionDomainVersion(sid, domain) === versionAtStart;
+}
+
 export function getLifecycleTick(): number {
   return logicalTick;
 }
@@ -54,6 +185,7 @@ export function bumpLifecycleTick(): number {
 
 export function resetStreamLifecycle(): void {
   logicalTick = 0;
+  bumpAllDomains();
   terminatedRuns.clear();
   terminatedReplies.clear();
   lastTerminalBySession.clear();
@@ -234,90 +366,6 @@ export function clearSessionStreamingPatch(state: ChatState, sid: string): Parti
           activeRunId: null,
           liveView: null,
           liveStats: null,
-        }
-      : {}),
-  };
-}
-
-export function applySnapshotPatch(
-  prev: ChatState,
-  sid: string,
-  snap: SessionSnapshot,
-  opts?: { startedAtTick?: number; pendingVersionAtStart?: number },
-): Partial<ChatState> {
-  const effectiveRunning = snap.running && !isStaleRunningSnapshot(sid, snap, opts?.startedAtTick);
-  const nextGen = { ...prev.generatingSessions };
-  if (effectiveRunning) nextGen[sid] = true;
-  else delete nextGen[sid];
-
-  const isCurrent = prev.activeSessionId === sid;
-  let nextLive = prev.liveReply;
-  if (isCurrent) {
-    if (effectiveRunning && snap.liveReplyId) {
-      const keepReplacing =
-        prev.liveReply?.sessionId === sid && prev.liveReply.replyId === snap.liveReplyId
-          ? prev.liveReply.replacingMessageId
-          : null;
-      nextLive = {
-        sessionId: sid,
-        replyId: snap.liveReplyId,
-        parts: snap.liveReplyParts ?? prev.liveReply?.parts ?? [],
-        rev: snap.liveReplyRev ?? prev.liveReply?.rev ?? 0,
-        startedAt: prev.liveReply?.startedAt ?? Date.now(),
-        replacingMessageId: keepReplacing,
-      };
-    } else if (!effectiveRunning && prev.liveReply?.sessionId === sid) {
-      nextLive = null;
-    }
-  }
-
-  const normalizedApprovals = (Array.isArray(snap.approvals) ? snap.approvals : []).map((a) => ({
-    ...a,
-    sessionId: a.sessionId || sid,
-  }));
-  const normalizedQuestions = (Array.isArray(snap.questions) ? snap.questions : []).map((q) => ({
-    ...q,
-    sessionId: q.sessionId || sid,
-  }));
-
-  const nextApprovalsMap = isCurrent
-    ? { ...prev.approvalsBySession, [sid]: normalizedApprovals }
-    : prev.approvalsBySession;
-  const nextQuestionsMap = isCurrent
-    ? { ...prev.questionsBySession, [sid]: normalizedQuestions }
-    : prev.questionsBySession;
-
-  const shouldApplyPending =
-    isCurrent &&
-    (opts?.pendingVersionAtStart === undefined ||
-      isPendingQueueVersionCurrent(opts.pendingVersionAtStart));
-  if (shouldApplyPending) {
-    bumpPendingQueueVersion();
-  }
-
-  return {
-    generatingSessions: nextGen,
-    liveReply: nextLive,
-    ...(isCurrent
-      ? {
-          activeRunId: effectiveRunning ? (snap.live?.runId ?? prev.activeRunId) : null,
-          liveView: effectiveRunning ? (snap.live ?? prev.liveView) : null,
-          activeGoal: snap.goal ?? null,
-          todos: Array.isArray(snap.todos) ? snap.todos : [],
-          ...(shouldApplyPending
-            ? { pendingQueue: Array.isArray(snap.pending) ? snap.pending : [] }
-            : {}),
-          approvalsBySession: nextApprovalsMap,
-          questionsBySession: nextQuestionsMap,
-          pendingApprovals: flattenBySession(sid, nextApprovalsMap),
-          pendingQuestions: flattenBySession(sid, nextQuestionsMap),
-          ...(!effectiveRunning ? { liveStats: null } : {}),
-        }
-      : {}),
-    ...(isCurrent && snap.permission
-      ? {
-          sessionPermission: snap.permission.mode,
-          permissionChallengeId: snap.permission.challengeId ?? null,
         }
       : {}),
   };
