@@ -68,6 +68,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   const activeBaseIdRef = useRef<string | null>(activeBase?.id ?? null);
   activeBaseIdRef.current = activeBase?.id ?? null;
   const searchSeqRef = useRef(0);
+  const dirtyFieldsRef = useRef<Set<keyof KnowledgeConfigFieldErrors>>(new Set());
 
   async function refreshActiveBase(baseId: string) {
     if (!client) return;
@@ -88,6 +89,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   async function selectBase(kb: KnowledgeBase) {
     if (!client) return;
     searchSeqRef.current += 1;
+    dirtyFieldsRef.current.clear();
     activeBaseIdRef.current = kb.id;
     setCreating(false);
     setActiveBase(kb);
@@ -118,6 +120,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
       await selectBase(matched);
     } else {
       searchSeqRef.current += 1;
+      dirtyFieldsRef.current.clear();
       activeBaseIdRef.current = null;
       setCreating(false);
       setActiveBase(null);
@@ -146,6 +149,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     if (createSignal > lastSignalRef.current) {
       prevBaseIdRef.current = activeBaseIdRef.current;
       searchSeqRef.current += 1;
+      dirtyFieldsRef.current.clear();
       activeBaseIdRef.current = null;
       const fresh: KnowledgeFormDraft = {
         id: `kb-${Date.now()}`,
@@ -184,18 +188,25 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     clearField?: keyof KnowledgeConfigFieldErrors,
   ) {
     setConfigDraft(next);
-    if (clearField && fieldErrors[clearField]) {
-      setFieldErrors((prev) => ({ ...prev, [clearField]: undefined }));
+    if (clearField) {
+      dirtyFieldsRef.current.add(clearField);
+      if (fieldErrors[clearField]) {
+        setFieldErrors((prev) => ({ ...prev, [clearField]: undefined }));
+      }
     }
   }
 
   function handleBlurField(field: keyof KnowledgeConfigFieldErrors) {
     if (!configDraft) return;
+    // 新建态下用户尚未编辑过该字段时（如 autoFocus 后直接点取消或切换其它字段），
+    // 不在失焦瞬间插入必填报错导致下方按钮/输入项纵向跳移吞掉首次点击。
+    if (creating && !dirtyFieldsRef.current.has(field)) return;
     const res = parseAndValidateKnowledgeConfig(configDraft);
     setFieldErrors((prev) => ({ ...prev, [field]: res.errors[field] }));
   }
 
   function handleCancelCreate() {
+    dirtyFieldsRef.current.clear();
     setError(null);
     setNotice(null);
     setFieldErrors({});

@@ -242,6 +242,79 @@ describe("Wave 3 [P1 #12/#13/#14 + P2 #28] 知识库草稿退格、维度校验�
     expect(await screen.findByText("命中 1 条匹配片段")).toBeInTheDocument();
     expect(screen.getByText("Rust 混合检索片段")).toBeInTheDocument();
   });
+
+  it("[#28 回归] 新建知识库 autoFocus 空名时按真实 mouseDown -> blur -> click 顺序点击「取消」绝不因失焦报错跳移吞点击", async () => {
+    const listKnowledgeBases = vi.fn().mockResolvedValue([]);
+    const client = makeClient({ listKnowledgeBases });
+    useNodeStore.setState({ client, activeNodeId: "n1" });
+
+    const { rerender } = render(
+      <SettingsCreateActionProvider value={{ label: "新建知识库", onClick: () => {} }}>
+        <KnowledgeSection createSignal={0} />
+      </SettingsCreateActionProvider>,
+    );
+    await waitFor(() => expect(listKnowledgeBases).toHaveBeenCalled());
+
+    // 场景 A：空态进入新建，名称框默认 autoFocus 且未编辑过（pristine）
+    rerender(
+      <SettingsCreateActionProvider value={{ label: "新建知识库", onClick: () => {} }}>
+        <KnowledgeSection createSignal={1} />
+      </SettingsCreateActionProvider>,
+    );
+    const nameInput = await screen.findByLabelText("知识库名称");
+    const cancelBtn = screen.getByRole("button", { name: "取消" });
+    expect(nameInput).toHaveFocus();
+
+    // 1) 反例守卫：真实鼠标按下「取消」必须 preventDefault 阻止聚焦抢跑，避免触发失焦布局跳变
+    expect(fireEvent.mouseDown(cancelBtn)).toBe(false);
+    // 2) 即使失焦切到空白或取消按钮（如键盘 Tab / 触控），未编辑过的空名称也不得插入必填报错把按钮顶下去
+    fireEvent.blur(nameInput, { relatedTarget: null });
+    expect(screen.queryByText("请填写知识库名称")).not.toBeInTheDocument();
+    fireEvent.blur(nameInput, { relatedTarget: cancelBtn });
+    expect(screen.queryByText("请填写知识库名称")).not.toBeInTheDocument();
+
+    // 3) 正例：首次点击「取消」直接退出新建表单回到空态
+    fireEvent.click(cancelBtn);
+    expect(screen.queryByLabelText("知识库名称")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新建知识库" })).toBeInTheDocument();
+
+    // 场景 B：用户编辑过字段并置为非法值（dirty）后，失焦到其他输入仍正常行内报错，但按「取消」/「创建知识库」不抢跑跳移
+    rerender(
+      <SettingsCreateActionProvider value={{ label: "新建知识库", onClick: () => {} }}>
+        <KnowledgeSection createSignal={2} />
+      </SettingsCreateActionProvider>,
+    );
+    const nameInput2 = await screen.findByLabelText("知识库名称");
+    const topKInput2 = screen.getByLabelText("召回 TopK");
+    const thresholdInput2 = screen.getByLabelText("相似度阈值 (0-1)");
+    const cancelBtn2 = screen.getByRole("button", { name: "取消" });
+    const createBtn2 = screen.getByRole("button", { name: "创建知识库" });
+
+    // 故意改脏名称后清空，并改脏 TopK 为非法值
+    fireEvent.change(nameInput2, { target: { value: "临时名" } });
+    fireEvent.change(nameInput2, { target: { value: "" } });
+    fireEvent.change(topKInput2, { target: { value: "-5" } });
+
+    // 正例：脏字段失焦切到其他输入框时仍正常展示行内校验错误
+    fireEvent.blur(topKInput2, { relatedTarget: thresholdInput2 });
+    expect(screen.getByText("召回 TopK 必须是 1 到 50 之间的正整数")).toBeInTheDocument();
+
+    // 反例守卫：脏名称按真实鼠标点击「取消」或「创建知识库」均 preventDefault，且失焦目标为操作按钮时不插入报错跳移
+    expect(fireEvent.mouseDown(cancelBtn2)).toBe(false);
+    expect(fireEvent.mouseDown(createBtn2)).toBe(false);
+    fireEvent.blur(nameInput2, { relatedTarget: cancelBtn2 });
+    expect(screen.queryByText("请填写知识库名称")).not.toBeInTheDocument();
+
+    // 点击「创建知识库」依然对全部字段统一校验并报出必填错误（横幅 + 行内两处同时展示）
+    fireEvent.click(createBtn2);
+    expect((await screen.findAllByText("请填写知识库名称")).length).toBe(2);
+    expect(screen.getByRole("status")).toHaveTextContent("请填写知识库名称");
+
+    // 点击「取消」彻底退出并清空残留报错
+    fireEvent.click(cancelBtn2);
+    expect(screen.queryByLabelText("知识库名称")).not.toBeInTheDocument();
+    expect(screen.queryByText("请填写知识库名称")).not.toBeInTheDocument();
+  });
 });
 
 describe("Wave 3 [P1 #15/#16] 工作环境非法路径保留编辑态与文件页签删容器零 404", () => {
