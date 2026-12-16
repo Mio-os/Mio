@@ -1,10 +1,48 @@
 import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/socketContract";
-import { makeClientId, type ChatState } from "./chatServerEvents";
+import type { ChatMessage } from "@/api/types";
+import { makeClientId, type BannerErrorRetry, type ChatState } from "./chatServerEvents";
 import { bumpSessionDomain } from "./chatStreamLifecycle";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
+
+export interface BannerRetryResolutionInput {
+  connected: boolean;
+  hasClient: boolean;
+  activeSessionId: string | null;
+  bannerError: string | null;
+  bannerErrorRetry: BannerErrorRetry | null;
+  isGenerating: boolean;
+  messages: ChatMessage[];
+}
+
+/**
+ * 推导顶部错误横幅的「重试」目标消息 ID：
+ * 仅当当前横幅确属本会话的回合生成失败（非运维/配置/拒收错误），且已连接、空闲、存在非乐观态且非摘要的尾部可重生成消息时才允许重试。
+ */
+export function resolveBannerRetryMessageId({
+  connected,
+  hasClient,
+  activeSessionId,
+  bannerError,
+  bannerErrorRetry,
+  isGenerating,
+  messages,
+}: BannerRetryResolutionInput): string | null {
+  if (!connected || !hasClient || !activeSessionId || isGenerating) return null;
+  if (!bannerError || !bannerErrorRetry) return null;
+  if (bannerErrorRetry.sessionId !== activeSessionId) return null;
+  if (bannerErrorRetry.error !== bannerError) return null;
+  if (messages.length === 0) return null;
+  if (!messages.some((m) => m.role === "User")) return null;
+
+  const tail = messages[messages.length - 1];
+  if (!tail || tail.id.startsWith("optimistic-")) return null;
+  if (tail.parts.some((p) => p.type === "summary")) return null;
+  if (tail.role !== "User" && tail.role !== "Assistant") return null;
+  return tail.id;
+}
 
 export async function runRegenerateMessage(
   set: SetState,
@@ -15,14 +53,16 @@ export async function runRegenerateMessage(
   const state = get();
   const sid = state.activeSessionId;
   if (!client || !sid || state.generatingSessions[sid]) return;
+  if (!messageId || messageId.startsWith("optimistic-")) return;
   const prevMessages = state.messages;
   const prevVersions = state.versions;
   const targetIdx = prevMessages.findIndex((m) => m.id === messageId);
   const target = targetIdx >= 0 ? prevMessages[targetIdx] : null;
+  if (target?.parts.some((p) => p.type === "summary")) return;
   const hasUser = prevMessages.some((m) => m.role === "User");
   // 单轨语义：首条用户消息前的纯开场白禁止重生成（直接左右切换即可）。
   if (target?.role === "Assistant" && !hasUser) {
-    set({ bannerError: "开场白请直接左右切换，无需重新生成" });
+    set({ bannerError: "开场白请直接左右切换，无需重新生成", bannerErrorRetry: null });
     return;
   }
   const truncatedMessages = targetIdx >= 0 ? prevMessages.slice(0, targetIdx + 1) : prevMessages;
@@ -40,7 +80,13 @@ export async function runRegenerateMessage(
         versions: s.activeSessionId === sid ? prevVersions : s.versions,
         generatingSessions: nextGen,
         liveReply: s.liveReply?.replyId === replyId ? null : s.liveReply,
-        ...(errorMsg ? { bannerError: errorMsg } : {}),
+        ...(errorMsg
+          ? {
+              bannerError: errorMsg,
+              bannerErrorRetry:
+                s.activeSessionId === sid ? { sessionId: sid, error: errorMsg } : null,
+            }
+          : {}),
       };
     });
   };
@@ -51,6 +97,7 @@ export async function runRegenerateMessage(
       messages: truncatedMessages,
       versions: singletonVersions,
       bannerError: null,
+      bannerErrorRetry: null,
       generatingSessions: { ...s.generatingSessions, [sid]: true },
       liveReply: {
         sessionId: sid,
@@ -67,6 +114,28 @@ export async function runRegenerateMessage(
     }
   } catch (err) {
     rollback(err instanceof Error ? err.message : String(err));
+  }
+}
+
+export async function runDeleteMessage(
+  set: SetState,
+  get: GetState,
+  client: MioBackendClient | null,
+  messageId: string,
+): Promise<void> {
+  const sid = get().activeSessionId;
+  if (!client || !sid) return;
+  try {
+    await client.deleteMessage(sid, messageId);
+    const tl = await client.getTimeline(sid);
+    if (get().activeSessionId === sid) {
+      set({ messages: tl.messages, versions: tl.versions, bannerErrorRetry: null });
+    }
+  } catch (err) {
+    set({
+      bannerError: err instanceof Error ? err.message : String(err),
+      bannerErrorRetry: null,
+    });
   }
 }
 
@@ -87,10 +156,15 @@ export async function runSelectVersion(
       set({
         messages: tl.messages,
         versions: tl.versions,
-        ...(!ok ? { bannerError: "首条消息发出后开场白版本已锁定，无法继续切换" } : {}),
+        ...(!ok
+          ? { bannerError: "首条消息发出后开场白版本已锁定，无法继续切换", bannerErrorRetry: null }
+          : {}),
       });
     }
   } catch (err) {
-    set({ bannerError: err instanceof Error ? err.message : String(err) });
+    set({
+      bannerError: err instanceof Error ? err.message : String(err),
+      bannerErrorRetry: null,
+    });
   }
 }

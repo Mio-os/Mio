@@ -44,7 +44,10 @@ export async function runCancelPermission(
       });
     }
   } catch (err) {
-    set({ bannerError: `取消权限挑战失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `取消权限挑战失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
   }
 }
 
@@ -89,11 +92,14 @@ export async function runBranchSession(
     const newId = res.sessionId ?? null;
     if (!newId) return null;
     const sessions = await client.listSessions();
-    set({ sessions, bannerError: null });
+    set({ sessions, bannerError: null, bannerErrorRetry: null });
     await get().selectSession(client, newId);
     return newId;
   } catch (err) {
-    set({ bannerError: `创建会话分支失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `创建会话分支失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
     return null;
   }
 }
@@ -113,11 +119,14 @@ export async function runEditMessage(
     await client.editMessage(sid, messageId, clean);
     const tl = await client.getTimeline(sid);
     if (get().activeSessionId === sid) {
-      set({ messages: tl.messages, versions: tl.versions, bannerError: null });
+      set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
     }
     return true;
   } catch (err) {
-    set({ bannerError: `编辑消息失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `编辑消息失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
     return false;
   }
 }
@@ -135,10 +144,13 @@ export async function runResetAfterMessage(
     await client.resetAfterMessage(messageId);
     const tl = await client.getTimeline(sid);
     if (get().activeSessionId === sid) {
-      set({ messages: tl.messages, versions: tl.versions, bannerError: null });
+      set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
     }
   } catch (err) {
-    set({ bannerError: `重置后续消息失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `重置后续消息失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
   }
 }
 
@@ -155,10 +167,13 @@ export async function runUnfoldSummary(
     await client.unfoldSummary(summaryId);
     const tl = await client.getTimeline(sid);
     if (get().activeSessionId === sid) {
-      set({ messages: tl.messages, versions: tl.versions, bannerError: null });
+      set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
     }
   } catch (err) {
-    set({ bannerError: `展开摘要失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `展开摘要失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
   }
 }
 
@@ -175,7 +190,7 @@ export async function runSendMessage(
   if (text) parts.push({ type: "text", content: text });
   if (parts.length === 0) return;
   if (!client) {
-    set({ bannerError: "请先在「设置 → 服务器节点」中连接真实服务器。" });
+    set({ bannerError: "请先在「设置 → 服务器节点」中连接真实服务器。", bannerErrorRetry: null });
     return;
   }
 
@@ -187,7 +202,10 @@ export async function runSendMessage(
       : resolveEffectiveModelId(null, state.globalConfig, "", state.models);
 
   if (!effectiveModelId) {
-    set({ bannerError: "尚未选择模型，请先在「设置 → 提供商 → 通用模型」中添加并选择模型。" });
+    set({
+      bannerError: "尚未选择模型，请先在「设置 → 提供商 → 通用模型」中添加并选择模型。",
+      bannerErrorRetry: null,
+    });
     return;
   }
 
@@ -209,6 +227,7 @@ export async function runSendMessage(
     } catch (err) {
       set({
         bannerError: `同步模型到服务端失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
       });
       return;
     }
@@ -232,6 +251,7 @@ export async function runSendMessage(
     messages: [...prevMessages, optimisticUser],
     versions: {},
     bannerError: null,
+    bannerErrorRetry: null,
     generatingSessions: { ...s.generatingSessions, [pendingKey]: true },
   }));
 
@@ -255,6 +275,7 @@ export async function runSendMessage(
           versions: prevVersions,
           generatingSessions: nextGen,
           bannerError: resp.message || "发送被服务端拒绝",
+          bannerErrorRetry: null,
         };
       });
       return;
@@ -288,7 +309,12 @@ export async function runSendMessage(
                 liveStats: null,
               }
             : {}),
-          ...(pendingErr && !s.bannerError ? { bannerError: pendingErr } : {}),
+          ...(pendingErr && !s.bannerError
+            ? {
+                bannerError: pendingErr,
+                bannerErrorRetry: { sessionId: targetSid, error: pendingErr },
+              }
+            : {}),
         };
       });
       const expectedUserMsgId = `user_${requestId}`;
@@ -312,7 +338,12 @@ export async function runSendMessage(
                 domainVersions,
               })
             : {}),
-          ...(lateErr && !s.bannerError ? { bannerError: lateErr } : {}),
+          ...(lateErr && !s.bannerError
+            ? {
+                bannerError: lateErr,
+                bannerErrorRetry: { sessionId: targetSid, error: lateErr },
+              }
+            : {}),
         };
         if (initialTl && s.activeSessionId === targetSid) {
           const reconciled = reconcileServerTimeline(
@@ -363,6 +394,7 @@ export async function runSendMessage(
         versions: prevVersions,
         generatingSessions: nextGen,
         bannerError: err instanceof Error ? err.message : String(err),
+        bannerErrorRetry: null,
       };
     });
   }
@@ -383,7 +415,7 @@ export async function runRenameSession(
       ),
     }));
   } catch (err) {
-    set({ bannerError: err instanceof Error ? err.message : String(err) });
+    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
   }
 }
 
@@ -399,7 +431,7 @@ export async function runTogglePinSession(
     const sessions = await client.listSessions();
     set({ sessions });
   } catch (err) {
-    set({ bannerError: err instanceof Error ? err.message : String(err) });
+    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
   }
 }
 
@@ -450,6 +482,8 @@ export async function runDeleteSession(
             todos: [],
             pendingQueue: [],
             liveStats: null,
+            bannerError: null,
+            bannerErrorRetry: null,
           }
         : {}),
     });
@@ -457,7 +491,7 @@ export async function runDeleteSession(
       await get().selectSession(client, fallbackNext.id);
     }
   } catch (err) {
-    set({ bannerError: err instanceof Error ? err.message : String(err) });
+    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
   }
 }
 
@@ -472,9 +506,12 @@ export async function runBatchPinSessions(
   try {
     await client.batchPinSessions(ids, pinned);
     const sessions = await client.listSessions();
-    set({ sessions, bannerError: null });
+    set({ sessions, bannerError: null, bannerErrorRetry: null });
   } catch (err) {
-    set({ bannerError: `批量置顶失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `批量置顶失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
   }
 }
 
@@ -517,6 +554,7 @@ export async function runBatchDeleteSessions(
       pendingQuestions: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextQuestions),
       backgroundRevision: state.backgroundRevision + 1,
       bannerError: null,
+      bannerErrorRetry: null,
       ...(wasActive && !fallbackNext
         ? {
             activeSessionId: null,
@@ -537,6 +575,9 @@ export async function runBatchDeleteSessions(
       await get().selectSession(client, fallbackNext.id);
     }
   } catch (err) {
-    set({ bannerError: `批量删除失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `批量删除失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
   }
 }
