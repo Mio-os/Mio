@@ -145,7 +145,13 @@ class VoiceDetailViewModel(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
-                messages.tryEmit(AppSnackbarNotice("保存失败，请重试", AppSnackbarType.Error))
+                val detail = failure.message?.trim().orEmpty()
+                val notice = when {
+                    detail.isEmpty() -> "保存失败，请重试"
+                    detail.startsWith("保存失败") -> detail
+                    else -> "保存失败：$detail"
+                }
+                messages.tryEmit(AppSnackbarNotice(notice, AppSnackbarType.Error))
             } finally {
                 _uiState.update { it.copy(saving = false) }
             }

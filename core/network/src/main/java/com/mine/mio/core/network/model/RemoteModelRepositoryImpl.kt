@@ -4,6 +4,7 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.validateOptionalHttpUrl
 import com.mine.mio.core.domain.repository.RemoteModelRepository
 import com.mine.mio.core.network.http.HttpClients
 import com.mine.mio.core.network.transport.Auth
@@ -44,6 +45,7 @@ class RemoteModelRepositoryImpl private constructor(
         ).joinToString("|")
 
     override suspend fun listModels(provider: Provider, forceRefresh: Boolean): List<ModelInfo> {
+        validateOptionalHttpUrl(provider.baseUrl, "Base URL")?.let { throw IllegalArgumentException(it) }
         val key = cacheKey(provider)
         if (!forceRefresh) cache.get(key)?.let { return it }
         val models = withContext(Dispatchers.IO) {
