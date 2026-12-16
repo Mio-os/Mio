@@ -117,12 +117,14 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
 
   useEffect(() => {
     if (!client) return;
-    reload().catch((e) => setError(String(e)));
+    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client, scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
       setExecError(null);
+      setError(null);
+      setNotice(null);
       setCreatingTask(makeDraftTask());
     }
     lastSignalRef.current = createSignal;
@@ -248,7 +250,14 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                   models={models}
                   presets={presets}
                   sessions={sessions}
-                  onCancel={() => setCreatingTask(null)}
+                  onCancel={() => {
+                    setError(null);
+                    setCreatingTask(null);
+                  }}
+                  onValidationError={(msg) => {
+                    setError(msg);
+                    if (msg) setNotice(null);
+                  }}
                   onSave={handleSave}
                 />
               </div>
@@ -271,7 +280,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                                 setNotice(`已触发：${selected.title}`);
                                 return reload(selected.id);
                               })
-                              .catch((e) => setError(String(e)))
+                              .catch((e) => setError(e instanceof Error ? e.message : String(e)))
                           }
                           variant="secondary"
                         >
@@ -326,6 +335,10 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                       models={models}
                       presets={presets}
                       sessions={sessions}
+                      onValidationError={(msg) => {
+                        setError(msg);
+                        if (msg) setNotice(null);
+                      }}
                       onSave={handleSave}
                     />
                   </div>

@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   formatSingleLineSummary,
+  parseAndValidateKnowledgeConfig,
+  validateCronExpression,
   validateHttpUrl,
+  validateMemoryFileName,
   validateOptionalHttpUrl,
   validateRegexPattern,
+  validateSkillEntryRelPath,
+  validateSkillName,
+  validateWorkEnvEntryName,
 } from "@/shared";
 
 describe("shared/validation 表单校验原语（正反例边界）", () => {
@@ -44,6 +50,124 @@ describe("shared/validation 表单校验原语（正反例边界）", () => {
     expect(validateRegexPattern("/abc/z")).toContain("不支持的标志");
     expect(validateRegexPattern("/abc/gg")).toContain("修饰符重复");
     expect(validateRegexPattern("//")).toContain("不能为空");
+  });
+
+  it("validateSkillName / validateSkillEntryRelPath 拦截路径穿越与非 kebab-case 并放行合法边界", () => {
+    // 正例
+    expect(validateSkillName("qa-wave3-skill")).toBeNull();
+    expect(validateSkillName("a")).toBeNull();
+    expect(validateSkillName("a".repeat(64))).toBeNull();
+    expect(validateSkillEntryRelPath("scripts/run.py", "file")).toBeNull();
+    expect(validateSkillEntryRelPath("notes.md", "file")).toBeNull();
+
+    // 反例
+    expect(validateSkillName("")).toContain("请填写技能名称");
+    expect(validateSkillName("../evil-path")).toContain("kebab-case");
+    expect(validateSkillName("Bad_Skill")).toContain("kebab-case");
+    expect(validateSkillName("Bad Name")).toContain("kebab-case");
+    expect(validateSkillName("bundled")).toContain("bundled");
+    expect(validateSkillName("a".repeat(65))).toContain("64");
+    expect(validateSkillEntryRelPath("../escape.py", "file")).toContain("上级路径");
+    expect(validateSkillEntryRelPath("sub\\a.py", "file")).toContain("反斜杠");
+    expect(validateSkillEntryRelPath("C:a.py", "file")).toContain("盘符");
+  });
+
+  it("parseAndValidateKnowledgeConfig 严禁静默夹紧并精确放行合法边界", () => {
+    // 正例边界
+    expect(
+      parseAndValidateKnowledgeConfig({ name: "知识库", topK: "1", threshold: "0", dimensions: "" }),
+    ).toEqual({
+      ok: true,
+      values: { name: "知识库", topK: 1, threshold: 0, dimensions: null },
+      errors: {},
+    });
+    expect(
+      parseAndValidateKnowledgeConfig({
+        name: "标准库",
+        topK: "50",
+        threshold: "1",
+        dimensions: "1536",
+      }),
+    ).toEqual({
+      ok: true,
+      values: { name: "标准库", topK: 50, threshold: 1, dimensions: 1536 },
+      errors: {},
+    });
+
+    // 反例拦截：负维度、0 维度、越界 TopK/阈值、空串均不静默 clamp
+    const badAll = parseAndValidateKnowledgeConfig({
+      name: "  ",
+      topK: "-5",
+      threshold: "9.9",
+      dimensions: "-10",
+    });
+    expect(badAll.ok).toBe(false);
+    if (!badAll.ok) {
+      expect(badAll.errors.name).toContain("请填写知识库名称");
+      expect(badAll.errors.topK).toContain("1 到 50");
+      expect(badAll.errors.threshold).toContain("0 到 1");
+      expect(badAll.errors.dimensions).toContain("1 到 65536");
+    }
+
+    const zeroDim = parseAndValidateKnowledgeConfig({
+      name: "KB",
+      topK: "5",
+      threshold: "0.5",
+      dimensions: "0",
+    });
+    expect(zeroDim.ok).toBe(false);
+    if (!zeroDim.ok) {
+      expect(zeroDim.errors.dimensions).toContain("正整数");
+    }
+
+    const emptyNums = parseAndValidateKnowledgeConfig({
+      name: "KB",
+      topK: "",
+      threshold: "",
+      dimensions: "",
+    });
+    expect(emptyNums.ok).toBe(false);
+    if (!emptyNums.ok) {
+      expect(emptyNums.errors.topK).toContain("请填写召回 TopK");
+      expect(emptyNums.errors.threshold).toContain("请填写相似度阈值");
+    }
+  });
+
+  it("validateMemoryFileName / validateWorkEnvEntryName 拦截路径穿越与控制字符并放行合法名", () => {
+    // 正例
+    expect(validateMemoryFileName("coding-style.md")).toBeNull();
+    expect(validateMemoryFileName("用户偏好.md")).toBeNull();
+    expect(validateMemoryFileName("x".repeat(128))).toBeNull();
+    expect(validateWorkEnvEntryName("hello.py", "file")).toBeNull();
+    expect(validateWorkEnvEntryName(".env", "file")).toBeNull();
+    expect(validateWorkEnvEntryName("scripts", "dir")).toBeNull();
+
+    // 反例
+    for (const bad of ["", "   ", ".", "..", "../evil.md", "a/b.md", "a\\b.md", ".hidden", "C:a.md", "a\nb.md"]) {
+      expect(validateMemoryFileName(bad)).not.toBeNull();
+    }
+    expect(validateMemoryFileName("x".repeat(129))).toContain("128");
+
+    for (const bad of ["", "   ", ".", "..", "../escape.py", "sub/a.py", "sub\\a.py", "C:a.py", "a\0b.py"]) {
+      expect(validateWorkEnvEntryName(bad, "file")).not.toBeNull();
+    }
+    expect(validateWorkEnvEntryName("../escape", "dir")).toContain("文件夹名非法");
+  });
+
+  it("validateCronExpression 与 Rust CronExpr::parse 对齐拦截非法表达式并放行合法 5 段 Cron", () => {
+    // 正例边界
+    expect(validateCronExpression("*/15 * * * *")).toBeNull();
+    expect(validateCronExpression("0 9 * * 1-5")).toBeNull();
+    expect(validateCronExpression("0,30 8-18/2 1 1,6 0,7")).toBeNull();
+
+    // 反例拦截
+    expect(validateCronExpression("")).toContain("请填写 5 段 Cron 表达式");
+    expect(validateCronExpression("invalid-cron")).toBe(
+      "Cron 表达式必须是 5 段（分 时 日 月 周）：invalid-cron",
+    );
+    expect(validateCronExpression("60 * * * *")).toContain("越界");
+    expect(validateCronExpression("*/0 * * * *")).toContain("步长");
+    expect(validateCronExpression("0 25 * * *")).toContain("越界");
   });
 
   it("formatSingleLineSummary 保持短回复完整并折叠空白", () => {

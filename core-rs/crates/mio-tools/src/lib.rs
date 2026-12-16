@@ -36,6 +36,7 @@ pub mod web_search;
 pub mod workenv_files;
 mod workenv_priv;
 pub mod workenv_store;
+pub mod workenv_validate;
 pub mod workspace;
 pub mod worktree;
 
@@ -82,7 +83,7 @@ pub use sandbox::{
 pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
 pub use search_tools::{CatalogLookup, SearchToolsTool};
 pub use skill_tools::{parse_allowed_tools, SkillAllowedToolLookup, SkillListTool, SkillTool};
-pub use skills::{parse_skill_frontmatter, SkillStore};
+pub use skills::{parse_skill_frontmatter, validate_new_skill_name, SkillStore};
 pub use vertical_search_tools::{
     register_vertical_search_tools, register_vertical_search_tools_with_observer, CookieProvider,
 };
@@ -95,6 +96,7 @@ pub use workenv_files::{
     WorkEnvReadFileTool, WorkEnvWriteFileTool,
 };
 pub use workenv_store::WorkEnvStore;
+pub use workenv_validate::{validate_workenv_entry_name, validate_workenv_rel_dir};
 pub use workspace::{WorkspaceStore, DEFAULT_WORKSPACE_ID};
 
 use std::sync::Arc;
@@ -349,6 +351,10 @@ mod tests {
     fn skill_store_and_workspace_store_work_cleanly() {
         let dir = temp_dir("skills_ws");
         let skills = SkillStore::new(dir.join("skills"));
+        // 技能创建名称 kebab-case 正反例校验
+        for bad in ["../evil-path", "Bad_Skill", "Bad Name", "bundled", "-lead", "trail-", "a--b", ""] {
+            assert!(skills.create(bad).is_err(), "expected invalid skill name rejected: {bad:?}");
+        }
         assert!(skills.create("rust-helper").unwrap());
         skills
             .write_text(

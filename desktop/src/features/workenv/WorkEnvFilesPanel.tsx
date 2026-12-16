@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkEnv } from "@/api/configTypes";
+import { MioApiError } from "@/api/httpTransport";
 import type { WorkEnvFileEntry, WorkEnvStats } from "@/api/runtimeTypes";
 import {
   AppIcons,
@@ -13,7 +14,7 @@ import {
   TextArea,
   TextInput,
 } from "@/designsystem";
-import { formatBytes } from "@/shared";
+import { formatBytes, validateWorkEnvEntryName } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 
@@ -24,6 +25,7 @@ interface WorkEnvFilesPanelProps {
 }
 
 function isNotFoundError(err: unknown): boolean {
+  if (err instanceof MioApiError && err.status === 404) return true;
   const msg = err instanceof Error ? err.message : String(err);
   return /\bHTTP 404\b/i.test(msg);
 }
@@ -62,9 +64,23 @@ export function WorkEnvFilesPanel({
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkEnvFileEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const activeEnvIdRef = useRef(workEnv.id);
+  activeEnvIdRef.current = workEnv.id;
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current += 1;
+    };
+  }, []);
 
   async function loadDir(targetPath: string) {
     if (!client) return;
+    const envId = workEnv.id;
+    const seq = ++loadSeqRef.current;
     if (awaitingContainer) {
       setEntries([]);
       setStats({ fileCount: 0, totalBytes: 0 });
@@ -76,13 +92,19 @@ export function WorkEnvFilesPanel({
     setError(null);
     try {
       const [list, st] = await Promise.all([
-        client.listWorkEnvFiles(workEnv.id, targetPath),
-        client.getWorkEnvStats(workEnv.id),
+        client.listWorkEnvFiles(envId, targetPath),
+        client.getWorkEnvStats(envId),
       ]);
+      if (!mountedRef.current || activeEnvIdRef.current !== envId || loadSeqRef.current !== seq) {
+        return;
+      }
       setEntries(list);
       setStats(st);
       setRelPath(targetPath);
     } catch (e) {
+      if (!mountedRef.current || activeEnvIdRef.current !== envId || loadSeqRef.current !== seq) {
+        return;
+      }
       if (supportsContainer === true && targetPath === "" && isNotFoundError(e)) {
         setEntries([]);
         setStats({ fileCount: 0, totalBytes: 0 });
@@ -92,7 +114,9 @@ export function WorkEnvFilesPanel({
         setError(e instanceof Error ? e.message : String(e));
       }
     } finally {
-      setLoading(false);
+      if (mountedRef.current && loadSeqRef.current === seq) {
+        setLoading(false);
+      }
     }
   }
 
@@ -157,16 +181,31 @@ export function WorkEnvFilesPanel({
   }
 
   async function handleCreateEntry() {
-    if (!client || !creatingKind || !newEntryName.trim()) return;
+    if (!client || !creatingKind || busy) return;
+    const validationErr = validateWorkEnvEntryName(newEntryName, creatingKind);
+    if (validationErr) {
+      setError(validationErr);
+      return;
+    }
+    const cleanName = newEntryName.trim();
+    const kind = creatingKind;
     setBusy(true);
     setError(null);
     try {
-      await client.createWorkEnvEntry(
+      const ok = await client.createWorkEnvEntry(
         workEnv.id,
         relPath,
-        newEntryName.trim(),
-        creatingKind === "dir",
+        cleanName,
+        kind === "dir",
       );
+      if (!ok) {
+        setError(
+          kind === "dir"
+            ? `创建文件夹失败：「${cleanName}」可能已存在或路径非法`
+            : `创建文件失败：「${cleanName}」可能已存在或路径非法`,
+        );
+        return;
+      }
       setCreatingKind(null);
       setNewEntryName("");
       await loadDir(relPath);
@@ -400,8 +439,20 @@ export function WorkEnvFilesPanel({
           if (!client || !deleteTarget) return;
           const target = deleteTarget;
           setDeleteTarget(null);
-          await client.deleteWorkEnvFile(workEnv.id, target.relPath);
-          await loadDir(relPath);
+          setBusy(true);
+          setError(null);
+          try {
+            const ok = await client.deleteWorkEnvFile(workEnv.id, target.relPath);
+            if (!ok) {
+              setError(`删除「${target.relPath}」失败`);
+              return;
+            }
+            await loadDir(relPath);
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          } finally {
+            setBusy(false);
+          }
         }}
       />
     </div>
