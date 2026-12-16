@@ -21,6 +21,9 @@ pub async fn fetch_remote_models(
     http: &TracedHttpClient,
     provider: &Provider,
 ) -> Result<Vec<ModelInfo>, String> {
+    if !provider.base_url.trim().is_empty() {
+        mio_llm::validate_http_url(&provider.base_url, "Base URL")?;
+    }
     let base = provider.request_base_url();
     let key = provider.api_key.trim();
 
@@ -64,7 +67,7 @@ pub async fn fetch_remote_models(
         .timeout(Duration::from_secs(20))
         .send()
         .await
-        .map_err(|e| format!("请求 {display_url} 失败：{e}"))?;
+        .map_err(|e| format!("请求 {display_url} 失败：{}", mio_llm::classify_reqwest_error(e)))?;
     let status = resp.status();
     const MAX_MODELS_JSON_BYTES: usize = 8 * 1024 * 1024;
     let mut raw_buf = Vec::new();
@@ -188,6 +191,18 @@ pub async fn test_provider_connection(
     prompt: &str,
     max_tokens: i32,
 ) -> ProviderTestResponseDto {
+    if let Err(msg) = mio_llm::validate_http_url(&provider.base_url, "Base URL") {
+        let err = if msg.starts_with("Base URL 格式无效") {
+            msg
+        } else {
+            format!("Base URL 格式无效：{msg}")
+        };
+        return ProviderTestResponseDto {
+            ok: false,
+            text: String::new(),
+            error: Some(err),
+        };
+    }
     let req = ChatStreamRequest {
         messages: vec![PromptMessage::text("user", prompt)],
         model_id: model_id.to_string(),
@@ -216,26 +231,63 @@ pub async fn test_provider_connection(
             .await
     });
 
+    const MAX_TEST_PREVIEW_CHARS: usize = 120;
+    const POST_FIRST_CHUNK_WINDOW: Duration = Duration::from_millis(1500);
+
     let wait = tokio::time::timeout(Duration::from_secs(15), async {
-        while let Some(ev) = rx.recv().await {
+        let mut acc = String::new();
+        let mut post_first_deadline: Option<tokio::time::Instant> = None;
+        loop {
+            let next_ev = if let Some(dl) = post_first_deadline {
+                match tokio::time::timeout_at(dl, rx.recv()).await {
+                    Ok(ev) => ev,
+                    Err(_) => {
+                        cancel.cancel();
+                        return ProviderTestResponseDto {
+                            ok: true,
+                            text: acc.trim().to_string(),
+                            error: None,
+                        };
+                    }
+                }
+            } else {
+                rx.recv().await
+            };
+            let Some(ev) = next_ev else {
+                break;
+            };
             match ev {
                 ChatStreamEvent::TextDelta(t) if !t.is_empty() => {
-                    cancel.cancel();
-                    return ProviderTestResponseDto {
-                        ok: true,
-                        text: t,
-                        error: None,
-                    };
+                    if post_first_deadline.is_none() {
+                        post_first_deadline =
+                            Some(tokio::time::Instant::now() + POST_FIRST_CHUNK_WINDOW);
+                    }
+                    acc.push_str(&t);
+                    if acc.chars().count() >= MAX_TEST_PREVIEW_CHARS {
+                        cancel.cancel();
+                        return ProviderTestResponseDto {
+                            ok: true,
+                            text: acc.trim().to_string(),
+                            error: None,
+                        };
+                    }
                 }
                 ChatStreamEvent::ThinkingDelta(_) => {}
                 ChatStreamEvent::Done { .. } => {
                     return ProviderTestResponseDto {
                         ok: true,
-                        text: String::new(),
+                        text: acc.trim().to_string(),
                         error: None,
                     };
                 }
                 ChatStreamEvent::Failed { message: msg, .. } => {
+                    if !acc.trim().is_empty() {
+                        return ProviderTestResponseDto {
+                            ok: true,
+                            text: acc.trim().to_string(),
+                            error: None,
+                        };
+                    }
                     return ProviderTestResponseDto {
                         ok: false,
                         text: String::new(),
@@ -244,6 +296,13 @@ pub async fn test_provider_connection(
                 }
                 _ => {}
             }
+        }
+        if !acc.trim().is_empty() {
+            return ProviderTestResponseDto {
+                ok: true,
+                text: acc.trim().to_string(),
+                error: None,
+            };
         }
         match driver.await {
             Ok(Ok(())) => ProviderTestResponseDto {

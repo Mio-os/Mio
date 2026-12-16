@@ -7,6 +7,7 @@ mod knowledge_schema;
 pub mod memory_db;
 pub mod memory_format;
 pub mod tools;
+pub mod validate;
 
 pub use chunker::{
     chunk_document, chunk_text, cosine_similarity, cosine_similarity_le_bytes, decode_embedding,
@@ -20,6 +21,10 @@ pub use tools::{
     register_knowledge_and_memory_tools, register_knowledge_and_memory_tools_with_searcher,
     KnowledgeSearcher, MemoryDeleteTool, MemoryEditTool, MemoryReadTool, MemoryWriteTool,
     SearchKnowledgeTool,
+};
+pub use validate::{
+    validate_knowledge_base, validate_memory_file_name, KNOWLEDGE_DIMENSIONS_MAX,
+    KNOWLEDGE_DIMENSIONS_MIN, KNOWLEDGE_TOP_K_MAX, KNOWLEDGE_TOP_K_MIN, MEMORY_FILE_NAME_MAX_CHARS,
 };
 
 pub const CRATE_NAME: &str = "mio-knowledge";

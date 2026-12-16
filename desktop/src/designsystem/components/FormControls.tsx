@@ -1,4 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import { AppIcons } from "../icons/AppIcons";
 import { TactileSwitch } from "./TactileSwitch";
 
 const FIELD_BASE_CLS = "mio-field px-3 py-[7px] text-[var(--mio-text-base)] leading-[1.45]";
@@ -169,26 +170,47 @@ export function SwitchRow({
   );
 }
 
-/** 页内状态提示横幅（错误 / 通知双语义，带 aria-live="polite"）。 */
+export interface StatusBannerProps {
+  error?: string | null;
+  notice?: string | null;
+  noticeTone?: "info" | "success";
+  onDismiss?: () => void;
+}
+
+/** 页内状态提示横幅（错误 / 成功 / 通知三语义，带 aria-live="polite" 与可选关闭按钮）。 */
 export function StatusBanner({
   error,
   notice,
-}: {
-  error?: string | null;
-  notice?: string | null;
-}) {
+  noticeTone = "info",
+  onDismiss,
+}: StatusBannerProps) {
   if (!error && !notice) return null;
+  const status = error ? "error" : noticeTone === "success" ? "success" : "info";
+  const toneCls =
+    status === "error"
+      ? "border border-[var(--mio-danger)]/28 bg-[var(--mio-danger-soft)]/85 text-[var(--mio-danger)]"
+      : status === "success"
+        ? "border border-[var(--mio-success)]/30 bg-[var(--mio-success)]/12 text-[var(--mio-success)]"
+        : "border border-[var(--mio-accent)]/25 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent-soft-fg)]";
   return (
     <div
       role="status"
       aria-live="polite"
-      className={`rounded-[var(--mio-radius-sm)] px-3.5 py-2 text-[var(--mio-text-sm)] ${
-        error
-          ? "border border-[var(--mio-danger)]/28 bg-[var(--mio-danger-soft)]/85 text-[var(--mio-danger)]"
-          : "border border-[var(--mio-accent)]/25 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent-soft-fg)]"
-      }`}
+      data-status={status}
+      className={`flex items-start justify-between gap-2.5 rounded-[var(--mio-radius-sm)] px-3.5 py-2 text-[var(--mio-text-sm)] ${toneCls}`}
     >
-      {error || notice}
+      <span className="min-w-0 flex-1 break-words">{error || notice}</span>
+      {onDismiss && (
+        <button
+          type="button"
+          aria-label="关闭提示"
+          title="关闭提示"
+          onClick={onDismiss}
+          className="mio-icon-btn mio-tactile -mr-1 -mt-0.5 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-current opacity-75 hover:opacity-100"
+        >
+          <AppIcons.Close className="h-3.5 w-3.5" />
+        </button>
+      )}
     </div>
   );
 }

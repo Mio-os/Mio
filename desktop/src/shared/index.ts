@@ -34,6 +34,27 @@ export {
   type GroupCatalogOptions,
 } from "./tools/localToolMeta";
 export {
+  KNOWLEDGE_TOP_K_MIN,
+  KNOWLEDGE_TOP_K_MAX,
+  KNOWLEDGE_DIMENSIONS_MIN,
+  KNOWLEDGE_DIMENSIONS_MAX,
+  MEMORY_FILE_NAME_MAX_CHARS,
+  validateHttpUrl,
+  validateOptionalHttpUrl,
+  validateRegexPattern,
+  validateSkillName,
+  validateSkillEntryRelPath,
+  parseAndValidateKnowledgeConfig,
+  validateMemoryFileName,
+  validateWorkEnvEntryName,
+  validateCronExpression,
+  formatSingleLineSummary,
+  type KnowledgeConfigDraftInput,
+  type KnowledgeConfigFieldErrors,
+  type ParsedKnowledgeConfigValues,
+  type KnowledgeConfigValidationResult,
+} from "./validation";
+export {
   encodeAudioBlobToWavBase64,
   startVoiceRecording,
   stopActiveSpeech,

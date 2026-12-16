@@ -13,7 +13,7 @@ import {
   StatusBanner,
   type SegmentedOption,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, formatSingleLineSummary, validateHttpUrl } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
@@ -54,8 +54,10 @@ export function ProvidersSection({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeTone, setNoticeTone] = useState<"info" | "success">("info");
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const prevSavedIdRef = useRef<string | null>(null);
 
   async function reload(preferProviderId?: string | null) {
     if (!client) return;
@@ -89,6 +91,9 @@ export function ProvidersSection({
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
+      if (draft && providers.some((p) => p.id === draft.id)) {
+        prevSavedIdRef.current = draft.id;
+      }
       const fresh: Provider = {
         id: `prov-${Date.now()}`,
         name: "",
@@ -107,6 +112,7 @@ export function ProvidersSection({
       setRemoteModels([]);
       setPickerOpen(false);
       setNotice(null);
+      setNoticeTone("info");
       setError(null);
     }
     lastSignalRef.current = createSignal;
@@ -142,15 +148,41 @@ export function ProvidersSection({
     setRemoteModels([]);
     setPickerOpen(false);
     setNotice(null);
+    setNoticeTone("info");
     setError(null);
+  }
+
+  function handleCancelDraft() {
+    setError(null);
+    setNotice(null);
+    setNoticeTone("info");
+    const prev =
+      (prevSavedIdRef.current && providers.find((p) => p.id === prevSavedIdRef.current)) ||
+      providers[0] ||
+      null;
+    if (prev) {
+      selectProvider(prev);
+    } else {
+      setSelectedId(null);
+      setDraft(null);
+    }
   }
 
   async function ensureProviderSaved(current: Provider): Promise<Provider> {
     if (!client) return current;
     if (providers.some((p) => p.id === current.id)) return current;
+    const trimmedName = current.name.trim();
+    if (!trimmedName) {
+      throw new Error("请填写提供商名称");
+    }
+    const urlErr = validateHttpUrl(current.baseUrl ?? "", "Base URL");
+    if (urlErr) {
+      throw new Error(urlErr);
+    }
     const saved = await client.upsertProvider({
       ...current,
-      name: current.name.trim() || current.type,
+      name: trimmedName,
+      baseUrl: (current.baseUrl ?? "").trim(),
       kind: "MODEL",
     });
     setDraft(saved);
@@ -160,22 +192,32 @@ export function ProvidersSection({
 
   async function handleSaveProvider() {
     if (!client || !draft) return;
-    if (!(draft.baseUrl ?? "").trim()) {
-      setError("请填写 Base URL 地址");
+    const trimmedName = draft.name.trim();
+    if (!trimmedName) {
+      setError("请填写提供商名称");
+      setNotice(null);
+      return;
+    }
+    const urlErr = validateHttpUrl(draft.baseUrl ?? "", "Base URL");
+    if (urlErr) {
+      setError(urlErr);
+      setNotice(null);
       return;
     }
     setBusy(true);
     setError(null);
     setNotice(null);
+    setNoticeTone("info");
     try {
       const saved = await client.upsertProvider({
         ...draft,
-        name: draft.name.trim() || draft.type,
+        name: trimmedName,
         baseUrl: (draft.baseUrl ?? "").trim(),
         kind: "MODEL",
       });
       setDraft(saved);
       await reload(saved.id);
+      setNoticeTone("info");
       setNotice("提供商配置已保存");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -234,17 +276,35 @@ export function ProvidersSection({
 
   async function handleTest() {
     if (!client || !draft) return;
+    const urlErr = validateHttpUrl(draft.baseUrl ?? "", "Base URL");
+    if (urlErr) {
+      setError(urlErr);
+      setNotice(null);
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
+    const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
     try {
       const chatModel = draftModels.find((m) => m.type === "CHAT");
       const modelId = chatModel?.wireId ?? "";
       const res = await client.testProviderConnection(draft, modelId);
-      if (res.ok) setNotice(res.text || "连通测试成功");
-      else setError(res.error || "连通测试失败");
+      const elapsedMs = Math.max(
+        1,
+        Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt),
+      );
+      if (res.ok) {
+        const summary = formatSingleLineSummary(res.text ?? "");
+        setNoticeTone("success");
+        setNotice(summary ? `连通成功（${elapsedMs} ms）：${summary}` : `连通成功（${elapsedMs} ms）`);
+      } else {
+        const reason = (res.error || "未知错误").trim();
+        setError(reason.startsWith("连通失败") ? reason : `连通失败：${reason}`);
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const reason = e instanceof Error ? e.message : String(e);
+      setError(reason.startsWith("连通失败") ? reason : `连通失败：${reason}`);
     } finally {
       setBusy(false);
     }
@@ -252,14 +312,22 @@ export function ProvidersSection({
 
   async function handleFetchRemote() {
     if (!client || !draft) return;
+    const urlErr = validateHttpUrl(draft.baseUrl ?? "", "Base URL");
+    if (urlErr) {
+      setError(urlErr);
+      setNotice(null);
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
+    setNoticeTone("info");
     try {
       const raw = await client.fetchRemoteModels(draft, true);
       const valid = raw.filter((rm) => typeof rm.wireId === "string" && rm.wireId.trim().length > 0);
       setRemoteModels(valid);
       setPickerOpen(true);
+      setNoticeTone("info");
       setNotice(`已获取 ${valid.length} 个远端模型`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -338,7 +406,15 @@ export function ProvidersSection({
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        noticeTone={noticeTone}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <MasterDetailLayout
         leftWidth={236}
@@ -432,6 +508,7 @@ export function ProvidersSection({
                   onChangeDraft={setDraft}
                   onToggleEnabled={(v) => void handleToggleEnabled(v)}
                   onRequestDelete={() => setConfirmDeleteOpen(true)}
+                  onCancel={handleCancelDraft}
                   onTest={() => void handleTest()}
                   onSave={() => void handleSaveProvider()}
                 />

@@ -58,8 +58,14 @@ pub struct R2Signer {
 impl R2Signer {
     pub fn new(host: &str, bucket: &str, access_key: &str, secret: &str) -> Result<Self, String> {
         let host_lc = host.trim().to_ascii_lowercase();
-        if !is_valid_r2_host(&host_lc) {
+        if host_lc.is_empty() {
             return Err("请输入 R2 S3 API Endpoint".to_string());
+        }
+        if !is_valid_r2_host(&host_lc) {
+            return Err(
+                "R2 Endpoint 格式不合法，请填写包含 32 位 Account ID 的 *.r2.cloudflarestorage.com 地址"
+                    .to_string(),
+            );
         }
         let b = bucket.trim();
         if !is_valid_bucket(b) {
@@ -502,5 +508,34 @@ mod tests {
         assert!(url.contains("X-Amz-Algorithm=AWS4-HMAC-SHA256"));
         assert!(url.contains("X-Amz-Date=20260401T120000Z"));
         assert!(url.contains("&X-Amz-Signature="));
+    }
+
+    #[test]
+    fn r2_signer_distinguishes_empty_endpoint_from_invalid_endpoint_format() {
+        // 反例 1：空值提示「请输入 R2 S3 API Endpoint」
+        let empty_err = R2Signer::new("   ", "mio-media", "AKIA", "SECRET").unwrap_err();
+        assert_eq!(empty_err, "请输入 R2 S3 API Endpoint");
+
+        // 反例 2：格式不合法（缺少 32 位 Account ID）严禁复用空值提示
+        let invalid_host = parse_r2_endpoint_host("https://example.r2.cloudflarestorage.com", "mio-media").unwrap();
+        let format_err = R2Signer::new(&invalid_host, "mio-media", "AKIA", "SECRET").unwrap_err();
+        assert_ne!(format_err, "请输入 R2 S3 API Endpoint");
+        assert!(
+            format_err.contains("32 位 Account ID") && format_err.contains("r2.cloudflarestorage.com"),
+            "unexpected format error: {format_err}"
+        );
+
+        // 反例 3：非 Cloudflare 域名同样给出格式不合法提示
+        let foreign_err = R2Signer::new("evil.example.com", "mio-media", "AKIA", "SECRET").unwrap_err();
+        assert!(foreign_err.contains("格式不合法"));
+
+        // 正例边界：带区域后缀的合法 32 位 hex Account ID 应通过
+        let eu_signer = R2Signer::new(
+            "0123456789abcdef0123456789abcdef.eu.r2.cloudflarestorage.com",
+            "mio-media",
+            "AKIA",
+            "SECRET",
+        );
+        assert!(eu_signer.is_ok());
     }
 }

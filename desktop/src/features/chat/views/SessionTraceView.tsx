@@ -11,8 +11,11 @@ import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 import {
   buildTraceTurns,
+  filterSessionNetworkLogs,
   fmtTraceClock,
   fmtTraceDuration,
+  formatTraceTurnReason,
+  isErrorTraceTurnReason,
   spanBarColor,
   type TraceFilter,
   type TraceSource,
@@ -76,6 +79,10 @@ export function SessionTraceView({
   }
 
   const turns = useMemo(() => buildTraceTurns(records), [records]);
+  const sessionNetLogs = useMemo(
+    () => filterSessionNetworkLogs(netLogs, records, sessionId),
+    [netLogs, records, sessionId],
+  );
 
   const filteredTurns = useMemo(() => {
     if (filter === "all") return turns;
@@ -90,12 +97,7 @@ export function SessionTraceView({
         }),
       }))
       .filter(
-        (t) =>
-          t.spans.length > 0 ||
-          (filter === "error" &&
-            (t.reason === "failed" ||
-              t.reason === "死循环已熔断" ||
-              t.reason === "doom_loop_tripped")),
+        (t) => t.spans.length > 0 || (filter === "error" && isErrorTraceTurnReason(t.reason)),
       );
   }, [turns, filter]);
 
@@ -111,7 +113,7 @@ export function SessionTraceView({
               onChange={setSource}
               options={[
                 { value: "waterfall", label: `执行瀑布流 (${turns.length} 轮)` },
-                { value: "network", label: `网络请求 (${netLogs.length})` },
+                { value: "network", label: `网络请求 (${sessionNetLogs.length})` },
               ]}
             />
           </div>
@@ -136,18 +138,18 @@ export function SessionTraceView({
           </div>
         </div>
 
-        {loading && records.length === 0 && netLogs.length === 0 ? (
+        {loading && records.length === 0 && sessionNetLogs.length === 0 ? (
           <div className="flex justify-center py-12">
             <AppIcons.Loading className="h-5 w-5 animate-spin text-[var(--mio-accent)]" />
           </div>
         ) : source === "network" ? (
-          netLogs.length === 0 ? (
+          sessionNetLogs.length === 0 ? (
             <EntityCard className="flex flex-1 items-center justify-center py-12">
               <EmptyState size="panel" icon="Heartbeat" />
             </EntityCard>
           ) : (
             <div className="flex flex-col gap-2">
-              {netLogs.slice(0, 40).map((entry) => {
+              {sessionNetLogs.slice(0, 40).map((entry) => {
                 const open = expandedId === entry.id;
                 const ok = !entry.error && (!entry.responseCode || entry.responseCode < 400);
                 return (
@@ -207,22 +209,12 @@ export function SessionTraceView({
                     )}
                     <span
                       className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        turn.reason === "failed" ||
-                        turn.reason === "死循环已熔断" ||
-                        turn.reason === "doom_loop_tripped"
+                        isErrorTraceTurnReason(turn.reason)
                           ? "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
                           : "bg-[var(--mio-accent-soft)]/60 text-[var(--mio-accent-soft-fg)]"
                       }`}
                     >
-                      {turn.reason === "completed"
-                        ? "完成"
-                        : turn.reason === "aborted"
-                          ? "中止"
-                          : turn.reason === "failed"
-                            ? "失败"
-                            : turn.reason === "doom_loop_tripped" || turn.reason === "死循环已熔断"
-                              ? "死循环已熔断"
-                              : turn.reason || "运行中"}
+                      {formatTraceTurnReason(turn.reason)}
                     </span>
                   </div>
                   <span className="font-mono text-[11.5px] text-[var(--mio-text-muted)]">

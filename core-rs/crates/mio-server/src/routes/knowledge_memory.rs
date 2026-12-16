@@ -86,6 +86,7 @@ async fn put_knowledge_base(
     Json(mut kb): Json<KnowledgeBase>,
 ) -> Response {
     kb.id = id.clone();
+    kb.name = kb.name.trim().to_string();
     let to_save = kb.clone();
     match state
         .kernel
@@ -99,6 +100,7 @@ async fn put_knowledge_base(
                 .invalidate(invalidate_scopes::KNOWLEDGE, Some(id));
             Json(kb).into_response()
         }
+        Err(mio_kernel::KnowledgeError::Invalid(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }

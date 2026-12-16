@@ -20,7 +20,9 @@ pub use macro_engine::{MacroChatMessage, MacroContext, MacroEngine};
 pub use preset::{
     ChatHistoryLine, DefaultPresetFactory, ExpansionResult, PresetExpander, PresetMsg, PresetTrace,
 };
-pub use regex_engine::{RegexApplied, RegexEngine, RegexRunBudget, RegexRunResult};
+pub use regex_engine::{
+    validate_regex_pattern, RegexApplied, RegexEngine, RegexRunBudget, RegexRunResult,
+};
 
 pub const CRATE_NAME: &str = "mio-prompt";
 

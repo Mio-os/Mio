@@ -514,21 +514,17 @@ impl WorkEnvStore {
         let Some(root) = self.root_dir(id) else {
             return false;
         };
-        let clean = name.trim();
-        if clean.is_empty()
-            || clean == "."
-            || clean == ".."
-            || clean.contains('/')
-            || clean.contains('\\')
-            || clean.contains(':')
-            || clean.contains('\0')
-        {
+        let Ok(clean) = crate::workenv_validate::validate_workenv_entry_name(name, is_directory)
+        else {
             return false;
-        }
-        let joined = if rel_dir.trim().is_empty() {
+        };
+        let Ok(clean_dir) = crate::workenv_validate::validate_workenv_rel_dir(rel_dir) else {
+            return false;
+        };
+        let joined = if clean_dir.is_empty() {
             clean.to_string()
         } else {
-            format!("{}/{}", rel_dir.trim_end_matches('/'), clean)
+            format!("{clean_dir}/{clean}")
         };
         let Ok(target) = resolve_safe_path(&root, &joined) else {
             return false;
@@ -554,22 +550,12 @@ impl WorkEnvStore {
 
     pub fn import_file(&self, id: &str, rel_dir: &str, name: &str, bytes: &[u8]) -> Option<String> {
         let root = self.root_dir(id)?;
-        let raw_name = name.trim();
-        if raw_name.is_empty()
-            || raw_name == "."
-            || raw_name == ".."
-            || raw_name.contains('/')
-            || raw_name.contains('\\')
-            || raw_name.contains(':')
-            || raw_name.contains('\0')
-        {
-            return None;
-        }
-        let dir_prefix = rel_dir.trim().trim_matches('/');
+        let raw_name = crate::workenv_validate::validate_workenv_entry_name(name, false).ok()?;
+        let dir_prefix = crate::workenv_validate::validate_workenv_rel_dir(rel_dir).ok()?;
         let parent_dir = if dir_prefix.is_empty() {
             root.clone()
         } else {
-            resolve_safe_path(&root, dir_prefix).ok()?
+            resolve_safe_path(&root, &dir_prefix).ok()?
         };
         fs::create_dir_all(&parent_dir).ok()?;
 

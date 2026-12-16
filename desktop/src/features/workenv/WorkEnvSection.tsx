@@ -59,10 +59,12 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
 
   const [editName, setEditName] = useState("");
   const [savingName, setSavingName] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkEnv | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const deletingIdRef = useRef<string | null>(null);
 
   async function reload(preferId?: string | null) {
     if (!client) return;
@@ -70,7 +72,10 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
       client.listWorkEnvs(),
       client.getWorkEnvCapabilities().catch(() => null),
     ]);
-    const filtered = envs.filter((e) => e.kind !== "HOST_DIRECT");
+    const activeDeletingId = deletingIdRef.current;
+    const filtered = envs.filter(
+      (e) => e.kind !== "HOST_DIRECT" && e.id !== activeDeletingId,
+    );
     setList(filtered);
     setCapability(cap);
     if (cap?.supportsContainer) {
@@ -88,7 +93,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
 
   useEffect(() => {
     if (!client) return;
-    reload().catch((e) => setError(String(e)));
+    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client, scopeRev]);
 
   useEffect(() => {
@@ -300,13 +305,13 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                       onError={setError}
                     />
                   </div>
-                ) : (
+                ) : deletingId !== selected.id ? (
                   <WorkEnvFilesPanel
                     workEnv={selected}
                     supportsContainer={supportsContainer}
                     containerReady={selectedContainerReady}
                   />
-                )}
+                ) : null}
               </div>
             </CardGroup>
           ) : null
@@ -327,10 +332,34 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
           const target = deleteTarget;
+          const wasSelected = selectedId === target.id;
+          const remaining = list.filter((w) => w.id !== target.id);
+          const nextSelectedId = wasSelected ? (remaining[0]?.id ?? null) : selectedId;
           setDeleteTarget(null);
-          await client.deleteWorkEnv(target.id);
-          await reload(selectedId === target.id ? null : selectedId);
-          setNotice(`已删除工作环境：${target.name}`);
+          setError(null);
+          setNotice(null);
+          // 删除请求发出前即刻卸载文件子面板并移除已删容器，杜绝 SSE invalidate(WORKENV) 触发对已删 ID 的 404 脏请求
+          deletingIdRef.current = target.id;
+          setDeletingId(target.id);
+          setList(remaining);
+          if (wasSelected) {
+            setDetailTab("config");
+            setSelectedId(nextSelectedId);
+          }
+          try {
+            await client.deleteWorkEnv(target.id);
+            deletingIdRef.current = null;
+            setDeletingId(null);
+            await reload(nextSelectedId);
+            setNotice(`已删除工作环境：${target.name}`);
+          } catch (e) {
+            deletingIdRef.current = null;
+            setDeletingId(null);
+            setError(e instanceof Error ? e.message : String(e));
+            await reload(target.id).catch((err) =>
+              setError(err instanceof Error ? err.message : String(err)),
+            );
+          }
         }}
       />
     </div>

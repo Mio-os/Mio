@@ -3,6 +3,7 @@ import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { filterSessionsByWorkspace, resolveEffectiveModelId } from "./chatModelHelpers";
 import { applySnapshotPatch, makeClientId, type ChatState } from "./chatServerEvents";
+import { reconcileServerTimeline } from "./chatTimelineMerge";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
@@ -335,18 +336,54 @@ export async function runSendMessage(
           generatingSessions: nextGen,
         };
       });
-      const [snap, sessions] = await Promise.all([
+      const expectedUserMsgId = `user_${requestId}`;
+      const shouldFetchInitialTimeline =
+        !activeSid || get().messages.some((m) => m.id.startsWith("optimistic-"));
+      const [snap, sessions, initialTl] = await Promise.all([
         client.watchSession(targetSid).catch(() => null),
         client.listSessions().catch(() => null),
+        shouldFetchInitialTimeline
+          ? client.getTimeline(targetSid).catch(() => null)
+          : Promise.resolve(null),
       ]);
-      set((s) => ({
-        ...(sessions ? { sessions } : {}),
-        ...(snap ? applySnapshotPatch(s, targetSid, snap) : {}),
-      }));
-      if (snap && !snap.running && get().activeSessionId === targetSid) {
+      set((s) => {
+        const patch: Partial<ChatState> = {
+          ...(sessions ? { sessions } : {}),
+          ...(snap ? applySnapshotPatch(s, targetSid, snap) : {}),
+        };
+        if (initialTl && s.activeSessionId === targetSid) {
+          const reconciled = reconcileServerTimeline(
+            s.messages,
+            s.versions,
+            initialTl.messages,
+            initialTl.versions,
+            expectedUserMsgId,
+          );
+          if (reconciled.reconciled) {
+            patch.messages = reconciled.messages;
+            patch.versions = reconciled.versions;
+          }
+        }
+        return patch;
+      });
+      if (
+        get().activeSessionId === targetSid &&
+        ((snap && !snap.running) || get().messages.some((m) => m.id.startsWith("optimistic-")))
+      ) {
         const tl = await client.getTimeline(targetSid).catch(() => null);
         if (tl && get().activeSessionId === targetSid) {
-          set({ messages: tl.messages, versions: tl.versions });
+          set((s) => {
+            const reconciled = reconcileServerTimeline(
+              s.messages,
+              s.versions,
+              tl.messages,
+              tl.versions,
+              expectedUserMsgId,
+            );
+            return reconciled.reconciled
+              ? { messages: reconciled.messages, versions: reconciled.versions }
+              : {};
+          });
         }
       }
     }

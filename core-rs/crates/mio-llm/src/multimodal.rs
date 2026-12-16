@@ -1,14 +1,14 @@
 //! 多模态纯 HTTP 管线：生图（OpenAI / Gemini Imagen / Seedream / Wanx）、ComfyUI 工作流提交与轮询、
 //! 异步视频生成任务，以及语音识别（ASR `multipart/form-data`）与语音合成（TTS）。
 
+use crate::client::classify_reqwest_error;
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
-use crate::util::{auth_headers, http_failure_message};
+use crate::util::{auth_headers, http_failure_message, resolve_service_api_url};
 use crate::wire_trace::extract_error_detail;
 use base64::Engine;
 use mio_model::{Provider, ProviderType};
 use reqwest::header::{HeaderName, HeaderValue, CONTENT_TYPE};
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
 use uuid::Uuid;
@@ -16,6 +16,11 @@ use uuid::Uuid;
 pub use crate::multimodal_comfy::{
     comfy_poll_history, comfy_poll_history_auth, comfy_submit_prompt, comfy_submit_prompt_auth,
     inject_comfy_placeholders, ComfyOutputImage, ComfyPollResult,
+};
+pub use crate::multimodal_video::{
+    poll_video_task, poll_video_task_with_protocol, resolve_video_poll_url,
+    resolve_video_submit_url, submit_video_task, submit_video_task_with_protocol,
+    VideoProtocolKind, VideoTaskPoll, VideoTaskSubmitRequest,
 };
 
 const MEDIA_HTTP_TIMEOUT: Duration = Duration::from_secs(120);
@@ -28,15 +33,6 @@ pub struct GeneratedMedia {
     pub mime: String,
     pub revised_prompt: Option<String>,
     pub remote_url: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VideoTaskPoll {
-    pub remote_task_id: String,
-    pub status: String,
-    pub video_url: Option<String>,
-    pub error: Option<String>,
 }
 
 /// 1. 通用生图（OpenAI `/images/generations` 兼容 Seedream/Wanx + Gemini `:predict`）。
@@ -52,7 +48,7 @@ pub async fn generate_image(
         return generate_image_gemini(http, provider, model_wire_id, prompt, size, n).await;
     }
 
-    let url = resolve_api_url(provider, "https://api.openai.com/v1", "images/generations");
+    let url = resolve_service_api_url(provider, "https://api.openai.com/v1", "images/generations");
     let mut body = json!({
         "model": model_wire_id,
         "prompt": prompt,
@@ -96,7 +92,7 @@ pub async fn generate_image(
                 .timeout(MEDIA_HTTP_TIMEOUT)
                 .send()
                 .await
-                .map_err(|e| LlmError::Network(e.to_string()))?;
+                .map_err(classify_reqwest_error)?;
             if !dl.status().is_success() {
                 let code = dl.status().as_u16();
                 let detail = dl.text().await.unwrap_or_default();
@@ -152,22 +148,16 @@ async fn generate_image_gemini(
     size: Option<&str>,
     n: u32,
 ) -> Result<Vec<GeneratedMedia>, LlmError> {
-    let base = provider.base_url.trim().trim_end_matches('/');
-    let base = if base.is_empty() {
-        "https://generativelanguage.googleapis.com/v1beta"
-    } else {
-        base
-    };
     let model_path = if model_wire_id.starts_with("models/") {
         model_wire_id.to_string()
     } else {
         format!("models/{model_wire_id}")
     };
-    let url = if !provider.path.trim().is_empty() {
-        format!("{base}/{}", provider.path.trim().trim_start_matches('/'))
-    } else {
-        format!("{base}/{model_path}:predict")
-    };
+    let url = resolve_service_api_url(
+        provider,
+        "https://generativelanguage.googleapis.com/v1beta",
+        &format!("{model_path}:predict"),
+    );
     let mut params = json!({ "sampleCount": n.clamp(1, 4) });
     if let Some(aspect) = size.and_then(size_to_aspect_ratio) {
         params["aspectRatio"] = json!(aspect);
@@ -219,7 +209,7 @@ pub async fn download_media_bytes(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();
@@ -237,104 +227,6 @@ pub async fn download_media_bytes(
         .await
         .map_err(|e| LlmError::Network(e.to_string()))
 }
-pub async fn submit_video_task(
-    http: &TracedHttpClient,
-    provider: &Provider,
-    model_wire_id: &str,
-    prompt: &str,
-    image_url: Option<&str>,
-    duration_sec: Option<u32>,
-) -> Result<VideoTaskPoll, LlmError> {
-    let url = resolve_api_url(provider, "https://api.openai.com/v1", "videos/generations");
-    let mut body = json!({
-        "model": model_wire_id,
-        "prompt": prompt,
-    });
-    if let Some(img) = image_url.filter(|s| !s.trim().is_empty()) {
-        body["image_url"] = json!(img.trim());
-    }
-    if let Some(dur) = duration_sec.filter(|d| *d > 0) {
-        body["duration"] = json!(dur);
-    }
-    let resp = send_json_post(http, provider, &url, &body).await?;
-    let remote_id = resp
-        .get("id")
-        .or_else(|| resp.get("task_id"))
-        .or_else(|| resp.pointer("/data/id"))
-        .or_else(|| resp.pointer("/data/task_id"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .ok_or_else(|| LlmError::Protocol("视频生成接口未返回有效任务 ID（id/task_id）".into()))?;
-    let status = resp
-        .get("status")
-        .or_else(|| resp.pointer("/data/status"))
-        .and_then(Value::as_str)
-        .unwrap_or("queued")
-        .to_string();
-    let video_url = extract_video_url(&resp);
-    Ok(VideoTaskPoll {
-        remote_task_id: remote_id,
-        status,
-        video_url,
-        error: extract_json_error(&resp),
-    })
-}
-
-pub async fn poll_video_task(
-    http: &TracedHttpClient,
-    provider: &Provider,
-    remote_task_id: &str,
-) -> Result<VideoTaskPoll, LlmError> {
-    let url = resolve_api_url(
-        provider,
-        "https://api.openai.com/v1",
-        &format!("videos/generations/{remote_task_id}"),
-    );
-    let mut req = http.get(&url).timeout(MEDIA_HTTP_TIMEOUT);
-    for (k, v) in auth_headers(provider) {
-        if let (Ok(name), Ok(val)) = (
-            HeaderName::from_bytes(k.as_bytes()),
-            HeaderValue::from_str(&v),
-        ) {
-            req = req.header(name, val);
-        }
-    }
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
-    if !resp.status().is_success() {
-        let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
-        let message = match extract_error_detail(&detail) {
-            Some(d) => format!("{}：{}", http_failure_message(code), d),
-            None => http_failure_message(code),
-        };
-        return Err(LlmError::HttpStatus {
-            status_code: code,
-            message,
-            retry_after_ms: None,
-        });
-    }
-    let val: Value = resp
-        .json()
-        .await
-        .map_err(|e| LlmError::Protocol(e.to_string()))?;
-    let status = val
-        .get("status")
-        .or_else(|| val.pointer("/data/status"))
-        .and_then(Value::as_str)
-        .unwrap_or("running")
-        .to_string();
-    Ok(VideoTaskPoll {
-        remote_task_id: remote_task_id.to_string(),
-        status,
-        video_url: extract_video_url(&val),
-        error: extract_json_error(&val),
-    })
-}
 
 /// 4. 语音识别 ASR（纯 Rust 手拼 RFC 7578 `multipart/form-data`，零额外 crate 膨胀，兼容 OpenAI Whisper / FunASR）。
 #[allow(clippy::too_many_arguments)]
@@ -348,7 +240,7 @@ pub async fn transcribe_audio(
     language: Option<&str>,
     prompt: Option<&str>,
 ) -> Result<String, LlmError> {
-    let url = resolve_api_url(provider, "https://api.openai.com/v1", "audio/transcriptions");
+    let url = resolve_service_api_url(provider, "https://api.openai.com/v1", "audio/transcriptions");
     let boundary = format!("----MioBoundary{}", Uuid::new_v4().simple());
     let mut body = Vec::with_capacity(audio_bytes.len() + 512);
 
@@ -390,7 +282,7 @@ pub async fn transcribe_audio(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();
@@ -425,7 +317,7 @@ pub async fn synthesize_speech(
     voice: &str,
     format: &str,
 ) -> Result<(Vec<u8>, String), LlmError> {
-    let url = resolve_api_url(provider, "https://api.openai.com/v1", "audio/speech");
+    let url = resolve_service_api_url(provider, "https://api.openai.com/v1", "audio/speech");
     let fmt = if format.trim().is_empty() {
         "mp3"
     } else {
@@ -454,7 +346,7 @@ pub async fn synthesize_speech(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();
@@ -493,15 +385,6 @@ fn append_multipart_field(buf: &mut Vec<u8>, boundary: &str, name: &str, value: 
     );
 }
 
-fn extract_video_url(val: &Value) -> Option<String> {
-    val.get("video_url")
-        .or_else(|| val.get("url"))
-        .or_else(|| val.pointer("/content/video_url"))
-        .or_else(|| val.pointer("/data/0/url"))
-        .and_then(Value::as_str)
-        .map(ToOwned::to_owned)
-}
-
 async fn send_json_post(
     http: &TracedHttpClient,
     provider: &Provider,
@@ -520,7 +403,7 @@ async fn send_json_post(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();
@@ -543,23 +426,6 @@ async fn send_json_post(
         .map_err(|e| LlmError::Protocol(format!("解析多模态 JSON 响应失败：{e}")))
 }
 
-fn resolve_api_url(provider: &Provider, default_base: &str, suffix: &str) -> String {
-    let base = provider.base_url.trim().trim_end_matches('/');
-    let base = if base.is_empty() { default_base } else { base };
-    if !provider.path.trim().is_empty() {
-        let p = provider.path.trim().trim_start_matches('/');
-        return format!("{base}/{p}");
-    }
-    if base.ends_with(&format!("/{suffix}")) {
-        return base.to_string();
-    }
-    if base.ends_with("/v1") || base.contains("/v1/") || base.ends_with("/v2") {
-        format!("{base}/{suffix}")
-    } else {
-        format!("{base}/v1/{suffix}")
-    }
-}
-
 fn size_to_aspect_ratio(size: &str) -> Option<&'static str> {
     match size.trim() {
         "1:1" | "1024x1024" => Some("1:1"),
@@ -569,22 +435,6 @@ fn size_to_aspect_ratio(size: &str) -> Option<&'static str> {
         "3:4" | "768x1024" => Some("3:4"),
         _ => None,
     }
-}
-
-fn extract_json_error(val: &Value) -> Option<String> {
-    let err = val.get("error")?;
-    if err.is_null() {
-        return None;
-    }
-    if let Some(s) = err.as_str() {
-        return (!s.trim().is_empty()).then(|| s.trim().to_string());
-    }
-    err.get("message")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .or_else(|| Some(err.to_string()))
 }
 
 fn sanitize_multipart_header_token(raw: &str, fallback: &str) -> String {
@@ -665,5 +515,166 @@ pub fn detect_image_mime(bytes: &[u8]) -> &'static str {
         "image/gif"
     } else {
         "image/png"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::StatusCode;
+    use axum::routing::post;
+    use axum::{Json, Router};
+    use mio_model::ProviderKind;
+    use std::sync::{Arc, Mutex};
+    use tokio::net::TcpListener;
+
+    const ONE_PIXEL_PNG_B64: &str =
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+    fn make_provider(provider_type: ProviderType, base_url: &str, path: &str) -> Provider {
+        Provider {
+            id: "p1".into(),
+            name: "Universal".into(),
+            provider_type,
+            base_url: base_url.into(),
+            api_key: "sk-test".into(),
+            path: path.into(),
+            enabled: true,
+            kind: ProviderKind::Model,
+            thinking_passback: false,
+        }
+    }
+
+    #[test]
+    fn resolve_service_api_url_ignores_universal_chat_paths_and_respects_version_segments() {
+        // 反例防护：通用提供商携带聊天默认路径不得劫持非聊天端点
+        let openai_chat = make_provider(ProviderType::OpenAI, "https://api.openai.com/v1", "/chat/completions");
+        assert_eq!(
+            resolve_service_api_url(&openai_chat, "https://api.openai.com/v1", "images/generations"),
+            "https://api.openai.com/v1/images/generations"
+        );
+        assert_eq!(
+            resolve_service_api_url(&openai_chat, "https://api.openai.com/v1", "embeddings"),
+            "https://api.openai.com/v1/embeddings"
+        );
+        assert_eq!(
+            resolve_service_api_url(&openai_chat, "https://api.openai.com/v1", "rerank"),
+            "https://api.openai.com/v1/rerank"
+        );
+
+        let openai_resp = make_provider(ProviderType::OpenAIResponses, "https://api.openai.com", "/responses");
+        assert_eq!(
+            resolve_service_api_url(&openai_resp, "https://api.openai.com/v1", "images/generations"),
+            "https://api.openai.com/v1/images/generations"
+        );
+
+        let claude_msg = make_provider(ProviderType::Claude, "https://proxy.example.com/v2", "/messages");
+        assert_eq!(
+            resolve_service_api_url(&claude_msg, "https://api.openai.com/v1", "audio/speech"),
+            "https://proxy.example.com/v2/audio/speech"
+        );
+
+        let google_models = make_provider(
+            ProviderType::Google,
+            "https://generativelanguage.googleapis.com/v1beta",
+            "/models",
+        );
+        assert_eq!(
+            resolve_service_api_url(
+                &google_models,
+                "https://generativelanguage.googleapis.com/v1beta",
+                "models/imagen-3:predict",
+            ),
+            "https://generativelanguage.googleapis.com/v1beta/models/imagen-3:predict"
+        );
+
+        // 版本段识别：/api/v3、/compatible-mode/v1、/v4 等禁止重复拼接 /v1
+        let ark_v3 = make_provider(ProviderType::OpenAI, "https://ark.cn-beijing.volces.com/api/v3", "");
+        assert_eq!(
+            resolve_service_api_url(&ark_v3, "https://api.openai.com/v1", "images/generations"),
+            "https://ark.cn-beijing.volces.com/api/v3/images/generations"
+        );
+        let dash_compat = make_provider(
+            ProviderType::OpenAI,
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "/chat/completions",
+        );
+        assert_eq!(
+            resolve_service_api_url(&dash_compat, "https://api.openai.com/v1", "embeddings"),
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings"
+        );
+
+        // 边界正例：主机名含 v3 但路径无版本段时仍应补 /v1；显式非聊天自定义路径应保留
+        let host_v3 = make_provider(ProviderType::OpenAI, "https://v3.myproxy.example.com", "/chat/completions");
+        assert_eq!(
+            resolve_service_api_url(&host_v3, "https://api.openai.com/v1", "images/generations"),
+            "https://v3.myproxy.example.com/v1/images/generations"
+        );
+        let custom_non_chat = make_provider(
+            ProviderType::OpenAI,
+            "https://proxy.example.com/api",
+            "/custom/image-gen",
+        );
+        assert_eq!(
+            resolve_service_api_url(&custom_non_chat, "https://api.openai.com/v1", "images/generations"),
+            "https://proxy.example.com/api/custom/image-gen"
+        );
+    }
+
+    #[tokio::test]
+    async fn live_mock_universal_openai_provider_with_chat_path_hits_images_generations() {
+        let hit_paths = Arc::new(Mutex::new(Vec::<String>::new()));
+        let hits_ok = hit_paths.clone();
+        let hits_bad = hit_paths.clone();
+
+        let app = Router::new()
+            .route(
+                "/v1/images/generations",
+                post(move |Json(body): Json<Value>| {
+                    let hits = hits_ok.clone();
+                    async move {
+                        hits.lock().unwrap().push("/v1/images/generations".into());
+                        assert_eq!(body["model"], "mio-mock-image");
+                        (
+                            StatusCode::OK,
+                            Json(json!({
+                                "data": [{ "b64_json": ONE_PIXEL_PNG_B64, "revised_prompt": "ok" }]
+                            })),
+                        )
+                    }
+                }),
+            )
+            .route(
+                "/v1/chat/completions",
+                post(move || {
+                    let hits = hits_bad.clone();
+                    async move {
+                        hits.lock().unwrap().push("/v1/chat/completions".into());
+                        (StatusCode::BAD_REQUEST, "must not hit chat path for image generation")
+                    }
+                }),
+            );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let provider = make_provider(
+            ProviderType::OpenAI,
+            &format!("http://{addr}/v1"),
+            "/chat/completions",
+        );
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder().no_proxy().build().unwrap(),
+        );
+        let images = generate_image(&http, &provider, "mio-mock-image", "a blue cat", Some("1024x1024"), 1)
+            .await
+            .expect("universal provider with /chat/completions must generate image via /images/generations");
+        assert_eq!(images.len(), 1);
+        assert_eq!(images[0].mime, "image/png");
+        assert!(!images[0].bytes.is_empty());
+        assert_eq!(*hit_paths.lock().unwrap(), vec!["/v1/images/generations"]);
     }
 }

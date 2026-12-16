@@ -133,7 +133,7 @@ impl SkillStore {
     }
 
     pub fn create(&self, name: &str) -> Result<bool, String> {
-        let safe = sanitize_skill_name(name)?;
+        let safe = validate_new_skill_name(name)?;
         let dir = self.root.join(&safe);
         if dir.exists() {
             return Ok(false);
@@ -230,6 +230,29 @@ fn scan_skill_dir_stats(dir: &Path) -> (i32, i64) {
         }
     }
     (file_count, latest_ms)
+}
+
+/// 新建技能严格校验（1–64 位 kebab-case 且禁止保留名 `bundled`，与桌面端 `validateSkillName` 1:1 对齐）。
+pub fn validate_new_skill_name(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("请填写技能名称".to_string());
+    }
+    if trimmed.len() > 64 {
+        return Err("技能名称长度不能超过 64 个字符".to_string());
+    }
+    if trimmed.eq_ignore_ascii_case("bundled") {
+        return Err("技能名称不能使用保留名「bundled」".to_string());
+    }
+    let valid_kebab = trimmed
+        .split('-')
+        .all(|seg| !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()));
+    if !valid_kebab {
+        return Err(format!(
+            "技能名称非法（需 kebab-case 格式）：{raw}，仅支持小写字母、数字与连字符（如 sql-audit）"
+        ));
+    }
+    Ok(trimmed.to_string())
 }
 
 fn sanitize_skill_name(raw: &str) -> Result<String, String> {

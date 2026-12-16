@@ -282,10 +282,18 @@ async fn create_workenv_entry(
     Path(id): Path<String>,
     Json(body): Json<WorkEnvCreateEntryDto>,
 ) -> Response {
+    let clean_dir = match mio_tools::validate_workenv_rel_dir(&body.rel_dir) {
+        Ok(dir) => dir,
+        Err(msg) => return bad_request(msg),
+    };
+    let clean_name = match mio_tools::validate_workenv_entry_name(&body.name, body.is_directory) {
+        Ok(name) => name,
+        Err(msg) => return bad_request(msg),
+    };
     let ok = state
         .kernel
         .workenvs()
-        .create_entry(&id, &body.rel_dir, &body.name, body.is_directory);
+        .create_entry(&id, &clean_dir, clean_name, body.is_directory);
     if ok {
         state
             .event_bus

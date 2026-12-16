@@ -14,7 +14,7 @@ import {
   StatusBanner,
   TextInput,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, validateSkillName } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { SkillFilesPanel } from "./SkillFilesPanel";
@@ -47,6 +47,8 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const [unifiedCatalog, setUnifiedCatalog] = useState<UnifiedSkillItem[]>([]);
   const [selection, setSelection] = useState<ActiveSkillSelection>(null);
   const [newName, setNewName] = useState("");
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SkillSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,17 +96,18 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
 
   useEffect(() => {
     if (!client) return;
-    reload(null).catch((e) => setError(String(e)));
+    reload(null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(String(e)));
+    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
       setNewName("");
+      setNameError(null);
       setSelection({ kind: "create" });
       setNotice(null);
       setError(null);
@@ -125,16 +128,38 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     builtinGroupSkills.length;
 
   async function handleCreate() {
-    if (!client || !newName.trim()) return;
-    const name = newName.trim();
-    const ok = await client.createSkill(name);
-    if (!ok) {
-      setError("创建失败（名称可能重复或格式非法）");
+    if (!client || creating) return;
+    const validationErr = validateSkillName(newName);
+    if (validationErr) {
+      setNameError(validationErr);
+      setError(validationErr);
+      setNotice(null);
       return;
     }
-    setNewName("");
-    await reload(name);
-    setNotice(`已新建技能：${name}`);
+    const name = newName.trim();
+    setCreating(true);
+    setNameError(null);
+    setError(null);
+    setNotice(null);
+    try {
+      const ok = await client.createSkill(name);
+      if (!ok) {
+        const msg = "创建失败：技能名称可能已存在或格式无效";
+        setNameError(msg);
+        setError(msg);
+        return;
+      }
+      setNewName("");
+      setNameError(null);
+      await reload(name);
+      setNotice(`已新建技能：${name}`);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setNameError(msg);
+      setError(msg);
+    } finally {
+      setCreating(false);
+    }
   }
 
   return (
@@ -249,11 +274,15 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 title="新建自定义技能"
                 subtitle="创建后自动生成 SKILL.md 并可在右侧管理附属脚本与文档"
               />
-              <FieldLabel label="技能名称（kebab-case）">
+              <FieldLabel label="技能名称（kebab-case）" error={nameError}>
                 <TextInput
                   autoFocus
                   value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
+                  invalid={Boolean(nameError)}
+                  onChange={(e) => {
+                    setNewName(e.target.value);
+                    if (nameError) setNameError(null);
+                  }}
                   onKeyDown={(e) => e.key === "Enter" && void handleCreate()}
                   placeholder="如：sql-audit"
                   mono
@@ -261,17 +290,24 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
               </FieldLabel>
               <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
                 <Button
-                  onClick={() => void reload(null)}
+                  onClick={() => {
+                    setNameError(null);
+                    setError(null);
+                    setNotice(null);
+                    void reload(null).catch((e) =>
+                      setError(e instanceof Error ? e.message : String(e)),
+                    );
+                  }}
                   variant="secondary"
                 >
                   取消
                 </Button>
                 <Button
-                  disabled={!newName.trim()}
+                  disabled={creating || !newName.trim()}
                   onClick={() => void handleCreate()}
                   variant="primary"
                 >
-                  创建技能
+                  {creating ? "创建中…" : "创建技能"}
                 </Button>
               </div>
             </CardGroup>
@@ -373,9 +409,21 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
           if (!client || !deleteTarget) return;
           const name = deleteTarget.name;
           setDeleteTarget(null);
-          await client.deleteSkill(name);
-          setNotice(`已删除技能：${name}`);
-          await reload(null);
+          setError(null);
+          setNotice(null);
+          if (selection?.kind === "custom" && selection.skill.name === name) {
+            setSelection(null);
+          }
+          try {
+            await client.deleteSkill(name);
+            setNotice(`已删除技能：${name}`);
+            await reload(null);
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+            await reload(null).catch((err) =>
+              setError(err instanceof Error ? err.message : String(err)),
+            );
+          }
         }}
       />
     </div>

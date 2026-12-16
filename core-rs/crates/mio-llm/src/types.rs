@@ -255,6 +255,8 @@ pub enum LlmError {
         message: String,
         retry_after_ms: Option<u64>,
     },
+    #[error("Base URL 格式无效：{0}")]
+    InvalidUrl(String),
     #[error("请求超时：{0}")]
     Timeout(String),
     #[error("无法连接服务器：{0}")]

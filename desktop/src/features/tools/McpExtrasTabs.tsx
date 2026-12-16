@@ -15,7 +15,15 @@ import {
   showToast,
   TextInput,
 } from "@/designsystem";
+import { validateHttpUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+
+function validateMcpServerEndpoint(server: McpServer): string | null {
+  if (server.transport === "STDIO") {
+    return server.command.trim() ? null : "请填写 STDIO 启动命令";
+  }
+  return validateHttpUrl(server.url, "MCP 服务 URL");
+}
 
 interface McpExtraTabProps {
   server: McpServer;
@@ -57,6 +65,12 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
 
   const load = useCallback(async () => {
     if (!client) return;
+    const endpointErr = validateMcpServerEndpoint(server);
+    if (endpointErr) {
+      setPrompts([]);
+      onError(endpointErr);
+      return;
+    }
     setLoading(true);
     onError(null);
     try {
@@ -79,6 +93,11 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
 
   async function handleRender(item: McpPromptItem) {
     if (!client) return;
+    const endpointErr = validateMcpServerEndpoint(server);
+    if (endpointErr) {
+      onError(endpointErr);
+      return;
+    }
     setRendering(true);
     onError(null);
     try {
@@ -230,6 +249,12 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
 
   const load = useCallback(async () => {
     if (!client) return;
+    const endpointErr = validateMcpServerEndpoint(server);
+    if (endpointErr) {
+      setResources([]);
+      onError(endpointErr);
+      return;
+    }
     setLoading(true);
     onError(null);
     try {
@@ -253,6 +278,11 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
     if (!client) return;
     if (previewUri === uri) {
       setPreviewUri(null);
+      return;
+    }
+    const endpointErr = validateMcpServerEndpoint(server);
+    if (endpointErr) {
+      onError(endpointErr);
       return;
     }
     setReadingUri(uri);
@@ -347,6 +377,12 @@ export function McpSkillsTab({ server, onError }: McpExtraTabProps) {
 
   const load = useCallback(async () => {
     if (!client) return;
+    const endpointErr = validateMcpServerEndpoint(server);
+    if (endpointErr) {
+      setSkills([]);
+      onError(endpointErr);
+      return;
+    }
     setLoading(true);
     onError(null);
     try {
@@ -370,6 +406,11 @@ export function McpSkillsTab({ server, onError }: McpExtraTabProps) {
     const key = `${skill.uri}::${path}`;
     if (filePreview?.key === key) {
       setFilePreview(null);
+      return;
+    }
+    const endpointErr = validateMcpServerEndpoint(server);
+    if (endpointErr) {
+      onError(endpointErr);
       return;
     }
     setReadingKey(key);

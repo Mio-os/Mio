@@ -70,7 +70,21 @@ async fn put_provider(
     Path(id): Path<String>,
     Json(mut body): Json<Provider>,
 ) -> Response {
+    let trimmed_name = body.name.trim();
+    if trimmed_name.is_empty() {
+        return bad_request("请填写提供商名称");
+    }
+    let validated_url = if body.kind == mio_model::ProviderKind::Voice {
+        mio_kernel::validate_optional_http_url(&body.base_url, "Base URL")
+    } else {
+        mio_kernel::validate_http_url(&body.base_url, "Base URL")
+    };
+    match validated_url {
+        Ok(url) => body.base_url = url,
+        Err(msg) => return bad_request(msg),
+    }
     body.id = id.clone();
+    body.name = trimmed_name.to_string();
     let saved = body.clone();
     match state
         .kernel
