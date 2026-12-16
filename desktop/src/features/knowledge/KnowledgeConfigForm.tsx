@@ -1,3 +1,4 @@
+import type { FocusEvent } from "react";
 import type { KnowledgeBase } from "@/api/configTypes";
 import type { ModelInfo } from "@/api/types";
 import { Button, FieldLabel, Select, TextInput } from "@/designsystem";
@@ -59,6 +60,19 @@ export function KnowledgeConfigForm({
   onDelete,
   onSave,
 }: KnowledgeConfigFormProps) {
+  function handleInputBlur(
+    field: keyof KnowledgeConfigFieldErrors,
+    e: FocusEvent<HTMLInputElement>,
+  ) {
+    if (
+      e.relatedTarget instanceof HTMLElement &&
+      e.relatedTarget.dataset.skipBlurValidate === "true"
+    ) {
+      return;
+    }
+    onBlurField(field);
+  }
+
   return (
     <div className="flex flex-col gap-3.5">
       <FieldLabel label="知识库名称" error={fieldErrors.name}>
@@ -67,7 +81,7 @@ export function KnowledgeConfigForm({
           value={draft.name}
           invalid={Boolean(fieldErrors.name)}
           onChange={(e) => onChange({ ...draft, name: e.target.value }, "name")}
-          onBlur={() => onBlurField("name")}
+          onBlur={(e) => handleInputBlur("name", e)}
           placeholder="如：产品文档"
         />
       </FieldLabel>
@@ -107,7 +121,7 @@ export function KnowledgeConfigForm({
             value={draft.topK}
             invalid={Boolean(fieldErrors.topK)}
             onChange={(e) => onChange({ ...draft, topK: e.target.value }, "topK")}
-            onBlur={() => onBlurField("topK")}
+            onBlur={(e) => handleInputBlur("topK", e)}
             placeholder="1–50"
             mono
           />
@@ -119,7 +133,7 @@ export function KnowledgeConfigForm({
             value={draft.threshold}
             invalid={Boolean(fieldErrors.threshold)}
             onChange={(e) => onChange({ ...draft, threshold: e.target.value }, "threshold")}
-            onBlur={() => onBlurField("threshold")}
+            onBlur={(e) => handleInputBlur("threshold", e)}
             placeholder="0.5"
             mono
           />
@@ -131,7 +145,7 @@ export function KnowledgeConfigForm({
             value={draft.dimensions}
             invalid={Boolean(fieldErrors.dimensions)}
             onChange={(e) => onChange({ ...draft, dimensions: e.target.value }, "dimensions")}
-            onBlur={() => onBlurField("dimensions")}
+            onBlur={(e) => handleInputBlur("dimensions", e)}
             placeholder="模型默认"
             mono
           />
@@ -140,18 +154,34 @@ export function KnowledgeConfigForm({
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
         <div>
           {!creating && onDelete && (
-            <Button onClick={onDelete} variant="danger">
+            <Button
+              data-skip-blur-validate="true"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onDelete}
+              variant="danger"
+            >
               删除知识库
             </Button>
           )}
         </div>
         <div className="flex items-center gap-2">
           {creating && onCancel && (
-            <Button onClick={onCancel} variant="secondary">
+            <Button
+              data-skip-blur-validate="true"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onCancel}
+              variant="secondary"
+            >
               取消
             </Button>
           )}
-          <Button disabled={saving} onClick={onSave} variant="primary">
+          <Button
+            data-skip-blur-validate="true"
+            disabled={saving}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onSave}
+            variant="primary"
+          >
             {saving ? "保存中…" : creating ? "创建知识库" : "保存配置"}
           </Button>
         </div>
