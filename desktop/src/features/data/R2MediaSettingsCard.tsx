@@ -23,6 +23,61 @@ const EMPTY_SETTINGS: MediaSettingsDto = {
   r2Bucket: "",
   connected: false,
 };
+const R2_HOST_RE = /^[0-9a-f]{32}(?:\.(?:eu|fedramp|us))?\.r2\.cloudflarestorage\.com$/;
+const R2_BUCKET_RE = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+
+/**
+ * 与 Rust `r2_media.rs` 1:1 对齐的客户端提交前格式校验：
+ * 拦截明显非法的 Endpoint/桶名并立即展示可读中文提示，避免发出注定 400 的无效网络请求。
+ */
+export function validateR2ConnectInput(draft: R2Draft): string | null {
+  const trimmedEndpoint = draft.endpoint.trim();
+  if (!trimmedEndpoint) return "请输入 R2 S3 API Endpoint";
+
+  const withScheme = trimmedEndpoint.includes("://")
+    ? trimmedEndpoint
+    : `https://${trimmedEndpoint}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(withScheme);
+  } catch {
+    return "R2 Endpoint 格式无效";
+  }
+
+  if (parsed.protocol.toLowerCase() !== "https:") {
+    return "R2 Endpoint 必须使用 https://";
+  }
+  if (
+    parsed.username ||
+    parsed.password ||
+    parsed.port ||
+    parsed.search ||
+    parsed.hash ||
+    withScheme.includes("?") ||
+    withScheme.includes("#")
+  ) {
+    return "R2 Endpoint 不能包含端口或查询参数";
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!host) return "请输入 R2 S3 API Endpoint";
+
+  const bucket = draft.bucket.trim();
+  const path = parsed.pathname.replace(/^\/+|\/+$/g, "");
+  if (path && path !== bucket) {
+    return `Endpoint 路径 /${path} 与桶名 ${bucket} 不一致`;
+  }
+  if (!R2_HOST_RE.test(host)) {
+    return "R2 Endpoint 格式不合法，请填写包含 32 位 Account ID 的 *.r2.cloudflarestorage.com 地址";
+  }
+  if (!R2_BUCKET_RE.test(bucket)) {
+    return "R2 桶名称无效";
+  }
+  if (!draft.accessKey.trim() || !draft.secret.trim()) {
+    return "请填写 R2 S3 密钥";
+  }
+  return null;
+}
 
 /** 进程内按 nodeId 隔离草稿（对齐安卓 R2MediaDraft：切页不丢未保存输入，连成功后自动清明文密钥）。 */
 const draftByNode = new Map<string, R2Draft>();
@@ -101,9 +156,14 @@ export function R2MediaSettingsCard({
 
   async function handleConnect() {
     if (!canConnect) return;
-    setBusyAction("connect");
     onError(null);
     onNotice(null);
+    const validationError = validateR2ConnectInput(draft);
+    if (validationError) {
+      onError(validationError);
+      return;
+    }
+    setBusyAction("connect");
     try {
       const next = await client.connectMediaR2({
         endpoint: draft.endpoint.trim(),
