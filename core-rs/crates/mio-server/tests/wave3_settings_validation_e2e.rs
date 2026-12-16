@@ -35,11 +35,13 @@ async fn wave3_knowledge_base_validation_rejects_bad_bounds_and_accepts_valid_bo
     assert_eq!(st, StatusCode::OK);
     assert_eq!(list_after_bad.as_array().unwrap().len(), 0, "invalid bases must not persist");
 
-    // 正例边界：空维度（模型默认）、dimensions=64/1536、topK=1/50、threshold=0/1 均正常保存与回显
+    // 正例边界：空维度（模型默认）、dimensions=1/64/1536/65536、topK=1/50、threshold=0/1 均正常保存与回显
     let valid_cases = [
         ("kb-default", "默认维度库", 1, 0.0, json!(null)),
+        ("kb-min-dim", "最小维库", 1, 0.0, json!(1)),
         ("kb-64", "低维库", 50, 1.0, json!(64)),
         ("kb-1536", "标准维库", 10, 0.75, json!(1536)),
+        ("kb-max-dim", "最大维库", 50, 1.0, json!(65536)),
     ];
     for (id, name, top_k, threshold, dims) in valid_cases {
         let (st, saved) = srv
@@ -241,6 +243,16 @@ async fn wave3_skills_workenv_and_automation_validation_contracts() {
         .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(dup["ok"], false, "duplicate file must keep 200 ok:false contract");
+
+    let (st, del_skill) = srv.delete("/api/v1/skills/qa-wave3-skill").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(del_skill["ok"], true);
+
+    let (st, del_we) = srv.delete(&format!("/api/v1/workenvs/{we_id}")).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(del_we["ok"], true);
+    let (st, _) = srv.get(&format!("/api/v1/workenvs/{we_id}/files?path=")).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
 
     // 3. Automation #26：非法 Cron 返回 HTTP 400 与清晰中文文案，合法 5 段 Cron 创建成功
     let (st, bad_auto) = srv
