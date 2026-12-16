@@ -173,21 +173,31 @@ export function SwitchRow({
 export interface StatusBannerProps {
   error?: string | null;
   notice?: string | null;
+  noticeTone?: "info" | "success";
   onDismiss?: () => void;
 }
 
-/** 页内状态提示横幅（错误 / 通知双语义，带 aria-live="polite" 与可选关闭按钮）。 */
-export function StatusBanner({ error, notice, onDismiss }: StatusBannerProps) {
+/** 页内状态提示横幅（错误 / 成功 / 通知三语义，带 aria-live="polite" 与可选关闭按钮）。 */
+export function StatusBanner({
+  error,
+  notice,
+  noticeTone = "info",
+  onDismiss,
+}: StatusBannerProps) {
   if (!error && !notice) return null;
+  const status = error ? "error" : noticeTone === "success" ? "success" : "info";
+  const toneCls =
+    status === "error"
+      ? "border border-[var(--mio-danger)]/28 bg-[var(--mio-danger-soft)]/85 text-[var(--mio-danger)]"
+      : status === "success"
+        ? "border border-[var(--mio-success)]/30 bg-[var(--mio-success)]/12 text-[var(--mio-success)]"
+        : "border border-[var(--mio-accent)]/25 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent-soft-fg)]";
   return (
     <div
       role="status"
       aria-live="polite"
-      className={`flex items-start justify-between gap-2.5 rounded-[var(--mio-radius-sm)] px-3.5 py-2 text-[var(--mio-text-sm)] ${
-        error
-          ? "border border-[var(--mio-danger)]/28 bg-[var(--mio-danger-soft)]/85 text-[var(--mio-danger)]"
-          : "border border-[var(--mio-accent)]/25 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent-soft-fg)]"
-      }`}
+      data-status={status}
+      className={`flex items-start justify-between gap-2.5 rounded-[var(--mio-radius-sm)] px-3.5 py-2 text-[var(--mio-text-sm)] ${toneCls}`}
     >
       <span className="min-w-0 flex-1 break-words">{error || notice}</span>
       {onDismiss && (

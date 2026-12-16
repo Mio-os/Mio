@@ -13,7 +13,7 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, validateRegexPattern } from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
@@ -194,9 +194,20 @@ export function PromptsSection({
 
   async function handleSaveRegex(next: RegexScript) {
     if (!client) return;
+    const patternErr = validateRegexPattern(next.findRegex);
+    if (patternErr) {
+      setError(patternErr);
+      setNotice(null);
+      return;
+    }
+    setError(null);
+    setNotice(null);
     try {
       const wasNew = editingRegex?.isNew ?? false;
-      await client.upsertRegexScript(next);
+      await client.upsertRegexScript({
+        ...next,
+        groupId: next.groupId?.trim() ? next.groupId.trim() : null,
+      });
       await reload(undefined, next.id);
       setNotice(wasNew ? "正则脚本已添加" : "正则脚本已保存");
     } catch (e) {
@@ -216,7 +227,14 @@ export function PromptsSection({
           }}
         />
       )}
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       {tab === "presets" ? (
         <MasterDetailLayout
@@ -408,6 +426,16 @@ export function PromptsSection({
                   isNew={editingRegex.isNew}
                   groups={regexGroups}
                   onSave={handleSaveRegex}
+                  onError={(msg) => {
+                    setError(msg);
+                    if (msg) setNotice(null);
+                  }}
+                  onCancel={() => {
+                    setError(null);
+                    setNotice(null);
+                    const fallback = filteredRegexes[0] ?? regexes[0] ?? null;
+                    setEditingRegex(fallback ? { isNew: false, script: fallback } : null);
+                  }}
                   onRequestDelete={() => setDeleteRegexTarget(editingRegex.script)}
                 />
               )

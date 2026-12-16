@@ -1,6 +1,7 @@
 //! 异步视频生成任务多协议纯 HTTP 适配（火山 Seedance / 阿里云通义视频 HappyHorse / OpenAI 兼容）。
 //! 1:1 对齐 JVM `SeedanceAdapter.kt` 与 `HappyHorseAdapter.kt`，从 `multimodal.rs` 拆出以严守单文件 800 行硬门。
 
+use crate::client::classify_reqwest_error;
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
 use crate::util::{
@@ -257,7 +258,7 @@ pub async fn poll_video_task_with_protocol(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();
@@ -470,7 +471,7 @@ async fn send_video_json_post(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();

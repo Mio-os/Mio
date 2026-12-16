@@ -58,6 +58,8 @@ pub use node_stores::{
     list_bundled_skills, read_bundled_skill, AttachmentDocumentStore, ToolSettingsStore,
     UserProfileStore,
 };
+pub use mio_llm::{validate_http_url, validate_optional_http_url};
+pub use mio_prompt::validate_regex_pattern;
 pub use runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 pub use subagent::{SubagentManager, MAX_SUBAGENT_DEPTH};
 

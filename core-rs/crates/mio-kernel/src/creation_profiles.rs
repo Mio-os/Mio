@@ -6,6 +6,7 @@ use crate::creation_http::{
 };
 use crate::creation_profile_io::{
     encode_flat_media_profile, load_image_profiles_from_db, load_video_profiles_from_db,
+    validate_and_extract_media_profile_id, validate_voice_profiles,
 };
 use crate::creation_workers::{
     prune_comfy_history, prune_video_history, save_comfy_meta, spawn_comfy_job_worker,
@@ -112,6 +113,7 @@ impl CreationProfileStore {
     }
 
     pub fn save_voice_profiles(&self, profiles: Vec<Value>) -> Result<(), String> {
+        validate_voice_profiles(&profiles)?;
         self.db
             .replace_voice_profiles(&profiles)
             .map_err(|e| e.to_string())?;
@@ -232,10 +234,7 @@ impl CreationProfileStore {
     }
 
     pub fn save_image_profile(&self, access: AdvancedImageAccessDto) -> Result<(), String> {
-        let id = profile_id(&access.profile);
-        if id.trim().is_empty() {
-            return Err("图片配置缺少有效的 id".to_string());
-        }
+        let id = validate_and_extract_media_profile_id(&access.profile, "图像渠道")?;
         let payload = encode_flat_media_profile(&self.db, &access.profile, &access.api_key)?;
         self.db
             .upsert_media_profile(&id, "IMAGE", &payload)
@@ -541,10 +540,7 @@ impl CreationProfileStore {
     }
 
     pub fn save_video_profile(&self, access: VideoAccessDto) -> Result<(), String> {
-        let id = profile_id(&access.profile);
-        if id.trim().is_empty() {
-            return Err("视频配置缺少有效的 id".to_string());
-        }
+        let id = validate_and_extract_media_profile_id(&access.profile, "视频渠道")?;
         let payload = encode_flat_media_profile(&self.db, &access.profile, &access.api_key)?;
         self.db
             .upsert_media_profile(&id, "VIDEO", &payload)

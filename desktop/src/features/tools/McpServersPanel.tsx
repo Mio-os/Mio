@@ -20,6 +20,7 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
+import { validateHttpUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { McpPromptsTab, McpResourcesTab, McpSkillsTab } from "./McpExtrasTabs";
@@ -72,6 +73,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const prevSavedIdRef = useRef<string | null>(null);
 
   function selectServer(s: McpServer, snap?: McpRuntimeSnapshot) {
     setDraft({ ...s });
@@ -121,6 +123,9 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
+      if (draft && servers.some((x) => x.id === draft.id)) {
+        prevSavedIdRef.current = draft.id;
+      }
       setDraft({
         id: `mcp-${Date.now()}`,
         name: "",
@@ -156,10 +161,37 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
     ...(draft && draft.transport !== "STDIO" ? [{ value: "oauth" as const, label: "OAuth" }] : []),
   ];
 
-  async function handleSaveServer() {
-    if (!client || !draft || !draft.name.trim()) return;
+  function handleCancelDraft() {
     setError(null);
     setNotice(null);
+    const prev =
+      (prevSavedIdRef.current && servers.find((x) => x.id === prevSavedIdRef.current)) ||
+      servers[0] ||
+      null;
+    if (prev) selectServer(prev);
+    else setDraft(null);
+  }
+
+  async function handleSaveServer() {
+    if (!client || !draft) return;
+    setError(null);
+    setNotice(null);
+    if (!draft.name.trim()) {
+      setError("请填写 MCP 服务名称");
+      return;
+    }
+    if (draft.transport === "STDIO") {
+      if (!draft.command.trim()) {
+        setError("请填写 STDIO 启动命令");
+        return;
+      }
+    } else {
+      const urlErr = validateHttpUrl(draft.url, "MCP 服务 URL");
+      if (urlErr) {
+        setError(urlErr);
+        return;
+      }
+    }
     if (draft.transport !== "STDIO" && draft.headersJson.trim()) {
       try {
         const parsed = JSON.parse(draft.headersJson.trim());
@@ -192,6 +224,18 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
 
   async function handleCheckAndDiscover(s: McpServer) {
     if (!client) return;
+    if (s.transport !== "STDIO") {
+      const urlErr = validateHttpUrl(s.url, "MCP 服务 URL");
+      if (urlErr) {
+        setError(urlErr);
+        setNotice(null);
+        return;
+      }
+    } else if (!s.command.trim()) {
+      setError("请填写 STDIO 启动命令");
+      setNotice(null);
+      return;
+    }
     setCheckingId(s.id);
     setError(null);
     setNotice(null);
@@ -218,9 +262,17 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <MasterDetailLayout
+        leftWidth={288}
         listTitle={`MCP 服务（${servers.length}）`}
         emptyIcon="Plugin"
         listTitleAction={
@@ -241,7 +293,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                   .catch((e) => setError(e instanceof Error ? e.message : String(e)))
                   .finally(() => setRefreshingAll(false));
               }}
-              className="mio-tactile cursor-pointer text-[11.5px] font-medium text-[var(--mio-accent)] disabled:opacity-50"
+              className="mio-tactile cursor-pointer whitespace-nowrap text-[11.5px] font-medium text-[var(--mio-accent)] disabled:opacity-50"
             >
               {refreshingAll ? "刷新中…" : "刷新目录"}
             </button>
@@ -406,6 +458,11 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                       )}
                     </div>
                     <div className="flex items-center gap-2">
+                      {!isSaved && (
+                        <Button onClick={handleCancelDraft} variant="secondary">
+                          取消
+                        </Button>
+                      )}
                       {isSaved && (
                         <Button
                           disabled={checkingId === draft.id}
@@ -416,7 +473,10 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                         </Button>
                       )}
                       <Button
-                        disabled={!draft.name.trim() || !(draft.url.trim() || draft.command.trim())}
+                        disabled={
+                          !draft.name.trim() ||
+                          (draft.transport === "STDIO" ? !draft.command.trim() : !draft.url.trim())
+                        }
                         onClick={() => void handleSaveServer()}
                         variant="primary"
                       >
@@ -485,6 +545,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                   authChallenge={snapshot.serverStatuses[draft.id]?.authChallenge ?? null}
                   onError={setError}
                   onChanged={() => reload(draft.id)}
+                  onGoToConfig={() => setDetailTab("config")}
                 />
               )}
             </CardGroup>

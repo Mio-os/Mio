@@ -504,8 +504,10 @@ impl LlmClient {
     }
 }
 
-fn classify_reqwest_error(err: reqwest::Error) -> LlmError {
-    if err.is_timeout() {
+pub fn classify_reqwest_error(err: reqwest::Error) -> LlmError {
+    if err.is_builder() {
+        LlmError::InvalidUrl(err.to_string())
+    } else if err.is_timeout() {
         LlmError::Timeout(err.to_string())
     } else if err.is_connect() {
         LlmError::Connect(err.to_string())

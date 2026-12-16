@@ -1,5 +1,6 @@
 //! ComfyUI 工作流占位符注入、任务提交（支持可选 Bearer 鉴权）与历史结果拉取。
 
+use crate::client::classify_reqwest_error;
 use crate::multimodal::detect_image_mime;
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
@@ -105,7 +106,7 @@ pub async fn comfy_submit_prompt_auth(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();
@@ -155,7 +156,7 @@ pub async fn comfy_poll_history_auth(
     let resp = req
         .send()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.text().await.unwrap_or_default();

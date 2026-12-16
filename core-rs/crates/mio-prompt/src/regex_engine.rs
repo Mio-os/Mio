@@ -187,23 +187,31 @@ impl RegexEngine {
     }
 }
 
+/// 校验显示正则表达式合法性（与 `parse_pattern` 同源，支持 `/pattern/flags` 与裸模式）。
+pub fn validate_regex_pattern(pat: &str) -> Result<(), String> {
+    compile_pattern(pat).map(|_| ())
+}
+
 /// 复刻 ST `regexFromString`：支持 `/pattern/flags` 与裸模式。
 fn parse_pattern(pat: &str) -> Option<CompiledRegex> {
-    if pat.is_empty() {
-        return None;
+    compile_pattern(pat).ok()
+}
+
+fn compile_pattern(pat: &str) -> Result<CompiledRegex, String> {
+    if pat.trim().is_empty() {
+        return Err("查找正则不能为空".to_string());
     }
 
     if let Some(rest) = pat.strip_prefix('/') {
         if let Some(last_slash) = rest.rfind('/') {
             let body = &rest[..last_slash];
             let flags = &rest[last_slash + 1..];
-            if !body.is_empty() && flags.chars().all(|c| c.is_ascii_alphabetic()) {
-                if !flags.is_empty() && !is_valid_flags(flags) {
-                    let rx = FancyRegex::new(pat).ok()?;
-                    return Some(CompiledRegex { rx, global: false });
+            if flags.chars().all(|c| c.is_ascii_alphabetic()) {
+                if body.is_empty() {
+                    return Err("正则表达式内容不能为空".to_string());
                 }
-                if flags.chars().any(|c| JS_MISSING_FLAGS.contains(c)) {
-                    return None;
+                if !flags.is_empty() {
+                    validate_regex_flags(flags)?;
                 }
                 let mut inline = String::new();
                 if flags.contains('i') {
@@ -220,8 +228,9 @@ fn parse_pattern(pat: &str) -> Option<CompiledRegex> {
                 } else {
                     format!("(?{inline}){body}")
                 };
-                let rx = FancyRegex::new(&final_pat).ok()?;
-                return Some(CompiledRegex {
+                let rx = FancyRegex::new(&final_pat)
+                    .map_err(|e| format!("正则表达式语法错误：{e}"))?;
+                return Ok(CompiledRegex {
                     rx,
                     global: flags.contains('g'),
                 });
@@ -229,18 +238,23 @@ fn parse_pattern(pat: &str) -> Option<CompiledRegex> {
         }
     }
 
-    let rx = FancyRegex::new(pat).ok()?;
-    Some(CompiledRegex { rx, global: false })
+    let rx = FancyRegex::new(pat).map_err(|e| format!("正则表达式语法错误：{e}"))?;
+    Ok(CompiledRegex { rx, global: false })
 }
 
-fn is_valid_flags(flags: &str) -> bool {
+fn validate_regex_flags(flags: &str) -> Result<(), String> {
     let mut seen = HashSet::new();
     for ch in flags.chars() {
-        if !VALID_FLAGS.contains(ch) || !seen.insert(ch) {
-            return false;
+        if !VALID_FLAGS.contains(ch) || JS_MISSING_FLAGS.contains(ch) {
+            return Err(format!(
+                "正则修饰符无效：不支持的标志「{ch}」（仅支持 g、i、m、s、u）"
+            ));
+        }
+        if !seen.insert(ch) {
+            return Err(format!("正则修饰符重复：「{ch}」"));
         }
     }
-    true
+    Ok(())
 }
 
 fn apply_matches<F>(
@@ -334,4 +348,26 @@ where
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_regex_pattern_accepts_valid_boundaries() {
+        assert!(validate_regex_pattern(r"/<think>[\s\S]*?<\/think>/gi").is_ok());
+        assert!(validate_regex_pattern(r"\d+").is_ok());
+        assert!(validate_regex_pattern(r"/foo/gimsu").is_ok());
+        assert!(validate_regex_pattern(r"/bar/").is_ok());
+    }
+
+    #[test]
+    fn validate_regex_pattern_rejects_invalid_syntax_and_flags() {
+        for bad in ["", "   ", "[unclosed(", "/[unclosed(/g", "/abc/z", "/abc/gg", "//"] {
+            let err = validate_regex_pattern(bad)
+                .expect_err(&format!("expected error for invalid regex {bad:?}"));
+            assert!(!err.is_empty());
+        }
+    }
 }

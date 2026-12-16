@@ -18,6 +18,7 @@ interface ProviderConfigFormProps {
   onChangeDraft: (next: Provider) => void;
   onToggleEnabled: (enabled: boolean) => void;
   onRequestDelete: () => void;
+  onCancel?: () => void;
   onTest: () => void;
   onSave: () => void;
 }
@@ -30,6 +31,7 @@ export function ProviderConfigForm({
   onChangeDraft,
   onToggleEnabled,
   onRequestDelete,
+  onCancel,
   onTest,
   onSave,
 }: ProviderConfigFormProps) {
@@ -148,10 +150,15 @@ export function ProviderConfigForm({
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {!isSavedProvider && onCancel && (
+            <Button disabled={busy} onClick={onCancel} variant="secondary">
+              取消
+            </Button>
+          )}
           <Button disabled={busy} onClick={onTest} variant="secondary">
             测试连通
           </Button>
-          <Button disabled={busy} onClick={onSave} variant="primary">
+          <Button disabled={busy || !draft.name.trim()} onClick={onSave} variant="primary">
             保存配置
           </Button>
         </div>

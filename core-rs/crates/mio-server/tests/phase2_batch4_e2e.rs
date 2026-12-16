@@ -341,7 +341,7 @@ async fn batch4_image_comfy_video_and_voice_pipelines_e2e() {
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     json!({
-                        "profile": { "id": "vp-1", "name": "Sora Profile" },
+                        "profile": { "id": "vp-1", "name": "Sora Profile", "baseUrl": format!("http://{addr}/v1") },
                         "apiKey": "sk-vp"
                     })
                     .to_string(),

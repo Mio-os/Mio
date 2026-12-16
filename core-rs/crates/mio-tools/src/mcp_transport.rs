@@ -475,13 +475,9 @@ impl SsePool {
         params: Value,
         opts: &McpCallOptions,
     ) -> Result<Value, McpRpcError> {
-        let base_url = server.url.trim();
-        if base_url.is_empty() {
-            return Err(McpRpcError::plain(format!(
-                "MCP SSE 服务器「{}」未配置 URL。",
-                server.name
-            )));
-        }
+        let validated_url =
+            mio_llm::validate_http_url(&server.url, "MCP 服务 URL").map_err(McpRpcError::plain)?;
+        let base_url = validated_url.as_str();
         let slot = self.slot(&server.id);
         let timeout = opts.timeout.unwrap_or(Duration::from_secs(60));
         let (post_url, req_id, rx, pending_ref) = {
