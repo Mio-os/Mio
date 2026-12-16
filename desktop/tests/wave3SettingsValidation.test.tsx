@@ -113,12 +113,12 @@ describe("Wave 3 [P0 #1] 技能新建非法名零未捕获异常与行内/横幅
     expect(errBanner.textContent).not.toContain("MioApiError");
     expect(input).toHaveValue("server-reject");
 
-    // 正例：合法 kebab-case 创建成功并切换至 SKILL.md 编辑页
+    // 正例：合法 kebab-case 创建成功并切换至 SKILL.md 编辑页（文件树与编辑器标题均展示 SKILL.md）
     fireEvent.change(input, { target: { value: "qa-wave3-skill" } });
     fireEvent.click(screen.getByRole("button", { name: "创建技能" }));
     await waitFor(() => expect(createSkill).toHaveBeenCalledWith("qa-wave3-skill"));
     expect(await screen.findByRole("status")).toHaveTextContent("已新建技能：qa-wave3-skill");
-    expect(await screen.findByText("SKILL.md")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText("SKILL.md").length).toBeGreaterThanOrEqual(2));
   });
 });
 

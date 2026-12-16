@@ -326,6 +326,7 @@ export function WorkEnvFilesPanel({
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   onClick={() => {
+                    setError(null);
                     setCreatingKind("file");
                     setNewEntryName("");
                   }}
@@ -335,6 +336,7 @@ export function WorkEnvFilesPanel({
                 </Button>
                 <Button
                   onClick={() => {
+                    setError(null);
                     setCreatingKind("dir");
                     setNewEntryName("");
                   }}
@@ -377,7 +379,14 @@ export function WorkEnvFilesPanel({
               >
                 创建
               </Button>
-              <IconButton label="取消" size="sm" onClick={() => setCreatingKind(null)}>
+              <IconButton
+                label="取消"
+                size="sm"
+                onClick={() => {
+                  setCreatingKind(null);
+                  setError(null);
+                }}
+              >
                 <AppIcons.Close className="h-3.5 w-3.5" />
               </IconButton>
             </div>
