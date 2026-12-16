@@ -109,7 +109,7 @@ pub async fn comfy_submit_prompt_auth(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
+        let detail = resp.read_error_body().await;
         let message = match extract_error_detail(&detail) {
             Some(d) => format!("ComfyUI 提交失败（{code}）：{d}"),
             None => format!("ComfyUI 提交失败（{code}）"),
@@ -159,7 +159,7 @@ pub async fn comfy_poll_history_auth(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
+        let detail = resp.read_error_body().await;
         let message = match extract_error_detail(&detail) {
             Some(d) => format!("ComfyUI 历史查询失败（{code}）：{d}"),
             None => format!("ComfyUI 历史查询失败（{code}）"),

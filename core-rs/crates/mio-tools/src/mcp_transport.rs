@@ -123,12 +123,7 @@ pub(crate) fn http_status_error(
     www_authenticate: Option<String>,
     detail: &str,
 ) -> McpRpcError {
-    let snippet: String = detail.trim().chars().take(200).collect();
-    let message = if snippet.is_empty() {
-        format!("MCP HTTP 状态异常：{status}")
-    } else {
-        format!("MCP HTTP 状态异常：{status}（{snippet}）")
-    };
+    let message = format!("MCP {}", mio_llm::format_http_error(status.as_u16(), detail));
     McpRpcError {
         message,
         status: Some(status.as_u16()),
@@ -526,7 +521,7 @@ impl SsePool {
             pending_ref.lock().unwrap().remove(&req_id);
             let status = call_resp.status();
             let www_auth = extract_www_authenticate(call_resp.headers());
-            let detail = call_resp.text().await.unwrap_or_default();
+            let detail = call_resp.read_error_body().await;
             return Err(http_status_error(status, www_auth, &detail));
         }
         if let Ok(direct_text) = call_resp.text().await {
@@ -570,7 +565,7 @@ async fn connect_and_init_sse(
     if !sse_resp.status().is_success() {
         let status = sse_resp.status();
         let www_auth = extract_www_authenticate(sse_resp.headers());
-        let detail = sse_resp.text().await.unwrap_or_default();
+        let detail = sse_resp.read_error_body().await;
         return Err(http_status_error(status, www_auth, &detail));
     }
 

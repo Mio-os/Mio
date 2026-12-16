@@ -35,7 +35,8 @@ pub use util::{
     HISTORICAL_IMAGE_LOW_WATER, MAX_HISTORICAL_IMAGES,
 };
 pub use wire_trace::{
-    is_textual_content_type, mask_sensitive_url, HttpWireTrace, SharedWireTrace, WireLogObserver,
+    extract_error_detail, format_http_error, is_textual_content_type, mask_sensitive_url,
+    HttpWireTrace, SharedWireTrace, WireLogObserver, MAX_ERROR_BODY_BYTES,
 };
 
 pub const CRATE_NAME: &str = "mio-llm";

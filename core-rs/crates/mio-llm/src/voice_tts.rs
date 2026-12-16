@@ -1,9 +1,11 @@
 //! 全 11 种协议族 TTS 语音合成与真流式 PCM（MiMo / Gemini SSE + OpenAI 兼容）。
 //! 1:1 对齐 JVM `core/network/voice/{TtsWireRequest,TtsRepositoryImpl,TtsAudioResponse,GeminiTtsWire,GeminiTtsResponse,MiMoPcmStream,TtsWave}.kt`。
 
+use crate::client::read_capped_error_body;
 use crate::traced_http::TracedHttpClient;
 use crate::util::{auth_headers, http_failure_message};
 use crate::voice_tts_parse::{pump_gemini_pcm_stream, pump_mimo_pcm_stream};
+use crate::wire_trace::extract_error_detail;
 pub use crate::voice_tts_parse::{
     check_tts_wav, parse_mimo_tts_audio, parse_minimax_audio, parse_qwen_audio_url,
     read_doubao_audio, read_gemini_wav,
@@ -407,15 +409,14 @@ fn tts_http_error(protocol: VoiceProtocol, status: u16, detail: &str) -> String 
     } else {
         http_failure_message(status)
     };
-    let snippet: String = if matches!(protocol, VoiceProtocol::Qwen | VoiceProtocol::Gemini) {
-        String::new()
+    let snippet = if matches!(protocol, VoiceProtocol::Qwen | VoiceProtocol::Gemini) {
+        None
     } else {
-        detail.trim().chars().take(400).collect()
+        extract_error_detail(detail)
     };
-    if snippet.is_empty() {
-        format!("{}：{msg}", protocol.label())
-    } else {
-        format!("{}：{msg}｜{snippet}", protocol.label())
+    match snippet {
+        Some(s) => format!("{}：{msg}｜{s}", protocol.label()),
+        None => format!("{}：{msg}", protocol.label()),
     }
 }
 
@@ -542,7 +543,7 @@ pub async fn stream_tts_pcm_protocol(
         .map_err(|e| format!("{}：语音连接失败或响应提前断开（{e}）", protocol.label()))?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
+        let detail = read_capped_error_body(resp).await;
         return Err(tts_http_error(protocol, code, &detail));
     }
 
@@ -609,7 +610,7 @@ async fn send_traced_post(
         .map_err(|e| format!("{}：语音连接失败或响应提前断开（{e}）", protocol.label()))?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
+        let detail = resp.read_error_body().await;
         return Err(tts_http_error(protocol, code, &detail));
     }
     resp.bytes()
@@ -641,7 +642,7 @@ async fn send_private_post(
         .map_err(|e| format!("{}：语音连接失败或响应提前断开（{e}）", protocol.label()))?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
+        let detail = read_capped_error_body(resp).await;
         return Err(tts_http_error(protocol, code, &detail));
     }
     resp.bytes()
@@ -678,5 +679,47 @@ mod tests {
         assert_eq!(body["messages"][1]["role"], "assistant");
         assert_eq!(body["messages"][1]["content"], "hello");
         assert_eq!(body["stream"], true);
+    }
+
+    #[test]
+    fn tts_http_error_preserves_content_exists_risk_and_strips_raw_json_or_html() {
+        let risk = tts_http_error(
+            VoiceProtocol::DeepSeek,
+            400,
+            r#"{"error":{"message":"Content Exists Risk: blocked"}}"#,
+        );
+        assert!(risk.contains("文本未通过内容审核"), "got: {risk}");
+        assert!(risk.contains("Content Exists Risk: blocked"), "got: {risk}");
+        assert!(!risk.contains('{'), "must not leak raw JSON: {risk}");
+
+        let opaque_risk = tts_http_error(
+            VoiceProtocol::DeepSeek,
+            400,
+            r#"{"code":"Content Exists Risk"}"#,
+        );
+        assert!(opaque_risk.contains("文本未通过内容审核"), "got: {opaque_risk}");
+        assert!(!opaque_risk.contains('{'), "must not leak raw JSON: {opaque_risk}");
+
+        let opaque_500 = tts_http_error(
+            VoiceProtocol::OpenAICompat,
+            500,
+            r#"{"error":{"type":"mock_fault","code":500}}"#,
+        );
+        assert_eq!(
+            opaque_500,
+            "OpenAI 兼容：服务端错误（500）：服务暂时不可用，请稍后重试"
+        );
+        assert!(!opaque_500.contains('{'));
+
+        let html_502 = tts_http_error(
+            VoiceProtocol::OpenAICompat,
+            502,
+            "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>",
+        );
+        assert_eq!(
+            html_502,
+            "OpenAI 兼容：服务端错误（502）：服务暂时不可用，请稍后重试"
+        );
+        assert!(!html_502.contains('<'));
     }
 }

@@ -7,6 +7,7 @@ import com.mine.mio.core.model.RerankHit
 import com.mine.mio.core.network.http.HttpClients
 import com.mine.mio.core.network.transport.Auth
 import com.mine.mio.core.network.transport.Endpoint
+import com.mine.mio.core.network.transport.HttpFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -20,16 +21,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
 // 排序（精排）客户端：POST {base}/rerank（Jina / SiliconFlow 同款格式）；失败抛异常，调用方降级纯向量结果
-class RerankRepositoryImpl(
-    http: HttpClients,
+class RerankRepositoryImpl private constructor(
+    private val client: OkHttpClient,
+    @Suppress("UNUSED_PARAMETER") directClient: Unit,
 ) : RerankRepository {
 
     // 共享连接池派生：建连/写沿用基座，读超时同嵌入侧放宽到 60s
-    private val client = http.derived(readTimeoutSeconds = 60)
+    constructor(http: HttpClients) : this(http.derived(readTimeoutSeconds = 60), Unit)
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -49,7 +52,10 @@ class RerankRepositoryImpl(
             put("top_n", topN)
         }
         val response = post("${Endpoint.baseUrl(provider)}/rerank", provider, body, label = "排序")
-        val results = response["results"]?.jsonArray ?: error("排序响应缺 results：${response.toString().take(200)}")
+        val results = response["results"]?.jsonArray ?: error(
+            HttpFailure.extractErrorDetail(response.toString())?.let { "排序响应异常：$it" }
+                ?: "排序响应缺少 results 字段",
+        )
         results.mapNotNull { item ->
             val obj = item.jsonObject
             val index = obj["index"]?.jsonPrimitive?.int ?: return@mapNotNull null
@@ -67,9 +73,18 @@ class RerankRepositoryImpl(
                 .post(json.encodeToString(JsonObject.serializer(), payload).toRequestBody("application/json".toMediaType()))
                 .build(),
         ).execute().use { response ->
+            if (!response.isSuccessful) {
+                val errBody = runCatching { response.peekBody(ERROR_BODY_CAP_BYTES).string() }.getOrDefault("")
+                error("$label：${HttpFailure.format(response.code, errBody)}")
+            }
             val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) error("$label 请求失败 ${response.code}：${text.take(400)}")
             runCatching { json.parseToJsonElement(text).jsonObject }
-                .getOrElse { error("$label 返回非 JSON（地址可能不对）：${text.take(200)}") }
+                .getOrElse { error("$label 返回内容格式异常（非有效 JSON，请检查基础地址）") }
         }
+
+    internal companion object {
+        const val ERROR_BODY_CAP_BYTES = 64L * 1024L
+        fun withClient(client: OkHttpClient): RerankRepositoryImpl =
+            RerankRepositoryImpl(client, Unit)
+    }
 }
