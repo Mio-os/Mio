@@ -6,12 +6,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.RemoteModelRepository
 import com.mine.mio.core.domain.task.ProviderConnectionResult
 import com.mine.mio.core.domain.task.testConnection
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,47 +79,80 @@ class ProviderDetailViewModel(
                     }
                 }
             }
-            _uiState.value = ProviderDetailUiState(
-                providerId = provider.id,
-                name = provider.name,
-                savedName = provider.name,
-                type = provider.type,
-                // 单份连接配置
-                baseUrl = provider.baseUrl,
-                apiKey = provider.apiKey,
-                path = provider.path,
-                enabled = provider.enabled,
-                thinkingPassback = provider.thinkingPassback,
-                // 归属模型按提供商主键直取
-                models = modelRepo.getByProvider(provider.id),
-            )
+            val loadedModels = modelRepo.getByProvider(provider.id)
+            _uiState.update { prev ->
+                val sameProvider = prev.providerId == provider.id
+                ProviderDetailUiState(
+                    providerId = provider.id,
+                    name = provider.name,
+                    savedName = provider.name,
+                    type = provider.type,
+                    // 单份连接配置
+                    baseUrl = provider.baseUrl,
+                    apiKey = provider.apiKey,
+                    path = provider.path,
+                    enabled = provider.enabled,
+                    thinkingPassback = provider.thinkingPassback,
+                    // 归属模型按提供商主键直取
+                    models = loadedModels,
+                    // 同提供商（如 seed 后 load 接管）保留在途或已捕获的远端模型拉取态；切提供商则清空。
+                    availableModels = if (sameProvider) prev.availableModels else emptyList(),
+                    availableModelsLoading = if (sameProvider) prev.availableModelsLoading else false,
+                    availableModelsError = if (sameProvider) prev.availableModelsError else null,
+                )
+            }
         }
     }
 
-    // 拉取远端模型目录；force = true 跳过仓储层缓存，失败静默。
+    // 拉取远端模型目录；force = true 跳过仓储层缓存，失败保留可读错误状态并弹 Snackbar。
     private suspend fun fetchAvailableModels(force: Boolean = false) {
         val s = _uiState.value
+        val requestProviderId = s.providerId
         val provider = Provider(
             id = s.providerId, name = s.name, type = s.type,
             baseUrl = s.baseUrl, apiKey = s.apiKey, path = s.path,
         )
-        runCatching { remoteModelRepo.listModels(provider, forceRefresh = force) }
-            .onSuccess { models ->
-                _uiState.update {
-                    it.copy(availableModels = models, availableModelsLoading = false)
+        try {
+            val models = remoteModelRepo.listModels(provider, forceRefresh = force)
+            _uiState.update { state ->
+                if (state.providerId != requestProviderId) state
+                else state.copy(
+                    availableModels = models,
+                    availableModelsLoading = false,
+                    availableModelsError = null,
+                )
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (failure: Exception) {
+            val message = formatFetchModelsError(failure)
+            var isCurrentProvider = false
+            _uiState.update { state ->
+                val matches = state.providerId == requestProviderId
+                isCurrentProvider = matches
+                if (!matches) {
+                    state
+                } else {
+                    state.copy(
+                        availableModels = emptyList(),
+                        availableModelsLoading = false,
+                        availableModelsError = message,
+                    )
                 }
             }
-            .onFailure {
-                // 获取失败静默，列表留空
-                _uiState.update { it.copy(availableModelsLoading = false) }
+            if (isCurrentProvider) {
+                notify(message, AppSnackbarType.Error)
             }
+        }
     }
 
-    // 进入模型页时的自动获取入口；请求在飞时不并发重打。
+    // 进入模型页或点击重试时的获取入口；请求在飞时不并发重打。
     fun onRefreshModels() {
         if (_uiState.value.availableModelsLoading) return
+        _uiState.update {
+            it.copy(availableModelsLoading = true, availableModelsError = null)
+        }
         viewModelScope.launch {
-            _uiState.update { it.copy(availableModelsLoading = true) }
             fetchAvailableModels(force = true)
         }
     }
@@ -153,10 +188,12 @@ class ProviderDetailViewModel(
         }
     }
 
-    // 单行文本框输入：粘贴时去掉换行符，保持字段单行。
-    fun onNameChange(value: String) = _uiState.update { it.copy(name = value.singleLine()) }
+    // 单行文本框输入：粘贴时去掉换行符，保持字段单行，编辑即清对应错误提示。
+    fun onNameChange(value: String) = _uiState.update {
+        it.copy(name = value.singleLine(), nameErrorMessage = null)
+    }
     fun onBaseUrlChange(value: String) = _uiState.update {
-        it.copy(baseUrl = value.singleLine(), baseUrlError = false)
+        it.copy(baseUrl = value.singleLine(), baseUrlErrorMessage = null)
     }
     fun onApiKeyChange(value: String) = _uiState.update { it.copy(apiKey = value.singleLine()) }
     fun onPathChange(value: String) = _uiState.update {
@@ -208,19 +245,36 @@ class ProviderDetailViewModel(
         }
     }
 
-    // 保存连接配置：未 load 或地址/路径为空则失败；通过即回写 savedName。
+    // 保存连接配置：前置校验名称、URL 格式与路径；通过后 trim 写库并回写 savedName。
     fun onSave(): Boolean {
         val s = _uiState.value
         if (s.providerId.isBlank()) {
             notify("保存失败：提供商未加载", AppSnackbarType.Error)
             return false
         }
-        // 保存校验：地址与路径不得为空，空则标红不落库
-        val baseUrlEmpty = s.baseUrl.isBlank()
+        val trimmedName = s.name.trim()
+        val trimmedBaseUrl = s.baseUrl.trim()
+        val nameError = if (trimmedName.isEmpty()) "请填写提供商名称" else null
+        val baseUrlError = when {
+            trimmedBaseUrl.isEmpty() -> "API 地址不能为空"
+            else -> validateHttpUrl(trimmedBaseUrl, "Base URL")
+        }
         val pathEmpty = s.path.isBlank()
-        if (baseUrlEmpty || pathEmpty) {
-            _uiState.update { it.copy(baseUrlError = baseUrlEmpty, pathError = pathEmpty) }
-            notify("API 地址与路径不能为空", AppSnackbarType.Error)
+        if (nameError != null || baseUrlError != null || pathEmpty) {
+            _uiState.update {
+                it.copy(
+                    nameErrorMessage = nameError,
+                    baseUrlErrorMessage = baseUrlError,
+                    pathError = pathEmpty,
+                )
+            }
+            val notice = when {
+                nameError != null -> nameError
+                baseUrlError != null && pathEmpty && trimmedBaseUrl.isEmpty() -> "API 地址与路径不能为空"
+                baseUrlError != null -> baseUrlError
+                else -> "路径不能为空"
+            }
+            notify(notice, AppSnackbarType.Error)
             return false
         }
         viewModelScope.launch {
@@ -228,24 +282,69 @@ class ProviderDetailViewModel(
                 providerRepo.upsert(
                     Provider(
                         id = s.providerId,
-                        name = s.name,
+                        name = trimmedName,
                         type = s.type,
-                        baseUrl = s.baseUrl,
+                        baseUrl = trimmedBaseUrl,
                         apiKey = s.apiKey,
                         path = s.path,
                         enabled = s.enabled,
                         thinkingPassback = s.thinkingPassback,
                     ),
                 )
-                _uiState.update { it.copy(savedName = s.name) }
+                _uiState.update { state ->
+                    if (state.providerId != s.providerId) {
+                        state
+                    } else {
+                        state.copy(
+                            name = if (state.name == s.name) trimmedName else state.name,
+                            savedName = trimmedName,
+                            baseUrl = if (state.baseUrl == s.baseUrl) trimmedBaseUrl else state.baseUrl,
+                            nameErrorMessage = null,
+                            baseUrlErrorMessage = null,
+                            pathError = false,
+                        )
+                    }
+                }
                 notify("已保存", AppSnackbarType.Success)
-            } catch (cancel: kotlinx.coroutines.CancellationException) {
+            } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
-                notify("保存失败，请重试", AppSnackbarType.Error)
+                val detail = failure.message?.trim().orEmpty()
+                val notice = when {
+                    detail.isEmpty() -> "保存失败，请重试"
+                    detail.startsWith("保存失败") -> detail
+                    else -> "保存失败：$detail"
+                }
+                if (detail.isNotEmpty()) {
+                    val isUrlError = detail.contains("Base URL", ignoreCase = true) || detail.contains("API 地址")
+                    val isNameError = detail.contains("名称")
+                    if (isUrlError || isNameError) {
+                        _uiState.update { state ->
+                            if (state.providerId != s.providerId) {
+                                state
+                            } else {
+                                state.copy(
+                                    baseUrlErrorMessage = if (isUrlError) detail else state.baseUrlErrorMessage,
+                                    nameErrorMessage = if (isNameError) detail else state.nameErrorMessage,
+                                )
+                            }
+                        }
+                    }
+                }
+                notify(notice, AppSnackbarType.Error)
             }
         }
         return true
+    }
+}
+
+// 格式化远端模型拉取异常：保留上游 HTTP 状态码与原因，不重复拼接「获取模型失败」。
+private fun formatFetchModelsError(failure: Throwable): String {
+    val detail = failure.message?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+    return when {
+        detail.isEmpty() -> "获取模型失败，请检查网络连接或提供商配置后重试"
+        detail.startsWith("获取模型失败") -> detail
+        else -> "获取模型失败：$detail"
     }
 }
 

@@ -48,6 +48,8 @@ fun ProviderConfigContent(
                 label = stringResource(R.string.provider_name_label),
                 value = uiState.name,
                 onValueChange = onNameChange,
+                isError = uiState.nameErrorMessage != null,
+                supportingText = uiState.nameErrorMessage,
             )
             ReadOnlyFieldRow(stringResource(R.string.provider_format_label), providerTypeName(uiState.type))
         }
@@ -87,7 +89,7 @@ private fun ProviderConnectionFields(
                 onValueChange = onBaseUrlChange,
                 keyboardType = KeyboardType.Uri,
                 isError = uiState.baseUrlError,
-                supportingText = if (uiState.baseUrlError) stringResource(R.string.provider_base_url_error) else null,
+                supportingText = uiState.baseUrlErrorMessage,
             )
         },
         path = {
