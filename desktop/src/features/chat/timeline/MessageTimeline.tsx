@@ -26,7 +26,7 @@ interface MessageTimelineProps {
   bottomInset?: number;
   visible?: boolean;
   scrollElementRef?: MutableRefObject<HTMLDivElement | null>;
-  onRegenerate: (messageId: string) => void;
+  onRegenerate?: (messageId: string) => void;
   onEditMessage: (messageId: string, text: string) => Promise<boolean>;
   onResetAfter: (messageId: string) => void;
   onUnfoldSummary: (summaryId: string) => void;

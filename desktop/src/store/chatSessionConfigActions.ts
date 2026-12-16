@@ -53,7 +53,7 @@ export async function runUpdateSessionConfig(
         ...(prevGlobal ?? {}),
         ...patch,
       };
-      set({ globalConfig: mergedGlobal, bannerError: null });
+      set({ globalConfig: mergedGlobal, bannerError: null, bannerErrorRetry: null });
       const savedGlobal = await client.updateGlobalConfig(mergedGlobal);
       set({ globalConfig: savedGlobal });
       return savedGlobal;
@@ -68,6 +68,7 @@ export async function runUpdateSessionConfig(
         item.id === sid ? { ...item, config: merged } : item,
       ),
       bannerError: null,
+      bannerErrorRetry: null,
     }));
     const saved = await client.updateSessionConfig(sid, merged);
     set((s) => ({
@@ -81,6 +82,7 @@ export async function runUpdateSessionConfig(
       globalConfig: prevGlobal,
       sessions: prevSessions,
       bannerError: `保存配置失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
     });
     return null;
   }
@@ -100,11 +102,13 @@ export async function runResetSessionConfig(
         item.id === sid ? { ...item, config: reset } : item,
       ),
       bannerError: null,
+      bannerErrorRetry: null,
     }));
     return reset;
   } catch (err) {
     set({
       bannerError: `重置会话配置失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
     });
     return null;
   }
@@ -126,7 +130,7 @@ export async function runSetSessionAssistant(
         ...(prevGlobal ?? {}),
         defaultAssistantId: assistantId,
       };
-      set({ globalConfig: mergedGlobal, bannerError: null });
+      set({ globalConfig: mergedGlobal, bannerError: null, bannerErrorRetry: null });
       const savedGlobal = await client.updateGlobalConfig(mergedGlobal);
       set({ globalConfig: savedGlobal });
       return;
@@ -136,6 +140,7 @@ export async function runSetSessionAssistant(
         item.id === sid ? { ...item, assistantId } : item,
       ),
       bannerError: null,
+      bannerErrorRetry: null,
     }));
     await client.setSessionAssistant(sid, assistantId);
   } catch (err) {
@@ -143,6 +148,7 @@ export async function runSetSessionAssistant(
       globalConfig: prevGlobal,
       sessions: prevSessions,
       bannerError: `切换会话助手失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
     });
   }
 }
@@ -166,6 +172,7 @@ export async function runCompressSession(
   } catch (err) {
     set({
       bannerError: `压缩上下文失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
     });
     return null;
   }
@@ -206,9 +213,10 @@ export async function runResolveApproval(
         approvalsBySession: prevBySession,
         pendingApprovals: prevApprovals,
         bannerError: errMsg,
+        bannerErrorRetry: null,
       });
     } else {
-      set({ bannerError: errMsg });
+      set({ bannerError: errMsg, bannerErrorRetry: null });
     }
   }
 }
@@ -247,9 +255,10 @@ export async function runAnswerQuestion(
         questionsBySession: prevBySession,
         pendingQuestions: prevQuestions,
         bannerError: errMsg,
+        bannerErrorRetry: null,
       });
     } else {
-      set({ bannerError: errMsg });
+      set({ bannerError: errMsg, bannerErrorRetry: null });
     }
   }
 }
