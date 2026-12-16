@@ -37,6 +37,9 @@
   - **实时 `proot_ready`、特权文件桥、QuickJS Polyfill 与启动自维护**：容器装卸后 `/api/v1/info` 与 `sandboxReady` 实时刷新免重启；接通 Android 跨 UID 特权文件桥与默认执行轨（严格沙箱下 Fail-Closed 禁止绕过）；QuickJS 补齐 `atob`/`btoa`/`TextEncoder`/`TextDecoder`/`URL`/`URLSearchParams` 与 `mio.{backup,storage,debug,device}` / `mio.stats.storage` 系统桥；内核启动自动清扫孤儿上传附件并续跑未完成视频/ComfyUI 队列。
 
 ### Fixed
+- **Android 命令/工具权限弹窗视觉割裂与信息过载根治（底座 + Rust 摘要 + 卫生门禁 `H7`）**：
+  - **消除弹窗内坑视觉黑洞**：在 `client:designsystem` 新增统一内嵌面容器 `AppDialogInsetSurface`（`surfaceContainer` + 柔和 `outlineVariant` 细描边），替换 `ShellApprovalDialog` 中直接嵌套进 `AppDialogSurface` 的深黑 `surfaceContainerLowest` 及 `BackgroundCheckpointsDialog` 散写内嵌卡片，并在 `hygieneGate` 新增 `H7` 机械拦截 `feature/**/*Dialog*.kt` 使用 `surfaceContainerLowest`（附正反例自测）；
+  - **收紧弹窗信息密度与渐进展开**：Rust 侧新增 `mio-tools/src/approval_format.rs` 收口全部本地/插件/MCP/`code_exec` 审批摘要（替代无限长原始 JSON 转储），且仅对 `AlwaysAsk`/删除/特权/破坏性命令下发 `risk_warning`；Android `ShellApprovalDialog` 按工具类型展示语义标题、1 行精简副标、默认最多 3 行命令预览与「展开完整内容 / 收起」渐进切换，并补齐 `ShellApprovalDialogTest` 单测与 Compose 回归（同时对旧版内核响应做前端摘要与样板警告清洗兜底）。
 - **复核缺陷 5 项全闭环与物理门禁再收紧**：
   - **双核软着陆协议与步骤对齐**：Rust 与 JVM 全部 4 套 LLM 协议（Claude / OpenAI Chat / OpenAI Responses / Gemini）软着陆时保留 `tools` 列表不变，改由协议级 `tool_choice: none`（`{"type":"none"}` / `"none"` / `toolConfig.functionCallingConfig.mode = "NONE"`）禁调工具，避免破坏 KV-Cache 及 Claude 历史含 `tool_use` 时 400 拒收，并统一双核软着陆返回 `steps = limit`；
   - **全仓 `tail_chars=0` 越界夹断修复**：修复 Rust（`tool_spills.rs` / `job_goal_tools.rs` / `process.rs` / `shell_tools.rs`）与 JVM（`ToolOutputSpillStore.kt` / `JobControlTools.kt`）将 `tail_chars=0` 误夹为 `1` 仅返末尾 1 字符的缺陷并补回归单测；

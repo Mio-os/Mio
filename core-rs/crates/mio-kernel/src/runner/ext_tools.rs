@@ -100,10 +100,9 @@ impl DbChatPorts {
         let access = effective_plugin_tool_access(spec.access.as_deref());
         let plugin_port = classify_tool_port(&format!("plugin__{}__{}", manifest.id, spec.name));
         let display = format!(
-            "插件({}) {} {}",
+            "插件({}) {}",
             manifest.name,
-            spec.name,
-            serde_json::to_string(args).unwrap_or_default()
+            mio_tools::format_compact_approval_display(&spec.name, args)
         );
         let mut guard_flow = self.trace.flow.begin_meta(
             flow_modules::TOOLS,
@@ -209,8 +208,8 @@ impl DbChatPorts {
         let mcp_port = classify_tool_port(&format!("mcp__{server_id}__{tool_name}"));
         let mcp_sub = format!("mcp.{server_id}");
         let display = format!(
-            "MCP({server_id}) {tool_name} {}",
-            serde_json::to_string(args).unwrap_or_default()
+            "MCP({server_id}) {}",
+            mio_tools::format_compact_approval_display(tool_name, args)
         );
         let mut guard_flow = self.trace.flow.begin_meta(
             flow_modules::TOOLS,

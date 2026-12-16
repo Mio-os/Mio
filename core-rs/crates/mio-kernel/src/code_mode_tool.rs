@@ -365,8 +365,8 @@ impl KernelCodeModeInvoker {
             return Err("安全拦截：缺少有效 session_id，拒绝在 code_exec 中执行工具。".to_string());
         }
         let display = format!(
-            "[code_exec] {tool_name} {}",
-            serde_json::to_string(args).unwrap_or_default()
+            "[code_exec] {}",
+            mio_tools::format_compact_approval_display(tool_name, args)
         );
         self.interactions
             .check_and_approve(

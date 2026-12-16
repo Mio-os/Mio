@@ -210,6 +210,28 @@ class HygieneGateTests(unittest.TestCase):
             self.assertTrue(any("H5" in e and "bad.rs" in e for e in errors))
             self.assertEqual(sum(1 for e in errors if "H6" in e and "bad.rs" in e), 2)
 
+    def test_h7_blocks_surface_container_lowest_in_feature_dialogs_and_allows_inset_surface(self) -> None:
+        bad_dialog = (
+            "package demo\n"
+            "@Composable fun BadDialog() {\n"
+            "  Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {}\n"
+            "}\n"
+        )
+        good_dialog = (
+            "package demo\n"
+            "@Composable fun GoodDialog() {\n"
+            "  AppDialogInsetSurface { Text(\"ok\") }\n"
+            "  Surface(color = MaterialTheme.colorScheme.surfaceContainer) {}\n"
+            "}\n"
+        )
+        errors: list[str] = []
+        hg._check_dialog_lowest_surface("feature/chat/src/main/java/BadDialog.kt", bad_dialog, errors)
+        hg._check_dialog_lowest_surface("feature/chat/src/main/java/GoodDialog.kt", good_dialog, errors)
+        hg._check_dialog_lowest_surface("feature/settings/src/main/java/ThemePaletteGroups.kt", bad_dialog, errors)
+        self.assertEqual(len(errors), 1, f"expected exactly 1 H7 error, got: {errors}")
+        self.assertIn("H7", errors[0])
+        self.assertIn("BadDialog.kt", errors[0])
+
 
 class LiveSchemaContractWiringTests(unittest.TestCase):
     def test_live_repo_schema_and_dto_contracts_green_and_catches_column_drift(self) -> None:

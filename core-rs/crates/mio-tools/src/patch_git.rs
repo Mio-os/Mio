@@ -65,6 +65,13 @@ impl Tool for WorkEnvApplyPatchTool {
         }
     }
 
+    fn approval_display(&self, args: &Map<String, Value>) -> String {
+        args.get("patch")
+            .and_then(Value::as_str)
+            .map(crate::approval_format::summarize_patch_files)
+            .unwrap_or_else(|| "应用工作区补丁".to_string())
+    }
+
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let Some(raw) = args
             .get("patch")

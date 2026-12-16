@@ -1,5 +1,6 @@
 //! 工作区文件八件套、ripgrep 级检索、异步终端进程、三档权限审批与 MCP/技能加载（M2 核心）。
 
+pub mod approval_format;
 pub mod browser_action_tools;
 pub mod browser_helpers;
 pub mod browser_locator;
@@ -38,6 +39,7 @@ pub mod workenv_store;
 pub mod workspace;
 pub mod worktree;
 
+pub use approval_format::{format_compact_approval_display, infer_approval_risk_warning};
 pub use browser_tools::register_browser_tools;
 pub use checkpoint::{
     is_workspace_mutating_tool, CaptureCheckpointRequest, ShadowGitCheckpointManager,

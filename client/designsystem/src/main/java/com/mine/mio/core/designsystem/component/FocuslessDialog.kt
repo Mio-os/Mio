@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,6 +81,29 @@ fun AppDialogSurface(
         modifier = modifier,
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        content = content,
+    )
+}
+
+// 弹窗内嵌容器统一收口：比外层 AppDialogSurface（surfaceContainerHigh）柔和低一阶（surfaceContainer）
+// 并配极细 outlineVariant 描边，严禁在弹窗内使用 surfaceContainerLowest（暗色下近纯黑会造成视觉割裂）。
+private const val DialogInsetBorderAlpha = 0.45f
+private val DialogInsetBorderWidth = 1.dp
+
+@Composable
+fun AppDialogInsetSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = MaterialTheme.shapes.medium,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(
+            width = DialogInsetBorderWidth,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DialogInsetBorderAlpha),
+        ),
         content = content,
     )
 }
