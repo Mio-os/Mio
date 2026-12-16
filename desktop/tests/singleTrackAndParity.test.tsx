@@ -25,6 +25,7 @@ afterEach(() => {
     generatingSessions: {},
     liveReply: null,
     bannerError: null,
+    bannerErrorRetry: null,
   });
 });
 

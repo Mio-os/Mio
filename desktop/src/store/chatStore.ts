@@ -20,7 +20,12 @@ import {
   runPromotePending,
   runStopAndSendPending,
 } from "./chatPendingActions";
-import { runRegenerateMessage, runSelectVersion } from "./chatTimelineActions";
+import {
+  resolveBannerRetryMessageId,
+  runDeleteMessage,
+  runRegenerateMessage,
+  runSelectVersion,
+} from "./chatTimelineActions";
 import {
   filterSessionsByWorkspace,
   nextThinkingSelection,
@@ -29,6 +34,7 @@ import {
 import {
   applySnapshotPatch,
   dispatchServerEvent,
+  type BannerErrorRetry,
   type ChatState,
   type LiveReplyOverlay,
 } from "./chatServerEvents";
@@ -64,8 +70,8 @@ export {
   resolveEffectiveModelId,
   resolveThinkingConfig,
 } from "./chatModelHelpers";
-export { resolveEffectiveSessionConfig };
-export type { ChatState, LiveReplyOverlay };
+export { resolveBannerRetryMessageId, resolveEffectiveSessionConfig };
+export type { BannerErrorRetry, ChatState, LiveReplyOverlay };
 
 let chatEpoch = 0;
 let chatNodeScopeId = "";
@@ -103,6 +109,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   backgroundRevision: 0,
   loadingTimeline: false,
   bannerError: null,
+  bannerErrorRetry: null,
 
   sidebarOpen: true,
   inspectorOpen: false,
@@ -142,12 +149,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
       backgroundRevision: 0,
       loadingTimeline: false,
       bannerError: null,
+      bannerErrorRetry: null,
     });
   },
 
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   setInspectorOpen: (open) => set({ inspectorOpen: open }),
-  clearError: () => set({ bannerError: null }),
+  clearError: () => set({ bannerError: null, bannerErrorRetry: null }),
 
   async hydrateFromClient(client) {
     const epoch = chatEpoch;
@@ -197,7 +205,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       activeRunId: null, messages: [], versions: {},
       liveReply: null, liveView: null, liveStats: null, activeGoal: null,
       todos: [], pendingQueue: [], approvalsBySession: {}, questionsBySession: {},
-      pendingApprovals: [], pendingQuestions: [], generatingSessions: activeGen, bannerError: null,
+      pendingApprovals: [], pendingQuestions: [], generatingSessions: activeGen, bannerError: null, bannerErrorRetry: null,
     });
     if (targetSession) {
       await get().selectSession(client, targetSession.id, keptSub);
@@ -220,6 +228,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       globalConfig:
         !sid && s.globalConfig ? { ...s.globalConfig, chatModelId: cleanId } : s.globalConfig,
       bannerError: null,
+      bannerErrorRetry: null,
     }));
 
     if (!client) return;
@@ -229,7 +238,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         client.updateSelection({ modelId: cleanId }),
       ]);
     } catch (err) {
-      set({ bannerError: `切换模型失败：${err instanceof Error ? err.message : String(err)}` });
+      set({ bannerError: `切换模型失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
     }
   },
 
@@ -249,7 +258,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         models: s.models.map((m) => (m.id === saved.id ? saved : m)),
       }));
     } catch (err) {
-      set({ bannerError: `更新思考档位失败：${err instanceof Error ? err.message : String(err)}` });
+      set({ bannerError: `更新思考档位失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
     }
   },
 
@@ -266,7 +275,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
       }
     } catch (err) {
-      set({ bannerError: `切换权限失败：${err instanceof Error ? err.message : String(err)}` });
+      set({ bannerError: `切换权限失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
     }
   },
 
@@ -280,7 +289,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
       }
     } catch (err) {
-      set({ bannerError: `确认权限失败：${err instanceof Error ? err.message : String(err)}` });
+      set({ bannerError: `确认权限失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
     }
   },
 
@@ -314,11 +323,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
         versions: {},
         liveReply: null,
         liveView: null,
+        bannerError: null,
+        bannerErrorRetry: null,
       });
       return null;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      set({ bannerError: msg });
+      set({ bannerError: msg, bannerErrorRetry: null });
       return msg;
     }
   },
@@ -332,7 +343,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         workspaces: s.workspaces.map((w) => (w.id === workspaceId ? { ...w, name: clean } : w)),
       }));
     } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
+      set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
     }
   },
 
@@ -347,7 +358,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ),
       }));
     } catch (err) {
-      set({ bannerError: `更新工作区头像失败：${err instanceof Error ? err.message : String(err)}` });
+      set({ bannerError: `更新工作区头像失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
     }
   },
 
@@ -368,7 +379,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const scoped = filterSessionsByWorkspace(get().sessions, remaining, nextWsId);
       await get().selectSession(client, scoped[0]?.id ?? null);
     } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
+      set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
     }
   },
 
@@ -396,6 +407,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         questionsBySession: {},
         pendingApprovals: [],
         pendingQuestions: [],
+        bannerError: null,
+        bannerErrorRetry: null,
         sessionPermission: "GUARDED",
         permissionChallengeId: null,
       });
@@ -422,6 +435,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       selectedModelId: nextModelId,
       loadingTimeline: true,
       bannerError: null,
+      bannerErrorRetry: null,
       liveReply: state.liveReply?.sessionId === sessionId ? state.liveReply : null,
       liveView: null,
       liveStats: null,
@@ -469,6 +483,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       set({
         loadingTimeline: false,
         bannerError: err instanceof Error ? err.message : String(err),
+        bannerErrorRetry: null,
       });
     }
   },
@@ -496,6 +511,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       pendingApprovals: [],
       pendingQuestions: [],
       bannerError: null,
+      bannerErrorRetry: null,
       sessionPermission: "GUARDED",
       permissionChallengeId: null,
     });
@@ -530,7 +546,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
       }
     } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
+      set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
     }
   },
 
@@ -540,20 +556,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   unfoldSummary: (client, summaryId) => runUnfoldSummary(set, get, client, summaryId),
 
   regenerateMessage: (client, messageId) => runRegenerateMessage(set, get, client, messageId),
-
-  async deleteMessage(client, messageId) {
-    const sid = get().activeSessionId;
-    if (!client || !sid) return;
-    try {
-      await client.deleteMessage(sid, messageId);
-      const tl = await client.getTimeline(sid);
-      if (get().activeSessionId === sid) {
-        set({ messages: tl.messages, versions: tl.versions });
-      }
-    } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
-    }
-  },
+  deleteMessage: (client, messageId) => runDeleteMessage(set, get, client, messageId),
 
   selectVersion: (client, versionId) => runSelectVersion(set, get, client, versionId),
 

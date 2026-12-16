@@ -257,7 +257,7 @@ describe("BUG-0001: drop_mid_stream 流式防卡死、快失败不丢横幅、�
     expect(screen.queryByText("等待模型响应…")).not.toBeInTheDocument();
     expect(screen.getByText(/已中断/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "复制正文" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "重新生成" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "重新生成" })).toHaveLength(2);
     expect(screen.getByPlaceholderText("输入消息…（支持粘贴图片）")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "发送" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "停止" })).not.toBeInTheDocument();

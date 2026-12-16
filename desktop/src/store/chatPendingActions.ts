@@ -51,7 +51,7 @@ async function refreshPendingQueue(
 ): Promise<void> {
   if (get().activeSessionId !== sid) return;
   if (typeof client.listPendingMessages !== "function") {
-    if (clearBannerError) set({ bannerError: null });
+    if (clearBannerError) set({ bannerError: null, bannerErrorRetry: null });
     return;
   }
   const listVer = bumpPendingQueueVersion(sid);
@@ -61,11 +61,11 @@ async function refreshPendingQueue(
     bumpPendingQueueVersion(sid);
     set(
       clearBannerError
-        ? { pendingQueue: pending, bannerError: null }
+        ? { pendingQueue: pending, bannerError: null, bannerErrorRetry: null }
         : { pendingQueue: pending },
     );
   } else if (clearBannerError) {
-    set({ bannerError: null });
+    set({ bannerError: null, bannerErrorRetry: null });
   }
 }
 
@@ -117,7 +117,10 @@ export async function runEnqueueMessage(
     return ok;
   } catch (err) {
     if (get().activeSessionId === sid) {
-      set({ bannerError: `排队发送失败：${err instanceof Error ? err.message : String(err)}` });
+      set({
+        bannerError: `排队发送失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     }
     return false;
   }
@@ -137,7 +140,10 @@ export async function runStopAndSendPending(
     await refreshPendingQueue(set, get, client, sid, true);
   } catch (err) {
     if (get().activeSessionId === sid) {
-      set({ bannerError: `插队直发失败：${err instanceof Error ? err.message : String(err)}` });
+      set({
+        bannerError: `插队直发失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     }
   }
 }
@@ -156,7 +162,10 @@ export async function runPromotePending(
     await refreshPendingQueue(set, get, client, sid, false);
   } catch (err) {
     if (get().activeSessionId === sid) {
-      set({ bannerError: `置顶排队消息失败：${err instanceof Error ? err.message : String(err)}` });
+      set({
+        bannerError: `置顶排队消息失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     }
   }
 }
@@ -180,9 +189,9 @@ export async function runDeletePending(
     if (get().activeSessionId !== sid) return;
     if (isPendingQueueVersionCurrent(optimisticVer, sid)) {
       bumpPendingQueueVersion(sid);
-      set({ pendingQueue: prev, bannerError: errMsg });
+      set({ pendingQueue: prev, bannerError: errMsg, bannerErrorRetry: null });
     } else {
-      set({ bannerError: errMsg });
+      set({ bannerError: errMsg, bannerErrorRetry: null });
     }
   }
 }
