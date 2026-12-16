@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpServer, Provider } from "@/api/configTypes";
+import { MioApiError } from "@/api/httpTransport";
 import type { MioBackendClient } from "@/api/mioClient";
 import { SettingsCreateActionProvider } from "@/designsystem";
 import { PromptsSection } from "@/features/prompts/PromptsSection";
@@ -294,6 +295,105 @@ describe("Wave 2 [P1 #5/#10/#11 + P2 #25] 提供商名称必填、URL 校验、�
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(screen.queryByLabelText("名称")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "新建通用模型提供商" })).toBeInTheDocument();
+  });
+
+  it("[BUG-0003] 获取远端模型 500/429 展示中文错误横幅且零裸 JSON/零重复前缀，故障恢复后清空错误并打开选择器", async () => {
+    const savedProvider: Provider = {
+      id: "prov-mock",
+      name: "MockLocal",
+      type: "OpenAI",
+      baseUrl: "http://127.0.0.1:58942/v1",
+      apiKey: "sk-mock",
+      path: "",
+      enabled: true,
+      kind: "MODEL",
+      thinkingPassback: true,
+    };
+    const fetchRemoteMock = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new MioApiError(
+          "服务端错误（500）：服务暂时不可用，请稍后重试：Injected Mock HTTP 500 on /v1/models",
+          { status: 502, code: "REMOTE_MODELS_FAILED" },
+        ),
+      )
+      .mockRejectedValueOnce(
+        new MioApiError(
+          "触发限流（429）：请求过频或余额不足，请稍后重试：Injected Mock Rate Limit 429 on /v1/models",
+          { status: 502, code: "REMOTE_MODELS_FAILED" },
+        ),
+      )
+      .mockRejectedValueOnce(
+        new MioApiError("获取远端模型失败：上游超时", { status: 502, code: "REMOTE_MODELS_FAILED" }),
+      )
+      .mockResolvedValueOnce([
+        {
+          id: "prov-mock::mock-gpt-4o",
+          wireId: "mock-gpt-4o",
+          name: "Mock GPT-4o",
+          providerId: "prov-mock",
+          providerName: "MockLocal",
+          type: "CHAT",
+          inputModalities: ["TEXT"],
+          outputModalities: ["TEXT"],
+        },
+        {
+          id: "prov-mock::mock-embed",
+          wireId: "mock-embed",
+          name: "Mock Embed",
+          providerId: "prov-mock",
+          providerName: "MockLocal",
+          type: "EMBEDDING",
+          inputModalities: ["TEXT"],
+          outputModalities: ["TEXT"],
+        },
+      ]);
+
+    const client = makeBaseClient({
+      listProviders: vi.fn().mockResolvedValue([savedProvider]),
+      fetchRemoteModels: fetchRemoteMock,
+    });
+    useNodeStore.setState({ client, activeNodeId: "n1" });
+
+    render(<ProvidersSection createSignal={0} />);
+    await waitFor(() => expect(client.listProviders).toHaveBeenCalled());
+
+    fireEvent.click(await screen.findByRole("tab", { name: "模型列表" }));
+
+    // 1. 反例：上游 500 -> 红底横幅带单前缀，零裸 JSON 与 HTTP 500:
+    fireEvent.click(screen.getByRole("button", { name: "获取远端模型" }));
+    const err500 = await screen.findByRole("status");
+    expect(err500).toHaveAttribute("data-status", "error");
+    expect(err500.textContent).toBe(
+      "获取远端模型失败：服务端错误（500）：服务暂时不可用，请稍后重试：Injected Mock HTTP 500 on /v1/models",
+    );
+    expect(err500.textContent).not.toMatch(/[{}\[\]]|"error"|"type":|mock_fault|HTTP 500:/);
+
+    // 2. 反例：上游 429 -> 红底横幅带单前缀，零裸 JSON 与 HTTP 429:
+    fireEvent.click(screen.getByRole("button", { name: "获取远端模型" }));
+    await waitFor(() => expect(fetchRemoteMock).toHaveBeenCalledTimes(2));
+    const err429 = await screen.findByRole("status");
+    expect(err429).toHaveAttribute("data-status", "error");
+    expect(err429.textContent).toBe(
+      "获取远端模型失败：触发限流（429）：请求过频或余额不足，请稍后重试：Injected Mock Rate Limit 429 on /v1/models",
+    );
+    expect(err429.textContent).not.toMatch(/[{}\[\]]|"error"|"type":|rate_limit_error|HTTP 429:/);
+
+    // 3. 边界反例：已自带「获取远端模型失败」前缀时不得双重叠加
+    fireEvent.click(screen.getByRole("button", { name: "获取远端模型" }));
+    await waitFor(() => expect(fetchRemoteMock).toHaveBeenCalledTimes(3));
+    const errNoDup = await screen.findByRole("status");
+    expect(errNoDup.textContent).toBe("获取远端模型失败：上游超时");
+    expect(errNoDup.textContent).not.toContain("获取远端模型失败：获取远端模型失败：");
+
+    // 4. 正例恢复：故障清除后重新获取 -> 清空错误横幅、展示 info 计数并打开可选模型选择器
+    fireEvent.click(screen.getByRole("button", { name: "获取远端模型" }));
+    await waitFor(() => expect(fetchRemoteMock).toHaveBeenCalledTimes(4));
+    const okBanner = await screen.findByRole("status");
+    expect(okBanner).toHaveAttribute("data-status", "info");
+    expect(okBanner.textContent).toBe("已获取 2 个远端模型");
+    expect(screen.getByText("Mock GPT-4o")).toBeInTheDocument();
+    expect(screen.getByText("Mock Embed")).toBeInTheDocument();
   });
 
   it("[#10 + #25] 图像 / 视频 / ASR / TTS 空态新建均支持 URL 校验与取消返回空态", async () => {

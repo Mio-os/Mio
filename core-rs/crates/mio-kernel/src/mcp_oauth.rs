@@ -401,20 +401,14 @@ async fn fetch_json_or_none(http: &TracedHttpClient, url: &str) -> Option<Value>
 
 async fn parse_oauth_response(resp: TracedResponse) -> Result<Value, String> {
     let status = resp.status();
-    let body = resp.text().await.unwrap_or_default();
     if !status.is_success() {
-        let parsed = serde_json::from_str::<Value>(&body).ok();
-        let detail = parsed
-            .as_ref()
-            .and_then(|v| {
-                v.get("error_description")
-                    .or_else(|| v.get("error"))
-                    .and_then(Value::as_str)
-            })
-            .map(ToOwned::to_owned)
-            .unwrap_or_else(|| body.chars().take(180).collect());
-        return Err(format!("OAuth HTTP {}: {detail}", status.as_u16()));
+        let body = resp.read_error_body().await;
+        return Err(format!(
+            "OAuth {}",
+            mio_llm::format_http_error(status.as_u16(), &body)
+        ));
     }
+    let body = resp.text().await.unwrap_or_default();
     serde_json::from_str::<Value>(&body).map_err(|_| "OAuth 响应不是有效的 JSON 对象".to_string())
 }
 

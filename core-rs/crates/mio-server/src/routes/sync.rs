@@ -74,6 +74,9 @@ async fn fetch_remote_models(
     State(state): State<Arc<AppState>>,
     Json(body): Json<RemoteModelsRequestDto>,
 ) -> Response {
+    if let Err(msg) = mio_kernel::validate_optional_http_url(&body.provider.base_url, "Base URL") {
+        return bad_request(msg);
+    }
     match state.kernel.fetch_remote_models(&body.provider).await {
         Ok(models) => Json(models).into_response(),
         Err(msg) => (

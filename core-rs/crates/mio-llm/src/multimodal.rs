@@ -4,8 +4,8 @@
 use crate::client::classify_reqwest_error;
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
-use crate::util::{auth_headers, http_failure_message, resolve_service_api_url};
-use crate::wire_trace::extract_error_detail;
+use crate::util::{auth_headers, resolve_service_api_url};
+use crate::wire_trace::{extract_error_detail, format_http_error};
 use base64::Engine;
 use mio_model::{Provider, ProviderType};
 use reqwest::header::{HeaderName, HeaderValue, CONTENT_TYPE};
@@ -95,7 +95,7 @@ pub async fn generate_image(
                 .map_err(classify_reqwest_error)?;
             if !dl.status().is_success() {
                 let code = dl.status().as_u16();
-                let detail = dl.text().await.unwrap_or_default();
+                let detail = dl.read_error_body().await;
                 let msg = match extract_error_detail(&detail) {
                     Some(d) => format!("下载生图结果失败（HTTP {code}）：{d}"),
                     None => format!("下载生图结果失败（HTTP {code}）"),
@@ -212,7 +212,7 @@ pub async fn download_media_bytes(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
+        let detail = resp.read_error_body().await;
         let msg = match extract_error_detail(&detail) {
             Some(d) => format!("下载媒体结果失败（HTTP {code}）：{d}"),
             None => format!("下载媒体结果失败（HTTP {code}）"),
@@ -285,14 +285,10 @@ pub async fn transcribe_audio(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
-        let message = match extract_error_detail(&detail) {
-            Some(d) => format!("{}：{}", http_failure_message(code), d),
-            None => http_failure_message(code),
-        };
+        let detail = resp.read_error_body().await;
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message,
+            message: format_http_error(code, &detail),
             retry_after_ms: None,
         });
     }
@@ -349,14 +345,10 @@ pub async fn synthesize_speech(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
-        let message = match extract_error_detail(&detail) {
-            Some(d) => format!("{}：{}", http_failure_message(code), d),
-            None => http_failure_message(code),
-        };
+        let detail = resp.read_error_body().await;
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message,
+            message: format_http_error(code, &detail),
             retry_after_ms: None,
         });
     }
@@ -406,18 +398,10 @@ async fn send_json_post(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
-        let detail = resp.text().await.unwrap_or_default();
+        let detail = resp.read_error_body().await;
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: if detail.trim().is_empty() {
-                http_failure_message(code)
-            } else {
-                format!(
-                    "{} ({})",
-                    http_failure_message(code),
-                    detail.chars().take(180).collect::<String>()
-                )
-            },
+            message: format_http_error(code, &detail),
             retry_after_ms: None,
         });
     }

@@ -5,10 +5,12 @@ mod common;
 use axum::body::Body;
 use axum::http::{header, StatusCode};
 use axum::response::IntoResponse;
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::Router;
 use common::FreshServer;
 use serde_json::json;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Arc;
 use tokio::net::TcpListener;
 
 #[tokio::test]
@@ -311,4 +313,141 @@ async fn wave2_media_voice_regex_and_mcp_validation_contracts() {
             "unexpected error on {path}: {body}"
         );
     }
+}
+
+#[tokio::test]
+async fn remote_models_formats_upstream_http_errors_caps_body_and_validates_url() {
+    // mode: 0 = 200 OK, 1 = 500 JSON msg, 2 = 429 JSON msg, 3 = 500 opaque JSON,
+    //       4 = 502 HTML page, 5 = 500 oversized (> 64 KiB) truncated JSON
+    let mode = Arc::new(AtomicU8::new(1));
+    let mode_handler = mode.clone();
+    let mock_app = Router::new().route(
+        "/v1/models",
+        get(move || {
+            let m = mode_handler.load(Ordering::SeqCst);
+            async move {
+                match m {
+                    0 => (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "application/json")],
+                        r#"{"data":[{"id":"mock-gpt-4o"},{"id":"mock-embed-v1"}]}"#.to_string(),
+                    ),
+                    1 => (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        [(header::CONTENT_TYPE, "application/json")],
+                        r#"{"error":{"message":"Injected Mock HTTP 500 on /v1/models","type":"mock_fault"}}"#
+                            .to_string(),
+                    ),
+                    2 => (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        [(header::CONTENT_TYPE, "application/json")],
+                        r#"{"error":{"message":"Injected Mock Rate Limit 429 on /v1/models","type":"rate_limit_error"}}"#
+                            .to_string(),
+                    ),
+                    3 => (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        [(header::CONTENT_TYPE, "application/json")],
+                        r#"{"error":{"type":"mock_fault","code":500}}"#.to_string(),
+                    ),
+                    4 => (
+                        StatusCode::BAD_GATEWAY,
+                        [(header::CONTENT_TYPE, "text/html")],
+                        "<!DOCTYPE html><html><body><h1>502 Bad Gateway</h1></body></html>"
+                            .to_string(),
+                    ),
+                    _ => (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        [(header::CONTENT_TYPE, "application/json")],
+                        format!(r#"{{"error":{{"type":"oversized","blob":"{}"}}}}"#, "x".repeat(96 * 1024)),
+                    ),
+                }
+            }
+        }),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        axum::serve(listener, mock_app).await.unwrap();
+    });
+
+    let srv = FreshServer::open("remote_models_errors");
+
+    // 1. 反例：非法 baseUrl 返回 HTTP 400 BAD_REQUEST（绝不返回 502）
+    for bad_url in ["not-a-url", "ftp://example.com/v1", "http://"] {
+        let (st, body) = srv
+            .post(
+                "/api/v1/providers/remote-models",
+                json!({
+                    "provider": {
+                        "id": "p-bad",
+                        "name": "BadProv",
+                        "type": "OpenAI",
+                        "baseUrl": bad_url,
+                        "apiKey": "sk-test"
+                    }
+                }),
+            )
+            .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "expected 400 for url={bad_url:?}");
+        assert_eq!(body["code"], "BAD_REQUEST");
+        assert!(body["message"].as_str().unwrap_or("").contains("Base URL 格式无效"));
+    }
+
+    let prov_payload = json!({
+        "provider": {
+            "id": "p-mock",
+            "name": "MockLocal",
+            "type": "OpenAI",
+            "baseUrl": format!("http://{mock_addr}/v1"),
+            "apiKey": "sk-test"
+        }
+    });
+
+    // 2. 反例：上游 500 JSON 错误体 -> 中文状态文案 + 提取 message，零裸 JSON
+    mode.store(1, Ordering::SeqCst);
+    let (st, b500) = srv.post("/api/v1/providers/remote-models", prov_payload.clone()).await;
+    assert_eq!(st, StatusCode::BAD_GATEWAY);
+    assert_eq!(b500["code"], "REMOTE_MODELS_FAILED");
+    assert_eq!(
+        b500["message"],
+        "服务端错误（500）：服务暂时不可用，请稍后重试：Injected Mock HTTP 500 on /v1/models"
+    );
+
+    // 3. 反例：上游 429 JSON 错误体 -> 中文限流文案 + 提取 message，零裸 JSON
+    mode.store(2, Ordering::SeqCst);
+    let (st, b429) = srv.post("/api/v1/providers/remote-models", prov_payload.clone()).await;
+    assert_eq!(st, StatusCode::BAD_GATEWAY);
+    assert_eq!(b429["code"], "REMOTE_MODELS_FAILED");
+    assert_eq!(
+        b429["message"],
+        "触发限流（429）：请求过频或余额不足，请稍后重试：Injected Mock Rate Limit 429 on /v1/models"
+    );
+
+    // 4. 反例：上游 500 无可读文本 JSON -> 仅状态文案，零 `{` / `mock_fault`
+    mode.store(3, Ordering::SeqCst);
+    let (st, b_opaque) = srv.post("/api/v1/providers/remote-models", prov_payload.clone()).await;
+    assert_eq!(st, StatusCode::BAD_GATEWAY);
+    assert_eq!(b_opaque["message"], "服务端错误（500）：服务暂时不可用，请稍后重试");
+
+    // 5. 反例：上游 502 HTML 错误页 -> 仅状态文案，零 HTML 标签
+    mode.store(4, Ordering::SeqCst);
+    let (st, b_html) = srv.post("/api/v1/providers/remote-models", prov_payload.clone()).await;
+    assert_eq!(st, StatusCode::BAD_GATEWAY);
+    assert_eq!(b_html["message"], "服务端错误（502）：服务暂时不可用，请稍后重试");
+
+    // 6. 反例：上游 500 超大 (> 64 KiB) 截断 JSON -> 封顶读取不漏截断 JSON，不误报 8 MiB
+    mode.store(5, Ordering::SeqCst);
+    let (st, b_big) = srv.post("/api/v1/providers/remote-models", prov_payload.clone()).await;
+    assert_eq!(st, StatusCode::BAD_GATEWAY);
+    assert_eq!(b_big["message"], "服务端错误（500）：服务暂时不可用，请稍后重试");
+
+    // 7. 正例：恢复 200 OK -> 正常返回远端模型列表
+    mode.store(0, Ordering::SeqCst);
+    let (st, models) = srv.post("/api/v1/providers/remote-models", prov_payload).await;
+    assert_eq!(st, StatusCode::OK);
+    let arr = models.as_array().expect("models array");
+    assert_eq!(arr.len(), 2);
+    assert_eq!(arr[0]["wireId"], "mock-embed-v1");
+    assert_eq!(arr[1]["wireId"], "mock-gpt-4o");
 }

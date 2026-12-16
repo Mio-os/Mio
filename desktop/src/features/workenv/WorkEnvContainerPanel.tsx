@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { WorkEnvCapability } from "@/api/configTypes";
 import type { LinuxEnvSnapshot, LinuxEnvStatus } from "@/api/runtimeTypes";
 import {
@@ -53,10 +53,12 @@ export function WorkEnvContainerPanel({
   const [busy, setBusy] = useState(false);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
 
-  useEffect(() => {
+  const [prevWorkEnvId, setPrevWorkEnvId] = useState(workEnvId);
+  if (prevWorkEnvId !== workEnvId) {
+    setPrevWorkEnvId(workEnvId);
     setFormMode(null);
     setConfirmUninstall(false);
-  }, [workEnvId]);
+  }
 
   if (!capability) return null;
 

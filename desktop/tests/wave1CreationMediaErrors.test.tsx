@@ -85,6 +85,53 @@ describe("Wave 1 [P1 #20] HttpTransport 统一错误提取与防裸 JSON", () =>
     expect(extractApiErrorMessage(400, "Bad Request", '{"code":"EMPTY_MSG"}')).toBe(
       "请求参数无效，请检查后重试",
     );
+
+    // 正例：Gemini 数组错误、嵌套 detail/msg/error_description 与顶层 error_msg/msg/string error
+    expect(
+      extractApiErrorMessage(
+        429,
+        "Too Many Requests",
+        '[{"error":{"code":429,"message":"Gemini quota exceeded"}}]',
+      ),
+    ).toBe("Gemini quota exceeded");
+    expect(
+      extractApiErrorMessage(500, "Internal Server Error", '{"error":{"detail":"上游内部 detail"}}'),
+    ).toBe("上游内部 detail");
+    expect(
+      extractApiErrorMessage(400, "Bad Request", '{"error":{"msg":"参数 msg 错误"}}'),
+    ).toBe("参数 msg 错误");
+    expect(
+      extractApiErrorMessage(
+        401,
+        "Unauthorized",
+        '{"error":"invalid_client","error_description":"Client auth failed"}',
+      ),
+    ).toBe("Client auth failed");
+    expect(
+      extractApiErrorMessage(400, "Bad Request", '{"error_msg":"vendor error_msg"}'),
+    ).toBe("vendor error_msg");
+    expect(extractApiErrorMessage(400, "Bad Request", '{"msg":"vendor msg"}')).toBe("vendor msg");
+    expect(
+      extractApiErrorMessage(
+        422,
+        "Unprocessable Entity",
+        '{"detail":[{"loc":["body","model"],"msg":"field required","type":"value_error.missing"}]}',
+      ),
+    ).toBe("field required");
+
+    // 反例：无可读字段对象/数组、截断 JSON 与 XML 错误页均不得回落裸报文
+    for (const bad of [
+      '{"error":{"type":"mock_fault","code":500}}',
+      '{"detail":[{"type":"value_error.missing"}]}',
+      '[{"code":500}]',
+      '{"error":{"type":"big"',
+      '[{"error":',
+      '<?xml version="1.0"?><Error><Code>AccessDenied</Code></Error>',
+    ]) {
+      const msg = extractApiErrorMessage(502, "Bad Gateway", bad);
+      expect(msg).toBe("服务暂时不可用（502），请稍后重试");
+      expect(msg).not.toMatch(/[{}\[\]<>]/);
+    }
   });
 });
 
