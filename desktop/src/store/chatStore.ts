@@ -5,19 +5,23 @@ import {
   runBatchPinSessions,
   runBranchSession,
   runCancelPermission,
-  runDeletePending,
   runDeleteSession,
   runEditMessage,
-  runEnqueueMessage,
-  runPromotePending,
   runRefreshSubagents,
   runRenameSession,
   runResetAfterMessage,
   runSendMessage,
-  runStopAndSendPending,
   runTogglePinSession,
   runUnfoldSummary,
 } from "./chatMessageActions";
+import {
+  bumpPendingQueueVersion,
+  getPendingQueueVersion,
+  runDeletePending,
+  runEnqueueMessage,
+  runPromotePending,
+  runStopAndSendPending,
+} from "./chatPendingActions";
 import { runRegenerateMessage, runSelectVersion } from "./chatTimelineActions";
 import {
   filterSessionsByWorkspace,
@@ -104,6 +108,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   resetForNodeSwitch() {
     chatEpoch += 1;
     resetStreamLifecycle();
+    bumpPendingQueueVersion();
     useObserverStore.getState().resetAll();
     set({
       workspaces: [],
@@ -180,6 +185,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
 
     const effectiveModel = resolveEffectiveModelId(targetSession, globalConfig, selection.modelId, models);
+    bumpPendingQueueVersion();
     set({
       workspaces, activeWorkspaceId, assistants, sessions,
       activeSubagents: keptSub ? prevState.activeSubagents : [],
@@ -371,6 +377,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       client.unwatchSession(prevId).catch(() => {});
     }
     if (!sessionId) {
+      bumpPendingQueueVersion();
       set({
         activeSessionId: null,
         activeRunId: null,
@@ -404,6 +411,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       state.selectedModelId,
       state.models,
     );
+    bumpPendingQueueVersion();
     set({
       activeSessionId: sessionId,
       activeRunId: null,
@@ -433,6 +441,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
       const parentForSubs = matchedSub?.parentSessionId || sessionId;
       const snapStartTick = getLifecycleTick();
+      const pendingVersionAtStart = getPendingQueueVersion();
       const [snap, timeline, subs] = await Promise.all([
         client.watchSession(sessionId).catch(() => null),
         client.getTimeline(sessionId),
@@ -444,7 +453,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
         versions: timeline.versions,
         activeSubagents: subs,
         loadingTimeline: false,
-        ...(snap ? applySnapshotPatch(s, sessionId, snap, { startedAtTick: snapStartTick }) : {}),
+        ...(snap
+          ? applySnapshotPatch(s, sessionId, snap, {
+              startedAtTick: snapStartTick,
+              pendingVersionAtStart,
+            })
+          : {}),
       }));
     } catch (err) {
       if (get().activeSessionId !== sessionId) return;
@@ -459,6 +473,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     runRefreshSubagents(set, get, client, parentSessionId),
 
   startNewChat() {
+    bumpPendingQueueVersion();
     set({
       activeSessionId: null,
       activeRunId: null,

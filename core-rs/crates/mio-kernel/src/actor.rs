@@ -281,6 +281,16 @@ impl SessionActor {
         user_profile: UserProfileStore,
     ) -> mpsc::Sender<SessionCommand> {
         let (tx, rx) = mpsc::channel(64);
+        let inbox = {
+            let sid = session_id.clone();
+            let tx_ev = events_tx.clone();
+            SessionInbox::with_on_change(move |items| {
+                let _ = tx_ev.send(ServerEvent::PendingQueueState {
+                    session_id: sid.clone(),
+                    items,
+                });
+            })
+        };
         let actor = Self {
             session_id,
             rx,
@@ -311,7 +321,7 @@ impl SessionActor {
             automations,
             round_auto_tx,
             user_profile,
-            inbox: SessionInbox::new(),
+            inbox,
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
             active_run: None,
             hard_stopped: false,
@@ -381,7 +391,6 @@ impl SessionActor {
                     if self.active_run.is_some() {
                         match self.inbox.try_offer_turn(parts, source) {
                             Ok(item) => {
-                                self.publish_pending_queue();
                                 let _ = reply.send(Ok(SubmitReply {
                                     run_id: item.id,
                                     queued: true,
@@ -501,7 +510,6 @@ impl SessionActor {
                         continue;
                     }
                     if self.inbox.try_offer_steer(parts, source).is_ok() {
-                        self.publish_pending_queue();
                         let _ = reply.send(true);
                     } else {
                         let _ = reply.send(false);
@@ -516,11 +524,9 @@ impl SessionActor {
                         continue;
                     }
                     self.inbox.offer_receipt(receipt_id, parts, source);
-                    self.publish_pending_queue();
                     // 若父会话当前已空闲且未被用户硬停止，立即拉起后续回合消费该回执
                     if !self.hard_stopped && self.active_run.is_none() {
                         if let Some(next) = self.inbox.take_next_turn() {
-                            self.publish_pending_queue();
                             let next_run_id = Uuid::new_v4().to_string();
                             let next_reply_id = Uuid::new_v4().to_string();
                             let next_source = RunSource::parse_wire(&next.source);
@@ -546,23 +552,14 @@ impl SessionActor {
                 }
                 SessionCommand::PromotePending { pending_id, reply } => {
                     let ok = self.inbox.promote(&pending_id);
-                    if ok {
-                        self.publish_pending_queue();
-                    }
                     let _ = reply.send(ok);
                 }
                 SessionCommand::RemovePending { pending_id, reply } => {
                     let ok = self.inbox.remove(&pending_id);
-                    if ok {
-                        self.publish_pending_queue();
-                    }
                     let _ = reply.send(ok);
                 }
                 SessionCommand::TakePending { pending_id, reply } => {
                     let taken = self.inbox.take_by_id(&pending_id).map(|i| i.parts);
-                    if taken.is_some() {
-                        self.publish_pending_queue();
-                    }
                     let _ = reply.send(taken);
                 }
                 SessionCommand::TakePendingItem { pending_id, reply } => {
@@ -570,9 +567,6 @@ impl SessionActor {
                         .inbox
                         .take_by_id(&pending_id)
                         .map(|i| (i.parts, i.source));
-                    if taken.is_some() {
-                        self.publish_pending_queue();
-                    }
                     let _ = reply.send(taken);
                 }
                 SessionCommand::Snapshot { reply } => {
@@ -653,7 +647,6 @@ impl SessionActor {
                     // 未被用户硬停止时，优先拉起排队回合；若无排队且存在活跃长期目标则自动续跑下一轮
                     if !self.hard_stopped && self.active_run.is_none() {
                         if let Some(next) = self.inbox.take_next_turn() {
-                            self.publish_pending_queue();
                             let next_run_id = Uuid::new_v4().to_string();
                             let next_reply_id = Uuid::new_v4().to_string();
                             let next_source = RunSource::parse_wire(&next.source);
@@ -777,13 +770,6 @@ impl SessionActor {
         let active = self.active_run.as_ref()?;
         active.cancel.cancel();
         Some(active.run_id.clone())
-    }
-
-    fn publish_pending_queue(&self) {
-        let _ = self.events_tx.send(ServerEvent::PendingQueueState {
-            session_id: self.session_id.clone(),
-            items: self.inbox.snapshot_dtos(),
-        });
     }
 }
 
