@@ -1,5 +1,6 @@
 //! 插件宿主桥公共协议、细粒度域名白名单、私有 KV 仓库、HTTP 执行器与单源 `mio.*` JS 异步代理代码。
 
+use crate::ssrf::{check_literal_host_ssrf, validate_resolved_dns_ssrf};
 use async_trait::async_trait;
 use base64::Engine;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
@@ -65,16 +66,21 @@ pub fn validate_url_permission(
         }
     }
     if wildcard_all {
+        check_literal_host_ssrf(&host, false)?;
         return Ok(parsed);
     }
     if allowlist.is_empty() {
         return Err(format!("插件未声明 {perm_key} 权限"));
     }
+    let mut explicitly_named_host = false;
     let matched = allowlist.iter().any(|pattern| {
         if let Some(suffix) = pattern.strip_prefix("*.") {
             host == suffix || host.ends_with(&format!(".{suffix}"))
+        } else if host == *pattern {
+            explicitly_named_host = true;
+            true
         } else {
-            host == *pattern
+            false
         }
     });
     if !matched {
@@ -83,6 +89,7 @@ pub fn validate_url_permission(
             allowlist.join(", ")
         ));
     }
+    check_literal_host_ssrf(&host, explicitly_named_host)?;
     Ok(parsed)
 }
 
@@ -529,8 +536,10 @@ impl Default for PluginHttpClient {
 
 impl PluginHttpClient {
     pub fn new() -> Self {
+        // 禁用 reqwest 自动重定向：由执行器手动逐跳校验域名白名单与 SSRF IP，堵死 302 跳转绕过。
         let client = reqwest::Client::builder()
             .user_agent("Mio-Plugin-Host/1.0")
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("reqwest client build");
         Self { client }
@@ -544,8 +553,10 @@ impl PluginHttpClient {
     ) -> Result<PluginHttpResponse, String> {
         let req: PluginHttpRequest =
             serde_json::from_str(raw_json).map_err(|e| format!("mio.http.request 参数非法：{e}"))?;
-        let url = validate_url_permission(permissions, "http", &req.url, &["http", "https"])?;
-        let method = reqwest::Method::from_bytes(req.method.trim().to_ascii_uppercase().as_bytes())
+        let mut current_url =
+            validate_url_permission(permissions, "http", &req.url, &["http", "https"])?;
+        validate_resolved_dns_ssrf(&current_url, permissions, "http").await?;
+        let mut method = reqwest::Method::from_bytes(req.method.trim().to_ascii_uppercase().as_bytes())
             .map_err(|_| format!("不支持的 HTTP 方法：{}", req.method))?;
         let timeout = Duration::from_millis(
             req.timeout_ms
@@ -563,40 +574,80 @@ impl PluginHttpClient {
             }
         }
 
-        let mut builder = self.client.request(method, url).headers(hmap).timeout(timeout);
-        if let Some((bytes, mime)) = resolved_media_body {
-            if let Some(ct) = mime {
-                builder = builder.header(reqwest::header::CONTENT_TYPE, ct);
-            }
-            builder = builder.body(bytes);
-        } else if let Some(parts) = req.multipart {
-            let mut form = reqwest::multipart::Form::new();
-            for p in parts {
-                if let Some(b64) = p.base64 {
-                    let data = base64::engine::general_purpose::STANDARD
-                        .decode(b64.trim())
-                        .map_err(|e| format!("multipart base64 解码失败：{e}"))?;
-                    let mut part = reqwest::multipart::Part::bytes(data)
-                        .file_name(p.file_name.unwrap_or_else(|| "file.bin".to_string()));
-                    if let Some(ct) = p.content_type {
-                        part = part
-                            .mime_str(&ct)
-                            .map_err(|e| format!("multipart MIME 非法：{e}"))?;
-                    }
-                    form = form.part(p.name, part);
-                } else {
-                    form = form.text(p.name, p.value.unwrap_or_default());
+        const MAX_REDIRECTS: usize = 5;
+        let mut pending_media = resolved_media_body;
+        let mut pending_multipart = req.multipart;
+        let mut pending_body = req.body;
+        let mut resp = None;
+        for hop in 0..=MAX_REDIRECTS {
+            let mut builder = self
+                .client
+                .request(method.clone(), current_url.clone())
+                .headers(hmap.clone())
+                .timeout(timeout);
+            if let Some((bytes, mime)) = pending_media.take() {
+                if let Some(ct) = mime {
+                    builder = builder.header(reqwest::header::CONTENT_TYPE, ct);
                 }
+                builder = builder.body(bytes);
+            } else if let Some(parts) = pending_multipart.take() {
+                let mut form = reqwest::multipart::Form::new();
+                for p in parts {
+                    if let Some(b64) = p.base64 {
+                        let data = base64::engine::general_purpose::STANDARD
+                            .decode(b64.trim())
+                            .map_err(|e| format!("multipart base64 解码失败：{e}"))?;
+                        let mut part = reqwest::multipart::Part::bytes(data)
+                            .file_name(p.file_name.unwrap_or_else(|| "file.bin".to_string()));
+                        if let Some(ct) = p.content_type {
+                            part = part
+                                .mime_str(&ct)
+                                .map_err(|e| format!("multipart MIME 非法：{e}"))?;
+                        }
+                        form = form.part(p.name, part);
+                    } else {
+                        form = form.text(p.name, p.value.unwrap_or_default());
+                    }
+                }
+                builder = builder.multipart(form);
+            } else if let Some(body) = pending_body.take() {
+                builder = builder.body(body);
             }
-            builder = builder.multipart(form);
-        } else if let Some(body) = req.body {
-            builder = builder.body(body);
-        }
 
-        let resp = builder
-            .send()
-            .await
-            .map_err(|e| format!("HTTP 请求失败：{e}"))?;
+            let r = builder
+                .send()
+                .await
+                .map_err(|e| format!("HTTP 请求失败：{e}"))?;
+            if r.status().is_redirection() {
+                if hop == MAX_REDIRECTS {
+                    return Err("HTTP 重定向次数过多（>5 次）".to_string());
+                }
+                let loc = r
+                    .headers()
+                    .get(reqwest::header::LOCATION)
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or_else(|| "HTTP 重定向缺少 Location 头".to_string())?;
+                let next_url = current_url
+                    .join(loc.trim())
+                    .map_err(|e| format!("重定向目标 URL 非法（{loc}）：{e}"))?;
+                let validated =
+                    validate_url_permission(permissions, "http", next_url.as_str(), &["http", "https"])?;
+                validate_resolved_dns_ssrf(&validated, permissions, "http").await?;
+                if matches!(r.status().as_u16(), 301..=303) && method != reqwest::Method::HEAD {
+                    method = reqwest::Method::GET;
+                }
+                // 跨源重定向自动剥离 Authorization / Cookie 防凭据泄漏
+                if validated.origin() != current_url.origin() {
+                    hmap.remove(reqwest::header::AUTHORIZATION);
+                    hmap.remove(reqwest::header::COOKIE);
+                }
+                current_url = validated;
+                continue;
+            }
+            resp = Some(r);
+            break;
+        }
+        let mut resp = resp.ok_or_else(|| "HTTP 请求未获得响应".to_string())?;
         let status = resp.status().as_u16();
         let ok = resp.status().is_success();
         let mut resp_headers = BTreeMap::new();
@@ -610,39 +661,51 @@ impl PluginHttpClient {
             .response_type
             .as_deref()
             .is_some_and(|t| t.eq_ignore_ascii_case("base64"));
-        if want_base64 {
-            if let Some(cl) = resp
-                .headers()
-                .get(reqwest::header::CONTENT_LENGTH)
-                .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.trim().parse::<usize>().ok())
-            {
-                if cl > MAX_BINARY_HTTP_BODY_BYTES {
-                    return Err(format!(
-                        "插件 HTTP 二进制响应过大（{cl} 字节，超过 10 MiB 上限）"
-                    ));
-                }
-            }
-        }
-        let raw_bytes = resp
-            .bytes()
-            .await
-            .map_err(|e| format!("读取 HTTP 响应体失败：{e}"))?;
-        let body = if want_base64 {
-            if raw_bytes.len() > MAX_BINARY_HTTP_BODY_BYTES {
+        let max_bytes = if want_base64 {
+            MAX_BINARY_HTTP_BODY_BYTES
+        } else {
+            MAX_HTTP_BODY_BYTES
+        };
+        if let Some(cl) = resp
+            .headers()
+            .get(reqwest::header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<usize>().ok())
+        {
+            if want_base64 && cl > MAX_BINARY_HTTP_BODY_BYTES {
                 return Err(format!(
-                    "插件 HTTP 二进制响应过大（{} 字节，超过 10 MiB 上限）",
-                    raw_bytes.len()
+                    "插件 HTTP 二进制响应过大（{cl} 字节，超过 10 MiB 上限）"
                 ));
             }
+        }
+        // 流式封顶读取响应体，杜绝超大流把整进程 OOM
+        let mut raw_bytes = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| format!("读取 HTTP 响应体失败：{e}"))?
+        {
+            if want_base64 && raw_bytes.len() + chunk.len() > max_bytes {
+                return Err(format!(
+                    "插件 HTTP 二进制响应过大（超过 {} 字节上限）",
+                    MAX_BINARY_HTTP_BODY_BYTES
+                ));
+            }
+            let remaining = max_bytes.saturating_sub(raw_bytes.len());
+            if remaining == 0 {
+                break;
+            }
+            if chunk.len() <= remaining {
+                raw_bytes.extend_from_slice(&chunk);
+            } else {
+                raw_bytes.extend_from_slice(&chunk[..remaining]);
+                break;
+            }
+        }
+        let body = if want_base64 {
             base64::engine::general_purpose::STANDARD.encode(&raw_bytes)
         } else {
-            let slice = if raw_bytes.len() > MAX_HTTP_BODY_BYTES {
-                &raw_bytes[..MAX_HTTP_BODY_BYTES]
-            } else {
-                &raw_bytes[..]
-            };
-            String::from_utf8_lossy(slice).to_string()
+            String::from_utf8_lossy(&raw_bytes).to_string()
         };
         Ok(PluginHttpResponse {
             ok,

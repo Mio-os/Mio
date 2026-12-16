@@ -236,7 +236,7 @@ impl AgentKernel {
                 .processes
                 .snapshot_jobs()
                 .iter()
-                .any(|j| j.id == watch_job && j.state == "RUNNING");
+                .any(|j| j.id == watch_job && j.state.eq_ignore_ascii_case("running"));
             if !still_running {
                 task.enabled = false;
                 let _ = self.automations.upsert(task);

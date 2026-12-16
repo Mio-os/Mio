@@ -26,7 +26,10 @@ pub use types::{
     BlockKind, ChatStreamEvent, ChatStreamRequest, LlmError, NativeBlock, PromptImage,
     PromptMessage, PromptVideo, ReportedTokens, TokenUsage, ToolCall, ToolDefinition,
 };
-pub use util::{evict_historical_images, MAX_HISTORICAL_IMAGES};
+pub use util::{
+    evict_historical_images, evict_historical_images_hysteresis, HISTORICAL_IMAGE_HIGH_WATER,
+    HISTORICAL_IMAGE_LOW_WATER, MAX_HISTORICAL_IMAGES,
+};
 pub use wire_trace::{
     is_textual_content_type, mask_sensitive_url, HttpWireTrace, SharedWireTrace, WireLogObserver,
 };
@@ -707,6 +710,52 @@ data: {"type":"message_stop"}
         assert_eq!(hist_kept[0], "file:///shot_4.png");
         assert_eq!(hist_kept[5], "file:///shot_9.png");
         assert!(out[0].texts.iter().any(|t| t.contains("历史图片已卸载")));
+    }
+
+    #[test]
+    fn hysteresis_image_eviction_preserves_prefix_until_high_water_then_batches_to_low_water() {
+        let make_hist = |n: usize| -> Vec<PromptMessage> {
+            let mut msgs = Vec::new();
+            for i in 0..n {
+                let mut m = PromptMessage::text("user", format!("turn {i}"));
+                m.images.push(PromptImage {
+                    url: format!("file:///h_{i}.png"),
+                    mime_type: Some("image/png".into()),
+                    base64_data: None,
+                });
+                msgs.push(m);
+                msgs.push(PromptMessage::text("assistant", "ok"));
+            }
+            let mut cur = PromptMessage::text("user", "now");
+            cur.images.push(PromptImage { url: "file:///cur.png".into(), mime_type: None, base64_data: None });
+            msgs.push(cur);
+            msgs
+        };
+
+        // 正例：10 张历史图（<= HIGH_WATER 10）零变更，保护 KV-Cache 前缀
+        let at_high = make_hist(HISTORICAL_IMAGE_HIGH_WATER);
+        let out_at_high = evict_historical_images_hysteresis(
+            &at_high,
+            HISTORICAL_IMAGE_HIGH_WATER,
+            HISTORICAL_IMAGE_LOW_WATER,
+        );
+        assert_eq!(out_at_high, at_high, "must not mutate prefix at or below high water");
+
+        // 边界反例：11 张历史图（> 10）一次性批量回落至 LOW_WATER=4 张，且当前轮图片 100% 保留
+        let over_high = make_hist(HISTORICAL_IMAGE_HIGH_WATER + 1);
+        let out_over = evict_historical_images_hysteresis(
+            &over_high,
+            HISTORICAL_IMAGE_HIGH_WATER,
+            HISTORICAL_IMAGE_LOW_WATER,
+        );
+        assert_eq!(out_over.last().unwrap().images.len(), 1);
+        let kept_hist: Vec<&str> = out_over[..out_over.len() - 1]
+            .iter()
+            .flat_map(|m| m.images.iter().map(|i| i.url.as_str()))
+            .collect();
+        assert_eq!(kept_hist.len(), HISTORICAL_IMAGE_LOW_WATER);
+        assert_eq!(kept_hist[0], "file:///h_7.png");
+        assert_eq!(kept_hist[3], "file:///h_10.png");
     }
 
     #[test]

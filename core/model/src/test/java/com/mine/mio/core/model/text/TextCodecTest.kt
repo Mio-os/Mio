@@ -149,4 +149,25 @@ class TextCodecTest {
             assertEquals(text, streamed, "流式解码与整份解码必须一致：enc=$enc")
         }
     }
+
+    @Test
+    fun `FileWindowedTextSource 打开 UTF-16 LE BOM 文件不再因枚举名回退 UTF-8 乱码`() {
+        val tmp = java.io.File.createTempFile("mio-utf16le-", ".txt")
+        try {
+            val content = "第一行中文\nsecond line"
+            tmp.writeBytes(TextCodec.encode(content, TextEncoding.Utf16Le))
+            val src = FileWindowedTextSource.open(tmp)
+            try {
+                assertEquals(TextEncoding.Utf16Le.displayName, src.encodingName)
+                assertEquals(listOf("第一行中文", "second line"), src.readLines(0, 2))
+            } finally {
+                src.close()
+            }
+            // 同时验证 fromName 兼容枚举名与展示名
+            assertEquals(TextEncoding.Utf16Le, TextEncoding.fromName("Utf16Le"))
+            assertEquals(TextEncoding.Utf16Le, TextEncoding.fromName("UTF-16 LE"))
+        } finally {
+            tmp.delete()
+        }
+    }
 }

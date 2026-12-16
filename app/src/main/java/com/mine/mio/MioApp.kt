@@ -312,13 +312,14 @@ class MioApp : Application() {
         super.onTrimMemory(level)
         RichContentMemoryGate.onTrimMemory(level)
         if (!isMainProcess()) return
-        @Suppress("DEPRECATION")
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+        val decision = decideTrimMemoryAction(level)
+        if (decision.clearUiCaches) {
             runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
             runCatching {
                 GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.browser.BrowserSession>()?.closeIfIdle()
             }
-            val aggressive = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+        }
+        decision.rustAggressive?.let { aggressive ->
             appScope.launch(Dispatchers.IO) {
                 runCatching {
                     GlobalContext.getOrNull()?.getOrNull<com.mine.mio.platform.rustcore.RustEmbeddedRuntime>()
@@ -327,6 +328,12 @@ class MioApp : Application() {
             }
         }
     }
+
+    internal data class TrimMemoryDecision(
+        val clearUiCaches: Boolean,
+        /** `null` 表示无需通知 Rust 缩容；`false` 轻度释放；`true` 激进缩容。 */
+        val rustAggressive: Boolean?,
+    )
 
     // 主进程判定：:restart / :assist 进程不能初始化第二套 Koin/Room/DataStore
     private fun isMainProcess(): Boolean {
@@ -356,7 +363,20 @@ class MioApp : Application() {
         }
     }
 
-    private companion object {
-        const val DEFERRED_STARTUP_FALLBACK_MS = 2_000L
+    internal companion object {
+        private const val DEFERRED_STARTUP_FALLBACK_MS = 2_000L
+
+        @Suppress("DEPRECATION")
+        internal fun decideTrimMemoryAction(level: Int): TrimMemoryDecision {
+            val clearUi = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+            val rustAggressive = when {
+                level < android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> null
+                level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE -> true
+                else -> false
+            }
+            return TrimMemoryDecision(clearUiCaches = clearUi, rustAggressive = rustAggressive)
+        }
     }
 }

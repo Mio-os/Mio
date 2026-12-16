@@ -143,7 +143,10 @@ impl ChatStreamFormat for ClaudeFormat {
             return;
         };
         match json_str(block, "type") {
-            Some("thinking" | "redacted_thinking") => {
+            Some("thinking" | "redacted_thinking" | "server_tool_use" | "web_search_tool_result") => {
+                order.insert(index, BlockKind::Native);
+            }
+            Some(t) if t.ends_with("_tool_result") => {
                 order.insert(index, BlockKind::Native);
             }
             Some("tool_use") => {
@@ -212,6 +215,15 @@ impl ChatStreamFormat for ClaudeFormat {
                 let Some(block_type) = json_str(block, "type") else {
                     return;
                 };
+                if block_type == "server_tool_use"
+                    || block_type == "web_search_tool_result"
+                    || block_type.ends_with("_tool_result")
+                {
+                    let slot = acc.entry(index).or_default();
+                    slot.block_type = Some(block_type.to_string());
+                    slot.raw_block = Some(block.clone());
+                    return;
+                }
                 if block_type != "thinking" && block_type != "redacted_thinking" {
                     return;
                 }
@@ -244,6 +256,15 @@ impl ChatStreamFormat for ClaudeFormat {
                             slot.signature.get_or_insert_with(String::new).push_str(s);
                         }
                     }
+                    Some("input_json_delta") => {
+                        if let Some(slot) = acc.get_mut(&index) {
+                            if slot.raw_block.is_some() {
+                                if let Some(partial) = json_str(delta, "partial_json") {
+                                    slot.input_json.push_str(partial);
+                                }
+                            }
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -252,6 +273,17 @@ impl ChatStreamFormat for ClaudeFormat {
     }
 
     fn build_native_block(&self, acc: &NativeBlockAcc) -> Option<NativeBlock> {
+        if let Some(mut payload) = acc.raw_block.clone() {
+            if !acc.input_json.trim().is_empty() {
+                if let Ok(parsed) = serde_json::from_str::<Value>(acc.input_json.trim()) {
+                    payload.insert("input".into(), parsed);
+                }
+            }
+            return Some(NativeBlock {
+                protocol: ProviderType::Claude,
+                payload,
+            });
+        }
         let block_type = acc.block_type.as_deref()?;
         let signature = acc.signature.as_deref().filter(|s| !s.is_empty())?;
         let mut payload = Map::new();
@@ -527,4 +559,66 @@ fn build_assistant_content(m: &PromptMessage) -> Vec<Value> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::StreamDriver;
+
+    #[test]
+    fn claude_pause_turn_preserves_server_tool_use_and_web_search_result_blocks() {
+        let mut driver = StreamDriver::new(&ClaudeFormat);
+        let frames = [
+            r#"{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}"#,
+            r#"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":\"rust 1.90\"}"}}"#,
+            r#"{"type":"content_block_stop","index":0}"#,
+            r#"{"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","url":"https://rust-lang.org","title":"Rust"}]}}"#,
+            r#"{"type":"content_block_stop","index":1}"#,
+            r#"{"type":"content_block_start","index":2,"content_block":{"type":"text","text":""}}"#,
+            r#"{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"正在整理结果"}}"#,
+            r#"{"type":"message_delta","delta":{"stop_reason":"pause_turn"}}"#,
+            r#"{"type":"message_stop"}"#,
+        ];
+        let mut emitted = Vec::new();
+        for f in frames {
+            let (evs, _) = driver.feed_data(f);
+            emitted.extend(evs);
+        }
+        emitted.extend(driver.finish());
+
+        let mut natives = Vec::new();
+        let mut block_order = Vec::new();
+        let mut saw_paused = false;
+        for ev in emitted {
+            match ev {
+                ChatStreamEvent::NativeBlockReceived(nb) => natives.push(nb),
+                ChatStreamEvent::ContentOrder(ord) => block_order = ord,
+                ChatStreamEvent::Done { paused: true, .. } => saw_paused = true,
+                _ => {}
+            }
+        }
+        assert!(saw_paused, "pause_turn must emit Done {{ paused: true }}");
+        assert_eq!(natives.len(), 2, "must retain both server_tool_use and web_search_tool_result");
+        assert_eq!(natives[0].payload.get("type").and_then(Value::as_str), Some("server_tool_use"));
+        assert_eq!(
+            natives[0].payload.get("input").and_then(|v| v.get("query")).and_then(Value::as_str),
+            Some("rust 1.90")
+        );
+        assert_eq!(
+            natives[1].payload.get("type").and_then(Value::as_str),
+            Some("web_search_tool_result")
+        );
+        assert_eq!(block_order, vec![BlockKind::Native, BlockKind::Native, BlockKind::Text]);
+
+        let mut assistant_msg = PromptMessage::text("assistant", "正在整理结果");
+        assistant_msg.native_blocks = natives;
+        assistant_msg.block_order = block_order;
+        let replayed = build_claude_messages(&[PromptMessage::text("user", "查一下"), assistant_msg]);
+        let content = replayed[1].get("content").and_then(Value::as_array).unwrap();
+        assert_eq!(content.len(), 3);
+        assert_eq!(content[0].get("type").and_then(Value::as_str), Some("server_tool_use"));
+        assert_eq!(content[1].get("type").and_then(Value::as_str), Some("web_search_tool_result"));
+        assert_eq!(content[2].get("type").and_then(Value::as_str), Some("text"));
+    }
 }

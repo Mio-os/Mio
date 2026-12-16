@@ -197,7 +197,7 @@ impl InteractionHub {
             (mode, matched)
         };
 
-        if mode == SessionPermission::Plan && access != ToolAccess::AlwaysAsk {
+        if mode == SessionPermission::Plan {
             return Err(format!(
                 "当前会话处于只读（PLAN）模式，已阻止执行 {tool_name}。"
             ));
@@ -248,6 +248,34 @@ impl InteractionHub {
         }
     }
 
+    /// 判定给定调用是否会挂起等待交互式人工审批（供后台无人值守自动化无在线客户端时快速失败，避免死等）。
+    pub fn would_wait_for_approval(
+        &self,
+        session_id: &str,
+        access: ToolAccess,
+        remember_option: Option<&(String, String)>,
+    ) -> bool {
+        if access == ToolAccess::Read {
+            return false;
+        }
+        let guard = self.sessions.lock().expect("interaction lock poisoned");
+        let entry = guard.get(session_id);
+        let mode = entry
+            .map(|e| e.permission.mode)
+            .unwrap_or(SessionPermission::Guarded);
+        if mode == SessionPermission::Plan {
+            return false;
+        }
+        if mode == SessionPermission::Full && access != ToolAccess::AlwaysAsk {
+            return false;
+        }
+        let matched = entry
+            .zip(remember_option)
+            .map(|(e, (pat, _))| e.remembered_patterns.contains(pat))
+            .unwrap_or(false);
+        !(matched && access != ToolAccess::AlwaysAsk)
+    }
+
     pub fn resolve_approval(
         &self,
         session_id: &str,
@@ -263,12 +291,21 @@ impl InteractionHub {
             let Some(pos) = entry.approvals.iter().position(|a| a.dto.id == request_id) else {
                 return false;
             };
+            let pending = entry.approvals.remove(pos);
             if allow {
                 if let Some(pat) = remember_pattern.filter(|s| !s.trim().is_empty()) {
-                    entry.remembered_patterns.insert(pat);
+                    // 严格比对挂起卡片本身提供的记住模式，禁止调用方伪造注入任意模式
+                    if pending
+                        .dto
+                        .remember_option
+                        .as_ref()
+                        .is_some_and(|opt| opt.pattern == pat)
+                    {
+                        entry.remembered_patterns.insert(pat);
+                    }
                 }
             }
-            entry.approvals.remove(pos).responder
+            pending.responder
         };
         self.publish_interactions(session_id);
         responder.send(allow).is_ok()
@@ -704,74 +741,7 @@ impl Tool for TodoReadTool {
     }
 }
 
-pub struct PresentTool;
-
-#[async_trait]
-impl Tool for PresentTool {
-    fn name(&self) -> &str {
-        "present"
-    }
-
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Change
-    }
-
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "将已存在的文件作为本次任务的交付物展示给用户。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "path": {
-                        "type": "string",
-                        "description": "文件位置：工作区相对路径、file:// URI 或绝对路径"
-                    },
-                    "description": {
-                        "type": "string",
-                        "description": "一句话说明这个交付物是什么（显示在卡片上）"
-                    }
-                },
-                "required": ["path", "description"]
-            }),
-        }
-    }
-
-    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(raw_path) = arg_str(args, "path") else {
-            return ToolResult::err("❌ 缺少参数 path。");
-        };
-        let Some(description) = arg_str(args, "description") else {
-            return ToolResult::err("❌ 缺少参数 description。");
-        };
-        let resolved = resolve_deliverable_path(raw_path, &ctx.workspace_root, ctx.sandbox_mode.is_strict());
-        let Some(file_path) = resolved else {
-            return ToolResult::err(format!("❌ 文件不存在或越出沙箱：{raw_path}"));
-        };
-        let file_name = file_path.file_name().and_then(|n| n.to_str()).unwrap_or(raw_path);
-        let norm = file_path.to_string_lossy().replace('\\', "/");
-        let uri = if norm.starts_with('/') { format!("file://{norm}") } else { format!("file:///{norm}") };
-        ToolResult::with_deliverable(
-            format!("✅ 已交付：{file_name}（{description}）——交付卡已展示给用户，可点开查看。"),
-            uri,
-            description,
-        )
-    }
-}
-
-fn resolve_deliverable_path(raw: &str, ws: &std::path::Path, strict: bool) -> Option<std::path::PathBuf> {
-    let trimmed = raw.trim();
-    let cand = if strict {
-        crate::registry::resolve_safe_path(ws, trimmed).ok()?
-    } else if let Some(s) = trimmed.strip_prefix("file://") {
-        let p = std::path::PathBuf::from(s.trim_start_matches('/'));
-        if p.is_file() { p } else { std::path::PathBuf::from(s) }
-    } else {
-        let d = std::path::PathBuf::from(trimmed);
-        if d.is_absolute() && d.is_file() { d } else { crate::registry::resolve_safe_path(ws, trimmed).ok()? }
-    };
-    cand.is_file().then(|| cand.canonicalize().ok().unwrap_or(cand))
-}
+pub use crate::present_tool::PresentTool;
 
 fn now_ms() -> i64 {
     SystemTime::now()

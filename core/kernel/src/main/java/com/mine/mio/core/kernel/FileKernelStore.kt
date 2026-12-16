@@ -68,7 +68,7 @@ class FileKernelStore(
             loadGoals()
             importScoped()
             discardScheduledInboxes()
-            val committed = terminals?.load().orEmpty().map { checkNotNull(parseRunRecord(it.payload)) }
+            val committed = terminals?.load().orEmpty().mapNotNull { parseRunRecord(it.payload) }
             val recovered = records + committed.associateBy { it.runId }
             KernelSnapshot(recovered.values.toList(), inboxes.toMap(), goals.filterValues { it != null }.mapValues { it.value!! })
         }

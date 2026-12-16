@@ -211,7 +211,8 @@ pub async fn compress_session(
         }
     }
 
-    let budget_tokens = CompressionBudget::history_tokens(&effective_messages, "");
+    let budget_tokens =
+        compute_post_precompact_budget(&effective_messages, initial_tokens, precompact_freed);
     let decision = CompressionPlanner::decide(
         &effective_messages,
         &cfg,
@@ -400,14 +401,31 @@ pub async fn compress_session(
     })
 }
 
-/// 预压缩裁剪早期消息里超长（>2000 字符）的工具输出，保护最近 4 条与 pinned 消息。
+/// L2 遮蔽后扣减真实释放量：防止 `history_tokens` 继续沿用遮蔽前旧锚点 `usage.prompt_tokens`，
+/// 导致 L2 刚释放完空间却仍被误判跨过 L3 触顶线。
+fn compute_post_precompact_budget(
+    effective_messages: &[ChatMessage],
+    initial_tokens: i32,
+    precompact_freed: i32,
+) -> i32 {
+    let raw_budget = CompressionBudget::history_tokens(effective_messages, "");
+    if precompact_freed <= 0 {
+        return raw_budget;
+    }
+    let window_est = CompressionBudget::window_estimate_tokens(effective_messages, "");
+    raw_budget
+        .min(initial_tokens.saturating_sub(precompact_freed))
+        .max(window_est)
+}
+
+/// 预压缩裁剪早期消息里超长（>2000 字符）的工具输出，保护最近 8 条与 pinned 消息。
 fn precompact_prune_tool_outputs(
     context_views: &ContextViewStore,
     session_id: &str,
     messages: &[ChatMessage],
     pinned_ids: &HashSet<String>,
 ) -> (i32, i32) {
-    const KEEP_TAIL_MESSAGES: usize = 4;
+    const KEEP_TAIL_MESSAGES: usize = 8;
     const MIN_PRUNE_CHARS: usize = 2_000;
     const HEAD_KEEP_CHARS: usize = 320;
     if messages.len() <= KEEP_TAIL_MESSAGES {
@@ -599,5 +617,110 @@ fn skip_reason_name(reason: SkipReason) -> &'static str {
         SkipReason::BelowThreshold => "BelowThreshold",
         SkipReason::NothingToFold => "NothingToFold",
         SkipReason::FoldNotWorthIt => "FoldNotWorthIt",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mio_model::{ChatMessage, ChatMessagePart, ChatRole};
+
+    fn make_msg(id: &str, role: ChatRole, parts: Vec<ChatMessagePart>, prompt_tokens: Option<i64>) -> ChatMessage {
+        ChatMessage {
+            id: id.into(),
+            role,
+            parts,
+            created_at: 1,
+            finished_at: Some(2),
+            usage: prompt_tokens.map(|pt| serde_json::json!({ "promptTokens": pt })),
+            last_usage: None,
+            stats: None,
+            model_id: None,
+            source: "user".into(),
+            receipt_placement: None,
+            slot_id: Some(id.into()),
+            slot_order: 0,
+            version_index: 0,
+            is_selected: true,
+        }
+    }
+
+    #[test]
+    fn post_precompact_budget_deducts_l2_freed_tokens_from_stale_usage_anchor() {
+        let views = ContextViewStore::default();
+        let big_out = "x".repeat(40_000); // ~10,000 tokens
+        let mut msgs = Vec::new();
+        msgs.push(make_msg("m0", ChatRole::User, vec![ChatMessagePart::Text { content: "run".into() }], None));
+        msgs.push(make_msg(
+            "m1",
+            ChatRole::Assistant,
+            vec![ChatMessagePart::Tool {
+                tool_call_id: Some("c1".into()),
+                name: "workenv_read".into(),
+                arguments: "{}".into(),
+                content: big_out,
+                running: false,
+            }],
+            None,
+        ));
+        // 后续 9 条普通短消息，最后一条带遮蔽前旧 usage 锚点 80_000 tokens（超过 100k 窗口 75% 线）
+        for i in 2..=10 {
+            let role = if i % 2 == 0 { ChatRole::User } else { ChatRole::Assistant };
+            let anchor = (i == 10).then_some(80_000);
+            msgs.push(make_msg(
+                &format!("m{i}"),
+                role,
+                vec![ChatMessagePart::Text { content: "ok".into() }],
+                anchor,
+            ));
+        }
+        let initial = CompressionBudget::history_tokens(&msgs, "");
+        assert!(initial >= 80_000);
+
+        let (calls, freed) = precompact_prune_tool_outputs(&views, "s1", &msgs, &HashSet::new());
+        assert_eq!(calls, 1);
+        assert!(freed > 9_000, "freed={freed}");
+
+        let projected = views.project("s1", &msgs);
+        // 修正前直接调 history_tokens 仍停留在旧锚点 80_000；修正后必须扣减 L2 释放量降到 75_000 线以下
+        let budget = compute_post_precompact_budget(&projected, initial, freed);
+        assert!(budget < 75_000, "expected budget < 75000 after L2 masking, got {budget}");
+
+        let cfg = CompressConfig {
+            model_id: "m".into(),
+            window_tokens: 100_000,
+            trigger_percent: 75,
+            keep_percent: 30,
+            ratio: 4,
+        };
+        assert!(matches!(
+            CompressionPlanner::decide(&projected, &cfg, CompressTrigger::Auto, budget, &HashSet::new()),
+            CompressDecision::Skip(SkipReason::BelowThreshold)
+        ));
+    }
+
+    #[test]
+    fn precompact_protects_recent_8_messages_from_masking() {
+        let views = ContextViewStore::default();
+        let big = "a".repeat(5_000);
+        let msgs: Vec<ChatMessage> = (0..8)
+            .map(|i| {
+                make_msg(
+                    &format!("m{i}"),
+                    ChatRole::Assistant,
+                    vec![ChatMessagePart::Tool {
+                        tool_call_id: Some(format!("c{i}")),
+                        name: "workenv_read".into(),
+                        arguments: "{}".into(),
+                        content: big.clone(),
+                        running: false,
+                    }],
+                    None,
+                )
+            })
+            .collect();
+        let (calls, freed) = precompact_prune_tool_outputs(&views, "s2", &msgs, &HashSet::new());
+        assert_eq!(calls, 0);
+        assert_eq!(freed, 0);
     }
 }

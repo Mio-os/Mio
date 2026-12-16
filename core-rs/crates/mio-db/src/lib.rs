@@ -772,4 +772,143 @@ mod tests {
             assert!(tables.contains(expected), "missing table: {expected}");
         }
     }
+
+    fn make_test_session(id: &str) -> ChatSession {
+        ChatSession {
+            id: id.into(),
+            assistant_id: String::new(),
+            title: "t".into(),
+            model_id: None,
+            created_at: 100,
+            updated_at: 100,
+            pinned: false,
+            parent_session_id: None,
+            origin_message_id: None,
+            config: None,
+            session_type: SessionType::Main,
+            depth: 0,
+            dispatched_by_automation: false,
+        }
+    }
+
+    #[test]
+    fn empty_target_slot_does_not_crash_on_null_min_max_aggregate() {
+        let db = MioDb::open_in_memory().unwrap();
+        db.upsert_session(&make_test_session("s-slot")).unwrap();
+        let (saved, versions) = db
+            .save_assistant_reply(
+                "s-slot",
+                "m-new",
+                &[ChatMessagePart::Text { content: "hi".into() }],
+                None,
+                100,
+                Some(200),
+                Some("nonexistent-slot-id"),
+                "",
+            )
+            .expect("empty target_slot_id must create version 0 instead of InvalidColumnType(Null)");
+        assert_eq!(saved.slot_id.as_deref(), Some("nonexistent-slot-id"));
+        assert_eq!(saved.version_index, 0);
+        assert_eq!(versions, vec!["m-new".to_string()]);
+    }
+
+    #[test]
+    fn mcp_app_and_hook_parts_roundtrip_both_kotlin_untagged_and_rust_tagged_json() {
+        let db = MioDb::open_in_memory().unwrap();
+        db.upsert_session(&make_test_session("s-parts")).unwrap();
+
+        let mcp = ChatMessagePart::McpApp {
+            server_id: "srv-1".into(),
+            tool_name: "chart".into(),
+            resource_uri: "ui://chart/1".into(),
+            title: "Chart".into(),
+            arguments: "{}".into(),
+            result_json: "{\"ok\":true}".into(),
+        };
+        let hook = ChatMessagePart::Hook {
+            hook_id: "h-1".into(),
+            stage: "tool.before".into(),
+            title: "Guard".into(),
+            detail: "ok".into(),
+            status: "completed".into(),
+            duration_ms: Some(12),
+            running: false,
+        };
+        db.save_assistant_reply(
+            "s-parts",
+            "m-rust",
+            &[mcp.clone(), hook.clone()],
+            None,
+            100,
+            Some(200),
+            None,
+            "",
+        )
+        .unwrap();
+
+        // 1. 验证 Rust 落库 JSON 不含多余 "type" 字段（1:1 对齐 JVM MessagePartMapping.kt）
+        let raw_contents: Vec<String> = db
+            .with_conn(|c| {
+                let mut st = c.prepare(
+                    "SELECT content FROM message_part WHERE message_id = 'm-rust' ORDER BY part_index ASC",
+                )?;
+                let rows = st.query_map([], |r| r.get(0))?.collect::<Result<Vec<_>, _>>()?;
+                Ok(rows)
+            })
+            .unwrap();
+        assert_eq!(raw_contents.len(), 2);
+        assert!(!raw_contents[0].contains("\"type\""), "mcp_app must be untagged: {}", raw_contents[0]);
+        assert!(!raw_contents[1].contains("\"type\""), "hook must be untagged: {}", raw_contents[1]);
+
+        // 2. 验证 Rust 读取新格式（无 type）正常还原
+        let tl = db.get_timeline("s-parts").unwrap();
+        assert_eq!(tl.messages[0].parts, vec![mcp.clone(), hook.clone()]);
+
+        // 3. 验证 Rust 同样兼容读取旧版带 "type" 标签的行
+        db.with_conn(|c| {
+            c.execute(
+                "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected, preview, created_at)
+                 VALUES ('m-legacy', 's-parts', 'Assistant', 'm-legacy', 1, 0, 1, '', 300)",
+                [],
+            )?;
+            c.execute(
+                "INSERT INTO message_part (id, message_id, type, part_index, content)
+                 VALUES ('p-leg-1', 'm-legacy', 'mcp_app', 0, ?1), ('p-leg-2', 'm-legacy', 'hook', 1, ?2)",
+                rusqlite::params![
+                    serde_json::to_string(&mcp).unwrap(),
+                    serde_json::to_string(&hook).unwrap(),
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let legacy = db.get_message("m-legacy").unwrap().unwrap();
+        assert_eq!(legacy.parts, vec![mcp, hook]);
+    }
+
+    #[test]
+    fn session_list_and_get_backfill_workspace_cwd_and_binding_id_columns() {
+        let db = MioDb::open_in_memory().unwrap();
+        // 模拟 JVM 仅写 session 表列而未在 agent_config 中重复写入 workspaceCwd/workspaceBindingId
+        db.with_conn(|c| {
+            c.execute(
+                "INSERT INTO session (id, assistant_id, title, created_at, updated_at, pinned, session_type, depth, workspace_cwd, workspace_binding_id)
+                 VALUES ('s-ws', NULL, 'WS', 1, 1, 0, 'MAIN', 0, 'D:/Projects/Mio', 'bind-9')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        let got = db.get_session("s-ws").unwrap().unwrap();
+        let cfg = got.config.expect("workspace columns must backfill session.config");
+        assert_eq!(cfg.get("workspaceCwd").and_then(|v| v.as_str()), Some("D:/Projects/Mio"));
+        assert_eq!(cfg.get("workspaceBindingId").and_then(|v| v.as_str()), Some("bind-9"));
+
+        let listed = db.list_sessions(None, None).unwrap();
+        let item = listed.into_iter().find(|s| s.id == "s-ws").unwrap();
+        let lcfg = item.config.unwrap();
+        assert_eq!(lcfg.get("workspaceCwd").and_then(|v| v.as_str()), Some("D:/Projects/Mio"));
+        assert_eq!(lcfg.get("workspaceBindingId").and_then(|v| v.as_str()), Some("bind-9"));
+    }
 }

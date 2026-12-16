@@ -88,11 +88,8 @@ impl Tool for WorkEnvShellTool {
 
     fn remember_pattern(&self, args: &Map<String, Value>) -> Option<(String, String)> {
         let cmd = arg_str(args, "command")?;
-        let first_word = cmd.split_whitespace().next()?;
-        Some((
-            format!("shell:{first_word}"),
-            format!("本会话允许执行 {first_word} 命令"),
-        ))
+        let target = arg_str(args, "target");
+        safe_shell_remember_pattern(cmd, target)
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
@@ -367,9 +364,100 @@ impl Tool for WorkEnvProcessTool {
     }
 }
 
+/// 严格 fail-closed 的 Shell 记住前缀生成：
+/// 1. 提权轨（`root` / `adb`）永不生成可复用前缀；
+/// 2. 凡含串联、管道、子壳替换、重定向、换行或前置环境变量赋值一律拒发前缀（阻断 CVE-2025-54795 同款绕过）；
+/// 3. 高危/解释器/联网/提权动词一律禁记前缀，仅放行简单单命令。
+pub fn safe_shell_remember_pattern(command: &str, target: Option<&str>) -> Option<(String, String)> {
+    let target_norm = target
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_else(|| "auto".to_string());
+    if matches!(target_norm.as_str(), "root" | "adb") {
+        return None;
+    }
+    let trimmed = command.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.contains('\n')
+        || trimmed.contains('\r')
+        || trimmed.contains("&&")
+        || trimmed.contains("||")
+        || trimmed.contains("$(")
+        || trimmed.contains("<(")
+        || trimmed.contains(">(")
+        || trimmed
+            .chars()
+            .any(|c| matches!(c, ';' | '|' | '`' | '>' | '<' | '&'))
+    {
+        return None;
+    }
+    let first_raw = trimmed.split_whitespace().next()?;
+    if first_raw.contains('=') || first_raw.starts_with(['\'', '"']) {
+        return None;
+    }
+    let base = first_raw
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(first_raw)
+        .to_ascii_lowercase();
+    let verb = base.strip_suffix(".exe").unwrap_or(&base);
+    const DENIED_VERBS: &[&str] = &[
+        "rm", "rmdir", "del", "erase", "format", "mkfs", "dd", "chmod", "chown", "chgrp",
+        "icacls", "takeown", "sudo", "su", "doas", "runas", "sh", "bash", "zsh", "dash", "fish",
+        "ash", "cmd", "powershell", "pwsh", "python", "python3", "node", "deno", "bun", "perl",
+        "ruby", "php", "lua", "awk", "sed", "xargs", "find", "env", "eval", "exec", "source",
+        "curl", "wget", "nc", "ncat", "netcat", "ssh", "scp", "rsync", "ftp", "reg", "regedit",
+        "sc", "net", "diskpart", "kill", "pkill", "killall", "taskkill", "shutdown", "reboot",
+        "git",
+    ];
+    if verb.is_empty() || DENIED_VERBS.contains(&verb) {
+        return None;
+    }
+    Some((
+        format!("shell:{target_norm}:{verb}"),
+        format!("本会话允许执行单一 {verb} 命令（禁止串联/重定向）"),
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shell_remember_pattern_blocks_chaining_subshell_redirects_privileged_and_dangerous_verbs() {
+        let ok = safe_shell_remember_pattern("echo hello world", None).expect("simple echo allowed");
+        assert_eq!(ok.0, "shell:auto:echo");
+        let ok_ls = safe_shell_remember_pattern("cargo --version", Some("sandbox")).expect("cargo allowed");
+        assert_eq!(ok_ls.0, "shell:sandbox:cargo");
+
+        for bad in [
+            "echo hi && rm -rf /",
+            "echo hi || whoami",
+            "echo hi; id",
+            "echo hi | sh",
+            "echo $(id)",
+            "echo `id`",
+            "echo hi > /tmp/pwn",
+            "cat < /etc/passwd",
+            "echo hi\nrm -rf /",
+            "FOO=1 echo hi",
+            "rm -rf ./tmp",
+            "bash -c 'echo hi'",
+            "powershell -Command ls",
+            "curl https://evil.test",
+            "python3 -c 'import os'",
+        ] {
+            assert!(
+                safe_shell_remember_pattern(bad, None).is_none(),
+                "危险命令绝不允许生成可复用记住前缀: {bad}"
+            );
+        }
+        assert!(safe_shell_remember_pattern("echo hi", Some("root")).is_none());
+        assert!(safe_shell_remember_pattern("echo hi", Some("adb")).is_none());
+    }
 
     #[test]
     fn workenv_shell_args_accepts_explicit_nulls_and_rejects_unknown_fields() {

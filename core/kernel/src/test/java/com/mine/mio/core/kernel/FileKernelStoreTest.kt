@@ -266,4 +266,35 @@ class FileKernelStoreTest {
         val item = FileKernelStore(dir, backgroundScope, io).load().inboxes.getValue("s1").single()
         assertEquals("ws-bind-42", item.workspaceBindingId)
     }
+
+    @Test
+    fun `兼容解析 Rust 写入的 DOOM_LOOP_TRIPPED 终态且坏记录不崩启动`() = runTest {
+        val parsed = parseRunRecord(
+            """{"runId":"r-doom","sessionId":"s1","source":"USER","state":"DOOM_LOOP_TRIPPED","startedAt":123,"failureCode":"doom_loop_tripped"}""",
+        )
+        assertEquals(RunState.FAILED, parsed?.state)
+        assertEquals("doom_loop_tripped", parsed?.failureCode)
+
+        // 反例：非合法 JSON 终态行在 load() 期间必须跳过而不因 checkNotNull 崩掉内核启动
+        val io = UnconfinedTestDispatcher(testScheduler)
+        val terminals = object : com.mine.mio.core.domain.session.RunTerminalRepository {
+            override suspend fun load() = listOf(
+                com.mine.mio.core.domain.session.StoredRunTerminal("r-bad", "s1", "UNKNOWN", "{not-json"),
+                com.mine.mio.core.domain.session.StoredRunTerminal(
+                    "r-doom",
+                    "s1",
+                    "DOOM_LOOP_TRIPPED",
+                    """{"runId":"r-doom","sessionId":"s1","source":"USER","state":"DOOM_LOOP_TRIPPED","startedAt":123,"failureCode":"doom_loop_tripped"}""",
+                ),
+            )
+            override suspend fun state(runId: String): String? = null
+            override suspend fun commit(
+                record: com.mine.mio.core.domain.session.StoredRunTerminal,
+                reply: (suspend () -> Unit)?,
+            ): Boolean = true
+        }
+        val snapshot = FileKernelStore(dir, backgroundScope, io, terminals).load()
+        assertEquals(1, snapshot.runs.size)
+        assertEquals(RunState.FAILED, snapshot.runs.single().state)
+    }
 }

@@ -1,10 +1,7 @@
 //! `AgentPorts` 适配器实现：回合目标解析、提示词组装、工具批执行、插话落盘与终态定稿。
 
 use super::flow_probes::{emit_context_source_probes, ContextProbeInput};
-use super::target::{
-    batch_mask_tool_messages, build_tool_image_message, latest_user_query,
-    read_project_instructions, summarize_tool_args, truncate_event_preview,
-};
+use super::target::{batch_mask_tool_messages, latest_user_query, read_project_instructions};
 use super::{encode_stats_json, now_epoch_ms, ActiveReplyState, TurnSpec};
 use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 use crate::job_goal_tools::GoalStore;
@@ -13,23 +10,20 @@ use crate::mcp_runtime::McpRuntimeManager;
 use crate::node_stores::UserProfileStore;
 use async_trait::async_trait;
 use mio_agent::{
-    AgentHookBus, AgentLoopError, AgentPorts, AgentRunResult, AgentStepResult, HookEvent,
-    HookVerdict, PendingInput, RoundStreamApplier, ToolBatchOutput, ToolOutcome,
+    AgentHookBus, AgentLoopError, AgentPorts, AgentRunResult, AgentStepResult, PendingInput,
+    RoundStreamApplier, ToolBatchOutput,
 };
 use mio_db::MioDb;
 use mio_knowledge::MemoryStore;
 use mio_llm::{LlmClient, LlmRetryConfig, PromptMessage, ToolCall};
 use mio_model::{
-    classify_tool_port, classify_tool_sub_target, flow_modules, flow_phase, flow_ports,
-    invalidate_scopes, ChatMessagePart, ModelInfo, Provider, ServerEvent, TavernPreset,
+    flow_modules, flow_ports, invalidate_scopes, ModelInfo, Provider, ServerEvent, TavernPreset,
 };
 use mio_prompt::{PipelineCard, PipelineConfig, PromptBuilder};
 use mio_session::{FlowMeta, SessionTraceStore};
 use mio_tools::{
-    InteractionHub, SkillStore, ToolCallContext, ToolDescriptionStore, ToolRegistry,
-    ToolRevealRegistry,
+    InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
 };
-use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -311,275 +305,7 @@ impl AgentPorts for DbChatPorts {
         calls: &[ToolCall],
         cancel: CancellationToken,
     ) -> Result<ToolBatchOutput, AgentLoopError> {
-        self.push_live_phase("TOOL_EXECUTING", None);
-        let batch_flow = self.trace.flow.begin_meta(
-            flow_modules::LLM,
-            flow_modules::TOOLS,
-            if calls.len() == 1 {
-                format!("调度工具 · {}", calls[0].name)
-            } else {
-                format!("调度 {} 个工具", calls.len())
-            },
-            FlowMeta {
-                session_id: Some(&self.spec.session_id),
-                parent_session_id: self.parent_session_id.as_deref(),
-                run_id: Some(&self.spec.run_id),
-                from_port: Some(flow_ports::LLM_TOOL_CALL),
-                to_port: Some(flow_ports::TOOLS_DISPATCH),
-                sub_target: calls.first().map(|c| c.name.as_str()),
-                count: Some(calls.len() as i64),
-                ..FlowMeta::default()
-            },
-        );
-        let mut outcomes = Vec::with_capacity(calls.len());
-        let mut messages = Vec::with_capacity(calls.len());
-        let mut pending_image_messages: Vec<PromptMessage> = Vec::new();
-        let supports_image_input = self.model.input_modalities.is_empty()
-            || self
-                .model
-                .input_modalities
-                .contains(&mio_model::Modality::Image);
-        let mut total_result_bytes: i64 = 0;
-
-        for call in calls {
-            if cancel.is_cancelled() {
-                return Err(AgentLoopError::Cancelled);
-            }
-            let tool_started_ms = now_epoch_ms();
-            let args_preview = summarize_tool_args(&call.arguments, 320);
-            self.trace.record_event_async(
-                self.spec.session_id.clone(),
-                "tool/call",
-                json!({
-                    "runId": self.spec.run_id,
-                    "step": step,
-                    "callId": call.id,
-                    "name": call.name,
-                    "args": args_preview,
-                }),
-            );
-            let verdict = self
-                .hooks
-                .dispatch_intercept(HookEvent::ToolBefore {
-                    session_id: self.spec.session_id.clone(),
-                    run_id: self.spec.run_id.clone(),
-                    call_id: call.id.clone(),
-                    tool_name: call.name.clone(),
-                    arguments: serde_json::Value::Object(call.arguments.clone()),
-                })
-                .await;
-
-            let mut tool_result = if let HookVerdict::Block(reason) = verdict {
-                mio_tools::ToolResult::err(format!("插件钩子已拦截工具调用：{reason}"))
-            } else {
-                let effective_args = match verdict {
-                    HookVerdict::Modify(serde_json::Value::Object(m)) => m,
-                    _ => call.arguments.clone(),
-                };
-                match self.tools.get(&call.name) {
-                    None => {
-                        self.invoke_external_tool(&call.name, &effective_args, cancel.clone())
-                            .await
-                    }
-                    Some(tool) => {
-                        let display = tool.approval_display(&effective_args);
-                        let remember = tool.remember_pattern(&effective_args);
-                        let tool_port = classify_tool_port(&call.name);
-                        let mut guard_flow = self.trace.flow.begin_meta(
-                            flow_modules::TOOLS,
-                            flow_modules::GUARD,
-                            format!("权限校验 · {}", call.name),
-                            FlowMeta {
-                                session_id: Some(&self.spec.session_id),
-                                parent_session_id: self.parent_session_id.as_deref(),
-                                run_id: Some(&self.spec.run_id),
-                                from_port: Some(&tool_port),
-                                to_port: Some(flow_ports::GUARD_APPROVAL),
-                                sub_target: Some("approval"),
-                                ..FlowMeta::default()
-                            },
-                        );
-                        if !matches!(tool.access(), mio_model::ToolAccess::Read) {
-                            guard_flow.mark_waiting(&format!("等待权限裁决 · {}", call.name), None);
-                        }
-                        match self
-                            .interactions
-                            .check_and_approve(
-                                &self.spec.session_id,
-                                &call.name,
-                                tool.access(),
-                                display,
-                                remember,
-                                cancel.clone(),
-                            )
-                            .await
-                        {
-                            Err(denied) => {
-                                guard_flow.finish_deny(Some(&format!("拒绝 · {}", call.name)), &denied);
-                                mio_tools::ToolResult::err(denied)
-                            }
-                            Ok(()) => {
-                                guard_flow.finish_ok(Some(&format!("放行 · {}", call.name)), None, None);
-                                let sub_target = classify_tool_sub_target(&call.name);
-                                let target_mod = match sub_target.as_str() {
-                                    "memory" => flow_modules::MEMORY,
-                                    "knowledge" => flow_modules::KNOWLEDGE,
-                                    "subagent" => flow_modules::SUBAGENT,
-                                    _ => flow_modules::RUNTIME,
-                                };
-                                let exec_flow = self.trace.flow.begin_meta(
-                                    flow_modules::TOOLS,
-                                    target_mod,
-                                    format!("执行 {}", call.name),
-                                    FlowMeta {
-                                        session_id: Some(&self.spec.session_id),
-                                        parent_session_id: self.parent_session_id.as_deref(),
-                                        run_id: Some(&self.spec.run_id),
-                                        from_port: Some(flow_ports::TOOLS_EXEC),
-                                        to_port: Some(&tool_port),
-                                        sub_target: Some(&sub_target),
-                                        ..FlowMeta::default()
-                                    },
-                                );
-                                let ctx = ToolCallContext {
-                                    session_id: self.spec.session_id.clone(),
-                                    call_id: call.id.clone(),
-                                    workspace_root: self.workspace_root.clone(),
-                                    workspace_id: self.workspace_id.clone(),
-                                    workenv_id: self.workenv_id.clone(),
-                                    sandbox_mode: self.sandbox_mode,
-                                    sandbox_allow_network: self.sandbox_allow_network,
-                                    cancel: cancel.clone(),
-                                    knowledge_base_id: self.knowledge_base_id.clone(),
-                                    privileged_files: self.tools.privileged_files(),
-                                };
-                                self.maybe_capture_turn_checkpoint(step, &call.name).await;
-                                let res = tool.invoke(&effective_args, &ctx).await;
-                                if res.is_error {
-                                    exec_flow.finish_err(
-                                        Some(&format!("{} 异常", call.name)),
-                                        &res.text,
-                                    );
-                                } else {
-                                    exec_flow.finish_ok(
-                                        Some(&format!("{} 完成", call.name)),
-                                        Some(res.text.len() as i64),
-                                        None,
-                                    );
-                                }
-                                res
-                            }
-                        }
-                    }
-                }
-            };
-
-            if call.name != "read_tool_output" {
-                if let Some((_spill_id, notice)) =
-                    self.tool_spills
-                        .maybe_spill(&self.spec.session_id, &call.name, &tool_result.text)
-                {
-                    tool_result.text = notice;
-                    self.tool_reveal
-                        .reveal(&self.spec.session_id, &["read_tool_output".to_string()]);
-                }
-            }
-
-            let tool_dur_ms = (now_epoch_ms() - tool_started_ms).max(0);
-            total_result_bytes += tool_result.text.len() as i64;
-            let result_preview = truncate_event_preview(&tool_result.text, 320);
-            self.trace.record_event_async(
-                self.spec.session_id.clone(),
-                "tool/result",
-                json!({
-                    "runId": self.spec.run_id,
-                    "step": step,
-                    "callId": call.id,
-                    "name": call.name,
-                    "isError": tool_result.is_error,
-                    "durationMs": tool_dur_ms,
-                    "resultChars": tool_result.text.len(),
-                    "preview": result_preview,
-                }),
-            );
-
-            self.hooks
-                .emit(HookEvent::ToolAfter {
-                    session_id: self.spec.session_id.clone(),
-                    run_id: self.spec.run_id.clone(),
-                    call_id: call.id.clone(),
-                    tool_name: call.name.clone(),
-                    is_error: tool_result.is_error,
-                    output_preview: tool_result.text.chars().take(240).collect(),
-                })
-                .await;
-
-            let mut patches = Vec::new();
-            {
-                let mut guard = self.applier.lock().expect("applier lock poisoned");
-                guard.record_tool_duration(tool_dur_ms);
-                if let Some(p) = guard.apply_tool_result(&call.id, &call.name, &tool_result.text) {
-                    patches.push(p);
-                }
-                for (path, description) in &tool_result.deliverables {
-                    patches.push(guard.append_part(ChatMessagePart::Deliverable {
-                        path: path.clone(),
-                        description: description.clone(),
-                    }));
-                }
-            }
-            if !patches.is_empty() {
-                self.emit_patches(patches);
-            }
-
-            self.emit_tool_mutation_invalidate(&call.name, tool_result.is_error);
-            outcomes.push(ToolOutcome {
-                call_id: call.id.clone(),
-                tool_name: call.name.clone(),
-                text: tool_result.text.clone(),
-                is_error: tool_result.is_error,
-            });
-            messages.push(PromptMessage::tool_result(
-                call.id.clone(),
-                call.name.clone(),
-                tool_result.text,
-            ));
-            if supports_image_input && !tool_result.model_images.is_empty() {
-                if let Some(img_msg) =
-                    build_tool_image_message(&call.name, tool_result.model_images)
-                {
-                    pending_image_messages.push(img_msg);
-                }
-            }
-        }
-        messages.extend(pending_image_messages);
-
-        batch_flow.finish_ok(
-            Some("工具批执行完成"),
-            Some(total_result_bytes),
-            Some(calls.len() as i64),
-        );
-        self.trace.flow.emit_meta(
-            flow_modules::TOOLS,
-            flow_modules::PROMPT,
-            format!("回灌 {} 项工具结果", calls.len()),
-            flow_phase::OK,
-            FlowMeta {
-                session_id: Some(&self.spec.session_id),
-                parent_session_id: self.parent_session_id.as_deref(),
-                run_id: Some(&self.spec.run_id),
-                from_port: Some(flow_ports::TOOLS_RESULT),
-                to_port: Some(flow_ports::BUS_TOOL_RESULT),
-                sub_target: Some("context.tool_result"),
-                bytes: Some(total_result_bytes),
-                count: Some(calls.len() as i64),
-                duration_ms: Some(0),
-                detail: None,
-            },
-        );
-        self.push_live_phase("AWAITING_ROUND", None);
-
-        Ok(ToolBatchOutput { outcomes, messages })
+        self.execute_tools_batch(step, calls, cancel).await
     }
 
     async fn finish_segment(
@@ -592,12 +318,13 @@ impl AgentPorts for DbChatPorts {
                 return Ok(());
             }
             let now = now_epoch_ms();
+            let seg_started_at = guard.started_at_ms();
             let (usage, stats) = guard.current_stats(now);
             let last_usage = guard.last_wire_usage();
             let seg_parts = guard.take_segment_parts();
             (
                 seg_parts,
-                guard.started_at_ms(),
+                seg_started_at,
                 encode_stats_json(usage, last_usage, stats),
             )
         };
@@ -632,7 +359,7 @@ impl AgentPorts for DbChatPorts {
             if let Some(ref mut view) = live.live {
                 view.reply_id = Some(next_reply_id.clone());
             }
-            live.rev += 1;
+            live.rev = 0;
         }
         let _ = self.events_tx.send(ServerEvent::DisplayEnded {
             session_id: self.spec.session_id.clone(),
@@ -707,7 +434,10 @@ impl AgentPorts for DbChatPorts {
         let sid = self.spec.session_id.clone();
         let rid = self.active_reply_id();
         let mid = self.model.id.clone();
-        let slot = self.spec.target_slot_id.clone();
+        // 插话切换过分段后，后续段必须落为新气泡而非覆盖第一段的目标槽位
+        let slot = (rid == self.spec.reply_id)
+            .then(|| self.spec.target_slot_id.clone())
+            .flatten();
         let rid_event = rid.clone();
 
         let store_flow = self.trace.flow.begin_meta(

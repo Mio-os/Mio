@@ -41,6 +41,11 @@
   - **硬禁令**：Rust 读 `agent_config` 必剥离 `Value::Null`；任何 Schema 变更必写幂等无损迁移并同步更新黄金列契约。
   - **机械锁点**：[sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) · [schema_golden_and_pbt.rs](../../core-rs/crates/mio-db/tests/schema_golden_and_pbt.rs) · [DualCoreSqlitePingPongTest.kt](../../core/database/src/jvmTest/kotlin/com/mine/mio/core/database/DualCoreSqlitePingPongTest.kt)
 
+- **跨核共享 SQLite 隐式格式分歧与空聚合 `NULL` 崩溃**
+  - **同类变体**：JVM 写 `mcp_app`/`hook` 省略 `"type"` 键而 Rust 带 `"type"` 键导致互读崩盘或丢片；Rust 写入 `run_terminal.state = "DOOM_LOOP_TRIPPED"` 令 JVM `enumValueOf<RunState>` + `checkNotNull` 永久阻断启动；`SELECT MIN(...), MAX(...) FROM message WHERE slot_id = ?` 对空槽位恒返 1 行 `(NULL, NULL)` 导致 `.optional()` 失效报 `InvalidColumnType`；`sessions_db` 漏选 `workspace_cwd`/`workspace_binding_id` 列；`FileWindowedTextSource.open` 传枚举 `.name`（`"Utf16Le"`）而非 `.displayName`（`"UTF-16 LE"`）致 `fromName` 静默退化为 UTF-8 乱码。
+  - **硬禁令**：`mcp_app`/`hook` 统一落盘无 `"type"` 扁平 JSON、读取双端同时兼容带/不带 `"type"` 且单行损坏降级不崩；`run_terminal.state` 严格落入 JVM `RunState` 契约并由 `parseRunRecord` 兼容映射；SQLite 聚合查询结果必须读作 `Option<T>`；`TextEncoding.fromName` 同时兼容展示名与枚举名。
+  - **机械锁点**：[mio-db/src/lib.rs](../../core-rs/crates/mio-db/src/lib.rs) · [MessagePartTypeContractTest.kt](../../core/repository/src/test/java/com/mine/mio/core/repository/MessagePartTypeContractTest.kt) · [FileKernelStoreTest.kt](../../core/kernel/src/test/java/com/mine/mio/core/kernel/FileKernelStoreTest.kt) · [TextCodecTest.kt](../../core/model/src/test/java/com/mine/mio/core/model/text/TextCodecTest.kt)
+
 - **Android `ViewModel` 裸 `combine(...)` 遇 501/404/403 永久卡死冷白骨架屏**
   - **同类变体**：`RemoteCachedFlow` 吞错停在 `Unloaded`、列表顺手拉头像遇 403 拖垮整表、多条辅助 Repository 流串联 `combine` 任意 1 条无首帧。
   - **硬禁令**：`loaded = false` 页面的每条辅助 Repository 流必须自带 `.onStart` / `.catch` / resilient 兜底；禁止无 `.onFailure` 的 `runCatching.onSuccess` 与空 `catch {}`。
@@ -107,6 +112,20 @@
   - **机械锁点**：[core-rs/Cargo.toml](../../core-rs/Cargo.toml) · [build-android-so.ps1](../../core-rs/scripts/build-android-so.ps1) · [desktop/src-tauri/Cargo.toml](../../desktop/src-tauri/Cargo.toml) · [shikiSlim.test.ts](../../desktop/tests/shikiSlim.test.ts)
 
 - **常驻 `HashMap` / Actor / Isolate / 向量查询只进不出、无空闲淘汰或全表进内存**
-  - **同类变体**：`AgentKernel.runs` / `SubagentManager.snapshots` / `CreationService.tasks` / `CreationProfileStore.comfy_jobs` 只插不删；`SessionActor` 仅删会话才关、永不空闲卸载；`QuickJsPluginRuntime.isolates` 单隔离区虽有 64 MiB 堆限但无池上限与空闲 TTL；知识库向量搜索把全表 `(doc_id, text, embedding)` 整批读进内存再截断 Top-K。
-  - **硬禁令**：凡长驻内存表/对象池必须自带**终态上限或 LRU + 空闲 TTL**（淘汰活跃项前须持锁核验 `strong_count` / `try_lock` 保证零竞态）；向量检索严禁全表物化文本与 `Vec<f32>`，一律走借用 BLOB 切片零分配流式 Top-K；Android `onTrimMemory` 必经 JNI 转发 `shrink_memory` 收缩 SQLite 页缓存并驱逐空闲 Isolate。
-  - **机械锁点**：[actor.rs](../../core-rs/crates/mio-kernel/src/actor.rs) · [quickjs_engine.rs](../../core-rs/crates/mio-plugin/src/quickjs_engine.rs) · [subagent.rs](../../core-rs/crates/mio-kernel/src/subagent.rs) · [knowledge_db.rs](../../core-rs/crates/mio-knowledge/src/knowledge_db.rs) · [MioApp.kt](../../app/src/main/java/com/mine/mio/MioApp.kt)
+  - **同类变体**：`AgentKernel.runs` / `SubagentManager.snapshots` / `CreationService.tasks` / `CreationProfileStore.comfy_jobs` 只插不删；`SessionActor` 仅删会话才关、永不空闲卸载；`QuickJsPluginRuntime.isolates` 单隔离区虽有 64 MiB 堆限但无池上限与空闲 TTL；知识库向量搜索把全表 `(doc_id, text, embedding)` 整批读进内存再截断 Top-K；Android `onTrimMemory` 误把 `TRIM_MEMORY_RUNNING_LOW(10)` 当作大于 `TRIM_MEMORY_UI_HIDDEN(20)` 导致前台低内存永不收缩、退后台反常激进收缩。
+  - **硬禁令**：凡长驻内存表/对象池必须自带**终态上限或 LRU + 空闲 TTL**（淘汰活跃项前须持锁核验 `strong_count` / `try_lock` 保证零竞态）；向量检索严禁全表物化文本与 `Vec<f32>`，一律走借用 BLOB 切片零分配流式 Top-K；Android `onTrimMemory` 必按 `RUNNING_LOW(10)/UI_HIDDEN(20)/BACKGROUND(40)` 轻度收缩、`RUNNING_CRITICAL(15)/MODERATE(60)/COMPLETE(80)` 激进收缩分级转发。
+  - **机械锁点**：[actor.rs](../../core-rs/crates/mio-kernel/src/actor.rs) · [quickjs_engine.rs](../../core-rs/crates/mio-plugin/src/quickjs_engine.rs) · [subagent.rs](../../core-rs/crates/mio-kernel/src/subagent.rs) · [knowledge_db.rs](../../core-rs/crates/mio-knowledge/src/knowledge_db.rs) · [MioAppTrimMemoryTest.kt](../../app/src/test/java/com/mine/mio/MioAppTrimMemoryTest.kt)
+
+---
+
+## 9. 安全边界绕过、SSRF/凭据泄露与运行时状态机失配
+
+- **出站 HTTP/WS 放任自动重定向与内网解析 + 第三方下载透传 Bearer Token + 密钥加密失败静默落明文**
+  - **同类变体**：`web_grab` / 插件 `mio.http` / `mio.ws` 未校私网/回环/IMDS（含 IPv4-mapped IPv6 `::ffff:127.0.0.1` 与 DNS 解析结果）且开 `reqwest` 自动重定向致 302 跳内网；视频下载对第三方 CDN 链接无条件带 `provider.api_key`；JVM `ApiKeyCipher` / `KeystoreApiKeyCipher` 加密异常捕获后直接返回明文；Web 登录限流表满 1024 条直接 `.clear()` 洗白已锁定攻击源；`memory_*` 工具接受未文档化 `scope_id` 跨工作区越权；ZIP 备份导入缺解压体积/符号链接限额，且 `VACUUM INTO` 写 `std::env::temp_dir()` 在 Android 报 `EACCES`。
+  - **硬禁令**：所有出站抓取与插件网络禁自动重定向、逐跳复核域名白名单与解析 IP 并跨源剥离 `Authorization`/`Cookie`；外部媒体下载仅同源带 Bearer；加密失败一律失败关闭抛错；限流满槽优先淘汰未锁定项严禁 `.clear()`；`memory_*` 强制锁定 `ctx.workspace_id`；ZIP 恢复强制流式字节上限与禁符号链接、SQLite 快照临时文件落在源库同级目录并用 RAII `Drop` 清理。
+  - **机械锁点**：[ssrf.rs](../../core-rs/crates/mio-plugin/src/ssrf.rs) · [web_grab.rs](../../core-rs/crates/mio-tools/src/web_grab.rs) · [web_auth.rs](../../core-rs/crates/mio-server/src/web_auth.rs) · [creation_workers.rs](../../core-rs/crates/mio-kernel/src/creation_workers.rs) · [backup.rs](../../core-rs/crates/mio-session/src/backup.rs) · [mio-knowledge/src/tools.rs](../../core-rs/crates/mio-knowledge/src/tools.rs)
+
+- **权限/工具分发假闸门与 Steer/`pause_turn`/Lagged/L2 预算状态失配**
+  - **同类变体**：Shell 记住前缀仅取首词放行 `;`/`|`/`$(...)` 与危险动词；审批回调信任调用方伪造 `remember_pattern`；`PLAN` 模式漏拦 `AlwaysAsk`；工具分发未校验 `active_tool_definitions` 致模型幻觉调用未开放工具；非沙箱 `.mio/hooks.json` 漏注入 `MIO_HOOK_*` 且 `deny_on_error` 漏拦非 0 退出码；Steer 切段后中断落盘错用旧 `spec.reply_id`、未关 `running=true` 工具卡、`take_segment_parts()` 后才读 `started_at_ms`；Claude `pause_turn` 丢弃 `server_tool_use`/`web_search_tool_result` 且无连停上限；子代理广播 `Lagged` 谎报 `COMPLETED`；`cancel_on_job_id` 大小写比对 `"RUNNING"` 永假；L2 遮蔽后仍沿用旧 `usage.prompt_tokens` 锚点误触 L3、历史旧图每轮滑窗逐出逐轮击穿 KV-Cache。
+  - **硬禁令**：Shell 记住前缀必经 `safe_shell_remember_pattern` 失败关闭过滤；审批只接受与待审卡 `remember_option` 精确匹配的模式；工具执行强制白名单门 + 外层超时（`120s`/`330s`，豁免 `agent_run`）+ 无人值守自动拒审；Steer 中断必落 `current_reply_id` 并置 `running=false`；`pause_turn` 原样保块且连续上限 8 次；子代理 `Lagged` 必查检查点真终态；L2 遮蔽后扣减 `precompact_freed` 再判 L3；历史旧图采用滞回批量逐出（高水位 10 → 低水位 4）。
+  - **机械锁点**：[shell_tools.rs](../../core-rs/crates/mio-tools/src/shell_tools.rs) · [interaction.rs](../../core-rs/crates/mio-tools/src/interaction.rs) · [runner/tool_exec.rs](../../core-rs/crates/mio-kernel/src/runner/tool_exec.rs) · [workspace_hooks.rs](../../core-rs/crates/mio-kernel/src/workspace_hooks.rs) · [claude.rs](../../core-rs/crates/mio-llm/src/format/claude.rs) · [compressor.rs](../../core-rs/crates/mio-kernel/src/compressor.rs) · [mio-llm/src/lib.rs](../../core-rs/crates/mio-llm/src/lib.rs)

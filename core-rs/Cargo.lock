@@ -1265,6 +1265,7 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "chrono",
+ "futures-util",
  "hmac",
  "mio-agent",
  "mio-db",

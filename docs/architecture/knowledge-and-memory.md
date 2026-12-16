@@ -37,7 +37,7 @@ flowchart LR
   - 单文件硬顶 **`48 KiB`**（`49,152` 字节）；常驻（Pinned）记忆跨 4 个槽位共享 **`48 KiB`** 总预算（顺序：`workspace/comprehensive` → `workspace/profile` → `global/comprehensive` → `global/profile`），超预算截断并附 `memory_read` 索引提示。
 - **双核核心实现差异**：
   - **JVM**（[MemoryBatch.kt](../../core/memory/src/jvmCommonMain/kotlin/com/mine/mio/core/memory/store/MemoryBatch.kt) · [MemoryChangeSet.kt](../../core/memory/src/jvmCommonMain/kotlin/com/mine/mio/core/memory/store/MemoryChangeSet.kt)）：所有写操作经 `MemoryBatch` 草稿叠层与行级 `fact_key` / `lineage` 溯源，校验 `source_at` 新旧与 `forgotten=1` 跨血缘禁复辟；默认 `scope=workspace`、`forget=false`；含隐藏工具 `memory_scene`（小说/剧情场景记忆）。*注：[MemoryPoolBuilder.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/memory/MemoryPoolBuilder.kt) 截断误按字符数而非 UTF-8 字节。*
-  - **Rust**（[memory_db.rs](../../core-rs/crates/mio-knowledge/src/memory_db.rs) · [mio-knowledge/src/tools.rs](../../core-rs/crates/mio-knowledge/src/tools.rs)）：直接单次落表，写入空 `fact_key`/`lineage` 且不查 `forgotten`；默认 `scope=global`、`forget=true`；按 UTF-8 字节精准截断（[memory_format.rs](../../core-rs/crates/mio-knowledge/src/memory_format.rs)）；当前工具接受未文档化 `scope_id` 参数存在跨工作区越权风险。
+  - **Rust**（[memory_db.rs](../../core-rs/crates/mio-knowledge/src/memory_db.rs) · [mio-knowledge/src/tools.rs](../../core-rs/crates/mio-knowledge/src/tools.rs)）：直接单次落表，写入空 `fact_key`/`lineage`；默认 `scope=global`、`forget=true`；按 UTF-8 字节精准截断（[memory_format.rs](../../core-rs/crates/mio-knowledge/src/memory_format.rs)）；工具层严格锁定当前会话 `ctx.workspace_id`，拒绝通过 `scope_id` 跨工作区越权。
 
 ---
 
@@ -46,5 +46,5 @@ flowchart LR
 | 维度 | Rust 核（[memory_extractor.rs](../../core-rs/crates/mio-kernel/src/memory_extractor.rs)） | JVM 核（[MemoryExtractionTurnHook.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/orchestrate/MemoryExtractionTurnHook.kt)） |
 |---|---|---|
 | **触发与并发隔离** | 非熔断回合后异步 `tokio::spawn`（无主会话/用户输入过滤、无同会话串行锁） | `BACKGROUND` 钩子：仅限 `MAIN` 会话的 `RunSource.USER` 回合，同会话串行合并，已调记忆工具或不足 4 字跳过 |
-| **执行形态与上下文** | 取末尾 `6` 条消息，单次无工具 `collect_text`（`max_tokens=1024`, `temp=0.1`）输出 JSON ops 后直接写单域（`if_version=None`）；注意同时开启 `builtin_memory` 预设时会与 JSON-only 提示互斥 | 基于 `memory_progress(EXTRACT_CURSOR)` 增量取未提取轮次并剔除 `forgotten` 来源；拉起隔离 `TaskAgentRunner`（`maxSteps=6`，仅挂载记忆工具，不污染主时间线），仅 `Success` 才原子提交并推进游标 |
+| **执行形态与上下文** | 取末尾 `6` 条消息 + `forgotten=1` 禁复辟摘要，单次无工具 `collect_text`（`max_tokens=1024`, `temp=0.1`）输出 JSON ops 后直接写单域（`if_version=None`）；自动排除工具型 `builtin_memory` 预设防指令冲突，且非 JSON 解析失败时不推进 `memory_progress` 游标 | 基于 `memory_progress(EXTRACT_CURSOR)` 增量取未提取轮次并剔除 `forgotten` 来源；拉起隔离 `TaskAgentRunner`（`maxSteps=6`，仅挂载记忆工具，不污染主时间线），仅 `Success` 才原子提交并推进游标 |
 | **游标表跨核兼容** | 写 `(GLOBAL\|WORKSPACE, scopeId, msgId)` | 写 `(EXTRACT_CURSOR, sessionId, replyId)` 并清理非 `EXTRACT_CURSOR` 行（跨核切换互不兼容） |

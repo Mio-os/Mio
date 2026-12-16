@@ -137,6 +137,8 @@ impl MemoryAutoExtractor {
                     global.as_ref(),
                     "memoryExtractPresetId",
                 )
+                // 内置 builtin_memory 预设面向带记忆工具的主循环，含工具调用指令；无工具纯 JSON 提炼器绝不拼接它以免指令冲突
+                .filter(|pid| pid != mio_model::MEMORY_PRESET_ID)
                 .and_then(|pid| d.get_preset(&pid).ok().flatten())
                 .map(|preset| {
                     preset
@@ -219,28 +221,40 @@ impl MemoryAutoExtractor {
             (fallback_provider, fallback_model)
         };
 
-        // 4. 读取现有记忆摘要，发一次轻量提取请求
+        // 4. 读取现有记忆摘要与已遗忘列表，发一次轻量纯 JSON 提取请求
         let scope_list = scope.clone();
-        let existing_summary = self
+        let (existing_summary, forgotten_lines) = self
             .memory
             .run_blocking(move |m| {
                 let files = m.get_files(&scope_list)?;
                 let lines: Vec<String> = files
                     .into_iter()
-                    .map(|f| format!("- [{}] {}: {}", f.category.as_db_str(), f.name, f.body.chars().take(120).collect::<String>()))
+                    .map(|f| {
+                        format!(
+                            "- [{}] {}: {}",
+                            f.category.as_db_str(),
+                            f.name,
+                            f.body.chars().take(120).collect::<String>()
+                        )
+                    })
                     .collect();
-                Ok(lines.join("\n"))
+                let forgotten = m.list_forgotten_summaries(&scope_list, 30).unwrap_or_default();
+                Ok((lines.join("\n"), forgotten))
             })
             .await
             .unwrap_or_default();
 
-        let default_system = "你是 Mio 后台长期记忆整理器。仅从最近对话中提取值得长期保留的用户偏好、项目约定或关键事实，严禁记录闲聊。只输出严格 JSON：{\"ops\":[{\"action\":\"write|append|replace|delete\",\"category\":\"PROFILE|COMPREHENSIVE\",\"name\":\"文件名\",\"content\":\"...\",\"line\":\"...\",\"old_str\":\"...\",\"new_str\":\"...\",\"summary\":\"简述\"}]}。若无值得记住的新信息，输出 {\"ops\":[]}。";
-        let system_prompt = match extract_preset_prompt.as_deref() {
-            Some(extra) => format!("{default_system}\n\n{extra}"),
-            None => default_system.to_string(),
+        let system_prompt = build_extractor_system_prompt(extract_preset_prompt.as_deref());
+        let forgotten_block = if forgotten_lines.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "\n\n用户已明确遗忘的内容（严禁重新写入或恢复）：\n- {}",
+                forgotten_lines.join("\n- ")
+            )
         };
         let user_prompt = format!(
-            "现有记忆目录：\n{}\n\n最近对话：\n{}",
+            "现有记忆目录：\n{}{forgotten_block}\n\n最近对话：\n{}",
             if existing_summary.is_empty() {
                 "（暂无）"
             } else {
@@ -273,67 +287,68 @@ impl MemoryAutoExtractor {
             .await
             .map_err(|e| e.to_string())?;
 
-        let envelope = parse_extraction_json(&raw);
+        // 解析失败时严禁推进 memory_progress 游标，避免因单次模型格式失误永久漏提记忆
+        let Some(env) = parse_extraction_json(&raw) else {
+            return Err("后台记忆提炼返回非 JSON 格式，已跳过本次落盘且保留游标待后续重试".to_string());
+        };
         let run_id = Uuid::new_v4().to_string();
         let mut changed = false;
 
-        if let Some(env) = envelope {
-            for op in env.ops {
-                let name = op.name.trim().to_string();
-                if name.is_empty() {
-                    continue;
-                }
-                let cat = if op.category.eq_ignore_ascii_case("PROFILE") {
-                    MemoryCategory::Profile
-                } else {
-                    MemoryCategory::Comprehensive
-                };
-                let sc = scope.clone();
-                let rid = run_id.clone();
-                let sid_c = session_id.to_string();
-                let mid_c = message_id.to_string();
-                let act = op.action.to_ascii_lowercase();
-                let applied = self
-                    .memory
-                    .run_blocking(move |m| {
-                        let ok = match act.as_str() {
-                            "write" if !op.content.trim().is_empty() => matches!(
-                                m.write_file(&sc, cat, &name, &op.content, None),
-                                Ok(MemoryWriteResult::Success { .. })
-                            ),
-                            "append" if !op.line.trim().is_empty() => matches!(
-                                m.append_to_file(&sc, cat, &name, &op.line, None),
-                                Ok(MemoryWriteResult::Success { .. })
-                            ),
-                            "replace" if !op.old_str.is_empty() => matches!(
-                                m.replace_in_file(&sc, cat, &name, &op.old_str, &op.new_str, None),
-                                Ok(MemoryWriteResult::Success { .. })
-                            ),
-                            "delete" => matches!(
-                                m.delete_file(&sc, cat, &name, None),
-                                Ok(MemoryWriteResult::Success { .. })
-                            ),
-                            _ => false,
-                        };
-                        if ok {
-                            let _ = m.record_change(
-                                &rid,
-                                &sc,
-                                cat,
-                                &name,
-                                &act,
-                                &op.summary,
-                                &sid_c,
-                                &mid_c,
-                            );
-                        }
-                        Ok(ok)
-                    })
-                    .await
-                    .unwrap_or(false);
-                if applied {
-                    changed = true;
-                }
+        for op in env.ops {
+            let name = op.name.trim().to_string();
+            if name.is_empty() {
+                continue;
+            }
+            let cat = if op.category.eq_ignore_ascii_case("PROFILE") {
+                MemoryCategory::Profile
+            } else {
+                MemoryCategory::Comprehensive
+            };
+            let sc = scope.clone();
+            let rid = run_id.clone();
+            let sid_c = session_id.to_string();
+            let mid_c = message_id.to_string();
+            let act = op.action.to_ascii_lowercase();
+            let applied = self
+                .memory
+                .run_blocking(move |m| {
+                    let ok = match act.as_str() {
+                        "write" if !op.content.trim().is_empty() => matches!(
+                            m.write_file(&sc, cat, &name, &op.content, None),
+                            Ok(MemoryWriteResult::Success { .. })
+                        ),
+                        "append" if !op.line.trim().is_empty() => matches!(
+                            m.append_to_file(&sc, cat, &name, &op.line, None),
+                            Ok(MemoryWriteResult::Success { .. })
+                        ),
+                        "replace" if !op.old_str.is_empty() => matches!(
+                            m.replace_in_file(&sc, cat, &name, &op.old_str, &op.new_str, None),
+                            Ok(MemoryWriteResult::Success { .. })
+                        ),
+                        "delete" => matches!(
+                            m.delete_file(&sc, cat, &name, None),
+                            Ok(MemoryWriteResult::Success { .. })
+                        ),
+                        _ => false,
+                    };
+                    if ok {
+                        let _ = m.record_change(
+                            &rid,
+                            &sc,
+                            cat,
+                            &name,
+                            &act,
+                            &op.summary,
+                            &sid_c,
+                            &mid_c,
+                        );
+                    }
+                    Ok(ok)
+                })
+                .await
+                .unwrap_or(false);
+            if applied {
+                changed = true;
             }
         }
 
@@ -392,6 +407,14 @@ fn read_str_cfg(
         .map(ToOwned::to_owned)
 }
 
+fn build_extractor_system_prompt(custom_guidance: Option<&str>) -> String {
+    let base = "你是 Mio 后台长期记忆整理器。仅从最近对话中提取值得长期保留的用户偏好、项目约定或关键事实，严禁记录闲聊。只输出严格 JSON：{\"ops\":[{\"action\":\"write|append|replace|delete\",\"category\":\"PROFILE|COMPREHENSIVE\",\"name\":\"文件名\",\"content\":\"...\",\"line\":\"...\",\"old_str\":\"...\",\"new_str\":\"...\",\"summary\":\"简述\"}]}。若无值得记住的新信息，输出 {\"ops\":[]}。";
+    match custom_guidance.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(extra) => format!("{base}\n\n补充筛选偏好（输出格式必须始终严格遵守上方 JSON 结构，禁止调用任何工具）：\n{extra}"),
+        None => base.to_string(),
+    }
+}
+
 fn parse_extraction_json(raw: &str) -> Option<ExtractionEnvelope> {
     let trimmed = raw.trim();
     if let Ok(env) = serde_json::from_str::<ExtractionEnvelope>(trimmed) {
@@ -403,4 +426,28 @@ fn parse_extraction_json(raw: &str) -> Option<ExtractionEnvelope> {
         return None;
     }
     serde_json::from_str::<ExtractionEnvelope>(&trimmed[start..=end]).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_extraction_json_rejects_malformed_text_and_accepts_valid_envelope() {
+        assert!(parse_extraction_json("Sorry, I cannot extract memory right now.").is_none());
+        assert!(parse_extraction_json("{bad json").is_none());
+        let ok = parse_extraction_json("```json\n{\"ops\":[{\"action\":\"write\",\"name\":\"prefs\",\"content\":\"dark\"}]}\n```")
+            .expect("valid json envelope inside fence must parse");
+        assert_eq!(ok.ops.len(), 1);
+        assert_eq!(ok.ops[0].name, "prefs");
+    }
+
+    #[test]
+    fn extractor_prompt_never_contradicts_json_only_contract() {
+        let plain = build_extractor_system_prompt(None);
+        assert!(plain.contains("只输出严格 JSON"));
+        let custom = build_extractor_system_prompt(Some("优先记录架构约定"));
+        assert!(custom.contains("禁止调用任何工具"));
+        assert!(custom.contains("优先记录架构约定"));
+    }
 }

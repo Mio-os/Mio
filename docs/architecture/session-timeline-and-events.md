@@ -22,7 +22,7 @@
 - **槽位结构**：每条消息挂于 `(slot_id, slot_order, version_index, is_selected)`，槽位步长 `SLOT_STEP = 10_000`；同一槽位内编辑/重生递增 `version_index` 并原子切换 `is_selected`，不影响后续槽位（[MessageTimeline.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/MessageTimeline.kt) · [messages.rs](../../core-rs/crates/mio-db/src/messages.rs) · [messages_write.rs](../../core-rs/crates/mio-db/src/messages_write.rs)）。
 - **摘要锚点与分叉**：摘要作为标准 Assistant 行插在 `tailOrder` 与 `nextOrder` 中点；上下文窗口 `ChainWindow` 从最新 `Summary` 切到尾部。分叉（`fork`）复制全部消息与部件并重映射 `foldedFromId`/`foldedToId`。
 - **大部件 Blob 外置**：单部件超 **`131,072`** 字符自动原子落盘 `<data_root>/part_blobs/<sha256>.utf8`，SQLite 存哨兵 `mio-blob://v1/<sha256>?chars=<len>\n<2048字预览>`，防止 WAL 写放大与 SSE 帧膨胀（[blob_store.rs](../../core-rs/crates/mio-db/src/blob_store.rs) · [MessagePartBlobStore.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/MessagePartBlobStore.kt)）。
-- **跨核序列化风险（现态）**：`mcp_app` 与 `hook` 部件在 JVM 写库时省略 `"type"` 鉴别键、Rust 写库含 `"type"`，双核互读存在静默丢弃或严格解码报错；Rust 写入 `run_terminal` 的 `DOOM_LOOP_TRIPPED` 状态尚未加入 JVM `RunState` 枚举。
+- **跨核序列化对齐**：`mcp_app` 与 `hook` 部件双核均落盘无 `"type"` 标签的扁平 JSON，且双核读取均兼容带/不带 `"type"` 行并单行降级不崩（[MessagePartMapping.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/MessagePartMapping.kt) · [messages.rs](../../core-rs/crates/mio-db/src/messages.rs) · [messages_write.rs](../../core-rs/crates/mio-db/src/messages_write.rs)）；`run_terminal` 终态统一收口到 `RunState`（熔断落 `FAILED` + `failureCode="doom_loop_tripped"`，JVM [KernelRunRecordWire.kt](../../core/kernel/src/main/java/com/mine/mio/core/kernel/KernelRunRecordWire.kt) 亦兼容映射历史 `DOOM_LOOP_TRIPPED` 行）；空槽位 `save_assistant_reply` 安全处理聚合 `NULL`。
 
 ---
 

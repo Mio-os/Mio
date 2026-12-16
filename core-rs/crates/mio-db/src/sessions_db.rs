@@ -19,7 +19,8 @@ pub fn list_sessions(
     let (sql, param_val): (&str, Option<&str>) = if let Some(pid) = parent_session_id {
         (
             "SELECT id, COALESCE(assistant_id, ''), title, created_at, updated_at, pinned,
-                    parent_session_id, origin_message_id, session_type, depth
+                    parent_session_id, origin_message_id, session_type, depth,
+                    COALESCE(workspace_cwd, ''), COALESCE(workspace_binding_id, '')
              FROM session WHERE parent_session_id = ?1
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
             Some(pid),
@@ -27,7 +28,8 @@ pub fn list_sessions(
     } else if let Some(aid) = assistant_id {
         (
             "SELECT id, COALESCE(assistant_id, ''), title, created_at, updated_at, pinned,
-                    parent_session_id, origin_message_id, session_type, depth
+                    parent_session_id, origin_message_id, session_type, depth,
+                    COALESCE(workspace_cwd, ''), COALESCE(workspace_binding_id, '')
              FROM session WHERE assistant_id = ?1 AND session_type = 'MAIN'
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
             Some(aid),
@@ -35,21 +37,23 @@ pub fn list_sessions(
     } else {
         (
             "SELECT id, COALESCE(assistant_id, ''), title, created_at, updated_at, pinned,
-                    parent_session_id, origin_message_id, session_type, depth
+                    parent_session_id, origin_message_id, session_type, depth,
+                    COALESCE(workspace_cwd, ''), COALESCE(workspace_binding_id, '')
              FROM session WHERE session_type = 'MAIN'
              ORDER BY pinned DESC, updated_at DESC, created_at DESC",
             None,
         )
     };
     let mut stmt = conn.prepare(sql)?;
-    let mut rows = if let Some(v) = param_val {
-        stmt.query_map(params![v], map_session_row)?
+    let raw_rows: Vec<(ChatSession, String, String)> = if let Some(v) = param_val {
+        stmt.query_map(params![v], map_session_row_with_ws)?
             .collect::<Result<Vec<_>, _>>()?
     } else {
-        stmt.query_map([], map_session_row)?
+        stmt.query_map([], map_session_row_with_ws)?
             .collect::<Result<Vec<_>, _>>()?
     };
-    if !rows.is_empty() {
+    let mut rows = Vec::with_capacity(raw_rows.len());
+    if !raw_rows.is_empty() {
         let mut cfg_stmt = conn.prepare(
             "SELECT owner_id, COALESCE(baseline_json, '{}'), overrides_json FROM agent_config WHERE scope = 'SESSION'",
         )?;
@@ -71,8 +75,9 @@ pub fn list_sessions(
             merge_agent_config_json(&mut base, &overrides, false);
             cfg_map.insert(oid, base);
         }
-        for s in &mut rows {
-            if let Some(cfg) = cfg_map.remove(&s.id) {
+        for (mut s, ws_cwd, ws_bid) in raw_rows {
+            let cfg_opt = backfill_session_workspace_cols(cfg_map.remove(&s.id), &ws_cwd, &ws_bid);
+            if let Some(cfg) = cfg_opt {
                 s.model_id = cfg
                     .get("chatModelId")
                     .and_then(|v| v.as_str())
@@ -80,32 +85,35 @@ pub fn list_sessions(
                     .map(ToOwned::to_owned);
                 s.config = Some(cfg);
             }
+            rows.push(s);
         }
     }
     Ok(rows)
 }
 
 pub fn get_session(conn: &Connection, id: &str) -> Result<Option<ChatSession>, DbError> {
-    let mut session = conn
+    let loaded = conn
         .query_row(
             "SELECT id, COALESCE(assistant_id, ''), title, created_at, updated_at, pinned,
-                    parent_session_id, origin_message_id, session_type, depth
+                    parent_session_id, origin_message_id, session_type, depth,
+                    COALESCE(workspace_cwd, ''), COALESCE(workspace_binding_id, '')
              FROM session WHERE id = ?1",
             params![id],
-            map_session_row,
+            map_session_row_with_ws,
         )
         .optional()?;
-    if let Some(ref mut s) = session {
-        s.config = get_agent_config(conn, "SESSION", &s.id)?;
-        s.model_id = s
-            .config
-            .as_ref()
-            .and_then(|c| c.get("chatModelId"))
-            .and_then(|v| v.as_str())
-            .filter(|v| !v.is_empty())
-            .map(ToOwned::to_owned);
-    }
-    Ok(session)
+    let Some((mut s, ws_cwd, ws_bid)) = loaded else {
+        return Ok(None);
+    };
+    s.config = backfill_session_workspace_cols(get_agent_config(conn, "SESSION", &s.id)?, &ws_cwd, &ws_bid);
+    s.model_id = s
+        .config
+        .as_ref()
+        .and_then(|c| c.get("chatModelId"))
+        .and_then(|v| v.as_str())
+        .filter(|v| !v.is_empty())
+        .map(ToOwned::to_owned);
+    Ok(Some(s))
 }
 
 pub fn upsert_session(conn: &Connection, s: &ChatSession) -> Result<(), DbError> {
@@ -354,14 +362,14 @@ pub fn branch_session(conn: &Connection, source_id: &str) -> Result<Option<Strin
     Ok(Some(new_id))
 }
 
-fn map_session_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatSession> {
+fn map_session_row_with_ws(row: &rusqlite::Row<'_>) -> rusqlite::Result<(ChatSession, String, String)> {
     let st_raw: String = row.get(8)?;
     let session_type = if st_raw.eq_ignore_ascii_case("SUBAGENT") {
         SessionType::Subagent
     } else {
         SessionType::Main
     };
-    Ok(ChatSession {
+    let s = ChatSession {
         id: row.get(0)?,
         assistant_id: row.get(1)?,
         title: row.get(2)?,
@@ -375,7 +383,34 @@ fn map_session_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatSession> {
         session_type,
         depth: row.get(9)?,
         dispatched_by_automation: false,
-    })
+    };
+    let ws_cwd: String = row.get(10)?;
+    let ws_bid: String = row.get(11)?;
+    Ok((s, ws_cwd, ws_bid))
+}
+
+fn backfill_session_workspace_cols(
+    cfg: Option<serde_json::Value>,
+    ws_cwd: &str,
+    ws_bid: &str,
+) -> Option<serde_json::Value> {
+    let cwd = ws_cwd.trim();
+    let bid = ws_bid.trim();
+    let has_cwd = !cwd.is_empty() && cwd != "/workspace";
+    let has_bid = !bid.is_empty();
+    if !has_cwd && !has_bid {
+        return cfg;
+    }
+    let mut val = cfg.unwrap_or_else(|| serde_json::json!({}));
+    if let Some(obj) = val.as_object_mut() {
+        if has_cwd && obj.get("workspaceCwd").and_then(|v| v.as_str()).map(str::trim).unwrap_or("").is_empty() {
+            obj.insert("workspaceCwd".into(), serde_json::Value::String(cwd.to_string()));
+        }
+        if has_bid && obj.get("workspaceBindingId").and_then(|v| v.as_str()).map(str::trim).unwrap_or("").is_empty() {
+            obj.insert("workspaceBindingId".into(), serde_json::Value::String(bid.to_string()));
+        }
+    }
+    Some(val)
 }
 
 pub fn get_agent_config(

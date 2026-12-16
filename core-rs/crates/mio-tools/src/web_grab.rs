@@ -5,6 +5,7 @@ use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
 use regex::Regex;
 use serde_json::{json, Map, Value};
+use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -28,11 +29,12 @@ impl Default for WebGrabClient {
 
 impl WebGrabClient {
     pub fn new() -> Self {
+        // 禁用自动重定向，逐跳执行公网 SSRF 校验，阻断 302 跳转至 127.0.0.1 / 169.254.169.254。
         let http = TracedHttpClient::from_client(
             reqwest::Client::builder()
                 .connect_timeout(Duration::from_secs(12))
                 .timeout(Duration::from_secs(25))
-                .redirect(reqwest::redirect::Policy::limited(6))
+                .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .expect("failed to build web grab HTTP client"),
         );
@@ -51,14 +53,24 @@ impl WebGrabClient {
         format: &str,
         max_chars: usize,
     ) -> Result<String, String> {
+        self.fetch_formatted_impl(raw_url, format, max_chars, true).await
+    }
+
+    async fn fetch_formatted_impl(
+        &self,
+        raw_url: &str,
+        format: &str,
+        max_chars: usize,
+        enforce_ssrf: bool,
+    ) -> Result<String, String> {
         let url = normalize_web_url(raw_url)
             .ok_or_else(|| format!("非法或不支持的网页地址（仅允许 http/https）：{raw_url}"))?;
 
-        let (status, body, content_type) = self.fetch_once(&url, None).await?;
+        let (status, body, content_type) = self.fetch_once(&url, None, enforce_ssrf).await?;
         let (final_status, final_body, final_ct) = if is_rejected_status(status) {
             if let Some(origin) = origin_of(&url) {
-                let cookies = self.warm_up_origin(&origin).await;
-                self.fetch_once(&url, cookies.as_deref()).await?
+                let cookies = self.warm_up_origin(&origin, enforce_ssrf).await;
+                self.fetch_once(&url, cookies.as_deref(), enforce_ssrf).await?
             } else {
                 (status, body, content_type)
             }
@@ -110,24 +122,57 @@ impl WebGrabClient {
         &self,
         url: &str,
         cookie_header: Option<&str>,
+        enforce_ssrf: bool,
     ) -> Result<(u16, String, String), String> {
-        let mut req = self
-            .http
-            .get(url)
-            .header("User-Agent", DEFAULT_UA)
-            .header("Accept-Language", ACCEPT_LANGUAGE)
-            .header("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8");
-        if let Some(origin) = origin_of(url) {
-            req = req.header("Referer", origin);
+        let mut current = reqwest::Url::parse(url)
+            .map_err(|e| format!("网页地址解析失败（{url}）：{e}"))?;
+        if enforce_ssrf {
+            validate_public_web_url(&current).await?;
         }
-        if let Some(cookie) = cookie_header.filter(|c| !c.is_empty()) {
-            req = req.header("Cookie", cookie);
+        let mut active_cookie = cookie_header.filter(|c| !c.is_empty()).map(str::to_string);
+        let mut resp = None;
+        for hop in 0..=6 {
+            let mut req = self
+                .http
+                .get(current.as_str())
+                .header("User-Agent", DEFAULT_UA)
+                .header("Accept-Language", ACCEPT_LANGUAGE)
+                .header("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8");
+            if let Some(origin) = origin_of(current.as_str()) {
+                req = req.header("Referer", origin);
+            }
+            if let Some(cookie) = active_cookie.as_deref() {
+                req = req.header("Cookie", cookie);
+            }
+            let r = req
+                .send()
+                .await
+                .map_err(|e| format!("网页抓取连接失败：{e}"))?;
+            if r.status().is_redirection() {
+                if hop == 6 {
+                    return Err("网页重定向次数过多（>6 次）".to_string());
+                }
+                let loc = r
+                    .headers()
+                    .get(reqwest::header::LOCATION)
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or_else(|| "网页重定向缺少 Location 头".to_string())?;
+                let next = current
+                    .join(loc.trim())
+                    .map_err(|e| format!("网页重定向目标非法（{loc}）：{e}"))?;
+                if enforce_ssrf {
+                    validate_public_web_url(&next).await?;
+                }
+                if next.origin() != current.origin() {
+                    active_cookie = None;
+                }
+                current = next;
+                continue;
+            }
+            resp = Some(r);
+            break;
         }
-
-        let mut resp = req
-            .send()
-            .await
-            .map_err(|e| format!("网页抓取连接失败：{e}"))?;
+        let mut resp = resp.ok_or_else(|| "网页抓取未收到响应".to_string())?;
         let status = resp.status().as_u16();
         let ct = resp
             .headers()
@@ -165,10 +210,14 @@ impl WebGrabClient {
     }
 
     /// 预热站点根（不带 Referer 模拟地址栏首次进入），收集 `Set-Cookie` 供单次重试。
-    async fn warm_up_origin(&self, origin: &str) -> Option<String> {
+    async fn warm_up_origin(&self, origin: &str, enforce_ssrf: bool) -> Option<String> {
+        let parsed = reqwest::Url::parse(origin).ok()?;
+        if enforce_ssrf {
+            validate_public_web_url(&parsed).await.ok()?;
+        }
         let resp = self
             .http
-            .get(origin)
+            .get(parsed.as_str())
             .header("User-Agent", DEFAULT_UA)
             .header("Accept-Language", ACCEPT_LANGUAGE)
             .send()
@@ -555,4 +604,138 @@ pub fn apply_script_filter(text: &str, script: &str) -> Result<String, String> {
     let re = Regex::new(&pattern).map_err(|e| format!("正则表达式无效：{e}"))?;
     let matched: Vec<&str> = text.lines().filter(|l| re.is_match(l)).collect();
     Ok(matched.join("\n"))
+}
+
+fn is_disallowed_web_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || (o[0] == 100 && (o[1] & 0xc0) == 64) // CGNAT 100.64.0.0/10
+        }
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_disallowed_web_ip(IpAddr::V4(v4));
+            }
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (v6.segments()[0] & 0xfe00) == 0xfc00 // ULA fc00::/7
+                || (v6.segments()[0] & 0xffc0) == 0xfe80 // link-local fe80::/10
+        }
+    }
+}
+
+/// 网页抓取专用 SSRF 公网闸门：只允许 http/https，并拦截回环/私网/云元数据/IPv4-mapped IPv6（含 DNS 解析复核）。
+pub async fn validate_public_web_url(url: &reqwest::Url) -> Result<(), String> {
+    let scheme = url.scheme().to_ascii_lowercase();
+    if scheme != "http" && scheme != "https" {
+        return Err(format!("SSRF 防护：不支持的网页协议「{scheme}」"));
+    }
+    let host = url
+        .host_str()
+        .ok_or_else(|| "网页地址缺少主机名".to_string())?
+        .to_ascii_lowercase();
+    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    if bare == "localhost"
+        || bare.ends_with(".localhost")
+        || bare == "metadata.google.internal"
+    {
+        return Err(format!("SSRF 防护：禁止网页抓取访问本机或云元数据域名「{bare}」"));
+    }
+    if let Ok(ip) = bare.parse::<IpAddr>() {
+        if is_disallowed_web_ip(ip) {
+            return Err(format!("SSRF 防护：禁止网页抓取访问内网/回环/元数据地址「{ip}」"));
+        }
+        return Ok(());
+    }
+    let port = url.port_or_known_default().unwrap_or(80);
+    if let Ok(addrs) = tokio::net::lookup_host((bare, port)).await {
+        for addr in addrs {
+            if is_disallowed_web_ip(addr.ip()) {
+                return Err(format!(
+                    "SSRF 防护：域名「{bare}」解析到受限地址 {}，已拒绝抓取",
+                    addr.ip()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn web_grab_ssrf_blocks_private_loopback_imds_and_allows_public_ip() {
+        for blocked in [
+            "http://127.0.0.1:8765/api/v1/config",
+            "http://localhost:8765/",
+            "http://a.localhost/",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://metadata.google.internal/computeMetadata/v1/",
+            "http://10.0.0.1/",
+            "http://172.16.0.1/",
+            "http://192.168.1.10/",
+            "http://100.64.0.1/",
+            "http://[::1]:8765/",
+            "http://[::ffff:127.0.0.1]:8765/",
+            "http://0.0.0.0/",
+            "file:///etc/passwd",
+        ] {
+            let parsed = reqwest::Url::parse(blocked).unwrap();
+            let err = validate_public_web_url(&parsed)
+                .await
+                .expect_err(&format!("expected SSRF block for {blocked}"));
+            assert!(err.contains("SSRF"), "unexpected error for {blocked}: {err}");
+        }
+        let ok_url = reqwest::Url::parse("https://93.184.216.34/docs").unwrap();
+        assert!(validate_public_web_url(&ok_url).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn antibot_403_warmup_cookie_retry_extracts_clean_markdown() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            for _ in 0..3 {
+                let Ok((mut sock, _)) = listener.accept().await else { break };
+                let mut buf = [0u8; 2048];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let resp = if req.starts_with("GET / ") {
+                    "HTTP/1.1 200 OK\r\nSet-Cookie: mio_guard=pass123; Path=/\r\nContent-Type: text/html\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".to_string()
+                } else if req.contains("mio_guard=pass123") {
+                    let body = "<html><head><title>Mio News</title><script>alert(1)</script></head><body><h1>Rust Core Live</h1><p>Hello <a href=\"https://mio.dev\">Mio</a>!</p></body></html>";
+                    format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                } else {
+                    "HTTP/1.1 403 Forbidden\r\nContent-Length: 7\r\nConnection: close\r\n\r\nBlocked".to_string()
+                };
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let client = WebGrabClient::new();
+        let url = format!("http://{addr}/article");
+        let blocked = client.fetch_formatted(&url, "markdown", 8000).await.unwrap_err();
+        assert!(blocked.contains("SSRF"));
+
+        let md = client
+            .fetch_formatted_impl(&url, "markdown", 8000, false)
+            .await
+            .unwrap();
+        assert!(md.contains("# Mio News"));
+        assert!(md.contains("[Mio](https://mio.dev)"));
+        assert!(!md.contains("alert(1)"));
+        let _ = server.await;
+    }
 }

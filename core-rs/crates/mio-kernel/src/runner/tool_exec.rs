@@ -1,0 +1,590 @@
+//! 工具批执行引擎：
+//! - 强准入闸门：仅放行本轮已提供给模型（或经 `search_tools` / `skill` 揭示）的工具，拒绝模型凭猜名越权直调；
+//! - 外层超时保护：默认 120s、显式长等待工具 330s、`agent_run` 豁免，杜绝单个工具卡死整轮；
+//! - 并发只读批 + 写操作串行屏障：连续 2+ 个无副作用只读工具按 `Semaphore(6)` 并发执行，结果严格按原序回灌；
+//! - 后台定时任务无在线宿主时对需审批写操作快速失败，避免无人值守永久死等。
+
+use super::ports::DbChatPorts;
+use super::target::{build_tool_image_message, summarize_tool_args, truncate_event_preview};
+use super::now_epoch_ms;
+use futures_util::future::join_all;
+use mio_agent::{AgentLoopError, HookEvent, HookVerdict, ToolBatchOutput, ToolOutcome};
+use mio_llm::{PromptMessage, ToolCall};
+use mio_model::{
+    classify_tool_port, classify_tool_sub_target, flow_modules, flow_phase, flow_ports,
+    message_source, ChatMessagePart, ToolAccess,
+};
+use mio_session::FlowMeta;
+use mio_tools::{ToolCallContext, ToolResult};
+use serde_json::json;
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Semaphore;
+use tokio_util::sync::CancellationToken;
+
+pub(crate) const MAX_CONCURRENT_READ_TOOLS: usize = 6;
+pub(crate) const DEFAULT_TOOL_TIMEOUT_SECS: u64 = 120;
+pub(crate) const LONG_WAIT_TOOL_TIMEOUT_SECS: u64 = 330;
+
+/// 为工具分发提供外层兜底超时（`agent_run` 由子代理自身生命周期管理，豁免硬截断）。
+pub(crate) fn outer_tool_timeout(tool_name: &str) -> Option<Duration> {
+    match tool_name {
+        "agent_run" => None,
+        "workenv_shell"
+        | "workenv_process"
+        | "job_wait"
+        | "browser_wait"
+        | "generate_image"
+        | "generate_image_advanced"
+        | "generate_video" => Some(Duration::from_secs(LONG_WAIT_TOOL_TIMEOUT_SECS)),
+        _ => Some(Duration::from_secs(DEFAULT_TOOL_TIMEOUT_SECS)),
+    }
+}
+
+/// 判定单个工具调用是否可纳入无副作用并发只读批（`search_tools` / `skill` 会修改揭示集，保留作串行屏障）。
+pub(crate) fn is_parallel_safe_read_tool(ports: &DbChatPorts, name: &str) -> bool {
+    if matches!(name, "search_tools" | "skill" | "read_tool_output") {
+        return false;
+    }
+    ports
+        .tools
+        .get(name)
+        .is_some_and(|t| t.access() == ToolAccess::Read)
+}
+
+struct ExecutedCall {
+    call: ToolCall,
+    tool_result: ToolResult,
+    duration_ms: i64,
+}
+
+impl DbChatPorts {
+    fn is_tool_offered_now(&self, base_offered: &HashSet<String>, name: &str) -> bool {
+        if base_offered.contains(name) {
+            return true;
+        }
+        self.tool_reveal
+            .revealed(&self.spec.session_id)
+            .iter()
+            .any(|r| r == name)
+    }
+
+    pub(super) async fn execute_tools_batch(
+        &self,
+        step: u32,
+        calls: &[ToolCall],
+        cancel: CancellationToken,
+    ) -> Result<ToolBatchOutput, AgentLoopError> {
+        self.push_live_phase("TOOL_EXECUTING", None);
+        let batch_flow = self.trace.flow.begin_meta(
+            flow_modules::LLM,
+            flow_modules::TOOLS,
+            if calls.len() == 1 {
+                format!("调度工具 · {}", calls[0].name)
+            } else {
+                format!("调度 {} 个工具", calls.len())
+            },
+            FlowMeta {
+                session_id: Some(&self.spec.session_id),
+                parent_session_id: self.parent_session_id.as_deref(),
+                run_id: Some(&self.spec.run_id),
+                from_port: Some(flow_ports::LLM_TOOL_CALL),
+                to_port: Some(flow_ports::TOOLS_DISPATCH),
+                sub_target: calls.first().map(|c| c.name.as_str()),
+                count: Some(calls.len() as i64),
+                ..FlowMeta::default()
+            },
+        );
+
+        let offered: HashSet<String> = self
+            .active_tool_definitions()
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+
+        let mut outcomes = Vec::with_capacity(calls.len());
+        let mut messages = Vec::with_capacity(calls.len());
+        let mut pending_image_messages: Vec<PromptMessage> = Vec::new();
+        let supports_image_input = self.model.input_modalities.is_empty()
+            || self
+                .model
+                .input_modalities
+                .contains(&mio_model::Modality::Image);
+        let mut total_result_bytes: i64 = 0;
+
+        let sem = Arc::new(Semaphore::new(MAX_CONCURRENT_READ_TOOLS));
+        let mut idx = 0usize;
+        while idx < calls.len() {
+            if cancel.is_cancelled() {
+                return Err(AgentLoopError::Cancelled);
+            }
+            // 收集连续可并发只读段（>= 2 个时并发执行；单个或写/外部工具作串行屏障）
+            let run_start = idx;
+            while idx < calls.len() && is_parallel_safe_read_tool(self, &calls[idx].name) {
+                idx += 1;
+            }
+            let executed_slice: Vec<ExecutedCall> = if idx - run_start >= 2 {
+                let futs = calls[run_start..idx].iter().map(|call| {
+                    let sem_c = Arc::clone(&sem);
+                    let cancel_c = cancel.clone();
+                    let call_c = call.clone();
+                    let offered_ref = &offered;
+                    async move {
+                        let _permit = sem_c.acquire_owned().await.ok();
+                        self.execute_single_tool(step, call_c, offered_ref, cancel_c)
+                            .await
+                    }
+                });
+                let results = join_all(futs).await;
+                let mut out = Vec::with_capacity(results.len());
+                for r in results {
+                    out.push(r?);
+                }
+                out
+            } else {
+                if idx == run_start {
+                    idx += 1;
+                }
+                let mut out = Vec::with_capacity(idx - run_start);
+                for call in &calls[run_start..idx] {
+                    out.push(
+                        self.execute_single_tool(step, call.clone(), &offered, cancel.clone())
+                            .await?,
+                    );
+                }
+                out
+            };
+
+            for exec in executed_slice {
+                let ExecutedCall {
+                    call,
+                    tool_result,
+                    duration_ms: tool_dur_ms,
+                } = exec;
+                total_result_bytes += tool_result.text.len() as i64;
+                let mut patches = Vec::new();
+                {
+                    let mut guard = self.applier.lock().expect("applier lock poisoned");
+                    guard.record_tool_duration(tool_dur_ms);
+                    if let Some(p) =
+                        guard.apply_tool_result(&call.id, &call.name, &tool_result.text)
+                    {
+                        patches.push(p);
+                    }
+                    for (path, description) in &tool_result.deliverables {
+                        patches.push(guard.append_part(ChatMessagePart::Deliverable {
+                            path: path.clone(),
+                            description: description.clone(),
+                        }));
+                    }
+                }
+                if !patches.is_empty() {
+                    self.emit_patches(patches);
+                }
+
+                self.emit_tool_mutation_invalidate(&call.name, tool_result.is_error);
+                outcomes.push(ToolOutcome {
+                    call_id: call.id.clone(),
+                    tool_name: call.name.clone(),
+                    text: tool_result.text.clone(),
+                    is_error: tool_result.is_error,
+                });
+                messages.push(PromptMessage::tool_result(
+                    call.id.clone(),
+                    call.name.clone(),
+                    tool_result.text,
+                ));
+                if supports_image_input && !tool_result.model_images.is_empty() {
+                    if let Some(img_msg) =
+                        build_tool_image_message(&call.name, tool_result.model_images)
+                    {
+                        pending_image_messages.push(img_msg);
+                    }
+                }
+            }
+        }
+        messages.extend(pending_image_messages);
+
+        batch_flow.finish_ok(
+            Some("工具批执行完成"),
+            Some(total_result_bytes),
+            Some(calls.len() as i64),
+        );
+        self.trace.flow.emit_meta(
+            flow_modules::TOOLS,
+            flow_modules::PROMPT,
+            format!("回灌 {} 项工具结果", calls.len()),
+            flow_phase::OK,
+            FlowMeta {
+                session_id: Some(&self.spec.session_id),
+                parent_session_id: self.parent_session_id.as_deref(),
+                run_id: Some(&self.spec.run_id),
+                from_port: Some(flow_ports::TOOLS_RESULT),
+                to_port: Some(flow_ports::BUS_TOOL_RESULT),
+                sub_target: Some("context.tool_result"),
+                bytes: Some(total_result_bytes),
+                count: Some(calls.len() as i64),
+                duration_ms: Some(0),
+                detail: None,
+            },
+        );
+        self.push_live_phase("AWAITING_ROUND", None);
+
+        Ok(ToolBatchOutput { outcomes, messages })
+    }
+
+    async fn execute_single_tool(
+        &self,
+        step: u32,
+        call: ToolCall,
+        offered: &HashSet<String>,
+        cancel: CancellationToken,
+    ) -> Result<ExecutedCall, AgentLoopError> {
+        if cancel.is_cancelled() {
+            return Err(AgentLoopError::Cancelled);
+        }
+        let tool_started_ms = now_epoch_ms();
+        let args_preview = summarize_tool_args(&call.arguments, 320);
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "tool/call",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "callId": call.id,
+                "name": call.name,
+                "args": args_preview,
+            }),
+        );
+
+        let mut tool_result = if !self.is_tool_offered_now(offered, &call.name) {
+            ToolResult::err(format!(
+                "工具 '{}' 未在本会话当前工具集中开放；如需使用请先调用 search_tools 检索或在会话设置中开启对应工具组。",
+                call.name
+            ))
+        } else {
+            let verdict = self
+                .hooks
+                .dispatch_intercept(HookEvent::ToolBefore {
+                    session_id: self.spec.session_id.clone(),
+                    run_id: self.spec.run_id.clone(),
+                    call_id: call.id.clone(),
+                    tool_name: call.name.clone(),
+                    arguments: serde_json::Value::Object(call.arguments.clone()),
+                })
+                .await;
+
+            if let HookVerdict::Block(reason) = verdict {
+                ToolResult::err(format!("插件钩子已拦截工具调用：{reason}"))
+            } else {
+                let effective_args = match verdict {
+                    HookVerdict::Modify(serde_json::Value::Object(m)) => m,
+                    _ => call.arguments.clone(),
+                };
+                match self.tools.get(&call.name) {
+                    None => {
+                        let fut =
+                            self.invoke_external_tool(&call.name, &effective_args, cancel.clone());
+                        run_with_outer_timeout(&call.name, fut).await
+                    }
+                    Some(tool) => {
+                        let display = tool.approval_display(&effective_args);
+                        let remember = tool.remember_pattern(&effective_args);
+                        let tool_port = classify_tool_port(&call.name);
+                        let mut guard_flow = self.trace.flow.begin_meta(
+                            flow_modules::TOOLS,
+                            flow_modules::GUARD,
+                            format!("权限校验 · {}", call.name),
+                            FlowMeta {
+                                session_id: Some(&self.spec.session_id),
+                                parent_session_id: self.parent_session_id.as_deref(),
+                                run_id: Some(&self.spec.run_id),
+                                from_port: Some(&tool_port),
+                                to_port: Some(flow_ports::GUARD_APPROVAL),
+                                sub_target: Some("approval"),
+                                ..FlowMeta::default()
+                            },
+                        );
+                        let headless_blocked = self.spec.user_source == message_source::SCHEDULE
+                            && self.events_tx.receiver_count() == 0
+                            && self.interactions.would_wait_for_approval(
+                                &self.spec.session_id,
+                                tool.access(),
+                                remember.as_ref(),
+                            );
+                        let approval = if headless_blocked {
+                            Err(format!(
+                                "后台无人值守任务无在线客户端响应审批，已自动拒绝执行 {}。",
+                                call.name
+                            ))
+                        } else {
+                            if !matches!(tool.access(), ToolAccess::Read) {
+                                guard_flow.mark_waiting(&format!("等待权限裁决 · {}", call.name), None);
+                            }
+                            self.interactions
+                                .check_and_approve(
+                                    &self.spec.session_id,
+                                    &call.name,
+                                    tool.access(),
+                                    display,
+                                    remember,
+                                    cancel.clone(),
+                                )
+                                .await
+                        };
+                        match approval {
+                            Err(denied) => {
+                                guard_flow.finish_deny(Some(&format!("拒绝 · {}", call.name)), &denied);
+                                ToolResult::err(denied)
+                            }
+                            Ok(()) => {
+                                guard_flow.finish_ok(Some(&format!("放行 · {}", call.name)), None, None);
+                                let sub_target = classify_tool_sub_target(&call.name);
+                                let target_mod = match sub_target.as_str() {
+                                    "memory" => flow_modules::MEMORY,
+                                    "knowledge" => flow_modules::KNOWLEDGE,
+                                    "subagent" => flow_modules::SUBAGENT,
+                                    _ => flow_modules::RUNTIME,
+                                };
+                                let exec_flow = self.trace.flow.begin_meta(
+                                    flow_modules::TOOLS,
+                                    target_mod,
+                                    format!("执行 {}", call.name),
+                                    FlowMeta {
+                                        session_id: Some(&self.spec.session_id),
+                                        parent_session_id: self.parent_session_id.as_deref(),
+                                        run_id: Some(&self.spec.run_id),
+                                        from_port: Some(flow_ports::TOOLS_EXEC),
+                                        to_port: Some(&tool_port),
+                                        sub_target: Some(&sub_target),
+                                        ..FlowMeta::default()
+                                    },
+                                );
+                                let ctx = ToolCallContext {
+                                    session_id: self.spec.session_id.clone(),
+                                    call_id: call.id.clone(),
+                                    workspace_root: self.workspace_root.clone(),
+                                    workspace_id: self.workspace_id.clone(),
+                                    workenv_id: self.workenv_id.clone(),
+                                    sandbox_mode: self.sandbox_mode,
+                                    sandbox_allow_network: self.sandbox_allow_network,
+                                    cancel: cancel.clone(),
+                                    knowledge_base_id: self.knowledge_base_id.clone(),
+                                    privileged_files: self.tools.privileged_files(),
+                                };
+                                self.maybe_capture_turn_checkpoint(step, &call.name).await;
+                                let res = run_with_outer_timeout(
+                                    &call.name,
+                                    tool.invoke(&effective_args, &ctx),
+                                )
+                                .await;
+                                if res.is_error {
+                                    exec_flow.finish_err(
+                                        Some(&format!("{} 异常", call.name)),
+                                        &res.text,
+                                    );
+                                } else {
+                                    exec_flow.finish_ok(
+                                        Some(&format!("{} 完成", call.name)),
+                                        Some(res.text.len() as i64),
+                                        None,
+                                    );
+                                }
+                                res
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        if call.name != "read_tool_output" {
+            if let Some((_spill_id, notice)) =
+                self.tool_spills
+                    .maybe_spill(&self.spec.session_id, &call.name, &tool_result.text)
+            {
+                tool_result.text = notice;
+                self.tool_reveal
+                    .reveal(&self.spec.session_id, &["read_tool_output".to_string()]);
+            }
+        }
+
+        let duration_ms = (now_epoch_ms() - tool_started_ms).max(0);
+        let result_preview = truncate_event_preview(&tool_result.text, 320);
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "tool/result",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "callId": call.id,
+                "name": call.name,
+                "isError": tool_result.is_error,
+                "durationMs": duration_ms,
+                "resultChars": tool_result.text.len(),
+                "preview": result_preview,
+            }),
+        );
+
+        self.hooks
+            .emit(HookEvent::ToolAfter {
+                session_id: self.spec.session_id.clone(),
+                run_id: self.spec.run_id.clone(),
+                call_id: call.id.clone(),
+                tool_name: call.name.clone(),
+                is_error: tool_result.is_error,
+                output_preview: tool_result.text.chars().take(240).collect(),
+            })
+            .await;
+
+        Ok(ExecutedCall {
+            call,
+            tool_result,
+            duration_ms,
+        })
+    }
+}
+
+async fn run_with_outer_timeout<F>(tool_name: &str, fut: F) -> ToolResult
+where
+    F: std::future::Future<Output = ToolResult>,
+{
+    match outer_tool_timeout(tool_name) {
+        None => fut.await,
+        Some(limit) => match tokio::time::timeout(limit, fut).await {
+            Ok(res) => res,
+            Err(_) => ToolResult::err(format!(
+                "工具 '{}' 执行超过外层兜底超时（{}s），已中止以防拖死回合。",
+                tool_name,
+                limit.as_secs()
+            )),
+        },
+    }
+}
+
+impl super::ChatTurnRunner {
+    pub(super) async fn persist_partial_if_any(
+        &self,
+        spec: &super::TurnSpec,
+        active_reply_id: &str,
+        segment_switched: bool,
+        model_id: &str,
+        applier: &Arc<std::sync::Mutex<mio_agent::RoundStreamApplier>>,
+    ) -> Option<String> {
+        let (parts, created_at, stats_json) = {
+            let mut guard = applier.lock().expect("applier lock poisoned");
+            let current_parts = guard.parts().to_vec();
+            if current_parts.is_empty() {
+                return None;
+            }
+            guard.mark_interrupted();
+            let now = now_epoch_ms();
+            let (usage, stats) = guard.current_stats(now);
+            let last_usage = guard.last_wire_usage();
+            let mut finalized = mio_agent::RoundStreamApplier::new(current_parts);
+            let _ = finalized.apply(mio_llm::ChatStreamEvent::done());
+            let mut done_parts = finalized.into_parts();
+            // 取消/异常中断时将未收口的运行中工具卡统一置为 running=false，杜绝 SQLite 残留永久转圈
+            for p in &mut done_parts {
+                if let ChatMessagePart::Tool { running, .. } = p {
+                    *running = false;
+                }
+            }
+            (
+                done_parts,
+                guard.started_at_ms(),
+                super::encode_stats_json(usage, last_usage, stats),
+            )
+        };
+        let finished_at = Some(now_epoch_ms());
+        let db = self.db.clone();
+        let sid = spec.session_id.clone();
+        let rid = active_reply_id.to_string();
+        let mid = model_id.to_string();
+        let slot = (!segment_switched).then(|| spec.target_slot_id.clone()).flatten();
+
+        match db
+            .run_blocking(move |d| {
+                d.save_assistant_reply(
+                    &sid,
+                    &rid,
+                    &parts,
+                    Some(&mid),
+                    created_at,
+                    finished_at,
+                    slot.as_deref(),
+                    &stats_json,
+                )
+            })
+            .await
+        {
+            Ok((saved, versions)) => {
+                let _ = self.events_tx.send(mio_model::ServerEvent::Invalidate {
+                    scope: mio_model::invalidate_scopes::MESSAGES.to_string(),
+                    id: Some(spec.session_id.clone()),
+                    reply_id: Some(active_reply_id.to_string()),
+                    message: Some(saved.clone()),
+                    versions: Some(versions),
+                });
+                Some(saved.id)
+            }
+            Err(e) => {
+                tracing::error!(error = %e, "取消/异常中断后保存半成品回复失败");
+                None
+            }
+        }
+    }
+
+    pub(super) async fn finish_with_error(
+        &self,
+        spec: &super::TurnSpec,
+        message: String,
+    ) -> super::TurnOutcome {
+        self.clear_live_reply(&spec.session_id);
+        let _ = self.events_tx.send(mio_model::ServerEvent::DisplayFailed {
+            session_id: spec.session_id.clone(),
+            message: message.clone(),
+            run_id: Some(spec.run_id.clone()),
+        });
+        let _ = self.events_tx.send(mio_model::ServerEvent::DisplayEnded {
+            session_id: spec.session_id.clone(),
+            reply_id: Some(spec.reply_id.clone()),
+        });
+        let _ = self.events_tx.send(mio_model::ServerEvent::Terminal {
+            session_id: spec.session_id.clone(),
+            run_id: spec.run_id.clone(),
+            kind: mio_model::terminal_kind::FAILED.to_string(),
+            reply_id: Some(spec.reply_id.clone()),
+            message: Some(message.clone()),
+        });
+        self.hooks
+            .emit(HookEvent::TurnAfter {
+                session_id: spec.session_id.clone(),
+                run_id: spec.run_id.clone(),
+                state: "FAILED".to_string(),
+                candidate_text: String::new(),
+            })
+            .await;
+        super::TurnOutcome {
+            state: "FAILED",
+            result_message_id: None,
+            failure_code: Some(message),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outer_tool_timeout_exempts_subagent_and_gives_long_wait_tools_330s() {
+        assert!(outer_tool_timeout("agent_run").is_none());
+        assert_eq!(outer_tool_timeout("workenv_shell"), Some(Duration::from_secs(330)));
+        assert_eq!(outer_tool_timeout("job_wait"), Some(Duration::from_secs(330)));
+        assert_eq!(outer_tool_timeout("browser_wait"), Some(Duration::from_secs(330)));
+        assert_eq!(outer_tool_timeout("workenv_read"), Some(Duration::from_secs(120)));
+        assert_eq!(outer_tool_timeout("web_grab"), Some(Duration::from_secs(120)));
+    }
+}
