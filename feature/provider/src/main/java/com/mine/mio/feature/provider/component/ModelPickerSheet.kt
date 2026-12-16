@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -28,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import com.mine.mio.core.designsystem.R as DesignR
 import com.mine.mio.core.designsystem.component.CenteredLoadingIndicator
 import com.mine.mio.core.designsystem.component.EditorTextField
@@ -36,6 +38,7 @@ import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.designsystem.component.ModelCard
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.feature.provider.R
 
@@ -52,6 +55,8 @@ fun ModelPickerSheet(
     onToggle: (ModelInfo, Boolean) -> Unit,
     onDismiss: () -> Unit,
     loading: Boolean = false,
+    error: String? = null,
+    onRetry: () -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     // available 未持久化（id=""），勾选态一律走 wire 名
@@ -79,16 +84,19 @@ fun ModelPickerSheet(
             ModelPickerSearchField(query = query, onQueryChange = { query = it })
             ModelPickerSelectAllRow(
                 allSelected = allSelected,
+                enabled = available.isNotEmpty(),
                 onToggleAll = {
                     available.forEach { onToggle(it, !allSelected) }
                 },
             )
             ModelPickerList(
                 loading = loading,
+                error = error,
                 available = available,
                 query = query,
                 selectedIds = selectedIds,
                 onToggle = onToggle,
+                onRetry = onRetry,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
@@ -116,13 +124,17 @@ private fun ModelPickerSearchField(
 @Composable
 private fun ModelPickerSelectAllRow(
     allSelected: Boolean,
+    enabled: Boolean,
     onToggleAll: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
     ) {
-        TextButton(onClick = onToggleAll) {
+        TextButton(
+            onClick = onToggleAll,
+            enabled = enabled,
+        ) {
             Text(
                 stringResource(
                     if (allSelected) R.string.model_picker_deselect_all else R.string.model_picker_select_all,
@@ -132,14 +144,16 @@ private fun ModelPickerSelectAllRow(
     }
 }
 
-// 结果区：加载转圈，否则按查询词过滤后的模型行卡列表。
+// 结果区：加载转圈；失败展示可读错误 + 重试按钮（绝不伪装为「暂无」）；否则按查询词过滤后的模型行卡列表。
 @Composable
 private fun ModelPickerList(
     loading: Boolean,
+    error: String?,
     available: List<ModelInfo>,
     query: String,
     selectedIds: Set<String>,
     onToggle: (ModelInfo, Boolean) -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val keyedFiltered = remember(available, query) {
@@ -165,37 +179,75 @@ private fun ModelPickerList(
         modifier = modifier,
         placeholder = { CenteredLoadingIndicator(modifier = modifier) },
     ) {
-        if (keyedFiltered.isEmpty()) {
-            EmptyStateHint(
-                text = stringResource(DesignR.string.common_empty),
-                modifier = modifier,
-            )
-        } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
-                contentPadding = PaddingValues(bottom = Dimens.spacingL),
-                modifier = modifier,
-            ) {
-                itemsIndexed(keyedFiltered, key = { _, pair -> pair.first }, contentType = { _, _ -> "model" }) { index, (_, model) ->
-                    val added = model.wireId in selectedIds
-                    ModelCard(
-                        model = model,
-                        isFirst = index == 0,
-                        isLast = index == keyedFiltered.lastIndex,
-                        trailing = { ModelPickerActionIcon(added = added) },
-                        onClick = {
-                            val nowNanos = System.nanoTime()
-                            val last = lastAccepted
-                            val isRepeat = last != null && last.first == model.wireId &&
-                                nowNanos - last.second < ModelPickerRepeatGuardMs * NanosPerMilli
-                            if (!isRepeat) {
-                                lastAccepted = model.wireId to nowNanos
-                                // 目标态在点击时刻取定，重复意图收敛到同一末态
-                                onToggle(model, !added)
-                            }
-                        },
-                    )
+        when {
+            error != null && available.isEmpty() -> {
+                ModelPickerErrorState(
+                    message = error,
+                    onRetry = onRetry,
+                    modifier = modifier,
+                )
+            }
+            keyedFiltered.isEmpty() -> {
+                EmptyStateHint(
+                    text = stringResource(DesignR.string.common_empty),
+                    modifier = modifier,
+                )
+            }
+            else -> {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
+                    contentPadding = PaddingValues(bottom = Dimens.spacingL),
+                    modifier = modifier,
+                ) {
+                    itemsIndexed(keyedFiltered, key = { _, pair -> pair.first }, contentType = { _, _ -> "model" }) { index, (_, model) ->
+                        val added = model.wireId in selectedIds
+                        ModelCard(
+                            model = model,
+                            isFirst = index == 0,
+                            isLast = index == keyedFiltered.lastIndex,
+                            trailing = { ModelPickerActionIcon(added = added) },
+                            onClick = {
+                                val nowNanos = System.nanoTime()
+                                val last = lastAccepted
+                                val isRepeat = last != null && last.first == model.wireId &&
+                                    nowNanos - last.second < ModelPickerRepeatGuardMs * NanosPerMilli
+                                if (!isRepeat) {
+                                    lastAccepted = model.wireId to nowNanos
+                                    // 目标态在点击时刻取定，重复意图收敛到同一末态
+                                    onToggle(model, !added)
+                                }
+                            },
+                        )
+                    }
                 }
+            }
+        }
+    }
+}
+
+// 远端模型拉取失败态：展示错误文案与重试入口，绝不伪装成空列表「暂无」。
+@Composable
+private fun ModelPickerErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.padding(horizontal = Dimens.spacingL),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+        ) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.textColors.danger,
+                textAlign = TextAlign.Center,
+            )
+            FilledTonalButton(onClick = onRetry) {
+                Text(text = stringResource(R.string.model_picker_retry))
             }
         }
     }

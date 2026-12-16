@@ -41,8 +41,9 @@ internal fun ProviderDetailContent(
     onShowPickerChange: (Boolean) -> Unit,
     onSave: () -> Unit,
     onTestConnection: (String?) -> Unit,
-    // 只打开挑选器；获取在进入模型页时已自动发起。
+    // 打开挑选器；若无缓存且无已捕获错误则触发拉取，否则直接展示当前目录或失败重试态。
     onOpenModelPicker: () -> Unit,
+    onRetryFetchModels: () -> Unit = {},
 ) {
     SettingsTabsPage(
         title = uiState.savedName.ifBlank { stringResource(R.string.provider_title) },
@@ -107,6 +108,8 @@ internal fun ProviderDetailContent(
                 onModelClick = onModelClick,
                 onAddModel = onAddModel,
                 availableModelsLoading = uiState.availableModelsLoading,
+                availableModelsError = uiState.availableModelsError,
+                onRetryFetchModels = onRetryFetchModels,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxSize(),

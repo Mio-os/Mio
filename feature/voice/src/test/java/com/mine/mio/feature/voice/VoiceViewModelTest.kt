@@ -1,5 +1,7 @@
 package com.mine.mio.feature.voice
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.model.VoiceKind
 import com.mine.mio.core.model.VoiceProfile
@@ -8,8 +10,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -37,8 +41,10 @@ class VoiceViewModelTest {
 
     private class FakeRepo(initial: List<VoiceProfile> = emptyList()) : VoiceProfilesRepository {
         val state = MutableStateFlow(initial)
+        var saveError: Throwable? = null
         override val profiles: Flow<List<VoiceProfile>> = state
         override suspend fun save(profiles: List<VoiceProfile>) {
+            saveError?.let { throw it }
             state.value = profiles
         }
     }
@@ -268,5 +274,40 @@ class VoiceViewModelTest {
         assertTrue(s.asrProfiles.isEmpty())
         assertFalse(s.showTemplateSheet)
         assertFalse(s.showDeleteDialog)
+    }
+
+    @Test
+    fun `详情保存异常透传非空报错文案仅空消息回落重试提示`() = runTest(dispatcher) {
+        val item = profile("t1", VoiceKind.TTS).copy(baseUrl = "https://voice.test", path = "/tts")
+        val repo = FakeRepo(listOf(item))
+        val detail = VoiceDetailViewModel(repo)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            detail.events.collect { notices += it }
+        }
+        detail.load("t1")
+        advanceUntilIdle()
+
+        // 反例：带具体消息的持久化失败必须透传而非吞成「保存失败，请重试」
+        repo.saveError = IllegalStateException("Base URL 格式无效：必须是以 http:// 或 https:// 开头的完整地址")
+        detail.save()
+        advanceUntilIdle()
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertEquals(
+            "保存失败：Base URL 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+            notices.last().message,
+        )
+
+        // 边界：null 或纯空白消息时才回落通用文案
+        repo.saveError = RuntimeException("   ")
+        detail.save()
+        advanceUntilIdle()
+        assertEquals("保存失败，请重试", notices.last().message)
+
+        repo.saveError = RuntimeException()
+        detail.save()
+        advanceUntilIdle()
+        assertEquals("保存失败，请重试", notices.last().message)
+        collectJob.cancel()
     }
 }

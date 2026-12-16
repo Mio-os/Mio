@@ -21,8 +21,11 @@ internal class FakeProviderRepository : ProviderRepository {
     override val providers: Flow<List<Provider>> = MutableStateFlow(emptyList())
     val stored = mutableMapOf<String, Provider>()
     val upserts = mutableListOf<Provider>()
-    override suspend fun getById(id: String): Provider? = stored[id]
+    var upsertError: Throwable? = null
+    var onGetById: (suspend (String) -> Provider?)? = null
+    override suspend fun getById(id: String): Provider? = onGetById?.invoke(id) ?: stored[id]
     override suspend fun upsert(provider: Provider) {
+        upsertError?.let { throw it }
         upserts += provider
         stored[provider.id] = provider
     }
@@ -52,9 +55,11 @@ internal class FakeModelRepository : ModelRepository {
 internal class FakeRemoteModelRepository : RemoteModelRepository {
     var toReturn: List<ModelInfo> = emptyList()
     var error: Throwable? = null
+    var onListModels: (suspend (Provider, Boolean) -> List<ModelInfo>)? = null
     val calls = mutableListOf<Pair<Provider, Boolean>>()
     override suspend fun listModels(provider: Provider, forceRefresh: Boolean): List<ModelInfo> {
         calls += provider to forceRefresh
+        onListModels?.let { return it(provider, forceRefresh) }
         error?.let { throw it }
         return toReturn
     }
