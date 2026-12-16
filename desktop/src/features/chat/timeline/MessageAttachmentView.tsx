@@ -161,7 +161,11 @@ export function MessageDocumentAttachment({
   const [videoErr, setVideoErr] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !isVideo) return;
+    if (!open || !isVideo) {
+      setVideoSrc(null);
+      setVideoErr(null);
+      return;
+    }
     if (isDirectImageSrc(url)) {
       setVideoSrc(url);
       setVideoErr(null);

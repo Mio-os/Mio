@@ -24,6 +24,14 @@ interface InAppFilesModalProps {
  * 展示当前节点已存图库图片（网格缩略图）与文档附件（列表），多选后零拷贝直接复用原路径/引用入栏。
  */
 export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalProps) {
+  if (!open) return null;
+  return <InAppFilesModalContent onClose={onClose} onConfirm={onConfirm} />;
+}
+
+function InAppFilesModalContent({
+  onClose,
+  onConfirm,
+}: Omit<InAppFilesModalProps, "open">) {
   const client = useNodeStore((s) => s.client);
   const [images, setImages] = useState<MediaImageEntry[]>([]);
   const [docs, setDocs] = useState<StoredDocumentInfo[]>([]);
@@ -32,15 +40,28 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
   const [blobs, setBlobs] = useState<Record<string, Blob>>({});
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [selectedDocs, setSelectedDocs] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => Boolean(client));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !client) return;
+    if (!client) {
+      setImages([]);
+      setDocs([]);
+      setThumbs({});
+      setFailedThumbs({});
+      setBlobs({});
+      setSelectedImages([]);
+      setSelectedDocs([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     let cancelled = false;
     const createdUrls: string[] = [];
     setLoading(true);
     setError(null);
+    setImages([]);
+    setDocs([]);
     setSelectedImages([]);
     setSelectedDocs([]);
     setThumbs({});
@@ -87,7 +108,7 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
       cancelled = true;
       for (const u of createdUrls) URL.revokeObjectURL(u);
     };
-  }, [open, client]);
+  }, [client]);
 
   function toggleImg(ref: string) {
     setSelectedImages((prev) => (prev.includes(ref) ? prev.filter((x) => x !== ref) : [...prev, ref]));
@@ -106,7 +127,7 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
     for (const ref of selectedImages) {
       let previewUrl: string | undefined;
       const b = blobs[ref];
-      if (b) {
+      if (b && !failedThumbs[ref]) {
         previewUrl = await readBlobAsDataUrl(b).catch(() => undefined);
       }
       picked.push({
@@ -135,7 +156,7 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
 
   return (
     <ModalDialog
-      open={open}
+      open
       onClose={onClose}
       maxWidthClass="max-w-[min(560px,calc(100vw-40px))]"
     >
@@ -190,9 +211,13 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
                           ) : thumb ? (
                             <ImageWithFallback
                               src={thumb}
-                              resetKey={open}
                               alt={img.reference}
                               className="h-full w-full object-cover"
+                              onError={() =>
+                                setFailedThumbs((prev) =>
+                                  prev[img.reference] ? prev : { ...prev, [img.reference]: true },
+                                )
+                              }
                               fallback={fallbackTile}
                             />
                           ) : (
