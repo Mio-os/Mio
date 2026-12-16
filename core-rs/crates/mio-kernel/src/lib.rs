@@ -58,6 +58,7 @@ pub use node_stores::{
     list_bundled_skills, read_bundled_skill, AttachmentDocumentStore, ToolSettingsStore,
     UserProfileStore,
 };
+pub use mio_knowledge::{validate_knowledge_base, validate_memory_file_name, KnowledgeError};
 pub use mio_llm::{validate_http_url, validate_optional_http_url};
 pub use mio_prompt::validate_regex_pattern;
 pub use runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};

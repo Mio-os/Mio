@@ -3,26 +3,28 @@ import type { KnowledgeBase, KnowledgeDocument, KnowledgeSearchHit } from "@/api
 import type { ModelInfo } from "@/api/types";
 import {
   AppIcons,
-  Button,
-  ButtonLabel,
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
-  EmptyState,
-  FieldLabel,
-  IconButton,
   ListRow,
   MasterDetailLayout,
   SegmentedPill,
-  Select,
   StatusBanner,
-  Surface,
-  TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import {
+  DisconnectedCard,
+  parseAndValidateKnowledgeConfig,
+  type KnowledgeConfigFieldErrors,
+} from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
+import {
+  KnowledgeConfigForm,
+  toKnowledgeFormDraft,
+  type KnowledgeFormDraft,
+} from "./KnowledgeConfigForm";
+import { KnowledgeDocsTab } from "./KnowledgeDocsTab";
 
 type KbDetailTab = "docs" | "config";
 const DETAIL_TABS: readonly SegmentedOption<KbDetailTab>[] = [
@@ -45,42 +47,63 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   const [activeBase, setActiveBase] = useState<KnowledgeBase | null>(null);
   const [creating, setCreating] = useState(false);
   const [detailTab, setDetailTab] = useState<KbDetailTab>("docs");
-  const [configDraft, setConfigDraft] = useState<KnowledgeBase | null>(null);
+  const [configDraft, setConfigDraft] = useState<KnowledgeFormDraft | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<KnowledgeConfigFieldErrors>({});
   const [savingConfig, setSavingConfig] = useState(false);
   const [docs, setDocs] = useState<KnowledgeDocument[]>([]);
   const [staleCount, setStaleCount] = useState(0);
   const [renamingDoc, setRenamingDoc] = useState<{ id: string; name: string } | null>(null);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<KnowledgeSearchHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchedQuery, setSearchedQuery] = useState<string | null>(null);
   const [deleteKbTarget, setDeleteKbTarget] = useState<KnowledgeBase | null>(null);
   const [deleteDocTarget, setDeleteDocTarget] = useState<KnowledgeDocument | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const prevBaseIdRef = useRef<string | null>(null);
+  const creatingRef = useRef(creating);
+  creatingRef.current = creating;
+  const activeBaseIdRef = useRef<string | null>(activeBase?.id ?? null);
+  activeBaseIdRef.current = activeBase?.id ?? null;
+  const searchSeqRef = useRef(0);
 
   async function refreshActiveBase(baseId: string) {
     if (!client) return;
-    const [nextDocs, stale] = await Promise.all([
-      client.listKnowledgeDocuments(baseId),
-      client.getKnowledgeStaleCount(baseId),
-    ]);
-    setDocs(nextDocs);
-    setStaleCount(stale);
+    try {
+      const [nextDocs, stale] = await Promise.all([
+        client.listKnowledgeDocuments(baseId),
+        client.getKnowledgeStaleCount(baseId),
+      ]);
+      if (activeBaseIdRef.current === baseId) {
+        setDocs(nextDocs);
+        setStaleCount(stale);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   }
 
   async function selectBase(kb: KnowledgeBase) {
     if (!client) return;
+    searchSeqRef.current += 1;
+    activeBaseIdRef.current = kb.id;
     setCreating(false);
     setActiveBase(kb);
-    setConfigDraft({ ...kb });
+    setConfigDraft(toKnowledgeFormDraft(kb));
+    setFieldErrors({});
     setDetailTab("docs");
     setQuery("");
     setHits([]);
+    setSearching(false);
+    setSearchedQuery(null);
     setRenamingDoc(null);
+    setError(null);
     await refreshActiveBase(kb.id);
   }
 
-  async function reload(preferId?: string | null) {
+  async function reload(preferId?: string | null, preserveCreating = false) {
     if (!client) return;
     const [bList, mList] = await Promise.all([
       client.listKnowledgeBases(),
@@ -88,45 +111,63 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     ]);
     setBases(bList);
     setModels(mList);
-    const targetId = preferId === undefined ? activeBase?.id : preferId;
+    if (preserveCreating && creatingRef.current) return;
+    const targetId = preferId === undefined ? activeBaseIdRef.current : preferId;
     const matched = bList.find((b) => b.id === targetId) ?? bList[0] ?? null;
     if (matched) {
       await selectBase(matched);
     } else {
+      searchSeqRef.current += 1;
+      activeBaseIdRef.current = null;
+      setCreating(false);
       setActiveBase(null);
       setConfigDraft(null);
+      setFieldErrors({});
       setDocs([]);
+      setStaleCount(0);
+      setQuery("");
+      setHits([]);
+      setSearching(false);
+      setSearchedQuery(null);
     }
   }
 
   useEffect(() => {
     if (!client) return;
-    reload(null).catch((e) => setError(String(e)));
+    reload(null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(String(e)));
+    reload(undefined, true).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
-      const fresh: KnowledgeBase = {
+      prevBaseIdRef.current = activeBaseIdRef.current;
+      searchSeqRef.current += 1;
+      activeBaseIdRef.current = null;
+      const fresh: KnowledgeFormDraft = {
         id: `kb-${Date.now()}`,
         name: "",
         embeddingModelId: models.find((m) => m.type === "EMBEDDING")?.id ?? "",
         rerankModelId: "",
-        topK: 5,
-        threshold: 0.5,
-        dimensions: null,
+        topK: "5",
+        threshold: "0.5",
+        dimensions: "",
         createdAt: Date.now(),
       };
       setCreating(true);
       setActiveBase(null);
       setConfigDraft(fresh);
+      setFieldErrors({});
       setDetailTab("config");
       setDocs([]);
+      setStaleCount(0);
+      setQuery("");
       setHits([]);
+      setSearching(false);
+      setSearchedQuery(null);
       setNotice(null);
       setError(null);
     }
@@ -138,16 +179,63 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   const embeddingModels = models.filter((m) => m.type === "EMBEDDING");
   const rerankModels = models.filter((m) => m.type === "RERANK");
 
+  function handleDraftChange(
+    next: KnowledgeFormDraft,
+    clearField?: keyof KnowledgeConfigFieldErrors,
+  ) {
+    setConfigDraft(next);
+    if (clearField && fieldErrors[clearField]) {
+      setFieldErrors((prev) => ({ ...prev, [clearField]: undefined }));
+    }
+  }
+
+  function handleBlurField(field: keyof KnowledgeConfigFieldErrors) {
+    if (!configDraft) return;
+    const res = parseAndValidateKnowledgeConfig(configDraft);
+    setFieldErrors((prev) => ({ ...prev, [field]: res.errors[field] }));
+  }
+
+  function handleCancelCreate() {
+    setError(null);
+    setNotice(null);
+    setFieldErrors({});
+    setCreating(false);
+    const prev =
+      (prevBaseIdRef.current && bases.find((b) => b.id === prevBaseIdRef.current)) ||
+      bases[0] ||
+      null;
+    if (prev) {
+      void selectBase(prev);
+    } else {
+      activeBaseIdRef.current = null;
+      setActiveBase(null);
+      setConfigDraft(null);
+    }
+  }
+
   async function handleSaveConfig() {
-    if (!client || !configDraft || !configDraft.name.trim()) return;
+    if (!client || !configDraft || savingConfig) return;
+    const parsed = parseAndValidateKnowledgeConfig(configDraft);
+    if (!parsed.ok) {
+      setFieldErrors(parsed.errors);
+      setError(parsed.firstError);
+      setNotice(null);
+      return;
+    }
+    setFieldErrors({});
     setSavingConfig(true);
     setError(null);
+    setNotice(null);
     try {
       const saved = await client.upsertKnowledgeBase({
-        ...configDraft,
-        name: configDraft.name.trim(),
-        topK: Math.max(1, Math.min(50, Math.round(configDraft.topK || 5))),
-        threshold: Math.max(0, Math.min(1, Number(configDraft.threshold) || 0)),
+        id: configDraft.id,
+        name: parsed.values.name,
+        embeddingModelId: configDraft.embeddingModelId,
+        rerankModelId: configDraft.rerankModelId,
+        topK: parsed.values.topK,
+        threshold: parsed.values.threshold,
+        dimensions: parsed.values.dimensions,
+        createdAt: configDraft.createdAt,
       });
       const wasCreating = creating;
       setCreating(false);
@@ -162,26 +250,84 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
 
   async function handleUploadFile(file: File) {
     if (!client || !activeBase) return;
-    const buf = await file.arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    let binary = "";
-    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-    await client.uploadKnowledgeDocument(
-      activeBase.id,
-      file.name,
-      file.type || "text/plain",
-      btoa(binary),
-    );
-    await refreshActiveBase(activeBase.id);
-    setNotice(`已导入文档：${file.name}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let binary = "";
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      await client.uploadKnowledgeDocument(
+        activeBase.id,
+        file.name,
+        file.type || "text/plain",
+        btoa(binary),
+      );
+      await refreshActiveBase(activeBase.id);
+      setNotice(`已导入文档：${file.name}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleRebuild() {
+    if (!client || !activeBase) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await client.rebuildKnowledgeBase(activeBase.id);
+      setNotice("已触发索引重建");
+      await refreshActiveBase(activeBase.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleRenameDoc(doc: KnowledgeDocument, nextName: string) {
+    if (!client || !activeBase) return;
+    setError(null);
+    try {
+      await client.renameKnowledgeDocument(doc.id, nextName);
+      await refreshActiveBase(activeBase.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleRetryDoc(doc: KnowledgeDocument) {
+    if (!client || !activeBase) return;
+    setError(null);
+    setNotice(null);
+    try {
+      await client.retryKnowledgeDocument(doc.id);
+      setNotice(`已重试索引：${doc.name}`);
+      await refreshActiveBase(activeBase.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   }
 
   async function handleSearch() {
-    if (!client || !activeBase || !query.trim()) return;
+    const q = query.trim();
+    if (!client || !activeBase || !q || searching) return;
+    const baseId = activeBase.id;
+    const seq = ++searchSeqRef.current;
+    setSearching(true);
+    setError(null);
     try {
-      setHits(await client.searchKnowledgeBase(activeBase.id, query.trim()));
+      const nextHits = await client.searchKnowledgeBase(baseId, q);
+      if (searchSeqRef.current === seq && activeBaseIdRef.current === baseId) {
+        setHits(nextHits);
+        setSearchedQuery(q);
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (searchSeqRef.current === seq && activeBaseIdRef.current === baseId) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      if (searchSeqRef.current === seq) {
+        setSearching(false);
+      }
     }
   }
 
@@ -213,7 +359,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
                 subtitle={
                   creating
                     ? "绑定嵌入与重排模型后点击保存创建"
-                    : `TopK ${configDraft.topK} · 阈值 ${configDraft.threshold}`
+                    : `TopK ${activeBase?.topK ?? configDraft.topK} · 阈值 ${activeBase?.threshold ?? configDraft.threshold}`
                 }
                 actions={
                   !creating && activeBase ? (
@@ -228,262 +374,39 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
               />
 
               {creating || detailTab === "config" ? (
-                <div className="flex flex-col gap-3.5">
-                  <FieldLabel label="知识库名称">
-                    <TextInput
-                      value={configDraft.name}
-                      onChange={(e) => setConfigDraft({ ...configDraft, name: e.target.value })}
-                      placeholder="如：产品文档"
-                    />
-                  </FieldLabel>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <FieldLabel label="Embedding 嵌入模型">
-                      <Select
-                        value={configDraft.embeddingModelId}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, embeddingModelId: e.target.value })
-                        }
-                      >
-                        <option value="">未绑定</option>
-                        {embeddingModels.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name || m.wireId}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldLabel>
-                    <FieldLabel label="Rerank 重排模型">
-                      <Select
-                        value={configDraft.rerankModelId}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, rerankModelId: e.target.value })
-                        }
-                      >
-                        <option value="">不使用重排</option>
-                        {rerankModels.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name || m.wireId}
-                          </option>
-                        ))}
-                      </Select>
-                    </FieldLabel>
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    <FieldLabel label="召回 TopK">
-                      <TextInput
-                        type="number"
-                        min={1}
-                        max={50}
-                        value={configDraft.topK}
-                        onChange={(e) =>
-                          setConfigDraft({ ...configDraft, topK: Number(e.target.value) || 5 })
-                        }
-                      />
-                    </FieldLabel>
-                    <FieldLabel label="相似度阈值 (0-1)">
-                      <TextInput
-                        type="number"
-                        min={0}
-                        max={1}
-                        step={0.05}
-                        value={configDraft.threshold}
-                        onChange={(e) =>
-                          setConfigDraft({
-                            ...configDraft,
-                            threshold: Number(e.target.value) || 0,
-                          })
-                        }
-                      />
-                    </FieldLabel>
-                    <FieldLabel label="向量维度（可选）">
-                      <TextInput
-                        type="number"
-                        min={64}
-                        value={configDraft.dimensions ?? ""}
-                        onChange={(e) =>
-                          setConfigDraft({
-                            ...configDraft,
-                            dimensions: e.target.value === "" ? null : Number(e.target.value),
-                          })
-                        }
-                        placeholder="模型默认"
-                      />
-                    </FieldLabel>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                    <div>
-                      {!creating && activeBase && (
-                        <Button
-                          onClick={() => setDeleteKbTarget(activeBase)}
-                          variant="danger"
-                        >
-                          删除知识库
-                        </Button>
-                      )}
-                    </div>
-                    <Button
-                      disabled={savingConfig || !configDraft.name.trim()}
-                      onClick={() => void handleSaveConfig()}
-                      variant="primary"
-                    >
-                      {savingConfig ? "保存中…" : creating ? "创建知识库" : "保存配置"}
-                    </Button>
-                  </div>
-                </div>
+                <KnowledgeConfigForm
+                  draft={configDraft}
+                  creating={creating}
+                  saving={savingConfig}
+                  embeddingModels={embeddingModels}
+                  rerankModels={rerankModels}
+                  fieldErrors={fieldErrors}
+                  onChange={handleDraftChange}
+                  onBlurField={handleBlurField}
+                  onCancel={handleCancelCreate}
+                  onDelete={activeBase ? () => setDeleteKbTarget(activeBase) : undefined}
+                  onSave={() => void handleSaveConfig()}
+                />
               ) : (
                 activeBase && (
-                  <div className="flex flex-col gap-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[13px] font-semibold text-[var(--mio-text)]">
-                          文档（{docs.length}）
-                        </span>
-                        {staleCount > 0 && (
-                          <span className="rounded-full bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)]">
-                            {staleCount} 份待重建索引
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <ButtonLabel variant="secondary">
-                          <span>导入文档</span>
-                          <input
-                            type="file"
-                            className="hidden"
-                            onChange={(e) => {
-                              const f = e.target.files?.[0];
-                              if (f) void handleUploadFile(f);
-                              e.target.value = "";
-                            }}
-                          />
-                        </ButtonLabel>
-                        <Button
-                          onClick={() =>
-                            void client.rebuildKnowledgeBase(activeBase.id).then(() => {
-                              setNotice("已触发索引重建");
-                              return refreshActiveBase(activeBase.id);
-                            })
-                          }
-                          variant="secondary"
-                        >
-                          重建索引
-                        </Button>
-                      </div>
-                    </div>
-
-                    {docs.length === 0 ? (
-                      <EmptyState className="py-5" />
-                    ) : (
-                      <div className="divide-y divide-[var(--mio-border)]/60">
-                        {docs.map((d) => (
-                          <div
-                            key={d.id}
-                            className="flex items-center justify-between gap-2 py-2 text-[12.5px]"
-                          >
-                            {renamingDoc?.id === d.id ? (
-                              <TextInput
-                                autoFocus
-                                value={renamingDoc.name}
-                                onChange={(e) =>
-                                  setRenamingDoc({ ...renamingDoc, name: e.target.value })
-                                }
-                                onBlur={() => {
-                                  const nextName = renamingDoc.name.trim();
-                                  setRenamingDoc(null);
-                                  if (nextName && nextName !== d.name) {
-                                    void client
-                                      .renameKnowledgeDocument(d.id, nextName)
-                                      .then(() => refreshActiveBase(activeBase.id));
-                                  }
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                                  if (e.key === "Escape") setRenamingDoc(null);
-                                }}
-                                className="flex-1 py-1"
-                              />
-                            ) : (
-                              <span className="truncate text-[var(--mio-text)]">{d.name}</span>
-                            )}
-                            <div className="flex shrink-0 items-center gap-1.5">
-                              <span className="text-[11px] text-[var(--mio-text-muted)]">
-                                {d.status === "READY"
-                                  ? "就绪"
-                                  : d.status === "INDEXING"
-                                    ? "索引中"
-                                    : d.status === "PENDING"
-                                      ? "等待索引"
-                                      : d.status === "FAILED"
-                                        ? "失败"
-                                        : d.status}
-                              </span>
-                              <IconButton
-                                label="重试索引"
-                                size="sm"
-                                onClick={() =>
-                                  void client.retryKnowledgeDocument(d.id).then(() => {
-                                    setNotice(`已重试索引：${d.name}`);
-                                    return refreshActiveBase(activeBase.id);
-                                  })
-                                }
-                              >
-                                <AppIcons.Refresh className="h-3.5 w-3.5" />
-                              </IconButton>
-                              <IconButton
-                                label="重命名文档"
-                                size="sm"
-                                onClick={() => setRenamingDoc({ id: d.id, name: d.name })}
-                              >
-                                <AppIcons.Edit className="h-3.5 w-3.5" />
-                              </IconButton>
-                              <IconButton
-                                label="删除文档"
-                                size="sm"
-                                danger
-                                onClick={() => setDeleteDocTarget(d)}
-                              >
-                                <AppIcons.Delete className="h-3.5 w-3.5" />
-                              </IconButton>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="flex flex-col gap-2.5 border-t border-[var(--mio-border)]/70 pt-3">
-                      <span className="text-[13px] font-semibold text-[var(--mio-text)]">
-                        检索测试
-                      </span>
-                      <div className="flex gap-2">
-                        <TextInput
-                          value={query}
-                          onChange={(e) => setQuery(e.target.value)}
-                          onKeyDown={(e) => e.key === "Enter" && void handleSearch()}
-                          placeholder="输入检索关键词"
-                        />
-                        <Button
-                          onClick={() => void handleSearch()}
-                          variant="primary"
-                        >
-                          检索
-                        </Button>
-                      </div>
-                      {hits.map((h, i) => (
-                        <Surface
-                          key={h.chunkId || i}
-                          slot="inset" className="rounded-[10px] p-2.5 text-[12px]"
-                        >
-                          <div className="flex justify-between text-[11px] text-[var(--mio-text-muted)]">
-                            <span>{h.docName || "命中片段"}</span>
-                            <span>{(h.score * 100).toFixed(1)}%</span>
-                          </div>
-                          <div className="mt-1 whitespace-pre-wrap text-[var(--mio-text)]">
-                            {h.text}
-                          </div>
-                        </Surface>
-                      ))}
-                    </div>
-                  </div>
+                  <KnowledgeDocsTab
+                    docs={docs}
+                    staleCount={staleCount}
+                    renamingDoc={renamingDoc}
+                    query={query}
+                    hits={hits}
+                    searching={searching}
+                    searchedQuery={searchedQuery}
+                    onUploadFile={(f) => void handleUploadFile(f)}
+                    onRebuild={() => void handleRebuild()}
+                    onStartRename={(doc) => setRenamingDoc({ id: doc.id, name: doc.name })}
+                    onRenameDraftChange={setRenamingDoc}
+                    onCommitRename={(doc, nextName) => void handleRenameDoc(doc, nextName)}
+                    onRetryDoc={(doc) => void handleRetryDoc(doc)}
+                    onRequestDeleteDoc={setDeleteDocTarget}
+                    onQueryChange={setQuery}
+                    onSearch={() => void handleSearch()}
+                  />
                 )
               )}
             </CardGroup>
@@ -506,9 +429,15 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
           if (!client || !deleteKbTarget) return;
           const target = deleteKbTarget;
           setDeleteKbTarget(null);
-          await client.deleteKnowledgeBase(target.id);
-          await reload(null);
-          setNotice(`已删除知识库：${target.name}`);
+          setError(null);
+          setNotice(null);
+          try {
+            await client.deleteKnowledgeBase(target.id);
+            await reload(null);
+            setNotice(`已删除知识库：${target.name}`);
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          }
         }}
       />
 
@@ -527,9 +456,15 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
           if (!client || !activeBase || !deleteDocTarget) return;
           const doc = deleteDocTarget;
           setDeleteDocTarget(null);
-          await client.deleteKnowledgeDocument(doc.id);
-          await refreshActiveBase(activeBase.id);
-          setNotice(`已删除文档：${doc.name}`);
+          setError(null);
+          setNotice(null);
+          try {
+            await client.deleteKnowledgeDocument(doc.id);
+            await refreshActiveBase(activeBase.id);
+            setNotice(`已删除文档：${doc.name}`);
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          }
         }}
       />
     </div>
