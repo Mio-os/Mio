@@ -120,10 +120,16 @@ export function WorkEnvFilesPanel({
     }
   }
 
-  useEffect(() => {
+  const resetKey = `${workEnv.id}:${awaitingContainer ? "wait" : "ready"}`;
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
     setEditingFile(null);
     setCreatingKind(null);
     setNewEntryName("");
+  }
+
+  useEffect(() => {
     void loadDir("");
   }, [workEnv.id, client, awaitingContainer]);
 
