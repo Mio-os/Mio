@@ -32,7 +32,7 @@ class ReplyBudgetRoundTripTest {
     }
 
     @Test
-    fun `regeneration retains its own checkpoint while editing starts without stale usage`() = runTest {
+    fun `regeneration overwrites slot cleanly while in-place editing clears stale usage`() = runTest {
         val f = Fixture()
         f.start()
         f.repo.appendAssistant("s", "a", listOf(tool), "model", null,
@@ -42,15 +42,16 @@ class ReplyBudgetRoundTripTest {
         val result = f.repo.regenerate("a", "a2", completedParts, "model", null,
             TokenUsage(promptTokens = 2232, completionTokens = 64), GenerationStats(contextBudget = completed), 3, 4)
         assertEquals(completed, result.stats?.contextBudget)
-        val versions = f.repo.versionsOf("a2").associateBy { it.id }
-        assertEquals(interrupted, versions.getValue("a").stats?.contextBudget)
-        assertEquals(2296, CompressionBudget.historyTokens(listOf(versions.getValue("a2"))))
+        val single = f.repo.versionsOf("a2").single()
+        assertEquals("a2", single.id)
+        assertEquals(0, single.versionIndex)
+        assertEquals(2296, CompressionBudget.historyTokens(listOf(single)))
         val edited = f.repo.editMessage("a2", listOf(ChatMessagePart.Text("编辑内容")))
-        val restored = requireNotNull(f.repo.messageVersion(edited.id))
+        assertEquals("a2", edited.id)
+        val restored = requireNotNull(f.repo.messageVersion("a2"))
         assertNull(restored.stats)
         assertNull(restored.lastUsage)
         assertNull(restored.usage)
-        assertEquals(completed, f.repo.messageVersion("a2")?.stats?.contextBudget)
     }
 
     @Test

@@ -2,7 +2,7 @@
 
 > **状态**：CANONICAL · **最后核对**：2026-12-16 · **覆盖范围**：Rust / JVM
 
-本篇定义 Mio 的**三层逻辑与二层配置模型、线性槽位消息版本、大部件 Blob 外置、单连接 SSE 事件总线与 `PartPatch` 增量协议以及可观测性底座**（决策见 [ADR-0004](../adr/0004-single-track-timeline-and-sse-delta.md)，线协议见 [api-and-protocol.md](../specs/api-and-protocol.md)）。
+本篇定义 Mio 的**三层逻辑与二层配置模型、单轨 Agent 线性时间线（首条用户消息前开场白可切、发消息后锁死清废稿）、大部件 Blob 外置、单连接 SSE 事件总线与 `PartPatch` 增量协议以及可观测性底座**（决策见 [ADR-0004](../adr/0004-single-track-timeline-and-sse-delta.md)，线协议见 [api-and-protocol.md](../specs/api-and-protocol.md)）。
 
 ---
 
@@ -15,12 +15,13 @@
 
 ---
 
-## 2. 线性槽位消息模型与 Blob 外置
+## 2. 单轨 Agent 线性时间线与 Blob 外置
 
-双核未采用严格多分支 DAG，而是共享**自由组合线性槽位模型**（匹配主聊天单轨时间线契约）：
+双核未采用多分支树或中段历史版本切换，而是统一为**单轨 Agent 线性时间线**（表结构沿用 `(slot_id, slot_order, version_index, is_selected)`，零 Schema 变更，保持双核 Room v1 互通）：
 
-- **槽位结构**：每条消息挂于 `(slot_id, slot_order, version_index, is_selected)`，槽位步长 `SLOT_STEP = 10_000`；同一槽位内编辑/重生递增 `version_index` 并原子切换 `is_selected`，不影响后续槽位（[MessageTimeline.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/MessageTimeline.kt) · [messages.rs](../../core-rs/crates/mio-db/src/messages.rs) · [messages_write.rs](../../core-rs/crates/mio-db/src/messages_write.rs)）。
-- **摘要锚点与分叉**：摘要作为标准 Assistant 行插在 `tailOrder` 与 `nextOrder` 中点；上下文窗口 `ChainWindow` 从最新 `Summary` 切到尾部。分叉（`fork`）复制全部消息与部件并重映射 `foldedFromId`/`foldedToId`。
+- **开场白唯一可切窗口（发消息即锁死清废稿）**：仅在会话**尚未出现任何 `User` 消息前**允许切换多版本开场白（`versions` 暴露全部开场白版本、`selectVersion`/`select_version` 返回成功，且拒绝直接对开场白调 `regenerate`）。一旦写入首条 `User` 消息（`appendUser`/`append_user`），双核立即在同一写事务内物理删除本会话全部 `is_selected = 0` 废稿并锁死版本切换——此后 `selectVersion`/`select_version` 恒拒（`false`/无操作），`getTimeline`/`getWindow`/`versionsOf` 对全部消息均仅返回单元素 `[selected.id]`（全端 UI 自动隐藏非开场白 `< 1/N >` 切换器），并发射全量 `MESSAGES` 失效刷新前端（[MessageTimeline.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/MessageTimeline.kt) · [MessageRepositoryImpl.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/MessageRepositoryImpl.kt) · [messages.rs](../../core-rs/crates/mio-db/src/messages.rs) · [messages_write.rs](../../core-rs/crates/mio-db/src/messages_write.rs)）。
+- **单轨重试与原地编辑**：重试用户消息调用 `resetAfter`（删除其后全部槽位并重答）；重试助手消息调用 `resetFrom`（删除本消息及全部下游轮次并重答，均不派生历史版本分支，保证文件改动/子代理/检查点与 KV-Cache 因果单一）；编辑消息原地更新目标行正文并清空过时 `stats_json`/`receipt_placement`（同 `id` 不派生分支）。多路线探索统一走**会话分叉（`branch`/`fork`）**（[TurnPipelines.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/orchestrate/TurnPipelines.kt) · [actor.rs](../../core-rs/crates/mio-kernel/src/actor.rs) · [kernel_sessions.rs](../../core-rs/crates/mio-kernel/src/kernel_sessions.rs)）。
+- **摘要锚点与分叉**：槽位步长 `SLOT_STEP = 10_000`，摘要作为标准 Assistant 行插在 `tailOrder` 与 `nextOrder` 中点；上下文窗口 `ChainWindow` 从最新 `Summary` 切到尾部。分叉（`fork`）复制全部消息与部件并重映射 `foldedFromId`/`foldedToId`。
 - **大部件 Blob 外置**：单部件超 **`131,072`** 字符自动原子落盘 `<data_root>/part_blobs/<sha256>.utf8`，SQLite 存哨兵 `mio-blob://v1/<sha256>?chars=<len>\n<2048字预览>`，防止 WAL 写放大与 SSE 帧膨胀（[blob_store.rs](../../core-rs/crates/mio-db/src/blob_store.rs) · [MessagePartBlobStore.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/MessagePartBlobStore.kt)）。
 - **跨核序列化对齐**：`mcp_app` 与 `hook` 部件双核均落盘无 `"type"` 标签的扁平 JSON，且双核读取均兼容带/不带 `"type"` 行并单行降级不崩（[MessagePartMapping.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/MessagePartMapping.kt) · [messages.rs](../../core-rs/crates/mio-db/src/messages.rs) · [messages_write.rs](../../core-rs/crates/mio-db/src/messages_write.rs)）；`run_terminal` 终态统一收口到 `RunState`（熔断落 `FAILED` + `failureCode="doom_loop_tripped"`，JVM [KernelRunRecordWire.kt](../../core/kernel/src/main/java/com/mine/mio/core/kernel/KernelRunRecordWire.kt) 亦兼容映射历史 `DOOM_LOOP_TRIPPED` 行）；空槽位 `save_assistant_reply` 安全处理聚合 `NULL`。
 

@@ -1,6 +1,6 @@
 //! `AgentKernel` 会话调度、Actor 生命周期、权限控制与排队管理实现。
 
-use crate::actor::{SessionActor, SessionCommand, SubmitReply};
+use crate::actor::{RegenerateTruncate, SessionActor, SessionCommand, SubmitReply};
 use crate::runner::now_epoch_ms;
 use crate::AgentKernel;
 use mio_model::{
@@ -613,7 +613,9 @@ impl AgentKernel {
         Ok((sid, res))
     }
 
-    /// 重新生成指定消息（支持传助手消息 ID 同槽新建版本，或传用户消息 ID 重答）。
+    /// 单轨重新生成：
+    /// - 目标为用户消息：截断该用户消息之后的全部旧回复与下文，再重答（绝不多出第 3 条）；
+    /// - 目标为助手消息：若尚无用户消息（纯开场白）则拒收（开场白仅允许首条用户消息前左右切换），否则删掉该助手消息及全部下文后重答。
     pub async fn regenerate(
         &self,
         session_id: &str,
@@ -623,15 +625,20 @@ impl AgentKernel {
         let db = self.db.clone();
         let mid = message_id.trim().to_string();
         let expected_sid = session_id.to_string();
-        let (sess_exists, msg_with_sid) = db
+        let (sess_exists, has_user, msg_with_sid) = db
             .run_blocking(move |d| {
                 let exists = d.get_session(&expected_sid)?.is_some();
+                let has_user = if exists {
+                    d.has_user_message(&expected_sid)?
+                } else {
+                    false
+                };
                 if mid.is_empty() {
-                    return Ok((exists, None));
+                    return Ok((exists, has_user, None));
                 }
                 let owner = d.get_message_session_id(&mid)?;
                 let msg = d.get_message(&mid)?;
-                Ok((exists, msg.map(|m| (m, owner))))
+                Ok((exists, has_user, msg.map(|m| (m, owner))))
             })
             .await
             .map_err(|e| e.to_string())?;
@@ -640,15 +647,18 @@ impl AgentKernel {
             return Ok(None);
         }
 
-        let (target_slot_id, truncate_after) = if message_id.trim().is_empty() {
-            (None, None)
+        let (truncate, truncate_after) = if message_id.trim().is_empty() {
+            (RegenerateTruncate::None, None)
         } else {
             match msg_with_sid {
                 Some((m, owner)) if owner.as_deref() == Some(session_id) => {
                     if m.role == ChatRole::Assistant {
-                        (m.slot_id.or(Some(m.id)), None)
+                        if !has_user {
+                            return Ok(None);
+                        }
+                        (RegenerateTruncate::From(m.id), None)
                     } else {
-                        (None, Some(m.id))
+                        (RegenerateTruncate::After(m.id.clone()), Some(m.id))
                     }
                 }
                 _ => return Ok(None),
@@ -659,7 +669,7 @@ impl AgentKernel {
         let (reply_tx, reply_rx) = oneshot::channel();
         actor
             .send(SessionCommand::Regenerate {
-                target_slot_id,
+                truncate,
                 truncate_after_message_id: truncate_after,
                 reply_id: reply_id.to_string(),
                 reply: reply_tx,

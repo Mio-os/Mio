@@ -399,7 +399,9 @@ async fn select_version(State(state): State<Arc<AppState>>, Path(id): Path<Strin
         .await
     {
         Ok((ok, sid)) => {
-            state.event_bus.invalidate(invalidate_scopes::MESSAGES, sid);
+            if ok {
+                state.event_bus.invalidate(invalidate_scopes::MESSAGES, sid);
+            }
             Json(BoolResponseDto { ok }).into_response()
         }
         Err(err) => internal_error(err.to_string()),

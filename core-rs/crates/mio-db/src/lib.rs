@@ -349,6 +349,9 @@ impl MioDb {
     pub fn has_any_message(&self, session_id: &str) -> Result<bool, DbError> {
         self.with_conn(|c| messages::has_any_message(c, session_id))
     }
+    pub fn has_user_message(&self, session_id: &str) -> Result<bool, DbError> {
+        self.with_conn(|c| messages::has_user_message(c, session_id))
+    }
     pub fn get_timeline(&self, session_id: &str) -> Result<SessionTimeline, DbError> {
         let bs = self.blob_store.as_ref();
         self.with_conn(|c| messages::get_timeline(c, session_id, bs))
@@ -443,6 +446,9 @@ impl MioDb {
     }
     pub fn reset_after(&self, message_id: &str) -> Result<(), DbError> {
         self.with_conn(|c| messages_write::reset_after(c, message_id))
+    }
+    pub fn reset_from(&self, message_id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| messages_write::reset_from(c, message_id))
     }
     pub fn unfold_summary(&self, summary_id: &str) -> Result<(), DbError> {
         self.with_conn(|c| messages_write::unfold_summary(c, summary_id))

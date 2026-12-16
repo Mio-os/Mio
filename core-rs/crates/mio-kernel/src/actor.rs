@@ -61,6 +61,14 @@ pub(crate) fn remove_runs_for_session(
     }
 }
 
+/// 重生成前的数据库截断策略（在 Actor 确认空闲后原子执行，防并发误删）。
+#[derive(Debug, Clone)]
+pub enum RegenerateTruncate {
+    None,
+    After(String),
+    From(String),
+}
+
 /// 单个会话 Actor 受理的全部异步指令（严格串行处理本会话状态机，零全局锁）。
 #[derive(Debug)]
 pub enum SessionCommand {
@@ -75,7 +83,7 @@ pub enum SessionCommand {
         reply: oneshot::Sender<Result<SubmitReply, String>>,
     },
     Regenerate {
-        target_slot_id: Option<String>,
+        truncate: RegenerateTruncate,
         truncate_after_message_id: Option<String>,
         reply_id: String,
         reply: oneshot::Sender<Option<String>>,
@@ -414,7 +422,7 @@ impl SessionActor {
                     }
                 }
                 SessionCommand::Regenerate {
-                    target_slot_id,
+                    truncate,
                     truncate_after_message_id,
                     reply_id,
                     reply,
@@ -422,6 +430,32 @@ impl SessionActor {
                     if self.active_run.is_some() {
                         let _ = reply.send(None);
                         continue;
+                    }
+                    // 单轨 Agent 语义：确认会话空闲后再截断目标之后的旧消息并立刻广播刷新，杜绝多出第 3 条或孤儿下文。
+                    if !matches!(truncate, RegenerateTruncate::None) {
+                        let db = self.db.clone();
+                        let res = db
+                            .run_blocking(move |d| {
+                                match &truncate {
+                                    RegenerateTruncate::After(mid) => d.reset_after(mid)?,
+                                    RegenerateTruncate::From(mid) => d.reset_from(mid)?,
+                                    RegenerateTruncate::None => {}
+                                }
+                                let _ = d.prune_unreferenced_blobs();
+                                Ok(())
+                            })
+                            .await;
+                        if res.is_err() {
+                            let _ = reply.send(None);
+                            continue;
+                        }
+                        let _ = self.events_tx.send(ServerEvent::Invalidate {
+                            scope: mio_model::invalidate_scopes::MESSAGES.to_string(),
+                            id: Some(self.session_id.clone()),
+                            reply_id: None,
+                            message: None,
+                            versions: None,
+                        });
                     }
                     self.hard_stopped = false;
                     let run_id = Uuid::new_v4().to_string();
@@ -438,7 +472,7 @@ impl SessionActor {
                             user_message_id: None,
                             user_parts: None,
                             user_source: "user".to_string(),
-                            target_slot_id,
+                            target_slot_id: None,
                             truncate_after_message_id,
                             max_steps: None,
                         },

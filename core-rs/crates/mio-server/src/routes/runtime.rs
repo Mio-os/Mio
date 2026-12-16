@@ -331,22 +331,23 @@ async fn select_session_version(
         .db()
         .run_blocking(move |db| {
             let Some(owner) = db.get_message_session_id(&vid)? else {
-                return Ok(false);
+                return Ok(None);
             };
             if owner != expected_sid {
-                return Ok(false);
+                return Ok(None);
             }
-            db.select_version(&vid)
+            Ok(Some(db.select_version(&vid)?))
         })
         .await
     {
-        Ok(true) => {
+        Ok(Some(true)) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MESSAGES, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
-        Ok(false) => not_found("Message version not found"),
+        Ok(Some(false)) => Json(BoolResponseDto { ok: false }).into_response(),
+        Ok(None) => not_found("Message version not found"),
         Err(e) => internal_error(e.to_string()),
     }
 }

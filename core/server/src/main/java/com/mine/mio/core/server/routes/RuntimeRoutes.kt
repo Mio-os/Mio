@@ -230,6 +230,10 @@ internal fun Route.installRuntimeRoutes(
             val id = call.requirePathParam("id") ?: return@post
             val cmds = services.agentCommands ?: return@post call.respondNotImplemented("agentCommands")
             val body = call.receive<SelectVersionDto>()
+            if (services.messages.hasUserMessage(id)) {
+                call.respond(BoolResponseDto(false))
+                return@post
+            }
             cmds.selectVersion(id, body.versionId)
             eventBus.invalidate(InvalidateScopes.MESSAGES, id)
             call.respond(BoolResponseDto(true))

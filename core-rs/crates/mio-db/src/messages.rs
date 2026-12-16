@@ -51,6 +51,16 @@ pub fn has_any_message(conn: &Connection, session_id: &str) -> Result<bool, DbEr
     Ok(exists != 0)
 }
 
+/// 会话是否已经发出过用户消息（一旦存在用户消息，开场白与全部历史消息锁死单轨单版本，禁止切分支）。
+pub fn has_user_message(conn: &Connection, session_id: &str) -> Result<bool, DbError> {
+    let exists: i64 = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM message WHERE session_id = ?1 AND LOWER(role) = 'user' LIMIT 1)",
+        params![session_id],
+        |r| r.get(0),
+    )?;
+    Ok(exists != 0)
+}
+
 pub fn get_timeline(
     conn: &Connection,
     session_id: &str,
@@ -167,6 +177,16 @@ pub fn versions_of(conn: &Connection, message_id: &str) -> Result<Vec<String>, D
     let Some(row) = load_row_by_id(conn, message_id)? else {
         return Ok(Vec::new());
     };
+    if has_user_message(conn, &row.session_id)? {
+        let selected: Option<String> = conn
+            .query_row(
+                "SELECT id FROM message WHERE slot_id = ?1 ORDER BY is_selected DESC, version_index ASC LIMIT 1",
+                params![row.slot_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        return Ok(selected.into_iter().collect());
+    }
     let mut stmt = conn.prepare(
         "SELECT id FROM message WHERE slot_id = ?1 ORDER BY version_index ASC, created_at ASC",
     )?;
@@ -174,7 +194,7 @@ pub fn versions_of(conn: &Connection, message_id: &str) -> Result<Vec<String>, D
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
 }
 
-/// 读取某消息所属槽位（`slot_id`）下的全部完整 `ChatMessage` 版本（1:1 对齐 JVM `GET /messages/{id}/versions`）。
+/// 读取某消息所属槽位（`slot_id`）下的版本列表（仅首条用户消息前的开场白开放多版本，其余一律锁死单版本）。
 pub fn list_message_versions(
     conn: &Connection,
     message_id: &str,
@@ -183,11 +203,17 @@ pub fn list_message_versions(
     let Some(row) = load_row_by_id(conn, message_id)? else {
         return Ok(Vec::new());
     };
-    let mut stmt = conn.prepare(
+    let locked = has_user_message(conn, &row.session_id)?;
+    let sql = if locked {
         "SELECT id, session_id, role, slot_id, slot_order, version_index, is_selected,
                 preview, source, receipt_placement, model_id, created_at, finished_at, COALESCE(stats_json, '')
-         FROM message WHERE slot_id = ?1 ORDER BY version_index ASC, created_at ASC",
-    )?;
+         FROM message WHERE slot_id = ?1 ORDER BY is_selected DESC, version_index ASC LIMIT 1"
+    } else {
+        "SELECT id, session_id, role, slot_id, slot_order, version_index, is_selected,
+                preview, source, receipt_placement, model_id, created_at, finished_at, COALESCE(stats_json, '')
+         FROM message WHERE slot_id = ?1 ORDER BY version_index ASC, created_at ASC"
+    };
+    let mut stmt = conn.prepare(sql)?;
     let rows: Vec<MessageRow> = stmt
         .query_map(params![row.slot_id], map_message_row)?
         .collect::<Result<Vec<_>, _>>()?;
@@ -287,6 +313,9 @@ fn flatten_timeline(rows: &[MessageRow]) -> Vec<MessageRow> {
 }
 
 fn build_versions(rows: &[MessageRow]) -> BTreeMap<String, Vec<String>> {
+    // 单轨 Agent 语义：一旦会话发出过用户消息，全部开场白与消息锁定单版本（前端自动隐藏版本切换器）；
+    // 仅在尚未发送首条用户消息前，允许角色卡开场白（Greeting）多版本左右切换。
+    let locked = rows.iter().any(|r| r.role.eq_ignore_ascii_case("user"));
     let mut by_slot: HashMap<&str, Vec<&MessageRow>> = HashMap::new();
     for r in rows {
         by_slot.entry(r.slot_id.as_str()).or_default().push(r);
@@ -294,9 +323,18 @@ fn build_versions(rows: &[MessageRow]) -> BTreeMap<String, Vec<String>> {
     let mut out = BTreeMap::new();
     for (_, mut group) in by_slot {
         group.sort_by_key(|r| (r.version_index, r.created_at));
-        let ids: Vec<String> = group.into_iter().map(|r| r.id.clone()).collect();
-        for id in &ids {
-            out.insert(id.clone(), ids.clone());
+        if locked {
+            let rep = group
+                .iter()
+                .copied()
+                .find(|r| r.is_selected)
+                .unwrap_or(group[0]);
+            out.insert(rep.id.clone(), vec![rep.id.clone()]);
+        } else {
+            let ids: Vec<String> = group.into_iter().map(|r| r.id.clone()).collect();
+            for id in &ids {
+                out.insert(id.clone(), ids.clone());
+            }
         }
     }
     out

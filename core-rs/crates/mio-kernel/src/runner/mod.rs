@@ -243,10 +243,14 @@ impl ChatTurnRunner {
                 spec.user_source.clone()
             };
             match db
-                .run_blocking(move |d| d.append_user(&sid, &msg_id, &parts_cloned, &src))
+                .run_blocking(move |d| {
+                    let had_user_before = d.has_user_message(&sid)?;
+                    let saved = d.append_user(&sid, &msg_id, &parts_cloned, &src)?;
+                    Ok((had_user_before, saved))
+                })
                 .await
             {
-                Ok(saved_user) => {
+                Ok((had_user_before, saved_user)) => {
                     store_flow.finish_ok(Some("用户消息已落库"), None, None);
                     let _ = self.events_tx.send(ServerEvent::Invalidate {
                         scope: invalidate_scopes::MESSAGES.to_string(),
@@ -255,6 +259,16 @@ impl ChatTurnRunner {
                         message: Some(saved_user),
                         versions: None,
                     });
+                    if !had_user_before {
+                        // 首条用户消息已锁定并裁剪未选中开场白，推送一次全量 MESSAGES 刷新以即时隐藏前端开场白版本切换器。
+                        let _ = self.events_tx.send(ServerEvent::Invalidate {
+                            scope: invalidate_scopes::MESSAGES.to_string(),
+                            id: Some(session_id.clone()),
+                            reply_id: None,
+                            message: None,
+                            versions: None,
+                        });
+                    }
                 }
                 Err(e) => {
                     let err_msg = format!("保存用户消息失败：{e}");

@@ -56,6 +56,11 @@
   - **硬禁令**：`loaded = false` 页面的每条辅助 Repository 流必须自带 `.onStart` / `.catch` / resilient 兜底；禁止无 `.onFailure` 的 `runCatching.onSuccess` 与空 `catch {}`。
   - **机械锁点**：[hygiene_gate.py](../../tools/hygiene_gate.py)（`H1`/`H2`/`H4`）· [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt)
 
+- **Rust `regenerate` 用户消息仅截断提示词未删 SQLite 下游行致底部冒出重复气泡 + 历史中段分支破坏 Agent 因果**
+  - **同类变体**：`kernel_sessions::regenerate` 对用户消息仅传 `truncate_after_message_id` 而漏调 `reset_after` 删旧回复，导致 1 轮对话重试后出现第 3 条消息；历史轮次派生 `is_selected = 0` 分支行既滞留废稿/孤儿 Blob、又让多轮工具/磁盘改动/子代理上下文失配；在 Actor 并发忙校验前就先删库导致拒跑后数据丢损。
+  - **硬禁令**：单轨 Agent 语义双核统一——仅首条 `User` 消息前允许开场白切换，写入 `User` 消息即在同一事务内 `DELETE ... WHERE is_selected = 0` 并锁死 `select_version`/`versions`（全收口单元素）；`regenerate` 必须在 Actor 确认无在跑任务后才落库执行 `reset_after`（用户目标）或 `reset_from`（助手目标）并推送 `MESSAGES` 失效，禁止对首条用户消息前的开场白重生成；`edit_message` 原地覆写并清过时统计。
+  - **机械锁点**：[single_track_timeline_test.rs](../../core-rs/crates/mio-db/tests/single_track_timeline_test.rs) · [sync_invalidation_and_protocol_e2e.rs](../../core-rs/crates/mio-server/tests/sync_invalidation_and_protocol_e2e.rs) · [LinearSlotAndCheckpointTest.kt](../../core/repository/src/test/java/com/mine/mio/core/repository/LinearSlotAndCheckpointTest.kt) · [ServiceTurnTest.kt](../../core/kernel/src/test/java/com/mine/mio/core/kernel/ServiceTurnTest.kt)
+
 ---
 
 ## 4. 资源生命周期、并发槽位与共享单例误关

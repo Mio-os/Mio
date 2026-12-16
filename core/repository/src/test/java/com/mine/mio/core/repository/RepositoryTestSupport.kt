@@ -39,6 +39,23 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
     override suspend fun hasAnyInSession(sessionId: String): Boolean =
         rows.any { it.sessionId == sessionId }
 
+    override suspend fun hasUserMessage(sessionId: String): Boolean =
+        rows.any { it.sessionId == sessionId && it.role.equals("user", ignoreCase = true) }
+
+    override suspend fun deleteUnselectedInSession(sessionId: String): Int {
+        val before = rows.size
+        rows.removeAll { it.sessionId == sessionId && !it.isSelected }
+        return before - rows.size
+    }
+
+    override suspend fun deleteOtherVersionsInSlot(slotId: String, keepId: String) {
+        rows.removeAll { it.slotId == slotId && it.id != keepId }
+    }
+
+    override suspend fun deleteFromSlotOrder(sessionId: String, fromOrder: Long) {
+        rows.removeAll { it.sessionId == sessionId && it.slotOrder >= fromOrder }
+    }
+
     override suspend fun getById(id: String): MessageEntity? = rows.firstOrNull { it.id == id }
 
     override suspend fun getSelectedOfSlot(slotId: String): MessageEntity? =

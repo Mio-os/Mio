@@ -10,10 +10,11 @@ internal fun testMsg(
     version: Int = 0,
     selected: Boolean = true,
     createdAt: Long = 1L,
+    role: String = "User",
 ) = MessageEntity(
     id = id,
     sessionId = "s1",
-    role = "User",
+    role = role,
     slotId = slotId,
     slotOrder = slotOrder ?: (createdAt * SLOT_STEP),
     versionIndex = version,

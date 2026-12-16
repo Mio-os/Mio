@@ -15,8 +15,8 @@ import com.mine.mio.core.model.SessionTimeline
 import com.mine.mio.core.model.TokenUsage
 import java.util.UUID
 
-// 消息仓库实现：自由组合式线性槽位列表（每槽位独立多版本切换、互不影响下游）；
-// 写操作在事务内保证同槽位 is_selected 唯一、slot_order 单调递增、version_index 事务内取 max+1。
+// 消息仓库实现：单轨 Agent 线性槽位列表（仅首条用户消息前允许开场白切换，发消息后锁死并清废稿）；
+// 写操作在事务内保证 slot_order 单调递增、不派生多余历史版本。
 class MessageRepositoryImpl(
     private val messageDao: MessageDao,
     private val messagePartDao: MessagePartDao,
@@ -104,6 +104,8 @@ class MessageRepositoryImpl(
 
     override suspend fun hasAnyMessage(sessionId: String): Boolean = messageDao.hasAnyInSession(sessionId)
 
+    override suspend fun hasUserMessage(sessionId: String): Boolean = messageDao.hasUserMessage(sessionId)
+
     override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) {
         val uniqueIds = receiptIds.distinct()
         if (uniqueIds.isEmpty()) return
@@ -124,7 +126,10 @@ class MessageRepositoryImpl(
         val storedParts = parts.map { part ->
             if (part is ChatMessagePart.Image && media != null) part.copy(url = media.registerImage(part.url)) else part
         }
+        var pruned = 0
         val entity = tx.run {
+            // 单轨 Agent 锁死：一旦写入用户消息，立即清理本会话全部未选中版本废稿（含多余开场白与旧版残余）。
+            pruned = messageDao.deleteUnselectedInSession(sessionId)
             val existing = messageDao.getById(id)
             val created = MessageEntity(
                 id = id,
@@ -143,6 +148,11 @@ class MessageRepositoryImpl(
             messageDao.upsert(created)
             messagePartDao.persistParts(id, storedParts, blobStore)
             created
+        }
+        if (pruned > 0) {
+            attachments.sweepOrphans()
+            sweepOrphanBlobs()
+            sweepSubagentOrphans()
         }
         usageRecorder?.recordUserMessage(sessionId, entity.createdAt)
         return entity.toDomain(storedParts).recordCommitted(sessionId)
@@ -244,8 +254,8 @@ class MessageRepositoryImpl(
                     val target = messageDao.getById(regenerateTargetId) ?: return@run
                     slotId = target.slotId
                     slotOrder = target.slotOrder
-                    versionIndex = (messageDao.getVersionsOfSlot(slotId).maxOfOrNull { it.versionIndex } ?: -1) + 1
-                    messageDao.clearSelectedOfSlot(slotId)
+                    versionIndex = 0
+                    messageDao.deleteOtherVersionsInSlot(slotId, id)
                 }
                 else -> {
                     slotId = id
@@ -316,6 +326,8 @@ class MessageRepositoryImpl(
     override suspend fun selectVersion(messageId: String) {
         val target = messageDao.getById(messageId) ?: return
         tx.run {
+            // 仅允许首条用户消息前的开场白切换；一旦有用户消息即锁死不可切分支。
+            if (messageDao.hasUserMessage(target.sessionId)) return@run
             messageDao.clearSelectedOfSlot(target.slotId)
             messageDao.select(messageId)
         }
@@ -349,6 +361,17 @@ class MessageRepositoryImpl(
         tx.run {
             val target = messageDao.getById(messageId) ?: return@run
             messageDao.deleteAfterSlotOrder(target.sessionId, target.slotOrder)
+        }
+        attachments.sweepOrphans()
+        sweepOrphanBlobs()
+        sweepSubagentOrphans()
+    }
+
+    override suspend fun resetFrom(messageId: String) {
+        attachments.retainExistingImages()
+        tx.run {
+            val target = messageDao.getById(messageId) ?: return@run
+            messageDao.deleteFromSlotOrder(target.sessionId, target.slotOrder)
         }
         attachments.sweepOrphans()
         sweepOrphanBlobs()

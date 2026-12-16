@@ -19,12 +19,22 @@ class TimelineOracleTest {
             .sortedWith(compareBy({ it.first.first }, { it.first.second }, { it.first.third }))
             .map { it.second }
 
-    private fun referenceVersions(rows: List<MessageEntity>): Map<String, List<String>> =
-        rows.groupBy { it.slotId }
-            .mapValues { (_, group) -> group.sortedBy { it.versionIndex }.map { it.id } }
+    private fun referenceVersions(rows: List<MessageEntity>): Map<String, List<String>> {
+        val locked = rows.any { it.role.equals("User", ignoreCase = true) }
+        return rows.groupBy { it.slotId }
             .entries
-            .flatMap { (_, ids) -> ids.map { it to ids } }
+            .flatMap { (_, group) ->
+                if (locked) {
+                    val rep = group.firstOrNull { it.isSelected } ?: group.minByOrNull { it.versionIndex } ?: group.first()
+                    val single = listOf(rep.id)
+                    group.map { it.id to single }
+                } else {
+                    val ids = group.sortedBy { it.versionIndex }.map { it.id }
+                    ids.map { it to ids }
+                }
+            }
             .toMap()
+    }
 
     private fun randomRows(rnd: Random, maxNodes: Int = 14): List<MessageEntity> {
         val n = rnd.nextInt(1, maxNodes + 1)
@@ -48,7 +58,8 @@ class TimelineOracleTest {
                 else -> listOf(members[rnd.nextInt(members.size)])
             }
         }
-        return allIds.map { id ->
+        val hasUser = rnd.nextBoolean()
+        return allIds.mapIndexed { idx, id ->
             val slot = slotOf.getValue(id)
             testMsg(
                 id = id,
@@ -57,6 +68,7 @@ class TimelineOracleTest {
                 version = membersOf.getValue(slot).indexOf(id),
                 selected = id in selectedOf.getValue(slot),
                 createdAt = rnd.nextLong(0, 6),
+                role = if (hasUser && idx == 0) "User" else "Assistant",
             )
         }.shuffled(rnd)
     }
@@ -80,13 +92,19 @@ class TimelineOracleTest {
     fun `随机槽位_versions逐项相等`() {
         val rnd = Random(20261203)
         var multiVersion = 0
+        var lockedRounds = 0
         repeat(200) { round ->
             val rows = randomRows(rnd)
             val expected = referenceVersions(rows)
             val actual = buildVersions(rows)
             assertEquals(expected, actual, "第 $round 轮 versions 不一致")
             if (expected.values.any { it.size > 1 }) multiVersion++
+            if (rows.any { it.role == "User" }) {
+                lockedRounds++
+                assertTrue(actual.values.all { it.size == 1 }, "第 $round 轮含用户消息却暴露多版本")
+            }
         }
-        assertTrue(multiVersion >= 50)
+        assertTrue(multiVersion >= 30)
+        assertTrue(lockedRounds >= 50)
     }
 }

@@ -8,7 +8,7 @@ import com.mine.mio.core.model.ReceiptPlacement
 import com.mine.mio.core.model.SessionTimeline
 import com.mine.mio.core.model.TokenUsage
 
-// 消息仓库：会话下的自由组合式线性槽位列表（每槽位多版本独立切换），供聊天链路读写消息。
+// 消息仓库：单轨 Agent 线性槽位列表（仅首条用户消息前的开场白允许切换，发消息后锁死并清废稿）。
 interface MessageRepository {
     // 某会话的时间线 + 版本图，单次往返单一快照，供聊天页渲染
     suspend fun getTimeline(sessionId: String): SessionTimeline
@@ -20,6 +20,9 @@ interface MessageRepository {
 
     // 会话内是否已有任何消息（开场白播种前的空判定）
     suspend fun hasAnyMessage(sessionId: String): Boolean
+
+    // 会话内是否已有任何用户消息（为 true 后禁止版本切换，仅开场白在首条用户消息前可切换）
+    suspend fun hasUserMessage(sessionId: String): Boolean = false
 
     // 追加用户消息（新槽位）：幂等 upsert（重试复用原槽位），parts 全量落库；source 标记消息来源（UI 发送 = USER）
     suspend fun appendUser(
@@ -69,7 +72,7 @@ interface MessageRepository {
         regenerateTargetId: String? = null,
     ) = Unit
 
-    // 重生成：给该槽位新增一个版本并置为选中，不动下游槽位
+    // 重生成：单轨覆写目标槽位（清理同槽旧版本，不再派生多版本分支）
     suspend fun regenerate(
         existingId: String,
         id: String,
@@ -115,17 +118,20 @@ interface MessageRepository {
 
     suspend fun messageVersion(id: String): ChatMessage? = versionsOf(id).firstOrNull { it.id == id }
 
-    // 左右切换：把该版本置为当前槽位选中，不动下游槽位
+    // 左右切换：仅允许首条用户消息前的开场白切换；已有用户消息后静默忽略
     suspend fun selectVersion(messageId: String)
 
     // 删当前版本：同槽位仍有其他版本则自动切到相邻版本；若为最后一条则删掉本槽位，不级联下游
     suspend fun delete(messageId: String)
 
-    // 编辑消息：parts 作为同槽位新版本追加并置为选中，原版本及下游槽位保留
+    // 编辑消息：原地覆写目标消息正文，不派生多版本分支
     suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>): ChatMessage
 
     // 截断：删除槽序严格大于该消息的所有下游槽位，保留本槽位及之前；用于用户消息重试
     suspend fun resetAfter(messageId: String)
+
+    // 截断含自身：删除槽序大于等于该消息的所有槽位（本消息及全部下游轮次）；用于助手消息重生成
+    suspend fun resetFrom(messageId: String) = Unit
 
     // 附件引用守卫：该本地路径是否仍被任何消息分片引用（图片/文件两类）。
     // 复用附件（应用内再引用）移除待发 chip 时先查此口，有引用只摘 chip 不删文件。

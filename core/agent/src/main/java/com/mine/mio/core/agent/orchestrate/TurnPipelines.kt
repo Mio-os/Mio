@@ -134,10 +134,15 @@ class TurnPipelines(
         if (targetIndex < 0) return listener.onRunSkipped("MESSAGE_MISSING", "原消息已不存在")
         val target = timeline[targetIndex]
         val fromUser = target.role == ChatRole.User
+        if (!fromUser && timeline.none { it.role == ChatRole.User }) {
+            return listener.onRunSkipped("GREETING_LOCKED", "开场白请直接左右切换，无需重生成")
+        }
         if (fromUser) {
             messageRepo.resetAfter(target.id)
-            reload(request.sessionId)
+        } else {
+            messageRepo.resetFrom(target.id)
         }
+        reload(request.sessionId)
         sessionRepo.touch(request.sessionId)
         val precedingUserId = (targetIndex - 1 downTo 0)
             .firstOrNull { timeline[it].role == ChatRole.User }
@@ -156,7 +161,7 @@ class TurnPipelines(
             presenter = presenter,
             replyId = request.replyId,
             sessionId = request.sessionId,
-            regenerateTargetId = if (fromUser) null else target.id,
+            regenerateTargetId = null,
             allowSteer = false,
             assistant = assistant,
             sessionConfig = resolution.config,

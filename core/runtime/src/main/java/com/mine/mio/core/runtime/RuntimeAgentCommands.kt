@@ -16,6 +16,7 @@ import com.mine.mio.core.kernel.InteractiveResult
 import com.mine.mio.core.kernel.RejectReason
 import com.mine.mio.core.kernel.RunId
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.RunSource
 import java.util.UUID
 import kotlinx.serialization.json.put
@@ -68,7 +69,11 @@ class RuntimeAgentCommands(
         val result = kernel.runInteractive(sessionId, replyId) {
             val session = sessions.getById(sessionId) ?: return@runInteractive null
             val chain = messages.getTimeline(sessionId).messages
-            if (chain.none { it.id == messageId }) return@runInteractive null
+            val target = chain.firstOrNull { it.id == messageId } ?: return@runInteractive null
+            // 首条用户消息前的开场白不允许重生成（直接左右切换即可）。
+            if (target.role == ChatRole.Assistant && chain.none { it.role == ChatRole.User }) {
+                return@runInteractive null
+            }
             TurnRequest.Regenerate(sessionId, messageId, replyId = replyId,
                 assistantId = session.assistantId, promptHistory = chain.takeWhile { it.id != messageId },
                 context = sessions.userRunContext(sessionId))
@@ -98,8 +103,9 @@ class RuntimeAgentCommands(
 
     override suspend fun selectVersion(sessionId: String, versionId: String) {
         runtime.awaitReady()
+        if (busy(sessionId) || messages.hasUserMessage(sessionId)) return
         val versions = messages.getTimeline(sessionId).versions
-        if (!busy(sessionId) && versions.values.any { versionId in it }) {
+        if (versions.values.any { versionId in it }) {
             messages.selectVersion(versionId)
             timeline.changed(sessionId)
         }

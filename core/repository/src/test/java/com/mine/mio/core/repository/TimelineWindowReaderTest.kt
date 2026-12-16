@@ -76,6 +76,26 @@ class TimelineWindowReaderTest {
         assertEquals(listOf("older", "selected"), timeline.versions["selected"])
     }
 
+    @Test
+    fun lockedSessionWithUserMessageCollapsesWindowVersionsToSingleSelectedId() = runBlocking {
+        val source = FakeMessageDao(
+            listOf(
+                row("g_old", 1).copy(slotId = "g", versionIndex = 0, isSelected = false),
+                row("g_sel", 1).copy(slotId = "g", versionIndex = 1, isSelected = true),
+                row("u1", 2).copy(role = "User"),
+                row("a1_old", 3).copy(slotId = "a1", versionIndex = 0, isSelected = false),
+                row("a1_sel", 3).copy(slotId = "a1", versionIndex = 1, isSelected = true),
+            ),
+        )
+
+        val timeline = readTimelineWindow("chat", TimelineWindowRequest(), source, FakeMessagePartDao(source), Direct).timeline
+
+        assertEquals(listOf("g_sel", "u1", "a1_sel"), timeline.messages.map { it.id })
+        assertEquals(listOf("g_sel"), timeline.versions["g_sel"])
+        assertEquals(listOf("u1"), timeline.versions["u1"])
+        assertEquals(listOf("a1_sel"), timeline.versions["a1_sel"])
+    }
+
     private fun row(id: String, slotIndex: Int) =
         MessageEntity(
             id = id,
