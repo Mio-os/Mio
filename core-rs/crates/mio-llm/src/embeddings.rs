@@ -1,7 +1,7 @@
 //! 远端向量嵌入（`/embeddings`、Gemini `batchEmbedContents`）与精排（`/rerank`）纯异步 HTTP 适配。
 
 use crate::types::LlmError;
-use crate::util::{auth_headers, http_failure_message};
+use crate::util::{auth_headers, http_failure_message, resolve_service_api_url};
 use crate::wire_trace::{build_dedup_json_headers, extract_error_detail, HttpWireTrace, WireLogObserver};
 use mio_model::{Provider, ProviderType};
 use serde_json::{json, Value};
@@ -119,7 +119,7 @@ pub async fn rerank_documents_with_observer(
     if documents.is_empty() {
         return Ok(Vec::new());
     }
-    let url = resolve_endpoint_url(provider, "https://api.openai.com/v1", "rerank");
+    let url = resolve_service_api_url(provider, "https://api.openai.com/v1", "rerank");
     let body = json!({
         "model": model_wire_id,
         "query": query,
@@ -164,7 +164,7 @@ async fn embed_batch_openai(
     input_type: Option<EmbeddingInputType>,
     observer: Option<&WireLogObserver>,
 ) -> Result<Vec<Vec<f32>>, LlmError> {
-    let url = resolve_endpoint_url(provider, "https://api.openai.com/v1", "embeddings");
+    let url = resolve_service_api_url(provider, "https://api.openai.com/v1", "embeddings");
     let mut body = json!({
         "model": model_wire_id,
         "input": inputs,
@@ -250,22 +250,16 @@ async fn embed_batch_gemini(
     input_type: Option<EmbeddingInputType>,
     observer: Option<&WireLogObserver>,
 ) -> Result<Vec<Vec<f32>>, LlmError> {
-    let base = provider.base_url.trim().trim_end_matches('/');
-    let base = if base.is_empty() {
-        "https://generativelanguage.googleapis.com/v1beta"
-    } else {
-        base
-    };
     let model_path = if model_wire_id.starts_with("models/") {
         model_wire_id.to_string()
     } else {
         format!("models/{model_wire_id}")
     };
-    let url = if !provider.path.trim().is_empty() {
-        format!("{base}/{}", provider.path.trim().trim_start_matches('/'))
-    } else {
-        format!("{base}/{model_path}:batchEmbedContents")
-    };
+    let url = resolve_service_api_url(
+        provider,
+        "https://generativelanguage.googleapis.com/v1beta",
+        &format!("{model_path}:batchEmbedContents"),
+    );
     let requests: Vec<Value> = inputs
         .iter()
         .map(|text| {
@@ -369,23 +363,6 @@ async fn send_json_post(
     }
     serde_json::from_str::<Value>(&text)
         .map_err(|e| LlmError::Protocol(format!("解析远端 JSON 响应失败：{e}")))
-}
-
-fn resolve_endpoint_url(provider: &Provider, default_base: &str, suffix: &str) -> String {
-    let base = provider.base_url.trim().trim_end_matches('/');
-    let base = if base.is_empty() { default_base } else { base };
-    if !provider.path.trim().is_empty() {
-        let p = provider.path.trim().trim_start_matches('/');
-        return format!("{base}/{p}");
-    }
-    if base.ends_with(&format!("/{suffix}")) {
-        return base.to_string();
-    }
-    if base.ends_with("/v1") || base.contains("/v1/") || base.ends_with("/v2") {
-        format!("{base}/{suffix}")
-    } else {
-        format!("{base}/v1/{suffix}")
-    }
 }
 
 fn parse_f32_array(val: Option<&Value>) -> Result<Vec<f32>, LlmError> {

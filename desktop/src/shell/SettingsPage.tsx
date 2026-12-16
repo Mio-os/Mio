@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { hasNodeCapability } from "@/api/capabilities";
 import {
@@ -39,7 +39,7 @@ import {
   SETTINGS_NAV_MIN_W,
   useLayoutStore,
 } from "@/store/layoutStore";
-import { useNavStore } from "@/store/navStore";
+import { useNavStore, type SettingsSectionId } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { SettingsTreeNav } from "./SettingsTreeNav";
 
@@ -68,9 +68,20 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
   const [createSignal, setCreateSignal] = useState(0);
   const [narrowNavOpen, setNarrowNavOpen] = useState(false);
   const [navResizing, setNavResizing] = useState(false);
-  const [dynamicCreateLabel, setDynamicCreateLabel] = useState<string | null | undefined>(
-    undefined,
-  );
+  const [dynamicCreate, setDynamicCreate] = useState<{
+    section: SettingsSectionId;
+    label: string | null;
+  } | null>(null);
+
+  const handleProvidersCreateLabel = useCallback((label: string | null) => {
+    setDynamicCreate({ section: "providers", label });
+  }, []);
+  const handlePromptsCreateLabel = useCallback((label: string | null) => {
+    setDynamicCreate({ section: "prompts", label });
+  }, []);
+  const handleToolsCreateLabel = useCallback((label: string | null) => {
+    setDynamicCreate({ section: "tools", label });
+  }, []);
 
   const viewportW = viewportWidth ?? (typeof window !== "undefined" ? window.innerWidth : 1280);
 
@@ -87,7 +98,6 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
       detailScrollRef.current.scrollTop = 0;
     }
     setNarrowNavOpen(false);
-    setDynamicCreateLabel(undefined);
   }, [section]);
 
   useEffect(() => {
@@ -107,7 +117,9 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
   const activeLabel = findSettingsSectionLabel(section);
   const hasSubTabs = sectionHasSubTabs(section);
   const createLabel =
-    dynamicCreateLabel === undefined ? getSettingsCreateLabel(section) : dynamicCreateLabel;
+    dynamicCreate && dynamicCreate.section === section
+      ? dynamicCreate.label
+      : getSettingsCreateLabel(section);
 
   const createAction = useMemo<SettingsCreateActionPayload | null>(() => {
     if (!createLabel) return null;
@@ -229,19 +241,19 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
               {section === "providers" && (
                 <ProviderHubSection
                   createSignal={createSignal}
-                  onCreateLabelChange={setDynamicCreateLabel}
+                  onCreateLabelChange={handleProvidersCreateLabel}
                 />
               )}
               {section === "prompts" && (
                 <PromptsSection
                   createSignal={createSignal}
-                  onCreateLabelChange={setDynamicCreateLabel}
+                  onCreateLabelChange={handlePromptsCreateLabel}
                 />
               )}
               {section === "tools" && (
                 <ToolsHubSection
                   createSignal={createSignal}
-                  onCreateLabelChange={setDynamicCreateLabel}
+                  onCreateLabelChange={handleToolsCreateLabel}
                 />
               )}
               {section === "skills" && <SkillsSection createSignal={createSignal} />}

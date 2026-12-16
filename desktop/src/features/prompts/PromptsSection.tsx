@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RegexGroupWithCount, RegexScript, TavernPreset } from "@/api/configTypes";
 import {
   AppIcons,
@@ -53,6 +53,7 @@ export function PromptsSection({
   const client = useNodeStore((s) => s.client);
   const scopeRev = useScopeRevision("presets", "regex");
   const initialSubTab = useNavStore((s) => s.settingsSubTab);
+  const setSettingsSection = useNavStore((s) => s.setSettingsSection);
   const [innerTab, setInnerTab] = useState<PromptsTab>(() =>
     fixedMode ?? (initialSubTab === "regex" ? "regex" : "presets"),
   );
@@ -83,9 +84,8 @@ export function PromptsSection({
     }
   }, [fixedMode, initialSubTab]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onCreateLabelChange?.(tab === "presets" ? "新建提示预设" : "新建显示正则");
-    return () => onCreateLabelChange?.(null);
   }, [tab, onCreateLabelChange]);
 
   async function reload(preferPresetId?: string | null, preferRegexId?: string | null) {
@@ -112,12 +112,12 @@ export function PromptsSection({
 
   useEffect(() => {
     if (!client) return;
-    reload(null, null).catch((e) => setError(String(e)));
+    reload(null, null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(String(e)));
+    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [scopeRev]);
 
   useEffect(() => {
@@ -207,7 +207,14 @@ export function PromptsSection({
   return (
     <div className="flex flex-col gap-4">
       {!fixedMode && (
-        <SettingsSubTabs value={tab} options={PROMPT_TABS} onChange={setInnerTab} />
+        <SettingsSubTabs
+          value={tab}
+          options={PROMPT_TABS}
+          onChange={(next) => {
+            setInnerTab(next);
+            setSettingsSection("prompts", next);
+          }}
+        />
       )}
       <StatusBanner error={error} notice={notice} />
 

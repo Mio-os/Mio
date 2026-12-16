@@ -79,14 +79,35 @@ describe("真实 Sidecar 端到端：创作画廊隔离与 Cloudflare R2 媒体�
 
     await expect(sidecar.client.setMediaCloudOutput(true)).rejects.toThrow();
 
+    // 反例 1：缺少 32 位 Account ID 的伪 R2 域名必须返回可读中文格式提示，绝不复用空值提示或裸露原始 JSON
+    let invalidFormatErr: unknown = null;
+    try {
+      await sidecar.client.connectMediaR2({
+        endpoint: "https://example.r2.cloudflarestorage.com",
+        bucket: "my-bucket",
+        accessKey: "ak",
+        secret: "sk",
+      });
+    } catch (err) {
+      invalidFormatErr = err;
+    }
+    expect(invalidFormatErr).toBeInstanceOf(Error);
+    const invalidMsg = (invalidFormatErr as Error).message;
+    expect(invalidMsg).toContain("32 位 Account ID");
+    expect(invalidMsg).toContain("r2.cloudflarestorage.com");
+    expect(invalidMsg).not.toContain("请输入 R2 S3 API Endpoint");
+    expect(invalidMsg).not.toContain("HTTP 400");
+    expect(invalidMsg).not.toContain('{"code"');
+
+    // 反例 2：空 Endpoint 返回「请输入 R2 S3 API Endpoint」
     await expect(
       sidecar.client.connectMediaR2({
-        endpoint: "https://evil.example.com",
+        endpoint: "   ",
         bucket: "my-bucket",
         accessKey: "ak",
         secret: "sk",
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow("请输入 R2 S3 API Endpoint");
   });
 });
 

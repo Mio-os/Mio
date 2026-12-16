@@ -4,7 +4,7 @@ pub use crate::creation_video_worker::{spawn_video_worker, VideoWorkerDeps};
 use crate::media::MediaStore;
 use crate::r2_media::R2MediaStore;
 use mio_db::ApiKeyCipher;
-use mio_llm::multimodal::comfy_poll_history_auth;
+use mio_llm::multimodal::{comfy_poll_history_auth, VideoProtocolKind};
 use mio_llm::LlmClient;
 use mio_model::{
     invalidate_scopes, ComfyImageJobDto, ImageCreationMode, ImageCreationOrigin,
@@ -54,8 +54,19 @@ fn transform_secret_fields(val: &mut Value, f: &dyn Fn(&str) -> String) {
     }
 }
 
-/// 从 `VideoAccessDto` 提取用于调用多模态视频接口的 `(Provider, model_wire_id)`。
-pub fn build_video_provider(access: &VideoAccessDto) -> Result<(Provider, String), String> {
+/// 从 `VideoAccessDto` 解析出的完整视频渠道配置（含协议、宽高比、分辨率与默认时长）。
+#[derive(Debug, Clone)]
+pub struct ResolvedVideoProfile {
+    pub provider: Provider,
+    pub model_wire_id: String,
+    pub protocol: VideoProtocolKind,
+    pub aspect_ratio: Option<String>,
+    pub resolution: Option<String>,
+    pub default_duration_sec: Option<u32>,
+}
+
+/// 从 `VideoAccessDto` 提取用于调用多模态视频接口的完整协议配置。
+pub fn resolve_video_profile(access: &VideoAccessDto) -> Result<ResolvedVideoProfile, String> {
     let p = &access.profile;
     let base_url = ["baseUrl", "endpoint"]
         .iter()
@@ -89,6 +100,23 @@ pub fn build_video_provider(access: &VideoAccessDto) -> Result<(Provider, String
         .or_else(|| p.get("type"))
         .and_then(Value::as_str)
         .unwrap_or("OpenAI");
+    let protocol = VideoProtocolKind::parse(ptype_raw);
+    let aspect_ratio = ["aspectRatio", "aspect_ratio", "ratio"]
+        .iter()
+        .find_map(|k| p.get(*k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()))
+        .map(ToOwned::to_owned);
+    let resolution = p
+        .get("resolution")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
+    let default_duration_sec = p
+        .get("duration")
+        .or_else(|| p.get("durationSec"))
+        .and_then(Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|d| *d > 0);
     let provider_type = if ptype_raw.to_ascii_lowercase().contains("google")
         || ptype_raw.to_ascii_lowercase().contains("gemini")
     {
@@ -115,7 +143,19 @@ pub fn build_video_provider(access: &VideoAccessDto) -> Result<(Provider, String
         kind: ProviderKind::Model,
         thinking_passback: false,
     };
-    Ok((provider, model_wire_id))
+    Ok(ResolvedVideoProfile {
+        provider,
+        model_wire_id,
+        protocol,
+        aspect_ratio,
+        resolution,
+        default_duration_sec,
+    })
+}
+
+/// 从 `VideoAccessDto` 提取用于调用多模态视频接口的 `(Provider, model_wire_id)`。
+pub fn build_video_provider(access: &VideoAccessDto) -> Result<(Provider, String), String> {
+    resolve_video_profile(access).map(|r| (r.provider, r.model_wire_id))
 }
 
 #[derive(Clone)]
@@ -320,7 +360,7 @@ pub(crate) fn is_terminal_success(status: &str) -> bool {
 pub(crate) fn is_terminal_failure(status: &str) -> bool {
     matches!(
         status.trim().to_ascii_lowercase().as_str(),
-        "failed" | "error" | "cancelled" | "canceled" | "expired"
+        "failed" | "error" | "cancelled" | "canceled" | "expired" | "unknown"
     )
 }
 
@@ -430,5 +470,48 @@ mod tests {
         assert!(same_origin("https://api.openai.com/v1/videos/1/content", "https://api.openai.com/v1"));
         assert!(!same_origin("https://cdn.s3.amazonaws.com/video.mp4?sig=1", "https://api.openai.com/v1"));
         assert!(!same_origin("http://api.openai.com/v1/videos/1", "https://api.openai.com/v1"));
+    }
+
+    #[test]
+    fn resolve_video_profile_extracts_protocol_ratio_resolution_and_duration() {
+        let seedance = VideoAccessDto {
+            profile: serde_json::json!({
+                "id": "v-ark",
+                "name": "火山 Seedance",
+                "protocol": "SEEDANCE",
+                "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+                "wireId": "doubao-seedance",
+                "aspectRatio": "16:9",
+                "resolution": "720p",
+                "duration": 5,
+                "path": ""
+            }),
+            api_key: "sk-ark".into(),
+        };
+        let resolved = resolve_video_profile(&seedance).unwrap();
+        assert_eq!(resolved.protocol, VideoProtocolKind::Seedance);
+        assert_eq!(resolved.model_wire_id, "doubao-seedance");
+        assert_eq!(resolved.aspect_ratio.as_deref(), Some("16:9"));
+        assert_eq!(resolved.resolution.as_deref(), Some("720p"));
+        assert_eq!(resolved.default_duration_sec, Some(5));
+
+        let wanx = VideoAccessDto {
+            profile: serde_json::json!({
+                "id": "v-wanx",
+                "name": "阿里云通义视频",
+                "protocol": "HAPPYHORSE",
+                "baseUrl": "https://dashscope.aliyuncs.com",
+                "wireId": "wan2.1-t2v",
+                "aspectRatio": "9:16",
+                "resolution": "1080P",
+                "duration": 8
+            }),
+            api_key: "sk-dash".into(),
+        };
+        let resolved_wanx = resolve_video_profile(&wanx).unwrap();
+        assert_eq!(resolved_wanx.protocol, VideoProtocolKind::HappyHorse);
+        assert_eq!(resolved_wanx.aspect_ratio.as_deref(), Some("9:16"));
+        assert_eq!(resolved_wanx.resolution.as_deref(), Some("1080P"));
+        assert!(is_terminal_failure("UNKNOWN"));
     }
 }

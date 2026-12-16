@@ -97,7 +97,11 @@ export function CreationPage({ visible = true }: CreationPageProps) {
           <DisconnectedCard />
         ) : (
           <>
-            <StatusBanner error={store.error} notice={store.notice} />
+            <StatusBanner
+              error={store.error}
+              notice={store.notice}
+              onDismiss={store.clearFeedback}
+            />
 
             <div className={mode === "image" ? "block" : "hidden"}>
               <ImageComposerCard

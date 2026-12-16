@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import { AppIcons, SettingsSubTabs, type SegmentedOption } from "@/designsystem";
 import { useNavStore } from "@/store/navStore";
@@ -33,6 +33,7 @@ export function ProviderHubSection({
 }: ProviderHubSectionProps) {
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const initialSubTab = useNavStore((s) => s.settingsSubTab);
+  const setSettingsSection = useNavStore((s) => s.setSettingsSection);
   const [modelEditing, setModelEditing] = useState(false);
 
   const visibleTabs = useMemo(() => {
@@ -73,10 +74,9 @@ export function ProviderHubSection({
     }
   }, [visibleTabs, tab]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const label = tab === "general" && modelEditing ? null : CREATE_LABEL_BY_TAB[tab];
     onCreateLabelChange?.(label);
-    return () => onCreateLabelChange?.(null);
   }, [tab, modelEditing, onCreateLabelChange]);
 
   const handleModelEditingChange = useCallback((hidden: boolean) => {
@@ -91,6 +91,7 @@ export function ProviderHubSection({
         onChange={(next) => {
           setTab(next);
           setModelEditing(false);
+          setSettingsSection("providers", next);
         }}
       />
 

@@ -515,3 +515,99 @@ pub fn json_i32(obj: &Map<String, Value>, key: &str) -> Option<i32> {
         .and_then(Value::as_i64)
         .and_then(|v| i32::try_from(v).ok())
 }
+
+/// 判断单个 URL 路径段是否为 API 版本段（如 `v1`、`v2`、`v3`、`v4`、`v1beta`、`v1alpha`）。
+pub fn is_version_segment(seg: &str) -> bool {
+    let s = seg.trim().to_ascii_lowercase();
+    let Some(rest) = s.strip_prefix('v') else {
+        return false;
+    };
+    let digits_end = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+    if digits_end == 0 {
+        return false;
+    }
+    let tail = &rest[digits_end..];
+    tail.is_empty() || tail == "alpha" || tail == "beta"
+}
+
+/// 检查 URL 路径部分（排除协议、主机名、查询串与锚点）是否已含版本路径段
+/// （兼容 `/v1`、`/v2`、`/v3`、`/v4`、`/v1beta`、`/api/v1`、`/api/v3`、`/compatible-mode/v1` 等）。
+pub fn has_version_path_segment(url: &str) -> bool {
+    let without_query = url.split(['?', '#']).next().unwrap_or(url);
+    let path = if let Some(idx) = without_query.find("://") {
+        let after_scheme = &without_query[idx + 3..];
+        match after_scheme.find('/') {
+            Some(slash) => &after_scheme[slash..],
+            None => "",
+        }
+    } else {
+        without_query
+    };
+    path.split('/')
+        .filter(|seg| !seg.is_empty())
+        .any(is_version_segment)
+}
+
+/// 判断 `provider.path` 是否为空或通用聊天/模型列表默认路径
+/// （`/chat/completions`、`/responses`、`/messages`、`/models`，含带版本前缀形式），
+/// 此类路径仅供聊天流式请求使用，严禁劫持生图、嵌入、精排、语音或视频等非聊天端点。
+pub fn is_default_chat_path(raw_path: &str) -> bool {
+    let cleaned = raw_path
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(raw_path)
+        .trim()
+        .trim_matches('/')
+        .to_ascii_lowercase();
+    if cleaned.is_empty() {
+        return true;
+    }
+    let mut segs: Vec<&str> = cleaned.split('/').filter(|s| !s.is_empty()).collect();
+    if segs.first() == Some(&"api") && segs.get(1).is_some_and(|s| is_version_segment(s)) {
+        segs.drain(..2);
+    } else if segs.first().is_some_and(|s| is_version_segment(s)) {
+        segs.drain(..1);
+    }
+    matches!(
+        segs.as_slice(),
+        ["chat", "completions"] | ["responses"] | ["messages"] | ["models"]
+    )
+}
+
+/// 统一非聊天端点 URL 解析原语（生图 / 嵌入 / 精排 / 语音 / 视频共用）：
+/// 1. `provider.path` 为空或属于通用聊天默认路径时自动忽略，按 `suffix` 拼接目标端点；
+/// 2. 仅保留显式自定义的非聊天 `provider.path`（如自定义代理转发路径）；
+/// 3. 识别任意版本路径段（`/v1`、`/v2`、`/v3`、`/v4`、`/v1beta`、`/api/v3` 等），禁止在已有版本段后重复拼 `/v1`。
+pub fn resolve_service_api_url(provider: &Provider, default_base: &str, suffix: &str) -> String {
+    let base = provider.base_url.trim().trim_end_matches('/');
+    let base = if base.is_empty() {
+        default_base.trim().trim_end_matches('/')
+    } else {
+        base
+    };
+    let custom_path = provider.path.trim();
+    if !is_default_chat_path(custom_path) {
+        let p = custom_path.trim_start_matches('/');
+        if base.ends_with(&format!("/{p}")) {
+            return base.to_string();
+        }
+        return format!("{base}/{p}");
+    }
+    let suffix_clean = suffix.trim().trim_start_matches('/');
+    if suffix_clean.is_empty() || base.ends_with(&format!("/{suffix_clean}")) {
+        return base.to_string();
+    }
+    if has_version_path_segment(base) {
+        format!("{base}/{suffix_clean}")
+    } else {
+        let default_ver = default_base
+            .split(['?', '#'])
+            .next()
+            .unwrap_or(default_base)
+            .split('/')
+            .rev()
+            .find(|seg| is_version_segment(seg))
+            .unwrap_or("v1");
+        format!("{base}/{default_ver}/{suffix_clean}")
+    }
+}

@@ -60,6 +60,11 @@ function AuthImageTile({
   const cachedUrl = useCreationStore((s) => s.blobUrls[key]);
   const failed = useCreationStore((s) => Boolean(s.failedBlobs[key]));
   const ensureImageBlobUrl = useCreationStore((s) => s.ensureImageBlobUrl);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [cachedUrl]);
 
   useEffect(() => {
     if (!cachedUrl && !failed) {
@@ -75,17 +80,18 @@ function AuthImageTile({
       onClick={() => cachedUrl && onOpen(cachedUrl)}
       className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
     >
-      <div className="relative aspect-square w-full overflow-hidden bg-[var(--mio-surface-container)]">
-        {cachedUrl ? (
+      <div className="relative aspect-square min-h-[120px] w-full overflow-hidden bg-[var(--mio-surface-container)]">
+        {cachedUrl && !imgError ? (
           <img
             src={cachedUrl}
             alt={entry.creation?.prompt || "生成作品"}
+            onError={() => setImgError(true)}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
-        ) : failed ? (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
+        ) : failed || imgError ? (
+          <div className="flex h-full min-h-[120px] w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-[11.5px] text-[var(--mio-text-muted)]">
             <AppIcons.Image className="h-5 w-5 opacity-45" />
-            <span>加载失败</span>
+            <span>{imgError ? "图片加载或解码失败" : "加载失败"}</span>
           </div>
         ) : (
           <div className="flex h-full w-full items-center justify-center text-[var(--mio-text-muted)]">
@@ -184,8 +190,13 @@ export function CreationGallery({
   const ensureVideoBlobUrl = useCreationStore((s) => s.ensureVideoBlobUrl);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [imageInfo, setImageInfo] = useState<MediaImageInfo | null>(null);
+  const [lightboxImgError, setLightboxImgError] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<PreviewTarget | null>(null);
   const count = mode === "image" ? images.length : completedVideos.length;
+
+  useEffect(() => {
+    setLightboxImgError(false);
+  }, [preview?.url]);
 
   useEffect(() => {
     if (!preview || preview.kind !== "image") {
@@ -322,13 +333,21 @@ export function CreationGallery({
                 </IconButton>
               </div>
             </div>
-            <div className="flex max-h-[68vh] items-center justify-center overflow-auto bg-[var(--mio-preview-scrim)] p-4">
+            <div className="flex max-h-[68vh] min-h-[200px] items-center justify-center overflow-auto bg-[var(--mio-preview-scrim)] p-4">
               {preview.kind === "image" ? (
-                <img
-                  src={preview.url}
-                  alt="作品大图"
-                  className="max-h-[62vh] max-w-full rounded-[12px] object-contain"
-                />
+                lightboxImgError ? (
+                  <div className="flex min-h-[200px] w-full flex-col items-center justify-center gap-2 py-10 text-[13px] text-[var(--mio-text-muted)]">
+                    <AppIcons.Image className="h-7 w-7 opacity-45" />
+                    <span>图片加载或解码失败</span>
+                  </div>
+                ) : (
+                  <img
+                    src={preview.url}
+                    alt="作品大图"
+                    onError={() => setLightboxImgError(true)}
+                    className="max-h-[62vh] max-w-full rounded-[12px] object-contain"
+                  />
+                )
               ) : preview.loading ? (
                 <div className="flex items-center gap-2 py-16 text-[13px] text-[var(--mio-text-muted)]">
                   <AppIcons.Loading className="h-5 w-5 animate-spin" />
