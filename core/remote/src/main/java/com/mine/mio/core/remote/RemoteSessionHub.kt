@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,14 @@ internal class RemoteSessionHub(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
 ) {
+    internal data class DomainVersions(
+        val interactions: Long,
+        val pendingQueue: Long,
+        val todos: Long,
+        val permission: Long,
+        val liveState: Long,
+    )
+
     internal class SessionBox {
         val running = MutableStateFlow(false)
         val live = MutableStateFlow<AgentLiveView?>(null)
@@ -55,6 +64,21 @@ internal class RemoteSessionHub(
         val todos = MutableStateFlow<List<TodoItem>>(emptyList())
         val refs = AtomicInteger(0)
         val hydrated = AtomicBoolean(false)
+        val interactionsVersion = AtomicLong(0L)
+        val pendingQueueVersion = AtomicLong(0L)
+        val todosVersion = AtomicLong(0L)
+        val permissionVersion = AtomicLong(0L)
+        val liveStateVersion = AtomicLong(0L)
+
+        fun captureVersions(): DomainVersions = synchronized(this) {
+            DomainVersions(
+                interactions = interactionsVersion.get(),
+                pendingQueue = pendingQueueVersion.get(),
+                todos = todosVersion.get(),
+                permission = permissionVersion.get(),
+                liveState = liveStateVersion.get(),
+            )
+        }
     }
 
     internal val partsReconstructor = RemotePartsReconstructor()
@@ -86,17 +110,33 @@ internal class RemoteSessionHub(
             stream.events.collect { env ->
                 when (val ev = env.event) {
                     is ServerEvent.DisplayStarted -> {
-                        box(ev.sessionId).running.value = true
+                        val b = box(ev.sessionId)
+                        synchronized(b) {
+                            b.liveStateVersion.incrementAndGet()
+                            b.running.value = true
+                        }
                         broadcastDisplay(AgentDisplayEvent.Started(ev.sessionId, ev.replyId))
                     }
                     is ServerEvent.DisplayParts -> {
-                        box(ev.sessionId).running.value = true
-                        val parts = partsReconstructor.applyFull(ev.sessionId, ev.replyId, ev.parts)
+                        val b = box(ev.sessionId)
+                        val parts = synchronized(b) {
+                            b.liveStateVersion.incrementAndGet()
+                            b.running.value = true
+                            partsReconstructor.applyFull(ev.sessionId, ev.replyId, ev.parts)
+                        }
                         broadcastDisplay(AgentDisplayEvent.Parts(ev.sessionId, ev.replyId, parts))
                     }
                     is ServerEvent.DisplayPartsDelta -> {
-                        box(ev.sessionId).running.value = true
-                        when (val r = partsReconstructor.applyDelta(ev)) {
+                        val b = box(ev.sessionId)
+                        val r = synchronized(b) {
+                            b.running.value = true
+                            partsReconstructor.applyDelta(ev).also { res ->
+                                if (res is RemotePartsReconstructor.DeltaResult.Applied) {
+                                    b.liveStateVersion.incrementAndGet()
+                                }
+                            }
+                        }
+                        when (r) {
                             is RemotePartsReconstructor.DeltaResult.Applied ->
                                 broadcastDisplay(AgentDisplayEvent.PartDeltas(ev.sessionId, ev.replyId, r.deltas))
                             RemotePartsReconstructor.DeltaResult.Duplicate -> Unit
@@ -117,13 +157,29 @@ internal class RemoteSessionHub(
                         broadcastDisplay(AgentDisplayEvent.Stats(ev.sessionId, ev.replyId, ev.usage, ev.stats))
                     }
                     is ServerEvent.DisplayEnded -> {
-                        box(ev.sessionId).running.value = false
-                        partsReconstructor.clear(ev.sessionId, ev.replyId)
+                        val b = box(ev.sessionId)
+                        synchronized(b) {
+                            b.liveStateVersion.incrementAndGet()
+                            b.interactionsVersion.incrementAndGet()
+                            b.running.value = false
+                            b.live.value = null
+                            b.approvals.value = emptyList()
+                            b.questions.value = emptyList()
+                            partsReconstructor.clear(ev.sessionId, ev.replyId)
+                        }
                         broadcastDisplay(AgentDisplayEvent.Ended(ev.sessionId, ev.replyId))
                     }
                     is ServerEvent.DisplayFailed -> {
-                        box(ev.sessionId).running.value = false
-                        partsReconstructor.clearSession(ev.sessionId)
+                        val b = box(ev.sessionId)
+                        synchronized(b) {
+                            b.liveStateVersion.incrementAndGet()
+                            b.interactionsVersion.incrementAndGet()
+                            b.running.value = false
+                            b.live.value = null
+                            b.approvals.value = emptyList()
+                            b.questions.value = emptyList()
+                            partsReconstructor.clearSession(ev.sessionId)
+                        }
                         broadcastDisplay(AgentDisplayEvent.Failed(ev.sessionId, ev.message, ev.runId))
                     }
                     is ServerEvent.HookExecuted -> {
@@ -140,27 +196,54 @@ internal class RemoteSessionHub(
                         )
                     }
                     is ServerEvent.Terminal -> {
-                        box(ev.sessionId).running.value = false
+                        val b = box(ev.sessionId)
+                        synchronized(b) {
+                            b.liveStateVersion.incrementAndGet()
+                            b.interactionsVersion.incrementAndGet()
+                            b.running.value = false
+                            b.live.value = null
+                            b.approvals.value = emptyList()
+                            b.questions.value = emptyList()
+                            partsReconstructor.clearSession(ev.sessionId)
+                        }
                     }
                     is ServerEvent.LiveState -> {
                         val b = box(ev.sessionId)
-                        b.running.value = ev.running
-                        b.live.value = ev.live?.toDomain()
-                        b.goal.value = ev.goal
+                        synchronized(b) {
+                            b.liveStateVersion.incrementAndGet()
+                            b.running.value = ev.running
+                            b.live.value = ev.live?.toDomain()
+                            b.goal.value = ev.goal
+                        }
                     }
                     is ServerEvent.InteractionsSnapshot -> {
                         val b = box(ev.sessionId)
-                        b.approvals.value = ev.approvals.map { it.toDomain() }
-                        b.questions.value = ev.questions.map { it.toDomain() }
+                        synchronized(b) {
+                            b.interactionsVersion.incrementAndGet()
+                            b.approvals.value = ev.approvals.map { it.toDomain() }
+                            b.questions.value = ev.questions.map { it.toDomain() }
+                        }
                     }
                     is ServerEvent.PermissionState -> {
-                        box(ev.sessionId).permission.value = ev.state
+                        val b = box(ev.sessionId)
+                        synchronized(b) {
+                            b.permissionVersion.incrementAndGet()
+                            b.permission.value = ev.state
+                        }
                     }
                     is ServerEvent.PendingQueueState -> {
-                        box(ev.sessionId).pending.value = ev.items.map { it.toDomain() }
+                        val b = box(ev.sessionId)
+                        synchronized(b) {
+                            b.pendingQueueVersion.incrementAndGet()
+                            b.pending.value = ev.items.map { it.toDomain() }
+                        }
                     }
                     is ServerEvent.TodoState -> {
-                        box(ev.sessionId).todos.value = ev.items
+                        val b = box(ev.sessionId)
+                        synchronized(b) {
+                            b.todosVersion.incrementAndGet()
+                            b.todos.value = ev.items
+                        }
                     }
                     is ServerEvent.SessionSnapshot -> applySnapshot(ev.snapshot)
                     is ServerEvent.Invalidate -> {
@@ -192,34 +275,67 @@ internal class RemoteSessionHub(
     fun goalStateFlow(sessionId: String): StateFlow<Goal?> = box(sessionId).goal.asStateFlow()
 
     fun applyPermission(sessionId: String, state: SessionPermissionState) {
-        box(sessionId).permission.value = state
+        val b = box(sessionId)
+        synchronized(b) {
+            b.permissionVersion.incrementAndGet()
+            b.permission.value = state
+        }
     }
 
     fun optimisticRemovePending(sessionId: String, pendingId: String) {
         val b = boxes[sessionId] ?: return
-        b.pending.value = b.pending.value.filterNot { it.id == pendingId }
+        synchronized(b) {
+            b.pendingQueueVersion.incrementAndGet()
+            b.pending.value = b.pending.value.filterNot { it.id == pendingId }
+        }
     }
 
-    fun applySnapshot(snapshot: SessionSnapshotDto) {
+    fun applySnapshot(snapshot: SessionSnapshotDto, captured: DomainVersions? = null) {
         val b = box(snapshot.sessionId)
-        b.hydrated.set(true)
-        b.running.value = snapshot.running
-        b.live.value = snapshot.live?.toDomain()
-        b.goal.value = snapshot.goal
-        b.approvals.value = snapshot.approvals.map { it.toDomain() }
-        b.questions.value = snapshot.questions.map { it.toDomain() }
-        b.permission.value = snapshot.permission
-        b.pending.value = snapshot.pending.map { it.toDomain() }
-        b.todos.value = snapshot.todos
-        val liveReplyId = snapshot.liveReplyId
-        val liveReplyParts = snapshot.liveReplyParts
-        if (snapshot.running && !liveReplyId.isNullOrBlank() && liveReplyParts != null) {
-            val hydrated = partsReconstructor.hydrate(snapshot.sessionId, liveReplyId, liveReplyParts, snapshot.liveReplyRev)
-            if (hydrated != null) {
-                broadcastDisplay(AgentDisplayEvent.Parts(snapshot.sessionId, liveReplyId, hydrated))
+        var hydratedParts: Pair<String, List<com.mine.mio.core.model.ChatMessagePart>>? = null
+        synchronized(b) {
+            b.hydrated.set(true)
+            if (captured == null || b.liveStateVersion.get() == captured.liveState) {
+                b.liveStateVersion.incrementAndGet()
+                b.running.value = snapshot.running
+                b.live.value = snapshot.live?.toDomain()
+                b.goal.value = snapshot.goal
+                val liveReplyId = snapshot.liveReplyId
+                val liveReplyParts = snapshot.liveReplyParts
+                if (snapshot.running && !liveReplyId.isNullOrBlank() && liveReplyParts != null) {
+                    val hydrated = partsReconstructor.hydrate(
+                        snapshot.sessionId,
+                        liveReplyId,
+                        liveReplyParts,
+                        snapshot.liveReplyRev,
+                    )
+                    if (hydrated != null) {
+                        hydratedParts = liveReplyId to hydrated
+                    }
+                } else if (!snapshot.running) {
+                    partsReconstructor.clearSession(snapshot.sessionId)
+                }
             }
-        } else if (!snapshot.running) {
-            partsReconstructor.clearSession(snapshot.sessionId)
+            if (captured == null || b.interactionsVersion.get() == captured.interactions) {
+                b.interactionsVersion.incrementAndGet()
+                b.approvals.value = snapshot.approvals.map { it.toDomain() }
+                b.questions.value = snapshot.questions.map { it.toDomain() }
+            }
+            if (captured == null || b.permissionVersion.get() == captured.permission) {
+                b.permissionVersion.incrementAndGet()
+                b.permission.value = snapshot.permission
+            }
+            if (captured == null || b.pendingQueueVersion.get() == captured.pendingQueue) {
+                b.pendingQueueVersion.incrementAndGet()
+                b.pending.value = snapshot.pending.map { it.toDomain() }
+            }
+            if (captured == null || b.todosVersion.get() == captured.todos) {
+                b.todosVersion.incrementAndGet()
+                b.todos.value = snapshot.todos
+            }
+        }
+        hydratedParts?.let { (replyId, parts) ->
+            broadcastDisplay(AgentDisplayEvent.Parts(snapshot.sessionId, replyId, parts))
         }
     }
 
@@ -233,12 +349,13 @@ internal class RemoteSessionHub(
     suspend fun refreshSnapshot(sessionId: String): Boolean {
         if (sessionId.isBlank()) return false
         return runCatching {
+            val captured = box(sessionId).captureVersions()
             val snap = if ((boxes[sessionId]?.refs?.get() ?: 0) > 0) {
                 client.postEmpty<SessionSnapshotDto>("/sessions/${enc(sessionId)}/watch")
             } else {
                 client.get<SessionSnapshotDto>("/sessions/${enc(sessionId)}/snapshot")
             }
-            applySnapshot(snap)
+            applySnapshot(snap, captured)
             true
         }.getOrDefault(false)
     }
@@ -248,10 +365,11 @@ internal class RemoteSessionHub(
         val b = box(sessionId)
         val count = b.refs.incrementAndGet()
         if (count == 1) {
+            val captured = b.captureVersions()
             stream.scope.launch {
                 runCatching {
                     val snap = client.postEmpty<SessionSnapshotDto>("/sessions/${enc(sessionId)}/watch")
-                    applySnapshot(snap)
+                    applySnapshot(snap, captured)
                 }
             }
         }
@@ -287,10 +405,11 @@ internal class RemoteSessionHub(
     private fun reconcileWatchedSessions() {
         val active = watchedSessionIds()
         active.forEach { sid ->
+            val captured = box(sid).captureVersions()
             stream.scope.launch {
                 runCatching {
                     val snap = client.postEmpty<SessionSnapshotDto>("/sessions/${enc(sid)}/watch")
-                    applySnapshot(snap)
+                    applySnapshot(snap, captured)
                 }
             }
         }

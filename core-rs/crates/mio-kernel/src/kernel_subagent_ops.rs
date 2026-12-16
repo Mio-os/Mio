@@ -31,14 +31,29 @@ impl AgentKernel {
         self.dispatch_subagent_inner(req, true).await
     }
 
-    /// 向父会话投递子代理结算回执（同时唤醒 `AgentLoop` 扇出屏障或在父空闲时拉起续跑）。
+    /// 向父会话投递子代理结算回执（同时唤醒 `AgentLoop` 扇出屏障或在父空闲时拉起续跑）；
+    /// 投递前核验父会话仍在数据库存活且未处于删除流程，杜绝已删父会话复活幽灵 `SessionActor`。
     pub async fn deliver_subagent_receipt(
         &self,
         parent_session_id: &str,
         receipt_id: String,
         content: String,
     ) {
-        let actor = self.ensure_session_actor(parent_session_id).await;
+        if self.is_session_deleting(parent_session_id) {
+            return;
+        }
+        let pid = parent_session_id.to_string();
+        let exists = self
+            .db
+            .run_blocking(move |d| Ok(d.get_session(&pid)?.is_some()))
+            .await
+            .unwrap_or(false);
+        if !exists {
+            return;
+        }
+        let Some(actor) = self.ensure_live_session_actor(parent_session_id).await else {
+            return;
+        };
         let _ = actor
             .send(crate::actor::SessionCommand::DeliverReceipt {
                 receipt_id,
@@ -287,6 +302,24 @@ impl AgentKernel {
                     }
                 } => kind,
             };
+
+            let parent_alive = !kernel_bg.is_session_deleting(&parent_bg)
+                && kernel_bg
+                    .db
+                    .run_blocking({
+                        let pid = parent_bg.clone();
+                        move |d| Ok(d.get_session(&pid)?.is_some())
+                    })
+                    .await
+                    .unwrap_or(false);
+            if !parent_alive {
+                let _ = crate::agent_tools::finalize_subagent_worktree(worktree_lease, None).await;
+                kernel_bg.subagent_stalls.unregister(&child_bg);
+                kernel_bg
+                    .subagents
+                    .mark_terminal(&agent_bg, SubagentStatus::Aborted, None);
+                return;
+            }
 
             kernel_bg
                 .hooks
@@ -608,6 +641,38 @@ mod tests {
             mio_model::terminal_kind::COMPLETED
         );
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn deliver_subagent_receipt_skips_deleted_parent_without_spawning_ghost_actor() {
+        let dir = std::env::temp_dir().join(format!("mio-subagent-ghost-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).expect("db");
+        let kernel = AgentKernel::with_data_dir(db, dir.clone());
+
+        // 反例：父会话已删除（DB 不存在），deliver_subagent_receipt 必须直接跳过且绝不创建幽灵 SessionActor
+        kernel
+            .deliver_subagent_receipt("parent-deleted", "rcpt-1".into(), "子代理回执".into())
+            .await;
+        assert!(
+            kernel.existing_session_actor("parent-deleted").await.is_none(),
+            "已删父会话收到子代理回执绝不能复活幽灵 SessionActor"
+        );
+
+        // 正例边界：存活父会话可正常投递回执
+        let live_parent = kernel
+            .create_session(&mio_model::NewChatDto::default())
+            .await
+            .unwrap();
+        let _actor = kernel.ensure_session_actor(&live_parent.id).await;
+        kernel
+            .deliver_subagent_receipt(&live_parent.id, "rcpt-2".into(), "正常回执".into())
+            .await;
+        assert!(kernel.existing_session_actor(&live_parent.id).await.is_some());
+
+        kernel.delete_session_clean(&live_parent.id).await.unwrap();
+        assert!(kernel.existing_session_actor(&live_parent.id).await.is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

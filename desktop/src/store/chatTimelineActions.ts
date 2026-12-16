@@ -1,6 +1,7 @@
 import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/socketContract";
 import { makeClientId, type ChatState } from "./chatServerEvents";
+import { bumpSessionDomain } from "./chatStreamLifecycle";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
@@ -30,6 +31,7 @@ export async function runRegenerateMessage(
 
   const replyId = makeClientId("reply");
   const rollback = (errorMsg?: string) => {
+    bumpSessionDomain(sid, "liveState");
     set((s) => {
       const nextGen = { ...s.generatingSessions };
       delete nextGen[sid];
@@ -44,6 +46,7 @@ export async function runRegenerateMessage(
   };
 
   try {
+    bumpSessionDomain(sid, "liveState");
     set((s) => ({
       messages: truncatedMessages,
       versions: singletonVersions,

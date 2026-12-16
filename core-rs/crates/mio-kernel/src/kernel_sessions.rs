@@ -415,6 +415,29 @@ impl AgentKernel {
         map.get(session_id).filter(|tx| !tx.is_closed()).cloned()
     }
 
+    /// 仅在会话未处于删除中时获取或创建 Actor（持 `sessions` 锁复核 `deleting_sessions`，杜绝与删会话竞态复活幽灵 Actor）。
+    pub(crate) async fn ensure_live_session_actor(
+        &self,
+        session_id: &str,
+    ) -> Option<mpsc::Sender<SessionCommand>> {
+        if self.is_session_deleting(session_id) {
+            return None;
+        }
+        let _ = self.permission_state(session_id).await;
+        let mut map = self.sessions.lock().await;
+        if self.is_session_deleting(session_id) {
+            return None;
+        }
+        if let Some(tx) = map.get(session_id) {
+            if !tx.is_closed() {
+                return Some(tx.clone());
+            }
+        }
+        let tx = self.spawn_session_actor_inner(session_id);
+        map.insert(session_id.to_string(), tx.clone());
+        Some(tx)
+    }
+
     /// 为指定会话获取或懒创建独立 Actor 通道。
     pub async fn ensure_session_actor(&self, session_id: &str) -> mpsc::Sender<SessionCommand> {
         let _ = self.permission_state(session_id).await;
@@ -424,7 +447,13 @@ impl AgentKernel {
                 return tx.clone();
             }
         }
-        let tx = SessionActor::spawn(
+        let tx = self.spawn_session_actor_inner(session_id);
+        map.insert(session_id.to_string(), tx.clone());
+        tx
+    }
+
+    fn spawn_session_actor_inner(&self, session_id: &str) -> mpsc::Sender<SessionCommand> {
+        SessionActor::spawn(
             session_id.to_string(),
             self.db.clone(),
             self.llm.clone(),
@@ -453,9 +482,7 @@ impl AgentKernel {
             self.automations.clone(),
             self.round_auto_tx.clone(),
             self.user_profile.clone(),
-        );
-        map.insert(session_id.to_string(), tx.clone());
-        tx
+        )
     }
 
     /// 懒创建新会话并持久化（未指定助手时按全局 `defaultAssistantId` → `a1` 回落，配置继承全局默认基线）。

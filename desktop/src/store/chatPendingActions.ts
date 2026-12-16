@@ -2,26 +2,32 @@ import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessagePart, PendingMessageItem } from "@/api/types";
 import type { ChatState } from "./chatStateTypes";
+import {
+  bumpDomainGlobal,
+  bumpSessionDomain,
+  getGlobalDomainVersion,
+  getSessionDomainVersion,
+  isSessionDomainCurrent,
+} from "./chatStreamLifecycle";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
 
-let pendingQueueVersion = 0;
-
-/** 采样当前待发队列单调版本号，供 HTTP 拉取（listPendingMessages / watchSession）防慢响应覆盖新 SSE。 */
-export function getPendingQueueVersion(): number {
-  return pendingQueueVersion;
+/** 采样待发队列单调版本号（按会话隔离），供 HTTP 拉取（listPendingMessages / watchSession）防慢响应覆盖新 SSE。 */
+export function getPendingQueueVersion(sid?: string): number {
+  return sid ? getSessionDomainVersion(sid, "pendingQueue") : getGlobalDomainVersion("pendingQueue");
 }
 
 /** 推进待发队列单调版本号（SSE 权威更新、切会话、乐观修改或 HTTP 落盘时调用）。 */
-export function bumpPendingQueueVersion(): number {
-  pendingQueueVersion += 1;
-  return pendingQueueVersion;
+export function bumpPendingQueueVersion(sid?: string): number {
+  return sid ? bumpSessionDomain(sid, "pendingQueue") : bumpDomainGlobal("pendingQueue");
 }
 
 /** 校验在途请求启动时的版本是否仍为当前最新，若期间有更新鲜 SSE 或状态切换则返回 false。 */
-export function isPendingQueueVersionCurrent(versionAtStart: number): boolean {
-  return pendingQueueVersion === versionAtStart;
+export function isPendingQueueVersionCurrent(versionAtStart: number, sid?: string): boolean {
+  return sid
+    ? isSessionDomainCurrent(sid, "pendingQueue", versionAtStart)
+    : getGlobalDomainVersion("pendingQueue") === versionAtStart;
 }
 
 /** 投影服务端权威 SSE `pending_queue` 事件：立刻推进版本号，使更早发出的在途 HTTP 列表/快照自然失效。 */
@@ -32,7 +38,7 @@ export function applyServerPendingQueue(
   items: PendingMessageItem[],
 ): void {
   if (get().activeSessionId !== sid) return;
-  bumpPendingQueueVersion();
+  bumpPendingQueueVersion(sid);
   set({ pendingQueue: items });
 }
 
@@ -48,11 +54,11 @@ async function refreshPendingQueue(
     if (clearBannerError) set({ bannerError: null });
     return;
   }
-  const listVer = bumpPendingQueueVersion();
+  const listVer = bumpPendingQueueVersion(sid);
   const pending = await client.listPendingMessages(sid).catch(() => null);
   if (get().activeSessionId !== sid) return;
-  if (pending !== null && isPendingQueueVersionCurrent(listVer)) {
-    bumpPendingQueueVersion();
+  if (pending !== null && isPendingQueueVersionCurrent(listVer, sid)) {
+    bumpPendingQueueVersion(sid);
     set(
       clearBannerError
         ? { pendingQueue: pending, bannerError: null }
@@ -79,18 +85,18 @@ export function reconcilePendingQueueOnTerminal(
   if (!client || typeof client.listPendingMessages !== "function") return;
   const cur = get();
   if (cur.activeSessionId !== sid || cur.pendingQueue.length === 0) return;
-  const versionAtStart = getPendingQueueVersion();
+  const versionAtStart = getPendingQueueVersion(sid);
   client
     .listPendingMessages(sid)
     .then((items) => {
       if (
         isStale() ||
         get().activeSessionId !== sid ||
-        !isPendingQueueVersionCurrent(versionAtStart)
+        !isPendingQueueVersionCurrent(versionAtStart, sid)
       ) {
         return;
       }
-      bumpPendingQueueVersion();
+      bumpPendingQueueVersion(sid);
       set({ pendingQueue: Array.isArray(items) ? items : [] });
     })
     .catch(() => {});
@@ -165,15 +171,15 @@ export async function runDeletePending(
   const sid = get().activeSessionId;
   if (!client || !sid) return;
   const prev = get().pendingQueue;
-  const optimisticVer = bumpPendingQueueVersion();
+  const optimisticVer = bumpPendingQueueVersion(sid);
   set({ pendingQueue: prev.filter((item) => item.id !== pendingId) });
   try {
     await client.deletePending(sid, pendingId);
   } catch (err) {
     const errMsg = `取消排队消息失败：${err instanceof Error ? err.message : String(err)}`;
     if (get().activeSessionId !== sid) return;
-    if (isPendingQueueVersionCurrent(optimisticVer)) {
-      bumpPendingQueueVersion();
+    if (isPendingQueueVersionCurrent(optimisticVer, sid)) {
+      bumpPendingQueueVersion(sid);
       set({ pendingQueue: prev, bannerError: errMsg });
     } else {
       set({ bannerError: errMsg });

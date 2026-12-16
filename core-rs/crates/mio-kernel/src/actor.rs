@@ -22,6 +22,7 @@ use mio_tools::{
     WorkEnvStore, WorkspaceStore,
 };
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex as AsyncMutex};
@@ -130,7 +131,10 @@ pub enum SessionCommand {
         run_id: String,
         outcome: TurnOutcome,
     },
-    Shutdown,
+    Shutdown {
+        discard_partial: bool,
+        reply: Option<oneshot::Sender<Option<tokio::task::JoinHandle<()>>>>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -142,6 +146,8 @@ pub struct SubmitReply {
 struct ActiveRun {
     run_id: String,
     cancel: CancellationToken,
+    discard_on_cancel: Arc<AtomicBool>,
+    task: Option<tokio::task::JoinHandle<()>>,
 }
 
 /// 每会话独立 Tokio Actor：持有本会话的 `SessionInbox`、活跃运行句柄与在飞展示态。
@@ -186,65 +192,23 @@ pub struct SessionActor {
 impl SessionActor {
     #[allow(clippy::too_many_arguments)]
     pub fn spawn(
-        session_id: String,
-        db: MioDb,
-        llm: LlmClient,
-        retry_config: LlmRetryConfig,
-        events_tx: broadcast::Sender<ServerEvent>,
-        runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
+        session_id: String, db: MioDb, llm: LlmClient, retry_config: LlmRetryConfig,
+        events_tx: broadcast::Sender<ServerEvent>, runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
         sessions: Weak<AsyncMutex<HashMap<String, mpsc::Sender<SessionCommand>>>>,
-        tools: Arc<ToolRegistry>,
-        tool_reveal: ToolRevealRegistry,
-        context_views: ContextViewStore,
-        tool_spills: ToolOutputSpillStore,
-        goals: GoalStore,
-        tool_descriptions: ToolDescriptionStore,
-        interactions: Arc<InteractionHub>,
-        workspaces: Arc<WorkspaceStore>,
-        workenvs: Arc<WorkEnvStore>,
-        skills: Arc<SkillStore>,
-        knowledge_pipeline: KnowledgePipeline,
-        memory: MemoryStore,
-        memory_extractor: MemoryAutoExtractor,
-        trace: SessionTraceStore,
-        hooks: AgentHookBus,
-        mcp_runtime: McpRuntimeManager,
-        plugins: Arc<PluginStore>,
-        plugin_runtime: PluginRuntimeBundle,
-        automations: AutomationStore,
-        round_auto_tx: mpsc::UnboundedSender<(String, String)>,
+        tools: Arc<ToolRegistry>, tool_reveal: ToolRevealRegistry, context_views: ContextViewStore,
+        tool_spills: ToolOutputSpillStore, goals: GoalStore, tool_descriptions: ToolDescriptionStore,
+        interactions: Arc<InteractionHub>, workspaces: Arc<WorkspaceStore>, workenvs: Arc<WorkEnvStore>,
+        skills: Arc<SkillStore>, knowledge_pipeline: KnowledgePipeline, memory: MemoryStore,
+        memory_extractor: MemoryAutoExtractor, trace: SessionTraceStore, hooks: AgentHookBus,
+        mcp_runtime: McpRuntimeManager, plugins: Arc<PluginStore>, plugin_runtime: PluginRuntimeBundle,
+        automations: AutomationStore, round_auto_tx: mpsc::UnboundedSender<(String, String)>,
         user_profile: UserProfileStore,
     ) -> mpsc::Sender<SessionCommand> {
         Self::spawn_with_idle_ttl(
-            session_id,
-            db,
-            llm,
-            retry_config,
-            events_tx,
-            runs,
-            sessions,
-            SESSION_ACTOR_IDLE_TTL,
-            tools,
-            tool_reveal,
-            context_views,
-            tool_spills,
-            goals,
-            tool_descriptions,
-            interactions,
-            workspaces,
-            workenvs,
-            skills,
-            knowledge_pipeline,
-            memory,
-            memory_extractor,
-            trace,
-            hooks,
-            mcp_runtime,
-            plugins,
-            plugin_runtime,
-            automations,
-            round_auto_tx,
-            user_profile,
+            session_id, db, llm, retry_config, events_tx, runs, sessions, SESSION_ACTOR_IDLE_TTL,
+            tools, tool_reveal, context_views, tool_spills, goals, tool_descriptions, interactions,
+            workspaces, workenvs, skills, knowledge_pipeline, memory, memory_extractor, trace,
+            hooks, mcp_runtime, plugins, plugin_runtime, automations, round_auto_tx, user_profile,
         )
     }
 
@@ -695,8 +659,26 @@ impl SessionActor {
                         }
                     }
                 }
-                SessionCommand::Shutdown => {
-                    self.cancel_active();
+                SessionCommand::Shutdown {
+                    discard_partial,
+                    reply,
+                } => {
+                    self.hard_stopped = true;
+                    self.goals.stop(&self.session_id);
+                    let handle = self.active_run.take().and_then(|mut active| {
+                        if discard_partial {
+                            active.discard_on_cancel.store(true, Ordering::SeqCst);
+                        }
+                        active.cancel.cancel();
+                        active.task.take()
+                    });
+                    if let Ok(mut live) = self.live_state.lock() {
+                        live.clear();
+                    }
+                    self.rx.close();
+                    if let Some(tx) = reply {
+                        let _ = tx.send(handle);
+                    }
                     break;
                 }
             }
@@ -722,10 +704,7 @@ impl SessionActor {
             );
         }
 
-        self.active_run = Some(ActiveRun {
-            run_id: run_id.clone(),
-            cancel: cancel.clone(),
-        });
+        let discard_on_cancel = Arc::new(AtomicBool::new(false));
         if let Ok(mut live) = self.live_state.lock() {
             live.begin_turn(&run_id, &spec.reply_id);
         }
@@ -758,11 +737,25 @@ impl SessionActor {
             user_profile: self.user_profile.clone(),
         };
         let self_tx = self.self_tx.clone();
-        tokio::spawn(async move {
-            let outcome = runner.execute(spec, cancel).await;
-            let _ = self_tx
-                .send(SessionCommand::RunFinished { run_id, outcome })
+        let run_id_for_task = run_id.clone();
+        let cancel_for_task = cancel.clone();
+        let discard_for_task = discard_on_cancel.clone();
+        let handle = tokio::spawn(async move {
+            let outcome = runner
+                .execute(spec, cancel_for_task, discard_for_task)
                 .await;
+            let _ = self_tx
+                .send(SessionCommand::RunFinished {
+                    run_id: run_id_for_task,
+                    outcome,
+                })
+                .await;
+        });
+        self.active_run = Some(ActiveRun {
+            run_id,
+            cancel,
+            discard_on_cancel,
+            task: Some(handle),
         });
     }
 
