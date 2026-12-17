@@ -7,7 +7,10 @@ use crate::runner::now_epoch_ms;
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::{ServerEvent, ToolAccess};
-use mio_tools::{ProcessManager, ProcessStatus, Tool, ToolCallContext, ToolRegistry, ToolResult};
+use mio_tools::{
+    ProcessManager, ProcessStatus, ProcessStopOutcome, Tool, ToolCallContext, ToolRegistry,
+    ToolResult,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -232,6 +235,53 @@ struct UnifiedJobRow {
     detail: String,
 }
 
+/// 统一媒体作业会话可见性判据（对齐 JVM `BackgroundJobSnapshot.visibleTo`）：
+/// 无归属（全局/旧数据）或空调用会话放行；否则仅对同会话（`session:{sid}` 或裸 `{sid}`）可见。
+pub(crate) fn is_media_owner_visible(owner: &str, caller_session_id: &str) -> bool {
+    let owner = owner.trim();
+    let sid = caller_session_id.trim();
+    if sid.is_empty() || owner.is_empty() {
+        return true;
+    }
+    owner == sid || owner.strip_prefix("session:") == Some(sid)
+}
+
+/// 统一视频任务阶段到标准后台作业小写状态（`running` / `finished` / `cancelled` / `failed`）。
+pub(crate) fn video_phase_state(phase: &str) -> &'static str {
+    let trimmed = phase.trim();
+    match trimmed {
+        "排队中" | "生成中" | "处理中" => return "running",
+        "完成" | "已完成" => return "finished",
+        "已暂停" | "已停止" | "已取消" => return "cancelled",
+        "失败" => return "failed",
+        _ => {}
+    }
+    match trimmed.to_ascii_uppercase().as_str() {
+        "QUEUED" | "RUNNING" => "running",
+        "COMPLETED" | "DONE" | "SUCCEEDED" => "finished",
+        "PAUSED" | "CANCELLED" | "CANCELED" | "STOPPED" => "cancelled",
+        _ => "failed",
+    }
+}
+
+/// 统一 ComfyUI 任务状态到标准后台作业小写状态（`running` / `finished` / `cancelled` / `failed`）。
+pub(crate) fn comfy_job_state(state: &str) -> &'static str {
+    let trimmed = state.trim();
+    match trimmed {
+        "生成中" | "待提交" | "排队中" => return "running",
+        "完成" | "已完成" | "已保存" => return "finished",
+        "已暂停" | "已停止" | "已取消" => return "cancelled",
+        "失败" => return "failed",
+        _ => {}
+    }
+    match trimmed.to_ascii_uppercase().as_str() {
+        "RUNNING" | "QUEUED" | "PENDING" => "running",
+        "COMPLETED" | "DONE" | "SUCCEEDED" => "finished",
+        "PAUSED" | "CANCELLED" | "CANCELED" | "STOPPED" => "cancelled",
+        _ => "failed",
+    }
+}
+
 fn collect_session_jobs(
     session_id: &str,
     processes: &ProcessManager,
@@ -239,54 +289,39 @@ fn collect_session_jobs(
 ) -> Vec<UnifiedJobRow> {
     let mut rows = Vec::new();
     for (id, cmd, st) in processes.list_for_session(session_id) {
-        let (state, detail) = match st {
-            ProcessStatus::Running => ("running".to_string(), String::new()),
-            ProcessStatus::Exited(0) => ("finished".to_string(), "exit=0".to_string()),
-            ProcessStatus::Exited(c) => ("failed".to_string(), format!("exit={c}")),
-            ProcessStatus::Killed => ("cancelled".to_string(), "killed".to_string()),
+        let detail = match st {
+            ProcessStatus::Running => String::new(),
+            ProcessStatus::Exited(c) => format!("exit={c}"),
+            ProcessStatus::Killed => "killed".to_string(),
         };
         rows.push(UnifiedJobRow {
             id,
             kind: "命令",
-            state,
+            state: st.state_label().to_string(),
             title: cmd.chars().take(60).collect(),
             detail,
         });
     }
-    let owner_tag = format!("session:{session_id}");
     for v in profiles.list_video_tasks() {
-        if !v.owner.is_empty() && v.owner != owner_tag && v.owner != session_id {
+        if !is_media_owner_visible(&v.owner, session_id) {
             continue;
         }
-        let state = match v.phase.to_ascii_uppercase().as_str() {
-            "QUEUED" | "RUNNING" => "running",
-            "COMPLETED" | "DONE" => "finished",
-            "PAUSED" | "CANCELLED" => "cancelled",
-            _ => "failed",
-        };
         rows.push(UnifiedJobRow {
             id: v.id,
             kind: "媒体",
-            state: state.to_string(),
+            state: video_phase_state(&v.phase).to_string(),
             title: v.prompt.chars().take(60).collect(),
             detail: v.detail,
         });
     }
     for c in profiles.list_comfy_jobs() {
-        if !c.owner.is_empty() && c.owner != owner_tag && c.owner != session_id {
+        if !is_media_owner_visible(&c.owner, session_id) {
             continue;
         }
-        let state = if c.state == "生成中" || c.state == "待提交" {
-            "running"
-        } else if c.state == "完成" || c.state == "已完成" {
-            "finished"
-        } else {
-            "failed"
-        };
         rows.push(UnifiedJobRow {
             id: c.id,
             kind: "媒体",
-            state: state.to_string(),
+            state: comfy_job_state(&c.state).to_string(),
             title: format!("ComfyUI {}", c.detail),
             detail: c.state,
         });
@@ -441,22 +476,42 @@ impl Tool for JobOutputTool {
             }
         }
 
-        // 2. 视频/ComfyUI 媒体作业
-        let owner = format!("session:{}", ctx.session_id);
-        if let Some(v) = self.profiles.find_video_task(id, &owner) {
+        // 2. 视频/ComfyUI 媒体作业（与 job_list / job_cancel 共享同一会话可见性与状态映射）
+        if let Some(v) = self
+            .profiles
+            .get_video_task(id)
+            .filter(|t| is_media_owner_visible(&t.owner, &ctx.session_id))
+        {
             return ToolResult::ok(format!(
-                "视频作业 {id}\n状态：{}\n配置：{}\n提示词：{}\n详情：{}",
-                v.phase, v.profile_name, v.prompt, v.detail
+                "视频作业 {id}\n状态：{}（{}）\n配置：{}\n提示词：{}\n详情：{}",
+                video_phase_state(&v.phase),
+                v.phase,
+                v.profile_name,
+                v.prompt,
+                v.detail
             ));
         }
-        if let Some(c) = self.profiles.get_comfy_job(id, &owner) {
+        if let Some(c) = self
+            .profiles
+            .get_comfy_job(id, "")
+            .filter(|j| is_media_owner_visible(&j.owner, &ctx.session_id))
+        {
             return ToolResult::ok(format!(
-                "ComfyUI 作业 {id}\n状态：{}\n详情：{}",
-                c.state, c.detail
+                "ComfyUI 作业 {id}\n状态：{}（{}）\n详情：{}",
+                comfy_job_state(&c.state),
+                c.state,
+                c.detail
             ));
         }
         ToolResult::err(format!("未找到属于当前会话的后台作业 {id}。"))
     }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JobCancelArgs {
+    #[serde(default)]
+    job_id: Option<String>,
 }
 
 struct JobCancelTool {
@@ -489,23 +544,67 @@ impl Tool for JobCancelTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(id) = args
-            .get("job_id")
-            .and_then(Value::as_str)
+        let parsed: JobCancelArgs = match serde_json::from_value(Value::Object(args.clone())) {
+            Ok(v) => v,
+            Err(e) => {
+                return ToolResult::err(format!(
+                    "job_cancel 参数格式错误：{e}（支持参数：job_id）"
+                ));
+            }
+        };
+        let Some(id) = parsed
+            .job_id
+            .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
         else {
             return ToolResult::err("缺少参数 job_id。");
         };
-        if self.processes.stop(&ctx.session_id, id).is_ok() {
-            return ToolResult::ok(format!("已请求取消后台进程作业 {id}。"));
+        match self.processes.stop(&ctx.session_id, id) {
+            ProcessStopOutcome::Signalled => {
+                return ToolResult::ok(format!("已请求取消后台进程作业 {id}。"));
+            }
+            ProcessStopOutcome::AlreadyStopping => {
+                return ToolResult::ok(format!("作业 {id} 正在终止中，无需重复取消。"));
+            }
+            ProcessStopOutcome::AlreadyTerminal(status) => {
+                return ToolResult::ok(format!(
+                    "作业 {id} 已处于 {}，无需取消。",
+                    status.state_label()
+                ));
+            }
+            ProcessStopOutcome::NotFound => {}
         }
-        let owner = format!("session:{}", ctx.session_id);
-        if self.profiles.find_video_task(id, &owner).is_some() {
-            self.profiles.stop_video_task(id);
-            return ToolResult::ok(format!("已停止跟踪视频作业 {id}，远端生成不会因此取消。"));
+        if let Some(v) = self
+            .profiles
+            .get_video_task(id)
+            .filter(|t| is_media_owner_visible(&t.owner, &ctx.session_id))
+        {
+            let state = video_phase_state(&v.phase);
+            if state != "running" {
+                return ToolResult::ok(format!("作业 {id} 已处于 {state}，无需取消。"));
+            }
+            if self.profiles.stop_video_task(id) {
+                return ToolResult::ok(format!(
+                    "已停止跟踪视频作业 {id}，远端生成不会因此取消。"
+                ));
+            }
+            let latest = self
+                .profiles
+                .get_video_task(id)
+                .map(|t| video_phase_state(&t.phase))
+                .unwrap_or("cancelled");
+            return ToolResult::ok(format!("作业 {id} 已处于 {latest}，无需取消。"));
         }
-        if self.profiles.get_comfy_job(id, &owner).is_some() {
+        if let Some(c) = self
+            .profiles
+            .get_comfy_job(id, "")
+            .filter(|j| is_media_owner_visible(&j.owner, &ctx.session_id))
+        {
+            let state = comfy_job_state(&c.state);
+            if state != "running" {
+                return ToolResult::ok(format!("作业 {id} 已处于 {state}，无需取消。"));
+            }
             return ToolResult::err(format!("作业 {id} 当前不支持取消，未发送取消请求。"));
         }
         ToolResult::err(format!("未找到后台作业 {id}。"))

@@ -132,6 +132,11 @@
   - **硬禁令**：所有工作区文件/搜索/补丁工具统一走 `resolve_tool_path` + 非严格沙箱特权桥回退（严格沙箱严禁放行）；严禁遍历用 `.flatten()` 吞掉 `io::Error`，不可读/不存在必显式报错或附告警；JVM `PrivilegedFileOps.write` 本地写失败时在特权桥就绪下自动回退。
   - **机械锁点**：[search.rs](../../core-rs/crates/mio-tools/src/search.rs) · [patch_git.rs](../../core-rs/crates/mio-tools/src/patch_git.rs) · [PrivilegedFileBridge.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/env/PrivilegedFileBridge.kt) · [browser_and_workenv_contract.rs](../../core-rs/crates/mio-tools/tests/browser_and_workenv_contract.rs)
 
+- **控制面 `.is_ok()` 丢弃 `Result` 错因把终态/竞态谎报为「未找到」+ 媒体终态被停止调用误覆写**
+  - **同类变体**：`JobCancelTool` 用 `processes.stop(...).is_ok()` 吞掉“进程已终态/正在终止”错误并跌落至「未找到后台作业」；`WorkEnvProcessTool` 把 `stop`/`ctrl_c` 的终态与不存在混成笼统 `Err(String)`；`job_list`/`job_output`/`job_cancel` 与 `snapshot_all_background_jobs` 各写一套媒体归属/状态映射（漏 `DONE`/`完成`/`PAUSED`）；`CreationProfileStore::stop_video_task` 无条件把终态（`DONE`/`FAILED`/`CANCELLED`）覆写为 `PAUSED`。
+  - **硬禁令**：状态转移原语（如 `ProcessManager::stop`）一律返回 `#[must_use]` 结构化结果枚举（`Signalled`/`AlreadyStopping`/`AlreadyTerminal`/`NotFound`），严禁调用方凭 `.is_ok()` 丢弃错因后谎报「未找到」；`job_list`/`job_output`/`job_cancel`/`snapshot_all_background_jobs` 共享单一会话可见性与状态映射纯函数；`stop_video_task` 仅允许从 `QUEUED`/`RUNNING` 迁至 `PAUSED` 且不跨锁写库；`JobCancelTool` 内置 `#[serde(deny_unknown_fields)]` 入参结构体守住直调脏入参四件套。
+  - **机械锁点**：[process.rs](../../core-rs/crates/mio-tools/src/process.rs) · [shell_tools.rs](../../core-rs/crates/mio-tools/src/shell_tools.rs) · [job_goal_tools.rs](../../core-rs/crates/mio-kernel/src/job_goal_tools.rs) · [creation_profiles.rs](../../core-rs/crates/mio-kernel/src/creation_profiles.rs) · [process_stop_outcome_contract.rs](../../core-rs/crates/mio-tools/tests/process_stop_outcome_contract.rs) · [job_cancel_contract.rs](../../core-rs/crates/mio-kernel/tests/job_cancel_contract.rs) · [job_cancel_e2e.rs](../../core-rs/crates/mio-server/tests/job_cancel_e2e.rs)
+
 ---
 
 ## 8. 二进制体积膨胀与运行时无界内存池防呆

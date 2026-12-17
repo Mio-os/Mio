@@ -31,6 +31,32 @@ pub enum ProcessStatus {
     Killed,
 }
 
+impl ProcessStatus {
+    /// 统一小写状态标签（1:1 对齐后台作业快照与 `job_*` 工具文案）。
+    pub fn state_label(&self) -> &'static str {
+        match self {
+            ProcessStatus::Running => "running",
+            ProcessStatus::Exited(0) => "finished",
+            ProcessStatus::Exited(_) => "failed",
+            ProcessStatus::Killed => "cancelled",
+        }
+    }
+}
+
+/// 停止托管进程的结构化回执（防止调用方丢弃错误细节而把终态误判为“未找到”）。
+#[must_use]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProcessStopOutcome {
+    /// 已向仍在运行的进程发出终止信号。
+    Signalled,
+    /// 已有终止信号在飞，进程正在收口终止中。
+    AlreadyStopping,
+    /// 进程已处于终态（`finished` / `failed` / `cancelled`），无需重复终止。
+    AlreadyTerminal(ProcessStatus),
+    /// 未找到目标进程，或该进程不属于当前会话。
+    NotFound,
+}
+
 type ProcessChangeCb = Arc<dyn Fn() + Send + Sync>;
 
 /// 跨平台异步终端进程管理器（支持宿主机原生终端 + 统一平台沙箱插头 `SandboxExecutor`，前台限时等待 + 自动后台晋升）。
@@ -555,18 +581,25 @@ impl ProcessManager {
             .map_err(|_| "写入标准输入失败：进程可能已退出。".to_string())
     }
 
-    pub fn stop(&self, session_id: &str, proc_id: &str) -> Result<(), String> {
-        let proc = self.find(session_id, proc_id)?;
+    pub fn stop(&self, session_id: &str, proc_id: &str) -> ProcessStopOutcome {
+        let Ok(proc) = self.find(session_id, proc_id) else {
+            return ProcessStopOutcome::NotFound;
+        };
         let st = proc.status.lock().unwrap().clone();
         if !matches!(st, ProcessStatus::Running) {
-            return Err(format!("进程 {proc_id} 已处于终态（{st:?}），无需重复终止。"));
+            return ProcessStopOutcome::AlreadyTerminal(st);
         }
         let tx = proc.kill_tx.lock().unwrap().take();
         if let Some(tx) = tx {
-            let _ = tx.send(());
-            Ok(())
+            if tx.send(()).is_ok() {
+                return ProcessStopOutcome::Signalled;
+            }
+        }
+        let st_after = proc.status.lock().unwrap().clone();
+        if !matches!(st_after, ProcessStatus::Running) {
+            ProcessStopOutcome::AlreadyTerminal(st_after)
         } else {
-            Err(format!("进程 {proc_id} 终止信号已发送或不可用。"))
+            ProcessStopOutcome::AlreadyStopping
         }
     }
 
@@ -576,17 +609,20 @@ impl ProcessManager {
             .values()
             .map(|p| {
                 let st = p.status.lock().unwrap().clone();
-                let (state, exit) = match st {
-                    ProcessStatus::Running => ("running".to_string(), None),
-                    ProcessStatus::Exited(0) => ("finished".to_string(), Some(0)),
-                    ProcessStatus::Exited(code) => ("failed".to_string(), Some(code)),
-                    ProcessStatus::Killed => ("cancelled".to_string(), None),
+                let state = st.state_label();
+                debug_assert!(matches!(
+                    state,
+                    "running" | "finished" | "failed" | "cancelled"
+                ));
+                let exit = match st {
+                    ProcessStatus::Exited(code) => Some(code),
+                    ProcessStatus::Running | ProcessStatus::Killed => None,
                 };
                 mio_model::BackgroundJobSnapshotDto {
                     id: p.id.clone(),
                     env_id: "default".to_string(),
                     command: p.command.clone(),
-                    state,
+                    state: state.to_string(),
                     started_at: p.started_at,
                     finished_at: *p.finished_at.lock().unwrap(),
                     exit,
