@@ -5,11 +5,7 @@ import { speakMessageText } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
-import {
-  isTauriDesktop,
-  syncDesktopOverlayWindow,
-  usePetStore,
-} from "@/store/petStore";
+import { syncDesktopOverlayWindow, usePetStore } from "@/store/petStore";
 import type { PetAgentMood } from "./core/petBehaviorEngine";
 
 export interface PetTaskSummary {
@@ -352,7 +348,7 @@ export function usePetAgentRuntime() {
 
   // 监听独立悬浮窗就绪握手、主动关闭与点击回主窗事件（挂一次、卸载带 disposed 守卫）
   useEffect(() => {
-    if (!isTauriDesktop()) return;
+    if (!getShellCapabilities().isTauri) return;
     let disposed = false;
     const unlisteners: Array<() => void> = [];
     void import("@tauri-apps/api/event")

@@ -234,50 +234,117 @@ pub fn resolve_native_web_search(model: &ModelInfo, provider: &Provider) -> Opti
     }
 }
 
-fn strip_date_suffix(s: &str) -> &str {
-    // -20YY-MM-DD (11 bytes) or -20YYYYMM (9 bytes) or -latest (7 bytes)
-    if let Some(base) = s.strip_suffix("-latest") {
-        return base;
-    }
+fn is_ascii_digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
+}
+
+fn strip_iso_date_suffix(s: &str) -> &str {
+    // 严格匹配 `-20YY-MM-DD`（11 字节，对齐 Kotlin `(?:-20\d\d-\d\d-\d\d)?`）
     let b = s.as_bytes();
     if b.len() > 11
         && b[b.len() - 11] == b'-'
         && b[b.len() - 6] == b'-'
         && b[b.len() - 3] == b'-'
         && &s[b.len() - 10..b.len() - 8] == "20"
+        && is_ascii_digits(&s[b.len() - 8..b.len() - 6])
+        && is_ascii_digits(&s[b.len() - 5..b.len() - 3])
+        && is_ascii_digits(&s[b.len() - 2..])
     {
         return &s[..b.len() - 11];
     }
+    s
+}
+
+fn strip_claude_version_suffix(s: &str) -> &str {
+    // 严格匹配 `(?:-20\d{6}|-latest)?`
+    if let Some(base) = s.strip_suffix("-latest") {
+        return base;
+    }
+    let b = s.as_bytes();
     if b.len() > 9
         && b[b.len() - 9] == b'-'
         && &s[b.len() - 8..b.len() - 6] == "20"
-        && s[b.len() - 8..].bytes().all(|c| c.is_ascii_digit())
+        && is_ascii_digits(&s[b.len() - 6..])
     {
         return &s[..b.len() - 9];
     }
     s
 }
 
+fn strip_gemini_preview_date_suffix(s: &str) -> &str {
+    // 严格匹配 `(?:-preview-\d{2}-\d{2})?`（14 字节，对齐 Kotlin `NativeWebSearch.kt`）
+    let b = s.as_bytes();
+    if b.len() > 14
+        && &s[b.len() - 14..b.len() - 5] == "-preview-"
+        && b[b.len() - 3] == b'-'
+        && is_ascii_digits(&s[b.len() - 5..b.len() - 3])
+        && is_ascii_digits(&s[b.len() - 2..])
+    {
+        return &s[..b.len() - 14];
+    }
+    s
+}
+
 fn is_openai_search_model(id: &str) -> bool {
-    let base = strip_date_suffix(id);
+    let base = strip_iso_date_suffix(id);
     if base == "o3" || base == "o3-pro" {
         return true;
     }
     let Some(rest) = base.strip_prefix("gpt-") else {
         return false;
     };
-    rest.starts_with("4.1") || rest.starts_with('5') || rest.starts_with('6')
+    if let Some(codename) = rest
+        .strip_prefix("5.6-")
+        .or_else(|| rest.strip_prefix("6-"))
+        .or_else(|| rest.strip_prefix("6.1-"))
+    {
+        if matches!(codename, "astra" | "sol" | "terra" | "luna") {
+            return true;
+        }
+    }
+    let ver = rest
+        .strip_suffix("-mini")
+        .or_else(|| rest.strip_suffix("-nano"))
+        .or_else(|| rest.strip_suffix("-pro"))
+        .unwrap_or(rest);
+    if ver == "4.1" || ver == "5" {
+        return true;
+    }
+    ver.strip_prefix("5.").is_some_and(is_ascii_digits)
 }
 
 fn is_gemini_search_model(id: &str) -> bool {
-    let base = id.strip_suffix("-preview").unwrap_or(id);
-    base.starts_with("gemini-2.5-")
-        || base.starts_with("gemini-3")
-        || base.starts_with("gemini-4-")
+    let base = strip_gemini_preview_date_suffix(id);
+    let Some(rest) = base.strip_prefix("gemini-") else {
+        return false;
+    };
+    if let Some(tail) = rest.strip_prefix("2.5-") {
+        return matches!(tail, "pro" | "flash" | "flash-lite");
+    }
+    if let Some(tail) = rest.strip_prefix("4-") {
+        return matches!(tail, "carbon" | "argon" | "hydrogen");
+    }
+    if let Some(after3) = rest.strip_prefix('3') {
+        let tail = if let Some(t) = after3.strip_prefix('-') {
+            Some(t)
+        } else if let Some(after_dot) = after3.strip_prefix('.') {
+            after_dot
+                .split_once('-')
+                .filter(|(minor, _)| is_ascii_digits(minor))
+                .map(|(_, t)| t)
+        } else {
+            None
+        };
+        if let Some(t) = tail {
+            let variant = t.strip_suffix("-preview").unwrap_or(t);
+            return matches!(variant, "pro" | "flash" | "flash-lite");
+        }
+    }
+    false
 }
 
 fn is_claude_search_model(id: &str) -> bool {
-    let base = strip_date_suffix(id);
+    let base = strip_claude_version_suffix(id);
     if base == "claude-3-7-sonnet" || base == "claude-3-5-haiku" {
         return true;
     }
@@ -286,8 +353,13 @@ fn is_claude_search_model(id: &str) -> bool {
     };
     for family in ["opus-", "sonnet-", "haiku-"] {
         if let Some(ver) = rest.strip_prefix(family) {
-            if ver.starts_with('4') || ver.starts_with('5') {
+            if ver == "4" || ver == "5" {
                 return true;
+            }
+            if let Some(minor) = ver.strip_prefix("4-").or_else(|| ver.strip_prefix("5-")) {
+                if is_ascii_digits(minor) {
+                    return true;
+                }
             }
         }
     }
@@ -377,5 +449,72 @@ mod tests {
         let nano = mk_model("gpt-5-nano", r#"{"nativeWebSearch":true}"#);
         assert_eq!(resolve_native_web_search(&mo, &resp), Some(NativeWebSearch::OpenAi));
         assert_eq!(resolve_native_web_search(&nano, &resp), None);
+    }
+
+    #[test]
+    fn search_model_matchers_align_strictly_with_kotlin_and_reject_false_positives() {
+        let google = mk_provider(ProviderType::Google, "");
+        // 正例：含 -preview-MM-DD 日期后缀与 3/4 系列合法名称
+        for ok in [
+            "gemini-2.5-flash-preview-04-17",
+            "gemini-2.5-pro-preview-05-06",
+            "gemini-2.5-flash-lite-preview-06-17",
+            "gemini-3-flash-preview",
+            "gemini-3.8-flash-preview-09-01",
+            "gemini-4-carbon",
+            "models/gemini-2.5-flash-preview-04-17",
+        ] {
+            assert_eq!(
+                provider_native_web_search(&google, ok),
+                Some(NativeWebSearch::Gemini),
+                "expected Gemini search match for {ok}"
+            );
+        }
+        // 反例：防前缀误伤（gemini-30、未知子型号、非法日期）
+        for bad in [
+            "gemini-30-pro",
+            "gemini-30",
+            "gemini-3.-pro",
+            "gemini-2.5-ultra",
+            "gemini-4-unknown",
+            "gemini-2.5-flash-preview-xx-yy",
+        ] {
+            assert_eq!(
+                provider_native_web_search(&google, bad),
+                None,
+                "expected Gemini search rejection for {bad}"
+            );
+        }
+
+        let resp = mk_provider(ProviderType::OpenAIResponses, "");
+        for ok in [
+            "gpt-4.1",
+            "gpt-4.1-mini-2025-04-14",
+            "gpt-5.2-pro-2026-01-15",
+            "gpt-5.6-astra",
+            "gpt-6.1-luna-2026-06-01",
+            "o3-pro-2025-06-10",
+        ] {
+            assert_eq!(
+                provider_native_web_search(&resp, ok),
+                Some(NativeWebSearch::OpenAi),
+                "expected OpenAI search match for {ok}"
+            );
+        }
+        for bad in ["gpt-500", "gpt-5-turbo", "gpt-4.10", "gpt-60", "gpt-5-nano", "gpt-5-latest"] {
+            assert_eq!(
+                provider_native_web_search(&resp, bad),
+                None,
+                "expected OpenAI search rejection for {bad}"
+            );
+        }
+
+        let claude = mk_provider(ProviderType::Claude, "");
+        for ok in ["claude-opus-4-latest", "claude-sonnet-4-5-20260101", "claude-3-7-sonnet-20250219"] {
+            assert_eq!(provider_native_web_search(&claude, ok), Some(NativeWebSearch::Claude));
+        }
+        for bad in ["claude-sonnet-40", "claude-opus-4-5-2026-01-01", "claude-3-5-sonnet"] {
+            assert_eq!(provider_native_web_search(&claude, bad), None);
+        }
     }
 }

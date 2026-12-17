@@ -7,6 +7,7 @@
 //!   4. 每次嵌套 `callTool` 严格继承父回合 `ToolCallContext`（含 `workspace_root`、`sandbox_mode`、`sandbox_allow_network`），绝不绕过 AppContainer/Landlock/PRoot 沙箱；
 //!   5. 洁净一次性 64 MiB QuickJS Isolate + 墙钟中断守卫，无直接宿主 IO/网络能力。
 
+use crate::effective_config::EffectiveSessionConfig;
 use crate::mcp_runtime::McpRuntimeManager;
 use crate::plugin_bridge::{
     effective_plugin_tool_access, find_plugin_tool, invoke_plugin_with_tracking,
@@ -20,7 +21,10 @@ use mio_plugin::{
     run_code_mode_script, CodeModeToolInvoker, PluginStore, QuickJsPluginRuntime,
     CODE_MODE_DEFAULT_TIMEOUT_MS, CODE_MODE_MAX_TIMEOUT_MS,
 };
-use mio_tools::{InteractionHub, Tool, ToolCallContext, ToolRegistry, ToolResult, ToolRevealRegistry};
+use mio_tools::{
+    InteractionHub, Tool, ToolAccessPolicy, ToolCallContext, ToolRegistry, ToolResult,
+    ToolRevealRegistry, ToolSourceKind,
+};
 use serde_json::{json, Map, Value};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -110,33 +114,10 @@ impl Tool for CodeExecTool {
         let allowed_tools: Option<Vec<String>> = if ctx.session_id.trim().is_empty() {
             None
         } else {
-            let sid = ctx.session_id.clone();
-            let db = self.db.clone();
-            db.run_blocking(move |d| {
-                let global = d.get_global_config()?;
-                let sess = d.get_session_config(&sid)?.unwrap_or(Value::Null);
-                let mut merged = global;
-                if let (Some(dst), Some(src)) = (merged.as_object_mut(), sess.as_object()) {
-                    for (k, v) in src {
-                        if !v.is_null() {
-                            dst.insert(k.clone(), v.clone());
-                        }
-                    }
-                }
-                let list = merged
-                    .get("localTools")
-                    .and_then(Value::as_array)
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(Value::as_str)
-                            .map(ToOwned::to_owned)
-                            .collect::<Vec<_>>()
-                    });
-                Ok(list)
-            })
-            .await
-            .ok()
-            .flatten()
+            EffectiveSessionConfig::load(&self.db, &ctx.session_id)
+                .await
+                .ok()
+                .map(|cfg| cfg.local_tools())
         };
 
         let revealed_tools = if ctx.session_id.trim().is_empty() {
@@ -144,6 +125,7 @@ impl Tool for CodeExecTool {
         } else {
             self.tool_reveal.revealed(&ctx.session_id)
         };
+        let access_policy = ToolAccessPolicy::from_optional_fail_closed(allowed_tools, revealed_tools);
 
         let invoker = Arc::new(KernelCodeModeInvoker {
             db: self.db.clone(),
@@ -153,8 +135,7 @@ impl Tool for CodeExecTool {
             mcp_runtime: self.mcp_runtime.clone(),
             reg_weak: self.reg_weak.clone(),
             parent_ctx: ctx.clone(),
-            allowed_tools,
-            revealed_tools,
+            access_policy,
             call_count: AtomicUsize::new(0),
         });
 
@@ -185,29 +166,8 @@ struct KernelCodeModeInvoker {
     mcp_runtime: McpRuntimeManager,
     reg_weak: Arc<OnceLock<Weak<ToolRegistry>>>,
     parent_ctx: ToolCallContext,
-    allowed_tools: Option<Vec<String>>,
-    revealed_tools: Vec<String>,
+    access_policy: ToolAccessPolicy,
     call_count: AtomicUsize,
-}
-
-impl KernelCodeModeInvoker {
-    fn is_tool_allowed(&self, group: &str, name: &str, always_on: bool) -> bool {
-        if always_on {
-            return true;
-        }
-        // Fail-Closed：无会话授权配置时仅放行 always_on；有会话配置时放行 localTools 授权项或经合法渠道揭示的本会话工具。
-        let Some(ref list) = self.allowed_tools else {
-            return false;
-        };
-        if self.revealed_tools.iter().any(|r| r == name) {
-            return true;
-        }
-        list.iter().any(|g| {
-            g.eq_ignore_ascii_case(group)
-                || g == name
-                || (group == "plugins" && g == "plugins")
-        })
-    }
 }
 
 #[async_trait]
@@ -215,26 +175,28 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
     fn list_available_tools(&self) -> Vec<String> {
         let mut names = Vec::new();
         if let Some(reg) = self.reg_weak.get().and_then(Weak::upgrade) {
-            for n in reg.names() {
+            for (n, meta) in reg.catalog_metas() {
                 if n != "code_exec" {
-                    if let Some(t) = reg.get(&n) {
-                        let meta = t.catalog_meta();
-                        if self.is_tool_allowed(&meta.group_id, &n, meta.always_on) {
-                            names.push(n);
-                        }
+                    let source = ToolSourceKind::from_catalog_source(&meta.source);
+                    if self.access_policy.is_allowed_with_revealed(source, &meta.group_id, &n) {
+                        names.push(n);
                     }
                 }
             }
         }
         for p in plugin_tool_catalog(&self.plugins) {
-            if self.is_tool_allowed(&p.group, &p.name, false)
-                || self.is_tool_allowed("plugins", &p.name, false)
+            if self
+                .access_policy
+                .is_allowed_with_revealed(ToolSourceKind::Plugin, &p.group, &p.name)
             {
                 names.push(p.name);
             }
         }
         for m in self.mcp_runtime.snapshot().cached_tools {
-            if self.is_tool_allowed(&m.group, &m.name, false) {
+            if self
+                .access_policy
+                .is_allowed_with_revealed(ToolSourceKind::Mcp, &m.group, &m.name)
+            {
                 names.push(m.name);
             }
         }
@@ -262,7 +224,11 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
         if let Some(reg) = self.reg_weak.get().and_then(Weak::upgrade) {
             if let Some(tool) = reg.get(tool_name) {
                 let meta = tool.catalog_meta();
-                if !self.is_tool_allowed(&meta.group_id, tool_name, meta.always_on) {
+                let source = ToolSourceKind::from_catalog_source(&meta.source);
+                if !self
+                    .access_policy
+                    .is_allowed_with_revealed(source, &meta.group_id, tool_name)
+                {
                     return Err(format!(
                         "安全拦截：工具 '{tool_name}'（组 '{}'）未在当前会话启用，禁止经 code_exec 越权调用。",
                         meta.group_id
@@ -283,8 +249,9 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
             let Some(ref manifest) = plugin.manifest else {
                 return Err(format!("插件工具 '{tool_name}' 缺少清单。"));
             };
-            if !self.is_tool_allowed(&manifest.id, tool_name, false)
-                && !self.is_tool_allowed("plugins", tool_name, false)
+            if !self
+                .access_policy
+                .is_allowed_with_revealed(ToolSourceKind::Plugin, &manifest.id, tool_name)
             {
                 return Err(format!(
                     "安全拦截：插件工具 '{tool_name}' 未在当前会话启用，禁止经 code_exec 越权调用。"
@@ -324,7 +291,10 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
             .into_iter()
             .find(|t| t.name == tool_name)
         {
-            if !self.is_tool_allowed(&dto.group, tool_name, false) {
+            if !self
+                .access_policy
+                .is_allowed_with_revealed(ToolSourceKind::Mcp, &dto.group, tool_name)
+            {
                 return Err(format!(
                     "安全拦截：MCP 工具 '{tool_name}' 未在当前会话启用，禁止经 code_exec 越权调用。"
                 ));

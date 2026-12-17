@@ -378,46 +378,23 @@ impl AgentKernel {
         let merged_cfg = self
             .db
             .run_blocking(move |d| {
-                let mut cfg = d.get_global_config().unwrap_or_else(|_| serde_json::json!({}));
-                if let Some(ref sid) = base_sid {
-                    if let Ok(Some(scfg)) = d.get_session_config(sid) {
-                        if let (Some(base), Some(ov)) = (cfg.as_object_mut(), scfg.as_object()) {
-                            for (k, v) in ov {
-                                base.insert(k.clone(), v.clone());
-                            }
-                        }
-                    }
+                let mut eff = crate::effective_config::EffectiveSessionConfig::load_sync(
+                    d,
+                    base_sid.as_deref().unwrap_or(""),
+                )?;
+                if let Some(fields) = task_for_cfg.binding_overrides.get("fields") {
+                    eff.apply_overlay(fields);
                 }
-                if let Some(base) = cfg.as_object_mut() {
-                    if let Some(fields) = task_for_cfg
-                        .binding_overrides
-                        .get("fields")
-                        .and_then(|v| v.as_object())
-                    {
-                        for (k, v) in fields {
-                            base.insert(k.clone(), v.clone());
-                        }
-                    }
-                    if !task_for_cfg.model_id.trim().is_empty() {
-                        base.insert(
-                            "chatModelId".to_string(),
-                            serde_json::json!(task_for_cfg.model_id.trim()),
-                        );
-                    }
-                    if !task_for_cfg.preset_id.trim().is_empty() {
-                        base.insert(
-                            "presetId".to_string(),
-                            serde_json::json!(task_for_cfg.preset_id.trim()),
-                        );
-                    }
-                    if !task_for_cfg.tool_groups.is_empty() {
-                        base.insert(
-                            "localTools".to_string(),
-                            serde_json::json!(task_for_cfg.tool_groups),
-                        );
-                    }
+                if !task_for_cfg.model_id.trim().is_empty() {
+                    eff.set_field("chatModelId", serde_json::json!(task_for_cfg.model_id.trim()));
                 }
-                Ok(cfg)
+                if !task_for_cfg.preset_id.trim().is_empty() {
+                    eff.set_field("presetId", serde_json::json!(task_for_cfg.preset_id.trim()));
+                }
+                if !task_for_cfg.tool_groups.is_empty() {
+                    eff.set_field("localTools", serde_json::json!(task_for_cfg.tool_groups));
+                }
+                Ok(eff.into_value())
             })
             .await
             .unwrap_or_else(|_| serde_json::json!({}));

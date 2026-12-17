@@ -10,67 +10,85 @@ use mio_agent::AgentLoopError;
 use mio_llm::ToolDefinition;
 use mio_model::{classify_tool_port, flow_modules, flow_ports, ToolAccess};
 use mio_session::FlowMeta;
-use mio_tools::ToolResult;
+use mio_tools::{
+    resolve_tool_visibility, tool_invalidate_scopes, ToolAccessPolicy, ToolExposureTier,
+    ToolResult, ToolSourceKind, ToolVisibilityCandidate, ToolVisibilityPlan,
+};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::Path;
 use tokio_util::sync::CancellationToken;
 
 impl DbChatPorts {
-    pub(super) fn active_tool_definitions(&self) -> Vec<ToolDefinition> {
+    /// 单一真相源计算当前步对模型暴露的 `tools[]` 定义列表与自动延迟计划（覆盖内置 + 插件 + MCP）。
+    pub(super) fn resolve_active_tools_and_plan(&self) -> (Vec<ToolDefinition>, ToolVisibilityPlan) {
         let overrides = self.tool_descriptions.all();
         let revealed = self.tool_reveal.revealed(&self.spec.session_id);
-        let mut defs = self.tools.definitions_filtered_with_revealed(
-            Some(&self.local_tools),
-            &revealed,
-            &overrides,
-        );
-        let mut seen: HashSet<String> = defs.iter().map(|d| d.name.clone()).collect();
+        let policy = ToolAccessPolicy::for_session(self.local_tools.clone(), revealed);
 
-        // 1. 已启用插件声明的自定义工具（仅当 localTools 包含该插件 ID/工具名/"plugins"，或经 search_tools 揭示时暴露）
-        for dto in plugin_tool_catalog(&self.plugins) {
-            let allowed = self
-                .local_tools
-                .iter()
-                .any(|g| g == &dto.group || g == &dto.name || g == "plugins")
-                || revealed.iter().any(|r| r == &dto.name);
-            if !allowed || !seen.insert(dto.name.clone()) {
-                continue;
-            }
-            let description = overrides
-                .get(&dto.name)
-                .filter(|s| !s.trim().is_empty())
-                .cloned()
-                .unwrap_or(dto.description);
-            defs.push(ToolDefinition {
-                name: dto.name,
-                description,
-                input_schema: Value::Object(dto.input_schema),
+        let local_metas = self.tools.catalog_metas();
+        let plugin_dtos = plugin_tool_catalog(&self.plugins);
+        let mcp_dtos = self.mcp_runtime.snapshot().cached_tools;
+
+        let mut candidates: Vec<ToolVisibilityCandidate<'_>> =
+            Vec::with_capacity(local_metas.len() + plugin_dtos.len() + mcp_dtos.len());
+        for (name, meta) in &local_metas {
+            candidates.push(ToolVisibilityCandidate {
+                name: name.as_str(),
+                group_id: meta.group_id.as_str(),
+                source: ToolSourceKind::from_catalog_source(&meta.source),
+                tier: meta.exposure_tier,
+            });
+        }
+        for dto in &plugin_dtos {
+            candidates.push(ToolVisibilityCandidate {
+                name: dto.name.as_str(),
+                group_id: dto.group.as_str(),
+                source: ToolSourceKind::Plugin,
+                tier: ToolExposureTier::Deferred,
+            });
+        }
+        for dto in &mcp_dtos {
+            candidates.push(ToolVisibilityCandidate {
+                name: dto.name.as_str(),
+                group_id: dto.group.as_str(),
+                source: ToolSourceKind::Mcp,
+                tier: ToolExposureTier::Deferred,
             });
         }
 
-        // 2. 已缓存的 MCP 远端工具
-        for dto in self.mcp_runtime.snapshot().cached_tools {
-            let allowed = self
-                .local_tools
-                .iter()
-                .any(|g| g == &dto.group || g == &dto.name)
-                || revealed.iter().any(|r| r == &dto.name);
-            if !allowed || !seen.insert(dto.name.clone()) {
-                continue;
-            }
-            let description = overrides
-                .get(&dto.name)
-                .filter(|s| !s.trim().is_empty())
-                .cloned()
-                .unwrap_or(dto.description);
-            defs.push(ToolDefinition {
-                name: dto.name,
-                description,
-                input_schema: Value::Object(dto.input_schema),
+        let plan = resolve_tool_visibility(&candidates, &policy);
+        let mut ext_defs: HashMap<String, ToolDefinition> =
+            HashMap::with_capacity(plugin_dtos.len() + mcp_dtos.len());
+        for dto in plugin_dtos.into_iter().chain(mcp_dtos) {
+            ext_defs.entry(dto.name.clone()).or_insert_with(|| {
+                let description = overrides
+                    .get(&dto.name)
+                    .filter(|s| !s.trim().is_empty())
+                    .cloned()
+                    .unwrap_or(dto.description);
+                ToolDefinition {
+                    name: dto.name,
+                    description,
+                    input_schema: Value::Object(dto.input_schema),
+                }
             });
         }
-        defs
+
+        let defs = plan
+            .exposed_names
+            .iter()
+            .filter_map(|name| {
+                self.tools
+                    .definition_with_override(name, &overrides)
+                    .or_else(|| ext_defs.remove(name))
+            })
+            .collect();
+        (defs, plan)
+    }
+
+    pub(super) fn active_tool_definitions(&self) -> Vec<ToolDefinition> {
+        self.resolve_active_tools_and_plan().0
     }
 
     /// 当本地内置 `ToolRegistry` 未命中时，按顺序解析并执行「插件工具」或「MCP 工具」。
@@ -397,36 +415,19 @@ impl DbChatPorts {
         );
     }
 
-    /// 内置写工具执行成功后统一广播对应 `ServerEvent::Invalidate`（记忆 / 工作区 / 媒体），确保客户端实时刷新。
+    /// 内置写工具执行成功后统一按声明式 `ToolDescriptor::invalidate_scopes` 广播 `ServerEvent::Invalidate`。
     pub(super) fn emit_tool_mutation_invalidate(&self, tool_name: &str, is_error: bool) {
         if is_error {
             return;
         }
-        let send = |scope: &str| {
+        for scope in tool_invalidate_scopes(tool_name) {
             let _ = self.events_tx.send(mio_model::ServerEvent::Invalidate {
-                scope: scope.to_string(),
+                scope: (*scope).to_string(),
                 id: None,
                 reply_id: None,
                 message: None,
                 versions: None,
             });
-        };
-        match tool_name {
-            "memory_write" | "memory_edit" | "memory_delete" => {
-                send(mio_model::invalidate_scopes::MEMORY);
-            }
-            "workenv_write_file"
-            | "workenv_edit_file"
-            | "workenv_delete_file"
-            | "workenv_move_file"
-            | "workenv_apply_patch" => {
-                send(mio_model::invalidate_scopes::WORKENV);
-                send(mio_model::invalidate_scopes::WORKSPACE);
-            }
-            "generate_image" | "generate_image_advanced" | "generate_video" => {
-                send(mio_model::invalidate_scopes::MEDIA);
-            }
-            _ => {}
         }
     }
 }

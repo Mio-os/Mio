@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { formatSandboxBackendLabel, hasNodeCapability } from "@/api/capabilities";
+import { resolveSandboxSwitchState } from "@/api/capabilities";
 import type {
   AdvancedImageProfile,
   KnowledgeBase,
@@ -63,12 +63,8 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
     : null;
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
   const activeWorkspaceId = effectiveCfg.workspaceId || chat.activeWorkspaceId || null;
-  const hasSandboxCap = hasNodeCapability(serverInfo, "sandbox");
-  const sandboxBackendLabel = formatSandboxBackendLabel(serverInfo?.sandboxBackend);
-  const sandboxReady = Boolean(serverInfo?.sandboxReady);
   const strictSandboxOn = effectiveCfg.sandboxMode === "strict";
-  const showSandboxControls =
-    hasSandboxCap || Boolean(serverInfo?.sandboxBackend) || strictSandboxOn;
+  const sandbox = resolveSandboxSwitchState(serverInfo, strictSandboxOn);
   const selectedAssistantId = activeSession?.assistantId ?? effectiveCfg.defaultAssistantId ?? "";
   const selectedRegexIds = effectiveCfg.regexGroupIds ?? [];
   const chatModels = chat.models.filter((m) => m.type === "CHAT");
@@ -388,12 +384,12 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       </CardGroup>
 
       <CardGroup title="安全沙箱与代码快照" variant="inset" bodyClassName="flex flex-col gap-3">
-        {showSandboxControls && (
+        {sandbox.visible && (
           <>
             <FieldLabel
-              label={`执行沙箱模式（${sandboxBackendLabel}）`}
+              label={`执行沙箱模式（${sandbox.backendLabel}）`}
               hint={
-                !hasSandboxCap && !serverInfo?.sandboxBackend
+                !sandbox.supported
                   ? "当前节点未声明 OS 沙箱能力，仅支持切回关闭"
                   : undefined
               }
@@ -402,7 +398,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 value={effectiveCfg.sandboxMode === "strict" ? "strict" : "off"}
                 onChange={(e) => {
                   const wantStrict = e.target.value === "strict";
-                  if (wantStrict && !hasSandboxCap && !serverInfo?.sandboxBackend) return;
+                  if (!sandbox.canChangeTo(wantStrict)) return;
                   onStatus(null, null);
                   void chat.updateSessionConfig(client, {
                     sandboxMode: wantStrict ? "strict" : "off",
@@ -412,7 +408,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 <option value="off">关闭（宿主机直通，按会话权限审批）</option>
                 <option
                   value="strict"
-                  disabled={!hasSandboxCap && !serverInfo?.sandboxBackend}
+                  disabled={!sandbox.canEnable}
                 >
                   严格 OS 沙箱（文件锁根 + 隔离 Shell）
                 </option>
@@ -439,9 +435,9 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
               </div>
             )}
 
-            {strictSandboxOn && !sandboxReady && (
+            {strictSandboxOn && !sandbox.ready && (
               <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[11.5px] text-[var(--mio-danger)]">
-                当前节点沙箱（{sandboxBackendLabel}）尚未就绪；严格模式下将按 Fail-Closed 拒绝执行 Shell 命令。
+                当前节点沙箱（{sandbox.backendLabel}）尚未就绪；严格模式下将按 Fail-Closed 拒绝执行 Shell 命令。
               </div>
             )}
           </>

@@ -70,6 +70,10 @@ impl AgentKernel {
         &self.tools
     }
 
+    pub fn tool_reveal(&self) -> &mio_tools::ToolRevealRegistry {
+        &self.tool_reveal
+    }
+
     pub fn context_views(&self) -> &ContextViewStore {
         &self.context_views
     }

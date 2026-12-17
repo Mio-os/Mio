@@ -97,6 +97,49 @@ export function formatSandboxBackendLabel(backend?: string | null): string {
   return SANDBOX_BACKEND_LABELS[key] ?? backend!.trim();
 }
 
+export interface SandboxSwitchState {
+  /** 节点是否声明支持 OS 沙箱（含 `capabilities` 含 `"sandbox"` 或非空 `sandboxBackend`）。 */
+  supported: boolean;
+  /** 节点沙箱底座是否已就绪。 */
+  ready: boolean;
+  /** 沙箱底座可读名称。 */
+  backendLabel: string;
+  /** 是否显示沙箱开关区（节点支持，或配置已处于 strict 需允许用户关闭）。 */
+  visible: boolean;
+  /** 是否允许开启严格沙箱（无沙箱节点禁止切入 strict）。 */
+  canEnable: boolean;
+  /** 是否允许关闭严格沙箱（永远允许，彻底防止在无沙箱节点上锁死 strict）。 */
+  canDisable: boolean;
+  /** 布尔开关整体是否应禁用：仅在不支持且当前未开启时禁用；已开启 strict 时必须保持可点击以允许关闭。 */
+  switchDisabled: boolean;
+  /** 判定目标切换动作是否允许放行。 */
+  canChangeTo: (wantStrict: boolean) => boolean;
+}
+
+/**
+ * 统一解析全局/会话沙箱开关状态（单源供 `GlobalConfigSection` 与 `SessionBindingTab` 共用）：
+ * - 在不支持沙箱的节点上禁止新开 `strict`，但若历史配置已处于 `strict`，必须保持可见且可交互以允许用户随时关闭回退 `off`。
+ */
+export function resolveSandboxSwitchState(
+  serverInfo: ServerInfoResponse | null | undefined,
+  strictSandboxOn: boolean,
+): SandboxSwitchState {
+  const supported =
+    hasNodeCapability(serverInfo, "sandbox") || Boolean(serverInfo?.sandboxBackend?.trim());
+  const ready = Boolean(serverInfo?.sandboxReady);
+  const backendLabel = formatSandboxBackendLabel(serverInfo?.sandboxBackend);
+  return {
+    supported,
+    ready,
+    backendLabel,
+    visible: supported || strictSandboxOn,
+    canEnable: supported,
+    canDisable: true,
+    switchDisabled: !supported && !strictSandboxOn,
+    canChangeTo: (wantStrict: boolean) => (wantStrict ? supported : true),
+  };
+}
+
 /**
  * 判断当前已连接节点是否具备指定能力（纯契约严格匹配，零旧版兜底）：
  * - 未连接节点时：通用核心项保持可见（进入后展示未连接引导），平台插头默认隐藏；

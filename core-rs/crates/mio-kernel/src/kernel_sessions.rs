@@ -1,6 +1,7 @@
 //! `AgentKernel` 会话调度、Actor 生命周期、权限控制与排队管理实现。
 
 use crate::actor::{RegenerateTruncate, SessionActor, SessionCommand, SubmitReply};
+use crate::effective_config::EffectiveSessionConfig;
 use crate::runner::now_epoch_ms;
 use crate::AgentKernel;
 use mio_model::{
@@ -254,51 +255,17 @@ impl AgentKernel {
     }
 
     pub async fn permission_env(&self, session_id: &str) -> mio_model::PermissionEnvironmentDto {
-        let sid = session_id.to_string();
-        let eff_cfg = self
-            .db
-            .run_blocking(move |db| {
-                let mut merged = db.get_global_config().unwrap_or_else(|_| serde_json::json!({}));
-                if let (Some(dst), Ok(Some(ov))) = (merged.as_object_mut(), db.get_session_config(&sid)) {
-                    if let Some(src) = ov.as_object() {
-                        for (k, v) in src {
-                            if !v.is_null() {
-                                dst.insert(k.clone(), v.clone());
-                            }
-                        }
-                    }
-                }
-                Ok::<_, mio_db::DbError>(merged)
-            })
+        let eff = EffectiveSessionConfig::load(&self.db, session_id)
             .await
-            .unwrap_or_else(|_| serde_json::json!({}));
-
-        let cfg_str = |k: &str| {
-            eff_cfg
-                .get(k)
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .unwrap_or("")
-                .to_string()
-        };
-        // 严格对齐 ADR-0003：workspaceCwd > workspaceId > workenv.host_path > default_dir；废除旧 ext.global/ext.native_shell
-        let explicit_cwd = cfg_str("workspaceCwd");
-        let ws_id = cfg_str("workspaceId");
-        let (binding_id, ws_path) = if !explicit_cwd.is_empty() {
-            (ws_id.clone(), explicit_cwd)
-        } else if let Some(w) = (!ws_id.is_empty()).then(|| self.workspaces.get(&ws_id)).flatten() {
-            (w.id, w.path)
-        } else if let Some(env) = {
-            let we = cfg_str("workenvId");
-            (!we.is_empty()).then(|| self.workenvs.get(&we)).flatten()
-        }
-        .filter(|e| !e.host_path.trim().is_empty())
-        {
-            (env.id, env.host_path)
-        } else {
-            (ws_id, self.workspaces.default_dir().to_string_lossy().to_string())
-        };
-        let storage = if !ws_path.is_empty() && std::path::Path::new(&ws_path).is_dir() {
+            .unwrap_or_default();
+        // 严格对齐 ADR-0003：统一经 EffectiveSessionConfig::resolve_workspace_binding 解析
+        let (binding_id, ws_path_buf) = eff.resolve_workspace_binding(
+            &self.workspaces,
+            Some(&self.workenvs),
+            self.workspaces.default_dir(),
+        );
+        let ws_path = ws_path_buf.to_string_lossy().to_string();
+        let storage = if !ws_path.is_empty() && ws_path_buf.is_dir() {
             "SHARED"
         } else {
             "SHARED_UNAVAILABLE"

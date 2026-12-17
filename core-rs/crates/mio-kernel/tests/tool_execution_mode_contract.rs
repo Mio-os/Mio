@@ -214,7 +214,7 @@ fn test_meta(name: &str) -> ToolCatalogMeta {
         group_id: "test_exec_mode".into(),
         group_title: "Test".into(),
         display_name: name.into(),
-        always_on: false,
+        exposure_tier: mio_tools::ToolExposureTier::Core,
         source: "LOCAL".into(),
     }
 }

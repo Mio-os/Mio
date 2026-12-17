@@ -1,3 +1,4 @@
+import { getShellCapabilities } from "./capabilities";
 import type { ServerEventEnvelope } from "./types";
 
 const DEV_PROXY_PREFIX = "/__mio_proxy";
@@ -196,10 +197,6 @@ export function extractApiErrorMessage(
   return parseApiErrorPayload(status, statusText, rawText).message;
 }
 
-function isTauriRuntime(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
-
 type UnauthorizedListener = () => void;
 let unauthorizedListener: UnauthorizedListener | null = null;
 
@@ -234,7 +231,7 @@ export class HttpTransport {
     if (
       !import.meta.env?.DEV ||
       import.meta.env?.MODE === "test" ||
-      isTauriRuntime() ||
+      getShellCapabilities().isTauri ||
       typeof window === "undefined"
     ) {
       return false;
@@ -261,7 +258,7 @@ export class HttpTransport {
   }
 
   private notifyIfUnauthorized(url: string, status: number) {
-    if (status === 401 && !isTauriRuntime() && isSameOriginUrl(url)) {
+    if (status === 401 && !getShellCapabilities().isTauri && isSameOriginUrl(url)) {
       unauthorizedListener?.();
     }
   }

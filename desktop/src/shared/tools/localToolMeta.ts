@@ -235,38 +235,49 @@ export function isCanonicalLocalToolGroup(groupId: string): boolean {
   return CANONICAL_LOCAL_TOOL_GROUP_IDS.has(groupId);
 }
 
-/** 严格保留后端返回的 `item.group` 原值，仅在缺失时按工具名兜底推断。 */
+interface ToolGroupMatcher {
+  groupId: string;
+  exact?: readonly string[];
+  prefixes?: readonly string[];
+}
+
+const TOOL_GROUP_MATCHERS: readonly ToolGroupMatcher[] = [
+  { groupId: "web_search_api", prefixes: ["web_search"] },
+  { groupId: "vercel_gateway", prefixes: ["vercel_"] },
+  { groupId: "moegirl", prefixes: ["moegirl"] },
+  { groupId: "google", prefixes: ["google_"] },
+  { groupId: "hanime", prefixes: ["hanime"] },
+  { groupId: "webgrab", exact: ["url_content"], prefixes: ["web_grab", "webgrab"] },
+  { groupId: "knowledge", prefixes: ["search_knowledge", "knowledge"] },
+  { groupId: "workenv", prefixes: ["workenv_"] },
+  { groupId: "image_advanced", prefixes: ["generate_image_advanced", "get_image_task"] },
+  { groupId: "image", prefixes: ["generate_image"] },
+  { groupId: "video_generation", prefixes: ["generate_video", "get_video_task"] },
+  { groupId: "memory", prefixes: ["memory_"] },
+  { groupId: "skill", prefixes: ["skill"] },
+  { groupId: "agent", exact: ["code_exec"], prefixes: ["agent_"] },
+  { groupId: "session", exact: ["read_tool_output"], prefixes: ["session_"] },
+  { groupId: "context_view", prefixes: ["context_"] },
+  { groupId: "job", prefixes: ["job_"] },
+  { groupId: "interaction", exact: ["present"], prefixes: ["ask_"] },
+  { groupId: "goal", prefixes: ["goal_"] },
+  { groupId: "todo", prefixes: ["todo_"] },
+  { groupId: "schedule", prefixes: ["schedule_"] },
+  { groupId: "search", prefixes: ["search_tools"] },
+  { groupId: "device", prefixes: ["device_", "mobile_"] },
+  { groupId: "browser", prefixes: ["browser_"] },
+  { groupId: "appconfig", prefixes: ["config_", "appconfig_"] },
+];
+
+/** 严格保留后端返回的 `item.group` 原值，仅在缺失时按声明式工具名表兜底推断。 */
 export function resolveToolGroupId(item: ToolCatalogItem): string {
   const raw = (item.group ?? "").trim();
   if (raw) return raw;
   const n = item.name.toLowerCase();
-  if (n.startsWith("web_search")) return "web_search_api";
-  if (n.startsWith("vercel_")) return "vercel_gateway";
-  if (n.startsWith("moegirl")) return "moegirl";
-  if (n.startsWith("google_")) return "google";
-  if (n.startsWith("hanime")) return "hanime";
-  if (n === "url_content" || n.startsWith("web_grab") || n.startsWith("webgrab")) return "webgrab";
-  if (n.startsWith("search_knowledge") || n.startsWith("knowledge")) return "knowledge";
-  if (n.startsWith("workenv_")) return "workenv";
-  if (n.startsWith("generate_image_advanced") || n.startsWith("get_image_task")) {
-    return "image_advanced";
+  for (const matcher of TOOL_GROUP_MATCHERS) {
+    if (matcher.exact?.includes(n)) return matcher.groupId;
+    if (matcher.prefixes?.some((prefix) => n.startsWith(prefix))) return matcher.groupId;
   }
-  if (n.startsWith("generate_image")) return "image";
-  if (n.startsWith("generate_video") || n.startsWith("get_video_task")) return "video_generation";
-  if (n.startsWith("memory_")) return "memory";
-  if (n.startsWith("skill")) return "skill";
-  if (n.startsWith("agent_") || n === "code_exec") return "agent";
-  if (n.startsWith("session_") || n === "read_tool_output") return "session";
-  if (n.startsWith("context_")) return "context_view";
-  if (n.startsWith("job_")) return "job";
-  if (n.startsWith("ask_") || n === "present") return "interaction";
-  if (n.startsWith("goal_")) return "goal";
-  if (n.startsWith("todo_")) return "todo";
-  if (n.startsWith("schedule_")) return "schedule";
-  if (n.startsWith("search_tools")) return "search";
-  if (n.startsWith("device_") || n.startsWith("mobile_")) return "device";
-  if (n.startsWith("browser_")) return "browser";
-  if (n.startsWith("config_") || n.startsWith("appconfig_")) return "appconfig";
   return "other";
 }
 

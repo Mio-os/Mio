@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatSandboxBackendLabel, hasNodeCapability } from "@/api/capabilities";
+import { resolveSandboxSwitchState } from "@/api/capabilities";
 import type {
   AdvancedImageProfile,
   KnowledgeBase,
@@ -182,12 +182,8 @@ export function GlobalConfigSection() {
   const chatModels = models.filter((m) => m.type === "CHAT");
   const imageModels = models.filter((m) => m.type === "IMAGE");
   const selectedRegexIds = cfg.regexGroupIds ?? [];
-  const hasSandboxCap = hasNodeCapability(serverInfo, "sandbox");
-  const sandboxBackendLabel = formatSandboxBackendLabel(serverInfo?.sandboxBackend);
-  const sandboxReady = Boolean(serverInfo?.sandboxReady);
   const strictSandboxOn = cfg.sandboxMode === "strict";
-  const showSandboxControls =
-    hasSandboxCap || Boolean(serverInfo?.sandboxBackend) || strictSandboxOn;
+  const sandbox = resolveSandboxSwitchState(serverInfo, strictSandboxOn);
 
   function toggleRegexGroup(id: string) {
     const nextIds = selectedRegexIds.includes(id)
@@ -456,28 +452,28 @@ export function GlobalConfigSection() {
       <CardGroup
         title="安全沙箱与代码快照"
         titleAction={
-          showSandboxControls ? (
-            <Badge tone={sandboxReady ? "success" : "warning"} size="sm">
-              {sandboxBackendLabel} · {sandboxReady ? "就绪" : "未就绪"}
+          sandbox.visible ? (
+            <Badge tone={sandbox.ready ? "success" : "warning"} size="sm">
+              {sandbox.backendLabel} · {sandbox.ready ? "就绪" : "未就绪"}
             </Badge>
           ) : undefined
         }
         bodyClassName="flex flex-col gap-3"
       >
         <div className="divide-y divide-[var(--mio-hairline)]">
-          {showSandboxControls && (
+          {sandbox.visible && (
             <>
               <SwitchRow
                 label="严格 OS 沙箱（Strict）"
                 description={
-                  hasSandboxCap || Boolean(serverInfo?.sandboxBackend)
-                    ? `文件工具锁死工作区根目录，Shell 强制经由 ${sandboxBackendLabel} 隔离执行且绝不降级裸跑`
+                  sandbox.supported
+                    ? `文件工具锁死工作区根目录，Shell 强制经由 ${sandbox.backendLabel} 隔离执行且绝不降级裸跑`
                     : "当前节点未声明 OS 沙箱能力，仅支持关闭以回退宿主机模式"
                 }
                 checked={strictSandboxOn}
-                disabled={!hasSandboxCap && !serverInfo?.sandboxBackend && !strictSandboxOn}
+                disabled={sandbox.switchDisabled}
                 onChange={(v) => {
-                  if (v && !hasSandboxCap && !serverInfo?.sandboxBackend) return;
+                  if (!sandbox.canChangeTo(v)) return;
                   updateField("sandboxMode", v ? "strict" : "off", 150);
                 }}
               />
@@ -498,9 +494,9 @@ export function GlobalConfigSection() {
             onChange={(v) => updateField("autoCheckpoints", v, 150)}
           />
         </div>
-        {showSandboxControls && strictSandboxOn && !sandboxReady && (
+        {sandbox.visible && strictSandboxOn && !sandbox.ready && (
           <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
-            当前节点的 OS 沙箱底座（{sandboxBackendLabel}）尚未就绪；严格模式下将按 Fail-Closed 原则直接拒绝执行 Shell 命令。
+            当前节点的 OS 沙箱底座（{sandbox.backendLabel}）尚未就绪；严格模式下将按 Fail-Closed 原则直接拒绝执行 Shell 命令。
           </div>
         )}
       </CardGroup>
