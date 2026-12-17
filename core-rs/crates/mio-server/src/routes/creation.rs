@@ -541,10 +541,11 @@ async fn stop_video_task(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    state.kernel.creation_profiles().stop_video_task(&id);
-    state
-        .event_bus
-        .invalidate(invalidate_scopes::VIDEO_GEN, Some(id));
+    if state.kernel.creation_profiles().stop_video_task(&id) {
+        state
+            .event_bus
+            .invalidate(invalidate_scopes::VIDEO_GEN, Some(id));
+    }
     Json(BoolResponseDto { ok: true }).into_response()
 }
 

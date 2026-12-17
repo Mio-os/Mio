@@ -322,6 +322,31 @@ async fn dirty_zero_limits_and_strict_unknown_field_rejection_hold_on_core_tools
         search_zero.text
     );
 
+    // 8. job_cancel: 空对象/显式 null/空白串统一报缺少 job_id（绝不报 serde null 错），未知字段必拦截并列 job_id
+    let cancel_tool = reg.get("job_cancel").expect("job_cancel");
+    for payload in [json!({}), json!({ "job_id": null }), json!({ "job_id": "   " })] {
+        let res = cancel_tool
+            .invoke(payload.as_object().unwrap(), &ctx)
+            .await;
+        assert!(res.is_error, "job_cancel must fail on {payload}");
+        assert_eq!(res.text, "缺少参数 job_id。");
+    }
+    let cancel_unknown = cancel_tool
+        .invoke(
+            json!({ "job_id": "proc_x", "__mio_unknown_probe__": true })
+                .as_object()
+                .unwrap(),
+            &ctx,
+        )
+        .await;
+    assert!(cancel_unknown.is_error);
+    assert!(
+        cancel_unknown.text.contains("__mio_unknown_probe__")
+            && cancel_unknown.text.contains("job_id"),
+        "unexpected job_cancel unknown-field error: {}",
+        cancel_unknown.text
+    );
+
     let _ = fs::remove_dir_all(&dir);
 }
 

@@ -386,7 +386,16 @@ impl AgentHook for WorkspaceHookRunner {
                 }
                 Ok((pid, ProcessStatus::Running, _)) => {
                     // 超时必须立刻强杀，绝不让挂起的工作区钩子泄漏到后台继续跑
-                    let _ = self.processes.stop(sid, &pid);
+                    if matches!(
+                        self.processes.stop(sid, &pid),
+                        mio_tools::ProcessStopOutcome::NotFound
+                    ) {
+                        tracing::debug!(
+                            session_id = sid,
+                            proc_id = %pid,
+                            "workspace hook timeout stop: process already removed"
+                        );
+                    }
                     if deny_on_error {
                         return HookVerdict::Block(format!(
                             "工作区钩子执行超时（>{wait_secs}s），已强杀并按 onError 阻断"

@@ -685,16 +685,22 @@ impl CreationProfileStore {
         Ok(task)
     }
 
-    pub fn stop_video_task(&self, id: &str) {
+    pub fn stop_video_task(&self, id: &str) -> bool {
+        let updated = {
+            let mut g = self.video_tasks.lock().unwrap();
+            let Some(t) = g.iter_mut().find(|x| x.id == id) else { return false; };
+            if !matches!(t.phase.trim().to_ascii_uppercase().as_str(), "QUEUED" | "RUNNING") {
+                return false;
+            }
+            t.phase = "PAUSED".to_string();
+            t.updated = now_epoch_ms();
+            t.clone()
+        };
         if let Some(tok) = self.video_cancels.lock().unwrap().remove(id) {
             tok.cancel();
         }
-        let mut g = self.video_tasks.lock().unwrap();
-        if let Some(t) = g.iter_mut().find(|x| x.id == id) {
-            t.phase = "PAUSED".to_string();
-            t.updated = now_epoch_ms();
-            let _ = self.db.upsert_video_task(t, "");
-        }
+        let _ = self.db.upsert_video_task(&updated, "");
+        true
     }
 
     pub fn resume_video_task(&self, id: &str) {
