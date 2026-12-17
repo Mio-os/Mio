@@ -73,4 +73,50 @@ class PresetExpanderBehaviorTest {
         assertEquals(PresetExpander.SKIP_DISABLED, resOf("pluginDev"))
         assertEquals("展开·user 2字符", resOf("chatHistory"))
     }
+
+    @Test
+    fun `missing or disabled chatHistory fail-safe preserves history without dropping user messages`() {
+        val history = listOf(
+            PresetExpander.ChatHistoryLine("user", "第一句"),
+            PresetExpander.ChatHistoryLine("assistant", "回复"),
+            PresetExpander.ChatHistoryLine("user", "最新提问"),
+        )
+        val depthNote = PresetEntry(
+            entryIndex = 1, identifier = "depth_note", role = "system", content = "深插提醒",
+            injectionPosition = 1, injectionDepth = 1,
+        )
+        val missing = PresetExpander.expand(
+            listOf(pe(0, "main", content = "主指令"), depthNote),
+            history,
+        )
+        assertEquals(
+            listOf("主指令", "第一句", "回复", "深插提醒", "最新提问"),
+            missing.msgs.map { it.content },
+        )
+        assertEquals(
+            true,
+            missing.trace.any { it.identifier == "chatHistory" && it.result.startsWith("兜底展开·user") },
+        )
+
+        val disabledSlot = PresetEntry(
+            entryIndex = 1, identifier = "chatHistory", role = "system", content = "",
+            enabled = false, marker = true,
+        )
+        val disabled = PresetExpander.expand(listOf(pe(0, "main", content = "主指令"), disabledSlot), history)
+        assertEquals(3, disabled.msgs.count { it.slot.startsWith("chatHistory·") })
+    }
+
+    @Test
+    fun `explicit chatHistory marker injects history at exact slot position`() {
+        val r = PresetExpander.expand(
+            listOf(
+                pe(0, "main", content = "前置"),
+                pe(1, "chatHistory", marker = true),
+                pe(2, "jailbreak", content = "后置"),
+            ),
+            listOf(PresetExpander.ChatHistoryLine("user", "你好")),
+        )
+        assertEquals(listOf("前置", "你好", "后置"), r.msgs.map { it.content })
+        assertEquals("展开·user 2字符", r.trace.first { it.identifier == "chatHistory" }.result)
+    }
 }

@@ -208,6 +208,18 @@ pub fn list_regex_scripts_by_group(
     conn: &Connection,
     group_id: &str,
 ) -> Result<Vec<RegexScript>, DbError> {
+    if group_id == mio_model::UNGROUPED_REGEX_GROUP_ID {
+        let mut stmt = conn.prepare(
+            "SELECT s.id, s.name, NULL, s.group_id, s.sort_order,
+                    s.find_regex, s.replace_string, s.trim_strings_json, s.placement_json,
+                    s.disabled, s.min_depth, s.max_depth
+             FROM regex_scripts s
+             WHERE s.group_id IS NULL
+             ORDER BY s.sort_order ASC, s.created_at ASC",
+        )?;
+        let rows = stmt.query_map([], map_regex_script)?;
+        return rows.collect::<Result<Vec<_>, _>>().map_err(Into::into);
+    }
     let mut stmt = conn.prepare(
         "SELECT s.id, s.name, g.owner_assistant_id, s.group_id, s.sort_order,
                 s.find_regex, s.replace_string, s.trim_strings_json, s.placement_json,

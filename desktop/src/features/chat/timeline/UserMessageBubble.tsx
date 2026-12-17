@@ -17,6 +17,8 @@ import {
 interface UserMessageBubbleProps {
   message: ChatMessage;
   plain: string;
+  /** 纯显示正则换肤后的展示文本（仅用于渲染，绝不覆盖编辑草稿与落库原文）。 */
+  displayPlain?: string;
   copyableText: string;
   copied: boolean;
   isOptimistic: boolean;
@@ -39,6 +41,7 @@ interface UserMessageBubbleProps {
 export function UserMessageBubble({
   message,
   plain,
+  displayPlain,
   copyableText,
   copied,
   isOptimistic,
@@ -140,7 +143,7 @@ export function UserMessageBubble({
               </div>
             </Surface>
           ) : (
-            plain && (
+            (displayPlain ?? plain) && (
               <div
                 style={{
                   fontFamily: "var(--mio-chat-font-family)",
@@ -153,7 +156,9 @@ export function UserMessageBubble({
                     : "px-1 py-1 leading-relaxed text-[var(--mio-text)]"
                 }
               >
-                <div className="select-text whitespace-pre-wrap break-words">{plain}</div>
+                <div className="select-text whitespace-pre-wrap break-words">
+                  {displayPlain ?? plain}
+                </div>
               </div>
             )
           )}

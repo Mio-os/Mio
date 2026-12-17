@@ -5,6 +5,7 @@ import type {
   AdvancedImageProfile,
   KnowledgeBase,
   RegexGroupWithCount,
+  RegexScript,
   TavernPreset,
   VideoProfile,
   WorkEnv,
@@ -19,6 +20,7 @@ import {
   Select,
   TactileSwitch,
 } from "@/designsystem";
+import { UNGROUPED_REGEX_GROUP_ID } from "@/shared";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -47,6 +49,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   );
   const [presets, setPresets] = useState<TavernPreset[]>([]);
   const [regexGroups, setRegexGroups] = useState<RegexGroupWithCount[]>([]);
+  const [ungroupedRegexCount, setUngroupedRegexCount] = useState(0);
   const [kbs, setKbs] = useState<KnowledgeBase[]>([]);
   const [workEnvs, setWorkEnvs] = useState<WorkEnv[]>([]);
   const [imageProfiles, setImageProfiles] = useState<AdvancedImageProfile[]>([]);
@@ -82,16 +85,22 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       client.listAssistants().catch(() => useChatStore.getState().assistants),
       client.listPresets().catch(() => []),
       client.listRegexGroups().catch(() => []),
+      typeof client.listRegexScripts === "function"
+        ? client.listRegexScripts().catch(() => [] as RegexScript[])
+        : Promise.resolve([] as RegexScript[]),
       client.listKnowledgeBases().catch(() => []),
       client.listWorkEnvs().catch(() => []),
       client.listImageProfiles().catch(() => [] as AdvancedImageProfile[]),
       client.listVideoProfiles().catch(() => [] as VideoProfile[]),
     ])
-      .then(([a, p, rg, k, w, imgs, vids]) => {
+      .then(([a, p, rg, rxScripts, k, w, imgs, vids]) => {
         if (cancelled) return;
         useChatStore.setState({ assistants: a });
         setPresets(p);
         setRegexGroups(rg);
+        setUngroupedRegexCount(
+          rxScripts.filter((s) => !s.groupId && !s.ownerAssistantId).length,
+        );
         setKbs(k);
         setWorkEnvs(w.filter((env) => env.kind !== "HOST_DIRECT"));
         setImageProfiles(imgs);
@@ -204,41 +213,57 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
           />
         </div>
 
-        {regexGroups.length > 0 && (
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between text-[12px] text-[var(--mio-text-muted)]">
-              <span>挂载正则分组</span>
-              {selectedRegexIds.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center justify-between text-[12px] text-[var(--mio-text-muted)]">
+            <span>挂载正则分组</span>
+            {selectedRegexIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void chat.updateSessionConfig(client, { regexGroupIds: [] })}
+                className="cursor-pointer text-[11.5px] text-[var(--mio-accent)]"
+              >
+                清空已选
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(() => {
+              const ungroupedActive = selectedRegexIds.includes(UNGROUPED_REGEX_GROUP_ID);
+              return (
                 <button
                   type="button"
-                  onClick={() => void chat.updateSessionConfig(client, { regexGroupIds: [] })}
-                  className="cursor-pointer text-[11.5px] text-[var(--mio-accent)]"
+                  aria-pressed={ungroupedActive}
+                  onClick={() => void toggleRegexGroup(UNGROUPED_REGEX_GROUP_ID)}
+                  className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
+                    ungroupedActive
+                      ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                      : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
+                  }`}
                 >
-                  清空已选
+                  未分组 ({ungroupedRegexCount})
                 </button>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {regexGroups.map((g) => {
-                const active = selectedRegexIds.includes(g.id);
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => void toggleRegexGroup(g.id)}
-                    className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
-                      active
-                        ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                        : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
-                    }`}
-                  >
-                    {g.name} ({g.scriptCount})
-                  </button>
-                );
-              })}
-            </div>
+              );
+            })()}
+            {regexGroups.map((g) => {
+              const active = selectedRegexIds.includes(g.id);
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => void toggleRegexGroup(g.id)}
+                  className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
+                    active
+                      ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                      : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
+                  }`}
+                >
+                  {g.name} ({g.scriptCount})
+                </button>
+              );
+            })}
           </div>
-        )}
+        </div>
       </CardGroup>
 
       <CardGroup title="调用绑定" variant="inset" bodyClassName="flex flex-col gap-3">

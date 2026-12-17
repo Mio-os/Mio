@@ -6,6 +6,9 @@ pub const BUILTIN_PRESET_ID: &str = "builtin_default";
 pub const ZCODE_PRESET_ID: &str = "builtin_zcode";
 pub const MEMORY_PRESET_ID: &str = "builtin_memory";
 
+/// 全局未分组显示正则的统一逻辑分组标识（跨 Rust / Kotlin / Desktop 线缆唯一真值）。
+pub const UNGROUPED_REGEX_GROUP_ID: &str = "__UNGROUPED__";
+
 pub const BUILTIN_PRESET_IDS: &[&str] = &[
     BUILTIN_PRESET_ID,
     ZCODE_PRESET_ID,
