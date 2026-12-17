@@ -3,6 +3,8 @@ package com.mine.mio.feature.preset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.PresetEntry
@@ -42,15 +45,18 @@ fun PresetEntryScreen(
         true
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarState = rememberAppSnackbarState()
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(presetId, entryIndex) { viewModel.load(presetId, entryIndex) }
+    LaunchedEffect(viewModel) { viewModel.events.collect { snackbarState.show(it) } }
 
     val saveAndBack: () -> Unit = {
         scope.launch {
-            viewModel.save()
-            onBack()
+            if (viewModel.save()) {
+                onBack()
+            }
         }
     }
     // 栈顶门：转场期间非栈顶时禁用 BackHandler，防手势误吞
@@ -61,6 +67,7 @@ fun PresetEntryScreen(
         selectedTab = selectedTab,
         onTabSelect = { selectedTab = it },
         onBack = saveAndBack,
+        onDiscard = onBack,
         onNameChange = viewModel::onNameChange,
         onContentChange = viewModel::onContentChange,
         onRoleChange = viewModel::onRoleChange,
@@ -76,6 +83,7 @@ private fun PresetEntryContent(
     selectedTab: Int,
     onTabSelect: (Int) -> Unit,
     onBack: () -> Unit,
+    onDiscard: () -> Unit = onBack,
     onNameChange: (String) -> Unit,
     onContentChange: (String) -> Unit,
     onRoleChange: (String) -> Unit,
@@ -92,6 +100,13 @@ private fun PresetEntryContent(
         selectedTab = selectedTab,
         onTabSelect = onTabSelect,
         onBack = onBack,
+        topBarActions = {
+            if (uiState.errorMessage != null) {
+                TextButton(onClick = onDiscard) {
+                    Text(stringResource(R.string.preset_discard))
+                }
+            }
+        },
     ) { animatedTab ->
         if (uiState.loaded && !uiState.exists) {
             EmptyStateHint(

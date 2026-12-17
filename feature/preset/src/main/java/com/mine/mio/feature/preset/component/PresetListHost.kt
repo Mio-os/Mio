@@ -31,6 +31,10 @@ fun PresetListHost(
     val context = LocalContext.current
     val snackbarState = rememberAppSnackbarState()
 
+    androidx.compose.runtime.LaunchedEffect(viewModel) {
+        viewModel.events.collect { snackbarState.show(it) }
+    }
+
     var showCreateDialog by remember { mutableStateOf(false) }
 
     // 令牌消费水位（saveable，与令牌同寿命）：只认「自增」的边沿，返回本页不重放旧令牌

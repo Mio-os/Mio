@@ -43,6 +43,10 @@ fun RegexGroupListHost(
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current
 
+    androidx.compose.runtime.LaunchedEffect(viewModel) {
+        viewModel.events.collect { snackbarState.show(it) }
+    }
+
     // 组导出两段式：VM 序列化暂存 → SAF 选择器 → 回调写入，成功/失败双回音
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),

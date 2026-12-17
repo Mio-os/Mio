@@ -1,14 +1,18 @@
 package com.mine.mio.feature.regex
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.RegexScope
 import com.mine.mio.core.model.RegexScript
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -40,15 +44,25 @@ class RegexGroupViewModelTest {
         val creates = mutableListOf<String>()
         val createdIds = mutableListOf<String>()
         val renames = mutableListOf<Pair<String, String>>()
-        override suspend fun getById(id: String): RegexGroup? = stored[id]
+        var error: Throwable? = null
+        override suspend fun getById(id: String): RegexGroup? {
+            error?.let { throw it }
+            return stored[id]
+        }
         override suspend fun create(name: String): String {
+            error?.let { throw it }
             creates += name
             val id = "ng-${creates.size}"
             createdIds += id
             return id
         }
-        override suspend fun rename(id: String, name: String) { renames += id to name }
-        override suspend fun delete(id: String) { TODO() }
+        override suspend fun rename(id: String, name: String) {
+            error?.let { throw it }
+            renames += id to name
+        }
+        override suspend fun delete(id: String) {
+            error?.let { throw it }
+        }
     }
 
     private class FakeRegexRepository : RegexRepository {
@@ -146,5 +160,24 @@ class RegexGroupViewModelTest {
         assertEquals(listOf("g1" to "新正则组"), groupRepo.renames, "空白名回落与新建同默认名")
         vm.onRename("g1", " 组B ")
         assertEquals("g1" to "组B", groupRepo.renames[1], "合法名 trim 后透传仓库")
+    }
+
+    @Test
+    fun `组操作遇服务端异常受控弹错不崩溃`() = runTest {
+        val groupRepo = FakeRegexGroupRepository().apply { error = IOException("服务不可用") }
+        val vm = RegexGroupViewModel(groupRepo, FakeRegexRepository())
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        var createdCalled = false
+        vm.onCreate("组1") { createdCalled = true }
+        vm.onRename("g1", "新名")
+        vm.onDelete("g1")
+        var exportCalled = false
+        vm.onExport("g1") { exportCalled = true }
+
+        assertTrue(!createdCalled && !exportCalled, "异常时不触发成功回调")
+        assertEquals(4, notices.size)
+        assertTrue(notices.all { it.type == AppSnackbarType.Error && it.message == "服务不可用" })
     }
 }

@@ -1,9 +1,12 @@
 package com.mine.mio.feature.preset
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.TavernPreset
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -43,15 +46,21 @@ class PresetViewModelTest {
         private val byId = mutableMapOf<String, TavernPreset>()
         val stored = MutableStateFlow<List<TavernPreset>>(emptyList())
         val upserts = mutableListOf<TavernPreset>()
+        var error: Throwable? = null
         override val presets: Flow<List<TavernPreset>> get() = stored
-        override suspend fun getById(id: String): TavernPreset? = byId[id]
+        override suspend fun getById(id: String): TavernPreset? {
+            error?.let { throw it }
+            return byId[id]
+        }
         override suspend fun upsert(preset: TavernPreset) {
+            error?.let { throw it }
             upserts += preset
             byId[preset.id] = preset
             stored.value = stored.value.filterNot { it.id == preset.id } + preset.copy(entries = emptyList())
         }
         override suspend fun delete(id: String) {
-            TODO()
+            error?.let { throw it }
+            byId.remove(id)
         }
 
         fun seed(preset: TavernPreset) {
@@ -167,5 +176,23 @@ class PresetViewModelTest {
         var ready: String? = null
         vm.onExport("p1") { ready = it }
         assertEquals("X.json", ready)
+    }
+
+    @Test
+    fun `新建复制导出删除遇服务端异常受控弹错不崩溃`() = runTest {
+        val repo = FakePresetRepository().apply { error = IOException("服务端拒绝请求") }
+        val vm = PresetViewModel(repo)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        vm.onCreate("测试")
+        vm.onCopy("p1")
+        var exportCalled = false
+        vm.onExport("p1") { exportCalled = true }
+        vm.onDelete("p1")
+
+        assertFalse(exportCalled)
+        assertEquals(4, notices.size)
+        assertTrue(notices.all { it.type == AppSnackbarType.Error && it.message == "服务端拒绝请求" })
     }
 }

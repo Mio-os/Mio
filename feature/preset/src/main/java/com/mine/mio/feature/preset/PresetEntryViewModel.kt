@@ -2,15 +2,20 @@ package com.mine.mio.feature.preset
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.model.PresetEntry
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// 预设条目编辑 VM：草稿驻内存，返回即落库；marker 条目只读跳过保存
+// 预设条目编辑 VM：草稿驻内存，返回即落库；marker 条目只读跳过保存；读写异常受控回显不崩退。
 class PresetEntryViewModel(
     private val repository: PresetRepository,
 ) : ViewModel() {
@@ -18,7 +23,14 @@ class PresetEntryViewModel(
     private val _uiState = MutableStateFlow(PresetEntryUiState())
     val uiState: StateFlow<PresetEntryUiState> = _uiState.asStateFlow()
 
+    private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
+    val events: SharedFlow<AppSnackbarNotice> = _events.asSharedFlow()
+
     private var seeded = false
+
+    private fun notifyError(message: String) {
+        _events.tryEmit(AppSnackbarNotice(message, AppSnackbarType.Error))
+    }
 
     // 首帧兜底：详情页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
     // load() 到场以库真值接管。
@@ -44,10 +56,20 @@ class PresetEntryViewModel(
     // 加载条目草稿；先重置再填充，防旧草稿残留
     fun load(presetId: String, entryIndex: Int) = viewModelScope.launch {
         _uiState.value = PresetEntryUiState(presetId = presetId, entryIndex = entryIndex)
-        val full = runCatching { repository.getById(presetId) }.getOrNull()
+        var loadFailed = false
+        val full = guardedPresetCall(TAG, "load(presetId=$presetId,entryIndex=$entryIndex)", { e ->
+            loadFailed = true
+            val msg = formatPresetError(e, "读取预设条目失败")
+            _uiState.update { it.copy(loaded = true, exists = false, errorMessage = msg) }
+            notifyError(msg)
+            null
+        }) {
+            repository.getById(presetId)
+        }
+        if (loadFailed) return@launch
         val entry = full?.entries?.firstOrNull { it.entryIndex == entryIndex }
         if (entry == null) {
-            _uiState.update { it.copy(loaded = true, exists = false) }
+            _uiState.update { it.copy(loaded = true, exists = false, errorMessage = null) }
             return@launch
         }
         _uiState.value = PresetEntryUiState(
@@ -66,36 +88,49 @@ class PresetEntryViewModel(
         )
     }
 
-    fun onNameChange(name: String) = _uiState.update { it.copy(name = name) }
+    fun onNameChange(name: String) = _uiState.update { it.copy(name = name, errorMessage = null) }
 
-    fun onContentChange(content: String) = _uiState.update { it.copy(content = content) }
+    fun onContentChange(content: String) = _uiState.update { it.copy(content = content, errorMessage = null) }
 
-    fun onRoleChange(role: String) = _uiState.update { it.copy(role = role) }
+    fun onRoleChange(role: String) = _uiState.update { it.copy(role = role, errorMessage = null) }
 
-    fun onPositionChange(position: Int) = _uiState.update { it.copy(injectionPosition = position) }
+    fun onPositionChange(position: Int) = _uiState.update { it.copy(injectionPosition = position, errorMessage = null) }
 
-    fun onDepthTextChange(text: String) = _uiState.update { it.copy(injectionDepthText = text) }
+    fun onDepthTextChange(text: String) = _uiState.update { it.copy(injectionDepthText = text, errorMessage = null) }
 
-    fun onOrderTextChange(text: String) = _uiState.update { it.copy(injectionOrderText = text) }
+    fun onOrderTextChange(text: String) = _uiState.update { it.copy(injectionOrderText = text, errorMessage = null) }
 
-    // 保存：名称留空回落旧值；编辑器未覆盖的字段原值透传（整组回写）
-    suspend fun save() {
+    // 保存：名称留空回落旧值；编辑器未覆盖的字段原值透传（整组回写）；失败返回 false 不崩退。
+    suspend fun save(): Boolean {
         val draft = _uiState.value
-        if (!draft.loaded || !draft.exists || draft.marker) return
-        val full = repository.getById(draft.presetId) ?: return
-        val index = full.entries.indexOfFirst { it.entryIndex == draft.entryIndex }
-        if (index == -1) return
-        val old = full.entries[index]
-        val updated = old.copy(
-            name = draft.name.trim().ifBlank { old.name },
-            content = draft.content,
-            role = draft.role,
-            injectionPosition = draft.injectionPosition,
-            injectionDepth = draft.injectionDepthText.trim().toIntOrNull(),
-            injectionOrder = draft.injectionOrderText.trim().toIntOrNull(),
-        )
-        repository.upsert(
-            full.copy(entries = full.entries.mapIndexed { i, entry -> if (i == index) updated else entry }),
-        )
+        if (!draft.loaded || !draft.exists || draft.marker) return true
+        return guardedPresetCall(TAG, "save(presetId=${draft.presetId},entryIndex=${draft.entryIndex})", { e ->
+            val msg = formatPresetError(e, "保存预设条目失败")
+            _uiState.update { it.copy(errorMessage = msg) }
+            notifyError(msg)
+            false
+        }) {
+            val full = repository.getById(draft.presetId) ?: return@guardedPresetCall true
+            val index = full.entries.indexOfFirst { it.entryIndex == draft.entryIndex }
+            if (index == -1) return@guardedPresetCall true
+            val old = full.entries[index]
+            val updated = old.copy(
+                name = draft.name.trim().ifBlank { old.name },
+                content = draft.content,
+                role = draft.role,
+                injectionPosition = draft.injectionPosition,
+                injectionDepth = draft.injectionDepthText.trim().toIntOrNull(),
+                injectionOrder = draft.injectionOrderText.trim().toIntOrNull(),
+            )
+            repository.upsert(
+                full.copy(entries = full.entries.mapIndexed { i, entry -> if (i == index) updated else entry }),
+            )
+            _uiState.update { it.copy(errorMessage = null) }
+            true
+        }
+    }
+
+    private companion object {
+        const val TAG = "PresetEntryViewModel"
     }
 }
