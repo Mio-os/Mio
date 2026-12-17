@@ -25,22 +25,20 @@ internal class GlobalConfigDomainHandler(private val deps: AppConfigDeps) : Conf
 
     override suspend fun patch(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(PATCH_META_KEYS)
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val current = deps.config.global()
         val (patched, changed) = SessionConfigPatch.apply(current, payload)
-        val unknown = SessionConfigPatch.unknownKeys(payload)
         if (changed.isEmpty()) {
-            val hint = if (unknown.isEmpty()) "没有可应用的字段。" else "未知字段：${unknown.joinToString(", ")}。合法字段：${SessionConfigPatch.KEYS.joinToString(", ")}"
-            return errResult(hint)
+            return errResult("没有可应用的字段。合法字段：${SessionConfigPatch.KEYS.joinToString(", ")}")
         }
         validateSessionConfigRefs(deps, patched, changed)?.let { return errResult(it) }
         return runSuspendCatching {
             deps.config.updateGlobal { latest -> SessionConfigPatch.apply(latest, payload).config }
         }.fold(
             onSuccess = {
-                val note = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
                 okResult(
                     "✅ 已更新全局默认配置：${changed.joinToString(", ")}" +
-                        "\n· 未覆盖这些字段的助手即时继承，已有会话保持自身配置。$note",
+                        "\n· 未覆盖这些字段的助手即时继承，已有会话保持自身配置。",
                 )
             },
             onFailure = { errResult("写入失败：${it.message}") },
@@ -80,21 +78,19 @@ internal class SessionConfigDomainHandler(private val deps: AppConfigDeps) : Con
             ?: return errResult("会话不存在（$sessionId）。")
         val base = session.config ?: deps.config.global()
         val payload = args.fieldsPayload(PATCH_META_KEYS + "session_id")
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val (patched, changed) = SessionConfigPatch.apply(base, payload)
-        val unknown = SessionConfigPatch.unknownKeys(payload)
         if (changed.isEmpty()) {
-            val hint = if (unknown.isEmpty()) "没有可应用的字段。" else "未知字段：${unknown.joinToString(", ")}。合法字段：${SessionConfigPatch.KEYS.joinToString(", ")}"
-            return errResult(hint)
+            return errResult("没有可应用的字段。合法字段：${SessionConfigPatch.KEYS.joinToString(", ")}")
         }
         validateSessionConfigRefs(deps, patched, changed, session.assistantId)?.let { return errResult(it) }
         return runSuspendCatching {
             deps.sessions.updateConfig(sessionId) { current -> SessionConfigPatch.apply(current ?: base, payload).config }
         }.fold(
             onSuccess = {
-                val note = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
                 okResult(
                     "✅ 已更新会话 $sessionId 的配置：${changed.joinToString(", ")}" +
-                        "\n· 该会话下一个请求起生效。$note",
+                        "\n· 该会话下一个请求起生效。",
                 )
             },
             onFailure = { errResult("写入失败：${it.message}") },

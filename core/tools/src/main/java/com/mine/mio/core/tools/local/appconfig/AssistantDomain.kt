@@ -52,6 +52,7 @@ internal class AssistantDomainHandler(private val deps: AppConfigDeps) : ConfigD
         args.strOrNull("from_card_json")?.let { return importCard(it) }
 
         val payload = args.fieldsPayload(ASSISTANT_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val name = payload.strOrNull("name")
             ?: return errResult("缺少 name（助手名必填）；若需复制请传 from_copy，导卡请传 from_card_json。")
         val (created, _) = AssistantPatch.apply(
@@ -70,17 +71,13 @@ internal class AssistantDomainHandler(private val deps: AppConfigDeps) : ConfigD
         val target = resolveTarget(deps, call, targetId)
             ?: return errResult("找不到助手（id 不对，或当前没有选中的助手）。")
         val payload = args.fieldsPayload(ASSISTANT_META_KEYS)
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val (patched, changed) = AssistantPatch.apply(target, payload)
-        val unknown = AssistantPatch.unknownKeys(payload)
         if (changed.isEmpty()) {
-            val hint = if (unknown.isEmpty()) "没有可应用的字段。" else "未知字段：${unknown.joinToString(", ")}。合法字段：${AssistantPatch.KEYS.joinToString(", ")}"
-            return errResult(hint)
+            return errResult("没有可应用的字段。合法字段：${AssistantPatch.KEYS.joinToString(", ")}")
         }
         return runSuspendCatching { deps.assistants.upsert(patched) }.fold(
-            onSuccess = {
-                val note = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult(receipt(patched, changed) + note)
-            },
+            onSuccess = { okResult(receipt(patched, changed)) },
             onFailure = { errResult("写入失败：${it.message}") },
         )
     }

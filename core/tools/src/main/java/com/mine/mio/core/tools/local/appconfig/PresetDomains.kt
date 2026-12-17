@@ -23,6 +23,7 @@ internal class PresetDomainHandler(private val deps: AppConfigDeps) : ConfigDoma
         FieldSpec("name", "string", "预设名称", requiredOnCreate = true, effect = "下一请求"),
         FieldSpec("squash_system_messages", "boolean", "是否合并相邻 system 消息", effect = "下一请求"),
     )
+    override val extraCreateKeys = setOf("copy_from")
     override val notes = listOf(
         "内置预设可改内容、不可删除。",
         "config_get(domain=\"preset\", id=\"...\", detail=\"entry_identifier\") 可同时读取该条目的完整正文。",
@@ -45,6 +46,7 @@ internal class PresetDomainHandler(private val deps: AppConfigDeps) : ConfigDoma
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(PRESET_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val name = payload.strOrNull("name") ?: return errResult("缺少 name（预设名必填）。")
         val copyFrom = args.strOrNull("from_copy") ?: payload.strOrNull("copy_from")
         val newId = UUID.randomUUID().toString()
@@ -66,12 +68,11 @@ internal class PresetDomainHandler(private val deps: AppConfigDeps) : ConfigDoma
         val id = args.strOrNull("id") ?: args.strOrNull("preset_id") ?: return errResult("缺少预设 id。")
         val preset = deps.presets.getById(id) ?: return errResult("预设不存在（$id）。")
         val payload = args.fieldsPayload(PRESET_META_KEYS)
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val name = payload.strOrNull("name")
         val squash = payload.boolOrNull("squash_system_messages")
-        val unknown = payload.keys.filterNot { it == "name" || it == "squash_system_messages" }
         if (name == null && squash == null) {
-            val hint = if (unknown.isEmpty()) "没有可应用的字段。" else "未知字段：${unknown.joinToString(", ")}。合法字段：name, squash_system_messages"
-            return errResult(hint)
+            return errResult("没有可应用的字段。合法字段：name, squash_system_messages")
         }
         val next = preset.copy(
             name = name ?: preset.name,
@@ -80,8 +81,7 @@ internal class PresetDomainHandler(private val deps: AppConfigDeps) : ConfigDoma
         val touched = listOfNotNull("name".takeIf { name != null }, "squash_system_messages".takeIf { squash != null }).joinToString(", ")
         return runSuspendCatching { deps.presets.upsert(next) }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已写入预设 ${next.id}（${next.name}）：$touched。下一个请求起生效。$warn")
+                okResult("✅ 已写入预设 ${next.id}（${next.name}）：$touched。下一个请求起生效。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )
@@ -119,6 +119,8 @@ internal class PresetEntryDomainHandler(private val deps: AppConfigDeps) : Confi
         "patch 传字段 toggle=true 可直接反转当前 enabled 状态。",
     )
 
+    override val extraPatchKeys = setOf("toggle")
+
     private val allowedPatchKeys = fields.map { it.name }.toSet() + "toggle"
 
     override suspend fun get(args: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -134,6 +136,7 @@ internal class PresetEntryDomainHandler(private val deps: AppConfigDeps) : Confi
             ?: return errResult("缺少 parent_id（预设 id）。")
         val preset = deps.presets.getById(presetId) ?: return errResult("预设不存在（$presetId）。")
         val payload = args.fieldsPayload(PRESET_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val role = payload.strOrNull("role") ?: "system"
         if (role !in VALID_ROLES) return errResult("role 非法：$role（合法值：system|user|assistant）。")
         val entries = preset.entries.toMutableList()
@@ -164,11 +167,11 @@ internal class PresetEntryDomainHandler(private val deps: AppConfigDeps) : Confi
         if (idx < 0) return errResult("条目不存在（identifier=$entryId）。")
         val old = entries[idx]
         val payload = args.fieldsPayload(PRESET_META_KEYS + "identifier")
-        val unknown = payload.keys.filterNot { it in allowedPatchKeys }
-        if (payload.isEmpty() || payload.keys.all { it in unknown }) {
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
+        if (payload.isEmpty()) {
             return errResult("没有可应用的字段。合法字段：${allowedPatchKeys.joinToString(", ")}")
         }
-        val contentEditKeys = payload.keys - setOf("enabled", "toggle", "to_index") - unknown.toSet()
+        val contentEditKeys = payload.keys - setOf("enabled", "toggle", "to_index")
         if (old.marker && contentEditKeys.isNotEmpty()) {
             return errResult("结构性槽位「${old.name}」只允许启停（enabled/toggle）或移动（to_index），不允许修改：${contentEditKeys.joinToString(", ")}。")
         }
@@ -198,8 +201,7 @@ internal class PresetEntryDomainHandler(private val deps: AppConfigDeps) : Confi
             entries.removeAt(idx)
             entries.add(toIndex, updated)
         }
-        val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-        return save(preset, normalize(entries), "已更新条目 $entryId", warn)
+        return save(preset, normalize(entries), "已更新条目 $entryId")
     }
 
     override suspend fun delete(args: JsonObject, call: ToolCallContext): ToolResultContent {

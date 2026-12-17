@@ -11,6 +11,7 @@ import com.mine.mio.core.model.WebSearchConnection
 import com.mine.mio.core.model.WebSearchEngine
 import com.mine.mio.core.model.WebSearchService
 import com.mine.mio.core.model.WebSearchToolNamePattern
+import com.mine.mio.core.model.validateOptionalHttpUrl
 import com.mine.mio.core.model.validateWebSearchInstanceUrl
 import java.util.UUID
 import kotlinx.coroutines.flow.first
@@ -56,6 +57,7 @@ internal class McpServerDomainHandler(private val servers: McpServerRepository) 
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(INTEGRATION_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val name = payload.strOrNull("name") ?: return errResult("缺少 name（MCP 服务器名称必填）。")
         val base = McpServer(id = UUID.randomUUID().toString(), name = name)
         val (applied, _, err) = applyPatch(base, payload)
@@ -70,14 +72,13 @@ internal class McpServerDomainHandler(private val servers: McpServerRepository) 
         val id = args.strOrNull("id") ?: return errResult("缺少 MCP 服务器 id。")
         val old = servers.getById(id) ?: return errResult("MCP 服务器不存在（$id）。")
         val payload = args.fieldsPayload(INTEGRATION_META_KEYS)
-        val unknown = payload.keys.filterNot { it in allowedKeys }
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val (next, changed, err) = applyPatch(old, payload)
         if (err != null) return errResult(err)
         if (changed.isEmpty()) return errResult("没有可应用的字段。合法字段：${allowedKeys.joinToString(", ")}")
         return runSuspendCatching { servers.upsert(next) }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新 MCP 服务器 ${next.id}（${next.name}）：${changed.joinToString(", ")}。$warn")
+                okResult("✅ 已更新 MCP 服务器 ${next.id}（${next.name}）：${changed.joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )
@@ -112,6 +113,9 @@ internal class McpServerDomainHandler(private val servers: McpServerRepository) 
             next = next.copy(headersJson = trimmed); changed += "headers_json"
         }
         payload.boolOrNull("enabled")?.let { next = next.copy(enabled = it); changed += "enabled" }
+        if (next.transport != McpTransport.STDIO) {
+            validateOptionalHttpUrl(next.url, "MCP 服务 URL")?.let { return Triple(base, emptyList(), it) }
+        }
         return Triple(next, changed, null)
     }
 
@@ -163,6 +167,7 @@ internal class WebSearchDomainHandler(
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(INTEGRATION_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val toolName = payload.strOrNull("tool_name") ?: return errResult("缺少 tool_name。")
         if (!WebSearchToolNamePattern.matches(toolName)) {
             return errResult("tool_name 格式非法（须字母开头，仅含字母/数字/_/-，≤64字符）。")
@@ -197,7 +202,7 @@ internal class WebSearchDomainHandler(
         val old = settings.settings.first().services.firstOrNull { it.id == id }
             ?: return errResult("联网搜索实例不存在（$id）。")
         val payload = args.fieldsPayload(INTEGRATION_META_KEYS)
-        val unknown = payload.keys.filterNot { it in allowedKeys }
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         var conn = old.connection
         var next = old
         val changed = mutableListOf<String>()
@@ -221,8 +226,7 @@ internal class WebSearchDomainHandler(
         next = next.copy(connection = conn)
         return runSuspendCatching { settings.save(next, creating = false) }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新联网搜索实例 ${next.id}（${next.displayName}）：${changed.joinToString(", ")}。$warn")
+                okResult("✅ 已更新联网搜索实例 ${next.id}（${next.displayName}）：${changed.joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )

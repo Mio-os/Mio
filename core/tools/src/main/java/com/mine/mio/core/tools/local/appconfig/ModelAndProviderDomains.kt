@@ -13,6 +13,7 @@ import com.mine.mio.core.model.ThinkingConfig
 import com.mine.mio.core.model.ThinkingLevel
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.defaultThinking
+import com.mine.mio.core.model.validateOptionalHttpUrl
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
@@ -57,15 +58,18 @@ internal class ProviderDomainHandler(private val providers: ProviderRepository) 
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(PROVIDER_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val name = payload.strOrNull("name") ?: return errResult("缺少 name（提供商名称必填）。")
         val rawType = payload.strOrNull("type") ?: return errResult("缺少 type（${ProviderType.entries.joinToString("|")}）。")
         val type = ProviderType.entries.firstOrNull { it.name.equals(rawType, ignoreCase = true) }
             ?: return errResult("type 非法：$rawType（合法值：${ProviderType.entries.joinToString("|")}）。")
+        val baseUrl = payload.rawStrOrNull("base_url")?.trim().orEmpty()
+        validateOptionalHttpUrl(baseUrl, "Base URL")?.let { return errResult(it) }
         val created = Provider(
             id = UUID.randomUUID().toString(),
             name = name,
             type = type,
-            baseUrl = payload.rawStrOrNull("base_url")?.trim().orEmpty(),
+            baseUrl = baseUrl,
             apiKey = payload.rawStrOrNull("api_key")?.trim().orEmpty(),
             path = payload.rawStrOrNull("path")?.trim().orEmpty(),
             enabled = payload.boolOrNull("enabled") ?: true,
@@ -83,12 +87,16 @@ internal class ProviderDomainHandler(private val providers: ProviderRepository) 
         val old = providers.getById(id) ?: return errResult("提供商不存在（$id）。")
         val payload = args.fieldsPayload(PROVIDER_META_KEYS)
         if ("type" in payload) return errResult("提供商协议格式 type 创建后不可修改，请删除重建。")
-        val writableKeys = setOf("name", "base_url", "path", "api_key", "enabled", "thinking_passback")
-        val unknown = payload.keys.filterNot { it in writableKeys }
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
+        val writableKeys = allowedFieldNames(forCreate = false)
         val touched = mutableListOf<String>()
         var next = old
         payload.strOrNull("name")?.let { next = next.copy(name = it); touched += "name" }
-        payload.rawStrOrNull("base_url")?.let { next = next.copy(baseUrl = it.trim()); touched += "base_url" }
+        payload.rawStrOrNull("base_url")?.let { rawUrl ->
+            val trimmed = rawUrl.trim()
+            validateOptionalHttpUrl(trimmed, "Base URL")?.let { return errResult(it) }
+            next = next.copy(baseUrl = trimmed); touched += "base_url"
+        }
         payload.rawStrOrNull("path")?.let { next = next.copy(path = it.trim()); touched += "path" }
         payload.rawStrOrNull("api_key")?.let { next = next.copy(apiKey = it.trim()); touched += "api_key" }
         payload.boolOrNull("enabled")?.let { next = next.copy(enabled = it); touched += "enabled" }
@@ -98,8 +106,7 @@ internal class ProviderDomainHandler(private val providers: ProviderRepository) 
         }
         return runSuspendCatching { providers.upsert(next) }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新提供商 ${next.id}（${next.name}）：${touched.joinToString(", ")}。$warn")
+                okResult("✅ 已更新提供商 ${next.id}（${next.name}）：${touched.joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )
@@ -174,6 +181,7 @@ internal class ModelDomainHandler(private val deps: AppConfigDeps) : ConfigDomai
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(PROVIDER_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val providerId = payload.strOrNull("provider_id") ?: args.strOrNull("parent_id")
             ?: return errResult("缺少 provider_id（所属提供商 id 必填）。")
         val wireId = payload.strOrNull("wire_id") ?: return errResult("缺少 wire_id（远端模型名必填）。")
@@ -203,7 +211,7 @@ internal class ModelDomainHandler(private val deps: AppConfigDeps) : ConfigDomai
         val id = args.strOrNull("id") ?: return errResult("缺少模型 id。")
         val old = deps.models.getById(id) ?: return errResult("模型不存在（$id）。")
         val payload = args.fieldsPayload(PROVIDER_META_KEYS)
-        val unknown = payload.keys.filterNot { it in allowedKeys }
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val providerType = deps.providers?.getById(old.providerId)?.type
         val (next, changed, err) = applyModelPatch(old, payload, providerType)
         if (err != null) return errResult(err)
@@ -215,8 +223,7 @@ internal class ModelDomainHandler(private val deps: AppConfigDeps) : ConfigDomai
         }
         return runSuspendCatching { deps.models.upsert(next) }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新模型 ${next.id}（${next.displayName}）：${changed.joinToString(", ")}。下次请求即时生效。$warn")
+                okResult("✅ 已更新模型 ${next.id}（${next.displayName}）：${changed.joinToString(", ")}。下次请求即时生效。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )
