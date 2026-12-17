@@ -306,6 +306,7 @@ export function AppShell() {
       generatingSessions={generatingSessions}
       connected={connected}
       widthOverride={fluid.isMobile ? 280 : effectiveSidebarWidth}
+      opaque={fluid.isMobile}
       onResizingChange={setSidebarResizing}
       onSelectWorkspace={(id) => {
         void useChatStore.getState().selectWorkspace(useNodeStore.getState().client, id);
