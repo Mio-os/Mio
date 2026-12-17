@@ -286,7 +286,10 @@ export function projectObserverEvent(
 
     case "todo_state": {
       const items = Array.isArray(ev.items) ? (ev.items as TodoItemInfo[]) : [];
-      const done = items.filter((t) => t.completed || t.status === "completed" || t.status === "DONE").length;
+      const done = items.filter((t) => {
+        const st = (t.status ?? "").trim().toLowerCase();
+        return Boolean(t.completed || st === "completed" || st === "done");
+      }).length;
       return pushNodeEvent(
         { ...next, todos: items },
         "tools",

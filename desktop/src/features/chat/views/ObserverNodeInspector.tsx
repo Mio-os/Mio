@@ -322,7 +322,8 @@ export function ObserverNodeInspector({
                       任务清单（{telemetry.todos.length}）
                     </div>
                     {telemetry.todos.map((t, i) => {
-                      const done = Boolean(t.completed || t.status === "completed" || t.status === "DONE");
+                      const st = (t.status ?? "").trim().toLowerCase();
+                      const done = Boolean(t.completed || st === "completed" || st === "done");
                       return (
                         <div
                           key={t.id ?? i}

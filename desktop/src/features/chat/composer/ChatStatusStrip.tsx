@@ -1,5 +1,6 @@
+import { formatGoalProgress, normalizeActiveGoal } from "@/api/sessionGoal";
 import { AppIcons, IconButton, Surface } from "@/designsystem";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   LiveViewInfo,
   PendingMessageItem,
@@ -83,8 +84,9 @@ export function ChatStatusStrip({
   const [openDetail, setOpenDetail] = useState<DetailKind | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const normalizedGoal = normalizeActiveGoal(activeGoal);
   const doneCount = todos.filter(isTodoDone).length;
-  const hasGoal = Boolean(activeGoal && (activeGoal.title || activeGoal.description || activeGoal.status));
+  const hasGoal = normalizedGoal !== null;
   const hasTodos = todos.length > 0;
   const hasQueue = pendingQueue.length > 0;
   const liveBanner = resolveLiveBanner(generating, hasLiveParts, liveView);
@@ -96,9 +98,11 @@ export function ChatStatusStrip({
       ? openDetail
       : null;
 
-  if (openDetail !== effectiveOpenDetail) {
-    setOpenDetail(null);
-  }
+  useEffect(() => {
+    if (openDetail !== null && effectiveOpenDetail === null) {
+      setOpenDetail(null);
+    }
+  }, [openDetail, effectiveOpenDetail]);
 
   if (!liveBanner && !hasGoal && !hasTodos && !hasQueue) return null;
 
@@ -134,19 +138,12 @@ export function ChatStatusStrip({
             </IconButton>
           </div>
 
-          {effectiveOpenDetail === "goal" && activeGoal && (
+          {effectiveOpenDetail === "goal" && normalizedGoal && (
             <div className="flex flex-col gap-1 text-[12px]">
-              <div className="font-medium text-[var(--mio-text)]">
-                {activeGoal.title || activeGoal.description || "目标进行中"}
+              <div className="font-medium text-[var(--mio-text)]">{normalizedGoal.text}</div>
+              <div className="font-mono text-[11px] text-[var(--mio-accent)]">
+                {formatGoalProgress(normalizedGoal)}
               </div>
-              {activeGoal.description && activeGoal.title && (
-                <div className="text-[var(--mio-text-muted)]">{activeGoal.description}</div>
-              )}
-              {(activeGoal.status || activeGoal.progress) && (
-                <div className="font-mono text-[11px] text-[var(--mio-accent)]">
-                  {[activeGoal.status, activeGoal.progress].filter(Boolean).join(" · ")}
-                </div>
-              )}
             </div>
           )}
 
@@ -278,7 +275,7 @@ export function ChatStatusStrip({
           </Surface>
         )}
 
-        {hasGoal && activeGoal && (
+        {hasGoal && normalizedGoal && (
           <Surface
             as="button"
             type="button"
@@ -291,9 +288,7 @@ export function ChatStatusStrip({
             }`}
           >
             <AppIcons.Goal className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
-            <span className="max-w-[160px] truncate">
-              目标 · {activeGoal.title || activeGoal.description || "进行中"}
-            </span>
+            <span className="max-w-[160px] truncate">目标 · {normalizedGoal.text}</span>
           </Surface>
         )}
 

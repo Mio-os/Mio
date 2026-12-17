@@ -233,10 +233,9 @@ impl DbChatPorts {
         let max_attempts = retry_cfg.max_retries + 1;
         let stream_cancel = cancel.child_token();
         let mut stream_guard = ChildCancelGuard::new(stream_cancel.clone());
-        let cancel_req = stream_cancel.clone();
-        let cancel_retry_check = stream_cancel.clone();
-        let events_tx = self.events_tx.clone();
-        let live_state = self.live_state.clone();
+        let (cancel_req, cancel_retry_check) = (stream_cancel.clone(), stream_cancel.clone());
+        let (events_tx, live_state, goals) =
+            (self.events_tx.clone(), self.live_state.clone(), self.goals.clone());
         let session_id = self.spec.session_id.clone();
         let parent_session_id_retry = self.parent_session_id.clone();
         let reply_id = self.active_reply_id();
@@ -291,11 +290,12 @@ impl DbChatPorts {
                     if let Ok(mut guard) = live_state.lock() {
                         guard.live = Some(live.clone());
                     }
+                    goals.update_live_view(&session_id, Some(live.clone()));
                     let _ = events_tx.send(ServerEvent::LiveState {
                         session_id: session_id.clone(),
                         running: true,
                         live: Some(live),
-                        goal: None,
+                        goal: goals.get(&session_id).map(|g| g.to_json()),
                     });
                 },
             )
