@@ -170,18 +170,20 @@ class BrowserSession {
         val owner = core.activity?.takeIf { core.foreground } ?: return@serialized BrowserResult("needs_foreground")
         if (core.manual) return@serialized BrowserResult("manual_control")
         core.ownerSessionId = sessionId
+        var createdNewTab = false
         val tab = selectBrowserOpenTab(core.activeTab(), desktop) { desktopMode ->
+            createdNewTab = true
             core.createTab(owner, url, desktopMode).also(core::activateTab)
         }
         if (tab.snapshot?.url == url) return@serialized BrowserResult("ready", tab.snapshot)
         val view = tab.view ?: createBrowserView(owner, core.navigation, tab.desktopMode).also {
             tab.view = it; tab.bridge = core.attachBridge(tab, it); core.pauseGate.attach(it)
         }
+        failIfBridgeMissing(tab, url, createdNewTab)?.let { return@serialized it }
         val before = checkNotNull(mutableState.value)
         tab.loadProgress = 10
         core.invalidateTab(tab, url, navigation = true)
         view.loadUrl(url)
-        if (tab.bridge == null) return@serialized BrowserResult("manual_only", url = url)
         state.awaitBrowserPage(before, "ready") { core.foreground }
     }
 
@@ -274,17 +276,34 @@ class BrowserSession {
     private suspend fun readPage(tab: BrowserTabRuntime): String? =
         tab.bridge?.request(buildJsonObject { put("op", "observe") })?.string("text")
 
-    internal fun unavailable(action: Boolean, needsSnapshot: Boolean = true): BrowserResult? {
+    internal fun failIfBridgeMissing(
+        tab: BrowserTabRuntime,
+        url: String,
+        createdNewTab: Boolean,
+    ): BrowserResult? {
+        if (tab.bridge != null) return null
+        if (createdNewTab) core.closeTab(tab.id)
+        return BrowserResult("manual_only", url = url)
+    }
+
+    internal fun unavailable(
+        action: Boolean,
+        needsSnapshot: Boolean = true,
+        needsBridge: Boolean = true,
+    ): BrowserResult? {
         val tab = core.activeTab() ?: return BrowserResult("no_page")
-        return when {
-            !core.foreground -> "needs_foreground"
-            tab.view == null -> "renderer_gone"
-            tab.bridge == null -> "manual_only"
-            action && (core.manual || core.picking) -> "manual_control"
-            needsSnapshot && tab.loadFailure != null -> return tab.loadFailure!!.toResult()
-            needsSnapshot && tab.snapshot == null -> "page_loading"
-            else -> null
-        }?.let { BrowserResult(it) }
+        return evaluateUnavailableStatus(
+            foreground = core.foreground,
+            hasView = tab.view != null,
+            hasBridge = tab.bridge != null,
+            manual = core.manual,
+            picking = core.picking,
+            loadFailure = tab.loadFailure,
+            hasSnapshot = tab.snapshot != null,
+            action = action,
+            needsSnapshot = needsSnapshot,
+            needsBridge = needsBridge,
+        )
     }
 
     internal suspend fun <T> runSerialized(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) {
@@ -301,4 +320,25 @@ class BrowserSession {
     private suspend fun serialized(trace: BrowserTraceCall?, block: suspend () -> BrowserResult) = runSerialized {
         if (trace == null) block() else trace.record({ core.activeTab()?.view }, block)
     }
+}
+
+internal fun evaluateUnavailableStatus(
+    foreground: Boolean,
+    hasView: Boolean,
+    hasBridge: Boolean,
+    manual: Boolean,
+    picking: Boolean,
+    loadFailure: BrowserLoadFailure?,
+    hasSnapshot: Boolean,
+    action: Boolean,
+    needsSnapshot: Boolean = true,
+    needsBridge: Boolean = true,
+): BrowserResult? = when {
+    !foreground -> BrowserResult("needs_foreground")
+    !hasView -> BrowserResult("renderer_gone")
+    needsBridge && !hasBridge -> BrowserResult("manual_only")
+    action && (manual || picking) -> BrowserResult("manual_control")
+    needsSnapshot && loadFailure != null -> loadFailure.toResult()
+    needsSnapshot && !hasSnapshot -> BrowserResult("page_loading")
+    else -> null
 }

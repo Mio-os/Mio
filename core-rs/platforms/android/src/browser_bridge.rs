@@ -74,6 +74,20 @@ impl BrowserBackend for AndroidBrowserBridge {
         .await
     }
 
+    async fn new_tab(
+        &self,
+        url: Option<&str>,
+        desktop: Option<bool>,
+    ) -> Result<BrowserTabInfo, String> {
+        call_bridge(
+            &self.dispatcher,
+            "browser",
+            "new_tab",
+            json!({ "url": url, "desktop": desktop }),
+        )
+        .await
+    }
+
     async fn navigate(&self, tab_id: Option<&str>, url: &str) -> Result<BrowserTabInfo, String> {
         self.navigate_with_options(tab_id, url, None).await
     }

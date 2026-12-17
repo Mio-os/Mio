@@ -10,6 +10,7 @@ import com.mine.mio.core.browser.BrowserTraceCall
 import com.mine.mio.core.browser.DEFAULT_BROWSER_ID
 import com.mine.mio.core.browser.browserErrorPayload
 import com.mine.mio.core.browser.browserUrl
+import com.mine.mio.core.browser.resolveNewTabUrl
 import com.mine.mio.core.browser.observeContentCommand
 import com.mine.mio.core.browser.samePageUrl
 import com.mine.mio.core.browser.string
@@ -53,9 +54,9 @@ class CdpBrowserBackend(
         desktop: Boolean?,
         reveal: Boolean,
     ): JsonObject = ops.withLock {
-        val targetUrl = rawUrl?.takeIf { it.isNotBlank() }?.let {
-            browserUrl(it) ?: return@withLock browserErrorPayload("invalid_url")
-        }
+        val resolved = resolveNewTabUrl(rawUrl)
+            ?: return@withLock browserErrorPayload("invalid_url")
+        val targetUrl = resolved.takeIf { it.isNotEmpty() }
         val tab = runCatching { ensureActiveTabLocked(desktop ?: true) }
             .getOrElse { return@withLock browserLaunchError(it) }
         if (desktop != null && tab.desktopMode != desktop) {
@@ -82,9 +83,8 @@ class CdpBrowserBackend(
     override suspend fun tabsList(): JsonObject = ops.withLock { sessionPayload("ready") }
 
     override suspend fun tabNew(sessionId: String, rawUrl: String?, desktop: Boolean?): BrowserResult = ops.withLock {
-        val targetUrl = rawUrl?.takeIf { it.isNotBlank() }?.let {
-            browserUrl(it) ?: return@withLock BrowserResult("invalid_url")
-        }.orEmpty()
+        val targetUrl = resolveNewTabUrl(rawUrl)
+            ?: return@withLock BrowserResult("invalid_url")
         val tab = runCatching { createTabLocked(desktop ?: true) }
             .getOrElse { return@withLock BrowserResult("unavailable", url = it.message) }
         activeTabId = tab.id

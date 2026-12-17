@@ -63,14 +63,19 @@ internal class BrowserSessionCoordinator(
     }
 
     fun attachBridge(tab: BrowserTabRuntime, view: WebView): BrowserBridge? {
-        val compatible = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD) &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-        if (!compatible) return null
-        return BrowserBridge(
+        val bridge = BrowserBridge(
             onSnapshot = { snap -> onTabSnapshot(tab, snap) },
             onPicked = { doc, id -> pick(tab, doc, id) },
             canDispatchFrameAction = { foreground && activeTab() === tab && tab.view === view && tab.status == BrowserStatus.Working && !picking && !manual },
-        ).also { it.install(view) }
+        )
+        return runCatching {
+            selectAndInstallBridge(
+                isolatedSupported = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD),
+                installIsolated = { bridge.installIsolated(view) },
+                installCompat = { bridge.installCompat(view) },
+            )
+            bridge
+        }.getOrNull()
     }
 
     fun activateTab(tab: BrowserTabRuntime) {
@@ -87,6 +92,7 @@ internal class BrowserSessionCoordinator(
     }
 
     fun invalidateTab(tab: BrowserTabRuntime, url: String, navigation: Boolean) {
+        if (navigation) tab.bridge?.onNavigationRequested()
         val current = tab.toPanelState(ownerSessionId.orEmpty(), emptyList(), picking, numbers, manual, selection)
         val updated = tab.invalidation.invalidate(current, url, navigation)
         tab.applyPanelOverlay(updated)
@@ -202,6 +208,7 @@ internal class BrowserSessionCoordinator(
             tab.progress.committed(url)
             tab.url = url
             applyPendingFailure(tab, url, finished = false)
+            tab.bridge?.injectCompatIfNeeded(url)
             tab.invalidation.commit(url)?.let { onTabSnapshot(tab, it) } ?: publishState()
         }
 
@@ -229,6 +236,7 @@ internal class BrowserSessionCoordinator(
             if (tab.bridge == null) {
                 markTab(tab, BrowserStatus.Unavailable)
             } else {
+                tab.bridge?.injectCompatIfNeeded(finalUrl)
                 if (tab.snapshot == null) tab.bridge?.requestSnapshot()
                 publishState()
             }
@@ -272,7 +280,24 @@ internal class BrowserSessionCoordinator(
         }
     }
 
-    private companion object {
+    internal companion object {
         const val MAX_TABS = 12
+
+        internal fun selectAndInstallBridge(
+            isolatedSupported: Boolean,
+            installIsolated: () -> Unit,
+            installCompat: () -> Unit,
+        ): BrowserBridge.Mode {
+            if (isolatedSupported) {
+                try {
+                    installIsolated()
+                    return BrowserBridge.Mode.ISOLATED_WORLD
+                } catch (_: Throwable) {
+                    // 部分 WebView 虽宣告支持隔离世界但注册监听或注入可能抛异常，自动降级主世界兼容桥。
+                }
+            }
+            installCompat()
+            return BrowserBridge.Mode.COMPAT_MAIN_WORLD
+        }
     }
 }

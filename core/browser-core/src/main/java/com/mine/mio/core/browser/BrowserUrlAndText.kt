@@ -2,9 +2,12 @@ package com.mine.mio.core.browser
 
 import com.mine.mio.core.tools.local.webgrab.WebGrabUrl
 import java.io.ByteArrayOutputStream
+import java.math.BigInteger
 import java.net.URI
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -14,11 +17,69 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 
 const val DEFAULT_BROWSER_ID = "default"
+const val BROWSER_WAIT_MIN_MS = 50L
+const val BROWSER_WAIT_MAX_MS = 15_000L
+const val BROWSER_WAIT_DEFAULT_MS_DELAY = 1_000L
+const val BROWSER_WAIT_DEFAULT_CONDITION_MS = 5_000L
+
+val VALID_BROWSER_WAIT_CONDITIONS = setOf(
+    "text_appear",
+    "text_disappear",
+    "selector_appear",
+    "selector_disappear",
+    "url_contains",
+    "ms",
+)
 
 const val DESKTOP_CHROME_UA =
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 fun browserUrl(raw: String): String? = WebGrabUrl.normalize(raw)?.takeIf { isWebAddress(it) }
+
+/**
+ * 解析新建标签页 / 启动会话的可选 URL：
+ * - `null`、空串、纯空白或大小写不敏感的 `about:blank` 一律视为空白标签页（返回 `""`）；
+ * - 其余非空输入必须通过 `browserUrl` 校验为合法 `http(s)://` 网址，否则返回 `null`（拒收 `javascript:`/`file:` 等危险协议）。
+ */
+fun resolveNewTabUrl(rawUrl: String?): String? {
+    val trimmed = rawUrl?.trim().orEmpty()
+    if (trimmed.isEmpty() || trimmed.equals("about:blank", ignoreCase = true)) return ""
+    return browserUrl(trimmed)
+}
+
+/**
+ * 严格解析 `browser_wait` 的 `timeout_ms`（全端统一 50..15000ms）：
+ * - `condition == "ms"`：省略或 `null` 默认 1000ms；显式 `0`/负数/`< 50`/`> 15000`/64 位溢出/非整数一律报错；
+ * - 条件等待（`text_appear`/`url_contains` 等）：省略、`null` 或显式 `0` 默认 5000ms；负数/`1..49`/`> 15000`/非整数一律报错。
+ */
+fun parseStrictBrowserWaitTimeoutMs(condition: String, raw: JsonElement?): Result<Long> {
+    val defaultMs = if (condition == "ms") BROWSER_WAIT_DEFAULT_MS_DELAY else BROWSER_WAIT_DEFAULT_CONDITION_MS
+    if (raw == null || raw is JsonNull) return Result.success(defaultMs)
+    val prim = raw as? JsonPrimitive
+        ?: return Result.failure(IllegalArgumentException("timeout_ms 必须是 50..15000 范围内的整数毫秒（当前值：$raw）。"))
+    if (prim.isString) {
+        return Result.failure(IllegalArgumentException("timeout_ms 必须是 50..15000 范围内的整数毫秒（当前值：${prim.content}）。"))
+    }
+    val rawContent = prim.content.trim()
+    if (rawContent == "true" || rawContent == "false") {
+        return Result.failure(IllegalArgumentException("timeout_ms 必须是 50..15000 范围内的整数毫秒（当前值：$rawContent）。"))
+    }
+    val bigInt = rawContent.toBigIntegerOrNull()
+        ?: return Result.failure(IllegalArgumentException("timeout_ms 必须是 50..15000 范围内的整数毫秒（当前值：$rawContent）。"))
+    if (condition != "ms" && bigInt == BigInteger.ZERO) {
+        return Result.success(BROWSER_WAIT_DEFAULT_CONDITION_MS)
+    }
+    val minBi = BigInteger.valueOf(BROWSER_WAIT_MIN_MS)
+    val maxBi = BigInteger.valueOf(BROWSER_WAIT_MAX_MS)
+    if (bigInt < minBi || bigInt > maxBi) {
+        return Result.failure(
+            IllegalArgumentException(
+                "timeout_ms 超出合法范围 50..15000（当前值：${bigInt}ms），请传入 50 到 15000 之间的整数毫秒。",
+            ),
+        )
+    }
+    return Result.success(bigInt.toLong())
+}
 
 fun isWebAddress(raw: String): Boolean {
     val uri = runCatching { URI(raw) }.getOrNull() ?: return false
