@@ -18,7 +18,11 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::tungstenite::Message as WsMsg;
 
 fn sample_plugin_zip(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").to_string());
+    PathBuf::from(manifest_dir)
         .join("../../..")
         .join("examples")
         .join("plugins")

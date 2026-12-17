@@ -113,10 +113,10 @@
   - **硬禁令**：本地探活必设墙上时钟总超时 + 短单次超时 + `.no_proxy()` + 每轮查 `try_wait()`；`core-rs/{crates,platforms}/` 生产代码禁止无 `// best-effort:` 的 `.stderr(Stdio::null())`。
   - **机械锁点**：[hygiene_gate.py](../../tools/hygiene_gate.py)（`H3`）· [cdp_browser.rs](../../core-rs/platforms/desktop/src/cdp_browser.rs) · [cdp_guard.rs](../../core-rs/platforms/desktop/src/cdp_guard.rs)
 
-- **Windows `TerminateProcess` 后 `-wal/-shm` 句柄释放延迟触发 `SQLITE_IOERR_TRUNCATE (1546)` 与 `@TempDir` 删除失败**
-  - **同类变体**：照搬 Linux “`kill` 完立即可开/可删 SQLite 文件”的假设；打便携包或 Android `.so` 误打入过期旧二进制或丢 16KB ELF 对齐。
-  - **硬禁令**：Windows 测试停服后须 `destroyForcibly().waitFor()` + 等待句柄解锁 + 单连接 `wal_checkpoint(TRUNCATE)` 恢复；改 Rust 生产代码交付前必重编最新 `mio-server-rs` 与 16KB 对齐 Release `libmio_ffi.so`。
-  - **机械锁点**：[DualCoreSqlitePingPongTest.kt](../../core/database/src/jvmTest/kotlin/com/mine/mio/core/database/DualCoreSqlitePingPongTest.kt) · [build-android-so.ps1](../../core-rs/scripts/build-android-so.ps1) · [build-portable.ps1](../../desktop/scripts/build-portable.ps1)
+- **Windows `TerminateProcess` 后 `-wal/-shm` 句柄释放延迟触发 `SQLITE_IOERR_TRUNCATE (1546)` 与 `@TempDir` 删除失败 + 共享 `CARGO_TARGET_DIR` 跨 Worktree 复用编译期 `env!("CARGO_MANIFEST_DIR")` 过期路径**
+  - **同类变体**：照搬 Linux “`kill` 完立即可开/可删 SQLite 文件”的假设；打便携包或 Android `.so` 误打入过期旧二进制或丢 16KB ELF 对齐；Rust 集成测试用编译期 `env!("CARGO_MANIFEST_DIR")` 定位仓库黄金文件，在共享 `CARGO_TARGET_DIR` 下跨 Git Worktree 跑测试复用缓存二进制后指向已删除的旧 Worktree 报 `NotFound`。
+  - **硬禁令**：Windows 测试停服后须 `destroyForcibly().waitFor()` + 等待句柄解锁 + 单连接 `wal_checkpoint(TRUNCATE)` 恢复；改 Rust 生产代码交付前必重编最新 `mio-server-rs` 与 16KB 对齐 Release `libmio_ffi.so`；Rust 测试读取仓库内路径一律优先取运行期 `std::env::var("CARGO_MANIFEST_DIR")`（仅为空时回退 `env!("CARGO_MANIFEST_DIR")`）。
+  - **机械锁点**：[DualCoreSqlitePingPongTest.kt](../../core/database/src/jvmTest/kotlin/com/mine/mio/core/database/DualCoreSqlitePingPongTest.kt) · [schema_golden_and_pbt.rs](../../core-rs/crates/mio-db/tests/schema_golden_and_pbt.rs) · [plugin_quickjs_e2e.rs](../../core-rs/crates/mio-server/tests/plugin_quickjs_e2e.rs) · [build-android-so.ps1](../../core-rs/scripts/build-android-so.ps1) · [build-portable.ps1](../../desktop/scripts/build-portable.ps1)
 
 ---
 
