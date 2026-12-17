@@ -4,8 +4,9 @@ use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
 
-static MACRO_REMAINING_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}").unwrap());
+static MACRO_REMAINING_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\{\{\s*([a-zA-Z_][a-zA-Z0-9_-]*)(?:\s*::[^{}]*)?\s*\}\}").unwrap()
+});
 static LEGACY_TRIM_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[ \t]*\r?\n?[ \t]*\{\{trim\}\}[ \t]*\r?\n?[ \t]*").unwrap());
 static UTC_OFFSET_RE: LazyLock<Regex> =
@@ -215,6 +216,14 @@ impl MacroEngine {
         };
 
         let name = name_raw.to_ascii_lowercase();
+        if let crate::macro_vars::VarMacroResult::Handled(res) = crate::macro_vars::eval_var_macro(
+            &name,
+            &args,
+            &mut self.ctx.local_vars,
+            &mut self.ctx.global_vars,
+        ) {
+            return res;
+        }
         match name.as_str() {
             // ── 角色 / 用户 / 模型 / 环境宏 ──
             "char" => Some(self.ctx.char_name.clone()),
@@ -299,45 +308,6 @@ impl MacroEngine {
                 }
             }
 
-            // ── 变量宏（跨消息共享状态）──
-            "setvar" => {
-                let k = args.first().copied().unwrap_or("").trim();
-                let v = args.get(1).copied().unwrap_or("");
-                if !k.is_empty() {
-                    self.ctx.local_vars.insert(k.to_string(), v.to_string());
-                }
-                Some(String::new())
-            }
-            "getvar" => {
-                let k = args.first().copied().unwrap_or("").trim();
-                Some(self.ctx.local_vars.get(k).cloned().unwrap_or_default())
-            }
-            "addvar" => {
-                let k = args.first().copied().unwrap_or("").trim();
-                let inc = args.get(1).copied().unwrap_or("");
-                if !k.is_empty() {
-                    let cur = self.ctx.local_vars.get(k).cloned().unwrap_or_default();
-                    let next = match (cur.trim().parse::<f64>(), inc.trim().parse::<f64>()) {
-                        (Ok(a), Ok(b)) => format_number(a + b),
-                        _ => format!("{cur}{inc}"),
-                    };
-                    self.ctx.local_vars.insert(k.to_string(), next);
-                }
-                Some(String::new())
-            }
-            "setglobalvar" => {
-                let k = args.first().copied().unwrap_or("").trim();
-                let v = args.get(1).copied().unwrap_or("");
-                if !k.is_empty() {
-                    self.ctx.global_vars.insert(k.to_string(), v.to_string());
-                }
-                Some(String::new())
-            }
-            "getglobalvar" => {
-                let k = args.first().copied().unwrap_or("").trim();
-                Some(self.ctx.global_vars.get(k).cloned().unwrap_or_default())
-            }
-
             // ── 聊天历史宏 ──
             "lastmessage" => Some(
                 self.ctx
@@ -411,18 +381,48 @@ impl MacroEngine {
 
 fn find_matching_close(s: &str, start: usize) -> Option<usize> {
     let bytes = s.as_bytes();
-    let mut depth = 0usize;
+    let mut stack: Vec<bool> = Vec::new(); // true = `{{`, false = 单花括号 `{`
+    let mut double_depth = 0usize;
     let mut i = start;
-    while i + 1 < bytes.len() {
-        if bytes[i] == b'{' && bytes[i + 1] == b'{' {
-            depth += 1;
+    while i < bytes.len() {
+        if i + 1 < bytes.len() && bytes[i] == b'{' && bytes[i + 1] == b'{' {
+            stack.push(true);
+            double_depth += 1;
             i += 2;
-        } else if bytes[i] == b'}' && bytes[i + 1] == b'}' {
-            depth -= 1;
-            if depth == 0 {
-                return Some(i);
+        } else if bytes[i] == b'{' {
+            stack.push(false);
+            i += 1;
+        } else if bytes[i] == b'}' {
+            let mut run = 0usize;
+            while i + run < bytes.len() && bytes[i + run] == b'}' {
+                run += 1;
             }
-            i += 2;
+            let mut rem = run;
+            while rem > 0 {
+                match stack.last().copied() {
+                    Some(true) if rem >= 2 => {
+                        stack.pop();
+                        double_depth -= 1;
+                        if double_depth == 0 {
+                            return Some(i);
+                        }
+                        i += 2;
+                        rem -= 2;
+                    }
+                    Some(false) if rem == 1 || rem >= 3 => {
+                        stack.pop();
+                        i += 1;
+                        rem -= 1;
+                    }
+                    Some(false) if rem >= 2 => {
+                        stack.pop();
+                    }
+                    _ => {
+                        i += rem;
+                        rem = 0;
+                    }
+                }
+            }
         } else {
             i += 1;
         }
@@ -431,12 +431,18 @@ fn find_matching_close(s: &str, start: usize) -> Option<usize> {
 }
 
 fn strip_if_header(trimmed: &str) -> Option<&str> {
-    let rest = trimmed
-        .strip_prefix("if")
-        .or_else(|| trimmed.strip_prefix("IF"))?;
+    let bytes = trimmed.as_bytes();
+    if bytes.len() < 3 || !bytes[..2].eq_ignore_ascii_case(b"if") {
+        return None;
+    }
+    let rest = &trimmed[2..];
     let first = rest.chars().next()?;
     if first.is_whitespace() {
-        Some(rest.trim())
+        let cond = rest.trim();
+        if cond.starts_with("::") {
+            return None;
+        }
+        Some(cond)
     } else {
         None
     }
@@ -481,7 +487,10 @@ fn parse_if_block(input: &str, after_open: usize) -> Option<(usize, &str, Option
 
 fn is_truthy(val: &str) -> bool {
     let t = val.trim();
-    !t.is_empty() && !t.eq_ignore_ascii_case("false") && t != "0"
+    !t.is_empty()
+        && !t.eq_ignore_ascii_case("false")
+        && !t.eq_ignore_ascii_case("off")
+        && t != "0"
 }
 
 fn split_random_list(args: &[&str]) -> Vec<String> {
@@ -542,14 +551,6 @@ fn roll_dice(formula: &str) -> String {
     total.to_string()
 }
 
-fn format_number(n: f64) -> String {
-    if (n - n.round()).abs() < 1e-9 {
-        format!("{}", n.round() as i64)
-    } else {
-        format!("{n}")
-    }
-}
-
 fn deterministic_hash(s: &str) -> u64 {
     let mut hash: u64 = 14695981039346656037;
     for b in s.as_bytes() {
@@ -589,26 +590,23 @@ fn format_time(now_millis: Option<i64>, offset_arg: Option<&str>) -> String {
 /// 仅识别以 `if::` 开头的行内条件宏，确保未命中分支完全不被求值。
 fn split_inline_if_lazy(trimmed: &str) -> Option<(&str, &str, Option<&str>)> {
     let bytes = trimmed.as_bytes();
-    if bytes.len() < 4 || !bytes[..2].eq_ignore_ascii_case(b"if") || &bytes[2..4] != b"::" {
+    if bytes.len() < 4 || !bytes[..2].eq_ignore_ascii_case(b"if") {
         return None;
     }
-    let rest = &trimmed[4..];
+    let rest = trimmed[2..].trim_start().strip_prefix("::")?;
     let rbytes = rest.as_bytes();
-    let mut depth = 0usize;
     let mut splits: Vec<usize> = Vec::new();
     let mut i = 0usize;
     while i + 1 < rbytes.len() {
         if rbytes[i] == b'{' && rbytes[i + 1] == b'{' {
-            depth += 1;
+            if let Some(close) = find_matching_close(rest, i) {
+                i = close + 2;
+                continue;
+            }
             i += 2;
             continue;
         }
-        if rbytes[i] == b'}' && rbytes[i + 1] == b'}' && depth > 0 {
-            depth -= 1;
-            i += 2;
-            continue;
-        }
-        if depth == 0 && rbytes[i] == b':' && rbytes[i + 1] == b':' {
+        if rbytes[i] == b':' && rbytes[i + 1] == b':' {
             splits.push(i);
             i += 2;
             continue;
