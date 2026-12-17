@@ -218,6 +218,13 @@ impl AgentKernel {
                 .map(|(sid, handle)| async move { drain_turn_handle(handle, &sid).await }),
         )
         .await;
+        // 清理归属被删会话（及级联子代理会话）的全部遗留后台受管 Shell 进程，绝不误伤其他会话。
+        join_all(
+            targets
+                .iter()
+                .map(|sid| self.processes.stop_all_for_session(sid)),
+        )
+        .await;
         for sid in &targets {
             self.clear_session_memory_state(sid);
         }
