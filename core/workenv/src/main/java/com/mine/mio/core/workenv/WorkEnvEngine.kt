@@ -1,6 +1,5 @@
 package com.mine.mio.core.workenv
 
-import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.model.DEFAULT_WORKSPACE_CWD
 import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.model.WorkEnvExtension
@@ -11,6 +10,7 @@ import com.mine.mio.core.workenv.env.EnvironmentPathPolicy
 import com.mine.mio.core.workenv.env.HostBinaryLocator
 import com.mine.mio.core.workenv.env.HostDirectoryPathPolicy
 import com.mine.mio.core.workenv.env.HostPrivilegeGateway
+import com.mine.mio.core.workenv.env.HostRootsContext
 import com.mine.mio.core.workenv.env.HostStorageGateway
 import com.mine.mio.core.workenv.env.PlatformWorkEnvProfile
 import com.mine.mio.core.workenv.env.PrivilegedFileBridge
@@ -196,48 +196,32 @@ class WorkEnvEngine(
     }
 
     private fun buildHostRoots(dir: File): Roots {
-        val hostAccess = isHostStorageGranted()
-        val shared = defaultSharedStorageRoot()?.takeIf { it.isDirectory && it.canRead() }
-        val isAndroid = platformProfile.osName.equals("Android", ignoreCase = true)
-        val tier = if (isAndroid) privilegeGateway?.effectiveTier() ?: AndroidPrivilegeTier.STANDARD else AndroidPrivilegeTier.STANDARD
-        val allowDirect = (!isAndroid && platformProfile.defaultKind == WorkEnvKind.HOST_DIRECT && hostAccess) ||
-            (isAndroid && tier == AndroidPrivilegeTier.ROOT)
-        val extraRoots = if (isAndroid) {
-            buildList {
-                if (hostAccess) {
-                    shared?.let(::add)
-                    add(privateDefaultDir.canonicalFile)
-                }
-                if (tier.atLeast(AndroidPrivilegeTier.ADB)) {
-                    add(File("/data/local/tmp"))
-                    (shared ?: defaultSharedStorageRoot())?.let { ext ->
-                        add(File(ext, "Android/data"))
-                        add(File(ext, "Android/obb"))
-                    }
-                }
-            }
-        } else {
-            emptyList()
-        }
-        val kind = if (allowDirect || (isAndroid && ((hostAccess && shared != null) || tier.atLeast(AndroidPrivilegeTier.ADB)))) {
-            WorkEnvKind.HOST_DIRECT
-        } else {
-            WorkEnvKind.HOST_SANDBOX
-        }
+        val rawShared = defaultSharedStorageRoot()
+        val resolved = platformProfile.resolveHostRoots(
+            HostRootsContext(
+                defaultKind = platformProfile.defaultKind,
+                hostAccessGranted = isHostStorageGranted(),
+                readableSharedRoot = rawShared?.takeIf { it.isDirectory && it.canRead() },
+                rawSharedRoot = rawShared,
+                privateDefaultDir = privateDefaultDir,
+                deniedReason = storageGateway?.deniedReason() ?: "全文件访问未获授权",
+                privilegeGateway = privilegeGateway,
+                requestedMetaKind = null,
+            ),
+        )
         val policy = HostDirectoryPathPolicy(
             rootDir = dir,
             skillsDir = skillsDir,
-            allowHostDirect = allowDirect,
-            additionalAllowedRoots = extraRoots,
+            allowHostDirect = resolved.allowDirect,
+            additionalAllowedRoots = resolved.additionalAllowedRoots,
             privilegedBridge = privilegedFileBridge,
         )
-        val external = if (hostAccess) shared else null
         return Roots(
-            kind = kind,
+            kind = resolved.kind,
             workspace = dir,
-            external = external,
-            externalError = null,
-            extension = WorkEnvExtension(global = allowDirect || (isAndroid && hostAccess), nativeShell = true),
+            external = resolved.externalDir,
+            externalError = resolved.externalError,
+            extension = WorkEnvExtension(global = resolved.globalExtension, nativeShell = true),
             paths = policy,
             descriptor = platformProfile.defaultDescriptor(policy.defaultCwd),
         )
@@ -259,68 +243,37 @@ class WorkEnvEngine(
     fun roots(envId: String): Roots? {
         val meta = store.metaFor(envId) ?: return null
         val workspace = store.filesDirFor(envId) ?: return null
-        val hostAccess = isHostStorageGranted()
-        val shared = defaultSharedStorageRoot()?.takeIf { it.isDirectory && it.canRead() }
-        val deniedText = storageGateway?.deniedReason() ?: "全文件访问未获授权"
-        val isAndroid = platformProfile.osName.equals("Android", ignoreCase = true)
-        val tier = if (isAndroid) privilegeGateway?.effectiveTier() ?: AndroidPrivilegeTier.STANDARD else AndroidPrivilegeTier.STANDARD
-
+        val rawShared = defaultSharedStorageRoot()
         // 不再设工作区级拓展开关：原生 Shell 默认常开，共享存储权限直接跟随系统全文件授权与平台特权档。
-        val grantedShared = if (hostAccess) shared else null
-        val allowDirect = if (isAndroid) {
-            meta.kind == WorkEnvKind.HOST_DIRECT || tier == AndroidPrivilegeTier.ROOT
-        } else {
-            meta.kind == WorkEnvKind.HOST_DIRECT || hostAccess
-        }
-        val extraRoots = if (isAndroid) {
-            buildList {
-                if (hostAccess) {
-                    grantedShared?.let(::add)
-                    add(privateDefaultDir.canonicalFile)
-                }
-                if (tier.atLeast(AndroidPrivilegeTier.ADB)) {
-                    add(File("/data/local/tmp"))
-                    (grantedShared ?: defaultSharedStorageRoot())?.let { ext ->
-                        add(File(ext, "Android/data"))
-                        add(File(ext, "Android/obb"))
-                    }
-                }
-            }
-        } else {
-            emptyList()
-        }
-        val effectiveKind = when {
-            allowDirect -> WorkEnvKind.HOST_DIRECT
-            isAndroid && (grantedShared != null || tier.atLeast(AndroidPrivilegeTier.ADB)) -> WorkEnvKind.HOST_DIRECT
-            else -> WorkEnvKind.HOST_SANDBOX
-        }
-        val externalError = if (isAndroid) {
-            when {
-                !hostAccess -> deniedText
-                shared == null -> "共享存储不可用"
-                else -> null
-            }
-        } else {
-            null
-        }
+        val resolved = platformProfile.resolveHostRoots(
+            HostRootsContext(
+                defaultKind = platformProfile.defaultKind,
+                hostAccessGranted = isHostStorageGranted(),
+                readableSharedRoot = rawShared?.takeIf { it.isDirectory && it.canRead() },
+                rawSharedRoot = rawShared,
+                privateDefaultDir = privateDefaultDir,
+                deniedReason = storageGateway?.deniedReason() ?: "全文件访问未获授权",
+                privilegeGateway = privilegeGateway,
+                requestedMetaKind = meta.kind,
+            ),
+        )
         val policy = HostDirectoryPathPolicy(
             rootDir = workspace,
             skillsDir = skillsDir,
-            allowHostDirect = allowDirect,
-            additionalAllowedRoots = extraRoots,
-            externalDir = if (isAndroid) grantedShared else null,
-            externalError = externalError,
+            allowHostDirect = resolved.allowDirect,
+            additionalAllowedRoots = resolved.additionalAllowedRoots,
+            externalDir = resolved.policyExternalDir,
+            externalError = resolved.externalError,
             privilegedBridge = privilegedFileBridge,
         )
-        val external = if (isAndroid) grantedShared else if (allowDirect) shared else null
         return Roots(
-            kind = effectiveKind,
+            kind = resolved.kind,
             workspace = workspace,
-            external = external,
-            externalError = externalError,
-            extension = WorkEnvExtension(global = if (isAndroid) hostAccess else allowDirect, nativeShell = true),
+            external = resolved.externalDir,
+            externalError = resolved.externalError,
+            extension = WorkEnvExtension(global = resolved.globalExtension, nativeShell = true),
             paths = policy,
-            descriptor = platformProfile.copy(defaultKind = effectiveKind).defaultDescriptor(policy.defaultCwd),
+            descriptor = platformProfile.copy(defaultKind = resolved.kind).defaultDescriptor(policy.defaultCwd),
         )
     }
 }

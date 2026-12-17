@@ -3,6 +3,7 @@ import type { AdvancedImageProfile, MediaImageEntry, VideoProfile } from "@/api/
 import type { ComfyImageJob, ComfyWorkflow, ImageCreationMode, VideoTask } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ModelInfo, Provider } from "@/api/types";
+import { isWorkflowMediaProtocol } from "@/shared";
 import { registerNodeScopeReset } from "@/store/nodeScopeReset";
 
 export interface ImageSourceRef {
@@ -313,7 +314,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     const prompt = rawPrompt.trim();
     const isComfy =
       source.mode === "ADVANCED" &&
-      get().imageProfiles.find((p) => p.id === source.id)?.protocol === "COMFYUI";
+      isWorkflowMediaProtocol(get().imageProfiles.find((p) => p.id === source.id)?.protocol);
     if (!prompt && !isComfy) return;
     set({ generatingImage: true, error: null, notice: null });
     try {
@@ -344,7 +345,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
       } else {
         const profile = st.imageProfiles.find((p) => p.id === source.id);
         if (!profile) throw new Error("未找到选中的高级图像渠道");
-        if (profile.protocol === "COMFYUI") {
+        if (isWorkflowMediaProtocol(profile.protocol)) {
           const args: Record<string, unknown> = comfyArgs ? { ...comfyArgs } : {};
           await client.submitComfyImageJob({
             source: { mode: "ADVANCED", bindingId: profile.id, origin: "LIBRARY", prompt },

@@ -8,7 +8,7 @@ use crate::util::{
     auth_headers, has_version_path_segment, is_default_chat_path, resolve_service_api_url,
 };
 use crate::wire_trace::format_http_error;
-use mio_model::Provider;
+use mio_model::{Provider, ProviderType};
 use reqwest::header::{HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -40,6 +40,12 @@ impl VideoProtocolKind {
             "seedance" | "ark" | "volcengine" | "doubao" => Self::Seedance,
             "happyhorse" | "wanx" | "wan" | "dashscope" | "aliyun" | "qwen" => Self::HappyHorse,
             _ => Self::OpenAiCompat,
+        }
+    }
+
+    pub const fn provider_type(self) -> ProviderType {
+        match self {
+            Self::Seedance | Self::HappyHorse | Self::OpenAiCompat => ProviderType::OpenAI,
         }
     }
 }

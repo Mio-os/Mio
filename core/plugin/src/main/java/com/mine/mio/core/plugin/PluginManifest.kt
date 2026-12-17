@@ -34,6 +34,7 @@ data class StagedPlugin(
     val stagingDir: File,
     val keepSource: Boolean = false,
     val skillNames: List<String> = emptyList(),
+    val risk: PluginRiskReport = PluginRiskClassifier.classify(manifest),
 )
 
 // 生成区候选（AI 在工作环境 /workspace 写完的插件，待用户一键安装）。

@@ -122,7 +122,7 @@ private fun resolveStrictWorkingDir(request: ShellExecRequest): File {
 
 // Linux 宿主机 Shell 后端：探测 bash → sh，复用 OneShotRunner 统一超时/截断/取消契约
 class LinuxHostShellBackend(
-    private val locator: HostBinaryLocator = SystemPathBinaryLocator(isWindows = false),
+    private val locator: HostBinaryLocator = SystemPathBinaryLocator(platformProfile = PlatformWorkEnvProfile.posix()),
     private val preferredShell: File? = null,
 ) : ShellBackend {
 
@@ -191,7 +191,7 @@ class LinuxHostShellBackend(
 
 // Windows 宿主机 Shell 后端：探测 pwsh → powershell → cmd，强制 UTF-8 输出避免中文乱码
 class WindowsHostShellBackend(
-    private val locator: HostBinaryLocator = SystemPathBinaryLocator(isWindows = true),
+    private val locator: HostBinaryLocator = SystemPathBinaryLocator(platformProfile = PlatformWorkEnvProfile.windows()),
     private val preferredShell: File? = null,
 ) : ShellBackend {
 

@@ -67,6 +67,19 @@ private val PatchFileLinePattern = Regex("""^(?:\*\*\*\s+(?:Add|Update|Delete)\s
 private val PrioritySummaryKeys = listOf(
     "command", "path", "file_path", "source", "url", "task", "prompt", "title", "name", "action", "query",
 )
+private val StructuredModePrefixes = listOf("常驻服务 · ", "后台执行 · ")
+private val StructuredEnvPrefixes = listOf(
+    "原生环境（",
+    "容器环境（",
+    "ADB 特权环境（",
+    "Root 特权环境（",
+    "Shell",
+)
+
+internal data class ApprovalHeaderSplit(
+    val subtitle: String?,
+    val body: String,
+)
 
 internal data class ApprovalDisplaySummary(
     val subtitle: String?,
@@ -75,6 +88,35 @@ internal data class ApprovalDisplaySummary(
     val expandable: Boolean,
     val riskWarning: String?,
 )
+
+// 将 displayText 拆分为「可选副标题 + 命令/操作本体」：
+// 1. 优先按显式命令分隔符 `\n$ ` 拆分（如 `描述\n$ cmd`）；
+// 2. 其次按结构化前缀表识别 WorkEnvShellTools 产出的环境头（模式标签 + 已知环境前缀），杜绝零散关键词 contains 误判普通命令。
+internal fun splitApprovalHeaderAndBody(normalized: String): ApprovalHeaderSplit {
+    val dollarIdx = normalized.indexOf("\n$ ")
+    if (dollarIdx > 0) {
+        val subtitle = normalized.substring(0, dollarIdx).trim().take(ApprovalSubtitleMaxChars).ifBlank { null }
+        val body = normalized.substring(dollarIdx + 3).trim()
+        return ApprovalHeaderSplit(subtitle = subtitle, body = body)
+    }
+    val firstNewline = normalized.indexOf('\n')
+    if (firstNewline <= 0) return ApprovalHeaderSplit(subtitle = null, body = normalized)
+
+    val head = normalized.substring(0, firstNewline).trim()
+    val tail = normalized.substring(firstNewline + 1).trim()
+    if (tail.isEmpty() || !isStructuredEnvHeader(head)) {
+        return ApprovalHeaderSplit(subtitle = null, body = normalized)
+    }
+    return ApprovalHeaderSplit(subtitle = head.take(ApprovalSubtitleMaxChars), body = tail)
+}
+
+private fun isStructuredEnvHeader(head: String): Boolean {
+    if (head.length > ApprovalSubtitleMaxChars) return false
+    val afterMode = StructuredModePrefixes.firstOrNull { head.startsWith(it) }
+        ?.let { head.removePrefix(it).trimStart() }
+    if (afterMode != null) return true
+    return StructuredEnvPrefixes.any { prefix -> head.startsWith(prefix, ignoreCase = true) }
+}
 
 // 将后端传来的 displayText 与 riskWarning 收口为「精简预览 + 可按需展开全文」：
 // - 过滤旧版对所有普通命令盲发的大段样板警告；
@@ -94,35 +136,10 @@ internal fun summarizeApprovalDisplay(
         return ApprovalDisplaySummary(null, fallback, fallback, false, cleanWarning)
     }
 
-    var subtitle: String? = null
-    var body = normalized
-    var full = normalized
-
-    val dollarIdx = normalized.indexOf("\n$ ")
-    if (dollarIdx > 0) {
-        subtitle = normalized.substring(0, dollarIdx).trim().take(ApprovalSubtitleMaxChars).ifBlank { null }
-        body = normalized.substring(dollarIdx + 3).trim()
-        full = body
-    } else {
-        val firstNewline = normalized.indexOf('\n')
-        if (firstNewline > 0) {
-            val head = normalized.substring(0, firstNewline).trim()
-            val tail = normalized.substring(firstNewline + 1).trim()
-            val looksLikeEnvHeader = head.length <= 40 && (
-                head.contains("Shell", ignoreCase = true) ||
-                    head.contains("容器") ||
-                    head.contains("后台执行") ||
-                    head.contains("常驻服务") ||
-                    head.contains("Root", ignoreCase = true) ||
-                    head.contains("ADB", ignoreCase = true)
-                )
-            if (looksLikeEnvHeader && tail.isNotEmpty()) {
-                subtitle = head.take(ApprovalSubtitleMaxChars)
-                body = tail
-                full = tail
-            }
-        }
-    }
+    val split = splitApprovalHeaderAndBody(normalized)
+    val subtitle = split.subtitle
+    var body = split.body
+    val full = split.body
 
     val jsonMatch = RawToolJsonPattern.matchEntire(body)
     if (jsonMatch != null) {

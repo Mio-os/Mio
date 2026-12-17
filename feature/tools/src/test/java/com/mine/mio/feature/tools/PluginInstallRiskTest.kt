@@ -1,12 +1,17 @@
 package com.mine.mio.feature.tools
 
+import com.mine.mio.core.domain.tool.PluginPermissionTier
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.plugin.PluginHookSpec
 import com.mine.mio.core.plugin.PluginManifest
+import com.mine.mio.core.plugin.PluginRiskReport
+import com.mine.mio.core.plugin.StagedPlugin
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class PluginInstallRiskTest {
 
@@ -43,5 +48,21 @@ class PluginInstallRiskTest {
             ),
         )
         assertFalse(collectHighRiskReasons(httpOnlyManifest).isNotEmpty())
+    }
+
+    @Test
+    fun dialogRendersAuthoritativeBackendRiskReasonsFromStagedPlugin() {
+        val backendOnlyRisk = PluginRiskReport(
+            tier = PluginPermissionTier.HIGH_RISK,
+            requiresSecondConfirm = true,
+            highRiskReasons = emptyList(),
+            warnings = listOf("远端节点高敏策略：触发二次确认"),
+        )
+        val staged = StagedPlugin(
+            manifest = baseManifest(),
+            stagingDir = File("."),
+            risk = backendOnlyRisk,
+        )
+        assertEquals(listOf("远端节点高敏策略：触发二次确认"), resolveHighRiskReasons(staged))
     }
 }

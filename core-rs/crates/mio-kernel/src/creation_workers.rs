@@ -8,8 +8,7 @@ use mio_llm::multimodal::{comfy_poll_history_auth, VideoProtocolKind};
 use mio_llm::LlmClient;
 use mio_model::{
     invalidate_scopes, ComfyImageJobDto, ImageCreationMode, ImageCreationOrigin,
-    ImageCreationSource, Provider, ProviderKind, ProviderType, ServerEvent, VideoAccessDto,
-    VideoTaskDto,
+    ImageCreationSource, Provider, ProviderKind, ServerEvent, VideoAccessDto, VideoTaskDto,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -117,13 +116,7 @@ pub fn resolve_video_profile(access: &VideoAccessDto) -> Result<ResolvedVideoPro
         .and_then(Value::as_u64)
         .and_then(|n| u32::try_from(n).ok())
         .filter(|d| *d > 0);
-    let provider_type = if ptype_raw.to_ascii_lowercase().contains("google")
-        || ptype_raw.to_ascii_lowercase().contains("gemini")
-    {
-        ProviderType::Google
-    } else {
-        ProviderType::OpenAI
-    };
+    let provider_type = protocol.provider_type();
     let provider = Provider {
         id: p
             .get("id")

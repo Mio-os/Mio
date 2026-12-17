@@ -16,6 +16,32 @@ use tokio::sync::{broadcast, oneshot};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+/// 单一审批决策枚举（由 `evaluate_approval` 统一产出，`check_and_approve` 与 `would_wait_for_approval` 共用）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApprovalDecision {
+    Allow,
+    Deny,
+    Wait,
+}
+
+/// 纯函数审批判定器：按 `(mode, access, remembered)` 唯一口径决定直接放行、只读拒绝或挂起等待人工审批。
+pub fn evaluate_approval(
+    mode: SessionPermission,
+    access: ToolAccess,
+    remembered: bool,
+) -> ApprovalDecision {
+    if access == ToolAccess::Read {
+        return ApprovalDecision::Allow;
+    }
+    if mode == SessionPermission::Plan {
+        return ApprovalDecision::Deny;
+    }
+    if access != ToolAccess::AlwaysAsk && (mode == SessionPermission::Full || remembered) {
+        return ApprovalDecision::Allow;
+    }
+    ApprovalDecision::Wait
+}
+
 struct PendingApproval {
     dto: ToolApprovalDto,
     responder: oneshot::Sender<bool>,
@@ -186,6 +212,23 @@ impl InteractionHub {
         }
     }
 
+    fn lookup_mode_and_remembered(
+        &self,
+        session_id: &str,
+        remember_pattern: Option<&str>,
+    ) -> (SessionPermission, bool) {
+        let guard = self.sessions.lock().expect("interaction lock poisoned");
+        let entry = guard.get(session_id);
+        let mode = entry
+            .map(|e| e.permission.mode)
+            .unwrap_or(SessionPermission::Guarded);
+        let matched = entry
+            .zip(remember_pattern)
+            .map(|(e, pat)| e.remembered_patterns.contains(pat))
+            .unwrap_or(false);
+        (mode, matched)
+    }
+
     /// 按会话权限档位判定工具是否放行、直接拒绝或挂起等待用户审批。
     pub async fn check_and_approve(
         &self,
@@ -196,33 +239,18 @@ impl InteractionHub {
         remember_option: Option<(String, String)>,
         cancel: CancellationToken,
     ) -> Result<(), String> {
-        if access == ToolAccess::Read {
-            return Ok(());
-        }
-
-        let (mode, remembered) = {
-            let guard = self.sessions.lock().expect("interaction lock poisoned");
-            let entry = guard.get(session_id);
-            let mode = entry
-                .map(|e| e.permission.mode)
-                .unwrap_or(SessionPermission::Guarded);
-            let matched = entry
-                .zip(remember_option.as_ref())
-                .map(|(e, (pat, _))| e.remembered_patterns.contains(pat))
-                .unwrap_or(false);
-            (mode, matched)
-        };
-
-        if mode == SessionPermission::Plan {
-            return Err(format!(
-                "当前会话处于只读（PLAN）模式，已阻止执行 {tool_name}。"
-            ));
-        }
-        if mode == SessionPermission::Full && access != ToolAccess::AlwaysAsk {
-            return Ok(());
-        }
-        if remembered && access != ToolAccess::AlwaysAsk {
-            return Ok(());
+        let (mode, remembered) = self.lookup_mode_and_remembered(
+            session_id,
+            remember_option.as_ref().map(|(pat, _)| pat.as_str()),
+        );
+        match evaluate_approval(mode, access, remembered) {
+            ApprovalDecision::Allow => return Ok(()),
+            ApprovalDecision::Deny => {
+                return Err(format!(
+                    "当前会话处于只读（PLAN）模式，已阻止执行 {tool_name}。"
+                ));
+            }
+            ApprovalDecision::Wait => {}
         }
 
         if cancel.is_cancelled() {
@@ -276,25 +304,11 @@ impl InteractionHub {
         access: ToolAccess,
         remember_option: Option<&(String, String)>,
     ) -> bool {
-        if access == ToolAccess::Read {
-            return false;
-        }
-        let guard = self.sessions.lock().expect("interaction lock poisoned");
-        let entry = guard.get(session_id);
-        let mode = entry
-            .map(|e| e.permission.mode)
-            .unwrap_or(SessionPermission::Guarded);
-        if mode == SessionPermission::Plan {
-            return false;
-        }
-        if mode == SessionPermission::Full && access != ToolAccess::AlwaysAsk {
-            return false;
-        }
-        let matched = entry
-            .zip(remember_option)
-            .map(|(e, (pat, _))| e.remembered_patterns.contains(pat))
-            .unwrap_or(false);
-        !(matched && access != ToolAccess::AlwaysAsk)
+        let (mode, remembered) = self.lookup_mode_and_remembered(
+            session_id,
+            remember_option.map(|(pat, _)| pat.as_str()),
+        );
+        evaluate_approval(mode, access, remembered) == ApprovalDecision::Wait
     }
 
     pub fn resolve_approval(
@@ -661,4 +675,105 @@ fn now_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn evaluate_approval_covers_all_mode_access_remembered_combinations() {
+        let modes = [
+            SessionPermission::Plan,
+            SessionPermission::Guarded,
+            SessionPermission::Full,
+        ];
+        let accesses = [
+            ToolAccess::Read,
+            ToolAccess::Write,
+            ToolAccess::Change,
+            ToolAccess::Shell,
+            ToolAccess::Native,
+            ToolAccess::AlwaysAsk,
+            ToolAccess::Unknown,
+        ];
+
+        for mode in modes {
+            for access in accesses {
+                for remembered in [false, true] {
+                    let expected = match (mode, access, remembered) {
+                        (_, ToolAccess::Read, _) => ApprovalDecision::Allow,
+                        (SessionPermission::Plan, _, _) => ApprovalDecision::Deny,
+                        (_, ToolAccess::AlwaysAsk, _) => ApprovalDecision::Wait,
+                        (SessionPermission::Full, _, _) => ApprovalDecision::Allow,
+                        (SessionPermission::Guarded, _, true) => ApprovalDecision::Allow,
+                        (SessionPermission::Guarded, _, false) => ApprovalDecision::Wait,
+                    };
+                    assert_eq!(
+                        evaluate_approval(mode, access, remembered),
+                        expected,
+                        "mismatch for mode={mode:?}, access={access:?}, remembered={remembered}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn interaction_hub_check_and_would_wait_share_single_decision_contract() {
+        let (tx, _rx) = broadcast::channel(16);
+        let hub = Arc::new(InteractionHub::new(tx));
+        let sid = "s-eval";
+        let rem = ("cargo:*".to_string(), "允许 cargo:*".to_string());
+
+        // 1. PLAN：Read 放行不等待；Shell 直接拒绝不等待（反例：即使传 remember 也不放行）
+        hub.set_permission_direct(sid, SessionPermission::Plan);
+        assert!(!hub.would_wait_for_approval(sid, ToolAccess::Read, None));
+        assert!(!hub.would_wait_for_approval(sid, ToolAccess::Shell, Some(&rem)));
+        assert!(hub
+            .check_and_approve(sid, "read_file", ToolAccess::Read, "r".into(), None, CancellationToken::new())
+            .await
+            .is_ok());
+        assert!(hub
+            .check_and_approve(sid, "workenv_shell", ToolAccess::Shell, "s".into(), Some(rem.clone()), CancellationToken::new())
+            .await
+            .is_err());
+
+        // 2. GUARDED：未记住必等；用户批准并记住后免等；AlwaysAsk 永不免等
+        hub.set_permission_direct(sid, SessionPermission::Guarded);
+        assert!(hub.would_wait_for_approval(sid, ToolAccess::Shell, Some(&rem)));
+        let hub_bg = hub.clone();
+        let rem_bg = rem.clone();
+        let waiter = tokio::spawn(async move {
+            hub_bg
+                .check_and_approve(sid, "workenv_shell", ToolAccess::Shell, "cargo test".into(), Some(rem_bg), CancellationToken::new())
+                .await
+        });
+        let req_id = loop {
+            let (approvals, _) = hub.snapshot_interactions(sid);
+            if let Some(first) = approvals.first() {
+                break first.id.clone();
+            }
+            tokio::task::yield_now().await;
+        };
+        assert!(hub.resolve_approval(sid, &req_id, true, Some(rem.0.clone())));
+        assert!(waiter.await.unwrap().is_ok());
+
+        // 记住后同类 Shell 免等，但 AlwaysAsk 仍必等
+        assert!(!hub.would_wait_for_approval(sid, ToolAccess::Shell, Some(&rem)));
+        assert!(hub.would_wait_for_approval(sid, ToolAccess::AlwaysAsk, Some(&rem)));
+        assert!(hub
+            .check_and_approve(sid, "workenv_shell", ToolAccess::Shell, "cargo build".into(), Some(rem.clone()), CancellationToken::new())
+            .await
+            .is_ok());
+
+        // 3. FULL：普通 Shell 免等，AlwaysAsk 仍必等
+        hub.set_permission_direct(sid, SessionPermission::Full);
+        assert!(!hub.would_wait_for_approval(sid, ToolAccess::Shell, None));
+        assert!(hub.would_wait_for_approval(sid, ToolAccess::AlwaysAsk, Some(&rem)));
+        assert!(hub
+            .check_and_approve(sid, "workenv_shell", ToolAccess::Shell, "rm -rf build".into(), None, CancellationToken::new())
+            .await
+            .is_ok());
+    }
 }

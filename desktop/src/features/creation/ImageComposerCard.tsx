@@ -13,6 +13,7 @@ import {
   Surface,
   TextArea,
 } from "@/designsystem";
+import { isWorkflowMediaProtocol } from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { ComfyArgsForm } from "./ComfyArgsForm";
 import {
@@ -83,8 +84,8 @@ export function ImageComposerCard({
     source?.mode === "ADVANCED" ? imageProfiles.find((p) => p.id === source.id) ?? null : null;
   const activeModel =
     source?.mode === "SIMPLE" ? imageModels.find((m) => m.id === source.id) ?? null : null;
-  const isComfy = activeProfile?.protocol === "COMFYUI";
-  const comfyWf = isComfy ? activeProfile.workflow ?? null : null;
+  const isComfy = isWorkflowMediaProtocol(activeProfile?.protocol);
+  const comfyWf = isComfy ? activeProfile?.workflow ?? null : null;
   const needsMainPrompt = !isComfy || hasComfyPromptParam(comfyWf);
   const allowedRatios = allowedRatiosForProtocol(activeProfile?.protocol);
 

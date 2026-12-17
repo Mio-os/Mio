@@ -5,6 +5,8 @@ import com.mine.mio.core.model.WebSearchQueryResult
 import com.mine.mio.core.model.validateWebSearchInstanceUrl
 import com.mine.mio.core.plugin.PluginException
 import com.mine.mio.core.plugin.PluginManifest
+import com.mine.mio.core.plugin.PluginRiskClassifier
+import com.mine.mio.core.plugin.PluginRiskReport
 import com.mine.mio.core.plugin.StagedPlugin
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
@@ -21,6 +23,7 @@ import com.mine.mio.core.server.api.McpOAuthTokenDto
 import com.mine.mio.core.server.api.PluginConfigValueDto
 import com.mine.mio.core.server.api.PluginInstallRequestDto
 import com.mine.mio.core.server.api.PluginListResponseDto
+import com.mine.mio.core.server.api.PluginRiskReportDto
 import com.mine.mio.core.server.api.PluginRuntimeStatusDto
 import com.mine.mio.core.server.api.PluginStageCleanupDto
 import com.mine.mio.core.server.api.PluginToggleDto
@@ -227,6 +230,7 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
             call.respond(
                 PluginListResponseDto(
                     plugins = store.plugins.value.map { p ->
+                        val risk = PluginRiskClassifier.classify(p.manifest)
                         InstalledPluginDto(
                             manifestJson = ServerProtocol.json.encodeToString(PluginManifest.serializer(), p.manifest),
                             script = p.script,
@@ -234,6 +238,7 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
                             dirPath = p.dir.absolutePath,
                             skillNames = p.skillNames,
                             uiEnabled = p.uiEnabled,
+                            risk = risk.toWireDto(),
                         )
                     },
                     broken = store.brokenPlugins.value.map { b ->
@@ -276,6 +281,7 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
                         stagingPath = path,
                         keepSource = staged.keepSource,
                         skillNames = staged.skillNames,
+                        risk = staged.risk.toWireDto(),
                     ),
                 )
             } catch (e: PluginException) {
@@ -289,7 +295,12 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
                 // 优先以服务端真实 ToolCatalog 现役工具名表做撞名校验，避免跨端拿手机本地目录误判。
                 val serverToolNames = services.existingToolNames?.invoke() ?: body.existingToolNames
                 val manifest = withContext(Dispatchers.IO) {
-                    store.installFrom(File(body.stagingPath), serverToolNames, body.removeSource)
+                    store.installFrom(
+                        File(body.stagingPath),
+                        serverToolNames,
+                        body.removeSource,
+                        body.confirmHighRisk,
+                    )
                 }
                 trackedStagedDirs.remove(body.stagingPath)
                 eventBus.invalidate(InvalidateScopes.PLUGINS, manifest.id)
@@ -369,3 +380,9 @@ private fun IndexedSessionEvent.toDto(): IndexedSessionEventDto =
 
 private fun IndexedSessionEventDto.toDomain(): IndexedSessionEvent =
     IndexedSessionEvent(event = event, segment = segment, offset = offset, bytes = bytes)
+
+private fun PluginRiskReport.toWireDto(): PluginRiskReportDto = PluginRiskReportDto(
+    tier = PluginRiskClassifier.toWireTier(tier),
+    requiresSecondConfirm = requiresSecondConfirm,
+    warnings = warnings,
+)

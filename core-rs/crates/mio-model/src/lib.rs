@@ -12,6 +12,7 @@ pub mod provider;
 pub mod sync_dtos;
 pub mod thinking;
 pub mod tools;
+pub mod voice_protocol;
 pub mod workenv_dtos;
 
 pub use chat::*;
@@ -28,6 +29,7 @@ pub use provider::*;
 pub use sync_dtos::*;
 pub use thinking::*;
 pub use tools::*;
+pub use voice_protocol::*;
 pub use workenv_dtos::*;
 
 #[cfg(test)]
