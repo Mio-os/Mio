@@ -3,6 +3,21 @@ import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { filterSessionsByWorkspace, resolveEffectiveModelId } from "./chatModelHelpers";
 import { applySnapshotPatch, makeClientId, type ChatState } from "./chatServerEvents";
+export {
+  runDeletePending,
+  runEnqueueMessage,
+  runPromotePending,
+  runStopAndSendPending,
+} from "./chatPendingActions";
+import {
+  bumpSessionAllDomains,
+  bumpSessionDomain,
+  captureSessionDomainVersions,
+  consumePendingSessionError,
+  flattenBySession,
+  getLifecycleTick,
+  isRunOrReplyTerminated,
+} from "./chatStreamLifecycle";
 import { reconcileServerTimeline } from "./chatTimelineMerge";
 
 type SetState = StoreApi<ChatState>["setState"];
@@ -21,12 +36,18 @@ export async function runCancelPermission(
   }
   try {
     const res = await client.cancelSessionPermission(sid, cid);
-    set({
-      sessionPermission: res.mode,
-      permissionChallengeId: res.challengeId ?? null,
-    });
+    if (get().activeSessionId === sid) {
+      bumpSessionDomain(sid, "permission");
+      set({
+        sessionPermission: res.mode,
+        permissionChallengeId: res.challengeId ?? null,
+      });
+    }
   } catch (err) {
-    set({ bannerError: `取消权限挑战失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `取消权限挑战失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
   }
 }
 
@@ -71,11 +92,14 @@ export async function runBranchSession(
     const newId = res.sessionId ?? null;
     if (!newId) return null;
     const sessions = await client.listSessions();
-    set({ sessions, bannerError: null });
+    set({ sessions, bannerError: null, bannerErrorRetry: null });
     await get().selectSession(client, newId);
     return newId;
   } catch (err) {
-    set({ bannerError: `创建会话分支失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `创建会话分支失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
     return null;
   }
 }
@@ -95,11 +119,14 @@ export async function runEditMessage(
     await client.editMessage(sid, messageId, clean);
     const tl = await client.getTimeline(sid);
     if (get().activeSessionId === sid) {
-      set({ messages: tl.messages, versions: tl.versions, bannerError: null });
+      set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
     }
     return true;
   } catch (err) {
-    set({ bannerError: `编辑消息失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `编辑消息失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
     return false;
   }
 }
@@ -117,10 +144,13 @@ export async function runResetAfterMessage(
     await client.resetAfterMessage(messageId);
     const tl = await client.getTimeline(sid);
     if (get().activeSessionId === sid) {
-      set({ messages: tl.messages, versions: tl.versions, bannerError: null });
+      set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
     }
   } catch (err) {
-    set({ bannerError: `重置后续消息失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `重置后续消息失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
   }
 }
 
@@ -137,92 +167,12 @@ export async function runUnfoldSummary(
     await client.unfoldSummary(summaryId);
     const tl = await client.getTimeline(sid);
     if (get().activeSessionId === sid) {
-      set({ messages: tl.messages, versions: tl.versions, bannerError: null });
+      set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
     }
-  } catch (err) {
-    set({ bannerError: `展开摘要失败：${err instanceof Error ? err.message : String(err)}` });
-  }
-}
-
-/** 运行中排队插话（Steer / Pending Queue）。 */
-export async function runEnqueueMessage(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  parts: ChatMessagePart[],
-): Promise<boolean> {
-  const sid = get().activeSessionId;
-  if (!client || !sid || parts.length === 0) return false;
-  try {
-    const ok = await client.enqueueMessage(sid, parts);
-    const pending = await client.listPendingMessages(sid).catch(() => get().pendingQueue);
-    if (get().activeSessionId === sid) {
-      set({ pendingQueue: pending, bannerError: null });
-    }
-    return ok;
-  } catch (err) {
-    set({ bannerError: `排队发送失败：${err instanceof Error ? err.message : String(err)}` });
-    return false;
-  }
-}
-
-/** 立刻中断当前生成并发送队列中的指定消息。 */
-export async function runStopAndSendPending(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  pendingId: string,
-): Promise<void> {
-  const { activeSessionId: sid, activeRunId } = get();
-  if (!client || !sid) return;
-  try {
-    await client.stopAndSendPending(sid, activeRunId ?? "", pendingId);
-    const pending = await client.listPendingMessages(sid).catch(() => []);
-    if (get().activeSessionId === sid) {
-      set({ pendingQueue: pending, bannerError: null });
-    }
-  } catch (err) {
-    set({ bannerError: `插队直发失败：${err instanceof Error ? err.message : String(err)}` });
-  }
-}
-
-/** 将排队消息提升至队首优先发送。 */
-export async function runPromotePending(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  pendingId: string,
-): Promise<void> {
-  const sid = get().activeSessionId;
-  if (!client || !sid) return;
-  try {
-    await client.promotePending(sid, pendingId);
-    const pending = await client.listPendingMessages(sid).catch(() => get().pendingQueue);
-    if (get().activeSessionId === sid) {
-      set({ pendingQueue: pending });
-    }
-  } catch (err) {
-    set({ bannerError: `置顶排队消息失败：${err instanceof Error ? err.message : String(err)}` });
-  }
-}
-
-/** 移除排队中的指定消息。 */
-export async function runDeletePending(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  pendingId: string,
-): Promise<void> {
-  const sid = get().activeSessionId;
-  if (!client || !sid) return;
-  const prev = get().pendingQueue;
-  set({ pendingQueue: prev.filter((item) => item.id !== pendingId) });
-  try {
-    await client.deletePending(sid, pendingId);
   } catch (err) {
     set({
-      pendingQueue: prev,
-      bannerError: `取消排队消息失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerError: `展开摘要失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
     });
   }
 }
@@ -240,7 +190,7 @@ export async function runSendMessage(
   if (text) parts.push({ type: "text", content: text });
   if (parts.length === 0) return;
   if (!client) {
-    set({ bannerError: "请先在「设置 → 服务器节点」中连接真实服务器。" });
+    set({ bannerError: "请先在「设置 → 服务器节点」中连接真实服务器。", bannerErrorRetry: null });
     return;
   }
 
@@ -252,7 +202,10 @@ export async function runSendMessage(
       : resolveEffectiveModelId(null, state.globalConfig, "", state.models);
 
   if (!effectiveModelId) {
-    set({ bannerError: "尚未选择模型，请先在「设置 → 提供商 → 通用模型」中添加并选择模型。" });
+    set({
+      bannerError: "尚未选择模型，请先在「设置 → 提供商 → 通用模型」中添加并选择模型。",
+      bannerErrorRetry: null,
+    });
     return;
   }
 
@@ -274,6 +227,7 @@ export async function runSendMessage(
     } catch (err) {
       set({
         bannerError: `同步模型到服务端失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
       });
       return;
     }
@@ -297,9 +251,11 @@ export async function runSendMessage(
     messages: [...prevMessages, optimisticUser],
     versions: {},
     bannerError: null,
+    bannerErrorRetry: null,
     generatingSessions: { ...s.generatingSessions, [pendingKey]: true },
   }));
 
+  const sendStartTick = getLifecycleTick();
   try {
     const resp = await client.sendMessage({
       sessionId: activeSid,
@@ -319,6 +275,7 @@ export async function runSendMessage(
           versions: prevVersions,
           generatingSessions: nextGen,
           bannerError: resp.message || "发送被服务端拒绝",
+          bannerErrorRetry: null,
         };
       });
       return;
@@ -326,19 +283,44 @@ export async function runSendMessage(
 
     const targetSid = resp.sessionId || activeSid;
     if (targetSid) {
+      const alreadyTerminated = isRunOrReplyTerminated(
+        targetSid,
+        resp.runId,
+        requestId,
+        sendStartTick,
+      );
+      const pendingErr = consumePendingSessionError(targetSid, resp.runId, sendStartTick);
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         delete nextGen["__new__"];
-        nextGen[targetSid] = true;
+        if (alreadyTerminated) {
+          delete nextGen[targetSid];
+        } else {
+          nextGen[targetSid] = true;
+        }
         return {
           activeSessionId: targetSid,
-          activeRunId: resp.runId || null,
+          activeRunId: alreadyTerminated ? null : (resp.runId || null),
           generatingSessions: nextGen,
+          ...(alreadyTerminated
+            ? {
+                liveReply: s.liveReply?.sessionId === targetSid ? null : s.liveReply,
+                liveView: null,
+                liveStats: null,
+              }
+            : {}),
+          ...(pendingErr && !s.bannerError
+            ? {
+                bannerError: pendingErr,
+                bannerErrorRetry: { sessionId: targetSid, error: pendingErr },
+              }
+            : {}),
         };
       });
       const expectedUserMsgId = `user_${requestId}`;
       const shouldFetchInitialTimeline =
-        !activeSid || get().messages.some((m) => m.id.startsWith("optimistic-"));
+        !activeSid || alreadyTerminated || get().messages.some((m) => m.id.startsWith("optimistic-"));
+      const domainVersions = captureSessionDomainVersions(targetSid);
       const [snap, sessions, initialTl] = await Promise.all([
         client.watchSession(targetSid).catch(() => null),
         client.listSessions().catch(() => null),
@@ -346,10 +328,22 @@ export async function runSendMessage(
           ? client.getTimeline(targetSid).catch(() => null)
           : Promise.resolve(null),
       ]);
+      const lateErr = consumePendingSessionError(targetSid, resp.runId, sendStartTick);
       set((s) => {
         const patch: Partial<ChatState> = {
           ...(sessions ? { sessions } : {}),
-          ...(snap ? applySnapshotPatch(s, targetSid, snap) : {}),
+          ...(snap
+            ? applySnapshotPatch(s, targetSid, snap, {
+                startedAtTick: sendStartTick,
+                domainVersions,
+              })
+            : {}),
+          ...(lateErr && !s.bannerError
+            ? {
+                bannerError: lateErr,
+                bannerErrorRetry: { sessionId: targetSid, error: lateErr },
+              }
+            : {}),
         };
         if (initialTl && s.activeSessionId === targetSid) {
           const reconciled = reconcileServerTimeline(
@@ -366,9 +360,13 @@ export async function runSendMessage(
         }
         return patch;
       });
+      const runEnded =
+        alreadyTerminated ||
+        !get().generatingSessions[targetSid] ||
+        (snap !== null && !snap.running);
       if (
         get().activeSessionId === targetSid &&
-        ((snap && !snap.running) || get().messages.some((m) => m.id.startsWith("optimistic-")))
+        (runEnded || get().messages.some((m) => m.id.startsWith("optimistic-")))
       ) {
         const tl = await client.getTimeline(targetSid).catch(() => null);
         if (tl && get().activeSessionId === targetSid) {
@@ -396,6 +394,7 @@ export async function runSendMessage(
         versions: prevVersions,
         generatingSessions: nextGen,
         bannerError: err instanceof Error ? err.message : String(err),
+        bannerErrorRetry: null,
       };
     });
   }
@@ -416,7 +415,7 @@ export async function runRenameSession(
       ),
     }));
   } catch (err) {
-    set({ bannerError: err instanceof Error ? err.message : String(err) });
+    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
   }
 }
 
@@ -432,7 +431,7 @@ export async function runTogglePinSession(
     const sessions = await client.listSessions();
     set({ sessions });
   } catch (err) {
-    set({ bannerError: err instanceof Error ? err.message : String(err) });
+    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
   }
 }
 
@@ -453,9 +452,22 @@ export async function runDeleteSession(
       ? filterSessionsByWorkspace(remaining, state.workspaces, state.activeWorkspaceId)
       : [];
     const fallbackNext = nextScoped[0] ?? null;
+    bumpSessionAllDomains(sessionId);
+    const nextGen = { ...state.generatingSessions };
+    delete nextGen[sessionId];
+    const nextApprovals = { ...state.approvalsBySession };
+    const nextQuestions = { ...state.questionsBySession };
+    delete nextApprovals[sessionId];
+    delete nextQuestions[sessionId];
+    const nextActiveId = wasActive && !fallbackNext ? null : state.activeSessionId;
     set({
       sessions: remaining,
       activeSubagents: remainingSubs,
+      generatingSessions: nextGen,
+      approvalsBySession: wasActive && !fallbackNext ? {} : nextApprovals,
+      questionsBySession: wasActive && !fallbackNext ? {} : nextQuestions,
+      pendingApprovals: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextApprovals),
+      pendingQuestions: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextQuestions),
       backgroundRevision: state.backgroundRevision + 1,
       ...(wasActive && !fallbackNext
         ? {
@@ -470,10 +482,8 @@ export async function runDeleteSession(
             todos: [],
             pendingQueue: [],
             liveStats: null,
-            approvalsBySession: {},
-            questionsBySession: {},
-            pendingApprovals: [],
-            pendingQuestions: [],
+            bannerError: null,
+            bannerErrorRetry: null,
           }
         : {}),
     });
@@ -481,7 +491,7 @@ export async function runDeleteSession(
       await get().selectSession(client, fallbackNext.id);
     }
   } catch (err) {
-    set({ bannerError: err instanceof Error ? err.message : String(err) });
+    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
   }
 }
 
@@ -496,9 +506,12 @@ export async function runBatchPinSessions(
   try {
     await client.batchPinSessions(ids, pinned);
     const sessions = await client.listSessions();
-    set({ sessions, bannerError: null });
+    set({ sessions, bannerError: null, bannerErrorRetry: null });
   } catch (err) {
-    set({ bannerError: `批量置顶失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `批量置顶失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
   }
 }
 
@@ -521,11 +534,27 @@ export async function runBatchDeleteSessions(
     const fallbackNext = wasActive
       ? filterSessionsByWorkspace(remaining, state.workspaces, state.activeWorkspaceId)[0] ?? null
       : null;
+    const nextGen = { ...state.generatingSessions };
+    const nextApprovals = { ...state.approvalsBySession };
+    const nextQuestions = { ...state.questionsBySession };
+    for (const delId of ids) {
+      bumpSessionAllDomains(delId);
+      delete nextGen[delId];
+      delete nextApprovals[delId];
+      delete nextQuestions[delId];
+    }
+    const nextActiveId = wasActive && !fallbackNext ? null : state.activeSessionId;
     set({
       sessions: remaining,
       activeSubagents: remainingSubs,
+      generatingSessions: nextGen,
+      approvalsBySession: wasActive && !fallbackNext ? {} : nextApprovals,
+      questionsBySession: wasActive && !fallbackNext ? {} : nextQuestions,
+      pendingApprovals: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextApprovals),
+      pendingQuestions: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextQuestions),
       backgroundRevision: state.backgroundRevision + 1,
       bannerError: null,
+      bannerErrorRetry: null,
       ...(wasActive && !fallbackNext
         ? {
             activeSessionId: null,
@@ -539,10 +568,6 @@ export async function runBatchDeleteSessions(
             todos: [],
             pendingQueue: [],
             liveStats: null,
-            approvalsBySession: {},
-            questionsBySession: {},
-            pendingApprovals: [],
-            pendingQuestions: [],
           }
         : {}),
     });
@@ -550,6 +575,9 @@ export async function runBatchDeleteSessions(
       await get().selectSession(client, fallbackNext.id);
     }
   } catch (err) {
-    set({ bannerError: `批量删除失败：${err instanceof Error ? err.message : String(err)}` });
+    set({
+      bannerError: `批量删除失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    });
   }
 }

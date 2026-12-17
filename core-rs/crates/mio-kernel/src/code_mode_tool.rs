@@ -310,6 +310,7 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                 &args,
                 &cfg,
                 spec.timeout_ms.map(|ms| ms as u64),
+                self.parent_ctx.cancel.clone(),
             )
             .await?;
             return Ok(serde_json::from_str::<Value>(&out).unwrap_or(Value::String(out)));
@@ -346,7 +347,16 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                 })
                 .or_else(|| self.mcp_runtime.cached_server(&sid))
                 .ok_or_else(|| format!("MCP 服务 '{sid}' 不存在或未连接。"))?;
-            let res = self.mcp_runtime.call_tool(&server, tool_name, &args).await?;
+            let res = self
+                .mcp_runtime
+                .call_tool_with_ui(
+                    &server,
+                    tool_name,
+                    &args,
+                    dto.mcp_ui.as_ref(),
+                    Some(self.parent_ctx.cancel.clone()),
+                )
+                .await?;
             return tool_result_to_js_value(res);
         }
 

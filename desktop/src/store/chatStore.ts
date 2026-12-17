@@ -5,20 +5,27 @@ import {
   runBatchPinSessions,
   runBranchSession,
   runCancelPermission,
-  runDeletePending,
   runDeleteSession,
   runEditMessage,
-  runEnqueueMessage,
-  runPromotePending,
   runRefreshSubagents,
   runRenameSession,
   runResetAfterMessage,
   runSendMessage,
-  runStopAndSendPending,
   runTogglePinSession,
   runUnfoldSummary,
 } from "./chatMessageActions";
-import { runRegenerateMessage, runSelectVersion } from "./chatTimelineActions";
+import {
+  runDeletePending,
+  runEnqueueMessage,
+  runPromotePending,
+  runStopAndSendPending,
+} from "./chatPendingActions";
+import {
+  resolveBannerRetryMessageId,
+  runDeleteMessage,
+  runRegenerateMessage,
+  runSelectVersion,
+} from "./chatTimelineActions";
 import {
   filterSessionsByWorkspace,
   nextThinkingSelection,
@@ -27,9 +34,21 @@ import {
 import {
   applySnapshotPatch,
   dispatchServerEvent,
+  type BannerErrorRetry,
   type ChatState,
   type LiveReplyOverlay,
 } from "./chatServerEvents";
+import {
+  bumpAllDomains,
+  bumpSessionAllDomains,
+  bumpSessionDomain,
+  captureSessionDomainVersions,
+  clearPendingSessionError,
+  clearSessionStreamingPatch,
+  getLifecycleTick,
+  resetStreamLifecycle,
+} from "./chatStreamLifecycle";
+import { reconcileServerTimeline } from "./chatTimelineMerge";
 import {
   resolveEffectiveSessionConfig,
   runAnswerQuestion,
@@ -51,8 +70,8 @@ export {
   resolveEffectiveModelId,
   resolveThinkingConfig,
 } from "./chatModelHelpers";
-export { resolveEffectiveSessionConfig };
-export type { ChatState, LiveReplyOverlay };
+export { resolveBannerRetryMessageId, resolveEffectiveSessionConfig };
+export type { BannerErrorRetry, ChatState, LiveReplyOverlay };
 
 let chatEpoch = 0;
 let chatNodeScopeId = "";
@@ -90,12 +109,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
   backgroundRevision: 0,
   loadingTimeline: false,
   bannerError: null,
+  bannerErrorRetry: null,
 
   sidebarOpen: true,
   inspectorOpen: false,
 
   resetForNodeSwitch() {
     chatEpoch += 1;
+    resetStreamLifecycle();
     useObserverStore.getState().resetAll();
     set({
       workspaces: [],
@@ -128,12 +149,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
       backgroundRevision: 0,
       loadingTimeline: false,
       bannerError: null,
+      bannerErrorRetry: null,
     });
   },
 
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   setInspectorOpen: (open) => set({ inspectorOpen: open }),
-  clearError: () => set({ bannerError: null }),
+  clearError: () => set({ bannerError: null, bannerErrorRetry: null }),
 
   async hydrateFromClient(client) {
     const epoch = chatEpoch;
@@ -172,6 +194,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
 
     const effectiveModel = resolveEffectiveModelId(targetSession, globalConfig, selection.modelId, models);
+    bumpAllDomains();
     set({
       workspaces, activeWorkspaceId, assistants, sessions,
       activeSubagents: keptSub ? prevState.activeSubagents : [],
@@ -182,7 +205,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       activeRunId: null, messages: [], versions: {},
       liveReply: null, liveView: null, liveStats: null, activeGoal: null,
       todos: [], pendingQueue: [], approvalsBySession: {}, questionsBySession: {},
-      pendingApprovals: [], pendingQuestions: [], generatingSessions: activeGen, bannerError: null,
+      pendingApprovals: [], pendingQuestions: [], generatingSessions: activeGen, bannerError: null, bannerErrorRetry: null,
     });
     if (targetSession) {
       await get().selectSession(client, targetSession.id, keptSub);
@@ -205,6 +228,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       globalConfig:
         !sid && s.globalConfig ? { ...s.globalConfig, chatModelId: cleanId } : s.globalConfig,
       bannerError: null,
+      bannerErrorRetry: null,
     }));
 
     if (!client) return;
@@ -214,7 +238,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         client.updateSelection({ modelId: cleanId }),
       ]);
     } catch (err) {
-      set({ bannerError: `切换模型失败：${err instanceof Error ? err.message : String(err)}` });
+      set({ bannerError: `切换模型失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
     }
   },
 
@@ -234,7 +258,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         models: s.models.map((m) => (m.id === saved.id ? saved : m)),
       }));
     } catch (err) {
-      set({ bannerError: `更新思考档位失败：${err instanceof Error ? err.message : String(err)}` });
+      set({ bannerError: `更新思考档位失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
     }
   },
 
@@ -246,12 +270,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
     try {
       const res = await client.requestSessionPermission(sid, mode);
-      set({
-        sessionPermission: res.mode,
-        permissionChallengeId: res.challengeId ?? null,
-      });
+      if (get().activeSessionId === sid) {
+        bumpSessionDomain(sid, "permission");
+        set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
+      }
     } catch (err) {
-      set({ bannerError: `切换权限失败：${err instanceof Error ? err.message : String(err)}` });
+      set({ bannerError: `切换权限失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
     }
   },
 
@@ -260,12 +284,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!client || !sid || !cid) return;
     try {
       const res = await client.confirmSessionPermission(sid, cid);
-      set({
-        sessionPermission: res.mode,
-        permissionChallengeId: res.challengeId ?? null,
-      });
+      if (get().activeSessionId === sid) {
+        bumpSessionDomain(sid, "permission");
+        set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
+      }
     } catch (err) {
-      set({ bannerError: `确认权限失败：${err instanceof Error ? err.message : String(err)}` });
+      set({ bannerError: `确认权限失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
     }
   },
 
@@ -299,11 +323,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
         versions: {},
         liveReply: null,
         liveView: null,
+        bannerError: null,
+        bannerErrorRetry: null,
       });
       return null;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      set({ bannerError: msg });
+      set({ bannerError: msg, bannerErrorRetry: null });
       return msg;
     }
   },
@@ -317,7 +343,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         workspaces: s.workspaces.map((w) => (w.id === workspaceId ? { ...w, name: clean } : w)),
       }));
     } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
+      set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
     }
   },
 
@@ -332,7 +358,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         ),
       }));
     } catch (err) {
-      set({ bannerError: `更新工作区头像失败：${err instanceof Error ? err.message : String(err)}` });
+      set({ bannerError: `更新工作区头像失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
     }
   },
 
@@ -353,7 +379,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const scoped = filterSessionsByWorkspace(get().sessions, remaining, nextWsId);
       await get().selectSession(client, scoped[0]?.id ?? null);
     } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
+      set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
     }
   },
 
@@ -363,6 +389,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       client.unwatchSession(prevId).catch(() => {});
     }
     if (!sessionId) {
+      if (prevId) bumpSessionAllDomains(prevId);
+      bumpAllDomains();
       set({
         activeSessionId: null,
         activeRunId: null,
@@ -379,6 +407,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         questionsBySession: {},
         pendingApprovals: [],
         pendingQuestions: [],
+        bannerError: null,
+        bannerErrorRetry: null,
         sessionPermission: "GUARDED",
         permissionChallengeId: null,
       });
@@ -396,6 +426,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       state.selectedModelId,
       state.models,
     );
+    if (prevId && prevId !== sessionId) bumpSessionAllDomains(prevId);
+    bumpSessionAllDomains(sessionId);
     set({
       activeSessionId: sessionId,
       activeRunId: null,
@@ -403,6 +435,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       selectedModelId: nextModelId,
       loadingTimeline: true,
       bannerError: null,
+      bannerErrorRetry: null,
+      liveReply: state.liveReply?.sessionId === sessionId ? state.liveReply : null,
       liveView: null,
       liveStats: null,
       activeGoal: null,
@@ -419,10 +453,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return;
     }
     try {
+      clearPendingSessionError(sessionId);
       if (targetMain) {
         client.updateSelection({ sessionId }).catch(() => {});
       }
       const parentForSubs = matchedSub?.parentSessionId || sessionId;
+      const snapStartTick = getLifecycleTick();
+      const domainVersions = captureSessionDomainVersions(sessionId);
       const [snap, timeline, subs] = await Promise.all([
         client.watchSession(sessionId).catch(() => null),
         client.getTimeline(sessionId),
@@ -434,13 +471,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
         versions: timeline.versions,
         activeSubagents: subs,
         loadingTimeline: false,
-        ...(snap ? applySnapshotPatch(s, sessionId, snap) : {}),
+        ...(snap
+          ? applySnapshotPatch(s, sessionId, snap, {
+              startedAtTick: snapStartTick,
+              domainVersions,
+            })
+          : {}),
       }));
     } catch (err) {
       if (get().activeSessionId !== sessionId) return;
       set({
         loadingTimeline: false,
         bannerError: err instanceof Error ? err.message : String(err),
+        bannerErrorRetry: null,
       });
     }
   },
@@ -449,6 +492,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     runRefreshSubagents(set, get, client, parentSessionId),
 
   startNewChat() {
+    bumpAllDomains();
     set({
       activeSessionId: null,
       activeRunId: null,
@@ -467,6 +511,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       pendingApprovals: [],
       pendingQuestions: [],
       bannerError: null,
+      bannerErrorRetry: null,
       sessionPermission: "GUARDED",
       permissionChallengeId: null,
     });
@@ -483,10 +528,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
   async stopCurrent(client) {
     const sid = get().activeSessionId;
     if (!client || !sid) return;
+    const epoch = chatEpoch;
     try {
-      await client.stopSession(sid);
+      const stopped = await client.stopSession(sid);
+      if (!stopped) {
+        bumpSessionDomain(sid, "liveState");
+        bumpSessionDomain(sid, "interactions");
+        set((s) => clearSessionStreamingPatch(s, sid));
+        if (typeof client.getTimeline === "function") {
+          const tl = await client.getTimeline(sid).catch(() => null);
+          if (tl && epoch === chatEpoch && get().activeSessionId === sid) {
+            set((s) => {
+              const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
+              return rec.reconciled ? { messages: rec.messages, versions: rec.versions } : {};
+            });
+          }
+        }
+      }
     } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
+      set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
     }
   },
 
@@ -496,20 +556,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   unfoldSummary: (client, summaryId) => runUnfoldSummary(set, get, client, summaryId),
 
   regenerateMessage: (client, messageId) => runRegenerateMessage(set, get, client, messageId),
-
-  async deleteMessage(client, messageId) {
-    const sid = get().activeSessionId;
-    if (!client || !sid) return;
-    try {
-      await client.deleteMessage(sid, messageId);
-      const tl = await client.getTimeline(sid);
-      if (get().activeSessionId === sid) {
-        set({ messages: tl.messages, versions: tl.versions });
-      }
-    } catch (err) {
-      set({ bannerError: err instanceof Error ? err.message : String(err) });
-    }
-  },
+  deleteMessage: (client, messageId) => runDeleteMessage(set, get, client, messageId),
 
   selectVersion: (client, versionId) => runSelectVersion(set, get, client, versionId),
 

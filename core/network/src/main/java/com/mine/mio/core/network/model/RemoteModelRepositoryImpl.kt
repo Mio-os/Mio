@@ -4,10 +4,12 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.validateOptionalHttpUrl
 import com.mine.mio.core.domain.repository.RemoteModelRepository
 import com.mine.mio.core.network.http.HttpClients
 import com.mine.mio.core.network.transport.Auth
 import com.mine.mio.core.network.transport.Endpoint
+import com.mine.mio.core.network.transport.HttpFailure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -15,15 +17,17 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
 import okhttp3.Request
 
-// 远端模型目录实现：按 ProviderType 走各协议 /models 接口解析（id + 显示名）；非 2xx 抛异常，结果带 TTL 缓存
-class RemoteModelRepositoryImpl(
-    http: HttpClients,
+// 远端模型目录实现：按 ProviderType 走各协议 /models 接口解析（id + 显示名）；非 2xx 抛中文可读异常，结果带 TTL 缓存
+class RemoteModelRepositoryImpl private constructor(
+    private val client: OkHttpClient,
+    @Suppress("UNUSED_PARAMETER") directClient: Unit,
 ) : RemoteModelRepository {
 
     // 共享连接池派生：建连/写沿用基座，读超时 30s
-    private val client = http.derived(readTimeoutSeconds = 30)
+    constructor(http: HttpClients) : this(http.derived(readTimeoutSeconds = 30), Unit)
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -41,6 +45,7 @@ class RemoteModelRepositoryImpl(
         ).joinToString("|")
 
     override suspend fun listModels(provider: Provider, forceRefresh: Boolean): List<ModelInfo> {
+        validateOptionalHttpUrl(provider.baseUrl, "Base URL")?.let { throw IllegalArgumentException(it) }
         val key = cacheKey(provider)
         if (!forceRefresh) cache.get(key)?.let { return it }
         val models = withContext(Dispatchers.IO) {
@@ -56,7 +61,7 @@ class RemoteModelRepositoryImpl(
         return models
     }
 
-    // 执行 GET，非 2xx 抛异常（带状态码 + 响应体）
+    // 执行 GET，非 2xx 抛异常（统一经 HttpFailure.format 格式化中文错误，封顶 64 KiB 响应体，绝不裸露原始 JSON/HTML）
     private fun get(url: String, headers: Map<String, String>): String =
         client.newCall(
             Request.Builder()
@@ -64,15 +69,17 @@ class RemoteModelRepositoryImpl(
                 .apply { headers.forEach { (k, v) -> addHeader(k, v) } }
                 .build(),
         ).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) error("获取模型失败 ${response.code}：${body.take(400)}")
-            body
+            if (!response.isSuccessful) {
+                val errBody = runCatching { response.peekBody(ERROR_BODY_CAP_BYTES).string() }.getOrDefault("")
+                error(HttpFailure.format(response.code, errBody))
+            }
+            response.body?.string().orEmpty()
         }
 
-    // 解析响应体为 JSON 对象；非 JSON / 非对象时抛友好异常
+    // 解析响应体为 JSON 对象；非 JSON / 非对象时抛友好异常（绝不回显原始响应体）
     private fun parseJson(body: String): JsonObject =
         runCatching { json.parseToJsonElement(body).jsonObject }
-            .getOrElse { error("模型列表返回非 JSON（地址可能不对）：${body.take(200)}") }
+            .getOrElse { error("模型列表返回内容格式异常（非有效 JSON，请检查基础地址）") }
 
     // OpenAI 兼容：GET {base}/models → data[].id
     private fun openAiModels(provider: Provider): List<ModelInfo> {
@@ -135,5 +142,11 @@ class RemoteModelRepositoryImpl(
             "image" in id -> ModelType.IMAGE
             else -> ModelType.CHAT
         }
+    }
+
+    internal companion object {
+        const val ERROR_BODY_CAP_BYTES = 64L * 1024L
+        fun withClient(client: OkHttpClient): RemoteModelRepositoryImpl =
+            RemoteModelRepositoryImpl(client, Unit)
     }
 }

@@ -104,7 +104,10 @@ private suspend fun OkHttpClient.readAsr(request: Request, protocol: VoiceProtoc
 
 internal fun decodeAsr(protocol: VoiceProtocol, response: Response): String {
     check(response.isSuccessful) {
-        "${HttpFailure.message(response.code)}｜语音识别（${protocol.label}）：${response.peekBody(1000).string().take(400)}"
+        val rawBody = runCatching { response.peekBody(64L * 1024L).string() }.getOrDefault("")
+        val detail = HttpFailure.extractErrorDetail(rawBody)
+        val base = "${HttpFailure.message(response.code)}｜语音识别（${protocol.label}）"
+        if (detail != null) "$base：$detail" else base
     }
     return when (protocol) {
         VoiceProtocol.Doubao -> readDoubaoAsr(response)

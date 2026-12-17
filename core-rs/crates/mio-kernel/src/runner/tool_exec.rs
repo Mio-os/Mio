@@ -26,6 +26,8 @@ use tokio_util::sync::CancellationToken;
 pub(crate) const MAX_CONCURRENT_READ_TOOLS: usize = 6;
 pub(crate) const DEFAULT_TOOL_TIMEOUT_SECS: u64 = 120;
 pub(crate) const LONG_WAIT_TOOL_TIMEOUT_SECS: u64 = 330;
+/// 取消触发后给予观察 `CancellationToken` 的工具（如 `workenv_shell` 杀子进程树/收口后台作业、MCP `tasks/cancel`）的有界协作收尾窗口。
+pub(crate) const COOPERATIVE_CANCEL_GRACE: Duration = Duration::from_secs(3);
 
 /// 为工具分发提供外层兜底超时（`agent_run` 由子代理自身生命周期管理，豁免硬截断）。
 pub(crate) fn outer_tool_timeout(tool_name: &str) -> Option<Duration> {
@@ -131,12 +133,19 @@ impl DbChatPorts {
                     let call_c = call.clone();
                     let offered_ref = &offered;
                     async move {
-                        let _permit = sem_c.acquire_owned().await.ok();
+                        let _permit = tokio::select! {
+                            biased;
+                            _ = cancel_c.cancelled() => return Err(AgentLoopError::Cancelled),
+                            p = sem_c.acquire_owned() => p.ok(),
+                        };
                         self.execute_single_tool(step, call_c, offered_ref, cancel_c)
                             .await
                     }
                 });
                 let results = join_all(futs).await;
+                if cancel.is_cancelled() {
+                    return Err(AgentLoopError::Cancelled);
+                }
                 let mut out = Vec::with_capacity(results.len());
                 for r in results {
                     out.push(r?);
@@ -156,6 +165,9 @@ impl DbChatPorts {
                 out
             };
 
+            if cancel.is_cancelled() {
+                return Err(AgentLoopError::Cancelled);
+            }
             for exec in executed_slice {
                 let ExecutedCall {
                     call,
@@ -278,6 +290,9 @@ impl DbChatPorts {
                     arguments: serde_json::Value::Object(call.arguments.clone()),
                 })
                 .await;
+            if cancel.is_cancelled() {
+                return Err(AgentLoopError::Cancelled);
+            }
 
             if let HookVerdict::Block(reason) = verdict {
                 ToolResult::err(format!("插件钩子已拦截工具调用：{reason}"))
@@ -288,9 +303,8 @@ impl DbChatPorts {
                 };
                 match self.tools.get(&call.name) {
                     None => {
-                        let fut =
-                            self.invoke_external_tool(&call.name, &effective_args, cancel.clone());
-                        run_with_outer_timeout(&call.name, fut).await
+                        self.invoke_external_tool(&call.name, &effective_args, cancel.clone())
+                            .await?
                     }
                     Some(tool) => {
                         if let Err(arg_err) =
@@ -342,6 +356,9 @@ impl DbChatPorts {
                                 )
                                 .await
                         };
+                        if cancel.is_cancelled() {
+                            return Err(AgentLoopError::Cancelled);
+                        }
                         match approval {
                             Err(denied) => {
                                 guard_flow.finish_deny(Some(&format!("拒绝 · {}", call.name)), &denied);
@@ -383,11 +400,18 @@ impl DbChatPorts {
                                     privileged_files: self.tools.privileged_files(),
                                 };
                                 self.maybe_capture_turn_checkpoint(step, &call.name).await;
+                                if cancel.is_cancelled() {
+                                    return Err(AgentLoopError::Cancelled);
+                                }
                                 let res = run_with_outer_timeout(
                                     &call.name,
                                     tool.invoke(&effective_args, &ctx),
+                                    &cancel,
                                 )
-                                .await;
+                                .await?;
+                                if cancel.is_cancelled() {
+                                    return Err(AgentLoopError::Cancelled);
+                                }
                                 if res.is_error {
                                     exec_flow.finish_err(
                                         Some(&format!("{} 异常", call.name)),
@@ -458,20 +482,45 @@ impl DbChatPorts {
     }
 }
 
-async fn run_with_outer_timeout<F>(tool_name: &str, fut: F) -> ToolResult
+pub(super) async fn run_with_outer_timeout<F>(
+    tool_name: &str,
+    fut: F,
+    cancel: &CancellationToken,
+) -> Result<ToolResult, AgentLoopError>
 where
     F: std::future::Future<Output = ToolResult>,
 {
-    match outer_tool_timeout(tool_name) {
-        None => fut.await,
-        Some(limit) => match tokio::time::timeout(limit, fut).await {
-            Ok(res) => res,
-            Err(_) => ToolResult::err(format!(
-                "工具 '{}' 执行超过外层兜底超时（{}s），已中止以防拖死回合。",
-                tool_name,
-                limit.as_secs()
-            )),
-        },
+    if cancel.is_cancelled() {
+        return Err(AgentLoopError::Cancelled);
+    }
+    let run_fut = async move {
+        match outer_tool_timeout(tool_name) {
+            None => fut.await,
+            Some(limit) => match tokio::time::timeout(limit, fut).await {
+                Ok(res) => res,
+                Err(_) => ToolResult::err(format!(
+                    "工具 '{}' 执行超过外层兜底超时（{}s），已中止以防拖死回合。",
+                    tool_name,
+                    limit.as_secs()
+                )),
+            },
+        }
+    };
+    tokio::pin!(run_fut);
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => {
+            // 有界协作收尾：让工具完成子进程树强杀、后台作业状态落定与事件广播，再统一返回 Cancelled。
+            let _ = tokio::time::timeout(COOPERATIVE_CANCEL_GRACE, &mut run_fut).await;
+            Err(AgentLoopError::Cancelled)
+        }
+        res = &mut run_fut => {
+            if cancel.is_cancelled() {
+                Err(AgentLoopError::Cancelled)
+            } else {
+                Ok(res)
+            }
+        }
     }
 }
 
@@ -518,6 +567,10 @@ impl super::ChatTurnRunner {
 
         match db
             .run_blocking(move |d| {
+                // 纵深防线：若会话行已先被删除则静默放弃落盘，杜绝 SQLite FOREIGN KEY 报错
+                if d.get_session(&sid)?.is_none() {
+                    return Ok(None);
+                }
                 d.save_assistant_reply(
                     &sid,
                     &rid,
@@ -528,10 +581,11 @@ impl super::ChatTurnRunner {
                     slot.as_deref(),
                     &stats_json,
                 )
+                .map(Some)
             })
             .await
         {
-            Ok((saved, versions)) => {
+            Ok(Some((saved, versions))) => {
                 let _ = self.events_tx.send(mio_model::ServerEvent::Invalidate {
                     scope: mio_model::invalidate_scopes::MESSAGES.to_string(),
                     id: Some(spec.session_id.clone()),
@@ -541,6 +595,7 @@ impl super::ChatTurnRunner {
                 });
                 Some(saved.id)
             }
+            Ok(None) => None,
             Err(e) => {
                 tracing::error!(error = %e, "取消/异常中断后保存半成品回复失败");
                 None
@@ -612,5 +667,185 @@ mod tests {
         assert_eq!(outer_tool_timeout("browser_wait"), Some(Duration::from_secs(330)));
         assert_eq!(outer_tool_timeout("workenv_read"), Some(Duration::from_secs(120)));
         assert_eq!(outer_tool_timeout("web_grab"), Some(Duration::from_secs(120)));
+    }
+
+    #[tokio::test]
+    async fn run_with_outer_timeout_grants_cooperative_teardown_grace_and_bounds_stuck_tools() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        // 1. 正例边界：观察 CancellationToken 的协作工具可在 3s 窗口内完成清理（如杀进程树）后返回 Cancelled
+        let cancel = CancellationToken::new();
+        let cleanup_done = Arc::new(AtomicBool::new(false));
+        let cleanup_c = Arc::clone(&cleanup_done);
+        let tok_c = cancel.clone();
+        let trigger = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            trigger.cancel();
+        });
+        let res = run_with_outer_timeout(
+            "workenv_shell",
+            async move {
+                tok_c.cancelled().await;
+                tokio::time::sleep(Duration::from_millis(120)).await;
+                cleanup_c.store(true, Ordering::SeqCst);
+                ToolResult::err("cleaned")
+            },
+            &cancel,
+        )
+        .await;
+        assert!(matches!(res, Err(AgentLoopError::Cancelled)));
+        assert!(
+            cleanup_done.load(Ordering::SeqCst),
+            "cooperative tool must be allowed to finish cleanup before Cancelled returns"
+        );
+
+        // 2. 反例：预取消令牌绝不轮询工具 Future
+        let pre = CancellationToken::new();
+        pre.cancel();
+        let polled = Arc::new(AtomicBool::new(false));
+        let polled_c = Arc::clone(&polled);
+        let pre_res = run_with_outer_timeout(
+            "workenv_shell",
+            async move {
+                polled_c.store(true, Ordering::SeqCst);
+                ToolResult::ok("should-not-run")
+            },
+            &pre,
+        )
+        .await;
+        assert!(matches!(pre_res, Err(AgentLoopError::Cancelled)));
+        assert!(!polled.load(Ordering::SeqCst));
+
+        // 3. 反例：不响应取消的卡死工具在 3s 有界协作窗口到期后必被强行 drop（触发 RAII Drop 守卫）并返回 Cancelled
+        struct DropFlag(Arc<AtomicBool>);
+        impl Drop for DropFlag {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let stuck_cancel = CancellationToken::new();
+        let stuck_trigger = stuck_cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            stuck_trigger.cancel();
+        });
+        let dropped = Arc::new(AtomicBool::new(false));
+        let guard = DropFlag(Arc::clone(&dropped));
+        let t_stuck = std::time::Instant::now();
+        let stuck_res = run_with_outer_timeout(
+            "workenv_shell",
+            async move {
+                let _hold = guard;
+                std::future::pending::<ToolResult>().await
+            },
+            &stuck_cancel,
+        )
+        .await;
+        assert!(matches!(stuck_res, Err(AgentLoopError::Cancelled)));
+        assert!(dropped.load(Ordering::SeqCst), "stuck future must be dropped after grace cutoff");
+        assert!(
+            t_stuck.elapsed() < Duration::from_secs(5),
+            "grace cutoff must stay bounded: {:?}",
+            t_stuck.elapsed()
+        );
+    }
+
+    #[tokio::test]
+    async fn persist_partial_if_any_skips_deleted_session_without_fk_error_and_saves_live_session() {
+        let dir = std::env::temp_dir().join(format!(
+            "mio-persist-partial-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = mio_db::MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = crate::AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let runner = crate::ChatTurnRunner {
+            db: kernel.db().clone(),
+            llm: mio_llm::LlmClient::default(),
+            retry_config: mio_llm::LlmRetryConfig::default(),
+            events_tx: kernel.events_sender().clone(),
+            live_state: Arc::new(std::sync::Mutex::new(crate::ActiveReplyState::default())),
+            inbox: mio_agent::SessionInbox::new(),
+            tools: kernel.tools().clone(),
+            tool_reveal: kernel.tool_reveal.clone(),
+            context_views: kernel.context_views.clone(),
+            tool_spills: kernel.tool_spills.clone(),
+            goals: kernel.goals.clone(),
+            tool_descriptions: kernel.tool_descriptions.clone(),
+            interactions: kernel.interactions.clone(),
+            workspaces: kernel.workspaces.clone(),
+            workenvs: kernel.workenvs.clone(),
+            skills: kernel.skills.clone(),
+            knowledge_pipeline: kernel.knowledge_pipeline.clone(),
+            memory: kernel.memory.clone(),
+            memory_extractor: kernel.memory_extractor.clone(),
+            trace: kernel.trace.clone(),
+            hooks: kernel.hooks.clone(),
+            mcp_runtime: kernel.mcp_runtime.clone(),
+            plugins: kernel.plugins.clone(),
+            plugin_runtime: kernel.plugin_runtime.clone(),
+            user_profile: kernel.user_profile.clone(),
+        };
+
+        let make_applier = || {
+            Arc::new(std::sync::Mutex::new(mio_agent::RoundStreamApplier::new(vec![
+                ChatMessagePart::Text {
+                    content: "半成品内容".into(),
+                },
+                ChatMessagePart::Tool {
+                    name: "workenv_shell".into(),
+                    arguments: r#"{"command":"echo hi"}"#.into(),
+                    content: String::new(),
+                    running: true,
+                    tool_call_id: Some("tc-1".into()),
+                },
+            ])))
+        };
+
+        // 反例：会话行已删除时 persist_partial_if_any 必须直接返回 None 且绝不触发 SQLite FK 报错
+        let deleted_spec = crate::TurnSpec {
+            session_id: "session-already-deleted".into(),
+            run_id: "run-del".into(),
+            reply_id: "rep-del".into(),
+            user_message_id: None,
+            user_parts: None,
+            user_source: "user".into(),
+            target_slot_id: None,
+            truncate_after_message_id: None,
+            max_steps: None,
+        };
+        assert!(runner
+            .persist_partial_if_any(&deleted_spec, "rep-del", false, "m-1", &make_applier())
+            .await
+            .is_none());
+
+        // 正例边界：存活会话必须落盘半成品且把未完成工具的 running 置为 false
+        let live_session = kernel
+            .create_session(&mio_model::NewChatDto::default())
+            .await
+            .unwrap();
+        let live_spec = crate::TurnSpec {
+            session_id: live_session.id.clone(),
+            run_id: "run-live".into(),
+            reply_id: "rep-live".into(),
+            user_message_id: None,
+            user_parts: None,
+            user_source: "user".into(),
+            target_slot_id: None,
+            truncate_after_message_id: None,
+            max_steps: None,
+        };
+        let saved_id = runner
+            .persist_partial_if_any(&live_spec, "rep-live", false, "m-1", &make_applier())
+            .await
+            .expect("live session partial reply must persist");
+        let tl = db.get_timeline(&live_session.id).unwrap();
+        let msg = tl.messages.iter().find(|m| m.id == saved_id).unwrap();
+        assert!(msg.parts.iter().any(|p| matches!(
+            p,
+            ChatMessagePart::Tool { name, running: false, .. } if name == "workenv_shell"
+        )));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

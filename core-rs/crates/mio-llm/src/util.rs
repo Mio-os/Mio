@@ -112,17 +112,12 @@ pub fn auth_headers(provider: &Provider) -> Vec<(String, String)> {
     }
 }
 
-/// HTTP 非 2xx 状态码 → 面向用户的中文可读提示。
+/// HTTP 非 2xx 状态码 → 面向用户的中文可读提示（默认 LLM 服务商语义）。
 pub fn http_failure_message(code: u16) -> String {
-    match code {
-        400 => "请求被拒绝（400）：请求参数不符合服务端要求".to_string(),
-        401 => "认证失败（401）：API 密钥无效或已过期，请检查提供商设置".to_string(),
-        403 => "无访问权限（403）：密钥被拒绝或无权访问该模型".to_string(),
-        404 => "接口不存在（404）：请检查基础地址与模型 ID".to_string(),
-        429 => "触发限流（429）：请求过频或余额不足，请稍后重试".to_string(),
-        500..=599 => format!("服务端错误（{code}）：服务暂时不可用，请稍后重试"),
-        _ => format!("请求失败（{code}）"),
-    }
+    crate::wire_trace::http_failure_message_for_domain(
+        crate::wire_trace::HttpErrorDomain::LlmProvider,
+        code,
+    )
 }
 
 /// 解析 HTTP `Retry-After` 头（目前支持标准秒数形式，转为毫秒）。

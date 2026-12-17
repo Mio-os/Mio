@@ -1,3 +1,7 @@
+use crate::process_os::{
+    build_os_shell, prune_finished_processes, spawn_via_executor, trigger_managed_kill,
+    ForegroundKillGuard, ManagedProcess,
+};
 use crate::sandbox::{
     apply_scrubbed_env, PrivilegedExecOutcome, SandboxExecSpec, SandboxExecutor, SandboxSpawned,
 };
@@ -7,15 +11,16 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::process::Command;
 use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+#[cfg(target_os = "windows")]
+pub(crate) use crate::process_os::detect_windows_shell;
+pub use crate::process_os::shell_runtime_summary;
 pub use crate::shell_tools::{WorkEnvProcessTool, WorkEnvShellTool};
 
 const MAX_WAIT_SECONDS: u64 = 300;
-const MAX_LOG_BYTES: usize = 4 * 1024 * 1024;
-const MAX_FINISHED_PROCESSES_PER_SESSION: usize = 30;
 pub const MAX_RUNNING_PROCESSES_PER_SESSION: usize = 16;
 pub const MAX_RUNNING_PROCESSES_GLOBAL: usize = 32;
 
@@ -24,59 +29,6 @@ pub enum ProcessStatus {
     Running,
     Exited(i32),
     Killed,
-}
-
-struct ManagedProcess {
-    id: String,
-    session_id: String,
-    command: String,
-    started_at: i64,
-    finished_at: Mutex<Option<i64>>,
-    status: Mutex<ProcessStatus>,
-    output: Mutex<String>,
-    stdin_tx: Mutex<Option<tokio::sync::mpsc::Sender<Vec<u8>>>>,
-    kill_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
-    done_notify: Notify,
-}
-
-impl ManagedProcess {
-    fn append_output(&self, chunk: &str) {
-        let mut guard = self.output.lock().expect("proc output lock poisoned");
-        guard.push_str(chunk);
-        if guard.len() > MAX_LOG_BYTES {
-            let cut = guard.len() - MAX_LOG_BYTES;
-            let mut safe_cut = cut;
-            while !guard.is_char_boundary(safe_cut) && safe_cut < guard.len() {
-                safe_cut += 1;
-            }
-            guard.drain(..safe_cut);
-        }
-    }
-
-    fn snapshot_tail(&self, max_chars: usize) -> String {
-        let guard = self.output.lock().expect("proc output lock poisoned");
-        let total = guard.chars().count();
-        if total <= max_chars {
-            guard.clone()
-        } else {
-            guard.chars().skip(total - max_chars).collect()
-        }
-    }
-
-    fn read_slice(&self, offset: usize, limit: usize) -> (String, usize) {
-        let guard = self.output.lock().expect("proc output lock poisoned");
-        let bytes = guard.as_bytes();
-        let start = offset.min(bytes.len());
-        let mut end = (start + limit).min(bytes.len());
-        while end < bytes.len() && !guard.is_char_boundary(end) {
-            end += 1;
-        }
-        let mut safe_start = start;
-        while safe_start < end && !guard.is_char_boundary(safe_start) {
-            safe_start += 1;
-        }
-        (guard[safe_start..end].to_string(), end)
-    }
 }
 
 type ProcessChangeCb = Arc<dyn Fn() + Send + Sync>;
@@ -192,6 +144,36 @@ impl ProcessManager {
         workspace_root: Option<&std::path::Path>,
         extra_env: &std::collections::BTreeMap<String, String>,
     ) -> Result<(String, ProcessStatus, String), String> {
+        self.spawn_shell_with_env_cancellable(
+            session_id,
+            command,
+            cwd,
+            wait_seconds,
+            run_in_background,
+            sandboxed,
+            workspace_root,
+            extra_env,
+            None,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn spawn_shell_with_env_cancellable(
+        &self,
+        session_id: &str,
+        command: &str,
+        cwd: PathBuf,
+        wait_seconds: u64,
+        run_in_background: bool,
+        sandboxed: bool,
+        workspace_root: Option<&std::path::Path>,
+        extra_env: &std::collections::BTreeMap<String, String>,
+        cancel: Option<&CancellationToken>,
+    ) -> Result<(String, ProcessStatus, String), String> {
+        if cancel.is_some_and(CancellationToken::is_cancelled) {
+            return Err("命令执行已取消。".to_string());
+        }
         self.check_running_capacity(session_id)?;
         let mut cmd = build_os_shell(command);
         cmd.current_dir(&cwd)
@@ -210,8 +192,15 @@ impl ProcessManager {
             .spawn()
             .map_err(|e| format!("启动命令失败：{e}"))?;
         let spawned = SandboxSpawned::from_tokio_child(child, None);
-        self.attach_spawned(session_id, command, spawned, wait_seconds, run_in_background)
-            .await
+        self.attach_spawned(
+            session_id,
+            command,
+            spawned,
+            wait_seconds,
+            run_in_background,
+            cancel,
+        )
+        .await
     }
 
     /// 严格沙箱执行（Fail-Closed：未注入底座或底座未就绪时直接报错，绝不降级原生裸 Shell）。
@@ -222,22 +211,35 @@ impl ProcessManager {
         wait_seconds: u64,
         run_in_background: bool,
     ) -> Result<(String, ProcessStatus, String), String> {
+        self.spawn_sandboxed_exec_cancellable(session_id, spec, wait_seconds, run_in_background, None)
+            .await
+    }
+
+    pub async fn spawn_sandboxed_exec_cancellable(
+        &self,
+        session_id: &str,
+        spec: &SandboxExecSpec,
+        wait_seconds: u64,
+        run_in_background: bool,
+        cancel: Option<&CancellationToken>,
+    ) -> Result<(String, ProcessStatus, String), String> {
+        if cancel.is_some_and(CancellationToken::is_cancelled) {
+            return Err("命令执行已取消。".to_string());
+        }
         self.check_running_capacity(session_id)?;
         let Some(executor) = self.sandbox_executor.as_ref() else {
             return Err(
                 "当前节点未启用操作系统级沙箱执行器（Fail-Closed 已阻止降级原生 Shell）。".to_string(),
             );
         };
-        let spawned = executor
-            .spawn_sandboxed(spec)
-            .await
-            .map_err(|e| e.to_string())?;
+        let spawned = spawn_via_executor(executor.spawn_sandboxed(spec), cancel).await?;
         self.attach_spawned(
             session_id,
             &spec.command,
             spawned,
             wait_seconds,
             run_in_background,
+            cancel,
         )
         .await
     }
@@ -250,22 +252,35 @@ impl ProcessManager {
         wait_seconds: u64,
         run_in_background: bool,
     ) -> Result<(String, ProcessStatus, String), String> {
+        self.spawn_container_exec_cancellable(session_id, spec, wait_seconds, run_in_background, None)
+            .await
+    }
+
+    pub async fn spawn_container_exec_cancellable(
+        &self,
+        session_id: &str,
+        spec: &SandboxExecSpec,
+        wait_seconds: u64,
+        run_in_background: bool,
+        cancel: Option<&CancellationToken>,
+    ) -> Result<(String, ProcessStatus, String), String> {
+        if cancel.is_some_and(CancellationToken::is_cancelled) {
+            return Err("命令执行已取消。".to_string());
+        }
         self.check_running_capacity(session_id)?;
         let Some(executor) = self.sandbox_executor.as_ref() else {
             return Err(
                 "当前宿主机未启用容器执行器（container）；如需强隔离请开启会话沙箱模式或使用 target=\"sandbox\"。".to_string(),
             );
         };
-        let spawned = executor
-            .spawn_container(spec)
-            .await
-            .map_err(|e| e.to_string())?;
+        let spawned = spawn_via_executor(executor.spawn_container(spec), cancel).await?;
         self.attach_spawned(
             session_id,
             &spec.command,
             spawned,
             wait_seconds,
             run_in_background,
+            cancel,
         )
         .await
     }
@@ -277,6 +292,20 @@ impl ProcessManager {
         spec: &SandboxExecSpec,
         timeout_secs: u64,
     ) -> Result<PrivilegedExecOutcome, String> {
+        self.exec_privileged_cancellable(target, spec, timeout_secs, None)
+            .await
+    }
+
+    pub async fn exec_privileged_cancellable(
+        &self,
+        target: &str,
+        spec: &SandboxExecSpec,
+        timeout_secs: u64,
+        cancel: Option<&CancellationToken>,
+    ) -> Result<PrivilegedExecOutcome, String> {
+        if cancel.is_some_and(CancellationToken::is_cancelled) {
+            return Err("特权命令已取消。".to_string());
+        }
         let Some(executor) = self.sandbox_executor.as_ref() else {
             return Err(format!("当前平台不支持 target=\"{target}\" 特权执行轨。"));
         };
@@ -285,10 +314,19 @@ impl ProcessManager {
         } else {
             timeout_secs.clamp(1, MAX_WAIT_SECONDS)
         };
-        executor
-            .exec_privileged(target, spec, bounded)
-            .await
-            .map_err(|e| e.to_string())
+        match cancel {
+            Some(tok) => {
+                tokio::select! {
+                    biased;
+                    _ = tok.cancelled() => Err("特权命令已取消。".to_string()),
+                    res = executor.exec_privileged(target, spec, bounded) => res.map_err(|e| e.to_string()),
+                }
+            }
+            None => executor
+                .exec_privileged(target, spec, bounded)
+                .await
+                .map_err(|e| e.to_string()),
+        }
     }
 
     async fn attach_spawned(
@@ -298,6 +336,7 @@ impl ProcessManager {
         mut spawned: SandboxSpawned,
         wait_seconds: u64,
         run_in_background: bool,
+        cancel: Option<&CancellationToken>,
     ) -> Result<(String, ProcessStatus, String), String> {
         let proc_id = format!("proc_{}", &Uuid::new_v4().to_string()[..8]);
         let (stdin_tx, mut stdin_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(32);
@@ -317,7 +356,7 @@ impl ProcessManager {
             output: Mutex::new(String::new()),
             stdin_tx: Mutex::new(Some(stdin_tx)),
             kill_tx: Mutex::new(Some(kill_tx)),
-            done_notify: Notify::new(),
+            done_notify: Arc::new(Notify::new()),
         });
 
         {
@@ -374,7 +413,9 @@ impl ProcessManager {
         let on_change = self.on_change.clone();
         tokio::spawn(async move {
             let final_status = tokio::select! {
+                biased;
                 _ = &mut kill_rx => {
+                    *m_wait.stdin_tx.lock().unwrap() = None;
                     let _ = child_handle.kill().await;
                     ProcessStatus::Killed
                 }
@@ -385,12 +426,22 @@ impl ProcessManager {
                     }
                 }
             };
-            // 等待 stdout/stderr 管道读尽（有上限保护防子进程孙进程遗留句柄卡死）
-            if let Some(h) = stdout_task {
-                let _ = tokio::time::timeout(Duration::from_millis(250), h).await;
+            // 等待 stdout/stderr 管道读尽（有上限保护并在超时后中止读任务，防孙进程遗留句柄卡死或迟到写入）
+            if let Some(mut h) = stdout_task {
+                if tokio::time::timeout(Duration::from_millis(250), &mut h)
+                    .await
+                    .is_err()
+                {
+                    h.abort();
+                }
             }
-            if let Some(h) = stderr_task {
-                let _ = tokio::time::timeout(Duration::from_millis(250), h).await;
+            if let Some(mut h) = stderr_task {
+                if tokio::time::timeout(Duration::from_millis(250), &mut h)
+                    .await
+                    .is_err()
+                {
+                    h.abort();
+                }
             }
             *m_wait.status.lock().unwrap() = final_status;
             *m_wait.finished_at.lock().unwrap() = Some(
@@ -400,21 +451,51 @@ impl ProcessManager {
                     .unwrap_or(0),
             );
             *m_wait.stdin_tx.lock().unwrap() = None;
+            // 先发射 background_jobs 失效事件再唤醒前台等待者，保证 Terminal(CANCELLED) 前状态与通知均已落定。
+            if let Some(cb) = on_change {
+                cb();
+            }
             m_wait.done_notify.notify_waiters();
-            if let Some(cb) = on_change { cb(); }
         });
 
         if !run_in_background && wait_seconds > 0 {
+            let mut fg_guard = ForegroundKillGuard::new(managed.clone());
             let already_done = !matches!(
                 *managed.status.lock().unwrap(),
                 ProcessStatus::Running
             );
-            if !already_done {
-                let _ = tokio::time::timeout(
-                    Duration::from_secs(wait_seconds.min(MAX_WAIT_SECONDS)),
-                    done_fut,
-                )
-                .await;
+            if already_done {
+                fg_guard.disarm();
+            } else {
+                let wait_sleep =
+                    tokio::time::sleep(Duration::from_secs(wait_seconds.min(MAX_WAIT_SECONDS)));
+                tokio::pin!(wait_sleep);
+                let cancelled = match cancel {
+                    Some(tok) => {
+                        tokio::select! {
+                            biased;
+                            _ = tok.cancelled() => true,
+                            _ = &mut done_fut => false,
+                            _ = &mut wait_sleep => false,
+                        }
+                    }
+                    None => {
+                        tokio::select! {
+                            _ = &mut done_fut => false,
+                            _ = &mut wait_sleep => false,
+                        }
+                    }
+                };
+                if cancelled {
+                    fg_guard.trigger_kill_now();
+                    if matches!(*managed.status.lock().unwrap(), ProcessStatus::Running) {
+                        let _ = tokio::time::timeout(Duration::from_millis(2500), &mut done_fut)
+                            .await;
+                    }
+                } else {
+                    // 正常退出或 wait_seconds 到期健康转后台：解除守卫，绝不误杀已晋升的后台作业。
+                    fg_guard.disarm();
+                }
             }
         }
 
@@ -533,16 +614,46 @@ impl ProcessManager {
 
     pub fn cancel_job(&self, job_id: &str) -> bool {
         let guard = self.processes.lock().expect("process map lock poisoned");
-        if let Some(proc) = guard.get(job_id) {
-            if !matches!(*proc.status.lock().unwrap(), ProcessStatus::Running) {
-                return false;
-            }
-            if let Some(tx) = proc.kill_tx.lock().unwrap().take() {
-                let _ = tx.send(());
-                return true;
+        guard
+            .get(job_id)
+            .is_some_and(|proc| trigger_managed_kill(proc))
+    }
+
+    /// 终止并等待归属指定会话的全部运行中受管 Shell 进程收口（供删除会话级联清理使用，绝不误伤其他会话）。
+    pub async fn stop_all_for_session(&self, session_id: &str) -> usize {
+        let targets: Vec<Arc<ManagedProcess>> = {
+            let guard = self.processes.lock().expect("process map lock poisoned");
+            guard
+                .values()
+                .filter(|p| {
+                    p.session_id == session_id
+                        && matches!(*p.status.lock().unwrap(), ProcessStatus::Running)
+                })
+                .cloned()
+                .collect()
+        };
+        let mut waiters = Vec::with_capacity(targets.len());
+        let mut stopped = 0usize;
+        for proc in targets {
+            let mut notified = Box::pin(Arc::clone(&proc.done_notify).notified_owned());
+            notified.as_mut().enable();
+            if trigger_managed_kill(&proc) {
+                stopped += 1;
+                waiters.push((proc, notified));
             }
         }
-        false
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        for (proc, notified) in waiters {
+            if !matches!(*proc.status.lock().unwrap(), ProcessStatus::Running) {
+                continue;
+            }
+            let remain = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remain.is_zero() {
+                break;
+            }
+            let _ = tokio::time::timeout(remain, notified).await;
+        }
+        stopped
     }
 
     fn find(&self, session_id: &str, proc_id: &str) -> Result<Arc<ManagedProcess>, String> {
@@ -552,80 +663,6 @@ impl ProcessManager {
             .filter(|p| p.session_id == session_id)
             .cloned()
             .ok_or_else(|| format!("未找到进程 {proc_id}"))
-    }
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn detect_windows_shell() -> &'static str {
-    use std::sync::OnceLock;
-    static SHELL: OnceLock<&'static str> = OnceLock::new();
-    SHELL.get_or_init(|| {
-        if let Ok(path_var) = std::env::var("PATH") {
-            for dir in std::env::split_paths(&path_var) {
-                if dir.join("pwsh.exe").is_file() {
-                    return "pwsh.exe";
-                }
-            }
-        }
-        "powershell.exe"
-    })
-}
-
-fn build_os_shell(command: &str) -> Command {
-    #[cfg(target_os = "windows")]
-    {
-        let shell = detect_windows_shell();
-        // 统一强制 UTF-8 控制台编码，杜绝简体中文 Windows 下回显 GBK 乱码。
-        let wrapped = format!(
-            "$ProgressPreference='SilentlyContinue'; [Console]::InputEncoding=[System.Text.Encoding]::UTF8; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; {command}"
-        );
-        let mut cmd = Command::new(shell);
-        cmd.args(["-NoProfile", "-NonInteractive", "-Command", &wrapped]);
-        cmd
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let mut cmd = Command::new("sh");
-        cmd.args(["-c", command]);
-        cmd
-    }
-}
-
-fn prune_finished_processes(
-    map: &mut HashMap<String, Arc<ManagedProcess>>,
-    session_id: &str,
-) {
-    let mut finished: Vec<(String, i64)> = map
-        .iter()
-        .filter(|(_, p)| {
-            p.session_id == session_id
-                && !matches!(*p.status.lock().unwrap(), ProcessStatus::Running)
-        })
-        .map(|(id, p)| (id.clone(), p.started_at))
-        .collect();
-    if finished.len() <= MAX_FINISHED_PROCESSES_PER_SESSION {
-        return;
-    }
-    finished.sort_by_key(|(_, ts)| *ts);
-    let drop_n = finished.len() - MAX_FINISHED_PROCESSES_PER_SESSION;
-    for (id, _) in finished.into_iter().take(drop_n) {
-        map.remove(&id);
-    }
-}
-
-/// 按当前宿主 OS 与实际检测到的 Shell 生成简洁、零冗余的工具环境说明（优先听平台插头自报）。
-pub fn shell_runtime_summary() -> String {
-    #[cfg(target_os = "windows")]
-    {
-        if detect_windows_shell().eq_ignore_ascii_case("pwsh.exe") {
-            "在工作区执行终端命令（当前环境：Windows PowerShell 7 / pwsh；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
-        } else {
-            "在工作区执行终端命令（当前环境：Windows PowerShell 5.1，不支持 &&/|| 串联，多条命令请用 ; 分隔并结合 $?/$LASTEXITCODE；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
-        }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        "在工作区执行终端命令（当前环境：POSIX sh；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
     }
 }
 

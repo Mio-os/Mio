@@ -5,6 +5,7 @@ import {
   Button,
   EmptyState,
   IconButton,
+  ImageWithFallback,
   ModalDialog,
   StatusBanner,
 } from "@/designsystem";
@@ -23,25 +24,48 @@ interface InAppFilesModalProps {
  * 展示当前节点已存图库图片（网格缩略图）与文档附件（列表），多选后零拷贝直接复用原路径/引用入栏。
  */
 export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalProps) {
+  if (!open) return null;
+  return <InAppFilesModalContent onClose={onClose} onConfirm={onConfirm} />;
+}
+
+function InAppFilesModalContent({
+  onClose,
+  onConfirm,
+}: Omit<InAppFilesModalProps, "open">) {
   const client = useNodeStore((s) => s.client);
   const [images, setImages] = useState<MediaImageEntry[]>([]);
   const [docs, setDocs] = useState<StoredDocumentInfo[]>([]);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const [failedThumbs, setFailedThumbs] = useState<Record<string, boolean>>({});
   const [blobs, setBlobs] = useState<Record<string, Blob>>({});
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [selectedDocs, setSelectedDocs] = useState<string[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(() => Boolean(client));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !client) return;
+    if (!client) {
+      setImages([]);
+      setDocs([]);
+      setThumbs({});
+      setFailedThumbs({});
+      setBlobs({});
+      setSelectedImages([]);
+      setSelectedDocs([]);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     let cancelled = false;
     const createdUrls: string[] = [];
     setLoading(true);
     setError(null);
+    setImages([]);
+    setDocs([]);
     setSelectedImages([]);
     setSelectedDocs([]);
     setThumbs({});
+    setFailedThumbs({});
     setBlobs({});
 
     Promise.all([
@@ -66,7 +90,9 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
               setThumbs((prev) => ({ ...prev, [entry.reference]: url }));
               setBlobs((prev) => ({ ...prev, [entry.reference]: blob }));
             } catch {
-              // 单张读取失败忽略，保留占位
+              if (!cancelled) {
+                setFailedThumbs((prev) => ({ ...prev, [entry.reference]: true }));
+              }
             }
           }),
         );
@@ -82,7 +108,7 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
       cancelled = true;
       for (const u of createdUrls) URL.revokeObjectURL(u);
     };
-  }, [open, client]);
+  }, [client]);
 
   function toggleImg(ref: string) {
     setSelectedImages((prev) => (prev.includes(ref) ? prev.filter((x) => x !== ref) : [...prev, ref]));
@@ -101,7 +127,7 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
     for (const ref of selectedImages) {
       let previewUrl: string | undefined;
       const b = blobs[ref];
-      if (b) {
+      if (b && !failedThumbs[ref]) {
         previewUrl = await readBlobAsDataUrl(b).catch(() => undefined);
       }
       picked.push({
@@ -130,7 +156,7 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
 
   return (
     <ModalDialog
-      open={open}
+      open
       onClose={onClose}
       maxWidthClass="max-w-[min(560px,calc(100vw-40px))]"
     >
@@ -162,6 +188,13 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
                     {images.map((img) => {
                       const active = selectedImages.includes(img.reference);
                       const thumb = thumbs[img.reference];
+                      const failedThumb = Boolean(failedThumbs[img.reference]);
+                      const fallbackTile = (
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-1 px-1.5 text-center text-[11px] text-[var(--mio-text-muted)]">
+                          <AppIcons.Image className="h-4 w-4 opacity-50" />
+                          <span className="leading-tight">图片加载或解码失败</span>
+                        </div>
+                      );
                       return (
                         <button
                           key={img.reference}
@@ -173,11 +206,19 @@ export function InAppFilesModal({ open, onClose, onConfirm }: InAppFilesModalPro
                               : "border-[var(--mio-border)]/75"
                           }`}
                         >
-                          {thumb ? (
-                            <img
+                          {failedThumb ? (
+                            fallbackTile
+                          ) : thumb ? (
+                            <ImageWithFallback
                               src={thumb}
                               alt={img.reference}
                               className="h-full w-full object-cover"
+                              onError={() =>
+                                setFailedThumbs((prev) =>
+                                  prev[img.reference] ? prev : { ...prev, [img.reference]: true },
+                                )
+                              }
+                              fallback={fallbackTile}
                             />
                           ) : (
                             <div className="flex h-full w-full items-center justify-center text-[var(--mio-text-muted)]">

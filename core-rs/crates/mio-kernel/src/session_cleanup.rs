@@ -10,12 +10,78 @@
 
 use crate::actor::SessionCommand;
 use crate::AgentKernel;
+use futures_util::future::join_all;
 use mio_model::{ChatMessagePart, PendingMessageDto, SessionSnapshotDto};
 use std::collections::HashSet;
 use std::fs;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::oneshot;
 
+const SHUTDOWN_DRAIN_TIMEOUT: Duration = Duration::from_secs(3);
+const SHUTDOWN_ABORT_WAIT_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// RAII 删除中会话集合守卫：确保删除任意早退或 panic 都自动回收占位，阻断删库窗口内子代理回执复活父 Actor。
+struct DeletingSessionsGuard {
+    deleting: Arc<Mutex<HashSet<String>>>,
+    owned: Vec<String>,
+}
+
+impl DeletingSessionsGuard {
+    fn acquire(deleting: Arc<Mutex<HashSet<String>>>, ids: &[String]) -> Self {
+        let mut owned = Vec::with_capacity(ids.len());
+        if let Ok(mut guard) = deleting.lock() {
+            for id in ids {
+                if guard.insert(id.clone()) {
+                    owned.push(id.clone());
+                }
+            }
+        }
+        Self { deleting, owned }
+    }
+
+    fn insert(&mut self, id: &str) {
+        if let Ok(mut guard) = self.deleting.lock() {
+            if guard.insert(id.to_string()) {
+                self.owned.push(id.to_string());
+            }
+        }
+    }
+}
+
+impl Drop for DeletingSessionsGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.deleting.lock() {
+            for id in &self.owned {
+                guard.remove(id);
+            }
+        }
+    }
+}
+
+async fn drain_turn_handle(mut handle: tokio::task::JoinHandle<()>, session_id: &str) {
+    match tokio::time::timeout(SHUTDOWN_DRAIN_TIMEOUT, &mut handle).await {
+        Ok(Ok(())) => {}
+        Ok(Err(join_err)) if !join_err.is_cancelled() => {
+            tracing::warn!(session_id = %session_id, error = %join_err, "删除会话等待回合任务退出时任务异常结束");
+        }
+        Ok(Err(_)) => {}
+        Err(_) => {
+            tracing::warn!(session_id = %session_id, "删除会话等待回合任务协作退出超时，强制中止任务");
+            handle.abort();
+            let _ = tokio::time::timeout(SHUTDOWN_ABORT_WAIT_TIMEOUT, handle).await;
+        }
+    }
+}
+
 impl AgentKernel {
+    pub(crate) fn is_session_deleting(&self, session_id: &str) -> bool {
+        self.deleting_sessions
+            .lock()
+            .ok()
+            .is_some_and(|g| g.contains(session_id))
+    }
+
     /// 停止并回收会话（及全部后代子代理会话）Actor 后彻底删除数据库行与全部 6 类磁盘 Sidecar。
     pub async fn delete_session_clean(&self, session_id: &str) -> Result<(), String> {
         self.delete_sessions_clean(&[session_id.to_string()]).await
@@ -27,26 +93,42 @@ impl AgentKernel {
         }
         // 1. 递归收集数据库父子会话树中的全部后代会话（防止删除父会话后遗留孤儿子代理会话与在飞任务）
         let seed_ids = ids.to_vec();
-        let all_ids = self
+        let mut all_ids = self
             .db
             .run_blocking(move |db| db.collect_descendant_sessions(&seed_ids))
             .await
             .map_err(|e| e.to_string())?;
-        let deleted_set: HashSet<String> = all_ids.iter().cloned().collect();
+        let mut deleted_set: HashSet<String> = all_ids.iter().cloned().collect();
 
-        // 2. 先停止在飞运行、拆 Actor、清内存态与进程级子代理取消树
-        for id in &all_ids {
-            self.teardown_session_runtime(id).await;
+        // 2. RAII 登记删除中集合，阻断子代理回执在删库空窗内通过 ensure_session_actor 复活父 Actor
+        let mut deleting_guard =
+            DeletingSessionsGuard::acquire(self.deleting_sessions.clone(), &all_ids);
+
+        // 3. 递归取消全部活跃子代理树，把并发派生的子会话一并纳入同步排空清单
+        let mut idx = 0;
+        while idx < all_ids.len() {
+            let sid = all_ids[idx].clone();
+            idx += 1;
+            let _ = self.subagents.cancel_one(&sid);
+            for child_sid in self.subagents.cancel_children(&sid) {
+                if deleted_set.insert(child_sid.clone()) {
+                    deleting_guard.insert(&child_sid);
+                    all_ids.push(child_sid);
+                }
+            }
         }
 
-        // 3. 删除数据库行（含 `message` / `agent_config` / `session_permission` / 会话锚定自动化任务）
+        // 4. 并发同步关停全部父/子会话 Actor（discard_partial=true）、有界排空所有在飞回合任务并清理进程内存态
+        join_all(all_ids.iter().map(|id| self.teardown_session_runtime(id))).await;
+
+        // 5. 删除数据库行（含 `message` / `agent_config` / `session_permission` / 会话锚定自动化任务）
         let owned = all_ids.clone();
         self.db
             .run_blocking(move |db| db.delete_sessions(&owned))
             .await
             .map_err(|e| e.to_string())?;
 
-        // 4. 清理全部 6 类磁盘 Sidecar（放在阻塞线程池避免拖慢异步调度器）
+        // 6. 清理全部 6 类磁盘 Sidecar（放在阻塞线程池避免拖慢异步调度器）
         let trace = self.trace.clone();
         let tool_spills = self.tool_spills.clone();
         let subagents = self.subagents.clone();
@@ -87,16 +169,65 @@ impl AgentKernel {
         Ok(())
     }
 
-    pub(crate) async fn teardown_session_runtime(&self, session_id: &str) {
-        let _ = self.stop_session(session_id).await;
-        if let Some(actor) = self.sessions.lock().await.remove(session_id) {
-            let _ = actor.send(SessionCommand::Shutdown).await;
+    async fn shutdown_session_actor(
+        &self,
+        session_id: &str,
+        discard_partial: bool,
+    ) -> Option<tokio::task::JoinHandle<()>> {
+        let actor = self.sessions.lock().await.remove(session_id)?;
+        let (reply_tx, reply_rx) = oneshot::channel();
+        if actor
+            .send(SessionCommand::Shutdown {
+                discard_partial,
+                reply: Some(reply_tx),
+            })
+            .await
+            .is_err()
+        {
+            return None;
         }
+        tokio::time::timeout(SHUTDOWN_DRAIN_TIMEOUT, reply_rx)
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten()
+    }
+
+    fn clear_session_memory_state(&self, session_id: &str) {
         self.interactions.clear_session(session_id);
         self.tool_reveal.clear_session(session_id);
         self.context_views.clear_session(session_id);
         self.goals.clear_session(session_id);
+        self.subagent_stalls.unregister(session_id);
         crate::actor::remove_runs_for_session(&self.runs, session_id);
+    }
+
+    pub(crate) async fn teardown_session_runtime(&self, session_id: &str) {
+        let _ = self.subagents.cancel_one(session_id);
+        let mut targets = vec![session_id.to_string()];
+        targets.extend(self.subagents.cancel_children(session_id));
+        let mut handles = Vec::new();
+        for sid in &targets {
+            if let Some(handle) = self.shutdown_session_actor(sid, true).await {
+                handles.push((sid.clone(), handle));
+            }
+        }
+        join_all(
+            handles
+                .into_iter()
+                .map(|(sid, handle)| async move { drain_turn_handle(handle, &sid).await }),
+        )
+        .await;
+        // 清理归属被删会话（及级联子代理会话）的全部遗留后台受管 Shell 进程，绝不误伤其他会话。
+        join_all(
+            targets
+                .iter()
+                .map(|sid| self.processes.stop_all_for_session(sid)),
+        )
+        .await;
+        for sid in &targets {
+            self.clear_session_memory_state(sid);
+        }
     }
 
     pub async fn stop_session(&self, session_id: &str) -> Option<String> {

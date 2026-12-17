@@ -50,6 +50,21 @@ private fun Route.installProviderNetworkRoutes(services: MioServerServices) {
         post("/remote-models") {
             val repo = services.remoteModels ?: return@post call.respondNotImplemented("remoteModels")
             val body = call.receive<RemoteModelsRequestDto>()
+            val baseUrl = body.provider.baseUrl.trim()
+            if (baseUrl.isNotEmpty()) {
+                val parsed = runCatching { java.net.URI(baseUrl) }.getOrNull()
+                val valid = parsed != null &&
+                    !baseUrl.any { it.isWhitespace() } &&
+                    (parsed.scheme.equals("http", ignoreCase = true) || parsed.scheme.equals("https", ignoreCase = true)) &&
+                    !parsed.host.isNullOrBlank()
+                if (!valid) {
+                    return@post call.respondError(
+                        HttpStatusCode.BadRequest,
+                        com.mine.mio.core.server.api.ApiErrorCodes.BAD_REQUEST,
+                        "Base URL 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+                    )
+                }
+            }
             try {
                 call.respond(repo.listModels(body.provider, body.forceRefresh))
             } catch (e: Throwable) {

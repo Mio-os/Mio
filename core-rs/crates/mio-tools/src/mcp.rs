@@ -500,7 +500,7 @@ impl McpClient {
             let status = resp.status();
             if status.as_u16() == 401 || status.as_u16() == 403 {
                 let www_auth = extract_www_authenticate(resp.headers());
-                let detail = resp.text().await.unwrap_or_default();
+                let detail = resp.read_error_body().await;
                 return Err(http_status_error(status, www_auth, &detail));
             }
             if status.is_success() {
@@ -591,7 +591,7 @@ impl McpClient {
         let status = resp.status();
         if status.as_u16() == 401 || status.as_u16() == 403 {
             let www_auth = extract_www_authenticate(resp.headers());
-            let detail = resp.text().await.unwrap_or_default();
+            let detail = resp.read_error_body().await;
             return Err(http_status_error(status, www_auth, &detail));
         }
         let sid = resp
@@ -652,8 +652,10 @@ impl McpClient {
             supports_tasks,
             url,
         };
-        if let Ok(mut g) = self.sessions.lock() {
-            g.insert(server.id.clone(), sess.clone());
+        if status.is_success() {
+            if let Ok(mut g) = self.sessions.lock() {
+                g.insert(server.id.clone(), sess.clone());
+            }
         }
         Ok(sess)
     }
@@ -744,7 +746,7 @@ impl McpClient {
             if !resp.status().is_success() {
                 let status = resp.status();
                 let www_auth = extract_www_authenticate(resp.headers());
-                let detail = resp.text().await.unwrap_or_default();
+                let detail = resp.read_error_body().await;
                 return Err(http_status_error(status, www_auth, &detail));
             }
             let text = resp

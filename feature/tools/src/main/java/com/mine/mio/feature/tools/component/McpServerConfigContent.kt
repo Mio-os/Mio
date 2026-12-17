@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
@@ -132,11 +133,16 @@ private fun McpConnectionCard(
                     label = stringResource(R.string.tools_mcp_name),
                     value = uiState.name,
                     onValueChange = onNameChange,
+                    isError = uiState.nameError != null,
+                    supportingText = uiState.nameError,
                 )
                 EditorTextField(
                     label = stringResource(R.string.tools_mcp_url),
                     value = uiState.url,
                     onValueChange = onUrlChange,
+                    keyboardType = KeyboardType.Uri,
+                    isError = uiState.urlError != null,
+                    supportingText = uiState.urlError,
                 )
                 McpProtocolStatusLine(status = serverStatus)
             }

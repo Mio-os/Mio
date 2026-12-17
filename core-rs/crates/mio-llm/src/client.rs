@@ -4,10 +4,10 @@ use crate::retry::{
     DEFAULT_STREAM_IDLE_TIMEOUT,
 };
 use crate::types::{ChatStreamEvent, ChatStreamRequest, LlmError};
-use crate::util::{http_failure_message, parse_retry_after_ms};
+use crate::util::parse_retry_after_ms;
 use crate::wire_trace::{
-    build_dedup_json_headers, extract_error_detail, HttpWireTrace, SharedWireTrace,
-    WireLogObserver, MAX_ERROR_BODY_BYTES,
+    build_dedup_json_headers, format_http_error, HttpWireTrace, SharedWireTrace, WireLogObserver,
+    MAX_ERROR_BODY_BYTES,
 };
 use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
@@ -403,11 +403,7 @@ impl LlmClient {
                     guard.append_response_chunk(&err_body);
                 }
             }
-            let base_msg = http_failure_message(code);
-            let message = match extract_error_detail(&err_body) {
-                Some(detail) => format!("{base_msg}：{detail}"),
-                None => base_msg,
-            };
+            let message = format_http_error(code, &err_body);
             return Err(LlmError::HttpStatus {
                 status_code: code,
                 message,
@@ -516,7 +512,7 @@ pub fn classify_reqwest_error(err: reqwest::Error) -> LlmError {
     }
 }
 
-async fn read_capped_error_body(mut response: reqwest::Response) -> String {
+pub(crate) async fn read_capped_error_body(mut response: reqwest::Response) -> String {
     let mut buf = Vec::new();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     while buf.len() < MAX_ERROR_BODY_BYTES {

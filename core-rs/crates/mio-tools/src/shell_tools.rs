@@ -110,6 +110,9 @@ impl Tool for WorkEnvShellTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.cancel.is_cancelled() {
+            return ToolResult::err("当前回合已取消，未启动终端命令。");
+        }
         let parsed: WorkEnvShellArgs = match serde_json::from_value(Value::Object(args.clone())) {
             Ok(v) => v,
             Err(e) => {
@@ -180,7 +183,13 @@ impl Tool for WorkEnvShellTool {
             return format_spawn_result(
                 command,
                 self.manager
-                    .spawn_sandboxed_exec(&ctx.session_id, &spec, wait_secs, bg)
+                    .spawn_sandboxed_exec_cancellable(
+                        &ctx.session_id,
+                        &spec,
+                        wait_secs,
+                        bg,
+                        Some(&ctx.cancel),
+                    )
                     .await,
             );
         }
@@ -201,7 +210,13 @@ impl Tool for WorkEnvShellTool {
             return format_spawn_result(
                 command,
                 self.manager
-                    .spawn_container_exec(&ctx.session_id, &spec, wait_secs, bg)
+                    .spawn_container_exec_cancellable(
+                        &ctx.session_id,
+                        &spec,
+                        wait_secs,
+                        bg,
+                        Some(&ctx.cancel),
+                    )
                     .await,
             );
         }
@@ -215,7 +230,7 @@ impl Tool for WorkEnvShellTool {
             let spec = make_spec();
             return match self
                 .manager
-                .exec_privileged(track, &spec, wait_secs)
+                .exec_privileged_cancellable(track, &spec, wait_secs, Some(&ctx.cancel))
                 .await
             {
                 Ok(out) => {
@@ -236,7 +251,7 @@ impl Tool for WorkEnvShellTool {
         format_spawn_result(
             command,
             self.manager
-                .spawn_shell_with_options(
+                .spawn_shell_with_env_cancellable(
                     &ctx.session_id,
                     command,
                     cwd,
@@ -244,6 +259,8 @@ impl Tool for WorkEnvShellTool {
                     bg,
                     false,
                     Some(&ctx.workspace_root),
+                    &BTreeMap::new(),
+                    Some(&ctx.cancel),
                 )
                 .await,
         )

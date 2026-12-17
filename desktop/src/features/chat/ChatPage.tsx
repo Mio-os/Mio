@@ -1,7 +1,7 @@
-import { AppIcons, IconButton, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, Surface } from "@/designsystem";
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { useChatStore } from "@/store/chatStore";
+import { resolveBannerRetryMessageId, useChatStore } from "@/store/chatStore";
 import { useNavStore, type SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
@@ -38,6 +38,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       activeSubagents: s.activeSubagents,
       viewedSubagent: s.viewedSubagent,
       bannerError: s.bannerError,
+      bannerErrorRetry: s.bannerErrorRetry,
       clearError: s.clearError,
       messages: s.messages,
       versions: s.versions,
@@ -169,6 +170,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
     }
     let cancelled = false;
     let url: string | null = null;
+    setUserAvatarUrl(null);
     client
       .fetchUserAvatarBlob()
       .then((blob) => {
@@ -209,6 +211,28 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       ? activeMainSession
       : null);
 
+  const bannerRetryTargetId = useMemo(
+    () =>
+      resolveBannerRetryMessageId({
+        connected,
+        hasClient: Boolean(client),
+        activeSessionId: chat.activeSessionId,
+        bannerError: chat.bannerError,
+        bannerErrorRetry: chat.bannerErrorRetry,
+        isGenerating: isGeneratingCurrent,
+        messages: chat.messages,
+      }),
+    [
+      connected,
+      client,
+      chat.activeSessionId,
+      chat.bannerError,
+      chat.bannerErrorRetry,
+      isGeneratingCurrent,
+      chat.messages,
+    ],
+  );
+
   const chatViewActive = viewMode === "chat";
   const observerActive = viewMode === "observer";
   const traceActive = viewMode === "trace";
@@ -217,11 +241,32 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   return (
     <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
       {chat.bannerError && (
-        <Surface slot="float" className="pointer-events-auto absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+10px)] z-30 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/90 px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]">
-          <span className="truncate">{chat.bannerError}</span>
-          <IconButton label="关闭提示" size="sm" onClick={chat.clearError}>
-            <AppIcons.Close className="h-3.5 w-3.5" />
-          </IconButton>
+        <Surface
+          slot="float"
+          role="alert"
+          className="pointer-events-auto absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+10px)] z-30 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/90 px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]"
+        >
+          <span className="min-w-0 flex-1 truncate" title={chat.bannerError}>
+            {chat.bannerError}
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {bannerRetryTargetId && (
+              <Button
+                variant="danger"
+                size="xs"
+                pill
+                onClick={() =>
+                  void useChatStore.getState().regenerateMessage(client, bannerRetryTargetId)
+                }
+              >
+                <AppIcons.Regenerate className="h-3 w-3 shrink-0" />
+                <span>重试</span>
+              </Button>
+            )}
+            <IconButton label="关闭提示" size="sm" onClick={chat.clearError}>
+              <AppIcons.Close className="h-3.5 w-3.5" />
+            </IconButton>
+          </div>
         </Surface>
       )}
 
@@ -293,7 +338,11 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           bottomInset={composerHeight + 36}
           visible={visible && chatViewActive}
           scrollElementRef={timelineScrollRef}
-          onRegenerate={(id) => void useChatStore.getState().regenerateMessage(client, id)}
+          onRegenerate={
+            connected && client
+              ? (id) => void useChatStore.getState().regenerateMessage(client, id)
+              : undefined
+          }
           onEditMessage={(id, text) => useChatStore.getState().editMessage(client, id, text)}
           onResetAfter={(id) => void useChatStore.getState().resetAfterMessage(client, id)}
           onUnfoldSummary={(summaryId) => void useChatStore.getState().unfoldSummary(client, summaryId)}

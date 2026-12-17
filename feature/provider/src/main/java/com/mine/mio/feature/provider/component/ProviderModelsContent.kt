@@ -36,6 +36,8 @@ fun ProviderModelsContent(
     onModelClick: (ModelInfo) -> Unit,
     onAddModel: (ModelInfo) -> Unit,
     availableModelsLoading: Boolean = false,
+    availableModelsError: String? = null,
+    onRetryFetchModels: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var deleting by remember { mutableStateOf<ModelInfo?>(null) }
@@ -63,6 +65,8 @@ fun ProviderModelsContent(
             availableModels = availableModels,
             models = models,
             loading = availableModelsLoading,
+            error = availableModelsError,
+            onRetry = onRetryFetchModels,
             onAddModel = onAddModel,
             onDeleteModel = onDeleteModel,
             onDismiss = { onShowPickerChange(false) },
@@ -112,6 +116,8 @@ private fun ModelPickerMount(
     availableModels: List<ModelInfo>,
     models: List<ModelInfo>,
     loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
     onAddModel: (ModelInfo) -> Unit,
     onDeleteModel: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -121,6 +127,8 @@ private fun ModelPickerMount(
         // 勾选态按 wire 名比对（available 未持久化无主键）
         selectedIds = models.map { it.wireId }.toSet(),
         loading = loading,
+        error = error,
+        onRetry = onRetry,
         onToggle = { model, checked ->
             if (checked) {
                 onAddModel(model)

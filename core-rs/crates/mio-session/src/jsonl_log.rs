@@ -11,12 +11,19 @@ const DEFAULT_MAX_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_ROTATED_SEGMENTS: usize = 5;
 const TAIL_BYTES: u64 = 64 * 1024;
 
-/// Append-only 会话轨迹 JSONL 账本：支持重启续号、16MB 自动滚动分片（不重置 seq）与安全尾读。
+#[derive(Default)]
+struct SessionLogEntry {
+    seq: Option<i64>,
+    generation: u64,
+    in_flight: usize,
+}
+
+/// Append-only 会话轨迹 JSONL 账本：支持重启续号、16MB 自动滚动分片（不重置 seq）、安全尾读与删会话代际防重建。
 #[derive(Clone)]
 pub struct JsonlSessionLog {
     root: PathBuf,
     max_bytes: u64,
-    inner: Arc<Mutex<HashMap<String, i64>>>,
+    inner: Arc<Mutex<HashMap<String, SessionLogEntry>>>,
 }
 
 impl JsonlSessionLog {
@@ -41,10 +48,20 @@ impl JsonlSessionLog {
     /// 同步追加一条会话轨迹事件（返回写入的 `SessionEvent`）；失败静默降级返回 `None`。
     pub fn append(&self, session_id: &str, event_type: &str, payload: Value) -> Option<SessionEvent> {
         let safe_id = sanitize_session_id(session_id)?;
-        let mut seq_map = self.inner.lock().ok()?;
-        let next_seq = seq_map
-            .entry(safe_id.clone())
-            .or_insert_with(|| self.last_seq(&safe_id));
+        let mut map = self.inner.lock().ok()?;
+        let entry = map.entry(safe_id.clone()).or_default();
+        self.append_locked(&safe_id, session_id, event_type, payload, entry)
+    }
+
+    fn append_locked(
+        &self,
+        safe_id: &str,
+        session_id: &str,
+        event_type: &str,
+        payload: Value,
+        entry: &mut SessionLogEntry,
+    ) -> Option<SessionEvent> {
+        let next_seq = entry.seq.get_or_insert_with(|| self.last_seq(safe_id));
 
         let event = SessionEvent {
             seq: *next_seq,
@@ -66,16 +83,42 @@ impl JsonlSessionLog {
         let _ = file.flush();
 
         if active.metadata().map(|m| m.len()).unwrap_or(0) >= self.max_bytes {
-            let _ = self.rotate(&safe_id, &active);
+            let _ = self.rotate(safe_id, &active);
         }
         Some(event)
     }
 
-    /// 后台非阻塞追加（供 `ChatTurnRunner` 热路径使用，零延迟不拖慢流式生成）。
+    /// 后台非阻塞追加（供 `ChatTurnRunner` 热路径使用，零延迟不拖慢流式生成）；
+    /// 入队前采样会话代际号，若阻塞任务落地前已触发 `delete_session` 则自动放弃写入，杜绝幽灵重建 `.jsonl`。
     pub fn append_async(&self, session_id: String, event_type: String, payload: Value) {
+        let Some(safe_id) = sanitize_session_id(&session_id) else {
+            return;
+        };
+        let captured_gen = {
+            let Ok(mut map) = self.inner.lock() else {
+                return;
+            };
+            let entry = map.entry(safe_id.clone()).or_default();
+            entry.in_flight += 1;
+            entry.generation
+        };
         let this = self.clone();
         tokio::task::spawn_blocking(move || {
-            let _ = this.append(&session_id, &event_type, payload);
+            let Ok(mut map) = this.inner.lock() else {
+                return;
+            };
+            let should_remove = if let Some(entry) = map.get_mut(&safe_id) {
+                if entry.generation == captured_gen {
+                    let _ = this.append_locked(&safe_id, &session_id, &event_type, payload, entry);
+                }
+                entry.in_flight = entry.in_flight.saturating_sub(1);
+                entry.in_flight == 0 && entry.seq.is_none()
+            } else {
+                false
+            };
+            if should_remove {
+                map.remove(&safe_id);
+            }
         });
     }
 
@@ -232,13 +275,19 @@ impl JsonlSessionLog {
             .map(|e| e.event)
     }
 
-    /// 删除指定会话的所有主/滚动 JSONL 日志文件。
+    /// 删除指定会话的所有主/滚动 JSONL 日志文件，并推进代际号使更早入队的异步追加自动失效。
     pub fn delete_session(&self, session_id: &str) {
         let Some(safe_id) = sanitize_session_id(session_id) else {
             return;
         };
-        if let Ok(mut seq_map) = self.inner.lock() {
-            seq_map.remove(&safe_id);
+        if let Ok(mut map) = self.inner.lock() {
+            if let Some(entry) = map.get_mut(&safe_id) {
+                entry.seq = None;
+                entry.generation = entry.generation.wrapping_add(1);
+                if entry.in_flight == 0 {
+                    map.remove(&safe_id);
+                }
+            }
             for (seg, _) in self.segments(&safe_id) {
                 let _ = fs::remove_file(seg);
             }
