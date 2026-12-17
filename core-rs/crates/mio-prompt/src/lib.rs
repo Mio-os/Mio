@@ -4,6 +4,7 @@ pub mod builder;
 pub mod builtin_presets;
 pub mod compression;
 pub mod macro_engine;
+mod macro_vars;
 pub mod preset;
 pub mod regex_engine;
 
