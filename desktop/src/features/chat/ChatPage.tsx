@@ -1,7 +1,11 @@
 import { AppIcons, Button, IconButton, Surface } from "@/designsystem";
 import { startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { resolveBannerRetryMessageId, useChatStore } from "@/store/chatStore";
+import {
+  resolveBannerRetryMessageId,
+  resolveEffectiveSessionConfig,
+  useChatStore,
+} from "@/store/chatStore";
 import { useNavStore, type SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
@@ -10,6 +14,7 @@ import { ChatColumnResizeHandles } from "./ChatColumnResizeHandles";
 import { ComposerBar } from "./composer/ComposerBar";
 import { readCachedUserProfile } from "./sidebar/UserProfileModal";
 import { MessageTimeline } from "./timeline/MessageTimeline";
+import { useDisplayRegexScripts } from "./useDisplayRegexScripts";
 import { SessionObserverView } from "./views/SessionObserverView";
 import { SessionStatsView } from "./views/SessionStatsView";
 import { SessionTraceView } from "./views/SessionTraceView";
@@ -198,13 +203,28 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const activeMainSession = chat.activeSessionId
     ? chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null
     : null;
+  const effectiveSessionConfig = useMemo(
+    () =>
+      resolveEffectiveSessionConfig({
+        activeSessionId: chat.activeSessionId,
+        activeWorkspaceId: chat.activeWorkspaceId,
+        sessions: chat.sessions,
+        globalConfig: chat.globalConfig,
+      }),
+    [chat.activeSessionId, chat.activeWorkspaceId, chat.sessions, chat.globalConfig],
+  );
+  const activeAssistantId =
+    activeMainSession?.assistantId || chat.globalConfig?.defaultAssistantId || null;
+  const displayRegexScripts = useDisplayRegexScripts({
+    effectiveConfig: effectiveSessionConfig,
+    assistantId: activeAssistantId,
+  });
   const activeWorkspaceId =
     activeMainSession?.config?.workspaceId || chat.activeWorkspaceId || null;
   const boundAssistantName = useMemo(() => {
-    const aid = activeMainSession?.assistantId || chat.globalConfig?.defaultAssistantId;
-    if (!aid) return undefined;
-    return chat.assistants.find((a) => a.id === aid)?.name || undefined;
-  }, [activeMainSession?.assistantId, chat.globalConfig?.defaultAssistantId, chat.assistants]);
+    if (!activeAssistantId) return undefined;
+    return chat.assistants.find((a) => a.id === activeAssistantId)?.name || undefined;
+  }, [activeAssistantId, chat.assistants]);
   const activeSubagentBanner =
     chat.viewedSubagent ??
     (activeMainSession && (activeMainSession.sessionType === "SUBAGENT" || activeMainSession.parentSessionId)
@@ -330,6 +350,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           assistantName={boundAssistantName}
           userName={userProfile.name}
           userAvatarUrl={userAvatarUrl}
+          displayRegexScripts={displayRegexScripts}
           versions={chat.versions}
           liveReply={chat.liveReply}
           liveStats={chat.liveStats}

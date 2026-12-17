@@ -287,7 +287,14 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
   deletePreset = async (id: string): Promise<void> => {
     await this.http.requestJson("DELETE", `/presets/${enc(id)}`);
   };
-  listRegexScripts = (): Promise<RegexScript[]> => this.http.getOptionalJson("/regex", []);
+  listRegexScripts = (opts?: { assistantId?: string; groupId?: string }): Promise<RegexScript[]> => {
+    const qs = opts?.assistantId
+      ? `?assistantId=${enc(opts.assistantId)}`
+      : opts?.groupId
+        ? `?groupId=${enc(opts.groupId)}`
+        : "";
+    return this.http.getOptionalJson(`/regex${qs}`, []);
+  };
   upsertRegexScript = (s: RegexScript): Promise<RegexScript> =>
     this.http.requestJson("PUT", `/regex/${enc(s.id)}`, s);
   deleteRegexScript = async (id: string): Promise<void> => {

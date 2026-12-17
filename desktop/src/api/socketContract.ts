@@ -241,7 +241,7 @@ export interface MioBackendClient {
   listPresets(): Promise<TavernPreset[]>;
   upsertPreset(preset: TavernPreset): Promise<TavernPreset>;
   deletePreset(presetId: string): Promise<void>;
-  listRegexScripts(): Promise<RegexScript[]>;
+  listRegexScripts(opts?: { assistantId?: string; groupId?: string }): Promise<RegexScript[]>;
   upsertRegexScript(script: RegexScript): Promise<RegexScript>;
   deleteRegexScript(scriptId: string): Promise<void>;
   listRegexGroups(): Promise<RegexGroupWithCount[]>;

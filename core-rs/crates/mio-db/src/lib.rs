@@ -978,4 +978,53 @@ mod tests {
         assert_eq!(lcfg.get("workspaceCwd").and_then(|v| v.as_str()), Some("D:/Projects/Mio"));
         assert_eq!(lcfg.get("workspaceBindingId").and_then(|v| v.as_str()), Some("bind-9"));
     }
+
+    #[test]
+    fn list_regex_scripts_by_group_supports_ungrouped_sentinel_id() {
+        let db = MioDb::open_in_memory().unwrap();
+        let named_gid = db.create_regex_group("Named", None).unwrap();
+        db.upsert_regex_script(&RegexScript {
+            id: "rx-named".into(),
+            name: "NamedRule".into(),
+            owner_assistant_id: None,
+            group_id: Some(named_gid.clone()),
+            scope: mio_model::RegexScope::Global,
+            find_regex: "A".into(),
+            replace_string: "B".into(),
+            trim_strings: vec![],
+            placement: vec![mio_model::RegexPlacement::AiOutput],
+            disabled: false,
+            min_depth: None,
+            max_depth: None,
+            sort_order: 0,
+        })
+        .unwrap();
+        db.upsert_regex_script(&RegexScript {
+            id: "rx-ungrouped".into(),
+            name: "UngroupedRule".into(),
+            owner_assistant_id: None,
+            group_id: None,
+            scope: mio_model::RegexScope::Global,
+            find_regex: "X".into(),
+            replace_string: "Y".into(),
+            trim_strings: vec![],
+            placement: vec![mio_model::RegexPlacement::AiOutput],
+            disabled: false,
+            min_depth: None,
+            max_depth: None,
+            sort_order: 1,
+        })
+        .unwrap();
+
+        let ungrouped = db
+            .list_regex_scripts_by_group(mio_model::UNGROUPED_REGEX_GROUP_ID)
+            .unwrap();
+        assert_eq!(ungrouped.len(), 1);
+        assert_eq!(ungrouped[0].id, "rx-ungrouped");
+        assert!(ungrouped[0].group_id.is_none());
+
+        let named = db.list_regex_scripts_by_group(&named_gid).unwrap();
+        assert_eq!(named.len(), 1);
+        assert_eq!(named[0].id, "rx-named");
+    }
 }

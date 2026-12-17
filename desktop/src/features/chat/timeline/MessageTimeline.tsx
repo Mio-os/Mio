@@ -1,5 +1,6 @@
 import { AppIcons, Surface } from "@/designsystem";
 import { useMemo, type MutableRefObject } from "react";
+import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
@@ -15,6 +16,7 @@ interface MessageTimelineProps {
   assistantName?: string;
   userName?: string;
   userAvatarUrl?: string | null;
+  displayRegexScripts?: readonly RegexScript[];
   versions: Record<string, string[]>;
   liveReply: LiveReplyOverlay | null;
   liveStats?: LiveDisplayStats | null;
@@ -48,6 +50,7 @@ export function MessageTimeline({
   assistantName,
   userName,
   userAvatarUrl = null,
+  displayRegexScripts,
   versions,
   liveReply,
   liveStats = null,
@@ -169,6 +172,7 @@ export function MessageTimeline({
                 ? modelMap.get(item.message.modelId)
                 : undefined;
               const isLast = idx === scroll.visibleItems.length - 1;
+              const messageDepth = scroll.visibleItems.length - 1 - idx;
               const isGreeting = !hasUserMessage && item.message.role === "Assistant";
               const hasDownstreamMessages = !isLast;
               return (
@@ -189,6 +193,8 @@ export function MessageTimeline({
                       assistantName={assistantName}
                       userName={userName}
                       userAvatarUrl={userAvatarUrl}
+                      displayRegexScripts={displayRegexScripts}
+                      messageDepth={messageDepth}
                       liveUsage={item.streaming ? liveStats?.usage : undefined}
                       liveStats={item.streaming ? liveStats?.stats : undefined}
                       liveView={item.streaming ? liveView : undefined}
