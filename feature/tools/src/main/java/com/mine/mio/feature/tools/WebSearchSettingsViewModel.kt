@@ -8,6 +8,7 @@ import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.model.WebSearchConnection
 import com.mine.mio.core.model.WebSearchEngine
 import com.mine.mio.core.model.WebSearchService
+import com.mine.mio.core.model.validateWebSearchInstanceUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -58,7 +59,13 @@ class WebSearchSettingsViewModel(
     }
 
     fun onSave() = runOperation { service, creating ->
-        val clean = service.copy(toolName = service.toolName.trim(), displayName = service.displayName.trim())
+        val clean = service.copy(
+            toolName = service.toolName.trim(),
+            displayName = service.displayName.trim(),
+            connection = service.connection.copy(instanceUrl = service.connection.instanceUrl.trim()),
+        )
+        val urlError = validateWebSearchInstanceUrl(clean.connection.engine, clean.connection.instanceUrl)
+        require(urlError == null) { urlError.orEmpty() }
         if (creating) require(catalog.findByName(clean.toolName) == null) { "工具标识符已存在" }
         enableWrite?.join()
         repository.save(clean, creating)
@@ -104,7 +111,10 @@ class WebSearchSettingsViewModel(
     }
 
     fun onTest() = runOperation { service, _ ->
-        val response = search.search(service.connection, "Android Developers Kotlin", 1)
+        val urlError = validateWebSearchInstanceUrl(service.connection.engine, service.connection.instanceUrl)
+        if (urlError != null) return@runOperation urlError
+        val cleanConn = service.connection.copy(instanceUrl = service.connection.instanceUrl.trim())
+        val response = search.search(cleanConn, "Android Developers Kotlin", 1)
         response.error ?: response.results.firstOrNull()?.let { "搜索成功：${it.title}" } ?: "搜索成功，未返回结果"
     }
 
@@ -120,8 +130,8 @@ class WebSearchSettingsViewModel(
                 throw e
             } catch (e: IllegalArgumentException) {
                 e.message ?: "请检查搜索服务配置"
-            } catch (_: Exception) {
-                "操作失败，请检查搜索服务配置"
+            } catch (e: Exception) {
+                e.message?.takeIf { it.isNotBlank() } ?: "操作失败，请检查搜索服务配置"
             }
             mutableState.update { it.copy(busy = false, status = status) }
         }

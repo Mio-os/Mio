@@ -9,6 +9,7 @@ import {
   validateRegexPattern,
   validateSkillEntryRelPath,
   validateSkillName,
+  validateWebSearchInstanceUrl,
   validateWorkEnvEntryName,
 } from "@/shared";
 
@@ -33,6 +34,40 @@ describe("shared/validation 表单校验原语（正反例边界）", () => {
     expect(validateHttpUrl("http://")).toContain("Base URL 格式无效");
     expect(validateHttpUrl("https://api.openai.com/v1 bad")).toContain("不能包含空格");
     expect(validateOptionalHttpUrl("not-a-valid-url")).toContain("Base URL 格式无效");
+  });
+
+  it("validateWebSearchInstanceUrl 区分 SEARXNG 必填与其他引擎可选并拦截非法地址", () => {
+    // 正例边界
+    expect(validateWebSearchInstanceUrl("SEARXNG", "  https://searx.example.com  ")).toBeNull();
+    expect(validateWebSearchInstanceUrl("SEARXNG", "http://127.0.0.1:8080")).toBeNull();
+    expect(validateWebSearchInstanceUrl("SEARXNG", "http://localhost:8080/search")).toBeNull();
+    expect(validateWebSearchInstanceUrl("SEARXNG", "http://[::1]:8080")).toBeNull();
+    for (const engine of ["ZHIPU", "BRAVE", "EXA", "DEEPSEEK"]) {
+      expect(validateWebSearchInstanceUrl(engine, "")).toBeNull();
+      expect(validateWebSearchInstanceUrl(engine, "   ")).toBeNull();
+      expect(validateWebSearchInstanceUrl(engine, "https://proxy.example.com/search")).toBeNull();
+    }
+
+    // 反例拦截
+    expect(validateWebSearchInstanceUrl("SEARXNG", "")).toBe("请填写 SearXNG 实例地址");
+    expect(validateWebSearchInstanceUrl("SEARXNG", "   ")).toBe("请填写 SearXNG 实例地址");
+    expect(validateWebSearchInstanceUrl("SEARXNG", "invalid-url")).toBe(
+      "SearXNG 实例地址 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+    );
+    expect(validateWebSearchInstanceUrl("SEARXNG", "ftp://searx.example.com")).toBe(
+      "SearXNG 实例地址 格式无效：仅支持 http:// 或 https:// 协议（当前为 ftp://）",
+    );
+    expect(validateWebSearchInstanceUrl("SEARXNG", "https://a b.com")).toBe(
+      "SearXNG 实例地址 格式无效：不能包含空格或换行",
+    );
+    expect(validateWebSearchInstanceUrl("SEARXNG", "http://")).toContain(
+      "SearXNG 实例地址 格式无效",
+    );
+    for (const engine of ["ZHIPU", "BRAVE", "EXA", "DEEPSEEK"]) {
+      expect(validateWebSearchInstanceUrl(engine, "invalid-url")).toBe(
+        "搜索引擎实例地址 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+      );
+    }
   });
 
   it("validateRegexPattern 放行合法 /pattern/flags 与裸模式，拦截非法语法与非法标志", () => {
