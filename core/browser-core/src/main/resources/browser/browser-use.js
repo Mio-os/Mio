@@ -1,10 +1,12 @@
 (() => {
     const bridge = globalThis.mineBrowser;
+    const readContent = globalThis.mineBrowserContent;
     if (!bridge) return;
     const newDocumentId = () => Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(36)).join('-');
+    const currentNavKey = () => (window.navigation && window.navigation.currentEntry) ? window.navigation.currentEntry.key : undefined;
     let documentId = newDocumentId();
     let channelId = documentId;
-    let indexedUrl = location.href, indexedEntry = window.navigation?.currentEntry?.key;
+    let indexedUrl = location.href, indexedEntry = currentNavKey();
     const selector = 'button,a[href],input:not([type=hidden]),textarea,select,[contenteditable]:not([contenteditable=false]),[role=button],[role=link],[role=textbox],[role=searchbox],[role=checkbox],[role=radio],[role=switch],[role=combobox],[role=tab],[role=menuitem]';
     const regions = 'dialog,[role=dialog],form,header,nav,main,section,article,aside,footer,[role=region]';
     const pageTextSelector = 'h1,h2,h3,h4,h5,h6,p,pre,blockquote,li,dt,dd,legend,[role=status],[role=alert],[role=code],.react-code-line-contents';
@@ -17,7 +19,7 @@
     let selecting = false, showNumbers = false, manual = false, selected = 0, highlight, previous = '';
 
     function syncTargets(force = false) {
-        const url = location.href, entry = window.navigation?.currentEntry?.key;
+        const url = location.href, entry = currentNavKey();
         if (!force && indexedUrl === url && indexedEntry === entry) return;
         indexedUrl = url;
         indexedEntry = entry;
@@ -38,7 +40,11 @@
     }
 
     function label(node, useText = true) {
-        const labelled = node.getAttribute('aria-labelledby')?.trim().split(/\s+/).map(id => document.getElementById(id)?.textContent).join(' ');
+        const labelledAttr = node.getAttribute('aria-labelledby');
+        const labelled = labelledAttr ? labelledAttr.trim().split(/\s+/).map(id => {
+            const el = document.getElementById(id);
+            return el ? el.textContent : '';
+        }).join(' ') : '';
         const nativeLabel = node.labels && Array.from(node.labels, labelText).join(' ');
         return text(labelled) || text(node.getAttribute('aria-label')) || text(nativeLabel) ||
             (useText ? text(node.textContent) : '') || text(node.getAttribute('placeholder')) ||
@@ -56,8 +62,9 @@
         const kind = actionInput ? 'input' : tag === 'select' || role === 'combobox' ? 'select' :
             toggleType ? 'toggle' :
             tag === 'a' || role === 'link' ? 'link' : 'button';
-        const parent = node.parentElement?.closest(regions);
-        const region = parent && (label(parent, false) || text(parent.querySelector('h1,h2,h3,legend')?.textContent) || parent.localName);
+        const parent = node.parentElement ? node.parentElement.closest(regions) : null;
+        const parentHeading = parent ? parent.querySelector('h1,h2,h3,legend') : null;
+        const region = parent && (label(parent, false) || text(parentHeading ? parentHeading.textContent : '') || parent.localName);
         const name = label(node, kind !== 'input' && kind !== 'select') ||
             (tag === 'input' && ['button', 'submit', 'reset'].includes(type) ? text(node.value) : '');
         const key = JSON.stringify([kind, name, region, type, role, toggleType, node.getAttribute('href')]);
@@ -66,7 +73,7 @@
 
     function number(node, info) {
         const old = identity.get(node);
-        if (old?.key === info.key && byId.has(old.id)) return old.id;
+        if (old && old.key === info.key && byId.has(old.id)) return old.id;
         if (old) byId.delete(old.id);
         const entry = { id: ++next, key: info.key, node };
         identity.set(node, entry);
@@ -85,9 +92,11 @@
 
     function viewport() {
         const view = window.visualViewport;
-        const left = view?.offsetLeft ?? 0, top = view?.offsetTop ?? 0;
-        const width = (view?.width || 0) || innerWidth || document.documentElement?.clientWidth || 0;
-        const height = (view?.height || 0) || innerHeight || document.documentElement?.clientHeight || 0;
+        const left = view && view.offsetLeft != null ? view.offsetLeft : 0;
+        const top = view && view.offsetTop != null ? view.offsetTop : 0;
+        const docEl = document.documentElement;
+        const width = (view && view.width) || innerWidth || (docEl ? docEl.clientWidth : 0) || 0;
+        const height = (view && view.height) || innerHeight || (docEl ? docEl.clientHeight : 0) || 0;
         return { left, top, right: left + width, bottom: top + height };
     }
 
@@ -99,7 +108,8 @@
         for (const [x, y] of [[.5,.5],[.18,.5],[.82,.5],[.5,.18],[.5,.82]]) {
             const cx = left + (right - left) * x, cy = top + (bottom - top) * y;
             const front = document.elementFromPoint(cx, cy);
-            if (front && (node.contains(front) || front.closest('label')?.control === node)) {
+            const frontLabel = front ? front.closest('label') : null;
+            if (front && (node.contains(front) || (frontLabel && frontLabel.control === node))) {
                 if (!includePoints) return { visibility: 'visible', points };
                 points.push([cx / innerWidth, cy / innerHeight]);
             }
@@ -169,19 +179,20 @@
 
     function draw(visible) {
         if (!showNumbers && !selected) {
-            highlight?.remove();
+            if (highlight) highlight.remove();
             return;
         }
         if (!highlight) {
             highlight = document.createElement('div');
             highlight.setAttribute('aria-hidden', 'true');
-            highlight.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;overflow:hidden';
+            highlight.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:2147483647;overflow:hidden';
         }
         if (!highlight.isConnected) document.documentElement.append(highlight);
         const fragment = document.createDocumentFragment();
         for (const item of visible.filter(item => item.visibility === 'visible' && (showNumbers || item.id === selected)).slice(0, 40)) {
             const point = item.points[0];
-            const rect = byId.get(item.id)?.node.getBoundingClientRect() ||
+            const entry = byId.get(item.id);
+            const rect = (entry && entry.node.getBoundingClientRect()) ||
                 { left: point[0] * innerWidth, top: point[1] * innerHeight };
             const badge = document.createElement('span');
             badge.style.cssText = 'position:absolute;color:white;background:#172538;border:1px solid white;border-radius:5px;padding:2px 4px;font:700 11px sans-serif;';
@@ -191,7 +202,8 @@
             badge.textContent = item.id;
             fragment.append(badge);
         }
-        highlight.replaceChildren(fragment);
+        while (highlight.firstChild) highlight.removeChild(highlight.firstChild);
+        highlight.appendChild(fragment);
     }
 
     function resolve(command) {
@@ -219,12 +231,12 @@
     function resolveLocator(loc) {
         if (!loc || typeof loc !== 'object') return null;
         const by = (loc.by || '').toLowerCase();
-        const needle = loc.value ?? '';
+        const needle = loc.value != null ? loc.value : '';
         const exact = !!loc.exact;
         const index = Math.max(0, Number(loc.index) || 0);
         const root = locatorScope(loc.within);
         const withinRegion = loc.within && root === document ? loc.within.toLowerCase() : '';
-        const inRegion = node => !withinRegion || region(node).toLowerCase().includes(withinRegion);
+        const inRegion = node => !withinRegion || describe(node).region.toLowerCase().includes(withinRegion);
         let matches = [];
         if (by === 'css') {
             try {
@@ -258,7 +270,7 @@
                 matches = controls;
             } else {
                 const all = Array.from(root.querySelectorAll('a,button,label,span,div,p,li,h1,h2,h3,h4,h5,h6,td,th'))
-                    .filter(n => bounds(n) && inRegion(n) && matchesNeedle(n.innerText ?? n.textContent, needle, exact));
+                    .filter(n => bounds(n) && inRegion(n) && matchesNeedle(n.innerText != null ? n.innerText : n.textContent, needle, exact));
                 // 优先取最内层叶子元素，避免命中整页容器 div。
                 matches = all.filter(n => !all.some(other => other !== n && n.contains(other)));
             }
@@ -306,8 +318,8 @@
         return verifyFormValue(node, command, expected, (field, chosen) => {
             const current = field.options[field.selectedIndex];
             return {
-                verified: current?.value === chosen.value && current.label === chosen.label,
-                selectedValue: current?.value,
+                verified: !!(current && current.value === chosen.value && current.label === chosen.label),
+                selectedValue: current ? current.value : undefined,
                 selectedLabel: current && text(current.label),
             };
         });
@@ -329,8 +341,8 @@
 
     function scrollPosition() {
         const root = document.scrollingElement || document.documentElement, view = window.visualViewport;
-        const height = view?.height ?? (root.clientHeight || innerHeight);
-        return { y: view?.pageTop ?? window.scrollY, max: Math.max(0, root.scrollHeight - height) };
+        const height = view && view.height != null ? view.height : (root.clientHeight || innerHeight);
+        return { y: view && view.pageTop != null ? view.pageTop : window.scrollY, max: Math.max(0, root.scrollHeight - height) };
     }
 
     async function scrollPage(direction) {
@@ -389,7 +401,8 @@
         if (command.point) {
             const [u, v] = command.point;
             const front = document.elementFromPoint(u * innerWidth, v * innerHeight);
-            if (!front || (!node.contains(front) && front.closest('label')?.control !== node)) return { status: 'covered' };
+            const frontLabel = front ? front.closest('label') : null;
+            if (!front || (!node.contains(front) && (!frontLabel || frontLabel.control !== node))) return { status: 'covered' };
         }
         if (command.action === 'hover') {
             const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
@@ -404,7 +417,8 @@
             if (typeof node.click !== 'function') return { status: 'needs_user' };
             // A link can repaint the outgoing document before WebView receives its first navigation callback.
             const link = node.closest('a[href],area[href]');
-            const target = link?.getAttribute('target') || document.querySelector('base[target]')?.target || '_self';
+            const baseTargetEl = document.querySelector('base[target]');
+            const target = (link && link.getAttribute('target')) || (baseTargetEl && baseTargetEl.target) || '_self';
             const topTarget = target.toLowerCase() === '_top' || (target.toLowerCase() === '_parent' && window.parent === window.top) ||
                 (frames.root && (target.toLowerCase() === '_self' || target === window.name));
             const followsLink = link && topTarget && !link.hasAttribute('download') &&
@@ -417,13 +431,13 @@
             const captureClick = event => { if (event.target === node) clickEvent = event; };
             const captureNavigation = event => { navigationEvent = event; };
             if (followsLink) window.addEventListener('click', captureClick, true);
-            if (frames.root) window.navigation?.addEventListener('navigate', captureNavigation);
+            if (frames.root && window.navigation) window.navigation.addEventListener('navigate', captureNavigation);
             try { node.click(); }
             finally {
                 if (followsLink) window.removeEventListener('click', captureClick, true);
-                if (frames.root) window.navigation?.removeEventListener('navigate', captureNavigation);
+                if (frames.root && window.navigation) window.navigation.removeEventListener('navigate', captureNavigation);
             }
-            const expectsNavigation = (navigationEvent && !navigationEvent.defaultPrevented) || (followsLink && !clickEvent?.defaultPrevented);
+            const expectsNavigation = (navigationEvent && !navigationEvent.defaultPrevented) || (followsLink && !(clickEvent && clickEvent.defaultPrevented));
             return { status: 'dispatched', topNavigationExpected: !!expectsNavigation };
         }
         if (command.action === 'fill') return fill(node, command);
@@ -481,7 +495,7 @@
             if (dup) continue;
             const content = node.localName === 'pre'
                 ? (node.textContent || '').trim().slice(0, 4000)
-                : text(node.innerText ?? node.textContent, 360);
+                : text(node.innerText != null ? node.innerText : node.textContent, 360);
             if (content) lines.push(content);
         }
         let combined = lines.join('\n').slice(0, 8000);
@@ -498,7 +512,7 @@
         const plain = standalonePlainText();
         if (plain !== null && text(plain, Infinity).toLowerCase().includes(needle)) return true;
         for (const node of document.querySelectorAll(pageTextSelector)) {
-            if (isReadableText(node) && text(node.innerText ?? node.textContent, Infinity).toLowerCase().includes(needle)) return true;
+            if (isReadableText(node) && text(node.innerText != null ? node.innerText : node.textContent, Infinity).toLowerCase().includes(needle)) return true;
         }
         const code = readonlyCodeText();
         if (code && text(code, Infinity).toLowerCase().includes(needle)) return true;
@@ -510,7 +524,8 @@
         selecting = picking;
         if (id && (byId.has(id) || frames.has(id))) {
             selected = id;
-            byId.get(id)?.node.scrollIntoView({ block: 'center', inline: 'nearest' });
+            const targetEntry = byId.get(id);
+            if (targetEntry) targetEntry.node.scrollIntoView({ block: 'center', inline: 'nearest' });
         }
         frames.display(picking, id);
         schedule();
@@ -536,7 +551,7 @@
         if (command.op === 'observe') {
             const present = command.frameWait ? await frames.wait(command.frameWait, command.waitText) : waitTextPresent(command.waitText);
             publish(true);
-            const content = command.content ? globalThis.mineBrowserContent(command.content, bounds) : {};
+            const content = command.content && readContent ? readContent(command.content, bounds) : {};
             const fullText = pageText();
             const textOffset = Math.max(0, Number(command.textOffset) || 0);
             const textWindow = command.textOffset != null ? fullText.slice(textOffset, textOffset + 3600) : fullText;
@@ -588,7 +603,13 @@
         }
     };
 
-    const controlAt = source => source.closest?.(selector) || source.closest?.('label')?.control;
+    const controlAt = source => {
+        if (!source || typeof source.closest !== 'function') return null;
+        const direct = source.closest(selector);
+        if (direct) return direct;
+        const lbl = source.closest('label');
+        return lbl ? lbl.control : null;
+    };
     for (const type of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup']) {
         window.addEventListener(type, event => {
             if (!selecting || !event.isTrusted || !controlAt(event.target)) return;
@@ -608,7 +629,7 @@
     }, true);
 
     new MutationObserver(mutations => {
-        if (mutations.every(change => change.target === highlight || highlight?.contains(change.target) ||
+        if (mutations.every(change => change.target === highlight || (highlight && highlight.contains(change.target)) ||
             (change.target === document.documentElement &&
                 [...change.addedNodes, ...change.removedNodes].every(node => node === highlight)))) return;
         dirty = true;
@@ -632,13 +653,15 @@
         frames.start();
         publish(true);
     });
-    window.navigation?.addEventListener('currententrychange', () => { syncTargets(); schedule(); });
-    window.addEventListener('popstate', () => { syncTargets(!window.navigation?.currentEntry); schedule(); });
+    if (window.navigation) window.navigation.addEventListener('currententrychange', () => { syncTargets(); schedule(); });
+    window.addEventListener('popstate', () => { syncTargets(!(window.navigation && window.navigation.currentEntry)); schedule(); });
     window.addEventListener('scroll', schedule, { capture: true, passive: true });
     window.addEventListener('change', schedule, true);
     window.addEventListener('reset', schedule, true);
     window.addEventListener('resize', schedule);
     window.addEventListener('hashchange', schedule);
-    window.visualViewport?.addEventListener('resize', schedule);
-    window.visualViewport?.addEventListener('scroll', schedule);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', schedule);
+        window.visualViewport.addEventListener('scroll', schedule);
+    }
 })();

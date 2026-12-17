@@ -140,7 +140,7 @@ internal object CdpBrowserActions {
     suspend fun waitFor(tab: CdpTabBridge?, condition: String, value: String, timeoutMs: Long): JsonObject {
         val start = System.currentTimeMillis()
         if (condition == "ms") {
-            delay(timeoutMs.coerceIn(50L, 5_000L))
+            delay(timeoutMs.coerceIn(50L, 15_000L))
             return buildJsonObject {
                 put("status", "condition_met")
                 put("elapsed_ms", System.currentTimeMillis() - start)
@@ -148,7 +148,7 @@ internal object CdpBrowserActions {
             }
         }
         val active = tab ?: return browserErrorPayload("no_page")
-        val deadline = start + timeoutMs.coerceIn(100L, 15_000L)
+        val deadline = start + timeoutMs.coerceIn(50L, 15_000L)
         while (System.currentTimeMillis() <= deadline) {
             val matched = if (condition == "url_contains") {
                 active.url.contains(value, ignoreCase = true)

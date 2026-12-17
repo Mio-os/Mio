@@ -58,9 +58,10 @@ private class BrowserTabsTool(private val backend: BrowserBackend) : Tool {
     }
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        validateAllowedBrowserArgs("browser_tabs", arguments, ALLOWED_ARGS)?.let { return it }
         validateBrowserId(arguments)?.let { return it }
         val sid = call.sessionId.takeIf { it.isNotBlank() } ?: return browserError("needs_chat_session")
-        return when (arguments.string("action")) {
+        return when (arguments.string("action")?.trim()) {
             "list" -> jsonToolResult(backend.tabsList())
             "new" -> backend.tabNew(sid, arguments.string("url"), arguments.boolean("desktop")).toToolResult(null)
             "switch" -> {
@@ -75,6 +76,10 @@ private class BrowserTabsTool(private val backend: BrowserBackend) : Tool {
             }
             else -> jsonToolResult(browserErrorPayload("invalid_action"))
         }
+    }
+
+    private companion object {
+        val ALLOWED_ARGS = setOf("browser_id", "action", "tab_id", "url", "desktop")
     }
 }
 

@@ -1,6 +1,8 @@
 package com.mine.mio.platform.rustcore
 
 import com.mine.mio.core.browser.BrowserResult
+import com.mine.mio.core.browser.VALID_BROWSER_WAIT_CONDITIONS
+import com.mine.mio.core.browser.parseStrictBrowserWaitTimeoutMs
 import com.mine.mio.core.browser.samePageUrl
 import java.net.URI
 import kotlinx.serialization.json.Json
@@ -197,6 +199,33 @@ internal fun formatAndroidActResult(
         }
     }
     error(fullMsg)
+}
+
+internal data class AndroidWaitRequest(
+    val condition: String,
+    val value: String,
+    val timeoutMs: Long,
+)
+
+/**
+ * 严格解析 Android 宿主桥 `wait` 请求参数：
+ * 绝不用 `optInt` 吞掉 64 位整数溢出（如 `99999999999`）或把非法值静默夹成默认值。
+ */
+internal fun parseAndroidWaitRequest(payload: JsonObject): AndroidWaitRequest {
+    val condition = payload.optStrHelper("condition")?.trim()
+        ?: error("缺少参数 condition（支持：text_appear / text_disappear / selector_appear / selector_disappear / url_contains / ms）。")
+    if (condition !in VALID_BROWSER_WAIT_CONDITIONS) {
+        error("不支持的等待条件：$condition（支持：text_appear / text_disappear / selector_appear / selector_disappear / url_contains / ms）。")
+    }
+    val value = payload.optStrHelper("value").orEmpty()
+    if (condition != "ms" && value.isBlank()) {
+        error("条件等待缺少参数 value。")
+    }
+    val rawTimeout = payload["timeoutMs"] ?: payload["timeout_ms"]
+    val timeoutMs = parseStrictBrowserWaitTimeoutMs(condition, rawTimeout).getOrElse { err ->
+        error(err.message ?: "timeout_ms 超出合法范围 50..15000")
+    }
+    return AndroidWaitRequest(condition = condition, value = value, timeoutMs = timeoutMs)
 }
 
 private fun JsonObject.optStrHelper(key: String): String? =

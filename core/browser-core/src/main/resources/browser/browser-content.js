@@ -9,7 +9,7 @@
 
     // Collect rendered static cell text without reading form values or duplicating nested tables.
     function cellText(root, requested) {
-        const offset = requested ?? 0, limit = requested === undefined ? cellLimit : chunkLimit;
+        const offset = requested != null ? requested : 0, limit = requested === undefined ? cellLimit : chunkLimit;
         // One extra unit at either end lets a caller land inside a surrogate pair.
         const start = Math.max(0, offset - 1), stop = offset + limit + 1;
         let buffer = '', length = 0, pendingSpace = false;
@@ -58,16 +58,17 @@
     }
 
     function span(cell, name) {
-        const raw = cell.getAttribute('aria-' + name) ?? cell.getAttribute(name);
+        const ariaVal = cell.getAttribute('aria-' + name);
+        const raw = ariaVal != null ? ariaVal : cell.getAttribute(name);
         if (raw === null) return undefined;
         const value = Number(raw);
         return Number.isInteger(value) && value !== 1 && value >= (name === 'rowspan' ? 0 : 1) ? value : undefined;
     }
 
     function readTable(table, index, request, visible) {
-        const allRows = table.rows ?? [...table.querySelectorAll(rows)].filter(row => row.closest(tables) === table);
-        const rowOffset = Math.min(request.row_offset ?? 0, allRows.length);
-        const columnOffset = request.column_offset ?? 0;
+        const allRows = table.rows != null ? table.rows : [...table.querySelectorAll(rows)].filter(row => row.closest(tables) === table);
+        const rowOffset = Math.min(request.row_offset != null ? request.row_offset : 0, allRows.length);
+        const columnOffset = request.column_offset != null ? request.column_offset : 0;
         const singleCell = request.cell_offset !== undefined;
         const result = { index, row_offset: rowOffset, column_offset: columnOffset, row_count: allRows.length, rows: [] };
         const caption = table.getAttribute('aria-label') || (table.caption && visible(table.caption) && cellText(table.caption).text);
@@ -76,7 +77,7 @@
         for (let r = rowOffset; r < rowEnd; r++) {
             const row = allRows[r];
             if (!visible(row) && getComputedStyle(row).display !== 'contents') continue;
-            const allCells = row.cells ?? [...row.querySelectorAll(cells)].filter(cell =>
+            const allCells = row.cells != null ? row.cells : [...row.querySelectorAll(cells)].filter(cell =>
                 cell.closest(rows) === row && cell.closest(tables) === table);
             const data = [];
             const end = Math.min(columnOffset + (singleCell ? 1 : columnLimit), allCells.length);
@@ -150,8 +151,8 @@
 
     globalThis.mineBrowserContent = (request, visible) => {
         const source = jsonSource(visible);
-        if (source !== null) return { json_body: readJson(source, request.json_offset ?? 0) };
-        const index = request.table_index ?? 0;
+        if (source !== null) return { json_body: readJson(source, request.json_offset != null ? request.json_offset : 0) };
+        const index = request.table_index != null ? request.table_index : 0;
         let count = 0, selected;
         for (const table of document.querySelectorAll(tables)) {
             if (!visibleTable(table, visible)) continue;

@@ -52,6 +52,21 @@ fun validateBrowserId(arguments: JsonObject): ToolResultContent? {
     return jsonToolResult(browserErrorPayload("unknown_browser_id"))
 }
 
+fun validateAllowedBrowserArgs(
+    toolName: String,
+    arguments: JsonObject,
+    allowed: Set<String>,
+): ToolResultContent? {
+    val unknown = arguments.keys.filter { it !in allowed }.sorted()
+    if (unknown.isEmpty()) return null
+    val allowedList = allowed.sorted().joinToString(", ")
+    return jsonToolResult(buildJsonObject {
+        put("status", "unknown_arguments")
+        put("browser_id", DEFAULT_BROWSER_ID)
+        put("error", "工具 '$toolName' 收到未知参数 [${unknown.joinToString(", ")}]。合法参数列表：[$allowedList]。请移除未知字段后重试。")
+    })
+}
+
 fun jsonToolResult(payload: JsonObject, modelImages: List<String> = emptyList()): ToolResultContent {
     val status = payload.string("status").orEmpty()
     val ok = status in OK_BROWSER_STATUSES

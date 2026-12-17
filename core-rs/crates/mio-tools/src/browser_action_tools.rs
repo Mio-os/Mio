@@ -6,10 +6,11 @@ use crate::browser_locator::{
     parse_locator_outcome, ActTarget,
 };
 use crate::platform::BrowserBackend;
-use crate::registry::{arg_str, opt_positive_usize, Tool, ToolCallContext, ToolRegistry, ToolResult};
+use crate::registry::{arg_str, Tool, ToolCallContext, ToolRegistry, ToolResult};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::{ToolAccess, ToolExecutionMode};
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -33,6 +34,56 @@ fn map_res(res: Result<String, String>) -> ToolResult {
         Ok(s) => ToolResult::ok(s),
         Err(e) => ToolResult::err(e),
     }
+}
+
+const WAIT_MIN_MS: u64 = 50;
+const WAIT_MAX_MS: u64 = 15_000;
+const WAIT_DEFAULT_MS_DELAY: u64 = 1_000;
+const WAIT_DEFAULT_CONDITION_MS: u64 = 5_000;
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BrowserWaitArgs {
+    #[serde(default)]
+    condition: Option<String>,
+    #[serde(default)]
+    value: Option<String>,
+    #[serde(default)]
+    timeout_ms: Option<Value>,
+    #[serde(default)]
+    tab_id: Option<String>,
+}
+
+fn parse_wait_timeout_ms(cond: &str, raw: Option<&Value>) -> Result<u64, String> {
+    let default_ms = if cond == "ms" {
+        WAIT_DEFAULT_MS_DELAY
+    } else {
+        WAIT_DEFAULT_CONDITION_MS
+    };
+    let Some(val) = raw else {
+        return Ok(default_ms);
+    };
+    if val.is_null() {
+        return Ok(default_ms);
+    }
+    let parsed_i128 = if let Some(u) = val.as_u64() {
+        i128::from(u)
+    } else if let Some(i) = val.as_i64() {
+        i128::from(i)
+    } else {
+        return Err(format!(
+            "timeout_ms 必须是 50..15000 范围内的整数毫秒（当前值：{val}）。"
+        ));
+    };
+    if cond != "ms" && parsed_i128 == 0 {
+        return Ok(WAIT_DEFAULT_CONDITION_MS);
+    }
+    if parsed_i128 < i128::from(WAIT_MIN_MS) || parsed_i128 > i128::from(WAIT_MAX_MS) {
+        return Err(format!(
+            "timeout_ms 超出合法范围 50..15000（当前值：{parsed_i128}ms），请传入 50 到 15000 之间的整数毫秒。"
+        ));
+    }
+    Ok(parsed_i128 as u64)
 }
 
 // 8. browser_wait
@@ -60,7 +111,7 @@ impl Tool for BrowserWaitTool {
                         "enum": ["text_appear", "text_disappear", "selector_appear", "selector_disappear", "url_contains", "ms"]
                     },
                     "value": { "type": "string" },
-                    "timeout_ms": { "type": "integer", "description": "超时或等待毫秒数（50..15000）" },
+                    "timeout_ms": { "type": "integer", "description": "超时或等待毫秒数（50..15000；条件等待默认 5000，ms 默认 1000）" },
                     "tab_id": { "type": "string" }
                 },
                 "required": ["condition"]
@@ -71,17 +122,41 @@ impl Tool for BrowserWaitTool {
         if ctx.cancel.is_cancelled() {
             return ToolResult::err("已取消 browser_wait 等待。");
         }
-        let cond = arg_str(args, "condition").unwrap_or("ms");
-        let timeout = opt_positive_usize(args, "timeout_ms")
-            .or_else(|| opt_positive_usize(args, "ms"))
-            .map(|v| v as u64)
-            .unwrap_or(if cond == "ms" { 1000 } else { 5000 })
-            .clamp(50, 15_000);
-        let tab = opt_tab(args);
-        let val = arg_str(args, "value");
+        let parsed: BrowserWaitArgs = match serde_json::from_value(Value::Object(args.clone())) {
+            Ok(v) => v,
+            Err(e) => {
+                return ToolResult::err(format!(
+                    "browser_wait 参数格式错误：{e}（支持参数：condition, value, timeout_ms, tab_id）"
+                ))
+            }
+        };
+        let Some(cond) = parsed.condition.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+            return ToolResult::err(
+                "缺少参数 condition（支持：text_appear / text_disappear / selector_appear / selector_disappear / url_contains / ms）。",
+            );
+        };
+        if !matches!(
+            cond,
+            "text_appear"
+                | "text_disappear"
+                | "selector_appear"
+                | "selector_disappear"
+                | "url_contains"
+                | "ms"
+        ) {
+            return ToolResult::err(format!(
+                "不支持的等待条件：{cond}（支持：text_appear / text_disappear / selector_appear / selector_disappear / url_contains / ms）。"
+            ));
+        }
+        let val = parsed.value.as_deref().map(str::trim).filter(|s| !s.is_empty());
         if cond != "ms" && val.is_none() {
             return ToolResult::err("条件等待缺少参数 value。");
         }
+        let timeout = match parse_wait_timeout_ms(cond, parsed.timeout_ms.as_ref()) {
+            Ok(ms) => ms,
+            Err(e) => return ToolResult::err(e),
+        };
+        let tab = parsed.tab_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
         let native_res = tokio::select! {
             biased;
             _ = ctx.cancel.cancelled() => return ToolResult::err("已取消 browser_wait 等待。"),
@@ -101,8 +176,8 @@ impl Tool for BrowserWaitTool {
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout);
         let val_json = serde_json::to_string(val).unwrap_or_else(|_| "\"\"".into());
         let check_js = match cond {
-            "text_appear" => format!("(document.body?.innerText || '').includes({val_json})"),
-            "text_disappear" => format!("!(document.body?.innerText || '').includes({val_json})"),
+            "text_appear" => format!("((document.body && document.body.innerText) || '').includes({val_json})"),
+            "text_disappear" => format!("!((document.body && document.body.innerText) || '').includes({val_json})"),
             "selector_appear" => format!("Boolean(document.querySelector({val_json}))"),
             "selector_disappear" => format!("!document.querySelector({val_json})"),
             "url_contains" => format!("location.href.includes({val_json})"),
@@ -115,7 +190,7 @@ impl Tool for BrowserWaitTool {
             let eval_res = tokio::select! {
                 biased;
                 _ = ctx.cancel.cancelled() => return ToolResult::err("已取消 browser_wait 等待。"),
-                res = self.0.eval_js(opt_tab(args), &check_js) => res,
+                res = self.0.eval_js(tab, &check_js) => res,
             };
             if let Ok(res) = eval_res {
                 if res.trim() == "true" {
