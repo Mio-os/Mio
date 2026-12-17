@@ -87,9 +87,14 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
     setSaving(true);
     setError(null);
     try {
-      await client.writeSkillText(skillName, selectedFile, content);
-      setNotice(`已保存 ${selectedFile}`);
-      onSaved?.(`${skillName}/${selectedFile} 已保存`);
+      const ok = await client.writeSkillText(skillName, selectedFile, content);
+      if (ok === false) throw new Error("保存失败（路径可能非法或技能不存在）");
+      if (onSaved) {
+        setNotice(null);
+        onSaved(`${skillName}/${selectedFile} 已保存`);
+      } else {
+        setNotice(`已保存 ${selectedFile}`);
+      }
       await loadTree(skillName, dirPath);
     } catch (e) {
       setError(`保存失败：${e instanceof Error ? e.message : String(e)}`);
