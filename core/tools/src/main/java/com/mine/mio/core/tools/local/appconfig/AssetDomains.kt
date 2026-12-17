@@ -52,6 +52,7 @@ internal class KnowledgeBaseDomainHandler(
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(ASSET_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val name = payload.strOrNull("name") ?: return errResult("缺少 name（知识库名必填）。")
         val base = KnowledgeBase(
             id = UUID.randomUUID().toString(),
@@ -70,7 +71,7 @@ internal class KnowledgeBaseDomainHandler(
         val id = args.strOrNull("id") ?: return errResult("缺少知识库 id。")
         val old = kbs.getById(id) ?: return errResult("知识库不存在（$id）。")
         val payload = args.fieldsPayload(ASSET_META_KEYS)
-        val unknown = payload.keys.filterNot { it in allowedKeys }
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val (next, changed) = applyPatch(old, payload)
         if (changed.isEmpty()) {
             return errResult("没有可应用的字段。合法字段：${allowedKeys.joinToString(", ")}")
@@ -78,8 +79,7 @@ internal class KnowledgeBaseDomainHandler(
         validateModels(next)?.let { return errResult(it) }
         return runSuspendCatching { kbs.upsert(next) }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新知识库 ${next.id}（${next.name}）：${changed.joinToString(", ")}。$warn")
+                okResult("✅ 已更新知识库 ${next.id}（${next.name}）：${changed.joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )
@@ -162,6 +162,7 @@ internal class WorkEnvDomainHandler(private val workEnvs: WorkEnvRepository) : C
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(ASSET_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val name = payload.strOrNull("name") ?: return errResult("缺少 name（工作环境名称必填）。")
         val hostPath = payload.strOrNull("host_path")
         val created = runSuspendCatching {
@@ -192,8 +193,8 @@ internal class WorkEnvDomainHandler(private val workEnvs: WorkEnvRepository) : C
         val id = args.strOrNull("id") ?: return errResult("缺少工作环境 id。")
         workEnvs.getById(id) ?: return errResult("工作环境不存在（$id）。")
         val payload = args.fieldsPayload(ASSET_META_KEYS)
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val writable = setOf("name", "ext_global", "ext_native_shell")
-        val unknown = payload.keys.filterNot { it in writable }
         val touched = mutableListOf<String>()
         val newName = payload.strOrNull("name")
         val extGlobal = payload.boolOrNull("ext_global")
@@ -220,8 +221,7 @@ internal class WorkEnvDomainHandler(private val workEnvs: WorkEnvRepository) : C
             }
         }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新工作环境 $id：${touched.joinToString(", ")}。$warn")
+                okResult("✅ 已更新工作环境 $id：${touched.joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )

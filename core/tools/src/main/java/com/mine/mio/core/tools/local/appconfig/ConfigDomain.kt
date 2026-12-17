@@ -44,6 +44,8 @@ interface ConfigDomainHandler {
     val parentLabel: String? get() = null
     val supportedOps: Set<ConfigOp>
     val fields: List<FieldSpec>
+    val extraCreateKeys: Set<String> get() = emptySet()
+    val extraPatchKeys: Set<String> get() = emptySet()
     val notes: List<String> get() = emptyList()
     val createExample: String? get() = null
 
@@ -92,6 +94,27 @@ internal object SecretMask {
 internal fun okResult(text: String): ToolResultContent = ToolResultContent(text)
 
 internal fun errResult(text: String): ToolResultContent = ToolResultContent("❌ $text", isError = true)
+
+internal fun ConfigDomainHandler.allowedFieldNames(forCreate: Boolean): Set<String> {
+    val base = fields
+        .filter { forCreate || it.writableOnPatch }
+        .map { it.name }
+    return (base + if (forCreate) extraCreateKeys else extraPatchKeys).toSet()
+}
+
+internal fun ConfigDomainHandler.validatePayloadKeys(
+    payload: JsonObject,
+    forCreate: Boolean,
+): ToolResultContent? {
+    val allowed = allowedFieldNames(forCreate)
+    val unknown = payload.keys.filterNot { it in allowed }.sorted()
+    if (unknown.isEmpty()) return null
+    val legal = allowed.sorted().joinToString(", ")
+    return errResult(
+        "配置域 `$domain` 的 fields 包含未知或不支持的字段 [${unknown.joinToString(", ")}]。" +
+            "合法字段：[$legal]。请先调用 config_schema(domain=\"$domain\") 核对字段后重试。",
+    )
+}
 
 internal fun snakeToCamel(snake: String): String =
     snake.split('_').mapIndexed { idx, part ->

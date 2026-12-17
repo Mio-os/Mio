@@ -38,8 +38,8 @@ internal class UserProfileDomainHandler(private val profiles: UserProfileReposit
 
     override suspend fun patch(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(USER_TOOL_META_KEYS)
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val writable = setOf("name", "avatar", "persona")
-        val unknown = payload.keys.filterNot { it in writable }
         val touched = mutableListOf<String>()
         val name = payload.strOrNull("name")
         val avatar = payload.rawStrOrNull("avatar")
@@ -53,8 +53,7 @@ internal class UserProfileDomainHandler(private val profiles: UserProfileReposit
             if (persona != null) { profiles.setProfilePersona(persona); touched += "persona" }
         }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新用户档案：${touched.joinToString(", ")}。$warn")
+                okResult("✅ 已更新用户档案：${touched.joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )
@@ -93,6 +92,7 @@ internal class ToolDescriptionDomainHandler(
     override suspend fun patch(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val toolName = args.strOrNull("id") ?: return errResult("缺少工具名 id。")
         val payload = args.fieldsPayload(USER_TOOL_META_KEYS)
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val desc = payload.rawStrOrNull("description") ?: return errResult("缺少 description 字段。")
         return runSuspendCatching { descriptions.setOverride(toolName, desc) }.fold(
             onSuccess = { okResult("✅ 已更新工具 $toolName 的自定义描述覆盖（${desc.length} 字）。下一个请求起生效。") },
@@ -133,8 +133,8 @@ internal class ToolSettingsDomainHandler(
 
     override suspend fun patch(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(USER_TOOL_META_KEYS)
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val writable = setOf("vercel_gateway_api_key", "hanime_cookie", "mcp_long_task_server_ids")
-        val unknown = payload.keys.filterNot { it in writable }
         val touched = mutableListOf<String>()
         val vercel = payload.rawStrOrNull("vercel_gateway_api_key")
         val cookie = payload.rawStrOrNull("hanime_cookie")
@@ -154,8 +154,7 @@ internal class ToolSettingsDomainHandler(
             }
         }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新工具运行配置：${touched.joinToString(", ")}。$warn")
+                okResult("✅ 已更新工具运行配置：${touched.joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )

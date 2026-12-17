@@ -44,6 +44,8 @@ export type SurfaceProps<T extends SurfaceTag = "div"> = {
   as?: T;
   slot: SurfaceSlot;
   radius?: SurfaceRadius;
+  /** 强制实底不透明表面（用于覆盖在密集滚动正文之上的悬浮详情卡与状态胶囊，杜绝底文透字） */
+  opaque?: boolean;
   children?: ReactNode;
 } & Omit<ComponentPropsWithRef<T>, "as" | "slot" | "children">;
 
@@ -55,15 +57,18 @@ export function Surface<T extends SurfaceTag = "div">({
   as,
   slot,
   radius = "none",
+  opaque = false,
   className = "",
   children,
   ...rest
 }: SurfaceProps<T>) {
   const Tag = (as ?? "div") as "div";
   const rCls = RADIUS_CLASS_MAP[radius];
+  const opaqueCls = opaque ? "mio-surface-opaque" : "";
   return (
     <Tag
-      className={`${SLOT_CLASS_MAP[slot]} ${rCls} ${className}`.trim()}
+      data-surface-opaque={opaque ? "true" : undefined}
+      className={`${SLOT_CLASS_MAP[slot]} ${opaqueCls} ${rCls} ${className}`.trim()}
       {...(rest as ComponentPropsWithRef<"div">)}
     >
       {children}

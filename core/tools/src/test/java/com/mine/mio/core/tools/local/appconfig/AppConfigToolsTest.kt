@@ -52,7 +52,7 @@ class AppConfigToolsTest {
     }
 
     @Test
-    fun `assistant patch 只改给定角色卡键并忽略未知键`() = runTest {
+    fun `assistant patch 仅改给定合法角色卡键，夹带未知键直接拒收且不落库`() = runTest {
         val assistants = FakeAssistantRepository()
         assistants.add(
             Assistant(
@@ -62,6 +62,26 @@ class AppConfigToolsTest {
         )
         val patch = allAppConfigTools(appConfigTestDeps(assistants = assistants)).byName("config_patch")
 
+        // 反例：合法字段与未知字段混传必须整笔拦截、列出未知键和合法字段、且不得写入数据库
+        val rejected = patch.invoke(
+            buildJsonObject {
+                put("domain", "assistant")
+                put("id", "a1")
+                put(
+                    "fields",
+                    buildJsonObject {
+                        put("description", "脏写入")
+                        put("regexEnabled", "驼峰不认")
+                    },
+                )
+            },
+            toolCall(),
+        )
+        assertTrue(rejected.isError, rejected.text)
+        assertTrue("regexEnabled" in rejected.text && "合法字段" in rejected.text && "description" in rejected.text, rejected.text)
+        assertEquals("旧描述", assistants.assistantsNow().first { it.id == "a1" }.description)
+
+        // 正例：仅传合法字段时精确增量更新并保留未给字段
         val result = patch.invoke(
             buildJsonObject {
                 put("domain", "assistant")
@@ -71,7 +91,6 @@ class AppConfigToolsTest {
                     buildJsonObject {
                         put("description", "新描述")
                         put("scenario", "新场景")
-                        put("regexEnabled", "驼峰不认")
                     },
                 )
             },
@@ -84,7 +103,6 @@ class AppConfigToolsTest {
         assertEquals("旧性格", saved.personality, "未给字段不得被冲掉")
         assertTrue(result.text.startsWith("✅"), result.text)
         assertTrue("下一个请求" in result.text, result.text)
-        assertTrue("regexEnabled" in result.text, result.text)
     }
 
     @Test
@@ -227,5 +245,106 @@ class AppConfigToolsTest {
 
         val hooksRes = get.invoke(buildJsonObject { put("domain", "hook") }, toolCall())
         assertTrue(!hooksRes.isError && "p_audit:audit" in hooksRes.text, hooksRes.text)
+    }
+
+    @Test
+    fun `BUG-0020 双核对齐：create 与 patch 严拒未知嵌套字段、非法 URL 与非法正则，放行合法边界`() = runTest {
+        val fx = fullExtendedTestDeps()
+        val tools = allAppConfigTools(fx.deps)
+        val create = tools.byName("config_create")
+        val patch = tools.byName("config_patch")
+
+        // 1. assistant create 夹带幻觉字段必拒
+        val badAstCreate = create.invoke(
+            buildJsonObject {
+                put("domain", "assistant")
+                put("fields", buildJsonObject { put("name", "x"); put("hallucinatedField", 123) })
+            },
+            toolCall(),
+        )
+        assertTrue(badAstCreate.isError && "hallucinatedField" in badAstCreate.text && "合法字段" in badAstCreate.text, badAstCreate.text)
+
+        // 2. provider create/patch 拒收非法 base_url（not-a-url / javascript:alert(1)），放行合法 URL
+        for (badUrl in listOf("not-a-url", "javascript:alert(1)")) {
+            val badProv = create.invoke(
+                buildJsonObject {
+                    put("domain", "provider")
+                    put("fields", buildJsonObject { put("name", "BadP"); put("type", "OpenAI"); put("base_url", badUrl) })
+                },
+                toolCall(),
+            )
+            assertTrue(badProv.isError && "Base URL" in badProv.text, "expected url error for $badUrl: ${badProv.text}")
+        }
+        assertTrue(fx.providers.byId.isEmpty())
+
+        val okProv = create.invoke(
+            buildJsonObject {
+                put("domain", "provider")
+                put("fields", buildJsonObject { put("name", "GoodP"); put("type", "OpenAI"); put("base_url", "https://example.com/v1") })
+            },
+            toolCall(),
+        )
+        assertTrue(!okProv.isError && okProv.text.startsWith("✅"), okProv.text)
+        val pid = fx.providers.byId.keys.single()
+
+        val badProvPatch = patch.invoke(
+            buildJsonObject {
+                put("domain", "provider")
+                put("id", pid)
+                put("fields", buildJsonObject { put("base_url", "not-a-url") })
+            },
+            toolCall(),
+        )
+        assertTrue(badProvPatch.isError && "Base URL" in badProvPatch.text, badProvPatch.text)
+        assertEquals("https://example.com/v1", fx.providers.byId[pid]!!.baseUrl)
+
+        // 3. regex create/patch 拒收非法正则 [unclosed 与未知标志 /foo/z，放行合法正则 foo\d+
+        for (badRx in listOf("[unclosed", "/foo/z")) {
+            val res = create.invoke(
+                buildJsonObject {
+                    put("domain", "regex")
+                    put("fields", buildJsonObject { put("name", "BadRx"); put("find_regex", badRx) })
+                },
+                toolCall(),
+            )
+            assertTrue(res.isError, "expected regex error for $badRx: ${res.text}")
+        }
+        val okRx = create.invoke(
+            buildJsonObject {
+                put("domain", "regex")
+                put("fields", buildJsonObject { put("name", "GoodRx"); put("find_regex", "foo\\d+") })
+            },
+            toolCall(),
+        )
+        assertTrue(!okRx.isError && okRx.text.startsWith("✅"), okRx.text)
+        val rxId = (fx.deps.regexes as FakeRegexRepository).byId.keys.single()
+        val badRxPatch = patch.invoke(
+            buildJsonObject {
+                put("domain", "regex")
+                put("id", rxId)
+                put("fields", buildJsonObject { put("find_regex", "[unclosed") })
+            },
+            toolCall(),
+        )
+        assertTrue(badRxPatch.isError, badRxPatch.text)
+
+        // 4. 同类横扫：mcp_server.url 与 voice_profile.base_url 同样拒收非法 URL
+        val badMcp = create.invoke(
+            buildJsonObject {
+                put("domain", "mcp_server")
+                put("fields", buildJsonObject { put("name", "BadMcp"); put("url", "not-a-url") })
+            },
+            toolCall(),
+        )
+        assertTrue(badMcp.isError && "MCP 服务 URL" in badMcp.text, badMcp.text)
+
+        val badVoice = create.invoke(
+            buildJsonObject {
+                put("domain", "voice_profile")
+                put("fields", buildJsonObject { put("name", "BadVoice"); put("base_url", "javascript:alert(1)") })
+            },
+            toolCall(),
+        )
+        assertTrue(badVoice.isError && "Base URL" in badVoice.text, badVoice.text)
     }
 }
