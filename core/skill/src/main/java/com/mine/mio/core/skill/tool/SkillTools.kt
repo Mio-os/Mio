@@ -98,6 +98,7 @@ class SkillTool(
         source = ToolSource.LOCAL,
         group = SKILL_TOOL_ID,
         access = com.mine.mio.core.model.ToolAccess.READ,
+        executionMode = com.mine.mio.core.model.ToolExecutionMode.EXCLUSIVE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

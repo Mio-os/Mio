@@ -12,7 +12,7 @@ use mio_agent::{AgentLoopError, HookEvent, HookVerdict, ToolBatchOutput, ToolOut
 use mio_llm::{PromptMessage, ToolCall};
 use mio_model::{
     classify_tool_port, classify_tool_sub_target, flow_modules, flow_phase, flow_ports,
-    message_source, ChatMessagePart, ToolAccess,
+    message_source, ChatMessagePart, ToolAccess, ToolExecutionMode,
 };
 use mio_session::FlowMeta;
 use mio_tools::{ToolCallContext, ToolResult};
@@ -44,15 +44,14 @@ pub(crate) fn outer_tool_timeout(tool_name: &str) -> Option<Duration> {
     }
 }
 
-/// 判定单个工具调用是否可纳入无副作用并发只读批（`search_tools` / `skill` 会修改揭示集，保留作串行屏障）。
+/// 判定单个工具调用是否可纳入无副作用并发只读批：
+/// 仅当工具已注册且 `access() == ToolAccess::Read && effective_execution_mode() == ToolExecutionMode::Parallel` 时并发；
+/// 所有写/改/终端工具、`Exclusive` 只读工具与外部/未知工具一律作为串行屏障。
 pub(crate) fn is_parallel_safe_read_tool(ports: &DbChatPorts, name: &str) -> bool {
-    if matches!(name, "search_tools" | "skill" | "read_tool_output") {
-        return false;
-    }
-    ports
-        .tools
-        .get(name)
-        .is_some_and(|t| t.access() == ToolAccess::Read)
+    ports.tools.get(name).is_some_and(|t| {
+        t.access() == ToolAccess::Read
+            && t.effective_execution_mode() == ToolExecutionMode::Parallel
+    })
 }
 
 struct ExecutedCall {

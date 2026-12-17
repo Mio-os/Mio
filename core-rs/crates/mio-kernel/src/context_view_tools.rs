@@ -11,7 +11,7 @@ pub use crate::tool_spills::{
 use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_llm::ToolDefinition;
-use mio_model::{ChatMessage, ChatMessagePart, ChatRole, ToolAccess};
+use mio_model::{ChatMessage, ChatMessagePart, ChatRole, ToolAccess, ToolExecutionMode};
 use mio_prompt::ChainWindow;
 use mio_tools::{resolve_safe_path, Tool, ToolCallContext, ToolRegistry, ToolResult};
 use serde_json::{json, Map, Value};
@@ -191,6 +191,10 @@ impl Tool for ContextManageTool {
 
     fn access(&self) -> ToolAccess {
         ToolAccess::Read
+    }
+
+    fn execution_mode(&self) -> ToolExecutionMode {
+        ToolExecutionMode::Exclusive
     }
 
     fn definition(&self) -> ToolDefinition {

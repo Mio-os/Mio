@@ -2,12 +2,26 @@ package com.mine.mio.core.tools.local.context
 
 import com.mine.mio.core.domain.context.ContextViewState
 import com.mine.mio.core.domain.context.ContextViewStore
+import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.repository.MessageRepository
+import com.mine.mio.core.domain.repository.ToolDescriptionRepository
+import com.mine.mio.core.domain.tool.QuestionBus
 import com.mine.mio.core.domain.tool.ToolCallContext
+import com.mine.mio.core.domain.tool.ToolCatalog
+import com.mine.mio.core.domain.tool.ToolExecutionSegment
+import com.mine.mio.core.domain.tool.ToolRevealRegistry
+import com.mine.mio.core.domain.tool.partitionToolBatches
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.SessionTimeline
+import com.mine.mio.core.model.ToolAccess
+import com.mine.mio.core.model.ToolCall
+import com.mine.mio.core.model.ToolExecutionMode
+import com.mine.mio.core.tools.ToolOutputSpillStore
+import com.mine.mio.core.tools.local.AskUserTool
+import com.mine.mio.core.tools.local.ReadToolOutputTool
+import com.mine.mio.core.tools.local.SearchToolsTool
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -106,5 +120,63 @@ class ContextViewToolsTest {
         for (key in listOf("from_message_id", "to_message_id", "summary", "block_index", "start_line", "end_line")) {
             assertTrue((props[key] as JsonObject).containsKey("description"), "参数 $key 缺少 description")
         }
+    }
+
+    @Test
+    fun `stateful read tools declare EXCLUSIVE execution mode and partition into serial barriers`(@TempDir tempDir: File) {
+        val repo = fakeMessages(emptyList())
+        val views = MemoryViewStore()
+        val manage = ContextManageTool(repo, views)
+        val export = ContextExportFileTool(repo, workspaceRootFor = { tempDir })
+        val readSpill = ReadToolOutputTool(ToolOutputSpillStore(tempDir))
+        val dummyCatalog = java.lang.reflect.Proxy.newProxyInstance(
+            ToolCatalog::class.java.classLoader,
+            arrayOf(ToolCatalog::class.java),
+        ) { _, _, _ -> error("unused") } as ToolCatalog
+        val dummyMcp = java.lang.reflect.Proxy.newProxyInstance(
+            McpServerRepository::class.java.classLoader,
+            arrayOf(McpServerRepository::class.java),
+        ) { _, _, _ -> error("unused") } as McpServerRepository
+        val dummyDesc = java.lang.reflect.Proxy.newProxyInstance(
+            ToolDescriptionRepository::class.java.classLoader,
+            arrayOf(ToolDescriptionRepository::class.java),
+        ) { _, _, _ -> error("unused") } as ToolDescriptionRepository
+        val dummyBus = java.lang.reflect.Proxy.newProxyInstance(
+            QuestionBus::class.java.classLoader,
+            arrayOf(QuestionBus::class.java),
+        ) { _, _, _ -> error("unused") } as QuestionBus
+        val search = SearchToolsTool(lazyOf(dummyCatalog), dummyMcp, dummyDesc, ToolRevealRegistry())
+        val askUser = AskUserTool(dummyBus)
+
+        for (tool in listOf(manage, search, readSpill, askUser)) {
+            assertEquals(ToolAccess.READ, tool.definition.access, "${tool.definition.name} 须保持 READ 权限")
+            assertEquals(
+                ToolExecutionMode.EXCLUSIVE,
+                tool.definition.executionMode,
+                "${tool.definition.name} 须显式声明 EXCLUSIVE",
+            )
+            assertEquals(
+                ToolExecutionMode.EXCLUSIVE,
+                tool.definition.effectiveExecutionMode(),
+                "${tool.definition.name} effectiveExecutionMode 须为 EXCLUSIVE",
+            )
+        }
+        // Write 工具保持 AUTO -> EXCLUSIVE
+        assertEquals(ToolAccess.WRITE, export.definition.access)
+        assertEquals(ToolExecutionMode.EXCLUSIVE, export.definition.effectiveExecutionMode())
+
+        // 对照 ChatAgentPorts 推导 parallelTools 集合：context_manage 必须落为逐个 Exclusive 串行段
+        val parallelTools = listOf(manage, search, readSpill, askUser, export)
+            .map { it.definition }
+            .filter { it.effectiveExecutionMode() == ToolExecutionMode.PARALLEL }
+            .mapTo(hashSetOf()) { it.name }
+        assertTrue(parallelTools.isEmpty(), "有状态只读工具与写工具均不得进入 parallelTools: $parallelTools")
+
+        val calls = listOf("pin", "hide", "collapse", "read_message", "restore").mapIndexed { i, action ->
+            ToolCall("c-$i", ContextManageTool.TOOL_NAME, buildJsonObject { put("action", action) })
+        }
+        val segments = partitionToolBatches(calls) { name -> name in parallelTools }
+        assertEquals(5, segments.size)
+        assertTrue(segments.all { it is ToolExecutionSegment.Exclusive })
     }
 }

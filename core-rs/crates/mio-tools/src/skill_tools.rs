@@ -7,7 +7,7 @@ use crate::reveal::ToolRevealRegistry;
 use crate::skills::SkillStore;
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::ToolAccess;
+use mio_model::{ToolAccess, ToolExecutionMode};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -97,6 +97,10 @@ impl Tool for SkillTool {
 
     fn access(&self) -> ToolAccess {
         ToolAccess::Read
+    }
+
+    fn execution_mode(&self) -> ToolExecutionMode {
+        ToolExecutionMode::Exclusive
     }
 
     fn definition(&self) -> ToolDefinition {
