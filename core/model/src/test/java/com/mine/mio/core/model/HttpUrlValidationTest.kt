@@ -100,6 +100,26 @@ class HttpUrlValidationTest {
             "Base URL 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
             validateOptionalHttpUrl("not-a-valid-url", "Base URL"),
         )
+
+        // 危险协议、控制字符与未转义引号/反斜杠必拒收（BUG-0022）
+        for (dangerous in listOf(
+            "javascript:alert(1)",
+            "  JAVASCRIPT:alert(1) ",
+            "file:///etc/passwd",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+            "intent://scan",
+            "content://com.android.contacts/data",
+            "https://example.com/\u0000evil",
+            "https://example.com/\u0007",
+            "\nhttps://example.com",
+            "https://example.com/\"--gpu-launcher=calc",
+            "https://example.com\\evil",
+        )) {
+            val err = validateHttpUrl(dangerous, "url")
+            assertNotNull(err, "expected dangerous URL rejected: $dangerous")
+            assertTrue(err!!.startsWith("url 格式无效："), "unexpected error for $dangerous: $err")
+        }
     }
 
     @Test

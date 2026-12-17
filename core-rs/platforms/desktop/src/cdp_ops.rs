@@ -13,6 +13,18 @@ pub type CdpWsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 pub const MOBILE_UA: &str = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36";
 
+/// 校验 CDP `open`/`new_tab` 网址：空白或 `about:blank` 返回 `Ok(None)`，非空网址强制走 `validate_http_url`。
+pub fn validate_cdp_open_url(url: &str) -> Result<Option<String>, String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("about:blank") {
+        if url.chars().any(char::is_control) {
+            return Err("url 格式无效：不能包含控制字符".to_string());
+        }
+        return Ok(None);
+    }
+    mio_tools::validate_http_url(url, "url").map(Some)
+}
+
 pub fn build_cdp_http_client() -> reqwest::Client {
     reqwest::Client::builder()
         .no_proxy()

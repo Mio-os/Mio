@@ -208,15 +208,9 @@ mod imp {
     }
 
     pub fn open_url(url: &str) -> Result<String, String> {
-        let trimmed = url.trim();
-        let lower = trimmed.to_ascii_lowercase();
-        if !lower.starts_with("http://") && !lower.starts_with("https://") {
-            return Err(format!(
-                "安全限制：仅允许打开 http:// 或 https:// 网页链接，收到：{url}"
-            ));
-        }
-        shell_execute_open(trimmed)?;
-        Ok(format!("已用默认应用打开：{trimmed}"))
+        let validated = super::validate_open_url(url)?;
+        shell_execute_open(&validated)?;
+        Ok(format!("已用默认应用打开：{validated}"))
     }
 
     fn shell_execute_open(target: &str) -> Result<(), String> {
@@ -242,7 +236,63 @@ mod imp {
     }
 }
 
+/// Windows 后端 `open_url` 入口校验（复用于 `mio_tools::validate_http_url`，失败关闭拒绝非 http(s)/控制字符/引号注入）。
+pub fn validate_open_url(url: &str) -> Result<String, String> {
+    mio_tools::validate_http_url(url, "url")
+}
+
 #[cfg(target_os = "windows")]
 pub use imp::{
     get_app_info, get_foreground_app, launch_or_activate_app, list_visible_windows, open_url,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_open_url_and_windows_open_url_reject_dangerous_schemes_and_injections() {
+        let bad_cases = [
+            "",
+            "   ",
+            "javascript:alert(1)",
+            "  JAVASCRIPT:alert(1) ",
+            "file:///C:/Windows/win.ini",
+            "file:///etc/passwd",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+            "intent://scan",
+            "content://com.android.contacts/data",
+            "http://",
+            "https://",
+            "http:///v1",
+            "http:example.com",
+            "https://example.com/a b",
+            "https://example.com/\0evil",
+            "https://example.com/\x07",
+            "https://example.com/\"--gpu-launcher=calc",
+            "https://example.com\\evil",
+        ];
+        for bad in bad_cases {
+            assert!(
+                validate_open_url(bad).is_err(),
+                "validate_open_url must reject {bad:?}"
+            );
+            #[cfg(target_os = "windows")]
+            assert!(
+                open_url(bad).is_err(),
+                "Windows open_url must reject {bad:?} before ShellExecuteW"
+            );
+        }
+
+        // 正例：合法边界仅走纯校验函数，不启动真实浏览器窗口
+        assert_eq!(
+            validate_open_url("https://example.com/path?q=1").unwrap(),
+            "https://example.com/path?q=1"
+        );
+        assert_eq!(
+            validate_open_url("  http://127.0.0.1:8080/test  ").unwrap(),
+            "http://127.0.0.1:8080/test"
+        );
+    }
+}

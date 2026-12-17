@@ -326,3 +326,24 @@ pub fn text_overlap_score(candidate: &str, needle: &str) -> usize {
         .filter(|ch| !ch.is_whitespace() && c_lower.contains(*ch))
         .count()
 }
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeviceOpenUrlArgs {
+    #[serde(default)]
+    url: Option<String>,
+}
+
+/// 严格解析并校验 `device_open_url` 入参（脏入参四件套 + `http://`/`https://` 失败关闭校验）。
+pub fn parse_device_open_url_args(
+    args: &serde_json::Map<String, serde_json::Value>,
+) -> Result<String, String> {
+    let parsed: DeviceOpenUrlArgs =
+        serde_json::from_value(serde_json::Value::Object(args.clone())).map_err(|e| {
+            format!("device_open_url 参数格式错误：{e}（合法参数列表：[url]）")
+        })?;
+    let Some(raw_url) = parsed.url.as_deref().filter(|s| !s.trim().is_empty()) else {
+        return Err("缺少参数 url".to_string());
+    };
+    mio_llm::validate_http_url(raw_url, "url")
+}

@@ -16,6 +16,7 @@ import com.mine.mio.core.device.DeviceScreenshot
 import com.mine.mio.core.device.DeviceShellResult
 import com.mine.mio.core.domain.workenv.PrivilegedShellExecutor
 import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.model.validateHttpUrl
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -308,14 +309,9 @@ class AndroidDeviceBackend(
         }
     }
 
-    override suspend fun openUrl(url: String): DeviceOpResult<String> {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return try {
-            bridge.context().startActivity(intent)
-            DeviceOpResult.Ok("已打开：$url")
-        } catch (e: Exception) {
-            DeviceOpResult.Err("没有应用能打开「$url」：${e.message ?: "链接可能无效"}")
-        }
+    override suspend fun openUrl(url: String): DeviceOpResult<String> = openValidatedUrl(url) { normalized ->
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        bridge.context().startActivity(intent)
     }
 
     override suspend fun clipboardGet(): DeviceOpResult<String?> = DeviceOpResult.Ok(bridge.clipboardText())
@@ -428,5 +424,24 @@ class AndroidDeviceBackend(
         private const val MAX_EDGE = 1568
         private const val JPEG_QUALITY = 85
         private const val MAX_KEEP = 20
+    }
+}
+
+/**
+ * Android `device_open_url` 后端安全闸门（先过统一 `validateHttpUrl`，再构造 `ACTION_VIEW` Intent）：
+ * 拒绝 `javascript:`/`data:`/`file:`/`vbscript:`/`intent:`/`content:` 及控制字符等危险地址，
+ * 确保即使绕过工具壳直调 `AndroidDeviceBackend.openUrl` 也失败关闭。
+ */
+internal fun openValidatedUrl(
+    rawUrl: String,
+    launch: (String) -> Unit,
+): DeviceOpResult<String> {
+    validateHttpUrl(rawUrl, "url")?.let { return DeviceOpResult.Err(it) }
+    val normalized = rawUrl.trim()
+    return try {
+        launch(normalized)
+        DeviceOpResult.Ok("已打开：$normalized")
+    } catch (e: Exception) {
+        DeviceOpResult.Err("没有应用能打开「$normalized」：${e.message ?: "链接可能无效"}")
     }
 }

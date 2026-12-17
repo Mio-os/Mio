@@ -454,6 +454,7 @@ impl BrowserBackend for CdpBrowserBackend {
 
     async fn open(&self, url: &str) -> Result<BrowserTabInfo, String> {
         const MAX_OPEN_TABS: usize = 12;
+        let validated = crate::cdp_ops::validate_cdp_open_url(url)?;
         let base = self.ensure_debug_url(None).await?;
         let existing = self.fetch_targets_from_base(&base).await.unwrap_or_default();
         if existing.len() >= MAX_OPEN_TABS {
@@ -483,9 +484,8 @@ impl BrowserBackend for CdpBrowserBackend {
         };
         let tab_id = val["id"].as_str().unwrap_or("").to_string();
         self.state.lock().await.active_tab_id = Some(tab_id.clone());
-        let is_blank = url.trim().is_empty() || url.trim().eq_ignore_ascii_case("about:blank");
-        if !tab_id.is_empty() && !is_blank {
-            return self.navigate(Some(&tab_id), url).await;
+        if let (false, Some(target)) = (tab_id.is_empty(), validated.as_deref()) {
+            return self.navigate(Some(&tab_id), target).await;
         }
         Ok(BrowserTabInfo {
             tab_id,
@@ -500,15 +500,16 @@ impl BrowserBackend for CdpBrowserBackend {
         url: &str,
         desktop: Option<bool>,
     ) -> Result<BrowserTabInfo, String> {
-        let is_blank = url.trim().is_empty() || url.trim().eq_ignore_ascii_case("about:blank");
-        if desktop == Some(false) && !is_blank {
+        let validated = crate::cdp_ops::validate_cdp_open_url(url)?;
+        let target = validated.as_deref().unwrap_or("about:blank");
+        if desktop == Some(false) && validated.is_some() {
             let blank = self.open("about:blank").await?;
             if !blank.tab_id.is_empty() {
                 self.apply_desktop_emulation(&blank.tab_id, false).await;
-                return self.navigate(Some(&blank.tab_id), url).await;
+                return self.navigate(Some(&blank.tab_id), target).await;
             }
         }
-        let tab = self.open(url).await?;
+        let tab = self.open(target).await?;
         if let Some(d) = desktop {
             if !tab.tab_id.is_empty() {
                 self.apply_desktop_emulation(&tab.tab_id, d).await;
@@ -522,17 +523,14 @@ impl BrowserBackend for CdpBrowserBackend {
         url: Option<&str>,
         desktop: Option<bool>,
     ) -> Result<BrowserTabInfo, String> {
-        let target = url
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("about:blank"))
-            .unwrap_or("about:blank");
-        self.open_with_options(target, desktop).await
+        self.open_with_options(url.unwrap_or("about:blank"), desktop).await
     }
 
     async fn navigate(&self, tab_id: Option<&str>, url: &str) -> Result<BrowserTabInfo, String> {
+        let validated = mio_tools::validate_http_url(url, "url")?;
         let (id, _) = self.resolve_ws_url(tab_id).await?;
         let nav_res = self
-            .send_cdp(Some(&id), "Page.navigate", json!({ "url": url }))
+            .send_cdp(Some(&id), "Page.navigate", json!({ "url": validated }))
             .await?;
         if let Some(err_text) = nav_res
             .get("errorText")
@@ -551,7 +549,7 @@ impl BrowserBackend for CdpBrowserBackend {
             .await
             .ok()
             .filter(|s| !s.trim().is_empty() && s != "null")
-            .unwrap_or_else(|| url.to_string());
+            .unwrap_or(validated);
         Ok(BrowserTabInfo {
             tab_id: id,
             title,

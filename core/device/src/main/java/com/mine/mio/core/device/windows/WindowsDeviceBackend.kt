@@ -8,6 +8,7 @@ import com.mine.mio.core.device.DeviceForegroundApp
 import com.mine.mio.core.device.DeviceOpResult
 import com.mine.mio.core.device.DeviceScreenshot
 import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.model.validateHttpUrl
 import java.io.File
 import java.util.Locale
 import javax.imageio.ImageIO
@@ -289,10 +290,8 @@ class WindowsDeviceBackend(
     }
 
     override suspend fun openUrl(url: String): DeviceOpResult<String> {
+        validateHttpUrl(url, "url")?.let { return DeviceOpResult.Err(it) }
         val trimmed = url.trim()
-        if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
-            return DeviceOpResult.Err("仅支持 http:// 或 https:// 链接")
-        }
         val res = exec(WindowsDeviceScripts.OPEN_URL, buildJsonObject { put("url", trimmed) }, 10_000L)
         return if (res is DeviceOpResult.Err) res else DeviceOpResult.Ok("已打开链接：$trimmed")
     }
