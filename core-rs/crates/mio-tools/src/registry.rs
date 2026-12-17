@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::{ToolAccess, ToolDefinitionDto};
+use mio_model::{ToolAccess, ToolDefinitionDto, ToolExecutionMode};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -167,6 +167,17 @@ pub trait Tool: Send + Sync {
     fn access(&self) -> ToolAccess;
     fn definition(&self) -> ToolDefinition;
 
+    /// 工具并发执行模式：默认 `Auto`（仅 `ToolAccess::Read` 可并发）；
+    /// 有会话状态变更、阻塞交互或页面/设备时序屏障的 `Read` 工具须覆写为 `Exclusive`。
+    fn execution_mode(&self) -> ToolExecutionMode {
+        ToolExecutionMode::Auto
+    }
+
+    /// 生效后的并发执行模式（将 `Auto` 按 `access()` 折叠为 `Parallel` 或 `Exclusive`）。
+    fn effective_execution_mode(&self) -> ToolExecutionMode {
+        self.execution_mode().effective(self.access())
+    }
+
     /// 工具目录元数据：默认按工具名前缀自动归类，各平台/MCP/插件工具可按需覆写。
     fn catalog_meta(&self) -> ToolCatalogMeta {
         infer_default_catalog_meta(self.name())
@@ -330,7 +341,7 @@ impl ToolRegistry {
                 group: meta.group_id,
                 approval,
                 access,
-                execution_mode: "AUTO".to_string(),
+                execution_mode: tool.execution_mode().as_str().to_string(),
                 timeout_ms: None,
                 mcp_ui: None,
                 requires_interaction_host,

@@ -5,7 +5,7 @@
 
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::ToolAccess;
+use mio_model::{ToolAccess, ToolExecutionMode};
 use mio_tools::{Tool, ToolCallContext, ToolResult};
 use serde_json::{json, Map, Value};
 use std::fs;
@@ -245,6 +245,10 @@ impl Tool for ReadToolOutputTool {
 
     fn access(&self) -> ToolAccess {
         ToolAccess::Read
+    }
+
+    fn execution_mode(&self) -> ToolExecutionMode {
+        ToolExecutionMode::Exclusive
     }
 
     fn definition(&self) -> ToolDefinition {
