@@ -403,9 +403,10 @@ async fn parse_oauth_response(resp: TracedResponse) -> Result<Value, String> {
     let status = resp.status();
     if !status.is_success() {
         let body = resp.read_error_body().await;
-        return Err(format!(
-            "OAuth {}",
-            mio_llm::format_http_error(status.as_u16(), &body)
+        return Err(mio_llm::format_http_error_for_domain(
+            mio_llm::HttpErrorDomain::OAuth,
+            status.as_u16(),
+            &body,
         ));
     }
     let body = resp.text().await.unwrap_or_default();
@@ -471,5 +472,140 @@ mod tests {
         assert!(url.contains("code_challenge_method=S256"));
         assert!(url.contains("client_id=cid-1"));
         assert!(url.contains(&format!("state={}", pkce.state)));
+    }
+
+    async fn spawn_one_shot_http(status: u16, content_type: &'static str, body: &'static str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 4096];
+                let _ = sock.read(&mut buf).await;
+                let resp = format!(
+                    "HTTP/1.1 {status} ERR\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        });
+        format!("http://{addr}/oauth")
+    }
+
+    #[tokio::test]
+    async fn oauth_http_errors_use_oauth_domain_without_llm_terms_or_raw_markup() {
+        const FORBIDDEN_LLM_TERMS: &[&str] = &[
+            "模型 ID",
+            "API 密钥",
+            "提供商设置",
+            "该模型",
+            "余额不足",
+        ];
+
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder().no_proxy().build().unwrap(),
+        );
+
+        let cases: &[(u16, &'static str, &'static str, &'static str)] = &[
+            (
+                404,
+                "text/plain",
+                "Unknown POST path: /register",
+                "OAuth 接口不存在（404）：请检查 MCP 服务 URL 或授权端点地址：Unknown POST path: /register",
+            ),
+            (
+                401,
+                "application/json",
+                r#"{"error":"invalid_client","error_description":"Bad client credentials"}"#,
+                "OAuth 认证失败（401）：授权凭据无效或已过期，请重新发起 OAuth 授权：Bad client credentials",
+            ),
+            (
+                403,
+                "application/json",
+                r#"{"error":{"type":"forbidden_scope"}}"#,
+                "OAuth 无访问权限（403）：当前请求被授权服务拒绝，请检查 OAuth 授权配置",
+            ),
+            (
+                429,
+                "text/plain",
+                "Too Many Requests",
+                "OAuth 触发限流（429）：请求过于频繁，请稍后重试：Too Many Requests",
+            ),
+            (
+                400,
+                "application/json",
+                r#"{"error":"invalid_request"}"#,
+                "OAuth 请求被拒绝（400）：请求参数不符合授权服务端要求：invalid_request",
+            ),
+            (
+                500,
+                "application/json",
+                r#"{"error":{"type":"mock_fault","code":500}}"#,
+                "OAuth 服务端错误（500）：授权服务暂时不可用，请稍后重试",
+            ),
+            (
+                502,
+                "text/html",
+                "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>",
+                "OAuth 服务端错误（502）：授权服务暂时不可用，请稍后重试",
+            ),
+            (
+                500,
+                "application/json",
+                r#"{"error":{"type":"truncated""#,
+                "OAuth 服务端错误（500）：授权服务暂时不可用，请稍后重试",
+            ),
+        ];
+
+        for &(status, ct, body, expected) in cases {
+            let url = spawn_one_shot_http(status, ct, body).await;
+            let err = register_client(&http, &url)
+                .await
+                .expect_err("non-2xx register_client must fail");
+            assert_eq!(err, expected, "status={status} body={body}");
+            for term in FORBIDDEN_LLM_TERMS {
+                assert!(!err.contains(term), "leaked LLM term {term:?}: {err}");
+            }
+            assert!(
+                !err.contains('{') && !err.contains('<'),
+                "leaked raw markup/json: {err}"
+            );
+        }
+
+        // exchange_code 同样走 parse_oauth_response（反例 404 + 正例 200）
+        let url_404 = spawn_one_shot_http(404, "text/plain", "Unknown token path").await;
+        let session = PendingOAuthSession {
+            server_id: "s1".into(),
+            token_endpoint: url_404,
+            client_id: "cid".into(),
+            code_verifier: "ver".into(),
+            resource: "http://127.0.0.1/mcp".into(),
+            created_at_ms: 1,
+        };
+        let err = exchange_code(&http, &session, "code-1")
+            .await
+            .expect_err("404 token endpoint must fail");
+        assert_eq!(
+            err,
+            "OAuth 接口不存在（404）：请检查 MCP 服务 URL 或授权端点地址：Unknown token path"
+        );
+
+        let url_ok = spawn_one_shot_http(
+            200,
+            "application/json",
+            r#"{"access_token":"tok-live","expires_in":3600}"#,
+        )
+        .await;
+        let ok_session = PendingOAuthSession {
+            token_endpoint: url_ok,
+            ..session
+        };
+        let tok = exchange_code(&http, &ok_session, "code-1")
+            .await
+            .expect("200 token endpoint must succeed");
+        assert_eq!(tok["accessToken"], "tok-live");
     }
 }

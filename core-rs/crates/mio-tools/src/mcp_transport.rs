@@ -123,7 +123,11 @@ pub(crate) fn http_status_error(
     www_authenticate: Option<String>,
     detail: &str,
 ) -> McpRpcError {
-    let message = format!("MCP {}", mio_llm::format_http_error(status.as_u16(), detail));
+    let message = mio_llm::format_http_error_for_domain(
+        mio_llm::HttpErrorDomain::McpServer,
+        status.as_u16(),
+        detail,
+    );
     McpRpcError {
         message,
         status: Some(status.as_u16()),
