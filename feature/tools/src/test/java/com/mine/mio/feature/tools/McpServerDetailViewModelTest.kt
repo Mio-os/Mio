@@ -1,9 +1,13 @@
 package com.mine.mio.feature.tools
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
 import com.mine.mio.core.domain.tool.McpConnectionState
+import com.mine.mio.core.domain.tool.McpOAuthCoordinator
+import com.mine.mio.core.domain.tool.McpOAuthResult
 import com.mine.mio.core.domain.tool.McpToolRegistry
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.model.McpServer
@@ -11,10 +15,15 @@ import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -23,25 +32,33 @@ import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
-// McpServerDetailViewModel 契约单测（纯 JVM，四依赖全 fake）：
-// 保存守卫与六字段落库 / url 单行清洗 / refreshTools 三态 / 启用开关草稿隔离 / 删除三连。
-// 脚手架：Main 落 StandardTestDispatcher 虚拟时钟，advanceUntilIdle 统一冲刷。
+// McpServerDetailViewModel 契约单测（纯 JVM，五依赖全 fake）：
+// 保存守卫与 URL 校验 / 并发防重入 / 乐观开关失败回滚 / 全异步路径异常收容与 Snackbar 事件。
 @OptIn(ExperimentalCoroutinesApi::class)
 class McpServerDetailViewModelTest {
 
     private val mainDispatcher = StandardTestDispatcher()
+    private val warnings = mutableListOf<String>()
 
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(mainDispatcher)
+        warnings.clear()
+        MineLog.install { level, tag, message, _ ->
+            if (level == MineLog.Level.W) warnings += "$tag: $message"
+        }
     }
 
     @AfterEach
     fun tearDown() {
+        MineLog.reset()
         Dispatchers.resetMain()
     }
 
@@ -50,12 +67,22 @@ class McpServerDetailViewModelTest {
         val stored = mutableMapOf<String, McpServer>()
         val upserts = mutableListOf<McpServer>()
         val deletes = mutableListOf<String>()
-        override suspend fun getById(id: String): McpServer? = stored[id]
+        var getByIdError: Throwable? = null
+        var upsertGate: CompletableDeferred<Unit>? = null
+        var upsertError: Throwable? = null
+        var deleteError: Throwable? = null
+        override suspend fun getById(id: String): McpServer? {
+            getByIdError?.let { throw it }
+            return stored[id]
+        }
         override suspend fun upsert(server: McpServer) {
+            upsertGate?.await()
+            upsertError?.let { throw it }
             upserts += server
             stored[server.id] = server
         }
         override suspend fun delete(id: String) {
+            deleteError?.let { throw it }
             deletes += id
             stored.remove(id)
         }
@@ -67,6 +94,7 @@ class McpServerDetailViewModelTest {
         val invalidates = mutableListOf<String>()
         var listToolsResult: List<Tool> = emptyList()
         var listToolsError: Throwable? = null
+        var invalidateError: Throwable? = null
         override suspend fun listTools(server: McpServer): List<Tool> {
             listToolsCalls += server
             listToolsError?.let { throw it }
@@ -79,13 +107,16 @@ class McpServerDetailViewModelTest {
         }
         override fun invalidate(serverId: String) {
             invalidates += serverId
+            invalidateError?.let { throw it }
         }
     }
 
     private class FakeDescriptionRepository : ToolDescriptionRepository {
         override val overrides = MutableStateFlow<Map<String, String>>(emptyMap())
         val setCalls = mutableListOf<Pair<String, String>>()
+        var setError: Throwable? = null
         override suspend fun setOverride(toolName: String, description: String) {
+            setError?.let { throw it }
             setCalls += toolName to description
         }
     }
@@ -101,8 +132,23 @@ class McpServerDetailViewModelTest {
         }
         override val mcpLongTaskServerIds = MutableStateFlow<Set<String>>(emptySet())
         val setLongTaskCalls = mutableListOf<Pair<String, Boolean>>()
+        var setLongTaskError: Throwable? = null
         override suspend fun setMcpLongTask(serverId: String, enabled: Boolean) {
+            setLongTaskError?.let { throw it }
             setLongTaskCalls += serverId to enabled
+        }
+    }
+
+    private class FakeOAuth : McpOAuthCoordinator {
+        override val authorizedServerIds = MutableStateFlow<Set<String>>(emptySet())
+        override val results = MutableSharedFlow<McpOAuthResult>()
+        var clearError: Throwable? = null
+        override suspend fun startAuthorization(server: McpServer, wwwAuthenticate: String?): String = ""
+        override suspend fun handleCallback(uri: String): Boolean = false
+        override suspend fun validAccessToken(serverId: String): String? = null
+        override suspend fun refreshAccessToken(serverId: String): String? = null
+        override suspend fun clearToken(serverId: String) {
+            clearError?.let { throw it }
         }
     }
 
@@ -141,8 +187,16 @@ class McpServerDetailViewModelTest {
     private fun vm(
         repo: FakeMcpServerRepository,
         registry: FakeRegistry = FakeRegistry(),
+        desc: FakeDescriptionRepository = FakeDescriptionRepository(),
         settings: FakeToolSettingsRepository = FakeToolSettingsRepository(),
-    ) = McpServerDetailViewModel(repo, registry, FakeDescriptionRepository(), settings)
+        oauth: FakeOAuth = FakeOAuth(),
+    ) = McpServerDetailViewModel(repo, registry, desc, settings, oauth)
+
+    private fun kotlinx.coroutines.test.TestScope.collectEvents(vm: McpServerDetailViewModel): MutableList<AppSnackbarNotice> {
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+        return notices
+    }
 
     @Test
     fun `保存守卫空白名不落库合法保存六字段一致`() = runTest(mainDispatcher) {
@@ -285,7 +339,7 @@ class McpServerDetailViewModelTest {
         val repo = FakeMcpServerRepository().apply { stored["s1"] = storedServer() }
         val registry = FakeRegistry()
         val settings = FakeToolSettingsRepository().apply { mcpLongTaskServerIds.value = setOf("s1") }
-        val vm = vm(repo, registry, settings)
+        val vm = vm(repo, registry, settings = settings)
         vm.load("s1")
         advanceUntilIdle()
         vm.onDelete()
@@ -293,5 +347,160 @@ class McpServerDetailViewModelTest {
         assertEquals(listOf("s1"), repo.deletes)
         assertEquals(listOf("s1"), registry.invalidates, "删服务器即失效其会话缓存")
         assertEquals(listOf("s1" to false), settings.setLongTaskCalls, "顺带清掉长时任务开关残留（id 复用不带旧值）")
+    }
+
+    @Test
+    fun `反例：详情页编辑脏URL与空URL实时或保存期报错并阻断写库`() = runTest(mainDispatcher) {
+        val repo = FakeMcpServerRepository().apply { stored["s1"] = storedServer() }
+        val registry = FakeRegistry()
+        val vm = vm(repo, registry)
+        val notices = collectEvents(vm)
+        vm.load("s1")
+        advanceUntilIdle()
+
+        // 非空非法 URL：实时填充 urlError
+        vm.onUrlChange("invalid-url")
+        assertEquals(
+            "MCP 服务 URL 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+            vm.uiState.value.urlError,
+        )
+        assertFalse(vm.onSave(), "非法 URL 保存必返 false")
+        advanceUntilIdle()
+        assertTrue(repo.upserts.isEmpty(), "非法 URL 零落库")
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+
+        // 清空 URL：输入期不抢跑，点击保存标红并拒收
+        vm.onUrlChange("")
+        assertNull(vm.uiState.value.urlError)
+        assertFalse(vm.onSave(), "空 URL 保存必返 false")
+        assertEquals("请填写 MCP 服务 URL", vm.uiState.value.urlError)
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertTrue(repo.upserts.isEmpty())
+
+        // 合法 URL：实时清错并允许裁剪保存
+        vm.onUrlChange("  https://mcp.example.com/mcp  ")
+        assertNull(vm.uiState.value.urlError)
+        assertTrue(vm.onSave())
+        advanceUntilIdle()
+        assertEquals("https://mcp.example.com/mcp", repo.upserts.single().url)
+        assertEquals(AppSnackbarNotice("已保存", AppSnackbarType.Success), notices.last())
+    }
+
+    @Test
+    fun `正反例：onSave并发防重入与后端异常收容不崩溃`() = runTest(mainDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeMcpServerRepository().apply {
+            stored["s1"] = storedServer()
+            upsertGate = gate
+        }
+        val registry = FakeRegistry()
+        val vm = vm(repo, registry)
+        val notices = collectEvents(vm)
+        vm.load("s1")
+        advanceUntilIdle()
+
+        assertTrue(vm.onSave())
+        assertTrue(vm.uiState.value.saving, "在飞期间 saving = true")
+        assertFalse(vm.onSave(), "并发二次点击保存必须被防重入守卫拦截")
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.saving)
+        assertEquals(1, repo.upserts.size)
+        assertEquals(AppSnackbarType.Success, notices.last().type)
+
+        // 后端拒收异常：捕获、记录 MineLog.w、复位 saving、回填 urlError、跳过 invalidate
+        repo.upsertGate = null
+        repo.upsertError = IOException("MCP 服务 URL 不可达")
+        registry.invalidates.clear()
+        assertTrue(vm.onSave())
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.saving)
+        assertEquals("MCP 服务 URL 不可达", vm.uiState.value.urlError)
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertTrue(registry.invalidates.isEmpty(), "落库失败跳过 invalidate")
+        assertTrue(warnings.any { it.contains("onSave upsert") })
+    }
+
+    @Test
+    fun `反例：乐观开关enabled与longTask写入失败自动回滚并弹错`() = runTest(mainDispatcher) {
+        val repo = FakeMcpServerRepository().apply {
+            stored["s1"] = storedServer(enabled = false)
+            upsertError = IOException("network down")
+        }
+        val settings = FakeToolSettingsRepository().apply {
+            setLongTaskError = IOException("settings write failed")
+        }
+        val vm = vm(repo, settings = settings)
+        val notices = collectEvents(vm)
+        vm.load("s1")
+        advanceUntilIdle()
+
+        vm.onEnabledChange(true)
+        assertTrue(vm.uiState.value.enabled, "乐观切换即时反映")
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.enabled, "落库失败必须回滚 enabled")
+        assertEquals("network down", notices.last().message)
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+
+        vm.onLongTaskChange(true)
+        assertTrue(vm.uiState.value.longTask)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.longTask, "落库失败必须回滚 longTask")
+        assertEquals("settings write failed", notices.last().message)
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertTrue(warnings.any { it.contains("onEnabledChange") })
+        assertTrue(warnings.any { it.contains("onLongTaskChange") })
+    }
+
+    @Test
+    fun `反例：load_refreshTools_forceRefresh_refreshExtras_onDelete_onClearAuth_onDescription异常全收容`() = runTest(mainDispatcher) {
+        val repo = FakeMcpServerRepository().apply { stored["s1"] = storedServer(enabled = true) }
+        val registry = FakeRegistry()
+        val desc = FakeDescriptionRepository().apply { setError = IOException("desc error") }
+        val oauth = FakeOAuth().apply { clearError = IOException("oauth clear failed") }
+        val vm = vm(repo, registry, desc = desc, oauth = oauth)
+        val notices = collectEvents(vm)
+
+        // load 时 getById 抛错
+        repo.getByIdError = IOException("load boom")
+        vm.load("s1")
+        advanceUntilIdle()
+        assertEquals("load boom", notices.last().message)
+
+        // 先正常加载
+        repo.getByIdError = null
+        vm.load("s1")
+        advanceUntilIdle()
+
+        // refreshTools / forceRefreshTools / refreshExtras 中 getById / invalidate 抛错
+        repo.getByIdError = IOException("repo unreachable")
+        registry.invalidateError = IllegalStateException("invalidate boom")
+        vm.forceRefreshTools()
+        advanceUntilIdle()
+        assertEquals(McpConnectionState.Failed, vm.connectionState.value)
+        assertEquals("repo unreachable", vm.serverStatus.value?.errorMessage)
+
+        vm.refreshExtras()
+        advanceUntilIdle()
+        assertEquals("repo unreachable", vm.extrasError.value)
+        assertFalse(vm.extrasLoading.value)
+
+        // onClearAuthClick 抛错
+        vm.onClearAuthClick()
+        advanceUntilIdle()
+        assertEquals("oauth clear failed", vm.uiState.value.oauthError)
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+
+        // onDelete 抛错
+        repo.deleteError = IOException("delete boom")
+        vm.onDelete()
+        advanceUntilIdle()
+        assertEquals("delete boom", notices.last().message)
+
+        // onDescriptionChange 防抖后抛错
+        vm.onDescriptionChange("mcp_tool", "new desc")
+        advanceUntilIdle()
+        assertEquals("desc error", notices.last().message)
+        assertNotNull(warnings.firstOrNull { it.contains("onDescriptionChange") })
     }
 }
