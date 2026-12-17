@@ -1,5 +1,6 @@
 import type { MioBackendClient } from "@/api/mioClient";
 import { applyPartPatches } from "@/api/partPatch";
+import { normalizeActiveGoal } from "@/api/sessionGoal";
 import { useCreationStore } from "@/features/creation/creationStore";
 import {
   applyServerPendingQueue,
@@ -37,7 +38,6 @@ import type {
   PendingMessageItem,
   PendingQuestionInfo,
   ServerEventEnvelope,
-  SessionGoalInfo,
   SessionPermissionState,
   TodoItemInfo,
   TokenUsage,
@@ -359,7 +359,6 @@ export function dispatchServerEvent(
       const sid = String(ev.sessionId);
       const running = Boolean(ev.running);
       const liveView = ev.live as LiveViewInfo | null | undefined;
-      const goalVal = ev.goal as SessionGoalInfo | null | undefined;
       if (
         running &&
         (isRunTerminated(sid, liveView?.runId) || isReplyTerminated(sid, liveView?.replyId))
@@ -381,7 +380,7 @@ export function dispatchServerEvent(
                 activeRunId: running ? (liveView?.runId ?? s.activeRunId) : null,
                 liveView: running ? (liveView ?? s.liveView) : null,
                 ...(!running ? { liveStats: null } : {}),
-                ...(ev.goal !== undefined ? { activeGoal: goalVal ?? null } : {}),
+                ...(ev.goal !== undefined ? { activeGoal: normalizeActiveGoal(ev.goal) } : {}),
               }
             : {}),
         };

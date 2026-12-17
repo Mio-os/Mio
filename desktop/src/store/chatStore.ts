@@ -323,6 +323,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         versions: {},
         liveReply: null,
         liveView: null,
+        activeGoal: null,
         bannerError: null,
         bannerErrorRetry: null,
       });
@@ -531,10 +532,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const epoch = chatEpoch;
     try {
       const stopped = await client.stopSession(sid);
+      if (epoch !== chatEpoch) return;
       if (!stopped) {
         bumpSessionDomain(sid, "liveState");
         bumpSessionDomain(sid, "interactions");
-        set((s) => clearSessionStreamingPatch(s, sid));
+        set((s) => ({
+          ...clearSessionStreamingPatch(s, sid),
+          ...(s.activeSessionId === sid ? { activeGoal: null } : {}),
+        }));
         if (typeof client.getTimeline === "function") {
           const tl = await client.getTimeline(sid).catch(() => null);
           if (tl && epoch === chatEpoch && get().activeSessionId === sid) {

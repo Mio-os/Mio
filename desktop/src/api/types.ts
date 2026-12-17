@@ -139,13 +139,15 @@ export interface SelectionState {
   restoreLastSession?: boolean;
 }
 
+export type SessionGoalStatus = "ACTIVE" | "COMPLETED" | "STOPPED" | "EXHAUSTED";
+
+/** 会话级自主续跑目标（1:1 对齐 `core/model/Goal.kt` 与 `job_goal_tools.rs::SessionGoal`）。 */
 export interface SessionGoalInfo {
-  id?: string;
-  title?: string;
-  description?: string;
-  status?: string;
-  progress?: string;
-  [key: string]: unknown;
+  text: string;
+  status: SessionGoalStatus;
+  turnCount: number;
+  maxTurns: number;
+  completedAt?: number | null;
 }
 
 export interface PendingMessageItem {

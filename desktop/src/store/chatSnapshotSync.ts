@@ -1,3 +1,4 @@
+import { normalizeActiveGoal } from "@/api/sessionGoal";
 import type { SessionSnapshot } from "@/api/types";
 import type { ChatState, LiveReplyOverlay } from "./chatStateTypes";
 import {
@@ -79,7 +80,7 @@ export function applySnapshotPatch(
       patch.liveReply = reconcileLiveReply(prev.liveReply, sid, snap, effectiveRunning);
       patch.activeRunId = effectiveRunning ? (snap.live?.runId ?? prev.activeRunId) : null;
       patch.liveView = effectiveRunning ? (snap.live ?? prev.liveView) : null;
-      patch.activeGoal = snap.goal ?? null;
+      patch.activeGoal = staleRunning ? prev.activeGoal : normalizeActiveGoal(snap.goal);
       if (!effectiveRunning) {
         patch.liveStats = null;
       }

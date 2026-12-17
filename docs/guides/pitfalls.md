@@ -71,6 +71,11 @@
   - **硬禁令**：`162K` 仅作模型未手填窗口（`<= 0`）时的默认值（`defaultContextWindowTokens`），手填真实窗口后一律原样动态生效，**严禁任何层写 `min(window, cap)` 硬编码截断**；预压缩（默认 `50%`）与触顶硬压缩（默认 `75%`）在回合前与步间均须读取动态配置且尊重 `0` 关闭。
   - **机械锁点**：[contracts.json](../specs/contracts.json) · [check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [mio-prompt/src/lib.rs](../../core-rs/crates/mio-prompt/src/lib.rs) · [CompressionPlannerTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/task/CompressionPlannerTest.kt) · [ToolLoopBudgetTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/toolloop/ToolLoopBudgetTest.kt)
 
+- **桌面端 `SessionGoalInfo` 线协议漂移、非 `ACTIVE` 终态目标胶囊泄漏、渲染期 `setState` 与 `TodoStatus` 大小写失配**
+  - **同类变体**：桌面端 `SessionGoalInfo` 臆造 `title`/`description`/`progress` 字段而漏接后端真实 `Goal` 线协议 `{text, status, turnCount, maxTurns, completedAt}`，致活跃目标退化为假占位「目标 · 进行中」并裸露原始英文 `ACTIVE`/`COMPLETED`/`STOPPED`/`EXHAUSTED`；`applySnapshotPatch`/`dispatchServerEvent`/`ChatStatusStrip` 未对非 `ACTIVE` 终态做失败关闭拦截致完成后胶囊常驻不消、`ChatStatusStrip` 在渲染期直接调 `setOpenDetail(null)`、`runner/stream.rs` 重试帧发 `goal: None`；同类 `ObserverNodeInspector` 与 `observerProjector` 用小写 `status === "completed"` 比对后端 `SCREAMING_SNAKE_CASE` 线协议 `"COMPLETED"` 致完成态失效。
+  - **硬禁令**：`SessionGoalInfo` 严格对齐双核 `Goal.kt` / `job_goal_tools.rs::SessionGoal`，全入口与 UI 统一经 `normalizeActiveGoal` 失败关闭（仅放行 `status === "ACTIVE"` 且非空 `text`，保留 `maxTurns = 0` 不限轮次绝不误夹为 `1`，拒绝终态与旧幻觉字段）并经 `formatGoalProgress` 输出中文化进度零英文原词；`dispatchServerEvent` 在 `ev.goal === undefined` 时保留活跃目标、`runner/stream.rs` 重试 `LiveState` 同步携带 `goals.get(...)`；`ChatStatusStrip` 同步派生收起浮层并仅在 `useEffect` 重置状态；前端比对 `TodoStatus` 等枚举一律统一大小写。
+  - **机械锁点**：[sessionGoal.ts](../../desktop/src/api/sessionGoal.ts) · [ChatStatusStrip.tsx](../../desktop/src/features/chat/composer/ChatStatusStrip.tsx) · [chatSnapshotSync.ts](../../desktop/src/store/chatSnapshotSync.ts) · [chatServerEvents.ts](../../desktop/src/store/chatServerEvents.ts) · [ObserverNodeInspector.tsx](../../desktop/src/features/chat/views/ObserverNodeInspector.tsx) · [observerProjector.ts](../../desktop/src/store/observerProjector.ts) · [stream.rs](../../core-rs/crates/mio-kernel/src/runner/stream.rs) · [sessionGoalStatusStrip.test.tsx](../../desktop/tests/sessionGoalStatusStrip.test.tsx)
+
 ---
 
 ## 4. 资源生命周期、并发槽位与共享单例误关
