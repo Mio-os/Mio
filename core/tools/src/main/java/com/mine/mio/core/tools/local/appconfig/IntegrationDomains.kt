@@ -11,6 +11,7 @@ import com.mine.mio.core.model.WebSearchConnection
 import com.mine.mio.core.model.WebSearchEngine
 import com.mine.mio.core.model.WebSearchService
 import com.mine.mio.core.model.WebSearchToolNamePattern
+import com.mine.mio.core.model.validateWebSearchInstanceUrl
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
@@ -170,6 +171,8 @@ internal class WebSearchDomainHandler(
         val rawEngine = payload.strOrNull("engine") ?: return errResult("缺少 engine（${WebSearchEngine.entries.joinToString("|")}）。")
         val engine = WebSearchEngine.entries.firstOrNull { it.name.equals(rawEngine, ignoreCase = true) }
             ?: return errResult("engine 非法：$rawEngine（${WebSearchEngine.entries.joinToString("|")}）。")
+        val instanceUrl = payload.rawStrOrNull("instance_url")?.trim().orEmpty()
+        validateWebSearchInstanceUrl(engine, instanceUrl)?.let { return errResult(it) }
         val service = WebSearchService(
             id = UUID.randomUUID().toString(),
             toolName = toolName,
@@ -177,7 +180,7 @@ internal class WebSearchDomainHandler(
             connection = WebSearchConnection(
                 engine = engine,
                 apiKey = payload.rawStrOrNull("api_key")?.trim().orEmpty(),
-                instanceUrl = payload.rawStrOrNull("instance_url")?.trim().orEmpty(),
+                instanceUrl = instanceUrl,
                 zhipuEngine = payload.strOrNull("zhipu_engine") ?: "search_pro",
             ),
             description = payload.rawStrOrNull("description")?.trim().orEmpty(),
@@ -214,6 +217,7 @@ internal class WebSearchDomainHandler(
         payload.rawStrOrNull("description")?.let { next = next.copy(description = it.trim()); changed += "description" }
         payload.boolOrNull("enabled")?.let { next = next.copy(enabled = it); changed += "enabled" }
         if (changed.isEmpty()) return errResult("没有可应用的字段。合法字段：${allowedKeys.joinToString(", ")}")
+        validateWebSearchInstanceUrl(conn.engine, conn.instanceUrl)?.let { return errResult(it) }
         next = next.copy(connection = conn)
         return runSuspendCatching { settings.save(next, creating = false) }.fold(
             onSuccess = {

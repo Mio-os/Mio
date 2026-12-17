@@ -15,10 +15,9 @@ data class WebSearchConnection(
 ) {
     val configured: Boolean
         get() = when (engine) {
-            WebSearchEngine.SEARXNG -> runCatching {
+            WebSearchEngine.SEARXNG -> validateWebSearchInstanceUrl(engine, instanceUrl) == null && runCatching {
                 val uri = java.net.URI(instanceUrl.trim())
-                uri.scheme in setOf("http", "https") && uri.host != null &&
-                    uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null
+                uri.rawUserInfo == null && uri.rawQuery == null && uri.rawFragment == null
             }.getOrDefault(false)
             WebSearchEngine.ZHIPU -> apiKey.isNotBlank() && zhipuEngine.isNotBlank()
             else -> apiKey.isNotBlank()
@@ -42,6 +41,18 @@ data class WebSearchService(
 }
 
 val WebSearchToolNamePattern = Regex("[A-Za-z][A-Za-z0-9_-]{0,63}")
+
+// 校验联网搜索引擎实例地址（委托 HttpUrlValidation.kt 唯一原语，与 Rust / Desktop 1:1 对齐）：
+// SEARXNG 必填合法 HTTP/HTTPS URL；其余引擎留空放行走默认端点、非空严格校验。
+fun validateWebSearchInstanceUrl(engine: WebSearchEngine, rawUrl: String): String? =
+    when (engine) {
+        WebSearchEngine.SEARXNG -> validateHttpUrl(rawUrl, "SearXNG 实例地址")
+        WebSearchEngine.ZHIPU,
+        WebSearchEngine.BRAVE,
+        WebSearchEngine.EXA,
+        WebSearchEngine.DEEPSEEK,
+        -> validateOptionalHttpUrl(rawUrl, "搜索引擎实例地址")
+    }
 
 @Serializable
 data class WebSearchSettings(val services: List<WebSearchService> = emptyList()) {

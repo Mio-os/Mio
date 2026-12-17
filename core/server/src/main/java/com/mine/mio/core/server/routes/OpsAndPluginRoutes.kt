@@ -1,12 +1,15 @@
 package com.mine.mio.core.server.routes
 
 import com.mine.mio.core.domain.session.IndexedSessionEvent
+import com.mine.mio.core.model.WebSearchQueryResult
+import com.mine.mio.core.model.validateWebSearchInstanceUrl
 import com.mine.mio.core.plugin.PluginException
 import com.mine.mio.core.plugin.PluginManifest
 import com.mine.mio.core.plugin.StagedPlugin
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.api.ApiError
+import com.mine.mio.core.server.api.ApiErrorCodes
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.BrokenPluginDto
 import com.mine.mio.core.server.api.DevPluginDto
@@ -100,8 +103,23 @@ private fun Route.installWebSearchRoutes(services: MioServerServices, eventBus: 
         put("/services") {
             val repo = services.webSearchSettings ?: return@put call.respondNotImplemented("webSearchSettings")
             val body = call.receive<WebSearchSaveDto>()
-            repo.save(body.service, body.creating)
-            eventBus.invalidate(InvalidateScopes.WEB_SEARCH, body.service.id)
+            val urlError = validateWebSearchInstanceUrl(body.service.connection.engine, body.service.connection.instanceUrl)
+            if (urlError != null) {
+                return@put call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, urlError)
+            }
+            val normalizedService = body.service.copy(
+                connection = body.service.connection.copy(instanceUrl = body.service.connection.instanceUrl.trim()),
+            )
+            try {
+                repo.save(normalizedService, body.creating)
+            } catch (e: IllegalArgumentException) {
+                return@put call.respondError(
+                    HttpStatusCode.BadRequest,
+                    ApiErrorCodes.BAD_REQUEST,
+                    e.message?.takeIf { it.isNotBlank() } ?: "搜索服务配置无效",
+                )
+            }
+            eventBus.invalidate(InvalidateScopes.WEB_SEARCH, normalizedService.id)
             call.respond(BoolResponseDto(true))
         }
         patch("/services/{id}/enabled") {
@@ -122,7 +140,12 @@ private fun Route.installWebSearchRoutes(services: MioServerServices, eventBus: 
         post("/query") {
             val repo = services.webSearch ?: return@post call.respondNotImplemented("webSearch")
             val body = call.receive<WebSearchExecuteDto>()
-            call.respond(repo.search(body.connection, body.query, body.limit))
+            val urlError = validateWebSearchInstanceUrl(body.connection.engine, body.connection.instanceUrl)
+            if (urlError != null) {
+                return@post call.respond(WebSearchQueryResult(query = body.query.trim(), error = urlError))
+            }
+            val cleanConn = body.connection.copy(instanceUrl = body.connection.instanceUrl.trim())
+            call.respond(repo.search(cleanConn, body.query, body.limit))
         }
     }
 }

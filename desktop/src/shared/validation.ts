@@ -48,6 +48,18 @@ export function validateOptionalHttpUrl(raw: string, label = "Base URL"): string
   return validateHttpUrl(raw, label);
 }
 
+/**
+ * 校验联网搜索引擎实例地址（与 Rust `validate_web_search_instance_url` / Kotlin `validateWebSearchInstanceUrl` 1:1 对齐）：
+ * - SEARXNG：必填合法 HTTP/HTTPS URL；
+ * - 其他引擎（ZHIPU / BRAVE / EXA / DEEPSEEK）：留空放行走官方默认端点，非空严格按 HTTP/HTTPS URL 校验。
+ */
+export function validateWebSearchInstanceUrl(engine: string, raw: string): string | null {
+  if (engine === "SEARXNG") {
+    return validateHttpUrl(raw, "SearXNG 实例地址");
+  }
+  return validateOptionalHttpUrl(raw, "搜索引擎实例地址");
+}
+
 /** 校验显示正则表达式（支持 `/pattern/flags` 与裸模式，1:1 对齐 Rust `validate_regex_pattern`）。 */
 export function validateRegexPattern(raw: string): string | null {
   if (!raw.trim()) {

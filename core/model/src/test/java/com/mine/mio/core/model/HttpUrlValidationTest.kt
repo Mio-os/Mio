@@ -101,4 +101,48 @@ class HttpUrlValidationTest {
             validateOptionalHttpUrl("not-a-valid-url", "Base URL"),
         )
     }
+
+    @Test
+    fun `validateWebSearchInstanceUrl 正反例边界对齐 Rust 与桌面端`() {
+        // 正例：SEARXNG 合法边界
+        for (url in listOf(
+            "  https://searx.example.com  ",
+            "http://127.0.0.1:8080",
+            "http://localhost:8080/search",
+            "http://[::1]:8080",
+        )) {
+            assertNull(validateWebSearchInstanceUrl(WebSearchEngine.SEARXNG, url), "expected valid SEARXNG URL: $url")
+        }
+        // 正例：非 SEARXNG 允许空串或合法自定义 URL
+        for (engine in listOf(WebSearchEngine.ZHIPU, WebSearchEngine.BRAVE, WebSearchEngine.EXA, WebSearchEngine.DEEPSEEK)) {
+            assertNull(validateWebSearchInstanceUrl(engine, ""))
+            assertNull(validateWebSearchInstanceUrl(engine, "   "))
+            assertNull(validateWebSearchInstanceUrl(engine, "  https://proxy.example.com/search  "))
+        }
+
+        // 反例：SEARXNG 空串/非法格式/非法协议/含空格
+        assertEquals("请填写 SearXNG 实例地址", validateWebSearchInstanceUrl(WebSearchEngine.SEARXNG, ""))
+        assertEquals("请填写 SearXNG 实例地址", validateWebSearchInstanceUrl(WebSearchEngine.SEARXNG, "   "))
+        assertEquals(
+            "SearXNG 实例地址 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+            validateWebSearchInstanceUrl(WebSearchEngine.SEARXNG, "invalid-url"),
+        )
+        assertEquals(
+            "SearXNG 实例地址 格式无效：仅支持 http:// 或 https:// 协议（当前为 ftp://）",
+            validateWebSearchInstanceUrl(WebSearchEngine.SEARXNG, "ftp://searx.example.com"),
+        )
+        assertEquals(
+            "SearXNG 实例地址 格式无效：不能包含空格或换行",
+            validateWebSearchInstanceUrl(WebSearchEngine.SEARXNG, "https://a b.com"),
+        )
+        assertTrue(validateWebSearchInstanceUrl(WebSearchEngine.SEARXNG, "http://")!!.startsWith("SearXNG 实例地址 格式无效："))
+
+        // 反例：非 SEARXNG 引擎传入非空非法 URL
+        for (engine in listOf(WebSearchEngine.ZHIPU, WebSearchEngine.BRAVE, WebSearchEngine.EXA, WebSearchEngine.DEEPSEEK)) {
+            assertEquals(
+                "搜索引擎实例地址 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+                validateWebSearchInstanceUrl(engine, "invalid-url"),
+            )
+        }
+    }
 }
