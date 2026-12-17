@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.feature.preset.component.PresetDetailContent
@@ -27,15 +28,18 @@ fun PresetDetailScreen(
 ) {
     remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarState = rememberAppSnackbarState()
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     LaunchedEffect(presetId) { viewModel.load(presetId) }
+    LaunchedEffect(viewModel) { viewModel.events.collect { snackbarState.show(it) } }
 
     val saveAndBack: () -> Unit = {
         scope.launch {
-            viewModel.saveIfDirty()
-            onBack()
+            if (viewModel.saveIfDirty()) {
+                onBack()
+            }
         }
     }
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
@@ -45,12 +49,14 @@ fun PresetDetailScreen(
         selectedTab = selectedTab,
         onTabSelect = { selectedTab = it },
         onBack = saveAndBack,
+        onDiscard = onBack,
         onNameChange = viewModel::onNameChange,
         onSquashChange = viewModel::onSquashChange,
         onEntryClick = { entryIndex ->
             scope.launch {
-                viewModel.saveIfDirty()
-                viewModel.entryOf(entryIndex)?.let(onEntryClick)
+                if (viewModel.saveIfDirty()) {
+                    viewModel.entryOf(entryIndex)?.let(onEntryClick)
+                }
             }
         },
         onCreateEntry = viewModel::onCreateEntry,

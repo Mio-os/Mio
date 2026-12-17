@@ -1,11 +1,15 @@
 package com.mine.mio.feature.preset
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.TavernPreset
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -35,9 +39,11 @@ class PresetDetailViewModelTest {
     private class FakePresetRepository : PresetRepository {
         private val byId = mutableMapOf<String, TavernPreset>()
         val upserts = mutableListOf<TavernPreset>()
+        var upsertError: Throwable? = null
         override val presets: Flow<List<TavernPreset>> get() = TODO()
         override suspend fun getById(id: String): TavernPreset? = byId[id]
         override suspend fun upsert(preset: TavernPreset) {
+            upsertError?.let { throw it }
             upserts += preset
             byId[preset.id] = preset
         }
@@ -232,6 +238,24 @@ class PresetDetailViewModelTest {
         assertEquals(vm.uiState.value.entries, saved.entries, "整组聚合 upsert（头 + 全部明细一次重建）")
         assertTrue(saved.entries[0].enabled, "开关改动随整组落库")
         assertFalse(vm.uiState.value.dirty, "落库后脏位复位")
+    }
+
+    @Test
+    fun `saveIfDirty遇服务端异常返回false保留脏态并回显错误不崩溃`() = runTest {
+        val repo = FakePresetRepository().apply {
+            seed(preset("p1", "甲", listOf(e(0, "a"))))
+            upsertError = IOException("保存超时")
+        }
+        val vm = PresetDetailViewModel(repo)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        vm.load("p1")
+        vm.onNameChange("新名称")
+        assertFalse(vm.saveIfDirty(), "落库失败返回 false 阻止退出并保留未保存草稿")
+        assertTrue(vm.uiState.value.dirty)
+        assertEquals("保存超时", vm.uiState.value.errorMessage)
+        assertEquals(AppSnackbarNotice("保存超时", AppSnackbarType.Error), notices.last())
     }
 
     private companion object {

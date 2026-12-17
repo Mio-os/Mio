@@ -23,6 +23,7 @@ import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SwipeDeleteCard
 import com.mine.mio.core.designsystem.component.editorSwitchColors
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -40,8 +41,12 @@ fun RegexScreen(
     onBack: () -> Unit = {},
     onScriptClick: (RegexScript) -> Unit = {},
 ) {
+    val snackbarState = rememberAppSnackbarState()
     LaunchedEffect(ownerAssistantId, groupId) {
         viewModel.load(ownerAssistantId, groupId)
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { snackbarState.show(it) }
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }

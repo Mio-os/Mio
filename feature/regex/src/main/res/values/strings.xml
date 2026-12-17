@@ -43,6 +43,7 @@
     <string name="regex_section_basic">基本信息</string>
     <string name="regex_field_name">脚本名称</string>
     <string name="regex_field_find">查找正则</string>
+    <string name="regex_field_find_placeholder">例如：&lt;think&gt;.*?&lt;/think&gt; 或 /pattern/gi</string>
     <string name="regex_field_replace">替换为</string>
     <string name="regex_field_trim">修剪字符串</string>
     <string name="regex_field_trim_placeholder">每行一个，仅对捕获组生效</string>
@@ -60,4 +61,5 @@
     <string name="regex_option_prompt_only">仅格式提示</string>
     <string name="regex_option_substitute_regex">替换串中的宏</string>
     <string name="regex_save">保存</string>
+    <string name="regex_discard">放弃</string>
 </resources>

@@ -42,8 +42,15 @@ internal fun EntryProviderScope<NavKey>.tavernEntries(
             groupId = key.groupId,
             onBack = { backStack.removeLastOrNull() },
             onScriptClick = { script ->
-                slots.regexScript.value = script
-                backStack.add(RegexDetailRoute(scriptId = script.id))
+                slots.regexScript.value = script.takeIf { it.id.isNotBlank() }
+                backStack.add(
+                    RegexDetailRoute(
+                        scriptId = script.id,
+                        ownerAssistantId = script.ownerAssistantId,
+                        groupId = script.groupId,
+                        initialName = if (script.id.isBlank()) script.name else "",
+                    ),
+                )
             },
         )
     }
@@ -51,7 +58,9 @@ internal fun EntryProviderScope<NavKey>.tavernEntries(
         RegexDetailScreen(
             scriptId = key.scriptId,
             ownerAssistantId = key.ownerAssistantId,
-            fallback = slots.regexScript.value,
+            groupId = key.groupId,
+            initialName = key.initialName,
+            fallback = slots.regexScript.value?.takeIf { key.scriptId.isNotBlank() && it.id == key.scriptId },
             onBack = { backStack.removeLastOrNull() },
         )
     }

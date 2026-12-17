@@ -10,6 +10,11 @@ data class RegexRoute(
     val groupId: String? = null,
 ) : NavKey
 
-// 显示正则脚本编辑器路由：scriptId 空串 = 新建；ownerAssistantId 仅新建时生效。
+// 显示正则脚本编辑器路由：scriptId 空串 = 新建草稿（未落库）；ownerAssistantId/groupId/initialName 仅新建时生效。
 @Serializable
-data class RegexDetailRoute(val scriptId: String, val ownerAssistantId: String? = null) : NavKey
+data class RegexDetailRoute(
+    val scriptId: String,
+    val ownerAssistantId: String? = null,
+    val groupId: String? = null,
+    val initialName: String = "",
+) : NavKey
