@@ -75,6 +75,146 @@ type SetState = (
 
 let timelineFetchSeq = 0;
 
+interface InvalidateDispatchContext {
+  set: SetState;
+  get: () => ChatState;
+  client: MioBackendClient | null;
+  ev: Record<string, unknown>;
+  targetId: string | null;
+  activeSid: string | null;
+  pageCache: ReturnType<typeof usePageCacheStore.getState>;
+  isStale: () => boolean;
+}
+
+type InvalidateHandler = (ctx: InvalidateDispatchContext) => void;
+
+const handleBackgroundRefresh: InvalidateHandler = ({ set, activeSid, pageCache }) => {
+  pageCache.markSessionLogsStale(activeSid);
+  set((s) => ({ backgroundRevision: s.backgroundRevision + 1 }));
+};
+
+const handleCreationProfileInvalidate: InvalidateHandler = ({ client }) => {
+  if (!client) return;
+  useCreationStore.getState().invalidateProfiles();
+  void useCreationStore.getState().hydrate(client, true);
+};
+
+function refreshClientField<K extends keyof ChatState>(
+  ctx: InvalidateDispatchContext,
+  loader: (client: MioBackendClient) => Promise<ChatState[K]>,
+  field: K,
+) {
+  if (!ctx.client) return;
+  loader(ctx.client)
+    .then((value) => {
+      if (!ctx.isStale()) ctx.set({ [field]: value } as Partial<ChatState>);
+    })
+    .catch(() => {});
+}
+
+const INVALIDATE_DISPATCH: Record<string, InvalidateHandler> = {
+  all: ({ get, client, pageCache }) => {
+    if (!client) return;
+    pageCache.markUsageStale();
+    pageCache.markSessionLogsStale(null);
+    useCreationStore.getState().invalidateProfiles();
+    void get().hydrateFromClient(client).catch(() => {});
+  },
+  messages: ({ set, get, client, ev, targetId, activeSid, pageCache, isStale }) => {
+    pageCache.markUsageStale();
+    if (!activeSid || (targetId && activeSid !== targetId)) {
+      pageCache.markSessionLogsStale(targetId);
+      return;
+    }
+    pageCache.markSessionLogsStale(activeSid);
+    const committed = ev.message as ChatMessage | null | undefined;
+    if (committed && committed.id && targetId === activeSid) {
+      timelineFetchSeq += 1;
+      let clearedLive = false;
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
+      set((s) => {
+        const evVersions = Array.isArray(ev.versions) ? (ev.versions as string[]) : null;
+        const replacingId =
+          s.liveReply &&
+          (s.liveReply.replyId === evReplyId || s.liveReply.replyId === committed.id)
+            ? s.liveReply.replacingMessageId
+            : null;
+        const merged = mergeCommittedMessage(
+          s.messages,
+          s.versions,
+          committed,
+          evReplyId,
+          evVersions,
+          replacingId,
+        );
+        clearedLive = shouldClearLiveReplyOnCommit(
+          s.liveReply,
+          committed.id,
+          evReplyId,
+          merged.siblingIds,
+        );
+        return {
+          messages: merged.messages,
+          versions: merged.versions,
+          liveReply: clearedLive ? null : s.liveReply,
+        };
+      });
+      if (clearedLive) {
+        markReplyTerminated(activeSid, evReplyId ?? committed.id);
+        bumpSessionDomain(activeSid, "liveState");
+      }
+      if (committed.role !== "User") {
+        reconcileOptimisticIfNeeded(set, get, client, activeSid, isStale);
+      }
+    } else if (client) {
+      const fetchSeq = ++timelineFetchSeq;
+      client
+        .getTimeline(activeSid)
+        .then((tl) => {
+          if (!isStale() && get().activeSessionId === activeSid && timelineFetchSeq === fetchSeq) {
+            set({ messages: tl.messages, versions: tl.versions });
+          }
+        })
+        .catch(() => {});
+    }
+  },
+  sessions: (ctx) => {
+    if (!ctx.client) return;
+    ctx.pageCache.markUsageStale();
+    ctx.pageCache.markSessionLogsStale(ctx.targetId ?? ctx.activeSid);
+    ctx.set((s) => ({ backgroundRevision: s.backgroundRevision + 1 }));
+    refreshClientField(ctx, (c) => c.listSessions(), "sessions");
+    void ctx.get().refreshSubagents(ctx.client);
+  },
+  background_jobs: handleBackgroundRefresh,
+  active_automations: handleBackgroundRefresh,
+  providers: (ctx) => refreshClientField(ctx, (c) => c.listProviders(), "providers"),
+  assistants: (ctx) => refreshClientField(ctx, (c) => c.listAssistants(), "assistants"),
+  models: (ctx) => {
+    if (!ctx.client) return;
+    useCreationStore.getState().invalidateProfiles();
+    refreshClientField(ctx, (c) => c.listModels(), "models");
+  },
+  config: (ctx) => refreshClientField(ctx, (c) => c.getGlobalConfig(), "globalConfig"),
+  image_gen: handleCreationProfileInvalidate,
+  video_gen: handleCreationProfileInvalidate,
+  media: ({ client }) => {
+    if (client) void useCreationStore.getState().refreshWorks(client);
+  },
+  workspace: ({ set, get, client, isStale }) => {
+    if (!client) return;
+    client
+      .listWorkspaces()
+      .then((workspaces) => {
+        if (isStale()) return;
+        const cur = get().activeWorkspaceId;
+        const nextActive = workspaces.some((w) => w.id === cur) ? cur : (workspaces[0]?.id ?? null);
+        set({ workspaces, activeWorkspaceId: nextActive });
+      })
+      .catch(() => {});
+  },
+};
+
 function reconcileOptimisticIfNeeded(
   set: SetState,
   get: () => ChatState,
@@ -404,141 +544,16 @@ export function dispatchServerEvent(
       const targetId = ev.id ? String(ev.id) : null;
       const pageCache = usePageCacheStore.getState();
       if (scope) pageCache.bumpScope(scope);
-
-      if (scope === "all" && client) {
-        pageCache.markUsageStale();
-        pageCache.markSessionLogsStale(null);
-        useCreationStore.getState().invalidateProfiles();
-        void get().hydrateFromClient(client).catch(() => {});
-        break;
-      }
-
-      const activeSid = get().activeSessionId;
-      if (scope === "messages" && activeSid && (!targetId || activeSid === targetId)) {
-        pageCache.markUsageStale();
-        pageCache.markSessionLogsStale(activeSid);
-        const committed = ev.message as ChatMessage | null | undefined;
-        if (committed && committed.id && targetId === activeSid) {
-          timelineFetchSeq += 1;
-          let clearedLive = false;
-          const evReplyId = ev.replyId ? String(ev.replyId) : null;
-          set((s) => {
-            const evVersions = Array.isArray(ev.versions) ? (ev.versions as string[]) : null;
-            const replacingId =
-              s.liveReply &&
-              (s.liveReply.replyId === evReplyId || s.liveReply.replyId === committed.id)
-                ? s.liveReply.replacingMessageId
-                : null;
-            const merged = mergeCommittedMessage(
-              s.messages,
-              s.versions,
-              committed,
-              evReplyId,
-              evVersions,
-              replacingId,
-            );
-            clearedLive = shouldClearLiveReplyOnCommit(
-              s.liveReply,
-              committed.id,
-              evReplyId,
-              merged.siblingIds,
-            );
-            return {
-              messages: merged.messages,
-              versions: merged.versions,
-              liveReply: clearedLive ? null : s.liveReply,
-            };
-          });
-          if (clearedLive) {
-            markReplyTerminated(activeSid, evReplyId ?? committed.id);
-            bumpSessionDomain(activeSid, "liveState");
-          }
-          if (committed.role !== "User") {
-            reconcileOptimisticIfNeeded(set, get, client, activeSid, isStale);
-          }
-        } else if (client) {
-          const fetchSeq = ++timelineFetchSeq;
-          client
-            .getTimeline(activeSid)
-            .then((tl) => {
-              if (
-                !isStale() &&
-                get().activeSessionId === activeSid &&
-                timelineFetchSeq === fetchSeq
-              ) {
-                set({ messages: tl.messages, versions: tl.versions });
-              }
-            })
-            .catch(() => {});
-        }
-      } else if (scope === "messages") {
-        pageCache.markUsageStale();
-        pageCache.markSessionLogsStale(targetId);
-      } else if (scope === "sessions" && client) {
-        pageCache.markUsageStale();
-        pageCache.markSessionLogsStale(targetId ?? activeSid);
-        set((s) => ({ backgroundRevision: s.backgroundRevision + 1 }));
-        client
-          .listSessions()
-          .then((sessions) => {
-            if (!isStale()) set({ sessions });
-          })
-          .catch(() => {});
-        void get().refreshSubagents(client);
-      } else if (scope === "background_jobs" || scope === "active_automations") {
-        pageCache.markSessionLogsStale(activeSid);
-        set((s) => ({ backgroundRevision: s.backgroundRevision + 1 }));
-      } else if (scope === "providers" && client) {
-        client
-          .listProviders()
-          .then((providers) => {
-            if (!isStale()) set({ providers });
-          })
-          .catch(() => {});
-      } else if (scope === "assistants" && client) {
-        client
-          .listAssistants()
-          .then((assistants) => {
-            if (!isStale()) set({ assistants });
-          })
-          .catch(() => {});
-      } else if (scope === "models" && client) {
-        useCreationStore.getState().invalidateProfiles();
-        client
-          .listModels()
-          .then((models) => {
-            if (!isStale()) set({ models });
-          })
-          .catch(() => {});
-      } else if (scope === "config" && client) {
-        client
-          .getGlobalConfig()
-          .then((globalConfig) => {
-            if (!isStale()) set({ globalConfig });
-          })
-          .catch(() => {});
-      } else if (
-        (scope === "image_gen" || scope === "video_gen" || scope === "media") &&
-        client
-      ) {
-        if (scope === "image_gen" || scope === "video_gen") {
-          useCreationStore.getState().invalidateProfiles();
-          void useCreationStore.getState().hydrate(client, true);
-        } else {
-          void useCreationStore.getState().refreshWorks(client);
-        }
-      } else if (scope === "workspace" && client) {
-        client
-          .listWorkspaces()
-          .then((workspaces) => {
-            if (isStale()) return;
-            const cur = get().activeWorkspaceId;
-            const nextActive =
-              workspaces.some((w) => w.id === cur) ? cur : (workspaces[0]?.id ?? null);
-            set({ workspaces, activeWorkspaceId: nextActive });
-          })
-          .catch(() => {});
-      }
+      INVALIDATE_DISPATCH[scope]?.({
+        set,
+        get,
+        client,
+        ev: ev as Record<string, unknown>,
+        targetId,
+        activeSid: get().activeSessionId,
+        pageCache,
+        isStale,
+      });
       break;
     }
   }

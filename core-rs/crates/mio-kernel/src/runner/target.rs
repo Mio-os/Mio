@@ -1,12 +1,12 @@
 //! 回合目标解析与工作区项目规范 / 知识库检索辅助。
 
+use crate::effective_config::EffectiveSessionConfig;
 use mio_db::MioDb;
 use mio_model::{
     ChatMessage, ChatMessagePart, ChatRole, ModelInfo, ModelType, Provider, SandboxMode,
-    SandboxNetworkPolicy, TavernPreset, BUILTIN_PRESET_ID,
+    TavernPreset, BUILTIN_PRESET_ID,
 };
 use mio_prompt::PipelineCard;
-use serde_json::json;
 use std::path::Path;
 
 const MAX_PROJECT_INSTRUCTIONS_BYTES: usize = 48 * 1024;
@@ -22,12 +22,11 @@ pub(super) struct ResolvedTurnTarget {
     pub preset: Option<TavernPreset>,
     pub workspace_id: Option<String>,
     pub workenv_id: Option<String>,
-    pub workspace_cwd: Option<String>,
     pub knowledge_base_id: Option<String>,
     pub local_tools: Vec<String>,
     pub sandbox_mode: SandboxMode,
     pub sandbox_allow_network: bool,
-    pub effective_config: serde_json::Value,
+    pub effective_config: EffectiveSessionConfig,
 }
 
 pub(super) async fn resolve_turn_target(
@@ -45,31 +44,15 @@ pub(super) async fn resolve_turn_target(
         let models = d.list_models(None)?;
         let providers = d.list_providers()?;
 
-        let mut effective_config = d.get_global_config().unwrap_or_else(|_| json!({}));
-        if let (Some(base), Some(ov)) = (
-            effective_config.as_object_mut(),
-            session.config.as_ref().and_then(|c| c.as_object()),
-        ) {
-            for (k, v) in ov {
-                base.insert(k.clone(), v.clone());
-            }
-        }
-
-        let cfg_str = |key: &str| -> Option<String> {
-            effective_config
-                .get(key)
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned)
-        };
+        let global = d.get_global_config().unwrap_or_else(|_| serde_json::json!({}));
+        let effective_config = EffectiveSessionConfig::merge(global, session.config.as_ref());
 
         let wanted_model_id = session
             .model_id
             .as_deref()
             .filter(|s| !s.trim().is_empty())
             .map(ToOwned::to_owned)
-            .or_else(|| cfg_str("chatModelId"))
+            .or_else(|| effective_config.str_field("chatModelId"))
             .or_else(|| {
                 (!selection.model_id.trim().is_empty()).then_some(selection.model_id.clone())
             });
@@ -103,35 +86,16 @@ pub(super) async fn resolve_turn_target(
             PipelineCard::default()
         };
 
-        let preset_id = cfg_str("presetId").unwrap_or_else(|| BUILTIN_PRESET_ID.to_string());
+        let preset_id = effective_config
+            .str_field("presetId")
+            .unwrap_or_else(|| BUILTIN_PRESET_ID.to_string());
         let preset = d.get_preset(&preset_id).ok().flatten();
-        let workspace_id = cfg_str("workspaceId");
-        let workenv_id = cfg_str("workenvId");
-        let workspace_cwd = cfg_str("workspaceCwd");
-        let knowledge_base_id = cfg_str("knowledgeBaseId");
-        let local_tools: Vec<String> = effective_config
-            .get("localTools")
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(str::trim).filter(|s| !s.is_empty()))
-                    .map(ToOwned::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        let sandbox_mode = cfg_str("sandboxMode")
-            .map(|raw| SandboxMode::parse_wire(&raw))
-            .or_else(|| {
-                effective_config
-                    .get("sandboxMode")
-                    .and_then(|v| v.as_bool())
-                    .map(|b| if b { SandboxMode::Strict } else { SandboxMode::Off })
-            })
-            .unwrap_or(SandboxMode::Off);
-        let sandbox_allow_network = cfg_str("sandboxNetwork")
-            .map(|raw| SandboxNetworkPolicy::parse_wire(&raw).allows_network())
-            .unwrap_or(true);
+        let workspace_id = effective_config.workspace_id();
+        let workenv_id = effective_config.workenv_id();
+        let knowledge_base_id = effective_config.knowledge_base_id();
+        let local_tools = effective_config.local_tools();
+        let sandbox_mode = effective_config.resolve_sandbox_mode();
+        let sandbox_allow_network = effective_config.resolve_sandbox_allow_network();
 
         Ok(Ok(ResolvedTurnTarget {
             assistant_id: session.assistant_id,
@@ -141,7 +105,6 @@ pub(super) async fn resolve_turn_target(
             preset,
             workspace_id,
             workenv_id,
-            workspace_cwd,
             knowledge_base_id,
             local_tools,
             sandbox_mode,

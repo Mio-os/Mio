@@ -68,6 +68,50 @@ impl ProviderKind {
             Self::Voice => "VOICE",
         }
     }
+
+    /// 对齐 JVM `ProviderKind.allows(ModelType)`：区分通用模型提供商与语音专用渠道允许挂载的模型类型。
+    pub fn allows(self, model_type: ModelType) -> bool {
+        match self {
+            Self::Model => matches!(
+                model_type,
+                ModelType::Chat | ModelType::Embedding | ModelType::Image | ModelType::Rerank
+            ),
+            Self::Voice => matches!(model_type, ModelType::Tts | ModelType::Asr),
+        }
+    }
+
+    /// 远端模型目录启发式定型（双核单一口径，严格遵守 `ProviderKind::allows` 边界）：
+    /// - 通用模型提供商（`Model`）绝不将远端条目误判为 `Tts`/`Asr`；
+    /// - 语音渠道（`Voice`）仅产出 `Tts`/`Asr`。
+    pub fn infer_model_type(self, wire_id: &str) -> ModelType {
+        let lower = wire_id.trim().to_ascii_lowercase();
+        let candidate = if lower.contains("embed") {
+            ModelType::Embedding
+        } else if lower.contains("rerank") {
+            ModelType::Rerank
+        } else if lower.contains("tts") {
+            ModelType::Tts
+        } else if lower.contains("whisper") || lower.contains("transcribe") || lower.contains("asr")
+        {
+            ModelType::Asr
+        } else if lower.contains("image")
+            || lower.contains("dall-e")
+            || lower.contains("imagen")
+            || lower.contains("flux")
+        {
+            ModelType::Image
+        } else {
+            ModelType::Chat
+        };
+        if self.allows(candidate) {
+            candidate
+        } else {
+            match self {
+                Self::Model => ModelType::Chat,
+                Self::Voice => ModelType::Tts,
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -238,4 +282,44 @@ pub struct ModelInfo {
     pub capability_config: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_output_tokens: Option<i32>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_kind_allows_and_infers_model_types_within_bounds() {
+        assert!(ProviderKind::Model.allows(ModelType::Chat));
+        assert!(ProviderKind::Model.allows(ModelType::Embedding));
+        assert!(ProviderKind::Model.allows(ModelType::Image));
+        assert!(ProviderKind::Model.allows(ModelType::Rerank));
+        assert!(!ProviderKind::Model.allows(ModelType::Tts));
+        assert!(!ProviderKind::Model.allows(ModelType::Asr));
+
+        assert!(ProviderKind::Voice.allows(ModelType::Tts));
+        assert!(ProviderKind::Voice.allows(ModelType::Asr));
+        assert!(!ProviderKind::Voice.allows(ModelType::Chat));
+        assert!(!ProviderKind::Voice.allows(ModelType::Image));
+
+        // 正例：图像、嵌入、重排与聊天模型在通用 MODEL 提供商下精准定型
+        assert_eq!(ProviderKind::Model.infer_model_type("gpt-image-1"), ModelType::Image);
+        assert_eq!(ProviderKind::Model.infer_model_type("dall-e-3"), ModelType::Image);
+        assert_eq!(ProviderKind::Model.infer_model_type("imagen-3.0-generate-002"), ModelType::Image);
+        assert_eq!(ProviderKind::Model.infer_model_type("flux-1.1-pro"), ModelType::Image);
+        assert_eq!(ProviderKind::Model.infer_model_type("text-embedding-3-large"), ModelType::Embedding);
+        assert_eq!(ProviderKind::Model.infer_model_type("bge-reranker-v2"), ModelType::Rerank);
+        assert_eq!(ProviderKind::Model.infer_model_type("gpt-5"), ModelType::Chat);
+
+        // 反例：通用 MODEL 提供商遇到 tts/whisper/asr 绝不可越界归为 Tts/Asr
+        assert_eq!(ProviderKind::Model.infer_model_type("gpt-4o-mini-tts"), ModelType::Chat);
+        assert_eq!(ProviderKind::Model.infer_model_type("whisper-1"), ModelType::Chat);
+        assert_eq!(ProviderKind::Model.infer_model_type("gpt-4o-transcribe"), ModelType::Chat);
+
+        // 正反例：VOICE 渠道仅允许 Tts/Asr，其余回退 Tts
+        assert_eq!(ProviderKind::Voice.infer_model_type("tts-1-hd"), ModelType::Tts);
+        assert_eq!(ProviderKind::Voice.infer_model_type("whisper-large-v3"), ModelType::Asr);
+        assert_eq!(ProviderKind::Voice.infer_model_type("paraformer-asr"), ModelType::Asr);
+        assert_eq!(ProviderKind::Voice.infer_model_type("cosyvoice-v2"), ModelType::Tts);
+    }
 }

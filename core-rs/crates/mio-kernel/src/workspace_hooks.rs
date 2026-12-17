@@ -4,13 +4,14 @@
 //!   待用户经 `/api/v1/workspaces/{id}/hooks/trust` 显式确认指纹后放行；
 //! - 已信任的工作区钩子在 `SandboxMode::Strict` 下同样走 `ProcessManager` OS 沙箱执行。
 
+use crate::effective_config::EffectiveSessionConfig;
 use async_trait::async_trait;
 use mio_agent::{AgentHook, HookEvent, HookVerdict};
 use mio_db::MioDb;
 use mio_model::SandboxMode;
 use mio_tools::{ProcessManager, ProcessStatus, SandboxExecSpec, WorkspaceStore};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
@@ -237,42 +238,12 @@ impl WorkspaceHookRunner {
     }
 
     async fn resolve_session_workspace(&self, session_id: &str) -> (String, PathBuf, SandboxMode) {
-        let db = self.db.clone();
-        let sid = session_id.to_string();
-        let (ws_id, explicit_cwd, sandbox_mode) = db
-            .run_blocking(move |d| {
-                let mut eff = d.get_global_config().unwrap_or_else(|_| json!({}));
-                if let (Some(base), Ok(Some(ov))) = (eff.as_object_mut(), d.get_session_config(&sid)) {
-                    if let Some(om) = ov.as_object() {
-                        for (k, v) in om {
-                            base.insert(k.clone(), v.clone());
-                        }
-                    }
-                }
-                let ws = eff
-                    .get("workspaceId")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or("default")
-                    .to_string();
-                let explicit_cwd = eff
-                    .get("workspaceCwd")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty() && *s != "/workspace")
-                    .map(PathBuf::from)
-                    .filter(|p| p.is_dir());
-                let sb = eff
-                    .get("sandboxMode")
-                    .and_then(Value::as_str)
-                    .map(SandboxMode::parse_wire)
-                    .unwrap_or(SandboxMode::Off);
-                Ok((ws, explicit_cwd, sb))
-            })
+        let eff = EffectiveSessionConfig::load(&self.db, session_id)
             .await
-            .unwrap_or_else(|_| ("default".to_string(), None, SandboxMode::Off));
-        let root = explicit_cwd.unwrap_or_else(|| self.workspaces.resolve_dir(Some(&ws_id)));
+            .unwrap_or_default();
+        let ws_id = eff.workspace_id().unwrap_or_else(|| "default".to_string());
+        let root = eff.resolve_workspace_root(&self.workspaces, None, self.workspaces.default_dir());
+        let sandbox_mode = eff.resolve_sandbox_mode();
         (ws_id, root, sandbox_mode)
     }
 }
