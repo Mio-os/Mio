@@ -11,3 +11,6 @@ mio-model.workspace = true
 rand.workspace = true
 regex.workspace = true
 serde_json.workspace = true
+
+[lints]
+workspace = true

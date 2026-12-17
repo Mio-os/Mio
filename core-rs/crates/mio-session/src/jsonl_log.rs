@@ -239,40 +239,46 @@ impl JsonlSessionLog {
         session_id: &str,
         entry: &mio_model::IndexedSessionEventDto,
     ) -> Option<SessionEvent> {
-        const MAX_DETAIL_BYTES: u64 = 4 * 1024 * 1024;
         let safe_id = sanitize_session_id(session_id)?;
-        if entry.segment >= 0 && entry.bytes > 0 && entry.offset >= 0 {
-            let wanted = entry.bytes as u64;
-            let offset = entry.offset as u64;
-            if wanted <= MAX_DETAIL_BYTES {
-                let path = if entry.segment == 0 {
-                    self.root.join(format!("{safe_id}.jsonl"))
-                } else {
-                    self.root.join(format!("{safe_id}.{}.jsonl", entry.segment))
-                };
-                if let Ok(mut file) = File::open(&path) {
-                    let file_len = file.metadata().map(|m| m.len()).unwrap_or(0);
-                    if offset.checked_add(wanted).is_some_and(|end| end <= file_len)
-                        && file.seek(SeekFrom::Start(offset)).is_ok()
-                    {
-                        let mut buf = vec![0u8; wanted as usize];
-                        if file.read_exact(&mut buf).is_ok() {
-                            if let Ok(text) = std::str::from_utf8(&buf) {
-                                if let Ok(ev) = serde_json::from_str::<SessionEvent>(text.trim()) {
-                                    if ev.seq == entry.event.seq {
-                                        return Some(ev);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        if let Some(ev) = self.read_detail_at_offset(&safe_id, entry) {
+            return Some(ev);
         }
         self.read_indexed(session_id)
             .into_iter()
             .find(|e| e.event.seq == entry.event.seq)
             .map(|e| e.event)
+    }
+
+    fn read_detail_at_offset(
+        &self,
+        safe_id: &str,
+        entry: &mio_model::IndexedSessionEventDto,
+    ) -> Option<SessionEvent> {
+        const MAX_DETAIL_BYTES: u64 = 4 * 1024 * 1024;
+        if entry.segment < 0 || entry.bytes <= 0 || entry.offset < 0 {
+            return None;
+        }
+        let wanted = entry.bytes as u64;
+        let offset = entry.offset as u64;
+        if wanted > MAX_DETAIL_BYTES {
+            return None;
+        }
+        let path = if entry.segment == 0 {
+            self.root.join(format!("{safe_id}.jsonl"))
+        } else {
+            self.root.join(format!("{safe_id}.{}.jsonl", entry.segment))
+        };
+        let mut file = File::open(&path).ok()?;
+        let file_len = file.metadata().ok()?.len();
+        if !offset.checked_add(wanted).is_some_and(|end| end <= file_len) {
+            return None;
+        }
+        file.seek(SeekFrom::Start(offset)).ok()?;
+        let mut buf = vec![0u8; wanted as usize];
+        file.read_exact(&mut buf).ok()?;
+        let text = std::str::from_utf8(&buf).ok()?;
+        let ev = serde_json::from_str::<SessionEvent>(text.trim()).ok()?;
+        (ev.seq == entry.event.seq).then_some(ev)
     }
 
     /// 删除指定会话的所有主/滚动 JSONL 日志文件，并推进代际号使更早入队的异步追加自动失效。

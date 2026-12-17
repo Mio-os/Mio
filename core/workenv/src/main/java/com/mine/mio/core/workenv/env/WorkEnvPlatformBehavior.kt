@@ -77,6 +77,10 @@ interface WorkEnvPlatformBehavior {
 
     val hasBackgroundDaemonReclaimWarning: Boolean get() = false
 
+    val pollsStoragePermissionChanges: Boolean get() = false
+
+    val usesContainerRootfsFileView: Boolean get() = false
+
     fun defaultDescriptor(profile: PlatformWorkEnvProfile, defaultCwd: String): EnvironmentDescriptor =
         buildDesktopDescriptor(profile = profile, defaultCwd = defaultCwd, shellLabel = "bash/sh", chainHint = "")
 }
@@ -227,6 +231,10 @@ object AndroidWorkEnvBehavior : WorkEnvPlatformBehavior {
             }
         }
     }
+
+    override val pollsStoragePermissionChanges: Boolean get() = true
+
+    override val usesContainerRootfsFileView: Boolean get() = true
 
     override fun defaultDescriptor(profile: PlatformWorkEnvProfile, defaultCwd: String): EnvironmentDescriptor =
         EnvironmentDescriptor(

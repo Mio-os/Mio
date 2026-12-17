@@ -1,0 +1,48 @@
+{
+  "mio-harness-session-start": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python ../tools/agent-hooks/session_start.py",
+        "timeout": 10
+      }
+    ]
+  },
+  "mio-harness-pre-tool-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python ../tools/agent-hooks/pre_tool_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "mio-harness-post-tool-ast": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python ../tools/agent-hooks/post_tool_ast.py",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  },
+  "mio-harness-stop-manifest-guard": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python ../tools/agent-hooks/stop_manifest_guard.py",
+        "timeout": 15
+      }
+    ]
+  }
+}

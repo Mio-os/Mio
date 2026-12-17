@@ -243,15 +243,24 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                 {entries.map((entry) => {
                   const active = !entry.isDir && entry.relPath === selectedFile;
                   const isRootSkillMd = entry.relPath === "SKILL.md";
+                  const openEntry = () => {
+                    if (entry.isDir) {
+                      setDirPath(entry.relPath);
+                      void loadTree(skillName, entry.relPath);
+                    } else {
+                      void openFile(skillName, entry.relPath);
+                    }
+                  };
                   return (
                     <div
                       key={entry.relPath}
-                      onClick={() => {
-                        if (entry.isDir) {
-                          setDirPath(entry.relPath);
-                          void loadTree(skillName, entry.relPath);
-                        } else {
-                          void openFile(skillName, entry.relPath);
+                      role="button"
+                      tabIndex={0}
+                      onClick={openEntry}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          openEntry();
                         }
                       }}
                       className={`mio-pressable group flex cursor-pointer items-center justify-between gap-1.5 rounded-[8px] px-2 py-1.5 text-[12px] ${

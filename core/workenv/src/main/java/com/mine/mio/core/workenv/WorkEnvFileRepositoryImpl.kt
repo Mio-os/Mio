@@ -84,9 +84,9 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
         containerRootDir(envId)?.let(::HostDirectoryRootView)
 
     private fun containerRootDir(envId: String): File? {
-        val isAndroidProot = engine.platformProfile.osName.equals("Android", ignoreCase = true) &&
+        val usesProotView = engine.platformProfile.behavior.usesContainerRootfsFileView &&
             engine.platformProfile.supportsContainer
-        if (isAndroidProot) {
+        if (usesProotView) {
             val envDir = engine.envDirFor(envId) ?: return null
             if (RootfsDoctor.check(envDir) !is LinuxEnvStatus.Installed) return null
             return RootfsDoctor.envRootTree(envDir).takeIf { it.isDirectory }

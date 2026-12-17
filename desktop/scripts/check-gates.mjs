@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcRoot = path.resolve(__dirname, "..", "src");
@@ -58,7 +59,131 @@ const results = {
   wholeStoreLeaks: [],
   assetPathLeaks: [],
   silentCatchLeaks: [],
+  tsAstNestingLeaks: [],
+  tsAstComplexityLeaks: [],
 };
+
+const MAX_TS_CONTROL_NESTING = 6;
+const MAX_TS_CYCLOMATIC_COMPLEXITY = 75;
+
+/**
+ * 19 & 20. 使用真实 TypeScript 编译器 AST 扫描生产函数控制流嵌套深度（<= 6）与圈复杂度（<= 75）。
+ *          导出供单元测试做正反例校验；自动排除 `api/generated/`。
+ */
+export function auditTsAstComplexityAndNesting(rel, text) {
+  const nestingLeaks = [];
+  const complexityLeaks = [];
+  if (rel.startsWith("api/generated/")) return { nestingLeaks, complexityLeaks };
+  const kind = rel.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, kind);
+  const lines = text.split(/\r?\n/);
+
+  function isControlNode(node) {
+    return (
+      ts.isIfStatement(node) ||
+      ts.isSwitchStatement(node) ||
+      ts.isForStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isForOfStatement(node) ||
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node) ||
+      ts.isTryStatement(node)
+    );
+  }
+
+  function isElseIf(node) {
+    return ts.isIfStatement(node) && node.parent && ts.isIfStatement(node.parent) && node.parent.elseStatement === node;
+  }
+
+  function hasExemption(line0) {
+    for (let i = Math.max(0, line0 - 1); i <= Math.min(lines.length - 1, line0); i++) {
+      const low = lines[i].toLowerCase();
+      if (low.includes("ast-ok:") || low.includes("nesting-ok:") || low.includes("complexity-ok:")) return true;
+    }
+    return false;
+  }
+
+  function isFnNode(node) {
+    return (
+      ts.isFunctionDeclaration(node) ||
+      ts.isMethodDeclaration(node) ||
+      ts.isArrowFunction(node) ||
+      ts.isFunctionExpression(node)
+    );
+  }
+
+  function measureNesting(node, depth) {
+    let nextDepth = depth;
+    let best = { depth, pos: node.getStart(sf) };
+    if (isControlNode(node) && !isElseIf(node)) {
+      nextDepth = depth + 1;
+      best = { depth: nextDepth, pos: node.getStart(sf) };
+    }
+    ts.forEachChild(node, (child) => {
+      const sub = measureNesting(child, nextDepth);
+      if (sub.depth > best.depth) best = sub;
+    });
+    return best;
+  }
+
+  /** Per-function cyclomatic complexity: stop at nested function boundaries (measured independently). */
+  function measureOwnBranches(node, isRoot) {
+    if (!isRoot && isFnNode(node)) return 0;
+    let branches = 0;
+    if (
+      ts.isIfStatement(node) ||
+      ts.isForStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isForOfStatement(node) ||
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node) ||
+      ts.isCaseClause(node) ||
+      ts.isCatchClause(node) ||
+      ts.isConditionalExpression(node)
+    ) {
+      branches += 1;
+    } else if (
+      ts.isBinaryExpression(node) &&
+      (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ||
+        node.operatorToken.kind === ts.SyntaxKind.BarBarToken)
+    ) {
+      branches += 1;
+    }
+    ts.forEachChild(node, (child) => {
+      branches += measureOwnBranches(child, false);
+    });
+    return branches;
+  }
+
+  function visitAll(node, insideFn) {
+    if (isFnNode(node)) {
+      const fnLine = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line;
+      if (!insideFn) {
+        const peak = measureNesting(node, 0);
+        const peakLine = sf.getLineAndCharacterOfPosition(peak.pos).line;
+        if (peak.depth > MAX_TS_CONTROL_NESTING && !hasExemption(fnLine) && !hasExemption(peakLine)) {
+          nestingLeaks.push(`${rel}:${peakLine + 1}(depth=${peak.depth})`);
+        }
+      }
+      const cyclomatic = 1 + measureOwnBranches(node, true);
+      if (cyclomatic > MAX_TS_CYCLOMATIC_COMPLEXITY && !hasExemption(fnLine)) {
+        complexityLeaks.push(`${rel}:${fnLine + 1}(cc=${cyclomatic})`);
+      }
+      ts.forEachChild(node, (child) => visitAll(child, true));
+      return;
+    }
+    ts.forEachChild(node, (child) => visitAll(child, insideFn));
+  }
+
+  visitAll(sf, false);
+  return { nestingLeaks, complexityLeaks };
+}
+
+function checkTsAstControlNesting(rel, text) {
+  const { nestingLeaks, complexityLeaks } = auditTsAstComplexityAndNesting(rel, text);
+  results.tsAstNestingLeaks.push(...nestingLeaks);
+  results.tsAstComplexityLeaks.push(...complexityLeaks);
+}
 
 /**
  * 机械检查 `SETTINGS_ROUTE_TREE` 嵌套深度（1 级分组 -> 2 级业务页，严禁出现 3 级 `children:`）。
@@ -159,6 +284,7 @@ function walk(dir) {
       continue;
     }
     const rel = path.relative(srcRoot, full).replace(/\\/g, "/");
+    if (rel.startsWith("api/generated/")) continue;
 
     if (entry.name.endsWith(".css")) {
       const cssLines = fs.readFileSync(full, "utf8").split(/\r?\n/);
@@ -261,19 +387,25 @@ function walk(dir) {
     if ((rel.startsWith("api/") || rel.startsWith("store/")) && SILENT_CATCH_RE.test(text)) {
       results.silentCatchLeaks.push(rel);
     }
+
+    // 19. TypeScript 编译器 AST 控制流嵌套深度硬门（<= 6 层）
+    checkTsAstControlNesting(rel, text);
   }
 }
 
-walk(srcRoot);
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  walk(srcRoot);
 
-let failed = false;
-for (const [name, list] of Object.entries(results)) {
-  console.log(`${name}=${list.length}${list.length ? ` [${list.join(", ")}]` : ""}`);
-  if (list.length > 0) failed = true;
-}
+  let failed = false;
+  for (const [name, list] of Object.entries(results)) {
+    console.log(`${name}=${list.length}${list.length ? ` [${list.join(", ")}]` : ""}`);
+    if (list.length > 0) failed = true;
+  }
 
-if (failed) {
-  console.error("DESKTOP ARCHITECTURE GATES FAILED");
-  process.exit(1);
+  if (failed) {
+    console.error("DESKTOP ARCHITECTURE GATES FAILED");
+    process.exit(1);
+  }
+  console.log("ALL 20 DESKTOP ARCHITECTURE GATES PASSED");
 }
-console.log("ALL 18 DESKTOP ARCHITECTURE GATES PASSED");

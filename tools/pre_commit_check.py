@@ -7,9 +7,9 @@ Enforces:
      - prod .kt/.ts/.tsx/.css <= 600 (warn > 510)
      - prod .rs <= 800 excluding #[cfg(test)] (warn > 680)
      - test files <= 800
-  3. Full `docGate` + `contractGate` + `hygieneGate`.
-  4. Gate self-tests (`tools/test_gates.py`) when any `tools/*.py` file is staged.
-  5. Desktop 18 architecture gates when any `desktop/src/` file is staged.
+  3. Full `docGate` + `contractGate` + `fullSurfaceGate` + `astGate` + `hygieneGate`.
+  4. Gate self-tests (`tools/test_gates.py`) when any `tools/` or `.agents/` config/script is staged.
+  5. Desktop 20 architecture & TS AST gates + DOM/a11y audit when any `desktop/src/` file is staged.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ PROD_UI_WARN_THRESHOLD = 510   # 85% of 600
 LINE_EXEMPT_PREFIXES = (
     "client/renderengine/src/main/java/org/intellij/markdown/",
     "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
+    "desktop/src/api/generated/",
 )
 
 
@@ -119,7 +120,7 @@ def main() -> int:
             print(f"✗ {e}", file=sys.stderr)
         return 1
 
-    # Always run docGate + contractGate + hygieneGate (~0.5s)
+    # Always run docGate + contractGate + fullSurfaceGate + astGate + hygieneGate
     res = subprocess.run(
         [sys.executable, str(ROOT / "tools" / "check_docs_and_contracts.py")],
         cwd=ROOT,
@@ -127,8 +128,8 @@ def main() -> int:
     if res.returncode != 0:
         return res.returncode
 
-    # If any gate/tool script changed, run positive & negative gate self-tests (~0.2s)
-    if any(f.startswith("tools/") and f.endswith(".py") for f in files):
+    # If any gate/tool/hook file changed, run positive & negative gate self-tests
+    if any((f.startswith("tools/") or f.startswith(".agents/")) and f.endswith((".py", ".yml", ".json")) for f in files):
         res_tests = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "test_gates.py")],
             cwd=ROOT,
@@ -136,7 +137,7 @@ def main() -> int:
         if res_tests.returncode != 0:
             return res_tests.returncode
 
-    # If desktop/src/ changed, run Desktop 18 architecture gates (~0.3s)
+    # If desktop/src/ changed, run Desktop 20 architecture & TS AST gates + DOM/a11y audit
     if any(f.startswith("desktop/src/") for f in files):
         res_desk = subprocess.run(
             ["node", str(ROOT / "desktop" / "scripts" / "check-gates.mjs")],
@@ -144,6 +145,12 @@ def main() -> int:
         )
         if res_desk.returncode != 0:
             return res_desk.returncode
+        res_dom = subprocess.run(
+            ["node", str(ROOT / "desktop" / "scripts" / "dom-a11y-gate.mjs")],
+            cwd=ROOT / "desktop",
+        )
+        if res_dom.returncode != 0:
+            return res_dom.returncode
 
     print(f"pre-commit ✓ 已放行（{len(files)} 个暂存文件全部通过物理卡口）")
     return 0
