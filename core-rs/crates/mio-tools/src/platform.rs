@@ -94,6 +94,15 @@ pub trait BrowserBackend: Send + Sync {
     ) -> Result<BrowserTabInfo, String> {
         self.open(url).await
     }
+    /// 新建标签页：`url` 为 `None` 时新建空白标签页（`about:blank`），`Some(u)` 时在新标签页打开目标网址。
+    async fn new_tab(
+        &self,
+        url: Option<&str>,
+        desktop: Option<bool>,
+    ) -> Result<BrowserTabInfo, String> {
+        self.open_with_options(url.unwrap_or("about:blank"), desktop)
+            .await
+    }
     async fn navigate(&self, tab_id: Option<&str>, url: &str) -> Result<BrowserTabInfo, String>;
     async fn navigate_with_options(
         &self,

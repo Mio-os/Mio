@@ -22,14 +22,21 @@ internal suspend fun BrowserSession.sessionStart(
     val owner = core.activity?.takeIf { core.foreground } ?: return@runSerialized browserErrorPayload("needs_foreground")
     if (core.manual && !rawUrl.isNullOrBlank()) return@runSerialized browserErrorPayload("manual_control")
     core.ownerSessionId = sessionId
-    val targetUrl = rawUrl?.takeIf { it.isNotBlank() }?.let {
-        browserUrl(it) ?: return@runSerialized browserErrorPayload("invalid_url")
-    }
+    val resolved = resolveNewTabUrl(rawUrl)
+        ?: return@runSerialized browserErrorPayload("invalid_url")
+    val targetUrl = resolved.takeIf { it.isNotEmpty() }
     if (reveal) core.revealSequence++
-    val tab = core.activeTab() ?: core.createTab(owner, targetUrl.orEmpty(), desktop == true).also(core::activateTab)
+    var createdNewTab = false
+    val tab = core.activeTab() ?: run {
+        createdNewTab = true
+        core.createTab(owner, targetUrl.orEmpty(), desktop == true).also(core::activateTab)
+    }
     if (desktop != null && tab.desktopMode != desktop) applyDesktopSetting(tab, desktop)
     if (targetUrl != null) {
-        val navResult = loadInTab(tab, owner, targetUrl)
+        val navResult = loadInTab(tab, owner, targetUrl, rollbackTabOnNoBridge = createdNewTab)
+        if (navResult.status == "manual_only") {
+            return@runSerialized buildSessionPayload(status = "manual_only")
+        }
         if (reveal) awaitPanelLaidOut(tab)
         return@runSerialized buildSessionPayload(status = navResult.status)
     }
@@ -68,15 +75,15 @@ internal suspend fun BrowserSession.tabNew(
     val owner = core.activity?.takeIf { core.foreground } ?: return@runSerialized BrowserResult("needs_foreground")
     if (core.manual) return@runSerialized BrowserResult("manual_control")
     core.ownerSessionId = sessionId
-    val targetUrl = rawUrl?.takeIf { it.isNotBlank() }?.let {
-        browserUrl(it) ?: return@runSerialized BrowserResult("invalid_url")
-    }.orEmpty()
+    val targetUrl = resolveNewTabUrl(rawUrl)
+        ?: return@runSerialized BrowserResult("invalid_url")
     val tab = core.createTab(owner, targetUrl, desktop == true)
     core.activateTab(tab)
     if (targetUrl.isBlank()) {
         return@runSerialized BrowserResult("ready", url = "", content = buildTabMeta(tab))
     }
-    val res = loadInTab(tab, owner, targetUrl)
+    val res = loadInTab(tab, owner, targetUrl, rollbackTabOnNoBridge = true)
+    if (res.status == "manual_only") return@runSerialized res
     res.copy(content = buildTabMeta(tab))
 }
 
@@ -140,15 +147,20 @@ internal suspend fun BrowserSession.handoff(sessionId: String, reason: String, k
     }
 }
 
-private suspend fun BrowserSession.loadInTab(tab: BrowserTabRuntime, owner: Activity, url: String): BrowserResult {
+private suspend fun BrowserSession.loadInTab(
+    tab: BrowserTabRuntime,
+    owner: Activity,
+    url: String,
+    rollbackTabOnNoBridge: Boolean = false,
+): BrowserResult {
     val view = tab.view ?: createBrowserView(owner, core.navigation, tab.desktopMode).also {
         tab.view = it; tab.bridge = core.attachBridge(tab, it); core.pauseGate.attach(it)
     }
+    failIfBridgeMissing(tab, url, createdNewTab = rollbackTabOnNoBridge)?.let { return it }
     val before = checkNotNull(mutableState.value)
     tab.loadProgress = 10
     core.invalidateTab(tab, url, navigation = true)
     view.loadUrl(url)
-    if (tab.bridge == null) return BrowserResult("manual_only", url = url)
     return state.awaitBrowserPage(before, "ready") { core.foreground }
 }
 

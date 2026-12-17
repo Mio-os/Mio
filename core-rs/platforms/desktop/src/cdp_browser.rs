@@ -400,7 +400,7 @@ impl BrowserBackend for CdpBrowserBackend {
                     self.apply_desktop_emulation(&first_id, d).await;
                 }
                 if let Some(u) = target_url {
-                    if u != "about:blank" {
+                    if !u.eq_ignore_ascii_case("about:blank") {
                         return self.navigate(Some(&first_id), u).await;
                     }
                 }
@@ -483,13 +483,14 @@ impl BrowserBackend for CdpBrowserBackend {
         };
         let tab_id = val["id"].as_str().unwrap_or("").to_string();
         self.state.lock().await.active_tab_id = Some(tab_id.clone());
-        if !tab_id.is_empty() && url != "about:blank" {
+        let is_blank = url.trim().is_empty() || url.trim().eq_ignore_ascii_case("about:blank");
+        if !tab_id.is_empty() && !is_blank {
             return self.navigate(Some(&tab_id), url).await;
         }
         Ok(BrowserTabInfo {
             tab_id,
             title: val["title"].as_str().unwrap_or("").to_string(),
-            url: val["url"].as_str().unwrap_or(url).to_string(),
+            url: val["url"].as_str().unwrap_or("about:blank").to_string(),
             active: true,
         })
     }
@@ -499,7 +500,8 @@ impl BrowserBackend for CdpBrowserBackend {
         url: &str,
         desktop: Option<bool>,
     ) -> Result<BrowserTabInfo, String> {
-        if desktop == Some(false) && url != "about:blank" {
+        let is_blank = url.trim().is_empty() || url.trim().eq_ignore_ascii_case("about:blank");
+        if desktop == Some(false) && !is_blank {
             let blank = self.open("about:blank").await?;
             if !blank.tab_id.is_empty() {
                 self.apply_desktop_emulation(&blank.tab_id, false).await;
@@ -513,6 +515,18 @@ impl BrowserBackend for CdpBrowserBackend {
             }
         }
         Ok(tab)
+    }
+
+    async fn new_tab(
+        &self,
+        url: Option<&str>,
+        desktop: Option<bool>,
+    ) -> Result<BrowserTabInfo, String> {
+        let target = url
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("about:blank"))
+            .unwrap_or("about:blank");
+        self.open_with_options(target, desktop).await
     }
 
     async fn navigate(&self, tab_id: Option<&str>, url: &str) -> Result<BrowserTabInfo, String> {

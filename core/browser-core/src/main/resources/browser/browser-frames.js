@@ -12,7 +12,7 @@ function browserFrameTree(api) {
     function path(view) {
         const parts = [];
         while (view !== window.top) {
-            const outer = view?.parent;
+            const outer = view ? view.parent : null;
             if (!outer || outer === view) return null;
             let index = 0;
             while (index < outer.length && outer[index] !== view) index++;
@@ -35,7 +35,9 @@ function browserFrameTree(api) {
         children.delete(frame);
     }
 
-    const probe = frame => frame.contentWindow?.postMessage({ mineBrowserDiscover: true }, '*');
+    const probe = frame => {
+        if (frame.contentWindow) frame.contentWindow.postMessage({ mineBrowserDiscover: true }, '*');
+    };
     function discover(peer) {
         peer.path = path(peer.frame.contentWindow);
         peer.lease = api.random();
@@ -59,11 +61,11 @@ function browserFrameTree(api) {
         if (!root) window.parent.postMessage({ mineBrowserPeer: api.channel() }, '*');
     }
     window.addEventListener('message', event => {
-        if (event.data?.mineBrowserDiscover === true && !root && event.source === window.parent) {
+        if (event.data && event.data.mineBrowserDiscover === true && !root && event.source === window.parent) {
             start();
             return;
         }
-        const id = event.data?.mineBrowserPeer;
+        const id = event.data ? event.data.mineBrowserPeer : undefined;
         if (typeof id !== 'string' || id.length > 64) return;
         const frame = Array.from(document.querySelectorAll('iframe')).find(node => node.contentWindow === event.source);
         if (!frame) return;
@@ -211,7 +213,7 @@ function browserFrameTree(api) {
         if (!route.hops.length) return route.documentId === api.document() ? api.wait(phrase) : undefined;
         const [first, ...rest] = route.hops;
         const peer = Array.from(children.values()).find(child => child.id === first && child.frame.isConnected);
-        if (!peer?.snapshot || peer.checking) return undefined;
+        if (!peer || !peer.snapshot || peer.checking) return undefined;
         const response = await request(peer, { op: 'wait', route: { documentId: route.documentId, hops: rest }, phrase });
         return response.present;
     }
@@ -221,9 +223,9 @@ function browserFrameTree(api) {
         for (const peer of children.values()) {
             if (!peer.id) continue;
             const target = remotes.get(id);
-            const childId = target?.peer === peer ? target.localId : 0;
+            const childId = target && target.peer === peer ? target.localId : 0;
             if (childId) peer.frame.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            tell(peer, { op: 'display', picking, id: childId, documentId: peer.snapshot?.documentId });
+            tell(peer, { op: 'display', picking, id: childId, documentId: peer.snapshot ? peer.snapshot.documentId : undefined });
         }
     }
 
@@ -241,7 +243,7 @@ function browserFrameTree(api) {
             api.publish(true);
             return;
         }
-        if (parent?.id === from && parent.lease === body.lease) {
+        if (parent && parent.id === from && parent.lease === body.lease) {
             if (body.op === 'display') api.display(body.picking, body.documentId === api.document() && body.id);
             if (body.op !== 'request') return;
             const cmd = body.command;
@@ -273,7 +275,7 @@ function browserFrameTree(api) {
         if (!peer) return;
         if (body.op === 'snapshot') {
             if (body.path == null || body.path !== path(peer.frame.contentWindow)) return;
-            if (peer.id !== from || peer.snapshot?.documentId !== body.snap.documentId) forget(peer);
+            if (peer.id !== from || (peer.snapshot ? peer.snapshot.documentId : undefined) !== body.snap.documentId) forget(peer);
             peer.origin = body.origin;
             peer.id = from;
             peer.snapshot = body.snap;
@@ -287,10 +289,10 @@ function browserFrameTree(api) {
             if (picking) tell(peer, { op: 'display', picking, documentId: body.snap.documentId });
         } else if (peer.id === from && body.op === 'result') {
             const pending = requests.get(body.rid);
-            if (pending?.peer !== peer) return;
+            if (!pending || pending.peer !== peer) return;
             requests.delete(body.rid);
             pending.done(body.result);
-        } else if (peer.id === from && body.op === 'picked' && peer.snapshot?.documentId === body.documentId) {
+        } else if (peer.id === from && body.op === 'picked' && peer.snapshot && peer.snapshot.documentId === body.documentId) {
             api.publish(true);
             if (peer.ids.has(body.id)) picked(peer.ids.get(body.id));
         } else if (peer.id === from && body.op === 'withdraw') {

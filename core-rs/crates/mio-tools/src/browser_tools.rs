@@ -39,6 +39,27 @@ fn opt_tab(args: &Map<String, Value>) -> Option<&str> {
     arg_str(args, "tab_id")
 }
 
+fn normalize_optional_new_tab_url(raw: Option<&str>) -> Result<Option<String>, String> {
+    let trimmed = raw.map(str::trim).unwrap_or("");
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("about:blank") {
+        return Ok(None);
+    }
+    mio_llm::validate_http_url(trimmed, "url").map(Some)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BrowserTabsArgs {
+    #[serde(default)]
+    action: Option<String>,
+    #[serde(default)]
+    tab_id: Option<String>,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    desktop: Option<bool>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BrowserSessionArgs {
@@ -87,7 +108,10 @@ impl Tool for BrowserSessionTool {
                 ))
             }
         };
-        let url = parsed.url.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        let url = match normalize_optional_new_tab_url(parsed.url.as_deref()) {
+            Ok(u) => u,
+            Err(e) => return ToolResult::err(e),
+        };
         let reveal = parsed.reveal.unwrap_or(false);
         match parsed.action.as_deref().unwrap_or("").trim() {
             "status" => match self.0.session_status().await {
@@ -106,7 +130,11 @@ impl Tool for BrowserSessionTool {
                 Err(e) => ToolResult::err(e),
             },
             "start" => {
-                match self.0.start_session(url, parsed.desktop, reveal).await {
+                match self
+                    .0
+                    .start_session(url.as_deref(), parsed.desktop, reveal)
+                    .await
+                {
                     Ok(tab) => ToolResult::ok(
                         serde_json::to_string_pretty(&json!({
                             "status": "started",
@@ -154,30 +182,41 @@ impl Tool for BrowserTabsTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        match arg_str(args, "action").unwrap_or("list") {
+        let parsed: BrowserTabsArgs = match serde_json::from_value(Value::Object(args.clone())) {
+            Ok(v) => v,
+            Err(e) => {
+                return ToolResult::err(format!(
+                    "browser_tabs 参数格式错误：{e}（支持参数：action, tab_id, url, desktop）"
+                ))
+            }
+        };
+        let Some(action) = parsed.action.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+            return ToolResult::err("缺少参数 action（支持：list / new / switch / close）。");
+        };
+        let tab_id = parsed.tab_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        match action {
             "list" => match self.0.session_status().await {
                 Ok(st) => ToolResult::ok(serde_json::to_string_pretty(&st.tabs).unwrap_or_default()),
                 Err(e) => ToolResult::err(e),
             },
             "new" => {
-                let desktop = args.get("desktop").and_then(Value::as_bool);
-                match self
-                    .0
-                    .open_with_options(arg_str(args, "url").unwrap_or("about:blank"), desktop)
-                    .await
-                {
+                let target_url = match normalize_optional_new_tab_url(parsed.url.as_deref()) {
+                    Ok(u) => u,
+                    Err(e) => return ToolResult::err(e),
+                };
+                match self.0.new_tab(target_url.as_deref(), parsed.desktop).await {
                     Ok(tab) => ToolResult::ok(serde_json::to_string_pretty(&tab).unwrap_or_default()),
                     Err(e) => ToolResult::err(e),
                 }
             }
             "switch" => {
-                let Some(tid) = arg_str(args, "tab_id") else {
+                let Some(tid) = tab_id else {
                     return ToolResult::err("switch 缺少参数 tab_id。");
                 };
                 map_res(self.0.activate_tab(tid).await)
             }
             "close" => {
-                let Some(tid) = arg_str(args, "tab_id") else {
+                let Some(tid) = tab_id else {
                     return ToolResult::err("close 缺少参数 tab_id。");
                 };
                 if tid.eq_ignore_ascii_case("all") {
@@ -192,7 +231,9 @@ impl Tool for BrowserTabsTool {
                     Err(e) => ToolResult::err(e),
                 }
             }
-            other => ToolResult::err(format!("不支持的 browser_tabs action：{other}")),
+            other => ToolResult::err(format!(
+                "不支持的 browser_tabs action：{other}（支持：list / new / switch / close）"
+            )),
         }
     }
 }
