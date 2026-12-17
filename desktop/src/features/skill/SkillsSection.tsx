@@ -328,7 +328,10 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
               />
               <SkillFilesPanel
                 skillName={selection.skill.name}
-                onSaved={(msg) => setNotice(msg)}
+                onSaved={(msg) => {
+                  setError(null);
+                  setNotice(msg);
+                }}
               />
             </CardGroup>
           ) : selection?.kind === "bundled" ? (

@@ -63,6 +63,8 @@ export function ContentReveal({
   return (
     <div
       data-reveal-open={openVisual ? "true" : "false"}
+      aria-hidden={!visible}
+      inert={!visible || undefined}
       onTransitionEnd={(e) => {
         if (e.target !== e.currentTarget || e.propertyName !== "grid-template-rows") return;
         if (visible) {
@@ -71,8 +73,10 @@ export function ContentReveal({
           setRendered(false);
         }
       }}
-      className={`grid transition-[grid-template-rows,opacity] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-        openVisual ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+      className={`grid transition-[grid-template-rows,opacity,visibility] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        openVisual
+          ? "visible grid-rows-[1fr] opacity-100"
+          : "invisible pointer-events-none grid-rows-[0fr] opacity-0"
       } ${className}`}
     >
       <div className={`min-h-0 ${settledOpen ? "overflow-visible" : "overflow-hidden"} ${innerClassName}`}>

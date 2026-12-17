@@ -1,5 +1,5 @@
 import { AppIcons, Button, IconButton, Surface } from "@/designsystem";
-import { startTransition, useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { resolveBannerRetryMessageId, useChatStore } from "@/store/chatStore";
 import { useNavStore, type SessionViewMode } from "@/store/navStore";
@@ -237,88 +237,91 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const observerActive = viewMode === "observer";
   const traceActive = viewMode === "trace";
   const statsActive = viewMode === "stats";
+  const showSubagentBanner = Boolean(activeSubagentBanner && chatViewActive);
+  const hasTopFlowBanner = Boolean(chat.bannerError || showSubagentBanner);
 
   return (
     <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
-      {chat.bannerError && (
-        <Surface
-          slot="float"
-          role="alert"
-          className="pointer-events-auto absolute left-1/2 top-[calc(var(--mio-top-bar-inset,54px)+10px)] z-30 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/90 px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]"
-        >
-          <span className="min-w-0 flex-1 truncate" title={chat.bannerError}>
-            {chat.bannerError}
-          </span>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {bannerRetryTargetId && (
-              <Button
-                variant="danger"
-                size="xs"
-                pill
-                onClick={() =>
-                  void useChatStore.getState().regenerateMessage(client, bannerRetryTargetId)
-                }
-              >
-                <AppIcons.Regenerate className="h-3 w-3 shrink-0" />
-                <span>重试</span>
-              </Button>
-            )}
-            <IconButton label="关闭提示" size="sm" onClick={chat.clearError}>
-              <AppIcons.Close className="h-3.5 w-3.5" />
-            </IconButton>
-          </div>
-        </Surface>
-      )}
-
-      {activeSubagentBanner && chatViewActive && (
-        <Surface
-          slot="float" className={`pointer-events-auto absolute left-1/2 z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2 rounded-[14px] border-[var(--mio-accent)]/35 px-3.5 py-2 text-[12.5px] ${
-            chat.bannerError
-              ? "top-[calc(var(--mio-top-bar-inset,54px)+54px)]"
-              : "top-[calc(var(--mio-top-bar-inset,54px)+10px)]"
-          }`}
-        >
-          <div className="flex min-w-0 items-center gap-2">
-            <AppIcons.Agent className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
-            <span className="truncate font-medium text-[var(--mio-text)]">
-              子代理会话 · {activeSubagentBanner.title || activeSubagentBanner.id}
-            </span>
-          </div>
-          {activeSubagentBanner.parentSessionId && (
-            <button
-              type="button"
-              onClick={() =>
-                void useChatStore
-                  .getState()
-                  .selectSession(client, activeSubagentBanner.parentSessionId ?? null)
-              }
-              className="mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/85 px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-accent-soft-fg)]"
+      {hasTopFlowBanner && (
+        <div className="z-20 flex shrink-0 flex-col gap-2 px-4 pb-1 pt-[calc(var(--mio-top-bar-inset,54px)+10px)] sm:px-6">
+          {chat.bannerError && (
+            <Surface
+              slot="float"
+              opaque
+              role="alert"
+              className="mx-auto flex w-full max-w-[var(--mio-chat-column)] items-center justify-between gap-2 rounded-[14px] border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]"
             >
-              <AppIcons.Back className="h-3.5 w-3.5" />
-              <span>返回父会话</span>
-            </button>
+              <span className="min-w-0 flex-1 truncate" title={chat.bannerError}>
+                {chat.bannerError}
+              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {bannerRetryTargetId && (
+                  <Button
+                    variant="danger"
+                    size="xs"
+                    pill
+                    onClick={() =>
+                      void useChatStore.getState().regenerateMessage(client, bannerRetryTargetId)
+                    }
+                  >
+                    <AppIcons.Regenerate className="h-3 w-3 shrink-0" />
+                    <span>重试</span>
+                  </Button>
+                )}
+                <IconButton label="关闭提示" size="sm" onClick={chat.clearError}>
+                  <AppIcons.Close className="h-3.5 w-3.5" />
+                </IconButton>
+              </div>
+            </Surface>
           )}
-        </Surface>
-      )}
 
-      {chatViewActive && (
-        <WorkspaceHooksBanner
-          workspaceId={activeWorkspaceId}
-          topOffsetClass={
-            chat.bannerError && activeSubagentBanner
-              ? "top-[calc(var(--mio-top-bar-inset,54px)+98px)]"
-              : chat.bannerError || activeSubagentBanner
-                ? "top-[calc(var(--mio-top-bar-inset,54px)+54px)]"
-                : "top-[calc(var(--mio-top-bar-inset,54px)+10px)]"
-          }
-        />
+          {showSubagentBanner && activeSubagentBanner && (
+            <Surface
+              slot="float"
+              opaque
+              className="mx-auto flex w-full max-w-[var(--mio-chat-column)] items-center justify-between gap-2 rounded-[14px] border-[var(--mio-accent)]/35 px-3.5 py-2 text-[12.5px]"
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <AppIcons.Agent className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
+                <span className="truncate font-medium text-[var(--mio-text)]">
+                  子代理会话 · {activeSubagentBanner.title || activeSubagentBanner.id}
+                </span>
+              </div>
+              {activeSubagentBanner.parentSessionId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void useChatStore
+                      .getState()
+                      .selectSession(client, activeSubagentBanner.parentSessionId ?? null)
+                  }
+                  className="mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/85 px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-accent-soft-fg)]"
+                >
+                  <AppIcons.Back className="h-3.5 w-3.5" />
+                  <span>返回父会话</span>
+                </button>
+              )}
+            </Surface>
+          )}
+        </div>
       )}
 
       <div
-        ref={chatStageRef}
-        aria-hidden={!chatViewActive}
-        className={chatViewActive ? "mio-view-fade relative min-h-0 flex-1 overflow-hidden" : "hidden"}
+        style={hasTopFlowBanner ? ({ "--mio-top-bar-inset": "0px" } as CSSProperties) : undefined}
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
+        {chatViewActive && (
+          <WorkspaceHooksBanner
+            workspaceId={activeWorkspaceId}
+            topOffsetClass="top-[calc(var(--mio-top-bar-inset,54px)+10px)]"
+          />
+        )}
+
+        <div
+          ref={chatStageRef}
+          aria-hidden={!chatViewActive}
+          className={chatViewActive ? "mio-view-fade relative min-h-0 flex-1 overflow-hidden" : "hidden"}
+        >
         <MessageTimeline
           sessionId={chat.activeSessionId}
           messages={chat.messages}
@@ -437,6 +440,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           />
         </div>
       )}
+      </div>
     </div>
   );
 }

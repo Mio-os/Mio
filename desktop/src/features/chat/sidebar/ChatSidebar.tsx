@@ -45,6 +45,8 @@ interface ChatSidebarProps {
   onBatchPinSessions?: (ids: string[], pinned: boolean) => void;
   onBatchDeleteSessions?: (ids: string[]) => void;
   widthOverride?: number;
+  /** 移动端滑出抽屉态启用实底浮层，杜绝底层正文与按钮透字 */
+  opaque?: boolean;
   onResizingChange?: (resizing: boolean) => void;
 }
 
@@ -75,6 +77,7 @@ export function ChatSidebar({
   onBatchPinSessions,
   onBatchDeleteSessions,
   widthOverride,
+  opaque = false,
   onResizingChange,
 }: ChatSidebarProps) {
   const client = useNodeStore((s) => s.client);
@@ -319,7 +322,10 @@ export function ChatSidebar({
     <>
       <Surface
         style={{ width: `${appliedWidth}px` }}
-        as="aside" slot="panel" className="relative z-10 flex h-full shrink-0 select-none flex-col rounded-[18px]"
+        as="aside"
+        slot={opaque ? "float" : "panel"}
+        opaque={opaque}
+        className="relative z-10 flex h-full shrink-0 select-none flex-col rounded-[18px]"
       >
         <ResizeHandle
           side="right"
