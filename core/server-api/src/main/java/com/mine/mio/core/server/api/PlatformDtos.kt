@@ -137,6 +137,13 @@ data class SessionLogDetailRequestDto(
 )
 
 @Serializable
+data class PluginRiskReportDto(
+    val tier: String = "TIER1_ROUTINE",
+    val requiresSecondConfirm: Boolean = false,
+    val warnings: List<String> = emptyList(),
+)
+
+@Serializable
 data class InstalledPluginDto(
     val manifestJson: String,
     val script: String = "",
@@ -144,6 +151,7 @@ data class InstalledPluginDto(
     val dirPath: String = "",
     val skillNames: List<String> = emptyList(),
     val uiEnabled: Boolean = true,
+    val risk: PluginRiskReportDto? = null,
 )
 
 @Serializable
@@ -165,6 +173,7 @@ data class StagedPluginDto(
     val stagingPath: String,
     val keepSource: Boolean = false,
     val skillNames: List<String> = emptyList(),
+    val risk: PluginRiskReportDto? = null,
 )
 
 @Serializable

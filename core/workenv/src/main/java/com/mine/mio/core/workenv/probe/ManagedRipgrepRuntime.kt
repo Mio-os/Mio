@@ -2,6 +2,7 @@ package com.mine.mio.core.workenv.probe
 
 import com.mine.mio.core.model.HostPlatform
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.workenv.env.PlatformWorkEnvProfile
 import com.mine.mio.core.workenv.env.SystemPathBinaryLocator
 import com.mine.mio.core.workenv.linuxenv.TarGzExtractor
 import java.io.File
@@ -41,7 +42,7 @@ class ManagedRipgrepRuntime(
             val locator = SystemPathBinaryLocator(
                 bundledBinDir = binDir,
                 pathEnvProvider = pathEnvProvider,
-                isWindows = platform.isWindows,
+                platformProfile = PlatformWorkEnvProfile.forPlatform(platform = platform),
             )
             locator.ripgrep?.let { return@withContext it }
 

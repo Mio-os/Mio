@@ -3,7 +3,7 @@
 
 use crate::traced_http::TracedHttpClient;
 use crate::util::{auth_headers, decode_sse_line, http_failure_message, SseFrame};
-use crate::voice_tts::{resolve_voice_url, VoiceProtocol};
+use crate::voice_tts::{resolve_voice_url, VoiceAuthStyle, VoiceProtocol};
 use crate::wire_trace::extract_error_detail;
 use base64::Engine;
 use mio_model::{Provider, ProviderType};
@@ -60,7 +60,7 @@ pub async fn transcribe_asr_protocol(
         .header(CONTENT_TYPE, content_type)
         .body(body_bytes);
 
-    if protocol == VoiceProtocol::Doubao {
+    if protocol.asr_auth_style() == VoiceAuthStyle::DoubaoHeaders {
         req = req
             .header("X-Api-Key", provider.api_key.trim())
             .header("X-Api-Resource-Id", model)

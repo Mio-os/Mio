@@ -73,3 +73,16 @@ export {
   speakMessageText,
   type ActiveVoiceRecorder,
 } from "./voice/voiceRuntime";
+export {
+  IMAGE_PROTOCOL_SPECS,
+  IMAGE_PROTOCOL_LIST,
+  VIDEO_PROTOCOL_SPECS,
+  VIDEO_PROTOCOL_LIST,
+  MEDIA_PROTOCOL_SPECS,
+  getImageProtocolSpec,
+  getVideoProtocolSpec,
+  allowedImageRatiosForProtocol,
+  isWorkflowMediaProtocol,
+  type ImageProtocolSpec,
+  type VideoProtocolSpec,
+} from "./utils/mediaProtocolSpecs";

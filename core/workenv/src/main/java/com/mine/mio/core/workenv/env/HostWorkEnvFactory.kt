@@ -34,22 +34,22 @@ object HostWorkEnvFactory {
         defaultWorkingDir: File? = null,
     ): WorkEnvEngine {
         val arch = System.getProperty("os.arch").orEmpty().ifBlank { "unknown" }
-        val isWindows = platform.isWindows
-        val locator = SystemPathBinaryLocator(bundledBinDir = bundledBinDir, isWindows = isWindows)
-        val nativeShellBackend: ShellBackend = if (isWindows) {
+        val defaultKind = if (defaultDirectAccess) WorkEnvKind.HOST_DIRECT else WorkEnvKind.HOST_SANDBOX
+        val baseProfile = PlatformWorkEnvProfile.forPlatform(
+            platform = platform,
+            abi = arch,
+            defaultKind = defaultKind,
+            supportsContainer = false,
+        )
+        val locator = SystemPathBinaryLocator(bundledBinDir = bundledBinDir, platformProfile = baseProfile)
+        val nativeShellBackend: ShellBackend = if (platform.isWindows) {
             WindowsHostShellBackend(locator = locator, preferredShell = preferredShell)
         } else {
             LinuxHostShellBackend(locator = locator, preferredShell = preferredShell)
         }
         val containerBackend: ShellBackend? = optionalContainerBackend
             ?: com.mine.mio.core.workenv.sandbox.DesktopSandboxFactory.create(platform, nativeShellBackend, locator)
-        val profile = PlatformWorkEnvProfile(
-            osName = platform.displayName,
-            abi = arch,
-            defaultKind = if (defaultDirectAccess) WorkEnvKind.HOST_DIRECT else WorkEnvKind.HOST_SANDBOX,
-            supportsContainer = containerBackend != null,
-            exposeSeparateNativeShell = false,
-        )
+        val profile = baseProfile.copy(supportsContainer = containerBackend != null)
         val resolvedDefaultWorkingDir: () -> File? = {
             resolveDefaultWorkingDir(platform, baseDir, defaultWorkingDir, defaultDirectAccess)
         }

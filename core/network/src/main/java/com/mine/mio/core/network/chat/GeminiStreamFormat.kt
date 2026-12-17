@@ -2,9 +2,13 @@ package com.mine.mio.core.network.chat
 
 import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
+import com.mine.mio.core.model.NativeBlock
 import com.mine.mio.core.model.NativeWebSearch
+import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.TokenUsage
+import com.mine.mio.core.model.ToolCall
+import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.VideoInputFormat
 import com.mine.mio.core.model.nativeWebSearchAllowsTools
 import com.mine.mio.core.network.transport.Auth
@@ -14,6 +18,8 @@ import com.mine.mio.core.network.util.withoutReservedKeys
 import com.mine.mio.core.network.util.jsonArrayOrNull
 import com.mine.mio.core.network.util.jsonObjectOrNull
 import com.mine.mio.core.network.util.jsonPrimitiveOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -28,8 +34,11 @@ private val SuccessfulFinishReasons = setOf("STOP")
 // 签名兜底占位值：Gemini 3 必带签名的 functionCall 缺真签名时顶上，避免 400
 private const val SkipSignatureValidator = "skip_thought_signature_validator"
 
-// 是否 Gemini 3/4 系（签名校验、functionCall.id 映射与搜索/工具混用仅对 3+ 生效）
-private val Gemini3PlusPattern = Regex("gemini-[34]", RegexOption.IGNORE_CASE)
+// 是否 Gemini 3+ 系（签名校验、functionCall.id 映射与搜索/工具混用仅对 3+ 生效）
+private val Gemini3PlusPattern = Regex("gemini-(?:[3-9]|\\d{2,})(?:[.-]|$)", RegexOption.IGNORE_CASE)
+
+internal fun isGemini3PlusModel(modelId: String): Boolean =
+    Gemini3PlusPattern.containsMatchIn(modelId.removePrefix("models/"))
 
 // Gemini 原生格式：POST {base}{path}/{model}:streamGenerateContent?alt=sse（流自然结束）
 internal object GeminiStreamFormat : ChatStreamFormat {
@@ -49,202 +58,230 @@ internal object GeminiStreamFormat : ChatStreamFormat {
     private fun body(request: ChatStreamRequest): String = buildJsonObject {
         val partitioned = partitionLeadingSystem(request.messages)
         if (partitioned.leadingSystem.isNotEmpty()) {
-            put("systemInstruction", buildJsonObject {
-                put("parts", buildJsonArray { add(buildJsonObject { put("text", partitioned.leadingSystem) }) })
-            })
+            put("systemInstruction", buildSystemInstruction(partitioned.leadingSystem))
         }
         val useSearch = request.nativeWebSearch == NativeWebSearch.GEMINI
         val allowTools = !useSearch || request.provider.nativeWebSearchAllowsTools(request.modelId)
         val hasTools = allowTools && request.tools.isNotEmpty()
         if (useSearch || hasTools) {
-            put("tools", buildJsonArray {
-                if (useSearch) add(buildJsonObject { put("google_search", buildJsonObject {}) })
-                if (hasTools) add(buildJsonObject {
-                    put("functionDeclarations", buildJsonArray {
-                        request.tools.forEach { tool ->
-                            add(buildJsonObject {
-                                put("name", tool.name)
-                                put("description", tool.description)
-                                put("parameters", tool.inputSchema)
-                            })
-                        }
-                    })
-                })
-            })
+            put("tools", buildToolsArray(useSearch, hasTools, request.tools))
         }
         val includeServerSide = useSearch && hasTools
         val disableFc = request.disableToolCalls && (useSearch || hasTools)
         if (includeServerSide || disableFc) {
-            put("toolConfig", buildJsonObject {
-                if (includeServerSide) put("includeServerSideToolInvocations", true)
-                if (disableFc) {
-                    put("functionCallingConfig", buildJsonObject { put("mode", "NONE") })
-                }
-            })
+            put("toolConfig", buildToolConfig(includeServerSide, disableFc))
         }
-        val isGemini3Plus = Gemini3PlusPattern.containsMatchIn(request.modelId)
+        val isGemini3Plus = isGemini3PlusModel(request.modelId)
         val videos = request.encodeVideos(VideoInputFormat.GeminiInline)
-        val conv = partitioned.conversation
-        put("contents", buildJsonArray {
-            var i = 0
-            while (i < conv.size) {
-                val entry = conv[i]
-                val message = entry.message
-                val googleBlocks = if (useSearch) {
-                    message.nativeBlocks.filter { it.protocol == ProviderType.Google }
-                } else {
-                    emptyList()
-                }
-                when {
-                    googleBlocks.isNotEmpty() -> add(buildJsonObject {
-                        put("role", "model")
-                        put("parts", buildJsonArray { googleBlocks.forEach { add(it.payload) } })
-                    })
-                    message.toolCalls.isNotEmpty() -> add(buildJsonObject {
-                        put("role", "model")
-                        // Gemini 3+ 强制：每 step 首个 functionCall 必带签名，缺真签名时顶占位值
-                        val needsFallback = isGemini3Plus && message.toolCalls.first().thoughtSignature == null
-                        put("parts", buildJsonArray {
-                            // 模型同轮正文按原序回填在 FC 之前
-                            message.texts.forEach { add(buildJsonObject { put("text", it) }) }
-                            message.toolCalls.forEachIndexed { callIndex, tc ->
-                                add(buildJsonObject {
-                                    put("functionCall", buildJsonObject {
-                                        if (isGemini3Plus && tc.id.isNotBlank() && tc.id != tc.name) put("id", tc.id)
-                                        put("name", tc.name)
-                                        put("args", tc.arguments)
-                                    })
-                                    // 签名须原样回到它当初所在的 part（并行时只有第一个带）
-                                    when {
-                                        tc.thoughtSignature != null -> put("thoughtSignature", tc.thoughtSignature)
-                                        needsFallback && callIndex == 0 -> put("thoughtSignature", SkipSignatureValidator)
-                                    }
-                                })
-                            }
-                        })
-                    })
-                    message.role == "tool" -> {
-                        val results = buildList {
-                            while (i < conv.size && conv[i].message.role == "tool") {
-                                add(conv[i].message)
-                                i++
-                            }
-                        }
-                        // 紧随 tool 之后的 user 消息（含视觉回填与尾部 system-reminder）并入同一条 user 轮，避免连续两条 role=user 触发 Gemini 400。
-                        val trailingUsers = buildList {
-                            while (i < conv.size && conv[i].message.role == "user" && conv[i].message.toolCalls.isEmpty()) {
-                                add(conv[i].originalIndex to conv[i].message)
-                                i++
-                            }
-                        }
-                        i--
-                        add(buildJsonObject {
-                            // role 必须是 "user"（Gemini 不认 "function"）
-                            put("role", "user")
-                            put("parts", buildJsonArray {
-                                results.forEach { t ->
-                                    add(buildJsonObject {
-                                        put("functionResponse", buildJsonObject {
-                                            // name 必须是函数名（不能拿 toolCallId 充数）；Gemini 3+ 透传配对 id
-                                            val name = t.toolName ?: ""
-                                            val callId = t.toolCallId
-                                            if (isGemini3Plus && !callId.isNullOrBlank() && callId != name) put("id", callId)
-                                            put("name", name)
-                                            put("response", buildJsonObject { put("result", t.texts.joinToString("\n")) })
-                                        })
-                                    })
-                                }
-                                trailingUsers.forEach { (idx, u) ->
-                                    u.texts.forEach { text -> add(buildJsonObject { put("text", text) }) }
-                                    videos[idx].orEmpty().forEach { data ->
-                                        add(buildJsonObject {
-                                            put("inlineData", buildJsonObject {
-                                                put("mimeType", "video/mp4")
-                                                put("data", data)
-                                            })
-                                        })
-                                    }
-                                    encodeImages(u).forEach { img ->
-                                        add(buildJsonObject {
-                                            put("inlineData", buildJsonObject {
-                                                put("mimeType", img.mime)
-                                                put("data", img.base64)
-                                            })
-                                        })
-                                    }
-                                }
-                            })
-                        })
-                    }
-                    message.role == "user" -> {
-                        val users = buildList {
-                            while (i < conv.size && conv[i].message.role == "user" && conv[i].message.toolCalls.isEmpty()) {
-                                add(conv[i].originalIndex to conv[i].message)
-                                i++
-                            }
-                        }
-                        i--
-                        add(buildJsonObject {
-                            put("role", "user")
-                            put("parts", buildJsonArray {
-                                users.forEach { (idx, u) ->
-                                    u.texts.forEach { text ->
-                                        add(buildJsonObject { put("text", text) })
-                                    }
-                                    videos[idx].orEmpty().forEach { data ->
-                                        add(buildJsonObject {
-                                            put("inlineData", buildJsonObject {
-                                                put("mimeType", "video/mp4")
-                                                put("data", data)
-                                            })
-                                        })
-                                    }
-                                    encodeImages(u).forEach { img ->
-                                        add(buildJsonObject {
-                                            put("inlineData", buildJsonObject {
-                                                put("mimeType", img.mime)
-                                                put("data", img.base64)
-                                            })
-                                        })
-                                    }
-                                }
-                            })
-                        })
-                    }
-                    else -> add(buildJsonObject {
-                        put("role", "model")
-                        put("parts", buildJsonArray {
-                            message.texts.forEach { text ->
-                                add(buildJsonObject { put("text", text) })
-                            }
-                            videos[entry.originalIndex].orEmpty().forEach { data ->
-                                add(buildJsonObject {
-                                    put("inlineData", buildJsonObject {
-                                        put("mimeType", "video/mp4")
-                                        put("data", data)
-                                    })
-                                })
-                            }
-                            encodeImages(message).forEach { img ->
-                                add(buildJsonObject {
-                                    put("inlineData", buildJsonObject {
-                                        put("mimeType", img.mime)
-                                        put("data", img.base64)
-                                    })
-                                })
-                            }
-                        })
-                    })
-                }
-                i++
-            }
-        })
-        put("generationConfig", buildJsonObject {
-            request.maxTokens?.let { put("maxOutputTokens", it) }
-            request.temperature?.let { put("temperature", it) }
-            request.topP?.let { put("topP", it) }
-        })
+        put("contents", buildContentsArray(partitioned.conversation, useSearch, isGemini3Plus, videos))
+        put("generationConfig", buildGenerationConfig(request))
     }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
+
+    private fun buildSystemInstruction(leadingSystem: String): JsonObject = buildJsonObject {
+        put("parts", buildJsonArray { add(textPart(leadingSystem)) })
+    }
+
+    private fun buildToolsArray(
+        useSearch: Boolean,
+        hasTools: Boolean,
+        tools: List<ToolDefinition>,
+    ): JsonArray = buildJsonArray {
+        if (useSearch) add(buildJsonObject { put("google_search", buildJsonObject {}) })
+        if (hasTools) add(buildFunctionDeclarationsEntry(tools))
+    }
+
+    private fun buildFunctionDeclarationsEntry(tools: List<ToolDefinition>): JsonObject = buildJsonObject {
+        put("functionDeclarations", buildJsonArray {
+            tools.forEach { add(buildFunctionDeclaration(it)) }
+        })
+    }
+
+    private fun buildFunctionDeclaration(tool: ToolDefinition): JsonObject = buildJsonObject {
+        put("name", tool.name)
+        put("description", tool.description)
+        put("parameters", tool.inputSchema)
+    }
+
+    private fun buildToolConfig(includeServerSide: Boolean, disableFc: Boolean): JsonObject = buildJsonObject {
+        if (includeServerSide) put("includeServerSideToolInvocations", true)
+        if (disableFc) put("functionCallingConfig", buildJsonObject { put("mode", "NONE") })
+    }
+
+    private fun buildGenerationConfig(request: ChatStreamRequest): JsonObject = buildJsonObject {
+        request.maxTokens?.let { put("maxOutputTokens", it) }
+        request.temperature?.let { put("temperature", it) }
+        request.topP?.let { put("topP", it) }
+    }
+
+    private fun buildContentsArray(
+        conv: List<IndexedPromptMessage>,
+        useSearch: Boolean,
+        isGemini3Plus: Boolean,
+        videos: Map<Int, List<String>>,
+    ): JsonArray = buildJsonArray {
+        var i = 0
+        while (i < conv.size) {
+            val entry = conv[i]
+            val message = entry.message
+            val googleBlocks = if (useSearch) {
+                message.nativeBlocks.filter { it.protocol == ProviderType.Google }
+            } else {
+                emptyList()
+            }
+            when {
+                googleBlocks.isNotEmpty() -> {
+                    add(buildNativeBlocksTurn(googleBlocks))
+                    i++
+                }
+                message.toolCalls.isNotEmpty() -> {
+                    add(buildModelToolCallsTurn(message, isGemini3Plus))
+                    i++
+                }
+                message.role == "tool" -> {
+                    val (results, nextAfterTools) = collectConsecutiveToolResults(conv, i)
+                    // 紧随 tool 之后的 user 消息（含视觉回填与尾部 system-reminder）并入同一条 user 轮，避免连续两条 role=user 触发 Gemini 400。
+                    val (trailingUsers, nextAfterUsers) = collectConsecutivePlainUsers(conv, nextAfterTools)
+                    add(buildToolResponsesTurn(results, trailingUsers, isGemini3Plus, videos))
+                    i = nextAfterUsers
+                }
+                message.role == "user" -> {
+                    val (users, nextIdx) = collectConsecutivePlainUsers(conv, i)
+                    add(buildUserTurn(users, videos))
+                    i = nextIdx
+                }
+                else -> {
+                    add(buildModelTextTurn(entry.originalIndex, message, videos))
+                    i++
+                }
+            }
+        }
+    }
+
+    private fun collectConsecutiveToolResults(
+        conv: List<IndexedPromptMessage>,
+        start: Int,
+    ): Pair<List<PromptMessage>, Int> {
+        var i = start
+        val out = mutableListOf<PromptMessage>()
+        while (i < conv.size && conv[i].message.role == "tool") {
+            out += conv[i].message
+            i++
+        }
+        return out to i
+    }
+
+    private fun collectConsecutivePlainUsers(
+        conv: List<IndexedPromptMessage>,
+        start: Int,
+    ): Pair<List<Pair<Int, PromptMessage>>, Int> {
+        var i = start
+        val out = mutableListOf<Pair<Int, PromptMessage>>()
+        while (i < conv.size && conv[i].message.role == "user" && conv[i].message.toolCalls.isEmpty()) {
+            out += conv[i].originalIndex to conv[i].message
+            i++
+        }
+        return out to i
+    }
+
+    private fun buildNativeBlocksTurn(blocks: List<NativeBlock>): JsonObject = buildJsonObject {
+        put("role", "model")
+        put("parts", buildJsonArray { blocks.forEach { add(it.payload) } })
+    }
+
+    private fun buildModelToolCallsTurn(message: PromptMessage, isGemini3Plus: Boolean): JsonObject {
+        // Gemini 3+ 强制：每 step 首个 functionCall 必带签名，缺真签名时顶占位值
+        val needsFallback = isGemini3Plus && message.toolCalls.first().thoughtSignature == null
+        val parts = buildJsonArray {
+            // 模型同轮正文按原序回填在 FC 之前
+            message.texts.forEach { add(textPart(it)) }
+            message.toolCalls.forEachIndexed { callIndex, tc ->
+                val signature = tc.thoughtSignature ?: SkipSignatureValidator.takeIf { needsFallback && callIndex == 0 }
+                add(buildFunctionCallPart(tc, isGemini3Plus, signature))
+            }
+        }
+        return buildJsonObject {
+            put("role", "model")
+            put("parts", parts)
+        }
+    }
+
+    private fun buildFunctionCallPart(
+        tc: ToolCall,
+        isGemini3Plus: Boolean,
+        thoughtSignature: String?,
+    ): JsonObject = buildJsonObject {
+        put("functionCall", buildJsonObject {
+            if (isGemini3Plus && tc.id.isNotBlank() && tc.id != tc.name) put("id", tc.id)
+            put("name", tc.name)
+            put("args", tc.arguments)
+        })
+        // 签名须原样回到它当初所在的 part（并行时只有第一个带）
+        thoughtSignature?.let { put("thoughtSignature", it) }
+    }
+
+    private fun buildToolResponsesTurn(
+        results: List<PromptMessage>,
+        trailingUsers: List<Pair<Int, PromptMessage>>,
+        isGemini3Plus: Boolean,
+        videos: Map<Int, List<String>>,
+    ): JsonObject = buildJsonObject {
+        // role 必须是 "user"（Gemini 不认 "function"）
+        put("role", "user")
+        put("parts", buildJsonArray {
+            results.forEach { add(buildFunctionResponsePart(it, isGemini3Plus)) }
+            trailingUsers.forEach { (idx, u) -> appendMediaParts(this, idx, u, videos) }
+        })
+    }
+
+    private fun buildFunctionResponsePart(message: PromptMessage, isGemini3Plus: Boolean): JsonObject = buildJsonObject {
+        put("functionResponse", buildJsonObject {
+            // name 必须是函数名（不能拿 toolCallId 充数）；Gemini 3+ 透传配对 id
+            val name = message.toolName ?: ""
+            val callId = message.toolCallId
+            if (isGemini3Plus && !callId.isNullOrBlank() && callId != name) put("id", callId)
+            put("name", name)
+            put("response", buildJsonObject { put("result", message.texts.joinToString("\n")) })
+        })
+    }
+
+    private fun buildUserTurn(
+        users: List<Pair<Int, PromptMessage>>,
+        videos: Map<Int, List<String>>,
+    ): JsonObject = buildJsonObject {
+        put("role", "user")
+        put("parts", buildJsonArray {
+            users.forEach { (idx, u) -> appendMediaParts(this, idx, u, videos) }
+        })
+    }
+
+    private fun buildModelTextTurn(
+        originalIndex: Int,
+        message: PromptMessage,
+        videos: Map<Int, List<String>>,
+    ): JsonObject = buildJsonObject {
+        put("role", "model")
+        put("parts", buildJsonArray { appendMediaParts(this, originalIndex, message, videos) })
+    }
+
+    private fun appendMediaParts(
+        builder: JsonArrayBuilder,
+        originalIndex: Int,
+        message: PromptMessage,
+        videos: Map<Int, List<String>>,
+    ) {
+        message.texts.forEach { builder.add(textPart(it)) }
+        videos[originalIndex].orEmpty().forEach { data -> builder.add(inlineDataPart("video/mp4", data)) }
+        encodeImages(message).forEach { img -> builder.add(inlineDataPart(img.mime, img.base64)) }
+    }
+
+    private fun textPart(text: String): JsonObject = buildJsonObject { put("text", text) }
+
+    private fun inlineDataPart(mimeType: String, data: String): JsonObject = buildJsonObject {
+        put("inlineData", buildJsonObject {
+            put("mimeType", mimeType)
+            put("data", data)
+        })
+    }
 
     override val supportsPreParsedFrame: Boolean get() = true
 
