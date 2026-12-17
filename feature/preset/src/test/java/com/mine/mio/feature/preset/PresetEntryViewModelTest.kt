@@ -1,11 +1,15 @@
 package com.mine.mio.feature.preset
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.TavernPreset
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -36,9 +40,11 @@ class PresetEntryViewModelTest {
     private class FakePresetRepository : PresetRepository {
         private val byId = mutableMapOf<String, TavernPreset>()
         val upserts = mutableListOf<TavernPreset>()
+        var upsertError: Throwable? = null
         override val presets: Flow<List<TavernPreset>> get() = TODO()
         override suspend fun getById(id: String): TavernPreset? = byId[id]
         override suspend fun upsert(preset: TavernPreset) {
+            upsertError?.let { throw it }
             upserts += preset
             byId[preset.id] = preset
         }
@@ -206,5 +212,22 @@ class PresetEntryViewModelTest {
         assertEquals(e2, saved.entries[2], "非目标条目原样保留")
         assertEquals(e1.copy(name = "改名", content = "新内容"), saved.entries[1], "仅目标条目被替换（其余字段透传）")
         assertEquals(List(3) { it }, saved.entries.map { it.entryIndex }, "entryIndex 原样 0..2")
+    }
+
+    @Test
+    fun `save遇服务端异常返回false并回显错误不崩溃`() = runTest {
+        val repo = FakePresetRepository().apply {
+            seed(TavernPreset(id = "p1", name = "甲", entries = listOf(entry(0, "e0", name = "旧名"))))
+            upsertError = IOException("写库失败")
+        }
+        val vm = PresetEntryViewModel(repo)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        vm.load("p1", 0)
+        vm.onContentChange("新内容")
+        assertFalse(vm.save(), "保存失败返回 false，留在编辑页展示错误不崩溃")
+        assertEquals("写库失败", vm.uiState.value.errorMessage)
+        assertEquals(AppSnackbarNotice("写库失败", AppSnackbarType.Error), notices.last())
     }
 }

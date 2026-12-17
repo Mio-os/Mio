@@ -2,17 +2,22 @@ package com.mine.mio.feature.preset
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.TavernPreset
 import java.util.UUID
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// 预设详情 VM（草稿语义）：改动驻内存，离开路径统一 saveIfDirty 整组落库。
+// 预设详情 VM（草稿语义）：改动驻内存，离开路径统一 saveIfDirty 整组落库；读写异常受控回显不崩退。
 class PresetDetailViewModel(
     private val repository: PresetRepository,
 ) : ViewModel() {
@@ -20,7 +25,14 @@ class PresetDetailViewModel(
     private val _uiState = MutableStateFlow(PresetDetailUiState())
     val uiState: StateFlow<PresetDetailUiState> = _uiState.asStateFlow()
 
+    private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
+    val events: SharedFlow<AppSnackbarNotice> = _events.asSharedFlow()
+
     private var seeded = false
+
+    private fun notifyError(message: String) {
+        _events.tryEmit(AppSnackbarNotice(message, AppSnackbarType.Error))
+    }
 
     fun seed(preset: TavernPreset) {
         if (seeded || _uiState.value.loaded) return
@@ -41,7 +53,14 @@ class PresetDetailViewModel(
         if (_uiState.value.presetId != presetId) {
             _uiState.value = PresetDetailUiState(presetId = presetId)
         }
-        val full = runCatching { repository.getById(presetId) }.getOrNull() ?: return@launch
+        val full = guardedPresetCall(TAG, "load(presetId=$presetId)", { e ->
+            val msg = formatPresetError(e, "读取预设失败")
+            _uiState.update { it.copy(errorMessage = msg) }
+            notifyError(msg)
+            null
+        }) {
+            repository.getById(presetId)
+        } ?: return@launch
         _uiState.value = PresetDetailUiState(
             presetId = full.id,
             name = full.name,
@@ -49,19 +68,23 @@ class PresetDetailViewModel(
             squashSystemMessages = full.squashSystemMessages,
             loaded = true,
             dirty = false,
+            errorMessage = null,
         )
     }
 
     fun onSquashChange(enabled: Boolean) = _uiState.update {
-        it.copy(squashSystemMessages = enabled, dirty = true)
+        it.copy(squashSystemMessages = enabled, dirty = true, errorMessage = null)
     }
 
-    fun onNameChange(name: String) = _uiState.update { it.copy(name = name, dirty = true) }
+    fun onNameChange(name: String) = _uiState.update {
+        it.copy(name = name, dirty = true, errorMessage = null)
+    }
 
     fun onToggleEntry(identifier: String, enabled: Boolean) = _uiState.update { state ->
         state.copy(
             entries = state.entries.map { if (it.identifier == identifier) it.copy(enabled = enabled) else it },
             dirty = true,
+            errorMessage = null,
         )
     }
 
@@ -71,7 +94,7 @@ class PresetDetailViewModel(
         if (index == -1) return@update state
         val entry = entries.removeAt(index).copy(mounted = true, enabled = false)
         entries.add(0, entry)
-        state.copy(entries = normalizeEntryOrder(entries), dirty = true)
+        state.copy(entries = normalizeEntryOrder(entries), dirty = true, errorMessage = null)
     }
 
     fun onUnmountEntry(identifier: String) = _uiState.update { state ->
@@ -82,13 +105,18 @@ class PresetDetailViewModel(
                 state.entries.map { if (it.identifier == identifier) it.copy(mounted = false, enabled = false) else it },
             ),
             dirty = true,
+            errorMessage = null,
         )
     }
 
     fun onDeleteEntry(identifier: String) = _uiState.update { state ->
         val target = state.entries.firstOrNull { it.identifier == identifier } ?: return@update state
         if (target.systemPrompt) return@update state
-        state.copy(entries = normalizeEntryOrder(state.entries.filterNot { it.identifier == identifier }), dirty = true)
+        state.copy(
+            entries = normalizeEntryOrder(state.entries.filterNot { it.identifier == identifier }),
+            dirty = true,
+            errorMessage = null,
+        )
     }
 
     fun onMoveEntry(fromIndex: Int, toIndex: Int) = _uiState.update { state ->
@@ -97,7 +125,7 @@ class PresetDetailViewModel(
             return@update state
         }
         mounted.add(toIndex, mounted.removeAt(fromIndex))
-        state.copy(entries = normalizeEntryOrder(mounted + state.unmounted), dirty = true)
+        state.copy(entries = normalizeEntryOrder(mounted + state.unmounted), dirty = true, errorMessage = null)
     }
 
     fun onCreateEntry() = _uiState.update { state ->
@@ -109,24 +137,37 @@ class PresetDetailViewModel(
             enabled = false,
             mounted = true,
         )
-        state.copy(entries = normalizeEntryOrder(state.entries + entry), dirty = true)
+        state.copy(entries = normalizeEntryOrder(state.entries + entry), dirty = true, errorMessage = null)
     }
 
-    suspend fun saveIfDirty() {
+    // 脏草稿整组落库：true = 已落库或无需保存；false = 写库失败（保留脏态与错误提示，不崩退）。
+    suspend fun saveIfDirty(): Boolean {
         val state = _uiState.value
-        if (!state.loaded || !state.dirty) return
-        repository.upsert(
-            TavernPreset(
-                id = state.presetId,
-                name = state.name.trim(),
-                squashSystemMessages = state.squashSystemMessages,
-                entries = state.entries,
-            ),
-        )
-        _uiState.update { it.copy(dirty = false) }
+        if (!state.loaded || !state.dirty) return true
+        return guardedPresetCall(TAG, "saveIfDirty(presetId=${state.presetId})", { e ->
+            val msg = formatPresetError(e, "保存预设失败")
+            _uiState.update { it.copy(errorMessage = msg) }
+            notifyError(msg)
+            false
+        }) {
+            repository.upsert(
+                TavernPreset(
+                    id = state.presetId,
+                    name = state.name.trim(),
+                    squashSystemMessages = state.squashSystemMessages,
+                    entries = state.entries,
+                ),
+            )
+            _uiState.update { it.copy(dirty = false, errorMessage = null) }
+            true
+        }
     }
 
     private fun normalizeEntryOrder(entries: List<PresetEntry>): List<PresetEntry> =
         (entries.filter { it.mounted } + entries.filterNot { it.mounted })
             .mapIndexed { index, entry -> entry.copy(entryIndex = index) }
+
+    private companion object {
+        const val TAG = "PresetDetailViewModel"
+    }
 }

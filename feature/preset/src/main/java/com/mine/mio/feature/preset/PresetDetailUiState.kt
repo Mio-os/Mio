@@ -10,6 +10,7 @@ data class PresetDetailUiState(
     val squashSystemMessages: Boolean = false,
     val loaded: Boolean = false,
     val dirty: Boolean = false,
+    val errorMessage: String? = null,
 ) {
     val mounted: List<PresetEntry> get() = entries.filter { it.mounted }
     val unmounted: List<PresetEntry> get() = entries.filterNot { it.mounted }

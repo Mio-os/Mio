@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +43,7 @@ internal fun PresetDetailContent(
     onDeleteEntry: (String) -> Unit,
     onMoveEntry: (Int, Int) -> Unit,
     onSquashChange: (Boolean) -> Unit = {},
+    onDiscard: () -> Unit = onBack,
 ) {
     // 条目列表状态宿主持有：添加后待新项完成重组再温和滚入视野；页签切换不丢滚动位
     val entriesListState = rememberLazyListState()
@@ -66,6 +69,11 @@ internal fun PresetDetailContent(
         onTabSelect = onTabSelect,
         onBack = onBack,
         topBarActions = {
+            if (uiState.errorMessage != null) {
+                TextButton(onClick = onDiscard) {
+                    Text(stringResource(R.string.preset_discard))
+                }
+            }
             // 「+」仅条目页签显示
             if (selectedTab == 0) {
                 IconButton(onClick = {

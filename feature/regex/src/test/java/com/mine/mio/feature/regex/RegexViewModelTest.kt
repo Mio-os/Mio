@@ -1,10 +1,13 @@
 package com.mine.mio.feature.regex
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.RegexScope
 import com.mine.mio.core.model.RegexScript
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -19,13 +22,14 @@ import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-// RegexViewModel 契约单测：三入口互斥归属与数据源切换、新建默认名/作用域、导入归属覆写、启停取反
-// uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游
+// RegexViewModel 契约与防崩溃单测：三入口互斥归属、新建未落库草稿零预写、导入校验与异常收容、启停/删除错误回显。
+// uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegexViewModelTest {
 
@@ -44,6 +48,10 @@ class RegexViewModelTest {
         private val groupFlows = mutableMapOf<String, MutableStateFlow<List<RegexScript>>>()
         private val ownerFlows = mutableMapOf<String, MutableStateFlow<List<RegexScript>>>()
         val upserts = mutableListOf<RegexScript>()
+        val deletedIds = mutableListOf<String>()
+        var upsertError: Throwable? = null
+        var deleteError: Throwable? = null
+        var rejectEmptyFindRegex: Boolean = false
         fun groupFlow(id: String) = groupFlows.getOrPut(id) { MutableStateFlow(emptyList<RegexScript>()) }
         fun ownerFlow(id: String) = ownerFlows.getOrPut(id) { MutableStateFlow(emptyList<RegexScript>()) }
         override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = ownerFlow(assistantId)
@@ -51,14 +59,27 @@ class RegexViewModelTest {
         override suspend fun getById(id: String): RegexScript? = TODO()
         override suspend fun getByIds(ids: List<String>): List<RegexScript> = TODO()
         override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = TODO()
-        override suspend fun upsert(script: RegexScript) { upserts += script }
-        override suspend fun delete(id: String) { TODO() }
+        override suspend fun upsert(script: RegexScript) {
+            upsertError?.let { throw it }
+            if (rejectEmptyFindRegex && script.findRegex.isBlank()) {
+                throw IOException("查找正则不能为空")
+            }
+            upserts += script
+        }
+        override suspend fun delete(id: String) {
+            deleteError?.let { throw it }
+            deletedIds += id
+        }
     }
 
     private class FakeRegexGroupRepository : RegexGroupRepository {
         override val groupsWithCount = MutableStateFlow<List<RegexGroup>>(emptyList())
         val stored = mutableMapOf<String, RegexGroup>()
-        override suspend fun getById(id: String): RegexGroup? = stored[id]
+        var getByIdError: Throwable? = null
+        override suspend fun getById(id: String): RegexGroup? {
+            getByIdError?.let { throw it }
+            return stored[id]
+        }
         override suspend fun create(name: String): String = TODO()
         override suspend fun rename(id: String, name: String) { TODO() }
         override suspend fun delete(id: String) { TODO() }
@@ -67,8 +88,12 @@ class RegexViewModelTest {
     private fun script(id: String, disabled: Boolean = false) =
         RegexScript(id = id, name = id, findRegex = "f-$id", disabled = disabled)
 
-    private fun kotlinx.coroutines.test.TestScope.subscribe(vm: RegexViewModel) =
+    private fun kotlinx.coroutines.test.TestScope.subscribe(vm: RegexViewModel): MutableList<AppSnackbarNotice> {
+        val notices = mutableListOf<AppSnackbarNotice>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+        return notices
+    }
 
     @Test
     fun `组入口层级组名回填缺失回空`() = runTest {
@@ -84,35 +109,38 @@ class RegexViewModelTest {
     }
 
     @Test
-    fun `新建空白名回落默认名归属随入口`() = runTest {
-        val repo = FakeRegexRepository()
+    fun `新建仅生成未落库草稿不触发空正则upsert且保留入口归属`() = runTest {
+        val repo = FakeRegexRepository().apply { rejectEmptyFindRegex = true }
         val groupVm = RegexViewModel(repo, FakeRegexGroupRepository())
         groupVm.load(null, "g9")
-        var groupCreatedId = ""
-        groupVm.onCreate("  ") { script -> groupCreatedId = script.id }
-        val inGroup = repo.upserts.single()
-        assertEquals("新建脚本", inGroup.name)
-        assertEquals(RegexScope.GLOBAL, inGroup.scope)
-        assertEquals("g9", inGroup.groupId)
-        assertNull(inGroup.ownerAssistantId)
-        assertTrue(groupCreatedId.isNotBlank())
+        var groupDraft: RegexScript? = null
+        groupVm.onCreate("  ") { script -> groupDraft = script }
+        assertTrue(repo.upserts.isEmpty(), "新建脚本不得向服务端预写空 findRegex（防止 HTTP 400 崩溃）")
+        assertEquals("", groupDraft!!.id, "未落库草稿 id 为空串，交由详情页新建态保存")
+        assertEquals("新建脚本", groupDraft!!.name)
+        assertEquals(RegexScope.GLOBAL, groupDraft!!.scope)
+        assertEquals("g9", groupDraft!!.groupId)
+        assertNull(groupDraft!!.ownerAssistantId)
 
-        repo.upserts.clear()
         val assistantVm = RegexViewModel(repo, FakeRegexGroupRepository())
         assistantVm.load("a1", null)
-        assistantVm.onCreate("  ") {}
-        val inAssistant = repo.upserts.single()
-        assertEquals(RegexScope.SCOPED, inAssistant.scope)
-        assertEquals("a1", inAssistant.ownerAssistantId)
-        assertNull(inAssistant.groupId)
+        var assistantDraft: RegexScript? = null
+        assistantVm.onCreate("  去思维链  ") { assistantDraft = it }
+        assertTrue(repo.upserts.isEmpty())
+        assertEquals("", assistantDraft!!.id)
+        assertEquals("去思维链", assistantDraft!!.name)
+        assertEquals(RegexScope.SCOPED, assistantDraft!!.scope)
+        assertEquals("a1", assistantDraft!!.ownerAssistantId)
+        assertNull(assistantDraft!!.groupId)
 
-        repo.upserts.clear()
         val globalVm = RegexViewModel(repo, FakeRegexGroupRepository())
-        globalVm.onCreate("  ") {}
-        val inGlobal = repo.upserts.single()
-        assertNull(inGlobal.ownerAssistantId)
-        assertNull(inGlobal.groupId)
-        assertEquals(RegexScope.GLOBAL, inGlobal.scope)
+        var globalDraft: RegexScript? = null
+        globalVm.onCreate("  ") { globalDraft = it }
+        assertTrue(repo.upserts.isEmpty())
+        assertEquals("", globalDraft!!.id)
+        assertNull(globalDraft!!.ownerAssistantId)
+        assertNull(globalDraft!!.groupId)
+        assertEquals(RegexScope.GLOBAL, globalDraft!!.scope)
     }
 
     @Test
@@ -126,7 +154,7 @@ class RegexViewModelTest {
                 {"scriptName": "脚本一", "findRegex": "a+"},
                 {"scriptName": "脚本二", "findRegex": "b+", "placement": [2, 6]}
             ]}
-            """.trimIndent()
+            """.trimIndent(),
         )
         vm.onImport(root, "回退名")
         assertEquals(2, repo.upserts.size)
@@ -136,6 +164,31 @@ class RegexViewModelTest {
             assertEquals(RegexScope.SCOPED, s.scope)
         }
         assertEquals(listOf("脚本一", "脚本二"), repo.upserts.map { it.name })
+    }
+
+    @Test
+    fun `导入非法正则或坏JSON不崩并提示错误`() = runTest {
+        val repo = FakeRegexRepository()
+        val vm = RegexViewModel(repo, FakeRegexGroupRepository())
+        val notices = subscribe(vm)
+        vm.load(null, "g1")
+
+        val badRegexRoot = Json.parseToJsonElement(
+            """
+            {"regex_scripts": [
+                {"scriptName": "坏脚本", "findRegex": "[unclosed"},
+                {"scriptName": "好脚本", "findRegex": "ok+"}
+            ]}
+            """.trimIndent(),
+        )
+        vm.onImport(badRegexRoot, "导入")
+        assertEquals(listOf("好脚本"), repo.upserts.map { it.name }, "非法正则被拦下不落库，合法脚本正常导入")
+        assertNotNull(vm.uiState.value.errorMessage)
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+
+        vm.onImport(Json.parseToJsonElement("[]"), "坏根")
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertNotNull(vm.uiState.value.errorMessage)
     }
 
     @Test
@@ -154,6 +207,32 @@ class RegexViewModelTest {
         assertFalse(repo.upserts[1].disabled)
         vm.onToggleDisabled("ghost")
         assertEquals(2, repo.upserts.size)
+    }
+
+    @Test
+    fun `启停删除与组加载遇服务端异常受控回显不崩溃`() = runTest {
+        val repo = FakeRegexRepository().apply {
+            groupFlow("g1").value = listOf(script("s1"))
+            upsertError = IOException("正则表达式语法错误：服务器拒收")
+            deleteError = IllegalStateException("删除失败：后端异常")
+        }
+        val groupRepo = FakeRegexGroupRepository().apply {
+            getByIdError = IOException("连接超时")
+        }
+        val vm = RegexViewModel(repo, groupRepo)
+        val notices = subscribe(vm)
+
+        vm.load(null, "g1")
+        assertEquals("连接超时", vm.uiState.value.errorMessage)
+        assertEquals("连接超时", notices.last().message)
+
+        vm.onToggleDisabled("s1")
+        assertEquals("正则表达式语法错误：服务器拒收", vm.uiState.value.errorMessage)
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+
+        vm.onDelete("s1")
+        assertEquals("删除失败：后端异常", vm.uiState.value.errorMessage)
+        assertEquals("删除失败：后端异常", notices.last().message)
     }
 
     @Test
