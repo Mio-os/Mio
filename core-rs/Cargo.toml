@@ -24,6 +24,9 @@ members = [
 version = "0.1.0"
 edition = "2021"
 
+[workspace.lints.clippy]
+cognitive_complexity = "warn"
+
 [workspace.dependencies]
 aes-gcm = "0.10"
 anyhow = "1"

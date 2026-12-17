@@ -28,7 +28,7 @@ internal class WorkEnvPermissionEnvironment(
         engine.store.changes,
     ) { _, _ -> get(sessionId) }.transformLatest { initial ->
         emit(initial)
-        if (initial.workspaceId.isNotBlank() && engine.platformProfile.osName.equals("Android", ignoreCase = true)) {
+        if (initial.workspaceId.isNotBlank() && engine.platformProfile.behavior.pollsStoragePermissionChanges) {
             while (true) {
                 delay(1_000)
                 emit(get(sessionId))

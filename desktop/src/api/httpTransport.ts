@@ -400,31 +400,8 @@ export class HttpTransport {
             const frames = buffer.split(/\r?\n\r?\n/);
             buffer = frames.pop() ?? "";
             for (const frame of frames) {
-              const lines = frame.split(/\r?\n/);
-              const idLine = lines.find((line) => line.startsWith("id:"));
-              const dataLines = lines
-                .filter((line) => line.startsWith("data:"))
-                .map((line) => line.slice(5).trim());
-              if (dataLines.length === 0) continue;
-              try {
-                const env = JSON.parse(dataLines.join("\n")) as ServerEventEnvelope;
-                const isHeartbeat = env.event?.type === "heartbeat";
-                // 心跳帧（seq=0 且不带 id:）严禁覆写 lastSeq，避免每 15s 清零 Last-Event-ID 破坏断线续传；
-                // 非心跳事件（含服务端重启后的 Invalidate(all)）按服务端 id:/seq 同步水位。
-                if (!isHeartbeat) {
-                  if (idLine) {
-                    const parsedId = Number(idLine.slice(3).trim());
-                    if (Number.isFinite(parsedId) && parsedId >= 0) {
-                      lastSeq = parsedId;
-                    }
-                  } else if (typeof env.seq === "number" && env.seq >= 0) {
-                    lastSeq = env.seq;
-                  }
-                }
-                onEvent(env);
-              } catch {
-                // 忽略非 JSON 心跳或注释帧
-              }
+              const nextSeq = dispatchSseFrame(frame, lastSeq, onEvent);
+              if (nextSeq !== null) lastSeq = nextSeq;
             }
           }
         } catch (err) {
@@ -507,5 +484,37 @@ export class HttpTransport {
     })();
 
     return () => controller.abort();
+  }
+}
+
+function dispatchSseFrame(
+  frame: string,
+  lastSeq: number,
+  onEvent: (env: ServerEventEnvelope) => void,
+): number | null {
+  const lines = frame.split(/\r?\n/);
+  const idLine = lines.find((line) => line.startsWith("id:"));
+  const dataLines = lines
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim());
+  if (dataLines.length === 0) return null;
+  try {
+    const env = JSON.parse(dataLines.join("\n")) as ServerEventEnvelope;
+    let nextSeq: number | null = null;
+    // 心跳帧（seq=0 且不带 id:）严禁覆写 lastSeq，避免每 15s 清零 Last-Event-ID 破坏断线续传；
+    // 非心跳事件（含服务端重启后的 Invalidate(all)）按服务端 id:/seq 同步水位。
+    if (env.event?.type !== "heartbeat") {
+      if (idLine) {
+        const parsedId = Number(idLine.slice(3).trim());
+        if (Number.isFinite(parsedId) && parsedId >= 0) nextSeq = parsedId;
+      } else if (typeof env.seq === "number" && env.seq >= 0) {
+        nextSeq = env.seq;
+      }
+    }
+    onEvent(env);
+    return nextSeq ?? lastSeq;
+  } catch {
+    // 忽略非 JSON 心跳或注释帧
+    return null;
   }
 }

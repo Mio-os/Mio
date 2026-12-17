@@ -63,83 +63,8 @@ export function projectObserverEvent(
       return appendFeed(next, { seq, ts, type: ev.type, nodeId: "context", summary: "回合启动，开始组装上下文" });
     }
 
-    case "live_state": {
-      const running = Boolean(ev.running);
-      const live = (ev.live as LiveViewInfo | null | undefined) ?? null;
-      const phase = live?.phase || (running ? "STREAMING" : "COMPLETED");
-      next = { ...next, running, phase, liveView: live };
-
-      if (live?.awaitingConfirmation) {
-        next = pulseEdge(next, "tools->guard", ts, "等待审批");
-        next = pushNodeEvent(
-          next,
-          "guard",
-          { status: "waiting", lastActiveAt: ts, summary: "等待人工确认权限" },
-          { id: `confirm-${seq}`, ts, kind: "approval", title: "等待用户确认", status: "warn" },
-        );
-      } else if (phase === "ASSEMBLING") {
-        next = pulseEdge(next, "input->context", ts, "上下文组装");
-        next = pushNodeEvent(next, "context", {
-          status: "active",
-          lastActiveAt: ts,
-          summary: live?.activity?.label || "组装提示词与记忆…",
-        });
-      } else if (phase === "AWAITING_FIRST" || phase === "STREAMING" || phase === "AWAITING_ROUND") {
-        if (next.nodes.context.status === "active") {
-          next = pushNodeEvent(next, "context", { status: "done", lastActiveAt: ts });
-        }
-        if (next.nodes.tools.status === "active") {
-          next = pushNodeEvent(next, "tools", { status: "done", lastActiveAt: ts });
-          next = pulseEdge(next, "tools->context", ts, "工具结果回灌");
-        }
-        next = pulseEdge(next, "context->llm", ts, "发送推理");
-        const outLabel =
-          live?.output === "THINKING"
-            ? "深度思考中…"
-            : live?.output === "TOOL"
-              ? "生成工具调用…"
-              : phase === "AWAITING_FIRST"
-                ? "等待模型首字…"
-                : "流式输出中…";
-        next = pushNodeEvent(next, "llm", {
-          status: "active",
-          lastActiveAt: ts,
-          summary: live?.retry
-            ? `第 ${live.retry.attempt}/${live.retry.maxAttempts} 次重试`
-            : outLabel,
-        });
-      } else if (phase === "TOOL_EXECUTING") {
-        if (next.nodes.llm.status === "active") {
-          next = pushNodeEvent(next, "llm", { status: "done", lastActiveAt: ts });
-        }
-        next = pulseEdge(next, "llm->tools", ts, "调用工具");
-        next = pushNodeEvent(next, "tools", {
-          status: "active",
-          lastActiveAt: ts,
-          summary: live?.activity?.label || "正在执行工具…",
-        });
-      } else if (!running) {
-        next = settleActiveNodes(next, phase === "FAILED" ? "error" : "done");
-      }
-
-      if (live?.flowNode) {
-        next = pulseEdge(next, "tools->subagent", ts, live.flowNode);
-        next = pushNodeEvent(
-          next,
-          "subagent",
-          { status: running ? "active" : "done", lastActiveAt: ts, summary: `编排节点 · ${live.flowNode}` },
-          { id: `flow-${seq}`, ts, kind: "flow", title: `流程节点 ${live.flowNode}`, status: running ? "running" : "ok" },
-        );
-      }
-
-      return appendFeed(next, {
-        seq,
-        ts,
-        type: ev.type,
-        nodeId: phase === "TOOL_EXECUTING" ? "tools" : phase === "ASSEMBLING" ? "context" : "llm",
-        summary: `状态 → ${phase}${live?.output ? ` (${live.output})` : ""}${live?.activity?.label ? ` · ${live.activity.label}` : ""}`,
-      });
-    }
+    case "live_state":
+      return projectLiveStateEvent(next, ev, seq, ts);
 
     case "hook_executed": {
       const hookId = String(ev.hookId || "hook");
@@ -170,57 +95,8 @@ export function projectObserverEvent(
       return appendFeed(next, { seq, ts, type: ev.type, nodeId: targetNode, summary: `钩子 ${hookId} [${hookEvent}] ${outcome} (${durationMs}ms)` });
     }
 
-    case "display_parts_delta": {
-      const ops = Array.isArray(ev.ops) ? (ev.ops as Record<string, unknown>[]) : [];
-      for (const op of ops) {
-        const opType = String(op.type || "");
-        if (opType === "append_text" || opType === "append_thinking") {
-          next = pulseEdge(next, "context->llm", ts, opType === "append_thinking" ? "思考流" : "文本流");
-          next = pushNodeEvent(next, "llm", {
-            status: "active",
-            lastActiveAt: ts,
-            summary: opType === "append_thinking" ? "深度思考生成中…" : "正文流式输出中…",
-          });
-        } else if (opType === "append_part" || opType === "replace_part") {
-          const part = op.part as Record<string, unknown> | undefined;
-          if (part?.type === "tool") {
-            const name = String(part.name || "tool");
-            const runningTool = Boolean(part.running);
-            next = pulseEdge(next, runningTool ? "llm->tools" : "tools->context", ts, runningTool ? name : `${name} 返回`);
-            next = pushNodeEvent(
-              next,
-              "tools",
-              { status: runningTool ? "active" : "done", lastActiveAt: ts, summary: runningTool ? `执行 ${name}…` : `${name} 已返回` },
-              {
-                id: `tool-${String(part.toolCallId || seq)}`,
-                ts,
-                kind: runningTool ? "tool/call" : "tool/result",
-                title: runningTool ? name : `${name} 完成`,
-                detail: String((runningTool ? part.arguments : part.content) || "").slice(0, 180) || undefined,
-                status: runningTool ? "running" : "ok",
-              },
-            );
-          } else if (part?.type === "hook") {
-            const title = String(part.title || part.hookId || "hook");
-            next = pushNodeEvent(
-              next,
-              "context",
-              { status: part.running ? "active" : "done", lastActiveAt: ts, summary: title },
-              {
-                id: `hpart-${String(part.hookId || seq)}-${seq}`,
-                ts,
-                kind: "hook",
-                title,
-                detail: typeof part.detail === "string" ? part.detail : undefined,
-                durationMs: typeof part.durationMs === "number" ? part.durationMs : undefined,
-                status: part.running ? "running" : "ok",
-              },
-            );
-          }
-        }
-      }
-      return { ...next, lastUpdatedAt: ts };
-    }
+    case "display_parts_delta":
+      return projectDisplayPartsDelta(next, ev, seq, ts);
 
     case "display_stats": {
       const usage = (ev.usage as TokenUsage | undefined) ?? null;
@@ -257,32 +133,8 @@ export function projectObserverEvent(
       return appendFeed(next, { seq, ts, type: ev.type, nodeId: "guard", summary: `权限策略切换为 ${perm.mode}` });
     }
 
-    case "interactions": {
-      const approvals = Array.isArray(ev.approvals) ? (ev.approvals as ToolApprovalInfo[]) : [];
-      const questions = Array.isArray(ev.questions) ? (ev.questions as PendingQuestionInfo[]) : [];
-      const pending = approvals.length + questions.length;
-      next = { ...next, approvals, questions };
-      if (pending > 0) {
-        next = pulseEdge(next, "tools->guard", ts, `${pending} 项待确认`);
-        next = pushNodeEvent(
-          next,
-          "guard",
-          { status: "waiting", lastActiveAt: ts, summary: `${approvals.length} 审批 · ${questions.length} 提问` },
-          {
-            id: `inter-${seq}`,
-            ts,
-            kind: "interaction",
-            title: approvals[0] ? `等待审批：${approvals[0].toolName}` : "等待用户回答问题",
-            detail: approvals[0]?.displayText || questions[0]?.question,
-            status: "warn",
-          },
-        );
-      } else if (next.nodes.guard.status === "waiting") {
-        next = pulseEdge(next, "guard->llm", ts, "确认通过");
-        next = pushNodeEvent(next, "guard", { status: "done", lastActiveAt: ts, summary: "交互已处理" });
-      }
-      return appendFeed(next, { seq, ts, type: ev.type, nodeId: "guard", summary: `待交互项：${pending}` });
-    }
+    case "interactions":
+      return projectInteractionsEvent(next, ev, seq, ts);
 
     case "todo_state": {
       const items = Array.isArray(ev.items) ? (ev.items as TodoItemInfo[]) : [];
@@ -536,4 +388,175 @@ export function hydrateHistoricalObserver(
   }
 
   return snap;
+}
+
+function projectLiveStateEvent(
+  prev: SessionObserverState,
+  ev: { type: string; running?: unknown; live?: unknown },
+  seq: number,
+  ts: number,
+): SessionObserverState {
+  const running = Boolean(ev.running);
+  const live = (ev.live as LiveViewInfo | null | undefined) ?? null;
+  const phase = live?.phase || (running ? "STREAMING" : "COMPLETED");
+  let next: SessionObserverState = { ...prev, running, phase, liveView: live };
+
+  if (live?.awaitingConfirmation) {
+    next = pulseEdge(next, "tools->guard", ts, "等待审批");
+    next = pushNodeEvent(
+      next,
+      "guard",
+      { status: "waiting", lastActiveAt: ts, summary: "等待人工确认权限" },
+      { id: `confirm-${seq}`, ts, kind: "approval", title: "等待用户确认", status: "warn" },
+    );
+  } else if (phase === "ASSEMBLING") {
+    next = pulseEdge(next, "input->context", ts, "上下文组装");
+    next = pushNodeEvent(next, "context", {
+      status: "active",
+      lastActiveAt: ts,
+      summary: live?.activity?.label || "组装提示词与记忆…",
+    });
+  } else if (phase === "AWAITING_FIRST" || phase === "STREAMING" || phase === "AWAITING_ROUND") {
+    if (next.nodes.context.status === "active") {
+      next = pushNodeEvent(next, "context", { status: "done", lastActiveAt: ts });
+    }
+    if (next.nodes.tools.status === "active") {
+      next = pushNodeEvent(next, "tools", { status: "done", lastActiveAt: ts });
+      next = pulseEdge(next, "tools->context", ts, "工具结果回灌");
+    }
+    next = pulseEdge(next, "context->llm", ts, "发送推理");
+    const outLabel =
+      live?.output === "THINKING"
+        ? "深度思考中…"
+        : live?.output === "TOOL"
+          ? "生成工具调用…"
+          : phase === "AWAITING_FIRST"
+            ? "等待模型首字…"
+            : "流式输出中…";
+    next = pushNodeEvent(next, "llm", {
+      status: "active",
+      lastActiveAt: ts,
+      summary: live?.retry ? `第 ${live.retry.attempt}/${live.retry.maxAttempts} 次重试` : outLabel,
+    });
+  } else if (phase === "TOOL_EXECUTING") {
+    if (next.nodes.llm.status === "active") {
+      next = pushNodeEvent(next, "llm", { status: "done", lastActiveAt: ts });
+    }
+    next = pulseEdge(next, "llm->tools", ts, "调用工具");
+    next = pushNodeEvent(next, "tools", {
+      status: "active",
+      lastActiveAt: ts,
+      summary: live?.activity?.label || "正在执行工具…",
+    });
+  } else if (!running) {
+    next = settleActiveNodes(next, phase === "FAILED" ? "error" : "done");
+  }
+
+  if (live?.flowNode) {
+    next = pulseEdge(next, "tools->subagent", ts, live.flowNode);
+    next = pushNodeEvent(
+      next,
+      "subagent",
+      { status: running ? "active" : "done", lastActiveAt: ts, summary: `编排节点 · ${live.flowNode}` },
+      { id: `flow-${seq}`, ts, kind: "flow", title: `流程节点 ${live.flowNode}`, status: running ? "running" : "ok" },
+    );
+  }
+
+  return appendFeed(next, {
+    seq,
+    ts,
+    type: ev.type,
+    nodeId: phase === "TOOL_EXECUTING" ? "tools" : phase === "ASSEMBLING" ? "context" : "llm",
+    summary: `状态 → ${phase}${live?.output ? ` (${live.output})` : ""}${live?.activity?.label ? ` · ${live.activity.label}` : ""}`,
+  });
+}
+
+function projectDisplayPartsDelta(
+  prev: SessionObserverState,
+  ev: { type: string; ops?: unknown },
+  seq: number,
+  ts: number,
+): SessionObserverState {
+  let next = prev;
+  const ops = Array.isArray(ev.ops) ? (ev.ops as Record<string, unknown>[]) : [];
+  for (const op of ops) {
+    const opType = String(op.type || "");
+    if (opType === "append_text" || opType === "append_thinking") {
+      next = pulseEdge(next, "context->llm", ts, opType === "append_thinking" ? "思考流" : "文本流");
+      next = pushNodeEvent(next, "llm", {
+        status: "active",
+        lastActiveAt: ts,
+        summary: opType === "append_thinking" ? "深度思考生成中…" : "正文流式输出中…",
+      });
+    } else if (opType === "append_part" || opType === "replace_part") {
+      const part = op.part as Record<string, unknown> | undefined;
+      if (part?.type === "tool") {
+        const name = String(part.name || "tool");
+        const runningTool = Boolean(part.running);
+        next = pulseEdge(next, runningTool ? "llm->tools" : "tools->context", ts, runningTool ? name : `${name} 返回`);
+        next = pushNodeEvent(
+          next,
+          "tools",
+          { status: runningTool ? "active" : "done", lastActiveAt: ts, summary: runningTool ? `执行 ${name}…` : `${name} 已返回` },
+          {
+            id: `tool-${String(part.toolCallId || seq)}`,
+            ts,
+            kind: runningTool ? "tool/call" : "tool/result",
+            title: runningTool ? name : `${name} 完成`,
+            detail: String((runningTool ? part.arguments : part.content) || "").slice(0, 180) || undefined,
+            status: runningTool ? "running" : "ok",
+          },
+        );
+      } else if (part?.type === "hook") {
+        const title = String(part.title || part.hookId || "hook");
+        next = pushNodeEvent(
+          next,
+          "context",
+          { status: part.running ? "active" : "done", lastActiveAt: ts, summary: title },
+          {
+            id: `hpart-${String(part.hookId || seq)}-${seq}`,
+            ts,
+            kind: "hook",
+            title,
+            detail: typeof part.detail === "string" ? part.detail : undefined,
+            durationMs: typeof part.durationMs === "number" ? part.durationMs : undefined,
+            status: part.running ? "running" : "ok",
+          },
+        );
+      }
+    }
+  }
+  return { ...next, lastUpdatedAt: ts };
+}
+
+function projectInteractionsEvent(
+  prev: SessionObserverState,
+  ev: { type: string; approvals?: unknown; questions?: unknown },
+  seq: number,
+  ts: number,
+): SessionObserverState {
+  const approvals = Array.isArray(ev.approvals) ? (ev.approvals as ToolApprovalInfo[]) : [];
+  const questions = Array.isArray(ev.questions) ? (ev.questions as PendingQuestionInfo[]) : [];
+  const pending = approvals.length + questions.length;
+  let next: SessionObserverState = { ...prev, approvals, questions };
+  if (pending > 0) {
+    next = pulseEdge(next, "tools->guard", ts, `${pending} 项待确认`);
+    next = pushNodeEvent(
+      next,
+      "guard",
+      { status: "waiting", lastActiveAt: ts, summary: `${approvals.length} 审批 · ${questions.length} 提问` },
+      {
+        id: `inter-${seq}`,
+        ts,
+        kind: "interaction",
+        title: approvals[0] ? `等待审批：${approvals[0].toolName}` : "等待用户回答问题",
+        detail: approvals[0]?.displayText || questions[0]?.question,
+        status: "warn",
+      },
+    );
+  } else if (next.nodes.guard.status === "waiting") {
+    next = pulseEdge(next, "guard->llm", ts, "确认通过");
+    next = pushNodeEvent(next, "guard", { status: "done", lastActiveAt: ts, summary: "交互已处理" });
+  }
+  return appendFeed(next, { seq, ts, type: ev.type, nodeId: "guard", summary: `待交互项：${pending}` });
 }

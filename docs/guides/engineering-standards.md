@@ -1,70 +1,69 @@
 # 标准开发与质量工程手册（Engineering Standards Playbook）
 
-> **状态**：CANONICAL · **最后核对**：2026-12-15 · **覆盖范围**：全仓（Rust / JVM / Android / Desktop）
+> **状态**：CANONICAL · **最后核对**：2026-12-18 · **覆盖范围**：全仓（Rust / JVM / Android / Desktop / Harness）
 
-本手册是 Mio 跨会话、跨端开发与防细节回归的**永久执行标准**，吸收行业工程实践（Google SRE / Stripe Contract-First / Jane Street 类型防呆 / OpenAI *Harness Engineering*），将“避免低级错误”从**靠人/AI 记忆**升级为**编译期 + 机械门禁 + 真边界测试**三道物理防线。
+本手册是 Mio 跨会话、跨端开发与防细节回归的**永久执行标准**，吸收 OpenAI *Harness Engineering* 与 Anthropic *Claude Code* 官方工程体系，落地为 **「两半切分 × 五层物理防呆」**——将“避免低级错误与偷懒缩水”从**靠提示词祈祷**升级为**Antigravity Hooks + 真 AST + 单源生成 + 100% 覆盖守门 + 零 Mock 实测**五道物理防线。
 
 ---
 
 ## 1. 第一性工程铁律（Poka-Yoke 物理防呆）
 
-1. **凡靠“下次注意”防的错，必然复发**：任何跨端漂移、静默吞错、漏传参数、空值崩溃，都必须落成**类型约束、静态门禁或真边界自动化测试**，绝不只靠口头约定或长篇注释提醒。
-2. **真相只存一处（SSOT）**：节点能力、SSE 作用域、错误码、线协议枚举、Agent 核心限值、核心 DTO 字段与 SQLite 表/列定义，一律以 [docs/specs/contracts.json](../specs/contracts.json) 与 [docs/specs/sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) 为机器唯一真相源，由 `contractGate` 机械锁死。
-3. **入口解析，核心强类型（Parse, Don't Validate）**：外部 JSON、数据库行、工具入参、HTTP 响应必须在**最外层边界**一次性解析为严格类型并完成归一化（如剥离 `null`、校验路径越界），核心逻辑中禁止四处散落裸 `Value` / `Map<String, Any?>` 动态取值。
-4. **绝不静默吞错**：宁可显式返回错误、打诊断日志或展示明确空/失败态，绝不用空 `catch {}`、`runCatching.onSuccess`（缺 `.onFailure`）或 `.stderr(Stdio::null())` 掩盖故障、把小错误拖成永久骨架屏或 100 秒盲等。
-5. **同问题连打 3 补丁未根治即作废重设计**：发现根因在底座（如流封装、协议解码、进程封装）时直修底座并扫全仓同类，绝不在表层打补丁。
+1. **凡靠“下次注意”防的错，必然复发**：任何跨端漂移、静默吞错、漏传参数、空值崩溃，都必须落成**类型/代码生成、AST 规则、Antigravity Hook 或真边界测试**，绝不只停留在口头约定。
+2. **真相只存一处 + 严禁手抄多份 DTO（SSOT & Codegen）**：
+   - Rust `core-rs/crates/mio-model` 与 `mio-server/src/routes` 为跨端 Wire DTO 与 HTTP 路由唯一真源；
+   - Desktop TS 生成物（`desktop/src/api/generated/mioModel.generated.ts`）必须由 `python tools/codegen/generate_ts_contracts.py` 自动吐出（`.agents/hooks.json` 物理禁止手工编辑）；
+   - `python tools/full_contract_coverage_gate.py` 机械锁死全仓 **100%** 公开 Rust 结构体/枚举与 HTTP 路由登记覆盖（未登记即红灯），配合 [contracts.json](../specs/contracts.json) 与 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) 锁死三端核心字段与 SQLite 表列。
+3. **入口解析，核心强类型（Parse, Don't Validate）**：外部 JSON、数据库行、工具入参、HTTP 响应必须在**最外层边界**一次性解析为严格类型并归一化，核心逻辑禁止散落裸 `Value` / `any` / 平行字符串 `if` 分发。
+4. **绝不静默吞错与假补丁**：严禁空 `catch {}`、缺 `.onFailure` 的 `runCatching`、`.stderr(Stdio::null())` 与 `.is_ok()` 丢错因；删除死代码直接删干净，不留 `_unused` 兼容补丁。
+5. **全量任务分母守恒 + 独立裁判**：任何“全仓扫描 / 全量治理”必须先建 `docs/exec-plans/active/<slug>.md` 与全量 `manifest.json`（默认全 `false`），收工由 `Stop` Hook 核验归零并交独立只读裁判复审。
 
 ---
 
 ## 2. 跨端改动标准作业流（SOP）
 
-### 2.1 改协议 / DTO / 能力 / 限值 / SQLite Schema（必须 4 步闭环）
-1. **先改机器契约与权威文档**：同步更新 [docs/specs/contracts.json](../specs/contracts.json)（及必要的 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json)、[api-and-protocol.md](../specs/api-and-protocol.md)、[agent-limits.md](../specs/agent-limits.md)）；
-2. **同步更新三端实现**：Rust（`core-rs`）+ Kotlin（`core/model` / `core/server-api` / `core/remote`）+ Desktop（`desktop/src/api/`）；涉及 SQLite Schema 变更必须写正式幂等 `Migration` + 迁移单测，**严禁静默清库**；
-3. **先跑零 Mock 跨端真载荷测试**：更新并运行 [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) 与 [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts)，必须同时覆盖**正常态、空库冷启态、解绑 `null` 态、错误信封态**；
-4. **若改动 Rust 生产代码**：发包或交付前必须同步重编最新 `mio-server-rs` 与 16KB 对齐 Release [libmio_ffi.so](../../platform/android/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so)，杜绝测旧包/打旧包。
+### 2.1 改协议 / DTO / 路由 / 能力 / 限值 / SQLite Schema（单源 4 步闭环）
+1. **只改唯一真源并重跑生成**：修改 Rust `mio-model` / `mio-server` 与必要的 [contracts.json](../specs/contracts.json) / [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json)，随后运行 `python tools/codegen/generate_ts_contracts.py` 自动更新 `desktop/src/api/generated/mioModel.generated.ts`，并在 [full_surface_registry.json](../specs/full_surface_registry.json) 登记新增 DTO/路由；
+2. **对齐 Kotlin 消费端与幂等迁移**：同步 Kotlin `core/model` / `core/server-api` / `core/remote`（SQLite 变更必写幂等 `Migration` + 迁移单测，**严禁静默清库**），通过 `python tools/full_contract_coverage_gate.py`；
+3. **先跑零 Mock 跨端真载荷测试**：运行 [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) 与 [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts)（覆盖正常态、空库冷启、解绑 `null`、错误信封）；
+4. **若改动 Rust 生产代码**：发包或交付前必重编最新 `mio-server-rs` 与 16KB 对齐 Release [libmio_ffi.so](../../platform/android/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so)。
 
 ### 2.2 新增或修改 Agent 工具（Rust / JVM 通用）
-1. **入参强类型化与四件套防呆**：入参结构体必须加 `#[serde(deny_unknown_fields)]`、可选字段使用 `Option<T>` 宽容显式 `null`，正整数可选参数统一走 `opt_positive_usize()`（`<= 0` 视同 `None`），并必须通过「LLM 脏入参四件套」（省略、全 `null`、`0`/空串、未知探测字段）契约测试；
-2. **统一入场膜与活性超时**：严禁在单个工具里私自写小截断或拍脑袋总超时，统一遵循 [agent-limits.md](../specs/agent-limits.md)（32K 外置、尾多头少、Shell 30s 无缝转后台）；
-3. **子进程诊断与资源 RAII 守卫**：任何外部子进程（Chrome CDP、MCP Stdio、PRoot、Hook、沙箱命令）禁止 `.stderr(Stdio::null())`，必须捕获有界尾部 `stderr` 并在非零退出或超时时附入报错；并发槽位/租约类成对资源一律采用 RAII `Drop` 守卫自动回滚。
+1. **入参强类型化与四件套防呆**：入参结构体必加 `#[serde(deny_unknown_fields)]`、可选字段宽容显式 `null`，正整数可选参数走 `opt_positive_usize()`（`<= 0` 视同 `None`，禁 `.clamp(1, N)`），通过脏入参四件套契约测试；
+2. **统一入场膜、暴露分层与活性超时**：工具准入与 Batch-1 延迟揭露统一经 `ToolAccessPolicy` + `ToolExposureTier`（`Entry`/`Core`/`Deferred`）+ `ToolDescriptor` 声明，严禁在调用点散落手写工具名 `if`；
+3. **子进程诊断与资源 RAII 守卫**：禁 `.stderr(Stdio::null())`（AST 门禁锁死），成对并发槽位/租约一律使用 RAII `Drop` 守卫自动回滚。
 
 ### 2.3 新增或修改 Android ViewModel / 桌面端 Store
-1. **防死等 `combine`**：Android `ViewModel` 使用 `combine(...)` 合并远端仓库流时，任何非致命辅流（如容器状态、正则分组、统计）必须带初值或降级兜底，严禁一条辅流 404/501/异常拖死整页卡在冷白骨架；
-2. **所有错误有出口**：`runCatching { ... }.onSuccess { ... }` 必须配套 `.onFailure { MineLog.w(...) }` 或用户可见反馈；确属尽力而为跳过损坏单条记录的，必须显式写明 `// best-effort: <原因>`；
-3. **按 `nodeId` 严格隔离**：除 L0 纯内容哈希缓存外，所有状态、缓存、SWR、SSE 订阅均随 `nodeId` 物理隔离并在切节点时清零。
+1. **防死等 `combine` 与未捕获异常**：Android `ViewModel` 辅助流必须带 `.catch`/`.onStart` 兜底；所有 `viewModelScope.launch` 读写必须 `try/catch`（重抛 `CancellationException` + `MineLog.w` + Snackbar）；
+2. **前端 DOM 与无障碍红线**：折叠隐藏容器必配 `invisible` + `aria-hidden` + `inert`；禁止不可达裸 `<div onClick>`；纯图标按钮必配 `aria-label`/`title`，通过 `node desktop/scripts/dom-a11y-gate.mjs`；
+3. **按 `nodeId` 严格隔离**：除 L0 内容哈希缓存外，所有状态、SWR、SSE 均按 `nodeId` 隔离并在切节点时清零。
 
 ---
 
-## 3. 测试金字塔与零 Mock 边界规范
+## 3. 五层物理防线与验证金字塔
 
-| 层级 | 职责与标准 | 权威落点 |
+| 层级 | 职责与确定性卡口 | 权威落点 |
 |---|---|---|
-| **L1 静态与契约门禁（秒级）** | 目录/断链、三端能力/作用域/错误码/限值/DTO 字段/SQLite 表与列、反静默吞错、行数硬门、桌面 18 项架构门禁 | [tools/check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [tools/hygiene_gate.py](../../tools/hygiene_gate.py) · [desktop/scripts/check-gates.mjs](../../desktop/scripts/check-gates.mjs) |
-| **L2 单元测试 + 属性模糊测试（PBT）** | 常规行为 + 对高危底座（路径越界、配置 `null` 归一化、Spill/压缩/旧图逐出）用固定种子随机轰炸 500+ 组脏输入 | `core-rs/crates/*` 单测 · `core/*/src/test/` |
-| **L3 黄金快照测试（Golden）** | 对真实运行期 `PRAGMA table_info` 锁死 19 张 `mio.db` 表的列名、类型、`notnull` 与主键 | [docs/specs/sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) · `core-rs/crates/mio-db/src/schema.rs` |
-| **L4 零 Mock 真实边界互测** | 拉起本机**最新编译**的真实 `mio-server-rs`，测 Kotlin 严格解码、桌面端 Sidecar CRUD、双核 SQLite 乒乓互认、父子代理 `FULL` 权限真实写文件、真实 Chrome CDP | [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) · [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) · [real_chrome_cdp_e2e.rs](../../core-rs/crates/mio-server/tests/real_chrome_cdp_e2e.rs) |
-
-> **禁止用 Mock 替代真边界**：跨语言序列化、数据库迁移、浏览器拉起、权限继承、打包产物，必须至少有一条零 Mock 真进程测试覆盖。
+| **L0 实时钩子（毫秒级）** | Antigravity `SessionStart` / `PreToolUse`（硬拦 `git push`、手改生成物与篡改门禁）/ `PostToolUse`（单文件秒级 `ast-grep` 自愈指路）/ `Stop`（活跃清单未归零拦停） | [.agents/hooks.json](../../.agents/hooks.json) · [tools/agent-hooks/](../../tools/agent-hooks) |
+| **L1 静态 AST、覆盖与文档门禁（秒级）** | `docGate` + `contractGate` + `fullSurfaceGate`（299 Rust DTO / 296 TS 自动生成 / 277 HTTP 路由 100% 覆盖）+ `astGate`（`ast-grep` 三语言规则 + 嵌套深度）+ `hygieneGate` + Desktop 20 项门禁 + DOM/a11y 门禁 | [tools/check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [tools/ast_gate.py](../../tools/ast_gate.py) · [tools/full_contract_coverage_gate.py](../../tools/full_contract_coverage_gate.py) · [desktop/scripts/check-gates.mjs](../../desktop/scripts/check-gates.mjs) · [desktop/scripts/dom-a11y-gate.mjs](../../desktop/scripts/dom-a11y-gate.mjs) |
+| **L2 单测 + 属性模糊 + 门禁正反例自测** | 常规单测 + 500+ 组脏输入 PBT + 每条新 AST/Hook/契约门禁必配 1 正 1 反自测 | [tools/test_gates.py](../../tools/test_gates.py) · `core-rs/crates/*` · `core/*/src/test/` · `desktop/tests/` |
+| **L3 黄金快照与熵减体检** | 26 表 238 列 SQLite `PRAGMA table_info` 锁死 + 定期熵减扫描与文档/Harness 体检 | [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) · [tools/entropy_gc_audit.py](../../tools/entropy_gc_audit.py) · [tools/doc_and_harness_gardener.py](../../tools/doc_and_harness_gardener.py) |
+| **L4 零 Mock 真实边界与双端真机互测** | 最新编译 `mio-server-rs` 跨端 Wire 互测、双核 SQLite 乒乓、PC/Android 真机黑盒+白盒巡检 | [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) · [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) |
 
 ---
 
 ## 4. Bug 闭环飞轮（Definition of Done，默认自动执行、禁止反问）
 
-修复任何一个细节 Bug，**同时满足以下 5 条才算修完（全部默认自动落盘，绝不再请示用户“要不要登记”）**：
-1. **先写必红复现测试**：复现用例在修复前必红、修复后必绿（优先补进真实边界测试而非只改 Mock）；
-2. **修根因不打补丁**：若属公共底座缺陷，直接修底座而非在单个调用点特判；
-3. **扫全仓同类一次清零**：用正则/AST 全仓搜索同类写法，绝不“只修报错的那一处”；
-4. **沉淀为永久门禁并配反例自测**：若该错属于容易再犯的编码坏模式（如吞错、漂移常量、假参数），同提交把规则加进 `hygieneGate` / `contractGate` / `check-gates.mjs`，并在 [tools/test_gates.py](../../tools/test_gates.py) 补正反例自测；
-5. **自动归档进防坑手册**：默认同提交合并登记进 [docs/guides/pitfalls.md](pitfalls.md) 对应错因家族（附同类变体与机械锁点，不写流水账）。
+修复任何真实 Bug，**同时满足以下 5 条才算修完**：
+1. **必红复现测试**：修复前必红、修复后必绿；
+2. **修根因并删死代码**：修公共原语，不打单点补丁，不留兼容残骸；
+3. **扫全仓同类一次清零**：`rg` / `ast-grep` 全仓清剿同类写法；
+4. **沉淀为永久门禁并配正反例自测**：加进 `tools/ast-rules/rules/*.yml` / `.agents/hooks.json` / `full_surface_registry.json` 并在 [tools/test_gates.py](../../tools/test_gates.py) 补正反例自测；
+5. **自动归档进防坑手册**：合并登记进 [docs/guides/pitfalls.md](pitfalls.md) 对应错因家族。
 
 ---
 
-## 5. 本地物理卡口（Git `pre-commit`）与防旧包纪律
+## 5. 本地物理提交卡口（Git `pre-commit`）与防旧包纪律
 
-- **托管路径**：[tools/git-hooks/pre-commit](../../tools/git-hooks/pre-commit)，通过 `python tools/install_git_hooks.py`（即 `git config core.hooksPath tools/git-hooks`）启用。
-- **每次提交自动秒级拦截**：
-  1. 强制运行 `python tools/check_docs_and_contracts.py`（`docGate` + `contractGate` + `hygieneGate`）；
-  2. 对本次暂存的 `.kt` / `.rs` / `.ts` / `.tsx` / `.css` 秒级校验硬行数红线（600 / 800）、超 85% 阈值（510 / 680）提前黄灯提醒，并拦截敏感/缓存路径（`keystore/`、`__pycache__/`、`*.pyc`、`*.tsbuildinfo`）；
-  3. 凡改动 `tools/` 自动运行 [tools/test_gates.py](../../tools/test_gates.py) 门禁正反例自测；凡改动 `desktop/src/` 自动运行 `node desktop/scripts/check-gates.mjs`（18 项架构门禁）。
-- **发包防旧包红线**：构建 Windows 便携包（[build-portable.ps1](../../desktop/scripts/build-portable.ps1)）与 Android 16KB `.so`（[build-android-so.ps1](../../core-rs/scripts/build-android-so.ps1)）时自动校验并写入 Git Commit 戳，拒绝静默打包过期旧二进制。
+- **托管路径**：[tools/git-hooks/pre-commit](../../tools/git-hooks/pre-commit)（通过 `python tools/install_git_hooks.py` 启用）。
+- **每次提交自动秒级拦截**：运行 `python tools/check_docs_and_contracts.py`（全套 `docGate` + `contractGate` + `fullSurfaceGate` + `astGate` + `hygieneGate`）、行数硬门与 85% 预警、敏感/缓存路径封禁；改 `tools/` 自动跑 `tools/test_gates.py`，改 `desktop/src/` 自动跑 `check-gates.mjs` 与 `dom-a11y-gate.mjs`。
+- **发包防旧包红线**：构建便携包（[build-portable.ps1](../../desktop/scripts/build-portable.ps1)）与 Android 16KB `.so`（[build-android-so.ps1](../../core-rs/scripts/build-android-so.ps1)）自动校验 Git Commit 戳，拒绝打入过期旧二进制。
