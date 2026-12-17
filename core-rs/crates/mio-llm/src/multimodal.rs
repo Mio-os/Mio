@@ -27,6 +27,54 @@ const MEDIA_HTTP_TIMEOUT: Duration = Duration::from_secs(120);
 /// 远端生图 URL 下载字节上限（20 MiB，防超大响应或恶意重定向耗尽内存）。
 const MAX_GENERATED_IMAGE_BYTES: usize = 20 * 1024 * 1024;
 
+/// 高级图像生成渠道协议类型（对齐桌面/Android `AdvancedImageProtocol`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageProtocolKind {
+    Gemini,
+    OpenAiImages,
+    ArkSeedream,
+    DashScopeQwenImage,
+    ComfyUi,
+}
+
+impl ImageProtocolKind {
+    pub fn parse(raw: &str) -> Self {
+        let key = raw
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['-', '_', ' '], "");
+        match key.as_str() {
+            "gemini" | "google" | "imagen" | "geminiimage" => Self::Gemini,
+            "arkseedream" | "seedream" | "ark" | "volcengine" => Self::ArkSeedream,
+            "dashscopeqwenimage" | "dashscope" | "qwenimage" | "wanx" | "aliyun" => {
+                Self::DashScopeQwenImage
+            }
+            "comfyui" | "comfy" => Self::ComfyUi,
+            _ => Self::OpenAiImages,
+        }
+    }
+
+    pub const fn provider_type(self) -> ProviderType {
+        match self {
+            Self::Gemini => ProviderType::Google,
+            Self::OpenAiImages
+            | Self::ArkSeedream
+            | Self::DashScopeQwenImage
+            | Self::ComfyUi => ProviderType::OpenAI,
+        }
+    }
+
+    pub const fn default_base_url(self) -> &'static str {
+        match self {
+            Self::Gemini => "https://generativelanguage.googleapis.com",
+            Self::OpenAiImages => "https://api.openai.com/v1",
+            Self::ArkSeedream => "https://ark.cn-beijing.volces.com/api/v3",
+            Self::DashScopeQwenImage => "https://dashscope.aliyuncs.com/api/v1",
+            Self::ComfyUi => "http://127.0.0.1:8188",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct GeneratedMedia {
     pub bytes: Vec<u8>,
@@ -552,6 +600,39 @@ mod tests {
             kind: ProviderKind::Model,
             thinking_passback: false,
         }
+    }
+
+    #[test]
+    fn image_protocol_kind_parses_aliases_and_maps_provider_type() {
+        assert_eq!(ImageProtocolKind::parse("GEMINI"), ImageProtocolKind::Gemini);
+        assert_eq!(ImageProtocolKind::parse("google"), ImageProtocolKind::Gemini);
+        assert_eq!(ImageProtocolKind::Gemini.provider_type(), ProviderType::Google);
+        assert_eq!(
+            ImageProtocolKind::parse("ARK_SEEDREAM"),
+            ImageProtocolKind::ArkSeedream
+        );
+        assert_eq!(
+            ImageProtocolKind::parse("DASHSCOPE_QWEN_IMAGE"),
+            ImageProtocolKind::DashScopeQwenImage
+        );
+        assert_eq!(ImageProtocolKind::parse("comfy_ui"), ImageProtocolKind::ComfyUi);
+        assert_eq!(
+            ImageProtocolKind::parse("unknown_proto"),
+            ImageProtocolKind::OpenAiImages
+        );
+        assert_eq!(
+            ImageProtocolKind::OpenAiImages.provider_type(),
+            ProviderType::OpenAI
+        );
+        // 反例：带 gemini 字样的任意未知串不得靠子串猜测误判为 Google
+        assert_eq!(
+            ImageProtocolKind::parse("my_custom_gemini_proxy_v2"),
+            ImageProtocolKind::OpenAiImages
+        );
+        assert_eq!(
+            ImageProtocolKind::parse("my_custom_gemini_proxy_v2").provider_type(),
+            ProviderType::OpenAI
+        );
     }
 
     #[test]

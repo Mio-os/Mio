@@ -14,48 +14,16 @@ import {
   StatusBanner,
   TextInput,
 } from "@/designsystem";
-import { DisconnectedCard, validateHttpUrl } from "@/shared";
+import {
+  DisconnectedCard,
+  IMAGE_PROTOCOL_LIST,
+  getImageProtocolSpec,
+  isWorkflowMediaProtocol,
+  validateHttpUrl,
+} from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { ComfyWorkflowFieldset, parseComfyWorkflowOrFallback } from "./ComfyWorkflowFieldset";
-
-const IMAGE_PROTOCOLS: {
-  value: AdvancedImageProtocol;
-  label: string;
-  ratios: string[];
-  defaultBaseUrl: string;
-}[] = [
-  {
-    value: "GEMINI",
-    label: "Gemini 生图",
-    ratios: ["1:1", "3:4", "4:3", "9:16", "16:9", "21:9", "4:5", "5:4", "2:3", "3:2"],
-    defaultBaseUrl: "https://generativelanguage.googleapis.com",
-  },
-  {
-    value: "OPENAI_IMAGES",
-    label: "OpenAI Images",
-    ratios: ["1:1", "3:2", "2:3"],
-    defaultBaseUrl: "https://api.openai.com/v1",
-  },
-  {
-    value: "ARK_SEEDREAM",
-    label: "火山方舟 Seedream",
-    ratios: ["1:1", "4:3", "3:4", "16:9", "9:16", "21:9", "3:2", "2:3"],
-    defaultBaseUrl: "https://ark.cn-beijing.volces.com/api/v3",
-  },
-  {
-    value: "DASHSCOPE_QWEN_IMAGE",
-    label: "通义万相",
-    ratios: ["1:1", "4:3", "3:4", "16:9", "9:16"],
-    defaultBaseUrl: "https://dashscope.aliyuncs.com/api/v1",
-  },
-  {
-    value: "COMFYUI",
-    label: "ComfyUI",
-    ratios: ["1:1"],
-    defaultBaseUrl: "http://127.0.0.1:8188",
-  },
-];
 
 interface ImageProvidersSectionProps {
   createSignal: number;
@@ -138,8 +106,8 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
 
   if (!client) return <DisconnectedCard />;
 
-  const protoMeta =
-    IMAGE_PROTOCOLS.find((p) => p.value === draft?.profile.protocol) ?? IMAGE_PROTOCOLS[0];
+  const protoMeta = getImageProtocolSpec(draft?.profile.protocol);
+  const isWorkflowProtocol = isWorkflowMediaProtocol(draft?.profile.protocol);
   const isSaved = Boolean(draft && list.some((x) => x.id === draft.profile.id));
 
   function handleCancelDraft() {
@@ -167,7 +135,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
       return;
     }
     let nextWorkflow: ComfyWorkflow | null | undefined = draft.profile.workflow;
-    if (draft.profile.protocol === "COMFYUI") {
+    if (isWorkflowMediaProtocol(draft.profile.protocol)) {
       try {
         nextWorkflow = parseComfyWorkflowOrFallback(comfyGraphJson, draft.profile.workflow);
       } catch (e) {
@@ -268,8 +236,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                     disabled={isSaved}
                     onChange={(e) => {
                       const nextProto = e.target.value as AdvancedImageProtocol;
-                      const meta =
-                        IMAGE_PROTOCOLS.find((x) => x.value === nextProto) ?? IMAGE_PROTOCOLS[0];
+                      const meta = getImageProtocolSpec(nextProto);
                       setDraft({
                         ...draft,
                         profile: {
@@ -284,7 +251,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                     }}
                     className="disabled:opacity-60"
                   >
-                    {IMAGE_PROTOCOLS.map((p) => (
+                    {IMAGE_PROTOCOL_LIST.map((p) => (
                       <option key={p.value} value={p.value}>
                         {p.label}
                       </option>
@@ -354,7 +321,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                 />
               </FieldLabel>
 
-              {draft.profile.protocol === "COMFYUI" && (
+              {isWorkflowProtocol && (
                 <ComfyWorkflowFieldset
                   key={draft.profile.id}
                   client={client}

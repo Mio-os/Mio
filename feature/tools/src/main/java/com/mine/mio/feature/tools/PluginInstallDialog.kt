@@ -21,8 +21,8 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginPermissionTier
-import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.plugin.PluginManifest
+import com.mine.mio.core.plugin.PluginRiskClassifier
 import com.mine.mio.core.plugin.PluginRuntimeSpec
 import com.mine.mio.core.plugin.PluginToolSpec
 import com.mine.mio.core.plugin.StagedPlugin
@@ -36,7 +36,7 @@ internal fun PluginInstallDialog(
     onCancel: () -> Unit,
 ) {
     val m = staged.manifest
-    val highRiskReasons = remember(m) { collectHighRiskReasons(m) }
+    val highRiskReasons = remember(staged) { resolveHighRiskReasons(staged) }
     var confirmingHighRisk by remember(m.id, staged.stagingDir) { mutableStateOf(false) }
 
     if (confirmingHighRisk && highRiskReasons.isNotEmpty()) {
@@ -99,32 +99,17 @@ internal fun PluginInstallDialog(
     )
 }
 
-private val RUST_TIER3_ALIASES = setOf(
-    "shell", "exec", "fs.write", "fs.host", "fs.all", "system", "browser", "env", "process",
-)
-
-// 对齐双核 classify_risk / PluginManager 三级高敏围栏：除三级权限外，STDIO 本地 MCP 与未显式申报 agent.hooks 的钩子均须二次确认。
-internal fun collectHighRiskReasons(manifest: PluginManifest): List<String> = buildList {
-    PluginPermission.resolveAll(manifest.permissions)
-        .filter { it.tier == PluginPermissionTier.HIGH_RISK }
-        .forEach { perm -> add("${perm.title}：${perm.description}") }
-    manifest.permissions.forEach { raw ->
-        val norm = raw.trim().lowercase()
-        val isAlias = norm in RUST_TIER3_ALIASES || RUST_TIER3_ALIASES.any { norm.startsWith("$it:") }
-        if (isAlias && PluginPermission.fromKey(raw) == null) {
-            add("高敏宿主权限「$raw」：可能读写宿主机敏感数据或执行外部控制")
-        }
+// 直接消费后端/核心 `PluginRiskClassifier` 产出的权威风险报告，彻底移除 UI 侧硬编码别名表与重复推断。
+internal fun resolveHighRiskReasons(staged: StagedPlugin): List<String> = when {
+    staged.risk.highRiskReasons.isNotEmpty() -> staged.risk.highRiskReasons
+    staged.risk.requiresSecondConfirm -> staged.risk.warnings.ifEmpty {
+        listOf("该插件包含高敏风险项，必须经二次确认后才允许安装")
     }
-    manifest.mcpServers
-        .filter { it.transport == McpTransport.STDIO }
-        .forEach { srv ->
-            val label = srv.name.ifBlank { srv.id }
-            add("本地 STDIO MCP 服务「$label」：将直接在本机启动外部子进程")
-        }
-    if (manifest.hooks.isNotEmpty() && manifest.permissions.none { it.equals("agent.hooks", ignoreCase = true) }) {
-        add("运行时钩子（${manifest.hooks.size} 项）：可拦截或改写每轮模型与工具流转")
-    }
+    else -> emptyList()
 }
+
+internal fun collectHighRiskReasons(manifest: PluginManifest): List<String> =
+    PluginRiskClassifier.classify(manifest).highRiskReasons
 
 @Composable
 private fun PluginInstallDialogContent(staged: StagedPlugin) {

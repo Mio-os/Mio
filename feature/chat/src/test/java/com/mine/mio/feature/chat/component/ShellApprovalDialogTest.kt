@@ -111,4 +111,31 @@ class ShellApprovalDialogTest {
         compose.onNodeWithText("收起").assertIsDisplayed()
         compose.onNodeWithText("echo step_6", substring = true).assertExists()
     }
+
+    @Test
+    fun `splitApprovalHeaderAndBody 按结构化前缀与分隔符拆分且不误吞含关键词的普通命令`() {
+        // 正例 1：显式 `\n$ ` 分隔符
+        val dollar = splitApprovalHeaderAndBody("编译模块\n$ ./gradlew test")
+        assertEquals("编译模块", dollar.subtitle)
+        assertEquals("./gradlew test", dollar.body)
+
+        // 正例 2：WorkEnvShellTools 结构化模式/环境前缀（含原生 bash、容器、Root、ADB）
+        val daemon = splitApprovalHeaderAndBody("常驻服务 · 原生环境（bash，以应用/宿主机身份运行）\n启动服务：pnpm dev")
+        assertEquals("常驻服务 · 原生环境（bash，以应用/宿主机身份运行）", daemon.subtitle)
+        assertEquals("启动服务：pnpm dev", daemon.body)
+
+        val nativeBash = splitApprovalHeaderAndBody("原生环境（bash，以应用/宿主机身份运行）\nls -la")
+        assertEquals("原生环境（bash，以应用/宿主机身份运行）", nativeBash.subtitle)
+        assertEquals("ls -la", nativeBash.body)
+
+        val rootEnv = splitApprovalHeaderAndBody("Root 特权环境（su，uid=0）\nid")
+        assertEquals("Root 特权环境（su，uid=0）", rootEnv.subtitle)
+        assertEquals("id", rootEnv.body)
+
+        // 反例：普通多行脚本首行碰巧包含 root/shell/adb 字样，绝不得误拆成副标题吞掉第一行命令
+        val plainScript = "echo root_dir && echo shell_ok\necho step_2"
+        val unsplit = splitApprovalHeaderAndBody(plainScript)
+        assertNull(unsplit.subtitle)
+        assertEquals(plainScript, unsplit.body)
+    }
 }

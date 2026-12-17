@@ -1,21 +1,20 @@
 import type { AdvancedImageProtocol } from "@/api/configTypes";
 import type { ComfyWorkflow, ComfyWorkflowField } from "@/api/creationTypes";
+import { IMAGE_PROTOCOL_SPECS, allowedImageRatiosForProtocol } from "@/shared";
 
-/** 严格对齐安卓 `AdvancedImageFormat.kt` 各协议允许的宽高比集合。 */
+/** 从单一真相 `MEDIA_PROTOCOL_SPECS` 派生的生图协议宽高比映射，避免与提供商标单重复维护。 */
 export const IMAGE_ASPECT_RATIOS_BY_PROTOCOL: Record<AdvancedImageProtocol, readonly string[]> = {
-  GEMINI: ["1:1", "3:4", "4:3", "9:16", "16:9", "21:9", "4:5", "5:4", "2:3", "3:2"],
-  OPENAI_IMAGES: ["1:1", "3:2", "2:3"],
-  ARK_SEEDREAM: ["1:1", "4:3", "3:4", "16:9", "9:16", "21:9", "3:2", "2:3"],
-  DASHSCOPE_QWEN_IMAGE: ["1:1", "4:3", "3:4", "16:9", "9:16"],
-  COMFYUI: ["1:1"],
+  GEMINI: IMAGE_PROTOCOL_SPECS.GEMINI.ratios,
+  OPENAI_IMAGES: IMAGE_PROTOCOL_SPECS.OPENAI_IMAGES.ratios,
+  ARK_SEEDREAM: IMAGE_PROTOCOL_SPECS.ARK_SEEDREAM.ratios,
+  DASHSCOPE_QWEN_IMAGE: IMAGE_PROTOCOL_SPECS.DASHSCOPE_QWEN_IMAGE.ratios,
+  COMFYUI: IMAGE_PROTOCOL_SPECS.COMFYUI.ratios,
 };
 
-export function allowedRatiosForProtocol(protocol?: AdvancedImageProtocol | string): readonly string[] {
-  if (!protocol) return IMAGE_ASPECT_RATIOS_BY_PROTOCOL.OPENAI_IMAGES;
-  return (
-    IMAGE_ASPECT_RATIOS_BY_PROTOCOL[protocol as AdvancedImageProtocol] ??
-    IMAGE_ASPECT_RATIOS_BY_PROTOCOL.OPENAI_IMAGES
-  );
+export function allowedRatiosForProtocol(
+  protocol?: AdvancedImageProtocol | string,
+): readonly string[] {
+  return allowedImageRatiosForProtocol(protocol);
 }
 
 /** 判别该 ComfyUI 工作流是否包含主 `prompt(string)` 参数；若无则自动隐藏主提示词框并允许无 prompt 提交。 */

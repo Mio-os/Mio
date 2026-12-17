@@ -1,6 +1,5 @@
 package com.mine.mio.core.workenv.env
 
-import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.model.HostDirectoryEntry
 import com.mine.mio.core.model.HostDirectoryListing
 import com.mine.mio.core.model.HostDirectoryRoot
@@ -9,7 +8,7 @@ import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.workenv.WorkEnvEngine
 import java.io.File
 
-// 宿主机/工作区目录浏览器（纯 JVM，Android / Linux / Windows 三端同构）：
+// 宿主机/工作区目录浏览器（纯 JVM，平台差异全部由 PlatformWorkEnvProfile 声明式行为槽提供）：
 // 为可视化目录选择面板提供快捷根清单、子目录列表与就地建目录能力。
 internal object HostDirectoryBrowser {
 
@@ -17,9 +16,8 @@ internal object HostDirectoryBrowser {
     private val PROJECT_INSTRUCTION_FILES = listOf("AGENTS.md", "CLAUDE.md", "GEMINI.md")
 
     fun browseRoots(engine: WorkEnvEngine, workenvId: String): HostDirectoryRoots {
-        val osName = engine.platformProfile.osName
-        val isAndroid = osName.equals("Android", ignoreCase = true)
-        val isWindows = osName.startsWith("Windows", ignoreCase = true)
+        val profile = engine.platformProfile
+        val osName = profile.osName
 
         if (workenvId.isNotBlank()) {
             val roots = engine.roots(workenvId)
@@ -34,20 +32,16 @@ internal object HostDirectoryBrowser {
                 isWorkspace = true,
             )
             if (roots.kind == WorkEnvKind.HOST_DIRECT) {
-                appendHostQuickRoots(list, engine, isAndroid, isWindows, defaultPath, allowDirect = true)
+                appendHostQuickRoots(list, engine, defaultPath, allowDirect = true)
             }
-            val hostGranted = !isAndroid || engine.isHostStorageGranted()
-            val hint = when {
-                !isAndroid -> null
-                !hostGranted -> "授予全文件访问权限后可浏览手机存储目录"
-                else -> null
-            }
+            val storageGranted = engine.isHostStorageGranted()
+            val hostGranted = profile.workspaceHostAccessGranted(storageGranted)
             return HostDirectoryRoots(
                 osName = osName,
                 defaultPath = defaultPath,
                 roots = list.distinctBy { it.path },
                 hostAccessGranted = hostGranted,
-                permissionHint = hint,
+                permissionHint = profile.storagePermissionHint(storageGranted, forWorkspace = true),
             )
         }
 
@@ -61,7 +55,7 @@ internal object HostDirectoryBrowser {
             path = defaultPath,
             isDefault = true,
         )
-        appendHostQuickRoots(list, engine, isAndroid, isWindows, defaultPath, allowDirect = native.kind == WorkEnvKind.HOST_DIRECT)
+        appendHostQuickRoots(list, engine, defaultPath, allowDirect = native.kind == WorkEnvKind.HOST_DIRECT)
 
         // 将已创建的工作区作为快捷入口一并展示，方便直接点选
         engine.workspaceStore.listAll().forEach { ws ->
@@ -82,7 +76,7 @@ internal object HostDirectoryBrowser {
             defaultPath = defaultPath,
             roots = list.distinctBy { it.id to it.path },
             hostAccessGranted = hostGranted,
-            permissionHint = if (isAndroid && !hostGranted) "授予全文件访问权限后可浏览并选择手机存储任意目录" else null,
+            permissionHint = profile.storagePermissionHint(hostGranted, forWorkspace = false),
         )
     }
 
@@ -223,83 +217,23 @@ internal object HostDirectoryBrowser {
     private fun appendHostQuickRoots(
         list: MutableList<HostDirectoryRoot>,
         engine: WorkEnvEngine,
-        isAndroid: Boolean,
-        isWindows: Boolean,
         defaultPath: String,
         allowDirect: Boolean,
     ) {
-        if (isAndroid) {
-            val shared = engine.defaultSharedStorageRoot()
-            val granted = engine.isHostStorageGranted()
-            val tier = engine.privilegeGateway?.effectiveTier() ?: AndroidPrivilegeTier.STANDARD
-            if (shared != null) {
-                val sharedPath = HostDirectoryPathPolicy.normalizeDisplay(shared)
-                if (sharedPath != defaultPath) {
-                    list += HostDirectoryRoot(
-                        id = "android_storage",
-                        label = "手机存储",
-                        path = sharedPath,
-                        accessible = granted,
-                    )
-                }
+        val quickRoots = engine.platformProfile.hostQuickRoots(
+            HostQuickRootsContext(
+                defaultPath = defaultPath,
+                allowDirect = allowDirect,
+                hostAccessGranted = engine.isHostStorageGranted(),
+                sharedStorageRoot = engine.defaultSharedStorageRoot(),
+                privateDefaultDir = engine.privateDefaultDir,
+                privilegeGateway = engine.privilegeGateway,
+            ),
+        )
+        quickRoots.forEach { candidate ->
+            if (list.none { it.path.equals(candidate.path, ignoreCase = true) }) {
+                list += candidate
             }
-            val privateDir = HostDirectoryPathPolicy.normalizeDisplay(engine.privateDefaultDir.canonicalFile)
-            if (privateDir != defaultPath) {
-                list += HostDirectoryRoot(
-                    id = "android_private",
-                    label = "应用私有目录",
-                    path = privateDir,
-                )
-            }
-            if (tier.atLeast(AndroidPrivilegeTier.ADB)) {
-                if (shared != null) {
-                    val androidData = HostDirectoryPathPolicy.normalizeDisplay(File(shared, "Android/data"))
-                    if (list.none { it.path == androidData }) {
-                        list += HostDirectoryRoot(
-                            id = "android_data",
-                            label = "Android/data",
-                            path = androidData,
-                        )
-                    }
-                }
-                if (list.none { it.path == "/data/local/tmp" }) {
-                    list += HostDirectoryRoot(
-                        id = "android_tmp",
-                        label = "/data/local/tmp",
-                        path = "/data/local/tmp",
-                    )
-                }
-            }
-            if (tier == AndroidPrivilegeTier.ROOT) {
-                listOf(
-                    Triple("android_root", "系统根 (/)", "/"),
-                    Triple("android_data_data", "/data/data", "/data/data"),
-                    Triple("android_adb", "/data/adb", "/data/adb"),
-                ).forEach { (id, label, path) ->
-                    if (list.none { it.path == path }) {
-                        list += HostDirectoryRoot(id = id, label = label, path = path)
-                    }
-                }
-            }
-            return
-        }
-        if (!allowDirect) return
-        // Linux / macOS 共用同一棵根目录树，面包屑路径栏已支持从 `/` 起逐级直达，不再平铺多余的「主目录」「根目录」标签；
-        // 仅 Windows 多盘符属于互相独立的目录树，提供盘符快速切换。
-        if (isWindows) {
-            File.listRoots().orEmpty()
-                .filter { it.isDirectory && it.canRead() }
-                .forEach { drive ->
-                    val drivePath = HostDirectoryPathPolicy.normalizeDisplay(drive)
-                    val label = drivePath.trimEnd('/')
-                    if (list.none { it.path.equals(drivePath, ignoreCase = true) }) {
-                        list += HostDirectoryRoot(
-                            id = "drive_$label",
-                            label = label,
-                            path = drivePath,
-                        )
-                    }
-                }
         }
     }
 

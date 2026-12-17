@@ -224,7 +224,7 @@ class WorkEnvShellTool(
                     waitSeconds = waitSeconds,
                     tailPreview = outcome.tailPreview,
                     notify = shouldNotify,
-                    isAndroidDaemon = isDaemon && ctx.engine.platformProfile.osName.equals("Android", ignoreCase = true),
+                    isAndroidDaemon = isDaemon && ctx.engine.platformProfile.hasBackgroundDaemonReclaimWarning,
                     notifyAfterSeconds = notifyAfterSeconds,
                 ),
             )

@@ -1,10 +1,7 @@
 package com.mine.mio.core.plugin
 
 import com.mine.mio.core.domain.tool.PluginHostApi
-import com.mine.mio.core.domain.tool.PluginPermission
-import com.mine.mio.core.domain.tool.PluginPermissionTier
 import com.mine.mio.core.domain.tool.Tool
-import com.mine.mio.core.model.McpTransport
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -184,7 +181,12 @@ class PluginManager(
             stagingDir.deleteRecursively()
             throw e
         }
-        return StagedPlugin(manifest, stagingDir, skillNames = scanSkillNames(stagingDir))
+        return StagedPlugin(
+            manifest = manifest,
+            stagingDir = stagingDir,
+            skillNames = scanSkillNames(stagingDir),
+            risk = PluginRiskClassifier.classify(manifest),
+        )
     }
 
     // 授权安装（D6 安装门后的落地）：预检 → 高危权限二次确认门 → 原子换位 → 重扫。
@@ -196,14 +198,7 @@ class PluginManager(
         confirmHighRisk: Boolean,
     ): PluginManifest {
         val manifest = precheck(stagingDir)
-        val hasHighRisk = PluginPermission.resolveAll(manifest.permissions)
-            .any { it.tier == PluginPermissionTier.HIGH_RISK } ||
-            manifest.mcpServers.any { it.transport == McpTransport.STDIO }
-        if (hasHighRisk && !confirmHighRisk) {
-            throw PluginException(
-                "插件「${manifest.name}」包含高危权限或本地子进程 MCP，必须经用户二次确认（confirmHighRisk=true）后才允许安装",
-            )
-        }
+        enforceHighRiskGate(manifest, confirmHighRisk)
         val ownOldTools = _plugins.value.firstOrNull { it.manifest.id == manifest.id }
             ?.manifest?.tools?.map { it.name }?.toSet().orEmpty()
         val incoming = manifest.tools.map { it.name }.toSet()
@@ -389,6 +384,16 @@ class PluginManager(
     }
 
     companion object {
+        internal fun enforceHighRiskGate(manifest: PluginManifest, confirmHighRisk: Boolean): PluginRiskReport {
+            val risk = PluginRiskClassifier.classify(manifest)
+            if (risk.requiresSecondConfirm && !confirmHighRisk) {
+                throw PluginException(
+                    "插件「${manifest.name}」包含高敏风险项（${risk.highRiskReasons.joinToString("；")}），必须经用户二次确认（confirmHighRisk=true）后才允许安装",
+                )
+            }
+            return risk
+        }
+
         const val MANIFEST_FILE = "manifest.json"
         const val SCRIPT_FILE = "main.js"
         const val STATE_FILE = "state.json"

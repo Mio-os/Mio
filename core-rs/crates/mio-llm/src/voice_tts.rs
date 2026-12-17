@@ -11,6 +11,7 @@ pub use crate::voice_tts_parse::{
     read_doubao_audio, read_gemini_wav,
 };
 use futures_util::StreamExt;
+pub use mio_model::{VoiceAuthStyle, VoiceProtocol, VoiceProtocolSpec};
 use mio_model::{Provider, ProviderType};
 use reqwest::header::{HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE};
 use serde_json::{json, Value};
@@ -19,132 +20,6 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 const TTS_TIMEOUT: Duration = Duration::from_secs(60);
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VoiceProtocol {
-    OpenAICompat,
-    MiMo,
-    Gemini,
-    DeepSeek,
-    MiniMax,
-    Qwen,
-    Grok,
-    ElevenLabs,
-    StepFun,
-    FishAudio,
-    Doubao,
-}
-
-impl VoiceProtocol {
-    pub fn parse(raw: &str) -> Self {
-        let key = raw.trim().to_ascii_lowercase().replace(['-', '_', ' '], "");
-        match key.as_str() {
-            "mimo" | "xiaomimimo" => Self::MiMo,
-            "gemini" | "geminitts" | "google" => Self::Gemini,
-            "deepseek" => Self::DeepSeek,
-            "minimax" => Self::MiniMax,
-            "qwen" | "aliyun" | "dashscope" => Self::Qwen,
-            "grok" | "xai" => Self::Grok,
-            "elevenlabs" => Self::ElevenLabs,
-            "stepfun" => Self::StepFun,
-            "fishaudio" | "fish" => Self::FishAudio,
-            "doubao" | "volcengine" | "bytedance" => Self::Doubao,
-            _ => Self::OpenAICompat,
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::OpenAICompat => "OpenAI 兼容",
-            Self::MiMo => "小米 MiMo",
-            Self::Gemini => "Gemini TTS",
-            Self::DeepSeek => "DeepSeek",
-            Self::MiniMax => "MiniMax",
-            Self::Qwen => "阿里云",
-            Self::Grok => "Grok",
-            Self::ElevenLabs => "ElevenLabs",
-            Self::StepFun => "StepFun",
-            Self::FishAudio => "Fish Audio",
-            Self::Doubao => "豆包语音",
-        }
-    }
-
-    pub fn default_tts_base_url(self) -> &'static str {
-        match self {
-            Self::OpenAICompat => "https://api.openai.com/v1",
-            Self::MiMo => "https://api.xiaomimimo.com/v1",
-            Self::Gemini => "https://generativelanguage.googleapis.com",
-            Self::DeepSeek => "https://api.deepseek.com/v1",
-            Self::MiniMax => "https://api.minimax.cn/v1",
-            Self::Qwen => "https://dashscope.aliyuncs.com/api/v1",
-            Self::Grok => "https://api.x.ai/v1",
-            Self::ElevenLabs => "https://api.elevenlabs.io/v1",
-            Self::StepFun => "https://api.stepfun.com/v1",
-            Self::FishAudio => "https://api.fish.audio/v1",
-            Self::Doubao => "https://openspeech.bytedance.com/api/v3",
-        }
-    }
-
-    pub fn default_tts_path(self) -> &'static str {
-        match self {
-            Self::OpenAICompat | Self::StepFun => "/audio/speech",
-            Self::MiMo => "/chat/completions",
-            Self::Gemini => "/v1beta/interactions",
-            Self::DeepSeek => "/tools/tts",
-            Self::MiniMax => "/t2a_v2",
-            Self::Qwen => "/services/aigc/multimodal-generation/generation",
-            Self::Grok | Self::FishAudio => "/tts",
-            Self::ElevenLabs => "/text-to-speech/{voice_id}",
-            Self::Doubao => "/tts/unidirectional",
-        }
-    }
-
-    pub fn default_tts_format(self) -> &'static str {
-        match self {
-            Self::MiMo | Self::Gemini | Self::DeepSeek | Self::Qwen | Self::StepFun => "wav",
-            _ => "mp3",
-        }
-    }
-
-    pub fn fixed_tts_format(self) -> bool {
-        !matches!(self, Self::OpenAICompat | Self::MiMo)
-    }
-
-    pub fn default_voice(self) -> &'static str {
-        match self {
-            Self::Gemini => "Kore",
-            Self::DeepSeek => "stella",
-            Self::MiniMax => "male-qn-qingse",
-            Self::Qwen => "Cherry",
-            Self::Grok => "eve",
-            Self::StepFun => "zixinnansheng",
-            _ => "",
-        }
-    }
-
-    pub fn default_asr_base_url(self) -> &'static str {
-        match self {
-            Self::OpenAICompat => "https://api.openai.com/v1",
-            Self::MiMo => "https://api.xiaomimimo.com/v1",
-            Self::DeepSeek => "https://api.deepseek.com/v1",
-            Self::Qwen => "https://dashscope.aliyuncs.com/compatible-mode/v1",
-            Self::StepFun => "https://api.stepfun.com/v1",
-            Self::Doubao => "https://openspeech.bytedance.com/api/v3",
-            _ => "",
-        }
-    }
-
-    pub fn default_asr_path(self) -> &'static str {
-        match self {
-            Self::OpenAICompat => "/audio/transcriptions",
-            Self::MiMo | Self::Qwen => "/chat/completions",
-            Self::DeepSeek => "/tools/asr",
-            Self::Doubao => "/auc/bigmodel/recognize/flash",
-            Self::StepFun => "/audio/asr/sse",
-            _ => "",
-        }
-    }
-}
 
 pub(crate) fn resolve_voice_url(
     provider: &Provider,
@@ -198,8 +73,8 @@ fn build_tts_request(
     let mut headers: Vec<(String, String)> = Vec::new();
     let api_key = provider.api_key.trim();
 
-    match protocol {
-        VoiceProtocol::ElevenLabs => {
+    match protocol.tts_auth_style() {
+        VoiceAuthStyle::XiApiKey => {
             if !url.contains("{voice_id}") {
                 return Err("ElevenLabs 端点路径须包含 {voice_id}".to_string());
             }
@@ -222,15 +97,15 @@ fn build_tts_request(
             url.push_str(&format!("{sep}output_format=mp3_44100_128"));
             headers.push(("xi-api-key".into(), api_key.into()));
         }
-        VoiceProtocol::Gemini => {
+        VoiceAuthStyle::GoogleApiKey => {
             headers.push(("x-goog-api-key".into(), api_key.into()));
         }
-        VoiceProtocol::Doubao => {
+        VoiceAuthStyle::DoubaoHeaders => {
             headers.push(("X-Api-Key".into(), api_key.into()));
             headers.push(("X-Api-Resource-Id".into(), model.into()));
             headers.push(("X-Api-Request-Id".into(), Uuid::new_v4().to_string()));
         }
-        _ => {
+        VoiceAuthStyle::Bearer => {
             headers.extend(auth_headers(provider));
             if protocol == VoiceProtocol::FishAudio {
                 headers.push(("model".into(), model.into()));
@@ -505,10 +380,10 @@ pub async fn stream_tts_pcm_protocol(
     instruction: &str,
 ) -> Result<mpsc::Receiver<Result<Vec<u8>, String>>, String> {
     let protocol = VoiceProtocol::parse(protocol_str);
-    let is_sse_pcm = matches!(protocol, VoiceProtocol::MiMo | VoiceProtocol::Gemini);
-    if !is_sse_pcm && protocol != VoiceProtocol::OpenAICompat {
+    if !protocol.supports_streaming_pcm() {
         return Err("此语音配置不支持流式朗读".to_string());
     }
+    let is_sse_pcm = matches!(protocol, VoiceProtocol::MiMo | VoiceProtocol::Gemini);
 
     let fmt = if is_sse_pcm { "pcm16" } else { "pcm" };
     let built = build_tts_request(

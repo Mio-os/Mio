@@ -275,11 +275,53 @@ enum class PluginPermission(
         private val byKey: Map<String, PluginPermission> = entries.associateBy { it.key }
         val KNOWN_KEYS: Set<String> = byKey.keys
 
+        // 对齐 Rust `mio-plugin/src/manifest.rs` 通用宿主别名表，禁止 UI 层各自硬编码别名集合。
+        val TIER3_HOST_ALIASES: Set<String> = setOf(
+            "shell",
+            "exec",
+            "fs.write",
+            "fs.host",
+            "fs.all",
+            "system",
+            "browser",
+            "env",
+            "process",
+        )
+        val TIER2_HOST_ALIASES: Set<String> = setOf(
+            "network",
+            "websocket",
+            "clipboard",
+            "chat.read",
+            "notifications",
+            "fs.read",
+        )
+
         fun fromKey(key: String): PluginPermission? {
             val clean = key.trim()
             byKey[clean]?.let { return it }
             val base = clean.substringBefore(':')
             return if (base != clean) byKey[base] else null
+        }
+
+        fun matchesAlias(rawKey: String, aliases: Set<String>): Boolean {
+            val norm = rawKey.trim().lowercase()
+            return norm in aliases || aliases.any { norm.startsWith("$it:") }
+        }
+
+        fun isHighRiskHostAlias(rawKey: String): Boolean =
+            fromKey(rawKey.trim().lowercase()) == null && matchesAlias(rawKey, TIER3_HOST_ALIASES)
+
+        fun isPrivacyHostAlias(rawKey: String): Boolean =
+            fromKey(rawKey.trim().lowercase()) == null && matchesAlias(rawKey, TIER2_HOST_ALIASES)
+
+        fun classifyKeyTier(rawKey: String): PluginPermissionTier {
+            val norm = rawKey.trim().lowercase()
+            fromKey(norm)?.let { return it.tier }
+            return when {
+                matchesAlias(norm, TIER3_HOST_ALIASES) -> PluginPermissionTier.HIGH_RISK
+                matchesAlias(norm, TIER2_HOST_ALIASES) -> PluginPermissionTier.PRIVACY
+                else -> PluginPermissionTier.STANDARD
+            }
         }
 
         fun resolveAll(keys: Collection<String>): List<PluginPermission> =

@@ -20,6 +20,7 @@ import com.mine.mio.core.plugin.DevPlugin
 import com.mine.mio.core.plugin.InstalledPlugin
 import com.mine.mio.core.plugin.PluginException
 import com.mine.mio.core.plugin.PluginManifest
+import com.mine.mio.core.plugin.PluginRiskClassifier
 import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.plugin.StagedPlugin
 import com.mine.mio.core.server.api.BoolResponseDto
@@ -298,11 +299,22 @@ internal class RemotePluginStore(
 
     override suspend fun stageFromZip(zipBytes: ByteArray): StagedPlugin = try {
         val dto: StagedPluginDto = client.postBytesForJson("/plugins/stage-zip", zipBytes)
+        val manifest = ServerProtocol.json.decodeFromString(PluginManifest.serializer(), dto.manifestJson)
+        val localRisk = PluginRiskClassifier.classify(manifest)
+        val mergedRisk = dto.risk?.let { remote ->
+            PluginRiskClassifier.mergeWithRemote(
+                local = localRisk,
+                remoteTierWire = remote.tier,
+                remoteRequiresSecondConfirm = remote.requiresSecondConfirm,
+                remoteWarnings = remote.warnings,
+            )
+        } ?: localRisk
         StagedPlugin(
-            manifest = ServerProtocol.json.decodeFromString(PluginManifest.serializer(), dto.manifestJson),
+            manifest = manifest,
             stagingDir = File(dto.stagingPath),
             keepSource = dto.keepSource,
             skillNames = dto.skillNames,
+            risk = mergedRisk,
         )
     } catch (e: RemoteApiException) {
         throw PluginException(e.message)

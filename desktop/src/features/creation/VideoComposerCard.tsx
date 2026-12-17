@@ -12,6 +12,7 @@ import {
   Surface,
   TextArea,
 } from "@/designsystem";
+import { isWorkflowMediaProtocol } from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { ComfyArgsForm } from "./ComfyArgsForm";
 import {
@@ -81,7 +82,7 @@ export function VideoComposerCard({
 
   useEffect(() => {
     setFields({});
-    if (!profileId || activeProfile?.protocol !== "COMFYUI") {
+    if (!profileId || !activeProfile || !isWorkflowMediaProtocol(activeProfile.protocol)) {
       setWorkflow(null);
       return;
     }
@@ -98,7 +99,7 @@ export function VideoComposerCard({
     };
   }, [profileId, activeProfile?.protocol, activeProfile?.workflow, loadWorkflow]);
 
-  const isComfy = activeProfile?.protocol === "COMFYUI";
+  const isComfy = isWorkflowMediaProtocol(activeProfile?.protocol);
   const needsMainPrompt = !isComfy || hasComfyPromptParam(workflow);
   const comfyParamCount = visibleComfyParams(workflow).length;
 
