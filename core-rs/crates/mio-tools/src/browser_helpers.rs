@@ -129,7 +129,8 @@ pub fn build_observe_js(args: &Map<String, Value>) -> String {
     return {{ index: idx, rows }};
   }}).filter(t => t.rows.length > 0);
 
-  const bodyText = norm((root === document ? document.body : root)?.innerText || '');
+  const bodyEl = root === document ? document.body : root;
+  const bodyText = norm((bodyEl && bodyEl.innerText) || '');
   const textSlice = bodyText.slice(textOffset, textOffset + 1200);
 
   return JSON.stringify({{
@@ -250,7 +251,7 @@ pub fn build_screenshot_overlay_js(grid: bool, numbers: bool) -> String {
   if (prev) prev.remove();
   const root = document.createElement('div');
   root.id = '__mio_shot_overlay__';
-  root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647;';
+  root.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;pointer-events:none;z-index:2147483647;';
   if ({grid}) {{
     for (let p = 100; p < 1000; p += 100) {{
       const h = document.createElement('div');

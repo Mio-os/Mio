@@ -267,6 +267,12 @@ mod tests {
                     "url": v["url"].as_str().unwrap_or(""),
                     "active": true
                 }),
+                ("browser", "new_tab") => json!({
+                    "tabId": "t2",
+                    "title": "",
+                    "url": v["url"].as_str().unwrap_or("about:blank"),
+                    "active": true
+                }),
                 ("browser", "observe") => json!(r#"{"status":"ready","elements":[{"target":"doc1:1"}]}"#),
                 ("browser", "read") => json!(r#"{"status":"ready","content":"full android body"}"#),
                 ("browser", "wait") => json!(r#"{"status":"condition_met"}"#),
@@ -369,6 +375,21 @@ mod tests {
         let tab = adapters.browser.as_ref().unwrap().open("https://mio.dev").await.unwrap();
         assert_eq!(tab.tab_id, "t1");
         assert_eq!(tab.url, "https://mio.dev");
+
+        let blank_tab = adapters.browser.as_ref().unwrap().new_tab(None, None).await.unwrap();
+        assert_eq!(blank_tab.tab_id, "t2");
+        assert_eq!(blank_tab.url, "about:blank");
+        assert!(blank_tab.active);
+
+        let url_tab = adapters
+            .browser
+            .as_ref()
+            .unwrap()
+            .new_tab(Some("https://mio.dev/docs"), Some(true))
+            .await
+            .unwrap();
+        assert_eq!(url_tab.tab_id, "t2");
+        assert_eq!(url_tab.url, "https://mio.dev/docs");
 
         let browser = adapters.browser.as_ref().unwrap();
         let obs = browser.native_observe(None, &Map::new()).await.unwrap().unwrap();

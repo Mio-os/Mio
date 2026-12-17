@@ -88,6 +88,24 @@ internal object AndroidBrowserHostBridge {
                     active = true,
                 )
             }
+            "new_tab" -> {
+                val rawUrl = payload.optStr("url")
+                val res = backend.tabNew(sid, rawUrl, desktop = payload.optBool("desktop"))
+                ensureOpenSucceeded(res, rawUrl.orEmpty())
+                val tabId = res.content?.optStr("tab_id")
+                    ?: res.content?.optStr("tabId")
+                    ?: resolveActiveTabId(backend)
+                val finalUrl = res.snapshot?.url
+                    ?: res.url?.takeIf { it.isNotBlank() }
+                    ?: rawUrl?.takeIf { !it.equals("about:blank", ignoreCase = true) }
+                    ?: "about:blank"
+                tabInfoJson(
+                    id = tabId,
+                    title = res.snapshot?.title.orEmpty(),
+                    url = finalUrl,
+                    active = true,
+                )
+            }
             "navigate" -> {
                 val url = payload.str("url")
                 maybeSwitchTab(backend, payload.optStr("tabId"))
@@ -251,16 +269,13 @@ internal object AndroidBrowserHostBridge {
 
     private suspend fun handleWait(backend: BrowserBackend, sid: String, payload: JsonObject): JsonElement {
         maybeSwitchTab(backend, payload.optStr("tabId"))
-        val condition = payload.optStr("condition") ?: "ms"
-        val value = payload.optStr("value").orEmpty()
-        val timeoutMs = (payload.optInt("timeoutMs")?.takeIf { it > 0 }?.toLong() ?: 5_000L)
-            .coerceIn(50L, 15_000L)
-        val res = backend.waitFor(sid, condition, value, timeoutMs)
+        val req = parseAndroidWaitRequest(payload)
+        val res = backend.waitFor(sid, req.condition, req.value, req.timeoutMs)
         val status = res.optStr("status").orEmpty()
         if (status == "condition_met") return JsonPrimitive(res.toString())
         if (status == "timeout") {
             val url = res.optStr("url").orEmpty()
-            error("等待超时（${timeoutMs}ms）：条件 $condition ($value) 未满足，当前 URL=$url")
+            error("等待超时（${req.timeoutMs}ms）：条件 ${req.condition} (${req.value}) 未满足，当前 URL=$url")
         }
         error("等待页面条件失败（$status）：${res.optStr("error") ?: status}")
     }

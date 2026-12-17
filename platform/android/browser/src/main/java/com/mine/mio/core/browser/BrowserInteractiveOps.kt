@@ -17,17 +17,17 @@ internal suspend fun BrowserSession.waitFor(
     core.ownerSessionId = sessionId
     val start = System.currentTimeMillis()
     if (condition == "ms") {
-        delay(timeoutMs.coerceIn(50L, 5_000L))
+        delay(timeoutMs.coerceIn(BROWSER_WAIT_MIN_MS, BROWSER_WAIT_MAX_MS))
         return@runSerialized buildJsonObject {
             put("status", "condition_met")
             put("elapsed_ms", System.currentTimeMillis() - start)
             core.activeTab()?.let { put("url", it.url); put("title", it.title) }
         }
     }
-    val reason = unavailable(action = false, needsSnapshot = false)
+    val reason = unavailable(action = false, needsSnapshot = false, needsBridge = condition != "url_contains")
     if (reason != null) return@runSerialized browserErrorPayload(reason.status)
     val tab = checkNotNull(core.activeTab())
-    val deadline = start + timeoutMs.coerceIn(100L, 15_000L)
+    val deadline = start + timeoutMs.coerceIn(BROWSER_WAIT_MIN_MS, BROWSER_WAIT_MAX_MS)
     while (System.currentTimeMillis() <= deadline) {
         if (!core.foreground) return@runSerialized browserErrorPayload("needs_foreground")
         if (core.manual) return@runSerialized browserErrorPayload("manual_control")
@@ -64,7 +64,7 @@ internal suspend fun BrowserSession.readPageContent(
     sessionId: String,
     request: BrowserReadRequest,
 ): Pair<String, BrowserReadOutcome> = runSerialized {
-    val reason = unavailable(action = false, needsSnapshot = false)
+    val reason = unavailable(action = false, needsSnapshot = false, needsBridge = false)
     if (reason != null) return@runSerialized "" to BrowserReadOutcome.Fail(reason.status, reason.status)
     core.ownerSessionId = sessionId
     val tab = checkNotNull(core.activeTab())
@@ -80,7 +80,7 @@ internal suspend fun BrowserSession.captureScreenshot(
     numbers: Boolean,
     quality: Int,
 ): Pair<JsonObject, String?> = runSerialized {
-    val reason = unavailable(action = false, needsSnapshot = false)
+    val reason = unavailable(action = false, needsSnapshot = false, needsBridge = false)
     if (reason != null) return@runSerialized browserErrorPayload(reason.status) to null
     core.ownerSessionId = sessionId
     val tab = checkNotNull(core.activeTab())
@@ -114,7 +114,7 @@ internal suspend fun BrowserSession.captureScreenshot(
 }
 
 internal suspend fun BrowserSession.pressKey(sessionId: String, keyName: String): JsonObject = runSerialized {
-    val reason = unavailable(action = true, needsSnapshot = false)
+    val reason = unavailable(action = true, needsSnapshot = false, needsBridge = false)
     if (reason != null) return@runSerialized browserErrorPayload(reason.status)
     core.ownerSessionId = sessionId
     val tab = checkNotNull(core.activeTab())
@@ -142,7 +142,7 @@ internal suspend fun BrowserSession.touch(
     toY: Int?,
     durationMs: Long?,
 ): JsonObject = runSerialized {
-    val reason = unavailable(action = true, needsSnapshot = false)
+    val reason = unavailable(action = true, needsSnapshot = false, needsBridge = false)
     if (reason != null) return@runSerialized browserErrorPayload(reason.status)
     core.ownerSessionId = sessionId
     val tab = checkNotNull(core.activeTab())
@@ -175,7 +175,7 @@ internal suspend fun BrowserSession.touch(
 }
 
 internal suspend fun BrowserSession.evalJs(sessionId: String, expression: String, timeoutMs: Long): JsonObject = runSerialized {
-    val reason = unavailable(action = true, needsSnapshot = false)
+    val reason = unavailable(action = true, needsSnapshot = false, needsBridge = false)
     if (reason != null) return@runSerialized browserErrorPayload(reason.status)
     core.ownerSessionId = sessionId
     val tab = checkNotNull(core.activeTab())

@@ -149,23 +149,28 @@ private class BrowserWaitTool(private val backend: BrowserBackend) : Tool {
         field("condition", "等待条件类型",
             "text_appear", "text_disappear", "selector_appear", "selector_disappear", "url_contains", "ms")
         field("value", "条件值（文本、CSS 选择器或 URL 子串；condition=ms 时可省略）")
-        intField("timeout_ms", "超时或等待毫秒数：条件等待默认 5000、上限 15000；ms 默认 1000、上限 5000", min = 50, max = 15_000)
+        intField("timeout_ms", "超时或等待毫秒数（50..15000）：条件等待默认 5000；ms 默认 1000", min = 50, max = 15_000)
     }
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        validateAllowedBrowserArgs("browser_wait", arguments, ALLOWED_ARGS)?.let { return it }
         validateBrowserId(arguments)?.let { return it }
         val sid = call.sessionId.takeIf { it.isNotBlank() } ?: return browserError("needs_chat_session")
-        val cond = arguments.string("condition").orEmpty()
-        if (cond !in VALID_WAIT_CONDITIONS) return jsonToolResult(browserErrorPayload("invalid_condition"))
+        val cond = arguments.string("condition").orEmpty().trim()
+        if (cond !in VALID_BROWSER_WAIT_CONDITIONS) return jsonToolResult(browserErrorPayload("invalid_condition"))
         val value = arguments.string("value").orEmpty()
         if (cond != "ms" && value.isBlank()) return jsonToolResult(browserErrorPayload("value_required"))
-        val timeout = (arguments.intValue("timeout_ms") ?: if (cond == "ms") 1_000 else 5_000).toLong()
+        val timeout = parseStrictBrowserWaitTimeoutMs(cond, arguments["timeout_ms"]).getOrElse { err ->
+            return jsonToolResult(buildJsonObject {
+                put("status", "invalid_timeout_ms")
+                put("browser_id", DEFAULT_BROWSER_ID)
+                put("error", err.message ?: "timeout_ms 超出合法范围 50..15000")
+            })
+        }
         return jsonToolResult(backend.waitFor(sid, cond, value, timeout))
     }
 
     private companion object {
-        val VALID_WAIT_CONDITIONS = setOf(
-            "text_appear", "text_disappear", "selector_appear", "selector_disappear", "url_contains", "ms",
-        )
+        val ALLOWED_ARGS = setOf("browser_id", "condition", "value", "timeout_ms")
     }
 }
