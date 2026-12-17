@@ -2,29 +2,49 @@ package com.mine.mio.debug
 
 import android.content.Context
 import android.content.Intent
+import android.system.Os
 import android.util.Log
 import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import org.json.JSONArray
 import org.json.JSONObject
 import org.koin.core.context.GlobalContext
 
 /**
- * Debug 专用的 0.5 秒快速种子注入器（零侵入 Release 构建）：
- * 直接向同进程嵌入式 Rust 核本地回环 API 写入 Mock OpenAI 提供商、模型、隔离工作区与工具组，
- * 让自动化工具深测跳过 30 步重复配环境点击，把真机交互预算 100% 留给工具执行与用户交互。
+ * Debug 专用的 0.5 秒快速种子注入器 & 内循环工具直调桥（零侵入 Release 构建）：
+ * 1. 默认注入 Mock OpenAI，也可通过 `provider_name`/`api_key`/`model_id` 注入真实 OpenAI 兼容 LLM（用于自循环）；
+ * 2. 开启进程内 `MIO_ENABLE_TOOL_HARNESS=1` 并输出本机端口与 Token，供 PC 经 `adb forward` 直连安卓真核执行内循环工具压测。
  */
 internal object DebugMockSeeder {
     private const val TAG = KernelDebugReceiver.TAG
 
+    fun logHarnessInfo() {
+        runCatching { Os.setenv("MIO_ENABLE_TOOL_HARNESS", "1", true) }
+            .onFailure { Log.w(TAG, "setenv MIO_ENABLE_TOOL_HARNESS failed: ${it.message}") }
+        val runtime = GlobalContext.getOrNull()?.getOrNull<RustEmbeddedRuntime>()
+        val info = runtime?.currentInfo
+        if (info == null || !info.ok || info.baseUrl.isBlank() || info.token.isBlank()) {
+            Log.e(TAG, "❌ HARNESS_INFO 失败：嵌入式 Rust 核尚未就绪 (info=$info)")
+            return
+        }
+        val port = runCatching { URI(info.baseUrl).port }.getOrDefault(-1)
+        Log.i(TAG, "✅ HARNESS_INFO port=$port token=${info.token} baseUrl=${info.baseUrl}")
+    }
+
     fun seed(context: Context, intent: Intent) {
+        runCatching { Os.setenv("MIO_ENABLE_TOOL_HARNESS", "1", true) }
+            .onFailure { Log.w(TAG, "setenv MIO_ENABLE_TOOL_HARNESS failed: ${it.message}") }
         val mockUrl = intent.getStringExtra("mock_url")?.trim()?.trimEnd('/').orEmpty()
         if (mockUrl.isBlank()) {
             Log.e(TAG, "❌ SEED_MOCK 缺少 mock_url 参数")
             return
         }
+        val providerName = intent.getStringExtra("provider_name")?.trim().orEmpty().ifBlank { "MockOpenAI" }
+        val apiKey = intent.getStringExtra("api_key")?.trim().orEmpty().ifBlank { "sk-mio-mock-test" }
+        val chatWireId = intent.getStringExtra("model_id")?.trim().orEmpty().ifBlank { "mio-mock-chat" }
         val rawGroups = intent.getStringExtra("tool_groups").orEmpty()
         val groups = rawGroups.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
@@ -36,6 +56,7 @@ internal object DebugMockSeeder {
         }
         val base = info.baseUrl.trimEnd('/')
         val token = info.token
+        val port = runCatching { URI(info.baseUrl).port }.getOrDefault(-1)
         val wsDir = File(context.filesDir, "qa_workspace").apply { mkdirs() }
 
         apiCall(
@@ -45,10 +66,10 @@ internal object DebugMockSeeder {
             "/api/v1/providers/p-mock",
             JSONObject()
                 .put("id", "p-mock")
-                .put("name", "MockOpenAI")
+                .put("name", providerName)
                 .put("type", "OpenAI")
                 .put("baseUrl", mockUrl)
-                .put("apiKey", "sk-mio-mock-test")
+                .put("apiKey", apiKey)
                 .put("path", "/chat/completions")
                 .put("enabled", true)
                 .toString(),
@@ -60,8 +81,8 @@ internal object DebugMockSeeder {
             "/api/v1/models/m-mock-chat",
             JSONObject()
                 .put("id", "m-mock-chat")
-                .put("wireId", "mio-mock-chat")
-                .put("name", "mio-mock-chat")
+                .put("wireId", chatWireId)
+                .put("name", chatWireId)
                 .put("providerId", "p-mock")
                 .put("type", "CHAT")
                 .put("inputModalities", JSONArray().put("TEXT").put("IMAGE"))
@@ -133,7 +154,7 @@ internal object DebugMockSeeder {
             "/api/v1/selection",
             JSONObject().put("modelId", "m-mock-chat").put("sessionId", sid).toString(),
         )
-        Log.i(TAG, "✅ SEED_MOCK ok sid=$sid ws=$wsId groups=${groups.joinToString(",")}")
+        Log.i(TAG, "✅ SEED_MOCK ok sid=$sid ws=$wsId port=$port token=$token model=$chatWireId groups=${groups.joinToString(",")}")
     }
 
     private fun apiCall(base: String, token: String, method: String, path: String, body: String?): String {

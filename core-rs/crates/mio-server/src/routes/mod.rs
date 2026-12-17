@@ -2,6 +2,7 @@ pub mod assets;
 pub mod automations;
 pub mod core;
 pub mod creation;
+pub mod debug_harness;
 pub mod files;
 pub mod host_fs;
 pub mod knowledge_memory;

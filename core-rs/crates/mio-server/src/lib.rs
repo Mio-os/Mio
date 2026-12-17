@@ -105,6 +105,7 @@ pub fn build_router_with_web(state: Arc<AppState>, web_cfg: WebRuntimeConfig) ->
         .merge(routes::creation::creation_voice_routes())
         .merge(routes::mcp_runtime::mcp_runtime_routes())
         .merge(routes::runtime::runtime_routes())
+        .merge(routes::debug_harness::debug_harness_routes())
         .merge(routes::sync::sync_routes())
         .with_state(state)
         .layer(axum::Extension(auth_state.web_auth.clone()))
