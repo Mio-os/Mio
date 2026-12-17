@@ -40,11 +40,30 @@ fn opt_tab(args: &Map<String, Value>) -> Option<&str> {
 }
 
 fn normalize_optional_new_tab_url(raw: Option<&str>) -> Result<Option<String>, String> {
-    let trimmed = raw.map(str::trim).unwrap_or("");
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("about:blank") {
+        if raw.chars().any(char::is_control) {
+            return Err("url 格式无效：不能包含控制字符".to_string());
+        }
         return Ok(None);
     }
-    mio_llm::validate_http_url(trimmed, "url").map(Some)
+    mio_llm::validate_http_url(raw, "url").map(Some)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BrowserOpenArgs {
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    new_tab: Option<bool>,
+    #[serde(default)]
+    desktop: Option<bool>,
+    #[serde(default)]
+    tab_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -265,18 +284,34 @@ impl Tool for BrowserOpenTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(url) = arg_str(args, "url") else {
+        let parsed: BrowserOpenArgs = match serde_json::from_value(Value::Object(args.clone())) {
+            Ok(v) => v,
+            Err(e) => {
+                return ToolResult::err(format!(
+                    "browser_open 参数格式错误：{e}（支持参数：url, new_tab, desktop, tab_id）"
+                ))
+            }
+        };
+        let Some(raw_url) = parsed.url.as_deref().filter(|s| !s.trim().is_empty()) else {
             return ToolResult::err("缺少参数 url。");
         };
-        let desktop = args.get("desktop").and_then(Value::as_bool);
-        let tab = opt_tab(args);
-        let res = if arg_bool(args, "new_tab") {
-            self.0.open_with_options(url, desktop).await
+        let url = match mio_llm::validate_http_url(raw_url, "url") {
+            Ok(u) => u,
+            Err(e) => return ToolResult::err(e),
+        };
+        let desktop = parsed.desktop;
+        let tab = parsed
+            .tab_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let res = if parsed.new_tab.unwrap_or(false) {
+            self.0.open_with_options(&url, desktop).await
         } else {
-            match self.0.navigate_with_options(tab, url, desktop).await {
+            match self.0.navigate_with_options(tab, &url, desktop).await {
                 Ok(tab_info) => Ok(tab_info),
                 Err(e) if tab.is_none() && should_fallback_open_new_tab(&e) => {
-                    self.0.open_with_options(url, desktop).await
+                    self.0.open_with_options(&url, desktop).await
                 }
                 Err(e) => Err(e),
             }

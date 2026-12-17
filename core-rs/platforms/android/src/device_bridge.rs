@@ -251,7 +251,14 @@ impl DeviceBackend for AndroidDeviceBridge {
     }
 
     async fn open_url(&self, url: &str) -> Result<String, String> {
-        call_bridge(&self.dispatcher, "device", "open_url", json!({ "url": url })).await
+        let validated = mio_tools::validate_http_url(url, "url")?;
+        call_bridge(
+            &self.dispatcher,
+            "device",
+            "open_url",
+            json!({ "url": validated }),
+        )
+        .await
     }
 
     async fn clipboard_get(&self) -> Result<Option<String>, String> {
@@ -281,5 +288,67 @@ impl DeviceBackend for AndroidDeviceBridge {
             }),
         )
         .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    struct RecordingDispatcher {
+        calls: Mutex<Vec<(String, String, String)>>,
+    }
+
+    impl AndroidBridgeDispatcher for RecordingDispatcher {
+        fn call(&self, domain: &str, op: &str, payload_json: &str) -> Result<String, String> {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((domain.to_string(), op.to_string(), payload_json.to_string()));
+            Ok(json!({ "ok": true, "data": "已打开" }).to_string())
+        }
+    }
+
+    #[tokio::test]
+    async fn android_device_bridge_open_url_fails_closed_before_jni_and_forwards_valid_http() {
+        let disp = Arc::new(RecordingDispatcher {
+            calls: Mutex::new(Vec::new()),
+        });
+        let bridge = AndroidDeviceBridge::new(disp.clone());
+
+        for bad in [
+            "javascript:alert(1)",
+            "  JAVASCRIPT:alert(1) ",
+            "file:///etc/passwd",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+            "intent://scan",
+            "content://com.android.contacts/data",
+            "",
+            "   ",
+            "https://example.com/\0evil",
+        ] {
+            let err = bridge
+                .open_url(bad)
+                .await
+                .expect_err(&format!("must reject {bad:?}"));
+            assert!(!err.is_empty());
+        }
+        assert!(
+            disp.calls.lock().unwrap().is_empty(),
+            "rejected URLs must never cross JNI dispatcher"
+        );
+
+        let ok = bridge
+            .open_url("  https://example.com/path?q=1  ")
+            .await
+            .expect("valid https url");
+        assert_eq!(ok, "已打开");
+        let calls = disp.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, "device");
+        assert_eq!(calls[0].1, "open_url");
+        assert!(calls[0].2.contains("\"https://example.com/path?q=1\""));
     }
 }

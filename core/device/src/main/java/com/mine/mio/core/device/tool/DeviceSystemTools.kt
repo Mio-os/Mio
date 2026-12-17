@@ -8,7 +8,10 @@ import com.mine.mio.core.model.ToolApprovalPolicy
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.model.validateHttpUrl
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -95,11 +98,11 @@ class DeviceOpenUrlTool(private val backend: DeviceBackend) : Tool {
 
     override val definition = ToolDefinition(
         name = "device_open_url",
-        description = "用系统默认应用打开链接（http/https 或设备支持的深链）。",
+        description = "用系统默认应用打开 http:// 或 https:// 网页链接。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
-                put("url", schemaProp("string", "目标链接"))
+                put("url", schemaProp("string", "目标 http:// 或 https:// 链接"))
             })
             put("required", buildJsonArray { add("url") })
         },
@@ -109,8 +112,28 @@ class DeviceOpenUrlTool(private val backend: DeviceBackend) : Tool {
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
-        val url = arguments.optString("url") ?: return deviceErr("缺少参数 url（链接）")
-        return backend.openUrl(url).toToolResult(::ToolResultContent)
+        val unknown = arguments.keys.filter { it !in ALLOWED_ARGS }.sorted()
+        if (unknown.isNotEmpty()) {
+            return deviceErr("工具 'device_open_url' 收到未知参数 [${unknown.joinToString(", ")}]。合法参数列表：[url]。请移除未知字段后重试。")
+        }
+        val rawElem = arguments["url"]
+        if (rawElem == null || rawElem is JsonNull) {
+            return deviceErr("缺少参数 url（链接）")
+        }
+        val prim = rawElem as? JsonPrimitive
+        if (prim == null || !prim.isString) {
+            return deviceErr("参数 url 必须是字符串（合法参数列表：[url]）")
+        }
+        val rawUrl = prim.content
+        if (rawUrl.isBlank()) {
+            return deviceErr("缺少参数 url（链接）")
+        }
+        validateHttpUrl(rawUrl, "url")?.let { return deviceErr(it) }
+        return backend.openUrl(rawUrl.trim()).toToolResult(::ToolResultContent)
+    }
+
+    private companion object {
+        val ALLOWED_ARGS = setOf("url")
     }
 }
 

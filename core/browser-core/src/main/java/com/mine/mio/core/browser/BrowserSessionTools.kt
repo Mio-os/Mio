@@ -97,18 +97,25 @@ private class BrowserOpenTool(private val backend: BrowserBackend) : Tool {
     }
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        validateAllowedBrowserArgs("browser_open", arguments, ALLOWED_ARGS)?.let { return it }
         validateBrowserId(arguments)?.let { return it }
         val sid = call.sessionId.takeIf { it.isNotBlank() } ?: return browserError("needs_chat_session")
+        val rawUrl = arguments.string("url").orEmpty()
+        if (browserUrl(rawUrl) == null) return browserError("invalid_url")
         val trace = if (traceBrowserHistory(null, arguments.boolean("trace_history"))) {
             BrowserTraceCall(sid, call.callId, "browser_open", arguments)
         } else null
         return backend.open(
             sessionId = sid,
-            rawUrl = arguments.string("url").orEmpty(),
+            rawUrl = rawUrl,
             newTab = arguments.boolean("new_tab") == true,
             desktop = arguments.boolean("desktop"),
             trace = trace,
         ).toToolResult(null)
+    }
+
+    private companion object {
+        val ALLOWED_ARGS = setOf("browser_id", "url", "new_tab", "desktop", "trace_history")
     }
 }
 

@@ -7,6 +7,7 @@ import com.mine.mio.core.device.DeviceBackend
 import com.mine.mio.core.device.DeviceOpResult
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.model.WorkEnvCapability
+import com.mine.mio.core.model.validateHttpUrl
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -218,7 +219,11 @@ class AndroidRustHostBridge(
             }
             "get_app_info" -> JsonPrimitive(backend.getAppInfo(payload.str("appId")).unwrap())
             "launch_app" -> JsonPrimitive(backend.launchApp(payload.str("appId")).unwrap())
-            "open_url" -> JsonPrimitive(backend.openUrl(payload.str("url")).unwrap())
+            "open_url" -> {
+                val rawUrl = payload.str("url")
+                validateHttpUrl(rawUrl, "url")?.let { error(it) }
+                JsonPrimitive(backend.openUrl(rawUrl.trim()).unwrap())
+            }
             "clipboard_get" -> {
                 val clip = backend.clipboardGet().unwrap()
                 if (clip == null) JsonNull else JsonPrimitive(clip)
