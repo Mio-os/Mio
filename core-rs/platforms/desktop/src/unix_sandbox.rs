@@ -343,6 +343,10 @@ impl SandboxExecutor for LinuxBwrapSandboxExecutor {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .kill_on_drop(true);
+            #[cfg(unix)]
+            {
+                cmd.process_group(0);
+            }
             apply_scrubbed_env(&mut cmd, &root_canon, "linux_bwrap");
             for (k, v) in &spec.extra_env {
                 if !SENSITIVE_ENV_VARS.iter().any(|s| s.eq_ignore_ascii_case(k)) {
@@ -366,6 +370,7 @@ impl SandboxExecutor for LinuxBwrapSandboxExecutor {
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())
                     .kill_on_drop(true);
+                cmd.process_group(0);
                 apply_scrubbed_env(&mut cmd, &root_canon, "linux_landlock");
                 for (k, v) in &spec.extra_env {
                     if !SENSITIVE_ENV_VARS.iter().any(|s| s.eq_ignore_ascii_case(k)) {
@@ -454,6 +459,10 @@ impl SandboxExecutor for MacOsSeatbeltSandboxExecutor {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        #[cfg(unix)]
+        {
+            cmd.process_group(0);
+        }
         apply_scrubbed_env(&mut cmd, &root_canon, "macos_seatbelt");
         for (k, v) in &spec.extra_env {
             if !SENSITIVE_ENV_VARS.iter().any(|s| s.eq_ignore_ascii_case(k)) {

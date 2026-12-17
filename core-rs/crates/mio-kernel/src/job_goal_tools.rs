@@ -377,6 +377,9 @@ impl Tool for JobOutputTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.cancel.is_cancelled() {
+            return ToolResult::err("已取消等待后台作业输出。");
+        }
         let Some(id) = args
             .get("job_id")
             .and_then(Value::as_str)
@@ -406,12 +409,26 @@ impl Tool for JobOutputTool {
             if wait_secs > 0 {
                 let deadline = tokio::time::Instant::now() + Duration::from_secs(wait_secs);
                 while tokio::time::Instant::now() < deadline {
+                    if ctx.cancel.is_cancelled() {
+                        return ToolResult::err("已取消等待后台作业输出。");
+                    }
                     if let Ok((st, _, _)) = self.processes.read_log(&ctx.session_id, id, 0, Some(1), 1) {
                         if st != ProcessStatus::Running {
                             break;
                         }
                     }
-                    tokio::time::sleep(Duration::from_millis(150)).await;
+                    let remain = deadline.saturating_duration_since(tokio::time::Instant::now());
+                    let step = remain.min(Duration::from_millis(150));
+                    if step.is_zero() {
+                        break;
+                    }
+                    tokio::select! {
+                        biased;
+                        _ = ctx.cancel.cancelled() => {
+                            return ToolResult::err("已取消等待后台作业输出。");
+                        }
+                        _ = tokio::time::sleep(step) => {}
+                    }
                 }
             }
             if let Ok((st, chunk, next_off)) =

@@ -79,6 +79,10 @@ impl AndroidProotSandboxExecutor {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        #[cfg(unix)]
+        {
+            cmd.process_group(0);
+        }
         if let Some(wd) = launch
             .working_directory
             .as_deref()
