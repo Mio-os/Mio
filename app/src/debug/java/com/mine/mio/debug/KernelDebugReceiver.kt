@@ -90,6 +90,10 @@ class KernelDebugReceiver : BroadcastReceiver() {
                     runVirtualDisplaySmoke(context)
                     return@launch
                 }
+                if (action == "com.mine.mio.DEBUG_SEED_MOCK") {
+                    DebugMockSeeder.seed(context, intent)
+                    return@launch
+                }
                 if (action == "com.mine.mio.DEBUG_SET_CLIPBOARD") {
                     val b64 = intent.getStringExtra("b64")
                     val text = if (!b64.isNullOrEmpty()) {
