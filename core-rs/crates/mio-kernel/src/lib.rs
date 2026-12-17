@@ -26,6 +26,7 @@ pub mod knowledge_ops;
 pub mod mcp_oauth;
 pub mod mcp_runtime;
 pub mod media;
+pub mod media_resolve;
 pub mod memory_extractor;
 pub mod node_helpers;
 pub mod node_stores;
@@ -59,6 +60,7 @@ pub use kernel_sessions::{derive_session_title_from_parts, is_default_session_ti
 pub use knowledge_ops::{KnowledgeImportError, KnowledgePipeline};
 pub use mcp_runtime::McpRuntimeManager;
 pub use media::{parse_single_byte_range, MediaStore};
+pub use media_resolve::MediaResolver;
 pub use r2_media::{parse_r2_endpoint_host, R2MediaStore, R2Signer};
 pub use memory_extractor::MemoryAutoExtractor;
 pub use node_stores::{
@@ -446,20 +448,32 @@ impl AgentKernel {
         let lens_db = db.clone();
         let lens_media = media.clone();
         let lens_resolver: mio_tools::LensImageResolver = Arc::new(move |session_id, src| {
-            if let Some((_, path)) = lens_media.get(src) {
-                return std::fs::read(path).ok();
+            let resolve_media = |raw: &str| {
+                let key = media_resolve::extract_safe_media_key(raw);
+                let lookup = key.as_deref().unwrap_or(raw);
+                lens_media
+                    .get(lookup)
+                    .and_then(|(_, path)| std::fs::read(path).ok())
+            };
+            if let Some(bytes) = resolve_media(src) {
+                return Some(bytes);
             }
             if src.eq_ignore_ascii_case("latest") {
                 if let Ok(tl) = lens_db.get_timeline(session_id) {
                     for msg in tl.messages.iter().rev() {
                         for part in msg.parts.iter().rev() {
                             if let mio_model::ChatMessagePart::Image { url, .. } = part {
-                                let clean = mio_llm::util::strip_file_uri(url);
-                                if let Ok(bytes) = std::fs::read(&clean) {
+                                if let Some(bytes) = resolve_media(url) {
                                     return Some(bytes);
                                 }
-                                if let Some((_, p)) = lens_media.get(url) {
-                                    if let Ok(bytes) = std::fs::read(p) {
+                                let clean = mio_llm::util::strip_file_uri(url);
+                                let path = std::path::Path::new(&clean);
+                                if path.is_absolute()
+                                    && !path
+                                        .components()
+                                        .any(|c| matches!(c, std::path::Component::ParentDir))
+                                {
+                                    if let Ok(bytes) = std::fs::read(path) {
                                         return Some(bytes);
                                     }
                                 }

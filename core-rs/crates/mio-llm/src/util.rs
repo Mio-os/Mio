@@ -250,6 +250,44 @@ pub fn wrap_inline_system_reminder(texts: &[String]) -> Option<String> {
     }
 }
 
+/// 将内存图片字节按魔数嗅探 / MIME 提示编码为 `(mime_type, base64_data)`。
+pub fn encode_image_bytes(
+    bytes: &[u8],
+    mime_hint: Option<&str>,
+    path_hint: Option<&Path>,
+) -> Option<(String, String)> {
+    if bytes.is_empty() {
+        return None;
+    }
+    let mime = sniff_image_mime(bytes)
+        .or_else(|| {
+            mime_hint
+                .map(str::trim)
+                .filter(|s| s.to_ascii_lowercase().starts_with("image/"))
+                .map(ToOwned::to_owned)
+        })
+        .or_else(|| path_hint.map(guess_image_mime))
+        .unwrap_or_else(|| "image/png".to_string());
+    let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Some((mime, b64))
+}
+
+/// 将已校验的本地图片文件编码为 `(mime_type, base64_data)`：
+/// 优先走宿主机编解码器（EXIF 纠偏 + 缩放 + HEIC→JPEG），回落原始读取 + 魔数嗅探。
+pub fn encode_image_file(path: &Path, mime_hint: Option<&str>) -> Option<(String, String)> {
+    if !path.is_file() {
+        return None;
+    }
+    if let Some((mime, encoded)) = try_host_encode_image(path) {
+        if !encoded.is_empty() {
+            let b64 = base64::engine::general_purpose::STANDARD.encode(encoded);
+            return Some((mime, b64));
+        }
+    }
+    let bytes = std::fs::read(path).ok()?;
+    encode_image_bytes(&bytes, mime_hint, Some(path))
+}
+
 /// 把 `PromptImage` 提取为 `(mime_type, base64_data)`，供 Claude / Gemini 内联图像使用。
 pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
     if let Some(data) = &img.base64_data {
@@ -263,34 +301,48 @@ pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
         }
     }
     if let Some(rest) = img.url.strip_prefix("data:") {
-        let (meta, data) = rest.split_once(";base64,")?;
-        if !data.is_empty() {
-            let mime = if meta.is_empty() { "image/png" } else { meta };
-            return Some((mime.to_string(), data.to_string()));
-        }
-    }
-    // 若为本地文件路径（支持 `file:///` 与裸路径），优先走宿主机编解码器（EXIF 纠偏 + 缩放 + HEIC→JPEG），回落原始读取
-    let local_str = strip_file_uri(&img.url);
-    let path = std::path::Path::new(&local_str);
-    if path.is_file() {
-        if let Some((mime, encoded)) = try_host_encode_image(path) {
-            if !encoded.is_empty() {
-                let b64 = base64::engine::general_purpose::STANDARD.encode(encoded);
-                return Some((mime, b64));
+        if let Some((meta, data)) = rest.split_once(";base64,") {
+            if !data.is_empty() {
+                let mime = if meta.is_empty() { "image/png" } else { meta };
+                return Some((mime.to_string(), data.to_string()));
             }
         }
-        if let Ok(bytes) = std::fs::read(path) {
-            let mime = img
-                .mime_type
-                .clone()
-                .filter(|s| !s.is_empty())
-                .or_else(|| sniff_image_mime(&bytes))
-                .unwrap_or_else(|| guess_image_mime(path));
-            let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
-            return Some((mime, b64));
+        tracing::warn!(
+            url = %image_url_log_preview(&img.url),
+            "图片 data URI 缺少有效 base64 载荷，发往模型前已跳过"
+        );
+        return None;
+    }
+    // 仅允许规范绝对路径（支持 `file:///` 与绝对裸路径），严格拒收相对路径与含 `..` 的路径穿越样本
+    let local_str = strip_file_uri(&img.url);
+    let path = std::path::Path::new(&local_str);
+    let safe_abs_path = path.is_absolute()
+        && !path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir));
+    if safe_abs_path {
+        if let Some(encoded) = encode_image_file(path, img.mime_type.as_deref()) {
+            return Some(encoded);
         }
     }
+    tracing::warn!(
+        url = %image_url_log_preview(&img.url),
+        "无法解析或编码图片附件，发往模型前已跳过"
+    );
     None
+}
+
+fn image_url_log_preview(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(idx) = trimmed.find(";base64,") {
+        let head: String = trimmed[..idx + ";base64,".len()].chars().take(80).collect();
+        return format!("{head}<redacted>");
+    }
+    let mut out: String = trimmed.chars().take(120).collect();
+    if trimmed.chars().count() > 120 {
+        out.push_str("...");
+    }
+    out
 }
 
 fn sniff_image_mime(bytes: &[u8]) -> Option<String> {

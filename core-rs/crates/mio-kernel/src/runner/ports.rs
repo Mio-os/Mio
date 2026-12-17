@@ -60,6 +60,7 @@ pub(super) struct DbChatPorts {
     pub plugin_runtime: crate::plugin_host::PluginRuntimeBundle,
     pub turn_checkpoint_taken: std::sync::atomic::AtomicBool,
     pub user_profile: UserProfileStore,
+    pub media_resolver: crate::media_resolve::MediaResolver,
     pub local_tools: Vec<String>,
     pub knowledge_base_id: Option<String>,
     #[allow(dead_code)]
@@ -437,6 +438,7 @@ impl AgentPorts for DbChatPorts {
                 &self.model,
                 &self.active_tool_definitions(),
                 candidate,
+                Some(&self.media_resolver),
                 self.turn_cancel.clone(),
             )
             .await

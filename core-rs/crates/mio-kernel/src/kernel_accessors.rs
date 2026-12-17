@@ -140,6 +140,10 @@ impl AgentKernel {
         &self.r2_media
     }
 
+    pub fn media_resolver(&self) -> crate::media_resolve::MediaResolver {
+        crate::media_resolve::MediaResolver::new(self.media.clone(), self.r2_media.clone())
+    }
+
     pub fn creation(&self) -> &CreationService {
         &self.creation
     }
@@ -344,6 +348,7 @@ impl AgentKernel {
             self.automations.clone(),
             self.round_auto_tx.clone(),
             self.user_profile.clone(),
+            self.media_resolver(),
         );
         self.sessions
             .lock()

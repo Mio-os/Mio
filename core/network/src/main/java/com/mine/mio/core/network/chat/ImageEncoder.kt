@@ -42,9 +42,10 @@ internal object ImageEncoder {
         }
     }
 
-    // 必须经 AttachmentPaths.localPathOf 解码落库 url（百分号转义形态），否则路径不存在
+    // 必须经 AttachmentPaths.localPathOf 解码落库 url（百分号转义形态），并拒绝含 `..` 的路径穿越
     private fun urlToFile(url: String): File? {
         val path = AttachmentPaths.localPathOf(url) ?: return null
-        return if (path.isBlank()) null else File(path)
+        if (path.isBlank() || path.split('/', '\\').any { it == ".." }) return null
+        return File(path)
     }
 }
