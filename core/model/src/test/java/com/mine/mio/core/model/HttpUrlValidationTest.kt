@@ -145,4 +145,58 @@ class HttpUrlValidationTest {
             )
         }
     }
+
+    @Test
+    fun `validateHttpUrl MCP 服务 URL 正反例边界对齐 Rust 与桌面端`() {
+        val label = "MCP 服务 URL"
+        // 正例：合法 HTTP/HTTPS 边界地址（含首尾空白、本地端口、IPv6、查询串、大写协议）
+        for (url in listOf(
+            "http://127.0.0.1:3100/mcp",
+            "https://mcp.example.com/mcp",
+            "  https://mcp.example.com/sse  ",
+            "http://localhost:8080/mcp",
+            "http://[::1]:3100/mcp",
+            "HTTP://127.0.0.1:3100/mcp",
+            "HTTPS://mcp.example.com:443/mcp?token=1",
+        )) {
+            assertNull(validateHttpUrl(url, label), "expected valid MCP URL: $url")
+        }
+
+        // 反例：空白、非法协议、缺协议、含空格/换行、缺主机名、非法端口
+        assertEquals("请填写 MCP 服务 URL", validateHttpUrl("", label))
+        assertEquals("请填写 MCP 服务 URL", validateHttpUrl("   ", label))
+        assertEquals(
+            "MCP 服务 URL 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+            validateHttpUrl("invalid-url", label),
+        )
+        assertEquals(
+            "MCP 服务 URL 格式无效：仅支持 http:// 或 https:// 协议（当前为 ftp://）",
+            validateHttpUrl("ftp://mcp.example.com/mcp", label),
+        )
+        assertEquals(
+            "MCP 服务 URL 格式无效：仅支持 http:// 或 https:// 协议（当前为 ws://）",
+            validateHttpUrl("ws://127.0.0.1:3100/mcp", label),
+        )
+        assertEquals(
+            "MCP 服务 URL 格式无效：不能包含空格或换行",
+            validateHttpUrl("http://bad host/mcp", label),
+        )
+        assertEquals(
+            "MCP 服务 URL 格式无效：不能包含空格或换行",
+            validateHttpUrl("https://mcp.example.com/\nmcp", label),
+        )
+        assertEquals(
+            "MCP 服务 URL 格式无效：缺少有效的主机名",
+            validateHttpUrl("http://:3100", label),
+        )
+        assertEquals(
+            "MCP 服务 URL 格式无效：缺少有效的主机名",
+            validateHttpUrl("http:///mcp", label),
+        )
+        for (bad in listOf("http://", "https://", "http://127.0.0.1:0/mcp", "http://127.0.0.1:65536/mcp")) {
+            val err = validateHttpUrl(bad, label)
+            assertNotNull(err, "expected error for $bad")
+            assertTrue(err!!.startsWith("MCP 服务 URL 格式无效："), "unexpected error for $bad: $err")
+        }
+    }
 }

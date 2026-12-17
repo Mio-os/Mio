@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.McpConnectionState
 import com.mine.mio.core.domain.tool.McpServerStatus
@@ -54,9 +55,11 @@ fun McpServerDetailScreen(
     val extrasLoading by viewModel.extrasLoading.collectAsStateWithLifecycle()
     val extrasError by viewModel.extrasError.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val snackbarState = rememberAppSnackbarState()
     var selectedTab by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(serverId) { viewModel.load(serverId) }
+    LaunchedEffect(viewModel) { viewModel.events.collect { snackbarState.show(it) } }
     LaunchedEffect(selectedTab) {
         when (selectedTab) {
             1 -> viewModel.refreshTools()
@@ -152,7 +155,7 @@ private fun McpServerDetailContent(
         onTabSelect = onTabSelect,
         topBarActions = {
             if (selectedTab == 0) {
-                TextButton(onClick = onSave) { Text(stringResource(R.string.tools_mcp_save)) }
+                TextButton(onClick = onSave, enabled = !uiState.saving) { Text(stringResource(R.string.tools_mcp_save)) }
             } else if (uiState.enabled) {
                 TextButton(
                     onClick = onRefresh,
