@@ -134,6 +134,7 @@ pub struct ChatTurnRunner {
     pub plugins: Arc<PluginStore>,
     pub plugin_runtime: PluginRuntimeBundle,
     pub user_profile: UserProfileStore,
+    pub media_resolver: crate::media_resolve::MediaResolver,
 }
 
 impl ChatTurnRunner {
@@ -435,6 +436,7 @@ impl ChatTurnRunner {
             plugin_runtime: self.plugin_runtime.clone(),
             turn_checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
             user_profile: self.user_profile.clone(),
+            media_resolver: self.media_resolver.clone(),
             local_tools: resolved.local_tools.clone(),
             knowledge_base_id: resolved.knowledge_base_id.clone(),
             effective_config: resolved.effective_config.clone(),
