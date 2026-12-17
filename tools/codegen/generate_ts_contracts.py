@@ -38,6 +38,7 @@ class FieldSpec:
     wire_name: str
     ts_type: str
     optional: bool
+    has_default: bool = False
     skipped: bool = False
     flattened: bool = False
 
@@ -141,10 +142,12 @@ def _rust_type_to_ts(raw: str, known_types: set[str]) -> tuple[str, bool]:
                 key_t = "string" if k_ts not in ("string", "number") else k_ts
                 return (f"Record<{key_t}, {v_ts}>", False)
 
-    for set_prefix in ("HashSet<", "BTreeSet<"):
+    for set_prefix in ("HashSet<", "BTreeSet<", "std::collections::HashSet<", "std::collections::BTreeSet<"):
         if t.startswith(set_prefix) and t.endswith(">"):
             inner_ts, _ = _rust_type_to_ts(t[len(set_prefix) : -1].strip(), known_types)
-            return (f"Array<{inner_ts}>", False)
+            if "|" in inner_ts and not (inner_ts.startswith("(") and inner_ts.endswith(")")):
+                return (f"Array<{inner_ts}>", False)
+            return (f"{inner_ts}[]", False)
 
     if t.startswith("(") and t.endswith(")"):
         inner = t[1:-1].strip()
@@ -190,6 +193,7 @@ def _parse_serde_meta(attrs: list[str]) -> dict:
         "content": None,
         "untagged": False,
         "skip": False,
+        "skip_serializing_if": False,
         "flatten": False,
         "default": False,
         "cfg_test": False,
@@ -212,18 +216,26 @@ def _parse_serde_meta(attrs: list[str]) -> dict:
             m = CONTENT_RE.search(a)
             if m:
                 meta["content"] = m.group(1)
-            if "untagged" in a:
+            stripped_a = re.sub(r'"(?:\\.|[^"])*"', '""', a)
+            if re.search(r"\buntagged\b", stripped_a):
                 meta["untagged"] = True
-            if re.search(r"\bskip\b|\bskip_serializing\b", a) and "skip_serializing_if" not in a:
+            if re.search(r"\bskip\b|\bskip_serializing\b", stripped_a) and "skip_serializing_if" not in stripped_a:
                 meta["skip"] = True
-            if re.search(r"\bflatten\b", a):
+            if "skip_serializing_if" in stripped_a:
+                meta["skip_serializing_if"] = True
+            if re.search(r"\bflatten\b", stripped_a):
                 meta["flatten"] = True
-            if re.search(r"\bdefault\b", a) or "skip_serializing_if" in a:
+            if re.search(r"\bdefault\b", stripped_a):
                 meta["default"] = True
     return meta
 
 
-def _parse_field_list(body_node, rename_all: str | None, known_types: set[str]) -> list[FieldSpec]:
+def _parse_field_list(
+    body_node,
+    rename_all: str | None,
+    known_types: set[str],
+    struct_default: bool = False,
+) -> list[FieldSpec]:
     fields: list[FieldSpec] = []
     for child in body_node.children():
         if child.kind() != "field_declaration":
@@ -251,7 +263,8 @@ def _parse_field_list(body_node, rename_all: str | None, known_types: set[str]) 
                 rust_name=rname,
                 wire_name=wname,
                 ts_type=ts_type,
-                optional=is_opt or fmeta["default"],
+                optional=is_opt or fmeta["skip_serializing_if"],
+                has_default=fmeta["default"] or struct_default,
                 skipped=fmeta["skip"],
                 flattened=fmeta["flatten"],
             )
@@ -285,7 +298,10 @@ def discover_mio_model_types(model_dir: Path = MODEL_SRC) -> list[TypeSpec]:
     specs: list[TypeSpec] = []
     seen: set[str] = set()
     for p, root in parsed_roots:
-        rel = p.relative_to(ROOT).as_posix()
+        try:
+            rel = p.relative_to(ROOT).as_posix()
+        except ValueError:
+            rel = p.name
         for node in root.children():
             if node.kind() not in ("struct_item", "enum_item"):
                 continue
@@ -309,7 +325,7 @@ def discover_mio_model_types(model_dir: Path = MODEL_SRC) -> list[TypeSpec]:
                 field_list = next((c for c in node.children() if c.kind() == "field_declaration_list"), None)
                 ordered_list = next((c for c in node.children() if c.kind() == "ordered_field_declaration_list"), None)
                 if field_list is not None:
-                    fspecs = _parse_field_list(field_list, meta["rename_all"], known_names)
+                    fspecs = _parse_field_list(field_list, meta["rename_all"], known_names, struct_default=meta["default"])
                     specs.append(
                         TypeSpec(
                             name=name,
@@ -405,6 +421,7 @@ def json_quote(s: str) -> str:
 
 def render_ts(specs: list[TypeSpec]) -> str:
     serializable = [s for s in specs if s.has_serialize]
+    known_ser_names = {s.name for s in serializable}
     lines: list[str] = [
         "/* eslint-disable */",
         "// AUTO-GENERATED FROM `core-rs/crates/mio-model/src/*.rs` — DO NOT EDIT MANUALLY.",
@@ -435,6 +452,20 @@ def render_ts(specs: list[TypeSpec]) -> str:
             if has_flatten:
                 lines.append("  [extra: string]: unknown;")
             lines.append("}")
+            # Emit flatten-safe `<Name>Input` when any non-Option field carries `#[serde(default)]`
+            if any(f.has_default and not f.optional and not f.flattened for f in active):
+                input_name = f"{s.name}Input"
+                if input_name in known_ser_names:
+                    raise ValueError(f"Generated input alias `{input_name}` collides with Rust mio-model type")
+                lines.append(f"export interface {input_name} {{")
+                for f in active:
+                    if f.flattened:
+                        continue
+                    opt = "?" if (f.optional or f.has_default) else ""
+                    lines.append(f"  {_fmt_prop_key(f.wire_name)}{opt}: {f.ts_type};")
+                if has_flatten:
+                    lines.append("  [extra: string]: unknown;")
+                lines.append("}")
         elif s.kind in ("tuple_struct", "unit_struct"):
             lines.append(f"export type {s.name} = {s.inner_ts or 'JsonValue'};")
         elif s.kind == "enum":

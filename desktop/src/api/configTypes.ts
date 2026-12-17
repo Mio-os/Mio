@@ -1,37 +1,64 @@
 import type { ComfyWorkflow } from "./creationTypes";
+import type * as Generated from "./generated/mioModel.generated";
 
 /**
- * 全站后台配置、运维、资产与统计域 DTO（严格对齐 `core/model/*.kt` 与 `core/server-api` 线缆字段）。
+ * 全站后台配置、运维、资产与统计域 DTO。
+ * 全部 Rust `mio-model` 线协议类型均单源引用 `./generated/mioModel.generated`，严禁手工重复抄写。
  */
 
-/** 用户资料（严格对齐双核 `UserProfileDto`：头像二进制走 `/api/v1/user-profile/avatar`）。 */
-export interface UserProfile {
-  name: string;
-  persona: string;
-  avatarVersion: string;
-  hasAvatar: boolean;
-}
+export type {
+  AutomationTask,
+  AutomationTrigger,
+  HostDirectoryEntry,
+  HostDirectoryListing,
+  HostDirectoryRoot,
+  HostDirectoryRoots,
+  KnowledgeBase,
+  KnowledgeDocument,
+  KnowledgeSearchHit,
+  KnowledgeSearchResult,
+  McpServer,
+  McpTransport,
+  MemoryCategory,
+  MemoryFile,
+  MemoryScope,
+  MemoryScopeType,
+  PluginManifest,
+  PluginPermissionTier,
+  PluginRiskReport,
+  PluginToolSpec,
+  PresetEntry,
+  RegexPlacement,
+  RegexScript,
+  SkillSummary,
+  TavernPreset,
+  VoiceProtocol,
+  WebSearchConnection,
+  WebSearchEngine,
+  WebSearchSettings,
+  WorkEnv,
+  WorkEnvCapability,
+  WorkEnvKind,
+} from "./generated/mioModel.generated";
+
+export type UserProfile = Generated.UserProfileDto;
+export type ProviderTestResponse = Generated.ProviderTestResponseDto;
+export type RegexGroupWithCount = Generated.RegexGroup;
+export type ToolSettings = Generated.ToolSettingsDto;
+export type WebSearchServiceConfig = Generated.WebSearchService;
+export type PluginInstallRequest = Generated.PluginInstallRequestDtoInput;
+export type BundledSkill = Generated.BundledSkillDto;
+
+// ── 语音 / 高级图像 / 视频配置（前端与 Rust `serde_json::Value` 存储列的强类型视图） ──
 
 export type VoiceKind = "TTS" | "ASR";
 export type TtsPlaybackMode = "Batch" | "Streaming";
-export type VoiceProtocol =
-  | "OpenAICompat"
-  | "MiMo"
-  | "Gemini"
-  | "DeepSeek"
-  | "MiniMax"
-  | "Qwen"
-  | "Grok"
-  | "ElevenLabs"
-  | "StepFun"
-  | "FishAudio"
-  | "Doubao";
 
 export interface VoiceProfile {
   id: string;
   name: string;
   kind: VoiceKind;
-  protocol: VoiceProtocol;
+  protocol: Generated.VoiceProtocol;
   baseUrl: string;
   apiKey: string;
   path: string;
@@ -63,10 +90,10 @@ export interface AdvancedImageProfile {
   workflow?: ComfyWorkflow | null;
 }
 
-export interface AdvancedImageAccess {
+/** 细化 Rust `serde_json::Value` 的 `profile` 字段（其余字段 100% 继承单源生成）。 */
+export type AdvancedImageAccess = Omit<Generated.AdvancedImageAccessDto, "profile"> & {
   profile: AdvancedImageProfile;
-  apiKey: string;
-}
+};
 
 export type VideoProtocol = "SEEDANCE" | "HAPPYHORSE" | "COMFYUI";
 
@@ -83,122 +110,16 @@ export interface VideoProfile {
   workflow?: ComfyWorkflow | null;
 }
 
-export interface VideoAccess {
+/** 细化 Rust `serde_json::Value` 的 `profile` 字段（其余字段 100% 继承单源生成）。 */
+export type VideoAccess = Omit<Generated.VideoAccessDto, "profile"> & {
   profile: VideoProfile;
-  apiKey: string;
-}
+};
 
-export interface ProviderTestResponse {
-  ok: boolean;
-  text?: string | null;
-  error?: string | null;
-}
+/** 工具目录展示项（单源取自 Rust `ToolDefinitionDto` 必要展示子集）。 */
+export type ToolCatalogItem = Pick<Generated.ToolDefinitionDto, "name" | "description"> &
+  Partial<Pick<Generated.ToolDefinitionDto, "source" | "group">>;
 
-export interface PresetEntry {
-  entryIndex: number;
-  identifier: string;
-  name: string;
-  enabled: boolean;
-  role: string;
-  content: string;
-  injectionPosition?: number | null;
-  injectionDepth?: number | null;
-  injectionOrder?: number | null;
-  systemPrompt?: boolean;
-  marker?: boolean;
-  forbidOverrides?: boolean;
-  mounted?: boolean;
-}
-
-export interface TavernPreset {
-  id: string;
-  name: string;
-  squashSystemMessages: boolean;
-  entries: PresetEntry[];
-}
-
-export type RegexPlacement = "USER_INPUT" | "AI_OUTPUT" | "REASONING";
-
-export interface RegexScript {
-  id: string;
-  name: string;
-  ownerAssistantId?: string | null;
-  groupId?: string | null;
-  scope: "GLOBAL" | "SCOPED";
-  findRegex: string;
-  replaceString: string;
-  trimStrings: string[];
-  placement: RegexPlacement[];
-  disabled: boolean;
-  minDepth?: number | null;
-  maxDepth?: number | null;
-  sortOrder: number;
-}
-
-export interface RegexGroupWithCount {
-  id: string;
-  name: string;
-  scriptCount: number;
-}
-
-export type McpTransport = "HTTP" | "SSE" | "STDIO";
-
-export interface McpServer {
-  id: string;
-  name: string;
-  transport: McpTransport;
-  url: string;
-  command: string;
-  args: string[];
-  headersJson: string;
-  enabled: boolean;
-}
-
-export interface ToolCatalogItem {
-  name: string;
-  description: string;
-  source?: string;
-  group?: string;
-}
-
-export interface ToolSettings {
-  vercelGatewayApiKey: string;
-  hanimeCookie: string;
-  mcpLongTaskServerIds: string[];
-  mcpOAuthTokens: Record<string, string>;
-}
-
-export type WebSearchEngine = "ZHIPU" | "BRAVE" | "EXA" | "DEEPSEEK" | "SEARXNG";
-
-export interface WebSearchConnection {
-  engine: WebSearchEngine | string;
-  apiKey: string;
-  instanceUrl: string;
-  zhipuEngine: string;
-}
-
-/** 联网搜索服务条目（严格对齐双核 `WebSearchService`）。 */
-export interface WebSearchServiceConfig {
-  id: string;
-  toolName: string;
-  displayName: string;
-  connection: WebSearchConnection;
-  description: string;
-  enabled: boolean;
-}
-
-export interface WebSearchSettings {
-  services: WebSearchServiceConfig[];
-}
-
-export type PluginPermissionTier = "TIER1_ROUTINE" | "TIER2_PRIVACY" | "TIER3_HIGH_RISK";
-
-export interface PluginToolSpec {
-  name: string;
-  description: string;
-  inputSchema?: Record<string, unknown>;
-  handler: string;
-}
+// ── 插件清单结构化视图（经 `pluginAdapter.ts` 规范化，兼容双核） ──
 
 export type PluginSettingType = "text" | "secret" | "boolean" | "select" | "assistant" | "session";
 
@@ -225,213 +146,23 @@ export interface PluginUiSpec {
   entry?: string;
 }
 
-export interface PluginManifest {
-  schema?: string | null;
-  id: string;
-  name: string;
-  version: string;
-  description: string;
-  entry: string;
-  hasMioExtension?: boolean;
-  mcpServers?: McpServer[];
-  permissions: string[];
-  tools: PluginToolSpec[];
-  /** 兼容双核对象数组 `PluginHookSpec[]` 与旧字符串写法。 */
-  hooks: unknown[];
-  settings?: PluginSettingSpec[];
-  runtime?: PluginRuntimeSpec | null;
-  ui?: PluginUiSpec | null;
-}
+/** 经 `pluginAdapter.ts` 补齐非空 `manifest` 与 `risk` 后的已安装插件模型（继承单源 Rust 字段）。 */
+export type InstalledPlugin = Omit<Generated.InstalledPluginDto, "manifest" | "risk" | "script"> & {
+  manifest: Generated.PluginManifest;
+  risk: Generated.PluginRiskReport;
+  script?: string;
+  parsedSettings?: PluginSettingSpec[];
+  parsedRuntime?: PluginRuntimeSpec | null;
+  parsedUi?: PluginUiSpec | null;
+};
 
-export interface PluginRiskReport {
-  tier: PluginPermissionTier;
-  requiresSecondConfirm: boolean;
-  warnings: string[];
-}
-
-export interface InstalledPlugin {
-  manifestJson: string;
-  manifest: PluginManifest;
-  enabled: boolean;
-  uiEnabled?: boolean;
-  dirPath: string;
-  skillNames?: string[];
-  risk: PluginRiskReport;
-}
-
-export interface StagedPlugin {
-  manifestJson: string;
-  manifest: PluginManifest;
-  stagingPath: string;
-  keepSource?: boolean;
-  skillNames?: string[];
-  risk: PluginRiskReport;
-}
-
-export interface PluginInstallRequest {
-  stagingPath: string;
-  confirmHighRisk: boolean;
-  removeSource?: boolean;
-}
-
-export interface KnowledgeBase {
-  id: string;
-  name: string;
-  embeddingModelId: string;
-  rerankModelId: string;
-  topK: number;
-  threshold: number;
-  dimensions?: number | null;
-  createdAt: number;
-}
-
-export interface KnowledgeDocument {
-  id: string;
-  kbId: string;
-  name: string;
-  status: string;
-  charCount?: number;
-  chunkCount?: number;
-  failReason?: string;
-  createdAt?: number;
-}
-
-export interface KnowledgeSearchHit {
-  chunkId: string;
-  docName: string;
-  text: string;
-  score: number;
-}
-
-export interface KnowledgeSearchResult {
-  hits: KnowledgeSearchHit[];
-  embeddedCount?: number;
-  candidateCount?: number;
-  bestScore?: number | null;
-}
-
-export interface SkillSummary {
-  name: string;
-  description: string;
-  fileCount: number;
-  hasSkillMd: boolean;
-  lastModifiedMillis: number;
-}
-
-export interface BundledSkill {
-  id: string;
-  name: string;
-  description: string;
-  sourceLabel: string;
-}
-
-export type MemoryScopeType = "GLOBAL" | "WORKSPACE";
-export type MemoryCategory = "PROFILE" | "COMPREHENSIVE";
-
-export interface MemoryScope {
-  type: MemoryScopeType;
-  id: string;
-}
-
-export interface MemoryFile {
-  category: MemoryCategory;
-  name: string;
-  content: string;
-  description: string;
-  aliases: string[];
-  body: string;
-  updatedAt: number;
-  pinned: boolean;
-  sortOrder: number;
-  version?: string;
-}
-
-export type WorkEnvKind = "ANDROID_PROOT" | "HOST_SANDBOX" | "HOST_DIRECT";
-
-export interface WorkEnv {
-  id: string;
-  name: string;
-  createdAt: number;
-  updatedAt: number;
-  kind: WorkEnvKind;
-  hostPath: string;
-}
-
-export interface WorkEnvCapability {
-  abi: string;
-  ripgrep: boolean;
-  toybox: boolean;
-  detail: string;
-  proot: boolean;
-  rootfsStatus: string;
-  osName: string;
-  shellName: string;
-  supportsContainer: boolean;
-}
-
-export interface HostDirectoryRoot {
-  id: string;
-  label: string;
-  path: string;
-  isDefault: boolean;
-  isWorkspace: boolean;
-  accessible: boolean;
-}
-
-export interface HostDirectoryRoots {
-  osName: string;
-  defaultPath: string;
-  roots: HostDirectoryRoot[];
-  hostAccessGranted: boolean;
-  permissionHint?: string | null;
-}
-
-export interface HostDirectoryEntry {
-  name: string;
-  path: string;
-  isDirectory: boolean;
-  sizeBytes?: number;
-  hasProjectInstructions?: boolean;
-  writable?: boolean;
-}
-
-export interface HostDirectoryListing {
-  currentPath: string;
-  parentPath?: string | null;
-  entries: HostDirectoryEntry[];
-  canCreate: boolean;
-  error?: string | null;
-}
-
-export type AutomationTrigger =
-  | { type: "at"; instant: number }
-  | { type: "after"; delaySeconds: number }
-  | { type: "every"; intervalSeconds: number }
-  | { type: "daily"; time: string; zone: string }
-  | { type: "weekly"; time: string; zone: string; weekdays: number[] }
-  | { type: "cron"; expression: string; zone: string }
-  | { type: "rounds"; everyNTurns: number };
-
-export interface AutomationTask {
-  id: string;
-  title: string;
-  kind: "SYSTEM" | "USER";
-  enabled: boolean;
-  triggers: AutomationTrigger[];
-  anchorType: "GLOBAL" | "SESSION" | "ASSISTANT" | string;
-  anchorId: string;
-  execution: "SESSION_WAKE" | "CHILD" | "INJECT";
-  modelId: string;
-  presetId: string;
-  toolGroups: string[];
-  recurring: boolean;
-  maxRuns?: number | null;
-  createdAt: number;
-  updatedAt: number;
-  nextFireAt?: number | null;
-  lastRunAt?: number | null;
-  runCount: number;
-  prompt: string;
-}
+/** 经 `pluginAdapter.ts` 补齐非空 `manifest` 与 `risk` 后的暂存插件模型（继承单源 Rust 字段）。 */
+export type StagedPlugin = Omit<Generated.StagedPluginDto, "manifest" | "risk"> & {
+  manifest: Generated.PluginManifest;
+  risk: Generated.PluginRiskReport;
+  parsedSettings?: PluginSettingSpec[];
+  parsedRuntime?: PluginRuntimeSpec | null;
+  parsedUi?: PluginUiSpec | null;
+};
 
 export * from "./usageTypes";

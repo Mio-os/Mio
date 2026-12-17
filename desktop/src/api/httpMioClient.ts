@@ -113,7 +113,10 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
     await this.http.requestJson("POST", "/models/choose", { sessionId, assistantId, modelId });
   };
   getSessionPermission = (sid: string): Promise<SessionPermissionState> =>
-    this.http.getOptionalJson(`/sessions/${enc(sid)}/permission`, { mode: "GUARDED" });
+    this.http.getOptionalJson(`/sessions/${enc(sid)}/permission`, {
+      mode: "GUARDED",
+      stopping: false,
+    });
   requestSessionPermission = (
     sid: string,
     mode: SessionPermission,

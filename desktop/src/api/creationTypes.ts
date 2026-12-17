@@ -1,36 +1,31 @@
 import type { AdvancedImageProfile } from "./configTypes";
-import type { Provider } from "./types";
+import type * as Generated from "./generated/mioModel.generated";
 
-export type ImageCreationMode = "SIMPLE" | "ADVANCED";
+export type {
+  ImageCreationMode,
+  ImageCreationSource,
+  MediaSettingsDto,
+} from "./generated/mioModel.generated";
 
-export interface ImageCreationSource {
-  mode: ImageCreationMode;
-  bindingId: string;
-  origin: "LIBRARY" | "TOOLCALL";
-  prompt: string;
-  sessionId?: string | null;
-  operationId?: string | null;
-}
+export type PublishCreationRequest = Generated.MediaPublishCreationDtoInput;
+export type ConnectR2Request = Generated.ConnectR2Dto;
+export type ComfyImageJob = Generated.ComfyImageJobDto;
+export type SimpleImageGenRequest = Generated.SimpleImageGenRequestDto;
+export type VideoTask = Generated.VideoTaskDto;
+export type VideoSubmitRequest = Generated.VideoSubmitDtoInput;
+export type MediaUploadResult = Generated.MediaUploadResponseDto;
 
-export interface PublishCreationRequest {
-  base64: string;
-  mime?: string;
-  source: ImageCreationSource;
-}
+/** 细化 Rust `serde_json::Value` 列的 `profile` 字段（其余字段 100% 继承单源生成）。 */
+export type AdvancedImageGenRequest = Omit<Generated.AdvancedImageGenRequestDtoInput, "profile"> & {
+  profile: AdvancedImageProfile;
+};
 
-export interface MediaSettingsDto {
-  cloudOutput: boolean;
-  r2Endpoint: string;
-  r2Bucket: string;
-  connected: boolean;
-}
+/** 细化 Rust `serde_json::Value` 列的 `source` 字段（其余字段 100% 继承单源生成）。 */
+export type ComfyImageJobSubmitRequest = Omit<Generated.ComfyImageJobSubmitDtoInput, "source"> & {
+  source: Generated.ImageCreationSource;
+};
 
-export interface ConnectR2Request {
-  endpoint: string;
-  bucket: string;
-  accessKey: string;
-  secret: string;
-}
+// ── ComfyUI 前端动态表单与工作流图解析结构（源自 `mio-llm/comfy_graph` JSON） ──
 
 export interface ComfyTargetField {
   node: string;
@@ -58,34 +53,6 @@ export interface ComfyWorkflow {
   [key: string]: unknown;
 }
 
-export interface ComfyImageJob {
-  id: string;
-  owner: string;
-  state: string;
-  detail: string;
-  image?: string | null;
-}
-
-export interface SimpleImageGenRequest {
-  provider: Provider;
-  modelName: string;
-  prompt: string;
-}
-
-export interface AdvancedImageGenRequest {
-  profile: AdvancedImageProfile;
-  apiKey: string;
-  prompt: string;
-  aspectRatio: string;
-}
-
-export interface ComfyImageJobSubmitRequest {
-  source: ImageCreationSource;
-  args: Record<string, unknown>;
-  owner: string;
-  operation: string;
-}
-
 export type VideoPhase =
   | "PENDING"
   | "SUBMITTING"
@@ -100,29 +67,3 @@ export type VideoPhase =
   | "DELETING"
   | "DELETED"
   | "UNKNOWN";
-
-export interface VideoTask {
-  id: string;
-  owner: string;
-  prompt: string;
-  profileName: string;
-  phase: VideoPhase | string;
-  detail: string;
-  updated: number;
-  durationMs: number;
-  width: number;
-  height: number;
-}
-
-export interface VideoSubmitRequest {
-  profileId: string;
-  prompt: string;
-  owner: string;
-  operation: string;
-  arguments?: Record<string, unknown> | null;
-}
-
-export interface MediaUploadResult {
-  reference: string;
-  signedPath: string;
-}

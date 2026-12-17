@@ -13,6 +13,7 @@ function voiceProfileToProvider(profile: VoiceProfile): Provider {
     path: profile.path || "",
     enabled: true,
     kind: "VOICE",
+    thinkingPassback: false,
   };
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { InstalledPlugin, PluginSettingSpec } from "@/api/configTypes";
+import { extractPluginSettings } from "@/api/pluginAdapter";
 import {
   EmptyState,
   FieldLabel,
@@ -33,7 +34,8 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
   const [saving, setSaving] = useState(false);
 
   const pluginId = plugin.manifest.id;
-  const schemaSpecs: PluginSettingSpec[] = plugin.manifest.settings ?? [];
+  const schemaSpecs: PluginSettingSpec[] =
+    plugin.parsedSettings ?? extractPluginSettings(plugin.manifest);
 
   useEffect(() => {
     if (!client) return;

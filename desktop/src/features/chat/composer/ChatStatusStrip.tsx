@@ -23,7 +23,6 @@ interface ChatStatusStripProps {
 }
 
 function isTodoDone(item: TodoItemInfo): boolean {
-  if (item.completed) return true;
   const st = (item.status ?? "").toLowerCase();
   return st === "completed" || st === "done";
 }
@@ -34,7 +33,7 @@ function isTodoInProgress(item: TodoItemInfo): boolean {
 }
 
 function todoLabel(item: TodoItemInfo): string {
-  return (item.text || item.content || item.title || "").trim() || "（未命名待办）";
+  return (item.text ?? "").trim() || "（未命名待办）";
 }
 
 function resolveLiveBanner(
@@ -175,7 +174,7 @@ export function ChatStatusStrip({
                 const active = isTodoInProgress(item);
                 return (
                   <li
-                    key={item.id ?? `${idx}-${todoLabel(item)}`}
+                    key={`${idx}-${todoLabel(item)}`}
                     className="flex items-start gap-2 text-[12px] leading-snug"
                   >
                     <span

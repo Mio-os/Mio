@@ -408,6 +408,86 @@ class FullSurfaceCoverageTests(unittest.TestCase):
             discovered = [r["path"] for r in fcg.discover_rust_routes(routes_dir)]
             self.assertEqual(discovered, ["/api/v1/real-prod"])
 
+    def test_codegen_serialize_optionality_struct_default_flatten_and_hashset(self) -> None:
+        sys.path.insert(0, str(REPO_ROOT / "tools" / "codegen"))
+        import generate_ts_contracts as g
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src_dir = Path(tmp)
+            (src_dir / "sample.rs").write_text(
+                '#[derive(Serialize, Deserialize)]\n'
+                '#[serde(rename_all = "camelCase", default)]\n'
+                'pub struct SampleCfg {\n'
+                '    pub name: String,\n'
+                '    #[serde(skip_serializing_if = "Vec::is_empty")]\n'
+                '    pub tags: std::collections::HashSet<String>,\n'
+                '    pub opt_set: std::collections::BTreeSet<Option<String>>,\n'
+                '    #[serde(flatten)]\n'
+                '    pub extra: Map<String, Value>,\n'
+                '}\n'
+                '#[derive(Serialize, Deserialize)]\n'
+                'pub struct StrictNoDefault {\n'
+                '    #[serde(rename = "default")]\n'
+                '    pub def_key: String,\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            specs = g.discover_mio_model_types(src_dir)
+            ts_out = g.render_ts(specs)
+            # Serialized interface: `name` required, `tags` optional via skip_serializing_if, qualified HashSet/BTreeSet
+            self.assertIn("export interface SampleCfg {", ts_out)
+            self.assertIn("  name: string;", ts_out)
+            self.assertIn("  tags?: string[];", ts_out)
+            self.assertIn("  optSet: Array<string | null>;", ts_out)
+            # Flatten-safe Input interface generated directly (never Omit) with struct-level default applied
+            self.assertIn("export interface SampleCfgInput {", ts_out)
+            self.assertIn("  name?: string;", ts_out)
+            self.assertIn("  optSet?: Array<string | null>;", ts_out)
+            self.assertEqual(ts_out.count("[extra: string]: unknown;"), 2)
+            # `#[serde(rename = "default")]` must NOT trigger `default` flag or emit `*Input`
+            self.assertIn("  default: string;", ts_out)
+            self.assertNotIn("export interface StrictNoDefaultInput", ts_out)
+
+            # Negative: colliding `*Input` struct name MUST raise ValueError
+            (src_dir / "collide.rs").write_text(
+                '#[derive(Serialize, Deserialize)]\n'
+                'pub struct Foo { #[serde(default)] pub a: String }\n'
+                '#[derive(Serialize, Deserialize)]\n'
+                'pub struct FooInput { pub b: String }\n',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                g.render_ts(g.discover_mio_model_types(src_dir))
+
+    def test_schema_contract_gate_ts_ast_extractor_positive_and_negative(self) -> None:
+        import schema_contract_gate as scg
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            gen = root / "api" / "generated" / "mioModel.generated.ts"
+            gen.parent.mkdir(parents=True)
+            gen.write_text(
+                "export interface ChatSession {\n"
+                "  id: string;\n"
+                "  title: string;\n"
+                "  config?: JsonValue | null;\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            api = root / "api" / "types.ts"
+            api.write_text(
+                'import type * as M from "./generated/mioModel.generated";\n'
+                'export type { ChatSession as AliasedSession } from "./generated/mioModel.generated.ts";\n'
+                'export type SingleLineOk = Omit<M.ChatSession, "config"> & { config?: { nested: string } | null };\n'
+                "export type DroppedWithSingleQuotes = Omit<M.ChatSession, 'title'> & { config?: string | null };\n",
+                encoding="utf-8",
+            )
+            # Positive: aliased re-export resolves original `ChatSession`, single-line & nested object keeps only depth-1 keys
+            self.assertEqual(scg._extract_ts_interface_fields(root, "api/types.ts", "AliasedSession"), {"id", "title", "config"})
+            self.assertEqual(scg._extract_ts_interface_fields(root, "api/types.ts", "SingleLineOk"), {"id", "title", "config"})
+            # Negative: single-quoted Omit<'title'> MUST drop `title` (never silently pass green!)
+            self.assertEqual(scg._extract_ts_interface_fields(root, "api/types.ts", "DroppedWithSingleQuotes"), {"id", "config"})
+
 
 class AntigravityHooksTests(unittest.TestCase):
     def test_pre_post_session_stop_and_global_hooks_positive_and_negative(self) -> None:

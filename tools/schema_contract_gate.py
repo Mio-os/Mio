@@ -15,6 +15,8 @@ import re
 import sqlite3
 from pathlib import Path
 
+from ast_grep_py import SgRoot
+
 
 def _snake_to_camel(s: str) -> str:
     parts = s.split("_")
@@ -63,12 +65,167 @@ def _extract_kt_dataclass_fields(root: Path, rel: str, cls_name: str) -> set[str
     return fields
 
 
-def _extract_ts_interface_fields(root: Path, rel: str, iface_name: str) -> set[str]:
-    txt = (root / rel).read_text(encoding="utf-8")
-    m = re.search(rf"export interface {iface_name}\s*\{{([\s\S]*?)\n\}}", txt)
-    if not m:
+def _resolve_ts_module(base_file: Path, spec: str) -> Path | None:
+    raw = spec.strip().strip('"').strip("'")
+    if not raw.startswith("."):
+        return None
+    cand = (base_file.parent / raw).resolve()
+    if cand.is_file():
+        return cand
+    if not str(cand).endswith(".ts"):
+        with_ts = Path(f"{cand}.ts")
+        if with_ts.is_file():
+            return with_ts
+    return None
+
+
+def _direct_ts_object_keys(body_node) -> set[str]:
+    """Extract ONLY depth-1 property keys from a TS `interface_body` or `object_type` AST node."""
+    keys: set[str] = set()
+    for ch in body_node.children():
+        if ch.kind() != "property_signature":
+            continue
+        for sub in ch.children():
+            if sub.kind() == "property_identifier":
+                keys.add(sub.text())
+                break
+            if sub.kind() == "string":
+                keys.add(sub.text().strip('"').strip("'"))
+                break
+    return keys
+
+
+def _collect_ts_string_literals(node) -> set[str]:
+    lits: set[str] = set()
+    for s in node.find_all(kind="string"):
+        val = s.text().strip()
+        if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+            lits.add(val[1:-1])
+    return lits
+
+
+def _extract_ts_interface_fields(
+    root: Path,
+    rel: str,
+    iface_name: str,
+    _depth: int = 0,
+) -> set[str]:
+    if _depth > 5:
         return set()
-    return set(re.findall(r"^\s+([a-zA-Z0-9_]+)\??\s*:", m.group(1), re.M))
+    file_path = (root / rel).resolve()
+    if not file_path.is_file():
+        return set()
+    root_resolved = root.resolve()
+    txt = file_path.read_text(encoding="utf-8")
+    sg = SgRoot(txt, "typescript").root()
+
+    # Collect TS imports: `import type * as NS from "./..."` and `import type { A as B } from "./..."`
+    ns_imports: dict[str, Path] = {}
+    named_imports: dict[str, tuple[Path, str]] = {}
+    for imp in sg.find_all(kind="import_statement"):
+        src_node = next((c for c in imp.children() if c.kind() == "string"), None)
+        if src_node is None:
+            continue
+        target = _resolve_ts_module(file_path, src_node.text())
+        if target is None:
+            continue
+        for ns in imp.find_all(kind="namespace_import"):
+            ident = next((c for c in ns.children() if c.kind() == "identifier"), None)
+            if ident is not None:
+                ns_imports[ident.text()] = target
+        for sp in imp.find_all(kind="import_specifier"):
+            ids = [c.text() for c in sp.children() if c.kind() == "identifier"]
+            if len(ids) == 1:
+                named_imports[ids[0]] = (target, ids[0])
+            elif len(ids) >= 2:
+                named_imports[ids[-1]] = (target, ids[0])
+
+    def _rel_of(p: Path) -> str:
+        try:
+            return p.relative_to(root_resolved).as_posix()
+        except ValueError:
+            return str(p)
+
+    def _resolve_type_fields(tnode) -> set[str]:
+        k = tnode.kind()
+        if k == "parenthesized_type":
+            inner = next((c for c in tnode.children() if c.kind() not in ("(", ")")), None)
+            return _resolve_type_fields(inner) if inner is not None else set()
+        if k == "object_type":
+            return _direct_ts_object_keys(tnode)
+        if k == "nested_type_identifier":
+            parts = [c.text() for c in tnode.children() if c.kind() in ("identifier", "type_identifier")]
+            if len(parts) == 2 and parts[0] in ns_imports:
+                return _extract_ts_interface_fields(root, _rel_of(ns_imports[parts[0]]), parts[1], _depth + 1)
+            return set()
+        if k == "type_identifier":
+            tname = tnode.text()
+            if tname in named_imports:
+                tpath, orig = named_imports[tname]
+                return _extract_ts_interface_fields(root, _rel_of(tpath), orig, _depth + 1)
+            return set()
+        if k == "generic_type":
+            gname = next((c.text() for c in tnode.children() if c.kind() == "type_identifier"), "")
+            targs_node = next((c for c in tnode.children() if c.kind() == "type_arguments"), None)
+            if gname == "Omit" and targs_node is not None:
+                args = [c for c in targs_node.children() if c.kind() not in ("<", ">", ",")]
+                if len(args) != 2:
+                    return set()
+                omitted = _collect_ts_string_literals(args[1])
+                if not omitted:
+                    # Fail closed if Omit key expression cannot be resolved to literal keys
+                    return set()
+                base_fields = _resolve_type_fields(args[0])
+                return (base_fields - omitted) if base_fields else set()
+            return set()
+        if k == "intersection_type":
+            parts = [c for c in tnode.children() if c.kind() != "&"]
+            combined: set[str] = set()
+            for part in parts:
+                pf = _resolve_type_fields(part)
+                if not pf:
+                    return set()
+                combined |= pf
+            return combined
+        return set()
+
+    # 1. Direct `export interface <iface_name> { ... }`
+    for iface in sg.find_all(kind="interface_declaration"):
+        tid = next((c for c in iface.children() if c.kind() == "type_identifier"), None)
+        if tid is not None and tid.text() == iface_name:
+            body = next((c for c in iface.children() if c.kind() == "interface_body"), None)
+            return _direct_ts_object_keys(body) if body is not None else set()
+
+    # 2. Direct re-export `export type { Orig as Alias } from "./..."`
+    for exp in sg.find_all(kind="export_statement"):
+        src_node = next((c for c in exp.children() if c.kind() == "string"), None)
+        if src_node is None:
+            continue
+        target = _resolve_ts_module(file_path, src_node.text())
+        if target is None:
+            continue
+        for sp in exp.find_all(kind="export_specifier"):
+            ids = [c.text() for c in sp.children() if c.kind() == "identifier"]
+            if not ids:
+                continue
+            orig, exported = (ids[0], ids[-1])
+            if exported == iface_name:
+                return _extract_ts_interface_fields(root, _rel_of(target), orig, _depth + 1)
+
+    # 3. Type alias `export type <iface_name> = ...`
+    for ta in sg.find_all(kind="type_alias_declaration"):
+        tid = next((c for c in ta.children() if c.kind() == "type_identifier"), None)
+        if tid is None or tid.text() != iface_name:
+            continue
+        seen_eq = False
+        for c in ta.children():
+            if c.text() == "=":
+                seen_eq = True
+                continue
+            if seen_eq and c.kind() != ";":
+                return _resolve_type_fields(c)
+
+    return set()
 
 
 def _compare_exact(label: str, expected: set[str], actual: set[str], errors: list[str]) -> None:
@@ -109,8 +266,8 @@ def verify_core_dto_fields(root: Path, dto_spec: dict[str, list[str]], errors: l
     matrix = [
         ("WorkEnv", "core-rs/crates/mio-model/src/workenv_dtos.rs", "WorkEnv", "core/model/src/main/java/com/mine/mio/core/model/WorkEnv.kt", "WorkEnv", "desktop/src/api/configTypes.ts", "WorkEnv", True),
         ("Workspace", "core-rs/crates/mio-model/src/tools.rs", "Workspace", "core/model/src/main/java/com/mine/mio/core/model/Workspace.kt", "Workspace", "desktop/src/api/types.ts", "Workspace", True),
-        ("ChatSession", "core-rs/crates/mio-model/src/chat.rs", "ChatSession", "core/model/src/main/java/com/mine/mio/core/model/ChatSession.kt", "ChatSession", "desktop/src/api/types.ts", "ChatSession", False),
-        ("AutomationTask", "core-rs/crates/mio-model/src/ops.rs", "AutomationTask", "core/model/src/main/java/com/mine/mio/core/model/Automation.kt", "AutomationTask", "desktop/src/api/configTypes.ts", "AutomationTask", False),
+        ("ChatSession", "core-rs/crates/mio-model/src/chat.rs", "ChatSession", "core/model/src/main/java/com/mine/mio/core/model/ChatSession.kt", "ChatSession", "desktop/src/api/types.ts", "ChatSession", True),
+        ("AutomationTask", "core-rs/crates/mio-model/src/ops.rs", "AutomationTask", "core/model/src/main/java/com/mine/mio/core/model/Automation.kt", "AutomationTask", "desktop/src/api/configTypes.ts", "AutomationTask", True),
         ("KnowledgeBase", "core-rs/crates/mio-model/src/knowledge.rs", "KnowledgeBase", "core/model/src/main/java/com/mine/mio/core/model/KnowledgeBase.kt", "KnowledgeBase", "desktop/src/api/configTypes.ts", "KnowledgeBase", True),
         ("ServerInfoResponse", "core-rs/crates/mio-model/src/protocol.rs", "ServerInfoResponse", "core/server-api/src/main/java/com/mine/mio/core/server/api/ServerProtocol.kt", "ServerInfoResponse", "desktop/src/api/types.ts", "ServerInfoResponse", True),
     ]

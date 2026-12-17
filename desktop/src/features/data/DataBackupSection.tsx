@@ -124,8 +124,10 @@ export function DataBackupSection() {
       setPendingImport(null);
       if (res.type === "failed") {
         setError(res.message || "导入失败");
-      } else {
+      } else if (res.type === "needs_restart") {
         setNotice(res.message || "导入完成，请重启服务端使数据生效");
+      } else {
+        setNotice("导入完成，请重启服务端使数据生效");
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

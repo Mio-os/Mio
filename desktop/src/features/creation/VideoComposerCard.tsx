@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { VideoProfile } from "@/api/configTypes";
 import type { ComfyWorkflow, VideoTask } from "@/api/creationTypes";
+import type { JsonValue } from "@/api/generated/mioModel.generated";
 import type { MioBackendClient } from "@/api/mioClient";
 import {
   AppIcons,
@@ -31,7 +32,7 @@ interface VideoComposerCardProps {
   onSubmit: (
     profileId: string,
     prompt: string,
-    comfyArgs: Record<string, unknown> | null,
+    comfyArgs: Record<string, JsonValue> | null,
   ) => Promise<void>;
   onStop: (id: string) => Promise<void>;
   onResume: (id: string) => Promise<void>;

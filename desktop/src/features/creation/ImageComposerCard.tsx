@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AdvancedImageProfile } from "@/api/configTypes";
 import type { ComfyImageJob } from "@/api/creationTypes";
+import type { JsonValue } from "@/api/generated/mioModel.generated";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ModelInfo } from "@/api/types";
 import {
@@ -34,7 +35,7 @@ interface ImageComposerCardProps {
     source: ImageSourceRef,
     prompt: string,
     aspectRatio: string,
-    comfyArgs: Record<string, unknown> | null,
+    comfyArgs: Record<string, JsonValue> | null,
   ) => Promise<void>;
   onResumeComfy: (id: string) => Promise<void>;
 }

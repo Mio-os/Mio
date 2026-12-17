@@ -1,45 +1,46 @@
-export interface HealthResponse {
-  ok: boolean;
-  protocolVersion: number;
-}
+import type * as Generated from "./generated/mioModel.generated";
 
-export interface ServerInfoResponse {
-  nodeId: string;
-  name: string;
-  osName: string;
-  arch: string;
-  protocolVersion: number;
-  capabilities: string[];
-  platform: string;
-  runtimeMode: string;
-  sandboxBackend?: string | null;
-  sandboxReady?: boolean;
-}
+/**
+ * 核心聊天、模型、会话、事件流与权限 DTO。
+ * 全部 Rust `mio-model` 线协议类型均单源引用 `./generated/mioModel.generated`，严禁手工重复抄写。
+ */
 
-/** 侧边栏主角：真实宿主机工作区（对齐 `core/model/Workspace.kt`）。 */
-export interface Workspace {
-  id: string;
-  name: string;
-  path: string;
-  avatar: string;
-  createdAt: number;
-  updatedAt: number;
-}
+export type {
+  Assistant,
+  ChatMessagePart,
+  ChatRole,
+  GenerationStats,
+  HealthResponse,
+  Modality,
+  ModelType,
+  PartPatch,
+  Provider,
+  ProviderType,
+  ReplyContextBudget,
+  ServerEvent,
+  ServerEventEnvelope,
+  ServerInfoResponse,
+  SessionPermission,
+  SessionPermissionState,
+  ThinkingConfig,
+  Workspace,
+} from "./generated/mioModel.generated";
 
-/** 角色卡 / 助手（对齐 `core/model/Assistant.kt`）。 */
-export interface Assistant {
-  id: string;
-  name: string;
-  avatar: string;
-  description: string;
-  personality?: string;
-  scenario?: string;
-  firstMessage?: string;
-  mesExamples?: string;
-  alternateGreetings?: string[];
-}
+export type ThinkingLevelItem = Generated.ThinkingLevel;
+export type SelectionState = Generated.SelectionDto;
+export type PendingMessageItem = Generated.PendingMessageDto;
+export type SessionBranchResponse = Generated.SessionBranchResponseDto;
+export type LiveActivityInfo = Generated.ActivityDto;
+export type LiveViewInfo = Generated.LiveViewDto;
+export type ApprovalRememberOption = Generated.ApprovalRememberOptionDto;
+export type ToolApprovalInfo = Generated.ToolApprovalDto;
+export type QuestionOptionInfo = Generated.QuestionOptionDto;
+export type PendingQuestionInfo = Generated.PendingQuestionDto;
+export type TodoItemInfo = Generated.TodoItem;
+export type SendChatResponse = Generated.SendChatResponseDto;
+export type TokenUsage = Generated.WireTokenUsage;
 
-/** 全局配置与会话配置快照（对齐 `core/model/SessionConfig.kt`）。 */
+/** 全局配置与会话配置快照（对应 Rust `ChatSession.config: Option<serde_json::Value>` 的强类型视图）。 */
 export interface SessionConfig {
   localTools?: string[];
   presetId?: string;
@@ -73,75 +74,35 @@ export interface SessionConfig {
   autoCheckpoints?: boolean;
 }
 
-export interface ChatSession {
-  id: string;
-  title: string;
-  assistantId: string;
-  modelId?: string | null;
-  createdAt: number;
-  updatedAt: number;
-  pinned: boolean;
-  parentSessionId?: string | null;
+/** 细化 Rust `Option<JsonValue>` 的 `config` 列（其余字段 100% 继承单源生成）。 */
+export type ChatSession = Omit<Generated.ChatSession, "config"> & {
   config?: SessionConfig | null;
-  sessionType: "MAIN" | "SUBAGENT";
-  depth: number;
-}
+};
 
-export type ProviderType = "OpenAI" | "OpenAIResponses" | "Google" | "Claude";
+/** 细化 Rust `Option<JsonValue>` 的 `thinking` 列（其余字段 100% 继承单源生成）。 */
+export type ModelInfo = Omit<Generated.ModelInfo, "thinking"> & {
+  thinking?: Generated.ThinkingConfig | null;
+};
 
-export interface Provider {
-  id: string;
-  name: string;
-  type: ProviderType | string;
-  baseUrl?: string;
-  apiKey?: string;
-  path?: string;
-  enabled: boolean;
-  kind: "MODEL" | "VOICE";
-  thinkingPassback?: boolean;
-}
+/** 细化 Rust `Option<JsonValue>` 的 `usage`/`stats` 列（其余字段 100% 继承单源生成）。 */
+export type ChatMessage = Omit<Generated.ChatMessage, "usage" | "stats"> & {
+  usage?: Generated.WireTokenUsage | null;
+  stats?: Generated.GenerationStats | null;
+};
 
-export type ModelType = "CHAT" | "EMBEDDING" | "IMAGE" | "RERANK" | "TTS" | "ASR";
-export type Modality = "TEXT" | "IMAGE" | "AUDIO";
+/** 会话时间线（复用细化后的 `ChatMessage`，其余字段 100% 继承单源生成）。 */
+export type SessionTimeline = Omit<Generated.SessionTimeline, "messages"> & {
+  messages: ChatMessage[];
+};
 
-export interface CompressResponse {
-  outcome: string;
-  foldedCount: number;
-  reason?: string | null;
-  chain?: ChatMessage[];
-  prunedCalls?: number;
-  freedTokens?: number;
-}
-
-export interface ThinkingLevelItem {
-  label: string;
-  value: string;
-}
-
-export interface ThinkingConfig {
-  template: string;
-  levels: ThinkingLevelItem[];
-  selectedIndex: number;
-}
-
-export type SessionPermission = "PLAN" | "GUARDED" | "FULL";
-
-export interface SessionPermissionState {
-  mode: SessionPermission;
-  challengeId?: string | null;
-  stopping?: boolean;
-}
-
-export interface SelectionState {
-  modelId: string;
-  assistantId: string;
-  sessionId: string;
-  restoreLastSession?: boolean;
-}
+/** 压缩响应（复用细化后的 `ChatMessage`，其余字段 100% 继承单源生成）。 */
+export type CompressResponse = Omit<Generated.CompressResponseDto, "chain"> & {
+  chain: ChatMessage[];
+};
 
 export type SessionGoalStatus = "ACTIVE" | "COMPLETED" | "STOPPED" | "EXHAUSTED";
 
-/** 会话级自主续跑目标（1:1 对齐 `core/model/Goal.kt` 与 `job_goal_tools.rs::SessionGoal`）。 */
+/** 会话级自主续跑目标（对应 Rust `SessionSnapshotDto.goal: Option<serde_json::Value>` 的强类型视图）。 */
 export interface SessionGoalInfo {
   text: string;
   status: SessionGoalStatus;
@@ -150,342 +111,29 @@ export interface SessionGoalInfo {
   completedAt?: number | null;
 }
 
-export interface PendingMessageItem {
-  id: string;
-  preview: string;
-  kind?: string;
-  source?: string;
-  parts?: ChatMessagePart[] | null;
-  texts?: string[];
-}
-
-export interface SessionBranchResponse {
-  sessionId?: string | null;
-}
+/** 细化 Rust `Option<JsonValue>` 的 `goal` 列（其余字段 100% 继承单源生成）。 */
+export type SessionSnapshot = Omit<Generated.SessionSnapshotDto, "goal"> & {
+  goal?: SessionGoalInfo | null;
+};
 
 export interface LiveDisplayStats {
   replyId?: string | null;
   usage: TokenUsage;
-  stats: GenerationStats;
+  stats: Generated.GenerationStats;
 }
 
-export interface SessionSnapshot {
-  sessionId: string;
-  running: boolean;
-  live?: LiveViewInfo | null;
-  goal?: SessionGoalInfo | null;
-  permission?: SessionPermissionState;
-  approvals?: ToolApprovalInfo[];
-  questions?: PendingQuestionInfo[];
-  pending?: PendingMessageItem[];
-  todos?: TodoItemInfo[];
-  liveReplyId?: string | null;
-  liveReplyParts?: ChatMessagePart[] | null;
-  liveReplyRev?: number;
-}
-
-export interface ModelInfo {
-  id: string;
-  wireId: string;
-  name: string;
-  providerId: string;
-  providerName: string;
-  type: ModelType | string;
-  inputModalities?: Modality[];
-  outputModalities?: Modality[];
-  contextTokens?: number;
-  temperature?: number | null;
-  topP?: number | null;
-  thinking?: ThinkingConfig | null;
-  maxOutputTokens?: number | null;
-  capabilityConfig?: string;
-  enabled?: boolean;
-}
-
-export type ChatRole = "User" | "Assistant";
-
-export type ChatMessagePart =
-  | {
-      type: "thinking";
-      content: string;
-      createdAt?: number;
-      finishedAt?: number | null;
-      signature?: string | null;
-    }
-  | {
-      type: "text";
-      content: string;
-    }
-  | {
-      type: "tool";
-      name: string;
-      content?: string;
-      arguments?: string;
-      running?: boolean;
-      toolCallId?: string | null;
-    }
-  | {
-      type: "hook";
-      hookId: string;
-      stage: string;
-      title: string;
-      detail?: string;
-      status?: string;
-      durationMs?: number | null;
-      running?: boolean;
-    }
-  | {
-      type: "image";
-      url: string;
-    }
-  | {
-      type: "document";
-      url: string;
-      fileName: string;
-    }
-  | {
-      type: "summary";
-      content: string;
-      foldedFromId: string;
-      foldedToId: string;
-      createdAt?: number;
-    }
-  | {
-      type: "deliverable";
-      path: string;
-      description: string;
-    }
-  | {
-      type: "a2ui";
-      raw: string;
-    }
-  | {
-      type: "web_search";
-      report?: unknown;
-    }
-  | {
-      type: "mcp_app";
-      serverId: string;
-      toolName: string;
-      resourceUri: string;
-      title?: string;
-      arguments?: string;
-      resultJson?: string;
-    };
-
-export interface TokenUsage {
-  promptTokens?: number;
-  cachedTokens?: number;
-  completionTokens?: number;
-  totalTokens?: number;
-}
-
-export interface ReplyContextBudget {
-  promptTokens?: number;
-  completionTokens?: number;
-  coveredReplyTokens?: number;
-}
-
-/** 严格对齐双核 `GenerationStats` 7 字段（兼容读取历史 durationMs/firstTokenMs）。 */
-export interface GenerationStats {
-  requestCount?: number;
-  modelTimeMs?: number;
-  toolTimeMs?: number;
-  ttftSumMs?: number;
-  ttftCount?: number;
-  interrupted?: boolean;
-  contextBudget?: ReplyContextBudget | null;
-}
-
-export interface ChatMessage {
-  id: string;
-  role: ChatRole;
-  parts: ChatMessagePart[];
-  slotId?: string | null;
-  slotOrder?: number;
-  versionIndex?: number;
-  isSelected?: boolean;
-  modelId?: string | null;
-  source?: string;
-  createdAt: number;
-  finishedAt?: number | null;
-  usage?: TokenUsage | null;
-  stats?: GenerationStats | null;
-}
-
-export interface SessionTimeline {
-  messages: ChatMessage[];
-  versions: Record<string, string[]>;
-}
-
-export type PartPatch =
-  | { type: "append_text"; index: number; delta: string }
-  | { type: "append_thinking"; index: number; delta: string; finishedAt?: number | null }
-  | { type: "append_part"; part: ChatMessagePart }
-  | { type: "replace_part"; index: number; part: ChatMessagePart }
-  | { type: "reset"; parts: ChatMessagePart[] };
-
-export interface LiveActivityInfo {
-  hookId: string;
-  stage: string;
-  label: string;
-}
-
-export interface LiveViewInfo {
-  replyId?: string | null;
-  phase?: string;
-  flowNode?: string | null;
-  runId?: string | null;
-  output?: "THINKING" | "TOOL" | "REPLY" | string | null;
-  awaitingConfirmation?: boolean;
-  activity?: LiveActivityInfo | null;
-  retry?: { attempt: number; maxAttempts: number; reason: string; delayMs: number } | null;
-}
-
-export interface ApprovalRememberOption {
-  pattern: string;
-  label: string;
-}
-
-export interface ToolApprovalInfo {
-  id: string;
-  sessionId: string;
-  toolName: string;
-  displayText: string;
-  rememberOption?: ApprovalRememberOption | null;
-  riskWarning?: string | null;
-}
-
-export interface QuestionOptionInfo {
-  label: string;
-  description?: string | null;
-}
-
-export interface PendingQuestionInfo {
-  id: string;
-  question: string;
-  options?: QuestionOptionInfo[];
-  header?: string | null;
-  multiSelect?: boolean;
-  createdAt?: number;
-  sessionId?: string;
-}
-
-export interface TodoItemInfo {
-  id?: string;
-  content?: string;
-  text?: string;
-  title?: string;
-  status?: string;
-  completed?: boolean;
-}
-
-export type ServerEvent =
-  | { type: "heartbeat"; serverTimeMs: number; resumed?: boolean }
-  | {
-      type: "invalidate";
-      scope: string;
-      id?: string | null;
-      replyId?: string | null;
-      message?: ChatMessage | null;
-      versions?: string[] | null;
-    }
-  | { type: "display_started"; sessionId: string; replyId?: string | null }
-  | { type: "display_ended"; sessionId: string; replyId?: string | null }
-  | { type: "display_failed"; sessionId: string; message: string; runId?: string | null }
-  | {
-      type: "display_parts";
-      sessionId: string;
-      replyId?: string | null;
-      parts: ChatMessagePart[];
-    }
-  | {
-      type: "display_parts_delta";
-      sessionId: string;
-      replyId?: string | null;
-      baseRev: number;
-      rev: number;
-      ops: PartPatch[];
-    }
-  | {
-      type: "display_stats";
-      sessionId: string;
-      replyId?: string | null;
-      usage: TokenUsage;
-      stats: GenerationStats;
-    }
-  | {
-      type: "terminal";
-      sessionId: string;
-      runId: string;
-      kind: string;
-      replyId?: string | null;
-      message?: string | null;
-    }
-  | {
-      type: "live_state";
-      sessionId: string;
-      running: boolean;
-      live?: LiveViewInfo | null;
-      goal?: SessionGoalInfo | null;
-    }
-  | {
-      type: "interactions";
-      sessionId: string;
-      approvals?: ToolApprovalInfo[];
-      questions?: PendingQuestionInfo[];
-    }
-  | {
-      type: "permission_state";
-      sessionId: string;
-      state: SessionPermissionState;
-    }
-  | {
-      type: "pending_queue";
-      sessionId: string;
-      items?: PendingMessageItem[];
-    }
-  | {
-      type: "todo_state";
-      sessionId: string;
-      items?: TodoItemInfo[];
-    }
-  | {
-      type: "hook_executed";
-      sessionId: string;
-      hookId: string;
-      event: string;
-      outcome: string;
-      durationMs: number;
-      detail?: string | null;
-      runId?: string | null;
-    }
-  | { type: string; [key: string]: unknown };
-
-export interface ServerEventEnvelope {
-  seq: number;
-  timestampMs: number;
-  event: ServerEvent;
-}
-
+/** 前端发送聊天入参包装（由 `httpMioClient.ts` 转换为线协议 `SendChatDto`）。 */
 export interface SendChatRequest {
   sessionId: string | null;
   workspaceId?: string;
   assistantId?: string;
   modelId: string;
   text: string;
-  parts?: ChatMessagePart[];
+  parts?: Generated.ChatMessagePart[];
   requestId: string;
 }
 
-export interface SendChatResponse {
-  accepted: boolean;
-  sessionId: string;
-  runId: string;
-  queued: boolean;
-  message?: string | null;
-}
-
+/** 前端本地保存的远端节点连接档案（纯前端配置，非 Rust 线协议）。 */
 export interface SavedNodeProfile {
   id: string;
   name: string;
