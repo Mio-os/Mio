@@ -80,6 +80,9 @@ impl DbChatPorts {
         args: &Map<String, Value>,
         cancel: CancellationToken,
     ) -> Result<ToolResult, AgentLoopError> {
+        if cancel.is_cancelled() {
+            return Err(AgentLoopError::Cancelled);
+        }
         if let Some((plugin, spec)) = find_plugin_tool(&self.plugins, tool_name) {
             return self
                 .invoke_plugin_tool(&plugin, &spec, args, cancel)
@@ -164,6 +167,7 @@ impl DbChatPorts {
                 ..FlowMeta::default()
             },
         );
+        let cancel_exec = cancel.clone();
         let fut = async {
             match invoke_plugin_with_tracking(
                 &self.plugins,
@@ -176,6 +180,7 @@ impl DbChatPorts {
                 args,
                 &config,
                 spec.timeout_ms.map(|ms| ms as u64),
+                cancel_exec,
             )
             .await
             {
@@ -270,6 +275,9 @@ impl DbChatPorts {
                     .into_iter()
                     .find(|s| s.id == server_id)
             });
+        if cancel.is_cancelled() {
+            return Err(AgentLoopError::Cancelled);
+        }
         let Some(server) = server_opt else {
             return Ok(ToolResult::err(format!("MCP 服务 '{server_id}' 不存在。")));
         };

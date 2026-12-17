@@ -120,7 +120,11 @@ pub async fn invoke_plugin_with_tracking(
     args: &Map<String, Value>,
     config: &Value,
     timeout_ms: Option<u64>,
+    cancel: CancellationToken,
 ) -> Result<String, String> {
+    if cancel.is_cancelled() {
+        return Err("插件调用已取消。".to_string());
+    }
     plugins.record_runtime_activity(
         plugin_id,
         "RUNNING",
@@ -131,7 +135,7 @@ pub async fn invoke_plugin_with_tracking(
         plugin_id: plugin_id.to_string(),
         permissions: permissions.to_vec(),
         timeout_ms: timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS),
-        cancel: CancellationToken::new(),
+        cancel: cancel.clone(),
     };
     let res = quickjs
         .invoke_handler_with_options(plugin_dir, entry_rel, handler, args, config, &opts)
@@ -141,6 +145,12 @@ pub async fn invoke_plugin_with_tracking(
             plugin_id,
             "IDLE",
             format!("最近完成 {handler}"),
+            now_epoch_ms(),
+        ),
+        Err(_) if cancel.is_cancelled() => plugins.record_runtime_activity(
+            plugin_id,
+            "IDLE",
+            format!("已取消 {handler}"),
             now_epoch_ms(),
         ),
         Err(err) => plugins.record_runtime_activity(
@@ -355,6 +365,7 @@ impl AgentHook for PluginHookDispatcher {
                 &args,
                 &config,
                 mh.timeout_ms,
+                CancellationToken::new(),
             )
             .await
             {
