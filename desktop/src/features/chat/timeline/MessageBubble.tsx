@@ -1,5 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
+import type { RegexScript } from "@/api/configTypes";
 import type {
   ChatMessage,
   GenerationStats,
@@ -23,6 +24,7 @@ import {
   NodeFilePreviewModal,
   speakMessageText,
   stopActiveSpeech,
+  transformDisplayMessageParts,
 } from "@/shared";
 import { useListAnchor } from "./ListAnchorContext";
 import { McpAppCard } from "./McpAppCard";
@@ -49,6 +51,8 @@ interface MessageBubbleProps {
   assistantName?: string;
   userName?: string;
   userAvatarUrl?: string | null;
+  displayRegexScripts?: readonly RegexScript[];
+  messageDepth?: number;
   liveUsage?: TokenUsage | null;
   liveStats?: GenerationStats | null;
   liveView?: LiveViewInfo | null;
@@ -73,6 +77,8 @@ export const MessageBubble = memo(function MessageBubble({
   assistantName,
   userName,
   userAvatarUrl = null,
+  displayRegexScripts,
+  messageDepth = 0,
   liveUsage = null,
   liveStats = null,
   liveView = null,
@@ -114,7 +120,14 @@ export const MessageBubble = memo(function MessageBubble({
   const isOptimistic = message.id.startsWith("optimistic-");
   const isSummaryMsg = message.parts.some((p) => p.type === "summary");
   const copyableText = useMemo(() => extractCopyableText(message.parts), [message.parts]);
-  const segments = useMemo(() => groupParts(message.parts), [message.parts]);
+  const displayParts = useMemo(
+    () =>
+      displayRegexScripts && displayRegexScripts.length > 0
+        ? transformDisplayMessageParts(message.role, message.parts, messageDepth, displayRegexScripts)
+        : message.parts,
+    [message.role, message.parts, messageDepth, displayRegexScripts],
+  );
+  const segments = useMemo(() => groupParts(displayParts), [displayParts]);
   const tailStatus = useMemo(
     () => (streaming ? resolveStreamingTailStatus(segments, liveView) : null),
     [streaming, segments, liveView],
@@ -183,10 +196,13 @@ export const MessageBubble = memo(function MessageBubble({
   );
 
   if (isUser) {
+    const rawPlain = extractEditableText(message.parts);
+    const displayPlain = displayParts === message.parts ? rawPlain : extractEditableText(displayParts);
     return (
       <UserMessageBubble
         message={message}
-        plain={extractEditableText(message.parts)}
+        plain={rawPlain}
+        displayPlain={displayPlain}
         copyableText={copyableText}
         copied={copied}
         isOptimistic={isOptimistic}

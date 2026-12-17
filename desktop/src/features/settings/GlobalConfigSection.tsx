@@ -4,6 +4,7 @@ import type {
   AdvancedImageProfile,
   KnowledgeBase,
   RegexGroupWithCount,
+  RegexScript,
   TavernPreset,
   VideoProfile,
   WorkEnv,
@@ -18,7 +19,8 @@ import {
   Select,
   TextInput,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, UNGROUPED_REGEX_GROUP_ID } from "@/shared";
+import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 
@@ -51,6 +53,7 @@ export function GlobalConfigSection() {
   const [imageProfiles, setImageProfiles] = useState<AdvancedImageProfile[]>([]);
   const [videoProfiles, setVideoProfiles] = useState<VideoProfile[]>([]);
   const [regexGroups, setRegexGroups] = useState<RegexGroupWithCount[]>([]);
+  const [ungroupedRegexCount, setUngroupedRegexCount] = useState(0);
   const [syncState, setSyncState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -97,8 +100,11 @@ export function GlobalConfigSection() {
       client.listImageProfiles().catch(() => [] as AdvancedImageProfile[]),
       client.listVideoProfiles().catch(() => [] as VideoProfile[]),
       client.listRegexGroups().catch(() => [] as RegexGroupWithCount[]),
+      typeof client.listRegexScripts === "function"
+        ? client.listRegexScripts().catch(() => [] as RegexScript[])
+        : Promise.resolve([] as RegexScript[]),
     ])
-      .then(([c, m, a, p, k, w, imgs, vids, rgs]) => {
+      .then(([c, m, a, p, k, w, imgs, vids, rgs, rxScripts]) => {
         if (cancelled) return;
         const clientChanged = loadedClientRef.current !== client;
         loadedClientRef.current = client;
@@ -117,6 +123,9 @@ export function GlobalConfigSection() {
         setImageProfiles(imgs);
         setVideoProfiles(vids);
         setRegexGroups(rgs);
+        setUngroupedRegexCount(
+          rxScripts.filter((s) => !s.groupId && !s.ownerAssistantId).length,
+        );
       })
       .catch((e) => {
         if (cancelled) return;
@@ -141,6 +150,8 @@ export function GlobalConfigSection() {
           .updateGlobalConfig(normalizeGlobalConfig(nextCfg))
           .then((updated) => {
             setCfg(updated);
+            useChatStore.setState({ globalConfig: updated });
+            usePageCacheStore.getState().bumpScope("config");
             setSyncState("saved");
             savedFadeRef.current = window.setTimeout(() => setSyncState("idle"), 1800);
           })
@@ -288,32 +299,48 @@ export function GlobalConfigSection() {
           </FieldLabel>
         </div>
 
-        {regexGroups.length > 0 && (
-          <div className="flex flex-col gap-1.5 border-t border-[var(--mio-hairline)] pt-3">
-            <span className="text-[12px] font-medium text-[var(--mio-text)]/80">
-              默认显示正则分组（已选 {selectedRegexIds.length}）
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {regexGroups.map((g) => {
-                const active = selectedRegexIds.includes(g.id);
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => toggleRegexGroup(g.id)}
-                    className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
-                      active
-                        ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                        : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
-                    }`}
-                  >
-                    {g.name} ({g.scriptCount})
-                  </button>
-                );
-              })}
-            </div>
+        <div className="flex flex-col gap-1.5 border-t border-[var(--mio-hairline)] pt-3">
+          <span className="text-[12px] font-medium text-[var(--mio-text)]/80">
+            默认显示正则分组（已选 {selectedRegexIds.length}）
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {(() => {
+              const ungroupedActive = selectedRegexIds.includes(UNGROUPED_REGEX_GROUP_ID);
+              return (
+                <button
+                  type="button"
+                  aria-pressed={ungroupedActive}
+                  onClick={() => toggleRegexGroup(UNGROUPED_REGEX_GROUP_ID)}
+                  className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
+                    ungroupedActive
+                      ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                      : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
+                  }`}
+                >
+                  未分组 ({ungroupedRegexCount})
+                </button>
+              );
+            })()}
+            {regexGroups.map((g) => {
+              const active = selectedRegexIds.includes(g.id);
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleRegexGroup(g.id)}
+                  className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
+                    active
+                      ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                      : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
+                  }`}
+                >
+                  {g.name} ({g.scriptCount})
+                </button>
+              );
+            })}
           </div>
-        )}
+        </div>
       </CardGroup>
 
       <CardGroup

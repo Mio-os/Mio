@@ -302,4 +302,178 @@ mod tests {
             CompressDecision::Compress(_)
         ));
     }
+
+    #[test]
+    fn preset_expander_fail_safe_preserves_history_when_chat_history_missing_or_disabled() {
+        let history = vec![
+            ChatHistoryLine {
+                role: "user".into(),
+                content: "第一句提问".into(),
+                ..ChatHistoryLine::default()
+            },
+            ChatHistoryLine {
+                role: "assistant".into(),
+                content: "第一句回答".into(),
+                ..ChatHistoryLine::default()
+            },
+            ChatHistoryLine {
+                role: "user".into(),
+                content: "最新用户消息".into(),
+                ..ChatHistoryLine::default()
+            },
+        ];
+
+        // 反例 1：预设完全遗漏 chatHistory 槽位，仍必须兜底保留全部历史与深度注入，绝不静默吞掉用户消息
+        let entries_missing = vec![
+            PresetEntry {
+                entry_index: 0,
+                identifier: "main".into(),
+                name: "主指令".into(),
+                enabled: true,
+                role: "system".into(),
+                content: "保持简洁".into(),
+                injection_position: None,
+                injection_depth: None,
+                injection_order: None,
+                system_prompt: true,
+                marker: false,
+                forbid_overrides: false,
+                mounted: true,
+            },
+            PresetEntry {
+                entry_index: 1,
+                identifier: "depth_hint".into(),
+                name: "深度提醒".into(),
+                enabled: true,
+                role: "system".into(),
+                content: "深插提示".into(),
+                injection_position: Some(1),
+                injection_depth: Some(1),
+                injection_order: Some(10),
+                system_prompt: false,
+                marker: false,
+                forbid_overrides: false,
+                mounted: true,
+            },
+        ];
+        let expanded = PresetExpander::expand(&entries_missing, &history, true);
+        let roles_and_contents: Vec<(&str, &str)> = expanded
+            .msgs
+            .iter()
+            .map(|m| (m.role.as_str(), m.content.as_str()))
+            .collect();
+        assert_eq!(
+            roles_and_contents,
+            vec![
+                ("system", "保持简洁"),
+                ("user", "第一句提问"),
+                ("assistant", "第一句回答"),
+                ("system", "深插提示"),
+                ("user", "最新用户消息"),
+            ]
+        );
+        assert!(expanded
+            .trace
+            .iter()
+            .any(|t| t.identifier == "chatHistory" && t.result.starts_with("兜底展开·user")));
+
+        // 反例 2：chatHistory 槽位被停用时同样兜底保留历史
+        let entries_disabled = vec![
+            entries_missing[0].clone(),
+            PresetEntry {
+                entry_index: 1,
+                identifier: "chatHistory".into(),
+                name: "对话历史".into(),
+                enabled: false,
+                role: "system".into(),
+                content: String::new(),
+                injection_position: None,
+                injection_depth: None,
+                injection_order: None,
+                system_prompt: true,
+                marker: true,
+                forbid_overrides: false,
+                mounted: true,
+            },
+        ];
+        let disabled_expanded = PresetExpander::expand(&entries_disabled, &history, true);
+        assert_eq!(
+            disabled_expanded
+                .msgs
+                .iter()
+                .filter(|m| m.slot.starts_with("chatHistory·"))
+                .count(),
+            3
+        );
+
+        // 边界：历史本身为空时不产生幽灵消息
+        let empty_expanded = PresetExpander::expand(&entries_missing[..1], &[], true);
+        assert_eq!(empty_expanded.msgs.len(), 1);
+        assert_eq!(empty_expanded.msgs[0].slot, "main");
+    }
+
+    #[test]
+    fn preset_expander_with_explicit_chat_history_injects_at_exact_marker_position() {
+        let entries = vec![
+            PresetEntry {
+                entry_index: 0,
+                identifier: "main".into(),
+                name: "主指令".into(),
+                enabled: true,
+                role: "system".into(),
+                content: "前置指令".into(),
+                injection_position: None,
+                injection_depth: None,
+                injection_order: None,
+                system_prompt: true,
+                marker: false,
+                forbid_overrides: false,
+                mounted: true,
+            },
+            PresetEntry {
+                entry_index: 1,
+                identifier: "chatHistory".into(),
+                name: "对话历史".into(),
+                enabled: true,
+                role: "system".into(),
+                content: String::new(),
+                injection_position: None,
+                injection_depth: None,
+                injection_order: None,
+                system_prompt: true,
+                marker: true,
+                forbid_overrides: false,
+                mounted: true,
+            },
+            PresetEntry {
+                entry_index: 2,
+                identifier: "jailbreak".into(),
+                name: "后置指令".into(),
+                enabled: true,
+                role: "system".into(),
+                content: "后置尾注".into(),
+                injection_position: None,
+                injection_depth: None,
+                injection_order: None,
+                system_prompt: true,
+                marker: false,
+                forbid_overrides: false,
+                mounted: true,
+            },
+        ];
+        let history = vec![ChatHistoryLine {
+            role: "user".into(),
+            content: "你好".into(),
+            ..ChatHistoryLine::default()
+        }];
+        let res = PresetExpander::expand(&entries, &history, true);
+        assert_eq!(
+            res.msgs.iter().map(|m| m.content.as_str()).collect::<Vec<_>>(),
+            vec!["前置指令", "你好", "后置尾注"]
+        );
+        assert!(res
+            .trace
+            .iter()
+            .any(|t| t.identifier == "chatHistory" && t.result == "展开·user 2字符"));
+    }
 }

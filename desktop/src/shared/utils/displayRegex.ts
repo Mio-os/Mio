@@ -1,0 +1,291 @@
+import type { RegexPlacement, RegexScript } from "@/api/configTypes";
+import type { ChatMessage, ChatMessagePart } from "@/api/types";
+
+/** 全局未分组显示正则的统一逻辑分组标识（与 Rust `mio_model::UNGROUPED_REGEX_GROUP_ID` / Kotlin `UNGROUPED_REGEX_GROUP_ID` 1:1 对齐）。 */
+export const UNGROUPED_REGEX_GROUP_ID = "__UNGROUPED__";
+
+const VALID_REGEX_FLAGS = new Set(["g", "i", "m", "s", "u"]);
+const MATCH_PLACEHOLDER_RE = /\{\{match\}\}/gi;
+const GROUP_REF_RE = /\$(\d+)|\$<([^>]+)>/g;
+const MAX_COMPILED_CACHE = 256;
+const MAX_INPUT_CHARS = 256_000;
+const MAX_OUTPUT_CHARS = 512_000;
+
+const compiledCache = new Map<string, RegExp | null>();
+
+function compareIds(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** 按 `(sortOrder, id)` 确定性升序排列显示正则脚本（不修改原数组）。 */
+export function sortDisplayRegexScripts(scripts: readonly RegexScript[]): RegexScript[] {
+  return [...scripts].sort((a, b) => {
+    const orderDiff = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+    return orderDiff !== 0 ? orderDiff : compareIds(a.id, b.id);
+  });
+}
+
+export interface DisplayRegexSelectionContext {
+  regexEnabled?: boolean | null;
+  regexGroupIds?: readonly string[] | null;
+  assistantId?: string | null;
+}
+
+/**
+ * 1:1 对齐安卓 `ChatDisplayScripts.kt`：
+ * - `regexEnabled === false` 时直接返回空列表；
+ * - 助手私有脚本（`ownerAssistantId === activeAssistantId`）在挂载该助手时自动生效；
+ * - 全局命名分组仅在 `regexGroupIds` 含其 `groupId` 时生效；
+ * - 全局未分组脚本（`groupId == null/""`）仅在 `regexGroupIds` 含 `UNGROUPED_REGEX_GROUP_ID` 时生效；
+ * - 禁用脚本跳过，去重后按 `(sortOrder, id)` 确定性排序。
+ */
+export function selectActiveDisplayRegexScripts(
+  scripts: readonly RegexScript[],
+  ctx: DisplayRegexSelectionContext,
+): RegexScript[] {
+  if (ctx.regexEnabled === false || scripts.length === 0) {
+    return [];
+  }
+  const selectedGroups = new Set<string>();
+  for (const rawId of ctx.regexGroupIds ?? []) {
+    const trimmed = rawId.trim();
+    if (trimmed) selectedGroups.add(trimmed);
+  }
+  const includeUngrouped = selectedGroups.has(UNGROUPED_REGEX_GROUP_ID);
+  const activeAssistantId = ctx.assistantId?.trim() || null;
+
+  const seen = new Set<string>();
+  const matched: RegexScript[] = [];
+  for (const script of scripts) {
+    if (!script || script.disabled || seen.has(script.id)) continue;
+    const owner = script.ownerAssistantId?.trim() || null;
+    const gid = script.groupId?.trim() || null;
+    const allowed = owner
+      ? activeAssistantId !== null && owner === activeAssistantId
+      : gid
+        ? selectedGroups.has(gid)
+        : includeUngrouped;
+    if (!allowed) continue;
+    seen.add(script.id);
+    matched.push(script);
+  }
+  return sortDisplayRegexScripts(matched);
+}
+
+/**
+ * 解析 `/pattern/flags` 或裸正则模式（与 Rust `regex_engine.rs` / Kotlin `RegexEngine.kt` 语义一致）：
+ * 非法语法或不支持的标志返回 `null`，永不抛异常中断聊天渲染。
+ */
+export function parseDisplayRegex(raw: string): RegExp | null {
+  if (!raw || !raw.trim()) return null;
+  if (compiledCache.has(raw)) {
+    return compiledCache.get(raw) ?? null;
+  }
+
+  let compiled: RegExp | null = null;
+  if (raw.startsWith("/")) {
+    const lastSlash = raw.lastIndexOf("/");
+    if (lastSlash > 0) {
+      const body = raw.slice(1, lastSlash);
+      const flags = raw.slice(lastSlash + 1);
+      if (/^[a-zA-Z]*$/.test(flags)) {
+        if (body) {
+          let flagsOk = true;
+          const seen = new Set<string>();
+          for (const ch of flags) {
+            if (!VALID_REGEX_FLAGS.has(ch) || seen.has(ch)) {
+              flagsOk = false;
+              break;
+            }
+            seen.add(ch);
+          }
+          if (flagsOk) {
+            try {
+              compiled = new RegExp(body, flags);
+            } catch {
+              compiled = null;
+            }
+          }
+        }
+        cacheCompiled(raw, compiled);
+        return compiled;
+      }
+    }
+  }
+
+  try {
+    compiled = new RegExp(raw);
+  } catch {
+    compiled = null;
+  }
+  cacheCompiled(raw, compiled);
+  return compiled;
+}
+
+function cacheCompiled(raw: string, compiled: RegExp | null) {
+  if (compiledCache.size >= MAX_COMPILED_CACHE) {
+    const oldest = compiledCache.keys().next().value;
+    if (oldest !== undefined) compiledCache.delete(oldest);
+  }
+  compiledCache.set(raw, compiled);
+}
+
+/** 显示语境过滤（1:1 对齐 `DisplayRegexTransformer.displayApplies`，最新消息 `depth = 0`）。 */
+export function displayScriptApplies(
+  script: RegexScript,
+  placement: RegexPlacement,
+  depth: number,
+): boolean {
+  if (script.disabled) return false;
+  if (!Array.isArray(script.placement) || !script.placement.includes(placement)) return false;
+  if (script.minDepth != null && script.minDepth >= 0 && depth < script.minDepth) return false;
+  if (script.maxDepth != null && script.maxDepth >= 0 && depth > script.maxDepth) return false;
+  return true;
+}
+
+function applyTrimStrings(raw: string, trimStrings: readonly string[] | undefined): string {
+  if (!raw || !trimStrings || trimStrings.length === 0) return raw;
+  let out = raw;
+  for (const needle of trimStrings) {
+    if (needle) {
+      out = out.split(needle).join("");
+    }
+  }
+  return out;
+}
+
+function buildReplacement(
+  template: string,
+  matchArgs: unknown[],
+  trimStrings: readonly string[] | undefined,
+): string {
+  const lastArg = matchArgs[matchArgs.length - 1];
+  const hasNamed =
+    typeof lastArg === "object" && lastArg !== null && !Array.isArray(lastArg);
+  const namedGroups = hasNamed ? (lastArg as Record<string, string | undefined>) : undefined;
+  const captureLimit = hasNamed ? matchArgs.length - 3 : matchArgs.length - 2;
+
+  return template.replace(GROUP_REF_RE, (_token, numStr?: string, groupName?: string) => {
+    let captured: unknown;
+    if (numStr !== undefined) {
+      const idx = Number(numStr);
+      captured = Number.isInteger(idx) && idx >= 0 && idx < captureLimit ? matchArgs[idx] : undefined;
+    } else if (groupName !== undefined) {
+      captured = namedGroups?.[groupName];
+    }
+    if (typeof captured !== "string" || captured.length === 0) {
+      return "";
+    }
+    return applyTrimStrings(captured, trimStrings);
+  });
+}
+
+/**
+ * 纯显示端正则串行求值：
+ * - 按 `(sortOrder, id)` 确定性串行执行（规则 1 的输出直接作为规则 2 的输入）；
+ * - 任何非法或运行期异常规则均安全跳过，绝不抛错破坏聊天渲染；
+ * - 仅用于 UI 渲染期换肤，严禁回写持久化消息或发往模型的上下文。
+ */
+export function applyDisplayRegex(
+  text: string,
+  scripts: readonly RegexScript[],
+  placement: RegexPlacement,
+  depth: number,
+): string {
+  if (!text || scripts.length === 0) return text;
+  const ordered = sortDisplayRegexScripts(scripts);
+  let current = text;
+
+  for (const script of ordered) {
+    if (!displayScriptApplies(script, placement, depth)) continue;
+    if (current.length > MAX_INPUT_CHARS) break;
+
+    const rx = parseDisplayRegex(script.findRegex);
+    if (!rx) continue;
+
+    try {
+      rx.lastIndex = 0;
+      const template = (script.replaceString ?? "").replace(MATCH_PLACEHOLDER_RE, () => "$0");
+      const after = current.replace(rx, (...args: unknown[]) =>
+        buildReplacement(template, args, script.trimStrings),
+      );
+      if (after.length > MAX_OUTPUT_CHARS) continue;
+      current = after;
+    } catch {
+      // 单条坏规则安全跳过，保留前序合法规则产物
+    }
+  }
+  return current;
+}
+
+/**
+ * 渲染前临时变换一条消息的 parts（`Text` 按角色走 `USER_INPUT`/`AI_OUTPUT`，`Thinking` 走 `REASONING`，其余原样）：
+ * 绝不修改入参对象，无脚本或无变化时直接返回原数组引用。
+ */
+export function transformDisplayMessageParts(
+  role: ChatMessage["role"],
+  parts: readonly ChatMessagePart[],
+  depth: number,
+  scripts: readonly RegexScript[],
+): ChatMessagePart[] {
+  if (scripts.length === 0 || parts.length === 0) {
+    return parts as ChatMessagePart[];
+  }
+  const textPlacement: RegexPlacement = role === "User" ? "USER_INPUT" : "AI_OUTPUT";
+  let changed = false;
+  const nextParts = parts.map((part) => {
+    if (part.type === "text") {
+      const nextContent = applyDisplayRegex(part.content, scripts, textPlacement, depth);
+      if (nextContent !== part.content) {
+        changed = true;
+        return { ...part, content: nextContent };
+      }
+      return part;
+    }
+    if (part.type === "thinking") {
+      const nextContent = applyDisplayRegex(part.content, scripts, "REASONING", depth);
+      if (nextContent !== part.content) {
+        changed = true;
+        return { ...part, content: nextContent };
+      }
+      return part;
+    }
+    return part;
+  });
+  return changed ? nextParts : (parts as ChatMessagePart[]);
+}
+
+/**
+ * 在筛选视图内上移/下移某条正则脚本并重新归一化全局 `sortOrder`，返回需要落库的变更脚本列表。
+ */
+export function computeReorderedRegexScripts(
+  allScripts: readonly RegexScript[],
+  visibleIds: readonly string[],
+  scriptId: string,
+  delta: -1 | 1,
+): { nextAll: RegexScript[]; changed: RegexScript[] } | null {
+  const visIdx = visibleIds.indexOf(scriptId);
+  const visTarget = visIdx + delta;
+  if (visIdx < 0 || visTarget < 0 || visTarget >= visibleIds.length) {
+    return null;
+  }
+  const neighborId = visibleIds[visTarget];
+  const sorted = sortDisplayRegexScripts(allScripts);
+  const idxA = sorted.findIndex((s) => s.id === scriptId);
+  const idxB = sorted.findIndex((s) => s.id === neighborId);
+  if (idxA < 0 || idxB < 0) return null;
+
+  const swapped = [...sorted];
+  const temp = swapped[idxA];
+  swapped[idxA] = swapped[idxB];
+  swapped[idxB] = temp;
+
+  const changed: RegexScript[] = [];
+  const nextAll = swapped.map((script, index) => {
+    if (script.sortOrder === index) return script;
+    const updated = { ...script, sortOrder: index };
+    changed.push(updated);
+    return updated;
+  });
+  return { nextAll, changed };
+}

@@ -56,6 +56,17 @@ export {
   type KnowledgeConfigValidationResult,
 } from "./validation";
 export {
+  UNGROUPED_REGEX_GROUP_ID,
+  sortDisplayRegexScripts,
+  selectActiveDisplayRegexScripts,
+  parseDisplayRegex,
+  displayScriptApplies,
+  applyDisplayRegex,
+  transformDisplayMessageParts,
+  computeReorderedRegexScripts,
+  type DisplayRegexSelectionContext,
+} from "./utils/displayRegex";
+export {
   encodeAudioBlobToWavBase64,
   startVoiceRecording,
   stopActiveSpeech,
