@@ -292,11 +292,15 @@ export function SettingsTreeNav({
               </button>
 
               <div
-                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--mio-ease-out)] ${
-                  isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                aria-hidden={!isOpen}
+                inert={!isOpen || undefined}
+                className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-[var(--mio-ease-out)] ${
+                  isOpen
+                    ? "visible grid-rows-[1fr] opacity-100"
+                    : "invisible pointer-events-none grid-rows-[0fr] opacity-0"
                 }`}
               >
-                <div className="overflow-hidden">
+                <div className="min-h-0 overflow-hidden">
                   <div className="relative mb-1.5 ml-[19px] mt-1.5 flex flex-col gap-1 pl-3.5">
                     <span
                       aria-hidden="true"
@@ -315,6 +319,7 @@ export function SettingsTreeNav({
                           )}
                           <button
                             type="button"
+                            tabIndex={isOpen ? 0 : -1}
                             aria-current={active ? "page" : undefined}
                             onClick={() => handleNodeClick(child)}
                             style={

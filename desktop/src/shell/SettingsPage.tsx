@@ -181,6 +181,7 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
             <Surface
               onClick={(e) => e.stopPropagation()}
               slot="float"
+              opaque
               radius="xl"
               style={{
                 top: "max(12px, env(safe-area-inset-top))",

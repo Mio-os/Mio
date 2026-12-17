@@ -29,6 +29,7 @@ import {
 } from "./composerAttachments";
 import { ComposerModelPopover } from "./ComposerModelPopover";
 import { InAppFilesModal } from "./InAppFilesModal";
+import { useAutoResizeTextarea } from "./useAutoResizeTextarea";
 
 interface ComposerBarProps {
   activeSessionId?: string | null;
@@ -158,12 +159,7 @@ export function ComposerBar({
   const modelList = chatModels.length > 0 ? chatModels : models;
   const activeModel = modelList.find((m) => m.id === selectedModelId) ?? null;
 
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 190)}px`;
-  }, [draft]);
+  useAutoResizeTextarea(textareaRef, draft, 190);
 
   async function addFiles(files: File[]) {
     if (files.length === 0) return;
@@ -383,7 +379,7 @@ export function ComposerBar({
             }
           }}
           placeholder={generating ? "生成中，输入可排队插话…" : "输入消息…（支持粘贴图片）"}
-          className="max-h-[190px] w-full resize-none border-0 bg-transparent px-1.5 text-[14.5px] leading-relaxed text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/75 disabled:cursor-not-allowed"
+          className="max-h-[190px] min-h-[24px] w-full resize-none border-0 bg-transparent px-1.5 text-[14.5px] leading-relaxed text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/75 disabled:cursor-not-allowed"
         />
 
         <input

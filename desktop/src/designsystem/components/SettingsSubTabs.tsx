@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { SegmentedOption } from "./SegmentedPill";
 import { Surface } from "./Surface";
 
@@ -23,11 +23,51 @@ export function SettingsSubTabs<T extends string>({
   trailing,
   className,
 }: SettingsSubTabsProps<T>) {
+  const tablistRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const activeValueRef = useRef(value);
+  activeValueRef.current = value;
+
+  useEffect(() => {
+    const el = tabRefs.current[value];
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "auto", inline: "nearest", block: "nearest" });
+    }
+  }, [value, options.length]);
+
+  useEffect(() => {
+    const container = tablistRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return;
+    let lastWidth = Math.round(container.clientWidth);
+    let rafId = 0;
+    const ro = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      const nextWidth = Math.round(entry?.contentRect?.width ?? container.clientWidth);
+      if (nextWidth === lastWidth) return;
+      lastWidth = nextWidth;
+      if (nextWidth <= 0) return;
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const el = tabRefs.current[activeValueRef.current];
+        if (el && typeof el.scrollIntoView === "function") {
+          el.scrollIntoView({ behavior: "auto", inline: "nearest", block: "nearest" });
+        }
+      });
+    });
+    ro.observe(container);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, []);
+
   return (
     <div
       className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 pb-1 ${className ?? ""}`.trim()}
     >
       <Surface
+        ref={tablistRef}
         slot="pill"
         radius="pill"
         role="tablist"
@@ -38,6 +78,10 @@ export function SettingsSubTabs<T extends string>({
           return (
             <button
               key={opt.value}
+              ref={(el) => {
+                if (el) tabRefs.current[opt.value] = el;
+                else delete tabRefs.current[opt.value];
+              }}
               type="button"
               role="tab"
               aria-selected={active}
