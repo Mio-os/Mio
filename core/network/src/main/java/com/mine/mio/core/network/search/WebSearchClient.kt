@@ -5,6 +5,7 @@ import com.mine.mio.core.model.WebSearchConnection
 import com.mine.mio.core.model.WebSearchEngine
 import com.mine.mio.core.model.WebSearchHit
 import com.mine.mio.core.model.WebSearchQueryResult
+import com.mine.mio.core.model.validateWebSearchInstanceUrl
 import com.mine.mio.core.network.http.HttpClients
 import com.mine.mio.core.network.util.jsonObjectOrNull
 import com.mine.mio.core.network.util.jsonPrimitiveOrNull
@@ -36,7 +37,12 @@ internal class WebSearchClient(http: HttpClients) : WebSearchRepository {
 
     override suspend fun search(connection: WebSearchConnection, query: String, limit: Int): WebSearchQueryResult =
         withContext(Dispatchers.IO) {
-            val request = searchRequest(connection, query, limit)
+            val urlError = validateWebSearchInstanceUrl(connection.engine, connection.instanceUrl)
+            if (urlError != null) {
+                return@withContext WebSearchQueryResult(query, error = urlError)
+            }
+            val cleanConn = connection.copy(instanceUrl = connection.instanceUrl.trim())
+            val request = searchRequest(cleanConn, query, limit)
                 ?: return@withContext WebSearchQueryResult(query, error = "搜索服务配置无效")
             val call = client.newCall(request)
             coroutineScope {

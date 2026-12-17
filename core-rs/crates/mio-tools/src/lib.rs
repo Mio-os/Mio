@@ -91,7 +91,7 @@ pub use vertical_search_tools::{
 pub use web_grab::{
     html_to_markdown, html_to_plain_text, normalize_web_url, WebGrabClient, WebGrabTool,
 };
-pub use web_search::{WebSearchStore, WebSearchTool};
+pub use web_search::{validate_web_search_instance_url, WebSearchStore, WebSearchTool};
 pub use workenv_files::{
     WorkEnvDeleteFileTool, WorkEnvEditFileTool, WorkEnvListFilesTool, WorkEnvMoveFileTool,
     WorkEnvReadFileTool, WorkEnvWriteFileTool,

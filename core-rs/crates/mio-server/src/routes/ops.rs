@@ -596,8 +596,13 @@ async fn save_web_search_service(
                 .invalidate(invalidate_scopes::WEB_SEARCH, Some(saved.id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
-        Err(e) if e.starts_with("INVALID_WEB_SEARCH:") => bad_request(e),
-        Err(e) => internal_error(e),
+        Err(e) => {
+            if let Some(msg) = e.strip_prefix("INVALID_WEB_SEARCH:") {
+                bad_request(msg.trim())
+            } else {
+                internal_error(e)
+            }
+        }
     }
 }
 
