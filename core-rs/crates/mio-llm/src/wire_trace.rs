@@ -299,13 +299,68 @@ pub fn extract_error_detail(body: &str) -> Option<String> {
     sanitize_single_line(trimmed)
 }
 
-/// 将上游非 2xx HTTP 状态码与原始响应体格式化为面向用户的中文可读错误文案（全仓唯一收口原语）。
-pub fn format_http_error(code: u16, body: &str) -> String {
-    let base = crate::util::http_failure_message(code);
+/// 上游 HTTP 非 2xx 错误提示的业务域（防止 MCP / OAuth 等非大模型出站调用误套
+/// 「模型 ID / API 密钥 / 提供商设置 / 余额不足」等 LLM 专属文案）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HttpErrorDomain {
+    /// 大模型 / 嵌入 / 精排 / 语音 / 多模态服务商。
+    LlmProvider,
+    /// MCP 服务（Streamable HTTP / Legacy SSE）。
+    McpServer,
+    /// MCP OAuth 2.1 发现、动态客户端注册与令牌交换/刷新。
+    OAuth,
+}
+
+/// 按业务域将上游 HTTP 非 2xx 状态码映射为面向用户的中文可读基础提示。
+pub fn http_failure_message_for_domain(domain: HttpErrorDomain, code: u16) -> String {
+    match domain {
+        HttpErrorDomain::LlmProvider => match code {
+            400 => "请求被拒绝（400）：请求参数不符合服务端要求".to_string(),
+            401 => "认证失败（401）：API 密钥无效或已过期，请检查提供商设置".to_string(),
+            403 => "无访问权限（403）：密钥被拒绝或无权访问该模型".to_string(),
+            404 => "接口不存在（404）：请检查基础地址与模型 ID".to_string(),
+            429 => "触发限流（429）：请求过频或余额不足，请稍后重试".to_string(),
+            500..=599 => format!("服务端错误（{code}）：服务暂时不可用，请稍后重试"),
+            _ => format!("请求失败（{code}）"),
+        },
+        HttpErrorDomain::McpServer => match code {
+            400 => "MCP 请求被拒绝（400）：请求参数不符合服务端要求".to_string(),
+            401 => "MCP 认证失败（401）：凭据无效或已过期，请检查 OAuth 授权或自定义请求头"
+                .to_string(),
+            403 => {
+                "MCP 无访问权限（403）：当前凭据被拒绝，请检查 OAuth 授权或自定义请求头".to_string()
+            }
+            404 => "MCP 接口不存在（404）：请检查 MCP 服务 URL 与路径是否正确".to_string(),
+            429 => "MCP 触发限流（429）：请求过于频繁，请稍后重试".to_string(),
+            500..=599 => format!("MCP 服务端错误（{code}）：服务暂时不可用，请稍后重试"),
+            _ => format!("MCP 请求失败（{code}）"),
+        },
+        HttpErrorDomain::OAuth => match code {
+            400 => "OAuth 请求被拒绝（400）：请求参数不符合授权服务端要求".to_string(),
+            401 => "OAuth 认证失败（401）：授权凭据无效或已过期，请重新发起 OAuth 授权".to_string(),
+            403 => "OAuth 无访问权限（403）：当前请求被授权服务拒绝，请检查 OAuth 授权配置"
+                .to_string(),
+            404 => "OAuth 接口不存在（404）：请检查 MCP 服务 URL 或授权端点地址".to_string(),
+            429 => "OAuth 触发限流（429）：请求过于频繁，请稍后重试".to_string(),
+            500..=599 => format!("OAuth 服务端错误（{code}）：授权服务暂时不可用，请稍后重试"),
+            _ => format!("OAuth 请求失败（{code}）"),
+        },
+    }
+}
+
+/// 按业务域将上游非 2xx HTTP 状态码与原始响应体格式化为面向用户的中文可读错误文案（全仓唯一收口原语）。
+pub fn format_http_error_for_domain(domain: HttpErrorDomain, code: u16, body: &str) -> String {
+    let base = http_failure_message_for_domain(domain, code);
     match extract_error_detail(body) {
         Some(detail) => format!("{base}：{detail}"),
         None => base,
     }
+}
+
+/// 将 LLM 服务商非 2xx HTTP 状态码与原始响应体格式化为面向用户的中文可读错误文案
+/// （等价于 `format_http_error_for_domain(HttpErrorDomain::LlmProvider, code, body)`）。
+pub fn format_http_error(code: u16, body: &str) -> String {
+    format_http_error_for_domain(HttpErrorDomain::LlmProvider, code, body)
 }
 
 /// 脱敏 URL 中的敏感查询参数（如 Google `?key=`、R2 `?X-Amz-Signature=`），保留非敏感参数原样。
@@ -544,5 +599,132 @@ mod tests {
             format_http_error(401, r#"{"error":{"type":"auth_fail"}}"#),
             "认证失败（401）：API 密钥无效或已过期，请检查提供商设置"
         );
+        assert_eq!(
+            format_http_error(404, ""),
+            "接口不存在（404）：请检查基础地址与模型 ID"
+        );
+    }
+
+    #[test]
+    fn format_http_error_for_domain_isolates_mcp_and_oauth_copy_from_llm_terms() {
+        const FORBIDDEN_LLM_TERMS: &[&str] = &[
+            "模型 ID",
+            "API 密钥",
+            "提供商设置",
+            "该模型",
+            "余额不足",
+        ];
+
+        // MCP 域精确文案覆盖（400/401/403/404/429/500/502/418）
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::McpServer,
+                404,
+                "Unknown POST path: /mcp"
+            ),
+            "MCP 接口不存在（404）：请检查 MCP 服务 URL 与路径是否正确：Unknown POST path: /mcp"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::McpServer, 401, ""),
+            "MCP 认证失败（401）：凭据无效或已过期，请检查 OAuth 授权或自定义请求头"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::McpServer, 403, ""),
+            "MCP 无访问权限（403）：当前凭据被拒绝，请检查 OAuth 授权或自定义请求头"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::McpServer, 429, ""),
+            "MCP 触发限流（429）：请求过于频繁，请稍后重试"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::McpServer, 400, ""),
+            "MCP 请求被拒绝（400）：请求参数不符合服务端要求"
+        );
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::McpServer,
+                500,
+                r#"{"error":{"type":"mock_fault","code":500}}"#
+            ),
+            "MCP 服务端错误（500）：服务暂时不可用，请稍后重试"
+        );
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::McpServer,
+                502,
+                "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>"
+            ),
+            "MCP 服务端错误（502）：服务暂时不可用，请稍后重试"
+        );
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::McpServer,
+                500,
+                r#"{"error":{"type":"truncated""#
+            ),
+            "MCP 服务端错误（500）：服务暂时不可用，请稍后重试"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::McpServer, 418, ""),
+            "MCP 请求失败（418）"
+        );
+
+        // OAuth 域精确文案覆盖（400/401/403/404/429/500/502/418）
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::OAuth, 404, ""),
+            "OAuth 接口不存在（404）：请检查 MCP 服务 URL 或授权端点地址"
+        );
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::OAuth,
+                401,
+                r#"{"error":"invalid_token","error_description":"Token expired"}"#
+            ),
+            "OAuth 认证失败（401）：授权凭据无效或已过期，请重新发起 OAuth 授权：Token expired"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::OAuth, 403, ""),
+            "OAuth 无访问权限（403）：当前请求被授权服务拒绝，请检查 OAuth 授权配置"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::OAuth, 429, ""),
+            "OAuth 触发限流（429）：请求过于频繁，请稍后重试"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::OAuth, 400, ""),
+            "OAuth 请求被拒绝（400）：请求参数不符合授权服务端要求"
+        );
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::OAuth,
+                502,
+                "<html><body>Bad Gateway</body></html>"
+            ),
+            "OAuth 服务端错误（502）：授权服务暂时不可用，请稍后重试"
+        );
+
+        // 反例全量扫测：MCP 与 OAuth 任意状态码绝不混入 LLM 术语，且绝不泄露原始 JSON/HTML
+        for domain in [HttpErrorDomain::McpServer, HttpErrorDomain::OAuth] {
+            for code in [400, 401, 403, 404, 429, 500, 502, 503, 418] {
+                for body in [
+                    "",
+                    r#"{"error":{"type":"mock_fault","code":500}}"#,
+                    "<!DOCTYPE html><html><body>502</body></html>",
+                    r#"{"error":{"type":"cut""#,
+                ] {
+                    let msg = format_http_error_for_domain(domain, code, body);
+                    for term in FORBIDDEN_LLM_TERMS {
+                        assert!(
+                            !msg.contains(term),
+                            "domain={domain:?} code={code} leaked LLM term {term:?}: {msg}"
+                        );
+                    }
+                    assert!(
+                        !msg.contains('{') && !msg.contains('<'),
+                        "domain={domain:?} code={code} leaked raw markup/json: {msg}"
+                    );
+                }
+            }
+        }
     }
 }

@@ -13,6 +13,25 @@ use mio_model::{
     McpOAuthStartResponseDto, McpReadDirectoryRequestDto, McpReadResourceDto,
     McpReadSkillFileRequestDto, McpServer, McpServerActionDto, McpTransport,
 };
+use mio_tools::McpRpcError;
+use std::sync::Arc;
+
+/// 将上游 MCP 调用错误映射为准确的客户端 HTTP 状态码：
+/// - 上游明确返回 4xx（400/401/403/404/429 等：用户配置的 MCP 服务 URL 路径、凭据或参数被目标服务端拒绝）→
+///   返回 `400 BAD_REQUEST`（与同文件 `mcp_oauth_start` 口径统一，既避免误返 `401` 触发 Web 端锁屏，
+///   也绝不把目标端 4xx 错判为 `502 Bad Gateway` / `INTERNAL_ERROR` 污染 5xx 服务告警）；
+/// - 上游 5xx、网络/超时、无效响应或 SHA-256 完整性篡改（`status` 为 `None` 或 `>= 500`）→
+///   返回 `502 BAD_GATEWAY`。
+fn mcp_rpc_error_response(err: McpRpcError) -> Response {
+    match err.status {
+        Some(400..=499) => bad_request(err.message),
+        _ => (
+            StatusCode::BAD_GATEWAY,
+            Json(ApiError::new(error_codes::INTERNAL_ERROR, err.message)),
+        )
+            .into_response(),
+    }
+}
 
 fn validate_mcp_server_target(server: &McpServer) -> Result<(), String> {
     match server.transport {
@@ -28,7 +47,6 @@ fn validate_mcp_server_target(server: &McpServer) -> Result<(), String> {
         }
     }
 }
-use std::sync::Arc;
 
 pub fn mcp_runtime_routes() -> Router<Arc<AppState>> {
     Router::new()
@@ -89,11 +107,7 @@ async fn mcp_list_tools(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MCP_RUNTIME, Some(sid));
-            (
-                StatusCode::BAD_GATEWAY,
-                Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
-            )
-                .into_response()
+            mcp_rpc_error_response(e)
         }
     }
 }
@@ -138,11 +152,7 @@ async fn mcp_read_resource(
         .await
     {
         Ok(res) => Json(res).into_response(),
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
-        )
-            .into_response(),
+        Err(e) => mcp_rpc_error_response(e),
     }
 }
 
@@ -155,11 +165,7 @@ async fn mcp_list_resources(
     }
     match state.kernel.mcp_runtime().list_resources(&body.server).await {
         Ok(items) => Json(items).into_response(),
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
-        )
-            .into_response(),
+        Err(e) => mcp_rpc_error_response(e),
     }
 }
 
@@ -177,11 +183,7 @@ async fn mcp_read_directory(
         .await
     {
         Ok(items) => Json(items).into_response(),
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
-        )
-            .into_response(),
+        Err(e) => mcp_rpc_error_response(e),
     }
 }
 
@@ -204,11 +206,7 @@ async fn mcp_list_skills(
                 .invalidate(invalidate_scopes::MCP_RUNTIME, Some(body.server.id));
             Json(page).into_response()
         }
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
-        )
-            .into_response(),
+        Err(e) => mcp_rpc_error_response(e),
     }
 }
 
@@ -226,11 +224,7 @@ async fn mcp_get_skill(
         .await
     {
         Ok(item) => Json(item).into_response(),
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
-        )
-            .into_response(),
+        Err(e) => mcp_rpc_error_response(e),
     }
 }
 
@@ -248,11 +242,7 @@ async fn mcp_read_skill_file(
         .await
     {
         Ok(file) => Json(file).into_response(),
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
-        )
-            .into_response(),
+        Err(e) => mcp_rpc_error_response(e),
     }
 }
 
@@ -265,11 +255,7 @@ async fn mcp_list_prompts(
     }
     match state.kernel.mcp_runtime().list_prompts(&body.server).await {
         Ok(items) => Json(items).into_response(),
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
-        )
-            .into_response(),
+        Err(e) => mcp_rpc_error_response(e),
     }
 }
 
@@ -287,11 +273,7 @@ async fn mcp_get_prompt(
         .await
     {
         Ok(res) => Json(res).into_response(),
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
-        )
-            .into_response(),
+        Err(e) => mcp_rpc_error_response(e),
     }
 }
 
@@ -309,11 +291,7 @@ async fn mcp_call_app_tool(
         .await
     {
         Ok(result) => Json(McpCallAppToolResponseDto { result }).into_response(),
-        Err(e) => (
-            StatusCode::BAD_GATEWAY,
-            Json(ApiError::new(error_codes::INTERNAL_ERROR, e)),
-        )
-            .into_response(),
+        Err(e) => mcp_rpc_error_response(e),
     }
 }
 

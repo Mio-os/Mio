@@ -652,8 +652,10 @@ impl McpClient {
             supports_tasks,
             url,
         };
-        if let Ok(mut g) = self.sessions.lock() {
-            g.insert(server.id.clone(), sess.clone());
+        if status.is_success() {
+            if let Ok(mut g) = self.sessions.lock() {
+                g.insert(server.id.clone(), sess.clone());
+            }
         }
         Ok(sess)
     }
