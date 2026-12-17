@@ -5,8 +5,8 @@ use mio_llm::{
     ChatStreamEvent, ChatStreamRequest, LlmClient, LlmRetryConfig, PromptMessage, TracedHttpClient,
 };
 use mio_model::{
-    Modality, ModelInfo, ModelType, OrphanCategoryReportDto, OrphanCleanResultDto,
-    OrphanScanReportDto, Provider, ProviderTestResponseDto, ProviderType, VercelGatewayResponseDto,
+    Modality, ModelInfo, OrphanCategoryReportDto, OrphanCleanResultDto, OrphanScanReportDto,
+    Provider, ProviderTestResponseDto, ProviderType, VercelGatewayResponseDto,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -27,7 +27,7 @@ pub async fn fetch_remote_models(
     let base = provider.request_base_url();
     let key = provider.api_key.trim();
 
-    let (display_url, req_builder) = match provider.provider_type {
+    let (display_url, req_url) = match provider.provider_type {
         ProviderType::Google => {
             let (base_path, existing_query) = match base.split_once('?') {
                 Some((p, q)) => (p.trim_end_matches('/'), Some(q)),
@@ -38,30 +38,21 @@ pub async fn fetch_remote_models(
                 Some(q) => format!("{base_path}/models?{q}"),
                 None => display_url.clone(),
             };
-            // 使用 x-goog-api-key 请求头传密钥，禁止拼进 ?key= 查询串泄漏至日志或代理
-            let mut b = http.get(&req_url);
-            if !key.is_empty() {
-                b = b.header("x-goog-api-key", key);
-            }
-            (display_url, b)
+            (display_url, req_url)
         }
-        ProviderType::Claude => {
+        ProviderType::Claude | ProviderType::OpenAI | ProviderType::OpenAIResponses => {
             let url = format!("{base}/models");
-            let mut b = http.get(&url).header("anthropic-version", "2023-06-01");
-            if !key.is_empty() {
-                b = b.header("x-api-key", key);
-            }
-            (url, b)
-        }
-        ProviderType::OpenAI | ProviderType::OpenAIResponses => {
-            let url = format!("{base}/models");
-            let mut b = http.get(&url);
-            if !key.is_empty() {
-                b = b.bearer_auth(key);
-            }
-            (url, b)
+            (url.clone(), url)
         }
     };
+    // 统一复用 mio_llm::util::auth_headers（避免在内核侧手写各协议鉴权头分支；Google 严禁拼 ?key= 进查询串）
+    let mut req_builder = http.get(&req_url);
+    for (header_name, header_val) in mio_llm::util::auth_headers(provider) {
+        if key.is_empty() && !header_name.eq_ignore_ascii_case("anthropic-version") {
+            continue;
+        }
+        req_builder = req_builder.header(header_name, header_val);
+    }
 
     let mut resp = req_builder
         .timeout(Duration::from_secs(20))
@@ -149,20 +140,7 @@ fn build_discovered_model(
     display_name: &str,
     context_tokens: i32,
 ) -> ModelInfo {
-    let lower = wire_id.to_ascii_lowercase();
-    let model_type = if lower.contains("embed") {
-        ModelType::Embedding
-    } else if lower.contains("rerank") {
-        ModelType::Rerank
-    } else if lower.contains("tts") {
-        ModelType::Tts
-    } else if lower.contains("whisper") || lower.contains("transcribe") || lower.contains("asr") {
-        ModelType::Asr
-    } else if lower.contains("dall-e") || lower.contains("imagen") || lower.contains("flux") {
-        ModelType::Image
-    } else {
-        ModelType::Chat
-    };
+    let model_type = provider.kind.infer_model_type(wire_id);
     let mut input_modalities = BTreeSet::new();
     input_modalities.insert(Modality::Text);
     let mut output_modalities = BTreeSet::new();
@@ -765,4 +743,41 @@ fn count_dir_files(dir: &Path) -> (i32, i64) {
         }
     }
     (count, bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mio_model::{ModelType, ProviderKind};
+
+    fn mk_provider(kind: ProviderKind) -> Provider {
+        Provider {
+            id: "p-1".into(),
+            name: "Mock".into(),
+            provider_type: ProviderType::OpenAI,
+            base_url: "http://127.0.0.1:9/v1".into(),
+            api_key: "sk-test".into(),
+            path: String::new(),
+            enabled: true,
+            kind,
+            thinking_passback: true,
+        }
+    }
+
+    #[test]
+    fn build_discovered_model_aligns_image_inference_and_respects_provider_kind() {
+        let model_prov = mk_provider(ProviderKind::Model);
+        assert_eq!(build_discovered_model(&model_prov, "gpt-image-1", "gpt-image-1", 0).model_type, ModelType::Image);
+        assert_eq!(build_discovered_model(&model_prov, "dall-e-3", "dall-e-3", 0).model_type, ModelType::Image);
+        assert_eq!(build_discovered_model(&model_prov, "imagen-3.0", "imagen-3.0", 0).model_type, ModelType::Image);
+        assert_eq!(build_discovered_model(&model_prov, "flux-pro", "flux-pro", 0).model_type, ModelType::Image);
+        // 反例：通用 Model 提供商不得把 tts/whisper 归为 Tts/Asr
+        assert_eq!(build_discovered_model(&model_prov, "gpt-4o-mini-tts", "tts", 0).model_type, ModelType::Chat);
+        assert_eq!(build_discovered_model(&model_prov, "whisper-1", "whisper-1", 0).model_type, ModelType::Chat);
+
+        let voice_prov = mk_provider(ProviderKind::Voice);
+        assert_eq!(build_discovered_model(&voice_prov, "gpt-4o-mini-tts", "tts", 0).model_type, ModelType::Tts);
+        assert_eq!(build_discovered_model(&voice_prov, "whisper-1", "whisper-1", 0).model_type, ModelType::Asr);
+        assert_eq!(build_discovered_model(&voice_prov, "gpt-image-1", "img", 0).model_type, ModelType::Tts);
+    }
 }

@@ -44,59 +44,33 @@ function recRunId(r: SessionLogRecord, p: Record<string, unknown>): string {
   return "";
 }
 
+const TRACE_REASON_LABELS: Record<string, string> = {
+  completed: "完成", done: "完成", ok: "完成", success: "完成", 完成: "完成",
+  running: "运行中", in_progress: "运行中", active: "运行中", 运行中: "运行中",
+  aborted: "中止", cancelled: "中止", canceled: "中止", stopped: "中止", 中止: "中止",
+  failed: "失败", error: "失败", 失败: "失败",
+  doom_loop_tripped: "死循环已熔断", 死循环已熔断: "死循环已熔断",
+  blocked: "已拦截", denied: "已拦截", 已拦截: "已拦截",
+  queued: "排队中", pending: "排队中", 排队中: "排队中",
+  timeout: "超时", 超时: "超时",
+};
+
+const ERROR_TRACE_REASONS = new Set([
+  "failed", "error", "doom_loop_tripped", "blocked", "denied", "timeout",
+  "失败", "死循环已熔断", "已拦截", "超时",
+]);
+
 /** 将回合终态或运行状态统一映射为规范中文徽章文案，杜绝裸英文 `running` 等泄露到界面。 */
 export function formatTraceTurnReason(reason: string): string {
   const raw = String(reason ?? "").trim();
   if (!raw) return "运行中";
-  const lower = raw.toLowerCase();
-  if (lower === "completed" || lower === "done" || lower === "ok" || lower === "success" || raw === "完成") {
-    return "完成";
-  }
-  if (lower === "running" || lower === "in_progress" || lower === "active" || raw === "运行中") {
-    return "运行中";
-  }
-  if (
-    lower === "aborted" ||
-    lower === "cancelled" ||
-    lower === "canceled" ||
-    lower === "stopped" ||
-    raw === "中止"
-  ) {
-    return "中止";
-  }
-  if (lower === "failed" || lower === "error" || raw === "失败") {
-    return "失败";
-  }
-  if (lower === "doom_loop_tripped" || raw === "死循环已熔断") {
-    return "死循环已熔断";
-  }
-  if (lower === "blocked" || lower === "denied" || raw === "已拦截") {
-    return "已拦截";
-  }
-  if (lower === "queued" || lower === "pending" || raw === "排队中") {
-    return "排队中";
-  }
-  if (lower === "timeout" || raw === "超时") {
-    return "超时";
-  }
-  return /[\u4e00-\u9fff]/.test(raw) ? raw : "异常结束";
+  return TRACE_REASON_LABELS[raw.toLowerCase()] ?? TRACE_REASON_LABELS[raw] ?? (/[\u4e00-\u9fff]/.test(raw) ? raw : "异常结束");
 }
 
 /** 判定回合终态是否属于异常/阻断态（用于「异常」筛选与危险徽章着色）。 */
 export function isErrorTraceTurnReason(reason: string): boolean {
-  const lower = String(reason ?? "").trim().toLowerCase();
-  return (
-    lower === "failed" ||
-    lower === "error" ||
-    lower === "doom_loop_tripped" ||
-    lower === "blocked" ||
-    lower === "denied" ||
-    lower === "timeout" ||
-    reason === "失败" ||
-    reason === "死循环已熔断" ||
-    reason === "已拦截" ||
-    reason === "超时"
-  );
+  const raw = String(reason ?? "").trim();
+  return ERROR_TRACE_REASONS.has(raw.toLowerCase()) || ERROR_TRACE_REASONS.has(raw);
 }
 
 /**
@@ -176,6 +150,278 @@ function isPreTurnHookSpan(span: TraceSpan): boolean {
   return PRE_TURN_HOOK_EVENTS.has(ev);
 }
 
+interface TraceBuildContext {
+  record: SessionLogRecord;
+  payload: Record<string, unknown>;
+  ts: number;
+  key: string;
+  turn: TraceTurn;
+  spanScope: string;
+  openSteps: Map<string, TraceSpan>;
+  openTools: Map<string, TraceSpan>;
+  openNodes: Map<string, TraceSpan>;
+  touchTurnBounds: (turn: TraceTurn, ts: number) => void;
+  closeTurnIfCurrent: (turn: TraceTurn) => void;
+}
+
+type TraceEventHandler = (ctx: TraceBuildContext) => void;
+
+function stringifyTraceField(raw: unknown): string {
+  if (typeof raw === "string") return raw;
+  if (raw === undefined || raw === null) return "";
+  try { return JSON.stringify(raw); } catch { return String(raw); }
+}
+
+function closeOpenSpan(map: Map<string, TraceSpan>, mapKey: string, ts: number) {
+  const existing = map.get(mapKey);
+  if (existing) {
+    existing.endMs = Math.max(existing.startMs, ts);
+    map.delete(mapKey);
+  }
+}
+
+function handleTurnEnd({ record, payload: p, ts, key, turn, closeTurnIfCurrent }: TraceBuildContext) {
+  turn.endMs = Math.max(turn.endMs, ts);
+  const rawReason = String(p.reason || p.status || "completed");
+  const reason =
+    rawReason === "doom_loop_tripped" || rawReason === "DOOM_LOOP_TRIPPED"
+      ? "死循环已熔断"
+      : rawReason;
+  turn.reason = reason;
+  if (p.error) {
+    turn.spans.push({
+      id: `err-${key}`,
+      category: "other",
+      label: "运行异常",
+      sublabel: formatTraceTurnReason(reason),
+      startMs: ts,
+      endMs: ts,
+      isError: true,
+      detailText: String(p.error),
+      raw: record,
+    });
+  }
+  closeTurnIfCurrent(turn);
+}
+
+const TRACE_EVENT_HANDLERS: Record<string, TraceEventHandler> = {
+  "turn/end": handleTurnEnd,
+  "run/end": handleTurnEnd,
+  "turn/doom_loop": ({ record, payload: p, ts, key, turn }) => {
+    const action = String(p.action || "break");
+    const reason = String(p.reason || "检测到连续重复无效工具调用");
+    const isBreak = action !== "nudge";
+    turn.spans.push({
+      id: `doom-${key}`,
+      category: "other",
+      label: isBreak ? "死循环熔断 · 强制中止" : "死循环预警 · 注入纠偏",
+      sublabel: p.step !== undefined ? `步 #${String(p.step)}` : undefined,
+      startMs: ts,
+      endMs: ts + 10,
+      isError: isBreak,
+      detailText: `动作：${isBreak ? "强制熔断回合" : "注入纠偏提示"}\n原因：${reason}`,
+      raw: record,
+    });
+  },
+  "hook/run": ({ record, payload: p, ts, key, turn, touchTurnBounds }) => {
+    const hookId = String(p.hookId || "hook");
+    const dur = Math.max(0, Number(p.durationMs ?? 0));
+    const outcome = String(p.outcome || "completed");
+    const spanStart = Math.max(0, ts - dur);
+    touchTurnBounds(turn, spanStart);
+    turn.spans.push({
+      id: `hook-${key}`,
+      category: "context",
+      label: `钩子 · ${hookId}`,
+      sublabel: `${String(p.event || "")} · ${outcome}`,
+      startMs: spanStart,
+      endMs: ts,
+      isError: /fail|error|deny|block/i.test(outcome),
+      detailText: `钩子：${hookId}\n阶段：${String(p.event || "—")}\n结果：${outcome}\n耗时：${dur}ms`,
+      raw: record,
+    });
+  },
+  "request/start": ({ record, payload: p, ts, key, turn, spanScope, openSteps }) => {
+    const reqId = String(p.requestId || key);
+    const model = String(p.model || turn.model || "LLM");
+    if (!turn.model && p.model) turn.model = String(p.model);
+    const span: TraceSpan = {
+      id: `req-${reqId}-${key}`,
+      category: "llm",
+      label: `模型请求 · ${model}`,
+      sublabel: p.provider ? String(p.provider) : undefined,
+      startMs: ts,
+      endMs: ts,
+      raw: { start: record },
+    };
+    openSteps.set(`${spanScope}req:${reqId}`, span);
+    turn.spans.push(span);
+  },
+  "request/first": ({ payload: p, ts, spanScope, openSteps }) => {
+    const reqId = String(p.requestId || "");
+    const existing = openSteps.get(`${spanScope}req:${reqId}`);
+    if (existing) {
+      existing.sublabel = `首字 ${fmtTraceDuration(Number(p.firstMs ?? 0))}`;
+      existing.endMs = Math.max(existing.endMs, ts);
+    }
+  },
+  "request/end": ({ record, payload: p, ts, key, turn, spanScope, openSteps }) => {
+    const reqId = String(p.requestId || "");
+    const dur = Number(p.durationMs ?? 0);
+    const firstMs = Number(p.firstMs ?? 0);
+    const inTok = Number(p.input ?? 0);
+    const outTok = Number(p.output ?? 0);
+    const isErr = String(p.status || "") === "failed" || Boolean(p.error);
+    const detail = [
+      `模型：${String(p.model || "—")} (${String(p.provider || "—")})`,
+      `耗时：${fmtTraceDuration(dur)} · 首字：${fmtTraceDuration(firstMs)} · 解码：${fmtTraceDuration(Number(p.decodeMs ?? 0))}`,
+      `Token：入 ${inTok} / 出 ${outTok}${p.cacheRead ? ` / 缓存读 ${String(p.cacheRead)}` : ""}`,
+      p.error ? `错误：${String(p.error)}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const existing = openSteps.get(`${spanScope}req:${reqId}`);
+    if (existing) {
+      existing.endMs = Math.max(existing.startMs, ts);
+      existing.isError = isErr;
+      existing.sublabel = isErr ? "失败" : `入 ${inTok} / 出 ${outTok}`;
+      existing.detailText = detail;
+      existing.raw = { ...(existing.raw as object), end: record };
+      openSteps.delete(`${spanScope}req:${reqId}`);
+    } else {
+      turn.spans.push({
+        id: `reqend-${key}`,
+        category: "llm",
+        label: `模型请求 · ${String(p.model || "LLM")}`,
+        sublabel: isErr ? "失败" : `入 ${inTok} / 出 ${outTok}`,
+        startMs: Math.max(turn.startMs, ts - dur),
+        endMs: ts,
+        isError: isErr,
+        detailText: detail,
+        raw: record,
+      });
+    }
+  },
+  "message/committed": ({ record, payload: p, ts, key, turn }) => {
+    turn.spans.push({
+      id: `msg-${key}`,
+      category: "other",
+      label: `消息落库 · ${String(p.role || "Message")}`,
+      sublabel: p.source ? String(p.source) : undefined,
+      startMs: ts,
+      endMs: ts + 6,
+      detailText: `消息 ID：${String(p.messageId || "—")}\n角色：${String(p.role || "—")}`,
+      raw: record,
+    });
+  },
+  "step/start": ({ record, payload: p, ts, key, turn, spanScope, openSteps }) => {
+    const stepKey = String(p.step ?? key);
+    const span: TraceSpan = {
+      id: `step-${key}`,
+      category: "llm",
+      label: `推理步 #${stepKey}`,
+      startMs: ts,
+      endMs: ts,
+      raw: record,
+    };
+    openSteps.set(`${spanScope}${stepKey}`, span);
+    turn.spans.push(span);
+  },
+  "step/end": ({ payload: p, ts, spanScope, openSteps }) => {
+    closeOpenSpan(openSteps, `${spanScope}${String(p.step ?? "")}`, ts);
+  },
+  "prompt/assembled": ({ record, payload: p, ts, key, turn }) => {
+    const bytes = Number(p.bytes ?? 0);
+    const msgCount = Number(p.messageCount ?? 0);
+    const hash = typeof p.hash === "string" && p.hash.trim() ? p.hash.trim() : undefined;
+    turn.spans.push({
+      id: `prompt-${key}`,
+      category: "context",
+      label: `Prompt 组装 · ${msgCount} 条上下文`,
+      sublabel: `${(bytes / 1024).toFixed(1)} KB`,
+      startMs: ts,
+      endMs: ts + 10,
+      snapshotHash: hash,
+      detailText: `模型：${String(p.modelWireId || "—")}\n快照哈希：${hash ?? "—"}\n体积：${bytes} 字节`,
+      raw: record,
+    });
+  },
+  "assistant/message": ({ record, payload: p, ts, key, turn }) => {
+    const text = String(p.text || "");
+    const tc = Array.isArray(p.toolCallIds) ? p.toolCallIds.length : 0;
+    turn.spans.push({
+      id: `asst-${key}`,
+      category: "llm",
+      label: tc > 0 ? `模型产出 · 发起 ${tc} 个工具调用` : "模型产出正文",
+      sublabel: text ? `${text.length} 字` : undefined,
+      startMs: ts,
+      endMs: ts + 10,
+      detailText: text.slice(0, 1200) || undefined,
+      raw: record,
+    });
+  },
+  "tool/call": ({ record, payload: p, ts, key, turn, spanScope, openTools }) => {
+    const callId = String(p.callId || key);
+    const name = String(p.name || "tool");
+    // 同时兼容 Rust 线协议 `args` 与 JVM 线协议 `arguments`
+    const args = stringifyTraceField(p.args ?? p.arguments);
+    const span: TraceSpan = {
+      id: `tool-${callId}-${key}`,
+      category: "tool",
+      label: `工具 · ${name}`,
+      startMs: ts,
+      endMs: ts,
+      detailText: args ? `入参：\n${args}` : undefined,
+      raw: { call: record },
+    };
+    openTools.set(`${spanScope}${callId}`, span);
+    turn.spans.push(span);
+  },
+  "tool/result": ({ record, payload: p, ts, key, turn, spanScope, openTools }) => {
+    const callId = String(p.callId || "");
+    const isError = Boolean(p.isError);
+    // 同时兼容 Rust 线协议 `preview`/`resultChars` 与 JVM 线协议 `text`/`bytes`
+    const text = stringifyTraceField(p.preview ?? p.text);
+    const rawSize = p.resultChars ?? p.bytes;
+    const bytes = typeof rawSize === "number" && Number.isFinite(rawSize) ? rawSize : text.length;
+    const existing = openTools.get(`${spanScope}${callId}`);
+    if (existing) {
+      existing.endMs = Math.max(existing.startMs, ts);
+      existing.isError = isError;
+      existing.sublabel = isError ? "失败" : `${bytes} B`;
+      existing.detailText = [
+        existing.detailText,
+        `返回（${bytes} B）：\n${text || "（长结果已归档至消息分片）"}`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+      existing.raw = { ...(existing.raw as object), result: record };
+      openTools.delete(`${spanScope}${callId}`);
+    } else {
+      turn.spans.push({
+        id: `tresult-${key}`,
+        category: "tool",
+        label: isError ? "工具异常返回" : "工具返回",
+        sublabel: `${bytes} B`,
+        startMs: ts,
+        endMs: ts,
+        isError,
+        detailText: text,
+        raw: record,
+      });
+    }
+  },
+  "node/start": ({ record, payload: p, ts, key, turn, spanScope, openNodes }) => {
+    const nodeId = String(p.nodeId || p.name || key);
+    const span: TraceSpan = { id: `node-${key}`, category: "node", label: `编排节点 · ${nodeId}`, startMs: ts, endMs: ts, raw: record };
+    openNodes.set(`${spanScope}${nodeId}`, span);
+    turn.spans.push(span);
+  },
+  "node/end": ({ payload: p, ts, spanScope, openNodes }) => {
+    closeOpenSpan(openNodes, `${spanScope}${String(p.nodeId || p.name || "")}`, ts);
+  },
+};
+
 export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
   const turns: TraceTurn[] = [];
   const turnsByRunId = new Map<string, TraceTurn>();
@@ -187,6 +433,10 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
   const touchTurnBounds = (turn: TraceTurn, ts: number) => {
     if (ts > 0 && (turn.startMs === 0 || ts < turn.startMs)) turn.startMs = ts;
     if (ts > turn.endMs) turn.endMs = ts;
+  };
+
+  const closeTurnIfCurrent = (turn: TraceTurn) => {
+    if (cur === turn) cur = null;
   };
 
   const createTurn = (ts: number, runId: string, model = ""): TraceTurn => {
@@ -288,243 +538,21 @@ export function buildTraceTurns(records: SessionLogRecord[]): TraceTurn[] {
     }
 
     const turn = resolveTurn(ts, runId, type, p);
-    const spanScope = `${turn.index}:`;
-
-    if (type === "turn/end" || type === "run/end") {
-      turn.endMs = Math.max(turn.endMs, ts);
-      const rawReason = String(p.reason || p.status || "completed");
-      const reason =
-        rawReason === "doom_loop_tripped" || rawReason === "DOOM_LOOP_TRIPPED"
-          ? "死循环已熔断"
-          : rawReason;
-      turn.reason = reason;
-      if (p.error) {
-        turn.spans.push({
-          id: `err-${key}`,
-          category: "other",
-          label: "运行异常",
-          sublabel: formatTraceTurnReason(reason),
-          startMs: ts,
-          endMs: ts,
-          isError: true,
-          detailText: String(p.error),
-          raw: r,
-        });
-      }
-      if (cur === turn) cur = null;
-    } else if (type === "turn/doom_loop") {
-      const action = String(p.action || "break");
-      const reason = String(p.reason || "检测到连续重复无效工具调用");
-      const isBreak = action !== "nudge";
-      turn.spans.push({
-        id: `doom-${key}`,
-        category: "other",
-        label: isBreak ? "死循环熔断 · 强制中止" : "死循环预警 · 注入纠偏",
-        sublabel: p.step !== undefined ? `步 #${String(p.step)}` : undefined,
-        startMs: ts,
-        endMs: ts + 10,
-        isError: isBreak,
-        detailText: `动作：${isBreak ? "强制熔断回合" : "注入纠偏提示"}\n原因：${reason}`,
-        raw: r,
+    const handler = TRACE_EVENT_HANDLERS[type];
+    if (handler) {
+      handler({
+        record: r,
+        payload: p,
+        ts,
+        key,
+        turn,
+        spanScope: `${turn.index}:`,
+        openSteps,
+        openTools,
+        openNodes,
+        touchTurnBounds,
+        closeTurnIfCurrent,
       });
-    } else if (type === "hook/run") {
-      const hookId = String(p.hookId || "hook");
-      const dur = Math.max(0, Number(p.durationMs ?? 0));
-      const outcome = String(p.outcome || "completed");
-      const spanStart = Math.max(0, ts - dur);
-      touchTurnBounds(turn, spanStart);
-      turn.spans.push({
-        id: `hook-${key}`,
-        category: "context",
-        label: `钩子 · ${hookId}`,
-        sublabel: `${String(p.event || "")} · ${outcome}`,
-        startMs: spanStart,
-        endMs: ts,
-        isError: /fail|error|deny|block/i.test(outcome),
-        detailText: `钩子：${hookId}\n阶段：${String(p.event || "—")}\n结果：${outcome}\n耗时：${dur}ms`,
-        raw: r,
-      });
-    } else if (type === "request/start") {
-      const reqId = String(p.requestId || key);
-      const model = String(p.model || turn.model || "LLM");
-      if (!turn.model && p.model) turn.model = String(p.model);
-      const span: TraceSpan = {
-        id: `req-${reqId}-${key}`,
-        category: "llm",
-        label: `模型请求 · ${model}`,
-        sublabel: p.provider ? String(p.provider) : undefined,
-        startMs: ts,
-        endMs: ts,
-        raw: { start: r },
-      };
-      openSteps.set(`${spanScope}req:${reqId}`, span);
-      turn.spans.push(span);
-    } else if (type === "request/first") {
-      const reqId = String(p.requestId || "");
-      const existing = openSteps.get(`${spanScope}req:${reqId}`);
-      if (existing) {
-        existing.sublabel = `首字 ${fmtTraceDuration(Number(p.firstMs ?? 0))}`;
-        existing.endMs = Math.max(existing.endMs, ts);
-      }
-    } else if (type === "request/end") {
-      const reqId = String(p.requestId || "");
-      const dur = Number(p.durationMs ?? 0);
-      const firstMs = Number(p.firstMs ?? 0);
-      const inTok = Number(p.input ?? 0);
-      const outTok = Number(p.output ?? 0);
-      const isErr = String(p.status || "") === "failed" || Boolean(p.error);
-      const detail = [
-        `模型：${String(p.model || "—")} (${String(p.provider || "—")})`,
-        `耗时：${fmtTraceDuration(dur)} · 首字：${fmtTraceDuration(firstMs)} · 解码：${fmtTraceDuration(Number(p.decodeMs ?? 0))}`,
-        `Token：入 ${inTok} / 出 ${outTok}${p.cacheRead ? ` / 缓存读 ${String(p.cacheRead)}` : ""}`,
-        p.error ? `错误：${String(p.error)}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n");
-      const existing = openSteps.get(`${spanScope}req:${reqId}`);
-      if (existing) {
-        existing.endMs = Math.max(existing.startMs, ts);
-        existing.isError = isErr;
-        existing.sublabel = isErr ? "失败" : `入 ${inTok} / 出 ${outTok}`;
-        existing.detailText = detail;
-        existing.raw = { ...(existing.raw as object), end: r };
-        openSteps.delete(`${spanScope}req:${reqId}`);
-      } else {
-        turn.spans.push({
-          id: `reqend-${key}`,
-          category: "llm",
-          label: `模型请求 · ${String(p.model || "LLM")}`,
-          sublabel: isErr ? "失败" : `入 ${inTok} / 出 ${outTok}`,
-          startMs: Math.max(turn.startMs, ts - dur),
-          endMs: ts,
-          isError: isErr,
-          detailText: detail,
-          raw: r,
-        });
-      }
-    } else if (type === "message/committed") {
-      turn.spans.push({
-        id: `msg-${key}`,
-        category: "other",
-        label: `消息落库 · ${String(p.role || "Message")}`,
-        sublabel: p.source ? String(p.source) : undefined,
-        startMs: ts,
-        endMs: ts + 6,
-        detailText: `消息 ID：${String(p.messageId || "—")}\n角色：${String(p.role || "—")}`,
-        raw: r,
-      });
-    } else if (type === "step/start") {
-      const stepKey = String(p.step ?? key);
-      const span: TraceSpan = {
-        id: `step-${key}`,
-        category: "llm",
-        label: `推理步 #${stepKey}`,
-        startMs: ts,
-        endMs: ts,
-        raw: r,
-      };
-      openSteps.set(`${spanScope}${stepKey}`, span);
-      turn.spans.push(span);
-    } else if (type === "step/end") {
-      const stepKey = String(p.step ?? "");
-      const existing = openSteps.get(`${spanScope}${stepKey}`);
-      if (existing) {
-        existing.endMs = Math.max(existing.startMs, ts);
-        openSteps.delete(`${spanScope}${stepKey}`);
-      }
-    } else if (type === "prompt/assembled") {
-      const bytes = Number(p.bytes ?? 0);
-      const msgCount = Number(p.messageCount ?? 0);
-      const hash = typeof p.hash === "string" && p.hash.trim() ? p.hash.trim() : undefined;
-      turn.spans.push({
-        id: `prompt-${key}`,
-        category: "context",
-        label: `Prompt 组装 · ${msgCount} 条上下文`,
-        sublabel: `${(bytes / 1024).toFixed(1)} KB`,
-        startMs: ts,
-        endMs: ts + 10,
-        snapshotHash: hash,
-        detailText: `模型：${String(p.modelWireId || "—")}\n快照哈希：${hash ?? "—"}\n体积：${bytes} 字节`,
-        raw: r,
-      });
-    } else if (type === "assistant/message") {
-      const text = String(p.text || "");
-      const tc = Array.isArray(p.toolCallIds) ? p.toolCallIds.length : 0;
-      turn.spans.push({
-        id: `asst-${key}`,
-        category: "llm",
-        label: tc > 0 ? `模型产出 · 发起 ${tc} 个工具调用` : "模型产出正文",
-        sublabel: text ? `${text.length} 字` : undefined,
-        startMs: ts,
-        endMs: ts + 10,
-        detailText: text.slice(0, 1200) || undefined,
-        raw: r,
-      });
-    } else if (type === "tool/call") {
-      const callId = String(p.callId || key);
-      const name = String(p.name || "tool");
-      const args = String(p.arguments || "");
-      const span: TraceSpan = {
-        id: `tool-${callId}-${key}`,
-        category: "tool",
-        label: `工具 · ${name}`,
-        startMs: ts,
-        endMs: ts,
-        detailText: args ? `入参：\n${args}` : undefined,
-        raw: { call: r },
-      };
-      openTools.set(`${spanScope}${callId}`, span);
-      turn.spans.push(span);
-    } else if (type === "tool/result") {
-      const callId = String(p.callId || "");
-      const isError = Boolean(p.isError);
-      const text = String(p.text || "");
-      const bytes = Number(p.bytes ?? text.length);
-      const existing = openTools.get(`${spanScope}${callId}`);
-      if (existing) {
-        existing.endMs = Math.max(existing.startMs, ts);
-        existing.isError = isError;
-        existing.sublabel = isError ? "失败" : `${bytes} B`;
-        existing.detailText = [
-          existing.detailText,
-          `返回（${bytes} B）：\n${text || "（长结果已归档至消息分片）"}`,
-        ]
-          .filter(Boolean)
-          .join("\n\n");
-        existing.raw = { ...(existing.raw as object), result: r };
-        openTools.delete(`${spanScope}${callId}`);
-      } else {
-        turn.spans.push({
-          id: `tresult-${key}`,
-          category: "tool",
-          label: isError ? "工具异常返回" : "工具返回",
-          sublabel: `${bytes} B`,
-          startMs: ts,
-          endMs: ts,
-          isError,
-          detailText: text,
-          raw: r,
-        });
-      }
-    } else if (type === "node/start") {
-      const nodeId = String(p.nodeId || p.name || key);
-      const span: TraceSpan = {
-        id: `node-${key}`,
-        category: "node",
-        label: `编排节点 · ${nodeId}`,
-        startMs: ts,
-        endMs: ts,
-        raw: r,
-      };
-      openNodes.set(`${spanScope}${nodeId}`, span);
-      turn.spans.push(span);
-    } else if (type === "node/end") {
-      const nodeId = String(p.nodeId || p.name || "");
-      const existing = openNodes.get(`${spanScope}${nodeId}`);
-      if (existing) {
-        existing.endMs = Math.max(existing.startMs, ts);
-        openNodes.delete(`${spanScope}${nodeId}`);
-      }
     } else {
       turn.spans.push({
         id: `other-${key}`,

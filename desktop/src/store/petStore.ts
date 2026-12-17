@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { getShellCapabilities } from "@/api/capabilities";
 import type { PetAgentMood } from "@/features/pets/core/petBehaviorEngine";
 import {
   BUILTIN_PACK_ID,
@@ -66,10 +67,6 @@ function saveSettings(next: PetSettings) {
   }
 }
 
-export function isTauriDesktop(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
-
 export interface PetOverlaySyncPayload {
   packId: string;
   sizePx: number;
@@ -86,7 +83,7 @@ export async function syncDesktopOverlayWindow(
   mode: "open" | "hide" | "close",
   payload?: PetOverlaySyncPayload,
 ) {
-  if (!isTauriDesktop()) return;
+  if (!getShellCapabilities().isTauri) return;
   try {
     const { invoke } = await import("@tauri-apps/api/core");
     if (mode === "close") {
@@ -154,7 +151,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
       bindId: patch.bindId ?? cur.bindId,
     };
     // 非 Tauri 浏览器壳禁止开启独立系统悬浮窗
-    if (next.desktopOverlayEnabled && !isTauriDesktop()) {
+    if (next.desktopOverlayEnabled && !getShellCapabilities().isTauri) {
       next.desktopOverlayEnabled = false;
     }
     // 双显示开关同时关闭时自动停止桌宠（对齐安卓双关保护）
@@ -173,7 +170,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
 
   return {
     ...initial,
-    desktopOverlayEnabled: isTauriDesktop() ? initial.desktopOverlayEnabled : false,
+    desktopOverlayEnabled: getShellCapabilities().isTauri ? initial.desktopOverlayEnabled : false,
     packs: [],
     loadedPack: null,
     loadingPack: false,
@@ -281,7 +278,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     updateSettings(patch) {
       const next = persist(patch);
       let notice: string | null = null;
-      if (patch.desktopOverlayEnabled && !isTauriDesktop()) {
+      if (patch.desktopOverlayEnabled && !getShellCapabilities().isTauri) {
         notice = "系统级桌面悬浮窗仅在 Tauri 桌面客户端内生效，当前浏览器中请使用「应用内显示」。";
       }
       set({ ...next, ...(notice ? { notice } : {}) });

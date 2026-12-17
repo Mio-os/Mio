@@ -59,17 +59,9 @@ build/
 *.psd
 ";
 
-/// 判断工具调用是否会修改工作区文件（决定是否自动触发回合前代码快照）。
+/// 判断工具调用是否会修改工作区文件（统一委托 `descriptors::is_workspace_mutating_tool` 单一真相源）。
 pub fn is_workspace_mutating_tool(tool_name: &str) -> bool {
-    matches!(
-        tool_name,
-        "workenv_write_file"
-            | "workenv_edit_file"
-            | "workenv_apply_patch"
-            | "workenv_delete_file"
-            | "workenv_move_file"
-            | "workenv_shell"
-    )
+    crate::descriptors::is_workspace_mutating_tool(tool_name)
 }
 
 #[derive(Debug, Clone)]

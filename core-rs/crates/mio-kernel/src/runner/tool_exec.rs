@@ -29,18 +29,14 @@ pub(crate) const LONG_WAIT_TOOL_TIMEOUT_SECS: u64 = 330;
 /// 取消触发后给予观察 `CancellationToken` 的工具（如 `workenv_shell` 杀子进程树/收口后台作业、MCP `tasks/cancel`）的有界协作收尾窗口。
 pub(crate) const COOPERATIVE_CANCEL_GRACE: Duration = Duration::from_secs(3);
 
-/// 为工具分发提供外层兜底超时（`agent_run` 由子代理自身生命周期管理，豁免硬截断）。
+/// 为工具分发提供外层兜底超时（单源委托 `mio_tools::tool_timeout_class`；`agent_run` 豁免，已移除历史幽灵 `"job_wait"`）。
 pub(crate) fn outer_tool_timeout(tool_name: &str) -> Option<Duration> {
-    match tool_name {
-        "agent_run" => None,
-        "workenv_shell"
-        | "workenv_process"
-        | "job_wait"
-        | "browser_wait"
-        | "generate_image"
-        | "generate_image_advanced"
-        | "generate_video" => Some(Duration::from_secs(LONG_WAIT_TOOL_TIMEOUT_SECS)),
-        _ => Some(Duration::from_secs(DEFAULT_TOOL_TIMEOUT_SECS)),
+    match mio_tools::tool_timeout_class(tool_name) {
+        mio_tools::ToolTimeoutClass::Exempt => None,
+        mio_tools::ToolTimeoutClass::LongWait => {
+            Some(Duration::from_secs(LONG_WAIT_TOOL_TIMEOUT_SECS))
+        }
+        mio_tools::ToolTimeoutClass::Default => Some(Duration::from_secs(DEFAULT_TOOL_TIMEOUT_SECS)),
     }
 }
 
@@ -662,10 +658,13 @@ mod tests {
     fn outer_tool_timeout_exempts_subagent_and_gives_long_wait_tools_330s() {
         assert!(outer_tool_timeout("agent_run").is_none());
         assert_eq!(outer_tool_timeout("workenv_shell"), Some(Duration::from_secs(330)));
-        assert_eq!(outer_tool_timeout("job_wait"), Some(Duration::from_secs(330)));
+        assert_eq!(outer_tool_timeout("workenv_process"), Some(Duration::from_secs(330)));
         assert_eq!(outer_tool_timeout("browser_wait"), Some(Duration::from_secs(330)));
-        assert_eq!(outer_tool_timeout("workenv_read"), Some(Duration::from_secs(120)));
-        assert_eq!(outer_tool_timeout("web_grab"), Some(Duration::from_secs(120)));
+        assert_eq!(outer_tool_timeout("generate_video"), Some(Duration::from_secs(330)));
+        // 反例：历史幽灵工具 job_wait 已移除，回落 120s 默认超时
+        assert_eq!(outer_tool_timeout("job_wait"), Some(Duration::from_secs(120)));
+        assert_eq!(outer_tool_timeout("workenv_read_file"), Some(Duration::from_secs(120)));
+        assert_eq!(outer_tool_timeout("url_content"), Some(Duration::from_secs(120)));
     }
 
     #[tokio::test]

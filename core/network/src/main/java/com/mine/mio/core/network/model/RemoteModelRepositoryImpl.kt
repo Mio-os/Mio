@@ -3,6 +3,7 @@ package com.mine.mio.core.network.model
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.ProviderKind
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.validateOptionalHttpUrl
 import com.mine.mio.core.domain.repository.RemoteModelRepository
@@ -123,24 +124,34 @@ class RemoteModelRepositoryImpl private constructor(
         }
     }
 
-    // 远端目录条目 → 未落库形态的 ModelInfo（id 留空由 upsert 铸主键；type 按 wire 名启发式定型）
+    // 远端目录条目 → 未落库形态的 ModelInfo（id 留空由 upsert 铸主键；type 按 wire 名启发式定型并严守 ProviderKind::allows）
     private fun catalogModel(wireId: String, displayName: String?, provider: Provider) = ModelInfo(
         id = "",
         wireId = wireId,
         name = displayName ?: wireId,
         providerId = provider.id,
         providerName = provider.name,
-        type = inferModelType(wireId),
+        type = inferModelType(wireId, provider.kind),
     )
 
-    // wire 名启发式定型（大小写不敏感）：embed→嵌入、rerank→重排、image→生图，其余聊天
-    private fun inferModelType(wireId: String): ModelType {
-        val id = wireId.lowercase()
-        return when {
+    // wire 名启发式定型（与 Rust ProviderKind::infer_model_type 1:1 对齐，大小写不敏感且严守 kind.allows 边界）
+    private fun inferModelType(wireId: String, kind: ProviderKind): ModelType {
+        val id = wireId.trim().lowercase()
+        val candidate = when {
             "embed" in id -> ModelType.EMBEDDING
             "rerank" in id -> ModelType.RERANK
-            "image" in id -> ModelType.IMAGE
+            "tts" in id -> ModelType.TTS
+            "whisper" in id || "transcribe" in id || "asr" in id -> ModelType.ASR
+            "image" in id || "dall-e" in id || "imagen" in id || "flux" in id -> ModelType.IMAGE
             else -> ModelType.CHAT
+        }
+        return if (kind.allows(candidate)) {
+            candidate
+        } else {
+            when (kind) {
+                ProviderKind.MODEL -> ModelType.CHAT
+                ProviderKind.VOICE -> ModelType.TTS
+            }
         }
     }
 

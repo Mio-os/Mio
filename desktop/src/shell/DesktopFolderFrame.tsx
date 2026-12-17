@@ -12,7 +12,7 @@ import { getAppPageTitle, getVisibleAppRoutes } from "@/shell/routeRegistry";
 import { computeWindowFluid, type WindowFluidMetrics } from "@/shell/useWindowTier";
 import type { AppPage } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
-import { isTauriDesktop, usePetStore } from "@/store/petStore";
+import { usePetStore } from "@/store/petStore";
 import { resolveEffectiveBgImage, usePreferencesStore } from "@/store/preferencesStore";
 import {
   ClippedCanvasStage,
@@ -209,7 +209,7 @@ export function DesktopFolderFrame({
   ]);
 
   useEffect(() => {
-    if (!isTauriDesktop()) {
+    if (!getShellCapabilities().isTauri) {
       const onFs = () => setMaximized(Boolean(document.fullscreenElement));
       document.addEventListener("fullscreenchange", onFs);
       return () => document.removeEventListener("fullscreenchange", onFs);
@@ -266,13 +266,13 @@ export function DesktopFolderFrame({
   }
 
   async function handleMinimize() {
-    if (!isTauriDesktop()) return;
+    if (!getShellCapabilities().isTauri) return;
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     await getCurrentWindow().minimize();
   }
 
   async function handleToggleMaximize() {
-    if (isTauriDesktop()) {
+    if (getShellCapabilities().isTauri) {
       const { getCurrentWindow } = await import("@tauri-apps/api/window");
       const win = getCurrentWindow();
       await win.toggleMaximize();
@@ -287,13 +287,13 @@ export function DesktopFolderFrame({
   }
 
   async function handleClose() {
-    if (!isTauriDesktop()) return;
+    if (!getShellCapabilities().isTauri) return;
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
     await getCurrentWindow().close();
   }
 
   async function handleDragStart(e: React.MouseEvent) {
-    if (e.button !== 0 || !isTauriDesktop()) return;
+    if (e.button !== 0 || !getShellCapabilities().isTauri) return;
     // React Portal 弹窗/浮层的合成事件会沿组件树冒泡至顶栏，必须排除不在顶栏真实 DOM 内的点击
     if (!e.currentTarget.contains(e.target as Node)) return;
     if ((e.target as HTMLElement).closest("button, input, select, a, [data-no-drag]")) return;

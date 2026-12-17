@@ -1,6 +1,8 @@
 package com.mine.mio.core.network.model
 
+import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.ProviderKind
 import com.mine.mio.core.model.ProviderType
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -158,5 +160,42 @@ class RemoteModelRepositoryImplTest {
         val trimmedResult = repo.listModels(provider.copy(baseUrl = "  http://127.0.0.1:18080/v1  "), forceRefresh = true)
         assertEquals(listOf("gpt-4o"), trimmedResult.map { it.wireId })
         assertEquals("http://127.0.0.1:18080/v1/models", requestedUrls.last())
+    }
+
+    @Test
+    fun `正反例：远端模型类型推断对齐图像家族并严守 ProviderKind 允许边界`() = runBlocking {
+        val payload = """{"data":[
+            {"id":"gpt-image-1"},
+            {"id":"dall-e-3"},
+            {"id":"imagen-3.0-generate-002"},
+            {"id":"flux-pro"},
+            {"id":"text-embedding-3-small"},
+            {"id":"bge-reranker-v2"},
+            {"id":"gpt-4o-mini-tts"},
+            {"id":"whisper-1"},
+            {"id":"gpt-4o"}
+        ]}"""
+        val repo = repoWithResponse(200, "application/json", payload)
+
+        // 通用 MODEL 提供商：图像/嵌入/重排精准定型，tts/whisper 不可越界归为 TTS/ASR
+        val modelTypes = repo.listModels(provider.copy(kind = ProviderKind.MODEL), forceRefresh = true)
+            .associate { it.wireId to it.type }
+        assertEquals(ModelType.IMAGE, modelTypes["gpt-image-1"])
+        assertEquals(ModelType.IMAGE, modelTypes["dall-e-3"])
+        assertEquals(ModelType.IMAGE, modelTypes["imagen-3.0-generate-002"])
+        assertEquals(ModelType.IMAGE, modelTypes["flux-pro"])
+        assertEquals(ModelType.EMBEDDING, modelTypes["text-embedding-3-small"])
+        assertEquals(ModelType.RERANK, modelTypes["bge-reranker-v2"])
+        assertEquals(ModelType.CHAT, modelTypes["gpt-4o"])
+        assertEquals(ModelType.CHAT, modelTypes["gpt-4o-mini-tts"])
+        assertEquals(ModelType.CHAT, modelTypes["whisper-1"])
+
+        // 语音 VOICE 提供商：仅允许 TTS/ASR，非语音模型安全回落 TTS
+        val voiceTypes = repo.listModels(provider.copy(id = "p-voice", kind = ProviderKind.VOICE), forceRefresh = true)
+            .associate { it.wireId to it.type }
+        assertEquals(ModelType.TTS, voiceTypes["gpt-4o-mini-tts"])
+        assertEquals(ModelType.ASR, voiceTypes["whisper-1"])
+        assertEquals(ModelType.TTS, voiceTypes["gpt-image-1"])
+        assertEquals(ModelType.TTS, voiceTypes["gpt-4o"])
     }
 }

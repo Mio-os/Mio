@@ -6,6 +6,7 @@ pub mod browser_helpers;
 pub mod browser_locator;
 pub mod browser_tools;
 pub mod checkpoint;
+pub mod descriptors;
 pub mod device;
 pub mod device_extra_tools;
 pub mod device_tools;
@@ -18,6 +19,7 @@ mod mcp_transport;
 pub mod patch_git;
 mod patch_parser;
 pub mod platform;
+pub mod policy;
 pub mod present_tool;
 pub mod process;
 mod process_os;
@@ -47,6 +49,15 @@ pub use browser_tools::register_browser_tools;
 pub use checkpoint::{
     is_workspace_mutating_tool, CaptureCheckpointRequest, ShadowGitCheckpointManager,
     MAX_CHECKPOINTS_PER_WORKSPACE, MAX_CHECKPOINT_FILE_BYTES,
+};
+pub use descriptors::{
+    builtin_group_summary, descriptor_for_tool, group_descriptor, infer_default_catalog_meta,
+    tool_invalidate_scopes, tool_timeout_class, ToolDescriptor, ToolExposureTier,
+    ToolGroupDescriptor, ToolTimeoutClass, TOOL_DESCRIPTORS, TOOL_GROUPS,
+};
+pub use policy::{
+    resolve_tool_visibility, DeferredToolInfo, ToolAccessPolicy, ToolSourceKind,
+    ToolVisibilityCandidate, ToolVisibilityPlan, DEFAULT_AUTO_DEFER_THRESHOLD,
 };
 pub use worktree::{SubagentWorktreeManager, WorktreeGuard, WorktreeLease, WorktreeSummary};
 pub use device::{

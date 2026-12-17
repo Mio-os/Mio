@@ -184,21 +184,52 @@ fn default_body_status() -> String {
     "PENDING".to_string()
 }
 
-/// 根据工具名统一归类执行舱细分标识（与 JVM `classifyToolSubTarget` 完全一致）。
+const EXACT_SUB_TARGETS: &[(&str, &str)] = &[
+    ("workenv_shell", "workenv.shell"),
+    ("search_knowledge", "knowledge"),
+    ("code_exec", "subagent"),
+    ("dispatch_subagent", "subagent"),
+    ("url_content", "web_search"),
+    ("web_fetch", "web_search"),
+    ("fetch_url", "web_search"),
+];
+
+const PREFIX_SUB_TARGETS: &[(&str, &str)] = &[
+    ("workenv_", "workenv.file"),
+    ("browser_", "browser.cdp"),
+    ("device_", "device.desktop"),
+    ("mobile_", "device.mobile"),
+    ("android_", "device.mobile"),
+    ("google_", "web_search"),
+    ("vercel_deepseek_", "web_search"),
+    ("moegirl_", "web_search"),
+    ("hanime_", "web_search"),
+    ("memory_", "memory"),
+    ("knowledge_", "knowledge"),
+    ("agent_", "subagent"),
+    ("subagent", "subagent"),
+];
+
+const CONTAINS_SUB_TARGETS: &[(&str, &str)] = &[
+    ("web_search", "web_search"),
+    ("shell", "workenv.shell"),
+    ("terminal", "workenv.shell"),
+    ("image", "creation"),
+    ("video", "creation"),
+    ("comfy", "creation"),
+];
+
+/// 根据工具名统一归类执行舱细分标识（声明式有序查表，与 JVM `classifyToolSubTarget` 1:1 完全一致）。
 pub fn classify_tool_sub_target(tool_name: &str) -> String {
     let name = tool_name.trim();
+    if name.is_empty() {
+        return "tool.unknown".to_string();
+    }
     let lower = name.to_ascii_lowercase();
-    if lower == "workenv_shell" || lower.contains("shell") || lower.contains("terminal") {
-        "workenv.shell".to_string()
-    } else if lower.starts_with("workenv_") {
-        "workenv.file".to_string()
-    } else if lower.starts_with("browser_") {
-        "browser.cdp".to_string()
-    } else if lower.starts_with("device_") {
-        "device.desktop".to_string()
-    } else if lower.starts_with("mobile_") || lower.starts_with("android_") {
-        "device.mobile".to_string()
-    } else if lower.starts_with("mcp__") || lower.starts_with("mcp_") {
+    if let Some((_, target)) = EXACT_SUB_TARGETS.iter().find(|(k, _)| *k == lower) {
+        return (*target).to_string();
+    }
+    if lower.starts_with("mcp__") || lower.starts_with("mcp_") {
         let suffix = name
             .strip_prefix("mcp__")
             .or_else(|| name.strip_prefix("mcp_"))
@@ -211,8 +242,9 @@ pub fn classify_tool_sub_target(tool_name: &str) -> String {
             .next()
             .filter(|s| !s.is_empty())
             .unwrap_or("server");
-        format!("mcp.{server}")
-    } else if lower.starts_with("plugin_") || lower.starts_with("plugin:") {
+        return format!("mcp.{server}");
+    }
+    if lower.starts_with("plugin_") || lower.starts_with("plugin:") {
         let rest = name
             .split_once('_')
             .or_else(|| name.split_once(':'))
@@ -223,22 +255,21 @@ pub fn classify_tool_sub_target(tool_name: &str) -> String {
             .next()
             .filter(|s| !s.is_empty())
             .unwrap_or("sandbox");
-        format!("plugin.{id}")
-    } else if lower.contains("web_search") || lower == "web_fetch" || lower == "fetch_url" {
-        "web_search".to_string()
-    } else if lower.starts_with("memory_") {
-        "memory".to_string()
-    } else if lower.starts_with("knowledge_") {
-        "knowledge".to_string()
-    } else if lower.starts_with("subagent") || lower == "dispatch_subagent" {
-        "subagent".to_string()
-    } else if lower.contains("image") || lower.contains("video") || lower.contains("comfy") {
-        "creation".to_string()
-    } else if !name.is_empty() {
-        format!("tool.{name}")
-    } else {
-        "tool.unknown".to_string()
+        return format!("plugin.{id}");
     }
+    if let Some((_, target)) = PREFIX_SUB_TARGETS
+        .iter()
+        .find(|(prefix, _)| lower.starts_with(*prefix))
+    {
+        return (*target).to_string();
+    }
+    if let Some((_, target)) = CONTAINS_SUB_TARGETS
+        .iter()
+        .find(|(needle, _)| lower.contains(*needle))
+    {
+        return (*target).to_string();
+    }
+    format!("tool.{name}")
 }
 
 /// 生成工具目标卡片的具体端口针脚 ID（保留精确工具名/MCP 服务名，与 JVM `classifyToolPort` 完全一致）。
@@ -308,5 +339,39 @@ mod tests {
         // 向后兼容：旧版无 sessionId 字段的 JSON 可反序列化为 session_id: None
         let decoded: NetworkLogEntry = serde_json::from_value(global_encoded).unwrap();
         assert_eq!(decoded.session_id, None);
+    }
+
+    #[test]
+    fn classify_tool_sub_target_fixes_all_five_misclassifications_and_preserves_standard_routes() {
+        // 5 项历史误分类正反例验证：
+        // 1. device_adb_shell（以及 mobile_shell / android_shell）不得被 workenv.shell 劫持
+        assert_eq!(classify_tool_sub_target("device_adb_shell"), "device.desktop");
+        assert_ne!(classify_tool_sub_target("device_adb_shell"), "workenv.shell");
+        assert_eq!(classify_tool_sub_target("mobile_shell"), "device.mobile");
+        assert_eq!(classify_tool_sub_target("android_shell"), "device.mobile");
+        // 2. google_images 不得被 creation 劫持
+        assert_eq!(classify_tool_sub_target("google_images"), "web_search");
+        assert_ne!(classify_tool_sub_target("google_images"), "creation");
+        assert_eq!(classify_tool_sub_target("google_search"), "web_search");
+        // 3. search_knowledge 精准归类 knowledge
+        assert_eq!(classify_tool_sub_target("search_knowledge"), "knowledge");
+        // 4. agent_* 与 code_exec 精准归类 subagent
+        for sub in ["agent_run", "agent_list", "agent_send", "agent_interrupt", "code_exec"] {
+            assert_eq!(classify_tool_sub_target(sub), "subagent", "expected subagent for {sub}");
+        }
+        // 5. url_content 精准归类 web_search
+        assert_eq!(classify_tool_sub_target("url_content"), "web_search");
+
+        // 标准主干工具正例验证
+        assert_eq!(classify_tool_sub_target("workenv_shell"), "workenv.shell");
+        assert_eq!(classify_tool_sub_target("workenv_read_file"), "workenv.file");
+        assert_eq!(classify_tool_sub_target("browser_open"), "browser.cdp");
+        assert_eq!(classify_tool_sub_target("memory_write"), "memory");
+        assert_eq!(classify_tool_sub_target("generate_image"), "creation");
+        assert_eq!(classify_tool_sub_target("generate_video"), "creation");
+        assert_eq!(classify_tool_sub_target("mcp__github__list_issues"), "mcp.github");
+        assert_eq!(classify_tool_sub_target("plugin_weather_ping"), "plugin.weather");
+        assert_eq!(classify_tool_sub_target("todo_write"), "tool.todo_write");
+        assert_eq!(classify_tool_sub_target("   "), "tool.unknown");
     }
 }

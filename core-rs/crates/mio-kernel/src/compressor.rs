@@ -5,6 +5,7 @@
 //! - 60 秒整体墙钟超时；流式轨迹走 `prompt -> compaction`；失败/跳过透明降级绝不阻断主聊天流。
 
 use crate::context_view_tools::ContextViewStore;
+use crate::effective_config::EffectiveSessionConfig;
 use crate::runner::now_epoch_ms;
 use mio_agent::{AgentHookBus, HookEvent};
 use mio_db::MioDb;
@@ -92,32 +93,21 @@ pub async fn compress_session(
                 .filter(|n| !n.trim().is_empty())
                 .unwrap_or_else(|| "助手".to_string());
 
-            let mut eff = global;
-            if let (Some(base), Some(ov)) = (
-                eff.as_object_mut(),
-                session
-                    .as_ref()
-                    .and_then(|s| s.config.as_ref())
-                    .and_then(|c| c.as_object()),
-            ) {
-                for (k, v) in ov {
-                    base.insert(k.clone(), v.clone());
-                }
-            }
+            let eff_cfg = EffectiveSessionConfig::merge(
+                global,
+                session.as_ref().and_then(|s| s.config.as_ref()),
+            );
+            let eff = eff_cfg.as_value();
 
             let chat_model_id = session
                 .as_ref()
                 .and_then(|s| s.model_id.as_deref())
                 .filter(|s| !s.trim().is_empty())
+                .map(ToOwned::to_owned)
+                .or_else(|| eff_cfg.str_field("chatModelId"))
                 .or_else(|| {
-                    eff.get("chatModelId")
-                        .and_then(|v| v.as_str())
-                        .filter(|s| !s.trim().is_empty())
-                })
-                .or_else(|| {
-                    (!selection.model_id.trim().is_empty()).then_some(selection.model_id.as_str())
-                })
-                .map(ToOwned::to_owned);
+                    (!selection.model_id.trim().is_empty()).then_some(selection.model_id.clone())
+                });
 
             let chat_model = chat_model_id
                 .as_deref()
@@ -125,12 +115,8 @@ pub async fn compress_session(
                 .or_else(|| models.iter().find(|m| m.model_type == ModelType::Chat))
                 .cloned();
 
-            let compress_model_id = eff
-                .get("compressModelId")
-                .and_then(|v| v.as_str())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned)
+            let compress_model_id = eff_cfg
+                .str_field("compressModelId")
                 .or_else(|| chat_model.as_ref().map(|m| m.id.clone()))
                 .unwrap_or_default();
 
@@ -151,16 +137,16 @@ pub async fn compress_session(
                 .as_ref()
                 .map(|m| mio_prompt::resolve_context_window(m.context_tokens))
                 .unwrap_or(0);
-            let precompact_percent = read_percent(&eff, "compressPrecompactPercent", 50).clamp(0, 90);
+            let precompact_percent = read_percent(eff, "compressPrecompactPercent", 50).clamp(0, 90);
             let cfg = CompressConfig {
                 model_id: compress_model
                     .as_ref()
                     .map(|m| m.id.clone())
                     .unwrap_or_default(),
                 window_tokens,
-                trigger_percent: read_percent(&eff, "compressTriggerPercent", 75).clamp(0, 95),
-                keep_percent: read_percent(&eff, "compressKeepPercent", 30).clamp(5, 90),
-                ratio: read_ratio(&eff, "compressRatio", 4).clamp(2, 100),
+                trigger_percent: read_percent(eff, "compressTriggerPercent", 75).clamp(0, 95),
+                keep_percent: read_percent(eff, "compressKeepPercent", 30).clamp(5, 90),
+                ratio: read_ratio(eff, "compressRatio", 4).clamp(2, 100),
             };
             Ok((
                 timeline.messages,

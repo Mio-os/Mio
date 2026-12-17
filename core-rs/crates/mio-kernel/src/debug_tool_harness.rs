@@ -3,10 +3,11 @@
 //! 直接复用真实 `ToolRegistry`、`validate_known_args`、`ToolCallContext`、
 //! 只读并发/写串行屏障与 `ToolOutputSpillStore`，让模型以毫秒级直接压测全量工具。
 
+use crate::effective_config::EffectiveSessionConfig;
 use crate::runner::now_epoch_ms;
 use crate::AgentKernel;
 use futures_util::future::join_all;
-use mio_model::{SandboxMode, SandboxNetworkPolicy, ToolAccess, ToolExecutionMode};
+use mio_model::{SandboxMode, ToolAccess, ToolExecutionMode};
 use mio_tools::{ToolCallContext, ToolResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -27,7 +28,7 @@ pub struct DebugToolSchemaDto {
     pub name: String,
     pub group: String,
     pub access: String,
-    pub always_on: bool,
+    pub exposure_tier: String,
     pub description: String,
     pub input_schema: Value,
     pub extra_allowed_arg_keys: Vec<String>,
@@ -132,7 +133,7 @@ impl AgentKernel {
                 name: def.name,
                 group: meta.group_id,
                 access: access_label(tool.access()).to_string(),
-                always_on: meta.always_on,
+                exposure_tier: meta.exposure_tier.as_str().to_string(),
                 description,
                 input_schema: def.input_schema,
                 extra_allowed_arg_keys: tool
@@ -224,7 +225,7 @@ impl AgentKernel {
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
 
-        let (session_id, effective_cfg) = db
+        let (session_id, mut effective_cfg) = db
             .run_blocking(move |d| {
                 let selection = d.get_selection().unwrap_or_default();
                 let sid = explicit_sid
@@ -233,52 +234,30 @@ impl AgentKernel {
                             .then_some(selection.session_id.clone())
                     })
                     .unwrap_or_else(|| "debug-harness".to_string());
-                let mut cfg = d.get_global_config().unwrap_or_else(|_| Value::Object(Map::new()));
-                if let Ok(Some(sess)) = d.get_session(&sid) {
-                    if let (Some(base), Some(ov)) = (
-                        cfg.as_object_mut(),
-                        sess.config.as_ref().and_then(Value::as_object),
-                    ) {
-                        for (k, v) in ov {
-                            base.insert(k.clone(), v.clone());
-                        }
-                    }
-                }
+                let cfg = EffectiveSessionConfig::load_sync(d, &sid)?;
                 Ok((sid, cfg))
             })
             .await
             .map_err(|e| format!("读取工具调试上下文失败：{e}"))?;
 
-        let cfg_str = |k: &str| -> Option<String> {
-            effective_cfg
-                .get(k)
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned)
-        };
-
-        let workspace_id = req
-            .workspace_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-            .or_else(|| cfg_str("workspaceId"));
-        let workenv_id = req
-            .workenv_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-            .or_else(|| cfg_str("workenvId"));
-        let knowledge_base_id = req
+        if let Some(wid) = req.workspace_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            effective_cfg.set_field("workspaceId", Value::String(wid.to_string()));
+        }
+        if let Some(weid) = req.workenv_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            effective_cfg.set_field("workenvId", Value::String(weid.to_string()));
+        }
+        if let Some(kb) = req
             .knowledge_base_id
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-            .or_else(|| cfg_str("knowledgeBaseId"));
+        {
+            effective_cfg.set_field("knowledgeBaseId", Value::String(kb.to_string()));
+        }
+
+        let workspace_id = effective_cfg.workspace_id();
+        let workenv_id = effective_cfg.workenv_id();
+        let knowledge_base_id = effective_cfg.knowledge_base_id();
 
         let workspace_root = if let Some(raw) = req
             .workspace_root
@@ -287,16 +266,12 @@ impl AgentKernel {
             .filter(|s| !s.is_empty())
         {
             PathBuf::from(raw)
-        } else if let Some(ref wid) = workspace_id {
-            self.workspaces
-                .get(wid)
-                .map(|w| PathBuf::from(w.path))
-                .or_else(|| cfg_str("workspaceCwd").map(PathBuf::from))
-                .unwrap_or_else(|| self.data_dir.join("harness_workspace"))
-        } else if let Some(cwd) = cfg_str("workspaceCwd") {
-            PathBuf::from(cwd)
         } else {
-            self.data_dir.join("harness_workspace")
+            effective_cfg.resolve_workspace_root(
+                &self.workspaces,
+                Some(&self.workenvs),
+                &self.data_dir.join("harness_workspace"),
+            )
         };
         if let Err(err) = std::fs::create_dir_all(&workspace_root) {
             tracing::warn!(error = %err, path = %workspace_root.display(), "debug harness create workspace_root failed");
@@ -306,15 +281,10 @@ impl AgentKernel {
             .sandbox_mode
             .as_deref()
             .map(SandboxMode::parse_wire)
-            .or_else(|| cfg_str("sandboxMode").map(|s| SandboxMode::parse_wire(&s)))
-            .unwrap_or(SandboxMode::Off);
+            .unwrap_or_else(|| effective_cfg.resolve_sandbox_mode());
         let sandbox_allow_network = req
             .sandbox_allow_network
-            .or_else(|| {
-                cfg_str("sandboxNetwork")
-                    .map(|s| SandboxNetworkPolicy::parse_wire(&s).allows_network())
-            })
-            .unwrap_or(true);
+            .unwrap_or_else(|| effective_cfg.resolve_sandbox_allow_network());
 
         Ok(ResolvedHarnessCtx {
             session_id,
