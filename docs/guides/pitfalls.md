@@ -28,6 +28,11 @@
   - **硬禁令**：内核到 LLM 的唯一出站边界（`MediaResolver::prepare_outgoing_messages` 与 JVM `ChatMediaUrls.prepareMediaUrls`）必须在发包前统一解析 `media_*`、`mio-image://v1/*` 与 `/api/v1/media/content?ref=...`（含本地缓存缺失时 R2 云端回源），使 OpenAI Chat / OpenAI Responses / Claude / Gemini 四协议一致发出多模态图像块；严禁路径穿越或相对路径直读磁盘，无法解析的图片一律发出结构化告警日志（Rust `tracing::warn!` / JVM `MineLog.w`）并安全降级；多模态回归必用白盒捕获出站 HTTP 请求体校验真实字节（绝不仅凭 UI 缩略图放行）。
   - **机械锁点**：[media_resolve.rs](../../core-rs/crates/mio-kernel/src/media_resolve.rs) · [util.rs](../../core-rs/crates/mio-llm/src/util.rs) · [media_ref_multimodal_wire.rs](../../core-rs/crates/mio-kernel/tests/media_ref_multimodal_wire.rs) · [multimodal_image_formatters.rs](../../core-rs/crates/mio-llm/tests/multimodal_image_formatters.rs) · [ChatMediaUrls.kt](../../core/network/src/main/java/com/mine/mio/core/network/chat/ChatMediaUrls.kt) · [ChatMediaUrlsTest.kt](../../core/network/src/test/java/com/mine/mio/core/network/chat/ChatMediaUrlsTest.kt)
 
+- **生图解码 `detect_image_mime` 对损坏/非图片字节静默回落 `image/png` 致假阳性落库**
+  - **同类变体**：Rust `multimodal.rs`（`b64_json` 静默回退 `image/png`、`url` 盲信 `Content-Type`、Gemini 盲信 `mimeType`）与 `multimodal_comfy.rs`（`/view` 仅凭扩展名放行且把 AVIF `ftyp` 误判 `video/mp4`）以及 JVM `ImageGenerationRepositoryImpl` / `StreamingImagePayload` / `AdvancedImageRouter` ComfyUI 分支未校真实图片魔数，致损坏字节或伪装 HTTP 200 的 `<html>502</html>` 被当作 `image/png` 写入创作库并弹成功提示。
+  - **硬禁令**：双核全部生图（OpenAI `b64_json`/`url`、Gemini、ComfyUI 及高级生图）落库前必须过单一严格魔数校验原语（Rust `sniff_valid_image_mime` / `validate_generated_image_bytes`、JVM `sniffValidGeneratedImageMime` / `ValidatingImageOutputStream` / `deliverImageFile`），仅放行合法 PNG/JPEG/GIF/WebP/BMP/AVIF/HEIC 魔数，空字节或损坏/非图片负载一律失败关闭拒收（`LlmError::Protocol("上游返回的图片数据损坏或格式不受支持")`）且零脏字节落盘。
+  - **机械锁点**：[multimodal.rs](../../core-rs/crates/mio-llm/src/multimodal.rs) · [multimodal_comfy.rs](../../core-rs/crates/mio-llm/src/multimodal_comfy.rs) · [multimodal_image_validation.rs](../../core-rs/crates/mio-llm/tests/multimodal_image_validation.rs) · [StreamingImagePayload.kt](../../core/network/src/main/java/com/mine/mio/core/network/imagegen/StreamingImagePayload.kt) · [StreamingImagePayloadTest.kt](../../core/network/src/test/java/com/mine/mio/core/network/imagegen/StreamingImagePayloadTest.kt)
+
 ---
 
 ## 2. LLM 脏入参四件套（省略 / `null` / `0` 与空串 / 未知幻觉字段）

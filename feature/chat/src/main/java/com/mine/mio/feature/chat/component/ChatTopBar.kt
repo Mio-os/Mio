@@ -3,6 +3,7 @@ package com.mine.mio.feature.chat.component
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -43,10 +45,68 @@ private val topBarCircleIconSize = 20.dp
 private val topBarCircleSideInset = 12.dp
 private val topBarCircleTopInset = 6.dp
 private val topBarPillCornerRadius = 20.dp
+private val topBarScrimFadeTail = 16.dp
 private const val topBarViewIconFadeMillis = 150
 
 // 悬浮顶栏高度，用于计算消息首项的顶部内衬
 internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopInset
+
+internal data class ChatTopScrimStops(
+    val statusSolidEnd: Float,
+    val pillMid: Float,
+    val pillBottom: Float,
+)
+
+// 顶部渐变遮罩停靠点：状态栏全段纯底色遮挡、顶栏胶囊缝隙柔和衰减、胶囊下方平滑过渡至完全透明。
+internal fun computeChatTopScrimStops(
+    statusBarTopDp: Float,
+    topBarHeightDp: Float,
+    fadeTailDp: Float,
+): ChatTopScrimStops {
+    val safeStatus = statusBarTopDp.coerceAtLeast(0f)
+    val safeBar = topBarHeightDp.coerceAtLeast(0f)
+    val safeTail = fadeTailDp.coerceAtLeast(0f)
+    val total = safeStatus + safeBar + safeTail
+    if (total <= 0f) return ChatTopScrimStops(0f, 0f, 0f)
+    val statusSolidEnd = (safeStatus / total).coerceIn(0f, 0.85f)
+    val pillMid = ((safeStatus + safeBar * 0.55f) / total).coerceIn(statusSolidEnd, 0.92f)
+    val pillBottom = ((safeStatus + safeBar) / total).coerceIn(pillMid, 0.98f)
+    return ChatTopScrimStops(
+        statusSolidEnd = statusSolidEnd,
+        pillMid = pillMid,
+        pillBottom = pillBottom,
+    )
+}
+
+// 顶部防穿帮渐变遮罩：叠在滚动消息/轨迹列表之上、悬浮顶栏胶囊之下，且不拦截触控手势。
+@Composable
+internal fun ChatTopBarScrim(
+    statusBarTop: Dp,
+    topBarHeight: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val totalHeight = statusBarTop + topBarHeight + topBarScrimFadeTail
+    if (totalHeight <= 0.dp) return
+    val bg = MaterialTheme.colorScheme.background
+    val stops = computeChatTopScrimStops(
+        statusBarTopDp = statusBarTop.value,
+        topBarHeightDp = topBarHeight.value,
+        fadeTailDp = topBarScrimFadeTail.value,
+    )
+    val colorStops = buildList {
+        add(0f to bg)
+        if (stops.statusSolidEnd > 0f) add(stops.statusSolidEnd to bg)
+        add(stops.pillMid to bg.copy(alpha = 0.88f))
+        add(stops.pillBottom to bg.copy(alpha = 0.42f))
+        add(1f to bg.copy(alpha = 0f))
+    }.toTypedArray()
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(totalHeight)
+            .background(Brush.verticalGradient(*colorStops)),
+    )
+}
 
 // 简洁顶栏：左侧栏圆按钮，右侧会话配置 / 后台中心 / 新建共享悬浮胶囊。
 @Composable

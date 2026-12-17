@@ -346,19 +346,7 @@ fn image_url_log_preview(raw: &str) -> String {
 }
 
 fn sniff_image_mime(bytes: &[u8]) -> Option<String> {
-    if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
-        return Some("image/jpeg".to_string());
-    }
-    if bytes.len() >= 8 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
-        return Some("image/png".to_string());
-    }
-    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
-        return Some("image/webp".to_string());
-    }
-    if bytes.len() >= 6 && (&bytes[0..6] == b"GIF87a" || &bytes[0..6] == b"GIF89a") {
-        return Some("image/gif".to_string());
-    }
-    None
+    crate::multimodal::sniff_valid_image_mime(bytes).map(ToOwned::to_owned)
 }
 
 /// 把 `PromptImage` 规范化为 OpenAI `image_url`（远程 URL / `data:` URI 直接透传，其余转 `data:` URI）。
