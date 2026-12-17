@@ -15,7 +15,7 @@ use crate::web_grab::{apply_script_filter, apply_slice, html_to_markdown, html_t
 use crate::workenv_priv::{active_privileged, resolve_tool_path};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::ToolAccess;
+use mio_model::{ToolAccess, ToolExecutionMode};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -436,6 +436,9 @@ impl Tool for BrowserScreenshotTool {
     }
     fn access(&self) -> ToolAccess {
         ToolAccess::Read
+    }
+    fn execution_mode(&self) -> ToolExecutionMode {
+        ToolExecutionMode::Exclusive
     }
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {

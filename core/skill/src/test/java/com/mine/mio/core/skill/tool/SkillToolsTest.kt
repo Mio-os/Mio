@@ -6,7 +6,9 @@ import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.domain.tool.ToolOfferPolicy
 import com.mine.mio.core.domain.tool.ToolRevealRegistry
 import com.mine.mio.core.domain.tool.TurnIdentity
+import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.ToolExecutionMode
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.skill.SkillRepositoryImpl
@@ -131,6 +133,21 @@ class SkillToolsTest {
         assertEquals(setOf("workenv_read", "workenv_shell"), registry.revealed("s-1"))
         assertTrue(result.text.contains("已为本会话揭示：workenv_read, workenv_shell"))
         assertFalse(result.text.contains("已为本会话揭示：blocked_tool"))
+    }
+
+    @Test
+    fun skillToolIsExclusiveWhileSkillListRemainsParallelRead() {
+        val tools = skillTools(repo)
+        val skillTool = tools.first { it.definition.name == "skill" }
+        val skillListTool = tools.first { it.definition.name == "skill_list" }
+
+        assertEquals(ToolAccess.READ, skillTool.definition.access)
+        assertEquals(ToolExecutionMode.EXCLUSIVE, skillTool.definition.executionMode)
+        assertEquals(ToolExecutionMode.EXCLUSIVE, skillTool.definition.effectiveExecutionMode())
+
+        assertEquals(ToolAccess.READ, skillListTool.definition.access)
+        assertEquals(ToolExecutionMode.AUTO, skillListTool.definition.executionMode)
+        assertEquals(ToolExecutionMode.PARALLEL, skillListTool.definition.effectiveExecutionMode())
     }
 
     private fun fakeTool(name: String, group: String): Tool = object : Tool {

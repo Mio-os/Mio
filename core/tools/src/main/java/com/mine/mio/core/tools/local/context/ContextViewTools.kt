@@ -13,6 +13,7 @@ import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolApprovalPolicy
 import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.ToolExecutionMode
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import kotlinx.serialization.json.JsonArray
@@ -97,6 +98,7 @@ class ContextManageTool(
         group = CONTEXT_VIEW_TOOL_GROUP,
         approval = ToolApprovalPolicy.ALLOW,
         access = ToolAccess.READ,
+        executionMode = ToolExecutionMode.EXCLUSIVE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

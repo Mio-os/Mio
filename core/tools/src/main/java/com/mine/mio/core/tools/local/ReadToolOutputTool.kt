@@ -6,6 +6,7 @@ import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolApprovalPolicy
 import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.ToolExecutionMode
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.tools.ToolOutputSpillStore
@@ -66,6 +67,7 @@ class ReadToolOutputTool(
         source = ToolSource.LOCAL,
         group = SESSION_TOOL_ID,
         access = ToolAccess.READ,
+        executionMode = ToolExecutionMode.EXCLUSIVE,
         approval = ToolApprovalPolicy.ALLOW,
     )
 

@@ -8,7 +8,7 @@ use crate::workspace_hooks::WorkspaceHooksManager;
 use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_llm::ToolDefinition;
-use mio_model::{ToolAccess, UnifiedSkillItemDto};
+use mio_model::{ToolAccess, ToolExecutionMode, UnifiedSkillItemDto};
 use mio_plugin::PluginStore;
 use mio_tools::{
     parse_allowed_tools, parse_skill_frontmatter, resolve_safe_path, SkillStore, Tool,
@@ -241,6 +241,10 @@ impl Tool for UnifiedSkillTool {
 
     fn access(&self) -> ToolAccess {
         ToolAccess::Read
+    }
+
+    fn execution_mode(&self) -> ToolExecutionMode {
+        ToolExecutionMode::Exclusive
     }
 
     fn definition(&self) -> ToolDefinition {

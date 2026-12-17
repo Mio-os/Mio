@@ -5,7 +5,7 @@ use crate::registry::{opt_positive_usize, Tool, ToolCallContext, ToolResult};
 use crate::reveal::ToolRevealRegistry;
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::{ToolAccess, ToolDefinitionDto};
+use mio_model::{ToolAccess, ToolDefinitionDto, ToolExecutionMode};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -31,6 +31,10 @@ impl Tool for SearchToolsTool {
 
     fn access(&self) -> ToolAccess {
         ToolAccess::Read
+    }
+
+    fn execution_mode(&self) -> ToolExecutionMode {
+        ToolExecutionMode::Exclusive
     }
 
     fn definition(&self) -> ToolDefinition {

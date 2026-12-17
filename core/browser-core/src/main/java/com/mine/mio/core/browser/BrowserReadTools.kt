@@ -3,6 +3,7 @@ package com.mine.mio.core.browser
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.ToolAccess
+import com.mine.mio.core.model.ToolExecutionMode
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.tools.local.webgrab.WebGrabTextFormat
 import com.mine.mio.core.tools.local.webgrab.WebGrabTextPipeline
@@ -117,6 +118,7 @@ private class BrowserScreenshotTool(private val backend: BrowserBackend) : Tool 
         name = "browser_screenshot",
         description = "截取当前浏览器可视画面并回填给视觉模型。需要配合 browser_touch 按坐标点击/滑动时建议设 grid=true 叠加 0..1000 坐标网格。",
         access = ToolAccess.READ,
+        executionMode = ToolExecutionMode.EXCLUSIVE,
     ) {
         boolField("grid", "可选，叠加 0..1000 归一化坐标网格与刻度，默认 false")
         boolField("numbers", "可选，临时叠加交互控件编号标签后截图，默认 false")
@@ -141,6 +143,7 @@ private class BrowserWaitTool(private val backend: BrowserBackend) : Tool {
         name = "browser_wait",
         description = "等待当前网页满足指定条件（文本出现/消失、CSS 选择器出现/消失、URL 包含子串或短延时），适用于 SPA 异步加载与操作后稳定等待。",
         access = ToolAccess.READ,
+        executionMode = ToolExecutionMode.EXCLUSIVE,
         required = listOf("condition"),
     ) {
         field("condition", "等待条件类型",
