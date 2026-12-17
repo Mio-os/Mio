@@ -236,13 +236,13 @@ describe("Wave 2 [P1 #6/#7 + P2 #24/#25] MCP 服务草稿 OAuth 守卫、URL 校
       });
     const listPromptsMock = vi
       .fn()
-      .mockRejectedValueOnce(new MioApiError(mcp404Msg, { status: 502, code: "INTERNAL_ERROR" }));
+      .mockRejectedValueOnce(new MioApiError(mcp404Msg, { status: 400, code: "BAD_REQUEST" }));
     const listResourcesMock = vi
       .fn()
-      .mockRejectedValueOnce(new MioApiError(mcp404Msg, { status: 502, code: "INTERNAL_ERROR" }));
+      .mockRejectedValueOnce(new MioApiError(mcp404Msg, { status: 400, code: "BAD_REQUEST" }));
     const listSkillsMock = vi
       .fn()
-      .mockRejectedValueOnce(new MioApiError(mcp404Msg, { status: 502, code: "INTERNAL_ERROR" }));
+      .mockRejectedValueOnce(new MioApiError(mcp404Msg, { status: 400, code: "BAD_REQUEST" }));
     const listToolsMock = vi.fn().mockResolvedValue(okSnap.cachedTools);
 
     const client = makeBaseClient({

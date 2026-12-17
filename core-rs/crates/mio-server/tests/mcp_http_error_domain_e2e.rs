@@ -308,13 +308,19 @@ async fn mcp_runtime_and_oauth_http_errors_isolate_domain_copy_and_recover_on_20
         "/api/v1/mcp-runtime/list-skills",
     ] {
         let (st, body) = srv.post(path, json!({ "server": mcp_srv })).await;
-        assert_eq!(st, StatusCode::BAD_GATEWAY, "expected 502 on {path}");
+        assert_eq!(
+            st,
+            StatusCode::BAD_REQUEST,
+            "upstream MCP 404 on {path} must map to 400 BAD_REQUEST (never 502), got {st}"
+        );
+        assert_eq!(body["code"], "BAD_REQUEST", "path={path}");
         let msg = body["message"].as_str().unwrap_or("");
         assert_eq!(msg, expected_404, "path={path}");
         assert_no_llm_terms_or_raw_markup(msg, path);
     }
 
-    // 2. 反例：HTTP 401 -> 保留 authRequired=true 与 authChallenge，展示 MCP 401 文案
+    // 2. 反例：HTTP 401 -> 保留 authRequired=true 与 authChallenge，展示 MCP 401 文案；
+    //    且 list-prompts 映射为 400 BAD_REQUEST（绝不返 502，也绝不返 401 误锁 Web 端）
     mcp_mode.store(1, Ordering::SeqCst);
     let (st, chk_401) = srv
         .post("/api/v1/mcp-runtime/check", json!({ "server": mcp_srv }))
@@ -333,20 +339,45 @@ async fn mcp_runtime_and_oauth_http_errors_isolate_domain_copy_and_recover_on_20
     );
     assert_no_llm_terms_or_raw_markup(msg_401, "mcp check 401");
 
-    // 3. 反例：403 / 429 / 400 / 500 opaque JSON / 502 HTML / 500 oversized (>64 KiB) truncated JSON
-    for (m, expected) in [
+    let (st, lp_401) = srv
+        .post("/api/v1/mcp-runtime/list-prompts", json!({ "server": mcp_srv }))
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(lp_401["code"], "BAD_REQUEST");
+    assert_eq!(lp_401["message"], msg_401);
+
+    // 3. 反例：403 / 429 / 400（-> list-prompts 返 400）与 500 opaque JSON / 502 HTML / 500 oversized（-> list-prompts 返 502）
+    for (m, expected, expected_list_status) in [
         (
             2,
             "MCP 无访问权限（403）：当前凭据被拒绝，请检查 OAuth 授权或自定义请求头",
+            StatusCode::BAD_REQUEST,
         ),
-        (3, "MCP 触发限流（429）：请求过于频繁，请稍后重试"),
+        (
+            3,
+            "MCP 触发限流（429）：请求过于频繁，请稍后重试",
+            StatusCode::BAD_REQUEST,
+        ),
         (
             4,
             "MCP 请求被拒绝（400）：请求参数不符合服务端要求：invalid rpc payload",
+            StatusCode::BAD_REQUEST,
         ),
-        (5, "MCP 服务端错误（500）：服务暂时不可用，请稍后重试"),
-        (6, "MCP 服务端错误（502）：服务暂时不可用，请稍后重试"),
-        (7, "MCP 服务端错误（500）：服务暂时不可用，请稍后重试"),
+        (
+            5,
+            "MCP 服务端错误（500）：服务暂时不可用，请稍后重试",
+            StatusCode::BAD_GATEWAY,
+        ),
+        (
+            6,
+            "MCP 服务端错误（502）：服务暂时不可用，请稍后重试",
+            StatusCode::BAD_GATEWAY,
+        ),
+        (
+            7,
+            "MCP 服务端错误（500）：服务暂时不可用，请稍后重试",
+            StatusCode::BAD_GATEWAY,
+        ),
     ] {
         mcp_mode.store(m, Ordering::SeqCst);
         let (st, chk) = srv
@@ -358,6 +389,12 @@ async fn mcp_runtime_and_oauth_http_errors_isolate_domain_copy_and_recover_on_20
             .unwrap_or("");
         assert_eq!(msg, expected, "mode={m}");
         assert_no_llm_terms_or_raw_markup(msg, &format!("mcp mode={m}"));
+
+        let (lp_st, lp_body) = srv
+            .post("/api/v1/mcp-runtime/list-prompts", json!({ "server": mcp_srv }))
+            .await;
+        assert_eq!(lp_st, expected_list_status, "list-prompts status mode={m}");
+        assert_eq!(lp_body["message"], expected, "list-prompts msg mode={m}");
     }
 
     // 4. 正例恢复：同一 MCP 服务切回 HTTP 200 合法 JSON-RPC -> check 恢复 Connected 且 errorMessage 为空，三子页签正常返回数据
