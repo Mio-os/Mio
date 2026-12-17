@@ -69,7 +69,9 @@ pub use platform::{
     HostMediaCodecBackend, LinuxEnvBackend, PlatformAdapters, PrivilegedDirEntry,
     PrivilegedFileBackend, VideoInspection, WakeupSchedulerBackend, WebGrabBackend,
 };
-pub use process::{ProcessManager, ProcessStatus, WorkEnvProcessTool, WorkEnvShellTool};
+pub use process::{
+    ProcessManager, ProcessStatus, ProcessStopOutcome, WorkEnvProcessTool, WorkEnvShellTool,
+};
 pub use registry::{
     opt_positive_f64, opt_positive_u64, opt_positive_usize, resolve_safe_path, tool_groups,
     validate_known_args, Tool, ToolCallContext, ToolCatalogMeta, ToolDescriptionStore,

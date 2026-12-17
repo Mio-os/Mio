@@ -174,14 +174,8 @@ impl AgentKernel {
     pub fn snapshot_all_background_jobs(&self) -> Vec<mio_model::BackgroundJobSnapshotDto> {
         let mut jobs = self.processes.snapshot_jobs();
         for vt in self.creation_profiles.list_video_tasks() {
-            let state = match vt.phase.trim() {
-                "已完成" | "COMPLETED" => "finished",
-                "失败" | "FAILED" => "failed",
-                "已暂停" | "已停止" | "已取消" | "CANCELLED" => "cancelled",
-                _ => "running",
-            }
-            .to_string();
-            let finished_at = (state != "running").then_some(vt.updated);
+            let state_str = crate::job_goal_tools::video_phase_state(&vt.phase);
+            let finished_at = (state_str != "running").then_some(vt.updated);
             let title = if vt.prompt.trim().is_empty() {
                 format!("视频生成 · {}", vt.profile_name)
             } else {
@@ -191,11 +185,11 @@ impl AgentKernel {
                 id: vt.id,
                 env_id: "media".to_string(),
                 command: format!("video:{}", vt.profile_name),
-                state,
+                state: state_str.to_string(),
                 started_at: vt.updated,
                 finished_at,
                 exit: None,
-                error: (vt.phase == "失败").then(|| vt.detail.clone()),
+                error: (state_str == "failed").then(|| vt.detail.clone()),
                 kind: "MEDIA".to_string(),
                 title,
                 session_id: (!vt.owner.trim().is_empty()).then_some(vt.owner),
@@ -209,22 +203,16 @@ impl AgentKernel {
             });
         }
         for cj in self.creation_profiles.list_comfy_jobs() {
-            let state = match cj.state.trim() {
-                "已完成" | "COMPLETED" => "finished",
-                "失败" | "FAILED" => "failed",
-                "已暂停" | "已取消" | "CANCELLED" => "cancelled",
-                _ => "running",
-            }
-            .to_string();
+            let state_str = crate::job_goal_tools::comfy_job_state(&cj.state);
             jobs.push(mio_model::BackgroundJobSnapshotDto {
                 id: cj.id,
                 env_id: "media".to_string(),
                 command: "comfyui".to_string(),
-                state,
+                state: state_str.to_string(),
                 started_at: 0,
                 finished_at: None,
                 exit: None,
-                error: (cj.state == "失败").then(|| cj.detail.clone()),
+                error: (state_str == "failed").then(|| cj.detail.clone()),
                 kind: "MEDIA".to_string(),
                 title: "ComfyUI 图像任务".to_string(),
                 session_id: (!cj.owner.trim().is_empty()).then_some(cj.owner),
@@ -272,11 +260,7 @@ impl AgentKernel {
         if self.processes.cancel_job(id) {
             return true;
         }
-        if self.creation_profiles.get_video_task(id).is_some() {
-            self.creation_profiles.stop_video_task(id);
-            return true;
-        }
-        false
+        self.creation_profiles.stop_video_task(id)
     }
 
     pub fn tool_catalog(&self) -> Vec<mio_model::ToolDefinitionDto> {

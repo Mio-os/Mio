@@ -1,6 +1,8 @@
 //! `workenv_shell` 与 `workenv_process` 终端工具实现（支持 native / container / sandbox / adb / root 多轨路由与严格沙箱 Fail-Closed）。
 
-use crate::process::{shell_runtime_summary, ProcessManager, ProcessStatus};
+use crate::process::{
+    shell_runtime_summary, ProcessManager, ProcessStatus, ProcessStopOutcome,
+};
 use crate::registry::{
     arg_raw_str, arg_str, arg_usize, opt_positive_usize, resolve_safe_path, Tool, ToolCallContext,
     ToolResult,
@@ -371,8 +373,17 @@ impl Tool for WorkEnvProcessTool {
                 let sig = arg_str(args, "signal");
                 if sig == Some("ctrl_c") {
                     return match self.manager.stop(&ctx.session_id, pid) {
-                        Ok(()) => ToolResult::ok(format!("已向进程 {pid} 发送中断/终止信号。")),
-                        Err(e) => ToolResult::err(e),
+                        ProcessStopOutcome::Signalled => {
+                            ToolResult::ok(format!("已向进程 {pid} 发送中断/终止信号。"))
+                        }
+                        ProcessStopOutcome::AlreadyStopping => ToolResult::ok(format!(
+                            "进程 {pid} 正在终止中，无需重复发送中断信号。"
+                        )),
+                        ProcessStopOutcome::AlreadyTerminal(st) => ToolResult::err(format!(
+                            "进程 {pid} 已处于终态（{}），无法发送中断信号。",
+                            st.state_label()
+                        )),
+                        ProcessStopOutcome::NotFound => ToolResult::err(format!("未找到进程 {pid}。")),
                     };
                 }
                 let (bytes, close) = match sig {
@@ -396,8 +407,17 @@ impl Tool for WorkEnvProcessTool {
                     return ToolResult::err("缺少 process_id。");
                 };
                 match self.manager.stop(&ctx.session_id, pid) {
-                    Ok(()) => ToolResult::ok(format!("已发送终止信号给进程 {pid}。")),
-                    Err(e) => ToolResult::err(e),
+                    ProcessStopOutcome::Signalled => {
+                        ToolResult::ok(format!("已发送终止信号给进程 {pid}。"))
+                    }
+                    ProcessStopOutcome::AlreadyStopping => {
+                        ToolResult::ok(format!("进程 {pid} 正在终止中，无需重复停止。"))
+                    }
+                    ProcessStopOutcome::AlreadyTerminal(st) => ToolResult::ok(format!(
+                        "进程 {pid} 已处于终态（{}），无需重复停止。",
+                        st.state_label()
+                    )),
+                    ProcessStopOutcome::NotFound => ToolResult::err(format!("未找到进程 {pid}。")),
                 }
             }
             other => ToolResult::err(format!("不支持的 action：{other}")),
