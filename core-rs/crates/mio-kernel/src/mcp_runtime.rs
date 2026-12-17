@@ -147,11 +147,11 @@ impl McpRuntimeManager {
         };
         let opts = self.call_options_for(&server.id).await;
         let list_res = match self.client.list_tools_with_options(server, &opts).await {
-            Err(ref e) if e.status == Some(401) => {
+            Err(e) if e.status == Some(401) => {
                 if let Some(refreshed) = self.try_refresh_after_401(&server.id).await {
                     self.client.list_tools_with_options(server, &refreshed).await
                 } else {
-                    self.client.list_tools_with_options(server, &opts).await
+                    Err(e)
                 }
             }
             other => other,

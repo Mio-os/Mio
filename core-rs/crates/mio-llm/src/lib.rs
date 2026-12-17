@@ -35,7 +35,8 @@ pub use util::{
     HISTORICAL_IMAGE_LOW_WATER, MAX_HISTORICAL_IMAGES,
 };
 pub use wire_trace::{
-    extract_error_detail, format_http_error, is_textual_content_type, mask_sensitive_url,
+    extract_error_detail, format_http_error, format_http_error_for_domain,
+    http_failure_message_for_domain, is_textual_content_type, mask_sensitive_url, HttpErrorDomain,
     HttpWireTrace, SharedWireTrace, WireLogObserver, MAX_ERROR_BODY_BYTES,
 };
 
