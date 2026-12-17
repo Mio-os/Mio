@@ -320,6 +320,7 @@ impl AgentKernel {
             args,
             config,
             None,
+            tokio_util::sync::CancellationToken::new(),
         )
         .await
     }

@@ -1,6 +1,6 @@
 # 工作区、工作环境与 OS 级沙箱
 
-> **状态**：CANONICAL · **最后核对**：2026-12-16 · **覆盖范围**：Rust / JVM / Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-17 · **覆盖范围**：Rust / JVM / Android / Desktop
 
 本篇定义 `Workspace`（工作区）、`WorkEnv`（工作环境容器）、四轨 Shell、OS 级严格沙箱、Shadow-Git 检查点与 Git Worktree 隔离的权威语义，并如实标注当前双核真实达成状态（决策背景见 [ADR-0003](../adr/0003-workspace-workenv-separation-and-os-sandbox.md)）。
 
@@ -27,7 +27,7 @@
 
 ### Shell 路由、前台转后台与代码隔离
 - **四轨路由**：`strict` 强制 `sandbox`；`off` 下 `target="auto"` 优先读取默认特权轨（`adb`/`root`），否则走 `native`（JVM 可按偏好选 `container`）；未绑 `workenvId` 调 `target="container"` 立即报错。
-- **健康进程零误杀**：前台默认 `wait_seconds = 30`（范围 `1..300s`），超时自动无缝转后台返回 `process_id`；双核进程表均受硬上限约束（`16`/会话、`32`/全局、`30` 条已完成 LRU），Rust 内存日志环 `4 MiB`，JVM 落盘日志上限 `256 MiB` 并独有 `SleepCommandGuard`（拦前台 `sleep >= 25s`）与真 `SIGINT`。
+- **健康进程零误杀与前台协作取消**：前台默认 `wait_seconds = 30`（范围 `1..300s`），超时自动无缝转后台返回 `process_id`（`ForegroundKillGuard` 显式 `.disarm()`）；回合停止/取消（`/stop`、`/cancel`、`/runs/{runId}/cancel`）仅经 `3s` 协作收尾窗口与 `ForegroundKillGuard` RAII 整树强杀**当前前台等待中的命令**（Windows `taskkill /PID <pid> /T /F` + `CREATE_NO_WINDOW` / AppContainer & Low-IL Job Object；Unix `process_group(0)` + `pkill`/`kill -9 -<pgid>`），同步落定 `state="cancelled"` 并先广播 `Invalidate(background_jobs)` 再发 `Terminal(CANCELLED)`，绝不误杀已 `run_in_background=true` 或超时晋升后台的健康作业；`DELETE /api/v1/sessions/{id}` 则经 `teardown_session_runtime` → `ProcessManager::stop_all_for_session` 精准终止归属被删会话的全部运行中 Shell 进程。双核进程表均受硬上限约束（`16`/会话、`32`/全局、`30` 条已完成 LRU），Rust 内存日志环 `4 MiB`，JVM 落盘日志上限 `256 MiB` 并独有 `SleepCommandGuard`（拦前台 `sleep >= 25s`）与真 `SIGINT`。
 - **并行与快照隔离**：
   - **Git Worktree**（`isolation = "worktree"`）：Rust 建于 `<data_dir>/worktrees/<slug>`（分支 `mio/subagent/<slug>`，Windows 3×80ms 句柄重试）；JVM 建于 `<repoRoot>/.mio-worktrees/<shortId>`（分支 `mio/subagent-<shortId>`，`15s` 超时 + `GIT_TERMINAL_PROMPT=0`）。
   - **Shadow-Git 自动快照（仅 Rust）**：默认关闭（`autoCheckpoints = false`）；独立 bare 仓（`GIT_DIR` + `GIT_WORK_TREE` + 临时索引，不碰用户 `.git/`），首改工具前每回合截 1 次，跳过 `>5 MiB` 与二进制，每工作区留 `30` 份 LRU，恢复前必建 `pre_restore` 保护点（[checkpoint.rs](../../core-rs/crates/mio-tools/src/checkpoint.rs)）。

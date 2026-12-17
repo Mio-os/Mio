@@ -20,6 +20,7 @@ mod patch_parser;
 pub mod platform;
 pub mod present_tool;
 pub mod process;
+mod process_os;
 pub mod registry;
 pub mod reveal;
 pub mod sandbox;

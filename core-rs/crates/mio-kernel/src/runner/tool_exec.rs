@@ -26,6 +26,8 @@ use tokio_util::sync::CancellationToken;
 pub(crate) const MAX_CONCURRENT_READ_TOOLS: usize = 6;
 pub(crate) const DEFAULT_TOOL_TIMEOUT_SECS: u64 = 120;
 pub(crate) const LONG_WAIT_TOOL_TIMEOUT_SECS: u64 = 330;
+/// 取消触发后给予观察 `CancellationToken` 的工具（如 `workenv_shell` 杀子进程树/收口后台作业、MCP `tasks/cancel`）的有界协作收尾窗口。
+pub(crate) const COOPERATIVE_CANCEL_GRACE: Duration = Duration::from_secs(3);
 
 /// 为工具分发提供外层兜底超时（`agent_run` 由子代理自身生命周期管理，豁免硬截断）。
 pub(crate) fn outer_tool_timeout(tool_name: &str) -> Option<Duration> {
@@ -131,12 +133,19 @@ impl DbChatPorts {
                     let call_c = call.clone();
                     let offered_ref = &offered;
                     async move {
-                        let _permit = sem_c.acquire_owned().await.ok();
+                        let _permit = tokio::select! {
+                            biased;
+                            _ = cancel_c.cancelled() => return Err(AgentLoopError::Cancelled),
+                            p = sem_c.acquire_owned() => p.ok(),
+                        };
                         self.execute_single_tool(step, call_c, offered_ref, cancel_c)
                             .await
                     }
                 });
                 let results = join_all(futs).await;
+                if cancel.is_cancelled() {
+                    return Err(AgentLoopError::Cancelled);
+                }
                 let mut out = Vec::with_capacity(results.len());
                 for r in results {
                     out.push(r?);
@@ -156,6 +165,9 @@ impl DbChatPorts {
                 out
             };
 
+            if cancel.is_cancelled() {
+                return Err(AgentLoopError::Cancelled);
+            }
             for exec in executed_slice {
                 let ExecutedCall {
                     call,
@@ -397,6 +409,9 @@ impl DbChatPorts {
                                     &cancel,
                                 )
                                 .await?;
+                                if cancel.is_cancelled() {
+                                    return Err(AgentLoopError::Cancelled);
+                                }
                                 if res.is_error {
                                     exec_flow.finish_err(
                                         Some(&format!("{} 异常", call.name)),
@@ -475,6 +490,9 @@ pub(super) async fn run_with_outer_timeout<F>(
 where
     F: std::future::Future<Output = ToolResult>,
 {
+    if cancel.is_cancelled() {
+        return Err(AgentLoopError::Cancelled);
+    }
     let run_fut = async move {
         match outer_tool_timeout(tool_name) {
             None => fut.await,
@@ -488,10 +506,15 @@ where
             },
         }
     };
+    tokio::pin!(run_fut);
     tokio::select! {
         biased;
-        _ = cancel.cancelled() => Err(AgentLoopError::Cancelled),
-        res = run_fut => {
+        _ = cancel.cancelled() => {
+            // 有界协作收尾：让工具完成子进程树强杀、后台作业状态落定与事件广播，再统一返回 Cancelled。
+            let _ = tokio::time::timeout(COOPERATIVE_CANCEL_GRACE, &mut run_fut).await;
+            Err(AgentLoopError::Cancelled)
+        }
+        res = &mut run_fut => {
             if cancel.is_cancelled() {
                 Err(AgentLoopError::Cancelled)
             } else {
@@ -644,6 +667,88 @@ mod tests {
         assert_eq!(outer_tool_timeout("browser_wait"), Some(Duration::from_secs(330)));
         assert_eq!(outer_tool_timeout("workenv_read"), Some(Duration::from_secs(120)));
         assert_eq!(outer_tool_timeout("web_grab"), Some(Duration::from_secs(120)));
+    }
+
+    #[tokio::test]
+    async fn run_with_outer_timeout_grants_cooperative_teardown_grace_and_bounds_stuck_tools() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        // 1. 正例边界：观察 CancellationToken 的协作工具可在 3s 窗口内完成清理（如杀进程树）后返回 Cancelled
+        let cancel = CancellationToken::new();
+        let cleanup_done = Arc::new(AtomicBool::new(false));
+        let cleanup_c = Arc::clone(&cleanup_done);
+        let tok_c = cancel.clone();
+        let trigger = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            trigger.cancel();
+        });
+        let res = run_with_outer_timeout(
+            "workenv_shell",
+            async move {
+                tok_c.cancelled().await;
+                tokio::time::sleep(Duration::from_millis(120)).await;
+                cleanup_c.store(true, Ordering::SeqCst);
+                ToolResult::err("cleaned")
+            },
+            &cancel,
+        )
+        .await;
+        assert!(matches!(res, Err(AgentLoopError::Cancelled)));
+        assert!(
+            cleanup_done.load(Ordering::SeqCst),
+            "cooperative tool must be allowed to finish cleanup before Cancelled returns"
+        );
+
+        // 2. 反例：预取消令牌绝不轮询工具 Future
+        let pre = CancellationToken::new();
+        pre.cancel();
+        let polled = Arc::new(AtomicBool::new(false));
+        let polled_c = Arc::clone(&polled);
+        let pre_res = run_with_outer_timeout(
+            "workenv_shell",
+            async move {
+                polled_c.store(true, Ordering::SeqCst);
+                ToolResult::ok("should-not-run")
+            },
+            &pre,
+        )
+        .await;
+        assert!(matches!(pre_res, Err(AgentLoopError::Cancelled)));
+        assert!(!polled.load(Ordering::SeqCst));
+
+        // 3. 反例：不响应取消的卡死工具在 3s 有界协作窗口到期后必被强行 drop（触发 RAII Drop 守卫）并返回 Cancelled
+        struct DropFlag(Arc<AtomicBool>);
+        impl Drop for DropFlag {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::SeqCst);
+            }
+        }
+        let stuck_cancel = CancellationToken::new();
+        let stuck_trigger = stuck_cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(30)).await;
+            stuck_trigger.cancel();
+        });
+        let dropped = Arc::new(AtomicBool::new(false));
+        let guard = DropFlag(Arc::clone(&dropped));
+        let t_stuck = std::time::Instant::now();
+        let stuck_res = run_with_outer_timeout(
+            "workenv_shell",
+            async move {
+                let _hold = guard;
+                std::future::pending::<ToolResult>().await
+            },
+            &stuck_cancel,
+        )
+        .await;
+        assert!(matches!(stuck_res, Err(AgentLoopError::Cancelled)));
+        assert!(dropped.load(Ordering::SeqCst), "stuck future must be dropped after grace cutoff");
+        assert!(
+            t_stuck.elapsed() < Duration::from_secs(5),
+            "grace cutoff must stay bounded: {:?}",
+            t_stuck.elapsed()
+        );
     }
 
     #[tokio::test]

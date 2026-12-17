@@ -64,7 +64,10 @@ impl Tool for BrowserWaitTool {
             }),
         }
     }
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.cancel.is_cancelled() {
+            return ToolResult::err("已取消 browser_wait 等待。");
+        }
         let cond = arg_str(args, "condition").unwrap_or("ms");
         let timeout = opt_positive_usize(args, "timeout_ms")
             .or_else(|| opt_positive_usize(args, "ms"))
@@ -76,11 +79,20 @@ impl Tool for BrowserWaitTool {
         if cond != "ms" && val.is_none() {
             return ToolResult::err("条件等待缺少参数 value。");
         }
-        if let Some(res) = self.0.native_wait(tab, cond, val, timeout).await {
+        let native_res = tokio::select! {
+            biased;
+            _ = ctx.cancel.cancelled() => return ToolResult::err("已取消 browser_wait 等待。"),
+            res = self.0.native_wait(tab, cond, val, timeout) => res,
+        };
+        if let Some(res) = native_res {
             return map_res(res);
         }
         if cond == "ms" {
-            return map_res(self.0.wait(timeout).await);
+            return tokio::select! {
+                biased;
+                _ = ctx.cancel.cancelled() => ToolResult::err("已取消 browser_wait 等待。"),
+                res = self.0.wait(timeout) => map_res(res),
+            };
         }
         let val = val.expect("validated above");
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout);
@@ -94,7 +106,15 @@ impl Tool for BrowserWaitTool {
             other => return ToolResult::err(format!("不支持的等待条件：{other}")),
         };
         loop {
-            if let Ok(res) = self.0.eval_js(opt_tab(args), &check_js).await {
+            if ctx.cancel.is_cancelled() {
+                return ToolResult::err("已取消 browser_wait 等待。");
+            }
+            let eval_res = tokio::select! {
+                biased;
+                _ = ctx.cancel.cancelled() => return ToolResult::err("已取消 browser_wait 等待。"),
+                res = self.0.eval_js(opt_tab(args), &check_js) => res,
+            };
+            if let Ok(res) = eval_res {
                 if res.trim() == "true" {
                     return ToolResult::ok(format!("等待条件已满足：{cond} ({val})"));
                 }
@@ -102,7 +122,11 @@ impl Tool for BrowserWaitTool {
             if std::time::Instant::now() >= deadline {
                 return ToolResult::err(format!("等待超时（{timeout}ms）：条件 {cond} ({val}) 未满足。"));
             }
-            let _ = self.0.wait(250).await;
+            tokio::select! {
+                biased;
+                _ = ctx.cancel.cancelled() => return ToolResult::err("已取消 browser_wait 等待。"),
+                _ = self.0.wait(250) => {}
+            }
         }
     }
 }
@@ -326,7 +350,10 @@ impl Tool for BrowserEvalTool {
             }),
         }
     }
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.cancel.is_cancelled() {
+            return ToolResult::err("已取消 browser_eval 执行。");
+        }
         const MAX_EVAL_EXPR_CHARS: usize = 16_000;
         let Some(expr) = arg_str(args, "expression").or_else(|| arg_str(args, "script")) else {
             return ToolResult::err("缺少参数 expression。");
@@ -340,14 +367,16 @@ impl Tool for BrowserEvalTool {
         let timeout_ms = crate::registry::opt_positive_u64(args, "timeout_ms")
             .unwrap_or(15_000)
             .clamp(100, 30_000);
-        match tokio::time::timeout(
-            std::time::Duration::from_millis(timeout_ms),
-            self.0.eval_js(opt_tab(args), expr),
-        )
-        .await
-        {
-            Ok(res) => map_res(res),
-            Err(_) => ToolResult::err(format!("browser_eval 执行超时（超过 {timeout_ms}ms）。")),
+        tokio::select! {
+            biased;
+            _ = ctx.cancel.cancelled() => ToolResult::err("已取消 browser_eval 执行。"),
+            res = tokio::time::timeout(
+                std::time::Duration::from_millis(timeout_ms),
+                self.0.eval_js(opt_tab(args), expr),
+            ) => match res {
+                Ok(inner) => map_res(inner),
+                Err(_) => ToolResult::err(format!("browser_eval 执行超时（超过 {timeout_ms}ms）。")),
+            }
         }
     }
 }
