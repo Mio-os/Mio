@@ -98,5 +98,32 @@ async fn cdp_browser_tabs_new_blank_increments_tab_count_and_activates() {
         Some("cdp-tab-6")
     );
 
+    // 反例：直调 CdpBrowserBackend::open / open_with_options / navigate 遇到危险协议必在发请求前失败关闭，且绝不泄露空白标签
+    use mio_tools::BrowserBackend;
+    let direct_backend = CdpBrowserBackend::with_debug_url(format!("http://{addr}"));
+    for bad in [
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "data:text/html,<script>alert(1)</script>",
+        "vbscript:msgbox(1)",
+        "chrome://settings",
+        "https://example.com/\0evil",
+    ] {
+        assert!(direct_backend.open(bad).await.is_err(), "open must reject {bad:?}");
+        assert!(
+            direct_backend.open_with_options(bad, Some(false)).await.is_err(),
+            "open_with_options must reject {bad:?}"
+        );
+        assert!(
+            direct_backend.navigate(Some("cdp-tab-1"), bad).await.is_err(),
+            "navigate must reject {bad:?}"
+        );
+    }
+    assert_eq!(
+        tabs_state.lock().unwrap().len(),
+        6,
+        "rejected dangerous URLs must never create or leak blank CDP tabs"
+    );
+
     server.abort();
 }

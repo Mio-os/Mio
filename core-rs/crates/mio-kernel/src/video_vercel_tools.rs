@@ -296,19 +296,14 @@ impl Tool for VercelDeepseekFetchTool {
         let Some(raw) = args
             .get("url")
             .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| {
-                !s.is_empty()
-                    && s.len() <= MAX_URL_CHARS
-                    && (s.starts_with("https://") || s.starts_with("http://"))
-                    && !s.contains('@')
-            })
+            .and_then(|s| mio_llm::validate_http_url(s, "url").ok())
+            .filter(|s| s.len() <= MAX_URL_CHARS && !s.contains('@'))
         else {
             return ToolResult::err("请输入带主机名且无账号密码的 HTTP(S) 网址。");
         };
         let key = self.settings.get().vercel_gateway_api_key;
-        let res = vercel_gateway_query(&self.llm.traced_http(), &key, None, Some(raw)).await;
-        format_vercel_result("vercel_deepseek_fetch", "url", raw, res)
+        let res = vercel_gateway_query(&self.llm.traced_http(), &key, None, Some(&raw)).await;
+        format_vercel_result("vercel_deepseek_fetch", "url", &raw, res)
     }
 }
 

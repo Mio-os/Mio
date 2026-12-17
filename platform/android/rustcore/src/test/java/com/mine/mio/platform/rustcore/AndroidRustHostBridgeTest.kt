@@ -6,6 +6,9 @@ import com.mine.mio.core.browser.BrowserReadOutcome
 import com.mine.mio.core.browser.BrowserReadRequest
 import com.mine.mio.core.browser.BrowserResult
 import com.mine.mio.core.browser.BrowserTraceCall
+import com.mine.mio.core.device.DeviceBackend
+import com.mine.mio.core.device.DeviceOpResult
+import com.mine.mio.core.device.HeadlessDeviceBackend
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.model.HostPlatform
 import com.mine.mio.core.model.HostDirectoryEntry
@@ -714,5 +717,40 @@ class AndroidRustHostBridgeTest {
         val touchHidden = json.parseToJsonElement(bridge.dispatch("browser", "touch", """{"action":"tap","x":999,"y":300}""")).jsonObject
         assertFalse(touchHidden["ok"]!!.jsonPrimitive.boolean)
         assertTrue(touchHidden["error"]!!.jsonPrimitive.content.contains("reveal=true"))
+    }
+
+    @Test
+    fun `device open_url bridge fails closed on dangerous schemes and forwards valid http urls`() {
+        val opened = mutableListOf<String>()
+        val fakeDevice = object : DeviceBackend by HeadlessDeviceBackend(HostPlatform.ANDROID) {
+            override suspend fun openUrl(url: String): DeviceOpResult<String> {
+                opened += url
+                return DeviceOpResult.Ok("已打开：$url")
+            }
+        }
+        val bridge = AndroidRustHostBridge(deviceProvider = { fakeDevice })
+
+        for (bad in listOf(
+            "javascript:alert(1)",
+            "  JAVASCRIPT:alert(1) ",
+            "file:///etc/passwd",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+            "intent://scan",
+            "content://com.android.contacts/data",
+            "",
+            "   ",
+        )) {
+            val payload = buildJsonObject { put("url", bad) }.toString()
+            val resp = json.parseToJsonElement(bridge.dispatch("device", "open_url", payload)).jsonObject
+            assertFalse(resp["ok"]!!.jsonPrimitive.boolean, "device/open_url bridge must reject '$bad', got: $resp")
+        }
+        assertTrue(opened.isEmpty(), "rejected URLs must never reach DeviceBackend.openUrl")
+
+        val okResp = json.parseToJsonElement(
+            bridge.dispatch("device", "open_url", """{"url":"  https://example.com/path?q=1  "}"""),
+        ).jsonObject
+        assertTrue(okResp["ok"]!!.jsonPrimitive.boolean, "$okResp")
+        assertEquals(listOf("https://example.com/path?q=1"), opened)
     }
 }

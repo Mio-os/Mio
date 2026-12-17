@@ -41,6 +41,7 @@ pub mod workenv_validate;
 pub mod workspace;
 pub mod worktree;
 
+pub use mio_llm::{validate_http_url, validate_optional_http_url};
 pub use approval_format::{format_compact_approval_display, infer_approval_risk_warning};
 pub use browser_tools::register_browser_tools;
 pub use checkpoint::{

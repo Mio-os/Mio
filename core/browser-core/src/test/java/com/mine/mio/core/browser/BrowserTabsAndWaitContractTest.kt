@@ -109,6 +109,14 @@ class BrowserTabsAndWaitContractTest {
         assertTrue(invokeTool(tabsTool, buildJsonObject {}).isError)
         assertTrue(invokeTool(tabsTool, buildJsonObject { put("action", "list"); put("bogus", 1) }).isError)
         assertTrue(invokeTool(tabsTool, buildJsonObject { put("action", "new"); put("url", "javascript:alert(1)") }).isError)
+
+        // 同类工具回归：browser_open 入口必拒收危险协议与未知参数并放行合法 https URL
+        val openTool = browserTools(backend).first { it.definition.name == "browser_open" }
+        for (bad in listOf("javascript:alert(1)", "file:///etc/passwd", "data:text/html,hi", "vbscript:msgbox(1)", "")) {
+            assertTrue(invokeTool(openTool, buildJsonObject { put("url", bad) }).isError, "browser_open must reject '$bad'")
+        }
+        assertTrue(invokeTool(openTool, buildJsonObject { put("url", "https://example.com"); put("foo", 1) }).isError)
+        assertFalse(invokeTool(openTool, buildJsonObject { put("url", "https://example.com/ok") }).isError)
     }
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
