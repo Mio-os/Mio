@@ -166,9 +166,24 @@ async fn batch3_apply_patch_git_export_zip_appconfig_and_search_tools_e2e() {
     assert!(list_res.text.contains("sk-s***"));
     assert!(!list_res.text.contains("super-secret-token-999"));
 
+    let mut bad_patch_cfg = Map::new();
+    bad_patch_cfg.insert("domain".into(), json!("global_config"));
+    bad_patch_cfg.insert("fields".into(), json!({"memoryAutoExtract": true, "temperature": 0.4}));
+    let bad_cfg_res = kernel
+        .tools()
+        .get("config_patch")
+        .unwrap()
+        .invoke(&bad_patch_cfg, &ctx)
+        .await;
+    assert!(
+        bad_cfg_res.is_error && bad_cfg_res.text.contains("temperature"),
+        "unknown global_config field must be rejected: {}",
+        bad_cfg_res.text
+    );
+
     let mut patch_cfg = Map::new();
     patch_cfg.insert("domain".into(), json!("global_config"));
-    patch_cfg.insert("fields".into(), json!({"memoryAutoExtract": true, "temperature": 0.4}));
+    patch_cfg.insert("fields".into(), json!({"memoryAutoExtract": true, "compressTriggerPercent": 80}));
     let cfg_res = kernel
         .tools()
         .get("config_patch")
@@ -178,6 +193,7 @@ async fn batch3_apply_patch_git_export_zip_appconfig_and_search_tools_e2e() {
     assert!(!cfg_res.is_error, "{}", cfg_res.text);
     let saved_global = kernel.db().get_global_config().unwrap();
     assert_eq!(saved_global["memoryAutoExtract"], true);
+    assert_eq!(saved_global["compressTriggerPercent"], 80);
 
     // 5. search_tools 按关键词搜索到 config_* 标准工具
     let mut st_args = Map::new();

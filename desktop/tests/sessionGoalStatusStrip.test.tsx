@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MioBackendClient } from "@/api/mioClient";
 import { formatGoalProgress, normalizeActiveGoal } from "@/api/sessionGoal";
 import type { SessionGoalInfo, SessionSnapshot } from "@/api/types";
+import { Surface } from "@/designsystem";
 import { ChatStatusStrip } from "@/features/chat/composer/ChatStatusStrip";
 import { ObserverNodeInspector } from "@/features/chat/views/ObserverNodeInspector";
 import { applySnapshotPatch, dispatchServerEvent } from "@/store/chatServerEvents";
@@ -461,5 +462,84 @@ describe("BUG-0016: SessionGoal 线协议归一化、非 ACTIVE 拦截、零幽�
     expect(upperDone.className).toContain("line-through");
     expect(lowerDone.className).toContain("line-through");
     expect(inProgress.className).not.toContain("line-through");
+  });
+
+  it("BUG-0021: ChatStatusStrip 悬浮详情卡与状态胶囊启用实底不透明表面防透字，且保留展开/收起/Escape 与无障碍语义", () => {
+    const noop = vi.fn().mockResolvedValue(undefined);
+    render(
+      <>
+        <Surface slot="float" data-testid="default-glass-float">
+          普通毛玻璃浮层
+        </Surface>
+        <ChatStatusStrip
+          generating={true}
+          hasLiveParts={false}
+          liveView={null}
+          activeGoal={makeActiveGoal("核对悬浮表面可读性", 1, 3)}
+          todos={[
+            { id: "t1", text: "检查状态胶囊", status: "COMPLETED" },
+            { id: "t2", text: "检查悬浮详情卡", status: "IN_PROGRESS" },
+          ]}
+          pendingQueue={[
+            { id: "q1", preview: "下一条待发指令", createdAt: 1700000000000, texts: ["下一条待发指令"] },
+          ]}
+          onStopAndSendPending={noop}
+          onPromotePending={noop}
+          onDeletePending={noop}
+        />
+      </>,
+    );
+
+    // 反例边界：未传 opaque 的默认 Surface 不应误带 mio-surface-opaque（保护全站默认毛玻璃）
+    const defaultFloat = screen.getByTestId("default-glass-float");
+    expect(defaultFloat.className).toContain("mio-slot-float");
+    expect(defaultFloat.className).not.toContain("mio-surface-opaque");
+    expect(defaultFloat.getAttribute("data-surface-opaque")).toBeNull();
+
+    // 正例：四类状态胶囊（运行态 / 我的待发 / 目标 / 任务清单）均绑定实底不透明表面类
+    const livePill = screen.getByText("等待模型响应…").closest("[data-surface-opaque]");
+    expect(livePill).not.toBeNull();
+    expect(livePill!.className).toContain("mio-slot-pill");
+    expect(livePill!.className).toContain("mio-surface-opaque");
+
+    const queueBtn = screen.getByRole("button", { name: /我的待发 1/ });
+    const goalBtn = screen.getByRole("button", { name: /目标 · 核对悬浮表面可读性/ });
+    const todosBtn = screen.getByRole("button", { name: /任务清单 1\/2/ });
+    for (const btn of [queueBtn, goalBtn, todosBtn]) {
+      expect(btn.className).toContain("mio-slot-pill");
+      expect(btn.className).toContain("mio-surface-opaque");
+      expect(btn.getAttribute("data-surface-opaque")).toBe("true");
+      expect(btn.getAttribute("aria-expanded")).toBe("false");
+    }
+
+    // 依次打开目标 / 任务清单 / 待发浮层，校验浮层使用实底不透明 slot="float" 且 aria-expanded 同步
+    fireEvent.click(goalBtn);
+    const goalPopover = screen.getByRole("region", { name: "长程目标详情" });
+    expect(goalPopover.className).toContain("mio-slot-float");
+    expect(goalPopover.className).toContain("mio-surface-opaque");
+    expect(goalPopover.getAttribute("data-surface-opaque")).toBe("true");
+    expect(goalBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(todosBtn.getAttribute("aria-expanded")).toBe("false");
+
+    // 点击「收起」按钮可关闭浮层
+    fireEvent.click(screen.getByRole("button", { name: "收起" }));
+    expect(screen.queryByRole("region", { name: "长程目标详情" })).toBeNull();
+    expect(goalBtn.getAttribute("aria-expanded")).toBe("false");
+
+    // 打开任务清单浮层后按 Escape 关闭
+    fireEvent.click(todosBtn);
+    const todosPopover = screen.getByRole("region", { name: "任务清单详情" });
+    expect(todosPopover.className).toContain("mio-surface-opaque");
+    expect(todosBtn.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("region", { name: "任务清单详情" })).toBeNull();
+    expect(todosBtn.getAttribute("aria-expanded")).toBe("false");
+
+    // 打开待发浮层后再次点击同胶囊切换收起
+    fireEvent.click(queueBtn);
+    const queuePopover = screen.getByRole("region", { name: "排队待发详情" });
+    expect(queuePopover.className).toContain("mio-surface-opaque");
+    fireEvent.click(queueBtn);
+    expect(screen.queryByRole("region", { name: "排队待发详情" })).toBeNull();
   });
 });

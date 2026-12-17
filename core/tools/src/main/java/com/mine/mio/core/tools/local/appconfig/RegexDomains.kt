@@ -1,6 +1,7 @@
 package com.mine.mio.core.tools.local.appconfig
 
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
+import com.mine.mio.core.domain.prompt.regex.RegexEngine
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScope
@@ -68,18 +69,21 @@ internal class RegexDomainHandler(private val deps: AppConfigDeps) : ConfigDomai
         )
     }
 
-    override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent =
-        upsertScript(old = null, payload = args.fieldsPayload(REGEX_META_KEYS - "group_id"))
+    override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
+        val payload = args.fieldsPayload(REGEX_META_KEYS - "group_id")
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
+        return upsertScript(old = null, payload = payload)
+    }
 
     override suspend fun patch(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val id = args.strOrNull("id") ?: args.strOrNull("script_id") ?: return errResult("缺少脚本 id。")
         val old = deps.regexes.getById(id) ?: return errResult("显示正则脚本不存在（$id）。")
         val payload = args.fieldsPayload(REGEX_META_KEYS - "group_id")
-        val unknown = payload.keys.filterNot { it in allowedKeys }
-        if (payload.isEmpty() || payload.keys.all { it in unknown }) {
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
+        if (payload.isEmpty()) {
             return errResult("没有可应用的字段。合法字段：${allowedKeys.joinToString(", ")}")
         }
-        return upsertScript(old = old, payload = payload, unknown = unknown)
+        return upsertScript(old = old, payload = payload)
     }
 
     override suspend fun delete(args: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -93,7 +97,6 @@ internal class RegexDomainHandler(private val deps: AppConfigDeps) : ConfigDomai
     private suspend fun upsertScript(
         old: RegexScript?,
         payload: JsonObject,
-        unknown: List<String> = emptyList(),
     ): ToolResultContent {
         val owner = if (payload.isExplicitNull("owner_assistant_id")) null
         else payload.strOrNull("owner_assistant_id") ?: old?.ownerAssistantId
@@ -103,8 +106,9 @@ internal class RegexDomainHandler(private val deps: AppConfigDeps) : ConfigDomai
             RegexPlacement.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
                 ?: return errResult("placement 非法：$raw（USER_INPUT/AI_OUTPUT/REASONING）。")
         }
-        val findRegex = payload.strOrNull("find_regex") ?: old?.findRegex
+        val findRegex = payload.rawStrOrNull("find_regex") ?: old?.findRegex
         if (findRegex.isNullOrBlank()) return errResult("缺少 find_regex。")
+        RegexEngine.validatePattern(findRegex)?.let { return errResult(it) }
         val script = RegexScript(
             id = old?.id ?: UUID.randomUUID().toString(),
             name = payload.strOrNull("name") ?: old?.name ?: "未命名脚本",
@@ -121,8 +125,7 @@ internal class RegexDomainHandler(private val deps: AppConfigDeps) : ConfigDomai
         )
         return runSuspendCatching { deps.regexes.upsert(script) }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已${if (old == null) "新建" else "更新"}显示正则 ${script.id}（${script.name}，scope=${script.scope}）。$warn")
+                okResult("✅ 已${if (old == null) "新建" else "更新"}显示正则 ${script.id}（${script.name}，scope=${script.scope}）。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )
@@ -164,7 +167,9 @@ internal class RegexGroupDomainHandler(private val deps: AppConfigDeps) : Config
     }
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
-        val name = args.fieldsPayload(REGEX_META_KEYS).strOrNull("name")
+        val payload = args.fieldsPayload(REGEX_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
+        val name = payload.strOrNull("name")
             ?: return errResult("缺少 name（正则组名必填）。")
         return runSuspendCatching { deps.regexGroups.create(name) }.fold(
             onSuccess = { okResult("✅ 已创建全局显示正则组 $it（$name）。") },
@@ -174,7 +179,9 @@ internal class RegexGroupDomainHandler(private val deps: AppConfigDeps) : Config
 
     override suspend fun patch(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val id = args.strOrNull("id") ?: return errResult("缺少正则组 id。")
-        val name = args.fieldsPayload(REGEX_META_KEYS).strOrNull("name")
+        val payload = args.fieldsPayload(REGEX_META_KEYS)
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
+        val name = payload.strOrNull("name")
             ?: return errResult("缺少 name（新组名必填）。")
         return runSuspendCatching { deps.regexGroups.rename(id, name) }.fold(
             onSuccess = { okResult("✅ 已重命名显示正则组 $id → $name。") },

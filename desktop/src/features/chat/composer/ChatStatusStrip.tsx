@@ -104,6 +104,15 @@ export function ChatStatusStrip({
     }
   }, [openDetail, effectiveOpenDetail]);
 
+  useEffect(() => {
+    if (effectiveOpenDetail === null) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpenDetail(null);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [effectiveOpenDetail]);
+
   if (!liveBanner && !hasGoal && !hasTodos && !hasQueue) return null;
 
   function toggleDetail(kind: DetailKind) {
@@ -122,9 +131,21 @@ export function ChatStatusStrip({
 
   return (
     <div className="pointer-events-auto relative mx-auto mb-2 w-full max-w-[var(--mio-chat-column)]">
-      {/* 独立悬浮详情卡：定位在胶囊条上方，展开/收起零顶起消息列表 */}
+      {/* 独立悬浮详情卡：实底不透明定位在胶囊条上方，零顶起且绝不透出下方消息正文 */}
       {effectiveOpenDetail && (
-        <Surface slot="float" className="mio-pop-in absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-[16px] p-3 text-[12px]">
+        <Surface
+          slot="float"
+          opaque
+          role="region"
+          aria-label={
+            effectiveOpenDetail === "goal"
+              ? "长程目标详情"
+              : effectiveOpenDetail === "todos"
+                ? "任务清单详情"
+                : "排队待发详情"
+          }
+          className="mio-pop-in absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-[16px] p-3 text-[12px]"
+        >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="font-medium text-[var(--mio-text)]">
               {effectiveOpenDetail === "goal"
@@ -241,11 +262,14 @@ export function ChatStatusStrip({
         </Surface>
       )}
 
-      {/* 横向紧凑胶囊条（固定单行高度） */}
+      {/* 横向紧凑胶囊条（固定单行高度；实底高对比表面阻断底文透字） */}
       <div className="mio-scroll-hidden flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5">
         {liveBanner && (
           <Surface
-            as="span" slot="pill" className={`mio-pop-in inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${
+            as="span"
+            slot="pill"
+            opaque
+            className={`mio-pop-in inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${
               liveBanner.tone === "danger"
                 ? "border-[var(--mio-danger)]/40 text-[var(--mio-danger)]"
                 : liveBanner.tone === "accent"
@@ -263,6 +287,8 @@ export function ChatStatusStrip({
             as="button"
             type="button"
             slot="pill"
+            opaque
+            aria-expanded={effectiveOpenDetail === "queue"}
             onClick={() => toggleDetail("queue")}
             className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
               effectiveOpenDetail === "queue"
@@ -280,6 +306,8 @@ export function ChatStatusStrip({
             as="button"
             type="button"
             slot="pill"
+            opaque
+            aria-expanded={effectiveOpenDetail === "goal"}
             onClick={() => toggleDetail("goal")}
             className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
               effectiveOpenDetail === "goal"
@@ -297,6 +325,8 @@ export function ChatStatusStrip({
             as="button"
             type="button"
             slot="pill"
+            opaque
+            aria-expanded={effectiveOpenDetail === "todos"}
             onClick={() => toggleDetail("todos")}
             className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
               effectiveOpenDetail === "todos"

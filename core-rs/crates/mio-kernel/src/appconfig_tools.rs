@@ -1,6 +1,13 @@
 //! 统一应用配置管理工具五件套（1:1 对齐 JVM `AppConfigTools.kt`）：
 //! `config_schema` / `config_get` / `config_create` / `config_patch` / `config_delete`。
 
+use crate::appconfig_validate::{
+    allowed_fields_for, domain_schema_doc, merge_config_patch,
+    parse_and_validate_regex_group_fields, strip_nulls_for_create,
+    validate_and_normalize_assistant, validate_and_normalize_model, validate_and_normalize_preset,
+    validate_and_normalize_provider, validate_and_normalize_regex, validate_domain_fields,
+    ConfigWriteOp,
+};
 use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_llm::ToolDefinition;
@@ -116,6 +123,9 @@ impl Tool for ConfigSchemaTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+        if let Err(msg) = mio_tools::validate_known_args(self, args) {
+            return ToolResult::err(msg);
+        }
         let Some(raw) = arg_domain(args) else {
             return ToolResult::ok(
                 "可用配置域：\n\
@@ -130,36 +140,8 @@ impl Tool for ConfigSchemaTool {
                 - regex_group（集合，支持 get/create/delete）：正则分组",
             );
         };
-        let desc = match normalize_domain(raw) {
-            "global_config" => "global_config（单态，get/patch）：\n\
-                - chatModelId / compressModelId / imageModelId / advancedImageProfileId / defaultAssistantId / presetId / knowledgeBaseId: string\n\
-                - compressTriggerPercent / compressKeepPercent / compressPrecompactPercent / compressRatio: integer\n\
-                - memoryAutoExtract / regexEnabled: boolean\n\
-                - memoryExtractModelId / memoryExtractPresetId: string\n\
-                - 安全字段（localTools / workenvId / workspaceId / workspaceCwd / sandboxMode / sandboxNetwork / enabledHooks / enabledMcpServers / enabledPlugins）禁止经 config_patch 修改，请在设置界面调整。",
-            "session_config" => "session_config（单态，get/patch）：仅限修改当前会话的非安全覆盖字段（与 global_config 同口径）；禁止跨会话篡改与修改安全字段。传 null 可清除单项覆盖恢复跟随全局，传 reset=true 一键重置。",
-            "selection" => "selection（单态，只读 get）：返回 { modelId: string, assistantId: string, sessionId: string }。",
-            "provider" => "provider（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
-                - 必填：name(string), type(\"OpenAI\"|\"Claude\"|\"Google\"|\"OpenAIResponses\")\n\
-                - 可选：id(string, 省略自动生成), baseUrl(string), apiKey(string, 读时脱敏), path(string), enabled(boolean, 默认 true), thinkingPassback(boolean)\n\
-                - create 示例：{\"name\":\"Demo\",\"type\":\"OpenAI\",\"baseUrl\":\"https://api.example.com/v1\"}",
-            "model" => "model（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
-                - 必填：providerId(string), wireId(string), name(string)\n\
-                - 可选：id(string, 省略自动生成), type(\"CHAT\"|\"EMBEDDING\"|\"IMAGE\"|\"RERANK\", 默认 \"CHAT\"), contextTokens(int), temperature(number), topP(number), maxOutputTokens(int), inputModalities((\"TEXT\"|\"IMAGE\"|\"AUDIO\"|\"VIDEO\")[]), thinking(object), capabilityConfig(object)",
-            "assistant" => "assistant（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
-                - 必填：name(string)\n\
-                - 可选：id(string, 省略自动生成), description(string), personality(string), scenario(string), firstMessage(string), avatar(string), alternateGreetings(string[])",
-            "preset" => "preset（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
-                - 必填：name(string)\n\
-                - 可选：id(string, 省略自动生成), squashSystemMessages(boolean), entries(PresetEntry[])",
-            "regex" => "regex（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
-                - 必填：name(string), findRegex(string)\n\
-                - 可选：id(string, 省略自动生成), replaceString(string, 默认 \"\"), placement((\"USER_INPUT\"|\"AI_OUTPUT\"|\"REASONING\")[], 默认 []), scope(\"GLOBAL\"|\"SCOPED\", 默认 \"GLOBAL\"), disabled(boolean, 默认 false), trimStrings(string[]), ownerAssistantId(string|null), groupId(string|null), minDepth(int|null), maxDepth(int|null)\n\
-                - create 示例：{\"name\":\"脱敏\",\"findRegex\":\"foo\",\"replaceString\":\"bar\",\"placement\":[\"AI_OUTPUT\"]}",
-            "regex_group" => "regex_group（集合，get/create/delete；create 时 id 自动生成）：\n\
-                - 必填：name(string)\n\
-                - 可选：ownerAssistantId(string|null)",
-            other => return ToolResult::err(format!("未知配置域：{other}")),
+        let Some(desc) = domain_schema_doc(normalize_domain(raw)) else {
+            return ToolResult::err(format!("未知配置域：{raw}"));
         };
         ToolResult::ok(desc)
     }
@@ -197,6 +179,9 @@ impl Tool for ConfigGetTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if let Err(msg) = mio_tools::validate_known_args(self, args) {
+            return ToolResult::err(msg);
+        }
         let Some(raw) = arg_domain(args) else {
             return ToolResult::err("缺少参数 domain。");
         };
@@ -325,22 +310,39 @@ impl Tool for ConfigCreateTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+        if let Err(msg) = mio_tools::validate_known_args(self, args) {
+            return ToolResult::err(msg);
+        }
         let Some(raw) = arg_domain(args) else {
             return ToolResult::err("缺少参数 domain。");
         };
-        let Some(fields) = args.get("fields").or_else(|| args.get("payload")).cloned() else {
+        let domain = normalize_domain(raw).to_string();
+        if !DOMAINS.contains(&domain.as_str()) {
+            return ToolResult::err(format!("创建配置失败：未知配置域：{raw}"));
+        }
+        let Some(fields_val) = args.get("fields").filter(|v| !v.is_null()) else {
             return ToolResult::err("缺少参数 fields。");
         };
-        let domain = normalize_domain(raw).to_string();
+        let Some(fields_obj) = fields_val.as_object() else {
+            return ToolResult::err("创建配置失败：参数 fields 必须是 JSON 对象。");
+        };
+        if let Err(msg) = validate_domain_fields(&domain, ConfigWriteOp::Create, fields_obj) {
+            return ToolResult::err(format!("创建配置失败：{msg}"));
+        }
+        let fields_map = fields_obj.clone();
+        let cleaned_fields = strip_nulls_for_create(&domain, fields_obj);
         let events = self.events_tx.clone();
         let out: Result<Result<String, String>, mio_db::DbError> = self
             .db
             .run_blocking(move |d| match domain.as_str() {
                 "provider" => {
-                    let mut p: Provider = match serde_json::from_value(fields) {
+                    let mut p: Provider = match serde_json::from_value(cleaned_fields) {
                         Ok(v) => v,
                         Err(e) => return Ok(Err(e.to_string())),
                     };
+                    if let Err(msg) = validate_and_normalize_provider(&mut p) {
+                        return Ok(Err(msg));
+                    }
                     if p.id.trim().is_empty() {
                         p.id = Uuid::new_v4().to_string();
                     }
@@ -349,10 +351,13 @@ impl Tool for ConfigCreateTool {
                     Ok(Ok(format!("已创建提供商 {} ({})", p.name, p.id)))
                 }
                 "model" => {
-                    let mut m: ModelInfo = match serde_json::from_value(fields) {
+                    let mut m: ModelInfo = match serde_json::from_value(cleaned_fields) {
                         Ok(v) => v,
                         Err(e) => return Ok(Err(e.to_string())),
                     };
+                    if let Err(msg) = validate_and_normalize_model(&mut m) {
+                        return Ok(Err(msg));
+                    }
                     if m.id.trim().is_empty() {
                         m.id = Uuid::new_v4().to_string();
                     }
@@ -361,10 +366,13 @@ impl Tool for ConfigCreateTool {
                     Ok(Ok(format!("已创建模型 {} ({})", saved.name, saved.id)))
                 }
                 "assistant" => {
-                    let mut a: Assistant = match serde_json::from_value(fields) {
+                    let mut a: Assistant = match serde_json::from_value(cleaned_fields) {
                         Ok(v) => v,
                         Err(e) => return Ok(Err(e.to_string())),
                     };
+                    if let Err(msg) = validate_and_normalize_assistant(&mut a) {
+                        return Ok(Err(msg));
+                    }
                     if a.id.trim().is_empty() {
                         a.id = Uuid::new_v4().to_string();
                     }
@@ -373,10 +381,13 @@ impl Tool for ConfigCreateTool {
                     Ok(Ok(format!("已创建角色卡 {} ({})", a.name, a.id)))
                 }
                 "preset" => {
-                    let mut pr: TavernPreset = match serde_json::from_value(fields) {
+                    let mut pr: TavernPreset = match serde_json::from_value(cleaned_fields) {
                         Ok(v) => v,
                         Err(e) => return Ok(Err(e.to_string())),
                     };
+                    if let Err(msg) = validate_and_normalize_preset(&mut pr) {
+                        return Ok(Err(msg));
+                    }
                     if pr.id.trim().is_empty() {
                         pr.id = Uuid::new_v4().to_string();
                     }
@@ -385,10 +396,13 @@ impl Tool for ConfigCreateTool {
                     Ok(Ok(format!("已创建预设 {} ({})", pr.name, pr.id)))
                 }
                 "regex" => {
-                    let mut sc: RegexScript = match serde_json::from_value(fields) {
+                    let mut sc: RegexScript = match serde_json::from_value(cleaned_fields) {
                         Ok(v) => v,
                         Err(e) => return Ok(Err(e.to_string())),
                     };
+                    if let Err(msg) = validate_and_normalize_regex(&mut sc) {
+                        return Ok(Err(msg));
+                    }
                     if sc.id.trim().is_empty() {
                         sc.id = Uuid::new_v4().to_string();
                     }
@@ -397,9 +411,11 @@ impl Tool for ConfigCreateTool {
                     Ok(Ok(format!("已创建正则脚本 {} ({})", sc.name, sc.id)))
                 }
                 "regex_group" => {
-                    let name = fields.get("name").and_then(Value::as_str).unwrap_or("新正则组");
-                    let owner = fields.get("ownerAssistantId").and_then(Value::as_str);
-                    let id = d.create_regex_group(name, owner)?;
+                    let (name, owner) = match parse_and_validate_regex_group_fields(&fields_map) {
+                        Ok(v) => v,
+                        Err(msg) => return Ok(Err(msg)),
+                    };
+                    let id = d.create_regex_group(&name, owner.as_deref())?;
                     emit_invalidate(&events, invalidate_scopes::REGEX, Some(id.clone()));
                     Ok(Ok(format!("已创建正则分组 {name} ({id})")))
                 }
@@ -449,29 +465,31 @@ impl Tool for ConfigPatchTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if let Err(msg) = mio_tools::validate_known_args(self, args) {
+            return ToolResult::err(msg);
+        }
         let Some(raw) = arg_domain(args) else {
             return ToolResult::err("缺少参数 domain。");
         };
         let domain = normalize_domain(raw).to_string();
+        if !DOMAINS.contains(&domain.as_str()) {
+            return ToolResult::err(format!("更新配置失败：未知配置域：{raw}"));
+        }
         let id = args
             .get("id")
-            .or_else(|| args.get("session_id"))
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
         let reset = args.get("reset").and_then(Value::as_bool).unwrap_or(false);
-        let patch_obj = args
-            .get("fields")
-            .or_else(|| args.get("patch"))
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
+        let patch_obj = match args.get("fields") {
+            None | Some(Value::Null) => Map::new(),
+            Some(Value::Object(obj)) => obj.clone(),
+            Some(_) => return ToolResult::err("更新配置失败：参数 fields 必须是 JSON 对象。"),
+        };
         let fallback_sid = ctx.session_id.clone();
-        if matches!(domain.as_str(), "global_config" | "session_config") {
-            if let Err(msg) = validate_config_patch_keys(&patch_obj) {
-                return ToolResult::err(msg);
-            }
+        if let Err(msg) = validate_domain_fields(&domain, ConfigWriteOp::Patch, &patch_obj) {
+            return ToolResult::err(msg);
         }
         if domain == "session_config" {
             if let Some(ref target_sid) = id {
@@ -481,6 +499,14 @@ impl Tool for ConfigPatchTool {
                     );
                 }
             }
+        }
+        if patch_obj.is_empty() && !(domain == "session_config" && reset) {
+            let allowed = allowed_fields_for(&domain, ConfigWriteOp::Patch)
+                .map(|fs| fs.join(", "))
+                .unwrap_or_default();
+            return ToolResult::err(format!(
+                "更新配置失败：fields 不能为空，至少提供一个待修改字段。合法字段列表：[{allowed}]。"
+            ));
         }
         let events = self.events_tx.clone();
 
@@ -515,6 +541,9 @@ impl Tool for ConfigPatchTool {
                         Ok(v) => v,
                         Err(e) => return Ok(Err(e.to_string())),
                     };
+                    if let Err(msg) = validate_and_normalize_provider(&mut next) {
+                        return Ok(Err(msg));
+                    }
                     next.id = k.clone();
                     d.upsert_provider(&next)?;
                     emit_invalidate(&events, invalidate_scopes::PROVIDERS, Some(k));
@@ -529,6 +558,9 @@ impl Tool for ConfigPatchTool {
                         Ok(v) => v,
                         Err(e) => return Ok(Err(e.to_string())),
                     };
+                    if let Err(msg) = validate_and_normalize_model(&mut next) {
+                        return Ok(Err(msg));
+                    }
                     next.id = k.clone();
                     let saved = d.upsert_model(&next)?;
                     emit_invalidate(&events, invalidate_scopes::MODELS, Some(k));
@@ -543,6 +575,9 @@ impl Tool for ConfigPatchTool {
                         Ok(v) => v,
                         Err(e) => return Ok(Err(e.to_string())),
                     };
+                    if let Err(msg) = validate_and_normalize_assistant(&mut next) {
+                        return Ok(Err(msg));
+                    }
                     next.id = k.clone();
                     d.upsert_assistant(&next)?;
                     emit_invalidate(&events, invalidate_scopes::ASSISTANTS, Some(k));
@@ -557,6 +592,9 @@ impl Tool for ConfigPatchTool {
                         Ok(v) => v,
                         Err(e) => return Ok(Err(e.to_string())),
                     };
+                    if let Err(msg) = validate_and_normalize_preset(&mut next) {
+                        return Ok(Err(msg));
+                    }
                     next.id = k.clone();
                     d.upsert_preset(&next)?;
                     emit_invalidate(&events, invalidate_scopes::PRESETS, Some(k));
@@ -571,6 +609,9 @@ impl Tool for ConfigPatchTool {
                         Ok(v) => v,
                         Err(e) => return Ok(Err(e.to_string())),
                     };
+                    if let Err(msg) = validate_and_normalize_regex(&mut next) {
+                        return Ok(Err(msg));
+                    }
                     next.id = k.clone();
                     d.upsert_regex_script(&next)?;
                     emit_invalidate(&events, invalidate_scopes::REGEX, Some(k));
@@ -623,6 +664,9 @@ impl Tool for ConfigDeleteTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+        if let Err(msg) = mio_tools::validate_known_args(self, args) {
+            return ToolResult::err(msg);
+        }
         let Some(raw) = arg_domain(args) else {
             return ToolResult::err("缺少参数 domain。");
         };
@@ -698,56 +742,6 @@ impl Tool for ConfigDeleteTool {
             Ok(Ok(msg)) => ToolResult::ok(msg),
             Ok(Err(msg)) => ToolResult::err(format!("删除配置失败：{msg}")),
             Err(e) => ToolResult::err(format!("删除配置失败：{e}")),
-        }
-    }
-}
-
-fn validate_config_patch_keys(patch: &Map<String, Value>) -> Result<(), String> {
-    const BLOCKED: &[&str] = &[
-        "localTools",
-        "local_tools",
-        "workenvId",
-        "workenv_id",
-        "workspaceId",
-        "workspace_id",
-        "workspaceCwd",
-        "workspace_cwd",
-        "sandboxMode",
-        "sandbox_mode",
-        "sandboxNetwork",
-        "sandbox_network",
-        "enabledHooks",
-        "enabled_hooks",
-        "enabledMcpServers",
-        "enabled_mcp_servers",
-        "enabledPlugins",
-        "enabled_plugins",
-        "sessionPermission",
-        "session_permission",
-        "permissionMode",
-        "permission_mode",
-    ];
-    for key in patch.keys() {
-        if BLOCKED.iter().any(|b| b.eq_ignore_ascii_case(key)) {
-            return Err(format!(
-                "安全拦截：字段 '{key}' 属于权限/沙箱/工具授权边界，禁止模型通过 config_patch 自提权修改，请由用户在设置页操作。"
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn merge_config_patch(base: &mut Value, patch: &Map<String, Value>) {
-    if !base.is_object() {
-        *base = Value::Object(Map::new());
-    }
-    if let Some(obj) = base.as_object_mut() {
-        for (k, v) in patch {
-            if v.is_null() {
-                obj.remove(k);
-            } else {
-                obj.insert(k.clone(), v.clone());
-            }
         }
     }
 }
