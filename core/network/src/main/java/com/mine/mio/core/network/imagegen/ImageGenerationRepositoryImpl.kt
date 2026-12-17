@@ -62,8 +62,10 @@ class ImageGenerationRepositoryImpl(
         client.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
             check(response.isSuccessful) { "生图图片下载失败（HTTP ${response.code}）" }
             check(response.body.contentLength() <= MaxGeneratedImage) { "生成图片体积超过 20 MiB" }
-            val size = response.body.byteStream().copyTo(limitedImageOutput(output))
+            val validated = ValidatingImageOutputStream(limitedImageOutput(output))
+            val size = response.body.byteStream().copyTo(validated)
             check(size > 0) { "生图图片下载内容为空" }
+            validated.finish()
         }
     }
 
@@ -89,6 +91,7 @@ internal fun parseImagePayload(response: JsonObject): ImagePayload {
             val decoded = runCatching { Base64.getDecoder().decode(encoded) }
                 .getOrElse { error("生图响应 b64_json 解码失败（内容非合法 Base64）") }
             if (decoded.isEmpty()) error("生图响应 b64_json 解码为空")
+            requireValidGeneratedImageBytes(decoded)
             return ImagePayload.B64(decoded)
         }
         dataItem["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { return ImagePayload.Url(it) }

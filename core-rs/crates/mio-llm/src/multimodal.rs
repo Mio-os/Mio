@@ -78,7 +78,7 @@ pub async fn generate_image(
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(b64.trim())
                 .map_err(|e| LlmError::Protocol(format!("解码生图 base64 失败：{e}")))?;
-            let mime = detect_image_mime(&bytes).to_string();
+            let mime = validate_generated_image_bytes(&bytes)?.to_string();
             out.push(GeneratedMedia {
                 bytes,
                 mime,
@@ -106,12 +106,6 @@ pub async fn generate_image(
                     retry_after_ms: None,
                 });
             }
-            let mime = dl
-                .headers()
-                .get(CONTENT_TYPE)
-                .and_then(|v| v.to_str().ok())
-                .map(|s| s.split(';').next().unwrap_or("image/png").trim().to_string())
-                .unwrap_or_else(|| "image/png".to_string());
             let mut bytes = Vec::new();
             while let Some(chunk) = dl
                 .chunk()
@@ -126,6 +120,7 @@ pub async fn generate_image(
                 }
                 bytes.extend_from_slice(&chunk);
             }
+            let mime = validate_generated_image_bytes(&bytes)?.to_string();
             out.push(GeneratedMedia {
                 bytes,
                 mime,
@@ -177,11 +172,7 @@ async fn generate_image_gemini(
             let bytes = base64::engine::general_purpose::STANDARD
                 .decode(b64.trim())
                 .map_err(|e| LlmError::Protocol(e.to_string()))?;
-            let mime = p
-                .get("mimeType")
-                .and_then(Value::as_str)
-                .unwrap_or_else(|| detect_image_mime(&bytes))
-                .to_string();
+            let mime = validate_generated_image_bytes(&bytes)?.to_string();
             out.push(GeneratedMedia {
                 bytes,
                 mime,
@@ -488,18 +479,52 @@ fn is_blocked_ssrf_host(host: &str) -> bool {
     false
 }
 
-pub fn detect_image_mime(bytes: &[u8]) -> &'static str {
-    if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
-        "image/png"
-    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
-        "image/jpeg"
-    } else if bytes.starts_with(b"RIFF") && bytes.len() >= 12 && &bytes[8..12] == b"WEBP" {
-        "image/webp"
-    } else if bytes.starts_with(b"GIF8") {
-        "image/gif"
-    } else {
-        "image/png"
+/// 严格按图片文件魔数校验字节头并返回权威 MIME；空字节或损坏/非图片字节（如 HTML 错误页、纯文本）返回 `None`。
+/// 支持 PNG、JPEG、GIF (`GIF87a`/`GIF89a`)、WebP (`RIFF....WEBP`)、BMP (`BM` + 合法 BMP 头)、AVIF / HEIF (`....ftyp`)。
+pub fn sniff_valid_image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() >= 8 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
+        return Some("image/png");
     }
+    if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
+        return Some("image/jpeg");
+    }
+    if bytes.len() >= 6 && (&bytes[0..6] == b"GIF87a" || &bytes[0..6] == b"GIF89a") {
+        return Some("image/gif");
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.len() >= 26 && &bytes[0..2] == b"BM" {
+        let declared_size = u32::from_le_bytes([bytes[2], bytes[3], bytes[4], bytes[5]]);
+        let pixel_offset = u32::from_le_bytes([bytes[10], bytes[11], bytes[12], bytes[13]]);
+        let dib_size = u32::from_le_bytes([bytes[14], bytes[15], bytes[16], bytes[17]]);
+        if declared_size >= 26
+            && pixel_offset >= 26
+            && matches!(dib_size, 12 | 40 | 52 | 56 | 108 | 124)
+        {
+            return Some("image/bmp");
+        }
+    }
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        match &bytes[8..12] {
+            b"avif" | b"avis" => return Some("image/avif"),
+            b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" | b"hevm" | b"hevs"
+            | b"mif1" | b"msf1" => return Some("image/heic"),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// 校验上游生图返回的二进制字节必须携带合法图片魔数，损坏或非图片负载一律失败关闭拒收。
+pub fn validate_generated_image_bytes(bytes: &[u8]) -> Result<&'static str, LlmError> {
+    sniff_valid_image_mime(bytes)
+        .ok_or_else(|| LlmError::Protocol("上游返回的图片数据损坏或格式不受支持".into()))
+}
+
+/// 兼容展示层的兜底 MIME 推断；生图持久化与入库校验严禁调用本函数，须改用 `sniff_valid_image_mime` / `validate_generated_image_bytes`。
+pub fn detect_image_mime(bytes: &[u8]) -> &'static str {
+    sniff_valid_image_mime(bytes).unwrap_or("image/png")
 }
 
 #[cfg(test)]

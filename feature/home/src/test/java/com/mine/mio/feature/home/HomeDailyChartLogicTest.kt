@@ -2,6 +2,7 @@ package com.mine.mio.feature.home
 
 import com.mine.mio.core.model.DailyUsagePoint
 import com.mine.mio.feature.home.component.computeChartBarWidth
+import com.mine.mio.feature.home.component.computeChartVerticalLayout
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -82,5 +83,41 @@ class HomeDailyChartLogicTest {
         val bar30 = computeChartBarWidth(canvasWidthPx = 900f, count = 30, minBarWidthPx = minW, maxBarWidthPx = maxW)
         assertTrue(bar30 in minW..maxW)
         assertTrue(bar30 < maxW)
+    }
+
+    @Test
+    fun `chart vertical layout keeps peak label strictly above max bar cap and active dot`() {
+        // 标准密度（2x）：canvas=312px(156dp), label=32px(16dp), gap=10px(5dp), dotR=6px(3dp)
+        val normal = computeChartVerticalLayout(
+            canvasHeightPx = 312f,
+            peakLabelHeightPx = 32f,
+            labelGapPx = 10f,
+            dotRadiusPx = 6f,
+        )
+        val maxBarTop = normal.plotTopPx
+        val dotCenterY = (maxBarTop - 6f * 1.8f).coerceAtLeast(normal.minDotCenterYPx)
+        val dotTopEdge = dotCenterY - 6f
+        val dotBottomEdge = dotCenterY + 6f
+        assertTrue(dotTopEdge >= 32f + 10f - 1e-3f, "选中圆点上沿必须严格位于峰值标签下方并保留呼吸缝")
+        assertTrue(dotBottomEdge < maxBarTop, "选中圆点下沿必须位于最高柱顶之上，不得压盖圆角柱帽")
+        assertTrue(maxBarTop > 32f + 10f, "最高柱顶必须严格位于峰值标签下方")
+        assertTrue(normal.plotHeightPx > 200f, "留白后绘图区仍保持充足高度")
+
+        // 大字体模式（1.5x label=48px）下同样严禁重叠
+        val largeFont = computeChartVerticalLayout(
+            canvasHeightPx = 312f,
+            peakLabelHeightPx = 48f,
+            labelGapPx = 10f,
+            dotRadiusPx = 6f,
+        )
+        val largeDotTop = (largeFont.plotTopPx - 6f * 1.8f).coerceAtLeast(largeFont.minDotCenterYPx) - 6f
+        assertTrue(largeDotTop >= 48f + 10f - 1e-3f, "大字体下圆点上沿仍需严格位于峰值标签下方")
+
+        // 边界退化：极小/零画布高度不得产生非正 plotHeight 或越界负坐标
+        val zero = computeChartVerticalLayout(canvasHeightPx = 0f, peakLabelHeightPx = 32f, labelGapPx = 10f, dotRadiusPx = 6f)
+        assertEquals(1f, zero.plotHeightPx)
+        val tiny = computeChartVerticalLayout(canvasHeightPx = 40f, peakLabelHeightPx = 32f, labelGapPx = 10f, dotRadiusPx = 6f)
+        assertTrue(tiny.plotHeightPx >= 20f)
+        assertTrue(tiny.minDotCenterYPx >= 6f)
     }
 }

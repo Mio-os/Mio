@@ -17,15 +17,19 @@ class ImageGenParseTest {
         pairs.forEach { (k, v) -> put(k, v) }
     }
 
+    private val validPng = byteArrayOf(
+        0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+    )
+
     @Test
     fun `data b64 载体解码为字节`() {
-        val encoded = Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3, 4))
+        val encoded = Base64.getEncoder().encodeToString(validPng)
         val response = buildJsonObject {
             put("created", 123L)
             put("data", buildJsonArray { add(varargObject("b64_json" to encoded)) })
         }
         val payload = assertInstanceOf(ImagePayload.B64::class.java, parseImagePayload(response))
-        assertTrue(payload.decoded.contentEquals(byteArrayOf(1, 2, 3, 4)))
+        assertTrue(payload.decoded.contentEquals(validPng))
     }
 
     @Test
@@ -39,7 +43,7 @@ class ImageGenParseTest {
 
     @Test
     fun `同项 b64 与 url 并存时 b64 优先`() {
-        val encoded = Base64.getEncoder().encodeToString(byteArrayOf(9))
+        val encoded = Base64.getEncoder().encodeToString(validPng)
         val response = buildJsonObject {
             put("data", buildJsonArray { add(varargObject("b64_json" to encoded, "url" to "https://cdn/x.png")) })
         }
@@ -101,6 +105,25 @@ class ImageGenParseTest {
         }
         val e = runCatching { parseImagePayload(response) }.exceptionOrNull()
         assertTrue(e?.message?.contains("b64_json 解码失败") == true, "错误文本应可读，实际：${e?.message}")
+    }
+
+    @Test
+    fun `损坏或非图片魔数 b64 必须拒收并抛可读异常`() {
+        for (corrupt in listOf(
+            "NOT_A_REAL_PNG_CORRUPT_BYTES".toByteArray(),
+            "<html>502 Bad Gateway</html>".toByteArray(),
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47), // 截断 4 字节 PNG 头
+        )) {
+            val encoded = Base64.getEncoder().encodeToString(corrupt)
+            val response = buildJsonObject {
+                put("data", buildJsonArray { add(varargObject("b64_json" to encoded)) })
+            }
+            val e = runCatching { parseImagePayload(response) }.exceptionOrNull()
+            assertTrue(
+                e?.message?.contains(CorruptImageErrorMessage) == true,
+                "损坏字节必须报错拒收，实际：${e?.message}",
+            )
+        }
     }
 
     @Test
