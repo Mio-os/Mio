@@ -80,6 +80,60 @@ class WebSearchSettingsViewModelTest {
         assertEquals(Unit, vm.enableErrors.first())
     }
 
+    @Test
+    fun `SearXNG 非法 URL 保存与测试前即拦截，合法带空白地址裁剪保存`() = runTest(mainDispatcher) {
+        val settings = Settings()
+        var searchInvoked = 0
+        val vm = WebSearchSettingsViewModel(
+            settings,
+            WebSearchRepository { _, query, _ ->
+                searchInvoked++
+                WebSearchQueryResult(query)
+            },
+            object : ToolCatalog {
+                override fun all(): List<Tool> = emptyList()
+                override fun findByName(name: String): Tool? = null
+                override suspend fun refreshMCP(serverIds: List<String>) = Unit
+            },
+        )
+        vm.load(null, WebSearchEngine.SEARXNG)
+        advanceUntilIdle()
+
+        // 反例 1：空 URL 保存拦截
+        vm.onSave()
+        advanceUntilIdle()
+        assertEquals("请填写 SearXNG 实例地址", vm.state.value.status)
+        assertFalse(vm.state.value.finished)
+        assertTrue(settings.saved.isEmpty())
+
+        // 反例 2：非法 URL 保存与测试拦截（绝不发网络请求）
+        vm.onEdit { it.copy(connection = it.connection.copy(instanceUrl = "invalid-url")) }
+        vm.onSave()
+        advanceUntilIdle()
+        assertEquals(
+            "SearXNG 实例地址 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+            vm.state.value.status,
+        )
+        assertTrue(settings.saved.isEmpty())
+
+        vm.onTest()
+        advanceUntilIdle()
+        assertEquals(
+            "SearXNG 实例地址 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+            vm.state.value.status,
+        )
+        assertEquals(0, searchInvoked)
+
+        // 正例：合法带首尾空白地址保存成功并裁剪
+        vm.onEdit { it.copy(connection = it.connection.copy(instanceUrl = "  https://searx.example.com  ")) }
+        vm.onSave()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.finished)
+        assertNull(vm.state.value.status)
+        assertEquals(1, settings.saved.size)
+        assertEquals("https://searx.example.com", settings.saved.single().connection.instanceUrl)
+    }
+
     private fun viewModel(settings: Settings) = WebSearchSettingsViewModel(
         settings, WebSearchRepository { _, query, _ -> WebSearchQueryResult(query) },
         object : ToolCatalog {
@@ -95,6 +149,7 @@ class WebSearchSettingsViewModelTest {
         )))
         val firstWrite = CompletableDeferred<Unit>()
         val writes = mutableListOf<Boolean>()
+        val saved = mutableListOf<WebSearchService>()
 
         override suspend fun setServiceEnabled(id: String, enabled: Boolean) {
             writes += enabled
@@ -103,7 +158,10 @@ class WebSearchSettingsViewModelTest {
             settings.value = WebSearchSettings(listOf(service.copy(enabled = enabled)))
         }
 
-        override suspend fun save(service: WebSearchService, creating: Boolean) = error("unused")
+        override suspend fun save(service: WebSearchService, creating: Boolean) {
+            saved += service
+        }
+
         override suspend fun remove(id: String) = error("unused")
     }
 }
