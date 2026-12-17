@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.system.Os
 import com.mine.mio.core.domain.workenv.AdbShellExecutor
-import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.workenv.WorkEnvEngine
 import com.mine.mio.core.workenv.env.HostPrivilegeGateway
 import com.mine.mio.core.workenv.env.HostStorageGateway
@@ -55,13 +54,7 @@ object AndroidWorkEnvFactory {
             privilegeGateway = resolvedGateway,
             privilegedFileBridge = fileBridge,
             preferContainerWhenAvailable = false,
-            platformProfile = PlatformWorkEnvProfile(
-                osName = "Android",
-                abi = abi,
-                defaultKind = WorkEnvKind.ANDROID_PROOT,
-                supportsContainer = true,
-                exposeSeparateNativeShell = false,
-            ),
+            platformProfile = PlatformWorkEnvProfile.android(abi = abi),
             symlinker = { target, link -> Os.symlink(target, link) },
             // 获全文件访问授权后默认工作目录直接落 /storage/emulated/0/Mio（受控 Linux 主世界）；未授权回退私有目录
             defaultWorkingDirProvider = {

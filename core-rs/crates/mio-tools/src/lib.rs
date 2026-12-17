@@ -59,7 +59,10 @@ pub use google_tools::{
     register_google_tools, register_google_tools_with_backends, register_google_tools_with_observer,
     LensImageResolver,
 };
-pub use interaction::{AskUserTool, InteractionHub, PresentTool, TodoReadTool, TodoWriteTool};
+pub use interaction::{
+    evaluate_approval, ApprovalDecision, AskUserTool, InteractionHub, PresentTool, TodoReadTool,
+    TodoWriteTool,
+};
 pub use mcp::{
     build_mcp_app_part, parse_tool_call_result, McpCallOptions, McpClient, McpRemoteTool,
     McpRpcError, McpToolAdapter, NegotiatedHttpSession,

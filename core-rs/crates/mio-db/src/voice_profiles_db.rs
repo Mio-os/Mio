@@ -3,6 +3,7 @@
 //! 密钥存于 `provider.api_key`（经 `ApiKeyCipher` 加密），语音专有字段落 `model.capability_config` JSON。
 
 use crate::{ApiKeyCipher, DbError};
+use mio_model::VoiceProtocol;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -84,12 +85,9 @@ fn query_voice_profiles(
             .unwrap_or("")
             .to_string();
         let format = if format_raw.is_empty() {
-            match protocol.as_str() {
-                "MiMo" | "XiaomiMiMo" | "Gemini" | "DeepSeek" | "Qwen" | "StepFun" => {
-                    "wav".to_string()
-                }
-                _ => "mp3".to_string(),
-            }
+            VoiceProtocol::parse(&protocol)
+                .default_tts_format()
+                .to_string()
         } else {
             format_raw
         };
@@ -345,4 +343,91 @@ pub fn replace_voice_profiles(
     }
     tx.commit()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schema::ensure_core_schema;
+    use serde_json::json;
+
+    #[test]
+    fn voice_profiles_resolve_default_format_via_canonical_case_insensitive_protocol() {
+        let conn = Connection::open_in_memory().unwrap();
+        ensure_core_schema(&conn).unwrap();
+        let cipher = ApiKeyCipher::in_memory();
+
+        replace_voice_profiles(
+            &conn,
+            &cipher,
+            &[
+                json!({
+                    "id": "vp-gemini-alias",
+                    "name": "Gemini Alias",
+                    "kind": "TTS",
+                    "protocol": "geminitts",
+                    "baseUrl": "https://generativelanguage.googleapis.com",
+                    "apiKey": "k1",
+                    "model": "gemini-3.8-flash-lite-tts",
+                    "format": ""
+                }),
+                json!({
+                    "id": "vp-dashscope-alias",
+                    "name": "DashScope Alias",
+                    "kind": "TTS",
+                    "protocol": "dashscope",
+                    "baseUrl": "https://dashscope.aliyuncs.com/api/v1",
+                    "apiKey": "k2",
+                    "model": "qwen3-tts-flash",
+                    "format": ""
+                }),
+                json!({
+                    "id": "vp-mimo-alias",
+                    "name": "MiMo Alias",
+                    "kind": "TTS",
+                    "protocol": "xiaomimimo",
+                    "baseUrl": "https://api.xiaomimimo.com/v1",
+                    "apiKey": "k3",
+                    "model": "mimo-tts",
+                    "format": ""
+                }),
+                json!({
+                    "id": "vp-eleven",
+                    "name": "ElevenLabs",
+                    "kind": "TTS",
+                    "protocol": "elevenlabs",
+                    "baseUrl": "https://api.elevenlabs.io/v1",
+                    "apiKey": "k4",
+                    "model": "eleven_v2",
+                    "format": ""
+                }),
+                json!({
+                    "id": "vp-explicit",
+                    "name": "Explicit Ogg",
+                    "kind": "TTS",
+                    "protocol": "geminitts",
+                    "baseUrl": "https://generativelanguage.googleapis.com",
+                    "apiKey": "k5",
+                    "model": "gemini-3.8-flash-lite-tts",
+                    "format": "ogg"
+                }),
+            ],
+        )
+        .unwrap();
+
+        let rows = list_voice_profiles(&conn, &cipher).unwrap();
+        let format_of = |id: &str| {
+            rows.iter()
+                .find(|v| v["id"] == id)
+                .and_then(|v| v["format"].as_str())
+                .unwrap()
+                .to_string()
+        };
+        assert_eq!(format_of("vp-gemini-alias"), "wav");
+        assert_eq!(format_of("vp-dashscope-alias"), "wav");
+        assert_eq!(format_of("vp-mimo-alias"), "wav");
+        assert_eq!(format_of("vp-eleven"), "mp3");
+        // 显式指定格式不得被协议默认值覆写
+        assert_eq!(format_of("vp-explicit"), "ogg");
+    }
 }

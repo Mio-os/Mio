@@ -14,34 +14,16 @@ import {
   StatusBanner,
   TextInput,
 } from "@/designsystem";
-import { DisconnectedCard, validateHttpUrl } from "@/shared";
+import {
+  DisconnectedCard,
+  VIDEO_PROTOCOL_LIST,
+  getVideoProtocolSpec,
+  isWorkflowMediaProtocol,
+  validateHttpUrl,
+} from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { ComfyWorkflowFieldset, parseComfyWorkflowOrFallback } from "./ComfyWorkflowFieldset";
-
-const VIDEO_PROTOCOLS: {
-  value: VideoProtocol;
-  label: string;
-  ratios: string[];
-  durations: number[];
-  resolutions: string[];
-}[] = [
-  {
-    value: "SEEDANCE",
-    label: "火山 Seedance",
-    ratios: ["16:9", "9:16", "1:1"],
-    durations: [5, 10],
-    resolutions: ["480p", "720p"],
-  },
-  {
-    value: "HAPPYHORSE",
-    label: "阿里云通义视频",
-    ratios: ["16:9", "9:16", "1:1", "4:3", "3:4"],
-    durations: [5, 8, 10, 15],
-    resolutions: ["480P", "720P", "1080P"],
-  },
-  { value: "COMFYUI", label: "ComfyUI", ratios: ["16:9"], durations: [], resolutions: [] },
-];
 
 interface VideoProvidersSectionProps {
   createSignal: number;
@@ -126,8 +108,8 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
 
   if (!client) return <DisconnectedCard />;
 
-  const protoMeta =
-    VIDEO_PROTOCOLS.find((p) => p.value === draft?.profile.protocol) ?? VIDEO_PROTOCOLS[0];
+  const protoMeta = getVideoProtocolSpec(draft?.profile.protocol);
+  const isWorkflowProtocol = isWorkflowMediaProtocol(draft?.profile.protocol);
   const isSaved = Boolean(draft && list.some((x) => x.id === draft.profile.id));
 
   function handleCancelDraft() {
@@ -155,7 +137,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
       return;
     }
     let nextWorkflow: ComfyWorkflow | null | undefined = draft.profile.workflow;
-    if (draft.profile.protocol === "COMFYUI") {
+    if (isWorkflowMediaProtocol(draft.profile.protocol)) {
       try {
         nextWorkflow = parseComfyWorkflowOrFallback(comfyGraphJson, draft.profile.workflow);
       } catch (e) {
@@ -256,8 +238,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                     disabled={isSaved}
                     onChange={(e) => {
                       const nextProto = e.target.value as VideoProtocol;
-                      const meta =
-                        VIDEO_PROTOCOLS.find((x) => x.value === nextProto) ?? VIDEO_PROTOCOLS[0];
+                      const meta = getVideoProtocolSpec(nextProto);
                       setDraft({
                         ...draft,
                         profile: {
@@ -271,7 +252,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                     }}
                     className="disabled:opacity-60"
                   >
-                    {VIDEO_PROTOCOLS.map((p) => (
+                    {VIDEO_PROTOCOL_LIST.map((p) => (
                       <option key={p.value} value={p.value}>
                         {p.label}
                       </option>
@@ -381,7 +362,7 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                 />
               </FieldLabel>
 
-              {draft.profile.protocol === "COMFYUI" && (
+              {isWorkflowProtocol && (
                 <ComfyWorkflowFieldset
                   key={draft.profile.id}
                   client={client}

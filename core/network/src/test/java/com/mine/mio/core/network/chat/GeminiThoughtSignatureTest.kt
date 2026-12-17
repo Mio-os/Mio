@@ -216,4 +216,15 @@ class GeminiThoughtSignatureTest {
         assertEquals("你好", parts[0].jsonObject["text"]!!.jsonPrimitive.content)
         assertFalse(parts[0].jsonObject.containsKey("thoughtSignature"))
     }
+
+    @Test
+    fun `isGemini3PlusModel 正确识别 3+ 系列及 models 前缀并排除旧版本`() {
+        assertTrue(isGemini3PlusModel("gemini-3-pro"))
+        assertTrue(isGemini3PlusModel("models/gemini-3.5-flash-lite"))
+        assertTrue(isGemini3PlusModel("gemini-4-carbon"))
+        assertTrue(isGemini3PlusModel("gemini-5.0-pro"))
+        assertFalse(isGemini3PlusModel("gemini-2.5-flash"))
+        assertFalse(isGemini3PlusModel("gemini-1.5-pro"))
+        assertFalse(isGemini3PlusModel("gemini-pro"))
+    }
 }

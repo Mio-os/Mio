@@ -59,6 +59,21 @@ class SessionPermissionController(
         val stopping: Boolean = false,
     )
     private data class Execution(val ids: Set<String>, val job: Job)
+    private data class AdmittedCall(
+        val call: ToolCallContext,
+        val authorized: ToolCallContext,
+        val root: String,
+        val mode: SessionPermission,
+        val grantId: String?,
+        val target: String?,
+        val targetMode: SessionPermission?,
+        val eval: PolicyEvaluation,
+        val admission: ToolAdmission,
+    )
+    private sealed interface AdmissionOutcome {
+        data class Denied(val result: ToolResultContent) : AdmissionOutcome
+        data class Ready(val request: AdmittedCall) : AdmissionOutcome
+    }
 
     private val lock = Mutex()
     private val states = MutableStateFlow<Map<String, Session>>(emptyMap())
@@ -173,146 +188,203 @@ class SessionPermissionController(
 
     suspend fun execute(call: ToolCallContext, invoke: suspend (ToolCallContext) -> ToolResultContent): ToolResultContent =
         supervisorScope {
-            if (call.tool.definition.group == com.mine.mio.core.domain.tool.APP_CONFIG_TOOL_ID &&
-                call.arguments.keys.any { it in executionConfigKeys }
-            ) return@supervisorScope denied("执行能力设置只能由用户更改。")
+            precheckCall(call)?.let { return@supervisorScope it }
             val root = rootFor(call.sessionId)
-            if (call.tool.definition.requiresInteractionHost && (call.context.authority?.interactive != true || !hasInteractionHost(root))) {
+            if (call.tool.definition.requiresInteractionHost && !canInteractWithHost(call, root)) {
                 return@supervisorScope denied("INTERACTION_UNAVAILABLE: 当前没有可用的会话交互宿主")
             }
-            val execution = lock.withLock {
-                val records = store.records.first()
-                val mode = modeFor(call, root, records)
-                val target = targetSession(call, policyRegistry)
-                val targetMode = if (mode == SessionPermission.FULL) null else target?.let { baseline(it, records.planned) }
-                val environment = if (call.tool.definition.group == WORKENV_TOOL_ID) {
-                    environments.getForRun(call.sessionId, call.runtimeConfig)
-                } else null
-                // 工作区换绑（bindingId 变化）时清空该根会话已记忆的命令前缀，防止跨工作区沿用旧放行
-                val currentBinding = environment?.bindingId
-                if (currentBinding != null) {
-                    val prevBinding = rememberedBindings[root]
-                    if (prevBinding != null && prevBinding != currentBinding) {
-                        rememberedPrefixes.remove(root)
+            val (lease, worker) = lock.withLock {
+                when (val outcome = evaluateAdmissionLocked(call, root)) {
+                    is AdmissionOutcome.Denied -> return@supervisorScope outcome.result
+                    is AdmissionOutcome.Ready -> {
+                        val req = outcome.request
+                        val job = async(start = CoroutineStart.LAZY) { runAdmittedCall(req, invoke) }
+                        Execution(setOfNotNull(call.sessionId, root, req.target), job).also(executions::add) to job
                     }
-                    rememberedBindings[root] = currentBinding
                 }
-                val prefixes = if (call.context.authority?.interactive == true) {
-                    rememberedPrefixes[root].orEmpty()
-                } else {
-                    emptySet()
-                }
-                val eval = SessionToolPolicy.evaluate(mode, call.tool.definition, call.arguments, prefixes, policyRegistry)
-                val admission = if (targetMode == null) eval.admission else maxOf(
-                    eval.admission, SessionToolPolicy.decide(targetMode, call.tool.definition, policyRegistry),
-                )
-                if (admission == ToolAdmission.DENY) {
-                    flowHub.emitInstant(
-                        from = FlowModules.TOOLS,
-                        to = FlowModules.GUARD,
-                        label = "权限策略拒绝 · ${call.name}",
-                        phase = FlowPhase.DENY,
-                        sessionId = call.sessionId,
-                        parentSessionId = call.rootSessionId,
-                        runId = call.runId ?: call.replyId,
-                        fromPort = classifyToolPort(call.name),
-                        toPort = FlowPorts.GUARD_PERMISSION,
-                        subTarget = "permission",
-                    )
-                    return@supervisorScope denied("PERMISSION_DENIED: 当前会话权限禁止此操作。")
-                }
-                val grantId = records.fullGrants[root].takeIf { mode == SessionPermission.FULL }
-                val authorized = call.copy(
-                    permission = mode, permissionEnvironment = environment, rootSessionId = root,
-                    context = call.context.copy(authority = call.context.authority?.copy(grantId = grantId)),
-                )
-                val worker = async(start = CoroutineStart.LAZY) {
-                    if (admission == ToolAdmission.ASK) {
-                        val hookDecision = hooks.evaluatePermissionRequest(
-                            com.mine.mio.core.domain.tool.PermissionRequestContext(
-                                call = authorized,
-                                mode = mode,
-                                riskWarning = eval.riskWarning,
-                            ),
-                        )
-                        when (hookDecision) {
-                            is com.mine.mio.core.domain.tool.PermissionHookDecision.Deny -> {
-                                return@async denied("PERMISSION_DENIED: ${hookDecision.reason}")
-                            }
-                            com.mine.mio.core.domain.tool.PermissionHookDecision.Allow -> Unit
-                            com.mine.mio.core.domain.tool.PermissionHookDecision.Pass -> {
-                                if (call.context.authority?.interactive != true) {
-                                    return@async denied("INTERACTION_UNAVAILABLE: 此操作需要前台会话审批。")
-                                }
-                                val approvalFlow = flowHub.begin(
-                                    from = FlowModules.TOOLS,
-                                    to = FlowModules.GUARD,
-                                    label = "审批 ${call.name}",
-                                    sessionId = call.sessionId,
-                                    parentSessionId = call.rootSessionId,
-                                    runId = call.runId ?: call.replyId,
-                                    fromPort = classifyToolPort(call.name),
-                                    toPort = FlowPorts.GUARD_APPROVAL,
-                                    subTarget = "approval",
-                                )
-                                approvalFlow.markWaiting("等待用户审批 · ${call.name}")
-                                val answer = try {
-                                    com.mine.mio.core.domain.session.traceInterval(
-                                        "approval", { if (it.allow) "allowed" else "denied" },
-                                    ) { approvals.ask(root, authorized, eval.rememberOption, eval.riskWarning) }.also { res ->
-                                        approvalFlow.finish(
-                                            phase = if (res.allow) FlowPhase.OK else FlowPhase.DENY,
-                                            label = if (res.allow) "已批准 · ${call.name}" else "用户拒绝 · ${call.name}",
-                                        )
-                                    }
-                                } finally {
-                                    approvalFlow.close()
-                                }
-                                if (!answer.allow) {
-                                    return@async denied("操作未获当前会话批准。")
-                                }
-                                val pattern = answer.rememberPattern
-                                if (pattern != null) {
-                                    lock.withLock {
-                                        val current = store.records.first()
-                                        if (modeFor(call, root, current) == SessionPermission.GUARDED) {
-                                            rememberedPrefixes[root] = rememberedPrefixes[root].orEmpty() + pattern
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    lock.withLock {
-                        val current = store.records.first()
-                        if (mode != modeFor(call, root, current) ||
-                            (grantId != null && grantId != current.fullGrants[root]) ||
-                            (target != null && targetMode != null && targetMode != baseline(target, current.planned))
-                        ) {
-                            return@async denied("会话权限已变更，请重新发起操作。")
-                        }
-                    }
-                    currentCoroutineContext().ensureActive()
-                    invoke(authorized)
-                }
-                Execution(setOfNotNull(call.sessionId, root, target), worker).also(executions::add) to worker
             }
-            val (lease, worker) = execution
-            try {
-                worker.await()
-            } catch (e: CancellationException) {
-                currentCoroutineContext().ensureActive()
-                denied("会话权限已变更，工具执行已取消。")
-            } finally {
-                withContext(NonCancellable) {
-                    worker.join()
-                    lock.withLock {
-                        executions.remove(lease)
-                        lease.ids.forEach { id -> set(id, state(id).copy(stopping = isStopping(id))) }
-                    }
-                }
+            awaitAndReleaseExecution(lease, worker)
+        }
+
+    private fun precheckCall(call: ToolCallContext): ToolResultContent? =
+        if (call.tool.definition.group == com.mine.mio.core.domain.tool.APP_CONFIG_TOOL_ID &&
+            call.arguments.keys.any { it in executionConfigKeys }
+        ) {
+            denied("执行能力设置只能由用户更改。")
+        } else {
+            null
+        }
+
+    private fun canInteractWithHost(call: ToolCallContext, root: String): Boolean =
+        call.context.authority?.interactive == true && hasInteractionHost(root)
+
+    private suspend fun evaluateAdmissionLocked(call: ToolCallContext, root: String): AdmissionOutcome {
+        val records = store.records.first()
+        val mode = modeFor(call, root, records)
+        val target = targetSession(call, policyRegistry)
+        val targetMode = if (mode == SessionPermission.FULL) null else target?.let { baseline(it, records.planned) }
+        val environment = if (call.tool.definition.group == WORKENV_TOOL_ID) {
+            environments.getForRun(call.sessionId, call.runtimeConfig)
+        } else {
+            null
+        }
+        syncRememberedBindingLocked(root, environment?.bindingId)
+        val prefixes = if (call.context.authority?.interactive == true) rememberedPrefixes[root].orEmpty() else emptySet()
+        val eval = SessionToolPolicy.evaluate(mode, call.tool.definition, call.arguments, prefixes, policyRegistry)
+        val admission = if (targetMode == null) {
+            eval.admission
+        } else {
+            maxOf(eval.admission, SessionToolPolicy.decide(targetMode, call.tool.definition, policyRegistry))
+        }
+        if (admission == ToolAdmission.DENY) {
+            emitPermissionDeniedFlow(call)
+            return AdmissionOutcome.Denied(denied("PERMISSION_DENIED: 当前会话权限禁止此操作。"))
+        }
+        val grantId = records.fullGrants[root].takeIf { mode == SessionPermission.FULL }
+        val authorized = call.copy(
+            permission = mode,
+            permissionEnvironment = environment,
+            rootSessionId = root,
+            context = call.context.copy(authority = call.context.authority?.copy(grantId = grantId)),
+        )
+        return AdmissionOutcome.Ready(
+            AdmittedCall(call, authorized, root, mode, grantId, target, targetMode, eval, admission),
+        )
+    }
+
+    // 工作区换绑（bindingId 变化）时清空该根会话已记忆的命令前缀，防止跨工作区沿用旧放行
+    private fun syncRememberedBindingLocked(root: String, currentBinding: String?) {
+        if (currentBinding == null) return
+        val prevBinding = rememberedBindings[root]
+        if (prevBinding != null && prevBinding != currentBinding) {
+            rememberedPrefixes.remove(root)
+        }
+        rememberedBindings[root] = currentBinding
+    }
+
+    private fun emitPermissionDeniedFlow(call: ToolCallContext) {
+        flowHub.emitInstant(
+            from = FlowModules.TOOLS,
+            to = FlowModules.GUARD,
+            label = "权限策略拒绝 · ${call.name}",
+            phase = FlowPhase.DENY,
+            sessionId = call.sessionId,
+            parentSessionId = call.rootSessionId,
+            runId = call.runId ?: call.replyId,
+            fromPort = classifyToolPort(call.name),
+            toPort = FlowPorts.GUARD_PERMISSION,
+            subTarget = "permission",
+        )
+    }
+
+    private suspend fun runAdmittedCall(
+        admitted: AdmittedCall,
+        invoke: suspend (ToolCallContext) -> ToolResultContent,
+    ): ToolResultContent {
+        if (admitted.admission == ToolAdmission.ASK) {
+            obtainApprovalIfNeeded(admitted)?.let { return it }
+        }
+        if (!isPermissionStillValid(admitted)) {
+            return denied("会话权限已变更，请重新发起操作。")
+        }
+        currentCoroutineContext().ensureActive()
+        return invoke(admitted.authorized)
+    }
+
+    private suspend fun obtainApprovalIfNeeded(admitted: AdmittedCall): ToolResultContent? {
+        val hookDecision = hooks.evaluatePermissionRequest(
+            com.mine.mio.core.domain.tool.PermissionRequestContext(
+                call = admitted.authorized,
+                mode = admitted.mode,
+                riskWarning = admitted.eval.riskWarning,
+            ),
+        )
+        return when (hookDecision) {
+            is com.mine.mio.core.domain.tool.PermissionHookDecision.Deny ->
+                denied("PERMISSION_DENIED: ${hookDecision.reason}")
+            com.mine.mio.core.domain.tool.PermissionHookDecision.Allow -> null
+            com.mine.mio.core.domain.tool.PermissionHookDecision.Pass -> requestInteractiveApproval(admitted)
+        }
+    }
+
+    private suspend fun requestInteractiveApproval(admitted: AdmittedCall): ToolResultContent? {
+        if (admitted.call.context.authority?.interactive != true) {
+            return denied("INTERACTION_UNAVAILABLE: 此操作需要前台会话审批。")
+        }
+        val answer = askApprovalWithTelemetry(admitted)
+        if (!answer.allow) {
+            return denied("操作未获当前会话批准。")
+        }
+        answer.rememberPattern?.let { recordRememberedPrefix(admitted.call, admitted.root, it) }
+        return null
+    }
+
+    private suspend fun askApprovalWithTelemetry(admitted: AdmittedCall): ApprovalAnswer {
+        val call = admitted.call
+        val approvalFlow = flowHub.begin(
+            from = FlowModules.TOOLS,
+            to = FlowModules.GUARD,
+            label = "审批 ${call.name}",
+            sessionId = call.sessionId,
+            parentSessionId = call.rootSessionId,
+            runId = call.runId ?: call.replyId,
+            fromPort = classifyToolPort(call.name),
+            toPort = FlowPorts.GUARD_APPROVAL,
+            subTarget = "approval",
+        )
+        approvalFlow.markWaiting("等待用户审批 · ${call.name}")
+        return try {
+            com.mine.mio.core.domain.session.traceInterval(
+                "approval",
+                { if (it.allow) "allowed" else "denied" },
+            ) {
+                approvals.ask(admitted.root, admitted.authorized, admitted.eval.rememberOption, admitted.eval.riskWarning)
+            }.also { res ->
+                approvalFlow.finish(
+                    phase = if (res.allow) FlowPhase.OK else FlowPhase.DENY,
+                    label = if (res.allow) "已批准 · ${call.name}" else "用户拒绝 · ${call.name}",
+                )
+            }
+        } finally {
+            approvalFlow.close()
+        }
+    }
+
+    private suspend fun recordRememberedPrefix(call: ToolCallContext, root: String, pattern: String) {
+        lock.withLock {
+            val current = store.records.first()
+            if (modeFor(call, root, current) == SessionPermission.GUARDED) {
+                rememberedPrefixes[root] = rememberedPrefixes[root].orEmpty() + pattern
             }
         }
+    }
+
+    private suspend fun isPermissionStillValid(admitted: AdmittedCall): Boolean = lock.withLock {
+        val current = store.records.first()
+        val sameMode = admitted.mode == modeFor(admitted.call, admitted.root, current)
+        val sameGrant = admitted.grantId == null || admitted.grantId == current.fullGrants[admitted.root]
+        val sameTarget = admitted.target == null || admitted.targetMode == null ||
+            admitted.targetMode == baseline(admitted.target, current.planned)
+        sameMode && sameGrant && sameTarget
+    }
+
+    private suspend fun awaitAndReleaseExecution(
+        lease: Execution,
+        worker: kotlinx.coroutines.Deferred<ToolResultContent>,
+    ): ToolResultContent = try {
+        worker.await()
+    } catch (e: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        denied("会话权限已变更，工具执行已取消。")
+    } finally {
+        withContext(NonCancellable) {
+            worker.join()
+            lock.withLock {
+                executions.remove(lease)
+                lease.ids.forEach { id -> set(id, state(id).copy(stopping = isStopping(id))) }
+            }
+        }
+    }
 
     private fun modeFor(call: ToolCallContext, root: String, records: SessionPermissionRecords) = modeFor(
         call.sessionId, root, call.context, records, call.maxPermissionMode,

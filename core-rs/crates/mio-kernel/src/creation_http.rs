@@ -1,7 +1,8 @@
 //! 语音（Gemini 音色管理/复刻）、高级生图 HTTP 与 ComfyUI 工作流节点校验辅助。
 
+use mio_llm::multimodal::ImageProtocolKind;
 use mio_llm::TracedHttpClient;
-use mio_model::{GeminiVoiceDto, Provider, ProviderKind, ProviderType};
+use mio_model::{GeminiVoiceDto, Provider, ProviderKind};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -286,8 +287,10 @@ pub async fn generate_advanced_image_http(
     prompt: &str,
     aspect_ratio: &str,
 ) -> Result<Vec<u8>, String> {
+    let ptype_str = non_empty_str(profile, &["protocol", "type"]).unwrap_or("OpenAI");
+    let protocol = ImageProtocolKind::parse(ptype_str);
     let base_url = non_empty_str(profile, &["baseUrl", "endpoint"])
-        .unwrap_or("https://api.openai.com/v1")
+        .unwrap_or(protocol.default_base_url())
         .to_string();
     let model_name = non_empty_str(profile, &["wireId", "model", "modelId"])
         .unwrap_or("gpt-image-1")
@@ -297,14 +300,7 @@ pub async fn generate_advanced_image_http(
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let ptype_str = non_empty_str(profile, &["protocol", "type"]).unwrap_or("OpenAI");
-    let provider_type = if ptype_str.to_ascii_lowercase().contains("google")
-        || ptype_str.to_ascii_lowercase().contains("gemini")
-    {
-        ProviderType::Google
-    } else {
-        ProviderType::OpenAI
-    };
+    let provider_type = protocol.provider_type();
     let provider = Provider {
         id: profile
             .get("id")
