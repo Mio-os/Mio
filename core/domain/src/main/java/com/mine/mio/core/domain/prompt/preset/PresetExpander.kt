@@ -56,6 +56,7 @@ object PresetExpander {
                 e.content.isNotBlank()
         }.sortedWith(compareBy<PresetEntry> { it.injectionOrder ?: Int.MAX_VALUE }.thenBy { it.entryIndex })
         val depthIds = depthInjections.mapTo(HashSet()) { it.identifier }
+        var historyInjected = false
 
         for (e in entries) {
             if (onlyEnabled && !e.enabled) {
@@ -63,7 +64,8 @@ object PresetExpander {
                 continue
             }
             if (e.identifier == SLOT_CHAT_HISTORY) {
-                injectHistory(e, history, depthInjections, msgs, trace)
+                injectHistory(e, history, depthInjections, msgs, trace, isFallback = false)
+                historyInjected = true
                 continue
             }
             if (e.identifier in depthIds) {
@@ -76,6 +78,21 @@ object PresetExpander {
             msgs += PresetMsg(e.role, e.content, e.identifier)
             trace += PresetTrace(e.entryIndex, e.identifier, "OK role=${e.role} ${e.content.length}字符")
         }
+        // 兜底防丢：若预设缺失、未挂载或停用了 chatHistory 占位槽且历史非空，末尾自动补注历史，绝不静默丢弃用户消息。
+        if (!historyInjected && history.isNotEmpty()) {
+            val fallbackSlot = PresetEntry(
+                entryIndex = entries.size,
+                identifier = SLOT_CHAT_HISTORY,
+                name = "Chat History",
+                enabled = true,
+                role = "system",
+                content = "",
+                systemPrompt = true,
+                marker = true,
+                mounted = true,
+            )
+            injectHistory(fallbackSlot, history, depthInjections, msgs, trace, isFallback = true)
+        }
         return ExpansionResult(msgs, trace)
     }
 
@@ -85,6 +102,7 @@ object PresetExpander {
         depthEntries: List<PresetEntry>,
         msgs: MutableList<PresetMsg>,
         trace: MutableList<PresetTrace>,
+        isFallback: Boolean,
     ) {
         val at = HashMap<Int, MutableList<PresetEntry>>()
         for (d in depthEntries) {
@@ -92,6 +110,7 @@ object PresetExpander {
             val pos = (history.size - depth).coerceIn(0, history.size)
             at.getOrPut(pos) { mutableListOf() }.add(d)
         }
+        val verb = if (isFallback) "兜底展开" else "展开"
         for (k in 0..history.size) {
             for (d in at[k].orEmpty()) {
                 val depth = (d.injectionDepth ?: 0).coerceAtLeast(0)
@@ -104,7 +123,7 @@ object PresetExpander {
                     h.role, h.content, "chatHistory·${h.role}",
                     h.segments, h.reasoning, h.thinkingSignatures, h.images, h.videos,
                 )
-                trace += PresetTrace(e.entryIndex, e.identifier, "展开·${h.role} ${h.content.length}字符")
+                trace += PresetTrace(e.entryIndex, e.identifier, "$verb·${h.role} ${h.content.length}字符")
             }
         }
     }

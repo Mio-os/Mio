@@ -13,11 +13,17 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { DisconnectedCard, validateRegexPattern } from "@/shared";
+import {
+  computeReorderedRegexScripts,
+  DisconnectedCard,
+  sortDisplayRegexScripts,
+  UNGROUPED_REGEX_GROUP_ID,
+  validateRegexPattern,
+} from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
-import { useScopeRevision } from "@/store/pageCacheStore";
-import { PresetEditorPanel } from "./PresetEditorPanel";
+import { usePageCacheStore, useScopeRevision } from "@/store/pageCacheStore";
+import { createNewPresetDraft, PresetEditorPanel } from "./PresetEditorPanel";
 import { RegexEditorPanel } from "./RegexEditorPanel";
 
 /** 三套系统内置预设严禁删除（1:1 对齐双核 `BUILTIN_PRESET_IDS`）。 */
@@ -70,6 +76,7 @@ export function PromptsSection({
   const [editingRegex, setEditingRegex] = useState<{ script: RegexScript; isNew: boolean } | null>(
     null,
   );
+  const [reorderingRegex, setReorderingRegex] = useState(false);
 
   const [deletePresetTarget, setDeletePresetTarget] = useState<TavernPreset | null>(null);
   const [deleteGroupTarget, setDeleteGroupTarget] = useState<RegexGroupWithCount | null>(null);
@@ -125,22 +132,7 @@ export function PromptsSection({
       setNotice(null);
       setError(null);
       if (tab === "presets") {
-        setEditingPreset({
-          id: `preset-${Date.now()}`,
-          name: "新预设",
-          squashSystemMessages: false,
-          entries: [
-            {
-              entryIndex: 0,
-              identifier: "main",
-              name: "主指令",
-              enabled: true,
-              role: "system",
-              content: "",
-              mounted: true,
-            },
-          ],
-        });
+        setEditingPreset(createNewPresetDraft());
       } else {
         setEditingRegex({
           isNew: true,
@@ -148,7 +140,7 @@ export function PromptsSection({
             id: `rx-${Date.now()}`,
             name: "",
             groupId:
-              selectedGroupId !== "__ALL__" && selectedGroupId !== "__UNGROUPED__"
+              selectedGroupId !== "__ALL__" && selectedGroupId !== UNGROUPED_REGEX_GROUP_ID
                 ? selectedGroupId
                 : null,
             scope: "GLOBAL",
@@ -167,11 +159,15 @@ export function PromptsSection({
     lastSignalRef.current = createSignal;
   }, [createSignal, tab, selectedGroupId, regexes.length]);
 
+  const sortedRegexes = useMemo(() => sortDisplayRegexScripts(regexes), [regexes]);
+
   const filteredRegexes = useMemo(() => {
-    if (selectedGroupId === "__ALL__") return regexes;
-    if (selectedGroupId === "__UNGROUPED__") return regexes.filter((r) => !r.groupId);
-    return regexes.filter((r) => r.groupId === selectedGroupId);
-  }, [regexes, selectedGroupId]);
+    if (selectedGroupId === "__ALL__") return sortedRegexes;
+    if (selectedGroupId === UNGROUPED_REGEX_GROUP_ID) {
+      return sortedRegexes.filter((r) => !r.groupId);
+    }
+    return sortedRegexes.filter((r) => r.groupId === selectedGroupId);
+  }, [sortedRegexes, selectedGroupId]);
 
   const groupNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -208,10 +204,36 @@ export function PromptsSection({
         ...next,
         groupId: next.groupId?.trim() ? next.groupId.trim() : null,
       });
+      usePageCacheStore.getState().bumpScope("regex");
       await reload(undefined, next.id);
       setNotice(wasNew ? "正则脚本已添加" : "正则脚本已保存");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function handleMoveRegex(scriptId: string, delta: -1 | 1) {
+    if (!client || reorderingRegex) return;
+    const plan = computeReorderedRegexScripts(
+      sortedRegexes,
+      filteredRegexes.map((item) => item.id),
+      scriptId,
+      delta,
+    );
+    if (!plan || plan.changed.length === 0) return;
+    setReorderingRegex(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await Promise.all(plan.changed.map((script) => client.upsertRegexScript(script)));
+      setRegexes(plan.nextAll);
+      usePageCacheStore.getState().bumpScope("regex");
+      await reload(undefined, scriptId);
+      setNotice("正则执行顺序已更新");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setReorderingRegex(false);
     }
   }
 
@@ -329,9 +351,9 @@ export function PromptsSection({
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedGroupId("__UNGROUPED__")}
+                onClick={() => setSelectedGroupId(UNGROUPED_REGEX_GROUP_ID)}
                 className={`mio-tactile cursor-pointer rounded-full border px-3 py-1 text-[12px] ${
-                  selectedGroupId === "__UNGROUPED__"
+                  selectedGroupId === UNGROUPED_REGEX_GROUP_ID
                     ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
                     : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 text-[var(--mio-text-muted)]"
                 }`}
@@ -401,12 +423,13 @@ export function PromptsSection({
             listTitle={`显示正则（${filteredRegexes.length}）`}
             emptyIcon="Preset"
             listEmpty={filteredRegexes.length === 0}
-            listContent={filteredRegexes.map((r) => (
+            listContent={filteredRegexes.map((r, idx) => (
               <ListRow
                 key={r.id}
                 appearance="grouped"
                 active={editingRegex?.script.id === r.id}
                 dimmed={r.disabled}
+                stopTrailingPropagation
                 onClick={() => setEditingRegex({ isNew: false, script: r })}
                 title={r.name}
                 badge={
@@ -417,6 +440,32 @@ export function PromptsSection({
                   ) : undefined
                 }
                 subtitle={<span className="font-mono">{r.findRegex}</span>}
+                trailing={
+                  filteredRegexes.length > 1 ? (
+                    <div className="flex items-center gap-0.5">
+                      {idx > 0 && (
+                        <IconButton
+                          label="上移正则"
+                          size="sm"
+                          disabled={reorderingRegex}
+                          onClick={() => void handleMoveRegex(r.id, -1)}
+                        >
+                          <AppIcons.Promote className="h-3.5 w-3.5" />
+                        </IconButton>
+                      )}
+                      {idx < filteredRegexes.length - 1 && (
+                        <IconButton
+                          label="下移正则"
+                          size="sm"
+                          disabled={reorderingRegex}
+                          onClick={() => void handleMoveRegex(r.id, 1)}
+                        >
+                          <AppIcons.Demote className="h-3.5 w-3.5" />
+                        </IconButton>
+                      )}
+                    </div>
+                  ) : undefined
+                }
               />
             ))}
             detailContent={
@@ -499,6 +548,7 @@ export function PromptsSection({
           const target = deleteRegexTarget;
           setDeleteRegexTarget(null);
           await client.deleteRegexScript(target.id);
+          usePageCacheStore.getState().bumpScope("regex");
           await reload(undefined, null);
           setNotice(`已删除正则脚本：${target.name}`);
         }}

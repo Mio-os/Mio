@@ -29,6 +29,49 @@ const ROLE_BADGE_CLS: Record<string, string> = {
   assistant: "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]",
 };
 
+/** 构造标准 `chatHistory` 结构性占位槽（与双核 `DefaultPresetFactory` 字段 1:1 对齐）。 */
+export function createChatHistorySlotEntry(entryIndex: number): PresetEntry {
+  return {
+    entryIndex,
+    identifier: "chatHistory",
+    name: "对话历史",
+    enabled: true,
+    role: "system",
+    content: "",
+    injectionPosition: null,
+    injectionDepth: null,
+    injectionOrder: null,
+    systemPrompt: true,
+    marker: true,
+    forbidOverrides: false,
+    mounted: true,
+  };
+}
+
+/** 构造桌面端新建预设草稿：必含 `main` 主指令与 `chatHistory` 结构槽位，绝不遗漏对话历史。 */
+export function createNewPresetDraft(now = Date.now()): TavernPreset {
+  return {
+    id: `preset-${now}`,
+    name: "新预设",
+    squashSystemMessages: false,
+    entries: [
+      {
+        entryIndex: 0,
+        identifier: "main",
+        name: "主指令",
+        enabled: true,
+        role: "system",
+        content: "",
+        systemPrompt: true,
+        marker: false,
+        forbidOverrides: false,
+        mounted: true,
+      },
+      createChatHistorySlotEntry(1),
+    ],
+  };
+}
+
 /**
  * 提示预设右侧原位编辑器（渐进披露折叠行设计，彻底消除 15 条文本框叠框墙）：
  * 默认以紧凑发丝分隔单行展示全部条目（标题 / 角色标签 / 摘要 / 开关与排序），点开单条才展开原位编辑正文。
@@ -49,11 +92,18 @@ export function PresetEditorPanel({
     setExpandedKey(null);
   }
 
+  const hasChatHistory = preset.entries.some((e) => e.identifier === "chatHistory");
+
   function updateEntries(nextEntries: PresetEntry[]) {
     onChange({
       ...preset,
       entries: nextEntries.map((e, idx) => ({ ...e, entryIndex: idx })),
     });
+  }
+
+  function insertChatHistorySlot() {
+    if (hasChatHistory) return;
+    updateEntries([...preset.entries, createChatHistorySlotEntry(preset.entries.length)]);
   }
 
   function addEntry() {
@@ -132,32 +182,54 @@ export function PresetEditorPanel({
       </div>
 
       <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[12px] font-medium text-[var(--mio-text-muted)]">
             提示条目（{preset.entries.length}）· 点击条目展开编辑正文
           </span>
-          <Button onClick={addEntry} variant="secondary">
-            + 新增条目
-          </Button>
+          <div className="flex items-center gap-2">
+            {!hasChatHistory && (
+              <Button onClick={insertChatHistorySlot} variant="secondary">
+                + 插入对话历史槽位
+              </Button>
+            )}
+            <Button onClick={addEntry} variant="secondary">
+              + 新增条目
+            </Button>
+          </div>
         </div>
+        {!hasChatHistory && (
+          <div className="rounded-[10px] border border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-[12px] text-[var(--mio-text-muted)]">
+            当前预设未显式包含「对话历史（chatHistory）」槽位，发送时将兜底追加在末尾；建议插入槽位以精确控制历史注入位置。
+          </div>
+        )}
 
         <div className="divide-y divide-[var(--mio-hairline)] overflow-hidden rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)]">
           {preset.entries.map((entry, idx) => {
             const rowKey = entry.identifier || `idx-${idx}`;
-            const isOpen = !entry.marker && expandedKey === rowKey;
+            const isChatHistory = entry.identifier === "chatHistory";
+            const isStructuralMarker = Boolean(entry.marker || isChatHistory);
+            const isOpen = !isStructuralMarker && expandedKey === rowKey;
             const role = entry.role || "system";
             const preview = (entry.content || "").replace(/\s+/g, " ").trim();
 
             return (
               <div key={`${rowKey}-${idx}`} className={entry.enabled ? "" : "opacity-60"}>
                 <div className="flex items-center gap-2 px-3 py-2">
-                  {entry.marker ? (
+                  {isStructuralMarker ? (
                     <div className="flex min-w-0 flex-1 items-center gap-2 py-0.5 pl-1">
-                      <span className="rounded-[6px] bg-[var(--mio-surface-container)] px-1.5 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
-                        占位
+                      <span
+                        className={`shrink-0 rounded-[6px] px-1.5 py-0.5 font-mono text-[10.5px] ${
+                          isChatHistory
+                            ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                            : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
+                        }`}
+                      >
+                        {isChatHistory ? "槽位 · 对话历史" : "槽位"}
                       </span>
                       <span className="truncate text-[12.5px] text-[var(--mio-text-muted)]">
-                        {entry.name || entry.identifier}
+                        {isChatHistory
+                          ? "对话历史消息将在此位置注入"
+                          : entry.name || entry.identifier}
                       </span>
                     </div>
                   ) : (
@@ -213,7 +285,7 @@ export function PresetEditorPanel({
                         label={entry.name || entry.identifier}
                       />
                     </div>
-                    {!entry.marker && (
+                    {!isStructuralMarker && (
                       <IconButton
                         label="移除条目"
                         size="sm"

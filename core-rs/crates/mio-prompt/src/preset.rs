@@ -174,6 +174,8 @@ impl PresetExpander {
             .map(|e| e.identifier.as_str())
             .collect();
 
+        let mut history_injected = false;
+
         for e in entries {
             if only_enabled && !e.enabled {
                 trace.push(PresetTrace {
@@ -184,7 +186,8 @@ impl PresetExpander {
                 continue;
             }
             if e.identifier == SLOT_CHAT_HISTORY {
-                inject_history(e, history, &depth_injections, &mut msgs, &mut trace);
+                inject_history(e, history, &depth_injections, &mut msgs, &mut trace, false);
+                history_injected = true;
                 continue;
             }
             if depth_ids.contains(e.identifier.as_str()) {
@@ -211,6 +214,33 @@ impl PresetExpander {
             });
         }
 
+        // 兜底防丢：若预设缺失、未挂载或停用了 chatHistory 占位槽且历史非空，末尾自动补注历史，绝不静默丢弃用户消息。
+        if !history_injected && !history.is_empty() {
+            let fallback_slot = PresetEntry {
+                entry_index: entries.len() as i32,
+                identifier: SLOT_CHAT_HISTORY.to_string(),
+                name: default_name_of(SLOT_CHAT_HISTORY).to_string(),
+                enabled: true,
+                role: "system".to_string(),
+                content: String::new(),
+                injection_position: None,
+                injection_depth: None,
+                injection_order: None,
+                system_prompt: true,
+                marker: true,
+                forbid_overrides: false,
+                mounted: true,
+            };
+            inject_history(
+                &fallback_slot,
+                history,
+                &depth_injections,
+                &mut msgs,
+                &mut trace,
+                true,
+            );
+        }
+
         ExpansionResult { msgs, trace }
     }
 }
@@ -221,6 +251,7 @@ fn inject_history(
     depth_entries: &[&PresetEntry],
     msgs: &mut Vec<PresetMsg>,
     trace: &mut Vec<PresetTrace>,
+    is_fallback: bool,
 ) {
     let mut at: HashMap<usize, Vec<&PresetEntry>> = HashMap::new();
     for d in depth_entries {
@@ -228,6 +259,8 @@ fn inject_history(
         let pos = history.len().saturating_sub(depth);
         at.entry(pos).or_default().push(*d);
     }
+
+    let verb = if is_fallback { "兜底展开" } else { "展开" };
 
     for k in 0..=history.len() {
         if let Some(list) = at.get(&k) {
@@ -263,7 +296,7 @@ fn inject_history(
             trace.push(PresetTrace {
                 idx: slot_entry.entry_index,
                 identifier: slot_entry.identifier.clone(),
-                result: format!("展开·{} {}字符", h.role, h.content.chars().count()),
+                result: format!("{verb}·{} {}字符", h.role, h.content.chars().count()),
             });
         }
     }
