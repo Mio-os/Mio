@@ -330,7 +330,8 @@ export function ProvidersSection({
       setNoticeTone("info");
       setNotice(`已获取 ${valid.length} 个远端模型`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const reason = (e instanceof Error ? e.message : String(e)).trim() || "未知错误";
+      setError(reason.startsWith("获取远端模型失败") ? reason : `获取远端模型失败：${reason}`);
     } finally {
       setBusy(false);
     }

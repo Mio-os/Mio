@@ -177,26 +177,71 @@ pub fn mask_header_map(headers: &HeaderMap) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// 从上游非 2xx 响应体中提取可读的一行错误摘要（优先解析 JSON `error.message` / `message` / `detail`）。
-pub fn extract_error_detail(body: &str) -> Option<String> {
-    let trimmed = body.trim();
-    if trimmed.is_empty() {
-        return None;
+/// 上游非 2xx JSON 响应体中按优先级探测的可读错误文本路径（覆盖 OpenAI / Claude / Gemini 数组 / FastAPI / OAuth / 国内大模型常见格式）。
+const JSON_ERROR_POINTERS: &[&str] = &[
+    "/error/message",
+    "/0/error/message",
+    "/error/detail",
+    "/error/msg",
+    "/error/error_description",
+    "/message",
+    "/detail",
+    "/detail/0/msg",
+    "/error_description",
+    "/error_msg",
+    "/msg",
+    "/error",
+];
+
+/// 判断文本是否以常见 HTML/XML 错误页标记开头（防网关 502/504 整页 HTML 透传至用户横幅）。
+fn looks_like_markup(trimmed: &str) -> bool {
+    if !trimmed.starts_with('<') {
+        return false;
     }
-    if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
-        let candidate = val
-            .pointer("/error/message")
-            .or_else(|| val.get("message"))
-            .or_else(|| val.get("detail"))
-            .or_else(|| val.get("error"))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        if let Some(msg) = candidate {
-            return Some(truncate_chars(msg, 240));
+    let lower: String = trimmed.chars().take(32).flat_map(char::to_lowercase).collect();
+    if lower.starts_with("<?xml") {
+        return true;
+    }
+    if let Some(rest) = lower.strip_prefix("<!doctype") {
+        if rest.starts_with(char::is_whitespace) && rest.trim_start().starts_with("html") {
+            return true;
         }
     }
-    let single_line: String = trimmed
+    for tag in ["<html", "<head", "<body", "<div", "<p", "<h1", "<title"] {
+        if let Some(rest) = lower.strip_prefix(tag) {
+            if rest.is_empty()
+                || rest.starts_with('>')
+                || rest.starts_with('/')
+                || rest.starts_with(char::is_whitespace)
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// 判断非法/被截断的响应体是否形似截断 JSON 对象或数组（如 64 KiB 封顶截断后的 `{"error":...` / `[{"error":...`）。
+fn looks_like_truncated_json(trimmed: &str) -> bool {
+    if let Some(rest) = trimmed.strip_prefix('{') {
+        let inner = rest.trim_start();
+        return inner.is_empty() || inner.starts_with('"') || inner.starts_with('}');
+    }
+    if let Some(rest) = trimmed.strip_prefix('[') {
+        let inner = rest.trim_start();
+        if let Some(obj) = inner.strip_prefix('{') {
+            let obj_inner = obj.trim_start();
+            return obj_inner.is_empty()
+                || obj_inner.starts_with('"')
+                || obj_inner.starts_with('}');
+        }
+        return inner.is_empty() || inner.starts_with(']');
+    }
+    false
+}
+
+fn sanitize_single_line(text: &str) -> Option<String> {
+    let single_line: String = text
         .lines()
         .map(str::trim)
         .filter(|l| !l.is_empty())
@@ -207,6 +252,115 @@ pub fn extract_error_detail(body: &str) -> Option<String> {
     } else {
         Some(truncate_chars(&single_line, 240))
     }
+}
+
+/// 从上游非 2xx 响应体中提取可读的一行错误摘要（≤ 240 字符，超长带 `…`）。
+///
+/// 严格守卫：
+/// - 优先解析 JSON 错误字段（`/error/message`、`/0/error/message`、`/error/detail`、`/error/msg`、
+///   `/error/error_description`、`/message`、`/detail`、`/detail/0/msg`、`/error_description`、`/error_msg`、`/msg`、字符串 `/error`）；
+/// - HTML/XML 页面、缺少可读字符串字段的 JSON 对象/数组、以及截断 JSON（`{"...` / `[{"...`）一律返回 `None`，绝不裸露原始报文。
+pub fn extract_error_detail(body: &str) -> Option<String> {
+    let trimmed = body.trim();
+    if trimmed.is_empty() || looks_like_markup(trimmed) {
+        return None;
+    }
+    if let Ok(val) = serde_json::from_str::<Value>(trimmed) {
+        return match val {
+            Value::Object(_) | Value::Array(_) => {
+                for ptr in JSON_ERROR_POINTERS {
+                    if let Some(s) = val
+                        .pointer(ptr)
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        if !looks_like_markup(s) && !looks_like_truncated_json(s) {
+                            return sanitize_single_line(s);
+                        }
+                    }
+                }
+                None
+            }
+            Value::String(s) => {
+                let s = s.trim();
+                if s.is_empty() || looks_like_markup(s) || looks_like_truncated_json(s) {
+                    None
+                } else {
+                    sanitize_single_line(s)
+                }
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => None,
+        };
+    }
+    if looks_like_truncated_json(trimmed) {
+        return None;
+    }
+    sanitize_single_line(trimmed)
+}
+
+/// 上游 HTTP 非 2xx 错误提示的业务域（防止 MCP / OAuth 等非大模型出站调用误套
+/// 「模型 ID / API 密钥 / 提供商设置 / 余额不足」等 LLM 专属文案）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HttpErrorDomain {
+    /// 大模型 / 嵌入 / 精排 / 语音 / 多模态服务商。
+    LlmProvider,
+    /// MCP 服务（Streamable HTTP / Legacy SSE）。
+    McpServer,
+    /// MCP OAuth 2.1 发现、动态客户端注册与令牌交换/刷新。
+    OAuth,
+}
+
+/// 按业务域将上游 HTTP 非 2xx 状态码映射为面向用户的中文可读基础提示。
+pub fn http_failure_message_for_domain(domain: HttpErrorDomain, code: u16) -> String {
+    match domain {
+        HttpErrorDomain::LlmProvider => match code {
+            400 => "请求被拒绝（400）：请求参数不符合服务端要求".to_string(),
+            401 => "认证失败（401）：API 密钥无效或已过期，请检查提供商设置".to_string(),
+            403 => "无访问权限（403）：密钥被拒绝或无权访问该模型".to_string(),
+            404 => "接口不存在（404）：请检查基础地址与模型 ID".to_string(),
+            429 => "触发限流（429）：请求过频或余额不足，请稍后重试".to_string(),
+            500..=599 => format!("服务端错误（{code}）：服务暂时不可用，请稍后重试"),
+            _ => format!("请求失败（{code}）"),
+        },
+        HttpErrorDomain::McpServer => match code {
+            400 => "MCP 请求被拒绝（400）：请求参数不符合服务端要求".to_string(),
+            401 => "MCP 认证失败（401）：凭据无效或已过期，请检查 OAuth 授权或自定义请求头"
+                .to_string(),
+            403 => {
+                "MCP 无访问权限（403）：当前凭据被拒绝，请检查 OAuth 授权或自定义请求头".to_string()
+            }
+            404 => "MCP 接口不存在（404）：请检查 MCP 服务 URL 与路径是否正确".to_string(),
+            429 => "MCP 触发限流（429）：请求过于频繁，请稍后重试".to_string(),
+            500..=599 => format!("MCP 服务端错误（{code}）：服务暂时不可用，请稍后重试"),
+            _ => format!("MCP 请求失败（{code}）"),
+        },
+        HttpErrorDomain::OAuth => match code {
+            400 => "OAuth 请求被拒绝（400）：请求参数不符合授权服务端要求".to_string(),
+            401 => "OAuth 认证失败（401）：授权凭据无效或已过期，请重新发起 OAuth 授权".to_string(),
+            403 => "OAuth 无访问权限（403）：当前请求被授权服务拒绝，请检查 OAuth 授权配置"
+                .to_string(),
+            404 => "OAuth 接口不存在（404）：请检查 MCP 服务 URL 或授权端点地址".to_string(),
+            429 => "OAuth 触发限流（429）：请求过于频繁，请稍后重试".to_string(),
+            500..=599 => format!("OAuth 服务端错误（{code}）：授权服务暂时不可用，请稍后重试"),
+            _ => format!("OAuth 请求失败（{code}）"),
+        },
+    }
+}
+
+/// 按业务域将上游非 2xx HTTP 状态码与原始响应体格式化为面向用户的中文可读错误文案（全仓唯一收口原语）。
+pub fn format_http_error_for_domain(domain: HttpErrorDomain, code: u16, body: &str) -> String {
+    let base = http_failure_message_for_domain(domain, code);
+    match extract_error_detail(body) {
+        Some(detail) => format!("{base}：{detail}"),
+        None => base,
+    }
+}
+
+/// 将 LLM 服务商非 2xx HTTP 状态码与原始响应体格式化为面向用户的中文可读错误文案
+/// （等价于 `format_http_error_for_domain(HttpErrorDomain::LlmProvider, code, body)`）。
+pub fn format_http_error(code: u16, body: &str) -> String {
+    format_http_error_for_domain(HttpErrorDomain::LlmProvider, code, body)
 }
 
 /// 脱敏 URL 中的敏感查询参数（如 Google `?key=`、R2 `?X-Amz-Signature=`），保留非敏感参数原样。
@@ -317,4 +471,260 @@ fn now_epoch_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extract_error_detail_parses_all_canonical_json_fields_and_plain_text() {
+        let cases = [
+            (
+                r#"{"error":{"message":"Injected Mock HTTP 500 on /v1/models","type":"mock_fault"}}"#,
+                "Injected Mock HTTP 500 on /v1/models",
+            ),
+            (
+                r#"[{"error":{"code":429,"message":"Gemini array quota exceeded"}}]"#,
+                "Gemini array quota exceeded",
+            ),
+            (r#"{"error":{"detail":"nested detail err"}}"#, "nested detail err"),
+            (r#"{"error":{"msg":"nested msg err"}}"#, "nested msg err"),
+            (
+                r#"{"error":{"error_description":"nested oauth err"}}"#,
+                "nested oauth err",
+            ),
+            (r#"{"message":"top message err"}"#, "top message err"),
+            (r#"{"detail":"fastapi detail err"}"#, "fastapi detail err"),
+            (
+                r#"{"detail":[{"loc":["body","model"],"msg":"field required","type":"value_error.missing"}]}"#,
+                "field required",
+            ),
+            (
+                r#"{"error":"invalid_client","error_description":"Client auth failed"}"#,
+                "Client auth failed",
+            ),
+            (r#"{"error_msg":"vendor error_msg"}"#, "vendor error_msg"),
+            (r#"{"msg":"vendor msg"}"#, "vendor msg"),
+            (r#"{"error":"rate_limit_exceeded"}"#, "rate_limit_exceeded"),
+            (
+                "  Upstream overloaded \n\n  please retry  ",
+                "Upstream overloaded please retry",
+            ),
+            ("Unauthorized", "Unauthorized"),
+            ("[ERROR] upstream overloaded", "[ERROR] upstream overloaded"),
+        ];
+        for (raw, expected) in cases {
+            assert_eq!(
+                extract_error_detail(raw).as_deref(),
+                Some(expected),
+                "raw={raw}"
+            );
+        }
+
+        // 超长纯文本按 240 字符截断并附省略号
+        let long_plain = "a".repeat(260);
+        let detail = extract_error_detail(&long_plain).expect("plain text must extract");
+        assert_eq!(detail.chars().count(), 241);
+        assert!(detail.ends_with('…'));
+    }
+
+    #[test]
+    fn extract_error_detail_rejects_html_xml_opaque_and_truncated_json() {
+        let forbidden = [
+            "",
+            "   \n\t  ",
+            "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>",
+            "<!doctype   html><title>Error</title>",
+            "<html><head><title>500</title></head><body>Oops</body></html>",
+            "<head><title>Bad Gateway</title></head>",
+            "<body>Service Unavailable</body>",
+            "<div class=\"err\">500</div>",
+            "<p>Server Error</p>",
+            "<h1>502 Bad Gateway</h1>",
+            "<title>504 Gateway Time-out</title>",
+            r#"<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code></Error>"#,
+            r#"{"error":{"type":"mock_fault","code":500}}"#,
+            r#"{"code":500,"retryable":false}"#,
+            r#"{"detail":[{"type":"value_error.missing"}]}"#,
+            r#"[{"code":500}]"#,
+            r#"{}"#,
+            r#"[]"#,
+            r#"{"error":{"message":500}}"#,
+            r#"{"error":{"message":"   "}}"#,
+            r#"null"#,
+            r#"500"#,
+            r#"true"#,
+            r#"{"error":{"type":"big""#,
+            "{\n  \"error\": {\"code\": 500",
+            r#"[{"error":"#,
+            "[\n  {\"error\": {\"message\": \"cut",
+            r#"{"error":{"message":"<!DOCTYPE html><html>502</html>"}}"#,
+        ];
+        for raw in forbidden {
+            assert_eq!(
+                extract_error_detail(raw),
+                None,
+                "must NOT leak raw payload for input: {raw:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn format_http_error_formats_chinese_status_without_raw_json_or_html() {
+        let body_500 =
+            r#"{"error":{"message":"Injected Mock HTTP 500 on /v1/models","type":"mock_fault"}}"#;
+        assert_eq!(
+            format_http_error(500, body_500),
+            "服务端错误（500）：服务暂时不可用，请稍后重试：Injected Mock HTTP 500 on /v1/models"
+        );
+
+        let body_429 = r#"{"error":{"message":"Injected Mock Rate Limit 429 on /v1/models","type":"rate_limit_error"}}"#;
+        assert_eq!(
+            format_http_error(429, body_429),
+            "触发限流（429）：请求过频或余额不足，请稍后重试：Injected Mock Rate Limit 429 on /v1/models"
+        );
+
+        let opaque = r#"{"error":{"type":"mock_fault","code":500}}"#;
+        let msg_opaque = format_http_error(500, opaque);
+        assert_eq!(msg_opaque, "服务端错误（500）：服务暂时不可用，请稍后重试");
+        assert!(!msg_opaque.contains('{') && !msg_opaque.contains("mock_fault"));
+
+        let html = "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>";
+        let msg_html = format_http_error(502, html);
+        assert_eq!(msg_html, "服务端错误（502）：服务暂时不可用，请稍后重试");
+        assert!(!msg_html.contains('<'));
+
+        assert_eq!(
+            format_http_error(401, r#"{"error":{"type":"auth_fail"}}"#),
+            "认证失败（401）：API 密钥无效或已过期，请检查提供商设置"
+        );
+        assert_eq!(
+            format_http_error(404, ""),
+            "接口不存在（404）：请检查基础地址与模型 ID"
+        );
+    }
+
+    #[test]
+    fn format_http_error_for_domain_isolates_mcp_and_oauth_copy_from_llm_terms() {
+        const FORBIDDEN_LLM_TERMS: &[&str] = &[
+            "模型 ID",
+            "API 密钥",
+            "提供商设置",
+            "该模型",
+            "余额不足",
+        ];
+
+        // MCP 域精确文案覆盖（400/401/403/404/429/500/502/418）
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::McpServer,
+                404,
+                "Unknown POST path: /mcp"
+            ),
+            "MCP 接口不存在（404）：请检查 MCP 服务 URL 与路径是否正确：Unknown POST path: /mcp"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::McpServer, 401, ""),
+            "MCP 认证失败（401）：凭据无效或已过期，请检查 OAuth 授权或自定义请求头"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::McpServer, 403, ""),
+            "MCP 无访问权限（403）：当前凭据被拒绝，请检查 OAuth 授权或自定义请求头"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::McpServer, 429, ""),
+            "MCP 触发限流（429）：请求过于频繁，请稍后重试"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::McpServer, 400, ""),
+            "MCP 请求被拒绝（400）：请求参数不符合服务端要求"
+        );
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::McpServer,
+                500,
+                r#"{"error":{"type":"mock_fault","code":500}}"#
+            ),
+            "MCP 服务端错误（500）：服务暂时不可用，请稍后重试"
+        );
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::McpServer,
+                502,
+                "<!DOCTYPE html><html><body>502 Bad Gateway</body></html>"
+            ),
+            "MCP 服务端错误（502）：服务暂时不可用，请稍后重试"
+        );
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::McpServer,
+                500,
+                r#"{"error":{"type":"truncated""#
+            ),
+            "MCP 服务端错误（500）：服务暂时不可用，请稍后重试"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::McpServer, 418, ""),
+            "MCP 请求失败（418）"
+        );
+
+        // OAuth 域精确文案覆盖（400/401/403/404/429/500/502/418）
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::OAuth, 404, ""),
+            "OAuth 接口不存在（404）：请检查 MCP 服务 URL 或授权端点地址"
+        );
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::OAuth,
+                401,
+                r#"{"error":"invalid_token","error_description":"Token expired"}"#
+            ),
+            "OAuth 认证失败（401）：授权凭据无效或已过期，请重新发起 OAuth 授权：Token expired"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::OAuth, 403, ""),
+            "OAuth 无访问权限（403）：当前请求被授权服务拒绝，请检查 OAuth 授权配置"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::OAuth, 429, ""),
+            "OAuth 触发限流（429）：请求过于频繁，请稍后重试"
+        );
+        assert_eq!(
+            format_http_error_for_domain(HttpErrorDomain::OAuth, 400, ""),
+            "OAuth 请求被拒绝（400）：请求参数不符合授权服务端要求"
+        );
+        assert_eq!(
+            format_http_error_for_domain(
+                HttpErrorDomain::OAuth,
+                502,
+                "<html><body>Bad Gateway</body></html>"
+            ),
+            "OAuth 服务端错误（502）：授权服务暂时不可用，请稍后重试"
+        );
+
+        // 反例全量扫测：MCP 与 OAuth 任意状态码绝不混入 LLM 术语，且绝不泄露原始 JSON/HTML
+        for domain in [HttpErrorDomain::McpServer, HttpErrorDomain::OAuth] {
+            for code in [400, 401, 403, 404, 429, 500, 502, 503, 418] {
+                for body in [
+                    "",
+                    r#"{"error":{"type":"mock_fault","code":500}}"#,
+                    "<!DOCTYPE html><html><body>502</body></html>",
+                    r#"{"error":{"type":"cut""#,
+                ] {
+                    let msg = format_http_error_for_domain(domain, code, body);
+                    for term in FORBIDDEN_LLM_TERMS {
+                        assert!(
+                            !msg.contains(term),
+                            "domain={domain:?} code={code} leaked LLM term {term:?}: {msg}"
+                        );
+                    }
+                    assert!(
+                        !msg.contains('{') && !msg.contains('<'),
+                        "domain={domain:?} code={code} leaked raw markup/json: {msg}"
+                    );
+                }
+            }
+        }
+    }
 }

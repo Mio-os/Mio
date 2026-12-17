@@ -60,6 +60,15 @@ fun ProviderDetailScreen(
         onShowPickerChange = { showPicker = it },
         onSave = { viewModel.onSave() },
         onTestConnection = viewModel::onTestConnection,
-        onOpenModelPicker = { showPicker = true },
+        onOpenModelPicker = {
+            showPicker = true
+            if (!uiState.availableModelsLoading &&
+                uiState.availableModels.isEmpty() &&
+                uiState.availableModelsError == null
+            ) {
+                viewModel.onRefreshModels()
+            }
+        },
+        onRetryFetchModels = viewModel::onRefreshModels,
     )
 }

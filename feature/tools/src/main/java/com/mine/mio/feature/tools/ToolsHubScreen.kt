@@ -20,6 +20,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.plugin.InstalledPlugin
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.SheetAction
@@ -29,6 +30,7 @@ import com.mine.mio.core.model.McpServer
 import com.mine.mio.feature.tools.component.McpServerEditorDialog
 import com.mine.mio.core.designsystem.theme.MioTheme
 import org.koin.androidx.compose.koinViewModel
+import java.util.UUID
 
 // 「工具集合」页：底部药丸三段 = 本地工具（默认第一位）/ MCP / 插件（D11 三源同构），内容体复用原页面。
 // 插件段 2026-11-09 改形：纯工具源——导入/安装链 UI 收拢 PluginImportHost，内容体 = PluginContent 原地展开。
@@ -42,31 +44,33 @@ fun ToolsHubScreen(
     mcpViewModel: McpServersViewModel = koinViewModel(),
     pluginViewModel: PluginViewModel = koinViewModel(),
 ) {
-    // 默认第一位 = 本地工具
     var tab by rememberSaveable { mutableIntStateOf(0) }
-
+    val snackbarState = rememberAppSnackbarState()
     val toolSets by localToolsViewModel.toolSetsFlow.collectAsStateWithLifecycle()
     val showPluginsTab by localToolsViewModel.showPluginsTab.collectAsStateWithLifecycle()
     val servers by mcpViewModel.servers.collectAsStateWithLifecycle()
     val mcpLoaded by mcpViewModel.loaded.collectAsStateWithLifecycle()
     val connectionStates by mcpViewModel.connectionStates.collectAsStateWithLifecycle()
     val serverStatuses by mcpViewModel.serverStatuses.collectAsStateWithLifecycle()
+    val mcpEditorSaving by mcpViewModel.editorSaving.collectAsStateWithLifecycle()
+    val mcpEditorError by mcpViewModel.editorError.collectAsStateWithLifecycle()
     val plugins by pluginViewModel.plugins.collectAsStateWithLifecycle()
     val brokenPlugins by pluginViewModel.brokenPlugins.collectAsStateWithLifecycle()
-    var showCreate by remember { mutableStateOf(false) }
+    var createDraft by remember { mutableStateOf<McpServer?>(null) }
     var menuFor by remember { mutableStateOf<McpServer?>(null) }
     var deleteTarget by remember { mutableStateOf<McpServer?>(null) }
     var showPluginImport by remember { mutableStateOf(false) }
-    // 插件三点动作目标与待确认卸载目标（id to 名称，兼容正常与已失效插件）
     var pluginMenuFor by remember { mutableStateOf<InstalledPlugin?>(null) }
     var pluginDeleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     LaunchedEffect(mcpLoaded) { if (mcpLoaded) mcpViewModel.refresh() }
+    LaunchedEffect(mcpViewModel) { mcpViewModel.events.collect { snackbarState.show(it) } }
     LaunchedEffect(showPluginsTab) { if (!showPluginsTab && tab >= 2) tab = 0 }
-
-    // 顶栏「+」：MCP 段 = 添加服务；插件段 = 导入二选一（zip / 工作环境）；本地工具段无新建语义
     LaunchedEffect(tab) {
-        if (tab != 1) showCreate = false
+        if (tab != 1) {
+            createDraft = null
+            mcpViewModel.clearEditorError()
+        }
         if (tab != 2) showPluginImport = false
     }
 
@@ -91,7 +95,10 @@ fun ToolsHubScreen(
         onTabSelect = { tab = it },
         topBarActions = {
             when (tab) {
-                1 -> IconButton(onClick = { showCreate = true }) {
+                1 -> IconButton(onClick = {
+                    mcpViewModel.clearEditorError()
+                    createDraft = McpServer(id = UUID.randomUUID().toString(), name = "")
+                }) {
                     Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.tools_mcp_add))
                 }
                 2 -> if (showPluginsTab) IconButton(onClick = { showPluginImport = true }) {
@@ -134,14 +141,20 @@ fun ToolsHubScreen(
         onDismissSheet = { showPluginImport = false },
     )
 
-    // MCP 的新增/动作/删除弹层（与独立页同源逻辑，页面内局部态）
-    if (showCreate) {
+    // MCP 新建弹窗：草稿 id 仅在点击「+」时生成，重组/保存失败均保留草稿，仅落库成功后关闭
+    createDraft?.let { draft ->
         McpServerEditorDialog(
-            initial = McpServer(id = java.util.UUID.randomUUID().toString(), name = ""),
+            initial = draft,
             isCreate = true,
-            onSave = { mcpViewModel.upsert(it); showCreate = false },
+            saving = mcpEditorSaving,
+            saveError = mcpEditorError,
+            onClearSaveError = mcpViewModel::clearEditorError,
+            onSave = { mcpViewModel.upsert(it, onSuccess = { createDraft = null }) },
             onDelete = null,
-            onDismiss = { showCreate = false },
+            onDismiss = {
+                mcpViewModel.clearEditorError()
+                createDraft = null
+            },
         )
     }
     menuFor?.let { target ->

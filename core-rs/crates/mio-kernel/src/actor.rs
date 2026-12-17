@@ -22,6 +22,7 @@ use mio_tools::{
     WorkEnvStore, WorkspaceStore,
 };
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex as AsyncMutex};
@@ -130,7 +131,10 @@ pub enum SessionCommand {
         run_id: String,
         outcome: TurnOutcome,
     },
-    Shutdown,
+    Shutdown {
+        discard_partial: bool,
+        reply: Option<oneshot::Sender<Option<tokio::task::JoinHandle<()>>>>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -142,6 +146,8 @@ pub struct SubmitReply {
 struct ActiveRun {
     run_id: String,
     cancel: CancellationToken,
+    discard_on_cancel: Arc<AtomicBool>,
+    task: Option<tokio::task::JoinHandle<()>>,
 }
 
 /// 每会话独立 Tokio Actor：持有本会话的 `SessionInbox`、活跃运行句柄与在飞展示态。
@@ -186,65 +192,23 @@ pub struct SessionActor {
 impl SessionActor {
     #[allow(clippy::too_many_arguments)]
     pub fn spawn(
-        session_id: String,
-        db: MioDb,
-        llm: LlmClient,
-        retry_config: LlmRetryConfig,
-        events_tx: broadcast::Sender<ServerEvent>,
-        runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
+        session_id: String, db: MioDb, llm: LlmClient, retry_config: LlmRetryConfig,
+        events_tx: broadcast::Sender<ServerEvent>, runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
         sessions: Weak<AsyncMutex<HashMap<String, mpsc::Sender<SessionCommand>>>>,
-        tools: Arc<ToolRegistry>,
-        tool_reveal: ToolRevealRegistry,
-        context_views: ContextViewStore,
-        tool_spills: ToolOutputSpillStore,
-        goals: GoalStore,
-        tool_descriptions: ToolDescriptionStore,
-        interactions: Arc<InteractionHub>,
-        workspaces: Arc<WorkspaceStore>,
-        workenvs: Arc<WorkEnvStore>,
-        skills: Arc<SkillStore>,
-        knowledge_pipeline: KnowledgePipeline,
-        memory: MemoryStore,
-        memory_extractor: MemoryAutoExtractor,
-        trace: SessionTraceStore,
-        hooks: AgentHookBus,
-        mcp_runtime: McpRuntimeManager,
-        plugins: Arc<PluginStore>,
-        plugin_runtime: PluginRuntimeBundle,
-        automations: AutomationStore,
-        round_auto_tx: mpsc::UnboundedSender<(String, String)>,
+        tools: Arc<ToolRegistry>, tool_reveal: ToolRevealRegistry, context_views: ContextViewStore,
+        tool_spills: ToolOutputSpillStore, goals: GoalStore, tool_descriptions: ToolDescriptionStore,
+        interactions: Arc<InteractionHub>, workspaces: Arc<WorkspaceStore>, workenvs: Arc<WorkEnvStore>,
+        skills: Arc<SkillStore>, knowledge_pipeline: KnowledgePipeline, memory: MemoryStore,
+        memory_extractor: MemoryAutoExtractor, trace: SessionTraceStore, hooks: AgentHookBus,
+        mcp_runtime: McpRuntimeManager, plugins: Arc<PluginStore>, plugin_runtime: PluginRuntimeBundle,
+        automations: AutomationStore, round_auto_tx: mpsc::UnboundedSender<(String, String)>,
         user_profile: UserProfileStore,
     ) -> mpsc::Sender<SessionCommand> {
         Self::spawn_with_idle_ttl(
-            session_id,
-            db,
-            llm,
-            retry_config,
-            events_tx,
-            runs,
-            sessions,
-            SESSION_ACTOR_IDLE_TTL,
-            tools,
-            tool_reveal,
-            context_views,
-            tool_spills,
-            goals,
-            tool_descriptions,
-            interactions,
-            workspaces,
-            workenvs,
-            skills,
-            knowledge_pipeline,
-            memory,
-            memory_extractor,
-            trace,
-            hooks,
-            mcp_runtime,
-            plugins,
-            plugin_runtime,
-            automations,
-            round_auto_tx,
-            user_profile,
+            session_id, db, llm, retry_config, events_tx, runs, sessions, SESSION_ACTOR_IDLE_TTL,
+            tools, tool_reveal, context_views, tool_spills, goals, tool_descriptions, interactions,
+            workspaces, workenvs, skills, knowledge_pipeline, memory, memory_extractor, trace,
+            hooks, mcp_runtime, plugins, plugin_runtime, automations, round_auto_tx, user_profile,
         )
     }
 
@@ -281,6 +245,16 @@ impl SessionActor {
         user_profile: UserProfileStore,
     ) -> mpsc::Sender<SessionCommand> {
         let (tx, rx) = mpsc::channel(64);
+        let inbox = {
+            let sid = session_id.clone();
+            let tx_ev = events_tx.clone();
+            SessionInbox::with_on_change(move |items| {
+                let _ = tx_ev.send(ServerEvent::PendingQueueState {
+                    session_id: sid.clone(),
+                    items,
+                });
+            })
+        };
         let actor = Self {
             session_id,
             rx,
@@ -311,7 +285,7 @@ impl SessionActor {
             automations,
             round_auto_tx,
             user_profile,
-            inbox: SessionInbox::new(),
+            inbox,
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
             active_run: None,
             hard_stopped: false,
@@ -381,7 +355,6 @@ impl SessionActor {
                     if self.active_run.is_some() {
                         match self.inbox.try_offer_turn(parts, source) {
                             Ok(item) => {
-                                self.publish_pending_queue();
                                 let _ = reply.send(Ok(SubmitReply {
                                     run_id: item.id,
                                     queued: true,
@@ -501,7 +474,6 @@ impl SessionActor {
                         continue;
                     }
                     if self.inbox.try_offer_steer(parts, source).is_ok() {
-                        self.publish_pending_queue();
                         let _ = reply.send(true);
                     } else {
                         let _ = reply.send(false);
@@ -516,11 +488,9 @@ impl SessionActor {
                         continue;
                     }
                     self.inbox.offer_receipt(receipt_id, parts, source);
-                    self.publish_pending_queue();
                     // 若父会话当前已空闲且未被用户硬停止，立即拉起后续回合消费该回执
                     if !self.hard_stopped && self.active_run.is_none() {
                         if let Some(next) = self.inbox.take_next_turn() {
-                            self.publish_pending_queue();
                             let next_run_id = Uuid::new_v4().to_string();
                             let next_reply_id = Uuid::new_v4().to_string();
                             let next_source = RunSource::parse_wire(&next.source);
@@ -546,23 +516,14 @@ impl SessionActor {
                 }
                 SessionCommand::PromotePending { pending_id, reply } => {
                     let ok = self.inbox.promote(&pending_id);
-                    if ok {
-                        self.publish_pending_queue();
-                    }
                     let _ = reply.send(ok);
                 }
                 SessionCommand::RemovePending { pending_id, reply } => {
                     let ok = self.inbox.remove(&pending_id);
-                    if ok {
-                        self.publish_pending_queue();
-                    }
                     let _ = reply.send(ok);
                 }
                 SessionCommand::TakePending { pending_id, reply } => {
                     let taken = self.inbox.take_by_id(&pending_id).map(|i| i.parts);
-                    if taken.is_some() {
-                        self.publish_pending_queue();
-                    }
                     let _ = reply.send(taken);
                 }
                 SessionCommand::TakePendingItem { pending_id, reply } => {
@@ -570,9 +531,6 @@ impl SessionActor {
                         .inbox
                         .take_by_id(&pending_id)
                         .map(|i| (i.parts, i.source));
-                    if taken.is_some() {
-                        self.publish_pending_queue();
-                    }
                     let _ = reply.send(taken);
                 }
                 SessionCommand::Snapshot { reply } => {
@@ -583,7 +541,7 @@ impl SessionActor {
                     let todos = self.interactions.todos(&self.session_id);
                     let snap = SessionSnapshotDto {
                         session_id: self.session_id.clone(),
-                        running: self.active_run.is_some() || live.running,
+                        running: live.running,
                         live: live.live,
                         goal: self.goals.get(&self.session_id).map(|g| g.to_json()),
                         approvals,
@@ -630,6 +588,13 @@ impl SessionActor {
                         .unwrap_or(false)
                     {
                         self.active_run = None;
+                        if let Ok(mut live) = self.live_state.lock() {
+                            if live.live.as_ref().and_then(|v| v.run_id.as_deref())
+                                == Some(run_id.as_str())
+                            {
+                                live.clear();
+                            }
+                        }
                     }
                     // 非定时触发回合完成时，推进所有匹配的 ROUNDS 自动化游标并派发到期任务
                     if outcome.state == "COMPLETED" && finished_source != RunSource::Schedule {
@@ -646,7 +611,6 @@ impl SessionActor {
                     // 未被用户硬停止时，优先拉起排队回合；若无排队且存在活跃长期目标则自动续跑下一轮
                     if !self.hard_stopped && self.active_run.is_none() {
                         if let Some(next) = self.inbox.take_next_turn() {
-                            self.publish_pending_queue();
                             let next_run_id = Uuid::new_v4().to_string();
                             let next_reply_id = Uuid::new_v4().to_string();
                             let next_source = RunSource::parse_wire(&next.source);
@@ -695,8 +659,26 @@ impl SessionActor {
                         }
                     }
                 }
-                SessionCommand::Shutdown => {
-                    self.cancel_active();
+                SessionCommand::Shutdown {
+                    discard_partial,
+                    reply,
+                } => {
+                    self.hard_stopped = true;
+                    self.goals.stop(&self.session_id);
+                    let handle = self.active_run.take().and_then(|mut active| {
+                        if discard_partial {
+                            active.discard_on_cancel.store(true, Ordering::SeqCst);
+                        }
+                        active.cancel.cancel();
+                        active.task.take()
+                    });
+                    if let Ok(mut live) = self.live_state.lock() {
+                        live.clear();
+                    }
+                    self.rx.close();
+                    if let Some(tx) = reply {
+                        let _ = tx.send(handle);
+                    }
                     break;
                 }
             }
@@ -722,10 +704,10 @@ impl SessionActor {
             );
         }
 
-        self.active_run = Some(ActiveRun {
-            run_id: run_id.clone(),
-            cancel: cancel.clone(),
-        });
+        let discard_on_cancel = Arc::new(AtomicBool::new(false));
+        if let Ok(mut live) = self.live_state.lock() {
+            live.begin_turn(&run_id, &spec.reply_id);
+        }
 
         let runner = ChatTurnRunner {
             db: self.db.clone(),
@@ -755,11 +737,25 @@ impl SessionActor {
             user_profile: self.user_profile.clone(),
         };
         let self_tx = self.self_tx.clone();
-        tokio::spawn(async move {
-            let outcome = runner.execute(spec, cancel).await;
-            let _ = self_tx
-                .send(SessionCommand::RunFinished { run_id, outcome })
+        let run_id_for_task = run_id.clone();
+        let cancel_for_task = cancel.clone();
+        let discard_for_task = discard_on_cancel.clone();
+        let handle = tokio::spawn(async move {
+            let outcome = runner
+                .execute(spec, cancel_for_task, discard_for_task)
                 .await;
+            let _ = self_tx
+                .send(SessionCommand::RunFinished {
+                    run_id: run_id_for_task,
+                    outcome,
+                })
+                .await;
+        });
+        self.active_run = Some(ActiveRun {
+            run_id,
+            cancel,
+            discard_on_cancel,
+            task: Some(handle),
         });
     }
 
@@ -767,13 +763,6 @@ impl SessionActor {
         let active = self.active_run.as_ref()?;
         active.cancel.cancel();
         Some(active.run_id.clone())
-    }
-
-    fn publish_pending_queue(&self) {
-        let _ = self.events_tx.send(ServerEvent::PendingQueueState {
-            session_id: self.session_id.clone(),
-            items: self.inbox.snapshot_dtos(),
-        });
     }
 }
 

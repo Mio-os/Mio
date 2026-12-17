@@ -91,6 +91,40 @@ pub struct SandboxSpawned {
     pub handle: Box<dyn SandboxChildHandle>,
 }
 
+/// 跨平台强杀指定 PID 的整棵子进程树（Windows 用 `taskkill /PID <pid> /T /F`，Unix 用进程组 + `pkill`）。
+pub(crate) async fn kill_process_tree(pid: u32) {
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut cmd = tokio::process::Command::new("taskkill");
+        cmd.args(["/PID", &pid.to_string(), "/T", "/F"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null()) // best-effort: 进程可能已先退出，taskkill 返回非零属常态
+            .creation_flags(CREATE_NO_WINDOW)
+            .kill_on_drop(true);
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), cmd.status()).await;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let pid_s = pid.to_string();
+        // 先清直接子进程，再按进程组（process_group(0) 建立）与主 PID 强杀，杜绝孙进程残留
+        for (bin, args) in [
+            ("pkill", vec!["-9".to_string(), "-P".to_string(), pid_s.clone()]),
+            ("kill", vec!["-9".to_string(), format!("-{pid_s}")]),
+            ("kill", vec!["-9".to_string(), pid_s]),
+        ] {
+            let mut cmd = tokio::process::Command::new(bin);
+            cmd.args(&args)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null()) // best-effort: 子进程或进程组可能已先退出
+                .kill_on_drop(true);
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(1), cmd.status()).await;
+        }
+    }
+}
+
 struct TokioChildHandle {
     child: AsyncMutex<tokio::process::Child>,
     _guard: Option<Box<dyn Send + Sync>>,
@@ -109,10 +143,15 @@ impl SandboxChildHandle for TokioChildHandle {
 
     async fn kill(&self) -> Result<(), String> {
         let mut child = self.child.lock().await;
-        child
-            .kill()
-            .await
-            .map_err(|e| format!("终止子进程失败：{e}"))
+        if let Some(pid) = child.id() {
+            kill_process_tree(pid).await;
+        }
+        // 确保根进程终止并完成句柄/僵尸进程回收
+        if child.try_wait().ok().flatten().is_none() {
+            let _ = child.start_kill();
+            let _ = tokio::time::timeout(std::time::Duration::from_secs(2), child.wait()).await;
+        }
+        Ok(())
     }
 }
 

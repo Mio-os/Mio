@@ -34,6 +34,7 @@ use mio_tools::{
 use ports::DbChatPorts;
 use target::resolve_turn_target;
 use serde_json::json;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::broadcast;
@@ -48,6 +49,35 @@ pub struct ActiveReplyState {
     pub reply_id: Option<String>,
     pub parts: Vec<ChatMessagePart>,
     pub rev: i64,
+}
+
+impl ActiveReplyState {
+    /// 同步登记新回合开始时的在飞态，确保 `send_chat` 返回后的瞬时 `Snapshot` 不会早退，
+    /// 且在 `clear()` 后立刻归零（不再被滞留的后置钩子窗口拉回 `running=true`）。
+    pub fn begin_turn(&mut self, run_id: &str, reply_id: &str) {
+        self.running = true;
+        self.reply_id = Some(reply_id.to_string());
+        self.parts.clear();
+        self.rev = 0;
+        self.live = Some(LiveViewDto {
+            reply_id: Some(reply_id.to_string()),
+            phase: "ASSEMBLING".to_string(),
+            flow_node: None,
+            retry: None,
+            run_id: Some(run_id.to_string()),
+            output: None,
+            awaiting_confirmation: false,
+            activity: None,
+        });
+    }
+
+    pub fn clear(&mut self) {
+        self.running = false;
+        self.live = None;
+        self.reply_id = None;
+        self.parts.clear();
+        self.rev = 0;
+    }
 }
 
 /// 单次聊天回合执行规格。
@@ -107,7 +137,13 @@ pub struct ChatTurnRunner {
 }
 
 impl ChatTurnRunner {
-    pub async fn execute(&self, spec: TurnSpec, cancel: CancellationToken) -> TurnOutcome {
+    pub async fn execute(
+        &self,
+        spec: TurnSpec,
+        cancel: CancellationToken,
+        discard_on_cancel: Arc<AtomicBool>,
+    ) -> TurnOutcome {
+        let should_discard = || discard_on_cancel.load(Ordering::SeqCst);
         let session_id = spec.session_id.clone();
         let run_id = spec.run_id.clone();
         let reply_id = spec.reply_id.clone();
@@ -197,6 +233,10 @@ impl ChatTurnRunner {
             }
         }
 
+        if cancel.is_cancelled() && should_discard() {
+            return self.discard_cancelled_turn(&session_id);
+        }
+
         self.set_live_phase(
             &session_id,
             true,
@@ -273,6 +313,9 @@ impl ChatTurnRunner {
                 Err(e) => {
                     let err_msg = format!("保存用户消息失败：{e}");
                     store_flow.finish_err(Some("落库失败"), &err_msg);
+                    if should_discard() {
+                        return self.discard_cancelled_turn(&session_id);
+                    }
                     return self.finish_with_error(&spec, err_msg).await;
                 }
             }
@@ -281,7 +324,12 @@ impl ChatTurnRunner {
         // 2. 解析会话、模型、提供商与可选角色卡
         let resolved = match resolve_turn_target(&self.db, &session_id).await {
             Ok(v) => v,
-            Err(msg) => return self.finish_with_error(&spec, msg).await,
+            Err(msg) => {
+                if should_discard() {
+                    return self.discard_cancelled_turn(&session_id);
+                }
+                return self.finish_with_error(&spec, msg).await;
+            }
         };
 
         self.trace.record_event_async(
@@ -301,6 +349,10 @@ impl ChatTurnRunner {
             session_id: session_id.clone(),
             reply_id: Some(reply_id.clone()),
         });
+        if cancel.is_cancelled() && should_discard() {
+            return self.discard_cancelled_turn(&session_id);
+        }
+
         self.set_live_phase(
             &session_id,
             true,
@@ -415,6 +467,9 @@ impl ChatTurnRunner {
 
         match result {
             Ok(run_result) => {
+                if should_discard() {
+                    return self.discard_cancelled_turn(&session_id);
+                }
                 let msg_id = committed_message_id.lock().unwrap().clone();
                 let dur_ms = (now_epoch_ms() - turn_started_ms).max(0);
                 let doom_tripped = run_result.status == mio_agent::AgentStatus::DoomLoopTripped;
@@ -542,6 +597,10 @@ impl ChatTurnRunner {
                 }
             }
             Err(AgentLoopError::Cancelled) => {
+                if should_discard() {
+                    // 删除会话触发的强制退场：跳过半成品落库、turn/end 轨迹、检查点更新与记忆提炼，杜绝 SQLite FK 报错与孤儿 Sidecar
+                    return self.discard_cancelled_turn(&session_id);
+                }
                 // 非取消落盘路径（对齐 Kotlin NonCancellable）：只要已吐出内容，必须安全落库至当前活动分段 ID
                 let msg_id = self
                     .persist_partial_if_any(
@@ -593,6 +652,9 @@ impl ChatTurnRunner {
                 }
             }
             Err(err) => {
+                if should_discard() {
+                    return self.discard_cancelled_turn(&session_id);
+                }
                 let msg = err.to_string();
                 let msg_id = self
                     .persist_partial_if_any(
@@ -687,14 +749,19 @@ impl ChatTurnRunner {
         });
     }
 
+    fn discard_cancelled_turn(&self, session_id: &str) -> TurnOutcome {
+        self.clear_live_reply(session_id);
+        TurnOutcome {
+            state: "CANCELLED",
+            result_message_id: None,
+            failure_code: Some("cancelled".to_string()),
+        }
+    }
+
     fn clear_live_reply(&self, session_id: &str) {
         {
             let mut guard = self.live_state.lock().expect("live_state lock poisoned");
-            guard.running = false;
-            guard.live = None;
-            guard.reply_id = None;
-            guard.parts.clear();
-            guard.rev = 0;
+            guard.clear();
         }
         self.goals.update_live_view(session_id, None);
         let _ = self.events_tx.send(ServerEvent::LiveState {

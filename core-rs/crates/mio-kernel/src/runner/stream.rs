@@ -231,7 +231,10 @@ impl DbChatPorts {
         let llm = self.llm.clone();
         let retry_cfg = self.retry_config.clone();
         let max_attempts = retry_cfg.max_retries + 1;
-        let cancel_req = cancel.clone();
+        let stream_cancel = cancel.child_token();
+        let mut stream_guard = ChildCancelGuard::new(stream_cancel.clone());
+        let cancel_req = stream_cancel.clone();
+        let cancel_retry_check = stream_cancel.clone();
         let events_tx = self.events_tx.clone();
         let live_state = self.live_state.clone();
         let session_id = self.spec.session_id.clone();
@@ -250,6 +253,9 @@ impl DbChatPorts {
                 &tx,
                 Some(wire_trace_for_task),
                 |attempt, reason, delay| {
+                    if cancel_retry_check.is_cancelled() {
+                        return;
+                    }
                     retry_flow_hub.emit_meta(
                         flow_modules::PROMPT,
                         flow_modules::LLM,
@@ -462,7 +468,9 @@ impl DbChatPorts {
         }
 
         match stream_task.await {
-            Ok(Ok(())) => {}
+            Ok(Ok(())) => {
+                stream_guard.disarm();
+            }
             Ok(Err(mio_llm::LlmError::Cancelled)) => {
                 drop(thinking_stream_flow);
                 drop(reply_stream_flow);
@@ -752,6 +760,16 @@ impl DbChatPorts {
     }
 }
 
+/// RAII 作用域守卫：任意早退（`Err`/`Cancelled`/panic）自动取消子流任务，不污染父回合令牌。
+struct ChildCancelGuard(Option<CancellationToken>);
+impl ChildCancelGuard {
+    fn new(token: CancellationToken) -> Self { Self(Some(token)) }
+    fn disarm(&mut self) { self.0 = None; }
+}
+impl Drop for ChildCancelGuard {
+    fn drop(&mut self) { if let Some(t) = self.0.take() { t.cancel(); } }
+}
+
 /// 当模型未开启 `IMAGE` 输入模态时，剥离原始图片载荷并替换为中文文本占位，防止纯文本模型 400 报错。
 fn filter_images_for_modalities(
     messages: &[PromptMessage],
@@ -777,4 +795,35 @@ fn filter_images_for_modalities(
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ChildCancelGuard;
+    use tokio_util::sync::CancellationToken;
+
+    #[test]
+    fn child_cancel_guard_cancels_child_on_early_drop_without_cancelling_parent() {
+        let parent = CancellationToken::new();
+        let child = parent.child_token();
+        {
+            let _guard = ChildCancelGuard::new(child.clone());
+            assert!(!child.is_cancelled());
+        }
+        assert!(child.is_cancelled(), "早退 Drop 必须取消子流令牌，杜绝滞留重试回调");
+        assert!(!parent.is_cancelled(), "取消子流令牌不得污染父回合取消令牌");
+    }
+
+    #[test]
+    fn child_cancel_guard_disarm_preserves_child_and_parent_cancel_propagates() {
+        let parent = CancellationToken::new();
+        let child = parent.child_token();
+        {
+            let mut guard = ChildCancelGuard::new(child.clone());
+            guard.disarm();
+        }
+        assert!(!child.is_cancelled(), "正常完成 disarm 后不应误取消子令牌");
+        parent.cancel();
+        assert!(child.is_cancelled(), "父回合取消时仍须级联取消子令牌");
+    }
 }

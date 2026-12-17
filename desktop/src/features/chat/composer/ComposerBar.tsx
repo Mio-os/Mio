@@ -12,6 +12,7 @@ import type {
 } from "@/api/types";
 import {
   AppIcons,
+  ImageWithFallback,
   ModelBrandIcon,
   Popover,
   showToast,
@@ -327,11 +328,21 @@ export function ComposerBar({
                 key={att.id}
                 slot="inset" className="flex items-center gap-1.5 rounded-[12px] py-1 pl-1.5 pr-2 text-[12px]"
               >
-                {att.kind === "image" && att.previewUrl ? (
-                  <img
+                {att.kind === "image" ? (
+                  <ImageWithFallback
                     src={att.previewUrl}
                     alt={att.name}
                     className="h-7 w-7 rounded-[8px] object-cover"
+                    fallback={
+                      <span
+                        role="img"
+                        aria-label="图片预览失败"
+                        title="图片加载或解码失败"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
+                      >
+                        <AppIcons.Image className="h-3.5 w-3.5 opacity-60" />
+                      </span>
+                    }
                   />
                 ) : (
                   <span className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">

@@ -295,12 +295,18 @@ mod imp {
         }
 
         async fn kill(&self) -> Result<(), String> {
-            unsafe {
-                let _ = TerminateProcess(self.process.0, 1);
-            }
+            // 先释放 Job Object（KILL_ON_JOB_CLOSE），令 Windows 内核同步整树强杀主进程及所有后代进程。
             if let Ok(mut g) = self.job.lock() {
                 g.take();
             }
+            unsafe {
+                let _ = TerminateProcess(self.process.0, 1);
+            }
+            let proc_guard = Arc::clone(&self.process);
+            let _ = tokio::task::spawn_blocking(move || unsafe {
+                WaitForSingleObject(proc_guard.0, 2_000);
+            })
+            .await;
             Ok(())
         }
     }

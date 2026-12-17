@@ -1,7 +1,27 @@
 import type { MioBackendClient } from "@/api/mioClient";
 import { applyPartPatches } from "@/api/partPatch";
 import { useCreationStore } from "@/features/creation/creationStore";
+import {
+  applyServerPendingQueue,
+  reconcilePendingQueueOnTerminal,
+} from "./chatPendingActions";
+import { applySnapshotPatch } from "./chatSnapshotSync";
 import type { ChatState } from "./chatStateTypes";
+import {
+  bumpLifecycleTick,
+  bumpSessionDomain,
+  captureSessionDomainVersions,
+  clearPendingSessionError,
+  clearSessionInteractions,
+  clearSessionStreamingPatch,
+  flattenBySession,
+  getLifecycleTick,
+  isReplyTerminated,
+  isRunTerminated,
+  markReplyTerminated,
+  markRunTerminated,
+  recordPendingSessionError,
+} from "./chatStreamLifecycle";
 import {
   mergeCommittedMessage,
   reconcileServerTimeline,
@@ -19,41 +39,19 @@ import type {
   ServerEventEnvelope,
   SessionGoalInfo,
   SessionPermissionState,
-  SessionSnapshot,
   TodoItemInfo,
   TokenUsage,
   ToolApprovalInfo,
 } from "@/api/types";
 
-export type { ChatState, LiveReplyOverlay } from "./chatStateTypes";
+export { applySnapshotPatch, clearSessionInteractions };
+export type { BannerErrorRetry, ChatState, LiveReplyOverlay } from "./chatStateTypes";
 
 export function makeClientId(prefix: string): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `${prefix}-${crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-function flattenBySession<T extends { id: string }>(
-  activeSessionId: string | null,
-  bySession: Record<string, T[]>,
-): T[] {
-  const seen = new Set<string>();
-  const out: T[] = [];
-  const pushList = (list?: T[]) => {
-    if (!list) return;
-    for (const item of list) {
-      if (!seen.has(item.id)) {
-        seen.add(item.id);
-        out.push(item);
-      }
-    }
-  };
-  if (activeSessionId) pushList(bySession[activeSessionId]);
-  for (const [sid, list] of Object.entries(bySession)) {
-    if (sid !== activeSessionId) pushList(list);
-  }
-  return out;
 }
 
 function isTrackedInteractionSession(state: ChatState, sid: string): boolean {
@@ -71,95 +69,11 @@ function isTrackedInteractionSession(state: ChatState, sid: string): boolean {
   return false;
 }
 
-export function applySnapshotPatch(
-  prev: ChatState,
-  sid: string,
-  snap: SessionSnapshot,
-): Partial<ChatState> {
-  const nextGen = { ...prev.generatingSessions };
-  if (snap.running) nextGen[sid] = true;
-  else delete nextGen[sid];
-
-  const isCurrent = prev.activeSessionId === sid;
-  let nextLive = prev.liveReply;
-  if (isCurrent) {
-    if (snap.running && snap.liveReplyId) {
-      const keepReplacing =
-        prev.liveReply?.sessionId === sid && prev.liveReply.replyId === snap.liveReplyId
-          ? prev.liveReply.replacingMessageId
-          : null;
-      nextLive = {
-        sessionId: sid,
-        replyId: snap.liveReplyId,
-        parts: snap.liveReplyParts ?? prev.liveReply?.parts ?? [],
-        rev: snap.liveReplyRev ?? prev.liveReply?.rev ?? 0,
-        startedAt: prev.liveReply?.startedAt ?? Date.now(),
-        replacingMessageId: keepReplacing,
-      };
-    } else if (!snap.running && prev.liveReply?.sessionId === sid) {
-      nextLive = null;
-    }
-  }
-
-  const normalizedApprovals = (Array.isArray(snap.approvals) ? snap.approvals : []).map((a) => ({
-    ...a,
-    sessionId: a.sessionId || sid,
-  }));
-  const normalizedQuestions = (Array.isArray(snap.questions) ? snap.questions : []).map((q) => ({
-    ...q,
-    sessionId: q.sessionId || sid,
-  }));
-
-  const nextApprovalsMap = isCurrent
-    ? { ...prev.approvalsBySession, [sid]: normalizedApprovals }
-    : prev.approvalsBySession;
-  const nextQuestionsMap = isCurrent
-    ? { ...prev.questionsBySession, [sid]: normalizedQuestions }
-    : prev.questionsBySession;
-
-  return {
-    generatingSessions: nextGen,
-    liveReply: nextLive,
-    ...(isCurrent
-      ? {
-          activeRunId: snap.running ? (snap.live?.runId ?? prev.activeRunId) : null,
-          liveView: snap.running ? (snap.live ?? prev.liveView) : null,
-          activeGoal: snap.goal ?? null,
-          todos: Array.isArray(snap.todos) ? snap.todos : [],
-          pendingQueue: Array.isArray(snap.pending) ? snap.pending : [],
-          approvalsBySession: nextApprovalsMap,
-          questionsBySession: nextQuestionsMap,
-          pendingApprovals: flattenBySession(sid, nextApprovalsMap),
-          pendingQuestions: flattenBySession(sid, nextQuestionsMap),
-          ...(!snap.running ? { liveStats: null } : {}),
-        }
-      : {}),
-    ...(isCurrent && snap.permission
-      ? {
-          sessionPermission: snap.permission.mode,
-          permissionChallengeId: snap.permission.challengeId ?? null,
-        }
-      : {}),
-  };
-}
-
 type SetState = (
   partial: Partial<ChatState> | ((state: ChatState) => Partial<ChatState>),
 ) => void;
 
-function clearSessionInteractions(state: ChatState, sid: string): Partial<ChatState> {
-  if (!state.approvalsBySession[sid] && !state.questionsBySession[sid]) return {};
-  const nextApprovals = { ...state.approvalsBySession };
-  const nextQuestions = { ...state.questionsBySession };
-  delete nextApprovals[sid];
-  delete nextQuestions[sid];
-  return {
-    approvalsBySession: nextApprovals,
-    questionsBySession: nextQuestions,
-    pendingApprovals: flattenBySession(state.activeSessionId, nextApprovals),
-    pendingQuestions: flattenBySession(state.activeSessionId, nextQuestions),
-  };
-}
+let timelineFetchSeq = 0;
 
 function reconcileOptimisticIfNeeded(
   set: SetState,
@@ -203,7 +117,12 @@ export function dispatchServerEvent(
     }
     case "display_started": {
       const sid = String(ev.sessionId);
-      const replyId = ev.replyId ? String(ev.replyId) : makeClientId("live");
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
+      if (evReplyId && isReplyTerminated(sid, evReplyId)) break;
+      bumpLifecycleTick();
+      bumpSessionDomain(sid, "liveState");
+      clearPendingSessionError(sid);
+      const replyId = evReplyId ?? makeClientId("live");
       set((s) => {
         const keepReplacing =
           s.liveReply?.sessionId === sid && s.liveReply.replyId === replyId
@@ -222,7 +141,7 @@ export function dispatchServerEvent(
                   replacingMessageId: keepReplacing,
                 }
               : s.liveReply,
-          ...(s.activeSessionId === sid ? { liveStats: null } : {}),
+          ...(s.activeSessionId === sid ? { liveStats: null, bannerErrorRetry: null } : {}),
         };
       });
       break;
@@ -230,8 +149,10 @@ export function dispatchServerEvent(
     case "display_parts": {
       const sid = String(ev.sessionId);
       if (get().activeSessionId !== sid) break;
-      const replyId =
-        ev.replyId ? String(ev.replyId) : get().liveReply?.replyId ?? makeClientId("live");
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
+      if (evReplyId && isReplyTerminated(sid, evReplyId)) break;
+      bumpSessionDomain(sid, "liveState");
+      const replyId = evReplyId ?? get().liveReply?.replyId ?? makeClientId("live");
       const parts = (ev.parts as ChatMessagePart[]) ?? [];
       set((s) => ({
         generatingSessions: { ...s.generatingSessions, [sid]: true },
@@ -252,11 +173,13 @@ export function dispatchServerEvent(
     case "display_parts_delta": {
       const sid = String(ev.sessionId);
       if (get().activeSessionId !== sid) break;
-      const replyId =
-        ev.replyId ? String(ev.replyId) : get().liveReply?.replyId ?? makeClientId("live");
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
+      if (evReplyId && isReplyTerminated(sid, evReplyId)) break;
+      const replyId = evReplyId ?? get().liveReply?.replyId ?? makeClientId("live");
       const ops = (ev.ops as Parameters<typeof applyPartPatches>[1]) ?? [];
       const rev = typeof ev.rev === "number" ? ev.rev : 0;
       const baseRev = typeof ev.baseRev === "number" ? ev.baseRev : null;
+      let applied = false;
       let needResync = false;
       set((s) => {
         const sameLive = s.liveReply && s.liveReply.sessionId === sid && s.liveReply.replyId === replyId;
@@ -265,16 +188,12 @@ export function dispatchServerEvent(
           return {};
         }
         // baseRev 断档（且非 reset 整帧）时触发 watchSession 快照自愈，不盲拼坏增量
-        if (
-          sameLive &&
-          baseRev !== null &&
-          baseRev > 0 &&
-          baseRev !== s.liveReply!.rev &&
-          ops[0]?.type !== "reset"
-        ) {
+        const localRev = sameLive ? s.liveReply!.rev : 0;
+        if (baseRev !== null && baseRev > 0 && baseRev !== localRev && ops[0]?.type !== "reset") {
           needResync = true;
           return {};
         }
+        applied = true;
         return {
           generatingSessions: { ...s.generatingSessions, [sid]: true },
           liveReply: {
@@ -287,12 +206,22 @@ export function dispatchServerEvent(
           },
         };
       });
+      if (applied) {
+        bumpSessionDomain(sid, "liveState");
+      }
       if (needResync && client) {
+        const snapStartTick = getLifecycleTick();
+        const domainVersions = captureSessionDomainVersions(sid);
         client
           .watchSession(sid)
           .then((snap) => {
             if (!isStale() && get().activeSessionId === sid) {
-              set((s) => applySnapshotPatch(s, sid, snap));
+              set((s) =>
+                applySnapshotPatch(s, sid, snap, {
+                  startedAtTick: snapStartTick,
+                  domainVersions,
+                }),
+              );
             }
           })
           .catch(() => {});
@@ -313,40 +242,49 @@ export function dispatchServerEvent(
     }
     case "display_ended": {
       const sid = String(ev.sessionId);
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
+      markReplyTerminated(sid, evReplyId);
+      let cleared = false;
       set((s) => {
-        const nextGen = { ...s.generatingSessions };
-        delete nextGen[sid];
-        const isCurrent = s.activeSessionId === sid;
-        return {
-          generatingSessions: nextGen,
-          liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
-          ...clearSessionInteractions(s, sid),
-          ...(isCurrent ? { activeRunId: null, liveStats: null } : {}),
-        };
+        if (evReplyId && s.liveReply?.sessionId === sid && s.liveReply.replyId !== evReplyId) {
+          return {};
+        }
+        cleared = true;
+        return clearSessionStreamingPatch(s, sid);
       });
+      if (cleared) {
+        bumpSessionDomain(sid, "liveState");
+        bumpSessionDomain(sid, "interactions");
+      }
       reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
+      reconcilePendingQueueOnTerminal(set, get, client, sid, isStale);
       break;
     }
     case "display_failed": {
       const sid = String(ev.sessionId);
-      set((s) => {
-        const nextGen = { ...s.generatingSessions };
-        delete nextGen[sid];
-        const isCurrent = s.activeSessionId === sid;
-        return {
-          generatingSessions: nextGen,
-          liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
-          ...clearSessionInteractions(s, sid),
-          ...(isCurrent ? { activeRunId: null, liveStats: null } : {}),
-          bannerError: isCurrent ? String(ev.message || "生成失败") : s.bannerError,
-        };
-      });
+      const evRunId = ev.runId ? String(ev.runId) : null;
+      const msg = String(ev.message || "生成失败");
+      markRunTerminated(sid, evRunId, null);
+      bumpSessionDomain(sid, "liveState");
+      bumpSessionDomain(sid, "interactions");
+      if (get().activeSessionId !== sid) {
+        recordPendingSessionError(sid, msg, evRunId);
+      }
+      set((s) => ({
+        ...clearSessionStreamingPatch(s, sid),
+        ...(s.activeSessionId === sid
+          ? { bannerError: msg, bannerErrorRetry: { sessionId: sid, error: msg } }
+          : {}),
+      }));
+      reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
+      reconcilePendingQueueOnTerminal(set, get, client, sid, isStale);
       break;
     }
     case "interactions": {
       const sid = String(ev.sessionId);
       const state = get();
       if (!isTrackedInteractionSession(state, sid)) break;
+      bumpSessionDomain(sid, "interactions");
       const approvals = (Array.isArray(ev.approvals) ? (ev.approvals as ToolApprovalInfo[]) : []).map(
         (a) => ({ ...a, sessionId: a.sessionId || sid }),
       );
@@ -372,43 +310,49 @@ export function dispatchServerEvent(
     }
     case "pending_queue": {
       const sid = String(ev.sessionId);
-      if (get().activeSessionId !== sid) break;
       const items = Array.isArray(ev.items) ? (ev.items as PendingMessageItem[]) : [];
-      set({ pendingQueue: items });
+      applyServerPendingQueue(set, get, sid, items);
       break;
     }
     case "todo_state": {
       const sid = String(ev.sessionId);
       if (get().activeSessionId !== sid) break;
+      bumpSessionDomain(sid, "todos");
       const items = Array.isArray(ev.items) ? (ev.items as TodoItemInfo[]) : [];
       set({ todos: items });
       break;
     }
     case "terminal": {
       const sid = String(ev.sessionId);
+      const evRunId = ev.runId ? String(ev.runId) : null;
+      const evReplyId = ev.replyId ? String(ev.replyId) : null;
       const kind = String(ev.kind ?? "").toUpperCase();
       const termMsg = typeof ev.message === "string" && ev.message.trim() ? ev.message.trim() : null;
+      markRunTerminated(sid, evRunId, evReplyId);
+      bumpSessionDomain(sid, "liveState");
+      bumpSessionDomain(sid, "interactions");
+      if (kind === "FAILED" && termMsg && get().activeSessionId !== sid) {
+        recordPendingSessionError(sid, termMsg, evRunId);
+      }
       set((s) => {
-        const nextGen = { ...s.generatingSessions };
-        delete nextGen[sid];
         const isCurrent = s.activeSessionId === sid;
+        if (kind === "FAILED") {
+          return {
+            ...clearSessionStreamingPatch(s, sid),
+            ...(isCurrent && termMsg && !s.bannerError
+              ? { bannerError: termMsg, bannerErrorRetry: { sessionId: sid, error: termMsg } }
+              : {}),
+          };
+        }
         return {
-          generatingSessions: nextGen,
-          liveReply: s.liveReply?.sessionId === sid ? null : s.liveReply,
-          ...clearSessionInteractions(s, sid),
-          ...(isCurrent
-            ? {
-                activeRunId: null,
-                liveView: null,
-                liveStats: null,
-                ...(kind === "FAILED" && termMsg && !s.bannerError
-                  ? { bannerError: termMsg }
-                  : {}),
-              }
+          ...clearSessionStreamingPatch(s, sid),
+          ...(isCurrent || s.bannerErrorRetry?.sessionId === sid
+            ? { bannerErrorRetry: null }
             : {}),
         };
       });
       reconcileOptimisticIfNeeded(set, get, client, sid, isStale);
+      reconcilePendingQueueOnTerminal(set, get, client, sid, isStale);
       break;
     }
     case "live_state": {
@@ -416,6 +360,14 @@ export function dispatchServerEvent(
       const running = Boolean(ev.running);
       const liveView = ev.live as LiveViewInfo | null | undefined;
       const goalVal = ev.goal as SessionGoalInfo | null | undefined;
+      if (
+        running &&
+        (isRunTerminated(sid, liveView?.runId) || isReplyTerminated(sid, liveView?.replyId))
+      ) {
+        break;
+      }
+      bumpLifecycleTick();
+      bumpSessionDomain(sid, "liveState");
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         if (running) nextGen[sid] = true;
@@ -428,6 +380,7 @@ export function dispatchServerEvent(
             ? {
                 activeRunId: running ? (liveView?.runId ?? s.activeRunId) : null,
                 liveView: running ? (liveView ?? s.liveView) : null,
+                ...(!running ? { liveStats: null } : {}),
                 ...(ev.goal !== undefined ? { activeGoal: goalVal ?? null } : {}),
               }
             : {}),
@@ -439,6 +392,7 @@ export function dispatchServerEvent(
       const sid = String(ev.sessionId);
       const perm = ev.state as SessionPermissionState | undefined;
       if (get().activeSessionId === sid && perm?.mode) {
+        bumpSessionDomain(sid, "permission");
         set({
           sessionPermission: perm.mode,
           permissionChallengeId: perm.challengeId ?? null,
@@ -466,8 +420,10 @@ export function dispatchServerEvent(
         pageCache.markSessionLogsStale(activeSid);
         const committed = ev.message as ChatMessage | null | undefined;
         if (committed && committed.id && targetId === activeSid) {
+          timelineFetchSeq += 1;
+          let clearedLive = false;
+          const evReplyId = ev.replyId ? String(ev.replyId) : null;
           set((s) => {
-            const evReplyId = ev.replyId ? String(ev.replyId) : null;
             const evVersions = Array.isArray(ev.versions) ? (ev.versions as string[]) : null;
             const replacingId =
               s.liveReply &&
@@ -482,27 +438,35 @@ export function dispatchServerEvent(
               evVersions,
               replacingId,
             );
+            clearedLive = shouldClearLiveReplyOnCommit(
+              s.liveReply,
+              committed.id,
+              evReplyId,
+              merged.siblingIds,
+            );
             return {
               messages: merged.messages,
               versions: merged.versions,
-              liveReply: shouldClearLiveReplyOnCommit(
-                s.liveReply,
-                committed.id,
-                evReplyId,
-                merged.siblingIds,
-              )
-                ? null
-                : s.liveReply,
+              liveReply: clearedLive ? null : s.liveReply,
             };
           });
+          if (clearedLive) {
+            markReplyTerminated(activeSid, evReplyId ?? committed.id);
+            bumpSessionDomain(activeSid, "liveState");
+          }
           if (committed.role !== "User") {
             reconcileOptimisticIfNeeded(set, get, client, activeSid, isStale);
           }
         } else if (client) {
+          const fetchSeq = ++timelineFetchSeq;
           client
             .getTimeline(activeSid)
             .then((tl) => {
-              if (!isStale() && get().activeSessionId === activeSid) {
+              if (
+                !isStale() &&
+                get().activeSessionId === activeSid &&
+                timelineFetchSeq === fetchSeq
+              ) {
                 set({ messages: tl.messages, versions: tl.versions });
               }
             })

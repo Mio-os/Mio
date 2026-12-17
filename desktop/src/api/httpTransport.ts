@@ -59,12 +59,28 @@ function fallbackHttpErrorMessage(status: number, statusText: string): string {
   }
 }
 
-function looksLikeHtml(text: string): boolean {
+function looksLikeMarkup(text: string): boolean {
   return (
     /^<!doctype\s+html/i.test(text) ||
-    /^<html[\s>]/i.test(text) ||
-    /^<(?:head|body|div|p|h1|title)[\s>]/i.test(text)
+    /^<\?xml(?:[\s?>]|$)/i.test(text) ||
+    /^<(?:html|head|body|div|p|h1|title)(?:[\s>/]|$)/i.test(text)
   );
+}
+
+function looksLikeTruncatedJson(text: string): boolean {
+  if (text.startsWith("{")) {
+    const inner = text.slice(1).trimStart();
+    return inner === "" || inner.startsWith('"') || inner.startsWith("}");
+  }
+  if (text.startsWith("[")) {
+    const inner = text.slice(1).trimStart();
+    if (inner.startsWith("{")) {
+      const objInner = inner.slice(1).trimStart();
+      return objInner === "" || objInner.startsWith('"') || objInner.startsWith("}");
+    }
+    return inner === "" || inner.startsWith("]");
+  }
+  return false;
 }
 
 interface ParsedApiErrorPayload {
@@ -78,11 +94,69 @@ function parseFallbackErrorPayload(
   statusText: string,
   trimmed: string,
 ): ParsedApiErrorPayload {
-  if (!trimmed || looksLikeHtml(trimmed)) {
+  if (!trimmed || looksLikeMarkup(trimmed) || looksLikeTruncatedJson(trimmed)) {
+    return { message: fallbackHttpErrorMessage(status, statusText) };
+  }
+  const singleLine = trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" ");
+  if (!singleLine) {
     return { message: fallbackHttpErrorMessage(status, statusText) };
   }
   return {
-    message: trimmed.length > 240 ? `${trimmed.slice(0, 240)}…` : trimmed,
+    message: singleLine.length > 240 ? `${singleLine.slice(0, 240)}…` : singleLine,
+  };
+}
+
+function extractFromErrorObject(
+  obj: Record<string, unknown>,
+  status: number,
+  statusText: string,
+): ParsedApiErrorPayload {
+  const nestedErr =
+    obj.error && typeof obj.error === "object" && !Array.isArray(obj.error)
+      ? (obj.error as Record<string, unknown>)
+      : undefined;
+  const code = nonEmptyString(obj.code) ?? nonEmptyString(nestedErr?.code);
+  const retryable = typeof obj.retryable === "boolean" ? obj.retryable : undefined;
+  if (status === 202 && code === "VOICE_UNCONFIRMED") {
+    return {
+      message:
+        nonEmptyString(obj.message) ??
+        "复刻结果尚未确认，请先点击「获取云端音色」核对是否已生成",
+      code,
+      retryable,
+    };
+  }
+  const firstDetail =
+    Array.isArray(obj.detail) &&
+    obj.detail[0] &&
+    typeof obj.detail[0] === "object" &&
+    !Array.isArray(obj.detail[0])
+      ? (obj.detail[0] as Record<string, unknown>)
+      : undefined;
+  const candidates = [
+    nonEmptyString(nestedErr?.message),
+    nonEmptyString(nestedErr?.detail),
+    nonEmptyString(nestedErr?.msg),
+    nonEmptyString(nestedErr?.error_description),
+    nonEmptyString(obj.message),
+    nonEmptyString(obj.detail),
+    nonEmptyString(firstDetail?.msg),
+    nonEmptyString(obj.error_description),
+    nonEmptyString(obj.error_msg),
+    nonEmptyString(obj.msg),
+    nonEmptyString(obj.error),
+  ];
+  const extracted = candidates.find(
+    (item) => item !== undefined && !looksLikeMarkup(item) && !looksLikeTruncatedJson(item),
+  );
+  return {
+    message: extracted ?? fallbackHttpErrorMessage(status, statusText),
+    code,
+    retryable,
   };
 }
 
@@ -95,35 +169,17 @@ function parseApiErrorPayload(
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed) as unknown;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        const obj = parsed as Record<string, unknown>;
-        const nestedErr =
-          obj.error && typeof obj.error === "object" && !Array.isArray(obj.error)
-            ? (obj.error as Record<string, unknown>)
-            : undefined;
-        const code = nonEmptyString(obj.code) ?? nonEmptyString(nestedErr?.code);
-        const retryable = typeof obj.retryable === "boolean" ? obj.retryable : undefined;
-        if (status === 202 && code === "VOICE_UNCONFIRMED") {
-          return {
-            message:
-              nonEmptyString(obj.message) ??
-              "复刻结果尚未确认，请先点击「获取云端音色」核对是否已生成",
-            code,
-            retryable,
-          };
+      if (parsed && typeof parsed === "object") {
+        if (Array.isArray(parsed)) {
+          const first = parsed[0];
+          if (first && typeof first === "object" && !Array.isArray(first)) {
+            return extractFromErrorObject(first as Record<string, unknown>, status, statusText);
+          }
+          return { message: fallbackHttpErrorMessage(status, statusText) };
         }
-        const extracted =
-          nonEmptyString(obj.message) ??
-          nonEmptyString(nestedErr?.message) ??
-          nonEmptyString(obj.error) ??
-          nonEmptyString(obj.detail) ??
-          nonEmptyString(obj.error_description);
-        return {
-          message: extracted ?? fallbackHttpErrorMessage(status, statusText),
-          code,
-          retryable,
-        };
+        return extractFromErrorObject(parsed as Record<string, unknown>, status, statusText);
       }
+      return { message: fallbackHttpErrorMessage(status, statusText) };
     } catch {
       return parseFallbackErrorPayload(status, statusText, trimmed);
     }

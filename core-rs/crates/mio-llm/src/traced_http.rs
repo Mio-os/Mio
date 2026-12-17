@@ -9,7 +9,9 @@
 //! - 文本请求/响应体（上限 256 KB）与二进制载荷字节数摘要
 //! - 即使调用方仅检查 `status()` 后直接丢弃响应或发生传输错误，仍保证精确上报一次抓包记录。
 
-use crate::wire_trace::{is_textual_content_type, HttpWireTrace, WireLogObserver};
+use crate::wire_trace::{
+    is_textual_content_type, HttpWireTrace, WireLogObserver, MAX_ERROR_BODY_BYTES,
+};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
 use reqwest::{IntoUrl, Method, StatusCode};
 use serde::de::DeserializeOwned;
@@ -272,6 +274,29 @@ impl TracedResponse {
             .as_ref()
             .expect("TracedResponse already consumed")
             .url()
+    }
+
+    /// 读取非 2xx 错误响应体（封顶 `MAX_ERROR_BODY_BYTES` = 64 KiB + 5s 读超时，防大错误页撑爆内存）。
+    pub async fn read_error_body(mut self) -> String {
+        let mut buf = Vec::new();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while buf.len() < MAX_ERROR_BODY_BYTES {
+            let remain = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remain.is_zero() {
+                break;
+            }
+            match tokio::time::timeout(remain, self.chunk()).await {
+                Ok(Ok(Some(chunk))) => {
+                    let take = (MAX_ERROR_BODY_BYTES - buf.len()).min(chunk.len());
+                    buf.extend_from_slice(&chunk[..take]);
+                    if take < chunk.len() {
+                        break;
+                    }
+                }
+                _ => break,
+            }
+        }
+        String::from_utf8_lossy(&buf).into_owned()
     }
 
     pub async fn text(mut self) -> Result<String, reqwest::Error> {
@@ -555,5 +580,34 @@ mod tests {
         assert_eq!(logs[4].0.response_code, Some(200));
         assert_eq!(logs[4].0.response_body, None);
         assert_eq!(logs[4].0.response_body_bytes, 6);
+    }
+
+    #[tokio::test]
+    async fn read_error_body_caps_non_2xx_payload_at_64_kib() {
+        let app = Router::new().route(
+            "/huge-err",
+            get(|| async {
+                let huge = format!(r#"{{"error":{{"blob":"{}"}}}}"#, "A".repeat(128 * 1024));
+                (StatusCode::INTERNAL_SERVER_ERROR, huge)
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder().no_proxy().build().unwrap(),
+        );
+        let resp = http
+            .get(format!("http://{addr}/huge-err"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        let body = resp.read_error_body().await;
+        assert_eq!(body.len(), MAX_ERROR_BODY_BYTES);
+        assert_eq!(crate::wire_trace::extract_error_detail(&body), None);
     }
 }

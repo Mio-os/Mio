@@ -23,6 +23,7 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
+import { validateWebSearchInstanceUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 
@@ -80,14 +81,21 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
 
-  async function reload(preferId?: string | null) {
+  async function reload(preferId?: string | null, preserveUi = false) {
     if (!client) return;
     const settings = await client.getWebSearchSettings();
     const list = settings.services ?? [];
     setServices(list);
-    const targetId = preferId === undefined ? draft?.service.id : preferId;
+    const currentDraft = draftRef.current;
+    const targetId = preferId === undefined ? currentDraft?.service.id : preferId;
     const matched = list.find((s) => s.id === targetId) ?? list[0] ?? null;
+    if (preserveUi) {
+      if (currentDraft?.creating) return;
+      if (matched && currentDraft?.service.id === matched.id) return;
+    }
     if (matched) {
       setDraft({ creating: false, service: normalizeService(matched) });
     } else {
@@ -97,12 +105,12 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
 
   useEffect(() => {
     if (!client) return;
-    reload(null).catch((e) => setError(String(e)));
+    reload(null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(String(e)));
+    reload(undefined, true).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [scopeRev]);
 
   useEffect(() => {
@@ -131,19 +139,41 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
 
   async function handleSave() {
     if (!client || !draft) return;
-    const svc = draft.service;
-    const displayName = svc.displayName.trim();
-    const toolName = svc.toolName.trim() || `web_search_${svc.id.slice(-4)}`;
-    if (!displayName) return;
+    const normalized = normalizeService(draft.service);
+    const conn = normalized.connection!;
+    const displayName = normalized.displayName.trim();
+    const toolName = normalized.toolName.trim() || `web_search_${normalized.id.slice(-4)}`;
+    if (!displayName) {
+      setError("请填写显示名称");
+      setNotice(null);
+      return;
+    }
+    const urlError = validateWebSearchInstanceUrl(conn.engine, conn.instanceUrl ?? "");
+    if (urlError) {
+      setError(urlError);
+      setNotice(null);
+      return;
+    }
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
+      const trimmedConn: WebSearchConnection = {
+        ...conn,
+        instanceUrl: (conn.instanceUrl ?? "").trim(),
+      };
       await client.saveWebSearchService(
-        { ...svc, displayName, toolName, description: svc.description.trim() },
+        {
+          ...normalized,
+          displayName,
+          toolName,
+          description: normalized.description.trim(),
+          connection: trimmedConn,
+        },
         draft.creating,
       );
-      await reload(svc.id);
+      setTestResult(null);
+      await reload(normalized.id);
       onChanged?.();
       showToast("搜索服务已保存", "success");
     } catch (e) {
@@ -154,16 +184,31 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
   }
 
   async function handleRunTest() {
-    if (!client || !draft || !testQuery.trim()) return;
+    if (!client || !draft) return;
+    const query = testQuery.trim();
+    if (!query) return;
+    const conn = normalizeService(draft.service).connection!;
+    const urlError = validateWebSearchInstanceUrl(conn.engine, conn.instanceUrl ?? "");
+    if (urlError) {
+      setTestResult({
+        query,
+        results: [],
+        error: urlError,
+      });
+      return;
+    }
     setTestBusy(true);
     setTestResult(null);
     try {
-      const conn = normalizeService(draft.service).connection!;
-      const res = await client.queryWebSearch(conn, testQuery.trim(), 5);
+      const res = await client.queryWebSearch(
+        { ...conn, instanceUrl: (conn.instanceUrl ?? "").trim() },
+        query,
+        5,
+      );
       setTestResult(res);
     } catch (e) {
       setTestResult({
-        query: testQuery.trim(),
+        query,
         results: [],
         error: e instanceof Error ? e.message : String(e),
       });
@@ -174,7 +219,14 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <MasterDetailLayout
         listTitle={`搜索引擎（${services.length}）`}
@@ -257,20 +309,24 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                   <FieldLabel label="搜索引擎类型">
                     <Select
                       value={draft.service.connection?.engine || "ZHIPU"}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const nextEngine = e.target.value as WebSearchEngine;
                         setDraft({
                           ...draft,
                           service: {
                             ...draft.service,
                             connection: {
-                              ...defaultConnection(e.target.value as WebSearchEngine),
+                              ...defaultConnection(nextEngine),
                               apiKey: draft.service.connection?.apiKey ?? "",
-                              instanceUrl: draft.service.connection?.instanceUrl ?? "",
+                              instanceUrl: "",
                               zhipuEngine: draft.service.connection?.zhipuEngine || "search_pro",
                             },
                           },
-                        })
-                      }
+                        });
+                        setError(null);
+                        setNotice(null);
+                        setTestResult(null);
+                      }}
                     >
                       {ENGINE_OPTIONS.map((opt) => (
                         <option key={opt.id} value={opt.id}>
@@ -284,6 +340,11 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
                     <FieldLabel label="SearXNG 实例地址">
                       <TextInput
                         value={draft.service.connection.instanceUrl ?? ""}
+                        invalid={Boolean(
+                          error &&
+                            (error.includes("SearXNG 实例地址") ||
+                              error.includes("搜索引擎实例地址")),
+                        )}
                         onChange={(e) =>
                           setDraft({
                             ...draft,
@@ -477,10 +538,16 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
           if (!client || !deleteTarget) return;
           const target = deleteTarget;
           setDeleteTarget(null);
-          await client.deleteWebSearchService(target.id);
-          onChanged?.();
-          setNotice("已删除搜索服务");
-          await reload(null);
+          setError(null);
+          setNotice(null);
+          try {
+            await client.deleteWebSearchService(target.id);
+            onChanged?.();
+            await reload(null);
+            setNotice("已删除搜索服务");
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+          }
         }}
       />
     </div>

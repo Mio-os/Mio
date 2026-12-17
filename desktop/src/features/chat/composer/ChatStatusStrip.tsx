@@ -1,5 +1,5 @@
 import { AppIcons, IconButton, Surface } from "@/designsystem";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type {
   LiveViewInfo,
   PendingMessageItem,
@@ -89,11 +89,16 @@ export function ChatStatusStrip({
   const hasQueue = pendingQueue.length > 0;
   const liveBanner = resolveLiveBanner(generating, hasLiveParts, liveView);
 
-  useEffect(() => {
-    if (openDetail === "goal" && !hasGoal) setOpenDetail(null);
-    if (openDetail === "todos" && !hasTodos) setOpenDetail(null);
-    if (openDetail === "queue" && !hasQueue) setOpenDetail(null);
-  }, [openDetail, hasGoal, hasTodos, hasQueue]);
+  const effectiveOpenDetail: DetailKind | null =
+    (openDetail === "goal" && hasGoal) ||
+    (openDetail === "todos" && hasTodos) ||
+    (openDetail === "queue" && hasQueue)
+      ? openDetail
+      : null;
+
+  if (openDetail !== effectiveOpenDetail) {
+    setOpenDetail(null);
+  }
 
   if (!liveBanner && !hasGoal && !hasTodos && !hasQueue) return null;
 
@@ -114,13 +119,13 @@ export function ChatStatusStrip({
   return (
     <div className="pointer-events-auto relative mx-auto mb-2 w-full max-w-[var(--mio-chat-column)]">
       {/* 独立悬浮详情卡：定位在胶囊条上方，展开/收起零顶起消息列表 */}
-      {openDetail && (
+      {effectiveOpenDetail && (
         <Surface slot="float" className="mio-pop-in absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-[16px] p-3 text-[12px]">
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="font-medium text-[var(--mio-text)]">
-              {openDetail === "goal"
+              {effectiveOpenDetail === "goal"
                 ? "长程目标"
-                : openDetail === "todos"
+                : effectiveOpenDetail === "todos"
                   ? `任务清单（${doneCount}/${todos.length}）`
                   : `排队待发（${pendingQueue.length}）`}
             </span>
@@ -129,7 +134,7 @@ export function ChatStatusStrip({
             </IconButton>
           </div>
 
-          {openDetail === "goal" && activeGoal && (
+          {effectiveOpenDetail === "goal" && activeGoal && (
             <div className="flex flex-col gap-1 text-[12px]">
               <div className="font-medium text-[var(--mio-text)]">
                 {activeGoal.title || activeGoal.description || "目标进行中"}
@@ -145,7 +150,7 @@ export function ChatStatusStrip({
             </div>
           )}
 
-          {openDetail === "todos" && (
+          {effectiveOpenDetail === "todos" && (
             <ul className="mio-scroll-hidden m-0 flex max-h-[180px] list-none flex-col gap-1.5 overflow-y-auto p-0">
               {todos.map((item, idx) => {
                 const done = isTodoDone(item);
@@ -179,7 +184,7 @@ export function ChatStatusStrip({
             </ul>
           )}
 
-          {openDetail === "queue" && (
+          {effectiveOpenDetail === "queue" && (
             <div className="mio-scroll-hidden flex max-h-[180px] flex-col gap-1.5 overflow-y-auto">
               {pendingQueue.map((item, idx) => {
                 const label =
@@ -263,7 +268,7 @@ export function ChatStatusStrip({
             slot="pill"
             onClick={() => toggleDetail("queue")}
             className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-              openDetail === "queue"
+              effectiveOpenDetail === "queue"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
             }`}
@@ -280,7 +285,7 @@ export function ChatStatusStrip({
             slot="pill"
             onClick={() => toggleDetail("goal")}
             className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-              openDetail === "goal"
+              effectiveOpenDetail === "goal"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
             }`}
@@ -299,7 +304,7 @@ export function ChatStatusStrip({
             slot="pill"
             onClick={() => toggleDetail("todos")}
             className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
-              openDetail === "todos"
+              effectiveOpenDetail === "todos"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
             }`}

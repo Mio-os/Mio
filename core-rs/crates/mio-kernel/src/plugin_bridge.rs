@@ -120,7 +120,11 @@ pub async fn invoke_plugin_with_tracking(
     args: &Map<String, Value>,
     config: &Value,
     timeout_ms: Option<u64>,
+    cancel: CancellationToken,
 ) -> Result<String, String> {
+    if cancel.is_cancelled() {
+        return Err("插件调用已取消。".to_string());
+    }
     plugins.record_runtime_activity(
         plugin_id,
         "RUNNING",
@@ -131,7 +135,7 @@ pub async fn invoke_plugin_with_tracking(
         plugin_id: plugin_id.to_string(),
         permissions: permissions.to_vec(),
         timeout_ms: timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS),
-        cancel: CancellationToken::new(),
+        cancel: cancel.clone(),
     };
     let res = quickjs
         .invoke_handler_with_options(plugin_dir, entry_rel, handler, args, config, &opts)
@@ -141,6 +145,12 @@ pub async fn invoke_plugin_with_tracking(
             plugin_id,
             "IDLE",
             format!("最近完成 {handler}"),
+            now_epoch_ms(),
+        ),
+        Err(_) if cancel.is_cancelled() => plugins.record_runtime_activity(
+            plugin_id,
+            "IDLE",
+            format!("已取消 {handler}"),
             now_epoch_ms(),
         ),
         Err(err) => plugins.record_runtime_activity(
@@ -355,6 +365,7 @@ impl AgentHook for PluginHookDispatcher {
                 &args,
                 &config,
                 mh.timeout_ms,
+                CancellationToken::new(),
             )
             .await
             {
@@ -589,6 +600,7 @@ pub(crate) fn attach_hook_observer(
     hooks: &AgentHookBus,
     events_tx: broadcast::Sender<ServerEvent>,
     trace: SessionTraceStore,
+    deleting_sessions: Arc<std::sync::Mutex<std::collections::HashSet<String>>>,
 ) {
     hooks.set_observer(Arc::new(move |hook_id, event, verdict, duration_ms| {
         if hook_id == "unified-signal-bridge" {
@@ -611,18 +623,24 @@ pub(crate) fn attach_hook_observer(
             detail: detail.clone(),
             run_id: rid.clone(),
         });
-        trace.record_event_async(
-            sid.clone(),
-            "hook/run",
-            serde_json::json!({
-                "hookId": hook_id,
-                "event": ev_name,
-                "outcome": outcome,
-                "durationMs": duration_ms,
-                "detail": detail,
-                "runId": rid,
-            }),
-        );
+        let is_deleting = deleting_sessions
+            .lock()
+            .ok()
+            .is_some_and(|g| g.contains(&sid));
+        if !matches!(event, HookEvent::SessionDeleted { .. }) && !is_deleting {
+            trace.record_event_async(
+                sid.clone(),
+                "hook/run",
+                serde_json::json!({
+                    "hookId": hook_id,
+                    "event": ev_name,
+                    "outcome": outcome,
+                    "durationMs": duration_ms,
+                    "detail": detail,
+                    "runId": rid,
+                }),
+            );
+        }
         let from_mod = if ev_name.starts_with("tool_") {
             mio_model::flow_modules::TOOLS
         } else {

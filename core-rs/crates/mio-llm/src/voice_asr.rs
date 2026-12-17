@@ -4,6 +4,7 @@
 use crate::traced_http::TracedHttpClient;
 use crate::util::{auth_headers, decode_sse_line, http_failure_message, SseFrame};
 use crate::voice_tts::{resolve_voice_url, VoiceProtocol};
+use crate::wire_trace::extract_error_detail;
 use base64::Engine;
 use mio_model::{Provider, ProviderType};
 use reqwest::header::{HeaderName, HeaderValue, ACCEPT, CONTENT_TYPE};
@@ -85,19 +86,22 @@ pub async fn transcribe_asr_protocol(
         .map_err(|e| format!("{} 语音识别连接失败：{e}", protocol.label()))?;
     let status = resp.status();
     let resp_headers = resp.headers().clone();
+    if !status.is_success() {
+        let raw = resp.read_error_body().await;
+        let base = format!(
+            "{}｜语音识别（{}）",
+            http_failure_message(status.as_u16()),
+            protocol.label()
+        );
+        return Err(match extract_error_detail(&raw) {
+            Some(detail) => format!("{base}：{detail}"),
+            None => base,
+        });
+    }
     let raw = resp
         .text()
         .await
         .map_err(|e| format!("{} 读取识别响应失败：{e}", protocol.label()))?;
-
-    if !status.is_success() {
-        let snippet: String = raw.trim().chars().take(400).collect();
-        return Err(format!(
-            "{}｜语音识别（{}）：{snippet}",
-            http_failure_message(status.as_u16()),
-            protocol.label()
-        ));
-    }
 
     match protocol {
         VoiceProtocol::OpenAICompat => Ok(parse_openai_compat_asr(&raw)),

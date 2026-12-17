@@ -298,7 +298,12 @@ export function projectObserverEvent(
     case "pending_queue": {
       const items = Array.isArray(ev.items) ? (ev.items as unknown[]) : [];
       return pushNodeEvent({ ...next, pendingQueueCount: items.length }, "input", {
-        status: items.length > 0 ? "waiting" : next.nodes.input.status,
+        status:
+          items.length > 0
+            ? "waiting"
+            : next.nodes.input.status === "waiting"
+              ? "done"
+              : next.nodes.input.status,
         lastActiveAt: ts,
         summary: items.length > 0 ? `${items.length} 条消息排队中` : "输入通道空闲",
       });

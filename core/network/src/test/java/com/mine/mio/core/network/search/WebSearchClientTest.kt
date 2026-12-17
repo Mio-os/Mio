@@ -7,12 +7,18 @@ import com.mine.mio.core.model.WebSearchEngine.DEEPSEEK
 import com.mine.mio.core.model.WebSearchEngine.EXA
 import com.mine.mio.core.model.WebSearchEngine.SEARXNG
 import com.mine.mio.core.model.WebSearchEngine.ZHIPU
+import com.mine.mio.core.network.debug.NetworkDebugInterceptor
+import com.mine.mio.core.network.debug.NetworkLogStore
+import com.mine.mio.core.network.http.HttpClients
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class WebSearchClientTest {
@@ -67,6 +73,23 @@ class WebSearchClientTest {
         }
         val filtered = parseSearchHits(SEARXNG, """{"results":[{"url":"javascript:alert(1)"},{"url":"https://example.com#x"},{"url":"https://example.com#y"}]}""", 3)
         assertEquals(listOf("https://example.com/"), filtered!!.map { it.url })
+    }
+
+    @Test
+    fun `非法实例地址在发请求前即拦截返回清晰中文错误`() = runBlocking {
+        val client = WebSearchClient(HttpClients(NetworkDebugInterceptor(NetworkLogStore())))
+        val cases = listOf(
+            WebSearchConnection(SEARXNG, instanceUrl = "") to "请填写 SearXNG 实例地址",
+            WebSearchConnection(SEARXNG, instanceUrl = "invalid-url") to "SearXNG 实例地址 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+            WebSearchConnection(SEARXNG, instanceUrl = "ftp://searx.example.com") to "SearXNG 实例地址 格式无效：仅支持 http:// 或 https:// 协议（当前为 ftp://）",
+            WebSearchConnection(ZHIPU, apiKey = "k", instanceUrl = "invalid-url") to "搜索引擎实例地址 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+        )
+        for ((conn, expected) in cases) {
+            val res = client.search(conn, "mio", 3)
+            assertTrue(res.results.isEmpty())
+            assertEquals(expected, res.error)
+            assertFalse(res.error!!.contains("builder error"))
+        }
     }
 
     private data class Post(

@@ -103,11 +103,16 @@ class VideoProfilesViewModel(private val repository: VideoProfileRepository) : V
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: IllegalArgumentException) {
-                val msg = failure.message ?: "配置无效"
+                val msg = failure.message?.trim()?.ifEmpty { null } ?: "配置无效"
                 operation.value = msg
                 _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Error))
             } catch (failure: Exception) {
-                val msg = "配置操作失败，请重试"
+                val detail = failure.message?.trim().orEmpty()
+                val msg = when {
+                    detail.isEmpty() -> "配置操作失败，请重试"
+                    detail.startsWith("配置操作失败") -> detail
+                    else -> "配置操作失败：$detail"
+                }
                 operation.value = msg
                 _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Error))
             } finally {

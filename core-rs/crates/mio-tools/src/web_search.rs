@@ -11,6 +11,30 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// 校验联网搜索引擎实例地址：SEARXNG 必填合法 HTTP/HTTPS URL，其余引擎留空走官方默认端点、非空严格按 HTTP/HTTPS 校验。
+pub fn validate_web_search_instance_url(
+    engine: WebSearchEngine,
+    raw_url: &str,
+) -> Result<String, String> {
+    match engine {
+        WebSearchEngine::Searxng => mio_llm::validate_http_url(raw_url, "SearXNG 实例地址"),
+        WebSearchEngine::Zhipu
+        | WebSearchEngine::Brave
+        | WebSearchEngine::Exa
+        | WebSearchEngine::Deepseek => {
+            mio_llm::validate_optional_http_url(raw_url, "搜索引擎实例地址")
+        }
+    }
+}
+
+fn format_search_request_error(engine_name: &str, err: &reqwest::Error) -> String {
+    if err.is_builder() {
+        format!("{engine_name} 搜索请求配置无效，请检查实例地址或 API Key 格式")
+    } else {
+        format!("{engine_name} 搜索请求失败：{err}")
+    }
+}
+
 type WebSearchPersistFn = Arc<dyn Fn(&[WebSearchService]) -> Result<(), String> + Send + Sync>;
 
 /// 联网搜索引擎配置与执行仓库（优先落盘 `mio.db` `server_setting`，兼容旧 `<data_dir>/web_search.json`，1:1 对齐 JVM `WebSearch.kt`）：
@@ -82,11 +106,22 @@ impl WebSearchStore {
     }
 
     pub fn save(&self, mut svc: WebSearchService) -> Result<WebSearchService, String> {
-        if svc.display_name.trim().is_empty() && svc.tool_name.trim().is_empty() {
+        let display_name = svc.display_name.trim().to_string();
+        let tool_name = svc.tool_name.trim().to_string();
+        if display_name.is_empty() && tool_name.is_empty() {
             return Err("INVALID_WEB_SEARCH: 搜索服务名称与工具名不能同时为空".to_string());
         }
+        let normalized_url =
+            validate_web_search_instance_url(svc.connection.engine, &svc.connection.instance_url)
+                .map_err(|msg| format!("INVALID_WEB_SEARCH: {msg}"))?;
+        svc.display_name = display_name;
+        svc.tool_name = tool_name;
+        svc.description = svc.description.trim().to_string();
+        svc.connection.instance_url = normalized_url;
         if svc.id.trim().is_empty() {
             svc.id = uuid::Uuid::new_v4().to_string();
+        } else {
+            svc.id = svc.id.trim().to_string();
         }
         let mut guard = self.services.lock().expect("web search lock poisoned");
         let mut next = guard.clone();
@@ -136,13 +171,30 @@ impl WebSearchStore {
                 error: Some("搜索关键词不能为空。".to_string()),
             };
         }
+        let normalized_url =
+            match validate_web_search_instance_url(conn.engine, &conn.instance_url) {
+                Ok(url) => url,
+                Err(err) => {
+                    return WebSearchQueryResult {
+                        query: trimmed_q.to_string(),
+                        results: Vec::new(),
+                        error: Some(err),
+                    };
+                }
+            };
+        let mut normalized_conn = conn.clone();
+        normalized_conn.instance_url = normalized_url;
         let cap = limit.clamp(1, 20);
-        let outcome = match conn.engine {
-            WebSearchEngine::Zhipu => self.search_zhipu(conn, trimmed_q, cap).await,
-            WebSearchEngine::Brave => self.search_brave(conn, trimmed_q, cap).await,
-            WebSearchEngine::Exa => self.search_exa(conn, trimmed_q, cap).await,
-            WebSearchEngine::Deepseek => self.search_deepseek(conn, trimmed_q, cap).await,
-            WebSearchEngine::Searxng => self.search_searxng(conn, trimmed_q, cap).await,
+        let outcome = match normalized_conn.engine {
+            WebSearchEngine::Zhipu => self.search_zhipu(&normalized_conn, trimmed_q, cap).await,
+            WebSearchEngine::Brave => self.search_brave(&normalized_conn, trimmed_q, cap).await,
+            WebSearchEngine::Exa => self.search_exa(&normalized_conn, trimmed_q, cap).await,
+            WebSearchEngine::Deepseek => {
+                self.search_deepseek(&normalized_conn, trimmed_q, cap).await
+            }
+            WebSearchEngine::Searxng => {
+                self.search_searxng(&normalized_conn, trimmed_q, cap).await
+            }
         };
         match outcome {
             Ok(results) => WebSearchQueryResult {
@@ -209,7 +261,7 @@ impl WebSearchStore {
             }))
             .send()
             .await
-            .map_err(|e| format!("智谱搜索请求失败：{e}"))?;
+            .map_err(|e| format_search_request_error("智谱", &e))?;
         if !resp.status().is_success() {
             return Err(format!("智谱搜索返回异常状态：{}", resp.status()));
         }
@@ -243,7 +295,7 @@ impl WebSearchStore {
             .query(&[("q", query), ("count", &limit.to_string())])
             .send()
             .await
-            .map_err(|e| format!("Brave 搜索请求失败：{e}"))?;
+            .map_err(|e| format_search_request_error("Brave", &e))?;
         if !resp.status().is_success() {
             return Err(format!("Brave 返回异常状态：{}", resp.status()));
         }
@@ -279,7 +331,7 @@ impl WebSearchStore {
             }))
             .send()
             .await
-            .map_err(|e| format!("Exa 搜索请求失败：{e}"))?;
+            .map_err(|e| format_search_request_error("Exa", &e))?;
         if !resp.status().is_success() {
             return Err(format!("Exa 返回异常状态：{}", resp.status()));
         }
@@ -312,13 +364,15 @@ impl WebSearchStore {
             .json(&json!({ "query": query, "count": limit }))
             .send()
             .await
-            .map_err(|e| format!("DeepSeek 搜索请求失败：{e}"))?;
+            .map_err(|e| format_search_request_error("DeepSeek", &e))?;
         if !resp.status().is_success() {
             return Err(format!("DeepSeek 返回异常状态：{}", resp.status()));
         }
         let body: Value = resp.json().await.map_err(|e| e.to_string())?;
-        if let Some(err) = body.get("error").filter(|v| !v.is_null()) {
-            return Err(format!("DeepSeek 搜索接口报错：{err}"));
+        if body.get("error").is_some_and(|v| !v.is_null()) {
+            let detail = mio_llm::extract_error_detail(&body.to_string())
+                .unwrap_or_else(|| "上游服务返回错误".to_string());
+            return Err(format!("DeepSeek 搜索接口报错：{detail}"));
         }
         Ok(parse_hits(
             body.get("results").or_else(|| body.get("data")),
@@ -336,10 +390,9 @@ impl WebSearchStore {
         query: &str,
         limit: usize,
     ) -> Result<Vec<WebSearchHit>, String> {
-        if conn.instance_url.trim().is_empty() {
-            return Err("SearXNG 服务未配置 instanceUrl。".to_string());
-        }
-        let trimmed = conn.instance_url.trim().trim_end_matches('/');
+        let validated =
+            validate_web_search_instance_url(WebSearchEngine::Searxng, &conn.instance_url)?;
+        let trimmed = validated.trim_end_matches('/');
         let url = if trimmed.ends_with("/search") {
             trimmed.to_string()
         } else {
@@ -351,7 +404,7 @@ impl WebSearchStore {
             .query(&[("q", query), ("format", "json")])
             .send()
             .await
-            .map_err(|e| format!("SearXNG 搜索请求失败：{e}"))?;
+            .map_err(|e| format_search_request_error("SearXNG", &e))?;
         if !resp.status().is_success() {
             return Err(format!("SearXNG 返回异常状态：{}", resp.status()));
         }
@@ -489,6 +542,179 @@ impl Tool for WebSearchTool {
                 ToolResult::ok(lines.join("\n\n"))
             }
             Err(e) => ToolResult::err(e),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_service(id: &str, engine: WebSearchEngine, instance_url: &str) -> WebSearchService {
+        WebSearchService {
+            id: id.to_string(),
+            display_name: "测试搜索".to_string(),
+            tool_name: format!("ws_{id}"),
+            description: "desc".to_string(),
+            enabled: true,
+            connection: WebSearchConnection {
+                engine,
+                api_key: String::new(),
+                instance_url: instance_url.to_string(),
+                zhipu_engine: "search_pro".to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn validate_web_search_instance_url_accepts_valid_boundaries() {
+        assert_eq!(
+            validate_web_search_instance_url(
+                WebSearchEngine::Searxng,
+                "  https://searx.example.com  "
+            )
+            .unwrap(),
+            "https://searx.example.com"
+        );
+        for valid in [
+            "http://127.0.0.1:8080",
+            "http://localhost:8080/search",
+            "http://[::1]:8080",
+        ] {
+            assert_eq!(
+                validate_web_search_instance_url(WebSearchEngine::Searxng, valid).unwrap(),
+                valid
+            );
+        }
+        for engine in [
+            WebSearchEngine::Zhipu,
+            WebSearchEngine::Brave,
+            WebSearchEngine::Exa,
+            WebSearchEngine::Deepseek,
+        ] {
+            assert_eq!(validate_web_search_instance_url(engine, "").unwrap(), "");
+            assert_eq!(validate_web_search_instance_url(engine, "   ").unwrap(), "");
+            assert_eq!(
+                validate_web_search_instance_url(engine, "  https://proxy.example.com/search  ")
+                    .unwrap(),
+                "https://proxy.example.com/search"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_web_search_instance_url_rejects_malformed_counterexamples() {
+        assert_eq!(
+            validate_web_search_instance_url(WebSearchEngine::Searxng, "").unwrap_err(),
+            "请填写 SearXNG 实例地址"
+        );
+        assert_eq!(
+            validate_web_search_instance_url(WebSearchEngine::Searxng, "   ").unwrap_err(),
+            "请填写 SearXNG 实例地址"
+        );
+        assert_eq!(
+            validate_web_search_instance_url(WebSearchEngine::Searxng, "invalid-url").unwrap_err(),
+            "SearXNG 实例地址 格式无效：必须是以 http:// 或 https:// 开头的完整地址"
+        );
+        assert_eq!(
+            validate_web_search_instance_url(WebSearchEngine::Searxng, "ftp://searx.example.com")
+                .unwrap_err(),
+            "SearXNG 实例地址 格式无效：仅支持 http:// 或 https:// 协议（当前为 ftp://）"
+        );
+        assert_eq!(
+            validate_web_search_instance_url(WebSearchEngine::Searxng, "https://a b.com")
+                .unwrap_err(),
+            "SearXNG 实例地址 格式无效：不能包含空格或换行"
+        );
+        let empty_host =
+            validate_web_search_instance_url(WebSearchEngine::Searxng, "http://").unwrap_err();
+        assert!(empty_host.contains("SearXNG 实例地址 格式无效"), "got {empty_host}");
+
+        for engine in [
+            WebSearchEngine::Zhipu,
+            WebSearchEngine::Brave,
+            WebSearchEngine::Exa,
+            WebSearchEngine::Deepseek,
+        ] {
+            let err = validate_web_search_instance_url(engine, "invalid-url").unwrap_err();
+            assert_eq!(
+                err,
+                "搜索引擎实例地址 格式无效：必须是以 http:// 或 https:// 开头的完整地址"
+            );
+        }
+    }
+
+    #[test]
+    fn store_save_rejects_malformed_and_persists_trimmed_urls() {
+        let store = WebSearchStore::open_with_backend(Vec::new(), Arc::new(|_| Ok(())));
+        for bad in [
+            "",
+            "   ",
+            "invalid-url",
+            "ftp://searx.example.com",
+            "http://",
+            "https://a b.com",
+        ] {
+            let err = store
+                .save(sample_service("bad", WebSearchEngine::Searxng, bad))
+                .expect_err(&format!("must reject {bad:?}"));
+            assert!(err.starts_with("INVALID_WEB_SEARCH: "), "got {err}");
+        }
+        let err = store
+            .save(sample_service("bad-zhipu", WebSearchEngine::Zhipu, "invalid-url"))
+            .expect_err("must reject non-searxng invalid custom URL");
+        assert!(err.contains("搜索引擎实例地址 格式无效"), "got {err}");
+        assert!(
+            store.settings().services.is_empty(),
+            "rejected saves must not mutate store"
+        );
+
+        let saved = store
+            .save(sample_service(
+                "ok-searx",
+                WebSearchEngine::Searxng,
+                "  https://searx.example.com  ",
+            ))
+            .unwrap();
+        assert_eq!(saved.connection.instance_url, "https://searx.example.com");
+        assert_eq!(
+            store.settings().services[0].connection.instance_url,
+            "https://searx.example.com"
+        );
+    }
+
+    #[tokio::test]
+    async fn search_with_connection_rejects_invalid_urls_without_builder_error() {
+        let store = WebSearchStore::open_with_backend(Vec::new(), Arc::new(|_| Ok(())));
+        for (engine, url, expected_fragment) in [
+            (WebSearchEngine::Searxng, "", "请填写 SearXNG 实例地址"),
+            (
+                WebSearchEngine::Searxng,
+                "invalid-url",
+                "SearXNG 实例地址 格式无效",
+            ),
+            (
+                WebSearchEngine::Searxng,
+                "ftp://searx.example.com",
+                "仅支持 http:// 或 https:// 协议",
+            ),
+            (
+                WebSearchEngine::Zhipu,
+                "invalid-url",
+                "搜索引擎实例地址 格式无效",
+            ),
+        ] {
+            let conn = WebSearchConnection {
+                engine,
+                api_key: String::new(),
+                instance_url: url.to_string(),
+                zhipu_engine: "search_pro".to_string(),
+            };
+            let res = store.search_with_connection(&conn, "mio", 3).await;
+            assert!(res.results.is_empty());
+            let err = res.error.expect("expected validation error");
+            assert!(err.contains(expected_fragment), "got {err}");
+            assert!(!err.contains("builder error"), "must not leak builder error: {err}");
         }
     }
 }

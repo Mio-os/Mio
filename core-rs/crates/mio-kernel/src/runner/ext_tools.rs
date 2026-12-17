@@ -1,10 +1,12 @@
 //! 外部扩展工具（插件工具 + MCP 工具）目录拼装与审批执行桥。
 
 use super::ports::DbChatPorts;
+use super::tool_exec::run_with_outer_timeout;
 use crate::plugin_bridge::{
     effective_plugin_tool_access, find_plugin_tool, invoke_plugin_with_tracking,
     plugin_tool_catalog,
 };
+use mio_agent::AgentLoopError;
 use mio_llm::ToolDefinition;
 use mio_model::{classify_tool_port, flow_modules, flow_ports, ToolAccess};
 use mio_session::FlowMeta;
@@ -77,7 +79,10 @@ impl DbChatPorts {
         tool_name: &str,
         args: &Map<String, Value>,
         cancel: CancellationToken,
-    ) -> ToolResult {
+    ) -> Result<ToolResult, AgentLoopError> {
+        if cancel.is_cancelled() {
+            return Err(AgentLoopError::Cancelled);
+        }
         if let Some((plugin, spec)) = find_plugin_tool(&self.plugins, tool_name) {
             return self
                 .invoke_plugin_tool(&plugin, &spec, args, cancel)
@@ -93,9 +98,9 @@ impl DbChatPorts {
         spec: &mio_model::PluginToolSpec,
         args: &Map<String, Value>,
         cancel: CancellationToken,
-    ) -> ToolResult {
+    ) -> Result<ToolResult, AgentLoopError> {
         let Some(ref manifest) = plugin.manifest else {
-            return ToolResult::err(format!("插件工具 '{}' 缺少清单信息", spec.name));
+            return Ok(ToolResult::err(format!("插件工具 '{}' 缺少清单信息", spec.name)));
         };
         let access = effective_plugin_tool_access(spec.access.as_deref());
         let plugin_port = classify_tool_port(&format!("plugin__{}__{}", manifest.id, spec.name));
@@ -121,7 +126,7 @@ impl DbChatPorts {
         if access != ToolAccess::Read {
             guard_flow.mark_waiting(&format!("等待权限裁决 · {}", spec.name), None);
         }
-        if let Err(denied) = self
+        let approval = self
             .interactions
             .check_and_approve(
                 &self.spec.session_id,
@@ -129,12 +134,15 @@ impl DbChatPorts {
                 access,
                 display,
                 None,
-                cancel,
+                cancel.clone(),
             )
-            .await
-        {
+            .await;
+        if cancel.is_cancelled() {
+            return Err(AgentLoopError::Cancelled);
+        }
+        if let Err(denied) = approval {
             guard_flow.finish_deny(Some(&format!("拒绝 · {}", spec.name)), &denied);
-            return ToolResult::err(denied);
+            return Ok(ToolResult::err(denied));
         }
         guard_flow.finish_ok(Some(&format!("放行 · {}", spec.name)), None, None);
 
@@ -159,34 +167,38 @@ impl DbChatPorts {
                 ..FlowMeta::default()
             },
         );
-        match invoke_plugin_with_tracking(
-            &self.plugins,
-            &self.plugin_runtime.quickjs,
-            &manifest.id,
-            &manifest.permissions,
-            Path::new(&plugin.dir_path),
-            &manifest.entry,
-            handler,
-            args,
-            &config,
-            spec.timeout_ms.map(|ms| ms as u64),
-        )
-        .await
-        {
-            Ok(out) => {
-                exec_flow.finish_ok(
-                    Some(&format!("{} 完成", spec.name)),
-                    Some(out.len() as i64),
-                    None,
-                );
-                ToolResult::ok(out)
+        let cancel_exec = cancel.clone();
+        let fut = async {
+            match invoke_plugin_with_tracking(
+                &self.plugins,
+                &self.plugin_runtime.quickjs,
+                &manifest.id,
+                &manifest.permissions,
+                Path::new(&plugin.dir_path),
+                &manifest.entry,
+                handler,
+                args,
+                &config,
+                spec.timeout_ms.map(|ms| ms as u64),
+                cancel_exec,
+            )
+            .await
+            {
+                Ok(out) => ToolResult::ok(out),
+                Err(err) => ToolResult::err(format!("插件工具执行失败：{err}")),
             }
-            Err(err) => {
-                let msg = format!("插件工具执行失败：{err}");
-                exec_flow.finish_err(Some(&format!("{} 异常", spec.name)), &msg);
-                ToolResult::err(msg)
-            }
+        };
+        let res = run_with_outer_timeout(&spec.name, fut, &cancel).await?;
+        if res.is_error {
+            exec_flow.finish_err(Some(&format!("{} 异常", spec.name)), &res.text);
+        } else {
+            exec_flow.finish_ok(
+                Some(&format!("{} 完成", spec.name)),
+                Some(res.text.len() as i64),
+                None,
+            );
         }
+        Ok(res)
     }
 
     async fn invoke_mcp_tool_if_present(
@@ -194,7 +206,7 @@ impl DbChatPorts {
         tool_name: &str,
         args: &Map<String, Value>,
         cancel: CancellationToken,
-    ) -> ToolResult {
+    ) -> Result<ToolResult, AgentLoopError> {
         let Some(dto) = self
             .mcp_runtime
             .snapshot()
@@ -202,7 +214,7 @@ impl DbChatPorts {
             .into_iter()
             .find(|t| t.name == tool_name)
         else {
-            return ToolResult::err(format!("未找到工具：{tool_name}"));
+            return Ok(ToolResult::err(format!("未找到工具：{tool_name}")));
         };
         let server_id = dto.group.clone();
         let mcp_port = classify_tool_port(&format!("mcp__{server_id}__{tool_name}"));
@@ -231,7 +243,7 @@ impl DbChatPorts {
             dto.access
         };
         guard_flow.mark_waiting(&format!("等待权限裁决 · {tool_name}"), None);
-        if let Err(denied) = self
+        let approval = self
             .interactions
             .check_and_approve(
                 &self.spec.session_id,
@@ -241,10 +253,13 @@ impl DbChatPorts {
                 None,
                 cancel.clone(),
             )
-            .await
-        {
+            .await;
+        if cancel.is_cancelled() {
+            return Err(AgentLoopError::Cancelled);
+        }
+        if let Err(denied) = approval {
             guard_flow.finish_deny(Some(&format!("拒绝 · {tool_name}")), &denied);
-            return ToolResult::err(denied);
+            return Ok(ToolResult::err(denied));
         }
         guard_flow.finish_ok(Some(&format!("放行 · {tool_name}")), None, None);
         let sid_lookup = server_id.clone();
@@ -260,8 +275,11 @@ impl DbChatPorts {
                     .into_iter()
                     .find(|s| s.id == server_id)
             });
+        if cancel.is_cancelled() {
+            return Err(AgentLoopError::Cancelled);
+        }
         let Some(server) = server_opt else {
-            return ToolResult::err(format!("MCP 服务 '{server_id}' 不存在。"));
+            return Ok(ToolResult::err(format!("MCP 服务 '{server_id}' 不存在。")));
         };
         let exec_flow = self.trace.flow.begin_meta(
             flow_modules::TOOLS,
@@ -277,28 +295,28 @@ impl DbChatPorts {
                 ..FlowMeta::default()
             },
         );
-        match self
-            .mcp_runtime
-            .call_tool_with_ui(&server, tool_name, args, dto.mcp_ui.as_ref(), Some(cancel))
-            .await {
-            Ok(res) => {
-                if res.is_error {
-                    exec_flow.finish_err(Some(&format!("{tool_name} 返回错误")), &res.text);
-                } else {
-                    exec_flow.finish_ok(
-                        Some(&format!("{tool_name} 完成")),
-                        Some(res.text.len() as i64),
-                        None,
-                    );
-                }
-                res
+        let cancel_exec = cancel.clone();
+        let fut = async {
+            match self
+                .mcp_runtime
+                .call_tool_with_ui(&server, tool_name, args, dto.mcp_ui.as_ref(), Some(cancel_exec))
+                .await
+            {
+                Ok(res) => res,
+                Err(err) => ToolResult::err(format!("MCP 工具调用失败：{err}")),
             }
-            Err(err) => {
-                let msg = format!("MCP 工具调用失败：{err}");
-                exec_flow.finish_err(Some(&format!("{tool_name} 异常")), &msg);
-                ToolResult::err(msg)
-            }
+        };
+        let res = run_with_outer_timeout(tool_name, fut, &cancel).await?;
+        if res.is_error {
+            exec_flow.finish_err(Some(&format!("{tool_name} 异常")), &res.text);
+        } else {
+            exec_flow.finish_ok(
+                Some(&format!("{tool_name} 完成")),
+                Some(res.text.len() as i64),
+                None,
+            );
         }
+        Ok(res)
     }
 
     /// 首次遇到工作区写/改/补丁/Shell 工具前，按配置开关拍摄 Shadow-Git 代码快照：

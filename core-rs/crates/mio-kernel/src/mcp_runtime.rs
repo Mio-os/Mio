@@ -12,7 +12,7 @@ use mio_model::{
     McpAppResourceDto, McpOAuthCallbackResponseDto, McpOAuthStateDto, McpRuntimeSnapshotDto,
     McpServer, McpServerStatusDto, ToolAccess, ToolDefinitionDto,
 };
-use mio_tools::{McpCallOptions, McpClient, ToolResult};
+use mio_tools::{McpCallOptions, McpClient, McpRpcError, ToolResult};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -134,7 +134,7 @@ impl McpRuntimeManager {
         }
     }
 
-    pub async fn list_tools(&self, server: &McpServer) -> Result<Vec<ToolDefinitionDto>, String> {
+    pub async fn list_tools(&self, server: &McpServer) -> Result<Vec<ToolDefinitionDto>, McpRpcError> {
         {
             let mut g = self.inner.lock().unwrap();
             g.connection_states
@@ -147,11 +147,11 @@ impl McpRuntimeManager {
         };
         let opts = self.call_options_for(&server.id).await;
         let list_res = match self.client.list_tools_with_options(server, &opts).await {
-            Err(ref e) if e.status == Some(401) => {
+            Err(e) if e.status == Some(401) => {
                 if let Some(refreshed) = self.try_refresh_after_401(&server.id).await {
                     self.client.list_tools_with_options(server, &refreshed).await
                 } else {
-                    self.client.list_tools_with_options(server, &opts).await
+                    Err(e)
                 }
             }
             other => other,
@@ -242,7 +242,7 @@ impl McpRuntimeManager {
                         error_message: Some(rpc_err.message.clone()),
                     },
                 );
-                Err(rpc_err.message)
+                Err(rpc_err)
             }
         }
     }
@@ -284,13 +284,12 @@ impl McpRuntimeManager {
         &self,
         server: &McpServer,
         cursor: Option<&str>,
-    ) -> Result<mio_model::McpSkillListResultDto, String> {
+    ) -> Result<mio_model::McpSkillListResultDto, McpRpcError> {
         let opts = self.call_options_for(&server.id).await;
         let res = self
             .client
             .list_skills_with_options(server, cursor, &opts)
-            .await
-            .map_err(String::from)?;
+            .await?;
         if let Ok(mut g) = self.inner.lock() {
             g.cached_servers.insert(server.id.clone(), server.clone());
             if cursor.is_none() {
@@ -310,13 +309,12 @@ impl McpRuntimeManager {
         &self,
         server: &McpServer,
         uri: &str,
-    ) -> Result<mio_model::McpSkillEntryDto, String> {
+    ) -> Result<mio_model::McpSkillEntryDto, McpRpcError> {
         let opts = self.call_options_for(&server.id).await;
         let entry = self
             .client
             .get_skill_with_options(server, uri, &opts)
-            .await
-            .map_err(String::from)?;
+            .await?;
         if let Ok(mut g) = self.inner.lock() {
             g.cached_servers.insert(server.id.clone(), server.clone());
         }
@@ -327,12 +325,11 @@ impl McpRuntimeManager {
         &self,
         server: &McpServer,
         uri: &str,
-    ) -> Result<Vec<mio_model::McpDirectoryEntryDto>, String> {
+    ) -> Result<Vec<mio_model::McpDirectoryEntryDto>, McpRpcError> {
         let opts = self.call_options_for(&server.id).await;
         self.client
             .read_directory_with_options(server, uri, &opts)
             .await
-            .map_err(Into::into)
     }
 
     pub async fn read_skill_file_verified(
@@ -340,35 +337,32 @@ impl McpRuntimeManager {
         server: &McpServer,
         uri: &str,
         expected_sha256: Option<&str>,
-    ) -> Result<mio_model::McpReadSkillFileResponseDto, String> {
+    ) -> Result<mio_model::McpReadSkillFileResponseDto, McpRpcError> {
         let opts = self.call_options_for(&server.id).await;
         self.client
             .read_skill_file_verified_with_options(server, uri, expected_sha256, &opts)
             .await
-            .map_err(Into::into)
     }
 
     pub async fn read_resource(
         &self,
         server: &McpServer,
         uri: &str,
-    ) -> Result<McpAppResourceDto, String> {
+    ) -> Result<McpAppResourceDto, McpRpcError> {
         let opts = self.call_options_for(&server.id).await;
         self.client
             .read_resource_with_options(server, uri, &opts)
             .await
-            .map_err(Into::into)
     }
 
     pub async fn list_prompts(
         &self,
         server: &McpServer,
-    ) -> Result<Vec<mio_model::McpPromptDto>, String> {
+    ) -> Result<Vec<mio_model::McpPromptDto>, McpRpcError> {
         let opts = self.call_options_for(&server.id).await;
         self.client
             .list_prompts_with_options(server, &opts)
             .await
-            .map_err(Into::into)
     }
 
     pub async fn get_prompt(
@@ -376,23 +370,21 @@ impl McpRuntimeManager {
         server: &McpServer,
         name: &str,
         arguments: &BTreeMap<String, String>,
-    ) -> Result<mio_model::McpGetPromptResultDto, String> {
+    ) -> Result<mio_model::McpGetPromptResultDto, McpRpcError> {
         let opts = self.call_options_for(&server.id).await;
         self.client
             .get_prompt_with_options(server, name, arguments, &opts)
             .await
-            .map_err(Into::into)
     }
 
     pub async fn list_resources(
         &self,
         server: &McpServer,
-    ) -> Result<Vec<mio_model::McpResourceEntryDto>, String> {
+    ) -> Result<Vec<mio_model::McpResourceEntryDto>, McpRpcError> {
         let opts = self.call_options_for(&server.id).await;
         self.client
             .list_resources_with_options(server, &opts)
             .await
-            .map_err(Into::into)
     }
 
     pub async fn call_app_tool(
@@ -400,12 +392,11 @@ impl McpRuntimeManager {
         server: &McpServer,
         name: &str,
         arguments: &Map<String, Value>,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, McpRpcError> {
         let opts = self.call_options_for(&server.id).await;
         self.client
             .call_app_tool_with_options(server, name, arguments, &opts)
             .await
-            .map_err(Into::into)
     }
 
     /// 供 Agent 主循环执行 MCP 工具：解析多模态结果、401 刷新重试一次、自动轮询 MCP Tasks，

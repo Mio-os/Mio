@@ -2,6 +2,11 @@ import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { CompressResponse, SessionConfig } from "@/api/types";
 import type { ChatState } from "./chatServerEvents";
+import {
+  bumpSessionDomain,
+  flattenBySession,
+  isSessionDomainCurrent,
+} from "./chatStreamLifecycle";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
@@ -48,7 +53,7 @@ export async function runUpdateSessionConfig(
         ...(prevGlobal ?? {}),
         ...patch,
       };
-      set({ globalConfig: mergedGlobal, bannerError: null });
+      set({ globalConfig: mergedGlobal, bannerError: null, bannerErrorRetry: null });
       const savedGlobal = await client.updateGlobalConfig(mergedGlobal);
       set({ globalConfig: savedGlobal });
       return savedGlobal;
@@ -63,6 +68,7 @@ export async function runUpdateSessionConfig(
         item.id === sid ? { ...item, config: merged } : item,
       ),
       bannerError: null,
+      bannerErrorRetry: null,
     }));
     const saved = await client.updateSessionConfig(sid, merged);
     set((s) => ({
@@ -76,6 +82,7 @@ export async function runUpdateSessionConfig(
       globalConfig: prevGlobal,
       sessions: prevSessions,
       bannerError: `保存配置失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
     });
     return null;
   }
@@ -95,11 +102,13 @@ export async function runResetSessionConfig(
         item.id === sid ? { ...item, config: reset } : item,
       ),
       bannerError: null,
+      bannerErrorRetry: null,
     }));
     return reset;
   } catch (err) {
     set({
       bannerError: `重置会话配置失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
     });
     return null;
   }
@@ -121,7 +130,7 @@ export async function runSetSessionAssistant(
         ...(prevGlobal ?? {}),
         defaultAssistantId: assistantId,
       };
-      set({ globalConfig: mergedGlobal, bannerError: null });
+      set({ globalConfig: mergedGlobal, bannerError: null, bannerErrorRetry: null });
       const savedGlobal = await client.updateGlobalConfig(mergedGlobal);
       set({ globalConfig: savedGlobal });
       return;
@@ -131,6 +140,7 @@ export async function runSetSessionAssistant(
         item.id === sid ? { ...item, assistantId } : item,
       ),
       bannerError: null,
+      bannerErrorRetry: null,
     }));
     await client.setSessionAssistant(sid, assistantId);
   } catch (err) {
@@ -138,6 +148,7 @@ export async function runSetSessionAssistant(
       globalConfig: prevGlobal,
       sessions: prevSessions,
       bannerError: `切换会话助手失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
     });
   }
 }
@@ -161,6 +172,7 @@ export async function runCompressSession(
   } catch (err) {
     set({
       bannerError: `压缩上下文失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
     });
     return null;
   }
@@ -178,24 +190,34 @@ export async function runResolveApproval(
   const target = state.pendingApprovals.find((a) => a.id === requestId);
   const sid = target?.sessionId || state.activeSessionId;
   if (!client || !sid) return;
+  const activeAtStart = state.activeSessionId;
   const prevApprovals = state.pendingApprovals;
   const prevBySession = state.approvalsBySession;
-  const nextBySession = {
-    ...prevBySession,
-    [sid]: (prevBySession[sid] ?? []).filter((a) => a.id !== requestId),
-  };
+  const remaining = (prevBySession[sid] ?? []).filter((a) => a.id !== requestId);
+  const nextBySession = { ...prevBySession };
+  if (remaining.length > 0) nextBySession[sid] = remaining;
+  else delete nextBySession[sid];
+  const optimisticVer = bumpSessionDomain(sid, "interactions");
   set({
     approvalsBySession: nextBySession,
-    pendingApprovals: prevApprovals.filter((a) => a.id !== requestId),
+    pendingApprovals: flattenBySession(activeAtStart, nextBySession),
   });
   try {
     await client.resolveApproval(requestId, sid, allow, rememberPattern);
   } catch (err) {
-    set({
-      approvalsBySession: prevBySession,
-      pendingApprovals: prevApprovals,
-      bannerError: err instanceof Error ? err.message : String(err),
-    });
+    const errMsg = err instanceof Error ? err.message : String(err);
+    if (get().activeSessionId !== activeAtStart) return;
+    if (isSessionDomainCurrent(sid, "interactions", optimisticVer)) {
+      bumpSessionDomain(sid, "interactions");
+      set({
+        approvalsBySession: prevBySession,
+        pendingApprovals: prevApprovals,
+        bannerError: errMsg,
+        bannerErrorRetry: null,
+      });
+    } else {
+      set({ bannerError: errMsg, bannerErrorRetry: null });
+    }
   }
 }
 
@@ -210,23 +232,33 @@ export async function runAnswerQuestion(
   const target = state.pendingQuestions.find((q) => q.id === questionId);
   const sid = target?.sessionId || state.activeSessionId;
   if (!client || !sid || !answer.trim()) return;
+  const activeAtStart = state.activeSessionId;
   const prevQuestions = state.pendingQuestions;
   const prevBySession = state.questionsBySession;
-  const nextBySession = {
-    ...prevBySession,
-    [sid]: (prevBySession[sid] ?? []).filter((q) => q.id !== questionId),
-  };
+  const remaining = (prevBySession[sid] ?? []).filter((q) => q.id !== questionId);
+  const nextBySession = { ...prevBySession };
+  if (remaining.length > 0) nextBySession[sid] = remaining;
+  else delete nextBySession[sid];
+  const optimisticVer = bumpSessionDomain(sid, "interactions");
   set({
     questionsBySession: nextBySession,
-    pendingQuestions: prevQuestions.filter((q) => q.id !== questionId),
+    pendingQuestions: flattenBySession(activeAtStart, nextBySession),
   });
   try {
     await client.answerQuestion(questionId, sid, answer.trim());
   } catch (err) {
-    set({
-      questionsBySession: prevBySession,
-      pendingQuestions: prevQuestions,
-      bannerError: err instanceof Error ? err.message : String(err),
-    });
+    const errMsg = err instanceof Error ? err.message : String(err);
+    if (get().activeSessionId !== activeAtStart) return;
+    if (isSessionDomainCurrent(sid, "interactions", optimisticVer)) {
+      bumpSessionDomain(sid, "interactions");
+      set({
+        questionsBySession: prevBySession,
+        pendingQuestions: prevQuestions,
+        bannerError: errMsg,
+        bannerErrorRetry: null,
+      });
+    } else {
+      set({ bannerError: errMsg, bannerErrorRetry: null });
+    }
   }
 }

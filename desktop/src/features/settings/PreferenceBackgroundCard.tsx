@@ -6,6 +6,7 @@ import {
   CardGroup,
   ConfirmDialog,
   GRADIENT_PRESETS,
+  ImageWithFallback,
   SegmentedPill,
   Slider,
   Surface,
@@ -159,11 +160,17 @@ export function PreferenceBackgroundCard() {
 
             {activePreview && (
               <div className="relative h-28 w-full overflow-hidden rounded-[var(--mio-radius-md)] border border-[var(--mio-border)] bg-[var(--mio-bg)]">
-                <img
+                <ImageWithFallback
                   src={activePreview}
                   alt="当前背景预览"
                   style={{ opacity: prefs.bgOpacity }}
                   className="h-full w-full object-cover"
+                  fallback={
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-3 text-center text-[12px] text-[var(--mio-text-muted)]">
+                      <AppIcons.Image className="h-5 w-5 opacity-50" />
+                      <span>图片加载或解码失败</span>
+                    </div>
+                  }
                 />
                 <Surface
                   as="span"

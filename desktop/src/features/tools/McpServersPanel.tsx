@@ -88,7 +88,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
     setError(null);
   }
 
-  async function reload(preferId?: string | null) {
+  async function reload(preferId?: string | null, preserveUi = false) {
     if (!client) return;
     const [m, snap, oauth, settings] = await Promise.all([
       client.listMcpServers(),
@@ -107,18 +107,29 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
     setLongTaskIds(new Set(settings?.mcpLongTaskServerIds ?? []));
     const targetId = preferId === undefined ? draft?.id : preferId;
     const matched = m.find((x) => x.id === targetId) ?? m[0] ?? null;
+    if (preserveUi) {
+      if (draft && !servers.some((x) => x.id === draft.id)) return;
+      if (matched && draft?.id === matched.id) {
+        setDiscoveredTools(
+          snap.cachedTools.filter(
+            (t) => t.source === matched.id || t.group === matched.id || t.source === `mcp:${matched.id}`,
+          ),
+        );
+        return;
+      }
+    }
     if (matched) selectServer(matched, snap);
     else setDraft(null);
   }
 
   useEffect(() => {
     if (!client) return;
-    reload(null).catch((e) => setError(String(e)));
+    reload(null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(String(e)));
+    reload(undefined, true).catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [scopeRev]);
 
   useEffect(() => {
@@ -288,7 +299,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                   .then((tools) => {
                     onChanged?.();
                     setNotice(`已刷新全部 MCP 工具目录（共 ${tools.length} 件）`);
-                    return reload();
+                    return reload(undefined, true);
                   })
                   .catch((e) => setError(e instanceof Error ? e.message : String(e)))
                   .finally(() => setRefreshingAll(false));

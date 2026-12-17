@@ -83,4 +83,57 @@ class VideoProfilesViewModelTest {
             assertTrue(rows.isEmpty())
         } finally { Dispatchers.resetMain() }
     }
+
+    @Test
+    fun `perform保存异常保留非空报错文案仅空消息回落通用文案`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            var saveError: Throwable? = null
+            val repo = object : VideoProfileRepository {
+                override val profiles = MutableStateFlow(emptyList<VideoProfile>())
+                override suspend fun access(id: String): VideoAccess? = null
+                override suspend fun save(profile: VideoProfile, apiKey: String) {
+                    saveError?.let { throw it }
+                }
+                override suspend fun delete(id: String) = Unit
+            }
+            val vm = VideoProfilesViewModel(repo)
+            val notices = mutableListOf<com.mine.mio.core.designsystem.component.AppSnackbarNotice>()
+            val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                vm.events.collect { notices += it }
+            }
+            val form = VideoForm("v1", "方舟", "https://ark.cn-beijing.volces.com/api/v3", "k", "ep-1", "9:16", 5, "720p")
+
+            // 反例：非空异常消息必须透传
+            saveError = IllegalStateException("Base URL 格式无效：必须是以 http:// 或 https:// 开头的完整地址")
+            vm.save(VideoProtocol.SEEDANCE, form) {}
+            runCurrent()
+            assertEquals(
+                "配置操作失败：Base URL 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
+                vm.status.value,
+            )
+            assertEquals(
+                com.mine.mio.core.designsystem.component.AppSnackbarType.Error,
+                notices.last().type,
+            )
+            assertEquals(vm.status.value, notices.last().message)
+
+            // 边界：null 或空白消息才回退「配置操作失败，请重试」
+            saveError = RuntimeException("  ")
+            vm.save(VideoProtocol.SEEDANCE, form) {}
+            runCurrent()
+            assertEquals("配置操作失败，请重试", vm.status.value)
+            assertEquals("配置操作失败，请重试", notices.last().message)
+
+            saveError = RuntimeException()
+            vm.save(VideoProtocol.SEEDANCE, form) {}
+            runCurrent()
+            assertEquals("配置操作失败，请重试", vm.status.value)
+            assertEquals("配置操作失败，请重试", notices.last().message)
+            collectJob.cancel()
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 }
