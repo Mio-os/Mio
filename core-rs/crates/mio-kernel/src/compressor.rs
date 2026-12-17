@@ -615,6 +615,7 @@ fn skip_reason_name(reason: SkipReason) -> &'static str {
 
 /// 同模型 KV-Cache 复用步内压缩：保留原前缀消息与完整 `tools` 定义不变，仅在末尾追加摘要指令并设 `disable_tool_calls: true`
 /// （命中上游 Prompt Cache），返回 `[system前缀..., 摘要消息, 最近尾部消息...]`。
+#[allow(clippy::too_many_arguments)]
 pub async fn compress_inline_with_prefix(
     llm: &LlmClient,
     retry: &LlmRetryConfig,
@@ -622,6 +623,7 @@ pub async fn compress_inline_with_prefix(
     model: &ModelInfo,
     tools: &[mio_llm::ToolDefinition],
     messages: &[PromptMessage],
+    media_resolver: Option<&crate::media_resolve::MediaResolver>,
     cancel: CancellationToken,
 ) -> Result<Option<Vec<PromptMessage>>, String> {
     let sys_end = messages
@@ -633,7 +635,13 @@ pub async fn compress_inline_with_prefix(
         return Ok(None);
     }
     let tail_start = messages.len().saturating_sub(keep_tail);
-    let mut prompt = messages.to_vec();
+    let mut prompt = if let Some(resolver) = media_resolver {
+        resolver
+            .prepare_outgoing_messages(messages, &model.input_modalities)
+            .await
+    } else {
+        messages.to_vec()
+    };
     prompt.push(PromptMessage::text(
         "user",
         "上下文已接近上限。请立刻将本轮到目前为止的早期进展、关键决策、约束、已完成修改、文件路径、未解问题与下一步计划压缩为一份精炼摘要（保留所有精确路径/标识符/报错，不调用任何工具，直接输出正文）。",

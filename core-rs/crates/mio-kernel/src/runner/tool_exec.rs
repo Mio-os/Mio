@@ -785,6 +785,7 @@ mod tests {
             plugins: kernel.plugins.clone(),
             plugin_runtime: kernel.plugin_runtime.clone(),
             user_profile: kernel.user_profile.clone(),
+            media_resolver: kernel.media_resolver(),
         };
 
         let make_applier = || {

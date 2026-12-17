@@ -377,7 +377,14 @@ fn normalize_media_ref(r: &str) -> Option<&str> {
 }
 
 fn is_safe_ref(r: &str) -> bool {
-    !r.is_empty() && !r.contains('/') && !r.contains('\\') && !r.contains("..")
+    !r.is_empty()
+        && r != "."
+        && !r.contains('/')
+        && !r.contains('\\')
+        && !r.contains("..")
+        && !r.contains('\0')
+        && !r.contains(':')
+        && !r.contains('%')
 }
 
 fn extension_for(name: &str, mime: &str) -> &'static str {
