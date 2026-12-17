@@ -352,6 +352,8 @@ export function ProvidersSection({
         type,
         inputModalities: ["TEXT"],
         outputModalities: ["TEXT"],
+        contextTokens: 0,
+        capabilityConfig: "",
       });
       await reload(savedProv.id);
     } catch (e) {

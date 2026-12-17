@@ -71,6 +71,13 @@ function makeDraftTask(): AutomationTask {
     createdAt: now,
     updatedAt: now,
     runCount: 0,
+    consecutiveMisses: 0,
+    action: "PROMPT",
+    position: "AFTER_REPLY",
+    returnResult: false,
+    presetBindingRequired: false,
+    bindingOverrides: { fields: {} },
+    scopeAvailable: true,
     prompt: "",
   };
 }

@@ -323,10 +323,10 @@ export function ObserverNodeInspector({
                     </div>
                     {telemetry.todos.map((t, i) => {
                       const st = (t.status ?? "").trim().toLowerCase();
-                      const done = Boolean(t.completed || st === "completed" || st === "done");
+                      const done = st === "completed" || st === "done";
                       return (
                         <div
-                          key={t.id ?? i}
+                          key={`${i}-${t.text}`}
                           className="flex items-center gap-2 rounded-[8px] border border-[var(--mio-border)]/55 px-2.5 py-1 text-[12px]"
                         >
                           <span
@@ -335,7 +335,7 @@ export function ObserverNodeInspector({
                             }`}
                           />
                           <span className={done ? "line-through opacity-60" : ""}>
-                            {t.content || t.text || t.title || "任务项"}
+                            {t.text || "任务项"}
                           </span>
                         </div>
                       );

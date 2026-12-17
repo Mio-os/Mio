@@ -9,7 +9,7 @@
 ## 活跃追踪项（自动巡检基线）
 
 <!-- ENTROPY_GC_REPORT_START -->
-- **巡检时间**：2026-12-18 01:18 · **扫描生产文件**：2759 个
+- **巡检时间**：2026-12-18 02:09 · **扫描生产文件**：2759 个
 - **超硬门文件（必须归零）**：0 个
 - **超 85% 行数预警区文件（下一批拆薄候选）**：55 个
 - **生产代码债务标记**：TODO=1 · FIXME=0 · HACK=0 · XXX=0
@@ -29,9 +29,9 @@
 | `core-rs/platforms/desktop/src/cdp_browser.rs` | 786 | 800 | 98.2% |
 | `core-rs/crates/mio-knowledge/src/memory_db.rs` | 785 | 800 | 98.1% |
 | `desktop/src/features/tools/McpServersPanel.tsx` | 587 | 600 | 97.8% |
+| `desktop/src/store/chatMessageActions.ts` | 587 | 600 | 97.8% |
 | `feature/chat/src/main/java/com/mine/mio/feature/chat/ChatTimelineStore.kt` | 587 | 600 | 97.8% |
 | `core-rs/crates/mio-tools/src/device_tools.rs` | 781 | 800 | 97.6% |
-| `desktop/src/store/chatMessageActions.ts` | 583 | 600 | 97.2% |
 | `core-rs/crates/mio-kernel/src/plugin_host_helpers.rs` | 775 | 800 | 96.9% |
 | `core-rs/crates/mio-kernel/src/actor.rs` | 774 | 800 | 96.8% |
 <!-- ENTROPY_GC_REPORT_END -->

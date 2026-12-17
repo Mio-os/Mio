@@ -117,6 +117,9 @@ export function PresetEditorPanel({
         enabled: true,
         role: "system",
         content: "",
+        systemPrompt: false,
+        marker: false,
+        forbidOverrides: false,
         mounted: true,
       },
     ]);

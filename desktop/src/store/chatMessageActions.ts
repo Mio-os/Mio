@@ -241,6 +241,10 @@ export async function runSendMessage(
     id: makeClientId("optimistic"),
     role: "User",
     parts,
+    slotOrder: 0,
+    versionIndex: 0,
+    isSelected: true,
+    source: "user",
     createdAt: Date.now(),
   };
   const prevMessages = get().messages;

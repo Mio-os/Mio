@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | **Rust 正式真核 (`core-rs/`)** | **A** | `cargo clippy --all-targets -D warnings` + `[workspace.lints.clippy]` (`clippy.toml`) + `ast-grep` + 299 Rust DTO / 277 HTTP 路由 100% 覆盖 | 36/36 端到端旅程通过，Wave 1+2 清理完成，全工作区测试绿灯 | 持续消除剩少量长文件（>680 行预警区）与旧兼容路径 |
 | **跨端协议与契约 (`docs/specs/`, `tools/`)** | **A** | `docGate` + `contractGate` + `fullSurfaceGate` (100% 覆盖) + `Rust→TS` 单源生成 + 正反例自测 | 299 Rust DTO（296 TS 自动生成，276 Kotlin 核验）+ 277 HTTP 路由（261 双核）100% 登记，3 库 26 表 238 列黄金快照锁死 | 逐步扩大 Kotlin 端从全量注册到字段级自动生成的覆盖深度 |
-| **桌面端外壳 (`desktop/`)** | **A-** | `tsc` + 20 项架构与 TS AST 复杂度门禁 + `dom-a11y-gate.mjs` + Vitest + 真 Sidecar 互测 | PC 21/21 旅程 + BUG-0023..0035 真机实测全绿，205+ Vitest 通过 | 少量历史组件仍在 480–590 行预警区，需按熵减台账分批拆薄 |
+| **桌面端外壳 (`desktop/`)** | **A-** | `tsc` + 21 项架构、TS AST 复杂度与单源 DTO 反重复门禁 + `dom-a11y-gate.mjs` + Vitest + 真 Sidecar 互测 | PC 21/21 旅程 + BUG-0023..0035 真机实测全绿，207 Vitest 通过，全部 150+ Rust 线协议 DTO 已切单源生成 | 少量历史组件仍在 480–590 行预警区，需按熵减台账分批拆薄 |
 | **JVM 先锋无头核 (`core/`, `server/`)** | **A-** | `architectureBoundaryGate` + `lineGate` + Kotlin `ast-grep` + 1,776 Gradle 单测 + 真二进制互测 | Wave 2 完成 `WorkEnvPlatformBehavior` 零 OS 分支解耦与 11 层嵌套拍平 | 持续保持与 Rust 真核新特性的双向协议/测试同步 |
 | **Android Compose 外壳与插头 (`feature/`, `platform/android/`)** | **B+** | `lineGate` + `popoverGate` + Kotlin `ast-grep` + 16KB `.so` 校验 + 真机 `adb` 节点树验证 | 真机 `ZSOVCETOU8RGSO69` 15/15 旅程 + BUG-0036 实测零崩溃 | 部分 ViewModel 与长屏幕组件需持续压降行数与补齐全量 UI 回归单测 |
 | **工程 Harness 与自进化 (`tools/`, `.agents/`, `mio-evolver`)** | **A** | Antigravity 4 生命周期物理钩子 + `ast-grep` + `pre-commit` + 熵减 GC + 文档园丁 | 五层 22/22 组件全量落地并经独立裁判复审 | 随后续模型升级定期跑 `doc_and_harness_gardener.py` 裁剪冗余束缚 |

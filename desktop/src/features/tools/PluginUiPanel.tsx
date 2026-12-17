@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { extractPluginUi } from "@/api/pluginAdapter";
 import type { InstalledPlugin } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import { AppIcons } from "@/designsystem";
@@ -181,7 +182,8 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
 
   const pluginId = plugin.manifest.id;
   const pluginName = plugin.manifest.name || pluginId;
-  const entryPath = plugin.manifest.ui?.entry?.trim().replace(/^\/+/, "") || "index.html";
+  const uiSpec = plugin.parsedUi ?? extractPluginUi(plugin.manifest);
+  const entryPath = uiSpec?.entry?.trim().replace(/^\/+/, "") || "index.html";
 
   useEffect(() => {
     if (!pluginId || !client) return;

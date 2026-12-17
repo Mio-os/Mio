@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { InstalledPlugin, PluginPermissionTier, StagedPlugin } from "@/api/configTypes";
+import { extractPluginSettings, extractPluginUi } from "@/api/pluginAdapter";
 import type { PluginRuntimeStatus } from "@/api/runtimeTypes";
 import {
   AppIcons,
@@ -188,10 +189,15 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
   const stagedTier = staged ? tierMetaOf(staged.risk.tier) : null;
   const needsSecondConfirm = Boolean(staged?.risk.requiresSecondConfirm);
   const activeId = activePlugin ? activePlugin.manifest?.id || activePlugin.dirPath : "";
-  const activeHasUi = Boolean(activePlugin?.manifest?.ui);
+  const activeUi = activePlugin
+    ? (activePlugin.parsedUi ?? extractPluginUi(activePlugin.manifest))
+    : null;
+  const activeSettings = activePlugin
+    ? (activePlugin.parsedSettings ?? extractPluginSettings(activePlugin.manifest))
+    : [];
+  const activeHasUi = Boolean(activeUi);
   const activeHasConfig = Boolean(
-    activePlugin?.manifest?.hasMioExtension !== false ||
-      (activePlugin?.manifest?.settings?.length ?? 0) > 0,
+    activePlugin?.manifest?.hasMioExtension !== false || activeSettings.length > 0,
   );
   const activeDetailTabs: SegmentedOption<PluginDetailTab>[] = [
     { value: "overview", label: "概览与权限" },

@@ -100,6 +100,10 @@ export function MessageTimeline({
         id: liveReply.replyId,
         role: "Assistant",
         parts: liveReply.parts,
+        slotOrder: 0,
+        versionIndex: 0,
+        isSelected: true,
+        source: "user",
         modelId: selectedModelId || undefined,
         createdAt: liveReply.startedAt,
       };

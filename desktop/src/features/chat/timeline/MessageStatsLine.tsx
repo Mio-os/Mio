@@ -32,7 +32,7 @@ export function MessageStatsLine({ usage, stats, streaming = false }: MessageSta
   const prompt = usage?.promptTokens ?? 0;
   const cached = usage?.cachedTokens ?? 0;
   const completion = usage?.completionTokens ?? 0;
-  const total = usage?.totalTokens ?? prompt + completion;
+  const total = prompt + completion;
   const uncachedPrompt = Math.max(0, prompt - cached);
   const cachePct = prompt > 0 ? Math.round((cached / prompt) * 100) : 0;
 

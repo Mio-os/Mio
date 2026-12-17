@@ -140,7 +140,7 @@ export function projectObserverEvent(
       const items = Array.isArray(ev.items) ? (ev.items as TodoItemInfo[]) : [];
       const done = items.filter((t) => {
         const st = (t.status ?? "").trim().toLowerCase();
-        return Boolean(t.completed || st === "completed" || st === "done");
+        return st === "completed" || st === "done";
       }).length;
       return pushNodeEvent(
         { ...next, todos: items },
@@ -194,6 +194,9 @@ export function projectObserverEvent(
     case "invalidate": {
       if (ev.scope !== "messages") return next;
       const committed = ev.message as ChatMessage | null | undefined;
+      const committedTotalTokens = committed?.usage
+        ? (committed.usage.promptTokens ?? 0) + (committed.usage.completionTokens ?? 0)
+        : 0;
       next = pulseEdge(next, "llm->storage", ts, "消息写入");
       return pushNodeEvent(
         next,
@@ -204,7 +207,7 @@ export function projectObserverEvent(
           ts,
           kind: "commit",
           title: committed ? `落库 ${committed.role} 消息` : "消息表刷新",
-          detail: committed?.usage?.totalTokens ? `总 Token ${committed.usage.totalTokens}` : undefined,
+          detail: committedTotalTokens > 0 ? `总 Token ${committedTotalTokens}` : undefined,
           status: "ok",
         },
       );

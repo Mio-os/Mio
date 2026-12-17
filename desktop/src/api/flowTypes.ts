@@ -1,7 +1,9 @@
+import type { FlowSignal, FlowSnapshot } from "./generated/mioModel.generated";
+export type { FlowSignal, FlowSnapshot } from "./generated/mioModel.generated";
+
 /**
  * 活体数据流可观测性（Flow Tap）标准协议模型：
- * 1:1 逐字对齐 `design/docs/Client-Server协议与API契约.md` §3.3、
- * JVM `FlowModules`/`FlowPhase`/`FlowPorts` 与 Rust `core-rs/crates/mio-model/src/flow.rs`。
+ * 线协议 DTO（`FlowSignal` / `FlowSnapshot`）由 Rust `mio-model/src/flow.rs` 单源自动生成。
  */
 
 export const FLOW_MODULE_IDS = [
@@ -77,33 +79,6 @@ export function isFlowModuleId(raw: string): raw is FlowModuleId {
 
 export function isTerminalFlowPhase(phase: string): boolean {
   return phase === "ok" || phase === "deny" || phase === "error" || phase === "cancelled";
-}
-
-export interface FlowSignal {
-  flowId: string;
-  seq: number;
-  ts: number;
-  sessionId?: string | null;
-  parentSessionId?: string | null;
-  runId?: string | null;
-  from: string;
-  to: string;
-  fromPort?: string | null;
-  toPort?: string | null;
-  subTarget?: string | null;
-  phase: FlowPhase | string;
-  label: string;
-  bytes?: number | null;
-  count?: number | null;
-  durationMs?: number | null;
-  detail?: string | null;
-}
-
-export interface FlowSnapshot {
-  topologyVersion: number;
-  serverTimeMs: number;
-  activeFlows: FlowSignal[];
-  recentFlows: FlowSignal[];
 }
 
 export type FlowStreamScope = "session" | "global";

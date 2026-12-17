@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { AdvancedImageProfile, MediaImageEntry, VideoProfile } from "@/api/configTypes";
 import type { ComfyImageJob, ComfyWorkflow, ImageCreationMode, VideoTask } from "@/api/creationTypes";
+import type { JsonValue } from "@/api/generated/mioModel.generated";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ModelInfo, Provider } from "@/api/types";
 import { isWorkflowMediaProtocol } from "@/shared";
@@ -81,7 +82,7 @@ interface CreationState {
     source: ImageSourceRef,
     prompt: string,
     aspectRatio: string,
-    comfyArgs: Record<string, unknown> | null,
+    comfyArgs: Record<string, JsonValue> | null,
   ) => Promise<void>;
   resumeComfyJob: (client: MioBackendClient, id: string) => Promise<void>;
   deleteImage: (client: MioBackendClient, reference: string) => Promise<void>;
@@ -89,7 +90,7 @@ interface CreationState {
     client: MioBackendClient,
     profileId: string,
     prompt: string,
-    comfyArgs: Record<string, unknown> | null,
+    comfyArgs: Record<string, JsonValue> | null,
   ) => Promise<void>;
   stopVideo: (client: MioBackendClient, id: string) => Promise<void>;
   resumeVideo: (client: MioBackendClient, id: string) => Promise<void>;
@@ -346,7 +347,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
         const profile = st.imageProfiles.find((p) => p.id === source.id);
         if (!profile) throw new Error("未找到选中的高级图像渠道");
         if (isWorkflowMediaProtocol(profile.protocol)) {
-          const args: Record<string, unknown> = comfyArgs ? { ...comfyArgs } : {};
+          const args: Record<string, JsonValue> = comfyArgs ? { ...comfyArgs } : {};
           await client.submitComfyImageJob({
             source: { mode: "ADVANCED", bindingId: profile.id, origin: "LIBRARY", prompt },
             args,

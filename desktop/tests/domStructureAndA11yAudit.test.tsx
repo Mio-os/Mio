@@ -6,7 +6,7 @@ import type { ServerInfoResponse, Workspace } from "@/api/types";
 // @ts-expect-error ESM script helpers tested directly with positive & negative counterexamples
 import { auditTsxDomSource, scanDesktopDomA11y } from "../scripts/dom-a11y-gate.mjs";
 // @ts-expect-error ESM script helper tested directly with positive & negative counterexamples
-import { auditTsAstComplexityAndNesting } from "../scripts/check-gates.mjs";
+import { auditHandDuplicatedMioModelDtos, auditTsAstComplexityAndNesting } from "../scripts/check-gates.mjs";
 
 describe("Frontend HTML/DOM Structure & Accessibility Gate (Layer 4.6)", () => {
   it("passes across all live Desktop TSX production files with 0 violations", () => {
@@ -83,13 +83,81 @@ describe("Frontend HTML/DOM Structure & Accessibility Gate (Layer 4.6)", () => {
     expect(resOk.complexityLeaks).toEqual([]);
   });
 
-  it("CODEGEN PARITY: generated mioModel.generated.ts types are importable and structurally align with API types", () => {
+  it("CODEGEN PARITY & GATE 21: generated types match API re-exports and Gate 21 blocks hand-duplicated DTOs, renamed overlaps, and abusive Omit", () => {
     const wsCheck: Pick<GeneratedWorkspace, "id" | "name"> = { id: "w1", name: "Demo" };
     const wsApi: Pick<Workspace, "id" | "name"> = wsCheck;
-    const infoCheck: Pick<GeneratedServerInfo, "engine" | "version"> = { engine: "rust", version: "1.0" };
-    const infoApi: Pick<ServerInfoResponse, "engine" | "version"> = infoCheck;
+    const infoCheck: Pick<GeneratedServerInfo, "nodeId" | "platform" | "runtimeMode"> = {
+      nodeId: "n1",
+      platform: "windows",
+      runtimeMode: "desktop",
+    };
+    const infoApi: Pick<ServerInfoResponse, "nodeId" | "platform" | "runtimeMode"> = infoCheck;
     expect(wsApi.id).toBe("w1");
-    expect(infoApi.engine).toBe("rust");
+    expect(infoApi.platform).toBe("windows");
+
+    // Negative 1: exact name, *Dto alias, Raw*Dto duplicate
+    const badNames = `
+      export interface Workspace { id: string; name: string; }
+      export interface UserProfile { name: string; }
+      export interface RawInstalledPluginDto { enabled?: boolean; }
+      export type ProviderType = "OpenAI" | "Claude";
+    `;
+    const nameLeaks = auditHandDuplicatedMioModelDtos("api/badNames.ts", badNames) as string[];
+    expect(nameLeaks.length).toBeGreaterThanOrEqual(4);
+
+    // Negative 2: renamed structural overlap (>= 3 fields & Jaccard >= 0.6 against BackupDatabaseInfo)
+    const badRenamed = `
+      export interface SneakyDbMeta {
+        name: string;
+        schemaVersion: number;
+        identityHash: string;
+        bytes: number;
+        sha256: string;
+      }
+    `;
+    const overlapLeaks = auditHandDuplicatedMioModelDtos("api/badOverlap.ts", badRenamed) as string[];
+    expect(overlapLeaks.some((l) => l.includes("BackupDatabaseInfo"))).toBe(true);
+
+    // Negative 3: Omit escape hatch on non-JsonValue field & Omit on flattened PluginManifest
+    const badOmit = `
+      import type * as Generated from "./generated/mioModel.generated";
+      export type BadSession = Omit<Generated.ChatSession, "title"> & { title: string };
+      export type BadFlat = Omit<Generated.PluginManifest, "ui"> & { ui?: null };
+    `;
+    const omitLeaks = auditHandDuplicatedMioModelDtos("api/badOmit.ts", badOmit) as string[];
+    expect(omitLeaks.some((l) => l.includes('Omit key "title"'))).toBe(true);
+    expect(omitLeaks.some((l) => l.includes("flattened Generated.PluginManifest"))).toBe(true);
+
+    // Negative 4: Bypass attempts (type-literal overlap, Generated. substring bypass, named/renamed import Omit, local alias & interface extends Omit)
+    const badBypasses = `
+      import type * as M from "./generated/mioModel.generated";
+      import type { ChatSession as GenChat, PluginManifest as GenManifest } from "./generated/mioModel.generated";
+      export type SneakyTypeDbMeta = { name: string; schemaVersion: number; identityHash: string; bytes: number; sha256: string };
+      export type Workspace = { id: string; name: string; note?: M.JsonValue };
+      export type BadNamedOmit = Omit<GenChat, "title"> & { title: string };
+      export type BadNamedFlat = Omit<GenManifest, "ui"> & { ui?: null };
+      type LocalBase = GenChat;
+      export type BadLocalAliasOmit = Omit<LocalBase, "title"> & { title: string };
+      export interface BadHeritageFlat extends Omit<GenManifest, "ui"> {}
+    `;
+    const bypassLeaks = auditHandDuplicatedMioModelDtos("api/badBypass.ts", badBypasses) as string[];
+    expect(bypassLeaks.some((l) => l.includes("SneakyTypeDbMeta") && l.includes("BackupDatabaseInfo"))).toBe(true);
+    expect(bypassLeaks.some((l) => l.includes("Workspace(hand-written type collides"))).toBe(true);
+    expect(bypassLeaks.some((l) => l.includes("BadNamedOmit"))).toBe(true);
+    expect(bypassLeaks.some((l) => l.includes("BadNamedFlat"))).toBe(true);
+    expect(bypassLeaks.some((l) => l.includes("BadLocalAliasOmit"))).toBe(true);
+    expect(bypassLeaks.some((l) => l.includes("BadHeritageFlat"))).toBe(true);
+
+    // Positive: pure alias (both namespace & named import), JsonValue-only Omit, and pure frontend UI config pass cleanly
+    const goodApi = `
+      import type * as Generated from "./generated/mioModel.generated";
+      import type { UserProfileDto } from "./generated/mioModel.generated";
+      export type { Workspace } from "./generated/mioModel.generated";
+      export type UserProfile = UserProfileDto;
+      export type ChatSession = Omit<Generated.ChatSession, "config"> & { config?: Record<string, unknown> | null };
+      export interface LocalShellUiPrefs { themeName: string; compactMode: boolean; zoomLevel: number; }
+    `;
+    expect(auditHandDuplicatedMioModelDtos("api/goodApi.ts", goodApi)).toEqual([]);
   });
 
   it("RUNTIME DOM: ContentReveal enforces aria-hidden and inert when collapsed and clears them when visible", () => {

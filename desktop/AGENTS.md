@@ -6,7 +6,7 @@
 
 ```powershell
 cd desktop
-pnpm check                      # typecheck + 20 项架构与 TS AST 复杂度门禁 + vitest（含真 Sidecar 契约）
+pnpm check                      # typecheck + 21 项架构/AST 复杂度/单源 DTO 反重复门禁 + vitest（含真 Sidecar 契约）
 node scripts/dom-a11y-gate.mjs  # 真实 HTML/DOM 结构与无障碍静态审计
 pnpm build                      # 生产构建校验
 ```
@@ -15,7 +15,7 @@ pnpm build                      # 生产构建校验
 
 1. **严禁手改自动生成类型**：`src/api/generated/*` 由 `python tools/codegen/generate_ts_contracts.py` 从 Rust `mio-model` 自动生成（`.agents/hooks.json` 物理禁止手工编辑），改契约请只改 Rust 真源后重跑生成。
 2. **单一总插座与能力双表分离**：所有后端请求与 SSE 订阅走 `MioBackendClient`（禁组件/store 裸 `fetch`）；业务能力只听 `nodeCapabilities`，本机外壳只听 `shellCapabilities`（Tauri 环境探测统一走 `getShellCapabilities().isTauri`，禁散落 `__TAURI_INTERNALS__`）。
-3. **20 项架构与复杂度门禁（`desktop/scripts/check-gates.mjs` + `tools/ast-rules/rules/typescript.yml`）**：
+3. **21 项架构、复杂度与单源 DTO 反重复门禁（`desktop/scripts/check-gates.mjs` + `tools/ast-rules/rules/typescript.yml`）**：
    - `designsystem/` 绝对纯净：禁引 `shell`/`store`/`features`/`api`/`shared` 及 `@tauri-apps/*`。
    - `shared/` 禁反向依赖 `shell/` 或 `features/`；`features/<A>` 严禁跨模块引用 `features/<B>`。
    - 外部模块一律从 `@/designsystem` 与 `@/shared` 总出口导入；唯一原语派发（`<Button>` / `<TextInput>` / `<Surface>` 等）；媒体协议判断统一走 `MEDIA_PROTOCOL_SPECS`（禁散落 `=== "COMFYUI"`）。

@@ -1,5 +1,6 @@
 import type { AdvancedImageProtocol } from "@/api/configTypes";
 import type { ComfyWorkflow, ComfyWorkflowField } from "@/api/creationTypes";
+import type { JsonValue } from "@/api/generated/mioModel.generated";
 import { IMAGE_PROTOCOL_SPECS, allowedImageRatiosForProtocol } from "@/shared";
 
 /** 从单一真相 `MEDIA_PROTOCOL_SPECS` 派生的生图协议宽高比映射，避免与提供商标单重复维护。 */
@@ -44,8 +45,8 @@ export function serializeComfyArguments(
   workflow: ComfyWorkflow | null | undefined,
   rawFields: Record<string, string>,
   rawPrompt: string,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
+): Record<string, JsonValue> {
+  const out: Record<string, JsonValue> = {};
   const prompt = rawPrompt.trim();
   const params = workflow?.parameters ?? [];
 

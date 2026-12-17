@@ -11,6 +11,7 @@ import type {
   PluginUiSpec,
   StagedPlugin,
 } from "./configTypes";
+import type * as Generated from "./generated/mioModel.generated";
 
 /** 完整对齐双核 `PluginPermission` 高敏与隐私权限键集合（连 JVM 不下发 risk 时本地推算三档围栏）。 */
 const TIER3_KEYS = new Set([
@@ -95,7 +96,7 @@ const VALID_SETTING_TYPES = new Set<PluginSettingType>([
 ]);
 
 function normalizeSettingSpec(raw: unknown): PluginSettingSpec | null {
-  if (!raw || typeof raw !== "object") return null;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
   const key = String(o.key ?? "").trim();
   if (!key) return null;
@@ -113,7 +114,7 @@ function normalizeSettingSpec(raw: unknown): PluginSettingSpec | null {
 }
 
 function normalizeUiSpec(raw: unknown): PluginUiSpec | null {
-  if (!raw || typeof raw !== "object") return null;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
   const entry = typeof o.entry === "string" && o.entry.trim() ? o.entry.trim() : "ui/index.html";
   return {
@@ -123,7 +124,7 @@ function normalizeUiSpec(raw: unknown): PluginUiSpec | null {
 }
 
 function normalizeRuntimeSpec(raw: unknown): PluginRuntimeSpec | null {
-  if (!raw || typeof raw !== "object") return null;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
   return {
     onStart: typeof o.onStart === "string" ? o.onStart : null,
@@ -132,6 +133,20 @@ function normalizeRuntimeSpec(raw: unknown): PluginRuntimeSpec | null {
     onEvent: typeof o.onEvent === "string" ? o.onEvent : null,
     events: Array.isArray(o.events) ? o.events.map((x) => String(x)) : [],
   };
+}
+
+export function extractPluginSettings(manifest: PluginManifest): PluginSettingSpec[] {
+  return Array.isArray(manifest.settings)
+    ? manifest.settings.map(normalizeSettingSpec).filter((s): s is PluginSettingSpec => s !== null)
+    : [];
+}
+
+export function extractPluginUi(manifest: PluginManifest): PluginUiSpec | null {
+  return normalizeUiSpec(manifest.ui);
+}
+
+export function extractPluginRuntime(manifest: PluginManifest): PluginRuntimeSpec | null {
+  return normalizeRuntimeSpec(manifest.runtime);
 }
 
 export function parsePluginManifestJson(
@@ -154,10 +169,8 @@ export function parsePluginManifestJson(
   const tools = Array.isArray(src.tools)
     ? (src.tools.filter((t) => t && typeof t === "object") as PluginToolSpec[])
     : [];
-  const hooks = Array.isArray(src.hooks) ? src.hooks : [];
-  const settings = Array.isArray(src.settings)
-    ? src.settings.map(normalizeSettingSpec).filter((s): s is PluginSettingSpec => s !== null)
-    : [];
+  const hooks = Array.isArray(src.hooks) ? (src.hooks as Generated.JsonValue[]) : [];
+  const rawSettings = Array.isArray(src.settings) ? (src.settings as Generated.JsonValue[]) : [];
   const ui = normalizeUiSpec(src.ui);
   const runtime = normalizeRuntimeSpec(src.runtime);
 
@@ -172,7 +185,7 @@ export function parsePluginManifestJson(
           entry.trim() ||
             tools.length > 0 ||
             hooks.length > 0 ||
-            settings.length > 0 ||
+            rawSettings.length > 0 ||
             ui ||
             runtime,
         );
@@ -189,30 +202,14 @@ export function parsePluginManifestJson(
     permissions,
     tools,
     hooks,
-    settings,
-    runtime,
-    ui,
+    settings: rawSettings,
+    runtime: (src.runtime ?? null) as Generated.JsonValue | null,
+    ui: (src.ui ?? null) as Generated.JsonValue | null,
   };
 }
 
-export interface RawInstalledPluginDto {
-  manifestJson?: string;
-  manifest?: Partial<PluginManifest> | null;
-  enabled?: boolean;
-  uiEnabled?: boolean;
-  dirPath?: string;
-  skillNames?: string[];
-  risk?: PluginRiskReport | null;
-}
-
-export interface RawStagedPluginDto {
-  manifestJson?: string;
-  manifest?: Partial<PluginManifest> | null;
-  stagingPath?: string;
-  keepSource?: boolean;
-  skillNames?: string[];
-  risk?: PluginRiskReport | null;
-}
+export type RawInstalledPluginDto = Partial<Generated.InstalledPluginDto>;
+export type RawStagedPluginDto = Partial<Generated.StagedPluginDto>;
 
 export function normalizeInstalledPlugin(raw: RawInstalledPluginDto): InstalledPlugin {
   const manifestJson = raw.manifestJson ?? (raw.manifest ? JSON.stringify(raw.manifest) : "{}");
@@ -225,6 +222,10 @@ export function normalizeInstalledPlugin(raw: RawInstalledPluginDto): InstalledP
     dirPath: raw.dirPath ?? "",
     skillNames: Array.isArray(raw.skillNames) ? raw.skillNames : [],
     risk: raw.risk ?? derivePluginRisk(manifest),
+    script: raw.script,
+    parsedSettings: extractPluginSettings(manifest),
+    parsedRuntime: extractPluginRuntime(manifest),
+    parsedUi: extractPluginUi(manifest),
   };
 }
 
@@ -238,5 +239,8 @@ export function normalizeStagedPlugin(raw: RawStagedPluginDto): StagedPlugin {
     keepSource: Boolean(raw.keepSource),
     skillNames: Array.isArray(raw.skillNames) ? raw.skillNames : [],
     risk: raw.risk ?? derivePluginRisk(manifest),
+    parsedSettings: extractPluginSettings(manifest),
+    parsedRuntime: extractPluginRuntime(manifest),
+    parsedUi: extractPluginUi(manifest),
   };
 }

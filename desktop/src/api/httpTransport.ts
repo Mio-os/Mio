@@ -1,4 +1,5 @@
 import { getShellCapabilities } from "./capabilities";
+import type * as Generated from "./generated/mioModel.generated";
 import type { ServerEventEnvelope } from "./types";
 
 const DEV_PROXY_PREFIX = "/__mio_proxy";
@@ -84,11 +85,8 @@ function looksLikeTruncatedJson(text: string): boolean {
   return false;
 }
 
-interface ParsedApiErrorPayload {
-  message: string;
-  code?: string;
-  retryable?: boolean;
-}
+type ParsedApiErrorPayload = Pick<Generated.ApiError, "message"> &
+  Partial<Pick<Generated.ApiError, "code" | "retryable">>;
 
 function parseFallbackErrorPayload(
   status: number,
