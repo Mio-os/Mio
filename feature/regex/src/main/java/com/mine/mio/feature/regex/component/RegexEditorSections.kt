@@ -33,11 +33,16 @@ internal fun BasicInfoSection(
             label = stringResource(R.string.regex_field_name),
             value = uiState.name,
             onValueChange = onNameChange,
+            isError = uiState.nameError != null,
+            supportingText = uiState.nameError,
         )
         EditorTextField(
             label = stringResource(R.string.regex_field_find),
             value = uiState.findRegex,
             onValueChange = onFindRegexChange,
+            placeholder = stringResource(R.string.regex_field_find_placeholder),
+            isError = uiState.findRegexError != null,
+            supportingText = uiState.findRegexError,
         )
         EditorTextField(
             label = stringResource(R.string.regex_field_replace),

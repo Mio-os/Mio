@@ -10,4 +10,5 @@ data class RegexUiState(
     val level: RegexLevel = RegexLevel.GLOBAL,
     val groupName: String = "",
     val loaded: Boolean = true,
+    val errorMessage: String? = null,
 )

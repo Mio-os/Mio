@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +16,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -30,20 +32,29 @@ import org.koin.androidx.compose.koinViewModel
 fun RegexDetailScreen(
     scriptId: String,
     ownerAssistantId: String? = null,
+    groupId: String? = null,
+    initialName: String = "",
     fallback: RegexScript? = null,
     viewModel: RegexDetailViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
     remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarState = rememberAppSnackbarState()
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(scriptId, ownerAssistantId) { viewModel.load(scriptId, ownerAssistantId) }
+    LaunchedEffect(scriptId, ownerAssistantId, groupId, initialName) {
+        viewModel.load(scriptId, ownerAssistantId, groupId, initialName)
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { snackbarState.show(it) }
+    }
 
     val saveAndBack: () -> Unit = {
         scope.launch {
-            viewModel.save()
-            onBack()
+            if (viewModel.save()) {
+                onBack()
+            }
         }
     }
     BackHandler(enabled = LocalNavForeground.current) { saveAndBack() }
@@ -51,6 +62,8 @@ fun RegexDetailScreen(
     RegexDetailContent(
         uiState = uiState,
         onBack = saveAndBack,
+        onSave = saveAndBack,
+        onDiscard = onBack,
         onNameChange = viewModel::onNameChange,
         onFindRegexChange = viewModel::onFindRegexChange,
         onReplaceStringChange = viewModel::onReplaceStringChange,
@@ -65,6 +78,8 @@ fun RegexDetailScreen(
 private fun RegexDetailContent(
     uiState: RegexDetailUiState,
     onBack: () -> Unit,
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
     onNameChange: (String) -> Unit,
     onFindRegexChange: (String) -> Unit,
     onReplaceStringChange: (String) -> Unit,
@@ -74,7 +89,7 @@ private fun RegexDetailContent(
     onMaxDepthTextChange: (String) -> Unit,
 ) {
     if (uiState.loaded && !uiState.exists && !uiState.isCreateMode) {
-        RegexMissingPage(onBack = onBack)
+        RegexMissingPage(onBack = onDiscard)
         return
     }
 
@@ -85,7 +100,27 @@ private fun RegexDetailContent(
             )
         },
         onBack = onBack,
+        topBarActions = {
+            if (uiState.hasSaveError || uiState.isCreateMode) {
+                TextButton(onClick = onDiscard, enabled = !uiState.saving) {
+                    Text(stringResource(R.string.regex_discard))
+                }
+            }
+            TextButton(onClick = onSave, enabled = !uiState.saving) {
+                Text(stringResource(R.string.regex_save))
+            }
+        },
     ) {
+        val generalError = uiState.errorMessage
+            ?.takeIf { it != uiState.findRegexError && it != uiState.nameError }
+        if (generalError != null) {
+            Text(
+                text = generalError,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.danger,
+            )
+        }
+
         SectionLabel(stringResource(R.string.regex_section_basic))
         BasicInfoSection(
             uiState = uiState,
@@ -144,6 +179,8 @@ private fun RegexDetailScreenPreview() {
                 minDepthText = "2",
             ),
             onBack = {},
+            onSave = {},
+            onDiscard = {},
             onNameChange = {},
             onFindRegexChange = {},
             onReplaceStringChange = {},

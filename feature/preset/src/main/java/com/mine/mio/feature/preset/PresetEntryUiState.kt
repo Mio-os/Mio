@@ -16,4 +16,5 @@ data class PresetEntryUiState(
     val injectionPosition: Int = 0,
     val injectionDepthText: String = "4",
     val injectionOrderText: String = "100",
+    val errorMessage: String? = null,
 )
