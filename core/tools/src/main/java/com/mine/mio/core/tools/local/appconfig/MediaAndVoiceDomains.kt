@@ -14,6 +14,7 @@ import com.mine.mio.core.model.generation.AdvancedImageProfile
 import com.mine.mio.core.model.generation.AdvancedImageProtocol
 import com.mine.mio.core.model.generation.VideoProfile
 import com.mine.mio.core.model.generation.VideoProtocol
+import com.mine.mio.core.model.validateOptionalHttpUrl
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
@@ -63,6 +64,7 @@ internal class VoiceProfileDomainHandler(private val repo: VoiceProfilesReposito
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(MEDIA_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val base = VoiceProfile(id = UUID.randomUUID().toString())
         val (applied, _, err) = applyPatch(base, payload)
         if (err != null) return errResult(err)
@@ -82,7 +84,7 @@ internal class VoiceProfileDomainHandler(private val repo: VoiceProfilesReposito
         val all = repo.profiles.first()
         val old = all.firstOrNull { it.id == id } ?: return errResult("语音配置不存在（$id）。")
         val payload = args.fieldsPayload(MEDIA_META_KEYS)
-        val unknown = payload.keys.filterNot { it in allowedKeys }
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val (next, changed, err) = applyPatch(old, payload)
         if (err != null) return errResult(err)
         if (changed.isEmpty()) return errResult("没有可应用的字段。合法字段：${allowedKeys.joinToString(", ")}")
@@ -90,8 +92,7 @@ internal class VoiceProfileDomainHandler(private val repo: VoiceProfilesReposito
         val updatedList = normalizeExclusiveEnabled(all.map { if (it.id == id) next else it }, next)
         return runSuspendCatching { repo.save(updatedList) }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新语音配置 ${next.id}（${next.displayName}）：${changed.joinToString(", ")}。$warn")
+                okResult("✅ 已更新语音配置 ${next.id}（${next.displayName}）：${changed.joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )
@@ -125,7 +126,11 @@ internal class VoiceProfileDomainHandler(private val repo: VoiceProfilesReposito
                 ?: return Triple(base, emptyList(), "protocol 非法：$raw（${VoiceProtocol.entries.joinToString("|")}）。")
             next = next.copy(protocol = p); changed += "protocol"
         }
-        payload.rawStrOrNull("base_url")?.let { next = next.copy(baseUrl = it.trim()); changed += "base_url" }
+        payload.rawStrOrNull("base_url")?.let { rawUrl ->
+            val trimmed = rawUrl.trim()
+            validateOptionalHttpUrl(trimmed, "Base URL")?.let { return Triple(base, emptyList(), it) }
+            next = next.copy(baseUrl = trimmed); changed += "base_url"
+        }
         payload.rawStrOrNull("path")?.let { next = next.copy(path = it.trim()); changed += "path" }
         payload.rawStrOrNull("api_key")?.let { next = next.copy(apiKey = it.trim()); changed += "api_key" }
         payload.rawStrOrNull("model")?.let { next = next.copy(model = it.trim()); changed += "model" }
@@ -201,6 +206,7 @@ internal class AdvancedImageProfileDomainHandler(
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(MEDIA_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val name = payload.strOrNull("name") ?: return errResult("缺少 name。")
         val protocol = parseProtocol(payload.strOrNull("protocol"))
             ?: return errResult("protocol 非法（${AdvancedImageProtocol.entries.joinToString("|")}）。")
@@ -229,7 +235,7 @@ internal class AdvancedImageProfileDomainHandler(
         val access = repo.access(id) ?: return errResult("高级生图配置不存在（$id）。")
         val old = access.profile
         val payload = args.fieldsPayload(MEDIA_META_KEYS)
-        val unknown = payload.keys.filterNot { it in allowedKeys }
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val changed = mutableListOf<String>()
         val protocol = payload.strOrNull("protocol")?.let { raw ->
             AdvancedImageProtocol.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
@@ -247,8 +253,7 @@ internal class AdvancedImageProfileDomainHandler(
         }.getOrElse { return errResult("参数校验失败：${it.message}") }
         return runSuspendCatching { repo.save(next, apiKey) }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新高级生图配置 ${next.id}（${next.name}）：${changed.joinToString(", ")}。$warn")
+                okResult("✅ 已更新高级生图配置 ${next.id}（${next.name}）：${changed.joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )
@@ -314,6 +319,7 @@ internal class VideoProfileDomainHandler(private val repo: VideoProfileRepositor
 
     override suspend fun create(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val payload = args.fieldsPayload(MEDIA_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val name = payload.strOrNull("name") ?: return errResult("缺少 name。")
         val protocol = parseProtocol(payload.strOrNull("protocol"))
             ?: return errResult("protocol 非法（${VideoProtocol.entries.joinToString("|")}）。")
@@ -342,7 +348,7 @@ internal class VideoProfileDomainHandler(private val repo: VideoProfileRepositor
         val access = repo.access(id) ?: return errResult("视频配置不存在（$id）。")
         val old = access.profile
         val payload = args.fieldsPayload(MEDIA_META_KEYS)
-        val unknown = payload.keys.filterNot { it in allowedKeys }
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val changed = mutableListOf<String>()
         val protocol = payload.strOrNull("protocol")?.let { raw ->
             VideoProtocol.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
@@ -373,8 +379,7 @@ internal class VideoProfileDomainHandler(private val repo: VideoProfileRepositor
         }.getOrElse { return errResult("参数校验失败：${it.message}") }
         return runSuspendCatching { repo.save(next, apiKey) }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新视频配置 ${next.id}（${next.name}）：${changed.joinToString(", ")}。$warn")
+                okResult("✅ 已更新视频配置 ${next.id}（${next.name}）：${changed.joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )

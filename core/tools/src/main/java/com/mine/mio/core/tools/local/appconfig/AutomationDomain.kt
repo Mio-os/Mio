@@ -86,6 +86,7 @@ internal class AutomationDomainHandler(
             )
         }
         val payload = args.fieldsPayload(AUTO_META_KEYS)
+        validatePayloadKeys(payload, forCreate = true)?.let { return it }
         val title = payload.strOrNull("title") ?: return errResult("缺少 title（任务标题必填）。")
         val anchorType = (payload.strOrNull("anchor_type") ?: "GLOBAL").uppercase()
         if (anchorType !in VALID_ANCHORS) return errResult("anchor_type 非法：$anchorType（GLOBAL|SESSION）。")
@@ -139,7 +140,7 @@ internal class AutomationDomainHandler(
         val id = args.strOrNull("id") ?: return errResult("缺少自动化任务 id。")
         val old = automations.getById(id) ?: return errResult("自动化任务不存在（$id）。")
         val payload = args.fieldsPayload(AUTO_META_KEYS)
-        val unknown = payload.keys.filterNot { it in allowedKeys }
+        validatePayloadKeys(payload, forCreate = false)?.let { return it }
         val changed = mutableListOf<String>()
 
         var next = old
@@ -206,8 +207,7 @@ internal class AutomationDomainHandler(
             }
         }.fold(
             onSuccess = {
-                val warn = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
-                okResult("✅ 已更新自动化任务 $id（${next.title}）：${changed.distinct().joinToString(", ")}。$warn")
+                okResult("✅ 已更新自动化任务 $id（${next.title}）：${changed.distinct().joinToString(", ")}。")
             },
             onFailure = { errResult("写入失败：${it.message}") },
         )

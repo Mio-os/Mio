@@ -33,9 +33,9 @@
   - **机械锁点**：[registry.rs](../../core-rs/crates/mio-tools/src/registry.rs) · [tool_spills.rs](../../core-rs/crates/mio-kernel/src/tool_spills.rs) · [ToolOutputSpillStore.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/ToolOutputSpillStore.kt)
 
 - **强类型入参结构体漏 `deny_unknown_fields` 或把可选字段写成非 `Option` 拒掉显式 `null`**
-  - **同类变体**：模型在严格 JSON Schema 下给可选字段显式传 `null`（如 `"reveal": null`），或编造 `timeout`/`headless` 等幻觉字段被静默忽略成假参数。
-  - **硬禁令**：工具入参结构体必加 `#[serde(deny_unknown_fields)]`，所有可选字段必须用 `Option<T>`，解析失败须返回带合法参数列表的可执行提示，并必过「LLM 脏入参四件套」测试。
-  - **机械锁点**：[shell_tools.rs](../../core-rs/crates/mio-tools/src/shell_tools.rs) · [browser_tools.rs](../../core-rs/crates/mio-tools/src/browser_tools.rs) · [agent_tools.rs](../../core-rs/crates/mio-kernel/src/agent_tools.rs) · [tool_dirty_args_contract.rs](../../core-rs/crates/mio-kernel/tests/tool_dirty_args_contract.rs)
+  - **同类变体**：模型在严格 JSON Schema 下给可选字段显式传 `null`（如 `"reveal": null`），或编造 `timeout`/`headless` 等幻觉字段被静默忽略成假参数；嵌套自由对象参数（如 `config_create` / `config_patch` 的 `fields`）绕过顶层 `validate_known_args`，导致各配置域（`provider`/`model`/`assistant`/`preset`/`regex`/`regex_group`/`global_config`/`session_config` 等）静默放行幻觉键（如 `hallucinatedField`、往 `global_config` 误写 `temperature`）或把非法 `provider.baseUrl`（`"not-a-url"`/`"javascript:alert(1)"`）、`mcp_server.url`/`voice_profile.base_url` 与非法 `regex.findRegex`（`"[unclosed"`）直接落盘。
+  - **硬禁令**：工具入参结构体必加 `#[serde(deny_unknown_fields)]`，所有可选字段必须用 `Option<T>`，解析失败须返回带合法参数列表的可执行提示，并必过「LLM 脏入参四件套」测试；凡含嵌套 `fields` 对象的配置写工具（Rust `appconfig_tools` + JVM `AppConfigTools`）必须按域核验白名单（优先保留 `global_config`/`session_config` 安全字段拦截，未知键一律整笔拒收并附合法字段清单），并同步调用统一原语校验 `baseUrl`/`url`（`validate_optional_http_url`）与 `findRegex`（`validate_regex_pattern`/`RegexEngine.validatePattern`）。
+  - **机械锁点**：[shell_tools.rs](../../core-rs/crates/mio-tools/src/shell_tools.rs) · [browser_tools.rs](../../core-rs/crates/mio-tools/src/browser_tools.rs) · [agent_tools.rs](../../core-rs/crates/mio-kernel/src/agent_tools.rs) · [appconfig_validate.rs](../../core-rs/crates/mio-kernel/src/appconfig_validate.rs) · [AppConfigTools.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/appconfig/AppConfigTools.kt) · [tool_dirty_args_contract.rs](../../core-rs/crates/mio-kernel/tests/tool_dirty_args_contract.rs) · [appconfig_validation_contract.rs](../../core-rs/crates/mio-kernel/tests/appconfig_validation_contract.rs) · [AppConfigToolsTest.kt](../../core/tools/src/test/java/com/mine/mio/core/tools/local/appconfig/AppConfigToolsTest.kt)
 
 ---
 

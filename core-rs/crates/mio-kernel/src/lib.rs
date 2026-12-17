@@ -3,6 +3,7 @@
 pub mod actor;
 pub mod agent_tools;
 pub mod appconfig_tools;
+mod appconfig_validate;
 pub mod automation;
 mod automation_schedule;
 pub mod bootstrap;

@@ -156,6 +156,35 @@
     border: 1px solid var(--mio-slot-code-block-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
     box-shadow: var(--mio-slot-code-block-shadow, none);
   }
+
+  /* 实底不透明高可读覆盖表面：保留 Mio 暖纸/深色语义色板、描边与立体投影，关闭半透模糊彻底阻断底文透字 */
+  .mio-surface-opaque {
+    background-color: var(--mio-surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .mio-slot-float.mio-surface-opaque {
+    background-color: var(--mio-surface);
+    border-color: var(--mio-border);
+    box-shadow: var(--mio-highlight-top), var(--mio-shadow-float);
+  }
+
+  .mio-slot-pill.mio-surface-opaque {
+    background-color: var(--mio-surface);
+    border-color: var(--mio-border);
+    box-shadow: var(--mio-highlight-top), var(--mio-shadow-pill);
+  }
+
+  :root[data-mode="dark"] .mio-surface-opaque {
+    background-color: var(--mio-surface-elevated);
+  }
+
+  :root[data-mode="dark"] .mio-slot-float.mio-surface-opaque,
+  :root[data-mode="dark"] .mio-slot-pill.mio-surface-opaque {
+    background-color: var(--mio-surface-elevated);
+    border-color: color-mix(in srgb, var(--mio-outline) 38%, var(--mio-border));
+  }
 }
 
 /* ─── 全局文字墨水与字体渐变槽（InkEngine 派发，支持纯色与多段渐变无缝切换）─── */

@@ -7,6 +7,7 @@ import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -59,6 +60,17 @@ internal fun extendedDomainHandlers(deps: AppConfigDeps): List<ConfigDomainHandl
     deps.advancedImageProfiles?.let { add(AdvancedImageProfileDomainHandler(it)) }
     deps.videoProfiles?.let { add(VideoProfileDomainHandler(it)) }
     deps.automations?.let { add(AutomationDomainHandler(deps, it)) }
+}
+
+private fun validateExplicitFieldsArg(
+    arguments: JsonObject,
+    handler: ConfigDomainHandler,
+    forCreate: Boolean,
+): ToolResultContent? {
+    val rawFields = arguments["fields"] ?: return null
+    if (rawFields is JsonNull) return null
+    val obj = rawFields as? JsonObject ?: return errResult("参数 fields 必须是 JSON 对象。")
+    return handler.validatePayloadKeys(obj, forCreate = forCreate)
 }
 
 private fun domainSchemaProperty(registry: ConfigDomainRegistry, description: String): JsonObject =
@@ -155,6 +167,7 @@ class ConfigCreateTool internal constructor(private val registry: ConfigDomainRe
         val domain = arguments.strOrNull("domain")
         val handler = registry.find(domain) ?: return registry.unknownDomainError(domain)
         if (ConfigOp.CREATE !in handler.supportedOps) return handler.unsupported("create")
+        validateExplicitFieldsArg(arguments, handler, forCreate = true)?.let { return it }
         return handler.create(arguments, call)
     }
 }
@@ -186,6 +199,7 @@ class ConfigPatchTool internal constructor(private val registry: ConfigDomainReg
         val domain = arguments.strOrNull("domain")
         val handler = registry.find(domain) ?: return registry.unknownDomainError(domain)
         if (ConfigOp.PATCH !in handler.supportedOps) return handler.unsupported("patch")
+        validateExplicitFieldsArg(arguments, handler, forCreate = false)?.let { return it }
         return handler.patch(arguments, call)
     }
 }

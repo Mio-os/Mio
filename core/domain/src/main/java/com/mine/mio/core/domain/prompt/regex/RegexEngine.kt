@@ -3,6 +3,7 @@ package com.mine.mio.core.domain.prompt.regex
 import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScope
 import com.mine.mio.core.model.RegexScript
+import java.util.regex.PatternSyntaxException
 
 // 单条脚本的应用记录：成功记 scope/placement 中文名，失败记 why（格式对齐 Python 参照，derive 输出消费）。
 data class RegexApplied(
@@ -149,5 +150,51 @@ class RegexEngine {
 
         // 命名组声明扫描（hasNamed 近似；Java 命名规则：字母开头、无下划线）。
         private val NAMED_GROUP_DECL = Regex("""\(\?<([a-zA-Z][a-zA-Z0-9]*)>""")
+
+        private const val VALID_REGEX_FLAGS = "gimsu"
+
+        // 校验显示正则表达式合法性（与 Rust `mio_prompt::validate_regex_pattern` 同口径，支持裸模式与 `/pattern/flags`）。
+        // 合法返回 null；非法返回人类可读中文错误文案。
+        fun validatePattern(pat: String): String? {
+            if (pat.isBlank()) return "查找正则不能为空"
+            if (pat.startsWith('/')) {
+                val rest = pat.substring(1)
+                val lastSlash = rest.lastIndexOf('/')
+                if (lastSlash >= 0) {
+                    val body = rest.substring(0, lastSlash)
+                    val flags = rest.substring(lastSlash + 1)
+                    if (flags.all { it in 'a'..'z' || it in 'A'..'Z' }) {
+                        if (body.isEmpty()) return "正则表达式内容不能为空"
+                        val seen = hashSetOf<Char>()
+                        for (ch in flags) {
+                            if (ch !in VALID_REGEX_FLAGS || ch in JS_MISSING_FLAGS) {
+                                return "正则修饰符无效：不支持的标志「$ch」（仅支持 g、i、m、s、u）"
+                            }
+                            if (!seen.add(ch)) {
+                                return "正则修饰符无效：重复标志「$ch」"
+                            }
+                        }
+                        val inline = buildString {
+                            if ('i' in flags) append("iu")
+                            if ('s' in flags) append('s')
+                            if ('m' in flags) append('m')
+                        }
+                        val finalPat = if (inline.isEmpty()) body else "(?$inline)$body"
+                        return try {
+                            Regex(finalPat)
+                            null
+                        } catch (e: PatternSyntaxException) {
+                            "正则表达式语法错误：${e.description ?: e.message}"
+                        }
+                    }
+                }
+            }
+            return try {
+                Regex(pat)
+                null
+            } catch (e: PatternSyntaxException) {
+                "正则表达式语法错误：${e.description ?: e.message}"
+            }
+        }
     }
 }
