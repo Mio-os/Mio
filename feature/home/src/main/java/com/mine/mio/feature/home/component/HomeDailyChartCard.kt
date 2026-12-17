@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -57,13 +58,14 @@ import com.mine.mio.feature.home.R
 private val chartCardCorner = 22.dp
 private val chartCardPad = 16.dp
 private val chartSectionGap = 10.dp
-private val chartCanvasHeight = 136.dp
+private val chartCanvasHeight = 156.dp
 private val chartBarMinHeight = 3.dp
 private val chartBarMinWidth = 3.dp
 private val chartBarMaxWidth = 24.dp
 private val chartBarCorner = 5.dp
 private val chartBorderWidth = 1.dp
-private val chartTopPad = 10.dp
+private val chartPeakLabelMinHeight = 16.dp
+private val chartPeakLabelGap = 5.dp
 private val chartDotRadius = 3.dp
 private val chipPadH = 10.dp
 private val chipPadV = 4.dp
@@ -189,6 +191,7 @@ internal fun HomeDailyChartCard(
             val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
             val avgLineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
             val guideColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            var peakLabelHeightPx by remember { mutableIntStateOf(0) }
 
             Box(modifier = Modifier.fillMaxWidth()) {
                 Canvas(
@@ -213,8 +216,15 @@ internal fun HomeDailyChartCard(
                         },
                 ) {
                     val count = values.size
-                    val topPadPx = chartTopPad.toPx()
-                    val plotHeight = (size.height - topPadPx).coerceAtLeast(1f)
+                    val dotR = chartDotRadius.toPx()
+                    val vertical = computeChartVerticalLayout(
+                        canvasHeightPx = size.height,
+                        peakLabelHeightPx = maxOf(peakLabelHeightPx.toFloat(), chartPeakLabelMinHeight.toPx()),
+                        labelGapPx = chartPeakLabelGap.toPx(),
+                        dotRadiusPx = dotR,
+                    )
+                    val topPadPx = vertical.plotTopPx
+                    val plotHeight = vertical.plotHeightPx
                     val slotW = size.width / count.toFloat()
                     val barW = computeChartBarWidth(
                         canvasWidthPx = size.width,
@@ -224,7 +234,6 @@ internal fun HomeDailyChartCard(
                     )
                     val minBarH = chartBarMinHeight.toPx()
                     val radius = CornerRadius(chartBarCorner.toPx(), chartBarCorner.toPx())
-                    val dotR = chartDotRadius.toPx()
                     val progress = animProgress.value
 
                     // 顶部刻度线 & 日均虚线参考线
@@ -242,14 +251,17 @@ internal fun HomeDailyChartCard(
 
                     values.forEachIndexed { idx, v ->
                         val ratio = ((v.toFloat() / maxVal.toFloat()) * progress).coerceIn(0f, 1f)
-                        val barH = if (v <= 0L) minBarH else (plotHeight * ratio).coerceAtLeast(minBarH * 2f)
+                        val barH = if (v <= 0L) minBarH else (plotHeight * ratio).coerceAtLeast(minBarH * 2f).coerceAtMost(plotHeight)
                         val left = idx * slotW + (slotW - barW) / 2f
                         val top = size.height - barH
                         val isSelected = idx == safeIndex
                         if (isSelected && v > 0L) {
                             val cx = left + barW / 2f
-                            drawLine(guideColor, Offset(cx, topPadPx), Offset(cx, top), strokeWidth = 1.5f)
-                            drawCircle(activeColor, radius = dotR, center = Offset(cx, (top - dotR * 1.8f).coerceAtLeast(dotR)))
+                            if (top > topPadPx) {
+                                drawLine(guideColor, Offset(cx, topPadPx), Offset(cx, top), strokeWidth = 1.5f)
+                            }
+                            val dotCenterY = (top - dotR * 1.8f).coerceAtLeast(vertical.minDotCenterYPx)
+                            drawCircle(activeColor, radius = dotR, center = Offset(cx, dotCenterY))
                         }
                         val color = when {
                             v <= 0L -> zeroColor
@@ -269,7 +281,9 @@ internal fun HomeDailyChartCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.textColors.tertiary,
                     maxLines = 1,
-                    modifier = Modifier.align(Alignment.TopEnd),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .onSizeChanged { peakLabelHeightPx = it.height },
                 )
             }
 
@@ -312,6 +326,39 @@ private fun ChartAxisLabels(points: List<DailyUsagePoint>) {
             )
         }
     }
+}
+
+// 纵向留空几何：为顶部峰值标签（如 55.4k）与最高柱顶指示圆点保留严格不重叠的呼吸区。
+internal data class ChartVerticalLayout(
+    val plotTopPx: Float,
+    val plotHeightPx: Float,
+    val minDotCenterYPx: Float,
+)
+
+internal fun computeChartVerticalLayout(
+    canvasHeightPx: Float,
+    peakLabelHeightPx: Float,
+    labelGapPx: Float,
+    dotRadiusPx: Float,
+): ChartVerticalLayout {
+    if (canvasHeightPx <= 0f) {
+        return ChartVerticalLayout(plotTopPx = 0f, plotHeightPx = 1f, minDotCenterYPx = dotRadiusPx.coerceAtLeast(0f))
+    }
+    val safeLabelH = peakLabelHeightPx.coerceAtLeast(0f)
+    val safeGap = labelGapPx.coerceAtLeast(0f)
+    val safeDotR = dotRadiusPx.coerceAtLeast(0f)
+    // 选中指示圆点中心 = barTop - 1.8r，圆点上沿 = barTop - 2.8r；预留 label + gap + 2.8r 彻底消除重叠
+    val requiredHeadroom = safeLabelH + safeGap + safeDotR * 2.8f
+    val maxHeadroom = (canvasHeightPx * 0.45f).coerceAtLeast(0f)
+    val plotTopPx = requiredHeadroom.coerceAtMost(maxHeadroom)
+    val plotHeightPx = (canvasHeightPx - plotTopPx).coerceAtLeast(1f)
+    val minDotCenterYPx = (safeLabelH + safeGap + safeDotR)
+        .coerceAtMost((plotTopPx - safeDotR).coerceAtLeast(safeDotR))
+    return ChartVerticalLayout(
+        plotTopPx = plotTopPx,
+        plotHeightPx = plotHeightPx,
+        minDotCenterYPx = minDotCenterYPx,
+    )
 }
 
 // 单柱宽度计算：保底最小可见宽、强制上限防单日或宽屏下柱条过度膨胀。

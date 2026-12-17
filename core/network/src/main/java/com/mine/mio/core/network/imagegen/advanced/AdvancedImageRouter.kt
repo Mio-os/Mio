@@ -51,7 +51,7 @@ internal class AdvancedImageRouter(
                 val file = File.createTempFile("comfy-image-", ".tmp", cache)
                 try {
                     comfy.download(profile.baseUrl, access.apiKey, requireNotNull(result.file), file)
-                    return@withContext deliver(ImageBytes { output -> file.inputStream().use { it.copyTo(output) } })
+                    return@withContext deliverImageFile(file, deliver)
                 } finally { file.delete() }
             }
             AdvancedImageProtocol.GEMINI -> return@withContext gemini.consume(access, prompt, aspectRatio, deliver)
