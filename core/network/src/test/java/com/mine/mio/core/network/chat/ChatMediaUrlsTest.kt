@@ -136,6 +136,47 @@ class ChatMediaUrlsTest {
         }
     }
 
+    @Test
+    fun signedMediaContentEndpointUnwrapsSafeRefAndRejectsTraversalPayloads() = runBlocking {
+        val file = java.nio.file.Files.createTempFile("signed-media", ".gif").toFile()
+        try {
+            file.writeBytes(java.util.Base64.getDecoder().decode("R0lGODlhAQABAAAAACwAAAAAAQABAAA="))
+            val media = RecordingMedia(localFile = file)
+            // 正例：/api/v1/media/content?ref=...&sig=... 解包为 mio-image://v1/photo 并正常编码
+            val signedPath = "/api/v1/media/content?ref=mio-image%3A%2F%2Fv1%2Fphoto&sig=open"
+            val prepared = request("different-model", signedPath).prepareMediaUrls(media)
+            assertEquals(listOf("mio-image://v1/photo"), media.downloads)
+            assertTrue(prepared.request.messages.single().images.single().url.startsWith("file:///"))
+
+            // 反例：路径穿越、缺失 ref 与非法前缀全部拦截，严禁进入 MediaRepository 或读盘
+            val attackMedia = RecordingMedia(localFile = file)
+            val attacks = listOf(
+                "/api/v1/media/content?ref=..%2F..%2Fsecret.txt&sig=open",
+                "/api/v1/media/content?ref=mio-image%3A%2F%2Fv1%2F..%2Fsecret.txt",
+                "/api/v1/media/content?sig=open",
+                "mio-image://v1/../../secret.txt",
+            )
+            val attackReq = ChatStreamRequest(
+                messages = listOf(
+                    PromptMessage("user", listOf("安全文本"), images = attacks.map(::PromptImage)),
+                ),
+                modelId = "same-wire-id",
+                provider = Provider("provider", "Provider", ProviderType.OpenAI),
+                modelKey = "different-model",
+            )
+            val cleaned = attackReq.prepareMediaUrls(attackMedia)
+            assertTrue(cleaned.request.messages.single().images.isEmpty())
+            assertEquals(listOf("安全文本"), cleaned.request.messages.single().texts)
+            assertTrue(attackMedia.downloads.isEmpty())
+            assertTrue(attackMedia.uploads.isEmpty())
+
+            // 反例：file:// 含 `..` 穿越片段时 ImageEncoder 必须拒收
+            assertEquals(null, ImageEncoder.encode("file:///tmp/sub/../secret.gif"))
+        } finally {
+            file.delete()
+        }
+    }
+
     private fun request(modelKey: String, vararg images: String) = ChatStreamRequest(
         messages = listOf(PromptMessage("user", emptyList(), images = images.map(::PromptImage))),
         modelId = "same-wire-id",

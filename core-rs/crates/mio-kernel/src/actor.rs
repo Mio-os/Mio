@@ -3,6 +3,7 @@ use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 use crate::job_goal_tools::GoalStore;
 use crate::knowledge_ops::KnowledgePipeline;
 use crate::mcp_runtime::McpRuntimeManager;
+use crate::media_resolve::MediaResolver;
 use crate::memory_extractor::MemoryAutoExtractor;
 use crate::node_stores::UserProfileStore;
 use crate::runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
@@ -181,6 +182,7 @@ pub struct SessionActor {
     automations: AutomationStore,
     round_auto_tx: mpsc::UnboundedSender<(String, String)>,
     user_profile: UserProfileStore,
+    media_resolver: MediaResolver,
     inbox: SessionInbox,
     live_state: Arc<Mutex<ActiveReplyState>>,
     active_run: Option<ActiveRun>,
@@ -202,13 +204,14 @@ impl SessionActor {
         memory_extractor: MemoryAutoExtractor, trace: SessionTraceStore, hooks: AgentHookBus,
         mcp_runtime: McpRuntimeManager, plugins: Arc<PluginStore>, plugin_runtime: PluginRuntimeBundle,
         automations: AutomationStore, round_auto_tx: mpsc::UnboundedSender<(String, String)>,
-        user_profile: UserProfileStore,
+        user_profile: UserProfileStore, media_resolver: MediaResolver,
     ) -> mpsc::Sender<SessionCommand> {
         Self::spawn_with_idle_ttl(
             session_id, db, llm, retry_config, events_tx, runs, sessions, SESSION_ACTOR_IDLE_TTL,
             tools, tool_reveal, context_views, tool_spills, goals, tool_descriptions, interactions,
             workspaces, workenvs, skills, knowledge_pipeline, memory, memory_extractor, trace,
             hooks, mcp_runtime, plugins, plugin_runtime, automations, round_auto_tx, user_profile,
+            media_resolver,
         )
     }
 
@@ -243,6 +246,7 @@ impl SessionActor {
         automations: AutomationStore,
         round_auto_tx: mpsc::UnboundedSender<(String, String)>,
         user_profile: UserProfileStore,
+        media_resolver: MediaResolver,
     ) -> mpsc::Sender<SessionCommand> {
         let (tx, rx) = mpsc::channel(64);
         let inbox = {
@@ -285,6 +289,7 @@ impl SessionActor {
             automations,
             round_auto_tx,
             user_profile,
+            media_resolver,
             inbox,
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
             active_run: None,
@@ -735,6 +740,7 @@ impl SessionActor {
             plugins: self.plugins.clone(),
             plugin_runtime: self.plugin_runtime.clone(),
             user_profile: self.user_profile.clone(),
+            media_resolver: self.media_resolver.clone(),
         };
         let self_tx = self.self_tx.clone();
         let run_id_for_task = run_id.clone();

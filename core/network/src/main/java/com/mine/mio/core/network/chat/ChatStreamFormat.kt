@@ -80,9 +80,17 @@ class NativeBlockAcc {
     var signature: String? = null
 }
 
-// 把消息携带的图片全部编码为 base64（失败/文件缺失的跳过）
+// 把消息携带的图片全部编码为 base64（失败/文件缺失的告警并跳过）
 internal fun encodeImages(message: PromptMessage): List<EncodedImage> =
-    message.images.mapNotNull { ImageEncoder.encode(it.url) }
+    message.images.mapNotNull { image ->
+        ImageEncoder.encode(image.url) ?: run {
+            com.mine.mio.core.model.log.MineLog.w(
+                "ChatMedia",
+                "无法编码图片附件，发往模型前已跳过: ${mediaLogPreview(image.url)}",
+            )
+            null
+        }
+    }
 
 // JSON 请求体 MediaType（三协议共用）
 internal fun jsonMediaType(): MediaType = "application/json".toMediaType()

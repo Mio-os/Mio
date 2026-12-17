@@ -6,12 +6,12 @@ use mio_agent::{AgentLoopError, AgentStepResult, HookEvent};
 use mio_llm::{ChatStreamRequest, HttpWireTrace, PromptMessage, SharedWireTrace};
 use mio_model::{
     flow_modules, flow_phase, flow_ports, resolve_model_thinking_extra_body,
-    resolve_native_web_search, resolve_video_input, LiveViewDto, Modality, NetworkLogEntry,
-    PartPatch, RetryDto, ServerEvent,
+    resolve_native_web_search, resolve_video_input, LiveViewDto, NetworkLogEntry, PartPatch,
+    RetryDto, ServerEvent,
 };
 use mio_session::{FlowGuard, FlowMeta};
 use serde_json::json;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -62,6 +62,7 @@ impl DbChatPorts {
                     &self.model,
                     &self.active_tool_definitions(),
                     candidate,
+                    Some(&self.media_resolver),
                     cancel.clone(),
                 )
                 .await
@@ -195,13 +196,10 @@ impl DbChatPorts {
                 ..FlowMeta::default()
             },
         );
-        let modality_filtered =
-            filter_images_for_modalities(messages, &self.model.input_modalities);
-        let outgoing_messages = mio_llm::evict_historical_images_hysteresis(
-            &modality_filtered,
-            mio_llm::HISTORICAL_IMAGE_HIGH_WATER,
-            mio_llm::HISTORICAL_IMAGE_LOW_WATER,
-        );
+        let outgoing_messages = self
+            .media_resolver
+            .prepare_outgoing_messages(messages, &self.model.input_modalities)
+            .await;
         let has_videos = outgoing_messages.iter().any(|m| !m.videos.is_empty());
         let video_input_format = if has_videos {
             resolve_video_input(&self.provider, &self.model)
@@ -768,33 +766,6 @@ impl ChildCancelGuard {
 }
 impl Drop for ChildCancelGuard {
     fn drop(&mut self) { if let Some(t) = self.0.take() { t.cancel(); } }
-}
-
-/// 当模型未开启 `IMAGE` 输入模态时，剥离原始图片载荷并替换为中文文本占位，防止纯文本模型 400 报错。
-fn filter_images_for_modalities(
-    messages: &[PromptMessage],
-    input_modalities: &BTreeSet<Modality>,
-) -> Vec<PromptMessage> {
-    if input_modalities.is_empty() || input_modalities.contains(&Modality::Image) {
-        return messages.to_vec();
-    }
-    messages
-        .iter()
-        .map(|msg| {
-            if msg.images.is_empty() {
-                msg.clone()
-            } else {
-                let mut next = msg.clone();
-                let count = next.images.len();
-                next.images.clear();
-                for _ in 0..count {
-                    next.texts
-                        .push("[图片附件: 当前模型未启用图片输入]".to_string());
-                }
-                next
-            }
-        })
-        .collect()
 }
 
 #[cfg(test)]

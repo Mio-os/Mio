@@ -23,6 +23,11 @@
   - **硬禁令**：所有非聊天端点 URL 统一收口 `resolve_service_api_url`（自动忽略默认聊天路径、按 `^v\d+(?:alpha|beta)?$` 识别路径版本段绝不重复拼 `/v1`）；视频提交与轮询一律经 `multimodal_video.rs` 按协议分发（Seedance `/contents/generations/tasks`、HappyHorse `/api/v1/services/aigc/video-generation/video-synthesis` + `X-DashScope-Async: enable` + `/tasks/{id}` 并将 `UNKNOWN` 映射终态失败）。
   - **机械锁点**：[util.rs](../../core-rs/crates/mio-llm/src/util.rs) · [multimodal.rs](../../core-rs/crates/mio-llm/src/multimodal.rs) · [multimodal_video.rs](../../core-rs/crates/mio-llm/src/multimodal_video.rs) · [creation_workers.rs](../../core-rs/crates/mio-kernel/src/creation_workers.rs)
 
+- **内部媒体引用未在发包边界解析即被四协议 `.filter_map(...)` 静默丢弃（UI 有缩略图但 LLM 仅收到纯文本）**
+  - **同类变体**：前端「应用内」附件或签名路径写入 `media_<hash>.png`、`mio-image://v1/<ref>`、`/api/v1/media/content?ref=...` 到 `ChatMessagePart::Image`（含首轮、重生成、Steer 插话与步内 KV 复用压缩），若内核发往 `LlmClient` 前未统一经 `MediaStore` / `R2MediaStore` 解析内联，`mio-llm` 仅认 `http(s)://`/`data:`/绝对文件路径，`Path::new("media_...").is_file()` 返回 `false` 后四协议格式化器经 `.filter_map` 零日志吞掉整张图，端到端界面零报错却令模型盲视；同时若 `encode_image_inline` / `ImageEncoder` 放行相对路径或含 `..` 穿越片段，恶意 `media_../../secret.txt` 存在读盘泄露风险。
+  - **硬禁令**：内核到 LLM 的唯一出站边界（`MediaResolver::prepare_outgoing_messages` 与 JVM `ChatMediaUrls.prepareMediaUrls`）必须在发包前统一解析 `media_*`、`mio-image://v1/*` 与 `/api/v1/media/content?ref=...`（含本地缓存缺失时 R2 云端回源），使 OpenAI Chat / OpenAI Responses / Claude / Gemini 四协议一致发出多模态图像块；严禁路径穿越或相对路径直读磁盘，无法解析的图片一律发出结构化告警日志（Rust `tracing::warn!` / JVM `MineLog.w`）并安全降级；多模态回归必用白盒捕获出站 HTTP 请求体校验真实字节（绝不仅凭 UI 缩略图放行）。
+  - **机械锁点**：[media_resolve.rs](../../core-rs/crates/mio-kernel/src/media_resolve.rs) · [util.rs](../../core-rs/crates/mio-llm/src/util.rs) · [media_ref_multimodal_wire.rs](../../core-rs/crates/mio-kernel/tests/media_ref_multimodal_wire.rs) · [multimodal_image_formatters.rs](../../core-rs/crates/mio-llm/tests/multimodal_image_formatters.rs) · [ChatMediaUrls.kt](../../core/network/src/main/java/com/mine/mio/core/network/chat/ChatMediaUrls.kt) · [ChatMediaUrlsTest.kt](../../core/network/src/test/java/com/mine/mio/core/network/chat/ChatMediaUrlsTest.kt)
+
 ---
 
 ## 2. LLM 脏入参四件套（省略 / `null` / `0` 与空串 / 未知幻觉字段）
