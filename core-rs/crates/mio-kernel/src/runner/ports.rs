@@ -179,7 +179,13 @@ impl AgentPorts for DbChatPorts {
                 }
             }
         }
-        let skill_catalog = self.skills.prompt_catalog();
+        let (active_tools, visibility_plan) = self.resolve_active_tools_and_plan();
+        let skill_catalog = crate::unified_skills::build_prompt_available_skills_catalog(
+            &self.skills,
+            &self.plugins,
+            &self.mcp_runtime,
+            &visibility_plan.deferred,
+        );
         let skill_catalog_bytes = skill_catalog.len() as i64;
         if !skill_catalog.is_empty() {
             extra_macros.insert("skill".to_string(), skill_catalog);
@@ -226,7 +232,6 @@ impl AgentPorts for DbChatPorts {
         }
 
         let profile = self.user_profile.get();
-        let active_tools = self.active_tool_definitions();
         emit_context_source_probes(
             &self.trace.flow,
             &ContextProbeInput {

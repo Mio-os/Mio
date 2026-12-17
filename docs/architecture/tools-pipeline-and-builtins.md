@@ -10,8 +10,8 @@
 
 ```mermaid
 flowchart LR
-    Catalog["25 标准工具组 (默认全关) + MCP + 插件工具"] --> Filter["会话 localTools + ToolRevealRegistry 装配"]
-    Filter --> LLM["LLM 声明 tools[]"]
+    Catalog["25 标准工具组 (默认全关) + MCP + 插件工具"] --> Filter["ToolAccessPolicy + ToolExposureTier 自动延迟装配"]
+    Filter --> LLM["Batch-1 tools[] (Entry/Core + 尾追揭示集) + available_skills"]
     LLM --> Call["模型调用 tool(args)"]
     Call --> Gate["准入/脏入参校验 -> 权限审批 -> tool.before"]
     Gate --> Run["Tool.invoke (内置 / MCP / 插件 / code_exec)"]
@@ -22,14 +22,18 @@ flowchart LR
 ```
 
 ### 核心机制
-1. **25 个标准工具组（双核全量对齐，默认关闭）**：
-   `web_search_api`、`vercel_gateway`、`moegirl`、`google`、`hanime`、`webgrab`、`knowledge`、`workenv`、`image`、`image_advanced`、`video_generation`、`memory`、`skill`、`agent`、`session`、`context_view`、`job`、`interaction`、`goal`、`todo`、`schedule`、`search`、`device`、`browser`、`appconfig`（[registry.rs](../../core-rs/crates/mio-tools/src/registry.rs) · [ToolGroups.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/tool/ToolGroups.kt)）。
-2. **渐进披露（`search_tools` + `ToolRevealRegistry`）**：
-   - 双核共享 5 档相关性打分（精确名 `100` / 名称包含 `80` / 组命中 `60` / 词元 `×10` 封顶 `40` / CJK 二元组 `×12` 封顶 `36`），支持 `select:a,b` 批量揭示，并支持读取 `SKILL.md` 时按 `allowed-tools` 自动揭示（[search_tools.rs](../../core-rs/crates/mio-tools/src/search_tools.rs) · [SearchToolsTool.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/SearchToolsTool.kt)）。
+1. **25 个标准工具组与声明式描述符单源（双核全量对齐，默认关闭）**：
+   - `web_search_api`、`vercel_gateway`、`moegirl`、`google`、`hanime`、`webgrab`、`knowledge`、`workenv`、`image`、`image_advanced`、`video_generation`、`memory`、`skill`、`agent`、`session`、`context_view`、`job`、`interaction`、`goal`、`todo`、`schedule`、`search`、`device`、`browser`、`appconfig`（[descriptors.rs](../../core-rs/crates/mio-tools/src/descriptors.rs) · [registry.rs](../../core-rs/crates/mio-tools/src/registry.rs) · [ToolGroups.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/tool/ToolGroups.kt)）。
+   - Rust 侧已彻底移除历史死字段 `always_on`，统一由 `ToolDescriptor` 声明分组、展示名、`ToolExposureTier`（`Entry` / `Core` / `Deferred`）、外层超时档位（已移除幽灵 `"job_wait"`）、工作区写变更标记与失效广播域（`invalidate_scopes`）。
+2. **统一 `ToolAccessPolicy` 与 `ToolExposureTier` 自动延迟暴露**：
+   - 全部准入判定（`ToolRegistry`、`runner/ext_tools.rs`、`unified_skills.rs`、`code_mode_tool.rs`）收口单一纯原语 [policy.rs](../../core-rs/crates/mio-tools/src/policy.rs)：统一大小写不敏感匹配组名/工具名、插件 `"plugins"` 总开关与 `skill://builtin/<group>` 会话授权拦截（禁用组不可借技能越权揭示）。
+   - **自动延迟阈值（默认 `15` 件已授权工具）**：已授权总数 `<= 15`（或未启用 `skill`/`search_tools` 发现入口）时首轮全量直出零额外延迟；当总数 `> 15` 且具备发现入口时，Batch 1 仅直出 `{Entry, Core} ∩ authorized`（`Entry`: `skill`/`skill_list`/`search_tools`；`Core`: 高频 `workenv_*` 读写搜索终端 + `todo_{read,write}`），剩余 `Deferred ∩ authorized` 工具与本地/插件/MCP SEP-2640 技能一并收入 `<available_skills>`，按需激活后严格尾追至 `tools[]` 末尾保护顶层 KV-Cache 前缀。
+3. **渐进披露（`search_tools` + `ToolRevealRegistry`）**：
+   - 双核共享 5 档相关性打分（精确名 `100` / 名称包含 `80` / 组命中 `60` / 词元 `×10` 封顶 `40` / CJK 二元组 `×12` 封顶 `36`），支持 `select:a,b` 批量揭示，并支持读取 `SKILL.md` 时按 `allowed-tools` 在会话授权交集内自动揭示（[search_tools.rs](../../core-rs/crates/mio-tools/src/search_tools.rs) · [SearchToolsTool.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/SearchToolsTool.kt)）。
    - 双核 `ToolRevealRegistry` 均为有界 LRU（`32` 会话 × `32` 工具，[reveal.rs](../../core-rs/crates/mio-tools/src/reveal.rs) · [ToolRevealRegistry.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/tool/ToolRevealRegistry.kt)），按需揭示不无界膨胀。
-3. **L1 唯一入场外置膜（Spill）**：
+4. **L1 唯一入场外置膜（Spill）**：
    - 阈值 `32,000` 字符，内联保留 **`8,000` 头 + 落盘指针 + `16,000` 尾**，磁盘 LRU 上限 `32` 份/会话、`32 MiB` 全局，`read_tool_output` 单次默认 `8,000`、上限 `20,000` 字符（[tool_spills.rs](../../core-rs/crates/mio-kernel/src/tool_spills.rs) · [ToolOutputSpillStore.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/ToolOutputSpillStore.kt)）。
-4. **LLM 脏入参四件套强制契约**（见 [pitfalls.md](../guides/pitfalls.md)）：
+5. **LLM 脏入参四件套强制契约**（见 [pitfalls.md](../guides/pitfalls.md)）：
    - ① 省略可选字段；② 显式 `null` 等价省略；③ 可选正整数传 `0`/空串一律由唯一原语 `opt_positive_usize()`（JVM [ToolArgGuards.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/ToolArgGuards.kt)）视作 `None`（禁 `.clamp(1, N)` 夹为 `1`，受 `hygieneGate[H5]` 机械锁死）；④ 未知幻觉字段拒收并返回合法参数清单（受 [tool_dirty_args_contract.rs](../../core-rs/crates/mio-kernel/tests/tool_dirty_args_contract.rs) 与 `hygieneGate[H6]` 锁死）。
 
 ---

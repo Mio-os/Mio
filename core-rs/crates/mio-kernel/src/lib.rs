@@ -17,6 +17,7 @@ pub mod creation_profiles;
 mod creation_video_worker;
 pub mod creation_workers;
 pub mod debug_tool_harness;
+pub mod effective_config;
 pub mod job_goal_tools;
 mod kernel_accessors;
 mod kernel_ops;
@@ -55,6 +56,7 @@ pub use debug_tool_harness::{
     DebugToolCallItem, DebugToolCallOutcome, DebugToolExecRequest, DebugToolExecResponse,
     DebugToolSchemaDto,
 };
+pub use effective_config::EffectiveSessionConfig;
 pub use job_goal_tools::{GoalStore, SessionGoal};
 pub use kernel_sessions::{derive_session_title_from_parts, is_default_session_title};
 pub use knowledge_ops::{KnowledgeImportError, KnowledgePipeline};

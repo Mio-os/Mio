@@ -387,6 +387,12 @@ async fn agent_plugins_1_0_sep2640_unified_skills_and_code_mode_e2e() {
     assert!(items.iter().any(|i| i["uri"] == "skill://builtin/workenv"));
 
     let ws_root = srv.state.kernel.workspaces().default_dir().to_path_buf();
+    // 显式授权本会话使用 workenv 与 skill 组（禁用组如 appconfig 不可经 skill://builtin/<group> 越权揭示）
+    srv.state
+        .kernel
+        .db()
+        .put_session_config("s-std-2026", &json!({ "localTools": ["workenv", "skill"] }))
+        .unwrap();
     let ctx = ToolCallContext {
         session_id: "s-std-2026".into(),
         call_id: "c-1".into(),
@@ -397,7 +403,13 @@ async fn agent_plugins_1_0_sep2640_unified_skills_and_code_mode_e2e() {
     };
 
     let skill_tool = srv.state.kernel.tools().get("skill").unwrap();
-    // 加载内置 workenv 渐进式技能，验证自动揭示工作区工具
+    // 反例：未在 localTools 启用的内置工具组绝不可通过 skill://builtin/<group> 越权揭示
+    let mut denied_args = Map::new();
+    denied_args.insert("name".into(), json!("skill://builtin/appconfig"));
+    let denied_res = skill_tool.invoke(&denied_args, &ctx).await;
+    assert!(denied_res.is_error, "disabled builtin group must be rejected: {}", denied_res.text);
+
+    // 正例：已授权的内置 workenv 渐进式技能正常加载并自动揭示工作区工具
     let mut a = Map::new();
     a.insert("name".into(), json!("skill://builtin/workenv"));
     let builtin_res = skill_tool.invoke(&a, &ctx).await;

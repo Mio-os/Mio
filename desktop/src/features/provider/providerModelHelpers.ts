@@ -36,7 +36,7 @@ const DEFAULT_BASE_URLS: Record<string, string> = {
 const DEFAULT_PATHS: Record<string, string> = {
   OpenAI: "/chat/completions",
   OpenAIResponses: "/responses",
-  Google: "/models/{model}:streamGenerateContent",
+  Google: "/models",
   Claude: "/messages",
 };
 
@@ -53,7 +53,7 @@ const ARK_VIDEO_MODELS = new Set(["doubao-seed-2-1-pro-260915"]);
 const GEMINI_VIDEO_MODELS = new Set(["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"]);
 
 const OPENAI_SEARCH_RE =
-  /^(?:gpt-(?:4\.1|5(?:\.[0-9]+)?)(?:-(?:mini|nano|pro))?|gpt-(?:5\.6|6(?:\.1)?)-(?:astra|sol|terra|luna)|o3(?:-pro)?)(?:-\d{4}-\d{2}-\d{2})?$/;
+  /^(?:gpt-(?:4\.1|5(?:\.[0-9]+)?)(?:-(?:mini|nano|pro))?|gpt-(?:5\.6|6(?:\.1)?)-(?:astra|sol|terra|luna)|o3(?:-pro)?)(?:-20\d\d-\d\d-\d\d)?$/;
 const GEMINI_SEARCH_RE =
   /^gemini-(?:2\.5-(?:pro|flash(?:-lite)?)|3(?:\.[0-9]+)?-(?:pro|flash(?:-lite)?)(?:-preview)?|4-(?:carbon|argon|hydrogen))(?:-preview-\d{2}-\d{2})?$/;
 const CLAUDE_SEARCH_RE =
@@ -130,6 +130,11 @@ export function isAutoVideoSupported(provider: Provider, model: ModelInfo): bool
     const url = new URL(endpoint);
     const host = url.hostname.toLowerCase();
     if (provider.type === "OpenAI" && url.protocol === "https:") {
+      const afterScheme = endpoint.slice("https://".length);
+      const authority = afterScheme.split("/", 1)[0] ?? "";
+      const hasUserInfo = url.username !== "" || url.password !== "" || authority.includes("@");
+      const validPort = url.port === "" || url.port === "443";
+      if (hasUserInfo || !validPort) return false;
       if (
         url.pathname === "/compatible-mode/v1/chat/completions" &&
         (DASHSCOPE_HOSTS.has(host) || WORKSPACE_HOST_RE.test(host))

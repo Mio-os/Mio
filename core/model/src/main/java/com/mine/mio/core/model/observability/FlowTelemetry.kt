@@ -140,35 +140,61 @@ sealed interface FlowStreamEvent {
     data class Signal(val signal: FlowSignal) : FlowStreamEvent
 }
 
+private val exactSubTargets: Map<String, String> = mapOf(
+    "workenv_shell" to "workenv.shell",
+    "search_knowledge" to "knowledge",
+    "code_exec" to "subagent",
+    "dispatch_subagent" to "subagent",
+    "url_content" to "web_search",
+    "web_fetch" to "web_search",
+    "fetch_url" to "web_search",
+)
+
+private val prefixSubTargets: List<Pair<String, String>> = listOf(
+    "workenv_" to "workenv.file",
+    "browser_" to "browser.cdp",
+    "device_" to "device.desktop",
+    "mobile_" to "device.mobile",
+    "android_" to "device.mobile",
+    "google_" to "web_search",
+    "vercel_deepseek_" to "web_search",
+    "moegirl_" to "web_search",
+    "hanime_" to "web_search",
+    "memory_" to "memory",
+    "knowledge_" to "knowledge",
+    "agent_" to "subagent",
+    "subagent" to "subagent",
+)
+
+private val containsSubTargets: List<Pair<String, String>> = listOf(
+    "web_search" to "web_search",
+    "shell" to "workenv.shell",
+    "terminal" to "workenv.shell",
+    "image" to "creation",
+    "video" to "creation",
+    "comfy" to "creation",
+)
+
 /**
- * 根据工具名统一归类执行舱细分标识（与 Rust `classify_tool_sub_target` 完全一致）。
+ * 根据工具名统一归类执行舱细分标识（声明式有序查表，与 Rust `classify_tool_sub_target` 1:1 完全一致）。
  */
 fun classifyToolSubTarget(toolName: String): String {
     val name = toolName.trim()
+    if (name.isBlank()) return "tool.unknown"
     val lower = name.lowercase()
-    return when {
-        lower == "workenv_shell" || lower.contains("shell") || lower.contains("terminal") -> "workenv.shell"
-        lower.startsWith("workenv_") -> "workenv.file"
-        lower.startsWith("browser_") -> "browser.cdp"
-        lower.startsWith("device_") -> "device.desktop"
-        lower.startsWith("mobile_") || lower.startsWith("android_") -> "device.mobile"
-        lower.startsWith("mcp__") || lower.startsWith("mcp_") -> {
-            val suffix = name.removePrefix("mcp__").removePrefix("mcp_")
-            val server = suffix.substringBefore("__").substringBefore("_").ifBlank { "server" }
-            "mcp.$server"
-        }
-        lower.startsWith("plugin_") || lower.startsWith("plugin:") -> {
-            val id = name.substringAfter('_').substringAfter(':').substringBefore('_').ifBlank { "sandbox" }
-            "plugin.$id"
-        }
-        lower.contains("web_search") || lower == "web_fetch" || lower == "fetch_url" -> "web_search"
-        lower.startsWith("memory_") -> "memory"
-        lower.startsWith("knowledge_") -> "knowledge"
-        lower.startsWith("subagent") || lower == "dispatch_subagent" -> "subagent"
-        lower.contains("image") || lower.contains("video") || lower.contains("comfy") -> "creation"
-        name.isNotBlank() -> "tool.$name"
-        else -> "tool.unknown"
+    exactSubTargets[lower]?.let { return it }
+    if (lower.startsWith("mcp__") || lower.startsWith("mcp_")) {
+        val suffix = name.removePrefix("mcp__").removePrefix("mcp_")
+        val server = suffix.substringBefore("__").substringBefore("_").ifBlank { "server" }
+        return "mcp.$server"
     }
+    if (lower.startsWith("plugin_") || lower.startsWith("plugin:")) {
+        val id = name.substringAfter('_').substringAfter(':').substringBefore('_').ifBlank { "sandbox" }
+        return "plugin.$id"
+    }
+    prefixSubTargets.firstOrNull { (prefix, _) -> lower.startsWith(prefix) }?.let { return it.second }
+    containsSubTargets.firstOrNull { (needle, _) -> needle in lower }?.let { return it.second }
+    return "tool.$name"
 }
 
 /**
