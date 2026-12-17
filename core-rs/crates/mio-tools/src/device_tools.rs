@@ -701,21 +701,21 @@ impl Tool for DeviceOpenUrlTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "用系统默认应用打开链接（http/https 或系统协议深链）。".into(),
+            description: "用系统默认应用打开 http:// 或 https:// 网页链接。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "url": { "type": "string", "description": "目标链接" }
+                    "url": { "type": "string", "description": "目标 http:// 或 https:// 链接" }
                 },
                 "required": ["url"]
             }),
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(url) = arg_str(args, "url") else {
-            return ToolResult::err("❌ 缺少参数 url");
-        };
-        to_res(self.0.open_url(url).await)
+        match crate::device::parse_device_open_url_args(args) {
+            Ok(url) => to_res(self.0.open_url(&url).await),
+            Err(e) => ToolResult::err(format!("❌ {e}")),
+        }
     }
 }
 

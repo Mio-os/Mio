@@ -14,6 +14,9 @@ fun validateHttpUrl(raw: String, label: String = "Base URL"): String? {
     if (trimmed.any { it.isWhitespace() || Character.isSpaceChar(it) }) {
         return "$label 格式无效：不能包含空格或换行"
     }
+    if (raw.any { it.isISOControl() }) {
+        return "$label 格式无效：不能包含控制字符"
+    }
     val uri = try {
         URI(trimmed)
     } catch (_: URISyntaxException) {

@@ -322,3 +322,43 @@ async fn browser_wait_enforces_strict_50_to_15000ms_bounds_for_ms_and_conditions
         }
     }
 }
+
+#[tokio::test]
+async fn browser_open_rejects_dangerous_schemes_and_unknown_fields_and_accepts_valid_http() {
+    let backend = Arc::new(TabsAndWaitMockBrowser::new(false));
+    let mut reg = ToolRegistry::new();
+    register_browser_tools(&mut reg, backend.clone());
+    let open_tool = reg.get("browser_open").expect("browser_open");
+    let ctx = ToolCallContext::default();
+
+    for bad in [
+        json!({ "url": "javascript:alert(1)" }),
+        json!({ "url": "  JAVASCRIPT:alert(1) " }),
+        json!({ "url": "file:///etc/passwd" }),
+        json!({ "url": "data:text/html,<script>alert(1)</script>" }),
+        json!({ "url": "vbscript:msgbox(1)" }),
+        json!({ "url": "intent://scan" }),
+        json!({ "url": "https://example.com/\0evil" }),
+        json!({ "url": "" }),
+        json!({ "url": "   " }),
+        json!({ "url": null }),
+        json!({}),
+        json!({ "url": "https://example.com", "foo": 1 }),
+    ] {
+        let res = open_tool.invoke(&obj(bad.clone()), &ctx).await;
+        assert!(res.is_error, "browser_open must reject {bad}, got: {}", res.text);
+    }
+    assert!(
+        backend.new_tab_calls.lock().unwrap().is_empty(),
+        "rejected browser_open calls must never hit backend"
+    );
+
+    let ok = open_tool
+        .invoke(&obj(json!({ "url": "  https://example.com/path?q=1  ", "new_tab": true })), &ctx)
+        .await;
+    assert!(!ok.is_error, "browser_open must accept valid https url: {}", ok.text);
+    assert_eq!(
+        backend.new_tab_calls.lock().unwrap().as_slice(),
+        &[(Some("https://example.com/path?q=1".to_string()), None)]
+    );
+}
