@@ -9,7 +9,7 @@ use crate::platform::BrowserBackend;
 use crate::registry::{arg_str, opt_positive_usize, Tool, ToolCallContext, ToolRegistry, ToolResult};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::ToolAccess;
+use mio_model::{ToolAccess, ToolExecutionMode};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -44,6 +44,9 @@ impl Tool for BrowserWaitTool {
     }
     fn access(&self) -> ToolAccess {
         ToolAccess::Read
+    }
+    fn execution_mode(&self) -> ToolExecutionMode {
+        ToolExecutionMode::Exclusive
     }
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {

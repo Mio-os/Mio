@@ -5,6 +5,7 @@ use mio_llm::ToolDefinition;
 use mio_model::{
     ApprovalRememberOptionDto, PendingQuestionDto, QuestionOptionDto, ServerEvent,
     SessionPermission, SessionPermissionState, TodoItem, ToolAccess, ToolApprovalDto,
+    ToolExecutionMode,
 };
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -509,6 +510,10 @@ impl Tool for AskUserTool {
 
     fn access(&self) -> ToolAccess {
         ToolAccess::Read
+    }
+
+    fn execution_mode(&self) -> ToolExecutionMode {
+        ToolExecutionMode::Exclusive
     }
 
     fn definition(&self) -> ToolDefinition {

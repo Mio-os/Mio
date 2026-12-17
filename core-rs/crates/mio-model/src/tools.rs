@@ -42,6 +42,44 @@ pub enum ToolAccess {
     Unknown,
 }
 
+/// 工具并发执行模式（1:1 对齐 JVM `ToolExecutionMode`）：
+/// - `Auto`：仅当 `access == ToolAccess::Read` 时解析为 `Parallel`，其余一律 `Exclusive`（fail-closed）；
+/// - `Parallel`：显式允许并发；
+/// - `Exclusive`：必须独占串行，作为工具批内的串行屏障。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ToolExecutionMode {
+    #[default]
+    Auto,
+    Parallel,
+    Exclusive,
+}
+
+impl ToolExecutionMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "AUTO",
+            Self::Parallel => "PARALLEL",
+            Self::Exclusive => "EXCLUSIVE",
+        }
+    }
+
+    /// 将 `Auto` 按工具访问等级折叠为生效模式（对齐 JVM `ToolDefinition.effectiveExecutionMode()`）。
+    pub fn effective(self, access: ToolAccess) -> Self {
+        match self {
+            Self::Auto => {
+                if access == ToolAccess::Read {
+                    Self::Parallel
+                } else {
+                    Self::Exclusive
+                }
+            }
+            Self::Parallel => Self::Parallel,
+            Self::Exclusive => Self::Exclusive,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionPermissionState {

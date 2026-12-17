@@ -9,6 +9,7 @@ import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.domain.tool.ToolRevealRegistry
 import com.mine.mio.core.domain.tool.poolTools
 import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.ToolExecutionMode
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.model.log.MineLog
@@ -58,6 +59,7 @@ class SearchToolsTool(
         source = ToolSource.LOCAL,
         group = SEARCH_TOOL_ID,
         access = com.mine.mio.core.model.ToolAccess.READ,
+        executionMode = ToolExecutionMode.EXCLUSIVE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent {

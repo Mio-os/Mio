@@ -4,7 +4,7 @@ use crate::device::{format_device_hits, DeviceBackend};
 use crate::registry::{arg_bool, arg_str, Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
-use mio_model::ToolAccess;
+use mio_model::{ToolAccess, ToolExecutionMode};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -576,6 +576,9 @@ impl Tool for DeviceWaitForTool {
     }
     fn access(&self) -> ToolAccess {
         ToolAccess::Read
+    }
+    fn execution_mode(&self) -> ToolExecutionMode {
+        ToolExecutionMode::Exclusive
     }
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {

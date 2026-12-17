@@ -4,6 +4,7 @@ import com.mine.mio.core.domain.tool.BROWSER_TOOL_ID
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.ToolExecutionMode
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import kotlinx.serialization.json.JsonObject
@@ -25,6 +26,7 @@ internal fun browserToolDef(
     name: String,
     description: String,
     access: ToolAccess,
+    executionMode: ToolExecutionMode = ToolExecutionMode.AUTO,
     required: List<String> = emptyList(),
     properties: JsonObjectBuilder.() -> Unit,
 ) = ToolDefinition(
@@ -41,6 +43,7 @@ internal fun browserToolDef(
     source = ToolSource.LOCAL,
     group = BROWSER_TOOL_ID,
     access = access,
+    executionMode = executionMode,
 )
 
 fun validateBrowserId(arguments: JsonObject): ToolResultContent? {
