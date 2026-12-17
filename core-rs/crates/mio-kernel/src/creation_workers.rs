@@ -267,6 +267,13 @@ pub fn spawn_comfy_job_worker(
                     return;
                 }
                 Ok(_) => {}
+                Err(mio_llm::LlmError::Protocol(msg)) => {
+                    if is_current_cancel(&deps.cancels, &job_id, &cancel) {
+                        update_comfy_job(&deps, &job_id, "失败", Some(msg), None);
+                    }
+                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
+                    return;
+                }
                 Err(e) if attempt >= 6 => {
                     if is_current_cancel(&deps.cancels, &job_id, &cancel) {
                         update_comfy_job(&deps, &job_id, "失败", Some(e.to_string()), None);

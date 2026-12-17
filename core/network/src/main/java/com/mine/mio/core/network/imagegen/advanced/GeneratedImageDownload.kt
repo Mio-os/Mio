@@ -3,7 +3,6 @@ package com.mine.mio.core.network.imagegen.advanced
 import com.fasterxml.jackson.core.JsonToken
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.attachment.filekind.FileClassifier
-import com.mine.mio.core.domain.attachment.filekind.FileMagic
 import com.mine.mio.core.domain.generation.ImageConfigurationError
 import com.mine.mio.core.network.http.HttpClients
 import com.mine.mio.core.network.imagegen.*
@@ -80,10 +79,8 @@ internal suspend fun <T> consumeImageResult(input: InputStream, cache: File, for
 }
 
 internal suspend fun <T> deliverImageFile(file: File, deliver: suspend (ImageBytes) -> T): T {
-    val mime = FileMagic.sniff(FileClassifier.readHead(file, 32))?.mime
-    if (mime !in supportedMime) throw ImageConfigurationError("返回内容不是支持的图片")
+    val mime = sniffValidGeneratedImageMime(FileClassifier.readHead(file, 32))
+    if (mime == null) throw ImageConfigurationError(CorruptImageErrorMessage)
     currentCoroutineContext().ensureActive()
     return deliver(ImageBytes { output -> file.inputStream().use { it.copyTo(output) } })
 }
-
-private val supportedMime = setOf("image/png", "image/jpeg", "image/webp", "image/gif")

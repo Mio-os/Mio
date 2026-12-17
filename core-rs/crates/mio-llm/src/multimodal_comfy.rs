@@ -1,7 +1,7 @@
 //! ComfyUI 工作流占位符注入、任务提交（支持可选 Bearer 鉴权）与历史结果拉取。
 
 use crate::client::classify_reqwest_error;
-use crate::multimodal::detect_image_mime;
+use crate::multimodal::sniff_valid_image_mime;
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
 use crate::wire_trace::extract_error_detail;
@@ -230,6 +230,7 @@ pub async fn comfy_poll_history_auth(
     let mut images = Vec::new();
     let mut expected_images = 0usize;
     let mut last_dl_error: Option<String> = None;
+    let mut last_protocol_error: Option<String> = None;
     if let Some(outputs) = entry.get("outputs").and_then(Value::as_object) {
         for node_out in outputs.values() {
             for media_key in ["images", "gifs", "videos"] {
@@ -265,14 +266,19 @@ pub async fn comfy_poll_history_auth(
                     match dl_req.send().await {
                         Ok(dl) if dl.status().is_success() => match dl.bytes().await {
                             Ok(bytes) => {
-                                let mime = detect_comfy_media_mime(filename, &bytes).to_string();
-                                images.push(ComfyOutputImage {
-                                    filename: filename.to_string(),
-                                    subfolder: subfolder.to_string(),
-                                    kind: kind.to_string(),
-                                    bytes,
-                                    mime,
-                                });
+                                if let Some(mime) = detect_comfy_media_mime(&bytes) {
+                                    images.push(ComfyOutputImage {
+                                        filename: filename.to_string(),
+                                        subfolder: subfolder.to_string(),
+                                        kind: kind.to_string(),
+                                        bytes,
+                                        mime: mime.to_string(),
+                                    });
+                                } else {
+                                    last_protocol_error = Some(format!(
+                                        "上游返回的图片数据损坏或格式不受支持（{filename}）"
+                                    ));
+                                }
                             }
                             Err(e) => last_dl_error = Some(format!("读取 {filename} 字节失败：{e}")),
                         },
@@ -287,6 +293,9 @@ pub async fn comfy_poll_history_auth(
         }
     }
     if expected_images > 0 && images.is_empty() {
+        if let Some(proto_err) = last_protocol_error {
+            return Err(LlmError::Protocol(proto_err));
+        }
         return Err(LlmError::Network(
             last_dl_error.unwrap_or_else(|| "ComfyUI 输出图片全部下载失败".into()),
         ));
@@ -299,13 +308,15 @@ pub async fn comfy_poll_history_auth(
     })
 }
 
-fn detect_comfy_media_mime(filename: &str, bytes: &[u8]) -> &'static str {
-    let lower = filename.trim().to_ascii_lowercase();
-    if (bytes.len() >= 12 && &bytes[4..8] == b"ftyp") || lower.ends_with(".mp4") {
-        return "video/mp4";
+fn detect_comfy_media_mime(bytes: &[u8]) -> Option<&'static str> {
+    if let Some(img_mime) = sniff_valid_image_mime(bytes) {
+        return Some(img_mime);
     }
-    if bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) || lower.ends_with(".webm") {
-        return "video/webm";
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        return Some("video/mp4");
     }
-    detect_image_mime(bytes)
+    if bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        return Some("video/webm");
+    }
+    None
 }

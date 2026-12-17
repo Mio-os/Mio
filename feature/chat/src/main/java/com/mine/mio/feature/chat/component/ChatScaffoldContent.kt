@@ -198,6 +198,12 @@ internal fun ChatScaffoldContent(
                             )
                         }
                     }
+                    // 顶部状态栏与悬浮顶栏渐变遮罩：隔绝上滑气泡与状态栏图标/胶囊缝隙穿帮（不拦截触控）
+                    ChatTopBarScrim(
+                        statusBarTop = statusBarTop,
+                        topBarHeight = floatingTopBarSpace,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                     // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
                     ChatTopBar(
                         sessionId = chrome.sessionId,
