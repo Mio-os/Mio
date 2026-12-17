@@ -31,14 +31,41 @@ const NON_NULL_STRING_CONFIG_KEYS: &[&str] = &[
     "sandboxNetwork",
 ];
 
-fn repo_root() -> PathBuf {
+fn resolve_repo_root(runtime_manifest_dir: Option<&str>, compile_time_manifest_dir: &str) -> PathBuf {
+    // 优先取运行期 CARGO_MANIFEST_DIR：共享 CARGO_TARGET_DIR 跨 Git Worktree 复用编译缓存时，
+    // 编译期 env!("CARGO_MANIFEST_DIR") 可能仍指向已销毁的旧 Worktree 路径。
+    let manifest_dir = runtime_manifest_dir
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(compile_time_manifest_dir);
     // CARGO_MANIFEST_DIR = <repo>/core-rs/crates/mio-db
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    PathBuf::from(manifest_dir)
         .parent()
         .and_then(|p| p.parent())
         .and_then(|p| p.parent())
         .expect("resolve repo root")
         .to_path_buf()
+}
+
+fn repo_root() -> PathBuf {
+    let runtime = std::env::var("CARGO_MANIFEST_DIR").ok();
+    resolve_repo_root(runtime.as_deref(), env!("CARGO_MANIFEST_DIR"))
+}
+
+#[test]
+fn resolve_repo_root_prefers_runtime_manifest_over_stale_worktree_compile_path() {
+    let live_manifest = env!("CARGO_MANIFEST_DIR");
+    let stale_worktree_manifest = r"Z:\deleted-worktree\core-rs\crates\mio-db";
+    let resolved = resolve_repo_root(Some(live_manifest), stale_worktree_manifest);
+    assert!(
+        resolved.join("docs/specs/sqlite_columns_golden.json").is_file(),
+        "runtime CARGO_MANIFEST_DIR must override stale compile-time worktree path: {resolved:?}"
+    );
+    // 反例边界：运行期缺失或空串时回退编译期路径，不静默返回无效空路径
+    let fallback = resolve_repo_root(Some("   "), live_manifest);
+    assert_eq!(fallback, resolved);
+    let fallback_none = resolve_repo_root(None, live_manifest);
+    assert_eq!(fallback_none, resolved);
 }
 
 #[test]
