@@ -94,6 +94,10 @@ class KernelDebugReceiver : BroadcastReceiver() {
                     DebugMockSeeder.seed(context, intent)
                     return@launch
                 }
+                if (action == "com.mine.mio.DEBUG_HARNESS_INFO") {
+                    DebugMockSeeder.logHarnessInfo()
+                    return@launch
+                }
                 if (action == "com.mine.mio.DEBUG_SET_CLIPBOARD") {
                     val b64 = intent.getStringExtra("b64")
                     val text = if (!b64.isNullOrEmpty()) {
