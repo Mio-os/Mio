@@ -1,6 +1,7 @@
 //! 全 6 种协议族 ASR 语音识别（OpenAI 兼容 / MiMo / Qwen / DeepSeek / Doubao / StepFun）。
 //! 1:1 对齐 JVM `core/network/voice/{AsrRepositoryImpl,AsrRequestShape,NativeAsrFormats}.kt`。
 
+use crate::multimodal::sanitize_multipart_header_token;
 use crate::traced_http::TracedHttpClient;
 use crate::util::{auth_headers, decode_sse_line, http_failure_message, SseFrame};
 use crate::voice_tts::{resolve_voice_url, VoiceAuthStyle, VoiceProtocol};
@@ -37,12 +38,11 @@ pub async fn transcribe_asr_protocol(
         return Err(format!("协议「{}」不支持语音识别", protocol.label()));
     }
 
-    let fixed_name = if file_name.contains('.') {
-        file_name.to_string()
-    } else if file_name.trim().is_empty() {
-        "audio.wav".to_string()
+    let clean_name = sanitize_multipart_header_token(file_name, "audio.wav");
+    let fixed_name = if clean_name.contains('.') {
+        clean_name
     } else {
-        format!("{file_name}.wav")
+        format!("{clean_name}.wav")
     };
     let norm_lang = normalize_asr_language(protocol, language)?;
     let url = resolve_voice_url(
@@ -147,10 +147,11 @@ fn build_asr_body(
         VoiceProtocol::OpenAICompat => {
             let boundary = format!("----MioAsr{}", Uuid::new_v4().simple());
             let mut body = Vec::with_capacity(audio.len() + 512);
-            let mime = mime_for_audio(file_name);
+            let safe_name = sanitize_multipart_header_token(file_name, "audio.wav");
+            let mime = mime_for_audio(&safe_name);
             body.extend_from_slice(
                 format!(
-                    "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\nContent-Type: {mime}\r\n\r\n"
+                    "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{safe_name}\"\r\nContent-Type: {mime}\r\n\r\n"
                 )
                 .as_bytes(),
             );
@@ -212,7 +213,8 @@ fn build_asr_body(
             if audio.len() > 8 * 1024 * 1024 {
                 return Err("DeepSeek 语音识别单段音频不能超过 8 MiB".to_string());
             }
-            let ext = file_ext(file_name);
+            let safe_name = sanitize_multipart_header_token(file_name, "audio.wav");
+            let ext = file_ext(&safe_name);
             if !matches!(ext.as_str(), "wav" | "ogg" | "opus") {
                 return Err("DeepSeek 语音识别只接受 PCM WAV 或 Ogg Opus".to_string());
             }
@@ -220,11 +222,11 @@ fn build_asr_body(
                 require_deepseek_wav_duration(audio)?;
             }
             let boundary = format!("----MioDsAsr{}", Uuid::new_v4().simple());
-            let mime = mime_for_audio(file_name);
+            let mime = mime_for_audio(&safe_name);
             let mut body = Vec::with_capacity(audio.len() + 256);
             body.extend_from_slice(
                 format!(
-                    "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{file_name}\"\r\nContent-Type: {mime}\r\n\r\n"
+                    "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{safe_name}\"\r\nContent-Type: {mime}\r\n\r\n"
                 )
                 .as_bytes(),
             );
@@ -473,5 +475,53 @@ mod tests {
         let (_, db_body) = build_asr_body(VoiceProtocol::Doubao, "volc.bigasr", b"abc", "a.wav", "", "").unwrap();
         let dv: Value = serde_json::from_slice(&db_body).unwrap();
         assert_eq!(dv["request"]["model_name"], "bigmodel");
+    }
+
+    #[test]
+    fn asr_multipart_sanitizes_header_injection_characters_in_filename() {
+        let evil_name = "clip\"\r\nX-Injected: evil\r\n.ogg";
+        let (_, openai_body) = build_asr_body(
+            VoiceProtocol::OpenAICompat,
+            "whisper-1",
+            b"OggS",
+            evil_name,
+            "zh",
+            "",
+        )
+        .unwrap();
+        let head = String::from_utf8_lossy(&openai_body);
+        assert!(
+            !head.contains("\r\nX-Injected:"),
+            "CRLF header injection leaked into OpenAI multipart: {head}"
+        );
+        let disp_line = head
+            .lines()
+            .find(|l| l.starts_with("Content-Disposition: form-data; name=\"file\";"))
+            .expect("missing Content-Disposition header");
+        assert_eq!(
+            disp_line.matches('"').count(),
+            4,
+            "injected quote must be stripped from Content-Disposition: {disp_line}"
+        );
+
+        let (_, ds_body) = build_asr_body(
+            VoiceProtocol::DeepSeek,
+            "ds-asr",
+            b"OggS",
+            evil_name,
+            "",
+            "",
+        )
+        .unwrap();
+        let ds_head = String::from_utf8_lossy(&ds_body);
+        assert!(
+            !ds_head.contains("\r\nX-Injected:"),
+            "CRLF header injection leaked into DeepSeek multipart: {ds_head}"
+        );
+        let ds_disp = ds_head
+            .lines()
+            .find(|l| l.starts_with("Content-Disposition: form-data; name=\"file\";"))
+            .expect("missing DeepSeek Content-Disposition header");
+        assert_eq!(ds_disp.matches('"').count(), 4);
     }
 }

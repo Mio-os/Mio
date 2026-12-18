@@ -1,3 +1,5 @@
+use crate::actor_guards::prune_terminal_runs;
+pub(crate) use crate::actor_guards::{remove_runs_for_session, MAX_TERMINAL_RUNS_IN_MEMORY};
 use crate::automation::AutomationStore;
 use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 use crate::job_goal_tools::GoalStore;
@@ -6,7 +8,7 @@ use crate::mcp_runtime::McpRuntimeManager;
 use crate::media_resolve::MediaResolver;
 use crate::memory_extractor::MemoryAutoExtractor;
 use crate::node_stores::UserProfileStore;
-use crate::runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
+use crate::runner::{ActiveReplyState, TurnOutcome, TurnSpec};
 use mio_agent::{AgentHookBus, SessionInbox};
 use mio_db::MioDb;
 use mio_knowledge::MemoryStore;
@@ -30,38 +32,8 @@ use tokio::sync::{broadcast, mpsc, oneshot, Mutex as AsyncMutex};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-/// 内存中保留的终态 Run 记录上限（活跃 `RUNNING` 永不淘汰；更早终态已落盘 SQLite，`get_run` 会自动回查）。
-pub const MAX_TERMINAL_RUNS_IN_MEMORY: usize = 256;
-
 /// 会话 Actor 无活跃任务且收件箱为空时的空闲卸载超时（超时自动安全注销，下次请求透明懒重建）。
 pub const SESSION_ACTOR_IDLE_TTL: Duration = Duration::from_secs(600);
-
-/// 裁剪内存中超限的终态 Run（严格保留全部 `RUNNING` 状态，按 `started_at` 淘汰最旧终态）。
-pub(crate) fn prune_terminal_runs(runs: &mut HashMap<String, RunViewDto>, max_terminal: usize) {
-    let mut terminal: Vec<(String, i64)> = runs
-        .iter()
-        .filter(|(_, v)| v.state != "RUNNING")
-        .map(|(k, v)| (k.clone(), v.started_at))
-        .collect();
-    if terminal.len() <= max_terminal {
-        return;
-    }
-    terminal.sort_by_key(|(_, ts)| *ts);
-    let excess = terminal.len() - max_terminal;
-    for (id, _) in terminal.into_iter().take(excess) {
-        runs.remove(&id);
-    }
-}
-
-/// 删除会话时同步移除该会话在内存 `runs` 表中的记录，防止孤儿条目常驻。
-pub(crate) fn remove_runs_for_session(
-    runs: &Arc<Mutex<HashMap<String, RunViewDto>>>,
-    session_id: &str,
-) {
-    if let Ok(mut guard) = runs.lock() {
-        guard.retain(|_, v| v.session_id != session_id);
-    }
-}
 
 /// 重生成前的数据库截断策略（在 Actor 确认空闲后原子执行，防并发误删）。
 #[derive(Debug, Clone)]
@@ -82,6 +54,8 @@ pub enum SessionCommand {
         source: String,
         request_id: Option<String>,
         max_steps: Option<u32>,
+        turn_config_override: Option<serde_json::Value>,
+        automation_task_id: Option<String>,
         reply: oneshot::Sender<Result<SubmitReply, String>>,
     },
     Regenerate {
@@ -131,6 +105,7 @@ pub enum SessionCommand {
     RunFinished {
         run_id: String,
         outcome: TurnOutcome,
+        automation_task_id: Option<String>,
     },
     Shutdown {
         discard_partial: bool,
@@ -144,48 +119,56 @@ pub struct SubmitReply {
     pub queued: bool,
 }
 
-struct ActiveRun {
-    run_id: String,
-    cancel: CancellationToken,
-    discard_on_cancel: Arc<AtomicBool>,
-    task: Option<tokio::task::JoinHandle<()>>,
+pub(crate) struct ActiveRun {
+    pub(crate) run_id: String,
+    pub(crate) cancel: CancellationToken,
+    pub(crate) discard_on_cancel: Arc<AtomicBool>,
+    pub(crate) task: Option<tokio::task::JoinHandle<()>>,
+    pub(crate) automation_task_id: Option<String>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct PendingTurnMeta {
+    pub(crate) turn_config_override: Option<serde_json::Value>,
+    pub(crate) automation_task_id: Option<String>,
 }
 
 /// 每会话独立 Tokio Actor：持有本会话的 `SessionInbox`、活跃运行句柄与在飞展示态。
 pub struct SessionActor {
-    session_id: String,
+    pub(crate) session_id: String,
     rx: mpsc::Receiver<SessionCommand>,
-    self_tx: mpsc::Sender<SessionCommand>,
-    db: MioDb,
-    llm: LlmClient,
-    retry_config: LlmRetryConfig,
-    events_tx: broadcast::Sender<ServerEvent>,
-    runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
-    tools: Arc<ToolRegistry>,
-    tool_reveal: ToolRevealRegistry,
-    context_views: ContextViewStore,
-    tool_spills: ToolOutputSpillStore,
-    goals: GoalStore,
-    tool_descriptions: ToolDescriptionStore,
-    interactions: Arc<InteractionHub>,
-    workspaces: Arc<WorkspaceStore>,
-    workenvs: Arc<WorkEnvStore>,
-    skills: Arc<SkillStore>,
-    knowledge_pipeline: KnowledgePipeline,
-    memory: MemoryStore,
-    memory_extractor: MemoryAutoExtractor,
-    trace: SessionTraceStore,
-    hooks: AgentHookBus,
-    mcp_runtime: McpRuntimeManager,
-    plugins: Arc<PluginStore>,
-    plugin_runtime: PluginRuntimeBundle,
-    automations: AutomationStore,
-    round_auto_tx: mpsc::UnboundedSender<(String, String)>,
-    user_profile: UserProfileStore,
-    media_resolver: MediaResolver,
-    inbox: SessionInbox,
-    live_state: Arc<Mutex<ActiveReplyState>>,
-    active_run: Option<ActiveRun>,
+    pub(crate) self_tx: mpsc::Sender<SessionCommand>,
+    pub(crate) db: MioDb,
+    pub(crate) llm: LlmClient,
+    pub(crate) retry_config: LlmRetryConfig,
+    pub(crate) events_tx: broadcast::Sender<ServerEvent>,
+    pub(crate) runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
+    pub(crate) tools: Arc<ToolRegistry>,
+    pub(crate) tool_reveal: ToolRevealRegistry,
+    pub(crate) context_views: ContextViewStore,
+    pub(crate) tool_spills: ToolOutputSpillStore,
+    pub(crate) goals: GoalStore,
+    pub(crate) tool_descriptions: ToolDescriptionStore,
+    pub(crate) interactions: Arc<InteractionHub>,
+    pub(crate) workspaces: Arc<WorkspaceStore>,
+    pub(crate) workenvs: Arc<WorkEnvStore>,
+    pub(crate) skills: Arc<SkillStore>,
+    pub(crate) knowledge_pipeline: KnowledgePipeline,
+    pub(crate) memory: MemoryStore,
+    pub(crate) memory_extractor: MemoryAutoExtractor,
+    pub(crate) trace: SessionTraceStore,
+    pub(crate) hooks: AgentHookBus,
+    pub(crate) mcp_runtime: McpRuntimeManager,
+    pub(crate) plugins: Arc<PluginStore>,
+    pub(crate) plugin_runtime: PluginRuntimeBundle,
+    pub(crate) automations: AutomationStore,
+    pub(crate) round_auto_tx: mpsc::UnboundedSender<(String, String)>,
+    pub(crate) user_profile: UserProfileStore,
+    pub(crate) media_resolver: MediaResolver,
+    pub(crate) inbox: SessionInbox,
+    pub(crate) pending_turn_meta: HashMap<String, PendingTurnMeta>,
+    pub(crate) live_state: Arc<Mutex<ActiveReplyState>>,
+    pub(crate) active_run: Option<ActiveRun>,
     hard_stopped: bool,
     sessions: Weak<AsyncMutex<HashMap<String, mpsc::Sender<SessionCommand>>>>,
     idle_ttl: Duration,
@@ -291,6 +274,7 @@ impl SessionActor {
             user_profile,
             media_resolver,
             inbox,
+            pending_turn_meta: HashMap::new(),
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
             active_run: None,
             hard_stopped: false,
@@ -354,12 +338,23 @@ impl SessionActor {
                     source,
                     request_id,
                     max_steps,
+                    turn_config_override,
+                    automation_task_id,
                     reply,
                 } => {
                     self.hard_stopped = false;
                     if self.active_run.is_some() {
                         match self.inbox.try_offer_turn(parts, source) {
                             Ok(item) => {
+                                if turn_config_override.is_some() || automation_task_id.is_some() {
+                                    self.pending_turn_meta.insert(
+                                        item.id.clone(),
+                                        PendingTurnMeta {
+                                            turn_config_override,
+                                            automation_task_id,
+                                        },
+                                    );
+                                }
                                 let _ = reply.send(Ok(SubmitReply {
                                     run_id: item.id,
                                     queued: true,
@@ -390,6 +385,8 @@ impl SessionActor {
                                 target_slot_id: None,
                                 truncate_after_message_id: None,
                                 max_steps,
+                                turn_config_override,
+                                automation_task_id,
                             },
                             run_source,
                         );
@@ -453,6 +450,8 @@ impl SessionActor {
                             target_slot_id: None,
                             truncate_after_message_id,
                             max_steps: None,
+                            turn_config_override: None,
+                            automation_task_id: None,
                         },
                         RunSource::User,
                     );
@@ -499,6 +498,7 @@ impl SessionActor {
                             let next_run_id = Uuid::new_v4().to_string();
                             let next_reply_id = Uuid::new_v4().to_string();
                             let next_source = RunSource::parse_wire(&next.source);
+                            let next_meta = self.pending_turn_meta.remove(&next.id).unwrap_or_default();
                             self.start_turn(
                                 TurnSpec {
                                     session_id: self.session_id.clone(),
@@ -510,6 +510,8 @@ impl SessionActor {
                                     target_slot_id: None,
                                     truncate_after_message_id: None,
                                     max_steps: None,
+                                    turn_config_override: next_meta.turn_config_override,
+                                    automation_task_id: next_meta.automation_task_id,
                                 },
                                 next_source,
                             );
@@ -521,46 +523,39 @@ impl SessionActor {
                 }
                 SessionCommand::PromotePending { pending_id, reply } => {
                     let ok = self.inbox.promote(&pending_id);
+                    if ok {
+                        if let Some(tid) = self
+                            .pending_turn_meta
+                            .remove(&pending_id)
+                            .and_then(|m| m.automation_task_id)
+                        {
+                            self.automations.clear_active_run_by_task(&tid);
+                        }
+                    }
                     let _ = reply.send(ok);
                 }
                 SessionCommand::RemovePending { pending_id, reply } => {
-                    let ok = self.inbox.remove(&pending_id);
-                    let _ = reply.send(ok);
+                    let removed = self.remove_or_take_pending(&pending_id);
+                    let _ = reply.send(removed.is_some());
                 }
                 SessionCommand::TakePending { pending_id, reply } => {
-                    let taken = self.inbox.take_by_id(&pending_id).map(|i| i.parts);
+                    let taken = self.remove_or_take_pending(&pending_id).map(|i| i.parts);
                     let _ = reply.send(taken);
                 }
                 SessionCommand::TakePendingItem { pending_id, reply } => {
                     let taken = self
-                        .inbox
-                        .take_by_id(&pending_id)
+                        .remove_or_take_pending(&pending_id)
                         .map(|i| (i.parts, i.source));
                     let _ = reply.send(taken);
                 }
                 SessionCommand::Snapshot { reply } => {
-                    let live = self.live_state.lock().expect("live_state lock poisoned").clone();
-                    let (approvals, questions) =
-                        self.interactions.snapshot_interactions(&self.session_id);
-                    let permission = self.interactions.permission_state(&self.session_id);
-                    let todos = self.interactions.todos(&self.session_id);
-                    let snap = SessionSnapshotDto {
-                        session_id: self.session_id.clone(),
-                        running: live.running,
-                        live: live.live,
-                        goal: self.goals.get(&self.session_id).map(|g| g.to_json()),
-                        approvals,
-                        questions,
-                        permission,
-                        pending: self.inbox.snapshot_dtos(),
-                        todos,
-                        live_reply_id: live.reply_id,
-                        live_reply_parts: (!live.parts.is_empty()).then_some(live.parts),
-                        live_reply_rev: live.rev,
-                    };
-                    let _ = reply.send(snap);
+                    let _ = reply.send(self.build_snapshot());
                 }
-                SessionCommand::RunFinished { run_id, outcome } => {
+                SessionCommand::RunFinished {
+                    run_id,
+                    outcome,
+                    automation_task_id,
+                } => {
                     let mut finished_source = RunSource::User;
                     let mut terminal_rec: Option<RunViewDto> = None;
                     if let Ok(mut runs) = self.runs.lock() {
@@ -576,6 +571,12 @@ impl SessionActor {
                     if let Some(rec) = terminal_rec {
                         let _ = self.db.save_run_terminal(&rec);
                     }
+                    let effective_task_id = automation_task_id.or_else(|| {
+                        self.active_run
+                            .as_ref()
+                            .filter(|r| r.run_id == run_id)
+                            .and_then(|r| r.automation_task_id.clone())
+                    });
                     if finished_source == RunSource::Schedule {
                         if outcome.state == "FAILED" {
                             let reason = outcome
@@ -584,7 +585,12 @@ impl SessionActor {
                                 .unwrap_or_else(|| "自动化执行失败".to_string());
                             self.automations.record_session_error(&self.session_id, reason);
                         }
-                        self.automations.clear_active_run(&self.session_id);
+                        if let Some(ref tid) = effective_task_id {
+                            self.automations.clear_active_run_by_task(tid);
+                        } else {
+                            self.automations
+                                .clear_active_run_by_task(&format!("session:{}", self.session_id));
+                        }
                     }
                     if self
                         .active_run
@@ -619,6 +625,7 @@ impl SessionActor {
                             let next_run_id = Uuid::new_v4().to_string();
                             let next_reply_id = Uuid::new_v4().to_string();
                             let next_source = RunSource::parse_wire(&next.source);
+                            let next_meta = self.pending_turn_meta.remove(&next.id).unwrap_or_default();
                             self.start_turn(
                                 TurnSpec {
                                     session_id: self.session_id.clone(),
@@ -630,6 +637,8 @@ impl SessionActor {
                                     target_slot_id: None,
                                     truncate_after_message_id: None,
                                     max_steps: None,
+                                    turn_config_override: next_meta.turn_config_override,
+                                    automation_task_id: next_meta.automation_task_id,
                                 },
                                 next_source,
                             );
@@ -657,6 +666,8 @@ impl SessionActor {
                                         target_slot_id: None,
                                         truncate_after_message_id: None,
                                         max_steps: None,
+                                        turn_config_override: None,
+                                        automation_task_id: None,
                                     },
                                     RunSource::Goal,
                                 );
@@ -670,6 +681,9 @@ impl SessionActor {
                 } => {
                     self.hard_stopped = true;
                     self.goals.stop(&self.session_id);
+                    self.pending_turn_meta.clear();
+                    self.automations
+                        .clear_active_runs_for_session(&self.session_id);
                     let handle = self.active_run.take().and_then(|mut active| {
                         if discard_partial {
                             active.discard_on_cancel.store(true, Ordering::SeqCst);
@@ -688,87 +702,6 @@ impl SessionActor {
                 }
             }
         }
-    }
-
-    fn start_turn(&mut self, spec: TurnSpec, source: RunSource) {
-        let cancel = CancellationToken::new();
-        let run_id = spec.run_id.clone();
-
-        if let Ok(mut runs) = self.runs.lock() {
-            runs.insert(
-                run_id.clone(),
-                RunViewDto {
-                    run_id: run_id.clone(),
-                    session_id: self.session_id.clone(),
-                    source,
-                    state: "RUNNING".to_string(),
-                    result_message_id: None,
-                    failure_code: None,
-                    started_at: now_epoch_ms(),
-                },
-            );
-        }
-
-        let discard_on_cancel = Arc::new(AtomicBool::new(false));
-        if let Ok(mut live) = self.live_state.lock() {
-            live.begin_turn(&run_id, &spec.reply_id);
-        }
-
-        let runner = ChatTurnRunner {
-            db: self.db.clone(),
-            llm: self.llm.clone(),
-            retry_config: self.retry_config.clone(),
-            events_tx: self.events_tx.clone(),
-            live_state: self.live_state.clone(),
-            inbox: self.inbox.clone(),
-            tools: self.tools.clone(),
-            tool_reveal: self.tool_reveal.clone(),
-            context_views: self.context_views.clone(),
-            tool_spills: self.tool_spills.clone(),
-            goals: self.goals.clone(),
-            tool_descriptions: self.tool_descriptions.clone(),
-            interactions: self.interactions.clone(),
-            workspaces: self.workspaces.clone(),
-            workenvs: self.workenvs.clone(),
-            skills: self.skills.clone(),
-            knowledge_pipeline: self.knowledge_pipeline.clone(),
-            memory: self.memory.clone(),
-            memory_extractor: self.memory_extractor.clone(),
-            trace: self.trace.clone(),
-            hooks: self.hooks.clone(),
-            mcp_runtime: self.mcp_runtime.clone(),
-            plugins: self.plugins.clone(),
-            plugin_runtime: self.plugin_runtime.clone(),
-            user_profile: self.user_profile.clone(),
-            media_resolver: self.media_resolver.clone(),
-        };
-        let self_tx = self.self_tx.clone();
-        let run_id_for_task = run_id.clone();
-        let cancel_for_task = cancel.clone();
-        let discard_for_task = discard_on_cancel.clone();
-        let handle = tokio::spawn(async move {
-            let outcome = runner
-                .execute(spec, cancel_for_task, discard_for_task)
-                .await;
-            let _ = self_tx
-                .send(SessionCommand::RunFinished {
-                    run_id: run_id_for_task,
-                    outcome,
-                })
-                .await;
-        });
-        self.active_run = Some(ActiveRun {
-            run_id,
-            cancel,
-            discard_on_cancel,
-            task: Some(handle),
-        });
-    }
-
-    fn cancel_active(&self) -> Option<String> {
-        let active = self.active_run.as_ref()?;
-        active.cancel.cancel();
-        Some(active.run_id.clone())
     }
 }
 

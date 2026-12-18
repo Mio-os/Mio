@@ -101,6 +101,10 @@ pub struct TurnSpec {
     pub truncate_after_message_id: Option<String>,
     /// 可选步数上限（默认 `None` 无硬上限；达限禁用工具执行软着陆总结）。
     pub max_steps: Option<u32>,
+    /// 可选单回合配置覆写（供自动化 `SessionWake` / `Inject` 临时套用 `presetId`/`chatModelId`/`localTools`/`binding_overrides`，不污染持久化会话配置）。
+    pub turn_config_override: Option<serde_json::Value>,
+    /// 若本回合由特定自动化任务派发，记录精确 `task_id` 以便结束/异常/取消时仅释放该任务自身槽位。
+    pub automation_task_id: Option<String>,
 }
 
 /// 单个回合执行完后的收口结果。
@@ -327,8 +331,14 @@ impl ChatTurnRunner {
             }
         }
 
-        // 2. 解析会话、模型、提供商与可选角色卡
-        let resolved = match resolve_turn_target(&self.db, &session_id).await {
+        // 2. 解析会话、模型、提供商与可选角色卡（合并可选单回合自动化配置覆写）
+        let resolved = match resolve_turn_target(
+            &self.db,
+            &session_id,
+            spec.turn_config_override.as_ref(),
+        )
+        .await
+        {
             Ok(v) => v,
             Err(msg) => {
                 if should_discard() {

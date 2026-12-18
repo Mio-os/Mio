@@ -6,6 +6,8 @@ use crate::comfy_graph::{import_workflow_object, ComfyWorkflow};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
+const MAX_SUBGRAPH_DEPTH: usize = 16;
+
 struct ExecCtx<'a> {
     wf: &'a ComfyWorkflow,
     source: HashMap<String, Map<String, Value>>,
@@ -13,6 +15,8 @@ struct ExecCtx<'a> {
     inlined: Map<String, Value>,
     returned: HashMap<(String, i64), Option<Value>>,
     processing: HashSet<(String, i64)>,
+    active_subgraphs: &'a mut HashSet<String>,
+    subgraph_depth: usize,
 }
 
 impl<'a> ExecCtx<'a> {
@@ -93,6 +97,11 @@ impl<'a> ExecCtx<'a> {
         } else if ntype == "PrimitiveNode" {
             self.wf.node_inputs(&id).get("value").cloned()
         } else if let Some(def) = self.subgraphs.get(&ntype).cloned() {
+            let next_depth = self.subgraph_depth + 1;
+            if next_depth > MAX_SUBGRAPH_DEPTH || self.active_subgraphs.contains(&ntype) {
+                self.processing.remove(&key);
+                return Err("画布子图包含循环引用或嵌套过深".to_string());
+            }
             let mut sub_root = def.clone();
             if let Some(defs) = self
                 .wf
@@ -128,7 +137,11 @@ impl<'a> ExecCtx<'a> {
                 .and_then(|o| json_text(o, "id"))
                 .unwrap_or_default();
             let parent_inputs = self.wf.node_inputs(&id).clone();
-            let nested_exec = nested.execution_nodes()?;
+            self.active_subgraphs.insert(ntype.clone());
+            let nested_res =
+                build_execution_nodes_with_stack(&nested, self.active_subgraphs, next_depth);
+            self.active_subgraphs.remove(&ntype);
+            let nested_exec = nested_res?;
             for (child_id, body) in nested_exec {
                 let mut n = body.as_object().cloned().unwrap_or_default();
                 let child_inputs = n
@@ -202,6 +215,18 @@ impl<'a> ExecCtx<'a> {
 }
 
 pub(crate) fn build_execution_nodes(wf: &ComfyWorkflow) -> Result<Map<String, Value>, String> {
+    let mut active_subgraphs = HashSet::new();
+    build_execution_nodes_with_stack(wf, &mut active_subgraphs, 0)
+}
+
+fn build_execution_nodes_with_stack(
+    wf: &ComfyWorkflow,
+    active_subgraphs: &mut HashSet<String>,
+    subgraph_depth: usize,
+) -> Result<Map<String, Value>, String> {
+    if subgraph_depth > MAX_SUBGRAPH_DEPTH {
+        return Err("画布子图包含循环引用或嵌套过深".to_string());
+    }
     let mut source = HashMap::new();
     let mut subgraphs = HashMap::new();
     if let Some(orig) = wf.original.as_ref() {
@@ -237,6 +262,8 @@ pub(crate) fn build_execution_nodes(wf: &ComfyWorkflow) -> Result<Map<String, Va
         inlined: Map::new(),
         returned: HashMap::new(),
         processing: HashSet::new(),
+        active_subgraphs,
+        subgraph_depth,
     };
 
     let mut result = Map::new();
@@ -266,4 +293,137 @@ pub(crate) fn build_execution_nodes(wf: &ComfyWorkflow) -> Result<Map<String, Va
         result.insert(k, v);
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::comfy_graph::compile_workflow_for_submit;
+    use serde_json::{json, Map, Value};
+    use std::collections::HashMap;
+
+    fn leaf_subgraph(id: &str) -> Value {
+        json!({
+            "id": id,
+            "inputNode": { "id": -10 },
+            "outputNode": { "id": -20 },
+            "inputs": [{ "name": "clip", "type": "CLIP" }],
+            "nodes": [
+                {
+                    "id": 100,
+                    "type": "CLIPTextEncode",
+                    "inputs": [{ "name": "clip", "type": "CLIP", "link": 1 }],
+                    "outputs": [{ "name": "CONDITIONING", "type": "CONDITIONING", "links": [2] }],
+                    "widgets_values": ["hello"]
+                }
+            ],
+            "links": [
+                { "id": 1, "origin_id": -10, "origin_slot": 0, "target_id": 100, "target_slot": 0 },
+                { "id": 2, "origin_id": 100, "origin_slot": 0, "target_id": -20, "target_slot": 0 }
+            ]
+        })
+    }
+
+    fn wrapper_subgraph(id: &str, child_type: &str) -> Value {
+        json!({
+            "id": id,
+            "inputNode": { "id": -10 },
+            "outputNode": { "id": -20 },
+            "inputs": [],
+            "nodes": [
+                {
+                    "id": 10,
+                    "type": child_type,
+                    "inputs": [],
+                    "outputs": [{ "name": "OUT", "type": "CONDITIONING", "links": [1] }]
+                }
+            ],
+            "links": [
+                { "id": 1, "origin_id": 10, "origin_slot": 0, "target_id": -20, "target_slot": 0 }
+            ]
+        })
+    }
+
+    #[test]
+    fn expands_valid_and_sibling_reused_subgraphs() {
+        let canvas = json!({
+            "nodes": [
+                {
+                    "id": 1, "type": "CheckpointLoaderSimple",
+                    "outputs": [
+                        { "name": "MODEL", "type": "MODEL", "links": [] },
+                        { "name": "CLIP", "type": "CLIP", "links": [1, 2] },
+                        { "name": "VAE", "type": "VAE", "links": [] }
+                    ],
+                    "widgets_values": ["sdxl.safetensors"]
+                },
+                {
+                    "id": 2, "type": "sg_leaf",
+                    "inputs": [{ "name": "clip", "type": "CLIP", "link": 1 }],
+                    "outputs": [{ "name": "COND", "type": "CONDITIONING", "links": [] }]
+                },
+                {
+                    "id": 3, "type": "sg_leaf",
+                    "inputs": [{ "name": "clip", "type": "CLIP", "link": 2 }],
+                    "outputs": [{ "name": "COND", "type": "CONDITIONING", "links": [] }]
+                }
+            ],
+            "links": [
+                [1, 1, 1, 2, 0, "CLIP"],
+                [2, 1, 1, 3, 0, "CLIP"]
+            ],
+            "definitions": {
+                "subgraphs": [leaf_subgraph("sg_leaf")]
+            }
+        });
+        let compiled = compile_workflow_for_submit(&canvas, &Map::new(), &HashMap::new())
+            .expect("non-cyclic sibling reuse of same subgraph must succeed");
+        let map = compiled.as_object().unwrap();
+        assert!(map.contains_key("2:100"), "first subgraph instance missing: {map:?}");
+        assert!(map.contains_key("3:100"), "second subgraph instance missing: {map:?}");
+    }
+
+    #[test]
+    fn rejects_self_cycle_mutual_cycle_and_excessive_subgraph_depth() {
+        // 1. 自循环 sg1 -> sg1
+        let self_cycle = json!({
+            "nodes": [{ "id": 1, "type": "sg1", "inputs": [], "outputs": [] }],
+            "links": [],
+            "definitions": {
+                "subgraphs": [wrapper_subgraph("sg1", "sg1")]
+            }
+        });
+        let err_self = compile_workflow_for_submit(&self_cycle, &Map::new(), &HashMap::new())
+            .expect_err("self-cyclic subgraph must fail without stack overflow");
+        assert_eq!(err_self, "画布子图包含循环引用或嵌套过深");
+
+        // 2. 互循环 sg1 -> sg2 -> sg1
+        let mutual_cycle = json!({
+            "nodes": [{ "id": 1, "type": "sg1", "inputs": [], "outputs": [] }],
+            "links": [],
+            "definitions": {
+                "subgraphs": [
+                    wrapper_subgraph("sg1", "sg2"),
+                    wrapper_subgraph("sg2", "sg1")
+                ]
+            }
+        });
+        let err_mutual = compile_workflow_for_submit(&mutual_cycle, &Map::new(), &HashMap::new())
+            .expect_err("mutual subgraph cycle must fail");
+        assert_eq!(err_mutual, "画布子图包含循环引用或嵌套过深");
+
+        // 3. 超过 MAX_SUBGRAPH_DEPTH (16) 的深层嵌套（17 层：sg0 -> sg1 -> ... -> sg16）
+        let mut defs = Vec::new();
+        for i in 0..16 {
+            defs.push(wrapper_subgraph(&format!("sg{i}"), &format!("sg{}", i + 1)));
+        }
+        defs.push(leaf_subgraph("sg16"));
+        let deep = json!({
+            "nodes": [{ "id": 1, "type": "sg0", "inputs": [], "outputs": [] }],
+            "links": [],
+            "definitions": { "subgraphs": defs }
+        });
+        let err_deep = compile_workflow_for_submit(&deep, &Map::new(), &HashMap::new())
+            .expect_err("subgraph depth > 16 must fail");
+        assert_eq!(err_deep, "画布子图包含循环引用或嵌套过深");
+    }
 }

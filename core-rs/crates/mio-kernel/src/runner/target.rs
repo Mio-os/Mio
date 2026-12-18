@@ -32,9 +32,11 @@ pub(super) struct ResolvedTurnTarget {
 pub(super) async fn resolve_turn_target(
     db: &MioDb,
     session_id: &str,
+    turn_config_override: Option<&serde_json::Value>,
 ) -> Result<ResolvedTurnTarget, String> {
     let db = db.clone();
     let sid = session_id.to_string();
+    let turn_override = turn_config_override.cloned();
     db.run_blocking(move |d| {
         let session = match d.get_session(&sid)? {
             Some(s) => s,
@@ -45,13 +47,28 @@ pub(super) async fn resolve_turn_target(
         let providers = d.list_providers()?;
 
         let global = d.get_global_config().unwrap_or_else(|_| serde_json::json!({}));
-        let effective_config = EffectiveSessionConfig::merge(global, session.config.as_ref());
+        let mut effective_config = EffectiveSessionConfig::merge(global, session.config.as_ref());
+        if let Some(ref ov) = turn_override {
+            effective_config.apply_overlay(ov);
+        }
 
-        let wanted_model_id = session
-            .model_id
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .map(ToOwned::to_owned)
+        // 若单回合覆写显式指定了 chatModelId，优先于会话默认 model_id，避免 SessionWake 忽略任务模型配置
+        let override_model_id = turn_override
+            .as_ref()
+            .and_then(|ov| ov.get("chatModelId"))
+            .and_then(|v| v.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned);
+
+        let wanted_model_id = override_model_id
+            .or_else(|| {
+                session
+                    .model_id
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(ToOwned::to_owned)
+            })
             .or_else(|| effective_config.str_field("chatModelId"))
             .or_else(|| {
                 (!selection.model_id.trim().is_empty()).then_some(selection.model_id.clone())
@@ -576,5 +593,88 @@ mod tests {
         let cfg = json!({ "compressPrecompactPercent": 0.1, "compressTriggerPercent": 0.75 });
         let masked = batch_mask_tool_messages(10_000, &cfg, &msgs);
         assert!(masked.is_some(), "float percent config must be parsed consistently");
+    }
+
+    #[tokio::test]
+    async fn resolve_turn_target_applies_turn_config_override_over_session_model_preset_and_tools() {
+        let db = MioDb::open_in_memory().unwrap();
+        db.upsert_provider(&Provider {
+            id: "p1".into(),
+            name: "P".into(),
+            provider_type: mio_model::ProviderType::OpenAI,
+            base_url: "http://127.0.0.1:9".into(),
+            api_key: "sk".into(),
+            path: String::new(),
+            enabled: true,
+            kind: mio_model::ProviderKind::Model,
+            thinking_passback: false,
+        })
+        .unwrap();
+        let mk_model = |id: &str| ModelInfo {
+            id: id.into(),
+            wire_id: id.into(),
+            name: id.into(),
+            provider_id: "p1".into(),
+            provider_name: "P".into(),
+            model_type: ModelType::Chat,
+            input_modalities: Default::default(),
+            output_modalities: Default::default(),
+            context_tokens: 8192,
+            temperature: None,
+            top_p: None,
+            thinking: None,
+            capability_config: String::new(),
+            max_output_tokens: None,
+        };
+        db.upsert_model(&mk_model("m-session")).unwrap();
+        db.upsert_model(&mk_model("m-auto")).unwrap();
+        db.upsert_preset(&TavernPreset {
+            id: "preset-auto".into(),
+            name: "Auto Preset".into(),
+            squash_system_messages: false,
+            entries: Vec::new(),
+        })
+        .unwrap();
+        db.upsert_session(&mio_model::ChatSession {
+            id: "s-wake".into(),
+            title: "Main".into(),
+            assistant_id: String::new(),
+            model_id: Some("m-session".into()),
+            created_at: 1,
+            updated_at: 1,
+            pinned: false,
+            parent_session_id: None,
+            origin_message_id: None,
+            config: Some(json!({
+                "chatModelId": "m-session",
+                "localTools": ["base_tool"]
+            })),
+            session_type: mio_model::SessionType::Main,
+            depth: 0,
+            dispatched_by_automation: false,
+        })
+        .unwrap();
+
+        let base = resolve_turn_target(&db, "s-wake", None).await.unwrap();
+        assert_eq!(base.model.id, "m-session");
+        assert_eq!(base.local_tools, vec!["base_tool".to_string()]);
+
+        let ov = json!({
+            "chatModelId": "m-auto",
+            "presetId": "preset-auto",
+            "localTools": ["search", "schedule"],
+            "knowledgeBaseId": "kb-override"
+        });
+        let overridden = resolve_turn_target(&db, "s-wake", Some(&ov)).await.unwrap();
+        assert_eq!(overridden.model.id, "m-auto");
+        assert_eq!(
+            overridden.preset.as_ref().map(|p| p.id.as_str()),
+            Some("preset-auto")
+        );
+        assert_eq!(
+            overridden.local_tools,
+            vec!["search".to_string(), "schedule".to_string()]
+        );
+        assert_eq!(overridden.knowledge_base_id.as_deref(), Some("kb-override"));
     }
 }

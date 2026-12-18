@@ -1,29 +1,30 @@
 //! 多模态创作与语音服务（生图 / ComfyUI / 视频任务 / ASR / TTS）及对应 3 个 AI 工具
 //! （`generate_image`、`generate_image_advanced`、`get_image_task`）。
 
-use crate::creation_profiles::CreationProfileStore;
+use crate::creation_workers::atomic_write_json;
 use crate::media::MediaStore;
 use crate::r2_media::R2MediaStore;
 use crate::runner::now_epoch_ms;
-use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_llm::comfy_graph::compile_workflow_for_submit;
 use mio_llm::multimodal::{
     comfy_poll_history_auth, comfy_submit_prompt_auth, generate_image,
 };
-use mio_llm::{LlmClient, ToolDefinition};
+use mio_llm::{validate_http_url, LlmClient};
 use mio_model::{
     ImageCreationMode, ImageCreationOrigin, ImageCreationSource, ModelInfo, ModelType, Provider,
-    ToolAccess,
 };
-use mio_tools::{Tool, ToolCallContext, ToolRegistry, ToolResult};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
+
+pub use crate::creation_tools::{
+    register_creation_tools, GenerateImageAdvancedTool, GenerateImageTool, GetImageTaskTool,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,12 +56,14 @@ pub const MAX_TERMINAL_CREATION_TASKS: usize = 200;
 
 #[derive(Clone)]
 pub struct CreationService {
-    db: MioDb,
+    pub(crate) db: MioDb,
     llm: LlmClient,
     media: MediaStore,
-    r2_media: R2MediaStore,
+    pub(crate) r2_media: R2MediaStore,
     tasks_file: PathBuf,
     tasks: Arc<Mutex<HashMap<String, CreationTaskDto>>>,
+    /// 私有加密凭据侧表（`task_id -> enc:v1:...`），严禁写入可对外序列化的 `CreationTaskDto.provider_id`。
+    task_secrets: Arc<Mutex<HashMap<String, String>>>,
     events_tx: Option<tokio::sync::broadcast::Sender<mio_model::ServerEvent>>,
 }
 
@@ -76,7 +79,26 @@ impl CreationService {
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default();
+        let mut secrets = HashMap::new();
+        let mut scrubbed = false;
+        for (tid, task) in loaded.iter_mut() {
+            if let Some(pid) = task.provider_id.as_deref() {
+                if pid.starts_with("enc:v1:") {
+                    if !is_terminal_creation_status(&task.status) {
+                        secrets.insert(tid.clone(), pid.to_string());
+                    }
+                    task.provider_id = None;
+                    scrubbed = true;
+                }
+            }
+        }
         prune_terminal_creation_tasks(&mut loaded, MAX_TERMINAL_CREATION_TASKS);
+        secrets.retain(|tid, _| loaded.contains_key(tid));
+        if scrubbed {
+            if let Err(err) = atomic_write_json(&tasks_file, &loaded) {
+                tracing::warn!(path = %tasks_file.display(), error = %err, "清理历史 creation_tasks.json 密文写回失败");
+            }
+        }
         Self {
             db,
             llm,
@@ -84,6 +106,7 @@ impl CreationService {
             r2_media,
             tasks_file,
             tasks: Arc::new(Mutex::new(loaded)),
+            task_secrets: Arc::new(Mutex::new(secrets)),
             events_tx: None,
         }
     }
@@ -120,11 +143,20 @@ impl CreationService {
         let mut guard = self.tasks.lock().expect("creation tasks lock poisoned");
         guard.insert(task.task_id.clone(), task.clone());
         prune_terminal_creation_tasks(&mut guard, MAX_TERMINAL_CREATION_TASKS);
-        if let Some(parent) = self.tasks_file.parent() {
-            let _ = fs::create_dir_all(parent);
+        if let Ok(mut secrets) = self.task_secrets.lock() {
+            secrets.retain(|tid, _| {
+                guard
+                    .get(tid)
+                    .is_some_and(|t| !is_terminal_creation_status(&t.status))
+            });
         }
-        if let Ok(json) = serde_json::to_string_pretty(&*guard) {
-            let _ = fs::write(&self.tasks_file, json);
+        if let Err(err) = atomic_write_json(&self.tasks_file, &*guard) {
+            tracing::warn!(
+                task_id = %task.task_id,
+                path = %self.tasks_file.display(),
+                error = %err,
+                "持久化 creation_tasks.json 失败"
+            );
         }
         task
     }
@@ -239,11 +271,21 @@ impl CreationService {
         let mut refs = Vec::with_capacity(generated.len());
         for item in generated {
             let r2_key = format!("creations/{}", Uuid::new_v4());
-            let uploaded = self
+            let uploaded = match self
                 .r2_media
                 .put_if_absent_when_enabled(&r2_key, &item.bytes, &item.mime)
                 .await
-                .unwrap_or(false);
+            {
+                Ok(ok) => ok,
+                Err(err) => {
+                    tracing::warn!(
+                        r2_key = %r2_key,
+                        error = %err,
+                        "生图产出上传 R2 失败，已回落本地存储"
+                    );
+                    false
+                }
+            };
             let source = ImageCreationSource {
                 mode: ImageCreationMode::Simple,
                 binding_id: model.id.clone(),
@@ -311,11 +353,39 @@ impl CreationService {
         vars: &HashMap<String, String>,
         session_id: Option<String>,
     ) -> Result<CreationTaskDto, String> {
+        self.submit_comfy_for_session_with_profile(
+            base_url,
+            api_key,
+            None,
+            workflow,
+            typed_args,
+            vars,
+            session_id,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn submit_comfy_for_session_with_profile(
+        &self,
+        base_url: &str,
+        api_key: Option<&str>,
+        profile_id: Option<&str>,
+        workflow: Value,
+        typed_args: &Map<String, Value>,
+        vars: &HashMap<String, String>,
+        session_id: Option<String>,
+    ) -> Result<CreationTaskDto, String> {
+        let valid_base_url = validate_http_url(base_url, "base_url")?;
+        let enc_key = match api_key.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(k) => Some(self.db.cipher().try_encrypt(k)?),
+            None => None,
+        };
         let compiled = compile_workflow_for_submit(&workflow, typed_args, vars)?;
         let client_id = Uuid::new_v4().to_string();
         let prompt_id = comfy_submit_prompt_auth(
             &self.llm.traced_http(),
-            base_url,
+            &valid_base_url,
             api_key,
             &compiled,
             &client_id,
@@ -327,19 +397,26 @@ impl CreationService {
             .get("prompt")
             .cloned()
             .unwrap_or_else(|| "ComfyUI workflow".into());
-        let enc_key = api_key
+        let task_id = Uuid::new_v4().to_string();
+        if let Some(enc) = enc_key {
+            self.task_secrets
+                .lock()
+                .expect("creation task secrets lock poisoned")
+                .insert(task_id.clone(), enc);
+        }
+        let clean_profile_id = profile_id
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(|k| self.db.cipher().encrypt(k));
+            .map(ToOwned::to_owned);
         Ok(self.save_task(CreationTaskDto {
-            task_id: Uuid::new_v4().to_string(),
+            task_id,
             kind: "comfy".into(),
             status: "running".into(),
             prompt: prompt_desc,
             media_refs: Vec::new(),
             remote_task_id: Some(prompt_id),
-            remote_base_url: Some(base_url.to_string()),
-            provider_id: enc_key,
+            remote_base_url: Some(valid_base_url),
+            provider_id: clean_profile_id,
             video_url: None,
             error: None,
             session_id,
@@ -363,11 +440,17 @@ impl CreationService {
             .remote_task_id
             .clone()
             .ok_or_else(|| "缺少 ComfyUI prompt_id".to_string())?;
-        let api_key = task
-            .provider_id
+        let enc_secret = self
+            .task_secrets
+            .lock()
+            .expect("creation task secrets lock poisoned")
+            .get(task_id)
+            .cloned();
+        let api_key = enc_secret
             .as_deref()
             .map(|k| self.db.cipher().decrypt(k))
-            .filter(|k| !k.trim().is_empty());
+            .filter(|k| !k.trim().is_empty())
+            .or_else(|| self.fallback_profile_api_key(task.provider_id.as_deref(), &base_url));
 
         let polled = comfy_poll_history_auth(
             &self.llm.traced_http(),
@@ -387,17 +470,28 @@ impl CreationService {
             let mut refs = Vec::new();
             for img in polled.images {
                 let r2_key = format!("creations/{}", Uuid::new_v4());
-                let uploaded = self
+                let uploaded = match self
                     .r2_media
                     .put_if_absent_when_enabled(&r2_key, &img.bytes, &img.mime)
                     .await
-                    .unwrap_or(false);
+                {
+                    Ok(ok) => ok,
+                    Err(err) => {
+                        tracing::warn!(
+                            task_id = %task.task_id,
+                            r2_key = %r2_key,
+                            error = %err,
+                            "ComfyUI 轮询产出上传 R2 失败，已回落本地存储"
+                        );
+                        false
+                    }
+                };
                 let source = ImageCreationSource {
                     mode: ImageCreationMode::Advanced,
                     binding_id: task.provider_id.clone().unwrap_or_default(),
                     origin: ImageCreationOrigin::Toolcall,
                     prompt: task.prompt.clone(),
-                    session_id: None,
+                    session_id: task.session_id.clone(),
                     operation_id: Some(task.task_id.clone()),
                 };
                 let saved = self.media.publish_creation_with_r2_key(
@@ -418,299 +512,34 @@ impl CreationService {
         }
         Ok(task)
     }
-}
 
-// ── 3 个多模态生图 AI 工具注册（1:1 对齐 JVM）──────────────────────────────────
-
-pub fn register_creation_tools(
-    registry: &mut ToolRegistry,
-    creation: CreationService,
-    profiles: CreationProfileStore,
-) {
-    registry.register(Arc::new(GenerateImageTool {
-        creation: creation.clone(),
-    }));
-    registry.register(Arc::new(GenerateImageAdvancedTool {
-        creation: creation.clone(),
-        profiles,
-    }));
-    registry.register(Arc::new(GetImageTaskTool { creation }));
-}
-
-pub struct GenerateImageTool {
-    creation: CreationService,
-}
-
-#[async_trait]
-impl Tool for GenerateImageTool {
-    fn name(&self) -> &str {
-        "generate_image"
-    }
-
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Write
-    }
-
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "调用已配置的生图模型（OpenAI / Gemini Imagen / Seedream / Wanx）生成图片并保存到本地媒体库。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "prompt": { "type": "string", "description": "画面描述提示词" },
-                    "model_id": { "type": "string", "description": "可选生图模型 ID" },
-                    "size": { "type": "string", "description": "尺寸，如 1024x1024" },
-                    "n": { "type": "integer", "description": "张数（1-4，默认 1）" }
-                },
-                "required": ["prompt"]
-            }),
-        }
-    }
-
-    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(prompt) = args
-            .get("prompt")
-            .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-        else {
-            return ToolResult::err("缺少参数 prompt。");
-        };
-        let explicit_model = args
-            .get("model_id")
-            .and_then(Value::as_str)
+    /// 进程重启后内存 `task_secrets` 侧表为空时，按 `task.provider_id` 回查数据库中的图片配置解密密钥，
+    /// 但严格要求 `same_origin(base_url, profile.baseUrl)` 同源匹配，绝不向跨源地址外泄已保存密钥。
+    fn fallback_profile_api_key(&self, profile_id: Option<&str>, base_url: &str) -> Option<String> {
+        let pid = profile_id
             .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned);
-        let bound_model = if explicit_model.is_some() {
-            explicit_model
-        } else {
-            let db = self.creation.db.clone();
-            let sid = ctx.session_id.clone();
-            db.run_blocking(move |d| {
-                let sess = d.get_session_config(&sid).ok().flatten();
-                let global = d.get_global_config().ok();
-                let pick = |v: Option<&Value>| -> Option<String> {
-                    v.and_then(|c| c.get("imageModelId"))
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .filter(|s| !s.is_empty())
-                        .map(ToOwned::to_owned)
-                };
-                Ok(pick(sess.as_ref()).or_else(|| pick(global.as_ref())))
-            })
-            .await
-            .ok()
-            .flatten()
-        };
-        let size = args.get("size").and_then(Value::as_str);
-        let n = mio_tools::opt_positive_u64(args, "n")
-            .unwrap_or(1)
-            .clamp(1, 4) as u32;
-        let owner = (!ctx.session_id.trim().is_empty()).then(|| ctx.session_id.clone());
-        match self
-            .creation
-            .run_generate_image_for_session(bound_model.as_deref(), prompt, size, n, owner)
-            .await
-        {
-            Ok(task) => ToolResult::ok(
-                serde_json::to_string_pretty(&task).unwrap_or(task.task_id),
-            ),
-            Err(e) => ToolResult::err(format!("生图失败：{e}")),
-        }
-    }
-}
-
-pub struct GenerateImageAdvancedTool {
-    creation: CreationService,
-    profiles: CreationProfileStore,
-}
-
-#[async_trait]
-impl Tool for GenerateImageAdvancedTool {
-    fn name(&self) -> &str {
-        "generate_image_advanced"
-    }
-
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Write
-    }
-
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "向 ComfyUI 提交画布或 API 工作流（支持直接传 profile_id 复用已保存高级绘图配置与密钥，或传 base_url + workflow），返回任务 ID 供 get_image_task 轮询。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "profile_id": { "type": "string", "description": "已保存的高级绘图配置 ID（留空时回落会话/全局绑定配置）" },
-                    "base_url": { "type": "string", "description": "ComfyUI 服务地址，如 http://127.0.0.1:8188" },
-                    "workflow": { "type": "object", "description": "ComfyUI 画布或 API 格式工作流 JSON" },
-                    "variables": { "type": "object", "description": "工作流参数/占位符键值对" }
-                }
-            }),
-        }
-    }
-
-    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let explicit_profile_id = args
-            .get("profile_id")
+            .filter(|s| !s.is_empty() && !s.starts_with("enc:v1:"))?;
+        let data_dir = self
+            .tasks_file
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
+        let profiles = crate::creation_profile_io::load_image_profiles_from_db(&self.db, data_dir);
+        let matched = profiles.into_iter().find(|p| {
+            p.profile
+                .get("id")
+                .and_then(Value::as_str)
+                .is_some_and(|id| id == pid)
+        })?;
+        let profile_base_url = matched
+            .profile
+            .get("baseUrl")
             .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned);
-        let bound_profile_id = if explicit_profile_id.is_some() {
-            explicit_profile_id
-        } else {
-            let sid = ctx.session_id.clone();
-            self.creation
-                .db
-                .run_blocking(move |d| {
-                    let s_cfg = if !sid.trim().is_empty() {
-                        d.get_session_config(&sid).ok().flatten()
-                    } else {
-                        None
-                    };
-                    let g_cfg = d.get_global_config().ok();
-                    let pick = |v: Option<&Value>| {
-                        v.and_then(|c| c.get("advancedImageProfileId"))
-                            .and_then(Value::as_str)
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .map(ToOwned::to_owned)
-                    };
-                    Ok(pick(s_cfg.as_ref()).or_else(|| pick(g_cfg.as_ref())))
-                })
-                .await
-                .ok()
-                .flatten()
-        };
-        let profile_access = bound_profile_id
-            .as_deref()
-            .and_then(|pid| self.profiles.get_image_profile_access(pid));
-        let base_url = args
-            .get("base_url")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-            .or_else(|| {
-                profile_access
-                    .as_ref()
-                    .and_then(|a| a.profile.get("baseUrl").and_then(Value::as_str))
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToOwned::to_owned)
-            });
-        let Some(base_url) = base_url else {
-            return ToolResult::err("缺少参数 base_url，且未找到可用的已保存高级绘图配置。");
-        };
-        let workflow = args.get("workflow").cloned().or_else(|| {
-            profile_access.as_ref().and_then(|a| {
-                a.profile
-                    .get("workflow")
-                    .or_else(|| a.profile.get("graph"))
-                    .cloned()
-            })
-        });
-        let Some(workflow) = workflow else {
-            return ToolResult::err("缺少参数 workflow，且所选配置未包含工作流 JSON。");
-        };
-        let api_key = profile_access
-            .as_ref()
-            .map(|a| a.api_key.trim().to_string())
-            .filter(|k| !k.is_empty());
-        let mut vars = HashMap::new();
-        let typed_args = args
-            .get("variables")
-            .and_then(Value::as_object)
-            .cloned()
-            .unwrap_or_default();
-        for (k, v) in &typed_args {
-            let s = v
-                .as_str()
-                .map(ToOwned::to_owned)
-                .unwrap_or_else(|| v.to_string());
-            vars.insert(k.clone(), s);
+            .unwrap_or("");
+        if !crate::creation_workers::same_origin(base_url, profile_base_url) {
+            return None;
         }
-        let owner = (!ctx.session_id.trim().is_empty()).then(|| ctx.session_id.clone());
-        match self
-            .creation
-            .submit_comfy_for_session_auth(
-                &base_url,
-                api_key.as_deref(),
-                workflow,
-                &typed_args,
-                &vars,
-                owner,
-            )
-            .await
-        {
-            Ok(task) => ToolResult::ok(
-                serde_json::to_string_pretty(&task).unwrap_or(task.task_id),
-            ),
-            Err(e) => ToolResult::err(format!("提交 ComfyUI 失败：{e}")),
-        }
-    }
-}
-
-pub struct GetImageTaskTool {
-    creation: CreationService,
-}
-
-#[async_trait]
-impl Tool for GetImageTaskTool {
-    fn name(&self) -> &str {
-        "get_image_task"
-    }
-
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Read
-    }
-
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "查询生图、ComfyUI 或视频生成任务的最新状态与产出媒体引用。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "task_id": { "type": "string" }
-                },
-                "required": ["task_id"]
-            }),
-        }
-    }
-
-    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(task_id) = args
-            .get("task_id")
-            .and_then(Value::as_str)
-            .filter(|s| !s.trim().is_empty())
-        else {
-            return ToolResult::err("缺少参数 task_id。");
-        };
-        let Some(existing) = self.creation.get_task(task_id) else {
-            return ToolResult::err(format!("任务 '{task_id}' 不存在。"));
-        };
-        if let Some(ref owner) = existing.session_id {
-            if !owner.trim().is_empty()
-                && !ctx.session_id.trim().is_empty()
-                && owner != &ctx.session_id
-            {
-                return ToolResult::err("无权访问其他会话的绘图任务。");
-            }
-        }
-        let updated = match existing.kind.as_str() {
-            "comfy" => self.creation.poll_comfy_task(task_id).await,
-            _ => Ok(existing),
-        };
-        match updated {
-            Ok(task) => ToolResult::ok(
-                serde_json::to_string_pretty(&task).unwrap_or(task.task_id),
-            ),
-            Err(e) => ToolResult::err(format!("查询任务失败：{e}")),
-        }
+        let key = matched.api_key.trim();
+        (!key.is_empty()).then(|| key.to_string())
     }
 }
 

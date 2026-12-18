@@ -293,6 +293,8 @@ impl AgentKernel {
                 source: "subagent".to_string(),
                 request_id: None,
                 max_steps: req.max_steps,
+                turn_config_override: None,
+                automation_task_id: None,
                 reply: reply_tx,
             })
             .await

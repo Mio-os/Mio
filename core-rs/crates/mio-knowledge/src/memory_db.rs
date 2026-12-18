@@ -4,7 +4,8 @@ pub use crate::memory_format::{
     MEMORY_ROOM_SCHEMA_VERSION,
 };
 use crate::memory_format::{
-    build_memory_file, render_pinned_pool_budgeted, MAX_PINNED_MEMORY_INJECTION_BYTES,
+    build_memory_file, get_file_locked, next_sort_order_locked, now_epoch_ms,
+    render_pinned_pool_budgeted, row_to_memory_file, MAX_PINNED_MEMORY_INJECTION_BYTES,
     MEMORY_SCHEMA_SQL,
 };
 use mio_model::{
@@ -15,7 +16,6 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 独立两层记忆存储引擎（`memory.db`：`GLOBAL` + `WORKSPACE`）：
 /// 100% 兼容 Room `MemoryDatabase` v1 三表结构，支持 SHA-256 乐观锁、YAML Frontmatter 与四宏注入池。
@@ -449,14 +449,14 @@ impl MemoryStore {
             "DELETE FROM memory_file WHERE scope_type = ?1 AND scope_id = ?2",
             params![norm.scope_type.as_db_str(), norm.id],
         )?;
-        let _ = tx.execute(
+        tx.execute(
             "DELETE FROM memory_changes WHERE scope_type = ?1 AND scope_id = ?2",
             params![norm.scope_type.as_db_str(), norm.id],
-        );
-        let _ = tx.execute(
+        )?;
+        tx.execute(
             "DELETE FROM memory_progress WHERE scope_type = ?1 AND scope_id = ?2",
             params![norm.scope_type.as_db_str(), norm.id],
-        );
+        )?;
         tx.commit()?;
         Ok(())
     }
@@ -592,8 +592,7 @@ impl MemoryStore {
         )?;
         let rows = stmt
             .query_map(params![session_id], |r| r.get::<_, String>(0))?
-            .filter_map(Result::ok)
-            .collect();
+            .collect::<Result<HashSet<_>, _>>()?;
         Ok(rows)
     }
 
@@ -680,7 +679,8 @@ impl MemoryStore {
                 params![norm.scope_type.as_db_str(), norm.id, limit.clamp(1, 100) as i64],
                 |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
             )?
-            .filter_map(Result::ok)
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
             .filter_map(|(fname, summary)| {
                 let s = summary.trim();
                 if s.is_empty() {
@@ -699,7 +699,17 @@ impl MemoryStore {
         let mut remaining = MAX_PINNED_MEMORY_INJECTION_BYTES;
         let (w_mem, w_prof) = match workspace_id.filter(|s| !s.trim().is_empty()) {
             Some(wid) => {
-                let ws_files = self.get_files(&MemoryScope::workspace(wid)).unwrap_or_default();
+                let ws_files = match self.get_files(&MemoryScope::workspace(wid)) {
+                    Ok(files) => files,
+                    Err(err) => {
+                        tracing::warn!(
+                            workspace_id = %wid,
+                            error = %err,
+                            "读取工作区常驻记忆失败，宏注入已降级为空"
+                        );
+                        Vec::new()
+                    }
+                };
                 (
                     render_pinned_pool_budgeted(&ws_files, MemoryCategory::Comprehensive, &mut remaining),
                     render_pinned_pool_budgeted(&ws_files, MemoryCategory::Profile, &mut remaining),
@@ -707,7 +717,13 @@ impl MemoryStore {
             }
             None => (String::new(), String::new()),
         };
-        let global_files = self.get_files(&MemoryScope::global()).unwrap_or_default();
+        let global_files = match self.get_files(&MemoryScope::global()) {
+            Ok(files) => files,
+            Err(err) => {
+                tracing::warn!(error = %err, "读取全局常驻记忆失败，宏注入已降级为空");
+                Vec::new()
+            }
+        };
         let g_mem = render_pinned_pool_budgeted(&global_files, MemoryCategory::Comprehensive, &mut remaining);
         let g_prof = render_pinned_pool_budgeted(&global_files, MemoryCategory::Profile, &mut remaining);
 
@@ -724,62 +740,45 @@ impl MemoryStore {
 
 }
 
-fn get_file_locked(
-    conn: &Connection,
-    norm: &MemoryScope,
-    category: MemoryCategory,
-    trimmed_name: &str,
-) -> Result<Option<MemoryFile>, KnowledgeError> {
-    conn.query_row(
-        "SELECT category, name, content, updated_at, pinned, sort_order
-         FROM memory_file
-         WHERE scope_type = ?1 AND scope_id = ?2 AND category = ?3 AND name = ?4",
-        params![
-            norm.scope_type.as_db_str(),
-            norm.id,
-            category.as_db_str(),
-            trimmed_name
-        ],
-        row_to_memory_file,
-    )
-    .optional()
-    .map_err(Into::into)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn next_sort_order_locked(
-    conn: &Connection,
-    norm: &MemoryScope,
-    category: MemoryCategory,
-) -> Result<i32, KnowledgeError> {
-    let max_val: Option<i32> = conn.query_row(
-        "SELECT MAX(sort_order) FROM memory_file
-         WHERE scope_type = ?1 AND scope_id = ?2 AND category = ?3",
-        params![norm.scope_type.as_db_str(), norm.id, category.as_db_str()],
-        |r| r.get(0),
-    )?;
-    Ok(max_val.map_or(0, |m| m + 1))
-}
+    #[test]
+    fn delete_scope_files_propagates_db_errors_and_rolls_back_atomically() {
+        let store = MemoryStore::open_in_memory().unwrap();
+        let ws = MemoryScope::workspace("ws-err");
+        store
+            .write_file(&ws, MemoryCategory::Comprehensive, "notes", "keep me", None)
+            .unwrap();
+        store
+            .record_change_with_meta(
+                "r1",
+                &ws,
+                MemoryCategory::Comprehensive,
+                "notes",
+                "write",
+                "init",
+                "s1",
+                "",
+                "",
+                false,
+            )
+            .unwrap();
 
-fn row_to_memory_file(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryFile> {
-    let cat_str: String = row.get(0)?;
-    let name: String = row.get(1)?;
-    let content: String = row.get(2)?;
-    let updated_at: i64 = row.get(3)?;
-    let pinned: i32 = row.get(4)?;
-    let sort_order: i32 = row.get(5)?;
-    Ok(build_memory_file(
-        MemoryCategory::parse_db(&cat_str),
-        &name,
-        &content,
-        updated_at,
-        pinned != 0,
-        sort_order,
-    ))
-}
+        // 模拟 memory_changes 表损坏/缺失，验证 delete_scope_files 绝不吞错且回滚 memory_file 删除
+        {
+            let conn = store.conn.lock().unwrap();
+            conn.execute_batch("DROP TABLE memory_changes;").unwrap();
+        }
+        let err = store
+            .delete_scope_files(&ws)
+            .expect_err("delete_scope_files must propagate memory_changes deletion failure");
+        assert!(err.to_string().contains("memory_changes"), "got: {err}");
 
-fn now_epoch_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
+        // 事务回滚后原 memory_file 仍完好保留
+        let surviving = store.get_files(&ws).unwrap();
+        assert_eq!(surviving.len(), 1);
+        assert_eq!(surviving[0].name, "notes");
+    }
 }

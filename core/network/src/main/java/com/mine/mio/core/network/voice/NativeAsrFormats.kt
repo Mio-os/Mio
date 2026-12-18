@@ -4,6 +4,7 @@ import com.mine.mio.core.network.codec.request.JsonBody
 import com.mine.mio.core.network.codec.request.MultipartForm
 import com.mine.mio.core.network.codec.stream.SseFrame
 import com.mine.mio.core.network.codec.stream.SseFrameDecoder
+import com.mine.mio.core.network.http.readUtf8Bounded
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -104,7 +105,8 @@ internal fun readDoubaoAsr(response: Response): String {
     return when (val code = response.header("X-Api-Status-Code")) {
         "20000003" -> ""
         "20000000" -> {
-            val root = asrJsonObject(response.body?.string().orEmpty(), "豆包语音")
+            val raw = response.body.readUtf8Bounded(MAX_ASR_RESPONSE_BYTES, "豆包语音")
+            val root = asrJsonObject(raw, "豆包语音")
             val result = root["result"] as? JsonObject ?: error("豆包语音响应缺少识别结果")
             result.requiredText("text", "豆包语音")
         }

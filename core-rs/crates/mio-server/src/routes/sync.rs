@@ -652,8 +652,22 @@ fn spawn_linux_env_install_watcher(
         let mut seen_in_progress = false;
         for tick in 0..1_200u32 {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            let Ok(snap) = backend.snapshot(&ids).await else {
-                break;
+            let snap = match backend.snapshot(&ids).await {
+                Ok(s) => s,
+                Err(err) => {
+                    tracing::warn!(
+                        env_id = %env_id,
+                        error = %err,
+                        "Linux 环境安装看护轮询失败，发送最终失效通知后退出"
+                    );
+                    state
+                        .event_bus
+                        .invalidate(invalidate_scopes::LINUX_ENV, Some(env_id.clone()));
+                    state
+                        .event_bus
+                        .invalidate(invalidate_scopes::WORKENV, Some(env_id.clone()));
+                    break;
+                }
             };
             let st_val = snap.statuses.get(&env_id);
             let fail_val = snap.install_failures.get(&env_id);
@@ -680,4 +694,78 @@ fn spawn_linux_env_install_watcher(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ServerAuth, ServerEventBus};
+    use async_trait::async_trait;
+    use mio_db::MioDb;
+    use mio_kernel::AgentKernel;
+    use mio_model::{LinuxEnvSnapshotDto, ServerEvent};
+
+    struct FailingLinuxEnvBackend;
+
+    #[async_trait]
+    impl mio_tools::LinuxEnvBackend for FailingLinuxEnvBackend {
+        async fn snapshot(&self, _env_ids: &[String]) -> Result<LinuxEnvSnapshotDto, String> {
+            Err("simulated bridge failure".to_string())
+        }
+        async fn install(&self, _env_id: &str, _url: &str) -> Result<Option<String>, String> {
+            Err("unsupported".to_string())
+        }
+        async fn start_install(&self, _env_id: &str, _url: &str) -> Result<bool, String> {
+            Err("unsupported".to_string())
+        }
+        async fn reinstall(&self, _env_id: &str, _url: &str) -> Result<Option<String>, String> {
+            Err("unsupported".to_string())
+        }
+        async fn uninstall(&self, _env_id: &str) -> Result<Option<String>, String> {
+            Err("unsupported".to_string())
+        }
+        async fn image_info(&self, _env_id: &str) -> Result<Option<serde_json::Value>, String> {
+            Err("unsupported".to_string())
+        }
+        async fn container_path(&self, _env_id: &str) -> Result<String, String> {
+            Err("unsupported".to_string())
+        }
+        async fn clear_install_failure(&self, _env_id: &str) -> Result<(), String> {
+            Err("unsupported".to_string())
+        }
+    }
+
+    #[tokio::test]
+    async fn linux_env_install_watcher_emits_final_invalidations_on_snapshot_error() {
+        let bus = ServerEventBus::new();
+        let mut rx = bus.subscribe(None).2;
+        let state = Arc::new(AppState {
+            node_id: "node-sync-test".to_string(),
+            node_name: "Sync Test".to_string(),
+            auth: ServerAuth::new("tok"),
+            kernel: AgentKernel::new(MioDb::open_in_memory().unwrap()),
+            event_bus: bus,
+        });
+        let backend: Arc<dyn mio_tools::LinuxEnvBackend> = Arc::new(FailingLinuxEnvBackend);
+        spawn_linux_env_install_watcher(state, backend, "env-fail-1".to_string());
+
+        let first = tokio::time::timeout(std::time::Duration::from_secs(3), rx.recv())
+            .await
+            .expect("watcher should emit LINUX_ENV invalidation")
+            .unwrap();
+        let second = tokio::time::timeout(std::time::Duration::from_secs(3), rx.recv())
+            .await
+            .expect("watcher should emit WORKENV invalidation")
+            .unwrap();
+        assert!(matches!(
+            first.event,
+            ServerEvent::Invalidate { ref scope, ref id, .. }
+                if scope == invalidate_scopes::LINUX_ENV && id.as_deref() == Some("env-fail-1")
+        ));
+        assert!(matches!(
+            second.event,
+            ServerEvent::Invalidate { ref scope, ref id, .. }
+                if scope == invalidate_scopes::WORKENV && id.as_deref() == Some("env-fail-1")
+        ));
+    }
 }

@@ -105,8 +105,8 @@ impl BackupEngine {
         let mut cfg_count = 0i32;
         for fname in BACKUP_TOP_FILES {
             let p = data_dir.join(fname);
-            if let Ok(m) = fs::metadata(&p) {
-                if m.is_file() {
+            if let Ok(m) = fs::symlink_metadata(&p) {
+                if !m.file_type().is_symlink() && m.is_file() {
                     cfg_bytes += m.len() as i64;
                     cfg_count += 1;
                 }
@@ -295,8 +295,10 @@ fn export_to_writer_with_db_dir<W: Write + Seek>(
     let mut top_cfg = Vec::new();
     for fname in BACKUP_TOP_FILES {
         let p = data_dir.join(fname);
-        if p.is_file() {
-            top_cfg.push(((*fname).to_string(), p));
+        if let Ok(m) = fs::symlink_metadata(&p) {
+            if !m.file_type().is_symlink() && m.is_file() {
+                top_cfg.push(((*fname).to_string(), p));
+            }
         }
     }
     if !top_cfg.is_empty() {
@@ -448,16 +450,48 @@ pub(crate) fn resolve_restore_destination(
     databases_dir: &Path,
     rel: &str,
 ) -> Result<PathBuf, String> {
+    validate_backup_rel_path(rel)?;
     if let Some(rest) = rel
         .strip_prefix("databases/")
         .or_else(|| rel.strip_prefix("db/"))
     {
+        if rest.contains('/') || !rest.ends_with(".db") || rest == ".db" {
+            return Err(format!("非法数据库备份路径（仅允许单层 *.db 文件）：{rel}"));
+        }
         return safe_join(databases_dir, rest);
     }
-    if let Some(rest) = rel.strip_prefix("files/") {
-        return safe_join(target_dir, rest);
+    if let Some(rest) = rel.strip_prefix("datastore/") {
+        if rest.contains('/') || !rest.ends_with(".preferences_pb") || rest == ".preferences_pb" {
+            return Err(format!("非法 datastore 备份路径：{rel}"));
+        }
+        return safe_join(target_dir, rel);
     }
-    safe_join(target_dir, rel)
+    if let Some(rest) = rel.strip_prefix("shared_prefs/") {
+        if rest.contains('/') || !rest.ends_with(".xml") || rest == ".xml" {
+            return Err(format!("非法 shared_prefs 备份路径：{rel}"));
+        }
+        return safe_join(target_dir, rel);
+    }
+    if let Some(rest) = rel.strip_prefix("files/") {
+        if BACKUP_TOP_FILES.contains(&rest) {
+            return safe_join(target_dir, rest);
+        }
+        if let Some((first_dir, _)) = rest.split_once('/') {
+            if first_dir != "databases" && BACKUP_DIRS.contains(&first_dir) {
+                return safe_join(target_dir, rest);
+            }
+        }
+        return Err(format!("非法备份路径（不在恢复白名单中）：{rel}"));
+    }
+    if BACKUP_TOP_FILES.contains(&rel) {
+        return safe_join(target_dir, rel);
+    }
+    if let Some((first_dir, _)) = rel.split_once('/') {
+        if first_dir != "databases" && BACKUP_DIRS.contains(&first_dir) {
+            return safe_join(target_dir, rel);
+        }
+    }
+    Err(format!("非法备份路径（不在恢复白名单中）：{rel}"))
 }
 
 fn collect_files_prefixed(
@@ -466,14 +500,26 @@ fn collect_files_prefixed(
     prefix: &str,
     out: &mut Vec<(String, PathBuf)>,
 ) -> Result<(), String> {
+    if fs::symlink_metadata(dir)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Ok(());
+    }
     let rd = fs::read_dir(dir)
         .map_err(|e| format!("读取备份目录 {} 失败：{e}", dir.display()))?;
     for entry in rd {
         let entry = entry.map_err(|e| format!("遍历备份目录 {} 失败：{e}", dir.display()))?;
+        let ft = entry
+            .file_type()
+            .map_err(|e| format!("读取备份条目类型 {} 失败：{e}", entry.path().display()))?;
+        if ft.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
+        if ft.is_dir() {
             collect_files_prefixed(base, &path, prefix, out)?;
-        } else if path.is_file() {
+        } else if ft.is_file() {
             if let Ok(rel) = path.strip_prefix(base) {
                 let norm = format!("{prefix}/{}", rel.to_string_lossy().replace('\\', "/"));
                 out.push((norm, path));
@@ -484,14 +530,26 @@ fn collect_files_prefixed(
 }
 
 fn collect_files(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
+    if fs::symlink_metadata(dir)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Ok(());
+    }
     let rd = fs::read_dir(dir)
         .map_err(|e| format!("读取备份目录 {} 失败：{e}", dir.display()))?;
     for entry in rd {
         let entry = entry.map_err(|e| format!("遍历备份目录 {} 失败：{e}", dir.display()))?;
+        let ft = entry
+            .file_type()
+            .map_err(|e| format!("读取备份条目类型 {} 失败：{e}", entry.path().display()))?;
+        if ft.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
+        if ft.is_dir() {
             collect_files(base, &path, out)?;
-        } else if path.is_file() {
+        } else if ft.is_file() {
             if let Ok(rel) = path.strip_prefix(base) {
                 let norm = rel.to_string_lossy().replace('\\', "/");
                 out.push((norm, path));
@@ -501,18 +559,50 @@ fn collect_files(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) -> R
     Ok(())
 }
 
+fn validate_backup_rel_path(rel: &str) -> Result<(), String> {
+    if rel.is_empty()
+        || rel.contains('\0')
+        || rel.contains(':')
+        || rel.contains('\\')
+        || rel.starts_with('/')
+        || rel.ends_with('/')
+    {
+        return Err(format!("非法备份路径（包含禁止字符或空段）：{rel}"));
+    }
+    for seg in rel.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return Err(format!("非法备份路径（禁止空段或 ./..）：{rel}"));
+        }
+    }
+    let lower = rel.to_ascii_lowercase();
+    if lower.ends_with("-wal") || lower.ends_with("-shm") {
+        return Err(format!("非法备份路径（禁止 WAL/SHM 旁路文件）：{rel}"));
+    }
+    Ok(())
+}
+
 pub(crate) fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
+    validate_backup_rel_path(rel)?;
     let p = Path::new(rel);
     if p.is_absolute() {
         return Err(format!("非法备份路径（绝对路径）：{rel}"));
     }
     let mut out = root.to_path_buf();
+    let mut count = 0usize;
     for comp in p.components() {
         match comp {
-            Component::Normal(seg) => out.push(seg),
-            Component::CurDir => {}
+            Component::Normal(seg) => {
+                out.push(seg);
+                count += 1;
+            }
+            Component::CurDir => {
+                return Err(format!("非法备份路径（禁止 . 路径段）：{rel}"));
+            }
             _ => return Err(format!("非法备份路径（目录穿越）：{rel}")),
         }
+    }
+    if count == 0 {
+        return Err(format!("非法备份路径（空路径）：{rel}"));
     }
     Ok(out)
 }
@@ -803,7 +893,26 @@ mod tests {
         let stage = base.join("stage");
         fs::create_dir_all(&stage).unwrap();
 
-        let make_zip = |entry_name: &str, data: &[u8], symlink_target: Option<&str>| -> Vec<u8> {
+        let make_zip = |entry_name: &str,
+                        data: &[u8],
+                        symlink_target: Option<&str>,
+                        include_section: bool|
+         -> Vec<u8> {
+            let sections = if include_section {
+                let mut sh = Sha256::new();
+                sh.update(entry_name.as_bytes());
+                sh.update([0u8]);
+                sh.update((data.len() as u64).to_be_bytes());
+                sh.update(data);
+                vec![BackupSection {
+                    name: classify_backup_section(entry_name),
+                    file_count: 1,
+                    bytes: data.len() as i64,
+                    sha256: hex_lower(&sh.finalize()),
+                }]
+            } else {
+                vec![]
+            };
             let manifest = DataBackupManifest {
                 format_version: DATA_BACKUP_FORMAT_VERSION,
                 app_version_name: "1.0".into(),
@@ -812,7 +921,7 @@ mod tests {
                 device: "t".into(),
                 files_dir: "/tmp".into(),
                 databases: vec![],
-                sections: vec![],
+                sections,
                 refs: BTreeMap::new(),
             };
             let mut buf = Cursor::new(Vec::new());
@@ -833,7 +942,7 @@ mod tests {
             buf.into_inner()
         };
 
-        let bomb_zip = make_zip("skills/bomb.txt", &vec![0u8; 64 * 1024], None);
+        let bomb_zip = make_zip("skills/bomb.txt", &vec![0u8; 64 * 1024], None, true);
         let err = unpack_and_verify_with_limits(
             &bomb_zip,
             &base,
@@ -846,7 +955,7 @@ mod tests {
         .expect_err("zip bomb must be rejected");
         assert!(err.contains("ZIP 炸弹"), "unexpected error: {err}");
 
-        let sym_zip = make_zip("skills/evil_link", b"", Some("/etc/passwd"));
+        let sym_zip = make_zip("skills/evil_link", b"", Some("/etc/passwd"), false);
         let sym_err = unpack_and_verify_with_limits(
             &sym_zip,
             &base,
@@ -859,7 +968,7 @@ mod tests {
         .expect_err("symlink entry must be rejected");
         assert!(sym_err.contains("符号链接"), "unexpected error: {sym_err}");
 
-        let ok_zip = make_zip("skills/ok.md", b"hello world", None);
+        let ok_zip = make_zip("skills/ok.md", b"hello world", None, true);
         let ok_files = unpack_and_verify_with_limits(
             &ok_zip,
             &base,
@@ -871,6 +980,343 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ok_files, vec!["skills/ok.md".to_string()]);
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    fn build_custom_zip(
+        manifest: &DataBackupManifest,
+        entries: &[(&str, &[u8])],
+    ) -> Vec<u8> {
+        let mut buf = Cursor::new(Vec::new());
+        {
+            let mut z = ZipWriter::new(&mut buf);
+            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+            z.start_file(MANIFEST_NAME, opts).unwrap();
+            z.write_all(&serde_json::to_vec(manifest).unwrap()).unwrap();
+            for (name, bytes) in entries {
+                z.start_file(*name, opts).unwrap();
+                z.write_all(bytes).unwrap();
+            }
+            z.finish().unwrap();
+        }
+        buf.into_inner()
+    }
+
+    fn section_sha(entries: &[(&str, &[u8])]) -> String {
+        let mut sorted = entries.to_vec();
+        sorted.sort_by(|a, b| a.0.cmp(b.0));
+        let mut h = Sha256::new();
+        for (rel, data) in sorted {
+            h.update(rel.as_bytes());
+            h.update([0u8]);
+            h.update((data.len() as u64).to_be_bytes());
+            h.update(data);
+        }
+        hex_lower(&h.finalize())
+    }
+
+    #[test]
+    fn restore_blocks_curdir_allowlist_bypass_unlisted_sections_and_missing_db_manifest() {
+        let base = std::env::temp_dir().join(format!("mio-backup-sec-{}", now_epoch_ms()));
+        fs::create_dir_all(&base).unwrap();
+        let db_file = base.join("src_mio.db");
+        {
+            let conn = rusqlite::Connection::open(&db_file).unwrap();
+            conn.execute_batch("CREATE TABLE t(x INT); INSERT INTO t VALUES (1);")
+                .unwrap();
+        }
+        let db_bytes = fs::read(&db_file).unwrap();
+        let db_sha = hex_lower(&Sha256::digest(&db_bytes));
+
+        let base_manifest = |databases: Vec<BackupDatabaseInfo>, sections: Vec<BackupSection>| {
+            DataBackupManifest {
+                format_version: DATA_BACKUP_FORMAT_VERSION,
+                app_version_name: "1.0".into(),
+                app_version_code: 1,
+                exported_at: 1,
+                device: "t".into(),
+                files_dir: "/tmp".into(),
+                databases,
+                sections,
+                refs: BTreeMap::new(),
+            }
+        };
+
+        // 1. 反例：db/./mio.db 必须被 safe_join / CurDir 检查拦截
+        let curdir_zip = build_custom_zip(
+            &base_manifest(
+                vec![BackupDatabaseInfo {
+                    name: "mio.db".into(),
+                    schema_version: 1,
+                    identity_hash: String::new(),
+                    bytes: db_bytes.len() as i64,
+                    sha256: db_sha.clone(),
+                }],
+                vec![BackupSection {
+                    name: "db".into(),
+                    file_count: 1,
+                    bytes: db_bytes.len() as i64,
+                    sha256: section_sha(&[("db/./mio.db", &db_bytes)]),
+                }],
+            ),
+            &[("db/./mio.db", &db_bytes)],
+        );
+        assert!(BackupEngine::import(&curdir_zip, &base.join("d1")).is_err());
+
+        // 2. 反例：敏感文件覆写（server.json / trusted_workspace_hooks.json / no-backup / .pending_restore / -wal）
+        for forbidden in [
+            "server.json",
+            "files/server.json",
+            "trusted_workspace_hooks.json",
+            "files/trusted_workspace_hooks.json",
+            "no-backup/api_key.key",
+            "files/no-backup/api_key.key",
+            ".pending_restore/ready.json",
+            "db/mio.db-wal",
+            "db/mio.db-shm",
+            "skills/a:stream.md",
+        ] {
+            let payload = b"pwned";
+            let z = build_custom_zip(
+                &base_manifest(
+                    vec![],
+                    vec![BackupSection {
+                        name: classify_backup_section(forbidden),
+                        file_count: 1,
+                        bytes: payload.len() as i64,
+                        sha256: section_sha(&[(forbidden, payload)]),
+                    }],
+                ),
+                &[(forbidden, payload)],
+            );
+            let err = BackupEngine::import(&z, &base.join("d_forbid"))
+                .expect_err(&format!("forbidden path must be rejected: {forbidden}"));
+            assert!(
+                err.contains("非法"),
+                "unexpected error for {forbidden}: {err}"
+            );
+        }
+
+        // 3. 反例：未登记分段 / 空 manifest.sections 必须拦截
+        let empty_sec_zip = build_custom_zip(
+            &base_manifest(vec![], vec![]),
+            &[("skills/sneaky.md", b"sneaky")],
+        );
+        let err_unlisted = BackupEngine::import(&empty_sec_zip, &base.join("d2"))
+            .expect_err("empty manifest.sections must reject unlisted files");
+        assert!(err_unlisted.contains("未校验分段"), "got: {err_unlisted}");
+
+        // 4. 反例：非空分段的 sha256 为空必须拦截
+        let empty_sha_zip = build_custom_zip(
+            &base_manifest(
+                vec![],
+                vec![BackupSection {
+                    name: "skills".into(),
+                    file_count: 1,
+                    bytes: 6,
+                    sha256: String::new(),
+                }],
+            ),
+            &[("skills/sneaky.md", b"sneaky")],
+        );
+        assert!(BackupEngine::import(&empty_sha_zip, &base.join("d3")).is_err());
+
+        // 5. 反例：.db 文件未在 manifest.databases 中登记（即使段哈希匹配）必须拦截
+        let missing_db_manifest = build_custom_zip(
+            &base_manifest(
+                vec![],
+                vec![BackupSection {
+                    name: "db".into(),
+                    file_count: 1,
+                    bytes: db_bytes.len() as i64,
+                    sha256: section_sha(&[("db/mio.db", &db_bytes)]),
+                }],
+            ),
+            &[("db/mio.db", &db_bytes)],
+        );
+        let err_db = BackupEngine::import(&missing_db_manifest, &base.join("d4"))
+            .expect_err("unlisted .db must be rejected");
+        assert!(err_db.contains("manifest.databases"), "got: {err_db}");
+
+        // 6. 反例：不同 ZIP 路径映射到同一目标路径（files/skills/a.md 与 skills/a.md）必须判重拦截
+        let dup_dest_zip = build_custom_zip(
+            &base_manifest(
+                vec![],
+                vec![
+                    BackupSection {
+                        name: "files/skills".into(),
+                        file_count: 1,
+                        bytes: 1,
+                        sha256: section_sha(&[("files/skills/a.md", b"1")]),
+                    },
+                    BackupSection {
+                        name: "skills".into(),
+                        file_count: 1,
+                        bytes: 1,
+                        sha256: section_sha(&[("skills/a.md", b"2")]),
+                    },
+                ],
+            ),
+            &[("files/skills/a.md", b"1"), ("skills/a.md", b"2")],
+        );
+        let err_dup = BackupEngine::import(&dup_dest_zip, &base.join("d5"))
+            .expect_err("colliding restore destination must be rejected");
+        assert!(err_dup.contains("冲突") || err_dup.contains("重复"), "got: {err_dup}");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn rollback_preserves_original_wal_and_shm_sidecars_on_mid_restore_failure() {
+        let base = std::env::temp_dir().join(format!("mio-backup-wal-rb-{}", now_epoch_ms()));
+        let target = base.join("target");
+        let db_dir = target.join("databases");
+        let stage = base.join("stage");
+        fs::create_dir_all(&db_dir).unwrap();
+        fs::create_dir_all(stage.join("db")).unwrap();
+
+        let orig_db = db_dir.join("mio.db");
+        let orig_wal = PathBuf::from(format!("{}-wal", orig_db.display()));
+        let orig_shm = PathBuf::from(format!("{}-shm", orig_db.display()));
+        fs::write(&orig_db, b"ORIG-DB-MAIN").unwrap();
+        fs::write(&orig_wal, b"UNCHECKPOINTED-WAL-DATA").unwrap();
+        fs::write(&orig_shm, b"ORIG-SHM-INDEX").unwrap();
+
+        // stage 有 db/mio.db，但故意缺失第二个文件 skills/missing.md 以触发中途失败回滚
+        fs::write(stage.join("db").join("mio.db"), b"NEW-DB-DATA").unwrap();
+        let rels = vec!["db/mio.db".to_string(), "skills/missing.md".to_string()];
+        let err = crate::backup_restore::apply_staged_files_with_rollback(
+            &stage, &target, &db_dir, &rels,
+        )
+        .expect_err("missing second staged file must trigger rollback");
+        assert!(err.contains("已回滚"), "unexpected error: {err}");
+        assert_eq!(fs::read(&orig_db).unwrap(), b"ORIG-DB-MAIN");
+        assert_eq!(fs::read(&orig_wal).unwrap(), b"UNCHECKPOINTED-WAL-DATA");
+        assert_eq!(fs::read(&orig_shm).unwrap(), b"ORIG-SHM-INDEX");
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn export_skips_symlinks_and_symlink_directory_loops() {
+        let base = std::env::temp_dir().join(format!("mio-backup-sym-{}", now_epoch_ms()));
+        let data = base.join("data");
+        let skills = data.join("skills");
+        let outside = base.join("outside_secret.txt");
+        fs::create_dir_all(&skills).unwrap();
+        fs::write(skills.join("legit.md"), "ok-content").unwrap();
+        fs::write(&outside, "top-secret-key").unwrap();
+
+        #[cfg(windows)]
+        let sym_file_res = std::os::windows::fs::symlink_file(&outside, skills.join("link.md"));
+        #[cfg(unix)]
+        let sym_file_res = std::os::unix::fs::symlink(&outside, skills.join("link.md"));
+
+        #[cfg(windows)]
+        let sym_dir_res = std::os::windows::fs::symlink_dir(&data, skills.join("loop_dir"));
+        #[cfg(unix)]
+        let sym_dir_res = std::os::unix::fs::symlink(&data, skills.join("loop_dir"));
+
+        if sym_file_res.is_err() || sym_dir_res.is_err() {
+            // 若受限于无符号链接权限（极少数非 Developer Mode 环境），至少验证正常文件可导出
+            let (_bytes, manifest) = BackupEngine::export(&data, "sym-test").unwrap();
+            assert_eq!(manifest.sections.len(), 1);
+            let _ = fs::remove_dir_all(&base);
+            return;
+        }
+
+        let (zip_bytes, manifest) = BackupEngine::export(&data, "sym-test")
+            .expect("export must skip symlink loop without recursing or following");
+        assert_eq!(manifest.sections.len(), 1);
+        assert_eq!(manifest.sections[0].file_count, 1);
+
+        let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes)).unwrap();
+        let names: Vec<String> = (0..archive.len())
+            .map(|i| archive.by_index(i).unwrap().name().unwrap().to_string())
+            .collect();
+        assert!(names.contains(&"files/skills/legit.md".to_string()));
+        assert!(!names.iter().any(|n| n.contains("link.md") || n.contains("loop_dir")));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn restore_pauses_map_format_creation_tasks_and_does_not_follow_existing_dst_symlink() {
+        let base = std::env::temp_dir().join(format!("mio-backup-p2-{}", now_epoch_ms()));
+        let src_data = base.join("src_data");
+        let dst_data = base.join("dst_data");
+        let outside = base.join("outside_untouched.txt");
+        fs::create_dir_all(src_data.join("skills")).unwrap();
+        fs::create_dir_all(dst_data.join("skills")).unwrap();
+        fs::write(&outside, "ORIGINAL_OUTSIDE_SECRET").unwrap();
+
+        // 1. Rust CreationService 的对象映射格式 creation_tasks.json（running 必须转为 paused，completed 保持不变）
+        let tasks_map = serde_json::json!({
+            "t-run": {
+                "taskId": "t-run",
+                "kind": "comfy",
+                "status": "running",
+                "prompt": "a blue fox",
+                "error": null,
+                "createdAt": 1,
+                "updatedAt": 1
+            },
+            "t-done": {
+                "taskId": "t-done",
+                "kind": "image",
+                "status": "completed",
+                "prompt": "done",
+                "error": null,
+                "createdAt": 1,
+                "updatedAt": 2
+            }
+        });
+        fs::write(
+            src_data.join("creation_tasks.json"),
+            serde_json::to_vec_pretty(&tasks_map).unwrap(),
+        )
+        .unwrap();
+        fs::write(src_data.join("skills").join("note.md"), "RESTORED_SKILL").unwrap();
+
+        // 2. 在目标路径预先放置指向外部文件的符号链接，验证恢复绝不跟随符号链接覆写外部文件
+        let dst_link = dst_data.join("skills").join("note.md");
+        #[cfg(windows)]
+        let sym_created = std::os::windows::fs::symlink_file(&outside, &dst_link).is_ok();
+        #[cfg(unix)]
+        let sym_created = std::os::unix::fs::symlink(&outside, &dst_link).is_ok();
+
+        let (zip_bytes, _manifest) = BackupEngine::export(&src_data, "p2-test").unwrap();
+        BackupEngine::import(&zip_bytes, &dst_data).unwrap();
+
+        // 校验 map 格式 creation_tasks.json 的 running 任务已暂停，completed 保持不变
+        let restored_tasks: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(dst_data.join("creation_tasks.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(restored_tasks["t-run"]["status"], "paused");
+        assert!(restored_tasks["t-run"]["error"]
+            .as_str()
+            .unwrap_or("")
+            .contains("暂停"));
+        assert_eq!(restored_tasks["t-done"]["status"], "completed");
+
+        // 校验目标文件已被普通文件替换，且外部符号链接目标原封不动
+        assert_eq!(fs::read_to_string(&dst_link).unwrap(), "RESTORED_SKILL");
+        if sym_created {
+            assert!(
+                !fs::symlink_metadata(&dst_link)
+                    .unwrap()
+                    .file_type()
+                    .is_symlink(),
+                "restored destination must be a regular file, not a symlink"
+            );
+            assert_eq!(
+                fs::read_to_string(&outside).unwrap(),
+                "ORIGINAL_OUTSIDE_SECRET",
+                "restore must never follow a pre-existing symlink at dst"
+            );
+        }
 
         let _ = fs::remove_dir_all(&base);
     }

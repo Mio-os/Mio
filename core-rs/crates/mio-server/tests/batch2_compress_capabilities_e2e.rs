@@ -211,7 +211,9 @@ async fn batch2_real_llm_compression_and_openai_video_url_e2e() {
     // 2. 准备临时 MP4 并发送新消息 → 同时验证：
     //    (a) 提示词带上了 LLM 摘要且不再重复送第 1 轮已折叠旧消息；
     //    (b) `capabilityConfig.chatVideoInput = Enabled` 将 .mp4 编成 OpenAI `video_url` 块
-    let tmp_mp4 = std::env::temp_dir().join(format!("mio-clip-{}.mp4", Uuid::new_v4()));
+    let attach_dir = kernel.data_dir().join("attachments");
+    std::fs::create_dir_all(&attach_dir).unwrap();
+    let tmp_mp4 = attach_dir.join(format!("mio-clip-{}.mp4", Uuid::new_v4()));
     std::fs::write(&tmp_mp4, b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom").unwrap();
     let mp4_uri = format!("file:///{}", tmp_mp4.to_string_lossy().replace('\\', "/"));
 

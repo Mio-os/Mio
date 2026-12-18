@@ -60,7 +60,7 @@ pub fn upsert_provider(
             conn.query_row("SELECT COALESCE(MAX(sort_order) + 1, 0) FROM provider", [], |r| r.get(0))
                 .unwrap_or(0)
         });
-    let encrypted_key = cipher.encrypt(&p.api_key);
+    let encrypted_key = cipher.try_encrypt(&p.api_key).map_err(DbError::Rejected)?;
     conn.execute(
         "INSERT INTO provider (id, name, provider_type, base_url, api_key, path, enabled, sort_order, provider_kind, thinking_passback)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)

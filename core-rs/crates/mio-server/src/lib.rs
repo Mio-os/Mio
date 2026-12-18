@@ -386,30 +386,42 @@ async fn events_handler(
     let mut ticker = tokio::time::interval_at(first_tick, Duration::from_secs(15));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let bus_for_lag = state.event_bus.clone();
+    let initial_last_seq = sub.latest_seq;
     let live = stream::unfold(
-        (sub.rx, ticker, bus_for_lag),
-        |(mut rx, mut ticker, bus)| async move {
-            tokio::select! {
-                res = rx.recv() => match res {
-                    Ok(env) => Some((Ok::<_, Infallible>(make_envelope_event(&env)), (rx, ticker, bus))),
-                    Err(RecvError::Lagged(_)) => {
-                        let inv = ServerEventEnvelope {
-                            seq: bus.latest_seq(),
-                            timestamp_ms: now_epoch_ms(),
-                            event: ServerEvent::Invalidate {
-                                scope: mio_model::invalidate_scopes::ALL.to_string(),
-                                id: None,
-                                reply_id: None,
-                                message: None,
-                                versions: None,
-                            },
-                        };
-                        Some((Ok::<_, Infallible>(make_envelope_event(&inv)), (rx, ticker, bus)))
+        (sub.rx, ticker, bus_for_lag, initial_last_seq),
+        |(mut rx, mut ticker, bus, mut last_seq)| async move {
+            loop {
+                tokio::select! {
+                    res = rx.recv() => match res {
+                        Ok(env) => {
+                            if env.seq <= last_seq {
+                                continue;
+                            }
+                            last_seq = env.seq;
+                            return Some((Ok::<_, Infallible>(make_envelope_event(&env)), (rx, ticker, bus, last_seq)));
+                        }
+                        Err(RecvError::Lagged(_)) => {
+                            let resync = bus.subscribe_resync(None);
+                            rx = resync.rx;
+                            last_seq = last_seq.max(resync.latest_seq);
+                            let inv = ServerEventEnvelope {
+                                seq: last_seq,
+                                timestamp_ms: now_epoch_ms(),
+                                event: ServerEvent::Invalidate {
+                                    scope: mio_model::invalidate_scopes::ALL.to_string(),
+                                    id: None,
+                                    reply_id: None,
+                                    message: None,
+                                    versions: None,
+                                },
+                            };
+                            return Some((Ok::<_, Infallible>(make_envelope_event(&inv)), (rx, ticker, bus, last_seq)));
+                        }
+                        Err(RecvError::Closed) => return None,
+                    },
+                    _ = ticker.tick() => {
+                        return Some((Ok::<_, Infallible>(make_heartbeat_event(false)), (rx, ticker, bus, last_seq)));
                     }
-                    Err(RecvError::Closed) => None,
-                },
-                _ = ticker.tick() => {
-                    Some((Ok::<_, Infallible>(make_heartbeat_event(false)), (rx, ticker, bus)))
                 }
             }
         },

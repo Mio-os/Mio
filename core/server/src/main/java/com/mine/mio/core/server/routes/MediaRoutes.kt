@@ -39,6 +39,40 @@ import java.util.Base64
 import kotlinx.coroutines.flow.first
 
 private const val MEDIA_SIGN_TTL_SEC = 300L
+private const val MEDIA_CONTENT_CSP = "default-src 'none'; sandbox"
+private val SAFE_INLINE_IMAGE_SUBTYPES = setOf("png", "jpeg", "webp", "gif", "avif", "bmp")
+private val SAFE_MEDIA_SUBTYPE_REGEX = Regex("^[a-z0-9][a-z0-9.+-]{0,63}$")
+
+private data class SafeMediaContentType(
+    val contentType: ContentType,
+    val forceAttachment: Boolean,
+)
+
+internal fun resolveSafeMediaContentType(rawMime: String?): Pair<ContentType, Boolean> {
+    val safe = classifySafeMediaContentType(rawMime)
+    return safe.contentType to safe.forceAttachment
+}
+
+private fun classifySafeMediaContentType(rawMime: String?): SafeMediaContentType {
+    val parsed = rawMime?.trim()?.takeIf { it.isNotEmpty() }
+        ?.let { runCatching { ContentType.parse(it) }.getOrNull() }
+        ?: return SafeMediaContentType(ContentType.Application.OctetStream, forceAttachment = true)
+    val type = parsed.contentType.lowercase()
+    val subtype = parsed.contentSubtype.lowercase()
+    val allowedInline = when (type) {
+        "image" -> subtype in SAFE_INLINE_IMAGE_SUBTYPES
+        "video", "audio" -> SAFE_MEDIA_SUBTYPE_REGEX.matches(subtype) &&
+            !subtype.contains("xml") &&
+            !subtype.contains("html") &&
+            !subtype.contains("script")
+        else -> false
+    }
+    return if (allowedInline) {
+        SafeMediaContentType(ContentType(type, subtype), forceAttachment = false)
+    } else {
+        SafeMediaContentType(ContentType.Application.OctetStream, forceAttachment = true)
+    }
+}
 
 internal fun Route.installMediaRoutes(
     services: MioServerServices,
@@ -161,12 +195,17 @@ internal fun Route.installMediaRoutes(
             val file = repo.localCopy(ref)?.takeIf { it.isFile }
                 ?: return@get call.respondNotFound("Media '$ref' not found")
             val info = runCatching { repo.imageInfo(ref) }.getOrNull()
-            val contentType = info?.mime?.let { runCatching { ContentType.parse(it) }.getOrNull() }
-                ?: ContentType.Application.OctetStream
+            val resolved = classifySafeMediaContentType(info?.mime)
+            val contentType = resolved.contentType
             val totalLen = file.length()
             val etag = "\"${file.lastModified()}-$totalLen\""
             call.response.header(HttpHeaders.AcceptRanges, "bytes")
             call.response.header(HttpHeaders.ETag, etag)
+            call.response.header("X-Content-Type-Options", "nosniff")
+            call.response.header("Content-Security-Policy", MEDIA_CONTENT_CSP)
+            if (resolved.forceAttachment) {
+                call.response.header(HttpHeaders.ContentDisposition, "attachment")
+            }
             if (call.request.headers[HttpHeaders.IfNoneMatch] == etag) {
                 call.respond(HttpStatusCode.NotModified)
                 return@get

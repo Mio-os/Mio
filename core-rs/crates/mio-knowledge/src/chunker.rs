@@ -314,12 +314,14 @@ pub fn tokenize_for_fts_query(text: &str) -> String {
     tokenize_internal(text, false)
 }
 
+const MAX_FTS_QUERY_TERMS: usize = 64;
+
 fn tokenize_internal(text: &str, emit_cjk_unigrams_for_runs: bool) -> String {
     let mut tokens: Vec<String> = Vec::new();
-    let mut ascii_buf = String::new();
+    let mut word_buf = String::new();
     let mut cjk_run: Vec<char> = Vec::new();
 
-    let flush_ascii = |buf: &mut String, out: &mut Vec<String>| {
+    let flush_word = |buf: &mut String, out: &mut Vec<String>| {
         if !buf.is_empty() {
             out.push(std::mem::take(buf));
         }
@@ -345,24 +347,26 @@ fn tokenize_internal(text: &str, emit_cjk_unigrams_for_runs: bool) -> String {
     };
 
     for ch in text.chars() {
-        if ch.is_ascii_alphanumeric() || ch == '_' {
-            flush_cjk(&mut cjk_run, &mut tokens);
-            ascii_buf.push(ch.to_ascii_lowercase());
-        } else if is_cjk(ch) {
-            flush_ascii(&mut ascii_buf, &mut tokens);
+        if is_cjk(ch) {
+            flush_word(&mut word_buf, &mut tokens);
             cjk_run.push(ch);
+        } else if ch.is_alphanumeric() || ch == '_' {
+            flush_cjk(&mut cjk_run, &mut tokens);
+            for lc in ch.to_lowercase() {
+                word_buf.push(lc);
+            }
         } else {
-            flush_ascii(&mut ascii_buf, &mut tokens);
+            flush_word(&mut word_buf, &mut tokens);
             flush_cjk(&mut cjk_run, &mut tokens);
         }
     }
-    flush_ascii(&mut ascii_buf, &mut tokens);
+    flush_word(&mut word_buf, &mut tokens);
     flush_cjk(&mut cjk_run, &mut tokens);
 
     tokens.join(" ")
 }
 
-/// 将查询语句构造为安全的 FTS5 OR MATCH 表达式（使用查询期二元组分词防中文单字噪音泛滥）。
+/// 将查询语句构造为安全的 FTS5 OR MATCH 表达式（使用查询期二元组分词防中文单字噪音泛滥，封顶 64 个去重词项）。
 pub fn build_fts_query(raw_query: &str) -> Option<String> {
     let tokenized = tokenize_for_fts_query(raw_query);
     let mut seen = std::collections::HashSet::new();
@@ -371,6 +375,9 @@ pub fn build_fts_query(raw_query: &str) -> Option<String> {
         let clean = t.replace('"', "");
         if !clean.is_empty() && seen.insert(clean.clone()) {
             parts.push(format!("\"{clean}\""));
+            if parts.len() >= MAX_FTS_QUERY_TERMS {
+                break;
+            }
         }
     }
     if parts.is_empty() {
@@ -479,5 +486,22 @@ mod tests {
         assert!(!q.contains("\"混\""), "multichar CJK query must not emit single-char noise: {q}");
         let single = build_fts_query("猫").unwrap();
         assert_eq!(single, "\"猫\"");
+    }
+
+    #[test]
+    fn fts_preserves_non_ascii_unicode_letters_and_caps_query_terms_at_64() {
+        let tok = tokenize_for_fts("Café Über Привет мир München");
+        assert_eq!(tok, "café über привет мир münchen");
+
+        let q = build_fts_query("CAFÉ Привет").unwrap();
+        assert_eq!(q, "\"café\" OR \"привет\"");
+
+        // 反例：超过 64 个不同词项的长查询必须截断在 64 项以内，防止构造超大 FTS5 OR 表达式
+        let many_terms = (0..120)
+            .map(|i| format!("term{i}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let capped = build_fts_query(&many_terms).unwrap();
+        assert_eq!(capped.split(" OR ").count(), MAX_FTS_QUERY_TERMS);
     }
 }

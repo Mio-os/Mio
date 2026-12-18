@@ -5,6 +5,7 @@ import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.RerankHit
 import com.mine.mio.core.network.http.HttpClients
+import com.mine.mio.core.network.http.readUtf8Bounded
 import com.mine.mio.core.network.transport.Auth
 import com.mine.mio.core.network.transport.Endpoint
 import com.mine.mio.core.network.transport.HttpFailure
@@ -77,13 +78,14 @@ class RerankRepositoryImpl private constructor(
                 val errBody = runCatching { response.peekBody(ERROR_BODY_CAP_BYTES).string() }.getOrDefault("")
                 error("$label：${HttpFailure.format(response.code, errBody)}")
             }
-            val text = response.body?.string().orEmpty()
+            val text = response.body.readUtf8Bounded(MAX_RESPONSE_BODY_BYTES, label)
             runCatching { json.parseToJsonElement(text).jsonObject }
                 .getOrElse { error("$label 返回内容格式异常（非有效 JSON，请检查基础地址）") }
         }
 
     internal companion object {
         const val ERROR_BODY_CAP_BYTES = 64L * 1024L
+        const val MAX_RESPONSE_BODY_BYTES = 8L * 1024 * 1024
         fun withClient(client: OkHttpClient): RerankRepositoryImpl =
             RerankRepositoryImpl(client, Unit)
     }

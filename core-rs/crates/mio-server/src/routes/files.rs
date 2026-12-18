@@ -4,7 +4,8 @@ use crate::{bad_request, internal_error, not_found, AppState};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::header::{
-    ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, IF_NONE_MATCH, RANGE,
+    ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_SECURITY_POLICY,
+    CONTENT_TYPE, ETAG, IF_NONE_MATCH, RANGE, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -125,12 +126,16 @@ async fn file_raw(
     {
         return axum::response::Response::builder()
             .status(StatusCode::NOT_MODIFIED)
+            .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+            .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER)
             .header(ACCEPT_RANGES, "bytes")
             .header(ETAG, &etag)
             .body(axum::body::Body::empty())
             .unwrap()
             .into_response();
     }
+
+    let (served_mime, force_attachment) = resolve_safe_raw_file_headers(&stat.mime_type);
 
     if let Some(range_header) = headers
         .get(RANGE)
@@ -140,6 +145,8 @@ async fn file_raw(
         let Some((start, end)) = parse_single_byte_range(range_header, total_len) else {
             return axum::response::Response::builder()
                 .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER)
                 .header(CONTENT_RANGE, format!("bytes */{total_len}"))
                 .body(axum::body::Body::empty())
                 .unwrap()
@@ -156,32 +163,63 @@ async fn file_raw(
         })
         .await
         {
-            Ok(Ok(buf)) => axum::response::Response::builder()
-                .status(StatusCode::PARTIAL_CONTENT)
-                .header(CONTENT_TYPE, &stat.mime_type)
-                .header(ACCEPT_RANGES, "bytes")
-                .header(ETAG, &etag)
-                .header(CONTENT_RANGE, format!("bytes {start}-{end}/{total_len}"))
-                .header(CONTENT_LENGTH, buf.len().to_string())
-                .body(axum::body::Body::from(buf))
-                .unwrap()
-                .into_response(),
+            Ok(Ok(buf)) => {
+                let mut builder = axum::response::Response::builder()
+                    .status(StatusCode::PARTIAL_CONTENT)
+                    .header(CONTENT_TYPE, served_mime)
+                    .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                    .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER)
+                    .header(ACCEPT_RANGES, "bytes")
+                    .header(ETAG, &etag)
+                    .header(CONTENT_RANGE, format!("bytes {start}-{end}/{total_len}"))
+                    .header(CONTENT_LENGTH, buf.len().to_string());
+                if force_attachment {
+                    builder = builder.header(CONTENT_DISPOSITION, "attachment");
+                }
+                builder.body(axum::body::Body::from(buf)).unwrap().into_response()
+            }
             Ok(Err(e)) => internal_error(e.to_string()),
             Err(e) => internal_error(e.to_string()),
         }
     } else {
         match tokio::fs::read(&file).await {
-            Ok(bytes) => axum::response::Response::builder()
-                .status(StatusCode::OK)
-                .header(CONTENT_TYPE, &stat.mime_type)
-                .header(ACCEPT_RANGES, "bytes")
-                .header(ETAG, &etag)
-                .header(CONTENT_LENGTH, bytes.len().to_string())
-                .body(axum::body::Body::from(bytes))
-                .unwrap()
-                .into_response(),
+            Ok(bytes) => {
+                let mut builder = axum::response::Response::builder()
+                    .status(StatusCode::OK)
+                    .header(CONTENT_TYPE, served_mime)
+                    .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                    .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER)
+                    .header(ACCEPT_RANGES, "bytes")
+                    .header(ETAG, &etag)
+                    .header(CONTENT_LENGTH, bytes.len().to_string());
+                if force_attachment {
+                    builder = builder.header(CONTENT_DISPOSITION, "attachment");
+                }
+                builder
+                    .body(axum::body::Body::from(bytes))
+                    .unwrap()
+                    .into_response()
+            }
             Err(e) => internal_error(e.to_string()),
         }
+    }
+}
+
+const FILE_RAW_CSP_HEADER: &str = "default-src 'none'; sandbox";
+
+/// 防止 `/api/v1/files/raw` 在 Web Cookie 同源鉴权下成为 Stored XSS 载体：
+/// 对 HTML/SVG/XML/JS 等可执行脚本 MIME 强制降级为 `application/octet-stream` + `attachment`。
+fn resolve_safe_raw_file_headers(raw_mime: &str) -> (&str, bool) {
+    let base = raw_mime.split(';').next().unwrap_or("").trim();
+    let lc = base.to_ascii_lowercase();
+    let active_scriptable = lc.contains("html")
+        || lc.contains("svg")
+        || lc.contains("xml")
+        || lc.contains("script");
+    if active_scriptable || base.is_empty() {
+        ("application/octet-stream", true)
+    } else {
+        (base, false)
     }
 }
 
@@ -285,17 +323,25 @@ async fn get_assistant_asset(
         )
             .into_response();
     }
-    if !resolved.is_file() {
+    if !resolved.is_file() || is_denied_internal_file(&resolved) {
         return not_found(format!("Assistant {kind} file missing"));
     }
-    let mime = guess_mime(&resolved);
+    let (served_mime, force_attachment) = resolve_safe_raw_file_headers(guess_mime(&resolved));
     match tokio::fs::read(&resolved).await {
-        Ok(bytes) => axum::response::Response::builder()
-            .status(StatusCode::OK)
-            .header(CONTENT_TYPE, mime)
-            .body(axum::body::Body::from(bytes))
-            .unwrap()
-            .into_response(),
+        Ok(bytes) => {
+            let mut builder = axum::response::Response::builder()
+                .status(StatusCode::OK)
+                .header(CONTENT_TYPE, served_mime)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER);
+            if force_attachment {
+                builder = builder.header(CONTENT_DISPOSITION, "attachment");
+            }
+            builder
+                .body(axum::body::Body::from(bytes))
+                .unwrap()
+                .into_response()
+        }
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -304,13 +350,16 @@ async fn get_assistant_asset(
 
 fn resolve_authorized_file(state: &AppState, raw: &str) -> Option<PathBuf> {
     let candidate = parse_file_uri_or_path(raw);
+    if has_ntfs_ads_colon(&candidate) {
+        return None;
+    }
     let resolved = if candidate.is_absolute() {
         fs::canonicalize(&candidate).ok()?
     } else {
         let base = state.kernel.workspaces().default_dir();
         fs::canonicalize(base.join(&candidate)).ok()?
     };
-    if !resolved.is_file() {
+    if !resolved.is_file() || is_denied_internal_file(&resolved) {
         return None;
     }
     let data_dir = state.kernel.data_dir();
@@ -336,6 +385,43 @@ fn resolve_authorized_file(state: &AppState, raw: &str) -> Option<PathBuf> {
             .unwrap_or(false)
     });
     in_allowed.then_some(resolved)
+}
+
+fn has_ntfs_ads_colon(path: &FsPath) -> bool {
+    path.components().any(|c| match c {
+        std::path::Component::Normal(seg) => seg.to_string_lossy().contains(':'),
+        _ => false,
+    })
+}
+
+/// 严禁通过 `/api/v1/files/*` 读取任何位于资产子目录内的凭据、密钥、SQLite 数据库、临时文件、NTFS ADS 或内部索引元数据文件。
+fn is_denied_internal_file(path: &FsPath) -> bool {
+    if has_ntfs_ads_colon(path) {
+        return true;
+    }
+    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+        return true;
+    };
+    let lower = name.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "r2_settings.json"
+            | "index.json"
+            | "comfy_jobs.json"
+            | "comfy_jobs_meta.json"
+            | "video_tasks.json"
+            | "server.json"
+            | "trusted_workspace_hooks.json"
+            | "creation_tasks.json"
+            | "voice_profiles.json"
+            | "image_profiles.json"
+            | "video_profiles.json"
+    ) || lower.ends_with(".key")
+        || lower.ends_with(".dpapi")
+        || lower.ends_with(".db")
+        || lower.ends_with(".db-wal")
+        || lower.ends_with(".db-shm")
+        || lower.ends_with(".tmp")
 }
 
 fn build_stat(file: &FsPath) -> Option<NodeFileStat> {

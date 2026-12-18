@@ -630,6 +630,8 @@ mod mcp_kill_switch_tests {
                 target_slot_id: None,
                 truncate_after_message_id: None,
                 max_steps: None,
+                turn_config_override: None,
+                automation_task_id: None,
             },
             parent_session_id: None,
             model: mio_model::ModelInfo {
