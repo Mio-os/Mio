@@ -14,7 +14,7 @@ interface PresetDao {
     @Query("SELECT EXISTS(SELECT 1 FROM agent_config WHERE instr(overrides_json,:id)>0 OR instr(baseline_json,:id)>0)")
     suspend fun hasStoredBinding(id: String): Boolean
 
-    @Query("SELECT * FROM presets ORDER BY created_at ASC")
+    @Query("SELECT * FROM presets ORDER BY created_at ASC, name ASC")
     fun observeAll(): Flow<List<PresetEntity>>
 
     @Query("SELECT * FROM presets WHERE id = :id")

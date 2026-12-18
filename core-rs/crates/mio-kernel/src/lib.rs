@@ -9,6 +9,7 @@ mod automation_schedule;
 pub mod bootstrap;
 pub mod code_mode_tool;
 pub mod compressor;
+mod compressor_helpers;
 pub mod context_view_tools;
 pub mod creation;
 pub mod creation_http;

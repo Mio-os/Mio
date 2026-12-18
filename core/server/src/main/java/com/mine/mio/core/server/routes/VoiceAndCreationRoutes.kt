@@ -238,7 +238,11 @@ private fun Route.installImageCreationRoutes(services: MioServerServices, eventB
                 val jobs = services.comfyImageJobs ?: return@get call.respondNotImplemented("comfyImageJobs")
                 val id = call.requirePathParam("id") ?: return@get
                 val owner = call.request.queryParameters["owner"].orEmpty()
-                val found = jobs.get(id, owner) ?: return@get call.respondNotFound("Image job '$id' not found")
+                val found = try {
+                    jobs.get(id, owner)
+                } catch (_: IllegalArgumentException) {
+                    null
+                } ?: return@get call.respondNotFound("Image job '$id' not found")
                 call.respond(found.toDto())
             }
             post("/{id}/resume") {

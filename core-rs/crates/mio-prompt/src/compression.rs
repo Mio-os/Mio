@@ -120,13 +120,18 @@ impl CompressionBudget {
         summary_time > Self::message_timestamp(msg)
     }
 
+    /// 定位窗口内最近一条「晚于最新摘要行」且带有效 `promptTokens` 的 usage 锚点下标。
+    pub fn usage_anchor_index(window: &[ChatMessage]) -> Option<usize> {
+        window.iter().rposition(|m| {
+            let prompt_tokens = extract_prompt_tokens(m);
+            prompt_tokens > 0 && !Self::is_usage_stale_after_summary(window, m)
+        })
+    }
+
     /// 历史规模估算：取窗口内最近一条「晚于最新摘要行」且带真实 usage 的消息为锚点，尾部用字符估算补齐。
     pub fn history_tokens(chain: &[ChatMessage], pending_input: &str) -> i32 {
         let window = ChainWindow::prompt_window(chain);
-        let anchor_idx = window.iter().rposition(|m| {
-            let prompt_tokens = extract_prompt_tokens(m);
-            prompt_tokens > 0 && !Self::is_usage_stale_after_summary(window, m)
-        });
+        let anchor_idx = Self::usage_anchor_index(window);
 
         let (anchor_tokens, tail) = match anchor_idx {
             None => (0, window),

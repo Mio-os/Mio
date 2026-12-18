@@ -66,10 +66,12 @@ class QuestionBusImpl(private val hasHost: (String) -> Boolean = { true }) : Que
         }
     }
 
-    override fun answer(rootSessionId: String, questionId: String, answer: String) = synchronized(lock) {
-        if (_pending.value.none { it.id == questionId && it.rootSessionId == rootSessionId }) return
-        waiters.remove(questionId)?.complete(answer)
-        _pending.value = _pending.value.filterNot { it.id == questionId }
+    override fun answer(rootSessionId: String, questionId: String, answer: String) {
+        synchronized(lock) {
+            if (_pending.value.none { it.id == questionId && it.rootSessionId == rootSessionId }) return
+            waiters.remove(questionId)?.complete(answer)
+            _pending.value = _pending.value.filterNot { it.id == questionId }
+        }
     }
 
     override fun cancelOwner(rootSessionId: String) = cancel { it.rootSessionId == rootSessionId }

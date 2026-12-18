@@ -238,16 +238,18 @@ pub(super) fn batch_mask_tool_messages(
     if eff_window == 0 {
         return None;
     }
-    let precompact_pct = effective_config
-        .get("compressPrecompactPercent")
-        .and_then(|v| v.as_i64())
-        .unwrap_or(50)
-        .clamp(0, 90) as usize;
-    let trigger_pct = effective_config
-        .get("compressTriggerPercent")
-        .and_then(|v| v.as_i64())
-        .unwrap_or(75)
-        .clamp(0, 95) as usize;
+    let precompact_pct = crate::compressor::read_percent_opt(
+        effective_config,
+        "compressPrecompactPercent",
+    )
+    .unwrap_or(50)
+    .clamp(0, 90) as usize;
+    let trigger_pct = crate::compressor::read_percent_opt(
+        effective_config,
+        "compressTriggerPercent",
+    )
+    .unwrap_or(75)
+    .clamp(0, 95) as usize;
     let l2_pct = if precompact_pct > 0 {
         precompact_pct
     } else if trigger_pct > 0 {
@@ -424,6 +426,69 @@ pub(super) fn force_mask_tool_messages(
     changed.then_some(next)
 }
 
+/// 溢出应急确定性裁剪：当无长工具输出可遮蔽时，在安全工具批边界上丢弃最旧一半非系统历史，
+/// 确保后续内联压缩或直接重试的提示词严格短于原溢出请求，且绝不拆裂 `assistant(tool_calls)` 与 `tool` 批。
+pub(super) fn trim_oldest_history_at_safe_boundary(
+    messages: &[mio_llm::PromptMessage],
+) -> Option<Vec<mio_llm::PromptMessage>> {
+    let sys_end = messages
+        .iter()
+        .take_while(|m| m.role == "system" || m.role == "developer")
+        .count();
+    let hist_len = messages.len().saturating_sub(sys_end);
+    if hist_len <= 2 {
+        return None;
+    }
+    let mut cut = (sys_end + (hist_len / 2).max(1)).min(messages.len() - 1);
+    if crate::compressor::is_tool_batch_continuation(messages, cut, sys_end) {
+        let mut fwd = cut;
+        while fwd < messages.len()
+            && crate::compressor::is_tool_batch_continuation(messages, fwd, sys_end)
+        {
+            fwd += 1;
+        }
+        if fwd < messages.len() {
+            cut = fwd;
+        } else {
+            let mut back = cut;
+            while back > sys_end
+                && crate::compressor::is_tool_batch_continuation(messages, back, sys_end)
+            {
+                back -= 1;
+            }
+            if back <= sys_end || messages[back].role == "tool" {
+                return None;
+            }
+            cut = back;
+        }
+    }
+    if cut <= sys_end || cut >= messages.len() {
+        return None;
+    }
+    // 若落点在普通 assistant 且紧跟普通 user，向前多裁一条使裁剪后直接以 user 起头，零额外占位开销
+    if messages[cut].role == "assistant"
+        && messages[cut].tool_calls.is_empty()
+        && cut + 1 < messages.len()
+        && messages[cut + 1].role == "user"
+        && !crate::compressor::is_tool_batch_continuation(messages, cut + 1, sys_end)
+    {
+        cut += 1;
+    }
+    let mut out = Vec::with_capacity(sys_end + (messages.len() - cut) + 1);
+    out.extend_from_slice(&messages[..sys_end]);
+    if messages[cut].role == "assistant" {
+        out.push(mio_llm::PromptMessage::text(
+            "user",
+            "[早期对话历史因超出上下文上限已裁剪]",
+        ));
+    }
+    out.extend_from_slice(&messages[cut..]);
+    if estimate_prompt_messages_tokens(&out) >= estimate_prompt_messages_tokens(messages) {
+        return None;
+    }
+    Some(out)
+}
+
 /// 图像卸载恢复：剥离消息中的图片载荷并替换为占位说明，避免模型拒收旧图/大图导致整轮失败。
 pub(super) fn offload_images_from_messages(
     messages: &[mio_llm::PromptMessage],
@@ -449,4 +514,67 @@ pub(super) fn truncate_event_preview(raw: &str, max_chars: usize) -> String {
         out.push_str("...");
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mio_llm::{PromptMessage, ToolCall};
+    use serde_json::{json, Map};
+
+    #[test]
+    fn trim_oldest_history_shrinks_prompt_and_preserves_tool_batch_boundaries() {
+        let make_call = |id: &str| PromptMessage {
+            role: "assistant".into(),
+            tool_calls: vec![ToolCall {
+                id: id.into(),
+                name: "workenv_read".into(),
+                arguments: Map::new(),
+                thought_signature: None,
+            }],
+            ..PromptMessage::default()
+        };
+        let msgs = vec![
+            PromptMessage::text("system", "sys"),
+            PromptMessage::text("user", "u1 ".repeat(100)),
+            make_call("c1"),
+            PromptMessage::tool_result("c1", "workenv_read", "r1 ".repeat(100)),
+            PromptMessage::tool_result("c2", "workenv_read", "r2 ".repeat(100)),
+            PromptMessage::text("assistant", "a1 ".repeat(100)),
+            PromptMessage::text("user", "latest question"),
+        ];
+        let trimmed = trim_oldest_history_at_safe_boundary(&msgs).expect("should trim");
+        assert!(
+            estimate_prompt_messages_tokens(&trimmed) < estimate_prompt_messages_tokens(&msgs),
+            "trimmed prompt must be strictly shorter"
+        );
+        assert_eq!(trimmed[0].role, "system");
+        assert_ne!(trimmed[1].role, "tool", "must never orphan a tool result");
+        assert_eq!(trimmed.last().unwrap().texts[0], "latest question");
+
+        // 反例：非系统历史只有单个在飞工具批时返回 None，绝不破坏当前工具调用
+        let single_batch = vec![
+            PromptMessage::text("system", "sys"),
+            make_call("c1"),
+            PromptMessage::tool_result("c1", "workenv_read", "r1"),
+            PromptMessage::tool_result("c2", "workenv_read", "r2"),
+        ];
+        assert!(trim_oldest_history_at_safe_boundary(&single_batch).is_none());
+    }
+
+    #[test]
+    fn batch_mask_tool_messages_honors_float_percent_config() {
+        let mut msgs = vec![PromptMessage::text("system", "sys")];
+        msgs.push(PromptMessage::tool_result("c1", "workenv_read", "x".repeat(20_000)));
+        for i in 0..8 {
+            msgs.push(PromptMessage::text(
+                if i % 2 == 0 { "user" } else { "assistant" },
+                "short",
+            ));
+        }
+        // 使用 0.1 浮点比例配置（10%）且窗口 10_000 -> 阈值 1_000 tokens，必须生效而非回落 50%
+        let cfg = json!({ "compressPrecompactPercent": 0.1, "compressTriggerPercent": 0.75 });
+        let masked = batch_mask_tool_messages(10_000, &cfg, &msgs);
+        assert!(masked.is_some(), "float percent config must be parsed consistently");
+    }
 }

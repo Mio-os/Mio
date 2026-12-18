@@ -8,6 +8,7 @@ import type {
   VoiceProfile, WebSearchSettings, WorkEnv, WorkEnvCapability,
 } from "./configTypes";
 import { HttpMioMediaOpsClient } from "./httpMioMediaOps";
+import { MioApiError } from "./httpTransport";
 import {
   normalizeInstalledPlugin,
   normalizeStagedPlugin,
@@ -331,8 +332,16 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
   deleteMcpServer = async (id: string): Promise<void> => {
     await this.http.requestJson("DELETE", `/mcp-servers/${enc(id)}`);
   };
-  listToolCatalog = (): Promise<ToolCatalogItem[]> =>
-    this.http.getOptionalJson("/tools/catalog", []);
+  listToolCatalog = async (): Promise<ToolCatalogItem[]> => {
+    try {
+      return await this.http.requestJson<ToolCatalogItem[]>("GET", "/tools/catalog");
+    } catch (err) {
+      if (err instanceof MioApiError && (err.status === 404 || err.status === 501)) {
+        return [];
+      }
+      throw err;
+    }
+  };
   getToolSettings = (): Promise<ToolSettings> =>
     this.http.getOptionalJson("/tools/settings", {
       vercelGatewayApiKey: "",

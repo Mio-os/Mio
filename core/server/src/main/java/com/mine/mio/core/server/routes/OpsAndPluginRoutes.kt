@@ -299,7 +299,7 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
                         File(body.stagingPath),
                         serverToolNames,
                         body.removeSource,
-                        body.confirmHighRisk,
+                        body.confirmHighRisk == true,
                     )
                 }
                 trackedStagedDirs.remove(body.stagingPath)

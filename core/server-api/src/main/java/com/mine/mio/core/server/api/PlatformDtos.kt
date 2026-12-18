@@ -102,7 +102,7 @@ data class McpOAuthTokenDto(
 @Serializable
 data class WebSearchSaveDto(
     val service: WebSearchService,
-    val creating: Boolean,
+    val creating: Boolean = false,
 )
 
 @Serializable
@@ -114,7 +114,7 @@ data class WebSearchToggleDto(
 data class WebSearchExecuteDto(
     val connection: WebSearchConnection,
     val query: String,
-    val limit: Int,
+    val limit: Int = 5,
 )
 
 @Serializable
@@ -189,7 +189,7 @@ data class PluginInstallRequestDto(
     val stagingPath: String,
     val existingToolNames: Set<String> = emptySet(),
     val removeSource: Boolean = true,
-    val confirmHighRisk: Boolean = false,
+    val confirmHighRisk: Boolean? = null,
 )
 
 @Serializable

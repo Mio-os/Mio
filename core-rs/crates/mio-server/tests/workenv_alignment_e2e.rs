@@ -568,3 +568,108 @@ async fn workenv_rootfs_hostfs_and_privileged_tracks_alignment_e2e() {
     assert!(found_ok, "workspace precedence or workenv_shell execution failed; snap={snap}; tl={last_tl}");
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[tokio::test]
+async fn rename_workenv_and_workspace_blank_name_returns_400_instead_of_500() {
+    let base = std::env::temp_dir().join(format!("mio_rename_400_{}", uuid::Uuid::new_v4()));
+    let ws_dir = base.join("ws_dir");
+    std::fs::create_dir_all(&ws_dir).unwrap();
+
+    let db = mio_db::MioDb::open_in_memory().unwrap();
+    let kernel = AgentKernel::with_data_dir(db, base.clone());
+    let state = Arc::new(AppState {
+        node_id: "node-rename".into(),
+        node_name: "RenameTest".into(),
+        auth: ServerAuth::new("tok"),
+        kernel,
+        event_bus: ServerEventBus::new(),
+    });
+    let app = build_router(state);
+
+    // 1. 创建 WorkEnv 并验证空名/纯空白名 PATCH /workenvs/{id}/name 必返 400（严禁 500）
+    let (st, created_we) = send_req(
+        &app,
+        "POST",
+        "/api/v1/workenvs",
+        Some(json!({ "name": "EnvAlpha" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "created_we={created_we}");
+    let we_id = created_we["id"].as_str().unwrap().to_string();
+
+    for bad_name in ["", "   \t\n  "] {
+        let (st, err_body) = send_req(
+            &app,
+            "PATCH",
+            &format!("/api/v1/workenvs/{we_id}/name"),
+            Some(json!({ "name": bad_name })),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::BAD_REQUEST,
+            "blank workenv rename {bad_name:?} must return 400, got {st} body={err_body}"
+        );
+        assert_eq!(err_body["code"], "BAD_REQUEST");
+    }
+
+    // 正例：合法名称正常改名并落盘
+    let (st, ok_body) = send_req(
+        &app,
+        "PATCH",
+        &format!("/api/v1/workenvs/{we_id}/name"),
+        Some(json!({ "name": "  EnvBeta  " })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "ok_body={ok_body}");
+    assert_eq!(ok_body["ok"], true);
+    let (st, fetched_we) = send_req(&app, "GET", &format!("/api/v1/workenvs/{we_id}"), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(fetched_we["name"], "EnvBeta");
+
+    // 2. 创建 Workspace 并验证空名/纯空白名 PATCH /workspaces/{id}/name 必返 400（严禁 500）
+    let (st, created_ws) = send_req(
+        &app,
+        "POST",
+        "/api/v1/workspaces",
+        Some(json!({
+            "name": "WsAlpha",
+            "path": ws_dir.to_string_lossy()
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED, "created_ws={created_ws}");
+    let ws_id = created_ws["id"].as_str().unwrap().to_string();
+
+    for bad_name in ["", "   "] {
+        let (st, err_body) = send_req(
+            &app,
+            "PATCH",
+            &format!("/api/v1/workspaces/{ws_id}/name"),
+            Some(json!({ "name": bad_name })),
+        )
+        .await;
+        assert_eq!(
+            st,
+            StatusCode::BAD_REQUEST,
+            "blank workspace rename {bad_name:?} must return 400, got {st} body={err_body}"
+        );
+        assert_eq!(err_body["code"], "BAD_REQUEST");
+    }
+
+    // 正例：合法名称正常改名并落盘
+    let (st, ok_body) = send_req(
+        &app,
+        "PATCH",
+        &format!("/api/v1/workspaces/{ws_id}/name"),
+        Some(json!({ "name": "  WsBeta  " })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "ok_body={ok_body}");
+    assert_eq!(ok_body["ok"], true);
+    let (st, fetched_ws) = send_req(&app, "GET", &format!("/api/v1/workspaces/{ws_id}"), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(fetched_ws["name"], "WsBeta");
+
+    let _ = std::fs::remove_dir_all(&base);
+}

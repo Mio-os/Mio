@@ -30,6 +30,7 @@ import com.mine.mio.core.repository.di.repositoryCoreModule
 import com.mine.mio.core.repository.security.ApiKeyCipher
 import com.mine.mio.core.repository.security.LocalFileAesKeyCipher
 import com.mine.mio.core.runtime.HeadlessBootstrap
+import com.mine.mio.core.server.api.ServerCapabilities
 import com.mine.mio.core.tools.di.toolCoreModule
 import com.mine.mio.core.tools.local.google.GooglePlatformDeps
 import com.mine.mio.core.tools.local.google.googleTools
@@ -136,7 +137,9 @@ fun mioDesktopNodeModules(
         },
     ),
     desktopPlatformRuntimeModule(config),
-    sharedServerServicesModule { File(config.filesDir, "avatars") },
+    sharedServerServicesModule(
+        enableLinuxEnv = ServerCapabilities.WORKENV_PROOT in defaultServerCapabilitiesFor(config.platform),
+    ) { File(config.filesDir, "avatars") },
 )
 
 private fun desktopPlatformRuntimeModule(config: DesktopNodeConfig): Module = module {

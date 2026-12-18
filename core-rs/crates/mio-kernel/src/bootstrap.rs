@@ -20,11 +20,14 @@ pub fn seed_builtin_defaults(db: &MioDb) {
         }
     }
 
-    // 2. 3 套内置预设幂等补齐（缺失才写，不覆盖用户修改）
-    for preset in builtin_seed_presets() {
+    // 2. 3 套内置预设按固定顺序（builtin_default / builtin_zcode / builtin_memory）+ 单调递增 created_at 幂等补齐，
+    //    确保 ORDER BY created_at ASC, name ASC 列表顺序与 JVM 100% 一致且不覆盖用户已编辑内容。
+    let seed_base_ms = crate::runner::now_epoch_ms();
+    for (idx, preset) in builtin_seed_presets().into_iter().enumerate() {
         match db.get_preset(&preset.id) {
             Ok(None) => {
-                if let Err(e) = db.upsert_preset(&preset) {
+                let ts = seed_base_ms.saturating_add(idx as i64);
+                if let Err(e) = db.upsert_preset_at(&preset, ts) {
                     tracing::warn!(preset_id = %preset.id, error = %e, "播种内置预设失败");
                 }
             }
@@ -103,4 +106,40 @@ fn builtin_providers() -> Vec<Provider> {
             thinking_passback: true,
         },
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::seed_builtin_defaults;
+    use mio_db::MioDb;
+    use mio_model::{BUILTIN_PRESET_ID, MEMORY_PRESET_ID, ZCODE_PRESET_ID};
+
+    #[test]
+    fn seed_builtin_defaults_orders_presets_deterministically_matching_jvm() {
+        let db = MioDb::open_in_memory().unwrap();
+        seed_builtin_defaults(&db);
+        let ids: Vec<String> = db
+            .list_presets()
+            .unwrap()
+            .into_iter()
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(
+            ids,
+            vec![
+                BUILTIN_PRESET_ID.to_string(),
+                ZCODE_PRESET_ID.to_string(),
+                MEMORY_PRESET_ID.to_string(),
+            ]
+        );
+
+        // 反例/幂等：重复播种不覆盖用户修改也不打乱顺序
+        let mut edited = db.get_preset(BUILTIN_PRESET_ID).unwrap().unwrap();
+        edited.name = "自定义默认预设".to_string();
+        db.upsert_preset(&edited).unwrap();
+        seed_builtin_defaults(&db);
+        let after = db.list_presets().unwrap();
+        assert_eq!(after[0].id, BUILTIN_PRESET_ID);
+        assert_eq!(after[0].name, "自定义默认预设");
+    }
 }

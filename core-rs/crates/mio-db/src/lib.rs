@@ -520,6 +520,9 @@ impl MioDb {
     pub fn upsert_preset(&self, preset: &TavernPreset) -> Result<(), DbError> {
         self.with_conn(|c| presets::upsert_preset(c, preset))
     }
+    pub fn upsert_preset_at(&self, preset: &TavernPreset, timestamp_ms: i64) -> Result<(), DbError> {
+        self.with_conn(|c| presets::upsert_preset_at(c, preset, timestamp_ms))
+    }
     pub fn delete_preset(&self, id: &str) -> Result<(), DbError> {
         self.with_conn(|c| presets::delete_preset(c, id))
     }
@@ -1055,5 +1058,83 @@ mod tests {
         let named = db.list_regex_scripts_by_group(&named_gid).unwrap();
         assert_eq!(named.len(), 1);
         assert_eq!(named[0].id, "rx-named");
+    }
+
+    #[test]
+    fn insert_summary_after_rejects_missing_or_cross_session_anchor() {
+        let db = MioDb::open_in_memory().unwrap();
+        for sid in ["s-sum-a", "s-sum-b"] {
+            db.upsert_session(&ChatSession {
+                id: sid.into(),
+                title: sid.into(),
+                assistant_id: String::new(),
+                model_id: None,
+                created_at: 1,
+                updated_at: 1,
+                pinned: false,
+                parent_session_id: None,
+                origin_message_id: None,
+                config: None,
+                session_type: SessionType::Main,
+                depth: 0,
+                dispatched_by_automation: false,
+            })
+            .unwrap();
+        }
+        db.append_user(
+            "s-sum-a",
+            "ua-1",
+            &[ChatMessagePart::Text { content: "m1".into() }],
+            "user",
+        )
+        .unwrap();
+        db.append_user(
+            "s-sum-a",
+            "ua-2",
+            &[ChatMessagePart::Text { content: "m2".into() }],
+            "user",
+        )
+        .unwrap();
+        db.append_user(
+            "s-sum-b",
+            "ub-1",
+            &[ChatMessagePart::Text { content: "other".into() }],
+            "user",
+        )
+        .unwrap();
+
+        let summary_part = ChatMessagePart::Summary {
+            content: "摘要".into(),
+            folded_from_id: "ua-1".into(),
+            folded_to_id: "ua-1".into(),
+            created_at: 100,
+        };
+
+        // 反例 1：锚点消息已删除/不存在时必须返回 Rejected 错误，绝不静默追加到链尾
+        let missing_err = db
+            .insert_summary_after("s-sum-a", "sum-bad-1", &summary_part, None, 100, "ua-deleted")
+            .unwrap_err();
+        assert!(matches!(missing_err, DbError::Rejected(_)), "got {missing_err:?}");
+
+        // 反例 2：锚点属于其他会话时同样拒绝写入
+        let cross_err = db
+            .insert_summary_after("s-sum-a", "sum-bad-2", &summary_part, None, 100, "ub-1")
+            .unwrap_err();
+        assert!(matches!(cross_err, DbError::Rejected(_)), "got {cross_err:?}");
+        assert_eq!(db.get_timeline("s-sum-a").unwrap().messages.len(), 2);
+
+        // 正例：同会话有效锚点精确插队在 ua-1 与 ua-2 之间
+        let inserted = db
+            .insert_summary_after("s-sum-a", "sum-ok", &summary_part, None, 100, "ua-1")
+            .unwrap();
+        assert_eq!(inserted.id, "sum-ok");
+        let ids: Vec<String> = db
+            .get_timeline("s-sum-a")
+            .unwrap()
+            .messages
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        assert_eq!(ids, vec!["ua-1", "sum-ok", "ua-2"]);
     }
 }

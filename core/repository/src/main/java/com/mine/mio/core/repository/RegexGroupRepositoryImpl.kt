@@ -23,10 +23,21 @@ class RegexGroupRepositoryImpl(
     override suspend fun getById(id: String): RegexGroup? =
         groupDao.getById(id)?.toDomain(groupDao.countScripts(id))
 
-    override suspend fun create(name: String): String {
+    override suspend fun create(name: String): String = create(name, null)
+
+    override suspend fun create(name: String, ownerAssistantId: String?): String {
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
-        groupDao.upsert(RegexGroupEntity(id = id, name = name, createdAt = now, updatedAt = now))
+        val normalizedOwner = ownerAssistantId?.trim()?.takeIf { it.isNotEmpty() }
+        groupDao.upsert(
+            RegexGroupEntity(
+                id = id,
+                name = name,
+                ownerAssistantId = normalizedOwner,
+                createdAt = now,
+                updatedAt = now,
+            ),
+        )
         return id
     }
 

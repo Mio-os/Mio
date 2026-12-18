@@ -6,6 +6,7 @@ import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
 import com.mine.mio.core.model.DataBackupResult
 import com.mine.mio.core.model.PromptMessage
+import com.mine.mio.core.model.validateOptionalHttpUrl
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.api.ApiError
@@ -39,9 +40,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal fun Route.installPlatformRoutes(services: MioServerServices, eventBus: ServerEventBus) {
+internal fun Route.installPlatformRoutes(
+    services: MioServerServices,
+    eventBus: ServerEventBus,
+    linuxEnvEnabled: Boolean = true,
+) {
     installProviderNetworkRoutes(services)
-    installLinuxEnvRoutes(services, eventBus)
+    installLinuxEnvRoutes(services, eventBus, linuxEnvEnabled)
     installBackupAndStorageRoutes(services, eventBus)
 }
 
@@ -50,20 +55,13 @@ private fun Route.installProviderNetworkRoutes(services: MioServerServices) {
         post("/remote-models") {
             val repo = services.remoteModels ?: return@post call.respondNotImplemented("remoteModels")
             val body = call.receive<RemoteModelsRequestDto>()
-            val baseUrl = body.provider.baseUrl.trim()
-            if (baseUrl.isNotEmpty()) {
-                val parsed = runCatching { java.net.URI(baseUrl) }.getOrNull()
-                val valid = parsed != null &&
-                    !baseUrl.any { it.isWhitespace() } &&
-                    (parsed.scheme.equals("http", ignoreCase = true) || parsed.scheme.equals("https", ignoreCase = true)) &&
-                    !parsed.host.isNullOrBlank()
-                if (!valid) {
-                    return@post call.respondError(
-                        HttpStatusCode.BadRequest,
-                        com.mine.mio.core.server.api.ApiErrorCodes.BAD_REQUEST,
-                        "Base URL 格式无效：必须是以 http:// 或 https:// 开头的完整地址",
-                    )
-                }
+            val urlError = validateOptionalHttpUrl(body.provider.baseUrl, "Base URL")
+            if (urlError != null) {
+                return@post call.respondError(
+                    HttpStatusCode.BadRequest,
+                    com.mine.mio.core.server.api.ApiErrorCodes.BAD_REQUEST,
+                    urlError,
+                )
             }
             try {
                 call.respond(repo.listModels(body.provider, body.forceRefresh))
@@ -102,10 +100,16 @@ private fun Route.installProviderNetworkRoutes(services: MioServerServices) {
     }
 }
 
-private fun Route.installLinuxEnvRoutes(services: MioServerServices, eventBus: ServerEventBus) {
+private fun Route.installLinuxEnvRoutes(
+    services: MioServerServices,
+    eventBus: ServerEventBus,
+    linuxEnvEnabled: Boolean,
+) {
+    fun activeLinuxEnv() = services.linuxEnv?.takeIf { linuxEnvEnabled }
+
     route("/linux-env") {
         get {
-            val repo = services.linuxEnv ?: return@get call.respondNotImplemented("linuxEnv")
+            val repo = activeLinuxEnv() ?: return@get call.respondNotImplemented("linuxEnv")
             call.respond(
                 LinuxEnvSnapshotDto(
                     defaultContainerUrl = repo.defaultContainerUrl,
@@ -115,48 +119,48 @@ private fun Route.installLinuxEnvRoutes(services: MioServerServices, eventBus: S
             )
         }
         post("/{envId}/install") {
-            val repo = services.linuxEnv ?: return@post call.respondNotImplemented("linuxEnv")
+            val repo = activeLinuxEnv() ?: return@post call.respondNotImplemented("linuxEnv")
             val envId = call.requirePathParam("envId") ?: return@post
-            val body = runCatching { call.receive<LinuxEnvActionRequestDto>() }.getOrDefault(LinuxEnvActionRequestDto())
+            val body = call.receiveOptionalJson { LinuxEnvActionRequestDto() }
             val err = repo.install(envId, body.url)
             eventBus.invalidate(InvalidateScopes.LINUX_ENV, envId)
             call.respond(LinuxEnvActionResponseDto(error = err))
         }
         post("/{envId}/start-install") {
-            val repo = services.linuxEnv ?: return@post call.respondNotImplemented("linuxEnv")
+            val repo = activeLinuxEnv() ?: return@post call.respondNotImplemented("linuxEnv")
             val envId = call.requirePathParam("envId") ?: return@post
-            val body = runCatching { call.receive<LinuxEnvActionRequestDto>() }.getOrDefault(LinuxEnvActionRequestDto())
+            val body = call.receiveOptionalJson { LinuxEnvActionRequestDto() }
             val accepted = repo.startInstall(envId, body.url)
             eventBus.invalidate(InvalidateScopes.LINUX_ENV, envId)
             call.respond(LinuxEnvActionResponseDto(accepted = accepted))
         }
         post("/{envId}/reinstall") {
-            val repo = services.linuxEnv ?: return@post call.respondNotImplemented("linuxEnv")
+            val repo = activeLinuxEnv() ?: return@post call.respondNotImplemented("linuxEnv")
             val envId = call.requirePathParam("envId") ?: return@post
-            val body = runCatching { call.receive<LinuxEnvActionRequestDto>() }.getOrDefault(LinuxEnvActionRequestDto())
+            val body = call.receiveOptionalJson { LinuxEnvActionRequestDto() }
             val err = repo.reinstall(envId, body.url)
             eventBus.invalidate(InvalidateScopes.LINUX_ENV, envId)
             call.respond(LinuxEnvActionResponseDto(error = err))
         }
         delete("/{envId}") {
-            val repo = services.linuxEnv ?: return@delete call.respondNotImplemented("linuxEnv")
+            val repo = activeLinuxEnv() ?: return@delete call.respondNotImplemented("linuxEnv")
             val envId = call.requirePathParam("envId") ?: return@delete
             val err = repo.uninstall(envId)
             eventBus.invalidate(InvalidateScopes.LINUX_ENV, envId)
             call.respond(LinuxEnvActionResponseDto(error = err))
         }
         get("/{envId}/image") {
-            val repo = services.linuxEnv ?: return@get call.respondNotImplemented("linuxEnv")
+            val repo = activeLinuxEnv() ?: return@get call.respondNotImplemented("linuxEnv")
             val envId = call.requirePathParam("envId") ?: return@get
             call.respond(LinuxEnvActionResponseDto(imageInfo = repo.imageInfo(envId)))
         }
         get("/{envId}/path") {
-            val repo = services.linuxEnv ?: return@get call.respondNotImplemented("linuxEnv")
+            val repo = activeLinuxEnv() ?: return@get call.respondNotImplemented("linuxEnv")
             val envId = call.requirePathParam("envId") ?: return@get
             call.respond(LinuxEnvActionResponseDto(path = repo.containerPath(envId)))
         }
         delete("/{envId}/failure") {
-            val repo = services.linuxEnv ?: return@delete call.respondNotImplemented("linuxEnv")
+            val repo = activeLinuxEnv() ?: return@delete call.respondNotImplemented("linuxEnv")
             val envId = call.requirePathParam("envId") ?: return@delete
             repo.clearInstallFailure(envId)
             eventBus.invalidate(InvalidateScopes.LINUX_ENV, envId)
@@ -226,7 +230,7 @@ private fun Route.installBackupAndStorageRoutes(services: MioServerServices, eve
         }
         post("/clean") {
             val repo = services.storageCleaner ?: return@post call.respondNotImplemented("storageCleaner")
-            val body = runCatching { call.receive<OrphanCleanRequestDto>() }.getOrDefault(OrphanCleanRequestDto())
+            val body = call.receiveOptionalJson { OrphanCleanRequestDto() }
             val categories = if (body.categories.isEmpty()) {
                 OrphanCategory.entries.toSet()
             } else {
@@ -246,7 +250,7 @@ private fun Route.installBackupAndStorageRoutes(services: MioServerServices, eve
         }
         post("/sweep") {
             val repo = services.attachments ?: return@post call.respondNotImplemented("attachments")
-            val body = runCatching { call.receive<SweepOrphansRequestDto>() }.getOrDefault(SweepOrphansRequestDto())
+            val body = call.receiveOptionalJson { SweepOrphansRequestDto() }
             val deleted = repo.sweepOrphans(body.keepYoungerThanMs)
             call.respond(SweepOrphansResponseDto(deleted))
         }

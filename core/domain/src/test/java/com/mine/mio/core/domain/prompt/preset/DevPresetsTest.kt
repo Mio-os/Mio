@@ -39,8 +39,12 @@ class DevPresetsTest {
         val ids = p.entries.map { it.identifier }
         assertEquals(ids.indexOf("genUi") + 1, ids.indexOf("pluginDev"))
         assertEquals("插件开发", byId.getValue("pluginDev").name)
-        assertTrue(byId.getValue("pluginDev").content.contains("mio.http.request"))
-        assertTrue(byId.getValue("pluginDev").content.contains("mio.media"))
+        val pluginDevText = byId.getValue("pluginDev").content
+        assertTrue(pluginDevText.startsWith("## Mio Plugin Development Guide (Agent Plugins 1.0.0)"))
+        assertTrue(pluginDevText.contains("\"${'$'}schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\""))
+        assertTrue(pluginDevText.contains("com.mine.mio/extension.json"))
+        assertTrue(pluginDevText.contains("mio.config.get/all"))
+        assertTrue(pluginDevText.contains("media.read/write"))
         val ctx = byId.getValue(DefaultPresetFactory.ENTRY_RUNTIME_CONTEXT).content
         assertTrue(ctx.contains("{{executionEnvironment}}"))
         assertTrue(ctx.contains("{{project_instructions}}"))

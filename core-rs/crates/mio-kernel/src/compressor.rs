@@ -2,9 +2,16 @@
 //!
 //! - 复用 `mio_prompt::CompressionPlanner` 四道门禁与二分分块；
 //! - 调用用户配置的压缩模型（缺省回落当前聊天模型）执行分块摘要与多块融合；
-//! - 60 秒整体墙钟超时；流式轨迹走 `prompt -> compaction`；失败/跳过透明降级绝不阻断主聊天流。
+//! - 120 秒整体墙钟超时；流式轨迹走 `prompt -> compaction`；失败/跳过透明降级绝不阻断主聊天流。
 
-use crate::context_view_tools::ContextViewStore;
+pub(crate) use crate::compressor_helpers::{
+    is_tool_batch_continuation, read_percent, read_percent_opt, ChildCancelGuard,
+};
+use crate::compressor_helpers::{
+    assemble_inline_compacted, compute_post_precompact_budget, precompact_prune_tool_outputs,
+    read_ratio, resolve_inline_tail_start,
+};
+use crate::context_view_tools::{ContextViewStore, SessionCompressGuard};
 use crate::effective_config::EffectiveSessionConfig;
 use crate::runner::now_epoch_ms;
 use mio_agent::{AgentHookBus, HookEvent};
@@ -14,8 +21,9 @@ use mio_model::{
     flow_modules, flow_ports, invalidate_scopes, ChatMessage, ChatMessagePart, ChatRole,
     CompressResponseDto, ModelInfo, ModelType, ServerEvent,
 };
+pub use mio_prompt::CompressTrigger;
 use mio_prompt::{
-    effective_context_window, CompressConfig, CompressDecision, CompressTrigger, CompressionBudget,
+    effective_context_window, CompressConfig, CompressDecision, CompressionBudget,
     CompressionPlanner, FoldPlan, SkipReason, COMPRESS_CHUNK_MAX_MESSAGES,
 };
 use mio_session::{FlowMeta, FlowTelemetryHub};
@@ -68,13 +76,37 @@ pub struct CompressDeps<'a> {
     pub user_name: &'a str,
 }
 
-/// 手动或自动执行一次会话上下文压缩（返回完整 `CompressResponseDto`）。
+/// 手动或自动执行一次会话上下文压缩（返回完整 `CompressResponseDto`，按会话互斥防并发双压）。
 pub async fn compress_session(
     deps: &CompressDeps<'_>,
     session_id: &str,
     run_id: Option<&str>,
     trigger: CompressTrigger,
 ) -> Result<CompressResponseDto, String> {
+    let Some(guard) = deps.context_views.try_acquire_compress_guard(session_id) else {
+        return Ok(CompressResponseDto {
+            outcome: "SKIPPED".to_string(),
+            folded_count: 0,
+            reason: Some("SessionBusy".to_string()),
+            chain: Vec::new(),
+            pruned_calls: 0,
+            freed_tokens: 0,
+        });
+    };
+    compress_session_with_guard(deps, session_id, run_id, trigger, guard).await
+}
+
+/// 在调用方已持有每会话并发压缩互斥守卫时执行上下文压缩。
+pub async fn compress_session_with_guard(
+    deps: &CompressDeps<'_>,
+    session_id: &str,
+    run_id: Option<&str>,
+    trigger: CompressTrigger,
+    _compress_guard: SessionCompressGuard,
+) -> Result<CompressResponseDto, String> {
+    if deps.cancel.is_cancelled() {
+        return Err("压缩已取消".to_string());
+    }
     let sid = session_id.to_string();
     let prep = deps
         .db
@@ -162,7 +194,7 @@ pub async fn compress_session(
 
     let (messages, cfg, precompact_percent, compress_model_opt, compress_provider_opt, char_name) =
         prep;
-    let view_state = deps.context_views.get(session_id);
+    let mut view_state = deps.context_views.get(session_id);
     let pinned_ids: HashSet<String> = view_state.pinned_ids.iter().cloned().collect();
     let projected = deps.context_views.project(session_id, &messages);
 
@@ -186,12 +218,19 @@ pub async fn compress_session(
         if calls > 0 {
             pruned_calls = calls;
             precompact_freed = freed;
+            view_state = deps.context_views.get(session_id);
             effective_messages = deps.context_views.project(session_id, &messages);
         }
     }
 
-    let budget_tokens =
-        compute_post_precompact_budget(&effective_messages, initial_tokens, precompact_freed);
+    let budget_tokens = compute_post_precompact_budget(
+        &messages,
+        &effective_messages,
+        &view_state,
+        &pinned_ids,
+        initial_tokens,
+        precompact_freed,
+    );
     let decision = CompressionPlanner::decide(
         &effective_messages,
         &cfg,
@@ -248,12 +287,20 @@ pub async fn compress_session(
         });
     };
 
+    if deps.cancel.is_cancelled() {
+        return Err("压缩已取消".to_string());
+    }
+
     deps.hooks
         .emit(HookEvent::CompactBefore {
             session_id: session_id.to_string(),
             estimated_tokens: budget_tokens.max(0) as usize,
         })
         .await;
+
+    if deps.cancel.is_cancelled() {
+        return Err("压缩已取消".to_string());
+    }
 
     let flow_guard = deps.flow.begin_meta(
         flow_modules::PROMPT,
@@ -276,6 +323,7 @@ pub async fn compress_session(
 
     let before_tokens = CompressionBudget::estimate_messages_tokens(&plan.folded_messages);
     let llm_cancel = deps.cancel.child_token();
+    let mut llm_guard = ChildCancelGuard::new(llm_cancel.clone());
     let summary_text = match tokio::time::timeout(
         COMPRESS_TIMEOUT,
         execute_llm_compression(
@@ -286,16 +334,26 @@ pub async fn compress_session(
             &plan,
             deps.user_name,
             &char_name,
-            llm_cancel.clone(),
+            llm_cancel,
         ),
     )
     .await
     {
         Ok(Ok(text)) if !text.trim().is_empty() => {
+            llm_guard.disarm();
+            if deps.cancel.is_cancelled() {
+                flow_guard.finish_err(Some("压缩已取消"), "压缩已取消");
+                return Err("压缩已取消".to_string());
+            }
             deps.context_views.record_compaction_success(session_id);
             text.trim().to_string()
         }
         Ok(Ok(_)) => {
+            llm_guard.disarm();
+            if deps.cancel.is_cancelled() {
+                flow_guard.finish_err(Some("压缩已取消"), "压缩已取消");
+                return Err("压缩已取消".to_string());
+            }
             if trigger == CompressTrigger::Auto {
                 deps.context_views.record_compaction_failure(session_id);
             }
@@ -303,6 +361,11 @@ pub async fn compress_session(
             return Err("压缩模型没有返回内容".to_string());
         }
         Ok(Err(err)) => {
+            llm_guard.disarm();
+            if deps.cancel.is_cancelled() {
+                flow_guard.finish_err(Some("压缩已取消"), "压缩已取消");
+                return Err("压缩已取消".to_string());
+            }
             if trigger == CompressTrigger::Auto {
                 deps.context_views.record_compaction_failure(session_id);
             }
@@ -310,7 +373,11 @@ pub async fn compress_session(
             return Err(err);
         }
         Err(_) => {
-            llm_cancel.cancel();
+            drop(llm_guard);
+            if deps.cancel.is_cancelled() {
+                flow_guard.finish_err(Some("压缩已取消"), "压缩已取消");
+                return Err("压缩已取消".to_string());
+            }
             if trigger == CompressTrigger::Auto {
                 deps.context_views.record_compaction_failure(session_id);
             }
@@ -319,6 +386,11 @@ pub async fn compress_session(
             return Err(msg);
         }
     };
+
+    if deps.cancel.is_cancelled() {
+        flow_guard.finish_err(Some("压缩已取消"), "压缩已取消");
+        return Err("压缩已取消".to_string());
+    }
 
     let after_tokens = CompressionBudget::estimate_tokens(&summary_text);
     let freed_tokens = (before_tokens - after_tokens).max(0) + precompact_freed;
@@ -335,7 +407,7 @@ pub async fn compress_session(
     let sid_save = session_id.to_string();
     let summary_id = Uuid::new_v4().to_string();
     let model_id_used = model.id.clone();
-    let saved_msg = deps
+    let _saved_msg = deps
         .db
         .run_blocking(move |d| {
             d.insert_summary_after(
@@ -350,11 +422,12 @@ pub async fn compress_session(
         .await
         .map_err(|e| e.to_string())?;
 
+    // 摘要行精确插在折叠边界（时间线中间）而非链尾：广播 message=None 通知前端按权威时间线重排，避免把摘要误追加到末尾。
     let _ = deps.events_tx.send(ServerEvent::Invalidate {
         scope: invalidate_scopes::MESSAGES.to_string(),
         id: Some(session_id.to_string()),
         reply_id: None,
-        message: Some(saved_msg),
+        message: None,
         versions: None,
     });
     flow_guard.finish_ok(
@@ -378,73 +451,6 @@ pub async fn compress_session(
         pruned_calls,
         freed_tokens,
     })
-}
-
-/// L2 遮蔽后扣减真实释放量：防止 `history_tokens` 继续沿用遮蔽前旧锚点 `usage.prompt_tokens`，
-/// 导致 L2 刚释放完空间却仍被误判跨过 L3 触顶线。
-fn compute_post_precompact_budget(
-    effective_messages: &[ChatMessage],
-    initial_tokens: i32,
-    precompact_freed: i32,
-) -> i32 {
-    let raw_budget = CompressionBudget::history_tokens(effective_messages, "");
-    if precompact_freed <= 0 {
-        return raw_budget;
-    }
-    let window_est = CompressionBudget::window_estimate_tokens(effective_messages, "");
-    raw_budget
-        .min(initial_tokens.saturating_sub(precompact_freed))
-        .max(window_est)
-}
-
-/// 预压缩裁剪早期消息里超长（>2000 字符）的工具输出，保护最近 8 条与 pinned 消息。
-fn precompact_prune_tool_outputs(
-    context_views: &ContextViewStore,
-    session_id: &str,
-    messages: &[ChatMessage],
-    pinned_ids: &HashSet<String>,
-) -> (i32, i32) {
-    const KEEP_TAIL_MESSAGES: usize = 8;
-    const MIN_PRUNE_CHARS: usize = 2_000;
-    const HEAD_KEEP_CHARS: usize = 320;
-    if messages.len() <= KEEP_TAIL_MESSAGES {
-        return (0, 0);
-    }
-    let prune_end = messages.len() - KEEP_TAIL_MESSAGES;
-    let mut updates: Vec<(String, String)> = Vec::new();
-    let mut freed_tokens: i32 = 0;
-
-    for msg in &messages[..prune_end] {
-        if pinned_ids.contains(&msg.id) {
-            continue;
-        }
-        for (pidx, part) in msg.parts.iter().enumerate() {
-            if let ChatMessagePart::Tool { name, content, .. } = part {
-                let char_len = content.chars().count();
-                if char_len <= MIN_PRUNE_CHARS {
-                    continue;
-                }
-                let head: String = content.chars().take(HEAD_KEEP_CHARS).collect();
-                let pruned = format!(
-                    "{head}\n...[预压缩已裁剪工具 `{name}` 原输出 {char_len} 字符]"
-                );
-                let before_tok = CompressionBudget::estimate_tokens(content);
-                let after_tok = CompressionBudget::estimate_tokens(&pruned);
-                freed_tokens += (before_tok - after_tok).max(0);
-                updates.push((format!("{}:{pidx}", msg.id), pruned));
-            }
-        }
-    }
-    if updates.is_empty() {
-        return (0, 0);
-    }
-    let count = updates.len() as i32;
-    context_views.update(session_id, |state| {
-        for (k, v) in updates {
-            state.pruned_tool_outputs.insert(k, v);
-        }
-    });
-    (count, freed_tokens)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -471,6 +477,9 @@ async fn execute_llm_compression(
 
     let mut chunk_summaries = Vec::with_capacity(chunks.len());
     for chunk in &chunks {
+        if cancel.is_cancelled() {
+            return Err("压缩已取消".to_string());
+        }
         let transcript = format_chunk_transcript(chunk, user_name, char_name);
         let req = build_summary_request(provider, model, &system_prompt, &transcript);
         let summary = llm
@@ -486,6 +495,10 @@ async fn execute_llm_compression(
 
     if chunk_summaries.len() == 1 {
         return Ok(chunk_summaries.remove(0));
+    }
+
+    if cancel.is_cancelled() {
+        return Err("压缩已取消".to_string());
     }
 
     let fusion_system = FUSION_PROMPT_TEMPLATE
@@ -558,36 +571,6 @@ fn format_chunk_transcript(messages: &[ChatMessage], user_name: &str, char_name:
     lines.join("\n\n")
 }
 
-fn read_percent(cfg: &serde_json::Value, key: &str, default_val: i32) -> i32 {
-    match cfg.get(key) {
-        Some(v) if v.is_i64() => v.as_i64().unwrap() as i32,
-        Some(v) if v.is_f64() => {
-            let f = v.as_f64().unwrap();
-            if f > 0.0 && f <= 1.0 {
-                (f * 100.0).round() as i32
-            } else {
-                f.round() as i32
-            }
-        }
-        _ => default_val,
-    }
-}
-
-fn read_ratio(cfg: &serde_json::Value, key: &str, default_val: i32) -> i32 {
-    match cfg.get(key) {
-        Some(v) if v.is_i64() => v.as_i64().unwrap() as i32,
-        Some(v) if v.is_f64() => {
-            let f = v.as_f64().unwrap();
-            if f < 2.0 {
-                default_val
-            } else {
-                f.round() as i32
-            }
-        }
-        _ => default_val,
-    }
-}
-
 fn skip_reason_name(reason: SkipReason) -> &'static str {
     match reason {
         SkipReason::ModelNotConfigured => "ModelNotConfigured",
@@ -617,10 +600,12 @@ pub async fn compress_inline_with_prefix(
         .take_while(|m| m.role == "system" || m.role == "developer")
         .count();
     let keep_tail = 4usize;
-    if messages.len() <= sys_end + keep_tail + 2 {
+    let Some(tail_start) = resolve_inline_tail_start(messages, sys_end, keep_tail) else {
         return Ok(None);
+    };
+    if cancel.is_cancelled() {
+        return Err("步内 KV 复用压缩已取消".to_string());
     }
-    let tail_start = messages.len().saturating_sub(keep_tail);
     let mut prompt = if let Some(resolver) = media_resolver {
         resolver
             .prepare_outgoing_messages(messages, &model.input_modalities)
@@ -628,6 +613,9 @@ pub async fn compress_inline_with_prefix(
     } else {
         messages.to_vec()
     };
+    if cancel.is_cancelled() {
+        return Err("步内 KV 复用压缩已取消".to_string());
+    }
     prompt.push(PromptMessage::text(
         "user",
         "上下文已接近上限。请立刻将本轮到目前为止的早期进展、关键决策、约束、已完成修改、文件路径、未解问题与下一步计划压缩为一份精炼摘要（保留所有精确路径/标识符/报错，不调用任何工具，直接输出正文）。",
@@ -646,25 +634,26 @@ pub async fn compress_inline_with_prefix(
         native_web_search: None,
         disable_tool_calls: true,
     };
+    let llm_cancel = cancel.child_token();
+    let mut llm_guard = ChildCancelGuard::new(llm_cancel.clone());
     let summary = tokio::time::timeout(
         Duration::from_secs(60),
-        llm.collect_text(&req, cancel, retry),
+        llm.collect_text(&req, llm_cancel, retry),
     )
     .await
     .map_err(|_| "步内 KV 复用压缩超时".to_string())?
     .map_err(|e| e.to_string())?;
+    llm_guard.disarm();
     let clean = summary.trim();
     if clean.is_empty() {
         return Ok(None);
     }
-    let mut compacted = Vec::with_capacity(sys_end + 1 + keep_tail);
-    compacted.extend_from_slice(&messages[..sys_end]);
-    compacted.push(PromptMessage::text(
-        "user",
-        format!("[先前轮次上下文压缩摘要]\n{clean}"),
-    ));
-    compacted.extend_from_slice(&messages[tail_start..]);
-    Ok(Some(compacted))
+    Ok(Some(assemble_inline_compacted(
+        messages,
+        sys_end,
+        tail_start,
+        clean,
+    )))
 }
 
 #[cfg(test)]
@@ -729,9 +718,54 @@ mod tests {
         assert!(freed > 9_000, "freed={freed}");
 
         let projected = views.project("s1", &msgs);
+        let view_state = views.get("s1");
         // 修正前直接调 history_tokens 仍停留在旧锚点 80_000；修正后必须扣减 L2 释放量降到 75_000 线以下
-        let budget = compute_post_precompact_budget(&projected, initial, freed);
+        let budget = compute_post_precompact_budget(
+            &msgs,
+            &projected,
+            &view_state,
+            &HashSet::new(),
+            initial,
+            freed,
+        );
         assert!(budget < 75_000, "expected budget < 75000 after L2 masking, got {budget}");
+
+        // 重试/取消后无新 usage 锚点时（precompact_freed == 0），必须继续累计已有 L2 节余，不得绕过 L2 直发 L3
+        let retry_budget = compute_post_precompact_budget(
+            &msgs,
+            &projected,
+            &view_state,
+            &HashSet::new(),
+            initial,
+            0,
+        );
+        assert!(
+            retry_budget < 75_000,
+            "retry turn without new usage anchor must still honor prior L2 savings, got {retry_budget}"
+        );
+
+        // 新回合产出新 usage 锚点（已反映裁剪后体积）时，不得重复扣减旧 L2 节余
+        let mut with_fresh = msgs.clone();
+        with_fresh.push(make_msg(
+            "m11",
+            ChatRole::Assistant,
+            vec![ChatMessagePart::Text { content: "fresh".into() }],
+            Some(70_500),
+        ));
+        let fresh_projected = views.project("s1", &with_fresh);
+        let fresh_initial = CompressionBudget::history_tokens(&fresh_projected, "");
+        let fresh_budget = compute_post_precompact_budget(
+            &with_fresh,
+            &fresh_projected,
+            &view_state,
+            &HashSet::new(),
+            fresh_initial,
+            0,
+        );
+        assert!(
+            fresh_budget >= 70_500,
+            "fresh post-prune anchor must not double-deduct prior L2 savings, got {fresh_budget}"
+        );
 
         let cfg = CompressConfig {
             model_id: "m".into(),

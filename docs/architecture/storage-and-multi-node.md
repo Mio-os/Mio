@@ -1,6 +1,6 @@
 # 存储基线、一致备份与多节点隔离架构
 
-> **状态**：CANONICAL · **最后核对**：2026-12-16 · **覆盖范围**：Rust / JVM / Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-18 · **覆盖范围**：Rust / JVM / Android / Desktop
 
 本篇定义 SQLite 互通基线、凭据加密与 ZIP v3 备份格式、Android 单进程 FFI 桥以及客户端多节点 L0–L3 四层缓存隔离（决策见 [ADR-0005](../adr/0005-multi-node-four-tier-isolation.md)，边界规则见 [architecture-rules.md](../guides/architecture-rules.md)）。
 
@@ -37,7 +37,7 @@
 |---|---|---|---|
 | **L0（跨节点共享）** | 纯内容哈希 + 版本戳派生物（语法高亮、图片比例缓存） | 唯一允许跨 `nodeId` 共享的层；严禁含任何实体 ID | [WeightedLruCache.kt](../../core/model/src/main/java/com/mine/mio/core/model/cache/WeightedLruCache.kt) |
 | **L1（节点内存态）** | `BackendRouter`、`NodeCacheScope`、`RemoteFlowRegistry`（LRU `64`）、单一 SSE 连接（`2048`/订阅者合并队列） | 切节点立即销毁旧作用域、断开旧 SSE，不清旧磁盘 | [BackendRouter.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/BackendRouter.kt) · [RemoteFlowRegistry.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteFlowRegistry.kt) · [ServerEventStream.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/ServerEventStream.kt) |
-| **L2（节点磁盘缓存）** | 按 `nodeId` 隔离的 SWR 快照（元数据 `30d` TTL，会话消息 LRU `30`/16 MiB） | 全部经 `NodeStorageLayout(nodeId)` 申请路径（[RemoteMioClientFactory.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteMioClientFactory.kt) 全部 7 类二进制媒体缓存已收口进 `nodes/<id>/blobs/`）；删节点级联清根 | [NodeStorageLayout.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/remote/NodeStorageLayout.kt) · [RemoteNodeSnapshotStore.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteNodeSnapshotStore.kt) |
+| **L2（节点磁盘缓存）** | 按 `nodeId` 隔离的 SWR 快照（元数据 `30d` TTL，会话消息 LRU `12` / `6 MiB`，即 `DEFAULT_MAX_SWR_SESSIONS = 12`、`DEFAULT_MAX_SESSION_BYTES = 6 MiB`） | 全部经 `NodeStorageLayout(nodeId)` 申请路径（[RemoteMioClientFactory.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteMioClientFactory.kt) 全部 7 类二进制媒体缓存已收口进 `nodes/<id>/blobs/`）；删节点级联清根 | [NodeStorageLayout.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/remote/NodeStorageLayout.kt) · [RemoteNodeSnapshotStore.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteNodeSnapshotStore.kt) |
 | **L3（权威真相）** | 节点服务端 SQLite + 媒体/工作区文件 + 客户端本机按节点分桶的 UI 偏好与加密节点凭据 | 派生物永不回写真相 | [DesktopServerNodeStore.kt](../../core/assembly/src/main/java/com/mine/mio/core/assembly/DesktopServerNodeStore.kt) |
 
-- **双核 HTTP 路由覆盖实态**：Rust `mio-server` 共 **319** 条路由，JVM `core/server` 共 **301** 条路由（0 条 JVM 独有，**18 条 Rust 独有**，其中工作区钩子×3、Shadow 快照×2、统一技能目录×1、MCP SEP-2640/Resources×5 共 11 条已被 `core:remote` 主动调用，连接 JVM 服务端时会返回 `404`）。
+- **双核 HTTP 路由覆盖实态**（唯一机器清单见 [full_surface_registry.json](../specs/full_surface_registry.json)）：Rust `mio-server` 共登记 **279** 条规范路径路由，其中 **263** 条为双核互通（`shared-dual-core`），**16** 条为 Rust 核独有（`rust-core-endpoint`：Web 锁屏鉴权 `/auth/*`×4、`/automations/tick`、调试工具桥 `/debug/tools*`×2、`/flow/stream`、MCP `/mcp-runtime/{get-skill,read-directory}`×2、Shadow-Git 快照 `/sessions/{id}/checkpoints*`×2、`/sessions/{id}/stream`、统一技能目录 `/skills/catalog`、工作区钩子 `/workspaces/{id}/hooks*`×2；客户端直连 JVM 服务端请求这些端点时会返回 `404`）。

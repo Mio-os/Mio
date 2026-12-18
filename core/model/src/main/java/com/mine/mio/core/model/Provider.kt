@@ -29,7 +29,7 @@ enum class ProviderKind {
 // 提供商：名称 + 种类 + API 格式 + 连接配置 + 启用开关；type 创建后不再切换，身份定位一律走 id
 @Serializable
 data class Provider(
-    val id: String,
+    val id: String = "",
     val name: String,
     val type: ProviderType,
     val baseUrl: String = "",
