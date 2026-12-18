@@ -220,13 +220,46 @@ TRACK_CATALOG: list[dict[str, Any]] = [
     {
         "id": 18,
         "slug": "security_audit",
-        "name": "Security, SAST, Supply-Chain CVE & Secret Scanner",
+        "name": "Security, SAST, Supply-Chain CVE, Localhost & Secret Scanner",
         "camp": "security",
         "quota_bucket": "static_security",
         "tiers": ["T0", "T1", "T2", "T3"],
         "risk_tier": "R2",
         "module": "tools.qa_runners.security_audit_runner",
         "watch_paths": ["core-rs/", "core/", "desktop/", "tools/", "feature/", "platform/"],
+    },
+    {
+        "id": 19,
+        "slug": "git_forensics",
+        "name": "Git History & Bugfix Forensics (Churn x Complexity, Fix Clusters, Coupling, Aged Debt)",
+        "camp": "forensics",
+        "quota_bucket": "static_security",
+        "tiers": ["T2", "T3"],
+        "risk_tier": "R0",
+        "module": "tools.qa_runners.git_forensics_runner",
+        "watch_paths": ["core-rs/", "core/", "feature/", "client/", "desktop/src/"],
+    },
+    {
+        "id": 20,
+        "slug": "doc_drift_forensics",
+        "name": "Macro Doc-Gardening & Spec-vs-Code Drift Forensics (INDEX, Paths, MIO_* Envs, Quality Score)",
+        "camp": "forensics",
+        "quota_bucket": "static_security",
+        "tiers": ["T1", "T2", "T3"],
+        "risk_tier": "R0",
+        "module": "tools.qa_runners.doc_drift_runner",
+        "watch_paths": ["docs/", "AGENTS.md", "ARCHITECTURE.md", "core-rs/", "core/", "desktop/"],
+    },
+    {
+        "id": 21,
+        "slug": "db_migration_integrity",
+        "name": "All-5 SQLite DB Migration Idempotency, Dual-Core Ping-Pong & Hard-Kill WAL Crash Recovery",
+        "camp": "resilience",
+        "quota_bucket": "resilience_mutation_soak",
+        "tiers": ["T2", "T3"],
+        "risk_tier": "R2",
+        "module": "tools.qa_runners.db_migration_runner",
+        "watch_paths": ["core-rs/crates/mio-db/", "core-rs/crates/mio-knowledge/", "core/database/", "core/repository/"],
     },
 ]
 
@@ -299,6 +332,23 @@ def sample_host_load() -> dict[str, Any]:
         "available_ram_mb": round(vm.available / (1024 * 1024), 1),
         "logical_cpus": psutil.cpu_count(logical=True) or 1,
     }
+
+
+def wait_for_quiet_host(
+    max_wait_s: float = 15.0,
+    cpu_cap: float = 85.0,
+    min_ram_mb: float = 1024.0,
+) -> tuple[dict[str, Any], bool]:
+    """Anthropic infra-noise guard: wait briefly for noisy host contention to settle before timing-sensitive tracks."""
+    deadline = time.perf_counter() + max_wait_s
+    load = sample_host_load()
+    while time.perf_counter() < deadline:
+        if load["cpu_percent"] <= cpu_cap and load["available_ram_mb"] >= min_ram_mb:
+            return load, False
+        time.sleep(1.5)
+        load = sample_host_load()
+    tainted = (load["cpu_percent"] > cpu_cap) or (load["available_ram_mb"] < min_ram_mb)
+    return load, tainted
 
 
 def run_git(args: list[str], cwd: Path = REPO_ROOT) -> str:

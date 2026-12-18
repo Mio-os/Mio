@@ -60,7 +60,7 @@ def verify_track_result(result: dict[str, Any]) -> tuple[bool, list[str]]:
         violations.append(f"EVIDENCE_MISSING: invalid status '{status}'")
 
     track_id = result.get("track_id")
-    if not isinstance(track_id, int) or not (1 <= track_id <= 18):
+    if not isinstance(track_id, int) or not (1 <= track_id <= 21):
         violations.append(f"EVIDENCE_MISSING: invalid track_id '{track_id}'")
 
     # Host load telemetry (G1)
@@ -267,11 +267,33 @@ def verify_track_result(result: dict[str, Any]) -> tuple[bool, list[str]]:
             violations.append(
                 f"EVIDENCE_MISSING: Track 17 status=PASS contradicts low pass_at_k={metrics.get('pass_at_k')}"
             )
+        if metrics.get("grader_calibration_ok") is not True:
+            violations.append("EVIDENCE_MISSING: Track 17 requires grader_calibration_ok=True")
 
-    elif track_id == 18:  # Security / SAST / CVE / Secret
+    elif track_id == 18:  # Security / SAST / CVE / Secret / Localhost
         for key in ("secret_files_scanned", "sast_rules_checked", "cargo_audit_status", "pnpm_audit_status"):
             if key not in metrics:
                 violations.append(f"EVIDENCE_MISSING: Track 18 missing metric '{key}'")
+
+    elif track_id == 19:  # Git history forensics
+        if int(metrics.get("commits_analyzed") or 0) < 20:
+            violations.append("EVIDENCE_MISSING: Track 19 requires commits_analyzed >= 20")
+
+    elif track_id == 20:  # Doc drift forensics
+        if int(metrics.get("canonical_docs_checked") or 0) < 10:
+            violations.append("EVIDENCE_MISSING: Track 20 requires canonical_docs_checked >= 10")
+        if int(metrics.get("env_vars_discovered") or 0) <= 0:
+            violations.append("EVIDENCE_MISSING: Track 20 requires env_vars_discovered > 0")
+
+    elif track_id == 21:  # DB migration & WAL crash recovery
+        if int(metrics.get("dbs_checked") or 0) < 3:
+            violations.append("EVIDENCE_MISSING: Track 21 requires dbs_checked >= 3")
+        if status == "PASS" and metrics.get("integrity_all_ok") is not True:
+            violations.append("EVIDENCE_MISSING: Track 21 status=PASS contradicts integrity_all_ok != True")
+        if status == "PASS" and int(metrics.get("fk_violations") or 0) != 0:
+            violations.append("EVIDENCE_MISSING: Track 21 status=PASS contradicts fk_violations != 0")
+        if status == "PASS" and metrics.get("crash_recovery_ok") is not True:
+            violations.append("EVIDENCE_MISSING: Track 21 status=PASS contradicts crash_recovery_ok != True")
 
     return len(violations) == 0, violations
 

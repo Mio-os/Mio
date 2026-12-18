@@ -33,7 +33,7 @@ class FullStackQAv3HarnessTests(unittest.TestCase):
             sys.path.insert(0, str(REPO_ROOT))
         from tools.qa_runners import common, evidence_gate_v3
 
-        self.assertEqual(len(common.TRACK_CATALOG), 18)
+        self.assertEqual(len(common.TRACK_CATALOG), 21)
 
         # G4 Context-Budgeted Output strictly <= 40 lines even with 25 anomalies
         many_anoms = [
@@ -188,9 +188,39 @@ class FullStackQAv3HarnessTests(unittest.TestCase):
             )
             self.assertFalse(
                 evidence_gate_v3.verify_track_result(
-                    _base(17, "agent_eval", {"trials_k": 3, "pass_at_k": 0.0, "pass_pow_k": 0.0, "transcript_grade_avg": 0.5})
+                    _base(17, "agent_eval", {"trials_k": 3, "pass_at_k": 0.0, "pass_pow_k": 0.0, "transcript_grade_avg": 0.5, "grader_calibration_ok": True})
                 )[0]
             )
+            self.assertFalse(
+                evidence_gate_v3.verify_track_result(
+                    _base(17, "agent_eval", {"trials_k": 3, "pass_at_k": 1.0, "pass_pow_k": 1.0, "transcript_grade_avg": 1.0, "grader_calibration_ok": False})
+                )[0]
+            )
+            # Tracks 19, 20, 21 zero-trust negative counterexamples
+            self.assertFalse(evidence_gate_v3.verify_track_result(_base(19, "git_forensics", {"commits_analyzed": 0}))[0])
+            self.assertFalse(evidence_gate_v3.verify_track_result(_base(20, "doc_drift_forensics", {"canonical_docs_checked": 0, "env_vars_discovered": 1}))[0])
+            self.assertFalse(
+                evidence_gate_v3.verify_track_result(
+                    _base(21, "db_migration_integrity", {"dbs_checked": 1, "integrity_all_ok": True, "fk_violations": 0, "crash_recovery_ok": True})
+                )[0]
+            )
+            self.assertFalse(
+                evidence_gate_v3.verify_track_result(
+                    _base(21, "db_migration_integrity", {"dbs_checked": 5, "integrity_all_ok": True, "fk_violations": 2, "crash_recovery_ok": True})
+                )[0]
+            )
+            # Track 18 line-scoped SAST negative test: sessions_db.rs is NO LONGER blinded by whole-file exemption!
+            from tools.qa_runners import security_audit_runner
+            fake_rs = tmp_dir / "core-rs" / "crates" / "mio-db" / "src" / "sessions_db.rs"
+            fake_rs.parent.mkdir(parents=True, exist_ok=True)
+            fake_rs.write_text(
+                'fn bad(x: &str) { let _q = format!("SELECT * FROM t WHERE id={}", x); }\n'
+                'fn ok(x: &str) { let _q = format!("SELECT * FROM {}", x); // sast-ok: allowlisted table }\n',
+                encoding="utf-8",
+            )
+            _, sast_hits = security_audit_runner._scan_sast(["core-rs/crates/mio-db/src/sessions_db.rs"], root=tmp_dir)
+            self.assertEqual(len(sast_hits), 1)
+            self.assertEqual(sast_hits[0]["rule"], "RUST_SQL_FORMAT_INTERP")
             self.assertFalse(
                 evidence_gate_v3.verify_track_result(_base(1, "static_gc", {}, status="SKIPPED_CLEAN", git_tree_sha=""))[0]
             )
@@ -325,7 +355,7 @@ class FullStackQAv3HarnessTests(unittest.TestCase):
             tel_sum = query_telemetry.inspect_telemetry_dir(tel_dir)
             self.assertEqual(query_telemetry.evaluate_slos(tel_sum, max_startup_ms=800.0), [])
             self.assertEqual(len(query_telemetry.evaluate_slos(tel_sum, max_p95_ms=200.0, max_error_spans=0)), 2)
-            self.assertEqual(harness_pruner.audit_harness_pruning(tmp_dir / "qa_state", REPO_ROOT)["total_tracks"], 18)
+            self.assertEqual(harness_pruner.audit_harness_pruning(tmp_dir / "qa_state", REPO_ROOT)["total_tracks"], 21)
 
     def test_anti_cheat_shell_blocking_policy_lock_and_workflow_imports(self) -> None:
         # G10 PreToolUse blocks BOTH edit_file AND run_command shell writes/merges inside .mio-evolver-worktrees/

@@ -69,6 +69,20 @@ def _grade_tool_exec(
     return outcome_pass, round(sum(rubric.values()), 3), rubric
 
 
+def _verify_grader_calibration() -> bool:
+    """Negative calibration canary: prove broken/500/mismatched transcripts MUST score outcome_pass=False."""
+    sample_task = {
+        "id": "CALIBRATION_CANARY",
+        "calls": [{"name": "workenv_read_file", "arguments": {"path": "x.txt"}}],
+        "expect_success": True,
+        "must_contain": ["EXPECTED_TOKEN"],
+    }
+    ok_500, _, _ = _grade_tool_exec(sample_task, 500, {"results": [{"isError": False, "text": "EXPECTED_TOKEN"}]}, 12.0)
+    ok_err, _, _ = _grade_tool_exec(sample_task, 200, {"results": [{"isError": True, "text": "EXPECTED_TOKEN"}]}, 12.0)
+    ok_miss, _, _ = _grade_tool_exec(sample_task, 200, {"results": [{"isError": False, "text": "WRONG_BODY"}]}, 12.0)
+    return (not ok_500) and (not ok_err) and (not ok_miss)
+
+
 def run(
     *,
     scope: str = "diff",
@@ -79,6 +93,8 @@ def run(
 ) -> tuple[RunnerResult, str]:
     t0 = time.perf_counter()
     trials_k = 3
+    run_seed = seed if seed is not None else 20261219
+    grader_calibration_ok = _verify_grader_calibration()
     transcripts_path = out_dir / "agent_transcripts.jsonl"
     if transcripts_path.exists():
         transcripts_path.unlink()
@@ -135,6 +151,19 @@ def run(
                     ],
                     "expect_success": True,
                     "must_contain": ["MIO_EVAL_V3_PASS"],
+                },
+                {
+                    "id": "EVAL_HOLDOUT_01_SEEDED_ROUNDTRIP",
+                    "kind": "holdout",
+                    "calls": [
+                        {
+                            "name": "workenv_write_file",
+                            "arguments": {"path": f"holdout_{run_seed}.txt", "content": f"SEED_TOK_{run_seed}_OK"},
+                        },
+                        {"name": "workenv_read_file", "arguments": {"path": f"holdout_{run_seed}.txt"}},
+                    ],
+                    "expect_success": True,
+                    "must_contain": [f"SEED_TOK_{run_seed}_OK"],
                 },
             ]
 
@@ -199,12 +228,12 @@ def run(
                             file_hint="core-rs/crates/mio-tools/",
                         )
                     )
-                if task["kind"] == "capability" and p_at_k < 0.5:
+                if task["kind"] in ("capability", "holdout") and p_at_k < 0.5:
                     anomalies.append(
                         Anomaly(
                             id=f"T17_{task['id']}",
                             severity="high",
-                            summary=f"Capability eval {task['id']} failed (pass@{trials_k}={p_at_k} < 0.5)",
+                            summary=f"{task['kind'].capitalize()} eval {task['id']} failed (pass@{trials_k}={p_at_k} < 0.5)",
                             repro_command="python tools/qa_runners/run_track.py --track 17 --force",
                             remediation_hint="Inspect agent_transcripts.jsonl and verify workenv_write_file/workenv_read_file execution.",
                             file_hint="core-rs/crates/mio-tools/",
@@ -213,6 +242,18 @@ def run(
     finally:
         rmtree_windows_safe(ws_dir)
 
+    if not grader_calibration_ok:
+        anomalies.append(
+            Anomaly(
+                id="T17_GRADER_CALIBRATION_FAIL",
+                severity="fatal",
+                summary="Track 17 negative grader calibration canary passed a corrupted transcript",
+                repro_command="python tools/qa_runners/run_track.py --track 17 --force",
+                remediation_hint="Fix _grade_tool_exec() in tools/qa_runners/agent_eval_runner.py to reject HTTP 500/isError/body mismatch.",
+                file_hint="tools/qa_runners/agent_eval_runner.py",
+            )
+        )
+
     avg_pass_at_k = round(sum(t["pass_at_k"] for t in task_results) / max(1, len(task_results)), 4)
     avg_pass_pow_k = round(sum(t["pass_pow_k"] for t in task_results) / max(1, len(task_results)), 4)
     avg_transcript = round(sum(all_grades) / max(1, len(all_grades)), 4)
@@ -220,6 +261,8 @@ def run(
     rep_path = out_dir / "agent_eval_report.json"
     report = {
         "trials_k": trials_k,
+        "seed": run_seed,
+        "grader_calibration_ok": grader_calibration_ok,
         "tasks_total": len(task_results),
         "pass_at_k": avg_pass_at_k,
         "pass_pow_k": avg_pass_pow_k,

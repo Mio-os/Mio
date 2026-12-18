@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+import collections
+import hashlib
 import json
+import re
 import subprocess
 import sys
 import time
@@ -16,6 +19,79 @@ from tools.qa_runners.common import (
     RunnerResult,
     write_json_atomic,
 )
+
+
+def _check_rust_crate_dag() -> tuple[list[str], dict[str, list[str]]]:
+    """Structural architecture test: enforce Rust workspace crate layering & zero platform leaks into core-rs/crates."""
+    violations: list[str] = []
+    deps_map: dict[str, list[str]] = {}
+    crates_dir = REPO_ROOT / "core-rs" / "crates"
+    platforms_dir = REPO_ROOT / "core-rs" / "platforms"
+    platform_names = {p.name for p in platforms_dir.iterdir() if p.is_dir()} if platforms_dir.is_dir() else set()
+    dep_re = re.compile(r"^\s*(mio-[a-z0-9_-]+)\s*=", re.MULTILINE)
+
+    if crates_dir.is_dir():
+        for cdir in sorted(crates_dir.iterdir()):
+            ctoml = cdir / "Cargo.toml"
+            if not ctoml.is_file():
+                continue
+            txt = ctoml.read_text(encoding="utf-8", errors="ignore")
+            # Strip [dev-dependencies] section to inspect production dependency graph
+            prod_txt = txt.split("[dev-dependencies]", 1)[0]
+            ws_deps = sorted(set(dep_re.findall(prod_txt)) - {cdir.name})
+            deps_map[cdir.name] = ws_deps
+            if cdir.name == "mio-model" and ws_deps:
+                violations.append(f"mio-model must have 0 workspace prod deps, found {ws_deps}")
+            for d in ws_deps:
+                if d.replace("mio-platform-", "") in platform_names or d.startswith("mio-platform-"):
+                    violations.append(f"core crate {cdir.name} illegally depends on platform plug {d}")
+                if cdir.name not in ("mio-server", "mio-ffi") and d in ("mio-server", "mio-ffi"):
+                    violations.append(f"upward dependency violation: {cdir.name} -> {d}")
+    return violations, deps_map
+
+
+def _scan_clone_hotspots(window: int = 15) -> dict[str, Any]:
+    """Fast normalized 15-line shingle clone detector across Rust, JVM core & Desktop prod sources."""
+    shingles: dict[str, list[tuple[str, int]]] = collections.defaultdict(list)
+    roots = ("core-rs/crates", "core", "desktop/src")
+    exts = {".rs", ".kt", ".ts", ".tsx"}
+    files_scanned = 0
+    for r in roots:
+        rp = REPO_ROOT / r
+        if not rp.is_dir():
+            continue
+        for p in rp.rglob("*"):
+            if not p.is_file() or p.suffix.lower() not in exts:
+                continue
+            rel = p.relative_to(REPO_ROOT).as_posix()
+            if any(m in rel for m in ("/tests/", "/test/", "/jvmTest/", "/androidTest/", "api/generated/", ".test.", ".spec.")):
+                continue
+            files_scanned += 1
+            txt = p.read_text(encoding="utf-8", errors="ignore")
+            if p.suffix.lower() == ".rs" and "#[cfg(test)]" in txt:
+                txt = txt.split("#[cfg(test)]", 1)[0]
+            norm = [re.sub(r"\s+", " ", ln.strip()) for ln in txt.splitlines()]
+            norm = [ln for ln in norm if len(ln) > 3 and not ln.startswith(("//", "/*", "*", "import ", "use ", "package "))]
+            if len(norm) < window:
+                continue
+            for idx in range(0, len(norm) - window + 1, 5):
+                block = "\n".join(norm[idx : idx + window])
+                if len(block) < 220:
+                    continue
+                h = hashlib.sha1(block.encode("utf-8", errors="ignore")).hexdigest()[:12]
+                if len(shingles[h]) < 6:
+                    shingles[h].append((rel, idx + 1))
+    cross_file_clones = [
+        {"hash": h, "occurrences": locs}
+        for h, locs in shingles.items()
+        if len({loc[0] for loc in locs}) >= 2
+    ]
+    cross_file_clones.sort(key=lambda x: len(x["occurrences"]), reverse=True)
+    return {
+        "files_scanned": files_scanned,
+        "cross_file_clone_clusters": len(cross_file_clones),
+        "top_clusters": cross_file_clones[:15],
+    }
 
 
 def _run_py(script: str, args: list[str], timeout_s: int = 180) -> tuple[int, str, float]:
@@ -106,10 +182,33 @@ def run(
                 )
             )
 
+    dag_violations, dag_map = _check_rust_crate_dag()
+    report["rust_crate_dag"] = {"crates": len(dag_map), "violations": dag_violations}
+    logs.append(f"=== rust_crate_dag (crates={len(dag_map)}, violations={len(dag_violations)}) ===\n")
+    if dag_violations:
+        failed += 1
+        anomalies.append(
+            Anomaly(
+                id="T01_RUST_CRATE_DAG",
+                severity="fatal",
+                summary=f"Rust crate dependency DAG violation: {'; '.join(dag_violations[:3])}",
+                repro_command="python tools/qa_runners/run_track.py --track 1 --force",
+                remediation_hint="Move platform-specific code to core-rs/platforms/* and keep core-rs/crates/* strictly layered.",
+                file_hint="core-rs/Cargo.toml",
+            )
+        )
+    else:
+        passed += 1
+
+    clones = _scan_clone_hotspots()
+    report["clone_hotspots"] = clones
+    logs.append(f"=== clone_hotspots (files={clones['files_scanned']}, cross_file_clusters={clones['cross_file_clone_clusters']}) ===\n")
+
     rep_path = out_dir / "static_gc_report.json"
     write_json_atomic(rep_path, report)
     dur_total = round(time.perf_counter() - t0, 2)
     status = "PASS" if failed == 0 else "FAIL"
+    total_checks = len(checks) + 1
     res = RunnerResult(
         track_id=1,
         track_slug="static_gc",
@@ -119,11 +218,17 @@ def run(
         status=status,
         exit_code=0 if failed == 0 else 2,
         duration_s=dur_total,
-        cases_executed=len(checks),
+        cases_executed=total_checks,
         passed=passed,
         failed=failed,
         repro_command="python tools/qa_runners/run_track.py --track 1 --force",
-        metrics={"checks_total": len(checks), "checks_passed": passed, "checks_failed": failed},
+        metrics={
+            "checks_total": total_checks,
+            "checks_passed": passed,
+            "checks_failed": failed,
+            "rust_dag_violations": len(dag_violations),
+            "clone_clusters": clones["cross_file_clone_clusters"],
+        },
         anomalies=anomalies,
         evidence_files=[str(rep_path.resolve())],
     )
