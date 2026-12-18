@@ -6,7 +6,7 @@ import {
   Surface,
   surfaceSlotClass,
 } from "@/designsystem";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { useListAnchor } from "./ListAnchorContext";
 import {
@@ -38,7 +38,7 @@ interface UserMessageBubbleProps {
 }
 
 /** 用户消息气泡（右对齐 + 真实用户头像 + 行内编辑 + 防误触操作栏）。 */
-export function UserMessageBubble({
+export const UserMessageBubble = memo(function UserMessageBubble({
   message,
   plain,
   displayPlain,
@@ -64,9 +64,13 @@ export function UserMessageBubble({
   const [editDraft, setEditDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
 
-  const attachmentParts = message.parts.filter(
-    (p): p is Extract<ChatMessagePart, { type: "image" | "document" }> =>
-      p.type === "image" || p.type === "document",
+  const attachmentParts = useMemo(
+    () =>
+      message.parts.filter(
+        (p): p is Extract<ChatMessagePart, { type: "image" | "document" }> =>
+          p.type === "image" || p.type === "document",
+      ),
+    [message.parts],
   );
 
   async function commitEdit() {
@@ -230,4 +234,4 @@ export function UserMessageBubble({
       {confirmDialogNode}
     </div>
   );
-}
+});

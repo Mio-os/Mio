@@ -1,6 +1,8 @@
 import { AppIcons, Surface } from "@/designsystem";
-import { useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { GenerationStats, TokenUsage } from "@/api/types";
+
+export const STATS_HOVER_OPEN_DELAY_MS = 250;
 
 interface MessageStatsLineProps {
   usage?: TokenUsage | null;
@@ -22,12 +24,45 @@ function formatMs(ms: number): string {
 
 /**
  * AI 气泡底部紧凑统计行（1:1 对齐安卓 `MessageStatsLine.kt`）：
- * - 左块：`{N}req · {tps}tok/s`，悬停弹出模型用时 / 工具用时 / 首字 TTFT / 输出速度拆解；
- * - 右块：`{total} tok · 缓存{pct}%`，悬停弹出缓存命中 / 未缓存输入 / 缓存读取 / 输出精数；
+ * - 左块：`{N}req · {tps}tok/s`，悬停 250ms 后弹出模型用时 / 工具用时 / 首字 TTFT / 输出速度拆解；
+ * - 右块：`{total} tok · 缓存{pct}%`，悬停 250ms 后弹出缓存命中 / 未缓存输入 / 缓存读取 / 输出精数；
  * - 流式生成期随 `liveStats` 实时跳动，生成完自动切换落库真实值。
  */
-export function MessageStatsLine({ usage, stats, streaming = false }: MessageStatsLineProps) {
+export const MessageStatsLine = memo(function MessageStatsLine({
+  usage,
+  stats,
+  streaming = false,
+}: MessageStatsLineProps) {
   const [hovered, setHovered] = useState<"speed" | "tokens" | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
+
+  const clearHoverTimer = useCallback(() => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHoverOpen = useCallback(
+    (target: "speed" | "tokens") => {
+      clearHoverTimer();
+      hoverTimerRef.current = window.setTimeout(() => {
+        hoverTimerRef.current = null;
+        setHovered(target);
+      }, STATS_HOVER_OPEN_DELAY_MS);
+    },
+    [clearHoverTimer],
+  );
+
+  const cancelHover = useCallback(
+    (target: "speed" | "tokens") => {
+      clearHoverTimer();
+      setHovered((cur) => (cur === target ? null : cur));
+    },
+    [clearHoverTimer],
+  );
+
+  useEffect(() => clearHoverTimer, [clearHoverTimer]);
 
   const prompt = usage?.promptTokens ?? 0;
   const cached = usage?.cachedTokens ?? 0;
@@ -55,8 +90,8 @@ export function MessageStatsLine({ usage, stats, streaming = false }: MessageSta
       {hasSpeed && (
         <div
           className="relative inline-flex items-center gap-1"
-          onMouseEnter={() => setHovered("speed")}
-          onMouseLeave={() => setHovered((cur) => (cur === "speed" ? null : cur))}
+          onMouseEnter={() => scheduleHoverOpen("speed")}
+          onMouseLeave={() => cancelHover("speed")}
         >
           <AppIcons.ViewStats
             className={`h-3 w-3 shrink-0 ${streaming ? "text-[var(--mio-accent)]" : "opacity-80"}`}
@@ -93,8 +128,8 @@ export function MessageStatsLine({ usage, stats, streaming = false }: MessageSta
       {hasTokens && (
         <div
           className="relative inline-flex items-center gap-1"
-          onMouseEnter={() => setHovered("tokens")}
-          onMouseLeave={() => setHovered((cur) => (cur === "tokens" ? null : cur))}
+          onMouseEnter={() => scheduleHoverOpen("tokens")}
+          onMouseLeave={() => cancelHover("tokens")}
         >
           <AppIcons.Knowledge className="h-3 w-3 shrink-0 opacity-80" />
           <span>
@@ -126,4 +161,4 @@ export function MessageStatsLine({ usage, stats, streaming = false }: MessageSta
       )}
     </div>
   );
-}
+});

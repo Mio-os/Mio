@@ -120,7 +120,10 @@ fun bakeStaticBlurredWallpaper(
         alpha = (imageOpacity.coerceIn(0f, 1f) * 255f).roundToInt()
     }
     val safeSource = if (sourceBitmap.config == Bitmap.Config.HARDWARE) {
-        sourceBitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
+        sourceBitmap.copy(Bitmap.Config.ARGB_8888, false) ?: run {
+            out.recycle()
+            return null
+        }
     } else {
         sourceBitmap
     }
@@ -225,13 +228,14 @@ internal fun DrawScope.drawStaticGlassBackdrop(
     viewportBounds: Rect? = null,
 ) {
     val tintColor = tint.copy(alpha = GlassTintAlpha)
+    if (size.width <= 0f || size.height <= 0f) return
     if (backdrop.mode == StaticBackdropMode.PassthroughTint) {
         drawRect(tintColor)
         return
     }
     val bmp = backdrop.blurredBitmap
     val bgSize = backdrop.sizePx
-    if (bmp == null || bgSize.width <= 0 || bgSize.height <= 0 || size.width <= 0f || size.height <= 0f) {
+    if (bmp == null || bmp.width <= 0 || bmp.height <= 0 || bgSize.width <= 0 || bgSize.height <= 0) {
         drawRect(tintColor)
         return
     }

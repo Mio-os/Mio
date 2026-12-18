@@ -1,26 +1,35 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.GlassTintAlpha
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
@@ -123,14 +132,12 @@ fun ViewportClampedGlassSurface(
         return
     }
     if (glassFill == null || hazeState == null || viewportBounds == null) {
-        Surface(
-            shape = shape,
-            color = Color.Transparent,
-            contentColor = contentColor,
-            modifier = modifier.surface(style, shape, hazeState, openTop, openBottom),
-        ) {
-            val insideGlass = glassFill != null && hazeState != null
-            CompositionLocalProvider(LocalInsideGlassSurface provides insideGlass) {
+        val insideGlass = glassFill != null && hazeState != null
+        Box(modifier = modifier.surface(style, shape, hazeState, openTop, openBottom)) {
+            CompositionLocalProvider(
+                LocalContentColor provides contentColor,
+                LocalInsideGlassSurface provides insideGlass,
+            ) {
                 content()
             }
         }
@@ -237,8 +244,13 @@ private class GlassSliceState {
     var slice: IntRange? = null
 }
 
+internal val LocalStaticBackdropDrawObserver = compositionLocalOf<(() -> Unit)?> { null }
+
 // 静态预模糊玻璃壳（零每帧 Haze 多遍模糊、零 192px 切片重测、零 Constraints 262k 上限）：
-// 内容层独立落 RenderNode（placeRelativeWithLayer），滚动期间仅 drawBehind 做一次 GPU 贴图 + tint。
+// - PassthroughTint：单层扁平圆角容器（标准 background + border + shadow），零自定义 Layout/重复 clip/placeRelativeWithLayer；
+// - PreBlurredImage：外层仅持静态 shadow/clip/stroke（零 onGloballyPositioned→MutableFloatState 失效循环），
+//   滚屏壁纸切片绘制隔离在独立 graphicsLayer 背景子节点中；超 16,384px 巨型气泡自动将背景子层平移至可见切片，
+//   保证全部绘制指令严格落在该子层自身边界内（兼容 API 26–28 ViewLayer 与 captureToImage）。
 @Composable
 private fun StaticPreBlurredGlassSurface(
     style: SurfaceStyle,
@@ -252,25 +264,52 @@ private fun StaticPreBlurredGlassSurface(
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
-    val elevation = if (style.elevation > 0.dp) Modifier.shadow(style.elevation, shape) else Modifier
     val stroke = style.stroke?.let {
         if (openTop || openBottom) Modifier.segmentStroke(it, shape, openTop, openBottom)
         else Modifier.border(it.width, it.color, shape)
     } ?: Modifier
-    val needsWindowPos = backdrop.mode == StaticBackdropMode.PreBlurredImage
-    val originX = remember { mutableFloatStateOf(0f) }
-    val originY = remember { mutableFloatStateOf(0f) }
-    val posMod = if (needsWindowPos) {
-        Modifier.onGloballyPositioned { coords ->
-            val p = coords.positionInWindow()
-            if (p.x != originX.floatValue) originX.floatValue = p.x
-            if (p.y != originY.floatValue) originY.floatValue = p.y
+    if (backdrop.mode == StaticBackdropMode.PassthroughTint) {
+        val elevation = if (style.elevation > 0.dp) Modifier.shadow(style.elevation, shape) else Modifier
+        val tintColor = glassFill.tint.copy(alpha = GlassTintAlpha)
+        Box(
+            modifier = modifier
+                .then(elevation)
+                .background(tintColor, shape)
+                .then(stroke),
+        ) {
+            CompositionLocalProvider(
+                LocalContentColor provides contentColor,
+                LocalInsideGlassSurface provides true,
+            ) {
+                content()
+            }
         }
+        return
+    }
+    val bubbleState = remember { PreBlurredBubbleState() }
+    val giantSliceState = remember { mutableStateOf<IntRange?>(null) }
+    val drawObserver = LocalStaticBackdropDrawObserver.current
+    val outerClip = if (style.elevation > 0.dp) {
+        Modifier.shadow(style.elevation, shape, clip = true)
     } else {
-        Modifier
+        Modifier.clip(shape)
     }
     Layout(
         content = {
+            Box(
+                Modifier
+                    .graphicsLayer()
+                    .then(
+                        PreBlurredBackdropDrawElement(
+                            backdrop = backdrop,
+                            tint = glassFill.tint,
+                            viewportBounds = viewportBounds,
+                            bubbleState = bubbleState,
+                            giantSliceState = giantSliceState,
+                            drawObserver = drawObserver,
+                        ),
+                    ),
+            )
             Box {
                 CompositionLocalProvider(
                     LocalContentColor provides contentColor,
@@ -281,23 +320,164 @@ private fun StaticPreBlurredGlassSurface(
             }
         },
         modifier = modifier
-            .then(elevation)
-            .clip(shape)
-            .drawBehind {
-                drawStaticGlassBackdrop(
-                    backdrop = backdrop,
-                    tint = glassFill.tint,
-                    bubbleOriginX = if (needsWindowPos) originX.floatValue else 0f,
-                    bubbleOriginY = if (needsWindowPos) originY.floatValue else 0f,
-                    viewportBounds = viewportBounds?.invoke(),
-                )
-            }
-            .then(stroke)
-            .then(posMod),
+            .then(outerClip)
+            .then(stroke),
     ) { measurables, constraints ->
-        val contentPlaceable = measurables[0].measure(constraints)
-        layout(contentPlaceable.width, contentPlaceable.height) {
+        val contentPlaceable = measurables[1].measure(constraints)
+        val bubbleW = contentPlaceable.width
+        val bubbleH = contentPlaceable.height
+        if (bubbleW <= 0 || bubbleH <= 0) {
+            if (!isLookingAhead) bubbleState.update(0, 0..0)
+            return@Layout layout(bubbleW.coerceAtLeast(0), bubbleH.coerceAtLeast(0)) {
+                contentPlaceable.placeRelative(0, 0)
+            }
+        }
+        val slice = if (bubbleH <= SafeMaxBlurConstraintHeightPx) {
+            0..bubbleH
+        } else {
+            val committed = giantSliceState.value
+            if (committed != null && bubbleH == bubbleState.bubbleHeightPx && committed.last <= bubbleH) {
+                committed
+            } else {
+                val vp = viewportBounds?.invoke()
+                val vpTop = vp?.top ?: backdrop.originInWindow.y
+                val vpBottom = vp?.bottom ?: (backdrop.originInWindow.y + backdrop.sizePx.height)
+                if (vpBottom > vpTop && bubbleState.bubbleTopInWindow.isFinite()) {
+                    computeClampedGlassSlice(
+                        bubbleHeightPx = bubbleH,
+                        viewportTopPx = vpTop,
+                        viewportBottomPx = vpBottom,
+                        bubbleTopInWindowPx = bubbleState.bubbleTopInWindow,
+                        previous = bubbleState.slice,
+                    )
+                } else {
+                    0..SafeMaxBlurConstraintHeightPx
+                }
+            }
+        }
+        val sliceH = (slice.last - slice.first).coerceIn(0, SafeMaxBlurConstraintHeightPx)
+        val clampedSlice = slice.first..(slice.first + sliceH)
+        if (!isLookingAhead) {
+            bubbleState.update(bubbleH, clampedSlice)
+        }
+        // Always keep the backdrop child placed (even at 0x0 when off-screen) so Compose keeps
+        // dispatching onGloballyPositioned to PreBlurredBackdropDrawNode and restores on re-entry.
+        val backdropPlaceable = measurables[0].measure(
+            Constraints.fixed(if (sliceH > 0) bubbleW else 0, sliceH),
+        )
+        layout(bubbleW, bubbleH) {
+            backdropPlaceable.placeRelative(0, clampedSlice.first)
             contentPlaceable.placeRelativeWithLayer(0, 0)
         }
+    }
+}
+
+private class PreBlurredBubbleState {
+    var bubbleHeightPx: Int = 0
+    var slice: IntRange = 0..0
+    var bubbleTopInWindow: Float = Float.NaN
+    var drawNode: PreBlurredBackdropDrawNode? = null
+
+    fun update(heightPx: Int, nextSlice: IntRange) {
+        val changed = bubbleHeightPx != heightPx || slice != nextSlice
+        bubbleHeightPx = heightPx
+        slice = nextSlice
+        if (changed) drawNode?.invalidateDraw()
+    }
+}
+
+private data class PreBlurredBackdropDrawElement(
+    val backdrop: StaticBlurredBackdropState,
+    val tint: Color,
+    val viewportBounds: (() -> Rect?)?,
+    val bubbleState: PreBlurredBubbleState,
+    val giantSliceState: MutableState<IntRange?>,
+    val drawObserver: (() -> Unit)?,
+) : ModifierNodeElement<PreBlurredBackdropDrawNode>() {
+    override fun create(): PreBlurredBackdropDrawNode =
+        PreBlurredBackdropDrawNode(backdrop, tint, viewportBounds, bubbleState, giantSliceState, drawObserver)
+
+    override fun update(node: PreBlurredBackdropDrawNode) {
+        val changed = node.backdrop !== backdrop ||
+            node.tint != tint ||
+            node.viewportBounds !== viewportBounds ||
+            node.bubbleState !== bubbleState ||
+            node.giantSliceState !== giantSliceState ||
+            node.drawObserver !== drawObserver
+        if (node.bubbleState !== bubbleState) {
+            if (node.bubbleState.drawNode === node) node.bubbleState.drawNode = null
+            node.bubbleState = bubbleState
+            bubbleState.drawNode = node
+        }
+        node.backdrop = backdrop
+        node.tint = tint
+        node.viewportBounds = viewportBounds
+        node.giantSliceState = giantSliceState
+        node.drawObserver = drawObserver
+        if (changed) node.invalidateDraw()
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "preBlurredBackdropDraw"
+    }
+}
+
+private class PreBlurredBackdropDrawNode(
+    var backdrop: StaticBlurredBackdropState,
+    var tint: Color,
+    var viewportBounds: (() -> Rect?)?,
+    var bubbleState: PreBlurredBubbleState,
+    var giantSliceState: MutableState<IntRange?>,
+    var drawObserver: (() -> Unit)?,
+) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
+    private var originX: Float = 0f
+    private var originY: Float = 0f
+
+    override fun onAttach() {
+        bubbleState.drawNode = this
+    }
+
+    override fun onDetach() {
+        if (bubbleState.drawNode === this) bubbleState.drawNode = null
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        val p = coordinates.positionInWindow()
+        val bubbleTopY = p.y - bubbleState.slice.first
+        bubbleState.bubbleTopInWindow = bubbleTopY
+        if (bubbleState.bubbleHeightPx > SafeMaxBlurConstraintHeightPx) {
+            val vp = viewportBounds?.invoke()
+            val vpTop = vp?.top ?: backdrop.originInWindow.y
+            val vpBottom = vp?.bottom ?: (backdrop.originInWindow.y + backdrop.sizePx.height)
+            if (vpBottom > vpTop) {
+                val next = computeClampedGlassSlice(
+                    bubbleHeightPx = bubbleState.bubbleHeightPx,
+                    viewportTopPx = vpTop,
+                    viewportBottomPx = vpBottom,
+                    bubbleTopInWindowPx = bubbleTopY,
+                    previous = bubbleState.slice,
+                )
+                if (next != bubbleState.slice && next != giantSliceState.value) {
+                    giantSliceState.value = next
+                }
+            }
+        }
+        if (p.x != originX || p.y != originY) {
+            originX = p.x
+            originY = p.y
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        drawStaticGlassBackdrop(
+            backdrop = backdrop,
+            tint = tint,
+            bubbleOriginX = originX,
+            bubbleOriginY = originY,
+            viewportBounds = viewportBounds?.invoke(),
+        )
+        drawObserver?.invoke()
+        drawContent()
     }
 }

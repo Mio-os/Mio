@@ -147,7 +147,7 @@ internal fun MessageListScrollEffects(
         val settledInitialized = remember(listState, sid) { BooleanArray(1) }
         LaunchedEffect(listState, sid) {
             snapshotFlow {
-                val settled = !listState.isScrollInProgress && !scroll.touch.touching && !scroll.userScrolling
+                val settled = scroll.isSettled
                 if (!settled) {
                     null
                 } else {

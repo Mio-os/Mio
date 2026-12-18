@@ -66,10 +66,15 @@ internal class MarkdownContentCompiler(
         ) {
             return lastCompilation!!.second
         }
+        val sameVerifiedAppendChain = prevReq != null &&
+            request.input.appendChainId != 0L &&
+            request.input.appendChainId == prevReq.input.appendChainId &&
+            request.input.appendVersion >= prevReq.input.appendVersion
         val monotonicVerified = prevReq != null &&
             prevReq.epoch == request.epoch &&
             prevReq.input.documentKey == request.input.documentKey &&
-            request.input.text.length >= prevReq.input.text.length
+            request.input.text.length >= prevReq.input.text.length &&
+            sameVerifiedAppendChain
         compileStreamingArtifact(
             compiler = compiler,
             content = request.input.text,

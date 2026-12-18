@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { RegexScript } from "@/api/configTypes";
 import type {
@@ -136,12 +136,29 @@ export const MessageBubble = memo(function MessageBubble({
   const versionIdx = versionList ? versionList.indexOf(message.id) : -1;
   const timeLabel = showDateTime ? formatDateTime(message.createdAt) : null;
 
-  async function handleCopy() {
+  const handleCopy = useCallback(() => {
     if (!copyableText) return;
-    await navigator.clipboard.writeText(copyableText).catch(() => {});
+    void navigator.clipboard.writeText(copyableText).catch(() => {});
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1400);
-  }
+  }, [copyableText]);
+
+  const handleRequestRegenerate = useCallback(() => {
+    if (!onRegenerate) return;
+    if (hasDownstreamMessages) {
+      setPendingConfirm("regenerate");
+    } else {
+      onRegenerate(message.id);
+    }
+  }, [hasDownstreamMessages, message.id, onRegenerate]);
+
+  const handleRequestReset = useCallback(() => {
+    setPendingConfirm("reset");
+  }, []);
+
+  const handleRequestDelete = useCallback(() => {
+    setPendingConfirm("delete");
+  }, []);
 
   async function handleToggleSpeak() {
     if (speaking) {
@@ -159,41 +176,43 @@ export const MessageBubble = memo(function MessageBubble({
     }
   }
 
-  const confirmDialogNode = (
-    <ConfirmDialog
-      open={pendingConfirm !== null}
-      title={
-        pendingConfirm === "regenerate"
-          ? "重新生成并清空后续对话"
-          : pendingConfirm === "reset"
-            ? "清空后续消息"
-            : "删除消息"
-      }
-      description={
-        pendingConfirm === "regenerate"
-          ? "重新生成此消息会永久删除其后的全部对话。如需保留原路线，请先在侧边栏使用「创建分支」。"
-          : pendingConfirm === "reset"
-            ? "确定清空此条消息之后的全部后续对话？此操作不可撤销。"
-            : "确定删除这条消息？删除后将无法恢复。"
-      }
-      confirmLabel={
-        pendingConfirm === "regenerate"
-          ? "确认重新生成"
-          : pendingConfirm === "reset"
-            ? "确认清空"
-            : "确认删除"
-      }
-      danger
-      onConfirm={() => {
-        const kind = pendingConfirm;
-        setPendingConfirm(null);
-        if (kind === "regenerate") onRegenerate?.(message.id);
-        if (kind === "reset") onResetAfter?.(message.id);
-        if (kind === "delete") onDelete?.(message.id);
-      }}
-      onClose={() => setPendingConfirm(null)}
-    />
-  );
+  // 仅在真正打开确认框时按需挂载 ConfirmDialog，避免 40-80 条气泡常驻隐藏弹窗子树
+  const confirmDialogNode =
+    pendingConfirm !== null ? (
+      <ConfirmDialog
+        open
+        title={
+          pendingConfirm === "regenerate"
+            ? "重新生成并清空后续对话"
+            : pendingConfirm === "reset"
+              ? "清空后续消息"
+              : "删除消息"
+        }
+        description={
+          pendingConfirm === "regenerate"
+            ? "重新生成此消息会永久删除其后的全部对话。如需保留原路线，请先在侧边栏使用「创建分支」。"
+            : pendingConfirm === "reset"
+              ? "确定清空此条消息之后的全部后续对话？此操作不可撤销。"
+              : "确定删除这条消息？删除后将无法恢复。"
+        }
+        confirmLabel={
+          pendingConfirm === "regenerate"
+            ? "确认重新生成"
+            : pendingConfirm === "reset"
+              ? "确认清空"
+              : "确认删除"
+        }
+        danger
+        onConfirm={() => {
+          const kind = pendingConfirm;
+          setPendingConfirm(null);
+          if (kind === "regenerate") onRegenerate?.(message.id);
+          if (kind === "reset") onResetAfter?.(message.id);
+          if (kind === "delete") onDelete?.(message.id);
+        }}
+        onClose={() => setPendingConfirm(null)}
+      />
+    ) : null;
 
   if (isUser) {
     const rawPlain = extractEditableText(message.parts);
@@ -213,20 +232,11 @@ export const MessageBubble = memo(function MessageBubble({
         showMessageBubble={showMessageBubble}
         userName={userName}
         userAvatarUrl={userAvatarUrl}
-        onCopy={() => void handleCopy()}
-        onRequestRegenerate={
-          !isSummaryMsg && onRegenerate
-            ? () =>
-                hasDownstreamMessages
-                  ? setPendingConfirm("regenerate")
-                  : onRegenerate(message.id)
-            : undefined
-        }
+        onCopy={handleCopy}
+        onRequestRegenerate={!isSummaryMsg && onRegenerate ? handleRequestRegenerate : undefined}
         onEditMessage={onEditMessage}
-        onRequestReset={
-          onResetAfter && hasDownstreamMessages ? () => setPendingConfirm("reset") : undefined
-        }
-        onRequestDelete={onDelete ? () => setPendingConfirm("delete") : undefined}
+        onRequestReset={onResetAfter && hasDownstreamMessages ? handleRequestReset : undefined}
+        onRequestDelete={onDelete ? handleRequestDelete : undefined}
         confirmDialogNode={confirmDialogNode}
       />
     );

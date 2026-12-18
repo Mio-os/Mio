@@ -1,5 +1,5 @@
 import { AppIcons, Surface } from "@/designsystem";
-import { useMemo, type MutableRefObject } from "react";
+import { useMemo, type CSSProperties, type MutableRefObject } from "react";
 import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
@@ -72,6 +72,8 @@ export function MessageTimeline({
 }: MessageTimelineProps) {
   const pinUserMessage = usePreferencesStore((s) => s.pinUserMessage);
   const showMessageNav = usePreferencesStore((s) => s.showMessageNav);
+  const bgMode = usePreferencesStore((s) => s.bgMode);
+  const bgSolidColor = usePreferencesStore((s) => s.bgSolidColor);
 
   const modelMap = useMemo(() => {
     const map = new Map<string, ModelInfo>();
@@ -82,6 +84,19 @@ export function MessageTimeline({
   const hasUserMessage = useMemo(
     () => messages.some((m) => m.role === "User"),
     [messages],
+  );
+
+  // 仅当存在带深度窗口（minDepth/maxDepth）的显示正则脚本时，历史消息才依赖动态 messageDepth；否则恒传 0 保活 React.memo
+  const hasDepthDependentRegex = useMemo(
+    () =>
+      Boolean(
+        displayRegexScripts?.some(
+          (s) =>
+            !s.disabled &&
+            ((s.minDepth != null && s.minDepth >= 0) || (s.maxDepth != null && s.maxDepth >= 0)),
+        ),
+      ),
+    [displayRegexScripts],
   );
 
   const allItems = useMemo<TimelineRenderItem[]>(() => {
@@ -143,15 +158,30 @@ export function MessageTimeline({
     return <div className="h-full w-full" />;
   }
 
+  const showNavPill = showMessageNav && scroll.userMessageIds.length > 0;
+  const showFloatingControls = showNavPill || scroll.showJumpBottom;
+  const showTopFadeOverlay = bgMode === "default" || bgMode === "solid";
+  const topFadeStyle =
+    bgMode === "solid" && bgSolidColor
+      ? ({ "--mio-top-fade-color": bgSolidColor } as CSSProperties)
+      : undefined;
+
   return (
     <ListAnchorProvider value={scroll.anchorActions}>
       <div className="relative flex h-full w-full flex-col pt-[var(--mio-top-bar-inset,54px)]">
+        {showTopFadeOverlay && (
+          <div
+            aria-hidden="true"
+            style={topFadeStyle}
+            className="mio-scroll-top-fade-overlay pointer-events-none absolute left-0 right-[6px] top-[var(--mio-top-bar-inset,54px)] z-10 h-[14px]"
+          />
+        )}
         <div
           ref={scroll.setScrollNode}
           onScroll={scroll.handleScroll}
           onWheel={scroll.handleWheel}
           style={{ paddingBottom: `${bottomInset}px` }}
-          className="mio-scroll-reserved mio-scroll-top-fade min-h-0 flex-1 pl-4 pr-[10px] pt-4 sm:pl-6 sm:pr-[18px]"
+          className="mio-scroll-reserved min-h-0 flex-1 pl-4 pr-[10px] pt-4 sm:pl-6 sm:pr-[18px]"
         >
           <div
             ref={scroll.setContentNode}
@@ -176,13 +206,14 @@ export function MessageTimeline({
                 ? modelMap.get(item.message.modelId)
                 : undefined;
               const isLast = idx === scroll.visibleItems.length - 1;
-              const messageDepth = scroll.visibleItems.length - 1 - idx;
+              const messageDepth = hasDepthDependentRegex ? scroll.visibleItems.length - 1 - idx : 0;
               const isGreeting = !hasUserMessage && item.message.role === "Assistant";
               const hasDownstreamMessages = !isLast;
               return (
                 <div
                   key={item.key}
                   data-message-id={item.message.id}
+                  className="mio-message-row"
                   style={
                     isLast && scroll.resolvedStageMinH > 0
                       ? { minHeight: `${scroll.resolvedStageMinH}px` }
@@ -235,51 +266,48 @@ export function MessageTimeline({
           </div>
         </div>
 
-        <div
-          style={{ bottom: `${bottomInset}px` }}
-          className="pointer-events-auto absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
-        >
-          {showMessageNav && scroll.userMessageIds.length > 0 && (
-            <Surface slot="pill" className="flex flex-col items-center gap-0.5 rounded-full p-1">
-              <button
-                type="button"
-                onClick={() => scroll.jumpRelativeUser(-1)}
-                aria-label="上一条提问"
-                title="上一条提问"
-                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
-              >
-                <AppIcons.ChevronLeft className="h-4 w-4 rotate-90" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scroll.jumpRelativeUser(1)}
-                aria-label="下一条提问"
-                title="下一条提问"
-                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
-              >
-                <AppIcons.ChevronRight className="h-4 w-4 rotate-90" />
-              </button>
-            </Surface>
-          )}
-
-          <Surface
-            as="button"
-            type="button"
-            slot="pill"
-            onClick={scroll.handleJumpBottom}
-            aria-label="回到底部"
-            tabIndex={scroll.showJumpBottom ? 0 : -1}
-            style={{
-              opacity: scroll.showJumpBottom ? 1 : 0,
-              transform: scroll.showJumpBottom ? "scale(1)" : "scale(0.6)",
-            }}
-            className={`mio-tactile inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)] transition-[opacity,transform] duration-180 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              scroll.showJumpBottom ? "pointer-events-auto" : "pointer-events-none"
-            }`}
+        {showFloatingControls && (
+          <div
+            style={{ bottom: `${bottomInset}px` }}
+            className="pointer-events-auto absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
           >
-            <AppIcons.JumpToBottom className="h-5 w-5" />
-          </Surface>
-        </div>
+            {showNavPill && (
+              <Surface slot="pill" className="flex flex-col items-center gap-0.5 rounded-full p-1">
+                <button
+                  type="button"
+                  onClick={() => scroll.jumpRelativeUser(-1)}
+                  aria-label="上一条提问"
+                  title="上一条提问"
+                  className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
+                >
+                  <AppIcons.ChevronLeft className="h-4 w-4 rotate-90" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scroll.jumpRelativeUser(1)}
+                  aria-label="下一条提问"
+                  title="下一条提问"
+                  className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
+                >
+                  <AppIcons.ChevronRight className="h-4 w-4 rotate-90" />
+                </button>
+              </Surface>
+            )}
+
+            {scroll.showJumpBottom && (
+              <Surface
+                as="button"
+                type="button"
+                slot="pill"
+                onClick={scroll.handleJumpBottom}
+                aria-label="回到底部"
+                className="mio-pop-in mio-tactile inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)]"
+              >
+                <AppIcons.JumpToBottom className="h-5 w-5" />
+              </Surface>
+            )}
+          </div>
+        )}
       </div>
     </ListAnchorProvider>
   );

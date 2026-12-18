@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
 import com.mine.mio.feature.chat.message.parts.MessagePhase
@@ -56,13 +57,8 @@ internal fun LazyListScope.messageItems(
     itemsIndexed(
         rows,
         key = { _, row -> row.key(messages) },
-        contentType = { _, row ->
-            val message = messages[row.index]
-            when {
-                message.role == ChatRole.User && message.source != MessageSource.USER -> "trigger"
-                message.role == ChatRole.User -> "user_message"
-                else -> "assistant_message"
-            }
+        contentType = { rowIndex, row ->
+            messageRowContentType(messages[row.index], streaming = generating && rowIndex == rows.lastIndex)
         },
     ) { rowIndex, row ->
         val index = row.index
@@ -167,3 +163,34 @@ internal fun LazyListScope.messageItems(
 
 // 等待指示器 item 的稳定 key（与消息 id 不冲突）
 private const val GeneratingIndicatorItemKey = "generating-indicator"
+
+internal const val AssistantRichTextCharsThreshold = 600
+
+// 区分轻量/重型消息行 contentType，供 Compose LazyLayoutPrefetchState 精确统计每类行的平均组合与测量耗时；
+// 流式生成中的助手消息恒定归为 assistant_rich，避免流式增长跨越 600 字阈值中途切 contentType。
+internal fun messageRowContentType(message: ChatMessage, streaming: Boolean = false): String {
+    if (message.role == ChatRole.User) {
+        return if (message.source != MessageSource.USER) "trigger" else "user_message"
+    }
+    if (streaming) return "assistant_rich"
+    var textChars = 0
+    for (part in message.parts) {
+        when (part) {
+            is ChatMessagePart.Text -> {
+                textChars += part.content.length
+                if (textChars >= AssistantRichTextCharsThreshold) return "assistant_rich"
+            }
+            is ChatMessagePart.Thinking,
+            is ChatMessagePart.Tool,
+            is ChatMessagePart.Hook,
+            is ChatMessagePart.Image,
+            is ChatMessagePart.Document,
+            is ChatMessagePart.WebSearch,
+            is ChatMessagePart.A2ui,
+            is ChatMessagePart.McpApp,
+            is ChatMessagePart.Summary,
+            is ChatMessagePart.Deliverable -> return "assistant_rich"
+        }
+    }
+    return "assistant_short"
+}

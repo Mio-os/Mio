@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { getShellCapabilities, hasNodeCapability } from "@/api/capabilities";
@@ -40,8 +40,8 @@ function scheduleIdleWork(fn: () => void, timeout = 1800): () => void {
 }
 
 /**
- * 桌面端顶层外壳（整幅剪裁画布 + 轻量热保活五大主舞台 + 启动空闲预热与悬停预取）：
- * - 已访问主页面切换时不卸载组件树，隐藏时自动暂停动画/轮询，二次切回 0ms 瞬切；
+ * 桌面端顶层外壳（整幅剪裁画布 + 按需首次挂载并热保活五大主舞台 + 启动空闲数据预热与悬停预取）：
+ * - 未访问的次级页面延后至首次访问时挂载，避免聊天首屏与滚动期常驻千级离屏 DOM；已访问页面切走不卸载，隐藏时自动暂停动画/轮询；
  * - 启动首屏稳定后自动空闲预热主页统计、桌宠动画包与当前会话日志，消除首次进入顿挫；
  * - 鼠标悬停顶部导航胶囊 55ms 提前预取目标页数据，点击瞬间即刻出图。
  */
@@ -187,41 +187,6 @@ export function AppShell() {
       setMobileSidebarOpen(false);
     }
   }, [fluid.isMobile, mobileSidebarOpen]);
-
-  // 启动空闲期错峰预挂其余主舞台（低优先级 startTransition：用户有点击立刻让路，预挂完首次切换 0ms 瞬切）
-  useEffect(() => {
-    const queue: AppPage[] = ["home", "creation", "settings", "pets"];
-    let idx = 0;
-    let cancelled = false;
-    let cancelIdle: (() => void) | null = null;
-    let timer: number | null = null;
-
-    const mountNext = () => {
-      if (cancelled || idx >= queue.length) return;
-      const target = queue[idx++];
-      cancelIdle = scheduleIdleWork(() => {
-        if (cancelled) return;
-        startTransition(() => {
-          setVisitedPages((prev) => {
-            if (prev.has(target)) return prev;
-            const next = new Set(prev);
-            next.add(target);
-            return next;
-          });
-        });
-        if (idx < queue.length) {
-          timer = window.setTimeout(mountNext, 360);
-        }
-      }, 2200);
-    };
-
-    timer = window.setTimeout(mountNext, 900);
-    return () => {
-      cancelled = true;
-      cancelIdle?.();
-      if (timer !== null) window.clearTimeout(timer);
-    };
-  }, []);
 
   // 启动空闲期后台预热：桌宠内置包渐进绘制（零主线程卡顿）
   useEffect(() => {
@@ -455,8 +420,8 @@ export function AppShell() {
           <ChatPage connected={connected} visible={isChat} />
         </div>
 
-        {/* 2. 主页（首次访问后热保活） */}
-        {visitedPages.has("home") && (
+        {/* 2. 主页（首次访问首帧即同步挂载，后续热保活） */}
+        {(isHome || visitedPages.has("home")) && (
           <div
             aria-hidden={!isHome}
             className={isHome ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
@@ -465,8 +430,8 @@ export function AppShell() {
           </div>
         )}
 
-        {/* 3. 伙伴（首次访问后热保活，隐藏时自动暂停 Canvas rAF） */}
-        {visitedPages.has("pets") && (
+        {/* 3. 伙伴（首次访问首帧即同步挂载，后续热保活，隐藏时自动暂停 Canvas rAF） */}
+        {(isPets || visitedPages.has("pets")) && (
           <div
             aria-hidden={!isPets}
             className={isPets ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
@@ -475,8 +440,8 @@ export function AppShell() {
           </div>
         )}
 
-        {/* 4. 创作库（首次访问后热保活，隐藏时自动暂停任务轮询） */}
-        {visitedPages.has("creation") && (
+        {/* 4. 创作库（首次访问首帧即同步挂载，后续热保活，隐藏时自动暂停任务轮询） */}
+        {(isCreation || visitedPages.has("creation")) && (
           <div
             aria-hidden={!isCreation}
             className={isCreation ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
@@ -485,8 +450,8 @@ export function AppShell() {
           </div>
         )}
 
-        {/* 5. 设置（首次访问后热保活，切回原地保留左侧目录与滚动位置） */}
-        {visitedPages.has("settings") && (
+        {/* 5. 设置（首次访问首帧即同步挂载，后续热保活，切回原地保留左侧目录与滚动位置） */}
+        {(isSettings || visitedPages.has("settings")) && (
           <div
             aria-hidden={!isSettings}
             className={isSettings ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}

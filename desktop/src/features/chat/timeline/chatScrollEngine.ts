@@ -148,6 +148,164 @@ export function clearAllSavedScrolls(): void {
   savedScrollMap.clear();
 }
 
+export const SAVED_BOTTOM_BAND_PX = 8;
+export const SCROLL_END_SAFETY_MS = 220;
+
+export function getOverhangPx(el: HTMLElement): number {
+  return Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight);
+}
+
+function escapeAttrValue(val: string): string {
+  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+    return CSS.escape(val);
+  }
+  return val.replace(/["\\]/g, "\\$&");
+}
+
+export function findMessageRow(container: HTMLElement, messageId: string): HTMLElement | null {
+  return container.querySelector<HTMLElement>(`[data-message-id="${escapeAttrValue(messageId)}"]`);
+}
+
+export function scrollContainerTo(el: HTMLElement, top: number, behavior: ScrollBehavior): void {
+  if (typeof el.scrollTo === "function") {
+    el.scrollTo({ top, behavior });
+  } else {
+    el.scrollTop = top;
+  }
+}
+
+/**
+ * 在滚动稳定（`scrollend` / 220ms 防抖安全网 / 卸载切换收尾）时采样当前视口锚点并落盘；
+ * 若传入 `allowedMessageIds`，则仅当 DOM 行归属该会话时写入，杜绝切会话瞬态串写。
+ */
+export function recordSessionScrollFor(
+  targetSessionId: string | null,
+  el: HTMLElement,
+  allowedMessageIds?: ReadonlySet<string>,
+): void {
+  if (!targetSessionId || el.clientHeight === 0) return;
+  if (getOverhangPx(el) <= SAVED_BOTTOM_BAND_PX) {
+    if (allowedMessageIds) {
+      const firstRow = el.querySelector<HTMLElement>("[data-message-id]");
+      const firstId = firstRow?.dataset.messageId;
+      if (!firstId || !allowedMessageIds.has(firstId)) return;
+    }
+    writeSavedScroll(targetSessionId, { kind: "bottom" });
+    return;
+  }
+  const rows = el.querySelectorAll<HTMLElement>("[data-message-id]");
+  const containerTop = el.getBoundingClientRect().top;
+  for (const row of rows) {
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom > containerTop + 8) {
+      const mid = row.dataset.messageId;
+      if (mid && (!allowedMessageIds || allowedMessageIds.has(mid))) {
+        writeSavedScroll(targetSessionId, {
+          kind: "anchor",
+          messageId: mid,
+          offsetPx: Math.round(containerTop - rect.top),
+        });
+      }
+      return;
+    }
+  }
+}
+
+/**
+ * 滚动锚点落盘调度器（原生 `scrollend` + 220ms 防抖安全网 + 全路径统一会话所有权守卫）：
+ * - 活跃滚动期间零 `querySelectorAll` / `getBoundingClientRect`；
+ * - 每次 `scroll` 标记脏态并重置 220ms 安全网定时器；原生 `scrollend` 触发时立即取消定时器并冲刷一次；
+ * - 任意冲刷入口（`scrollend` / 安全网定时器 / 节点卸载 / 切会话 / 隐藏页签）均强校验 `dirty` 与 `ownedMessageIds`。
+ */
+export class ScrollAnchorTracker {
+  private committedSessionId: string | null;
+  private ownedSessionId: string | null = null;
+  private ownedMessageIds: ReadonlySet<string> = new Set();
+  private dirty = false;
+  private safetyTimerId: number | null = null;
+  private attachedEl: HTMLDivElement | null = null;
+  private scrollEndHandler: (() => void) | null = null;
+
+  constructor(initialSessionId: string | null) {
+    this.committedSessionId = initialSessionId;
+  }
+
+  clearTimer(): void {
+    if (this.safetyTimerId !== null) {
+      window.clearTimeout(this.safetyTimerId);
+      this.safetyTimerId = null;
+    }
+  }
+
+  markDirty(): void {
+    this.dirty = true;
+    this.clearTimer();
+    this.safetyTimerId = window.setTimeout(() => {
+      this.safetyTimerId = null;
+      this.flush();
+    }, SCROLL_END_SAFETY_MS);
+  }
+
+  beginSession(sessionId: string | null): () => void {
+    this.committedSessionId = sessionId;
+    this.clearTimer();
+    this.dirty = false;
+    return () => {
+      this.flush(this.attachedEl, sessionId);
+    };
+  }
+
+  syncOwnedMessages(
+    sessionId: string | null,
+    loading: boolean,
+    messageIds: readonly string[],
+  ): void {
+    if (loading || sessionId !== this.committedSessionId) return;
+    this.ownedSessionId = sessionId;
+    this.ownedMessageIds = new Set(messageIds);
+  }
+
+  attachElement(node: HTMLDivElement | null): void {
+    if (this.attachedEl && this.attachedEl !== node) {
+      this.flush(this.attachedEl);
+      if (this.scrollEndHandler) {
+        this.attachedEl.removeEventListener("scrollend", this.scrollEndHandler);
+      }
+      this.attachedEl = null;
+      this.scrollEndHandler = null;
+    }
+    if (node && this.attachedEl !== node) {
+      const handler = () => {
+        this.flush(node);
+      };
+      node.addEventListener("scrollend", handler, { passive: true });
+      this.attachedEl = node;
+      this.scrollEndHandler = handler;
+    }
+  }
+
+  flush(
+    el: HTMLElement | null = this.attachedEl,
+    targetSessionId: string | null = this.committedSessionId,
+  ): void {
+    this.clearTimer();
+    if (!this.dirty) return;
+    this.dirty = false;
+    if (!el || !targetSessionId) return;
+    if (this.ownedSessionId !== targetSessionId || this.ownedMessageIds.size === 0) return;
+    recordSessionScrollFor(targetSessionId, el, this.ownedMessageIds);
+  }
+
+  dispose(): void {
+    this.flush();
+    if (this.attachedEl && this.scrollEndHandler) {
+      this.attachedEl.removeEventListener("scrollend", this.scrollEndHandler);
+    }
+    this.attachedEl = null;
+    this.scrollEndHandler = null;
+  }
+}
+
 registerNodeScopeReset(() => {
   savedScrollMap.clear();
 });

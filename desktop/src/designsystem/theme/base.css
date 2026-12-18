@@ -102,6 +102,28 @@ summary:focus-visible,
   mask-image: linear-gradient(to bottom, transparent 0px, black 14px);
 }
 
+/* 隐藏态后台标签页彻底剥离遮罩，避免离屏 DOM 残留 mask-image 合成层 */
+[aria-hidden="true"] .mio-scroll-top-fade {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* 聊天主时间线轻量顶部微羽化覆盖条（替代整容器 mask-image，消除每帧整屏 DstIn 离屏 RenderPass） */
+.mio-scroll-top-fade-overlay {
+  background: linear-gradient(to bottom, var(--mio-top-fade-color, var(--mio-bg)) 0%, transparent 100%);
+}
+
+/* 单条聊天消息行安全隔离：仅启用 layout + style containment（严禁 content-visibility: auto 以防 Chromium 滚动锚点回弹） */
+.mio-message-row {
+  position: relative;
+  contain: layout style;
+}
+
+.mio-message-row:hover,
+.mio-message-row:focus-within {
+  z-index: 2;
+}
+
 /* 侧边栏/紧凑浮层无滚动条（保留滚轮与触控板顺滑滚动，零占宽、零横向抖动） */
 .mio-scroll-hidden {
   scrollbar-width: none;

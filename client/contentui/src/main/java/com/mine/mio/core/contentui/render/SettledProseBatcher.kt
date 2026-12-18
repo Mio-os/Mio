@@ -3,8 +3,8 @@ package com.mine.mio.core.contentui.render
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
 
-private const val MaxProseRunBlocks = 16
-private const val MaxProseRunChars = 2_400
+private const val MaxProseRunBlocks = SettledProseChunkSize
+private const val MaxProseRunChars = 1_600
 private const val MaxSingleProseChars = 2_048
 private const val MaxSingleProseInlineNodes = 128
 private const val MinStandaloneListItems = 3

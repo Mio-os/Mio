@@ -4,7 +4,7 @@
  * 外部模块一律从 `@/shared` 导入，禁止穿透内部子路径。
  */
 
-export { MarkdownRenderer } from "./render/MarkdownRenderer";
+export { isPlainProseText, MarkdownRenderer } from "./render/MarkdownRenderer";
 export { A2uiCard } from "./render/A2uiCard";
 export { HostDirectoryBrowserPanel } from "./hostfs/HostDirectoryBrowserPanel";
 export { NodeFilePreviewModal } from "./hostfs/NodeFilePreviewModal";

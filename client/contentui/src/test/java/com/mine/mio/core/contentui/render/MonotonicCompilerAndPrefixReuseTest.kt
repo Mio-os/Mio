@@ -149,4 +149,42 @@ class MonotonicCompilerAndPrefixReuseTest {
         assertFalse(in3.isProvenAppendOf(in2))
         assertFalse(continuesContentInput(in2, in3))
     }
+
+    @Test
+    fun markdownContentCompilerDoesNotBorrowStalePrefixWhenUnstampedDocumentReplacesText() {
+        val compiler = MarkdownContentCompiler(latex = false)
+        val firstReq = com.mine.mio.core.contentui.ContentRequest(
+            input = ContentInput(
+                documentKey = "reply:body:0",
+                text = "Alpha continues.\n\nBravo continues.\n\nCharlie continues.",
+                sourceFinished = true,
+                configurationKey = "latex:false",
+            ),
+            epoch = 0L,
+            revision = 1L,
+        )
+        val secondReq = com.mine.mio.core.contentui.ContentRequest(
+            input = ContentInput(
+                documentKey = "reply:body:0",
+                text = "BODY_START replaced with a completely different longer message.\n\nSecond new paragraph.\n\nBODY_END_1",
+                sourceFinished = false,
+                configurationKey = "latex:false",
+            ),
+            epoch = 0L,
+            revision = 2L,
+        )
+        kotlinx.coroutines.runBlocking {
+            compiler.prepare(firstReq)
+            val second = compiler.prepare(secondReq)
+            val rendered = second.blocks.joinToString("\n") { block ->
+                when (block) {
+                    is com.mine.mio.core.contentui.document.DocumentBlock.Paragraph ->
+                        block.inlines.filterIsInstance<com.mine.mio.core.contentui.document.InlineNode.Text>().joinToString("") { it.value }
+                    else -> ""
+                }
+            }
+            assertTrue(rendered.startsWith("BODY_START"), "Expected replaced content to start with BODY_START, got: $rendered")
+            assertFalse("Alpha" in rendered, "Stale prefix from previous document must never leak: $rendered")
+        }
+    }
 }
