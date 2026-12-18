@@ -1,5 +1,7 @@
 package com.mine.mio.core.websandbox
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -9,6 +11,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -118,5 +121,88 @@ class SandboxBridgeTest {
         val decoded = Json.parseToJsonElement(reply).jsonObject
         assertEquals("r7", decoded["reqId"]!!.jsonPrimitive.content)
         assertEquals("pong", decoded["result"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `分发器必重抛 CancellationException 与 Error 绝不静默吞掉`() = runTest {
+        val dispatcher = SandboxBridgeDispatcher()
+        dispatcher.register("cancel") { _ -> throw CancellationException("cancelled") }
+        dispatcher.register("fatal") { _ -> throw AssertionError("fatal error") }
+
+        var caughtCancel = false
+        try {
+            dispatcher.dispatch("cancel", JsonObject(emptyMap()))
+        } catch (_: CancellationException) {
+            caughtCancel = true
+        }
+        assertTrue(caughtCancel, "CancellationException must propagate")
+
+        var caughtError = false
+        try {
+            dispatcher.dispatch("fatal", JsonObject(emptyMap()))
+        } catch (_: AssertionError) {
+            caughtError = true
+        }
+        assertTrue(caughtError, "java.lang.Error must propagate")
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `SandboxBridgeMount 拒绝非主帧 iframe 消息且仅接受主帧消息`() = runTest {
+        var calls = 0
+        val dispatcher = SandboxBridgeDispatcher().apply {
+            register("ping") { _ ->
+                calls++
+                JsonPrimitive("pong")
+            }
+        }
+        val mount = SandboxBridgeMount(
+            scope = this,
+            dispatcher = dispatcher,
+            allowedOriginRules = setOf("https://plugin.mio.local"),
+        )
+        val replies = mutableListOf<String>()
+        val msg = """{"kind":"bridge-call","reqId":"r1","cmd":"ping"}"""
+
+        // 反例：isMainFrame = false（子 iframe）必须直接拒收，不入分发、不回执
+        assertFalse(mount.handleMessage(msg, isMainFrame = false) { replies += it })
+        advanceUntilIdle()
+        assertEquals(0, calls)
+        assertTrue(replies.isEmpty())
+
+        // 正例：isMainFrame = true 正常分发并回执
+        assertTrue(mount.handleMessage(msg, isMainFrame = true) { replies += it })
+        advanceUntilIdle()
+        assertEquals(1, calls)
+        assertEquals(1, replies.size)
+        val replyObj = Json.parseToJsonElement(replies.single()).jsonObject
+        assertEquals("pong", replyObj["result"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `SandboxMountSlot 的 detach(wrongView) 绝不误拆当前活跃视图`() {
+        val slot = SandboxMountSlot<Any>()
+        val view1 = Any()
+        val view2 = Any()
+        val detached = mutableListOf<Any>()
+        val attached = mutableListOf<Any>()
+
+        slot.attach(view1, detachCurrent = { detached += it }, attachNext = { attached += it })
+        assertSame(view1, slot.current)
+
+        // 重载切换到 view2：自动卸载 view1 并挂上 view2
+        slot.attach(view2, detachCurrent = { detached += it }, attachNext = { attached += it })
+        assertSame(view2, slot.current)
+        assertEquals(listOf(view1), detached)
+
+        // 反例：旧 view1 延迟触发 onDispose -> detach(view1) 不得拆掉活跃中的 view2
+        assertFalse(slot.detach(expected = view1, detachCurrent = { detached += it }))
+        assertSame(view2, slot.current)
+        assertEquals(listOf(view1), detached)
+
+        // 正例：精确传入当前 view2 或 null 可正常卸载
+        assertTrue(slot.detach(expected = view2, detachCurrent = { detached += it }))
+        assertNull(slot.current)
+        assertEquals(listOf(view1, view2), detached)
     }
 }

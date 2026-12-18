@@ -7,6 +7,7 @@ import com.mine.mio.core.browser.BrowserReadRequest
 import com.mine.mio.core.browser.BrowserResult
 import com.mine.mio.core.browser.sanitizeReadSelector
 import com.mine.mio.core.browser.toToolResult
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.tools.local.webgrab.WebGrabTextFormat
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -152,7 +153,11 @@ internal object AndroidBrowserHostBridge {
             "scroll" -> handleLegacyScroll(backend, sid, payload)
             "eval_js" -> {
                 maybeSwitchTab(backend, payload.optStr("tabId"))
-                val res = backend.evalJs(sid, payload.str("script"), timeoutMs = 15_000L)
+                val timeoutMs = (payload.optLong("timeoutMs") ?: payload.optLong("timeout_ms"))
+                    ?.takeIf { it > 0L }
+                    ?.coerceIn(500L, 15_000L)
+                    ?: 15_000L
+                val res = backend.evalJs(sid, payload.str("script"), timeoutMs = timeoutMs)
                 val status = res.optStr("status").orEmpty()
                 if (status.isNotEmpty() && status != "ready" && status != "ok") {
                     val detail = res.optStr("error")?.takeIf { it.isNotBlank() } ?: status
@@ -392,7 +397,8 @@ internal object AndroidBrowserHostBridge {
             backend.sessionStatus().optStr("url").orEmpty()
         } catch (ce: CancellationException) {
             throw ce
-        } catch (_: Throwable) {
+        } catch (e: Exception) {
+            MineLog.w("AndroidBrowserHostBridge", "读取当前浏览器 URL 失败：${e.message}")
             ""
         }
 

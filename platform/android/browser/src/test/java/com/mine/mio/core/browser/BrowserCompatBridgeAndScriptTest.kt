@@ -96,8 +96,11 @@ class BrowserCompatBridgeAndScriptTest {
         )
         assertEquals(BrowserBridge.Mode.COMPAT_MAIN_WORLD, bridge.mode)
         val token1 = bridge.compatToken
+        val marker1 = bridge.compatInstallMarker
         val slot1 = bridge.compatRecvSlot
         assertTrue(token1.startsWith("t_"))
+        assertTrue(marker1.startsWith("m_"))
+        assertNotEquals(token1, marker1)
         assertTrue(slot1.startsWith("__mioCompatRecv_"))
 
         // 反例：非 http/https 地址绝不注入脚本
@@ -106,11 +109,21 @@ class BrowserCompatBridgeAndScriptTest {
         assertFalse(bridge.injectCompatIfNeeded("javascript:alert(1)"))
         assertTrue(evaluatedScripts.isEmpty())
 
-        // 正例：合法 https 页注入兼容脚本，包含 __mioCompatInstalled === token 守卫与 finally 清理
+        // 正例：合法 https 页注入兼容脚本；严格禁止把密钥 compatToken 写入 globalThis.__mioCompatInstalled，
+        // 必须改为独立非敏感 marker 并经 Object.defineProperty(enumerable:false, configurable:false) 锁定槽位。
         assertTrue(bridge.injectCompatIfNeeded("https://example.test/page1"))
         assertEquals(1, evaluatedScripts.size)
         val injected = evaluatedScripts.single()
-        assertTrue(injected.contains("globalThis.__mioCompatInstalled === token"))
+        assertFalse(injected.contains("globalThis.__mioCompatInstalled = token"), "secret compatToken must never be exposed on globalThis.__mioCompatInstalled")
+        assertFalse(injected.contains("globalThis.__mioCompatInstalled === token"), "secret compatToken must never be compared against globalThis.__mioCompatInstalled")
+        assertFalse(injected.contains("globalThis.__mioCompatInstalled !== token"), "secret compatToken must never be compared against globalThis.__mioCompatInstalled")
+        assertTrue(injected.contains("globalThis.__mioCompatInstalled === marker"))
+        assertTrue(injected.contains("Object.defineProperty(globalThis, '__mioCompatInstalled'"))
+        assertTrue(injected.contains("Object.defineProperty(globalThis, recvSlot"))
+        assertFalse(injected.contains("configurable: true"), "recvSlot must also be non-configurable so untrusted pages cannot delete and hijack it")
+        assertFalse(injected.contains("globalThis[recvSlot] = recvFn"), "recvSlot defineProperty failure must fail closed without unprotected assignment fallback")
+        assertTrue(injected.contains("enumerable: false"))
+        assertTrue(injected.contains("configurable: false"))
         assertTrue(injected.contains("finally"))
         assertTrue(injected.contains("delete globalThis.mineBrowser"))
         assertTrue(injected.contains("delete globalThis.mineBrowserContent"))
@@ -141,11 +154,14 @@ class BrowserCompatBridgeAndScriptTest {
         assertTrue(bridge.receiveCompatOnMainThread(token1, replyMsg, "https://example.test/page1"))
         assertEquals("hello", deferred.await()?.string("text"))
 
-        // 导航重置后：token 与 recvSlot 必轮换，旧页面/bfcache 过期 token 消息必拒收
+        // 导航重置后：token、marker 与 recvSlot 必轮换，旧页面/bfcache 过期 token 消息必拒收
         bridge.onNavigationRequested()
         val token2 = bridge.compatToken
+        val marker2 = bridge.compatInstallMarker
         val slot2 = bridge.compatRecvSlot
         assertNotEquals(token1, token2)
+        assertNotEquals(marker1, marker2)
+        assertNotEquals(token2, marker2)
         assertNotEquals(slot1, slot2)
         assertFalse(bridge.receiveCompatOnMainThread(token1, snapMsg1, "https://example.test/page1"))
         assertEquals(1, snapshots.size)

@@ -466,4 +466,34 @@ class AndroidRustCoreBridgeHardeningTest {
         assertTrue(plainScroll["ok"]!!.jsonPrimitive.boolean, "$plainScroll")
         assertEquals("scroll", captured[3]["action"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun `browser eval_js honors caller timeoutMs and defaults cleanly on omitted or non-positive values`() {
+        val seenTimeouts = mutableListOf<Long>()
+        val bridge = AndroidRustHostBridge(
+            browserProvider = {
+                object : StubBrowserBackend() {
+                    override suspend fun evalJs(sessionId: String, expression: String, timeoutMs: Long): JsonObject {
+                        seenTimeouts += timeoutMs
+                        return buildJsonObject {
+                            put("status", "ready")
+                            put("result", "true")
+                        }
+                    }
+                }
+            },
+        )
+
+        // 正例 1：透传合法 timeoutMs 与 timeout_ms
+        assertTrue(json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"1","timeoutMs":2500}""")).jsonObject["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"1","timeout_ms":4000}""")).jsonObject["ok"]!!.jsonPrimitive.boolean)
+        // 反例/边界：省略、null、0、负数回退默认 15_000ms，超大值钳制至 15_000ms，过小正数下限 500ms
+        assertTrue(json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"1"}""")).jsonObject["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"1","timeoutMs":null}""")).jsonObject["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"1","timeoutMs":0}""")).jsonObject["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"1","timeoutMs":999999}""")).jsonObject["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(json.parseToJsonElement(bridge.dispatch("browser", "eval_js", """{"script":"1","timeoutMs":10}""")).jsonObject["ok"]!!.jsonPrimitive.boolean)
+
+        assertEquals(listOf(2500L, 4000L, 15_000L, 15_000L, 15_000L, 15_000L, 500L), seenTimeouts)
+    }
 }

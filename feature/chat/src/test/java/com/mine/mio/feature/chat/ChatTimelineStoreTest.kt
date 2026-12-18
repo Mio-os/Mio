@@ -329,4 +329,132 @@ class ChatTimelineStoreTest {
         store.clearSessionLoading("S1")
         assertFalse(store.uiState.value.sessionLoading, "拉窗失败兜底清理后 sessionLoading 必须归 false，避免永久卡骨架")
     }
+
+    @Test
+    fun commitReplyEarlyNullReturnsClearGeneratingAndAllowDisplayEndedFallback() {
+        // 1) messages 为空且 baseCache == null 时提前返回 null：仍必须发布 generating=false，且不提前标记 settled
+        val (emptyStore, _) = storeFor("A")
+        emptyStore.onReplyStarted("A", "r1")
+        emptyStore.applyObservedTurn(
+            "A",
+            running = true,
+            live = AgentLiveView("r1", AgentLiveView.Phase.STREAMING, null, null, runId = "run-1"),
+        )
+        assertTrue(emptyStore.uiState.value.generating)
+
+        val finished1 = ChatMessage("r1", ChatRole.Assistant, listOf(ChatMessagePart.Text("done")), createdAt = 1L, finishedAt = 2L)
+        assertNull(emptyStore.commitReply("A", finished1, baseCache = null))
+        assertFalse(emptyStore.uiState.value.generating, "early-null 返回不得让 uiState.generating 卡死为 true")
+        assertFalse(emptyStore.uiState.value.awaitingFirstToken)
+        assertFalse(emptyStore.isReplySettled("A", "r1"), "未实际提交前不应标记 settled，以便 DisplayEnded 兜底 reload")
+
+        // 2) 用户停留在历史页（newerCount > 0）时提前返回 null：同样必须发布 generating=false 且允许兜底
+        val (pagedStore, _) = storeFor("A")
+        val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("q")), createdAt = 1L)
+        pagedStore.applyWindow("A", SessionCache(listOf(u1), emptyMap(), newerCount = 2))
+        pagedStore.onReplyStarted("A", "r2")
+        pagedStore.applyObservedTurn(
+            "A",
+            running = true,
+            live = AgentLiveView("r2", AgentLiveView.Phase.STREAMING, null, null, runId = "run-2"),
+        )
+        assertTrue(pagedStore.uiState.value.generating)
+
+        val finished2 = ChatMessage("r2", ChatRole.Assistant, listOf(ChatMessagePart.Text("done2")), createdAt = 2L, finishedAt = 3L)
+        assertNull(pagedStore.commitReply("A", finished2, baseCache = SessionCache(listOf(u1), emptyMap(), newerCount = 2)))
+        assertFalse(pagedStore.uiState.value.generating, "分页态 early-null 返回也必须清掉 uiState.generating")
+        assertFalse(pagedStore.isReplySettled("A", "r2"))
+    }
+
+    @Test
+    fun applySessionSwitchPlaceholderNullPreservesActiveStreamingBubble() {
+        val (store, _) = storeFor("S1")
+        store.onReplyStarted("S1", "r-live")
+        store.submitParts("S1", "r-live", listOf(ChatMessagePart.Text("streaming...")))
+        assertEquals(listOf("r-live"), store.uiState.value.messages.map { it.id })
+        assertEquals("r-live", store.uiState.value.liveReplyId)
+
+        // 切到空会话 S2，再无缓存切回仍在流式的 S1
+        store.applySessionSwitchPlaceholder("S2", placeholder = null, draft = "", coldRestore = false, keepSentId = false)
+        assertTrue(store.uiState.value.messages.isEmpty())
+        assertNull(store.uiState.value.liveReplyId)
+
+        store.applySessionSwitchPlaceholder("S1", placeholder = null, draft = "", coldRestore = false, keepSentId = false)
+        assertEquals("S1", store.uiState.value.sessionId)
+        assertEquals("r-live", store.uiState.value.liveReplyId)
+        assertEquals(listOf("r-live"), store.uiState.value.messages.map { it.id }, "切回在飞会话时不得清空在飞气泡导致 liveReplyId 悬空")
+        assertEquals("streaming...", (store.uiState.value.messages.single().parts.single() as ChatMessagePart.Text).content)
+        assertTrue(store.uiState.value.generating)
+    }
+
+    @Test
+    fun applyWindowWithPersistedFinishedReplyClearsTurnRunningAndGenerating() {
+        val (store, _) = storeFor("A")
+        val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("q")), createdAt = 1L)
+        store.applyWindow("A", SessionCache(listOf(u1), emptyMap()))
+        store.onReplyStarted("A", "r1")
+        store.submitParts("A", "r1", listOf(ChatMessagePart.Text("partial")))
+        store.applyObservedTurn(
+            "A",
+            running = true,
+            live = AgentLiveView("r1", AgentLiveView.Phase.STREAMING, null, null, runId = "run-1"),
+        )
+        assertTrue(store.uiState.value.generating)
+
+        // LiveState(running=false) 丢帧或竞态时，重载窗口包含 finishedAt != null 的终态消息必须同步清掉 turn.running
+        val persisted = ChatMessage("r1", ChatRole.Assistant, listOf(ChatMessagePart.Text("final")), createdAt = 2L, finishedAt = 99L)
+        store.applyWindow("A", SessionCache(listOf(u1, persisted), emptyMap()), reconcileIdle = false)
+        assertFalse(store.uiState.value.generating, "终态消息落窗后 generating 不得因旧 turn.running 卡死为 true")
+        assertNull(store.uiState.value.liveReplyId)
+        assertTrue(store.isReplySettled("A", "r1"))
+    }
+
+    @Test
+    fun adoptNullSessionCleansOrphanedDraftActiveReplyWithoutDisturbingSameId() {
+        // 1) 不同 replyId：draft 遗留的 activeReply 必须从 replyToSession 与 coalescer 彻底清理
+        val (store, _) = storeFor(null, immediateFlush = false)
+        store.onReplyStarted("", "draft-orphan")
+        store.submitParts("", "draft-orphan", listOf(ChatMessagePart.Text("orphan")))
+        store.onReplyStarted("real-1", "sse-live")
+        store.submitParts("real-1", "sse-live", listOf(ChatMessagePart.Text("real")))
+        assertTrue(store.hasTrackedReplyForTest("draft-orphan"))
+        assertTrue(store.hasTrackedReplyForTest("sse-live"))
+
+        store.adoptNullSession("real-1", emptyList())
+        assertFalse(store.hasTrackedReplyForTest("draft-orphan"), "被丢弃的 draft activeReply 必须清理 replyToSession 与 coalescer")
+        assertTrue(store.hasTrackedReplyForTest("sse-live"), "真实会话已有 SSE activeReply 不得被误清")
+
+        // 2) 相同 replyId：绝不能误清正在运行的同 ID 映射与缓冲
+        val (sameStore, _) = storeFor(null, immediateFlush = false)
+        sameStore.onReplyStarted("", "shared-id")
+        sameStore.submitParts("", "shared-id", listOf(ChatMessagePart.Text("part")))
+        sameStore.onReplyStarted("real-2", "shared-id")
+        sameStore.adoptNullSession("real-2", emptyList())
+        assertTrue(sameStore.hasTrackedReplyForTest("shared-id"))
+    }
+
+    @Test
+    fun inactiveSessionsAreLruBoundedWhilePreservingActiveAndRunningSessions() {
+        val (store, _) = storeFor("active")
+        store.applyWindow("active", SessionCache(emptyList(), emptyMap()))
+        store.onReplyStarted("running-active-reply", "r-bg-1")
+        store.applyObservedTurn(
+            "running-turn-only",
+            running = true,
+            live = AgentLiveView("r-bg-2", AgentLiveView.Phase.STREAMING, null, null, runId = "run-bg"),
+        )
+
+        for (i in 1..40) {
+            store.applyWindow("idle-$i", SessionCache(emptyList(), emptyMap()))
+        }
+
+        val tracked = store.trackedSessionIdsForTest()
+        assertTrue("active" in tracked, "当前活跃会话绝不能被逐出")
+        assertTrue("running-active-reply" in tracked, "持有 activeReply 的后台会话绝不能被逐出")
+        assertTrue("running-turn-only" in tracked, "turn.running=true 的后台会话绝不能被逐出")
+        val remainingIdle = tracked.filter { it.startsWith("idle-") }
+        assertEquals(MAX_INACTIVE_TIMELINE_SESSIONS, remainingIdle.size, "非活跃空闲会话必须受 LRU 上限约束")
+        assertFalse("idle-1" in tracked, "最旧的空闲会话应被 LRU 逐出")
+        assertTrue("idle-40" in tracked, "最新的空闲会话应被保留")
+    }
 }

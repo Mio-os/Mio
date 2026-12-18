@@ -10,10 +10,10 @@ import com.mine.mio.core.highlight.core.syntax
 // → 函数名/属性/类型/操作符，规则顺序即优先级。有意取舍：正则字面量不着色。
 internal val JAVASCRIPT: Syntax = syntax("javascript", setOf("js", "jsx", "mjs", "cjs")) {
     rule("""["](?:[^"\\\n]|\\.)*["]""", "string")
-    rule("""['](?:[^'\\\n]|\\.)[']""", "string")
+    rule("""['](?:[^'\\\n]|\\.)*[']""", "string")
     multilineRule(
         id = "template",
-        fullPattern = """([`])([\s\S]*?)([`])""",
+        fullPattern = """([`])((?:[^`\\]|\\[\s\S])*)([`])""",
         openPattern = """`""",
         closePattern = """`""",
         scope = "string",

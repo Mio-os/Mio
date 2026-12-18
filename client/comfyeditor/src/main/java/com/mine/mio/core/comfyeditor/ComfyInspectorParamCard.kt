@@ -209,8 +209,7 @@ private fun ParamValueEditor(
             step = ComfyCatalogMeta.numericStep(fieldName, value.longOrNull != null, metadata),
             onRawChange = { next ->
                 raw = next
-                val parsed = runCatching { Json.parseToJsonElement(next) }.getOrNull()
-                if (parsed is JsonPrimitive && !parsed.isString) change(doc.setInput(nodeId, fieldName, parsed))
+                parseNumericParamPrimitive(next)?.let { change(doc.setInput(nodeId, fieldName, it)) }
             },
             onStep = { delta ->
                 val stepped = applyStep(value, delta)
@@ -254,6 +253,16 @@ private fun ParamValueEditor(
             )
         }
     }
+}
+
+internal fun parseNumericParamPrimitive(raw: String): JsonPrimitive? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val parsed = runCatching { Json.parseToJsonElement(trimmed) }.getOrNull() as? JsonPrimitive ?: return null
+    if (parsed.isString) return null
+    val validLong = parsed.longOrNull != null
+    val validDouble = parsed.doubleOrNull?.isFinite() == true
+    return if (validLong || validDouble) parsed else null
 }
 
 @Preview(showBackground = true)

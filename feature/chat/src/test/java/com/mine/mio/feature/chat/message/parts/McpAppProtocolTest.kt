@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.message.parts
 
 import com.mine.mio.core.model.ChatMessagePart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -96,6 +98,58 @@ class McpAppProtocolTest {
         ).single()
         val errObj = Json.parseToJsonElement(errReply).jsonObject
         assertEquals("-32000", errObj["error"]!!.jsonObject["code"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `tools call 重抛 CancellationException 与 Error 而常规异常返回 JSON-RPC 错误`() {
+        val cancelCallbacks = object : McpAppProtocol.Callbacks {
+            override suspend fun onCallTool(name: String, arguments: JsonObject): JsonElement =
+                throw CancellationException("dialog dismissed")
+            override fun onOpenLink(url: String) {}
+        }
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                McpAppProtocol.handleMessage(
+                    raw = """{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"cancel_me","arguments":{}}}""",
+                    part = samplePart,
+                    hostContext = ctx,
+                    callbacks = cancelCallbacks,
+                )
+            }
+        }
+
+        val fatalCallbacks = object : McpAppProtocol.Callbacks {
+            override suspend fun onCallTool(name: String, arguments: JsonObject): JsonElement =
+                throw AssertionError("fatal vm error")
+            override fun onOpenLink(url: String) {}
+        }
+        assertThrows(AssertionError::class.java) {
+            runBlocking {
+                McpAppProtocol.handleMessage(
+                    raw = """{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"fatal_tool","arguments":{}}}""",
+                    part = samplePart,
+                    hostContext = ctx,
+                    callbacks = fatalCallbacks,
+                )
+            }
+        }
+
+        val normalErrCallbacks = object : McpAppProtocol.Callbacks {
+            override suspend fun onCallTool(name: String, arguments: JsonObject): JsonElement =
+                throw IllegalArgumentException("bad argument")
+            override fun onOpenLink(url: String) {}
+        }
+        val reply = runBlocking {
+            McpAppProtocol.handleMessage(
+                raw = """{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"bad_arg","arguments":{}}}""",
+                part = samplePart,
+                hostContext = ctx,
+                callbacks = normalErrCallbacks,
+            ).single()
+        }
+        val errObj = Json.parseToJsonElement(reply).jsonObject["error"]!!.jsonObject
+        assertEquals("-32000", errObj["code"]?.jsonPrimitive?.content)
+        assertEquals("bad argument", errObj["message"]?.jsonPrimitive?.content)
     }
 
     @Test

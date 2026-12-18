@@ -25,6 +25,7 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.generation.*
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.koin.compose.koinInject
@@ -97,9 +98,16 @@ private fun ComfyConnectionSettings(requestPath: String, url: String,editUrl: (S
             TextButton(enabled=url.isNotBlank(),onClick={
                 request?.cancel()
                 request=scope.launch {
-                    try { val defs=discovery.read(url.trim(),secret.trim());receive(url,secret,defs);message="已读取 "+defs.size+" 种节点" }
-                    catch(cancel: CancellationException) { throw cancel }
-                    catch(_: Exception) { message="无法读取实例节点" }
+                    try {
+                        val defs = discovery.read(url.trim(), secret.trim())
+                        receive(url, secret, defs)
+                        message = "已读取 ${defs.size} 种节点"
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (e: Exception) {
+                        MineLog.w("ComfyProfileEditor", "读取 ComfyUI 实例节点定义失败（url=${url.trim()}）：${e.message}")
+                        message = "无法读取实例节点"
+                    }
                 }
             }) { Text("读取实例节点") }
             if(message.isNotEmpty()) Text(message)
@@ -162,7 +170,10 @@ private fun ComfyTestDialog(doc: ComfyWorkflow, url: String, secret: String, vid
                         running = true; message = "测试中…"
                         try { message = tester.verify(url.trim(), secret.trim(), doc, doc.formArguments(prompt, fields), video) }
                         catch (cancel: CancellationException) { throw cancel }
-                        catch (e: Exception) { message = e.message ?: "试运行失败" }
+                        catch (e: Exception) {
+                            MineLog.w("ComfyProfileEditor", "ComfyUI 配置试运行失败（url=${url.trim()}）：${e.message}")
+                            message = e.message ?: "试运行失败"
+                        }
                         finally { running = false }
                     }
                 },

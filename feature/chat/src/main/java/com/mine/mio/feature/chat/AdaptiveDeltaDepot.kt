@@ -5,6 +5,7 @@ import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.LivePartBuffer
 import com.mine.mio.core.model.PartDelta
 import com.mine.mio.core.model.TokenUsage
+import kotlinx.coroutines.Job
 import kotlin.math.ceil
 
 internal const val STREAM_COALESCE_MS: Long = 16L
@@ -69,13 +70,13 @@ internal fun alignPlayoutEnd(buf: CharSequence, start: Int, proposedEnd: Int): I
  *   resumes immediately when scrolling stops; [flushNow] drains 100% instantaneously on terminal.
  */
 internal class AdaptiveDeltaDepot(
-    private val scheduleFlushDelayed: (delayMs: Long, block: () -> Unit) -> Unit,
+    private val scheduleFlushDelayed: (delayMs: Long, block: () -> Unit) -> Job?,
     private val onFlush: (key: String, parts: List<ChatMessagePart>, usage: TokenUsage?, stats: GenerationStats?) -> Unit,
 ) {
     constructor(
         scheduleFlush: (block: () -> Unit) -> Unit,
         onFlush: (key: String, parts: List<ChatMessagePart>, usage: TokenUsage?, stats: GenerationStats?) -> Unit,
-    ) : this(scheduleFlushDelayed = { _, block -> scheduleFlush(block) }, onFlush = onFlush)
+    ) : this(scheduleFlushDelayed = { _, block -> scheduleFlush(block); null }, onFlush = onFlush)
 
     private sealed interface QueuedOp {
         class Structural(val op: PartDelta) : QueuedOp
@@ -107,7 +108,9 @@ internal class AdaptiveDeltaDepot(
     }
 
     private val entries = HashMap<String, Entry>()
-    private val scheduled = HashSet<String>()
+    private val scheduledTokens = HashMap<String, Long>()
+    private val scheduledJobs = HashMap<String, Job>()
+    private var nextScheduleToken: Long = 0L
     private val deferred = LinkedHashSet<String>()
     private var scrollPaused: Boolean = false
 
@@ -145,7 +148,7 @@ internal class AdaptiveDeltaDepot(
             val keys = deferred.toList()
             deferred.clear()
             for (key in keys) {
-                scheduled.remove(key)
+                cancelScheduled(key)
                 entries[key]?.let { tickEntry(key, it) }
             }
         }
@@ -161,8 +164,11 @@ internal class AdaptiveDeltaDepot(
 
     fun pendingBacklogChars(key: String): Int = entries[key]?.backlogChars ?: 0
 
+    internal fun hasEntry(key: String): Boolean =
+        key in entries || key in scheduledTokens || key in deferred
+
     fun flushNow(key: String) {
-        val hadScheduled = scheduled.remove(key)
+        val hadScheduled = cancelScheduled(key)
         val hadDeferred = deferred.remove(key)
         val entry = entries[key] ?: return
         val hadWork = entry.backlog.isNotEmpty() || entry.statsDirty
@@ -180,13 +186,13 @@ internal class AdaptiveDeltaDepot(
 
     fun clear(key: String) {
         entries.remove(key)
-        scheduled.remove(key)
+        cancelScheduled(key)
         deferred.remove(key)
     }
 
     fun clearAll() {
         entries.clear()
-        scheduled.clear()
+        cancelAllScheduled()
         deferred.clear()
     }
 
@@ -242,19 +248,41 @@ internal class AdaptiveDeltaDepot(
         }
     }
 
+    private fun cancelScheduled(key: String): Boolean {
+        val hadToken = scheduledTokens.remove(key) != null
+        scheduledJobs.remove(key)?.cancel()
+        return hadToken
+    }
+
+    private fun cancelAllScheduled() {
+        scheduledTokens.clear()
+        if (scheduledJobs.isNotEmpty()) {
+            val jobs = scheduledJobs.values.toList()
+            scheduledJobs.clear()
+            jobs.forEach { it.cancel() }
+        }
+    }
+
     private fun scheduleIfNeeded(key: String, entry: Entry) {
         if (scrollPaused) {
             deferred.add(key)
             return
         }
-        if (!scheduled.add(key)) return
-        scheduleFlushDelayed(delayFor(entry)) {
-            scheduled.remove(key)
+        if (key in scheduledTokens) return
+        val token = ++nextScheduleToken
+        scheduledTokens[key] = token
+        val job = scheduleFlushDelayed(delayFor(entry)) {
+            if (scheduledTokens[key] != token) return@scheduleFlushDelayed
+            scheduledTokens.remove(key)
+            scheduledJobs.remove(key)
             if (scrollPaused) {
                 if (key in entries) deferred.add(key)
                 return@scheduleFlushDelayed
             }
             entries[key]?.let { tickEntry(key, it) }
+        }
+        if (job != null && scheduledTokens[key] == token) {
+            scheduledJobs[key] = job
         }
     }
 

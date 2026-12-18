@@ -1,6 +1,8 @@
 package com.mine.mio.feature.chat.message.parts.richtext.richcontent
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // RichContentRoute 路由判定单测：语言归一 / Mermaid 门控与 HTML 源码/ 未知语言照旧源码卡。
@@ -56,5 +58,15 @@ class RichContentRouteTest {
     fun `未知语言保持普通源码块`() {
         assertEquals(RichRoute.PlainCode, decide("kotlin", mermaid = true))
         assertEquals(RichRoute.PlainCode, decide("", mermaid = true))
+    }
+
+    @Test
+    fun `富内容外链协议白名单仅放行 http https mailto`() {
+        for (allowed in listOf("http", "https", "mailto", "HTTPS", "MailTo")) {
+            assertTrue(isAllowedRichExternalScheme(allowed), "scheme=$allowed")
+        }
+        for (blocked in listOf("javascript", "file", "content", "intent", "data", "", " ", null)) {
+            assertFalse(isAllowedRichExternalScheme(blocked), "scheme=$blocked")
+        }
     }
 }

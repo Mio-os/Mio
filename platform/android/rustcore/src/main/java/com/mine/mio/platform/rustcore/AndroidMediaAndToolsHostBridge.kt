@@ -2,8 +2,10 @@ package com.mine.mio.platform.rustcore
 
 import android.media.MediaMetadataRetriever
 import com.mine.mio.core.domain.media.PlatformMediaCodec
+import com.mine.mio.core.model.log.MineLog
 import java.io.File
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -113,10 +115,14 @@ internal object AndroidMediaAndToolsHostBridge {
             val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
             val (w, h) = if (rot == 90 || rot == 270) rawH to rawW else rawW to rawH
             Triple(duration, w, h)
-        } catch (_: Throwable) {
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            MineLog.w("AndroidMediaHostBridge", "探测视频元数据失败（file=${file.name}）：${e.message}")
             Triple(0L, 0, 0)
         } finally {
             runCatching { retriever.release() }
+                .onFailure { e -> MineLog.w("AndroidMediaHostBridge", "释放 MediaMetadataRetriever 失败：${e.message}") }
         }
     }
 }
