@@ -94,12 +94,9 @@ fun MarkdownText(
                     val selecting = isInlineSelectionActive()
                     val onAboveViewportAdjust = LocalAboveViewportScrollAdjust.current
                     val shouldVirt = blocks.size >= VirtualizeMinBlocks && viewport != null && !selecting
-                    // 挂载后经历过流式的正文原位定稿时维持逐块路径，绝不在 bodyStreaming true→false 瞬间切换合批容器导致节点重建；
-                    // 仅对挂载时已定稿的历史阅读态合并连续纯文本/标题/简单列表引用，零猜高、大幅削减 Compose 子节点。
-                    val docKey = LocalContentDocumentKey.current ?: part
-                    val seenStreaming = remember(docKey) { BooleanArray(1) { bodyStreaming } }
-                    if (bodyStreaming) seenStreaming[0] = true
-                    val batchSettledProse = !shouldVirt && !seenStreaming[0] && canBatchSettledMarkdown()
+                    // 流式期间保持逐块路径避免逐 token 重分批；定稿且非选字态时切回按 5 段切片的定稿合批，
+                    // 避免流式结束后永久锁死在 20+ 个未合批 ReadableMarkdownBlock 上。
+                    val batchSettledProse = !shouldVirt && !bodyStreaming && canBatchSettledMarkdown()
                     if (shouldVirt) {
                         VirtualizedMarkdownColumn(
                             blocks = blocks,
@@ -114,12 +111,26 @@ fun MarkdownText(
                                 ReadableMarkdownBlock(block, index, hazeState, htmlEnabled)
                             }
                         }
-                    } else if (batchSettledProse) {
-                        val segments = remember(blocks, htmlEnabled) { batchSettledMarkdownBlocks(blocks, htmlEnabled) }
+                    } else {
+                        // 统一在单个 for + key(segmentKey) 循环内输出 Single 与 ProseRun：
+                        // 流式→定稿切合批时，表格/代码块/公式等 Single 块按 stableKey 原位复用，零销毁重建闪烁，
+                        // 同时连续纯文本段自动压实为 5 段切片的 SettledProseRunContent。
+                        val segments = remember(blocks, htmlEnabled, batchSettledProse) {
+                            if (batchSettledProse) {
+                                batchSettledMarkdownBlocks(blocks, htmlEnabled)
+                            } else {
+                                blocks.mapIndexed { index, block -> MarkdownRenderSegment.Single(index, block) }
+                            }
+                        }
                         for (segment in segments) {
-                            when (segment) {
-                                is MarkdownRenderSegment.ProseRun -> {
-                                    key("prose:${segment.blocks.first().stableKey}:${segment.blocks.size}") {
+                            val segmentKey: Any = when (segment) {
+                                is MarkdownRenderSegment.ProseRun ->
+                                    "prose:${segment.blocks.first().stableKey}:${segment.blocks.size}"
+                                is MarkdownRenderSegment.Single -> segment.block.stableKey
+                            }
+                            key(segmentKey) {
+                                when (segment) {
+                                    is MarkdownRenderSegment.ProseRun -> {
                                         Box(Modifier.trackReadBlock(segment.startIndex)) {
                                             CompositionLocalProvider(
                                                 LocalCacheableContent provides true,
@@ -133,24 +144,15 @@ fun MarkdownText(
                                             }
                                         }
                                     }
-                                }
-                                is MarkdownRenderSegment.Single -> {
-                                    key(segment.block.stableKey) {
-                                        CompositionLocalProvider(LocalCacheableContent provides true) {
-                                            ReadableMarkdownBlock(segment.block, segment.index, hazeState, htmlEnabled)
+                                    is MarkdownRenderSegment.Single -> {
+                                        val block = segment.block
+                                        val index = segment.index
+                                        CompositionLocalProvider(
+                                            LocalCacheableContent provides (!bodyStreaming || index < artifact.frozenBlockCount),
+                                        ) {
+                                            ReadableMarkdownBlock(block, index, hazeState, htmlEnabled)
                                         }
                                     }
-                                }
-                            }
-                        }
-                    } else {
-                        for (index in blocks.indices) {
-                            val block = blocks[index]
-                            key(block.stableKey) {
-                                CompositionLocalProvider(
-                                    LocalCacheableContent provides (!bodyStreaming || index < artifact.frozenBlockCount),
-                                ) {
-                                    ReadableMarkdownBlock(block, index, hazeState, htmlEnabled)
                                 }
                             }
                         }

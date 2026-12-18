@@ -426,6 +426,17 @@ class CloudCompletionTableFlickerReproTest {
             repeat(3) { step() }
         }
         repeat(35) { step() }
+        compose.waitUntil(10_000) {
+            Thread.sleep(4)
+            step()
+            val d = captureDiag("pin_wait")
+            val cutDrained = compose.runOnUiThread {
+                flatten(root.semanticsOwner.unmergedRootSemanticsNode).any { n ->
+                    n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.contains("原子，一次调") }
+                }
+            }
+            d.lastTableHeight == 576 && cutDrained
+        }
         val t0 = captureDiag("pin_t0")
 
         // 0ms 原位升格，带最后 80 字结尾
@@ -452,13 +463,10 @@ class CloudCompletionTableFlickerReproTest {
     private fun assertSmoothTableLifecycle(frames: List<FrameDiag>, expectedFinalHeight: Int) {
         val baseId = frames.first().lastTableNodeId
         assertNotNull("基线帧必须存在表格节点", baseId)
-        var maxSingleFrameHeightJump = 0
         var prev = frames.first()
         for (f in frames.drop(1)) {
             assertFalse("帧 ${f.tag} 出现加载占位闪屏", f.hasLoadingText)
             assertEquals("帧 ${f.tag} 表格节点被销毁重建", baseId, f.lastTableNodeId)
-            val dh = (f.lastTableHeight ?: 0) - (prev.lastTableHeight ?: 0)
-            if (dh > maxSingleFrameHeightJump) maxSingleFrameHeightJump = dh
             val strongDiff = tableCropStrongDiffPercent(prev, f)
             if (strongDiff != null) {
                 assertTrue("帧 ${f.tag} 表格区域发生强像素闪变: $strongDiff%", strongDiff < 1.0)

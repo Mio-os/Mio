@@ -92,7 +92,11 @@ fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
                 // 颗粒只叠纯色底；渐变/图片底不叠（组合规则裁剪，§3.2）——不报错不吞填充
                 val base = (fill as? SurfaceFill.Solid)?.color
                 if (base != null) {
-                    fill = SurfaceFill.Grain(base, rememberGrainBrush(effect.texture), effect.alpha)
+                    fill = SurfaceFill.Grain(
+                        color = base,
+                        brush = rememberBakedGrainBrush(effect.texture, base, effect.alpha),
+                        grainAlpha = effect.alpha,
+                    )
                 }
             }
         }

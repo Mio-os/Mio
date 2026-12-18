@@ -1,17 +1,16 @@
 package com.mine.mio.core.contentui.render
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.layout.FirstBaseline
@@ -26,7 +25,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -83,22 +81,48 @@ private sealed interface PreparedProseEntry {
     ) : PreparedProseEntry
 }
 
-private sealed interface ProseDrawOp {
-    data class Text(val layout: TextLayoutResult, val color: Color, val x: Float, val y: Float) : ProseDrawOp
-    data class Line(val color: Color, val y: Float, val strokePx: Float) : ProseDrawOp
-    data class Bar(val color: Color, val top: Float, val widthPx: Float, val heightPx: Float) : ProseDrawOp
-}
-
-private class ProseRunLayoutHolder {
-    var ops: List<ProseDrawOp> = emptyList()
-}
-
 @Composable
 fun SettledProseRunContent(
     blocks: List<StableMarkdownBlock>,
     blockGap: Dp,
     htmlEnabled: Boolean,
     modifier: Modifier = Modifier,
+    chunkSize: Int = SettledProseChunkSize,
+) {
+    if (blocks.isEmpty()) return
+    if (blocks.size <= chunkSize) {
+        SettledProseChunkLayout(
+            blocks = blocks,
+            blockGap = blockGap,
+            htmlEnabled = htmlEnabled,
+            modifier = modifier,
+        )
+        return
+    }
+    val chunks = remember(blocks, chunkSize) { chunkSettledProseBlocks(blocks, chunkSize) }
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(blockGap),
+    ) {
+        for (chunk in chunks) {
+            key(chunk.first().stableKey, chunk.size) {
+                SettledProseChunkLayout(
+                    blocks = chunk,
+                    blockGap = blockGap,
+                    htmlEnabled = htmlEnabled,
+                    modifier = Modifier,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettledProseChunkLayout(
+    blocks: List<StableMarkdownBlock>,
+    blockGap: Dp,
+    htmlEnabled: Boolean,
+    modifier: Modifier,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
@@ -111,6 +135,8 @@ fun SettledProseRunContent(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val fontResolver = LocalFontFamilyResolver.current
+    val viewport = LocalContentViewport.current
+    val cullObserver = LocalProseCullObserver.current
 
     val prepared = remember(
         blocks, colorScheme, typography, baseStyle, resolvedColor, linkColor, bodyFonts, htmlEnabled, latexMeasurer,
@@ -132,29 +158,11 @@ fun SettledProseRunContent(
     val dividerColor = colorScheme.primary.copy(alpha = 0.4f)
     Layout(
         modifier = modifier
-            .semantics { this.text = prepared.semanticsText }
-            .drawBehind {
-                for (op in holder.ops) {
-                    when (op) {
-                        is ProseDrawOp.Text -> drawText(
-                            textLayoutResult = op.layout,
-                            color = op.color,
-                            topLeft = Offset(op.x, op.y),
-                        )
-                        is ProseDrawOp.Line -> drawLine(
-                            color = op.color,
-                            start = Offset(0f, op.y),
-                            end = Offset(size.width, op.y),
-                            strokeWidth = op.strokePx,
-                        )
-                        is ProseDrawOp.Bar -> drawRect(
-                            color = op.color,
-                            topLeft = Offset(0f, op.top),
-                            size = Size(op.widthPx, op.heightPx),
-                        )
-                    }
-                }
-            },
+            .semantics {
+                this.text = prepared.semanticsText
+                this[ProseRunGlyphBoundsLookupKey] = { query -> findProseOpGlyphBounds(holder.ops, query) }
+            }
+            .then(SettledProseDrawElement(holder, viewport, cullObserver)),
     ) { _, constraints ->
         val gapPx = blockGap.roundToPx()
         val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
@@ -191,6 +199,8 @@ fun SettledProseRunContent(
                 PreparedProseEntry.Divider -> {
                     val strokePx = ProseDividerThickness.toPx().coerceAtLeast(1f)
                     ops.add(ProseDrawOp.Line(dividerColor, y + strokePx / 2f, strokePx))
+                    // Match HorizontalDivider's fillMaxWidth() so bubbles never snap narrow on settle.
+                    if (maxW != Constraints.Infinity) maxUsedW = maxW
                     y += strokePx.roundToInt().coerceAtLeast(1)
                 }
                 is PreparedProseEntry.Quote -> {
@@ -209,6 +219,8 @@ fun SettledProseRunContent(
                         if (right > maxUsedW) maxUsedW = right
                         y += laid.size.height
                     }
+                    // Match MarkdownBlockquoteBlock's Column(Modifier.fillMaxWidth()) width semantics.
+                    if (maxW != Constraints.Infinity) maxUsedW = maxW
                     val quoteHeight = (y - quoteStartY).toFloat()
                     if (quoteHeight > 0f) {
                         ops.add(ProseDrawOp.Bar(entry.barColor, quoteStartY.toFloat(), barW, quoteHeight))
@@ -235,14 +247,18 @@ fun SettledProseRunContent(
                         if (right > maxUsedW) maxUsedW = right
                         y += maxOf(bulletLayout.size.height, itemLayout.size.height) + itemVPadPx
                     }
+                    // Match MarkdownListBlock's Row + Column(Modifier.weight(1f)) full-width expansion.
+                    if (maxW != Constraints.Infinity) maxUsedW = maxW
                     y += listPadPx
                 }
             }
         }
 
-        holder.ops = ops
         val finalW = maxUsedW.coerceIn(constraints.minWidth, constraints.maxWidth)
         val finalH = y.coerceIn(constraints.minHeight, constraints.maxHeight)
+        if (!isLookingAhead) {
+            holder.updateOps(ops, finalH.toFloat())
+        }
         val alignLines: Map<AlignmentLine, Int> = if (firstBase != Int.MIN_VALUE) {
             mapOf(FirstBaseline to firstBase, LastBaseline to lastBase)
         } else emptyMap()

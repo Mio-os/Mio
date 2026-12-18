@@ -8,12 +8,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.contentui.rememberStablePrepared
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -24,7 +24,6 @@ import com.mine.mio.core.mediaview.MediaVideoPreview
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 internal fun videoTaskStatusText(phaseLabel: String, detail: String): String =
@@ -38,11 +37,14 @@ internal fun VideoTaskCard(receipt: String) {
     val task = row ?: return
     val scope = rememberCoroutineScope()
     var playing by remember(id) { mutableStateOf(false) }
-    val file by produceState<File?>(null, service, task.id, task.phase, task.updated) {
-        value = withContext(Dispatchers.IO) { service.file(task) }
-    }
-
-    val playableFile = file
+    val playableFile = rememberStablePrepared<File>(
+        ownerKey = task.id,
+        service,
+        task.phase,
+        task.updated,
+        dispatcher = Dispatchers.IO,
+        prepare = { service.file(task) },
+    )
     VideoTaskContent(
         status = videoTaskStatusText(task.phase.label, task.detail),
         paused = task.phase == VideoPhase.PAUSED,

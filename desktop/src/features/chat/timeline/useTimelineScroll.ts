@@ -13,8 +13,11 @@ import type { ChatMessage } from "@/api/types";
 import {
   FollowState,
   REENGAGE_THRESHOLD_PX,
+  ScrollAnchorTracker,
+  findMessageRow,
+  getOverhangPx,
   readSavedScroll,
-  writeSavedScroll,
+  scrollContainerTo,
 } from "./chatScrollEngine";
 import type { ListAnchorActions } from "./ListAnchorContext";
 import { TOP_STAGE_MAX_PEEK_PX, TopStageAnchor } from "./topStageAnchor";
@@ -28,30 +31,6 @@ export interface TimelineRenderItem {
 export const VISIBLE_WINDOW_INITIAL = 80;
 const VISIBLE_WINDOW_STEP = 40;
 const TOP_PREPEND_TRIGGER_PX = 160;
-const SAVED_BOTTOM_BAND_PX = 8;
-
-function getOverhangPx(el: HTMLElement): number {
-  return Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight);
-}
-
-function escapeAttrValue(val: string): string {
-  if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
-    return CSS.escape(val);
-  }
-  return val.replace(/["\\]/g, "\\$&");
-}
-
-function findMessageRow(container: HTMLElement, messageId: string): HTMLElement | null {
-  return container.querySelector<HTMLElement>(`[data-message-id="${escapeAttrValue(messageId)}"]`);
-}
-
-function scrollContainerTo(el: HTMLElement, top: number, behavior: ScrollBehavior) {
-  if (typeof el.scrollTo === "function") {
-    el.scrollTo({ top, behavior });
-  } else {
-    el.scrollTop = top;
-  }
-}
 
 export interface UseTimelineScrollOptions {
   sessionId: string | null;
@@ -89,6 +68,13 @@ export function useTimelineScroll({
   const prevSendSignalRef = useRef(sendSignal);
   const pendingSendRef = useRef(false);
   const prependAnchorRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
+  const anchorTrackerRef = useRef<ScrollAnchorTracker>(new ScrollAnchorTracker(sessionId));
+  const prevVisibleRef = useRef(visible);
+  if (prevVisibleRef.current && !visible) {
+    // 切页渲染期、父容器尚未提交 display:none 前抓拍最后阅读锚点（幂等、无 setState/DOM 变更）
+    anchorTrackerRef.current.flush();
+  }
+  prevVisibleRef.current = visible;
 
   const [visibleCount, setVisibleCount] = useState(VISIBLE_WINDOW_INITIAL);
   const [showJumpBottom, setShowJumpBottom] = useState(false);
@@ -119,6 +105,7 @@ export function useTimelineScroll({
 
   const setScrollNode = useCallback(
     (node: HTMLDivElement | null) => {
+      anchorTrackerRef.current.attachElement(node);
       localScrollRef.current = node;
       stickScrollRef(node);
       if (scrollElementRef) scrollElementRef.current = node;
@@ -139,6 +126,9 @@ export function useTimelineScroll({
     () => (hiddenOlderCount > 0 ? allItems.slice(hiddenOlderCount) : allItems),
     [allItems, hiddenOlderCount],
   );
+  const visibleItemsRef = useRef(visibleItems);
+  visibleItemsRef.current = visibleItems;
+  const hasTimelineContent = !loading && visibleItems.length > 0;
 
   const syncJumpButton = useCallback((el: HTMLElement | null) => {
     if (!el || el.clientHeight === 0) {
@@ -148,33 +138,6 @@ export function useTimelineScroll({
     const canScrollDown = getOverhangPx(el) > REENGAGE_THRESHOLD_PX;
     setShowJumpBottom(!followRef.current.isFollowing && canScrollDown);
   }, []);
-
-  const recordSessionScroll = useCallback(
-    (el: HTMLElement) => {
-      if (!sessionId || el.clientHeight === 0) return;
-      if (getOverhangPx(el) <= SAVED_BOTTOM_BAND_PX) {
-        writeSavedScroll(sessionId, { kind: "bottom" });
-        return;
-      }
-      const rows = el.querySelectorAll<HTMLElement>("[data-message-id]");
-      const containerTop = el.getBoundingClientRect().top;
-      for (const row of rows) {
-        const rect = row.getBoundingClientRect();
-        if (rect.bottom > containerTop + 8) {
-          const mid = row.dataset.messageId;
-          if (mid) {
-            writeSavedScroll(sessionId, {
-              kind: "anchor",
-              messageId: mid,
-              offsetPx: Math.round(containerTop - rect.top),
-            });
-          }
-          return;
-        }
-      }
-    },
-    [sessionId],
-  );
 
   const loadOlderWindow = useCallback(() => {
     if (hiddenOlderCount <= 0) return;
@@ -202,12 +165,31 @@ export function useTimelineScroll({
     }
   }, [visibleItems.length]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const cleanupSession = anchorTrackerRef.current.beginSession(sessionId);
     topStageRef.current.clear();
     setStageMinHeightPx(0);
     setVisibleCount(VISIBLE_WINDOW_INITIAL);
     restoredSessionRef.current = null;
+    return cleanupSession;
   }, [sessionId]);
+
+  useLayoutEffect(() => {
+    anchorTrackerRef.current.syncOwnedMessages(
+      sessionId,
+      loading,
+      visibleItems.map((it) => it.message.id),
+    );
+  }, [sessionId, loading, visibleItems]);
+
+  useLayoutEffect(() => {
+    if (!visible) return;
+    return () => {
+      anchorTrackerRef.current.flush();
+    };
+  }, [visible]);
+
+  useEffect(() => () => anchorTrackerRef.current.dispose(), []);
 
   useEffect(() => {
     if (!pinUserMessage && topStageRef.current.isActive) {
@@ -366,24 +348,28 @@ export function useTimelineScroll({
     if (latestUser) topStageRef.current.adoptMessageId(latestUser.message.id);
   }, [visibleItems]);
 
-  // 内容高度变化时同步 TopStageAnchor 溢出交棒 + 收起缩回底带静默复跟
+  // 内容高度变化时同步 TopStageAnchor 溢出交棒 + 收起缩回底带静默复跟（固定监听，不随流式分片反复拆建）
   useEffect(() => {
     const content = localContentRef.current;
-    if (!visible || !content || typeof ResizeObserver === "undefined") return;
+    if (!visible || !hasTimelineContent || !content || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
       const el = localScrollRef.current;
-      if (!el || el.clientHeight === 0) return;
-      const overhang = getOverhangPx(el);
+      if (!el) return;
+      const clientHeight = el.clientHeight;
+      if (clientHeight === 0) return;
+      const overhang = Math.max(0, el.scrollHeight - el.scrollTop - clientHeight);
+      const { autoFollow: allowAuto, bottomInset: curBottomInset } = policyRef.current;
 
       if (topStageRef.current.isActive) {
+        const curItems = visibleItemsRef.current;
         const anchorId = topStageRef.current.messageId;
-        const lastItem = visibleItems[visibleItems.length - 1];
+        const lastItem = curItems[curItems.length - 1];
         const anchorEl = anchorId ? findMessageRow(el, anchorId) : null;
         const lastEl = lastItem ? findMessageRow(el, lastItem.message.id) : null;
         const lastInner = lastEl?.firstElementChild as HTMLElement | null;
         const res = topStageRef.current.onLayout({
-          viewportHeightPx: el.clientHeight,
-          bottomPaddingPx: bottomInset,
+          viewportHeightPx: clientHeight,
+          bottomPaddingPx: curBottomInset,
           anchorTopPx: anchorEl ? anchorEl.offsetTop : null,
           anchorNaturalHeightPx: anchorEl ? anchorEl.offsetHeight : 0,
           lastRowTopPx: lastEl ? lastEl.offsetTop : null,
@@ -392,44 +378,50 @@ export function useTimelineScroll({
           overhangPx: overhang,
         });
         if (res.minHeightChanged) setStageMinHeightPx(topStageRef.current.lastRowMinHeightPx);
-        if (res.overflowed && autoFollow && followRef.current.isFollowing) {
+        if (res.overflowed && allowAuto && followRef.current.isFollowing) {
           void scrollToBottom({ animation: "smooth", preserveScrollPosition: false });
         }
       }
 
-      if (autoFollow && !topStageRef.current.holdsTailInStage(overhang)) {
+      if (allowAuto && !topStageRef.current.holdsTailInStage(overhang)) {
         if (followRef.current.onLayout(overhang)) {
           void scrollToBottom({ animation: "instant", preserveScrollPosition: false });
         }
       }
-      syncJumpButton(el);
+      setShowJumpBottom(!followRef.current.isFollowing && overhang > REENGAGE_THRESHOLD_PX);
     });
     ro.observe(content);
     return () => ro.disconnect();
-  }, [visible, visibleItems, bottomInset, autoFollow, scrollToBottom, syncJumpButton]);
+  }, [visible, hasTimelineContent, scrollToBottom]);
 
   const handleWheel = useCallback(
     (e: ReactWheelEvent<HTMLDivElement>) => {
+      if (e.deltaY >= 0) return;
+      if (!followRef.current.isFollowing && !topStageRef.current.isActive) return;
       const el = localScrollRef.current;
       if (!el) return;
-      if (e.deltaY < 0 && el.scrollHeight > el.clientHeight + 4) {
-        stopScroll();
-        topStageRef.current.unpin();
-        followRef.current.onUserScroll(Math.max(getOverhangPx(el), 32), true);
-        syncJumpButton(el);
-      }
+      const clientHeight = el.clientHeight;
+      const scrollHeight = el.scrollHeight;
+      if (scrollHeight <= clientHeight + 4) return;
+      const overhang = Math.max(0, scrollHeight - el.scrollTop - clientHeight);
+      stopScroll();
+      topStageRef.current.unpin();
+      followRef.current.onUserScroll(Math.max(overhang, 32), true);
+      setShowJumpBottom(overhang > REENGAGE_THRESHOLD_PX);
     },
-    [stopScroll, syncJumpButton],
+    [stopScroll],
   );
 
   const handleScroll = useCallback(() => {
     const el = localScrollRef.current;
-    if (!el || el.clientHeight === 0) return;
+    if (!el) return;
+    const clientHeight = el.clientHeight;
+    if (clientHeight === 0) return;
     const prevTop = lastScrollTopRef.current;
     const curTop = el.scrollTop;
     lastScrollTopRef.current = curTop;
 
-    const overhang = getOverhangPx(el);
+    const overhang = Math.max(0, el.scrollHeight - curTop - clientHeight);
     const inProgrammaticGrace = performance.now() - lastProgrammaticWriteRef.current < 160;
     const isLibraryWriting =
       stick.state.ignoreScrollToTop === curTop || Boolean(stick.state.animation);
@@ -451,8 +443,9 @@ export function useTimelineScroll({
       loadOlderWindow();
     }
 
-    recordSessionScroll(el);
-    syncJumpButton(el);
+    // 滚动热路径零 querySelectorAll / getBoundingClientRect：原生 scrollend + 220ms 安全网混合落盘
+    anchorTrackerRef.current.markDirty();
+    setShowJumpBottom(!followRef.current.isFollowing && overhang > REENGAGE_THRESHOLD_PX);
   }, [
     stick.state,
     autoFollow,
@@ -460,8 +453,6 @@ export function useTimelineScroll({
     stopScroll,
     hiddenOlderCount,
     loadOlderWindow,
-    recordSessionScroll,
-    syncJumpButton,
   ]);
 
   const handleJumpBottom = useCallback(() => {

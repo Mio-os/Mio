@@ -1,5 +1,5 @@
 import { AppIcons, Button, IconButton, Surface } from "@/designsystem";
-import { startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   resolveBannerRetryMessageId,
@@ -79,46 +79,31 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
     });
   }, [viewMode]);
 
-  // 空闲错峰预挂实况/轨迹/统计子视图（visible=false 时零 SSE、零轮询，首次切入 0ms 瞬开）
-  useEffect(() => {
-    const queue: SessionViewMode[] = ["observer", "trace", "stats"];
-    let idx = 0;
-    let cancelled = false;
-    let timer: number | null = null;
-    let idleId: number | null = null;
+  const clientRef = useRef(client);
+  clientRef.current = client;
 
-    const mountNext = () => {
-      if (cancelled || idx >= queue.length) return;
-      const target = queue[idx++];
-      const run = () => {
-        if (cancelled) return;
-        startTransition(() => {
-          setVisitedViews((prev) => {
-            if (prev.has(target)) return prev;
-            const next = new Set(prev);
-            next.add(target);
-            return next;
-          });
-        });
-        if (idx < queue.length) {
-          timer = window.setTimeout(mountNext, 340);
-        }
-      };
-      if (typeof window.requestIdleCallback === "function") {
-        idleId = window.requestIdleCallback(run, { timeout: 2200 });
-      } else {
-        timer = window.setTimeout(run, 180);
-      }
-    };
-
-    timer = window.setTimeout(mountNext, 1600);
-    return () => {
-      cancelled = true;
-      if (idleId !== null && typeof window.cancelIdleCallback === "function") {
-        window.cancelIdleCallback(idleId);
-      }
-      if (timer !== null) window.clearTimeout(timer);
-    };
+  const handleRegenerateMessage = useCallback((id: string) => {
+    void useChatStore.getState().regenerateMessage(clientRef.current, id);
+  }, []);
+  const handleEditMessage = useCallback(
+    (id: string, text: string) => useChatStore.getState().editMessage(clientRef.current, id, text),
+    [],
+  );
+  const handleResetAfterMessage = useCallback((id: string) => {
+    void useChatStore.getState().resetAfterMessage(clientRef.current, id);
+  }, []);
+  const handleUnfoldSummary = useCallback((summaryId: string) => {
+    void useChatStore.getState().unfoldSummary(clientRef.current, summaryId);
+  }, []);
+  const handleDeleteMessage = useCallback((id: string) => {
+    void useChatStore.getState().deleteMessage(clientRef.current, id);
+  }, []);
+  const handleSelectVersion = useCallback((vid: string) => {
+    void useChatStore.getState().selectVersion(clientRef.current, vid);
+  }, []);
+  const handleA2uiAction = useCallback((actionText: string) => {
+    setSendSignal((n) => n + 1);
+    void useChatStore.getState().sendMessage(clientRef.current, actionText);
   }, []);
 
   const activeModel = chat.models.find((m) => m.id === chat.selectedModelId) ?? null;
@@ -362,20 +347,13 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           bottomInset={composerHeight + 36}
           visible={visible && chatViewActive}
           scrollElementRef={timelineScrollRef}
-          onRegenerate={
-            connected && client
-              ? (id) => void useChatStore.getState().regenerateMessage(client, id)
-              : undefined
-          }
-          onEditMessage={(id, text) => useChatStore.getState().editMessage(client, id, text)}
-          onResetAfter={(id) => void useChatStore.getState().resetAfterMessage(client, id)}
-          onUnfoldSummary={(summaryId) => void useChatStore.getState().unfoldSummary(client, summaryId)}
-          onDelete={(id) => void useChatStore.getState().deleteMessage(client, id)}
-          onSelectVersion={(vid) => void useChatStore.getState().selectVersion(client, vid)}
-          onA2uiAction={(actionText) => {
-            setSendSignal((n) => n + 1);
-            void useChatStore.getState().sendMessage(client, actionText);
-          }}
+          onRegenerate={connected && client ? handleRegenerateMessage : undefined}
+          onEditMessage={handleEditMessage}
+          onResetAfter={handleResetAfterMessage}
+          onUnfoldSummary={handleUnfoldSummary}
+          onDelete={handleDeleteMessage}
+          onSelectVersion={handleSelectVersion}
+          onA2uiAction={handleA2uiAction}
         />
 
         <ChatColumnResizeHandles
@@ -418,7 +396,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
         />
       </div>
 
-      {visitedViews.has("observer") && (
+      {(observerActive || visitedViews.has("observer")) && (
         <div
           aria-hidden={!observerActive}
           className={observerActive ? "mio-view-fade flex min-h-0 flex-1 overflow-hidden" : "hidden"}
@@ -439,7 +417,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
         </div>
       )}
 
-      {visitedViews.has("trace") && (
+      {(traceActive || visitedViews.has("trace")) && (
         <div
           aria-hidden={!traceActive}
           className={traceActive ? "mio-view-fade flex min-h-0 flex-1 overflow-hidden" : "hidden"}
@@ -448,7 +426,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
         </div>
       )}
 
-      {visitedViews.has("stats") && (
+      {(statsActive || visitedViews.has("stats")) && (
         <div
           aria-hidden={!statsActive}
           className={statsActive ? "mio-view-fade flex min-h-0 flex-1 overflow-hidden" : "hidden"}

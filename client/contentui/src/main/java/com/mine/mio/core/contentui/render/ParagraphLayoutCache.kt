@@ -23,6 +23,13 @@ internal data class ParagraphLayoutKey(
     val fontFamilyResolver: FontFamily.Resolver,
 )
 
+internal data class TextMeasurerKey(
+    val density: Float,
+    val fontScale: Float,
+    val layoutDirection: LayoutDirection,
+    val fontFamilyResolver: FontFamily.Resolver,
+)
+
 internal class CachedParagraphLayout(
     val layout: TextLayoutResult,
     val weightBytes: Long,
@@ -36,12 +43,43 @@ internal class CachedParagraphLayout(
 internal object ParagraphLayoutCache {
     private const val MaxEntries = 2_048
     private const val MaxWeightBytes = 24L * 1024L * 1024L
+    internal const val MaxMeasurerEntries = 8
 
     private val cache = WeightedLruCache<ParagraphLayoutKey, CachedParagraphLayout>(
         maxEntries = MaxEntries,
         maxWeight = MaxWeightBytes,
         weigh = { _, value -> value.weightBytes },
     )
+
+    private val measurerCache = WeightedLruCache<TextMeasurerKey, TextMeasurer>(
+        maxEntries = MaxMeasurerEntries,
+        maxWeight = MaxMeasurerEntries.toLong(),
+        weigh = { _, _ -> 1L },
+    )
+
+    internal fun getOrCreateMeasurer(
+        density: Density,
+        layoutDirection: LayoutDirection,
+        fontFamilyResolver: FontFamily.Resolver,
+    ): TextMeasurer {
+        val key = TextMeasurerKey(
+            density = density.density,
+            fontScale = density.fontScale,
+            layoutDirection = layoutDirection,
+            fontFamilyResolver = fontFamilyResolver,
+        )
+        synchronized(measurerCache) {
+            measurerCache.get(key)?.let { return it }
+            val created = TextMeasurer(
+                defaultFontFamilyResolver = fontFamilyResolver,
+                defaultDensity = density,
+                defaultLayoutDirection = layoutDirection,
+                cacheSize = 0,
+            )
+            measurerCache.put(key, created)
+            return created
+        }
+    }
 
     fun getOrMeasure(
         text: AnnotatedString,
@@ -74,23 +112,35 @@ internal object ParagraphLayoutCache {
             fontFamilyResolver = fontFamilyResolver,
         )
         cache.get(key)?.let { return it.layout }
-        val measurer = TextMeasurer(
-            defaultFontFamilyResolver = fontFamilyResolver,
-            defaultDensity = density,
-            defaultLayoutDirection = layoutDirection,
-            cacheSize = 0,
+        val measurer = getOrCreateMeasurer(
+            density = density,
+            layoutDirection = layoutDirection,
+            fontFamilyResolver = fontFamilyResolver,
         )
         val layout = measurer.measure(
             text = text,
             style = effectiveStyle,
             constraints = Constraints(minWidth = minW, maxWidth = maxW),
+            density = density,
         )
         val weight = 1_024L + text.length * 12L + text.spanStyles.size * 48L
         cache.put(key, CachedParagraphLayout(layout = layout, weightBytes = weight))
         return layout
     }
 
-    fun clear() = cache.clear()
+    fun clear() {
+        cache.clear()
+        synchronized(measurerCache) { measurerCache.clear() }
+    }
 
-    fun trimToFraction(fraction: Float) = cache.trimToFraction(fraction)
+    fun trimToFraction(fraction: Float) {
+        cache.trimToFraction(fraction)
+        if (fraction <= 0f) {
+            synchronized(measurerCache) { measurerCache.clear() }
+        }
+    }
+
+    internal fun measurerCacheSizeForTest(): Int = synchronized(measurerCache) {
+        measurerCache.stats().entries
+    }
 }

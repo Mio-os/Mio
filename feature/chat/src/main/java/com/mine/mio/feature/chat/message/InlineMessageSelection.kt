@@ -10,29 +10,38 @@ import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.model.ChatMessage
 import kotlinx.coroutines.flow.first
 
+// Whether an ancestor SelectionContainer is currently mounted around the chat timeline.
+// Defaults to true for standalone callers; NativeMessageSelection provides false during idle scrolling.
+internal val LocalSelectionContainerActive = compositionLocalOf { true }
+
+// Whether selectable body text in this bubble may register with an active ancestor SelectionContainer.
+// Stays true during idle scrolling (no SelectionContainer mounted) and for the selected bubble itself;
+// flips to false ONLY on non-selected sibling bubbles while selection is active so only their text
+// leaves wrap in DisableSelection while ProcessFoldRow / SummaryBlock / attachments never re-mount.
+internal val LocalBubbleSelectionEnabled = compositionLocalOf { true }
+
 @Composable
 internal fun InlineSelectionBody(owner: MessageInteraction.Selecting?, rowKey: String, content: @Composable () -> Unit) {
-    // The same body survives registrar changes, including its folds and inner scroll states.
-    val currentContent by rememberUpdatedState(content)
-    val body = remember { movableContentOf { currentContent() } }
-    if (owner == null) {
-        DisableSelection { body() }
-    } else {
-        val start = owner.start.takeIf { owner.menu.rowKey == rowKey }
-        // A selection registrar must also see the rows outside the reading viewport.
-        CompositionLocalProvider(com.mine.mio.core.contentui.render.LocalContentViewport provides null) {
-            ContentSelectionStart(start) { body() }
-        }
+    val containerActive = LocalSelectionContainerActive.current
+    val start = owner?.start?.takeIf { owner.menu.rowKey == rowKey }
+    val targetViewport = if (owner != null) null else LocalContentViewport.current
+    val selectionEnabled = !containerActive || owner != null
+    // Keep a single composition branch for BOTH selected and sibling bubbles so neither loses
+    // ProcessFoldRow / SummaryBlock / inner-card state or shifts layout above the selected text.
+    CompositionLocalProvider(
+        LocalContentViewport provides targetViewport,
+        LocalBubbleSelectionEnabled provides selectionEnabled,
+    ) {
+        ContentSelectionStart(start, content)
     }
 }
 

@@ -1,11 +1,13 @@
 package com.mine.mio.feature.chat.message.parts
 
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.feature.chat.message.LocalBubbleSelectionEnabled
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownText
 import dev.chrisbanes.haze.HazeState
 
@@ -21,16 +23,31 @@ fun TextPart(
     htmlEnabled: Boolean = false,
     preparedArtifact: MarkdownArtifact? = null,
 ) {
-    MarkdownText(
-        content = content,
-        color = LocalContentColor.current,
-        modifier = modifier,
-        hazeState = hazeState,
-        markdownEnabled = markdownEnabled,
-        latexEnabled = latexEnabled,
-        htmlEnabled = htmlEnabled,
-        preparedArtifact = preparedArtifact,
-    )
+    if (LocalBubbleSelectionEnabled.current) {
+        MarkdownText(
+            content = content,
+            color = LocalContentColor.current,
+            modifier = modifier,
+            hazeState = hazeState,
+            markdownEnabled = markdownEnabled,
+            latexEnabled = latexEnabled,
+            htmlEnabled = htmlEnabled,
+            preparedArtifact = preparedArtifact,
+        )
+    } else {
+        DisableSelection {
+            MarkdownText(
+                content = content,
+                color = LocalContentColor.current,
+                modifier = modifier,
+                hazeState = hazeState,
+                markdownEnabled = markdownEnabled,
+                latexEnabled = latexEnabled,
+                htmlEnabled = htmlEnabled,
+                preparedArtifact = preparedArtifact,
+            )
+        }
+    }
 }
 
 @Preview(showBackground = true)

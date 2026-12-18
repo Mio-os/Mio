@@ -11,7 +11,11 @@ import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProv
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
@@ -22,6 +26,19 @@ import com.mine.mio.feature.chat.message.parts.richtext.wholeMarkdownSelectionTe
 internal fun NativeMessageSelection(state: MessageInteractionState?, content: @Composable () -> Unit) {
     if (state == null) {
         content()
+        return
+    }
+    val selecting by remember(state) {
+        derivedStateOf { state.active is MessageInteraction.Selecting }
+    }
+    // Single screen-wide movableContentOf lets idle scrolling skip SelectionContainer completely
+    // while moving the live LazyColumn + expanded folds cleanly into/out of SelectionContainer on demand.
+    val currentContent by rememberUpdatedState(content)
+    val body = remember { movableContentOf { currentContent() } }
+    if (!selecting) {
+        CompositionLocalProvider(LocalSelectionContainerActive provides false) {
+            body()
+        }
         return
     }
     val clipboard = LocalClipboard.current
@@ -41,8 +58,10 @@ internal fun NativeMessageSelection(state: MessageInteractionState?, content: @C
                 LocalClipboard provides clipboard,
                 LocalTextContextMenuToolbarProvider provides toolbar,
                 LocalTextContextMenuDropdownProvider provides dropdown,
-                content = content,
-            )
+                LocalSelectionContainerActive provides true,
+            ) {
+                body()
+            }
         }
     }
 }

@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
+import com.mine.mio.feature.chat.message.InlineNonBodyContent
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.LocalListAnchor
 
@@ -74,15 +75,17 @@ internal fun SummaryBlock(
                 .padding(horizontal = SummaryHorizontalPadding, vertical = SummaryVerticalPadding)
                 .animateContentSize(),
         ) {
-            SummaryHeaderRow(
-                part = part,
-                expanded = expanded,
-                onToggle = {
-                    if (!expanded) anchor?.enterReading()
-                    expanded = !expanded
-                },
-                onUnfold = onUnfold,
-            )
+            InlineNonBodyContent {
+                SummaryHeaderRow(
+                    part = part,
+                    expanded = expanded,
+                    onToggle = {
+                        if (!expanded) anchor?.enterReading()
+                        expanded = !expanded
+                    },
+                    onUnfold = onUnfold,
+                )
+            }
             if (expanded) {
                 TextPart(
                     part.content,

@@ -233,13 +233,18 @@ internal fun ProcessFoldHeader(
     } else {
         null
     }
+    val pulseModifier = if (pulse != null) {
+        Modifier.graphicsLayer { alpha = pulse.value }
+    } else {
+        Modifier
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
             .clickable(onClick = onToggle)
             .padding(vertical = 8.dp)
-            .graphicsLayer { alpha = pulse?.value ?: 1f },
+            .then(pulseModifier),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

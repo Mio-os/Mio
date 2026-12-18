@@ -102,7 +102,10 @@ internal class MessageScrollController(
     private var activeFlingCount by mutableIntStateOf(0)
     private val activeFlingJobs = mutableSetOf<Job>()
     val userFlinging: Boolean get() = activeFlingCount > 0
-    val userScrolling: Boolean get() = userFlinging || (touch.touching && list.isScrollInProgress)
+    val userScrolling: Boolean
+        get() = userFlinging || touch.pendingFlingHandoff || (touch.touching && list.isScrollInProgress)
+    val isSettled: Boolean
+        get() = !list.isScrollInProgress && !touch.touching && !userScrolling
 
     val phase: ScrollPhase
         get() = resolveScrollPhase(
@@ -138,6 +141,7 @@ internal class MessageScrollController(
                     }
                 }
             }
+            touch.clearFlingHandoff()
             return Velocity.Zero
         }
 
@@ -162,6 +166,7 @@ internal class MessageScrollController(
 
     fun requestBottom(followAfter: Boolean = autoScrollEnabled) {
         tailSpring.reset()
+        touch.clearFlingHandoff()
         if (pinUserMessageEnabled) topStage.unpin() else topStage.clear()
         if (followAfter) follow.follow() else follow.startDetached("autoScrollOff")
         requestedBottom = true
@@ -259,6 +264,7 @@ internal class MessageScrollController(
     }
 
     suspend fun stopActiveFling() {
+        touch.clearFlingHandoff()
         if (!list.isScrollInProgress && !userScrolling) return
         list.scrollOrYield { scroll(MutatePriority.UserInput) {} }
     }

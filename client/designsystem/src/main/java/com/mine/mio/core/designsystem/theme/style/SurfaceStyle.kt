@@ -16,9 +16,13 @@ sealed interface SurfaceFill {
     @Immutable
     data class Solid(val color: Color) : SurfaceFill
 
-    // 平色 + softlight 噪点颗粒：复刻毛玻璃在纯色背景下的观感（静态贴图采样，无 GPU 模糊）
+    // 平色 + 预烘焙柔光噪点颗粒：128×128 瓷砖已一次性按底色烘焙，绘制期仅单次 SrcOver 平铺（零 GPU 帧缓冲回读）
     @Immutable
-    data class Grain(val color: Color, val brush: ShaderBrush, val grainAlpha: Float) : SurfaceFill
+    data class Grain(
+        val color: Color,
+        val brush: ShaderBrush,
+        val grainAlpha: Float,
+    ) : SurfaceFill
 
     // 渐变平涂：色站 + 角度（CSS 语义：0° = 左→右、90° = 上→下），端点绘制期按节点尺寸求
     @Immutable

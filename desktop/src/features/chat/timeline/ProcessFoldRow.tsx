@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type { ChatMessagePart } from "@/api/types";
 import { AppIcons, ContentReveal, Surface } from "@/designsystem";
 import { useListAnchor } from "./ListAnchorContext";
@@ -91,13 +91,28 @@ function buildStableStepEntries(parts: ProcessPart[]): Array<{ key: string; part
   });
 }
 
+function areProcessFoldRowPropsEqual(
+  prev: ProcessFoldRowProps,
+  next: ProcessFoldRowProps,
+): boolean {
+  if (prev.streaming !== next.streaming) return false;
+  if (prev.parts.length !== next.parts.length) return false;
+  for (let i = 0; i < prev.parts.length; i++) {
+    if (prev.parts[i] !== next.parts[i]) return false;
+  }
+  return true;
+}
+
 /**
  * 1:1 对齐安卓 `ProcessFoldRow.kt` + `ThinkingStepRow.kt` 过程折叠时间线：
  * - 外层折叠行与展开的思考文本完全透明直铺在助手气泡底面上，零多层嵌套底色盒与硬边框；
  * - 展开后相邻步骤在左侧图标槽中心以极细竖线两两连接，止于图标外框加呼吸间隙、绝不穿过图标；
  * - 点击展开前通知滚动底座暂停跟底，让内容平滑向下生长、标题行纹丝不动。
  */
-export function ProcessFoldRow({ parts, streaming = false }: ProcessFoldRowProps) {
+export const ProcessFoldRow = memo(function ProcessFoldRow({
+  parts,
+  streaming = false,
+}: ProcessFoldRowProps) {
   const [expanded, setExpanded] = useState(false);
   const anchor = useListAnchor();
 
@@ -159,7 +174,7 @@ export function ProcessFoldRow({ parts, streaming = false }: ProcessFoldRowProps
       </ContentReveal>
     </div>
   );
-}
+}, areProcessFoldRowPropsEqual);
 
 function TimelineStepRow({
   part,
