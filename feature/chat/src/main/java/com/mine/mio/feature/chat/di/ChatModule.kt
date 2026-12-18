@@ -172,8 +172,9 @@ val chatModule = module {
             assistantRepo = api.chat.assistants,
             memoryRepo = api.assets.memory,
             viewState = get(),
-            sessionDeletion = get(),
+            sessionDeletion = get<SessionDeletion>(),
             daylightRepo = get(),
+            configRepo = api.chat.config,
         )
     }
     // 后台中心 VM：右上角入口三分区（子代理/后台作业/沉淀）三源合一

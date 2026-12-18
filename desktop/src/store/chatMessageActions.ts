@@ -3,6 +3,7 @@ import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { filterSessionsByWorkspace, resolveEffectiveModelId } from "./chatModelHelpers";
 import { applySnapshotPatch, makeClientId, type ChatState } from "./chatServerEvents";
+import { getConfigNodeEpoch } from "./chatSessionConfigActions";
 export {
   runDeletePending,
   runEnqueueMessage,
@@ -260,23 +261,29 @@ export async function runSendMessage(
   }));
 
   const sendStartTick = getLifecycleTick();
+  const startNodeEpoch = getConfigNodeEpoch();
+  const activeWsKey = state.activeWorkspaceId?.trim() || "default";
+  const pendingDraft = !activeSid ? state.draftConfigByWorkspace[activeWsKey] : undefined;
+  const draftToSend = pendingDraft && Object.keys(pendingDraft).length > 0 ? pendingDraft : undefined;
   try {
     const resp = await client.sendMessage({
       sessionId: activeSid,
-      workspaceId: state.activeWorkspaceId ?? undefined,
+      workspaceId: activeWsKey,
+      draftConfig: draftToSend,
       assistantId: curSession?.assistantId ?? "",
       modelId: effectiveModelId,
       text,
       parts,
       requestId,
     });
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     if (!resp.accepted) {
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         delete nextGen[pendingKey];
+        const stillSame = s.activeSessionId === activeSid && (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
         return {
-          messages: prevMessages,
-          versions: prevVersions,
+          ...(stillSame ? { messages: prevMessages, versions: prevVersions } : {}),
           generatingSessions: nextGen,
           bannerError: resp.message || "发送被服务端拒绝",
           bannerErrorRetry: null,
@@ -287,37 +294,26 @@ export async function runSendMessage(
 
     const targetSid = resp.sessionId || activeSid;
     if (targetSid) {
-      const alreadyTerminated = isRunOrReplyTerminated(
-        targetSid,
-        resp.runId,
-        requestId,
-        sendStartTick,
-      );
+      const alreadyTerminated = isRunOrReplyTerminated(targetSid, resp.runId, requestId, sendStartTick);
       const pendingErr = consumePendingSessionError(targetSid, resp.runId, sendStartTick);
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         delete nextGen["__new__"];
-        if (alreadyTerminated) {
-          delete nextGen[targetSid];
-        } else {
-          nextGen[targetSid] = true;
-        }
+        if (alreadyTerminated) delete nextGen[targetSid];
+        else nextGen[targetSid] = true;
+        const nextDrafts = !activeSid
+          ? Object.fromEntries(Object.entries(s.draftConfigByWorkspace).filter(([k]) => k !== activeWsKey))
+          : s.draftConfigByWorkspace;
+        const stillSame = s.activeSessionId === activeSid && (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
         return {
-          activeSessionId: targetSid,
-          activeRunId: alreadyTerminated ? null : (resp.runId || null),
+          ...(stillSame ? { activeSessionId: targetSid, activeRunId: alreadyTerminated ? null : (resp.runId || null) } : {}),
           generatingSessions: nextGen,
-          ...(alreadyTerminated
-            ? {
-                liveReply: s.liveReply?.sessionId === targetSid ? null : s.liveReply,
-                liveView: null,
-                liveStats: null,
-              }
+          draftConfigByWorkspace: nextDrafts,
+          ...(stillSame && alreadyTerminated
+            ? { liveReply: s.liveReply?.sessionId === targetSid ? null : s.liveReply, liveView: null, liveStats: null }
             : {}),
           ...(pendingErr && !s.bannerError
-            ? {
-                bannerError: pendingErr,
-                bannerErrorRetry: { sessionId: targetSid, error: pendingErr },
-              }
+            ? { bannerError: pendingErr, bannerErrorRetry: { sessionId: targetSid, error: pendingErr } }
             : {}),
         };
       });
@@ -332,6 +328,7 @@ export async function runSendMessage(
           ? client.getTimeline(targetSid).catch(() => null)
           : Promise.resolve(null),
       ]);
+      if (getConfigNodeEpoch() !== startNodeEpoch) return;
       const lateErr = consumePendingSessionError(targetSid, resp.runId, sendStartTick);
       set((s) => {
         const patch: Partial<ChatState> = {

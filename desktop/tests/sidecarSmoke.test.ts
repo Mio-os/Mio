@@ -39,7 +39,7 @@ describeIfSidecar("真实 Rust Sidecar 端到端联调冒烟", () => {
     expect(Array.isArray(usage.dailySeries)).toBe(true);
   });
 
-  it("空白新对话修改配置直接写全局默认，绝不偷偷创建空会话", async () => {
+  it("空白新对话修改配置只落当前工作区稀疏草稿，绝不偷偷创建空会话且绝不污染全局默认", async () => {
     const beforeSessions = await sidecar.client.listSessions();
     useChatStore.getState().resetForNodeSwitch();
     await useChatStore.getState().hydrateFromClient(sidecar.client);
@@ -54,7 +54,8 @@ describeIfSidecar("真实 Rust Sidecar 端到端联调冒烟", () => {
     const afterSessions = await sidecar.client.listSessions();
     expect(afterSessions.length).toBe(beforeSessions.length);
 
+    // 关键负例：未发送的新对话改配置绝不静默污染全局默认（必须显式点「设为工作区默认」才写工作区默认层）
     const globalCfg = await sidecar.client.getGlobalConfig();
-    expect(globalCfg.localTools).toEqual(["workenv", "search"]);
+    expect(globalCfg.localTools).toEqual([]);
   });
 });

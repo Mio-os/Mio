@@ -130,7 +130,7 @@ async fn snapshot_reports_not_running_immediately_after_drop_mid_stream_even_whi
             &NewChatDto {
                 assistant_id: String::new(),
                 model_id: "m-mock".to_string(),
-                workspace: None,
+                ..NewChatDto::default()
             },
             vec![ChatMessagePart::Text {
                 content: "Test drop_mid_stream fault".to_string(),
@@ -266,7 +266,7 @@ async fn snapshot_reports_running_true_during_active_stream_and_stop_returns_non
             &NewChatDto {
                 assistant_id: String::new(),
                 model_id: "m-mock".to_string(),
-                workspace: None,
+                ..NewChatDto::default()
             },
             vec![ChatMessagePart::Text {
                 content: "Hold streaming".to_string(),

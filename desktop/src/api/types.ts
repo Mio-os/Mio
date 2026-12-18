@@ -122,10 +122,16 @@ export interface LiveDisplayStats {
   stats: Generated.GenerationStats;
 }
 
+export type WorkspaceConfig = Omit<Generated.WorkspaceConfigDto, "effective" | "overrides"> & {
+  effective: SessionConfig;
+  overrides: Partial<SessionConfig>;
+};
+
 /** 前端发送聊天入参包装（由 `httpMioClient.ts` 转换为线协议 `SendChatDto`）。 */
 export interface SendChatRequest {
   sessionId: string | null;
   workspaceId?: string;
+  draftConfig?: Partial<SessionConfig>;
   assistantId?: string;
   modelId: string;
   text: string;

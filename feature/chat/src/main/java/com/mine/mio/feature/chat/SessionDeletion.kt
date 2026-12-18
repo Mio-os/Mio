@@ -11,33 +11,39 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal fun interface SessionDeletionPort {
+    fun delete(ids: List<String>)
+}
+
 internal class SessionDeletion(
     private val host: ChatGenerationHost,
     private val commands: SessionLifecycleCommands,
     private val sessions: SessionRepository,
     private val selection: ChatSelection,
     private val skinSnapshots: DisplaySkinSnapshotStore,
-) {
-    fun delete(ids: List<String>) = host.scope.launch {
-        try {
-            commands.deleteSessions(ids)
-            withContext(Dispatchers.IO) { ids.forEach { skinSnapshots.remove(it) } }
-            ids.forEach {
-                host.notifier.cancelForSession(it)
-                host.sessions.evictSession(it)
+) : SessionDeletionPort {
+    override fun delete(ids: List<String>) {
+        host.scope.launch {
+            try {
+                commands.deleteSessions(ids)
+                withContext(Dispatchers.IO) { ids.forEach { skinSnapshots.remove(it) } }
+                ids.forEach {
+                    host.notifier.cancelForSession(it)
+                    host.sessions.evictSession(it)
+                }
+                if (selection.selectedSessionId.value in ids) {
+                    val fallback = selectDeletionFallback(
+                        sessions = sessions.observeMainSessions().first(),
+                        deletedIds = ids,
+                        activeWorkspaceId = selection.currentWorkspaceId.value,
+                    )
+                    if (fallback == null) selection.clearSession() else selection.selectSession(fallback)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                host.postErrorInternal(e.message ?: "删除会话失败")
             }
-            if (selection.selectedSessionId.value in ids) {
-                val fallback = selectDeletionFallback(
-                    sessions = sessions.observeMainSessions().first(),
-                    deletedIds = ids,
-                    activeWorkspaceId = selection.currentWorkspaceId.value,
-                )
-                if (fallback == null) selection.clearSession() else selection.selectSession(fallback)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            host.postErrorInternal(e.message ?: "删除会话失败")
         }
     }
 }

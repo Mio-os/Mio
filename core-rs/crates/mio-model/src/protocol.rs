@@ -593,6 +593,13 @@ pub struct NewChatDto {
     pub assistant_id: String,
     #[serde(default)]
     pub model_id: String,
+    /// 目标工作区 ID（优先于兼容字段 `workspace`）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
+    /// 未落户新会话页里用户显式修改过的稀疏 Class A 草稿补丁（仅含已改键，空数组/空串/false 均为显式有效覆写）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_config: Option<serde_json::Value>,
+    /// 兼容旧调用方传入工作区定位字段（不再接受全量默认 SessionConfig 冲毁全局/工作区默认）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<serde_json::Value>,
 }

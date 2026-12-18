@@ -9,6 +9,7 @@ import com.mine.mio.core.model.SessionPermission
 import com.mine.mio.core.model.SessionPermissionState
 import com.mine.mio.core.model.TodoItem
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
 data class IdListDto(val ids: List<String>)
@@ -23,9 +24,17 @@ data class SetPinnedDto(val pinned: Boolean)
 data class BatchPinnedDto(val ids: List<String>, val pinned: Boolean)
 
 @Serializable
+data class WorkspaceConfigDto(
+    val effective: SessionConfig = SessionConfig(),
+    val overrides: JsonObject = JsonObject(emptyMap()),
+)
+
+@Serializable
 data class NewChatDto(
     val assistantId: String,
     val modelId: String = "",
+    val workspaceId: String? = null,
+    val draftConfig: JsonObject? = null,
     val workspace: SessionConfig? = null,
 )
 

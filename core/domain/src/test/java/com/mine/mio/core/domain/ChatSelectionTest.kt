@@ -108,23 +108,30 @@ class ChatSelectionTest {
     }
 
     @Test
-    fun `未建会话直通全局且已删除会话不回写全局`() = runBlocking {
+    fun `未建会话只写本工作区草稿不污染全局且已删除会话不回写全局`() = runBlocking {
         val sessions = FakeSessions()
         val globalConfigs = FakeConfigs(SessionConfig(presetId = "preset", compressModelId = "compress"))
-        val configs = SessionConfigAccess(sessions, globalConfigs)
-        val owner = SessionConfigOwner("old", "other")
+        val selection = ChatSelection(FakeStore(StartupSnapshot(restoreLastSession = true)), sessions)
+        selection.selectWorkspace("ws-1")
+        val configs = SessionConfigAccess(sessions, globalConfigs, selection)
+        val owner = SessionConfigOwner("old", "other", workspaceId = "ws-1")
         sessions.upsert(ChatSession("old", "旧会话", "owner"))
 
         assertEquals("preset", configs.observe(owner).first()?.presetId)
         configs.update(owner) { it.copy(knowledgeBaseId = "kb") }
-        assertEquals(globalConfigs.global().copy(knowledgeBaseId = "kb"), sessions.getById("old")?.config)
+        assertEquals(globalConfigs.global().copy(knowledgeBaseId = "kb", workspaceId = "ws-1"), sessions.getById("old")?.config)
         sessions.delete("old")
         configs.update(owner) { it.copy(presetId = "wrong") }
         assertEquals(null, configs.observe(owner).first())
         assertEquals("preset", globalConfigs.global().presetId)
 
-        configs.update(SessionConfigOwner(null, "owner")) { it.copy(presetId = "new-default") }
-        assertEquals("new-default", globalConfigs.global().presetId)
+        // 未落户新会话修改配置：仅落本工作区稀疏草稿，绝不静默篡改 GLOBAL 默认
+        val draftOwner = SessionConfigOwner(null, "owner", workspaceId = "ws-1")
+        configs.update(draftOwner) { it.copy(presetId = "new-draft") }
+        assertEquals("new-draft", configs.observe(draftOwner).first()?.presetId)
+        assertEquals("preset", globalConfigs.global().presetId)
+        assertEquals(null, configs.observe(SessionConfigOwner(null, "owner", workspaceId = "ws-2")).first()?.presetId.takeIf { it == "new-draft" })
+        assertEquals("preset", configs.observe(SessionConfigOwner(null, "owner", workspaceId = "ws-2")).first()?.presetId)
     }
 
     @Test
@@ -211,12 +218,18 @@ class ChatSelectionTest {
     }
 
     @Test
-    fun draftDirectoryAppliesOnlyToTheNextSession() {
+    fun draftPatchIsIsolatedPerWorkspaceAndClearedExplicitly() {
         val selection = selection()
-        val defaults = SessionConfig(workenvId = "space")
-        selection.draftWorkspace.value = defaults.copy(workspaceCwd = "/ext/project")
-        assertEquals("/ext/project", selection.applyDraftWorkspace(defaults).workspaceCwd)
-        assertEquals("", selection.applyDraftWorkspace(defaults).workspaceCwd)
+        selection.setDraftPatch(
+            "ws-1",
+            kotlinx.serialization.json.buildJsonObject {
+                put("workspaceCwd", kotlinx.serialization.json.JsonPrimitive("/ext/project"))
+            },
+        )
+        assertEquals(1, selection.draftPatch("ws-1").size)
+        assertEquals(0, selection.draftPatch("ws-2").size)
+        selection.clearDraft("ws-1")
+        assertEquals(0, selection.draftPatch("ws-1").size)
     }
 
     @Test
@@ -281,17 +294,24 @@ class ChatSelectionTest {
         assertEquals("d", cs.currentAssistantId.value)
     }
 
-    // 切工作区清空旧草稿，且在清空助手与当前会话（新建聊天）后仍保持新工作区不回退。
+    // 原子切换工作区隔离草稿与会话：新建/切到空工作区时立即清空旧会话与助手，彻底杜绝跨工作区左右脑分裂。
     @Test
-    fun `切换工作区后清空旧草稿并保住新工作区`() {
+    fun `原子切换工作区同步隔离会话与草稿`() {
         val cs = selection()
         cs.selectWorkspace("default")
         cs.selectSession("s1")
-        cs.draftWorkspace.value = SessionConfig(workspaceId = "default", workspaceCwd = "/old")
+        cs.setDraftPatch(
+            "default",
+            kotlinx.serialization.json.buildJsonObject {
+                put("workspaceCwd", kotlinx.serialization.json.JsonPrimitive("/old"))
+            },
+        )
 
-        cs.selectWorkspace("ws-empty")
+        cs.switchWorkspace("ws-empty", sessionId = null, assistantId = "")
         assertEquals("ws-empty", cs.currentWorkspaceId.value)
-        assertEquals(null, cs.draftWorkspace.value)
+        assertEquals(null, cs.selectedSessionId.value)
+        assertEquals("", cs.currentAssistantId.value)
+        assertEquals(0, cs.draftPatch("ws-empty").size)
 
         cs.syncAssistantForSession("")
         cs.clearSession()

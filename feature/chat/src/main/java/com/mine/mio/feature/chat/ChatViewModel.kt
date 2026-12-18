@@ -185,8 +185,6 @@ class ChatViewModel internal constructor(
 
     fun onNewChat() = host.onNewChat()
 
-    fun onNewChatInWorkspace(workspaceId: String) = host.onNewChatInWorkspace(workspaceId)
-
     fun onMountAssistant(assistantId: String?) = host.onMountAssistant(assistantId)
 
     fun onCancelGenerate() = host.onCancelGenerate()

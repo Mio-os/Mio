@@ -117,6 +117,18 @@ internal class ChatViewStateStore(
         editor.apply()
     }
 
+    // ---- 按节点持久化最后所在工作区（1:1 对齐桌面端 readNodeLastWorkspaceId）----
+
+    fun readLastWorkspaceId(nodeId: String = currentNodeIdProvider()): String =
+        prefsFor(nodeId).getString(KEY_LAST_WORKSPACE_ID, "").orEmpty().trim()
+
+    fun writeLastWorkspaceId(workspaceId: String, nodeId: String = currentNodeIdProvider()) {
+        val editor = prefsFor(nodeId).edit()
+        val clean = workspaceId.trim()
+        if (clean.isEmpty()) editor.remove(KEY_LAST_WORKSPACE_ID) else editor.putString(KEY_LAST_WORKSPACE_ID, clean)
+        editor.apply()
+    }
+
     private companion object {
         const val FILE_NAME = "chat_view_state"
         const val KEY_DRAWER_INDEX = "drawer_index"
@@ -128,5 +140,6 @@ internal class ChatViewStateStore(
         const val KEY_SCROLL_END = "last_scroll_end"
         const val KEY_SCROLL_BEFORE = "last_scroll_before"
         const val KEY_DRAFT_PREFIX = "draft:"
+        const val KEY_LAST_WORKSPACE_ID = "last_workspace_id"
     }
 }

@@ -7,6 +7,7 @@ import com.mine.mio.core.domain.session.SendChatResult
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.SessionLiveBridge
+import com.mine.mio.core.server.api.ApiErrorCodes
 import com.mine.mio.core.server.api.ApprovalResolveDto
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.ChooseModelDto
@@ -56,22 +57,52 @@ internal fun Route.installRuntimeRoutes(
         post("/new") {
             val send = services.sessionSend ?: return@post call.respondNotImplemented("sessionSend")
             val body = call.receive<NewChatDto>()
-            val created = send.create(NewChat(body.assistantId, body.modelId, body.workspace))
+            val created = try {
+                send.create(
+                    NewChat(
+                        assistantId = body.assistantId,
+                        modelId = body.modelId,
+                        workspace = body.workspace,
+                        workspaceId = body.workspaceId,
+                        draftConfig = body.draftConfig,
+                    ),
+                )
+            } catch (err: IllegalArgumentException) {
+                return@post call.respondError(
+                    HttpStatusCode.BadRequest,
+                    ApiErrorCodes.BAD_REQUEST,
+                    err.message ?: "无效的会话初始配置",
+                )
+            }
             eventBus.invalidate(InvalidateScopes.SESSIONS, created.id)
             call.respond(HttpStatusCode.Created, created)
         }
         post("/send") {
             val send = services.sessionSend ?: return@post call.respondNotImplemented("sessionSend")
             val body = call.receive<SendChatDto>()
-            val result = send.send(
-                SendChat(
-                    sessionId = body.sessionId,
-                    newChat = NewChat(body.newChat.assistantId, body.newChat.modelId, body.newChat.workspace),
-                    parts = body.parts,
-                    requestId = body.requestId,
-                    greeting = body.greeting?.let { GreetingPreview(it.texts, it.selectedIndex) },
-                ),
-            )
+            val result = try {
+                send.send(
+                    SendChat(
+                        sessionId = body.sessionId,
+                        newChat = NewChat(
+                            assistantId = body.newChat.assistantId,
+                            modelId = body.newChat.modelId,
+                            workspace = body.newChat.workspace,
+                            workspaceId = body.newChat.workspaceId,
+                            draftConfig = body.newChat.draftConfig,
+                        ),
+                        parts = body.parts,
+                        requestId = body.requestId,
+                        greeting = body.greeting?.let { GreetingPreview(it.texts, it.selectedIndex) },
+                    ),
+                )
+            } catch (err: IllegalArgumentException) {
+                return@post call.respondError(
+                    HttpStatusCode.BadRequest,
+                    ApiErrorCodes.BAD_REQUEST,
+                    err.message ?: "无效的会话初始配置",
+                )
+            }
             when (result) {
                 is SendChatResult.Accepted -> {
                     eventBus.invalidate(InvalidateScopes.SESSIONS, result.sessionId)

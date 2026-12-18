@@ -30,16 +30,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.util.UUID
 
-// 会话工具开关与资源绑定共用会话配置。
-// 生效配置 = 会话快照优先，新聊天回退助手当前值。
+// 会话工具开关与资源绑定共用三层配置入口（SessionConfigAccess）：
+// 已建会话改独立快照；未落户新会话仅写本工作区稀疏草稿，绝不静默污染全局默认。
 class SessionLocalToolsViewModel(
     private val owner: SessionConfigOwner,
     private val selection: ChatSelection,
@@ -56,24 +54,7 @@ class SessionLocalToolsViewModel(
     private val workspaceRepo: WorkspaceRepository? = null,
 ) : ViewModel() {
 
-    private val activeDraft = combine(
-        selection.currentAssistantId, selection.selectedSessionId, selection.draftWorkspace,
-    ) { assistantId, sessionId, draft ->
-        draft.takeIf { assistantId == owner.assistantId && sessionId.isNullOrBlank() }
-    }
-
-    private val storedConfig = configs.observe(owner)
-    private val configWithDraft = if (owner.sessionId != null) storedConfig else {
-        combine(storedConfig, activeDraft) { defaults, draft ->
-            if (draft == null) defaults else defaults?.copy(
-                workenvId = draft.workenvId,
-                workspaceContext = draft.workspaceContext,
-                workspaceBindingId = draft.workspaceBindingId,
-                workspaceCwd = draft.workspaceCwd,
-            )
-        }
-    }
-    val config: StateFlow<SessionConfig?> = configWithDraft
+    val config: StateFlow<SessionConfig?> = configs.observe(owner)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     internal val workspaceEnvironment = owner.sessionId?.let(permissionEnvironments::observe)
@@ -159,7 +140,7 @@ class SessionLocalToolsViewModel(
         directoryJob = viewModelScope.launch {
             _directoryPicker.value = _directoryPicker.value.copy(loading = true)
             try {
-                val current = config.value ?: configWithDraft.first()
+                val current = config.value ?: configs.observe(owner).first()
                 val wsId = current?.workspaceId?.takeIf { it.isNotBlank() }
                     ?: selection.currentWorkspaceId.value.takeIf { it.isNotBlank() }
                 val workspacePath = wsId?.let { workspaceRepo?.getById(it)?.path }?.takeIf { it.isNotBlank() }
@@ -287,8 +268,12 @@ class SessionLocalToolsViewModel(
                     } else {
                         workEnvRepo.resolveWorkDirectory(current.workenvId, path)
                     }
-                    directory != null && ownsActiveDraft() && config.value == current &&
-                        saveDraftDirectory(current, directory)
+                    if (directory != null && config.value == current) {
+                        configs.update(owner) { it.copy(workspaceCwd = directory) }
+                        true
+                    } else {
+                        false
+                    }
                 } else {
                     workspaceRebinder?.changeDirectory(sid, current.workenvId, path) == true
                 }
@@ -304,18 +289,18 @@ class SessionLocalToolsViewModel(
         }
     }
 
-    private fun saveDraftDirectory(config: SessionConfig, directory: String): Boolean {
-        selection.draftWorkspace.value = config.copy(workspaceCwd = directory)
-        return true
-    }
-
-    // 分流写：已建会话改快照，新聊天态直写助手
+    // 统一写入：已建会话写独立快照；未落户新会话仅写当前工作区稀疏草稿，绝不改写全局配置。
     private fun writeConfig(transform: (SessionConfig) -> SessionConfig) {
-        viewModelScope.launch { configs.update(owner, transform) }
+        viewModelScope.launch {
+            try {
+                configs.update(owner, transform)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.mine.mio.core.model.log.MineLog.w("SessionLocalToolsViewModel", "写入会话工具配置失败", e)
+            }
+        }
     }
-
-    private fun ownsActiveDraft(): Boolean = selection.currentAssistantId.value == owner.assistantId &&
-        selection.selectedSessionId.value.isNullOrBlank()
 
     fun onToggleTool(toolId: String, enabled: Boolean) = writeConfig { c ->
         c.copy(localTools = c.localTools.withToolGroup(toolId, enabled))
@@ -347,15 +332,8 @@ class SessionLocalToolsViewModel(
 
     // 绑定/换绑/解绑工作环境（容器工具链）：仅改 workenvId，绝不改变会话所属工作区目录（workspaceId / workspaceCwd）。
     fun onWorkEnvSelect(envId: String, enabled: Boolean = true) {
-        val sid = owner.sessionId
         _showWorkEnvBindDialog.value = false
-        if (sid == null) {
-            if (!ownsActiveDraft()) return
-            val previous = config.value ?: return
-            selection.draftWorkspace.value = previous.copy(workenvId = envId)
-        } else {
-            writeConfig { it.copy(workenvId = envId) }
-        }
+        writeConfig { it.copy(workenvId = envId) }
     }
 
     fun onAdvancedImageSelect(id: String) { writeConfig { it.copy(advancedImageProfileId = id) } }

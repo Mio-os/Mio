@@ -268,30 +268,6 @@ pub fn touch_session(conn: &Connection, id: &str) -> Result<(), DbError> {
     Ok(())
 }
 
-pub fn reset_session_config(conn: &Connection, session_id: &str) -> Result<(), DbError> {
-    let existing = get_agent_config(conn, "SESSION", session_id)?;
-    let preserved_ws = existing
-        .as_ref()
-        .and_then(|c| c.get("workspaceId"))
-        .and_then(|v| v.as_str())
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned);
-    if let Some(ws_id) = preserved_ws {
-        put_agent_config(
-            conn,
-            "SESSION",
-            session_id,
-            &serde_json::json!({ "workspaceId": ws_id }),
-        )?;
-    } else {
-        conn.execute(
-            "DELETE FROM agent_config WHERE scope = 'SESSION' AND owner_id = ?1",
-            params![session_id],
-        )?;
-    }
-    Ok(())
-}
-
 /// 分支会话：复制源会话元数据、配置与全部选中消息树，返回新会话 ID。
 pub fn branch_session(conn: &Connection, source_id: &str) -> Result<Option<String>, DbError> {
     let Some(src) = get_session(conn, source_id)? else {
@@ -503,6 +479,8 @@ pub fn put_agent_config(
     Ok(())
 }
 
+// 保留 27 字段字面量作为 `tools/schema_contract_gate.py` 静态锚点，
+// 并由文末 `get_global_config_defaults_match_mio_model_single_source` 单测锁死与 `mio_model::builtin_session_config_defaults()` 100% 等价。
 pub fn get_global_config(conn: &Connection) -> Result<serde_json::Value, DbError> {
     let mut defaults = serde_json::json!({
         "localTools": [],
@@ -658,4 +636,16 @@ pub fn delete_server_setting(
         params![namespace, key],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod global_defaults_parity_tests {
+    use crate::MioDb;
+
+    #[test]
+    fn get_global_config_defaults_match_mio_model_single_source() {
+        let db = MioDb::open_in_memory().expect("open in-memory db");
+        let actual = db.get_global_config().expect("read global config");
+        assert_eq!(actual, mio_model::builtin_session_config_defaults());
+    }
 }

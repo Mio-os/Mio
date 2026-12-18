@@ -117,6 +117,7 @@ import type {
   SessionTimeline,
   TodoItemInfo,
   Workspace,
+  WorkspaceConfig,
 } from "./types";
 
 /**
@@ -138,6 +139,12 @@ export interface MioBackendClient {
   renameWorkspace(workspaceId: string, name: string): Promise<void>;
   updateWorkspaceAvatar(workspaceId: string, avatar: string): Promise<void>;
   deleteWorkspace(workspaceId: string): Promise<void>;
+  getWorkspaceConfig(workspaceId: string): Promise<WorkspaceConfig>;
+  updateWorkspaceConfig(
+    workspaceId: string,
+    patch: Record<string, unknown>,
+  ): Promise<WorkspaceConfig>;
+  resetWorkspaceConfig(workspaceId: string): Promise<WorkspaceConfig>;
   getWorkspaceHooks(workspaceId: string): Promise<WorkspaceHooksStatus>;
   trustWorkspaceHooks(workspaceId: string, sha256?: string | null): Promise<WorkspaceHooksStatus>;
   revokeWorkspaceHooks(workspaceId: string): Promise<boolean>;

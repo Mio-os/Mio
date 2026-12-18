@@ -13,6 +13,8 @@ import com.mine.mio.core.server.api.HostDirectoryCreateDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.NameDto
 import com.mine.mio.core.server.api.StringValueDto
+import com.mine.mio.core.server.api.WorkspaceConfigDto
+import kotlinx.serialization.json.JsonObject
 import com.mine.mio.core.server.api.WorkEnvCreateEntryDto
 import com.mine.mio.core.server.api.WorkEnvImportDto
 import com.mine.mio.core.server.api.WorkEnvWriteTextDto
@@ -250,10 +252,43 @@ internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: S
             eventBus.invalidate(InvalidateScopes.WORKSPACE, id)
             call.respond(BoolResponseDto(true))
         }
+        get("/{id}/config") {
+            val repo = services.workspaces ?: return@get call.respondNotImplemented("workspaces")
+            val id = call.requirePathParam("id") ?: return@get
+            if (repo.getById(id) == null) return@get call.respondNotFound("Workspace '$id' not found")
+            val cfg = services.config.workspaceConfig(id)
+            call.respond(WorkspaceConfigDto(effective = cfg.effective, overrides = cfg.overrides))
+        }
+        put("/{id}/config") {
+            val repo = services.workspaces ?: return@put call.respondNotImplemented("workspaces")
+            val id = call.requirePathParam("id") ?: return@put
+            if (repo.getById(id) == null) return@put call.respondNotFound("Workspace '$id' not found")
+            val patch = call.receive<JsonObject>()
+            val saved = try {
+                services.config.updateWorkspaceConfig(id, patch)
+            } catch (err: IllegalArgumentException) {
+                return@put call.respondError(
+                    HttpStatusCode.BadRequest,
+                    ApiErrorCodes.BAD_REQUEST,
+                    err.message ?: "无效的工作区默认配置",
+                )
+            }
+            eventBus.invalidate(InvalidateScopes.WORKSPACE, id)
+            call.respond(WorkspaceConfigDto(effective = saved.effective, overrides = saved.overrides))
+        }
+        post("/{id}/config/reset") {
+            val repo = services.workspaces ?: return@post call.respondNotImplemented("workspaces")
+            val id = call.requirePathParam("id") ?: return@post
+            if (repo.getById(id) == null) return@post call.respondNotFound("Workspace '$id' not found")
+            val reset = services.config.resetWorkspaceConfig(id)
+            eventBus.invalidate(InvalidateScopes.WORKSPACE, id)
+            call.respond(WorkspaceConfigDto(effective = reset.effective, overrides = reset.overrides))
+        }
         delete("/{id}") {
             val repo = services.workspaces ?: return@delete call.respondNotImplemented("workspaces")
             val id = call.requirePathParam("id") ?: return@delete
             repo.delete(id)
+            services.config.deleteWorkspaceConfig(id)
             eventBus.invalidate(InvalidateScopes.WORKSPACE, id)
             call.respond(BoolResponseDto(true))
         }

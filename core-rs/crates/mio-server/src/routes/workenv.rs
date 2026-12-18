@@ -42,6 +42,11 @@ pub fn workenv_routes() -> Router<Arc<AppState>> {
         )
         .route("/workspaces/{id}/name", patch(rename_workspace))
         .route("/workspaces/{id}/avatar", patch(update_workspace_avatar))
+        .route(
+            "/workspaces/{id}/config",
+            get(get_workspace_config).put(put_workspace_config),
+        )
+        .route("/workspaces/{id}/config/reset", post(reset_workspace_config))
         .route("/workspaces/{id}/hooks", get(get_workspace_hooks))
         .route(
             "/workspaces/{id}/hooks/trust",
@@ -382,6 +387,15 @@ async fn delete_workspace(
         Ok(ok) => {
             if ok {
                 let _ = state.kernel.workspace_hooks().revoke(&id);
+                let ws_key = id.clone();
+                if let Err(err) = state
+                    .kernel
+                    .db()
+                    .run_blocking(move |db| db.delete_workspace_config(&ws_key))
+                    .await
+                {
+                    tracing::warn!(workspace_id = %id, error = %err, "删除工作区默认配置行失败");
+                }
                 state
                     .event_bus
                     .invalidate(invalidate_scopes::WORKSPACE, Some(id));
@@ -389,6 +403,75 @@ async fn delete_workspace(
             Json(BoolResponseDto { ok }).into_response()
         }
         Err(e) => internal_error(e),
+    }
+}
+
+async fn get_workspace_config(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    if state.kernel.workspaces().get(&id).is_none() {
+        return not_found(format!("Workspace '{id}' not found"));
+    }
+    let key = id.clone();
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.get_workspace_config(&key))
+        .await
+    {
+        Ok(cfg) => Json(cfg).into_response(),
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn put_workspace_config(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(body): Json<serde_json::Value>,
+) -> Response {
+    if state.kernel.workspaces().get(&id).is_none() {
+        return not_found(format!("Workspace '{id}' not found"));
+    }
+    let key = id.clone();
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.put_workspace_config(&key, &body))
+        .await
+    {
+        Ok(Ok(saved)) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::WORKSPACE, Some(id));
+            Json(saved).into_response()
+        }
+        Ok(Err(msg)) => bad_request(msg),
+        Err(err) => internal_error(err.to_string()),
+    }
+}
+
+async fn reset_workspace_config(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    if state.kernel.workspaces().get(&id).is_none() {
+        return not_found(format!("Workspace '{id}' not found"));
+    }
+    let key = id.clone();
+    match state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.reset_workspace_config(&key))
+        .await
+    {
+        Ok(reset) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::WORKSPACE, Some(id));
+            Json(reset).into_response()
+        }
+        Err(err) => internal_error(err.to_string()),
     }
 }
 

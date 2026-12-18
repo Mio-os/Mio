@@ -1,6 +1,6 @@
 # Client-Server 协议与 API 契约
 
-> **状态**：CANONICAL · **最后核对**：2026-12-15 · **覆盖范围**：Rust / JVM / Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-18 · **覆盖范围**：Rust / JVM / Android / Desktop
 
 本规范为 `/api/v1/*` 通信协议的唯一权威说明；所有标准能力词典、SSE `invalidate` 作用域、错误码与核心线协议枚举的**唯一机器真相**位于 [contracts.json](contracts.json)，由 `contractGate` 对 Rust、JVM 与 Desktop 三方机械校验。
 
@@ -31,7 +31,8 @@
    - `sessionStorageAccess`（`/sessions/{id}/permission-env`）：`NONE` / `SHARED` / `SHARED_UNAVAILABLE`；
    - `toolApproval`：`ALLOW` / `ASK` / `DENY`；
    - `sandboxMode`：`off` / `strict`；`sandboxNetwork`：`inherit` / `deny`；
-   - `agent_config` 合并输出严禁泄露 `null` 字段，防止击穿强类型客户端解码。
+   - `agent_config` 合并输出严禁泄露 `null` 字段，防止击穿强类型客户端解码；
+   - **三层配置与 Copy-on-Create 快照**：`agent_config` 复用 `(scope, owner_id)` 存 `GLOBAL` / `WORKSPACE` / `SESSION` 三层（零 SQLite schema 变更）。未落户新对话改配置只写端侧 `(nodeId, workspaceId)` 稀疏草稿，绝不静默写穿 `GLOBAL`；首条消息通过 `NewChatDto { workspaceId, draftConfig }` 建会话时，内核按 `Builtin → Global → Workspace[W] → draftConfig` 一次性物化 27 项 Class A 字段为完整 `SESSION` 快照（空白 `assistantId` 绝不静默补 `"a1"`），此后改全局或工作区默认绝不反向污染历史会话；Class B 运行时依赖（Provider 密钥、全局 MCP `enabled` 总闸、全局 `deny`）始终实时回查。
 
 ---
 
@@ -53,7 +54,7 @@
 | 会话 / 消息树 / 快照 | [sessions.rs](../../core-rs/crates/mio-server/src/routes/sessions.rs) | `/sessions/*`、`/messages/*`、`/sessions/{id}/checkpoints*` |
 | 运行时与交互 | [runtime.rs](../../core-rs/crates/mio-server/src/routes/runtime.rs) | `/sessions/{send,watch,snapshot,permission,pending,todos,stop,cancel,compress}`、`/runs*`、`/approvals/*`、`/questions/*` |
 | 运行时同步 / Linux 容器 | [sync.rs](../../core-rs/crates/mio-server/src/routes/sync.rs) | `/background-jobs*`、`/runs/active-automations`、`/user-profile*`、`/tools/catalog*`、`/linux-env*` |
-| 工作区 / 工作环境 / 宿主机 FS | [workenv.rs](../../core-rs/crates/mio-server/src/routes/workenv.rs) · [workenvs_full.rs](../../core-rs/crates/mio-server/src/routes/workenvs_full.rs) · [host_fs.rs](../../core-rs/crates/mio-server/src/routes/host_fs.rs) | `/workspaces/*`（含 `hooks/trust`）、`/workenvs/*`、`/workenvs/fs/*` |
+| 工作区 / 工作环境 / 宿主机 FS | [workenv.rs](../../core-rs/crates/mio-server/src/routes/workenv.rs) · [workenvs_full.rs](../../core-rs/crates/mio-server/src/routes/workenvs_full.rs) · [host_fs.rs](../../core-rs/crates/mio-server/src/routes/host_fs.rs) | `/workspaces/*`（含 `{id}/config`、`{id}/config/reset`、`hooks/trust`）、`/workenvs/*`、`/workenvs/fs/*` |
 | 资产 / 知识 / 记忆 / 技能 | [assets.rs](../../core-rs/crates/mio-server/src/routes/assets.rs) · [knowledge_memory.rs](../../core-rs/crates/mio-server/src/routes/knowledge_memory.rs) | `/assistants/*`、`/presets/*`、`/regex/*`、`/skills/*`（含 `/skills/catalog`）、`/knowledge/*`、`/memory/*` |
 | MCP / 插件 / 自动化 | [mcp_runtime.rs](../../core-rs/crates/mio-server/src/routes/mcp_runtime.rs) · [plugins.rs](../../core-rs/crates/mio-server/src/routes/plugins.rs) · [automations.rs](../../core-rs/crates/mio-server/src/routes/automations.rs) | `/mcp-runtime/*`（Tools / Prompts / Resources / Skills / OAuth）、`/plugins/*`、`/automations/*`（含 `/automations/tick` Doze 即刻触发） |
 | 创作 / 语音 / 媒体 / 运维 | [creation.rs](../../core-rs/crates/mio-server/src/routes/creation.rs) · [files.rs](../../core-rs/crates/mio-server/src/routes/files.rs) · [ops.rs](../../core-rs/crates/mio-server/src/routes/ops.rs) · [observability.rs](../../core-rs/crates/mio-server/src/routes/observability.rs) | `/voice/*`、`/creation/*`、`/media/*`、`/stats/*`、`/backup/*`、`/net-log/*`、`/flow/*` |

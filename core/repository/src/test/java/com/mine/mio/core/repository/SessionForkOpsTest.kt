@@ -81,7 +81,7 @@ class SessionForkOpsTest {
         )
 
     @Test
-    fun sessionInheritsLiveGlobalAndSupportsExplicitOverridesAndReset() = runBlocking {
+    fun sessionCopyOnCreateSnapshotIsolatesFromGlobalAndResetPreservesWorkspaceAndCwd() = runBlocking {
         val sessions = FakeSessionDao()
         val configs = FakeConfigDao()
         val repo = SessionRepositoryImpl(
@@ -94,34 +94,47 @@ class SessionForkOpsTest {
             },
         )
         configs.upsert(AgentConfigEntity("GLOBAL", "", overridesJson = """{"presetId":"at-birth","chatModelId":"m1"}"""))
-        val session = com.mine.mio.core.model.ChatSession(id = "s1", title = "", assistantId = "a1")
+        configs.upsert(AgentConfigEntity("WORKSPACE", "ws-2", overridesJson = """{"localTools":["workenv"],"presetId":"ws2-default"}"""))
+        val session = com.mine.mio.core.model.ChatSession(
+            id = "s1",
+            title = "",
+            assistantId = "a1",
+            config = com.mine.mio.core.model.SessionConfig(
+                workspaceId = "ws-2",
+                presetId = "at-birth",
+                chatModelId = "m1",
+                localTools = listOf("workenv", "skill", "browser", "search"),
+            ),
+        )
         repo.upsert(session)
         assertNull(configs.get("SESSION", "s1")!!.baselineJson)
 
-        // 全局变更实时生效到未覆盖字段
+        // Copy-on-Create 独立副本：事后修改全局与工作区默认绝不倒改已存在会话
         configs.upsert(AgentConfigEntity("GLOBAL", "", overridesJson = """{"presetId":"later","chatModelId":"m2"}"""))
-        assertEquals("later", repo.getById("s1")?.config?.presetId)
-        assertEquals("m2", repo.getById("s1")?.modelId)
+        assertEquals("at-birth", repo.getById("s1")?.config?.presetId)
+        assertEquals("m1", repo.getById("s1")?.modelId)
+        assertEquals(listOf("workenv", "skill", "browser", "search"), repo.getById("s1")?.config?.localTools)
 
         // 会话显式覆盖独立于全局，工作目录单独落 SessionEntity
         repo.updateConfig("s1") {
             checkNotNull(it).copy(presetId = "", workspaceCwd = "/workspace/new", workspaceBindingId = "binding")
         }
         val saved = checkNotNull(repo.getById("s1"))
-        assertEquals("m2", saved.modelId)
+        assertEquals("m1", saved.modelId)
         assertEquals("", saved.config?.presetId)
         assertEquals("/workspace/new", saved.config?.workspaceCwd)
         assertEquals("binding", sessions.getById("s1")?.workspaceBindingId)
-        assertEquals("""{"presetId":null}""", configs.get("SESSION", "s1")?.overridesJson)
 
         repo.upsert(saved.copy(modelId = "m3", config = null))
         assertEquals("m3", repo.getById("s1")?.modelId)
         assertEquals("/workspace/new", repo.getById("s1")?.config?.workspaceCwd)
 
-        // 重置跟随全局：清空覆盖，保留工作目录
+        // 重置恢复工作区默认：保留 workspaceId=ws-2 与工作目录，拷贝当前工作区有效默认快照
         repo.resetConfigToGlobal("s1")
         val reset = checkNotNull(repo.getById("s1"))
-        assertEquals("later", reset.config?.presetId)
+        assertEquals("ws-2", reset.config?.workspaceId)
+        assertEquals("ws2-default", reset.config?.presetId)
+        assertEquals(listOf("workenv"), reset.config?.localTools)
         assertEquals("m2", reset.modelId)
         assertEquals("/workspace/new", reset.config?.workspaceCwd)
     }

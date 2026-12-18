@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonObject
 data class AgentConfigOverrides(val fields: JsonObject = JsonObject(emptyMap()))
 
 @Serializable
-enum class AgentConfigScope { BUILTIN, GLOBAL, SESSION, AUTOMATION }
+enum class AgentConfigScope { BUILTIN, GLOBAL, WORKSPACE, SESSION, AUTOMATION }
 
 @Serializable
 data class AgentConfigSource(val scope: AgentConfigScope, val ownerId: String = "")
@@ -18,6 +18,13 @@ data class AgentConfigSource(val scope: AgentConfigScope, val ownerId: String = 
 data class AgentConfigBaseline(
     val values: SessionConfig,
     val sources: Map<String, AgentConfigSource>,
+)
+
+/** 工作区默认配置视图：生效配置（Global ⊕ Workspace 覆写）与本工作区显式稀疏覆写键。 */
+@Serializable
+data class WorkspaceConfig(
+    val effective: SessionConfig = SessionConfig(),
+    val overrides: JsonObject = JsonObject(emptyMap()),
 )
 
 /** 会话持久化契约：出生基线与本会话覆盖分开保存。 */

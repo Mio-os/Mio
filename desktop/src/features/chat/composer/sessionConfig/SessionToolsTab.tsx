@@ -25,8 +25,11 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
   const chat = useChatStore(
     useShallow((s) => ({
       activeSessionId: s.activeSessionId,
+      activeWorkspaceId: s.activeWorkspaceId,
       sessions: s.sessions,
       globalConfig: s.globalConfig,
+      workspaceConfigs: s.workspaceConfigs,
+      draftConfigByWorkspace: s.draftConfigByWorkspace,
       updateSessionConfig: s.updateSessionConfig,
     })),
   );
@@ -88,7 +91,7 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
       <div className="flex items-center justify-between px-1.5 text-[12px] text-[var(--mio-text-muted)]">
         <span>
           {isNewChatScope
-            ? "新对话：勾选将作为全局默认常驻工具组"
+            ? "新对话草稿：仅对本条待发会话生效，可一键设为当前工作区默认"
             : "勾选的工具组常驻进入本会话上下文；未勾选可按需发现"}
         </span>
         <span className="shrink-0 font-medium text-[var(--mio-accent)]">

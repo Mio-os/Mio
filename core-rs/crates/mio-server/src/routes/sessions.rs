@@ -98,6 +98,12 @@ async fn put_session(
     Json(mut body): Json<ChatSession>,
 ) -> Response {
     body.id = id.clone();
+    if let Some(ref raw_cfg) = body.config {
+        match mio_model::sanitize_session_config_update(raw_cfg) {
+            Ok(cleaned) => body.config = Some(serde_json::Value::Object(cleaned)),
+            Err(msg) => return bad_request(msg),
+        }
+    }
     let saved = body.clone();
     match state
         .kernel
@@ -235,19 +241,20 @@ async fn put_session_config(
     Json(body): Json<serde_json::Value>,
 ) -> Response {
     let target = id.clone();
-    let ret = body.clone();
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.put_session_config(&target, &body))
+        .run_blocking(move |db| db.put_session_config_materialized(&target, &body))
         .await
     {
-        Ok(()) => {
+        Ok(Ok(saved)) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::SESSIONS, Some(id));
-            Json(ret).into_response()
+            Json(saved).into_response()
         }
+        Ok(Err(mio_db::SessionConfigOpError::NotFound)) => not_found("Session not found"),
+        Ok(Err(mio_db::SessionConfigOpError::Invalid(msg))) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -281,12 +288,13 @@ async fn reset_session_config(
         .run_blocking(move |db| db.reset_session_config(&target))
         .await
     {
-        Ok(()) => {
+        Ok(true) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::SESSIONS, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
+        Ok(false) => not_found("Session not found"),
         Err(err) => internal_error(err.to_string()),
     }
 }

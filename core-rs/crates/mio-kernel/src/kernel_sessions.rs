@@ -6,10 +6,9 @@ use crate::runner::now_epoch_ms;
 use crate::AgentKernel;
 use mio_model::{
     invalidate_scopes, message_source, ChatMessagePart, ChatRole, ChatSession, GreetingPreviewDto,
-    NewChatDto, ServerEvent, SessionPermission, SessionPermissionState, SessionType,
+    NewChatDto, ServerEvent, SessionPermission, SessionPermissionState,
 };
 use tokio::sync::{mpsc, oneshot};
-use uuid::Uuid;
 
 const AUTO_TITLE_MAX_CHARS: usize = 24;
 
@@ -453,79 +452,14 @@ impl AgentKernel {
         )
     }
 
-    /// 懒创建新会话并持久化（未指定助手时按全局 `defaultAssistantId` → `a1` 回落，配置继承全局默认基线）。
+    /// 懒创建新会话并持久化（三层配置 Copy-on-Create 独立物化快照，详见 `session_birth`）。
     pub async fn create_session(&self, req: &NewChatDto) -> Result<ChatSession, String> {
         let now = now_epoch_ms();
-        let req_assistant = req.assistant_id.trim().to_string();
-        let req_model = req.model_id.trim().to_string();
-        let req_workspace = req.workspace.clone();
+        let prep = crate::session_birth::prepare_session_birth(req)?;
         let db = self.db.clone();
-
-        db.run_blocking(move |d| {
-            let mut merged_cfg = d.get_global_config().unwrap_or_else(|_| serde_json::json!({}));
-            if let (Some(base), Some(ov)) = (
-                merged_cfg.as_object_mut(),
-                req_workspace.as_ref().and_then(|v| v.as_object()),
-            ) {
-                for (k, v) in ov {
-                    let is_empty_override = v.is_null()
-                        || v.as_str().is_some_and(|s| s.trim().is_empty())
-                        || v.as_array().is_some_and(Vec::is_empty);
-                    if !is_empty_override {
-                        base.insert(k.clone(), v.clone());
-                    }
-                }
-            }
-            if !req_model.is_empty() {
-                if let Some(base) = merged_cfg.as_object_mut() {
-                    base.insert("chatModelId".to_string(), serde_json::json!(req_model));
-                }
-            }
-            let effective_model = merged_cfg
-                .get("chatModelId")
-                .and_then(|v| v.as_str())
-                .filter(|s| !s.trim().is_empty())
-                .map(ToOwned::to_owned);
-
-            let candidate_assistant = if !req_assistant.is_empty() {
-                req_assistant
-            } else {
-                let from_global = merged_cfg
-                    .get("defaultAssistantId")
-                    .and_then(|v| v.as_str())
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToOwned::to_owned);
-                from_global.unwrap_or_else(|| mio_model::DEFAULT_ASSISTANT_ID.to_string())
-            };
-            let effective_assistant = if !candidate_assistant.is_empty()
-                && d.get_assistant(&candidate_assistant).ok().flatten().is_some()
-            {
-                candidate_assistant
-            } else {
-                String::new()
-            };
-
-            let session = ChatSession {
-                id: Uuid::new_v4().to_string(),
-                title: "新对话".to_string(),
-                assistant_id: effective_assistant,
-                model_id: effective_model,
-                created_at: now,
-                updated_at: now,
-                pinned: false,
-                parent_session_id: None,
-                origin_message_id: None,
-                config: Some(merged_cfg),
-                session_type: SessionType::Main,
-                depth: 0,
-                dispatched_by_automation: false,
-            };
-            d.upsert_session(&session)?;
-            Ok(session)
-        })
-        .await
-        .map_err(|e| e.to_string())
+        db.run_blocking(move |d| crate::session_birth::materialize_and_insert_session(d, prep, now))
+            .await
+            .map_err(|e| e.to_string())
     }
 
     /// 统一发送入口：若 `session_id` 为空则按 `new_chat` 懒建会话；空闲即刻起流，忙碌自动入排队。

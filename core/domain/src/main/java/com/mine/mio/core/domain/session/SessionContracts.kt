@@ -9,6 +9,7 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.SessionConfig
+import kotlinx.serialization.json.JsonObject
 import com.mine.mio.core.model.session.SessionEvent
 import com.mine.mio.core.model.session.SessionEventDraft
 import kotlinx.coroutines.flow.Flow
@@ -122,6 +123,8 @@ data class NewChat(
     val assistantId: String,
     val modelId: String = "",
     val workspace: SessionConfig? = null,
+    val workspaceId: String? = null,
+    val draftConfig: JsonObject? = null,
 )
 
 data class SendChat(

@@ -39,12 +39,21 @@ internal class ChatSendCoordinator(
             ?.let { listOf(ChatMessagePart.Text(it)) }.orEmpty()
         if (parts.isEmpty()) return
 
-        val draftWorkspace = selection.draftWorkspace.value
         val activeWs = selection.currentWorkspaceId.value.trim().ifBlank { "default" }
-        val workspace = draftWorkspace?.copy(workspaceId = activeWs)
-            ?: com.mine.mio.core.model.SessionConfig(workspaceId = activeWs)
-        val request = SendChat(sid, NewChat(assistantId, selection.currentModelId.value, workspace),
-            parts, sessions.nextId(), greetings.previewForSend(assistantId))
+        val draftPatch = selection.draftPatch(activeWs)
+        val request = SendChat(
+            sessionId = sid,
+            newChat = NewChat(
+                assistantId = assistantId,
+                modelId = selection.currentModelId.value,
+                workspace = null,
+                workspaceId = activeWs,
+                draftConfig = draftPatch.takeIf { it.isNotEmpty() },
+            ),
+            parts = parts,
+            requestId = sessions.nextId(),
+            greeting = greetings.previewForSend(assistantId),
+        )
         val modelId = request.newChat.modelId.ifBlank { null }
         val now = System.currentTimeMillis()
         val message = ChatMessage(request.messageId, ChatRole.User, parts, slotId = request.messageId, createdAt = now)
@@ -62,12 +71,17 @@ internal class ChatSendCoordinator(
             }
             when (result) {
                 is SendChatResult.Accepted -> {
-                    if (sid == null && selection.selectedSessionId.value == null &&
-                        selection.currentAssistantId.value == assistantId
-                    ) {
-                        sessions.adoptSession(result.sessionId, state.messages + message)
-                        if (draftWorkspace != null) selection.draftWorkspace.compareAndSet(draftWorkspace, null)
-                        selection.selectSession(result.sessionId)
+                    if (sid == null) {
+                        // 首条发送一旦受理即清本工作区草稿，避免用户期间切区后原草稿残留。
+                        selection.clearDraft(activeWs)
+                        val currentWs = selection.currentWorkspaceId.value.trim().ifBlank { "default" }
+                        if (currentWs == activeWs &&
+                            selection.selectedSessionId.value == null &&
+                            selection.currentAssistantId.value == assistantId
+                        ) {
+                            sessions.adoptSession(result.sessionId, state.messages + message)
+                            selection.selectSession(result.sessionId)
+                        }
                     }
                     if (result.queued) {
                         store.rollbackSend(result.sessionId, request.requestId)
@@ -75,8 +89,9 @@ internal class ChatSendCoordinator(
                     if (state.newerCount > 0) sessions.jumpToLatest(result.sessionId)
                 }
                 is SendChatResult.Rejected -> {
+                    val currentWs = selection.currentWorkspaceId.value.trim().ifBlank { "default" }
                     val sameActive = uiState.value.sessionId == sid &&
-                        (sid != null || selection.currentAssistantId.value == assistantId)
+                        (sid != null || (currentWs == activeWs && selection.currentAssistantId.value == assistantId))
                     if (sameActive) {
                         store.rollbackSend(sid, request.requestId, restoreDraft = state.draft, restoreAttachments = state.attachments)
                     } else {

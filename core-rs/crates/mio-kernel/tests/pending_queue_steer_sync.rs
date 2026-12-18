@@ -97,7 +97,7 @@ async fn steer_consumption_emits_empty_pending_queue_sse_before_turn_completion(
             &NewChatDto {
                 assistant_id: String::new(),
                 model_id: "m-mock".to_string(),
-                workspace: None,
+                ..NewChatDto::default()
             },
             vec![ChatMessagePart::Text {
                 content: "第一条慢消息".to_string(),
@@ -217,7 +217,7 @@ async fn stop_cancelled_preserves_legitimately_queued_turn_without_false_clear()
             &NewChatDto {
                 assistant_id: String::new(),
                 model_id: "m-mock".to_string(),
-                workspace: None,
+                ..NewChatDto::default()
             },
             vec![ChatMessagePart::Text {
                 content: "运行中的首轮".to_string(),

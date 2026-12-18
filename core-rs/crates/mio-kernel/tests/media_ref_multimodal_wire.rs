@@ -265,7 +265,7 @@ async fn openai_chat_inapp_media_refs_send_exact_png_bytes_over_the_wire() {
                 &NewChatDto {
                     assistant_id: String::new(),
                     model_id: "m-oai".to_string(),
-                    workspace: None,
+                    ..NewChatDto::default()
                 },
                 vec![
                     ChatMessagePart::Image {

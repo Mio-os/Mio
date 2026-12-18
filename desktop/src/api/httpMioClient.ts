@@ -20,7 +20,7 @@ import type {
   Assistant, ChatSession, CompressResponse, HealthResponse, ModelInfo, Provider, SelectionState,
   SendChatRequest, SendChatResponse, ServerEventEnvelope, ServerInfoResponse,
   SessionConfig, SessionPermission, SessionPermissionState, SessionSnapshot,
-  SessionTimeline, Workspace,
+  SessionTimeline, Workspace, WorkspaceConfig,
 } from "./types";
 
 const enc = encodeURIComponent;
@@ -52,6 +52,15 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
   deleteWorkspace = async (id: string): Promise<void> => {
     await this.http.requestJson("DELETE", `/workspaces/${enc(id)}`);
   };
+  getWorkspaceConfig = (id: string): Promise<WorkspaceConfig> =>
+    this.http.requestJson("GET", `/workspaces/${enc(id)}/config`);
+  updateWorkspaceConfig = (
+    id: string,
+    patch: Record<string, unknown>,
+  ): Promise<WorkspaceConfig> =>
+    this.http.requestJson("PUT", `/workspaces/${enc(id)}/config`, patch);
+  resetWorkspaceConfig = (id: string): Promise<WorkspaceConfig> =>
+    this.http.requestJson("POST", `/workspaces/${enc(id)}/config/reset`, {});
 
   listSessions = (): Promise<ChatSession[]> => this.http.requestJson("GET", "/sessions");
   getTimeline = (sid: string): Promise<SessionTimeline> =>
@@ -60,7 +69,7 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
     this.http.requestJson("POST", "/sessions/new", {
       assistantId: "",
       modelId,
-      ...(workspaceId ? { workspace: { workspaceId } } : {}),
+      ...(workspaceId ? { workspaceId } : {}),
     });
   renameSession = async (sid: string, title: string): Promise<void> => {
     await this.http.requestJson("PATCH", `/sessions/${enc(sid)}/title`, { title });
@@ -132,12 +141,14 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
       req.parts && req.parts.length > 0
         ? req.parts
         : [{ type: "text" as const, content: req.text }];
+    const hasDraft = req.draftConfig && Object.keys(req.draftConfig).length > 0;
     return this.http.requestJson("POST", "/sessions/send", {
       sessionId: req.sessionId,
       newChat: {
         assistantId: req.assistantId ?? "",
         modelId: req.modelId,
-        ...(req.workspaceId ? { workspace: { workspaceId: req.workspaceId } } : {}),
+        ...(req.workspaceId ? { workspaceId: req.workspaceId } : {}),
+        ...(hasDraft ? { draftConfig: req.draftConfig } : {}),
       },
       parts,
       requestId: req.requestId,

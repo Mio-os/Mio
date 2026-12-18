@@ -50,9 +50,14 @@ import {
 } from "./chatStreamLifecycle";
 import { reconcileServerTimeline } from "./chatTimelineMerge";
 import {
+  bumpConfigNodeEpoch,
+  pruneWorkspaceCaches,
+  refreshWorkspaceConfig,
   resolveEffectiveSessionConfig,
   runAnswerQuestion,
   runCompressSession,
+  runPromoteDraftToWorkspaceDefault,
+  runResetDraftToWorkspaceDefault,
   runResetSessionConfig,
   runResolveApproval,
   runSetSessionAssistant,
@@ -76,6 +81,29 @@ export type { BannerErrorRetry, ChatState, LiveReplyOverlay };
 let chatEpoch = 0;
 let chatNodeScopeId = "";
 
+const EMPTY_ACTIVE_SESSION_SLICE = {
+  activeSessionId: null,
+  activeRunId: null,
+  viewedSubagent: null,
+  activeSubagents: [],
+  messages: [],
+  versions: {},
+  liveReply: null,
+  liveView: null,
+  liveStats: null,
+  activeGoal: null,
+  todos: [],
+  pendingQueue: [],
+  approvalsBySession: {},
+  questionsBySession: {},
+  pendingApprovals: [],
+  pendingQuestions: [],
+  bannerError: null,
+  bannerErrorRetry: null,
+  sessionPermission: "GUARDED" as const,
+  permissionChallengeId: null,
+};
+
 export const useChatStore = create<ChatState>((set, get) => ({
   workspaces: [],
   activeWorkspaceId: null,
@@ -86,6 +114,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   activeSubagents: [],
   viewedSubagent: null,
   globalConfig: null,
+  workspaceConfigs: {},
+  draftConfigByWorkspace: {},
 
   activeSessionId: null,
   activeRunId: null,
@@ -116,6 +146,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   resetForNodeSwitch() {
     chatEpoch += 1;
+    bumpConfigNodeEpoch();
     resetStreamLifecycle();
     useObserverStore.getState().resetAll();
     set({
@@ -125,31 +156,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
       providers: [],
       models: [],
       sessions: [],
-      activeSubagents: [],
-      viewedSubagent: null,
       globalConfig: null,
-      activeSessionId: null,
-      activeRunId: null,
+      workspaceConfigs: {},
+      draftConfigByWorkspace: {},
       selectedModelId: "",
-      sessionPermission: "GUARDED",
-      permissionChallengeId: null,
-      messages: [],
-      versions: {},
-      liveReply: null,
-      liveView: null,
-      liveStats: null,
-      activeGoal: null,
-      todos: [],
-      pendingQueue: [],
-      approvalsBySession: {},
-      questionsBySession: {},
-      pendingApprovals: [],
-      pendingQuestions: [],
       generatingSessions: {},
       backgroundRevision: 0,
       loadingTimeline: false,
-      bannerError: null,
-      bannerErrorRetry: null,
+      ...EMPTY_ACTIVE_SESSION_SLICE,
     });
   },
 
@@ -210,6 +224,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (targetSession) {
       await get().selectSession(client, targetSession.id, keptSub);
     }
+    void refreshWorkspaceConfig(set, client, activeWorkspaceId);
   },
 
   async selectModel(client, modelId) {
@@ -303,6 +318,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const first = scoped[0] ?? null;
     set({ activeWorkspaceId: workspaceId });
     await get().selectSession(client, first?.id ?? null);
+    void refreshWorkspaceConfig(set, client, workspaceId);
   },
 
   async createWorkspace(client, name, path) {
@@ -313,20 +329,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const created = await client.createWorkspace(cleanName, cleanPath);
       const workspaces = await client.listWorkspaces();
       writeNodeLastWorkspaceId(chatNodeScopeId, created.id);
-      set({
-        workspaces: workspaces.length > 0 ? workspaces : [created, ...get().workspaces],
-        activeWorkspaceId: created.id,
-        activeSessionId: null,
-        viewedSubagent: null,
-        activeSubagents: [],
-        messages: [],
-        versions: {},
-        liveReply: null,
-        liveView: null,
-        activeGoal: null,
-        bannerError: null,
-        bannerErrorRetry: null,
+      set((s) => {
+        const nextDrafts = { ...s.draftConfigByWorkspace };
+        delete nextDrafts[created.id];
+        return {
+          workspaces: workspaces.length > 0 ? workspaces : [created, ...s.workspaces],
+          activeWorkspaceId: created.id,
+          draftConfigByWorkspace: nextDrafts,
+        };
       });
+      await get().selectSession(client, null);
+      void refreshWorkspaceConfig(set, client, created.id);
       return null;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -371,14 +384,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
       await client.deleteMemoryScope({ type: "WORKSPACE", id: workspaceId }).catch(() => {});
       const wasActive = get().activeWorkspaceId === workspaceId;
       const remaining = get().workspaces.filter((w) => w.id !== workspaceId);
+      const keepIds = new Set(remaining.map((w) => w.id));
       const nextWsId = wasActive ? (remaining[0]?.id ?? null) : get().activeWorkspaceId;
       if (wasActive) {
         writeNodeLastWorkspaceId(chatNodeScopeId, nextWsId);
       }
-      set({ workspaces: remaining, activeWorkspaceId: nextWsId });
+      set((s) => ({
+        workspaces: remaining,
+        activeWorkspaceId: nextWsId,
+        ...pruneWorkspaceCaches(s, keepIds),
+      }));
       if (!wasActive) return;
       const scoped = filterSessionsByWorkspace(get().sessions, remaining, nextWsId);
       await get().selectSession(client, scoped[0]?.id ?? null);
+      void refreshWorkspaceConfig(set, client, nextWsId);
     } catch (err) {
       set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
     }
@@ -392,27 +411,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (!sessionId) {
       if (prevId) bumpSessionAllDomains(prevId);
       bumpAllDomains();
-      set({
-        activeSessionId: null,
-        activeRunId: null,
-        viewedSubagent: null,
-        activeSubagents: [],
-        messages: [],
-        versions: {},
-        liveReply: null,
-        liveStats: null,
-        activeGoal: null,
-        todos: [],
-        pendingQueue: [],
-        approvalsBySession: {},
-        questionsBySession: {},
-        pendingApprovals: [],
-        pendingQuestions: [],
-        bannerError: null,
-        bannerErrorRetry: null,
-        sessionPermission: "GUARDED",
-        permissionChallengeId: null,
-      });
+      set({ ...EMPTY_ACTIVE_SESSION_SLICE });
       return;
     }
     const state = get();
@@ -494,27 +493,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   startNewChat() {
     bumpAllDomains();
-    set({
-      activeSessionId: null,
-      activeRunId: null,
-      viewedSubagent: null,
-      activeSubagents: [],
-      messages: [],
-      versions: {},
-      liveReply: null,
-      liveView: null,
-      liveStats: null,
-      activeGoal: null,
-      todos: [],
-      pendingQueue: [],
-      approvalsBySession: {},
-      questionsBySession: {},
-      pendingApprovals: [],
-      pendingQuestions: [],
-      bannerError: null,
-      bannerErrorRetry: null,
-      sessionPermission: "GUARDED",
-      permissionChallengeId: null,
+    const wsKey = get().activeWorkspaceId?.trim() || "default";
+    set((s) => {
+      const nextDrafts = { ...s.draftConfigByWorkspace };
+      delete nextDrafts[wsKey];
+      return {
+        ...EMPTY_ACTIVE_SESSION_SLICE,
+        draftConfigByWorkspace: nextDrafts,
+      };
     });
   },
 
@@ -579,6 +565,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   updateSessionConfig: (client, patch) => runUpdateSessionConfig(set, get, client, patch),
   resetSessionConfig: (client) => runResetSessionConfig(set, get, client),
+  promoteDraftToWorkspaceDefault: (client) => runPromoteDraftToWorkspaceDefault(set, get, client),
+  resetDraftToWorkspaceDefault: () => runResetDraftToWorkspaceDefault(set, get),
   setSessionAssistant: (client, assistantId) =>
     runSetSessionAssistant(set, get, client, assistantId),
   compressSession: (client) => runCompressSession(set, get, client),

@@ -74,7 +74,12 @@ async fn new_chat(
                 .invalidate(invalidate_scopes::SESSIONS, Some(created.id.clone()));
             (StatusCode::CREATED, Json(created)).into_response()
         }
-        Err(e) => internal_error(e),
+        Err(e) => {
+            if let Some(msg) = mio_kernel::session_birth::strip_validation_error(&e) {
+                return bad_request(msg);
+            }
+            internal_error(e)
+        }
     }
 }
 
@@ -108,17 +113,22 @@ async fn send_chat(
             })
             .into_response()
         }
-        Err(msg) => (
-            StatusCode::CONFLICT,
-            Json(SendChatResponseDto {
-                accepted: false,
-                session_id: String::new(),
-                run_id: String::new(),
-                queued: false,
-                message: Some(msg),
-            }),
-        )
-            .into_response(),
+        Err(msg) => {
+            if let Some(clean) = mio_kernel::session_birth::strip_validation_error(&msg) {
+                return bad_request(clean);
+            }
+            (
+                StatusCode::CONFLICT,
+                Json(SendChatResponseDto {
+                    accepted: false,
+                    session_id: String::new(),
+                    run_id: String::new(),
+                    queued: false,
+                    message: Some(msg),
+                }),
+            )
+                .into_response()
+        }
     }
 }
 

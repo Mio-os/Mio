@@ -321,8 +321,12 @@
     <string name="chat_flow_cancelled">已取消</string>
     <string name="chat_flow_interrupted">已中断</string>
     <string name="image_cloud_retry">重新加载图片</string>
-    <string name="chat_config_reset_global">跟随全局</string>
-    <string name="chat_config_reset_global_done">已恢复跟随全局配置</string>
+    <string name="chat_config_reset_workspace">恢复默认</string>
+    <string name="chat_config_reset_workspace_done">已恢复当前工作区默认配置</string>
+    <string name="chat_config_save_workspace_default">设为工作区默认</string>
+    <string name="chat_config_save_workspace_default_done">已设为当前工作区默认配置</string>
+    <string name="chat_config_draft_clean_hint">新对话草稿 · 当前继承工作区默认，修改仅对本条待发会话生效</string>
+    <string name="chat_config_draft_modified_hint">新对话草稿 · 已调整 %1$d 项，仅对本条待发会话生效（可设为工作区默认）</string>
     <string name="drawer_title">会话</string>
     <string name="drawer_workspace_switch_title">切换工作区</string>
     <string name="drawer_workspace_create">新建工作区</string>

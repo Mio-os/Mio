@@ -202,12 +202,12 @@ async fn full_api_core_assets_and_sessions_on_fresh_db() {
             json!({
                 "presetId": "default",
                 "defaultAssistantId": "a-custom",
-                "precompactThresholdPercent": 55
+                "compressPrecompactPercent": 55
             }),
         )
         .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(gcfg2["precompactThresholdPercent"], 55);
+    assert_eq!(gcfg2["compressPrecompactPercent"], 55);
 
     let (st, sel) = srv.get("/api/v1/selection").await;
     assert_eq!(st, StatusCode::OK);

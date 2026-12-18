@@ -248,7 +248,7 @@ fun repositoryCoreModule(
         )
     }
     exposeLocal<SessionRepository, SessionRepositoryImpl>()
-    single { SessionConfigAccess(get(), get()) }
+    single { SessionConfigAccess(get(), get(), getOrNull()) }
     single { SessionForker(get(), get(), get(), get(), RoomTransactionRunner(get())) }
     exposeLocal<SessionForkRepository, SessionForker>()
     single { MessagePartBlobStore(File(paths().filesDir, MessagePartBlobStore.DIR_NAME)) }
