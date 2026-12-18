@@ -11,8 +11,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
@@ -76,7 +74,7 @@ internal fun stripFileScheme(rawPath: String): String {
  * - 同时支持 `locator` 语义定位对象、`target` 控件引用（`documentId:id`）与纯 CSS 选择器。
  */
 internal fun buildAndroidActCommand(payload: JsonObject): Pair<JsonObject, String> {
-    val action = payload.optStrHelper("action").orEmpty().trim().lowercase()
+    val action = payload.optStr("action").orEmpty().trim().lowercase()
     if (action !in supportedDomActActions) {
         error("不支持的 browser_act action：$action")
     }
@@ -85,19 +83,18 @@ internal fun buildAndroidActCommand(payload: JsonObject): Pair<JsonObject, Strin
     if (action in setOf("fill", "select") && valueStr == null) {
         error("$action 缺少必需参数 value。")
     }
-    val locatorObj = runCatching { payload["locator"]?.takeUnless { it is JsonNull }?.jsonObject }
-        .getOrNull()
-        ?.takeIf { !it.optStrHelper("by").isNullOrBlank() }
-    val rawTarget = payload.optStrHelper("target") ?: payload.optStrHelper("selector")
+    val locatorObj = (payload["locator"] as? JsonObject)
+        ?.takeIf { !it.optStr("by").isNullOrBlank() }
+    val rawTarget = payload.optStr("target") ?: payload.optStr("selector")
     val parsedRef = rawTarget?.let(::parseObserveTargetRef)
-    val needsNode = action !in setOf("scroll", "scroll_to")
+    val needsNode = action != "scroll"
     if (needsNode && locatorObj == null && rawTarget.isNullOrBlank()) {
         error("$action 需要提供 locator 或 target。")
     }
 
-    val direction = payload.optStrHelper("direction")?.lowercase() ?: "down"
+    val direction = payload.optStr("direction")?.lowercase() ?: "down"
     val label = when {
-        locatorObj != null -> "locator(${locatorObj.optStrHelper("by")}=${locatorObj.optStrHelper("value").orEmpty()})"
+        locatorObj != null -> "locator(${locatorObj.optStr("by")}=${locatorObj.optStr("value").orEmpty()})"
         !rawTarget.isNullOrBlank() -> rawTarget
         else -> direction
     }
@@ -212,12 +209,12 @@ internal data class AndroidWaitRequest(
  * 绝不用 `optInt` 吞掉 64 位整数溢出（如 `99999999999`）或把非法值静默夹成默认值。
  */
 internal fun parseAndroidWaitRequest(payload: JsonObject): AndroidWaitRequest {
-    val condition = payload.optStrHelper("condition")?.trim()
+    val condition = payload.optStr("condition")?.trim()
         ?: error("缺少参数 condition（支持：text_appear / text_disappear / selector_appear / selector_disappear / url_contains / ms）。")
     if (condition !in VALID_BROWSER_WAIT_CONDITIONS) {
         error("不支持的等待条件：$condition（支持：text_appear / text_disappear / selector_appear / selector_disappear / url_contains / ms）。")
     }
-    val value = payload.optStrHelper("value").orEmpty()
+    val value = payload.optStr("value").orEmpty()
     if (condition != "ms" && value.isBlank()) {
         error("条件等待缺少参数 value。")
     }
@@ -227,6 +224,3 @@ internal fun parseAndroidWaitRequest(payload: JsonObject): AndroidWaitRequest {
     }
     return AndroidWaitRequest(condition = condition, value = value, timeoutMs = timeoutMs)
 }
-
-private fun JsonObject.optStrHelper(key: String): String? =
-    this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }

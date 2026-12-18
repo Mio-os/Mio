@@ -16,7 +16,7 @@ use crate::plugin_bridge::{
 use async_trait::async_trait;
 use mio_db::MioDb;
 use mio_llm::ToolDefinition;
-use mio_model::ToolAccess;
+use mio_model::{RunSource, RunViewDto, ServerEvent, ToolAccess};
 use mio_plugin::{
     run_code_mode_script, CodeModeToolInvoker, PluginStore, QuickJsPluginRuntime,
     CODE_MODE_DEFAULT_TIMEOUT_MS, CODE_MODE_MAX_TIMEOUT_MS,
@@ -26,9 +26,11 @@ use mio_tools::{
     ToolRevealRegistry, ToolSourceKind,
 };
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use tokio::sync::broadcast;
 
 pub const MAX_CODE_MODE_TOOL_CALLS: usize = 20;
 const MAX_OUTPUT_CHARS: usize = 64 * 1024;
@@ -38,6 +40,8 @@ pub fn register_code_mode_tool(
     registry: &mut ToolRegistry,
     db: MioDb,
     interactions: Arc<InteractionHub>,
+    events_tx: broadcast::Sender<ServerEvent>,
+    runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
     plugins: Arc<PluginStore>,
     quickjs: QuickJsPluginRuntime,
     mcp_runtime: McpRuntimeManager,
@@ -47,6 +51,8 @@ pub fn register_code_mode_tool(
     registry.register(Arc::new(CodeExecTool {
         db,
         interactions,
+        events_tx,
+        runs,
         plugins,
         quickjs,
         mcp_runtime,
@@ -58,6 +64,8 @@ pub fn register_code_mode_tool(
 struct CodeExecTool {
     db: MioDb,
     interactions: Arc<InteractionHub>,
+    events_tx: broadcast::Sender<ServerEvent>,
+    runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
     plugins: Arc<PluginStore>,
     quickjs: QuickJsPluginRuntime,
     mcp_runtime: McpRuntimeManager,
@@ -130,6 +138,8 @@ impl Tool for CodeExecTool {
         let invoker = Arc::new(KernelCodeModeInvoker {
             db: self.db.clone(),
             interactions: self.interactions.clone(),
+            events_tx: self.events_tx.clone(),
+            runs: self.runs.clone(),
             plugins: self.plugins.clone(),
             quickjs: self.quickjs.clone(),
             mcp_runtime: self.mcp_runtime.clone(),
@@ -161,6 +171,8 @@ impl Tool for CodeExecTool {
 struct KernelCodeModeInvoker {
     db: MioDb,
     interactions: Arc<InteractionHub>,
+    events_tx: broadcast::Sender<ServerEvent>,
+    runs: Arc<Mutex<HashMap<String, RunViewDto>>>,
     plugins: Arc<PluginStore>,
     quickjs: QuickJsPluginRuntime,
     mcp_runtime: McpRuntimeManager,
@@ -192,7 +204,14 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                 names.push(p.name);
             }
         }
-        for m in self.mcp_runtime.snapshot().cached_tools {
+        let enabled_mcp = crate::runner::enabled_mcp_server_allowlist(
+            self.db.list_mcp_servers(),
+            self.plugins.enabled_plugin_mcp_servers(),
+        );
+        for m in crate::runner::filter_enabled_mcp_dtos(
+            self.mcp_runtime.snapshot().cached_tools,
+            &enabled_mcp,
+        ) {
             if self
                 .access_policy
                 .is_allowed_with_revealed(ToolSourceKind::Mcp, &m.group, &m.name)
@@ -236,7 +255,8 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                 }
                 mio_tools::validate_known_args(tool.as_ref(), &args)?;
                 let access = tool.access();
-                self.check_permission(tool_name, access, &args).await?;
+                let display = format!("[code_exec] {}", tool.approval_display(&args));
+                self.check_permission(tool_name, access, display).await?;
                 let mut child_ctx = self.parent_ctx.clone();
                 child_ctx.call_id = format!("{}_cm_{n}", self.parent_ctx.call_id);
                 let res = tool.invoke(&args, &child_ctx).await;
@@ -258,7 +278,11 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                 ));
             }
             let access = effective_plugin_tool_access(spec.access.as_deref());
-            self.check_permission(tool_name, access, &args).await?;
+            let display = format!(
+                "[code_exec] {}",
+                mio_tools::format_compact_approval_display(tool_name, &args)
+            );
+            self.check_permission(tool_name, access, display).await?;
             let handler = if spec.handler.trim().is_empty() {
                 spec.name.as_str()
             } else {
@@ -283,40 +307,52 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
             return Ok(serde_json::from_str::<Value>(&out).unwrap_or(Value::String(out)));
         }
 
-        // 3. 已缓存 MCP 工具
-        if let Some(dto) = self
+        // 3. 已缓存 MCP 工具（遍历全部同名候选，跳过禁用/未授权服务，避免禁用缓存遮蔽同名启用服务）
+        let mcp_candidates: Vec<_> = self
             .mcp_runtime
             .snapshot()
             .cached_tools
             .into_iter()
-            .find(|t| t.name == tool_name)
-        {
-            if !self
-                .access_policy
-                .is_allowed_with_revealed(ToolSourceKind::Mcp, &dto.group, tool_name)
-            {
-                return Err(format!(
-                    "安全拦截：MCP 工具 '{tool_name}' 未在当前会话启用，禁止经 code_exec 越权调用。"
-                ));
+            .filter(|t| t.name == tool_name)
+            .collect();
+        if !mcp_candidates.is_empty() {
+            let mut matched: Option<(mio_model::ToolDefinitionDto, mio_model::McpServer)> = None;
+            let mut last_err: Option<String> = None;
+            for dto in mcp_candidates {
+                if !self
+                    .access_policy
+                    .is_allowed_with_revealed(ToolSourceKind::Mcp, &dto.group, tool_name)
+                {
+                    last_err.get_or_insert_with(|| {
+                        format!(
+                            "安全拦截：MCP 工具 '{tool_name}' 未在当前会话启用，禁止经 code_exec 越权调用。"
+                        )
+                    });
+                    continue;
+                }
+                match crate::runner::resolve_enabled_mcp_server(&self.db, &self.plugins, &dto.group)
+                    .await
+                {
+                    Ok(server) => {
+                        matched = Some((dto, server));
+                        break;
+                    }
+                    Err(err) => last_err = Some(err),
+                }
             }
-            self.check_permission(tool_name, ToolAccess::Unknown, &args)
-                .await?;
-            let sid = dto.group.clone();
-            let sid_lookup = sid.clone();
-            let server = self
-                .db
-                .run_blocking(move |d| d.get_mcp_server(&sid_lookup))
-                .await
-                .ok()
-                .flatten()
-                .or_else(|| {
-                    self.plugins
-                        .enabled_plugin_mcp_servers()
-                        .into_iter()
-                        .find(|s| s.id == sid)
-                })
-                .or_else(|| self.mcp_runtime.cached_server(&sid))
-                .ok_or_else(|| format!("MCP 服务 '{sid}' 不存在或未连接。"))?;
+            let Some((dto, server)) = matched else {
+                return Err(last_err.unwrap_or_else(|| format!("MCP 工具 '{tool_name}' 不可用。")));
+            };
+            let access = if dto.access == ToolAccess::Read {
+                ToolAccess::Unknown
+            } else {
+                dto.access
+            };
+            let display = format!(
+                "[code_exec] {}",
+                mio_tools::format_compact_approval_display(tool_name, &args)
+            );
+            self.check_permission(tool_name, access, display).await?;
             let res = self
                 .mcp_runtime
                 .call_tool_with_ui(
@@ -339,21 +375,33 @@ impl KernelCodeModeInvoker {
         &self,
         tool_name: &str,
         access: ToolAccess,
-        args: &Map<String, Value>,
+        display_summary: String,
     ) -> Result<(), String> {
         if self.parent_ctx.session_id.trim().is_empty() {
             return Err("安全拦截：缺少有效 session_id，拒绝在 code_exec 中执行工具。".to_string());
         }
-        let display = format!(
-            "[code_exec] {}",
-            mio_tools::format_compact_approval_display(tool_name, args)
-        );
+        let is_schedule_run = self.runs.lock().ok().is_some_and(|m| {
+            m.values().any(|r| {
+                r.session_id == self.parent_ctx.session_id
+                    && r.state == "RUNNING"
+                    && r.source == RunSource::Schedule
+            })
+        });
+        crate::runner::check_headless_schedule_approval_block(
+            &self.interactions,
+            &self.events_tx,
+            &self.parent_ctx.session_id,
+            tool_name,
+            access,
+            None,
+            is_schedule_run,
+        )?;
         self.interactions
             .check_and_approve(
                 &self.parent_ctx.session_id,
                 tool_name,
                 access,
-                display,
+                display_summary,
                 None,
                 self.parent_ctx.cancel.clone(),
             )
@@ -366,5 +414,327 @@ fn tool_result_to_js_value(res: ToolResult) -> Result<Value, String> {
         Err(res.text)
     } else {
         Ok(serde_json::from_str::<Value>(&res.text).unwrap_or(Value::String(res.text)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::AgentKernel;
+    use mio_model::{McpServer, McpTransport, SessionPermission, ToolDefinitionDto};
+    use std::time::Duration;
+
+    fn make_mcp_server(id: &str, enabled: bool) -> McpServer {
+        McpServer {
+            id: id.to_string(),
+            name: id.to_string(),
+            transport: McpTransport::Http,
+            url: "http://127.0.0.1:9".to_string(),
+            command: String::new(),
+            args: Vec::new(),
+            headers_json: String::new(),
+            enabled,
+        }
+    }
+
+    fn make_mcp_dto(name: &str, group: &str) -> ToolDefinitionDto {
+        ToolDefinitionDto {
+            name: name.to_string(),
+            group: group.to_string(),
+            description: "mcp test tool".to_string(),
+            input_schema: Map::new(),
+            source: "MCP".to_string(),
+            approval: "ASK".to_string(),
+            access: ToolAccess::Change,
+            execution_mode: "AUTO".to_string(),
+            timeout_ms: None,
+            mcp_ui: None,
+            requires_interaction_host: false,
+            hidden_from_model_catalog: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn code_mode_hides_and_blocks_disabled_or_deleted_mcp_servers_even_when_cached() {
+        let dir = std::env::temp_dir().join(format!("mio-cm-mcp-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db.clone(), dir.clone());
+
+        let srv_on = make_mcp_server("srv-on", true);
+        let srv_off = make_mcp_server("srv-off", false);
+        let srv_deleted = make_mcp_server("srv-deleted", true);
+        db.upsert_mcp_server(&srv_on).unwrap();
+        db.upsert_mcp_server(&srv_off).unwrap();
+        // 模拟陈旧运行时缓存：禁用与已删除服务仍残留在 McpRuntimeManager 中（且缓存副本 enabled=true）
+        let mut stale_off = srv_off.clone();
+        stale_off.enabled = true;
+        kernel.mcp_runtime().insert_cached_for_test(
+            srv_on.clone(),
+            vec![make_mcp_dto("mcp_enabled_tool", "mcp:srv-on")],
+        );
+        kernel.mcp_runtime().insert_cached_for_test(
+            stale_off,
+            vec![make_mcp_dto("mcp_disabled_tool", "mcp:srv-off")],
+        );
+        kernel.mcp_runtime().insert_cached_for_test(
+            srv_deleted,
+            vec![make_mcp_dto("mcp_deleted_tool", "srv-deleted")],
+        );
+
+        let invoker = KernelCodeModeInvoker {
+            db: db.clone(),
+            interactions: kernel.interactions().clone(),
+            events_tx: kernel.events_sender().clone(),
+            runs: kernel.runs.clone(),
+            plugins: kernel.plugins().clone(),
+            quickjs: kernel.plugin_runtime().quickjs.clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            reg_weak: Arc::new(OnceLock::new()),
+            parent_ctx: ToolCallContext {
+                session_id: "sess-cm-1".into(),
+                call_id: "c1".into(),
+                ..ToolCallContext::default()
+            },
+            access_policy: ToolAccessPolicy::allow_all(),
+            call_count: AtomicUsize::new(0),
+        };
+        kernel
+            .interactions()
+            .set_permission_direct("sess-cm-1", SessionPermission::Full);
+
+        // 正例 + 反例：list_available_tools 只暴露已启用 MCP 工具，彻底屏蔽已禁用/已删除服务
+        let listed = invoker.list_available_tools();
+        assert!(listed.contains(&"mcp_enabled_tool".to_string()), "got: {listed:?}");
+        assert!(!listed.contains(&"mcp_disabled_tool".to_string()), "got: {listed:?}");
+        assert!(!listed.contains(&"mcp_deleted_tool".to_string()), "got: {listed:?}");
+
+        // 反例：call_tool 强行调用已禁用或已删除 MCP 工具必须闭口拦截（绝不回落 cached_server）
+        let err_off = invoker
+            .call_tool("mcp_disabled_tool", Map::new())
+            .await
+            .expect_err("disabled MCP server must be blocked in code_exec");
+        assert!(err_off.contains("禁用"), "got: {err_off}");
+
+        let err_del = invoker
+            .call_tool("mcp_deleted_tool", Map::new())
+            .await
+            .expect_err("deleted MCP server must be blocked in code_exec");
+        assert!(err_del.contains("不存在"), "got: {err_del}");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn code_mode_headless_schedule_guarded_fails_fast_without_deadlock() {
+        let dir = std::env::temp_dir().join(format!("mio-cm-sched-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let sid = "sess-sched-cm";
+        kernel
+            .interactions()
+            .set_permission_direct(sid, SessionPermission::Guarded);
+        kernel.runs.lock().unwrap().insert(
+            "run-sched-1".into(),
+            RunViewDto {
+                run_id: "run-sched-1".into(),
+                session_id: sid.into(),
+                state: "RUNNING".into(),
+                source: RunSource::Schedule,
+                started_at: 1,
+                result_message_id: None,
+                failure_code: None,
+            },
+        );
+
+        let invoker = KernelCodeModeInvoker {
+            db,
+            interactions: kernel.interactions().clone(),
+            events_tx: kernel.events_sender().clone(),
+            runs: kernel.runs.clone(),
+            plugins: kernel.plugins().clone(),
+            quickjs: kernel.plugin_runtime().quickjs.clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            reg_weak: Arc::new(OnceLock::new()),
+            parent_ctx: ToolCallContext {
+                session_id: sid.into(),
+                call_id: "c-sched".into(),
+                ..ToolCallContext::default()
+            },
+            access_policy: ToolAccessPolicy::allow_all(),
+            call_count: AtomicUsize::new(0),
+        };
+
+        // 反例：无在线客户端 + Schedule + Guarded 必须立即拒绝而非永久挂起等待审批
+        let timed = tokio::time::timeout(
+            Duration::from_millis(500),
+            invoker.check_permission(
+                "workenv_write_file",
+                ToolAccess::Change,
+                "[code_exec] write".to_string(),
+            ),
+        )
+        .await
+        .expect("headless schedule check_permission must fail fast");
+        let err = timed.expect_err("must reject write in headless schedule guarded mode");
+        assert!(err.contains("后台无人值守"), "got: {err}");
+
+        // 正例：只读工具不等待审批，仍可放行
+        invoker
+            .check_permission(
+                "workenv_read_file",
+                ToolAccess::Read,
+                "[code_exec] read".to_string(),
+            )
+            .await
+            .expect("read tool must pass in headless schedule guarded mode");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn code_exec_preserves_workenv_shell_root_approval_display_and_risk_warning() {
+        use mio_tools::{PlatformAdapters, SandboxError, SandboxExecSpec, SandboxExecutor, SandboxSpawned};
+
+        struct RootDefaultSandbox;
+        #[async_trait]
+        impl SandboxExecutor for RootDefaultSandbox {
+            fn backend_name(&self) -> &str {
+                "mock-root-track"
+            }
+            fn is_ready(&self) -> bool {
+                true
+            }
+            fn default_shell_track(&self) -> Option<String> {
+                Some("root".to_string())
+            }
+            async fn spawn_sandboxed(&self, _spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError> {
+                Err(SandboxError::LaunchFailed("mock".into()))
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("mio-cm-root-warn-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let mut adapters = PlatformAdapters::minimal("android");
+        adapters.sandbox_executor = Some(Arc::new(RootDefaultSandbox));
+        let kernel = AgentKernel::with_adapters(db.clone(), dir.clone(), adapters);
+        let sid = "sess-cm-root-warn";
+        kernel
+            .interactions()
+            .set_permission_direct(sid, SessionPermission::Guarded);
+
+        let reg_weak = Arc::new(OnceLock::new());
+        let _ = reg_weak.set(Arc::downgrade(kernel.tools()));
+        let make_invoker = || KernelCodeModeInvoker {
+            db: db.clone(),
+            interactions: kernel.interactions().clone(),
+            events_tx: kernel.events_sender().clone(),
+            runs: kernel.runs.clone(),
+            plugins: kernel.plugins().clone(),
+            quickjs: kernel.plugin_runtime().quickjs.clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            reg_weak: Arc::clone(&reg_weak),
+            parent_ctx: ToolCallContext {
+                session_id: sid.into(),
+                call_id: "c-root".into(),
+                ..ToolCallContext::default()
+            },
+            access_policy: ToolAccessPolicy::allow_all(),
+            call_count: AtomicUsize::new(0),
+        };
+
+        // Case 1: 显式 target="root"；Case 2: 省略 target 且默认执行轨为 "root"
+        let cases = [
+            json!({ "command": "id", "target": "root" }),
+            json!({ "command": "id" }),
+        ];
+        for (idx, payload) in cases.into_iter().enumerate() {
+            let invoker = make_invoker();
+            let args = payload.as_object().unwrap().clone();
+            let call_task = tokio::spawn(async move { invoker.call_tool("workenv_shell", args).await });
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+            let pending = loop {
+                let (approvals, _) = kernel.interactions().snapshot_interactions(sid);
+                if let Some(dto) = approvals.into_iter().next() {
+                    break dto;
+                }
+                assert!(
+                    tokio::time::Instant::now() < deadline,
+                    "case {idx}: timed out waiting for pending approval"
+                );
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            };
+            assert!(
+                pending.display_text.contains("[root]"),
+                "case {idx}: approval display must preserve [root] tag, got: {}",
+                pending.display_text
+            );
+            assert!(
+                pending.risk_warning.is_some(),
+                "case {idx}: approval must carry privileged risk_warning"
+            );
+            assert!(kernel.interactions().resolve_approval(sid, &pending.id, false, None));
+            let res = call_task.await.unwrap();
+            assert!(res.is_err(), "rejected approval must fail call_tool");
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn code_mode_skips_disabled_mcp_shadow_and_selects_enabled_duplicate() {
+        let dir = std::env::temp_dir().join(format!("mio-cm-shadow-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db.clone(), dir.clone());
+
+        // BTreeMap 字典序 aaa-off 排在 zzz-on 前面，禁用服务不得遮蔽同名已启用服务
+        let srv_off = make_mcp_server("aaa-off", false);
+        let srv_on = make_mcp_server("zzz-on", true);
+        db.upsert_mcp_server(&srv_off).unwrap();
+        db.upsert_mcp_server(&srv_on).unwrap();
+        kernel.mcp_runtime().insert_cached_for_test(
+            srv_off,
+            vec![make_mcp_dto("dup_mcp_tool", "mcp:aaa-off")],
+        );
+        kernel.mcp_runtime().insert_cached_for_test(
+            srv_on,
+            vec![make_mcp_dto("dup_mcp_tool", "mcp:zzz-on")],
+        );
+
+        let invoker = KernelCodeModeInvoker {
+            db: db.clone(),
+            interactions: kernel.interactions().clone(),
+            events_tx: kernel.events_sender().clone(),
+            runs: kernel.runs.clone(),
+            plugins: kernel.plugins().clone(),
+            quickjs: kernel.plugin_runtime().quickjs.clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            reg_weak: Arc::new(OnceLock::new()),
+            parent_ctx: ToolCallContext {
+                session_id: "sess-shadow".into(),
+                call_id: "c-shadow".into(),
+                ..ToolCallContext::default()
+            },
+            access_policy: ToolAccessPolicy::allow_all(),
+            call_count: AtomicUsize::new(0),
+        };
+        kernel
+            .interactions()
+            .set_permission_direct("sess-shadow", SessionPermission::Full);
+
+        // 调用 dup_mcp_tool 时应跳过 aaa-off 命中 zzz-on（因端口 9 不可达返回传输错误而非“已禁用”错误）
+        let err = invoker
+            .call_tool("dup_mcp_tool", Map::new())
+            .await
+            .expect_err("unreachable port 9 should fail at transport, not disabled shadow");
+        assert!(
+            !err.contains("禁用"),
+            "disabled aaa-off must NOT shadow enabled zzz-on; got: {err}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

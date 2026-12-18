@@ -1,7 +1,91 @@
 //! 浏览器观察扫描、触控手势与截图辅助叠加层 JS 构造器（与 `browser_tools.rs` 配合保持模块清晰）。
 
+use crate::platform::{BrowserBackend, BrowserScreenshotCapture};
 use crate::registry::arg_str;
 use serde_json::{Map, Value};
+use std::sync::Arc;
+
+/// 严格校验必需的 0..=1000 归一化整数坐标参数（拒绝省略、null、非整数与越界值，绝不静默默认到中心 500）。
+pub(crate) fn require_normalized_coord(args: &Map<String, Value>, key: &str) -> Result<i64, String> {
+    let Some(val) = args.get(key) else {
+        return Err(format!("缺少必需坐标参数 {key}（0..=1000 的整数）。"));
+    };
+    if val.is_null() {
+        return Err(format!("坐标参数 {key} 不能为 null（需要 0..=1000 的整数）。"));
+    }
+    let Some(n) = val.as_i64() else {
+        return Err(format!("坐标参数 {key} 必须是 0..=1000 范围内的整数（当前值：{val}）。"));
+    };
+    if !(0..=1000).contains(&n) {
+        return Err(format!("坐标参数 {key} 超出合法范围 0..=1000（当前值：{n}）。"));
+    }
+    Ok(n)
+}
+
+/// 严格校验可选正整数参数：省略 / null / 显式 0 视同 `None`（采用默认值）；负数、浮点或非整数一律报错。
+pub(crate) fn parse_opt_positive_int(
+    args: &Map<String, Value>,
+    key: &str,
+    max_allowed: Option<usize>,
+) -> Result<Option<usize>, String> {
+    let Some(val) = args.get(key) else {
+        return Ok(None);
+    };
+    if val.is_null() {
+        return Ok(None);
+    }
+    let Some(n) = val.as_i64() else {
+        return Err(format!("参数 {key} 必须是非负整数（当前值：{val}）。"));
+    };
+    if n < 0 {
+        return Err(format!("参数 {key} 不能为负数（当前值：{n}）。"));
+    }
+    if n == 0 {
+        return Ok(None);
+    }
+    let u = usize::try_from(n)
+        .map_err(|_| format!("参数 {key} 数值过大（当前值：{n}）。"))?;
+    if let Some(max) = max_allowed {
+        if u > max {
+            return Err(format!("参数 {key} 超出上限 {max}（当前值：{u}）。"));
+        }
+    }
+    Ok(Some(u))
+}
+
+/// 严格校验可选枚举字符串参数：省略 / null / 空串走 `default`；非字符串或不在 `allowed` 列表内一律报错。
+pub(crate) fn parse_opt_enum(
+    args: &Map<String, Value>,
+    key: &str,
+    allowed: &[&str],
+    default: Option<&str>,
+) -> Result<Option<String>, String> {
+    let Some(val) = args.get(key) else {
+        return Ok(default.map(str::to_string));
+    };
+    if val.is_null() {
+        return Ok(default.map(str::to_string));
+    }
+    let Some(raw) = val.as_str() else {
+        return Err(format!(
+            "参数 {key} 必须是字符串（合法值：{}，当前值：{val}）。",
+            allowed.join(" / ")
+        ));
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(default.map(str::to_string));
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if allowed.contains(&lower.as_str()) {
+        Ok(Some(lower))
+    } else {
+        Err(format!(
+            "不支持的 {key}：{trimmed}（合法值：{}）。",
+            allowed.join(" / ")
+        ))
+    }
+}
 
 /// 构造 `browser_observe` 的真实 DOM 交互控件与表格扫描脚本，完整消费
 /// `query` / `kind` / `region` / `scope` / `offset` / `text_offset` 全部参数。
@@ -153,8 +237,8 @@ pub fn build_observe_js(args: &Map<String, Value>) -> String {
 pub fn build_touch_js(action: &str, args: &Map<String, Value>) -> Result<String, String> {
     match action {
         "tap" | "double_tap" => {
-            let x = args.get("x").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
-            let y = args.get("y").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
+            let x = require_normalized_coord(args, "x")?;
+            let y = require_normalized_coord(args, "y")?;
             let is_double = action == "double_tap";
             Ok(format!(
                 r#"(function(){{
@@ -180,9 +264,10 @@ pub fn build_touch_js(action: &str, args: &Map<String, Value>) -> Result<String,
             ))
         }
         "long_press" => {
-            let x = args.get("x").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
-            let y = args.get("y").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
-            let dur = crate::registry::opt_positive_u64(args, "duration_ms")
+            let x = require_normalized_coord(args, "x")?;
+            let y = require_normalized_coord(args, "y")?;
+            let dur = parse_opt_positive_int(args, "duration_ms", None)?
+                .map(|v| v as u64)
                 .unwrap_or(600)
                 .clamp(200, 5_000);
             Ok(format!(
@@ -203,11 +288,12 @@ pub fn build_touch_js(action: &str, args: &Map<String, Value>) -> Result<String,
             ))
         }
         "swipe" => {
-            let fx = args.get("from_x").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
-            let fy = args.get("from_y").and_then(Value::as_i64).unwrap_or(700).clamp(0, 1000);
-            let tx = args.get("to_x").and_then(Value::as_i64).unwrap_or(500).clamp(0, 1000);
-            let ty = args.get("to_y").and_then(Value::as_i64).unwrap_or(200).clamp(0, 1000);
-            let dur = crate::registry::opt_positive_u64(args, "duration_ms")
+            let fx = require_normalized_coord(args, "from_x")?;
+            let fy = require_normalized_coord(args, "from_y")?;
+            let tx = require_normalized_coord(args, "to_x")?;
+            let ty = require_normalized_coord(args, "to_y")?;
+            let dur = parse_opt_positive_int(args, "duration_ms", None)?
+                .map(|v| v as u64)
                 .unwrap_or(260)
                 .clamp(50, 3_000);
             Ok(format!(
@@ -285,3 +371,130 @@ pub fn build_screenshot_overlay_js(grid: bool, numbers: bool) -> String {
 
 pub const SCREENSHOT_OVERLAY_REMOVE_JS: &str =
     "(function(){ const el = document.getElementById('__mio_shot_overlay__'); if (el) el.remove(); return 'ok'; })()";
+
+/// 截图叠层 RAII 清理守卫：即使截图 Future 被外部强行 Drop，也能尽力移除 `#__mio_shot_overlay__` 避免污染页面。
+struct ScreenshotOverlayGuard {
+    backend: Arc<dyn BrowserBackend>,
+    tab_id: Option<String>,
+    armed: bool,
+}
+
+impl ScreenshotOverlayGuard {
+    fn new(backend: Arc<dyn BrowserBackend>, tab_id: Option<&str>) -> Self {
+        Self {
+            backend,
+            tab_id: tab_id.map(str::to_string),
+            armed: true,
+        }
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for ScreenshotOverlayGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            self.armed = false;
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                let backend = Arc::clone(&self.backend);
+                let tab_id = self.tab_id.clone();
+                handle.spawn(async move {
+                    let _ = tokio::time::timeout(
+                        std::time::Duration::from_secs(2),
+                        backend.eval_js(tab_id.as_deref(), SCREENSHOT_OVERLAY_REMOVE_JS),
+                    )
+                    .await;
+                });
+            }
+        }
+    }
+}
+
+pub(crate) async fn capture_with_overlay_cleanup(
+    backend: &Arc<dyn BrowserBackend>,
+    tab: Option<&str>,
+    grid: bool,
+    numbers: bool,
+    quality: Option<u8>,
+    cancel: &tokio_util::sync::CancellationToken,
+) -> Result<BrowserScreenshotCapture, String> {
+    let mut overlay_guard = None;
+    let mut cancelled_during_inject = false;
+    if grid || numbers {
+        // 先武装 RAII 清理守卫再等待注入叠层（移除不存在的叠层节点天然幂等），防止注入阶段被取消或外部 Drop 遗留叠层。
+        overlay_guard = Some(ScreenshotOverlayGuard::new(Arc::clone(backend), tab));
+        let overlay_js = build_screenshot_overlay_js(grid, numbers);
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => {
+                cancelled_during_inject = true;
+            }
+            inject_res = backend.eval_js(tab, &overlay_js) => {
+                if let Err(err) = inject_res {
+                    tracing::warn!(error = %err, "browser_screenshot 注入叠层脚本失败，将继续执行裸截图");
+                }
+            }
+        }
+    }
+    let res = if cancelled_during_inject {
+        Err("已取消 browser_screenshot 截屏。".to_string())
+    } else {
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => Err("已取消 browser_screenshot 截屏。".to_string()),
+            r = backend.screenshot_captured_to_file(tab, false, false, quality) => r,
+        }
+    };
+    if let Some(mut guard) = overlay_guard {
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            backend.eval_js(tab, SCREENSHOT_OVERLAY_REMOVE_JS),
+        )
+        .await;
+        guard.disarm();
+    }
+    res
+}
+
+pub(crate) fn write_ephemeral_browser_screenshot(
+    bytes: &[u8],
+    ext: &str,
+) -> std::io::Result<std::path::PathBuf> {
+    const MAX_KEEP: usize = 20;
+    let base = if let Some(td) = std::env::var("TMPDIR").ok().filter(|s| !s.trim().is_empty()) {
+        std::path::PathBuf::from(td)
+    } else {
+        std::env::temp_dir() // temp-dir-ok: Read 工具临时截图缓存落系统临时目录，绝不污染用户 workspace_root（Android 优先通过 cached_path 落 cacheDir）
+    };
+    let dir = base.join("mio-browser-shots");
+    std::fs::create_dir_all(&dir)?;
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        let mut files: Vec<(std::path::PathBuf, std::time::SystemTime)> = entries
+            .flatten()
+            .filter_map(|e| {
+                let p = e.path();
+                let m = e.metadata().ok()?;
+                if !m.is_file() {
+                    return None;
+                }
+                Some((p, m.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH)))
+            })
+            .collect();
+        if files.len() >= MAX_KEEP {
+            files.sort_by_key(|a| std::cmp::Reverse(a.1));
+            for (old, _) in files.into_iter().skip(MAX_KEEP - 1) {
+                let _ = std::fs::remove_file(old);
+            }
+        }
+    }
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let nonce = &uuid::Uuid::new_v4().simple().to_string()[..8];
+    let dest = dir.join(format!("browser_{ts}_{nonce}.{ext}"));
+    std::fs::write(&dest, bytes)?;
+    Ok(dest)
+}

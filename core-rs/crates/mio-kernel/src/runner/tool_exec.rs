@@ -56,7 +56,45 @@ struct ExecutedCall {
     duration_ms: i64,
 }
 
+/// 后台无人值守定时任务无在线客户端时，对需交互审批的工具快速失败，避免永久死等。
+pub(crate) fn check_headless_schedule_approval_block(
+    interactions: &mio_tools::InteractionHub,
+    events_tx: &tokio::sync::broadcast::Sender<mio_model::ServerEvent>,
+    session_id: &str,
+    tool_name: &str,
+    access: ToolAccess,
+    remember: Option<&(String, String)>,
+    is_schedule_run: bool,
+) -> Result<(), String> {
+    if is_schedule_run
+        && events_tx.receiver_count() == 0
+        && interactions.would_wait_for_approval(session_id, access, remember)
+    {
+        return Err(format!(
+            "后台无人值守任务无在线客户端响应审批，已自动拒绝执行 {tool_name}。"
+        ));
+    }
+    Ok(())
+}
+
 impl DbChatPorts {
+    pub(super) fn check_headless_approval_block(
+        &self,
+        tool_name: &str,
+        access: ToolAccess,
+        remember: Option<&(String, String)>,
+    ) -> Result<(), String> {
+        check_headless_schedule_approval_block(
+            &self.interactions,
+            &self.events_tx,
+            &self.spec.session_id,
+            tool_name,
+            access,
+            remember,
+            self.spec.user_source == message_source::SCHEDULE,
+        )
+    }
+
     fn is_tool_offered_now(&self, base_offered: &HashSet<String>, name: &str) -> bool {
         if base_offered.contains(name) {
             return true;
@@ -96,6 +134,7 @@ impl DbChatPorts {
 
         let offered: HashSet<String> = self
             .active_tool_definitions()
+            .await
             .into_iter()
             .map(|d| d.name)
             .collect();
@@ -324,32 +363,27 @@ impl DbChatPorts {
                                 ..FlowMeta::default()
                             },
                         );
-                        let headless_blocked = self.spec.user_source == message_source::SCHEDULE
-                            && self.events_tx.receiver_count() == 0
-                            && self.interactions.would_wait_for_approval(
-                                &self.spec.session_id,
-                                tool.access(),
-                                remember.as_ref(),
-                            );
-                        let approval = if headless_blocked {
-                            Err(format!(
-                                "后台无人值守任务无在线客户端响应审批，已自动拒绝执行 {}。",
-                                call.name
-                            ))
-                        } else {
-                            if !matches!(tool.access(), ToolAccess::Read) {
-                                guard_flow.mark_waiting(&format!("等待权限裁决 · {}", call.name), None);
+                        let approval = match self.check_headless_approval_block(
+                            &call.name,
+                            tool.access(),
+                            remember.as_ref(),
+                        ) {
+                            Err(denied) => Err(denied),
+                            Ok(()) => {
+                                if !matches!(tool.access(), ToolAccess::Read) {
+                                    guard_flow.mark_waiting(&format!("等待权限裁决 · {}", call.name), None);
+                                }
+                                self.interactions
+                                    .check_and_approve(
+                                        &self.spec.session_id,
+                                        &call.name,
+                                        tool.access(),
+                                        display,
+                                        remember,
+                                        cancel.clone(),
+                                    )
+                                    .await
                             }
-                            self.interactions
-                                .check_and_approve(
-                                    &self.spec.session_id,
-                                    &call.name,
-                                    tool.access(),
-                                    display,
-                                    remember,
-                                    cancel.clone(),
-                                )
-                                .await
                         };
                         if cancel.is_cancelled() {
                             return Err(AgentLoopError::Cancelled);

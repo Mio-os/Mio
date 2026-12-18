@@ -14,7 +14,9 @@ pub mod google_tools;
 pub mod interaction;
 pub mod mcp;
 pub mod mcp_apps;
+mod mcp_http;
 mod mcp_skills;
+mod mcp_sse;
 mod mcp_transport;
 pub mod patch_git;
 mod patch_parser;
@@ -425,7 +427,14 @@ mod tests {
         assert!(!plain.contains("[here]("));
 
         assert!(browser_helpers::build_touch_js("invalid_gesture", &Map::new()).is_err());
-        let lp = browser_helpers::build_touch_js("long_press", &Map::new()).unwrap();
+        assert!(
+            browser_helpers::build_touch_js("long_press", &Map::new()).is_err(),
+            "long_press without explicit x/y must be rejected"
+        );
+        let mut lp_args = Map::new();
+        lp_args.insert("x".into(), json!(300));
+        lp_args.insert("y".into(), json!(400));
+        let lp = browser_helpers::build_touch_js("long_press", &lp_args).unwrap();
         assert!(lp.contains("contextmenu"));
 
         let _ = std::fs::remove_dir_all(&dir);

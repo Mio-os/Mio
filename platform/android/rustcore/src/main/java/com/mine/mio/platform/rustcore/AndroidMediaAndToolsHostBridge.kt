@@ -9,9 +9,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -99,7 +96,7 @@ internal object AndroidMediaAndToolsHostBridge {
         "wakeup_available" -> JsonPrimitive(wakeupScheduler != null)
         "schedule_wakeup" -> {
             val fn = wakeupScheduler ?: return JsonPrimitive(false)
-            val nextMs = payload["nextFireAtMs"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull
+            val nextMs = payload.optLong("nextFireAtMs")
             fn(nextMs)
             JsonPrimitive(true)
         }
@@ -122,11 +119,4 @@ internal object AndroidMediaAndToolsHostBridge {
             runCatching { retriever.release() }
         }
     }
-
-    private fun JsonObject.str(key: String): String =
-        (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content.orEmpty()
-    private fun JsonObject.optInt(key: String): Int? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull
-    private fun JsonObject.optLong(key: String): Long? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull
 }

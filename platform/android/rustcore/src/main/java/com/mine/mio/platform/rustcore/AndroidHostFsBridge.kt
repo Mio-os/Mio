@@ -8,12 +8,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 data class PrivilegedDirItem(
@@ -75,7 +71,7 @@ internal object AndroidHostFsBridge {
                 val listing = delegate.listDirectories(
                     workenvId = payload.str("workenvId"),
                     path = payload.str("path"),
-                    includeFiles = payload["includeFiles"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    includeFiles = payload.optBool("includeFiles") ?: false,
                 )
                 wireJson.encodeToJsonElement(HostDirectoryListing.serializer(), listing)
             }
@@ -94,7 +90,7 @@ internal object AndroidHostFsBridge {
             "priv_list_dir" -> {
                 val items = delegate.privilegedListDir(
                     path = payload.str("path"),
-                    maxEntries = payload["maxEntries"]?.jsonPrimitive?.intOrNull ?: 500,
+                    maxEntries = payload.optInt("maxEntries") ?: 500,
                 )
                 buildJsonArray {
                     items.forEach { item ->
@@ -109,7 +105,7 @@ internal object AndroidHostFsBridge {
             "priv_read_bytes" -> {
                 val (bytes, total) = delegate.privilegedReadBytes(
                     path = payload.str("path"),
-                    maxBytes = payload["maxBytes"]?.jsonPrimitive?.intOrNull ?: (512 * 1024),
+                    maxBytes = payload.optInt("maxBytes") ?: (512 * 1024),
                 )
                 buildJsonObject {
                     put("bytesBase64", Base64.getEncoder().encodeToString(bytes))
@@ -129,7 +125,4 @@ internal object AndroidHostFsBridge {
             else -> error("未知 host_fs 操作：$op")
         }
     }
-
-    private fun JsonObject.str(key: String): String =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull.orEmpty()
 }

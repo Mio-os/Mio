@@ -7,6 +7,11 @@ mod stream;
 mod target;
 mod tool_exec;
 
+pub(crate) use ext_tools::{
+    enabled_mcp_server_allowlist, filter_enabled_mcp_dtos, resolve_enabled_mcp_server,
+};
+pub(crate) use tool_exec::check_headless_schedule_approval_block;
+
 use crate::context_view_tools::{ContextViewStore, ToolOutputSpillStore};
 use crate::job_goal_tools::GoalStore;
 use crate::knowledge_ops::KnowledgePipeline;

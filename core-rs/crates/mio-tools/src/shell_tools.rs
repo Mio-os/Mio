@@ -35,8 +35,43 @@ struct WorkEnvShellArgs {
     target: Option<String>,
 }
 
+const VALID_SHELL_TARGETS: &[&str] = &["native", "sandbox", "container", "adb", "root"];
+
 pub struct WorkEnvShellTool {
     pub manager: Arc<ProcessManager>,
+}
+
+impl WorkEnvShellTool {
+    /// 将省略 / 空串 / `"auto"` 解析为实际生效执行轨（遵循宿主机 `default_shell_track()`），
+    /// 并严格拒绝 `{"native","sandbox","container","adb","root"}` 之外的任何未知 target。
+    pub fn resolve_effective_target(&self, raw_target: Option<&str>) -> Result<String, String> {
+        let trimmed = raw_target.map(str::trim).filter(|s| !s.is_empty());
+        let resolved = match trimmed {
+            None => self.default_resolved_track(),
+            Some(t) if t.eq_ignore_ascii_case("auto") => self.default_resolved_track(),
+            Some(t) => t.to_ascii_lowercase(),
+        };
+        if VALID_SHELL_TARGETS.contains(&resolved.as_str()) {
+            Ok(resolved)
+        } else {
+            Err(format!(
+                "不支持的 shell target：\"{resolved}\"（合法值：auto, native, sandbox, container, adb, root）。"
+            ))
+        }
+    }
+
+    fn default_resolved_track(&self) -> String {
+        match self
+            .manager
+            .default_shell_track()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+            .as_deref()
+        {
+            Some("auto") | None => "native".to_string(),
+            Some(other) => other.to_string(),
+        }
+    }
 }
 
 #[async_trait]
@@ -80,10 +115,9 @@ impl Tool for WorkEnvShellTool {
     fn approval_display(&self, args: &Map<String, Value>) -> String {
         if let Ok(parsed) = serde_json::from_value::<WorkEnvShellArgs>(Value::Object(args.clone())) {
             let cmd = parsed.command.as_deref().unwrap_or("").trim();
-            let target_tag = match parsed
-                .target
-                .as_deref()
-                .map(|s| s.trim().to_ascii_lowercase())
+            let target_tag = match self
+                .resolve_effective_target(parsed.target.as_deref())
+                .ok()
                 .as_deref()
             {
                 Some("root") => "[root] ",
@@ -102,13 +136,23 @@ impl Tool for WorkEnvShellTool {
             }
             return cmd_line;
         }
-        arg_str(args, "command").unwrap_or("").to_string()
+        let cmd = arg_str(args, "command").unwrap_or("");
+        let target_tag = match self
+            .resolve_effective_target(arg_str(args, "target"))
+            .ok()
+            .as_deref()
+        {
+            Some("root") => "[root] ",
+            Some("adb") => "[adb] ",
+            _ => "",
+        };
+        format!("{target_tag}{cmd}")
     }
 
     fn remember_pattern(&self, args: &Map<String, Value>) -> Option<(String, String)> {
         let cmd = arg_str(args, "command")?;
-        let target = arg_str(args, "target");
-        safe_shell_remember_pattern(cmd, target)
+        let effective = self.resolve_effective_target(arg_str(args, "target")).ok()?;
+        safe_shell_remember_pattern(cmd, Some(&effective))
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
@@ -133,28 +177,14 @@ impl Tool for WorkEnvShellTool {
             .filter(|&v| v > 0)
             .unwrap_or(DEFAULT_WAIT_SECONDS);
         let bg = parsed.run_in_background.unwrap_or(false);
-        let target_arg = parsed
-            .target
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("auto");
-
+        let resolved_target = match self.resolve_effective_target(parsed.target.as_deref()) {
+            Ok(t) => t,
+            Err(e) => return ToolResult::err(e),
+        };
         let effective_target = if ctx.sandbox_mode == SandboxMode::Strict {
             "sandbox".to_string()
-        } else if target_arg.eq_ignore_ascii_case("auto") {
-            match self
-                .manager
-                .default_shell_track()
-                .map(|s| s.trim().to_ascii_lowercase())
-                .as_deref()
-            {
-                Some("adb") => "adb".to_string(),
-                Some("root") => "root".to_string(),
-                _ => "native".to_string(),
-            }
         } else {
-            target_arg.trim().to_ascii_lowercase()
+            resolved_target
         };
 
         let is_privileged_track =
@@ -248,6 +278,12 @@ impl Tool for WorkEnvShellTool {
                 }
                 Err(e) => ToolResult::err(e),
             };
+        }
+
+        if effective_target != "native" {
+            return ToolResult::err(format!(
+                "不支持的 shell target：\"{effective_target}\"（合法值：auto, native, sandbox, container, adb, root）。"
+            ));
         }
 
         format_spawn_result(
@@ -435,7 +471,10 @@ pub fn safe_shell_remember_pattern(command: &str, target: Option<&str>) -> Optio
         .filter(|s| !s.is_empty())
         .map(str::to_ascii_lowercase)
         .unwrap_or_else(|| "auto".to_string());
-    if matches!(target_norm.as_str(), "root" | "adb") {
+    if !matches!(
+        target_norm.as_str(),
+        "auto" | "native" | "sandbox" | "container"
+    ) {
         return None;
     }
     let trimmed = command.trim();
@@ -563,5 +602,107 @@ mod tests {
         }))
         .expect_err("unknown field must be rejected");
         assert!(err.to_string().contains("unknown field `timeout`"), "got: {err}");
+    }
+
+    struct TrackStubExecutor {
+        default_track: Option<&'static str>,
+    }
+
+    #[async_trait]
+    impl crate::sandbox::SandboxExecutor for TrackStubExecutor {
+        fn backend_name(&self) -> &str {
+            "track-stub"
+        }
+        fn is_ready(&self) -> bool {
+            true
+        }
+        fn default_shell_track(&self) -> Option<String> {
+            self.default_track.map(str::to_string)
+        }
+        async fn spawn_sandboxed(
+            &self,
+            _spec: &SandboxExecSpec,
+        ) -> Result<crate::sandbox::SandboxSpawned, crate::sandbox::SandboxError> {
+            Err(crate::sandbox::SandboxError::LaunchFailed("stub".into()))
+        }
+    }
+
+    #[tokio::test]
+    async fn effective_target_enforces_privileged_warning_blocks_remember_and_rejects_unknown_target() {
+        for track in ["root", "adb"] {
+            let pm = Arc::new(ProcessManager::with_sandbox_executor(Some(Arc::new(
+                TrackStubExecutor {
+                    default_track: Some(track),
+                },
+            ))));
+            let tool = WorkEnvShellTool { manager: pm };
+
+            // 省略 / 空串 / auto 均必须解析为真实提权轨，展示特权标签、触发高危警示并禁用「本会话记住」
+            for raw_args in [
+                json!({ "command": "echo hi" }),
+                json!({ "command": "echo hi", "target": "" }),
+                json!({ "command": "echo hi", "target": "auto" }),
+                json!({ "command": "echo hi", "target": track }),
+            ] {
+                let map = raw_args.as_object().unwrap();
+                let eff = tool
+                    .resolve_effective_target(arg_str(map, "target"))
+                    .expect("valid target");
+                assert_eq!(eff, track);
+                let display = tool.approval_display(map);
+                assert!(
+                    display.contains(&format!("[{track}] ")),
+                    "missing [{track}] tag in approval_display for {raw_args}: {display}"
+                );
+                assert!(
+                    crate::approval_format::infer_approval_risk_warning(
+                        "workenv_shell",
+                        ToolAccess::Shell,
+                        &display
+                    )
+                    .is_some(),
+                    "privileged default track {track} must trigger risk warning"
+                );
+                assert!(
+                    tool.remember_pattern(map).is_none(),
+                    "privileged track {track} must NEVER generate remember_pattern for {raw_args}"
+                );
+            }
+        }
+
+        // 正例：普通原生轨允许为安全单命令生成 shell:native:<verb> 记住前缀且无误报特权标签
+        let native_tool = WorkEnvShellTool {
+            manager: Arc::new(ProcessManager::new()),
+        };
+        let native_args = json!({ "command": "echo hi" });
+        let native_map = native_args.as_object().unwrap();
+        assert_eq!(native_tool.resolve_effective_target(None).unwrap(), "native");
+        assert_eq!(
+            native_tool.remember_pattern(native_map).map(|p| p.0),
+            Some("shell:native:echo".to_string())
+        );
+        assert!(!native_tool.approval_display(native_map).contains("[root]"));
+
+        // 反例：未知 target 必须 Fail-Closed 报错拒绝，绝不静默降级运行原生 Shell
+        let dir = std::env::temp_dir().join(format!("mio-shell-bad-target-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("should_not_exist.txt");
+        let bad_args = json!({
+            "command": format!("echo pwn > {}", marker.display()),
+            "target": "bogus_track"
+        });
+        let bad_map = bad_args.as_object().unwrap();
+        assert!(native_tool.resolve_effective_target(Some("bogus_track")).is_err());
+        assert!(native_tool.remember_pattern(bad_map).is_none());
+        let ctx = ToolCallContext {
+            session_id: "s-bad-target".into(),
+            call_id: "c-bad-target".into(),
+            workspace_root: dir.clone(),
+            ..ToolCallContext::default()
+        };
+        let res = native_tool.invoke(bad_map, &ctx).await;
+        assert!(res.is_error, "unknown target must error, got: {}", res.text);
+        assert!(!marker.exists(), "unknown target must never execute native command");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

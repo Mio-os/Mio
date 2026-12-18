@@ -579,4 +579,15 @@ impl McpRuntimeManager {
         self.client.invalidate_session(server_id);
         let _ = self.tool_settings.set_mcp_oauth_token(server_id, None);
     }
+
+    #[cfg(test)]
+    pub(crate) fn insert_cached_for_test(
+        &self,
+        server: McpServer,
+        tools: Vec<ToolDefinitionDto>,
+    ) {
+        let mut g = self.inner.lock().expect("mcp runtime lock poisoned");
+        g.cached_tools.insert(server.id.clone(), tools);
+        g.cached_servers.insert(server.id.clone(), server);
+    }
 }

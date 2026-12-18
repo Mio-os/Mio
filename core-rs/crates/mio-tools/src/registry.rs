@@ -435,12 +435,60 @@ impl ToolDescriptionStore {
     }
 }
 
+/// 校验 `joined` 及其最近已存在祖先位于 `canon_root` 内部，并拦截指向工作区外或悬空的符号链接。
+fn verify_contained_under_root(joined: &Path, canon_root: &Path, raw: &str) -> Result<(), String> {
+    let mut probe = joined;
+    loop {
+        let Ok(meta) = std::fs::symlink_metadata(probe) else {
+            match probe.parent() {
+                Some(p) if p != probe => {
+                    probe = p;
+                    continue;
+                }
+                _ => return Ok(()),
+            }
+        };
+        let canon_probe = match std::fs::canonicalize(probe) {
+            Ok(p) => p,
+            Err(_) if meta.file_type().is_symlink() => {
+                return Err(format!("禁止通过悬空或不可解析的符号链接访问路径：{raw}"));
+            }
+            Err(e) => {
+                return Err(format!("路径规范化失败，已拒绝访问（{raw}）：{e}"));
+            }
+        };
+        if !canon_probe.starts_with(canon_root) {
+            return Err(format!("符号链接越界，禁止访问工作区外目录：{raw}"));
+        }
+        return Ok(());
+    }
+}
+
 /// 把用户相对路径安全解析到 `workspace_root` 内部，拒绝 `..` 及符号链接逃逸。
 pub fn resolve_safe_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
     let trimmed = raw.trim();
     if trimmed.contains('\0') {
         return Err(format!("路径包含非法空字符：{raw}"));
     }
+    let canon_root = if root.as_os_str().is_empty() {
+        None
+    } else {
+        match std::fs::symlink_metadata(root) {
+            Ok(_) => Some(std::fs::canonicalize(root).map_err(|e| {
+                format!(
+                    "工作区根目录无法规范化，已拒绝访问（{}）：{e}",
+                    root.display()
+                )
+            })?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => {
+                return Err(format!(
+                    "无法检查工作区根目录（{}）：{e}",
+                    root.display()
+                ));
+            }
+        }
+    };
     if trimmed.is_empty() || trimmed == "." || trimmed == "/" {
         return Ok(root.to_path_buf());
     }
@@ -462,21 +510,8 @@ pub fn resolve_safe_path(root: &Path, raw: &str) -> Result<PathBuf, String> {
         }
     }
     let joined = root.join(normalized);
-    // 符号链接逃逸守卫：若根目录存在，校验目标或其最近已存在祖先规范化后仍位于 canonical_root 内
-    if let Ok(canon_root) = std::fs::canonicalize(root) {
-        let mut probe = joined.as_path();
-        loop {
-            if let Ok(canon_probe) = std::fs::canonicalize(probe) {
-                if !canon_probe.starts_with(&canon_root) {
-                    return Err(format!("符号链接越界，禁止访问工作区外目录：{raw}"));
-                }
-                break;
-            }
-            match probe.parent() {
-                Some(p) if p != probe => probe = p,
-                _ => break,
-            }
-        }
+    if let Some(canon_root) = canon_root {
+        verify_contained_under_root(&joined, &canon_root, raw)?;
     }
     Ok(joined)
 }
@@ -557,4 +592,115 @@ pub fn validate_known_args(tool: &dyn Tool, args: &Map<String, Value>) -> Result
 
 pub fn arg_bool(args: &Map<String, Value>, key: &str) -> bool {
     args.get(key).and_then(Value::as_bool).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn create_test_dir_link(link: &Path, target: &Path) -> bool {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, link).is_ok()
+        }
+        #[cfg(windows)]
+        {
+            if std::os::windows::fs::symlink_dir(target, link).is_ok() {
+                return true;
+            }
+            // 无管理员/开发者模式时使用无需提权的 NTFS Junction（同样受符号链接/重解析点逃逸检验）
+            std::process::Command::new("cmd")
+                .args([
+                    "/C",
+                    "mklink",
+                    "/J",
+                    &link.to_string_lossy(),
+                    &target.to_string_lossy(),
+                ])
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false)
+        }
+    }
+
+    #[test]
+    fn resolve_safe_path_blocks_dangling_and_outside_symlinks_and_allows_valid_paths() {
+        let base = std::env::temp_dir().join(format!("mio-safe-path-{}", uuid::Uuid::new_v4()));
+        let ws = base.join("ws");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(ws.join("src")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(ws.join("src/ok.txt"), "ok").unwrap();
+
+        // 正例：工作区内已存在文件与新建嵌套路径均合法
+        assert!(resolve_safe_path(&ws, "src/ok.txt").is_ok());
+        assert!(resolve_safe_path(&ws, "src/nested/new_file.txt").is_ok());
+
+        // 正例：指向工作区内部的目录链接合法
+        let in_ws_link = ws.join("in_ws_link");
+        assert!(
+            create_test_dir_link(&in_ws_link, &ws.join("src")),
+            "failed to create in-workspace test link"
+        );
+        assert!(resolve_safe_path(&ws, "in_ws_link/ok.txt").is_ok());
+
+        // 反例 1：指向工作区外部已存在目录的链接必须拦截
+        let out_link = ws.join("escape_link");
+        assert!(
+            create_test_dir_link(&out_link, &outside),
+            "failed to create outside test link"
+        );
+        assert!(
+            resolve_safe_path(&ws, "escape_link").is_err(),
+            "symlink/junction pointing outside workspace must be rejected"
+        );
+        assert!(
+            resolve_safe_path(&ws, "escape_link/new_pwn.txt").is_err(),
+            "new file under outside symlink/junction must be rejected"
+        );
+
+        // 反例 2：删除外部目标使其变成悬空链接，仍必须 Fail-Closed 拦截（阻断 P0-1 悬空链接逃逸）
+        std::fs::remove_dir_all(&outside).unwrap();
+        assert!(
+            resolve_safe_path(&ws, "escape_link").is_err(),
+            "dangling symlink/junction must be rejected"
+        );
+        assert!(
+            resolve_safe_path(&ws, "escape_link/sub/pwn.txt").is_err(),
+            "nested path beneath dangling symlink/junction must be rejected"
+        );
+
+        // 反例 3：工作区根目录自身为悬空链接时必须 Fail-Closed 拒绝
+        assert!(
+            resolve_safe_path(&out_link, "anything.txt").is_err(),
+            "dangling workspace root must fail closed"
+        );
+
+        // 反例 4（POSIX 或具备符号链接权限的 Windows）：悬空文件符号链接同样被拦截
+        #[cfg(unix)]
+        {
+            let dangling_file = ws.join("dangling_file");
+            std::os::unix::fs::symlink(base.join("never_created.txt"), &dangling_file).unwrap();
+            assert!(
+                resolve_safe_path(&ws, "dangling_file").is_err(),
+                "dangling file symlink must be rejected"
+            );
+        }
+        #[cfg(windows)]
+        {
+            let dangling_file = ws.join("dangling_file");
+            if std::os::windows::fs::symlink_file(base.join("never_created.txt"), &dangling_file)
+                .is_ok()
+            {
+                assert!(
+                    resolve_safe_path(&ws, "dangling_file").is_err(),
+                    "dangling file symlink must be rejected"
+                );
+            }
+        }
+
+        let _ = std::fs::remove_dir(&in_ws_link);
+        let _ = std::fs::remove_dir(&out_link);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }
