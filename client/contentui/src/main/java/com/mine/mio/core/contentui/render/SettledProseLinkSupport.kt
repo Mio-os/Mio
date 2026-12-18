@@ -13,10 +13,12 @@ import androidx.compose.ui.text.TextLayoutResult
 
 private const val MarkdownLinkLogTag = "MioMarkdown"
 
-internal fun safeOpenMarkdownUri(url: String, openUri: (String) -> Unit): Boolean =
-    runCatching { openUri(url) }
-        .onFailure { e -> runCatching { Log.w(MarkdownLinkLogTag, "openUri failed for $url", e) } }
+internal fun safeOpenMarkdownUri(url: String, openUri: (String) -> Unit): Boolean {
+    val safe = sanitizeMarkdownLinkHref(url) ?: return false
+    return runCatching { openUri(safe) }
+        .onFailure { e -> runCatching { Log.w(MarkdownLinkLogTag, "openUri failed for $safe", e) } }
         .isSuccess
+}
 
 /**
  * Builds TalkBack [CustomAccessibilityAction] entries for every [LinkAnnotation] in [semanticsText],

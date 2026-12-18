@@ -97,6 +97,7 @@ object HtmlDisplaySanitizer {
             }
             if (!changed) break
         }
+        sanitizeLinks(body)
         sanitizeSvgElements(body)
 
         // 空白不动：\n/空格/br 一律原样留在 DOM（守恒与导出的源真相）；折叠与 trim 在渲染层
@@ -109,6 +110,27 @@ object HtmlDisplaySanitizer {
         return SanitizedDisplay(css, expectedText, visibleText, anomalies, fallback)
     }
 
+    private fun isUnsafeHtmlHref(raw: String): Boolean {
+        val normalized = raw.filterNot { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F }.lowercase()
+        return normalized.startsWith("javascript:") ||
+            normalized.startsWith("vbscript:") ||
+            normalized.startsWith("data:text/html") ||
+            normalized.startsWith("data:application/xhtml") ||
+            normalized.startsWith("data:image/svg")
+    }
+
+    private fun sanitizeLinks(body: Element) {
+        body.getElementsByTag("a").forEach { anchor ->
+            val drop = anchor.attributes().asList()
+                .filter { attr ->
+                    val k = attr.key.lowercase()
+                    k.startsWith("on") || ((k == "href" || k == "xlink:href") && isUnsafeHtmlHref(attr.value))
+                }
+                .map { it.key }
+            drop.forEach(anchor::removeAttr)
+        }
+    }
+
     private fun sanitizeSvgElements(body: Element) {
         body.getElementsByTag("svg").forEach { svg ->
             svg.select(SVG_DANGEROUS_TAGS).forEach { it.remove() }
@@ -116,7 +138,7 @@ object HtmlDisplaySanitizer {
                 val drop = el.attributes().asList()
                     .filter { attr ->
                         val k = attr.key.lowercase()
-                        k.startsWith("on") || ((k == "href" || k == "xlink:href") && attr.value.trim().startsWith("javascript:", ignoreCase = true))
+                        k.startsWith("on") || ((k == "href" || k == "xlink:href") && isUnsafeHtmlHref(attr.value))
                     }
                     .map { it.key }
                 drop.forEach(el::removeAttr)

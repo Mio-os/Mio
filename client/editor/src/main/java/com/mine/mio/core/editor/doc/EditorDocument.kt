@@ -1,5 +1,10 @@
 package com.mine.mio.core.editor.doc
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 // 编辑器文档模型：间隙缓冲文本 + 行索引 + 全局撤销栈。
 // 全文唯一内容真相源；UI 只读它，只经 replace()/replaceBlock() 改它。
 //
@@ -23,12 +28,12 @@ class EditorDocument private constructor(
     private val undoStack = ArrayDeque<UndoEntry>()
     private val redoStack = ArrayDeque<UndoEntry>()
 
-    // 修订号：内容每变一次 +1，供着色/布局判断是否重算
-    var revision: Int = 0
+    // 修订号（Compose Snapshot 状态）：内容每变一次 +1，供 UI / 块数 / 状态栏与着色自动感知重组
+    var revision: Long by mutableLongStateOf(0L)
         private set
 
     // 是否有未保存修改
-    var dirty: Boolean = false
+    var dirty: Boolean by mutableStateOf(false)
         private set
 
     init {
@@ -54,6 +59,23 @@ class EditorDocument private constructor(
         if (from >= lines.size) return IntRange.EMPTY
         val to = minOf(lines.size, from + blockLines) - 1
         return from..to
+    }
+
+    // 第 block 块首字符在全文中的偏移（越界回退至文末）
+    fun blockStartOffset(block: Int): Int {
+        val firstLine = block * blockLines
+        if (firstLine < 0) return 0
+        if (firstLine >= lines.size) return buffer.length
+        return lines.start(firstLine)
+    }
+
+    // 全文字符偏移 → (所属块号, 块内局部偏移)：用于跨块回车/粘贴时无损移交焦点与光标
+    fun blockAndLocalOffset(charOffset: Int): Pair<Int, Int> {
+        val clamped = charOffset.coerceIn(0, buffer.length)
+        val line = lines.lineOf(clamped)
+        val targetBlock = line / blockLines
+        val localOffset = (clamped - blockStartOffset(targetBlock)).coerceAtLeast(0)
+        return targetBlock to localOffset
     }
 
     // 行区间 → 含换行的文本（块内编辑框的初始值）

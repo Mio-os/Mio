@@ -5,8 +5,10 @@ import android.webkit.WebView
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
 import com.mine.mio.core.tools.local.webgrab.WebGrabTextPipeline
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -75,7 +77,9 @@ internal object BrowserEvalAndCookies {
             }
             return BrowserEvalOutcome("eval_timeout", error = "异步 Promise 超时（${clamped}ms）")
         } finally {
-            evalRaw(view, "delete window[${jsStringLiteral(slot)}];''", timeoutMs = 500L)
+            withContext(NonCancellable) {
+                evalRaw(view, "delete window[${jsStringLiteral(slot)}];''", timeoutMs = 500L)
+            }
         }
     }
 

@@ -11,7 +11,7 @@ internal val RUST: Syntax = syntax("rust", setOf("rs")) {
     rule("""#!?\[[^\]]*\]""", "meta")
     multilineRule(
         id = "raw-string",
-        fullPattern = """r#*"[\s\S]*?"#*""",
+        fullPattern = """r(#*)"[\s\S]*?"\1""",
         openPattern = """r#*"""",
         closePattern = """"""",
         scope = "string",

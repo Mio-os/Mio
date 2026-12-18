@@ -1,5 +1,6 @@
 package com.mine.mio.core.websandbox
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -35,12 +36,14 @@ class SandboxBridgeDispatcher {
             )
         return try {
             Outcome.Ok(handler.invoke(args))
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (bridge: SandboxBridgeException) {
             Outcome.Err(bridge.code, bridge.message ?: bridge.code.wire)
-        } catch (unexpected: Throwable) {
+        } catch (unexpected: Exception) {
             Outcome.Err(
                 SandboxBridgeProtocol.ErrorCode.INTERNAL,
-                "桥命令内部错误：${unexpected::class.simpleName ?: "Throwable"}: ${unexpected.message ?: "无消息"}",
+                "桥命令内部错误：${unexpected::class.simpleName ?: "Exception"}: ${unexpected.message ?: "无消息"}",
             )
         }
     }
