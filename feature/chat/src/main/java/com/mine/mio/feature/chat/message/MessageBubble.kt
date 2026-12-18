@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.message
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -16,23 +17,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.motion.MioEaseOut
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.TokenUsage
+import com.mine.mio.feature.chat.message.parts.AssistantProcessTimeline
 import com.mine.mio.feature.chat.message.parts.BubbleParts
 import com.mine.mio.feature.chat.message.parts.DeliverableBar
+import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
+import com.mine.mio.feature.chat.message.parts.hasVisibleAssistantBody
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
 import com.mine.mio.feature.chat.message.parts.MessagePhase
@@ -50,6 +55,8 @@ private val BlockSpacing = 4.dp
 // 统计行/快捷栏显隐动画时长（§3.9：首现原地长出、消失一律缓收；AnimatedVisibility 展开+淡入语义）
 private const val ChromeEnterMillis = 220
 private const val ChromeExitMillis = 300
+// 流式正文首次显现时的纯透明度柔化时长（零 scale(0)、零高度跳变干扰 StickToBottomSpring）
+private const val BodyRevealMillis = 140
 
 // 单条消息气泡：用户靠右、助手靠左（头部行 + 正文 + 交付栏 + 快捷栏 + 统计栏——**竖序恒定**，
 // 显隐只是显隐：流式期快捷栏整个隐藏（不留占位），生成结束原地长出；统计栏流式期实时跳动），
@@ -92,18 +99,42 @@ internal fun MessageBubble(
         else -> MessagePhase.Settled
     }
     val bodyStreaming = !isUser && phase.isActive
+    // 纯展示输入：上游内容加工车间已统一产出换肤（含思考）、内联引用与块分组。
+    val renderParts = prepared.parts
+    val timeline = remember(isUser, prepared.blocks) {
+        if (isUser) AssistantProcessTimeline.Empty else extractAssistantProcessTimeline(prepared.blocks)
+    }
+    val hasVisibleBody = remember(isUser, renderParts) {
+        if (isUser) true else hasVisibleAssistantBody(renderParts)
+    }
+    // Pure Muse/Gemini 模式：流式纯思考/工具阶段（尚无可见正文/成果）返回 0px 零空气泡壳，
+    // 仍保留在 LazyColumn rows 中稳住 key 与 TopStageAnchor，实时进度交由底部 LiveExecutionPill 独占呈现。
+    if (!isUser && bodyStreaming && !hasVisibleBody) return
+    // 已结束但既无可见正文又无执行过程（例如纯空白分片）不渲染空气泡。
+    if (!isUser && !hasVisibleBody && !timeline.hasProcess) return
     // 历史定稿气泡直出快捷栏与统计行（零 AnimatedVisibility / Transition 状态机），流式期进入的末条仍保留原地展开动效。
     val animateChrome = remember(message.id) { ChromeAnimationFlag(bodyStreaming) }
     if (bodyStreaming && !animateChrome.value) animateChrome.value = true
+    var revealDone by remember(message.id) { mutableStateOf(isUser || !bodyStreaming) }
+    val revealAlpha = if (!revealDone) remember(message.id) { Animatable(0f) } else null
+    if (revealAlpha != null) {
+        LaunchedEffect(revealAlpha) {
+            revealAlpha.animateTo(1f, tween(durationMillis = BodyRevealMillis, easing = MioEaseOut))
+            revealDone = true
+        }
+    }
+    val revealModifier = if (revealAlpha != null) {
+        Modifier.graphicsLayer { alpha = revealAlpha.value }
+    } else {
+        Modifier
+    }
     val context = LocalContext.current
     val copy = remember(context, message.parts) { { copyTextToClipboard(context, message.parts.copyableText()) } }
     val retry = remember(onRegenerate, message.id) { { onRegenerate(message.id) } }
     val listenPhase = ttsPhase?.takeIf { message.parts.any { part -> part.hasCopyableText() } }
     val listen = remember(onListen, message.parts) { onListen?.let { play -> { play(message.parts.copyableText()) } } }
-    // 纯展示输入：上游内容加工车间已统一产出换肤（含思考）、内联引用与块分组。
-    val renderParts = prepared.parts
     // 外层 Box = 气泡体，等待提示由消息列表叠在末条下方。
-    Box(modifier = modifier.fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxWidth().then(revealModifier)) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
@@ -165,6 +196,7 @@ internal fun MessageBubble(
                             ) {
                                 BubbleParts(
                                     prepared = prepared, isUser = isUser, config = config, messageId = message.id,
+                                    timeline = timeline,
                                     onUnfoldSummary = onUnfoldSummary?.takeIf { !sessionBusy && !readOnly },
                                 )
                             }

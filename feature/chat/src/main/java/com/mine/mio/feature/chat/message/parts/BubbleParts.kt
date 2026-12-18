@@ -40,13 +40,13 @@ import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.respectMessageSurface
 import com.mine.mio.feature.chat.LocalChatRuntimeDeps
 
-// 新消息体渲染器（2026-11-08 拍板）：助手 = 唯一外壳气泡装全部——过程折叠行 + 正文直排交替，
-// 正文/成果一律不折；用户消息走旧分派原样（无思考/工具）。旧渲染路径（MessagePartBlocks/
-// ThinkingBlock/FoldedBoxCard）保留待观感确认后统一退役。
+// 助手气泡内容渲染器（Muse/Gemini 干净正文模式）：
+// 整条助手消息的全部思考/工具/钩子统一收口为气泡顶部唯一单行 ProcessTriggerRow（点开进底抽屉），
+// 气泡体内仅直排正文、媒体任务卡、图片、A2UI、MCP Apps 与联网来源；用户消息保持直排不变。
 
-// 助手气泡垂直内边距（同旧 AssistantBodyBubble；收窄流式首 chunk 首帧预算）
+// 助手气泡垂直内边距（收窄流式首 chunk 首帧预算）
 private val BubbleVerticalPadding = 10.dp
-// 气泡内块间行距（折叠行 ↔ 正文）
+// 气泡内块间行距（触发行 ↔ 正文、相邻正文块之间）
 private val BubbleBlockSpacing = 6.dp
 
 @Composable
@@ -56,6 +56,7 @@ internal fun BubbleParts(
     config: MessageDisplayConfig,
     messageId: String,
     modifier: Modifier = Modifier,
+    timeline: AssistantProcessTimeline? = null,
     onUnfoldSummary: ((String) -> Unit)? = null,
 ) {
     val renderParts = prepared.parts
@@ -94,7 +95,13 @@ internal fun BubbleParts(
         }
         return
     }
-    val visibleBlocks = remember(blocks) { blocks.filter { it.isVisibleAssistantBlock() } }
+    val resolvedTimeline = timeline ?: remember(blocks) {
+        extractAssistantProcessTimeline(blocks)
+    }
+    val bodyItems = remember(blocks) { extractAssistantBodyItems(blocks) }
+    val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
+    val hasBodyBelow = bodyItems.isNotEmpty() || replyImage != null
+    if (!resolvedTimeline.hasProcess && !hasBodyBelow) return
     val haze = config.hazeState
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze).respectMessageSurface()
     val shape = RoundedCornerShape(16.dp)
@@ -109,7 +116,7 @@ internal fun BubbleParts(
     }
     val viewport = LocalContentViewport.current
     val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
-    // 外层气泡保持连续圆角壳 + 描边，Glass 模式下将内部模糊层视口裁剪为 <= 1.2 屏高（长思考/巨型正文零巨层、零拆缝），
+    // 外层气泡保持连续圆角壳 + 描边，Glass 模式下将内部模糊层视口裁剪为 <= 1.2 屏高（长正文零巨层、零拆缝），
     // 同时经 LocalInsideGlassSurface 通知内部嵌套代码块/详情卡免二次模糊。
     ViewportClampedGlassSurface(
         style = style,
@@ -121,12 +128,44 @@ internal fun BubbleParts(
     ) {
         // 垂直内边距在气泡首次生成时一起长出，后续新块不再动已有块的几何。
         Column(Modifier.padding(horizontal = Dimens.spacingM)) {
-            BubbleVerticalInset()
-            val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
-            val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
-            AssistantBlocks(visibleBlocks, prepared, config, messageId, a2uiHost, a2uiOrdinals, docKeys, onUnfoldSummary)
-            InlineNonBodyContent { ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing) }
-            BubbleVerticalInset()
+            if (resolvedTimeline.hasProcess) {
+                InlineNonBodyContent {
+                    ProcessTriggerRow(
+                        timeline = resolvedTimeline,
+                        messageId = messageId,
+                        showBottomDivider = hasBodyBelow,
+                    )
+                }
+                if (hasBodyBelow) {
+                    Spacer(Modifier.height(BubbleBlockSpacing))
+                }
+            } else {
+                BubbleVerticalInset()
+            }
+            if (bodyItems.isNotEmpty()) {
+                val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
+                AssistantBodyItems(
+                    items = bodyItems,
+                    prepared = prepared,
+                    config = config,
+                    messageId = messageId,
+                    a2uiHost = a2uiHost,
+                    a2uiOrdinals = a2uiOrdinals,
+                    contentKeys = docKeys,
+                    onUnfoldSummary = onUnfoldSummary,
+                )
+            }
+            if (replyImage != null) {
+                InlineNonBodyContent {
+                    ReplyImageAttachment(
+                        replyImage,
+                        topSpacing = if (bodyItems.isNotEmpty()) BubbleBlockSpacing else 0.dp,
+                    )
+                }
+            }
+            if (hasBodyBelow) {
+                BubbleVerticalInset()
+            }
         }
     }
 }
@@ -141,9 +180,62 @@ internal fun MessagePartBlock.isVisibleAssistantBlock(): Boolean {
     return part !is ChatMessagePart.Deliverable && (part as? ChatMessagePart.Image)?.isReplyImage() != true
 }
 
+private sealed interface AssistantBodyItem {
+    val key: Any
+    val readPartIndex: Int
+
+    data class Content(val block: MessagePartBlock.ContentBlock) : AssistantBodyItem {
+        override val key: Any get() = block.entryKey
+        override val readPartIndex: Int get() = block.partIndex
+    }
+
+    data class MediaTool(
+        val tool: ChatMessagePart.Tool,
+        val kind: MediaTaskCardKind,
+        override val readPartIndex: Int,
+        override val key: String,
+    ) : AssistantBodyItem
+}
+
+private fun extractAssistantBodyItems(blocks: List<MessagePartBlock>): List<AssistantBodyItem> = buildList {
+    var videoOrd = 0
+    var imageOrd = 0
+    blocks.forEach { block ->
+        when (block) {
+            is MessagePartBlock.ThinkingBlock -> {
+                block.steps.forEach { step ->
+                    if (step is ChatMessagePart.Tool && isCompletedMediaTaskTool(step)) {
+                        when (step.name) {
+                            "generate_video" -> add(
+                                AssistantBodyItem.MediaTool(
+                                    tool = step,
+                                    kind = MediaTaskCardKind.VIDEO,
+                                    readPartIndex = block.partIndex,
+                                    key = step.toolCallId?.takeIf(String::isNotBlank)?.let { "video:$it" } ?: "video:${videoOrd++}",
+                                ),
+                            )
+                            "generate_image_advanced" -> add(
+                                AssistantBodyItem.MediaTool(
+                                    tool = step,
+                                    kind = MediaTaskCardKind.COMFY_IMAGE,
+                                    readPartIndex = block.partIndex,
+                                    key = step.toolCallId?.takeIf(String::isNotBlank)?.let { "image:$it" } ?: "image:${imageOrd++}",
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+            is MessagePartBlock.ContentBlock -> {
+                if (block.isVisibleAssistantBlock()) add(AssistantBodyItem.Content(block))
+            }
+        }
+    }
+}
+
 @Composable
-private fun AssistantBlocks(
-    blocks: List<MessagePartBlock>,
+private fun AssistantBodyItems(
+    items: List<AssistantBodyItem>,
     prepared: PreparedMessage,
     config: MessageDisplayConfig,
     messageId: String,
@@ -153,19 +245,23 @@ private fun AssistantBlocks(
     onUnfoldSummary: ((String) -> Unit)? = null,
 ) {
     Column {
-        blocks.forEachIndexed { index, block ->
-            key(block::class, block.entryKey) {
+        items.forEachIndexed { index, item ->
+            key(item::class, item.key) {
                 val gap = if (index > 0) BubbleBlockSpacing else 0.dp
                 Box(Modifier.padding(top = gap)) {
                     CompositionLocalProvider(
-                        LocalReadPart provides ReadPart(messageId, block.readPartIndex),
-                        LocalContentDocumentKey provides contentKeys.getOrNull(block.readPartIndex),
+                        LocalReadPart provides ReadPart(messageId, item.readPartIndex),
+                        LocalContentDocumentKey provides contentKeys.getOrNull(item.readPartIndex),
                     ) {
-                        when (block) {
-                            is MessagePartBlock.ThinkingBlock -> InlineNonBodyContent {
-                                ProcessFoldRow(block.steps, config = config, hazeState = config.hazeState)
+                        when (item) {
+                            is AssistantBodyItem.MediaTool -> InlineNonBodyContent {
+                                when (item.kind) {
+                                    MediaTaskCardKind.VIDEO -> VideoTaskCard(item.tool.content)
+                                    MediaTaskCardKind.COMFY_IMAGE -> ComfyImageTaskCard(item.tool.content)
+                                }
                             }
-                            is MessagePartBlock.ContentBlock -> {
+                            is AssistantBodyItem.Content -> {
+                                val block = item.block
                                 val render: @Composable () -> Unit = {
                                     AssistantContentBlock(
                                         block, prepared, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0,

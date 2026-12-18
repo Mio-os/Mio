@@ -17,6 +17,9 @@ import kotlin.math.roundToInt
 // 置顶时用户消息最多露出的高度（从消息底部往上算）；超长消息把开头滚到顶栏上方，把主屏留给回复。
 internal val TopStageMaxPeekDp = 120.dp
 
+// 末行自然高度的「未测量」哨兵（与流式过程态实测 0px 明确区分，避免误判溢出释放置顶）。
+internal const val UnmeasuredNaturalHeightPx = -1
+
 internal val LocalTopStageAnchor = compositionLocalOf<TopStageAnchor?> { null }
 
 // 发送后「用户消息置顶 → 回复在下方展开 → 超出一屏后按 autoScroll 决定是否续跟」的声明式最小高度舞台。
@@ -57,8 +60,9 @@ internal class TopStageAnchor {
     private var cachedViewportEndOffsetPx: Int = 0
     private var lastRowIsAnchor: Boolean = true
 
-    // 末行最近一次未垫高时的真实内容高度（px，普通字段零重组开销）；用于区分「真实溢出」与「键盘弹出缩 minHeight 的瞬态过冲」。
-    internal var lastRowNaturalHeightPx: Int = 0
+    // 末行最近一次未垫高时的真实内容高度（px，普通字段零重组开销；-1 = 未测量，0 = 实测 0px 流式过程态）；
+    // 用于区分「真实溢出」「未测量」与「键盘弹出缩 minHeight 的瞬态过冲」。
+    internal var lastRowNaturalHeightPx: Int = UnmeasuredNaturalHeightPx
 
     val isActive: Boolean get() = messageId != null || lastRowMinHeightPx > 0
 
@@ -78,7 +82,7 @@ internal class TopStageAnchor {
         cachedStageHeightPx = stage
         cachedViewportEndOffsetPx = viewportEndOffsetPx
         lastRowIsAnchor = true
-        lastRowNaturalHeightPx = 0
+        lastRowNaturalHeightPx = UnmeasuredNaturalHeightPx
         pinned = false
         lastRowMinHeightPx = stage
     }
@@ -146,7 +150,7 @@ internal class TopStageAnchor {
         cachedStageHeightPx = 0
         cachedViewportEndOffsetPx = 0
         lastRowIsAnchor = true
-        lastRowNaturalHeightPx = 0
+        lastRowNaturalHeightPx = UnmeasuredNaturalHeightPx
         pinned = false
         programmaticScrolling = false
     }
@@ -155,7 +159,7 @@ internal class TopStageAnchor {
     fun holdsTailInStage(layout: LazyListLayoutInfo, baseBottomPaddingPx: Float): Boolean {
         if (programmaticScrolling) return true
         if (!pinned) return false
-        if (lastRowNaturalHeightPx > 0 && lastRowNaturalHeightPx <= lastRowMinHeightPx) return true
+        if (lastRowNaturalHeightPx >= 0 && lastRowNaturalHeightPx <= lastRowMinHeightPx) return true
         val overhang = layout.lastItemOverhangPx(baseBottomPaddingPx) ?: return true
         return overhang <= 0.5f
     }
@@ -216,7 +220,7 @@ internal class TopStageAnchor {
 
         // 键盘弹出导致 minHeight 本帧刚收缩，等末行用新 minHeight 重测一帧后再判溢出，避免把空白当成溢出。
         if (lastRowMinHeightPx < prevMinHeight &&
-            lastRowNaturalHeightPx > 0 && lastRowNaturalHeightPx <= lastRowMinHeightPx
+            lastRowNaturalHeightPx >= 0 && lastRowNaturalHeightPx <= lastRowMinHeightPx
         ) {
             return null
         }
@@ -224,7 +228,7 @@ internal class TopStageAnchor {
         val overhang = layout.lastItemOverhangPx(baseBottomPaddingPx)
         val genuinelyOverflowed = anchorItem == null || (
             overhang != null && overhang > 0.5f &&
-                (lastRowNaturalHeightPx == 0 || lastRowNaturalHeightPx > lastRowMinHeightPx)
+                (lastRowNaturalHeightPx < 0 || lastRowNaturalHeightPx > lastRowMinHeightPx)
             )
         // 回复已撑破一屏（或锚点已滚出视口上方）：释放自动保顶交棒给 FollowState，但保留 lastRowMinHeightPx 防折回塌底。
         if (genuinelyOverflowed) {

@@ -50,14 +50,21 @@ import com.mine.mio.feature.chat.composer.ComposerBar
 import com.mine.mio.feature.chat.composer.ComposerBindings
 import com.mine.mio.feature.chat.composer.ComposerGlass
 import com.mine.mio.feature.chat.composer.ConfigBoxMenuController
+import com.mine.mio.feature.chat.composer.LiveExecutionPillHost
 import com.mine.mio.feature.chat.composer.SlashCommandPopup
 import com.mine.mio.feature.chat.composer.LocalComposerGlass
 import com.mine.mio.feature.chat.composer.SessionView
+import com.mine.mio.feature.chat.composer.isSlashPopupVisible
 import com.mine.mio.feature.chat.composer.rememberConfigBoxMenuController
 import com.mine.mio.feature.chat.history.SessionHistoryPane
 import com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.compactingStatusOf
+import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
+import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetHost
+import com.mine.mio.feature.chat.message.parts.resolveSheetMessageAfterSessionChange
+import com.mine.mio.feature.chat.message.retryLabel
 import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,6 +106,7 @@ internal fun ChatScaffoldContent(
     taskBar: @Composable () -> Unit = {},
     taskOverlay: @Composable () -> Unit = {},
     slashOverlay: @Composable () -> Unit = {},
+    suppressLiveExecutionPill: Boolean = false,
     configMenuController: ConfigBoxMenuController = rememberConfigBoxMenuController(),
     browserPane: (@Composable (Modifier) -> Unit)? = null,
     effectiveConfig: SessionConfig? = null,
@@ -107,13 +115,29 @@ internal fun ChatScaffoldContent(
 ) {
     // 转场快照：由进程级 ChatGenerationHost 寄存，跨 Nav3 压栈与视图切换保活，节点切换时自动清场
     var view by rememberSaveable(configOwner) { mutableStateOf(SessionView.Chat) }
+    // 执行过程底抽屉宿主状态（整页唯一 ModalBottomSheet 实例）：
+    // 懒创建新聊天原地转正（null -> realSessionId）保持抽屉打开，仅跨真实会话切换时自动清零。
+    var activeProcessSheetMessageId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastSheetSessionId by remember { mutableStateOf(chrome.sessionId) }
+    if (chrome.sessionId != lastSheetSessionId) {
+        activeProcessSheetMessageId = resolveSheetMessageAfterSessionChange(
+            currentMessageId = activeProcessSheetMessageId,
+            previousSessionId = lastSheetSessionId,
+            nextSessionId = chrome.sessionId,
+        )
+        lastSheetSessionId = chrome.sessionId
+    }
+    val openProcessSheet = remember { { id: String -> activeProcessSheetMessageId = id } }
     val contentCache = scaffoldCaches.contentCache
     val historyCache = scaffoldCaches.historyCache
 
-    // 切离对话视图时收起键盘，避免输入法压在轨迹/统计列表上
+    // 切离对话视图时收起键盘与过程抽屉，避免输入法或浮层压在轨迹/统计列表上
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(view) {
-        if (view != SessionView.Chat) keyboard?.hide()
+        if (view != SessionView.Chat) {
+            keyboard?.hide()
+            activeProcessSheetMessageId = null
+        }
     }
 
     // 任务栏与输入框共用输入区表面配置。
@@ -123,6 +147,7 @@ internal fun ChatScaffoldContent(
 
     CompositionLocalProvider(
         LocalComposerGlass provides composerGlass,
+        LocalOpenProcessSheet provides openProcessSheet,
     ) {
         Box {
             var bottomBarHeightPx by remember { mutableIntStateOf(0) }
@@ -230,16 +255,32 @@ internal fun ChatScaffoldContent(
                     }
                 }
             }
-            // 独立上层悬浮层：承载 5 类任务展开卡与斜杠命令面板，锚定在输入栏与小胶囊条正上方，
-            // 不参与 Scaffold.bottomBar 高度测量，展开/收起零顶起聊天记录。
+            // 独立上层悬浮层：承载实时执行胶囊、5 类任务展开卡与斜杠命令面板，锚定在输入栏与小胶囊条正上方，
+            // 不参与 Scaffold.bottomBar 高度测量，展开/收起零顶起聊天记录；胶囊先绘制于底 Z 序，确保任务/斜杠面板始终在上。
             if (view == SessionView.Chat) {
                 val overlayBottom = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
+                val slashPopupActive = remember(chrome.draft, composer.slashCommands) {
+                    isSlashPopupVisible(chrome.draft, composer.slashCommands)
+                }
+                val liveRetryLabel = chrome.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
+                val liveCompactingStatus = compactingStatusOf(chrome.activityLabel)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = overlayBottom),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
+                    LiveExecutionPillHost(
+                        generating = chrome.generating,
+                        sessionId = chrome.sessionId,
+                        preparedPagesFlow = preparedPagesFlow,
+                        suppressed = suppressLiveExecutionPill || slashPopupActive,
+                        hazeState = composer.hazeState,
+                        retryLabel = liveRetryLabel,
+                        statusLabel = liveCompactingStatus,
+                        onOpenSheet = openProcessSheet,
+                        modifier = Modifier.align(Alignment.BottomStart),
+                    )
                     Column(modifier = Modifier.fillMaxWidth()) {
                         taskOverlay()
                         slashOverlay()
@@ -253,6 +294,19 @@ internal fun ChatScaffoldContent(
                 }
             }
             if (view == SessionView.Chat) browserPane?.invoke(Modifier.matchParentSize())
+            val sheetMessageId = activeProcessSheetMessageId
+            if (sheetMessageId != null && view == SessionView.Chat) {
+                ProcessExecutionSheetHost(
+                    messageId = sheetMessageId,
+                    sessionId = chrome.sessionId,
+                    generating = chrome.generating,
+                    sessionLoading = chrome.sessionLoading,
+                    preparedPagesFlow = preparedPagesFlow,
+                    contentCache = contentCache,
+                    displayConfig = displayConfig,
+                    onDismiss = { activeProcessSheetMessageId = null },
+                )
+            }
         }
     }
 }

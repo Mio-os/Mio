@@ -2,12 +2,15 @@ package com.mine.mio.feature.chat.message
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.node.RootForTest
@@ -15,8 +18,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -28,6 +34,14 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.feature.chat.composer.LiveExecutionPill
+import com.mine.mio.feature.chat.composer.LiveExecutionPillTag
+import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
+import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheet
+import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetListTag
+import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetTag
+import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
+import com.mine.mio.feature.chat.message.parts.resolveLiveProcessTarget
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,25 +70,41 @@ class StreamThinkingExpandCollapseLayoutTest {
     }
 
     @Test
-    fun `流式生成期间展开思考再折叠后下方仍有超屏正文时不自动回跟需显式回底`() {
+    fun `流式思考转长正文时主列表零行内膨胀且离开读位后需显式回底并可自由上下滚动`() {
         val longThinking = (1..48).joinToString("\n") { "第 $it 步深度推理分析，把思考区撑满一整屏高度。" }
         val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("小猫咪")))
         var messages by mutableStateOf(listOf(u1))
         var generating by mutableStateOf(true)
+        var openSheetId by mutableStateOf<String?>(null)
 
         compose.setContent {
             val view = LocalView.current as RootForTest
             SideEffect { root = view }
             MioTheme {
-                Box(Modifier.width(393.dp).height(600.dp)) {
-                    MessageList(
-                        messages = messages,
-                        generation = MessageGenerationState(generating = generating),
-                        innerPadding = PaddingValues(bottom = 80.dp),
-                        sessionId = "s1",
-                        sentMessageId = "u1",
-                        config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
-                    )
+                val liveTarget = resolveLiveProcessTarget(generating = generating, messages = messages)
+                CompositionLocalProvider(LocalOpenProcessSheet provides { openSheetId = it }) {
+                    Box(Modifier.width(393.dp).height(600.dp)) {
+                        MessageList(
+                            messages = messages,
+                            generation = MessageGenerationState(generating = generating),
+                            innerPadding = PaddingValues(bottom = 80.dp),
+                            sessionId = "s1",
+                            sentMessageId = "u1",
+                            config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
+                        )
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+                            LiveExecutionPill(target = liveTarget, hazeState = null, onOpenSheet = { openSheetId = it })
+                        }
+                        val sheetMsg = messages.firstOrNull { it.id == openSheetId }
+                        if (sheetMsg != null) {
+                            ProcessExecutionSheet(
+                                messageId = sheetMsg.id,
+                                timeline = extractAssistantProcessTimeline(sheetMsg.parts),
+                                isLiveStreaming = generating,
+                                onDismiss = { openSheetId = null },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -88,16 +118,18 @@ class StreamThinkingExpandCollapseLayoutTest {
         }
         compose.waitForIdle()
 
-        // 1) 展开外层「正在思考」与内层思考正文，撑出视口触发 PausedByExpansion
-        compose.onNodeWithText("正在思考", substring = true).performClick()
-        compose.mainClock.advanceTimeBy(120L)
+        // 1) 纯思考阶段：主列表不膨胀，底部悬浮 LiveExecutionPill 点开可看实时思考步骤
+        compose.onNodeWithTag(LiveExecutionPillTag).assertIsDisplayed().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("秒", substring = true).performClick()
-        compose.mainClock.advanceTimeBy(300L)
+        compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
+        compose.onNodeWithText("思考了", substring = true).assertIsDisplayed().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("第 1 步深度推理分析", substring = true).assertIsDisplayed()
+        compose.runOnIdle { openSheetId = null }
         compose.waitForIdle()
 
-        // 2) 展开状态下开始输出正文，使折叠思考后列表仍超出视口
-        val earlyPartial = (1..6).joinToString("\n\n") { "第 $it 段流式回答正文内容，用来撑开超过一屏的高度。" }
+        // 2) 首段正文到达并撑超一屏后，用户上滑离开尾部进入读位
+        val earlyPartial = (1..12).joinToString("\n\n") { "第 $it 段流式回答正文内容，用来撑开超过一屏的高度。" }
         compose.runOnIdle {
             messages = listOf(
                 u1,
@@ -111,16 +143,14 @@ class StreamThinkingExpandCollapseLayoutTest {
                 ),
             )
         }
-        compose.mainClock.advanceTimeBy(120L)
-        compose.waitForIdle()
-
-        // 3) 折叠外层「正在思考」，折叠完成后应从 PausedByExpansion 恢复 Following
-        compose.onNodeWithText("正在思考", substring = true).performClick()
         compose.mainClock.advanceTimeBy(300L)
         compose.waitForIdle()
 
-        // 4) 继续流式输出剩余正文，应自动跟随到底部
-        for (k in listOf(10, 15, 20, 25)) {
+        compose.onRoot().performTouchInput { swipeDown() }
+        compose.waitForIdle()
+
+        // 3) 继续流式输出剩余正文至结束：读位期间不得强拉回底
+        for (k in listOf(16, 20, 25)) {
             val partial = (1..k).joinToString("\n\n") { "第 $it 段流式回答正文内容，用来撑开超过一屏的高度。" }
             compose.runOnIdle {
                 messages = listOf(
@@ -141,26 +171,22 @@ class StreamThinkingExpandCollapseLayoutTest {
         compose.runOnIdle { generating = false }
         compose.waitForIdle()
 
-        // 5) 收起后下方仍有超屏正文：读位结束不自动回跟（§13 规则），列表保持脱离、回底按钮在场
         val detachedAxis = scrollAxis()!!
-        println("STREAM_COLLAPSE axis=$detachedAxis")
         assertTrue(
-            "Collapse with body still over one screen must not auto-follow: $detachedAxis",
+            "User-detached reading must stay detached after completion: $detachedAxis",
             detachedAxis.second - detachedAxis.first > 50f,
         )
 
-        // 6) 用户显式回底（回底按钮）恢复跟随到底
+        // 4) 显式点击回底按钮恢复贴底，随后上下滑动照常可用
         compose.onNodeWithContentDescription("回到底部").performClick()
         compose.mainClock.advanceTimeBy(400L)
         compose.waitForIdle()
         val returnedAxis = scrollAxis()!!
-        println("STREAM_RETURNED axis=$returnedAxis")
         assertTrue(
             "Explicit return-to-bottom must restore follow: $returnedAxis",
             returnedAxis.second - returnedAxis.first <= 50f,
         )
 
-        // 7) 回底后手动上下滚动仍然可用
         compose.onRoot().performTouchInput { swipeDown() }
         compose.waitForIdle()
         val afterDown = scrollAxis()!!
@@ -173,27 +199,39 @@ class StreamThinkingExpandCollapseLayoutTest {
     }
 
     @Test
-    fun `生成期间展开思考并在完成后收起且内容小于锚点时弹出键盘仍应顶起列表`() {
+    fun `流式思考结束转短正文且内容小于锚点时弹出键盘仍应顶起列表`() {
         val longThinking = (1..48).joinToString("\n") { "第 $it 步深度推理分析，把思考区撑满一整屏高度。" }
         val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("小猫咪")))
-        val shortBody = (1..4).joinToString("\n\n") { "第 $it 段短正文，收起思考后整体高度小于底锚线。" }
+        val shortBody = (1..4).joinToString("\n\n") { "第 $it 段短正文，整体高度小于底锚线。" }
         var messages by mutableStateOf(listOf(u1))
         var generating by mutableStateOf(true)
         var bottomInset by mutableStateOf(80.dp)
+        var openSheetId by mutableStateOf<String?>(null)
 
         compose.setContent {
             val view = LocalView.current as RootForTest
             SideEffect { root = view }
             MioTheme {
-                Box(Modifier.width(393.dp).height(600.dp)) {
-                    MessageList(
-                        messages = messages,
-                        generation = MessageGenerationState(generating = generating),
-                        innerPadding = PaddingValues(bottom = bottomInset),
-                        sessionId = "s1",
-                        sentMessageId = "u1",
-                        config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
-                    )
+                CompositionLocalProvider(LocalOpenProcessSheet provides { openSheetId = it }) {
+                    Box(Modifier.width(393.dp).height(600.dp)) {
+                        MessageList(
+                            messages = messages,
+                            generation = MessageGenerationState(generating = generating),
+                            innerPadding = PaddingValues(bottom = bottomInset),
+                            sessionId = "s1",
+                            sentMessageId = "u1",
+                            config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
+                        )
+                        val sheetMsg = messages.firstOrNull { it.id == openSheetId }
+                        if (sheetMsg != null) {
+                            ProcessExecutionSheet(
+                                messageId = sheetMsg.id,
+                                timeline = extractAssistantProcessTimeline(sheetMsg.parts),
+                                isLiveStreaming = generating,
+                                onDismiss = { openSheetId = null },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -207,15 +245,6 @@ class StreamThinkingExpandCollapseLayoutTest {
         }
         compose.waitForIdle()
 
-        // 1) 展开外层 + 内层思考
-        compose.onNodeWithText("正在思考", substring = true).performClick()
-        compose.mainClock.advanceTimeBy(120L)
-        compose.waitForIdle()
-        compose.onNodeWithText("秒", substring = true).performClick()
-        compose.mainClock.advanceTimeBy(300L)
-        compose.waitForIdle()
-
-        // 2) 生成完成（短正文 + finishedAt）
         compose.runOnIdle {
             generating = false
             messages = listOf(
@@ -233,19 +262,18 @@ class StreamThinkingExpandCollapseLayoutTest {
         compose.mainClock.advanceTimeBy(300L)
         compose.waitForIdle()
 
-        // 3) 完成后收起思考，此时内容高度小于底锚线
+        // 打开再关闭执行过程抽屉后弹键盘
         compose.onNodeWithText("已思考", substring = true).performClick()
-        compose.mainClock.advanceTimeBy(400L)
         compose.waitForIdle()
-        val beforeKeyboard = scrollAxis()!!
-        println("BEFORE KEYBOARD axis=$beforeKeyboard")
+        compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
+        compose.runOnIdle { openSheetId = null }
+        compose.waitForIdle()
 
-        // 4) 弹出键盘（底栏 + IME 抬高）
+        val beforeKeyboard = scrollAxis()!!
         compose.runOnIdle { bottomInset = 380.dp }
         compose.mainClock.advanceTimeBy(300L)
         compose.waitForIdle()
         val afterKeyboard = scrollAxis()!!
-        println("AFTER KEYBOARD axis=$afterKeyboard")
 
         assertTrue(
             "Expected keyboard opening to push list up: before=$beforeKeyboard after=$afterKeyboard",
@@ -254,15 +282,17 @@ class StreamThinkingExpandCollapseLayoutTest {
     }
 
     @Test
-    fun `第一次对话流式思考展开期间应能正常上下滚动`() {
+    fun `第一次对话流式思考期间打开执行过程抽屉可展开并上下滚动`() {
         val longThinking = (1..80).joinToString("\n") { "第 $it 步深度推理分析，把思考区撑满一整屏以上高度。" }
         val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("小猫咪")))
         var messages by mutableStateOf(listOf(u1))
+        var openSheetId by mutableStateOf<String?>(null)
 
         compose.setContent {
             val view = LocalView.current as RootForTest
             SideEffect { root = view }
             MioTheme {
+                val liveTarget = resolveLiveProcessTarget(generating = true, messages = messages)
                 LookaheadScope {
                     Box(Modifier.width(393.dp).height(600.dp)) {
                         MessageList(
@@ -273,6 +303,18 @@ class StreamThinkingExpandCollapseLayoutTest {
                             sentMessageId = "u1",
                             config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
                         )
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+                            LiveExecutionPill(target = liveTarget, hazeState = null, onOpenSheet = { openSheetId = it })
+                        }
+                        val sheetMsg = messages.firstOrNull { it.id == openSheetId }
+                        if (sheetMsg != null) {
+                            ProcessExecutionSheet(
+                                messageId = sheetMsg.id,
+                                timeline = extractAssistantProcessTimeline(sheetMsg.parts),
+                                isLiveStreaming = true,
+                                onDismiss = { openSheetId = null },
+                            )
+                        }
                     }
                 }
             }
@@ -287,33 +329,33 @@ class StreamThinkingExpandCollapseLayoutTest {
         }
         compose.waitForIdle()
 
-        compose.onNodeWithText("正在思考", substring = true).performClick()
-        compose.mainClock.advanceTimeBy(120L)
+        compose.onNodeWithTag(LiveExecutionPillTag).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("秒", substring = true).performClick()
+        compose.onNodeWithText("思考了", substring = true).performClick()
         compose.mainClock.advanceTimeBy(300L)
         compose.waitForIdle()
 
-        val afterExpand = scrollAxis()!!
-        println("EXPANDED THINKING axis=$afterExpand")
-
-        compose.onRoot().performTouchInput { swipeUp() }
+        compose.onNodeWithTag(ProcessExecutionSheetListTag).assertIsDisplayed()
+        compose.onNodeWithText("第 1 步深度推理分析", substring = true).assertIsDisplayed()
+        val sheetScrollBefore = compose.onNodeWithTag(ProcessExecutionSheetListTag)
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        compose.onNodeWithTag(ProcessExecutionSheetListTag).performTouchInput { swipeUp() }
         compose.waitForIdle()
-        val afterUp = scrollAxis()!!
-        println("EXPANDED THINKING AFTER SWIPE UP axis=$afterUp")
-
-        compose.onRoot().performTouchInput { swipeDown() }
+        val sheetScrollAfterUp = compose.onNodeWithTag(ProcessExecutionSheetListTag)
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        assertTrue(
+            "ProcessExecutionSheet LazyColumn must actually scroll on swipeUp: before=$sheetScrollBefore after=$sheetScrollAfterUp",
+            sheetScrollAfterUp > sheetScrollBefore,
+        )
+        compose.onNodeWithTag(ProcessExecutionSheetListTag).performTouchInput { swipeDown() }
         compose.waitForIdle()
-        val afterDown = scrollAxis()!!
-        println("EXPANDED THINKING AFTER SWIPE DOWN axis=$afterDown")
-
-        assertTrue("Expected swipeUp to scroll down while thinking expanded: before=$afterExpand afterUp=$afterUp", afterUp.first > afterExpand.first)
-        assertTrue("Expected swipeDown to scroll back up while thinking expanded: afterUp=$afterUp afterDown=$afterDown", afterDown.first < afterUp.first)
+        compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
     }
 
     @Test
-    fun `空会话首挂后发送首条消息并展开长思考时仍应正常跟随与滚动`() {
-        val longThinking = (1..80).joinToString("\n") { "第 $it 步深度推理分析，把思考区撑满一整屏以上高度。" }
+    fun `空会话首挂后发送首条消息并从纯思考转长正文时仍应正常跟随与滚动`() {
+        val longThinking = (1..40).joinToString("\n") { "第 $it 步深度推理分析。" }
+        val longBody = (1..26).joinToString("\n\n") { "第 $it 段完整回答正文内容，确保超过首屏高度以验证滚动流畅性。" }
         val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("小猫咪")))
         var messages by mutableStateOf<List<ChatMessage>>(emptyList())
         var sentId by mutableStateOf<String?>(null)
@@ -338,6 +380,7 @@ class StreamThinkingExpandCollapseLayoutTest {
         }
         compose.waitForIdle()
 
+        // 1) 纯思考阶段：主列表无空气泡
         compose.runOnIdle {
             sentId = "u1"
             messages = listOf(
@@ -346,34 +389,47 @@ class StreamThinkingExpandCollapseLayoutTest {
             )
         }
         compose.waitForIdle()
+        assertTrue(
+            "Pure streaming thinking must not render inline bubble trigger",
+            compose.onAllNodesWithText("正在思考").fetchSemanticsNodes().isEmpty(),
+        )
 
-        compose.onNodeWithText("正在思考", substring = true).performClick()
-        compose.mainClock.advanceTimeBy(120L)
-        compose.waitForIdle()
-        compose.onNodeWithText("秒", substring = true).performClick()
-        compose.mainClock.advanceTimeBy(300L)
-        compose.waitForIdle()
-
-        val afterExpand = scrollAxis()!!
-        println("EMPTY START EXPANDED axis=$afterExpand")
-
-        if (afterExpand.first > 0f) {
-            compose.onRoot().performTouchInput { swipeDown() }
-            compose.waitForIdle()
-            val afterDown = scrollAxis()!!
-            println("EMPTY START AFTER SWIPE DOWN axis=$afterDown")
-            assertTrue("Expected swipeDown to scroll up from empty session start: before=$afterExpand afterDown=$afterDown", afterDown.first < afterExpand.first)
-            compose.onRoot().performTouchInput { swipeUp() }
-            compose.waitForIdle()
-            val afterUp = scrollAxis()!!
-            println("EMPTY START AFTER SWIPE UP axis=$afterUp")
-            assertTrue("Expected swipeUp to scroll back down: afterDown=$afterDown afterUp=$afterUp", afterUp.first > afterDown.first)
-        } else {
-            compose.onRoot().performTouchInput { swipeUp() }
-            compose.waitForIdle()
-            val afterUp = scrollAxis()!!
-            println("EMPTY START AFTER SWIPE UP axis=$afterUp")
-            assertTrue("Expected swipeUp to scroll down from empty session start: before=$afterExpand afterUp=$afterUp", afterUp.first > afterExpand.first)
+        // 2) 长正文到达后等待异步 Markdown 渲染就绪，验证正常跟底并可上下自由滚动
+        compose.runOnIdle {
+            messages = listOf(
+                u1,
+                ChatMessage(
+                    "a1",
+                    ChatRole.Assistant,
+                    listOf(
+                        ChatMessagePart.Thinking(longThinking, createdAt = 1000L, finishedAt = 2500L),
+                        ChatMessagePart.Text(longBody),
+                    ),
+                ),
+            )
         }
+        compose.waitUntil(10_000L) {
+            compose.onAllNodesWithText("第 26 段", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.advanceTimeBy(400L)
+        compose.waitForIdle()
+
+        val afterBody = scrollAxis()!!
+        assertTrue("Expected scrollable body after empty start: $afterBody", afterBody.second > 0f)
+        assertTrue("Empty-start stream must auto-follow down past top: $afterBody", afterBody.first > 0f)
+        assertTrue(
+            "Empty-start stream must settle within 50px of tail: $afterBody",
+            afterBody.second - afterBody.first <= 50f,
+        )
+
+        compose.onRoot().performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        val afterDown = scrollAxis()!!
+        assertTrue("Expected swipeDown to scroll up from empty session start: before=$afterBody afterDown=$afterDown", afterDown.first < afterBody.first)
+
+        compose.onRoot().performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        val afterUp = scrollAxis()!!
+        assertTrue("Expected swipeUp to scroll back down: afterDown=$afterDown afterUp=$afterUp", afterUp.first > afterDown.first)
     }
 }
