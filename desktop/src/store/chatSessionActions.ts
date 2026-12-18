@@ -1,0 +1,474 @@
+import type { StoreApi } from "zustand";
+import type { MioBackendClient } from "@/api/mioClient";
+import type { ChatMessage, ModelInfo, SessionPermission } from "@/api/types";
+import {
+  filterSessionsByWorkspace,
+  nextThinkingSelection,
+  resolveEffectiveModelId,
+} from "./chatModelHelpers";
+import { applySnapshotPatch, type ChatState } from "./chatServerEvents";
+import { refreshWorkspaceConfig } from "./chatSessionConfigActions";
+import {
+  bumpAllDomains,
+  bumpSessionAllDomains,
+  bumpSessionDomain,
+  captureSessionDomainVersions,
+  clearPendingSessionError,
+  clearSessionStreamingPatch,
+  getLifecycleTick,
+} from "./chatStreamLifecycle";
+import {
+  bumpHydrateSeq,
+  bumpSelectModelSeq,
+  bumpSelectSessionSeq,
+  bumpSelectThinkingSeq,
+  bumpTimelineFetchSeq,
+  getHydrateSeq,
+  getLastFullTimelineSeq,
+  getSelectModelSeq,
+  getSelectSessionSeq,
+  getSelectThinkingSeq,
+  getTimelineFetchSeq,
+  markFullTimelineApplied,
+  warnFallback,
+} from "./chatSyncGuards";
+import { mergeCommittedMessage, reconcileServerTimeline } from "./chatTimelineMerge";
+import { readNodeLastWorkspaceId } from "./nodeScopeReset";
+
+type SetState = StoreApi<ChatState>["setState"];
+type GetState = StoreApi<ChatState>["getState"];
+
+export interface SessionActionContext {
+  set: SetState;
+  get: GetState;
+  getEpoch: () => number;
+  getNodeScopeId: () => string;
+}
+
+export const EMPTY_ACTIVE_SESSION_SLICE = {
+  activeSessionId: null,
+  activeRunId: null,
+  viewedSubagent: null,
+  activeSubagents: [],
+  messages: [],
+  versions: {},
+  liveReply: null,
+  liveView: null,
+  liveStats: null,
+  activeGoal: null,
+  todos: [],
+  pendingQueue: [],
+  approvalsBySession: {},
+  questionsBySession: {},
+  pendingApprovals: [],
+  pendingQuestions: [],
+  loadingTimeline: false,
+  bannerError: null,
+  bannerErrorRetry: null,
+  sessionPermission: "GUARDED" as const,
+  permissionChallengeId: null,
+};
+
+export async function runHydrateFromClient(
+  ctx: SessionActionContext,
+  client: MioBackendClient,
+): Promise<void> {
+  const epoch = ctx.getEpoch();
+  const hSeq = bumpHydrateSeq();
+  const isCurrent = () => epoch === ctx.getEpoch() && getHydrateSeq() === hSeq;
+  const [workspaces, assistants, sessions, providers, models, selection, globalConfig, runs] =
+    await Promise.all([
+      client.listWorkspaces().catch(warnFallback("hydrate.listWorkspaces", [], isCurrent)),
+      client.listAssistants().catch(warnFallback("hydrate.listAssistants", [], isCurrent)),
+      client.listSessions(),
+      client.listProviders().catch(warnFallback("hydrate.listProviders", [], isCurrent)),
+      client.listModels().catch(warnFallback("hydrate.listModels", [], isCurrent)),
+      client
+        .getSelection()
+        .catch(
+          warnFallback(
+            "hydrate.getSelection",
+            { modelId: "", assistantId: "", sessionId: "", restoreLastSession: true },
+            isCurrent,
+          ),
+        ),
+      client.getGlobalConfig().catch(warnFallback("hydrate.getGlobalConfig", {}, isCurrent)),
+      client.listRuns().catch(warnFallback("hydrate.listRuns", [], isCurrent)),
+    ]);
+  if (!isCurrent()) return;
+
+  const prevState = ctx.get();
+  const savedWsId = prevState.activeWorkspaceId ?? readNodeLastWorkspaceId(ctx.getNodeScopeId());
+  const activeWorkspaceId =
+    (savedWsId && workspaces.some((w) => w.id === savedWsId) ? savedWsId : null) ??
+    workspaces[0]?.id ?? null;
+  const scopedSessions = filterSessionsByWorkspace(sessions, workspaces, activeWorkspaceId);
+  const keptSub = prevState.viewedSubagent;
+  const keptMain = prevState.activeSessionId
+    ? scopedSessions.find((s) => s.id === prevState.activeSessionId) ?? null
+    : null;
+  const preferredSession = keptMain ??
+    (selection.restoreLastSession !== false && selection.sessionId
+      ? scopedSessions.find((s) => s.id === selection.sessionId)
+      : undefined) ?? scopedSessions[0] ?? null;
+  const targetSession = keptSub ?? preferredSession;
+  const activeGen: Record<string, boolean> = {};
+  for (const r of runs) {
+    const st = String(r.state || "").toUpperCase();
+    if (st === "RUNNING" || st === "QUEUED") activeGen[r.sessionId] = true;
+  }
+
+  const effectiveModel = resolveEffectiveModelId(targetSession, globalConfig, selection.modelId, models);
+  bumpAllDomains();
+  ctx.set({
+    workspaces, activeWorkspaceId, assistants, sessions,
+    activeSubagents: keptSub ? prevState.activeSubagents : [],
+    viewedSubagent: keptSub,
+    providers, models, globalConfig,
+    selectedModelId: effectiveModel,
+    activeSessionId: targetSession?.id ?? null,
+    activeRunId: null, messages: [], versions: {},
+    liveReply: null, liveView: null, liveStats: null, activeGoal: null,
+    todos: [], pendingQueue: [], approvalsBySession: {}, questionsBySession: {},
+    pendingApprovals: [], pendingQuestions: [], generatingSessions: activeGen,
+    loadingTimeline: false, bannerError: null, bannerErrorRetry: null,
+  });
+  if (targetSession) {
+    await ctx.get().selectSession(client, targetSession.id, keptSub);
+    if (!isCurrent()) return;
+  }
+  void refreshWorkspaceConfig(ctx.set, client, activeWorkspaceId);
+}
+
+export async function runSelectModel(
+  ctx: SessionActionContext,
+  client: MioBackendClient | null,
+  modelId: string,
+): Promise<void> {
+  const cleanId = modelId.trim();
+  if (!cleanId) return;
+  const epoch = ctx.getEpoch();
+  const modelSeq = bumpSelectModelSeq();
+  const state = ctx.get();
+  const sid = state.activeSessionId;
+  const curSession = sid ? state.sessions.find((s) => s.id === sid) : null;
+  const assistantId = curSession?.assistantId ?? "";
+  const prevModelId = state.selectedModelId;
+  const prevSessionModelId = curSession?.modelId;
+  const prevGlobalChatModelId = state.globalConfig?.chatModelId;
+
+  ctx.set((s) => ({
+    selectedModelId: cleanId,
+    sessions: sid
+      ? s.sessions.map((item) => (item.id === sid ? { ...item, modelId: cleanId } : item))
+      : s.sessions,
+    globalConfig:
+      !sid && s.globalConfig ? { ...s.globalConfig, chatModelId: cleanId } : s.globalConfig,
+    bannerError: null,
+    bannerErrorRetry: null,
+  }));
+
+  if (!client) return;
+  try {
+    await Promise.all([
+      client.chooseModel(sid, assistantId, cleanId),
+      client.updateSelection({ modelId: cleanId }),
+    ]);
+  } catch (err) {
+    if (epoch !== ctx.getEpoch()) return;
+    ctx.set((s) => ({
+      ...(getSelectModelSeq() === modelSeq
+        ? {
+            selectedModelId: s.activeSessionId === sid ? prevModelId : s.selectedModelId,
+            sessions: sid
+              ? s.sessions.map((item) =>
+                  item.id === sid ? { ...item, modelId: prevSessionModelId } : item,
+                )
+              : s.sessions,
+            globalConfig:
+              !sid && s.globalConfig
+                ? { ...s.globalConfig, chatModelId: prevGlobalChatModelId }
+                : s.globalConfig,
+          }
+        : {}),
+      bannerError: `切换模型失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    }));
+  }
+}
+
+export async function runSelectThinkingLevel(
+  ctx: SessionActionContext,
+  client: MioBackendClient | null,
+  index: number,
+): Promise<void> {
+  if (!client) return;
+  const epoch = ctx.getEpoch();
+  const thinkSeq = bumpSelectThinkingSeq();
+  const state = ctx.get();
+  const model = state.models.find((m) => m.id === state.selectedModelId);
+  if (!model) return;
+  const prevModel = model;
+  const nextThinking = nextThinkingSelection(model, state.providers, index);
+  const updated: ModelInfo = { ...model, thinking: nextThinking };
+  ctx.set((s) => ({
+    models: s.models.map((m) => (m.id === updated.id ? updated : m)),
+  }));
+  try {
+    const saved = await client.upsertModel(updated);
+    if (epoch !== ctx.getEpoch()) return;
+    if (getSelectThinkingSeq() === thinkSeq) {
+      ctx.set((s) => ({
+        models: s.models.map((m) => (m.id === saved.id ? saved : m)),
+      }));
+    }
+  } catch (err) {
+    if (epoch !== ctx.getEpoch()) return;
+    ctx.set((s) => ({
+      ...(getSelectThinkingSeq() === thinkSeq
+        ? { models: s.models.map((m) => (m.id === prevModel.id ? prevModel : m)) }
+        : {}),
+      bannerError: `更新思考档位失败：${err instanceof Error ? err.message : String(err)}`,
+      bannerErrorRetry: null,
+    }));
+  }
+}
+
+export async function runSelectPermission(
+  ctx: SessionActionContext,
+  client: MioBackendClient | null,
+  mode: SessionPermission,
+): Promise<void> {
+  const sid = ctx.get().activeSessionId;
+  if (!client || !sid) {
+    ctx.set({ sessionPermission: mode, permissionChallengeId: null });
+    return;
+  }
+  const epoch = ctx.getEpoch();
+  try {
+    const res = await client.requestSessionPermission(sid, mode);
+    if (epoch !== ctx.getEpoch()) return;
+    if (ctx.get().activeSessionId === sid) {
+      bumpSessionDomain(sid, "permission");
+      ctx.set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
+    }
+  } catch (err) {
+    if (epoch !== ctx.getEpoch()) return;
+    ctx.set({ bannerError: `切换权限失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
+  }
+}
+
+export async function runConfirmPermission(
+  ctx: SessionActionContext,
+  client: MioBackendClient | null,
+): Promise<void> {
+  const { activeSessionId: sid, permissionChallengeId: cid } = ctx.get();
+  if (!client || !sid || !cid) return;
+  const epoch = ctx.getEpoch();
+  try {
+    const res = await client.confirmSessionPermission(sid, cid);
+    if (epoch !== ctx.getEpoch()) return;
+    if (ctx.get().activeSessionId === sid) {
+      bumpSessionDomain(sid, "permission");
+      ctx.set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
+    }
+  } catch (err) {
+    if (epoch !== ctx.getEpoch()) return;
+    ctx.set({ bannerError: `确认权限失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
+  }
+}
+
+function resolveSelectSessionTimeline(
+  s: ChatState,
+  timeline: { messages: ChatMessage[]; versions: Record<string, string[]> },
+  timelineUnchanged: boolean,
+  newerFullApplied: boolean,
+  hadExistingMessages: boolean,
+): { messages: ChatMessage[]; versions: Record<string, string[]>; appliedFull: boolean } {
+  if (newerFullApplied) {
+    return { messages: s.messages, versions: s.versions, appliedFull: false };
+  }
+  const hasOptimistic = s.messages.some((m) => m.id.startsWith("optimistic-"));
+  if (timelineUnchanged) {
+    if (!hasOptimistic) {
+      return { messages: timeline.messages, versions: timeline.versions, appliedFull: true };
+    }
+    const rec = reconcileServerTimeline(s.messages, s.versions, timeline.messages, timeline.versions);
+    return rec.reconciled
+      ? { messages: rec.messages, versions: rec.versions, appliedFull: true }
+      : { messages: s.messages, versions: s.versions, appliedFull: false };
+  }
+  // 同会话重载期间若已有 SSE 增量更新（如原地编辑 m1_v1 -> m1_v2），保留较新本地时间线，绝不回退为旧快照
+  if (hadExistingMessages) {
+    return { messages: s.messages, versions: s.versions, appliedFull: false };
+  }
+  let curMsgs = timeline.messages;
+  let curVers = timeline.versions;
+  for (const liveMsg of s.messages) {
+    if (liveMsg.id.startsWith("optimistic-")) continue;
+    const merged = mergeCommittedMessage(curMsgs, curVers, liveMsg);
+    curMsgs = merged.messages;
+    curVers = merged.versions;
+  }
+  if (!hasOptimistic) {
+    return { messages: curMsgs, versions: curVers, appliedFull: false };
+  }
+  const rec = reconcileServerTimeline(s.messages, s.versions, curMsgs, curVers);
+  return rec.reconciled
+    ? { messages: rec.messages, versions: rec.versions, appliedFull: false }
+    : { messages: s.messages, versions: s.versions, appliedFull: false };
+}
+
+export async function runSelectSession(
+  ctx: SessionActionContext,
+  client: MioBackendClient | null,
+  sessionId: string | null,
+  subagentMeta: ChatState["viewedSubagent"] = null,
+): Promise<void> {
+  const epoch = ctx.getEpoch();
+  const selSeq = bumpSelectSessionSeq();
+  const tlSeq = bumpTimelineFetchSeq();
+  const isCurrentSel = () => epoch === ctx.getEpoch() && getSelectSessionSeq() === selSeq;
+  const prevId = ctx.get().activeSessionId;
+  if (client && prevId && prevId !== sessionId) {
+    client
+      .unwatchSession(prevId)
+      .catch(warnFallback("selectSession.unwatchSession", undefined, () => epoch === ctx.getEpoch()));
+  }
+  if (!sessionId) {
+    if (prevId) bumpSessionAllDomains(prevId);
+    bumpAllDomains();
+    ctx.set({ ...EMPTY_ACTIVE_SESSION_SLICE });
+    return;
+  }
+  const state = ctx.get();
+  const targetMain = state.sessions.find((s) => s.id === sessionId) ?? null;
+  const matchedSub =
+    subagentMeta ??
+    (!targetMain ? (state.activeSubagents.find((s) => s.id === sessionId) ?? null) : null);
+  const targetSession = targetMain ?? matchedSub;
+  const nextModelId = resolveEffectiveModelId(
+    targetSession,
+    state.globalConfig,
+    state.selectedModelId,
+    state.models,
+  );
+  const hadExistingMessages = prevId === sessionId && state.messages.length > 0;
+  if (prevId && prevId !== sessionId) bumpSessionAllDomains(prevId);
+  bumpSessionAllDomains(sessionId);
+  ctx.set({
+    activeSessionId: sessionId,
+    activeRunId: null,
+    viewedSubagent: targetMain ? null : matchedSub,
+    selectedModelId: nextModelId,
+    messages: prevId === sessionId ? state.messages : [],
+    versions: prevId === sessionId ? state.versions : {},
+    loadingTimeline: true,
+    bannerError: null,
+    bannerErrorRetry: null,
+    liveReply: state.liveReply?.sessionId === sessionId ? state.liveReply : null,
+    liveView: null,
+    liveStats: null,
+    activeGoal: null,
+    todos: [],
+    pendingQueue: [],
+    approvalsBySession: {},
+    questionsBySession: {},
+    pendingApprovals: [],
+    pendingQuestions: [],
+    permissionChallengeId: null,
+  });
+  if (!client) {
+    ctx.set({ loadingTimeline: false });
+    return;
+  }
+  try {
+    clearPendingSessionError(sessionId);
+    if (targetMain) {
+      client
+        .updateSelection({ sessionId })
+        .catch(warnFallback("selectSession.updateSelection", undefined, () => epoch === ctx.getEpoch()));
+    }
+    const parentForSubs = matchedSub?.parentSessionId || sessionId;
+    const snapStartTick = getLifecycleTick();
+    const domainVersions = captureSessionDomainVersions(sessionId);
+    const [snap, timeline, subs] = await Promise.all([
+      client.watchSession(sessionId).catch(warnFallback("selectSession.watchSession", null, isCurrentSel)),
+      client.getTimeline(sessionId),
+      client
+        .listSubagentSessions(parentForSubs)
+        .catch(warnFallback("selectSession.listSubagentSessions", [], isCurrentSel)),
+    ]);
+    if (!isCurrentSel() || ctx.get().activeSessionId !== sessionId) return;
+    const timelineUnchanged = getTimelineFetchSeq() === tlSeq;
+    const newerFullApplied = !timelineUnchanged && getLastFullTimelineSeq() > tlSeq;
+    let appliedFull = false;
+    ctx.set((s) => {
+      const resolved = resolveSelectSessionTimeline(
+        s,
+        timeline,
+        timelineUnchanged,
+        newerFullApplied,
+        hadExistingMessages,
+      );
+      appliedFull = resolved.appliedFull;
+      return {
+        messages: resolved.messages,
+        versions: resolved.versions,
+        activeSubagents: subs,
+        loadingTimeline: false,
+        ...(snap
+          ? applySnapshotPatch(s, sessionId, snap, {
+              startedAtTick: snapStartTick,
+              domainVersions,
+            })
+          : {}),
+      };
+    });
+    if (appliedFull) {
+      markFullTimelineApplied(tlSeq);
+    }
+  } catch (err) {
+    if (!isCurrentSel() || ctx.get().activeSessionId !== sessionId) return;
+    ctx.set({
+      loadingTimeline: false,
+      bannerError: err instanceof Error ? err.message : String(err),
+      bannerErrorRetry: null,
+    });
+  }
+}
+
+export async function runStopCurrent(
+  ctx: SessionActionContext,
+  client: MioBackendClient | null,
+): Promise<void> {
+  const sid = ctx.get().activeSessionId;
+  if (!client || !sid) return;
+  const epoch = ctx.getEpoch();
+  try {
+    const stopped = await client.stopSession(sid);
+    if (epoch !== ctx.getEpoch()) return;
+    if (!stopped) {
+      bumpSessionDomain(sid, "liveState");
+      bumpSessionDomain(sid, "interactions");
+      ctx.set((s) => ({
+        ...clearSessionStreamingPatch(s, sid),
+        ...(s.activeSessionId === sid ? { activeGoal: null } : {}),
+      }));
+      if (typeof client.getTimeline === "function") {
+        const tl = await client
+          .getTimeline(sid)
+          .catch(warnFallback("stopCurrent.getTimeline", null, () => epoch === ctx.getEpoch()));
+        if (tl && epoch === ctx.getEpoch() && ctx.get().activeSessionId === sid) {
+          ctx.set((s) => {
+            const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
+            return rec.reconciled ? { messages: rec.messages, versions: rec.versions } : {};
+          });
+        }
+      }
+    }
+  } catch (err) {
+    if (epoch !== ctx.getEpoch()) return;
+    ctx.set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
+  }
+}

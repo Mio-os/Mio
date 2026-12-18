@@ -31,6 +31,14 @@ pub struct ContextCollapseSpan {
     pub summary: String,
 }
 
+#[derive(Debug, Clone)]
+pub struct PrunedToolMeta {
+    pub freed_tokens: i32,
+    pub pruned_at_ms: i64,
+    /// 裁剪发生时窗口内最新 usage 锚点消息 ID（用于识别重试/取消回合的过时锚点并防止新锚点重复扣减）。
+    pub stale_anchor_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ContextViewState {
     pub hidden_ids: BTreeSet<String>,
@@ -38,18 +46,50 @@ pub struct ContextViewState {
     pub collapsed_spans: Vec<ContextCollapseSpan>,
     /// 预压缩阶段无损裁剪的旧工具输出：键为 `"{message_id}:{part_index}"`，值为简短占位摘要。
     pub pruned_tool_outputs: BTreeMap<String, String>,
+    /// 预压缩裁剪元信息（与 `pruned_tool_outputs` 同键）：记录单条释放量、裁剪时间与过时锚点 ID。
+    pub pruned_tool_meta: BTreeMap<String, PrunedToolMeta>,
     pub revision: u64,
+}
+
+/// 每会话上下文压缩并发互斥守卫（RAII Drop 自动释放）。
+pub struct SessionCompressGuard {
+    compressing: Arc<Mutex<HashSet<String>>>,
+    session_id: String,
+}
+
+impl Drop for SessionCompressGuard {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.compressing.lock() {
+            guard.remove(&self.session_id);
+        }
+    }
 }
 
 #[derive(Clone, Default)]
 pub struct ContextViewStore {
     by_session: Arc<Mutex<HashMap<String, ContextViewState>>>,
     compaction_failures: Arc<Mutex<HashMap<String, u32>>>,
+    compressing_sessions: Arc<Mutex<HashSet<String>>>,
 }
 
 impl ContextViewStore {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn try_acquire_compress_guard(&self, session_id: &str) -> Option<SessionCompressGuard> {
+        let mut guard = self
+            .compressing_sessions
+            .lock()
+            .expect("compressing sessions lock poisoned");
+        if guard.insert(session_id.to_string()) {
+            Some(SessionCompressGuard {
+                compressing: self.compressing_sessions.clone(),
+                session_id: session_id.to_string(),
+            })
+        } else {
+            None
+        }
     }
 
     pub fn is_compaction_breaker_open(&self, session_id: &str) -> bool {
@@ -576,5 +616,21 @@ mod tests {
 
         store.record_compaction_success("s1");
         assert!(!store.is_compaction_breaker_open("s1"));
+    }
+
+    #[test]
+    fn compress_guard_enforces_per_session_exclusion_and_releases_on_drop() {
+        let store = ContextViewStore::new();
+        let g1 = store.try_acquire_compress_guard("s1");
+        assert!(g1.is_some());
+        // 反例：同一会话并发重入必须被拒
+        assert!(store.try_acquire_compress_guard("s1").is_none());
+        // 正例：其他会话互不阻塞
+        let g2 = store.try_acquire_compress_guard("s2");
+        assert!(g2.is_some());
+        // 守卫 Drop 后立刻自动归还
+        drop(g1);
+        assert!(store.try_acquire_compress_guard("s1").is_some());
+        drop(g2);
     }
 }

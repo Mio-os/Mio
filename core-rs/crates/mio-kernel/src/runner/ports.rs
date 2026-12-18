@@ -114,7 +114,13 @@ impl AgentPorts for DbChatPorts {
             )
             .await
             {
+                if self.turn_cancel.is_cancelled() {
+                    return Err(AgentLoopError::Cancelled);
+                }
                 tracing::warn!(session_id = %self.spec.session_id, error = %err, "自动上下文压缩跳过/失败，按原历史继续");
+            }
+            if self.turn_cancel.is_cancelled() {
+                return Err(AgentLoopError::Cancelled);
             }
         }
 
@@ -281,9 +287,9 @@ impl AgentPorts for DbChatPorts {
     }
 
     fn prefix_revision(&self) -> Option<u64> {
-        let cv = self.context_views.get(&self.spec.session_id).revision.max(1);
+        let cv = self.context_views.get(&self.spec.session_id).revision;
         let rv = self.tool_reveal.revision(&self.spec.session_id);
-        Some((cv << 32) ^ rv)
+        Some(compose_prefix_revision(cv, rv))
     }
 
     async fn request(
@@ -422,12 +428,12 @@ impl AgentPorts for DbChatPorts {
         );
         let candidate = masked.as_deref().unwrap_or(messages);
         let eff_window = mio_prompt::resolve_context_window(self.model.context_tokens) as usize;
-        let trigger_pct = self
-            .effective_config
-            .get("compressTriggerPercent")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(75)
-            .clamp(0, 95) as usize;
+        let trigger_pct = crate::compressor::read_percent_opt(
+            &self.effective_config,
+            "compressTriggerPercent",
+        )
+        .unwrap_or(75)
+        .clamp(0, 95) as usize;
         let est = super::target::estimate_prompt_messages_tokens(candidate);
         if eff_window > 0
             && trigger_pct > 0
@@ -449,12 +455,22 @@ impl AgentPorts for DbChatPorts {
             .await
             {
                 Ok(Some(compacted)) => {
+                    if self.turn_cancel.is_cancelled() {
+                        return Err(AgentLoopError::Cancelled);
+                    }
                     self.context_views
                         .record_compaction_success(&self.spec.session_id);
                     return Ok(Some(compacted));
                 }
-                Ok(None) => {}
+                Ok(None) => {
+                    if self.turn_cancel.is_cancelled() {
+                        return Err(AgentLoopError::Cancelled);
+                    }
+                }
                 Err(e) => {
+                    if self.turn_cancel.is_cancelled() {
+                        return Err(AgentLoopError::Cancelled);
+                    }
                     self.context_views
                         .record_compaction_failure(&self.spec.session_id);
                     tracing::warn!(session_id = %self.spec.session_id, error = %e, "步内同模型 KV 复用压缩失败，保留现有消息继续");
@@ -567,4 +583,41 @@ fn preset_uses_knowledge_retrieval(card: &PipelineCard, preset: Option<&TavernPr
             .any(|e| e.enabled && !e.marker && e.content.contains(NEEDLE));
     }
     false
+}
+
+fn compose_prefix_revision(context_view_rev: u64, tool_reveal_rev: u64) -> u64 {
+    (context_view_rev << 32) ^ tool_reveal_rev
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compose_prefix_revision;
+    use crate::context_view_tools::ContextViewStore;
+    use mio_tools::ToolRevealRegistry;
+
+    #[test]
+    fn prefix_revision_changes_on_first_context_view_update_from_0_to_1() {
+        let views = ContextViewStore::new();
+        let reveal = ToolRevealRegistry::new();
+        let sid = "s-rev";
+
+        let rev0 = compose_prefix_revision(views.get(sid).revision, reveal.revision(sid));
+        assert_eq!(views.get(sid).revision, 0);
+
+        views.update(sid, |st| {
+            st.hidden_ids.insert("m1".into());
+        });
+        assert_eq!(views.get(sid).revision, 1);
+        let rev1 = compose_prefix_revision(views.get(sid).revision, reveal.revision(sid));
+        assert_ne!(
+            rev0, rev1,
+            "first context_manage update (revision 0 -> 1) must invalidate prefix_revision"
+        );
+
+        views.update(sid, |st| {
+            st.pinned_ids.insert("m2".into());
+        });
+        let rev2 = compose_prefix_revision(views.get(sid).revision, reveal.revision(sid));
+        assert_ne!(rev1, rev2);
+    }
 }

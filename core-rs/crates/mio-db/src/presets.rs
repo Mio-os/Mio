@@ -50,7 +50,14 @@ pub fn get_preset(conn: &Connection, id: &str) -> Result<Option<TavernPreset>, D
 }
 
 pub fn upsert_preset(conn: &Connection, preset: &TavernPreset) -> Result<(), DbError> {
-    let now = now_ms();
+    upsert_preset_at(conn, preset, now_ms())
+}
+
+pub fn upsert_preset_at(
+    conn: &Connection,
+    preset: &TavernPreset,
+    timestamp_ms: i64,
+) -> Result<(), DbError> {
     let tx = conn.unchecked_transaction()?;
     tx.execute(
         "INSERT INTO presets (id, name, squash_system_messages, created_at, updated_at)
@@ -63,7 +70,7 @@ pub fn upsert_preset(conn: &Connection, preset: &TavernPreset) -> Result<(), DbE
             preset.id,
             preset.name,
             i64::from(preset.squash_system_messages),
-            now,
+            timestamp_ms,
         ],
     )?;
     tx.execute(

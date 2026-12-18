@@ -483,6 +483,7 @@ export async function runDeleteSession(
             todos: [],
             pendingQueue: [],
             liveStats: null,
+            loadingTimeline: false,
             bannerError: null,
             bannerErrorRetry: null,
           }
@@ -569,6 +570,7 @@ export async function runBatchDeleteSessions(
             todos: [],
             pendingQueue: [],
             liveStats: null,
+            loadingTimeline: false,
           }
         : {}),
     });

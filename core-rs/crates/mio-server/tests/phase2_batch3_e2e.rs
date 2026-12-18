@@ -147,7 +147,7 @@ async fn batch3_apply_patch_git_export_zip_appconfig_and_search_tools_e2e() {
     let mut archive = zip::ZipArchive::new(Cursor::new(zip_bytes.as_ref())).unwrap();
     let mut names = Vec::new();
     for i in 0..archive.len() {
-        names.push(archive.by_index(i).unwrap().name().to_string());
+        names.push(archive.by_index(i).unwrap().name().unwrap().into_owned());
     }
     assert!(names.iter().any(|n| n == "hello.txt"));
     assert!(names.iter().any(|n| n == "notes/added.md"));

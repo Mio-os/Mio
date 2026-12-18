@@ -288,14 +288,17 @@ impl PluginStore {
             let mut total_uncompressed: u64 = 0;
             for i in 0..archive.len() {
                 let file = archive.by_index(i).map_err(|e| e.to_string())?;
+                let rel = file
+                    .name()
+                    .map_err(|e| format!("读取插件 ZIP 条目名称失败：{e}"))?
+                    .into_owned();
                 if file.is_symlink()
                     || file
                         .unix_mode()
                         .is_some_and(|m| (m & 0o170000) == 0o120000)
                 {
-                    return Err(format!("安全拦截：插件 ZIP 禁止包含符号链接条目 '{}'", file.name()));
+                    return Err(format!("安全拦截：插件 ZIP 禁止包含符号链接条目 '{rel}'"));
                 }
-                let rel = file.name().to_string();
                 let dest = safe_join(&stage_dir, &rel)?;
                 if file.is_dir() {
                     fs::create_dir_all(&dest).map_err(|e| e.to_string())?;

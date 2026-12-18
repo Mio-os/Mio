@@ -211,15 +211,19 @@ impl AgentKernel {
         &self,
         session_id: &str,
     ) -> Result<mio_model::CompressResponseDto, String> {
+        let busy = || mio_model::CompressResponseDto {
+            outcome: "SKIPPED".to_string(),
+            folded_count: 0,
+            reason: Some("SessionBusy".to_string()),
+            chain: Vec::new(),
+            pruned_calls: 0,
+            freed_tokens: 0,
+        };
+        let Some(compress_guard) = self.context_views.try_acquire_compress_guard(session_id) else {
+            return Ok(busy());
+        };
         if self.is_session_running(session_id).await {
-            return Ok(mio_model::CompressResponseDto {
-                outcome: "SKIPPED".to_string(),
-                folded_count: 0,
-                reason: Some("SessionBusy".to_string()),
-                chain: Vec::new(),
-                pruned_calls: 0,
-                freed_tokens: 0,
-            });
+            return Ok(busy());
         }
         let profile = self.user_profile.get();
         let deps = crate::compressor::CompressDeps {
@@ -233,11 +237,12 @@ impl AgentKernel {
             cancel: tokio_util::sync::CancellationToken::new(),
             user_name: &profile.name,
         };
-        match crate::compressor::compress_session(
+        match crate::compressor::compress_session_with_guard(
             &deps,
             session_id,
             None,
             mio_prompt::CompressTrigger::Manual,
+            compress_guard,
         )
         .await
         {

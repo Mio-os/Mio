@@ -14,6 +14,9 @@ interface RegexGroupRepository {
     // 建组，返回新组 id
     suspend fun create(name: String): String
 
+    // 建组（可选归属助手；null 或空白等同全局组），返回新组 id
+    suspend fun create(name: String, ownerAssistantId: String?): String = create(name)
+
     // 重命名组；组不存在则跳过
     suspend fun rename(id: String, name: String)
 

@@ -123,6 +123,9 @@ async fn rename_workenv(
     Path(id): Path<String>,
     Json(body): Json<NameDto>,
 ) -> Response {
+    if body.name.trim().is_empty() {
+        return bad_request("工作环境名称不能为空");
+    }
     match state.kernel.workenvs().rename(&id, &body.name) {
         Ok(ok) => {
             if ok {

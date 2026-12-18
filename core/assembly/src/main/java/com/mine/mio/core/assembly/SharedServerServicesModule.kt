@@ -16,6 +16,7 @@ import org.koin.dsl.module
  * 任意节点只需装载此模块即可经 `MioHttpServer` 对外暴露全套 `/api/v1` 服务。
  */
 fun sharedServerServicesModule(
+    enableLinuxEnv: Boolean = true,
     userProfileAvatarDir: (Scope.() -> File)? = null,
 ): Module = module {
     single {
@@ -59,7 +60,7 @@ fun sharedServerServicesModule(
             storageStats = get(),
             remoteModels = get(),
             chatStream = get(),
-            linuxEnv = get(),
+            linuxEnv = if (enableLinuxEnv) getOrNull() else null,
             dataBackup = get(),
             storageCleaner = get(),
             attachments = get(),

@@ -28,7 +28,8 @@ pub(crate) fn inspect_reader<R: Read + Seek>(reader: R) -> Result<DataBackupInsp
     }
     let manifest: DataBackupManifest = {
         let first = archive.by_index(0).map_err(|e| e.to_string())?;
-        if first.name() != MANIFEST_NAME {
+        let first_name = first.name().map_err(|e| format!("读取 ZIP 条目名称失败：{e}"))?;
+        if first_name.as_ref() != MANIFEST_NAME {
             return Err("备份格式错误：manifest.json 必须是第一个 ZIP 条目。".to_string());
         }
         let mut raw = Vec::new();
@@ -238,7 +239,10 @@ pub(crate) fn unpack_and_verify_reader<R: Read + Seek>(
             return Err("备份导入已取消。".to_string());
         }
         let mut entry = archive.by_index(idx).map_err(|e| e.to_string())?;
-        let raw_name = entry.name().replace('\\', "/");
+        let raw_name = entry
+            .name()
+            .map_err(|e| format!("读取备份条目名称失败：{e}"))?
+            .replace('\\', "/");
         if entry.is_dir() {
             continue;
         }

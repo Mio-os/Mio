@@ -36,8 +36,13 @@ internal fun Route.installAutomationRoutes(services: MioServerServices, eventBus
         }
         get("/config-base") {
             val repo = services.automations ?: return@get call.respondNotImplemented("automations")
-            val anchorType = call.request.queryParameters["anchorType"].orEmpty()
-            val anchorId = call.request.queryParameters["anchorId"].orEmpty()
+            val rawAnchorType = call.request.queryParameters["anchorType"].orEmpty().trim()
+            val anchorId = call.request.queryParameters["anchorId"].orEmpty().trim()
+            val anchorType = when {
+                rawAnchorType.isEmpty() || rawAnchorType.equals("GLOBAL", ignoreCase = true) -> "GLOBAL"
+                rawAnchorType.equals("SESSION", ignoreCase = true) -> "SESSION"
+                else -> rawAnchorType
+            }
             val baseline = repo.observeConfigBase(anchorType, anchorId).first()
             call.respond(AutomationConfigBaseResponseDto(baseline))
         }
