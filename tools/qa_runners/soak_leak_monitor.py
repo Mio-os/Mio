@@ -16,6 +16,7 @@ from tools.qa_runners.common import (
     RunnerResult,
     append_jsonl,
     http_json,
+    wait_for_quiet_host,
     write_json_atomic,
 )
 
@@ -41,6 +42,7 @@ def run(
     seed: int | None = None,
 ) -> tuple[RunnerResult, str]:
     t0 = time.perf_counter()
+    _, infra_noise_tainted = wait_for_quiet_host(max_wait_s=12.0)
     total_rounds = 120 if fast_mode else 300
     sample_every = 10 if fast_mode else 20
 
@@ -106,24 +108,24 @@ def run(
     rss_start = samples[0]["rss_mb"] if samples else 0.0
     rss_end = samples[-1]["rss_mb"] if samples else 0.0
 
-    # Generous thresholds to avoid Windows allocator jitter while catching real unbounded leaks
-    if rss_slope > 25.0:
+    # Tighter steady-state leak thresholds (10 MB / 15 handles per 100 rounds)
+    if rss_slope > 10.0:
         anomalies.append(
             Anomaly(
                 id="T12_RSS_MEMORY_LEAK",
                 severity="high",
-                summary=f"Steady-state RSS growth slope {rss_slope} MB/100 rounds exceeds 25 MB threshold ({rss_start} -> {rss_end} MB)",
+                summary=f"Steady-state RSS growth slope {rss_slope} MB/100 rounds exceeds 10 MB threshold ({rss_start} -> {rss_end} MB)",
                 repro_command="python tools/qa_runners/run_track.py --track 12 --force",
                 remediation_hint="Inspect unbounded HashMap/actor/session caches in mio-kernel and mio-server.",
                 file_hint="core-rs/crates/mio-kernel/src/actor.rs",
             )
         )
-    if handle_slope > 40.0:
+    if handle_slope > 15.0:
         anomalies.append(
             Anomaly(
                 id="T12_HANDLE_LEAK",
                 severity="high",
-                summary=f"Steady-state handle growth slope {handle_slope} handles/100 rounds exceeds 40 threshold",
+                summary=f"Steady-state handle growth slope {handle_slope} handles/100 rounds exceeds 15 threshold",
                 repro_command="python tools/qa_runners/run_track.py --track 12 --force",
                 remediation_hint="Ensure SQLite connections, files, and tokio tasks are dropped cleanly after session delete.",
             )
@@ -149,6 +151,7 @@ def run(
         "wal_bytes_end": wal_end,
         "errors": errors,
         "rust_panics": panics,
+        "infra_noise_tainted": infra_noise_tainted,
     }
     sum_path = out_dir / "soak_summary.json"
     write_json_atomic(sum_path, summary)

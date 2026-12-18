@@ -16,12 +16,55 @@ from tools.qa_runners.common import (
     REPO_ROOT,
     Anomaly,
     RunnerResult,
+    git_changed_files,
     rmtree_windows_safe,
     write_json_atomic,
 )
 
 
-def _run_rust_mutants(fast_mode: bool) -> tuple[dict[str, Any], str]:
+def _select_mutation_targets(fast_mode: bool, seed: int | None) -> dict[str, Any]:
+    """Select mutation targets dynamically from git diff / rotating core pool (kills 3-file saturation)."""
+    rust_pool = [
+        ("mio-tools", "crates/mio-tools/src/policy.rs"),
+        ("mio-prompt", "crates/mio-prompt/src/macro_engine.rs"),
+        ("mio-model", "crates/mio-model/src/session_config.rs"),
+        ("mio-agent", "crates/mio-agent/src/doom_loop.rs"),
+    ]
+    ts_pool = [
+        "src/api/partPatch.ts",
+        "src/features/chat/timeline/turnGrouping.ts",
+        "src/store/chatServerEvents.ts",
+    ]
+    jvm_pool = [
+        ("com.mine.mio.core.domain.chat.ChainPager*", "com.mine.mio.core.domain.chat.ChainPagerTest*,com.mine.mio.core.domain.DomainPropertyTest*"),
+        ("com.mine.mio.core.domain.session.SessionConfigAccess*", "com.mine.mio.core.domain.ThreeTierSessionConfigTest*,com.mine.mio.core.domain.DomainPropertyTest*"),
+    ]
+    changed = set(git_changed_files())
+    # Default baseline for deterministic fast runs; rotate by seed / diff on full runs
+    idx = abs(seed) if (seed is not None and not fast_mode) else 0
+    rust_pkg, rust_file = rust_pool[idx % len(rust_pool)]
+    for pkg, rel in rust_pool:
+        if f"core-rs/{rel}" in changed:
+            rust_pkg, rust_file = pkg, rel
+            break
+    ts_target = ts_pool[idx % len(ts_pool)] if not fast_mode else ts_pool[0]
+    for rel in ts_pool:
+        if f"desktop/{rel}" in changed:
+            ts_target = rel
+            break
+    if not fast_mode and ts_target == ts_pool[0]:
+        ts_target = "src/api/partPatch.ts,src/features/chat/timeline/turnGrouping.ts"
+    jvm_cls, jvm_tst = jvm_pool[idx % len(jvm_pool)]
+    return {
+        "rust_pkg": rust_pkg,
+        "rust_file": rust_file,
+        "ts_mutate": ts_target,
+        "jvm_cls": jvm_cls,
+        "jvm_tst": jvm_tst,
+    }
+
+
+def _run_rust_mutants(fast_mode: bool, rust_pkg: str = "mio-tools", rust_file: str = "crates/mio-tools/src/policy.rs") -> tuple[dict[str, Any], str]:
     tmp_out = Path(tempfile.mkdtemp(prefix="cm_"))
     env = os.environ.copy()
     env["PROPTEST_CASES"] = "32"  # Throttle proptest during mutation runs to prevent timeouts
@@ -31,9 +74,9 @@ def _run_rust_mutants(fast_mode: bool) -> tuple[dict[str, Any], str]:
         "cargo",
         "mutants",
         "-p",
-        "mio-tools",
+        rust_pkg,
         "--file",
-        "crates/mio-tools/src/policy.rs",
+        rust_file,
         "--jobs",
         "1",
         "--output",
@@ -89,7 +132,7 @@ def _run_rust_mutants(fast_mode: bool) -> tuple[dict[str, Any], str]:
         rmtree_windows_safe(tmp_out)
 
 
-def _run_stryker_ts(fast_mode: bool) -> tuple[dict[str, Any], str]:
+def _run_stryker_ts(fast_mode: bool, mutate_target: str | None = None) -> tuple[dict[str, Any], str]:
     pnpm = "pnpm.cmd" if os.name == "nt" else "pnpm"
     desktop = REPO_ROOT / "desktop"
     env = os.environ.copy()
@@ -115,7 +158,7 @@ def _run_stryker_ts(fast_mode: bool) -> tuple[dict[str, Any], str]:
         check=False,
     )
 
-    mutate_target = "src/api/partPatch.ts" if fast_mode else "src/api/partPatch.ts,src/features/chat/timeline/turnGrouping.ts"
+    mutate_target = mutate_target or ("src/api/partPatch.ts" if fast_mode else "src/api/partPatch.ts,src/features/chat/timeline/turnGrouping.ts")
     # NEVER pass --logLevel debug (Stryker #6258 circular JSON crash on Vitest 5)
     cmd = [
         pnpm,
@@ -173,13 +216,15 @@ def _run_stryker_ts(fast_mode: bool) -> tuple[dict[str, Any], str]:
     return info, f"=== STRYKER TS (rc={proc.returncode}, {dur}s) ===\n{proc.stdout[-2000:]}\n{proc.stderr[-1000:]}"
 
 
-def _run_pitest_jvm(fast_mode: bool) -> tuple[dict[str, Any], str]:
+def _run_pitest_jvm(
+    fast_mode: bool,
+    target_cls: str = "com.mine.mio.core.domain.chat.ChainPager*",
+    target_tst: str = "com.mine.mio.core.domain.chat.ChainPagerTest*,com.mine.mio.core.domain.DomainPropertyTest*",
+) -> tuple[dict[str, Any], str]:
     gradlew = REPO_ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")
     xml_path = REPO_ROOT / "core" / "domain" / "build" / "reports" / "pitest" / "mutations.xml"
     if xml_path.is_file():
         xml_path.unlink()
-    target_cls = "com.mine.mio.core.domain.chat.ChainPager*"
-    target_tst = "com.mine.mio.core.domain.chat.ChainPagerTest*,com.mine.mio.core.domain.DomainPropertyTest*"
     cmd = [
         str(gradlew),
         ":core:domain:pitest",
@@ -240,11 +285,12 @@ def run(
     logs: list[str] = []
     anomalies: list[Anomaly] = []
 
-    rs_info, rs_log = _run_rust_mutants(fast_mode)
+    targets = _select_mutation_targets(fast_mode, seed)
+    rs_info, rs_log = _run_rust_mutants(fast_mode, targets["rust_pkg"], targets["rust_file"])
     logs.append(rs_log)
-    ts_info, ts_log = _run_stryker_ts(fast_mode)
+    ts_info, ts_log = _run_stryker_ts(fast_mode, targets["ts_mutate"])
     logs.append(ts_log)
-    jvm_info, jvm_log = _run_pitest_jvm(fast_mode)
+    jvm_info, jvm_log = _run_pitest_jvm(fast_mode, targets["jvm_cls"], targets["jvm_tst"])
     logs.append(jvm_log)
 
     total_generated = rs_info["mutants_generated"] + ts_info["mutants_generated"] + jvm_info["mutants_generated"]

@@ -13,7 +13,7 @@ from typing import Any
 import psutil
 
 from tools.qa_runners.android_gfx_bench import discover_adb_device, run_live_smoke_gfx
-from tools.qa_runners.common import REPO_ROOT, Anomaly, RunnerResult, write_json_atomic
+from tools.qa_runners.common import REPO_ROOT, Anomaly, RunnerResult, wait_for_quiet_host, write_json_atomic
 from tools.qa_runners.playwright_helper import ManagedWebUI
 
 
@@ -26,6 +26,7 @@ def run(
     seed: int | None = None,
 ) -> tuple[RunnerResult, str]:
     t0 = time.perf_counter()
+    _, infra_noise_tainted = wait_for_quiet_host(max_wait_s=12.0)
     anomalies: list[Anomaly] = []
     rust_startup_ms = 0.0
     rust_rss_mb = 0.0
@@ -102,10 +103,32 @@ def run(
                 )
             )
 
+    if rust_startup_ms > 3000.0 and not infra_noise_tainted:
+        anomalies.append(
+            Anomaly(
+                id="T16_RUST_STARTUP_SLO_BREACH",
+                severity="medium",
+                summary=f"Rust mio-server-rs cold start {rust_startup_ms}ms > 3000ms budget",
+                repro_command="python tools/qa_runners/run_track.py --track 16 --force",
+                remediation_hint="Profile startup bootstrap and SQLite init in core-rs/crates/mio-kernel/src/lib.rs.",
+            )
+        )
+    if float(cdp_metrics.get("JSHeapUsedSize") or 0.0) > 256 * 1024 * 1024:
+        anomalies.append(
+            Anomaly(
+                id="T16_DESKTOP_JS_HEAP_BLOATED",
+                severity="medium",
+                summary=f"Desktop initial JSHeapUsedSize {cdp_metrics.get('JSHeapUsedSize')} > 256MB budget",
+                repro_command="python tools/qa_runners/run_track.py --track 16 --force",
+                remediation_hint="Check desktop/src store hydration and initial bundle allocations.",
+            )
+        )
+
     rep_path = out_dir / "perf_metrics.json"
     report = {
         "rust_startup_ms": rust_startup_ms,
         "rust_rss_mb": rust_rss_mb,
+        "infra_noise_tainted": infra_noise_tainted,
         "desktop_cdp": cdp_metrics,
         "android_mode": android_mode,
         "android": android_report,
