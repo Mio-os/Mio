@@ -30,6 +30,9 @@ backdrop = "2.0.1"
 androidxWebkit = "1.17.1"
 junitJupiter = "6.1.3"
 junitPlatform = "6.1.3"
+kotestProperty = "6.2.7"
+pitestPlugin = "1.19.0"
+pitestKotlin = "0.4.0"
 # Baseline Profile 基建（2026-09-21）：生成模块 app/baselineprofile 休眠态（未 include 进 settings），
 # 真机生成时才启用；随包 profile 走 app/src/main/baseline-prof.txt（AGP 原生合并，不依赖插件）
 junitVersion = "1.3.0"
@@ -109,6 +112,8 @@ androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "a
 junit-jupiter-api = { group = "org.junit.jupiter", name = "junit-jupiter-api", version.ref = "junitJupiter" }
 junit-jupiter-engine = { group = "org.junit.jupiter", name = "junit-jupiter-engine", version.ref = "junitJupiter" }
 junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher", version.ref = "junitPlatform" }
+kotest-property-jvm = { group = "io.kotest", name = "kotest-property-jvm", version.ref = "kotestProperty" }
+pitest-kotlin-plugin = { group = "io.github.dan323", name = "pitest-kotlin-plugin", version.ref = "pitestKotlin" }
 androidx-javascriptengine = { group = "androidx.javascriptengine", name = "javascriptengine", version.ref = "androidxJavascriptEngine" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
@@ -142,3 +147,4 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 kotlin-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 android-test = { id = "com.android.test", version.ref = "agp" }
 baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }
+pitest = { id = "info.solidsoft.pitest", version.ref = "pitestPlugin" }

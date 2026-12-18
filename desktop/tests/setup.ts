@@ -1,6 +1,16 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
+import { configureGlobal } from "fast-check";
 import { afterEach, vi } from "vitest";
+
+const fcNumRunsRaw = Number(process.env.FAST_CHECK_NUM_RUNS ?? "256");
+const fcSeedRaw = process.env.FAST_CHECK_SEED;
+configureGlobal({
+  numRuns: Number.isFinite(fcNumRunsRaw) && fcNumRunsRaw > 0 ? Math.floor(fcNumRunsRaw) : 256,
+  ...(fcSeedRaw !== undefined && fcSeedRaw !== "" && Number.isFinite(Number(fcSeedRaw))
+    ? { seed: Number(fcSeedRaw) }
+    : {}),
+});
 
 afterEach(() => {
   cleanup();

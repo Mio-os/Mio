@@ -1,5 +1,6 @@
 [workspace]
 resolver = "2"
+exclude = ["fuzz"]
 members = [
     # 公共无头核心 Crate（零平台分支）
     "crates/mio-model",
@@ -43,6 +44,7 @@ globset = "0.4"
 hmac = "0.12"
 ignore = "0.4"
 jni = "0.21"
+proptest = "1"
 rand = "0.9"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "stream"] }

@@ -611,6 +611,14 @@ class GardenerAndEntropyTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    import test_qa_v3_gates
+
+    loader = unittest.defaultTestLoader
+    suite = unittest.TestSuite(
+        [
+            loader.loadTestsFromModule(sys.modules[__name__]),
+            loader.loadTestsFromModule(test_qa_v3_gates),
+        ]
+    )
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)
