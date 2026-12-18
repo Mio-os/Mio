@@ -41,6 +41,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
+import com.mine.mio.feature.chat.message.parts.resolveLiveProcessTarget
 import com.mine.mio.feature.chat.voice.LocalTtsPlayback
 import kotlinx.coroutines.launch
 
@@ -182,10 +183,18 @@ internal fun MessageList(
     )
 
     // 等待指示器唯一真相：响应等待模型首字（纯转圈）、前台触顶压缩阻塞态（副色文案）或网络瞬态重试（红字）；
-    // 普通钩子/插件执行过程仍在消息气泡内 ProcessFoldRow 承载，不污染底部指示器。
-    val compactingStatus = generation.activityLabel?.takeIf { it.contains("压缩") }
+    // 纯思考/工具过程交由悬浮 LiveExecutionPill 与 ProcessExecutionSheet 承载，同帧互斥卸载尾行转圈。
+    val compactingStatus = compactingStatusOf(generation.activityLabel)
     val awaiting = generation.awaitingFirstToken || generation.retrying != null || compactingStatus != null
     val awaitingRetry = generation.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
+    val liveProcessActive = remember(generating, newerCount, messages, preparedMessages) {
+        resolveLiveProcessTarget(
+            generating = generating && newerCount == 0,
+            messages = messages,
+            preparedMessages = preparedMessages,
+            newerCount = newerCount,
+        ) != null
+    }
 
     val hasUserMessage = paging.hasOlder || messages.any { it.role == ChatRole.User }
     var pendingRegenerateId by remember(sid) { mutableStateOf<String?>(null) }
@@ -204,7 +213,7 @@ internal fun MessageList(
     val listContent: LazyListScope.() -> Unit = remember(
         messages, preparedMessages, versions, generating, newerCount, hasUserMessage, rows, saved?.anchorId, restoreBlock,
         config, ttsController, ttsState, gatedActions,
-        awaiting, awaitingRetry, compactingStatus, generation.skipInitialIndicatorEnter, probeSlot, readOnly,
+        awaiting, awaitingRetry, compactingStatus, liveProcessActive, generation.skipInitialIndicatorEnter, probeSlot, readOnly,
     ) {
         {
             messageItems(
@@ -222,6 +231,7 @@ internal fun MessageList(
                 awaitingRetry = awaitingRetry,
                 awaitingStatus = compactingStatus,
                 skipInitialIndicatorEnter = generation.skipInitialIndicatorEnter,
+                suppressTailIndicator = liveProcessActive,
                 probeSlot = probeSlot,
                 readOnly = readOnly,
             )

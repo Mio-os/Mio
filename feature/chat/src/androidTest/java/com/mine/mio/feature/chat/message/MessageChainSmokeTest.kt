@@ -1,6 +1,11 @@
 package com.mine.mio.feature.chat.message
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
@@ -13,6 +18,9 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.feature.chat.R
+import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
+import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheet
+import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,23 +55,35 @@ class MessageChainSmokeTest {
 
     @Test
     fun messageBubble_助手链_思考工具正文统计全渲染() {
+        val assistantMessage = ChatMessage(
+            "a1", ChatRole.Assistant,
+            listOf(
+                ChatMessagePart.Thinking("先读一下代码，再逐行检查潜在问题……", createdAt = 1_000L, finishedAt = 2_000L),
+                ChatMessagePart.Tool("web_search", "搜索结果：……", arguments = """{"query":"test"}"""),
+                ChatMessagePart.Text("这段代码主要有一个空指针风险。"),
+            ),
+            createdAt = 1_700_000_000_000L,
+            finishedAt = 1_700_000_004_500L,
+            usage = TokenUsage(promptTokens = 1284, cachedTokens = 640, completionTokens = 356),
+        )
         compose.setContent {
             MessageBubbleFixture {
-                MessageBubble(
-                    message = ChatMessage(
-                        "a1", ChatRole.Assistant,
-                        listOf(
-                            ChatMessagePart.Thinking("先读一下代码，再逐行检查潜在问题……", createdAt = 1_000L, finishedAt = 2_000L),
-                            ChatMessagePart.Tool("web_search", "搜索结果：……", arguments = """{"query":"test"}"""),
-                            ChatMessagePart.Text("这段代码主要有一个空指针风险。"),
-                        ),
-                        createdAt = 1_700_000_000_000L,
-                        finishedAt = 1_700_000_004_500L,
-                        usage = TokenUsage(promptTokens = 1284, cachedTokens = 640, completionTokens = 356),
-                    ),
-                    versions = listOf("a1"),
-                    onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
-                )
+                var openSheetId by remember { mutableStateOf<String?>(null) }
+                CompositionLocalProvider(LocalOpenProcessSheet provides { openSheetId = it }) {
+                    MessageBubble(
+                        message = assistantMessage,
+                        versions = listOf("a1"),
+                        onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
+                    )
+                    if (openSheetId == assistantMessage.id) {
+                        ProcessExecutionSheet(
+                            messageId = assistantMessage.id,
+                            timeline = extractAssistantProcessTimeline(assistantMessage.parts),
+                            isLiveStreaming = false,
+                            onDismiss = { openSheetId = null },
+                        )
+                    }
+                }
             }
         }
         // 正文（经 TextPart → MarkdownBlocks → renderengine 全链）

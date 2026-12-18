@@ -26,7 +26,7 @@ internal val LocalSelectionContainerActive = compositionLocalOf { true }
 // Whether selectable body text in this bubble may register with an active ancestor SelectionContainer.
 // Stays true during idle scrolling (no SelectionContainer mounted) and for the selected bubble itself;
 // flips to false ONLY on non-selected sibling bubbles while selection is active so only their text
-// leaves wrap in DisableSelection while ProcessFoldRow / SummaryBlock / attachments never re-mount.
+// leaves wrap in DisableSelection while ProcessTriggerRow / SummaryBlock / attachments never re-mount.
 internal val LocalBubbleSelectionEnabled = compositionLocalOf { true }
 
 @Composable
@@ -36,7 +36,7 @@ internal fun InlineSelectionBody(owner: MessageInteraction.Selecting?, rowKey: S
     val targetViewport = if (owner != null) null else LocalContentViewport.current
     val selectionEnabled = !containerActive || owner != null
     // Keep a single composition branch for BOTH selected and sibling bubbles so neither loses
-    // ProcessFoldRow / SummaryBlock / inner-card state or shifts layout above the selected text.
+    // ProcessTriggerRow / SummaryBlock / inner-card state or shifts layout above the selected text.
     CompositionLocalProvider(
         LocalContentViewport provides targetViewport,
         LocalBubbleSelectionEnabled provides selectionEnabled,

@@ -60,7 +60,7 @@ internal fun TailGeneratingIndicator(
 }
 
 // 生成中指示器：仅响应等待模型首字（纯转圈）、前台触顶压缩阻塞态（副色文案）与网络瞬态重试（红字原因）；
-// 普通钩子/自动化执行过程归消息气泡内 ProcessFoldRow 承载，不污染本指示器。
+// 普通思考/工具/钩子过程交由 LiveExecutionPill 与 ProcessExecutionSheet 承载，不污染本指示器。
 @Composable
 fun GeneratingIndicator(
     retryLabel: String? = null,

@@ -44,6 +44,7 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.MessageSource
+import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -305,10 +306,11 @@ class DragFlingHandoffTest {
     }
 
     @Test
-    fun inlineSelectionEnterAndExitPreservesExpandedProcessFoldStateAndIdentity() {
+    fun inlineSelectionEnterAndExitPreservesProcessTriggerIdentityAndExcludesNonBodyText() {
         val state = MessageInteractionState()
         val list = LazyListState()
         val viewport = ContentViewport().apply { updateBounds(Rect(0f, 0f, 1080f, 2000f)) }
+        val openedSheetIds = mutableListOf<String>()
         val siblingAbove = ChatMessage(
             id = "sibling-fold-msg",
             role = ChatRole.Assistant,
@@ -330,6 +332,7 @@ class DragFlingHandoffTest {
                 CompositionLocalProvider(
                     LocalMessageInteraction provides state,
                     LocalContentViewport provides viewport,
+                    LocalOpenProcessSheet provides { openedSheetIds += it },
                 ) {
                     NativeMessageSelection(state) {
                         LazyColumn(Modifier.width(360.dp).height(720.dp), state = list) {
@@ -363,17 +366,20 @@ class DragFlingHandoffTest {
         }
         compose.waitForIdle()
 
-        // Expand BOTH ProcessFoldRows (sibling above + target bubble) and verify inner step rows appear.
-        compose.onNodeWithText("已思考 4.0 秒").performClick()
-        compose.onNodeWithText("已思考 2.0 秒").performClick()
+        // Clean Muse/Gemini bubbles expose single-line ProcessTriggerRows that open the sheet (zero inline expansion).
+        compose.onNodeWithText("已思考 4.0 秒").assertIsDisplayed().performClick()
+        compose.onNodeWithText("已思考 2.0 秒").assertIsDisplayed().performClick()
         compose.waitForIdle()
+        assertEquals(listOf(siblingAbove.id, message.id), openedSheetIds)
+        assertTrue(
+            "Thinking detail rows must not expand inline inside chat bubbles",
+            compose.onAllNodesWithText("思考了", substring = true).fetchSemanticsNodes().isEmpty(),
+        )
         val siblingHeaderBeforeId = compose.onNodeWithText("已思考 4.0 秒").fetchSemanticsNode().id
         val targetHeaderBeforeId = compose.onNodeWithText("已思考 2.0 秒").fetchSemanticsNode().id
-        compose.onNodeWithText("思考了 4.0 秒").assertIsDisplayed()
-        compose.onNodeWithText("思考了 2.0 秒").assertIsDisplayed()
 
-        // Enter inline selection on target bubble: BOTH target and sibling above must stay expanded
-        // with identical node identity, and sibling text must stay excluded from SelectionContainer.
+        // Enter inline selection on target bubble: BOTH trigger rows keep identical node identity,
+        // and neither sibling text nor ProcessTriggerRow labels leak into SelectionContainer.
         compose.runOnIdle {
             state.open(message.id, IntOffset.Zero, Offset.Unspecified)
             state.select(
@@ -389,34 +395,31 @@ class DragFlingHandoffTest {
         val registeredTexts = compose.runOnIdle { state.selection.getSelectableTexts().joinToString("\n") { it.text } }
         assertTrue("Target body text must be selectable: $registeredTexts", "Selectable paragraph alpha." in registeredTexts)
         assertFalse("Sibling body text must stay excluded: $registeredTexts", "Sibling text must stay non-selectable." in registeredTexts)
+        assertFalse("ProcessTriggerRow label must stay excluded: $registeredTexts", "已思考 2.0 秒" in registeredTexts)
         assertEquals(
-            "Target fold header node identity must survive null -> Selecting transition",
+            "Target trigger row node identity must survive null -> Selecting transition",
             targetHeaderBeforeId,
             compose.onNodeWithText("已思考 2.0 秒").fetchSemanticsNode().id,
         )
         assertEquals(
-            "Sibling fold header node identity above target must survive null -> Selecting transition",
+            "Sibling trigger row node identity above target must survive null -> Selecting transition",
             siblingHeaderBeforeId,
             compose.onNodeWithText("已思考 4.0 秒").fetchSemanticsNode().id,
         )
-        compose.onNodeWithText("思考了 2.0 秒").assertIsDisplayed()
-        compose.onNodeWithText("思考了 4.0 秒").assertIsDisplayed()
 
-        // Exit inline selection: both folds remain expanded with identical node identity.
+        // Exit inline selection: both trigger rows keep identical node identity.
         compose.runOnIdle { state.active?.let(state::close) }
         compose.waitForIdle()
         assertEquals(
-            "Target fold header node identity must survive Selecting -> null transition",
+            "Target trigger row node identity must survive Selecting -> null transition",
             targetHeaderBeforeId,
             compose.onNodeWithText("已思考 2.0 秒").fetchSemanticsNode().id,
         )
         assertEquals(
-            "Sibling fold header node identity must survive Selecting -> null transition",
+            "Sibling trigger row node identity must survive Selecting -> null transition",
             siblingHeaderBeforeId,
             compose.onNodeWithText("已思考 4.0 秒").fetchSemanticsNode().id,
         )
-        compose.onNodeWithText("思考了 2.0 秒").assertIsDisplayed()
-        compose.onNodeWithText("思考了 4.0 秒").assertIsDisplayed()
     }
 
     @Test

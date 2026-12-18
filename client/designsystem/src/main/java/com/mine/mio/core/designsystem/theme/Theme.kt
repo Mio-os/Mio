@@ -23,6 +23,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
+import com.mine.mio.core.designsystem.motion.rememberSystemReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioStyleKit
 import com.mine.mio.core.model.CustomTheme
@@ -158,6 +160,7 @@ fun MioTheme(
     // 回弹闸：关 = 提供空效果 factory（provides null 会回落旧配置仍回弹）
     val overscrollFactory = if (scrollBounce) LocalOverscrollFactory.current else NoOverscrollFactory
     val shapes = remember(styleKit.shapes) { styleKit.shapes.toMaterialShapes() }
+    val reducedMotion = rememberSystemReducedMotion()
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
         LocalMioStyleKit provides styleKit,
@@ -167,6 +170,7 @@ fun MioTheme(
         // 全局正文兜底：不在任何 Surface 内的文字不再回落 Compose 默认黑（深色主题黑字隐患）
         LocalContentColor provides appTextColors.primary,
         LocalOverscrollFactory provides overscrollFactory,
+        LocalReducedMotion provides reducedMotion,
     ) {
         MaterialTheme(
             colorScheme = animated,

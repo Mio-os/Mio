@@ -2,13 +2,16 @@ package com.mine.mio.feature.chat.message
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LookaheadScope
@@ -19,17 +22,27 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.feature.chat.composer.LiveExecutionPill
+import com.mine.mio.feature.chat.composer.LiveExecutionPillTag
+import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
+import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheet
+import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetTag
+import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
+import com.mine.mio.feature.chat.message.parts.resolveLiveProcessTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -40,8 +53,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// Full MessageList wiring: every expansion invokes the real click handler, including
-// ProcessFoldRow click and its content hold. No restored expansion or Effects fixture.
+// Full MessageList + LiveExecutionPill + ProcessExecutionSheet Muse/Gemini wiring:
+// verifies 31 tools stay cleanly off the main feed during process-only streaming, transition cleanly into
+// a single-trigger clean bubble on first body batch, follow all streaming batches & >600ms late reflow,
+// and honor user drag detach + explicit FAB return.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w393dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -51,6 +66,7 @@ class ProcessToBodyFollowLayoutTest {
     private var generating by mutableStateOf(true)
     private var width by mutableStateOf(393.dp)
     private var body by mutableStateOf("")
+    private var openSheetId by mutableStateOf<String?>(null)
     private var mixedMarkdown = false
     private val admittedBodyMarkers = linkedSetOf<String>()
     private var observedFrames = 0
@@ -58,15 +74,15 @@ class ProcessToBodyFollowLayoutTest {
         ChatMessagePart.Tool("audit_$index", "TOOL_DETAIL_$index pending", running = true, toolCallId = "call-$index")
     })
     private val thought = ChatMessagePart.Thinking("THINKING_READ_MARKER", createdAt = 1000L, finishedAt = 2000L)
-    private val phrase = "这段正文必须在工具保持展开时连续追到底部，不能把内容增长判为用户离开。"
+    private val phrase = "这段正文必须在执行过程收口到底抽屉时连续追到底部，不能把内容增长判为用户离开。"
 
-    @Test fun manuallyOpened31ToolsFollowBodyCompletionAndRelayoutAfter600ms() = followScenario()
+    @Test fun thirtyOneToolsTransitionCleanlyToBodyFollowCompletionAndRelayoutAfter600ms() = followScenario()
 
-    @Test fun opened31ToolsFollowTablesCodeMathAndHtmlThroughCompletion() = followScenario(mixed = true)
+    @Test fun thirtyOneToolsFollowTablesCodeMathAndHtmlThroughCompletion() = followScenario(mixed = true)
 
     private fun followScenario(mixed: Boolean = false) {
         mixedMarkdown = mixed
-        openToolsAndReturnToTail()
+        mountLiveChatAndInspectProcessSheet()
         try {
             completeTools()
             for (batch in 1..5) {
@@ -74,8 +90,15 @@ class ProcessToBodyFollowLayoutTest {
                 awaitBody(batch, following = true)
                 assertAtTail("body-$batch", "BODY_END_$batch")
             }
-            val beforeFinish = sample("BODY_END_5")
-            assertEquals("All manually opened tool details must remain open", 31, beforeFinish.openDetails)
+            // Main feed must remain clean: single unified trigger row, zero inline tool step rows.
+            assertTrue(
+                "Main chat feed must never render inline tool rows",
+                compose.onAllNodesWithText("工具：audit_1").fetchSemanticsNodes().isEmpty(),
+            )
+            assertTrue(
+                "LiveExecutionPill must unmount once body is visible",
+                compose.onAllNodesWithTag(LiveExecutionPillTag).fetchSemanticsNodes().isEmpty(),
+            )
             compose.runOnUiThread { generating = false }
             val finishedAt = compose.mainClock.currentTime
             repeat(60) { frame(following = true) }
@@ -93,78 +116,110 @@ class ProcessToBodyFollowLayoutTest {
             assertTrue("The narrower width must actually reach the body", resized.bodyWidth < beforeResize.bodyWidth)
             assertTrue("Real text reflow must grow by more than 24dp", resized.bodyHeight > beforeResize.bodyHeight + 48)
             assertAtTail("late-layout-after-finish", "BODY_END_5")
-            assertTrue("The continuity monitor must observe intermediate frames", observedFrames > 400)
+            assertTrue("The continuity monitor must observe intermediate frames", observedFrames > 200)
         } finally {
             compose.mainClock.autoAdvance = true
         }
     }
 
-    @Test fun userDragOverridesOpenedToolsBodyGrowthAndCompletion() {
-        openToolsAndReturnToTail()
+    @Test fun userDragOverridesBodyGrowthAndCompletionAfterProcessPhase() {
+        mountLiveChatAndInspectProcessSheet()
         try {
-            dragAway()
-            val reading = sample()
             completeTools()
-            for (batch in 1..4) {
+            appendBody(1)
+            awaitBody(1, following = true)
+            appendBody(2)
+            awaitBody(2, following = true)
+            dragAway()
+            val reading = sample("BODY_START")
+            for (batch in 3..5) {
                 appendBody(batch)
                 awaitBody(batch, following = false)
             }
             compose.runOnUiThread { generating = false }
-            repeat(100) { frame() }
-            val after = sample("BODY_END_4")
+            repeat(80) { frame() }
+            val after = sample("BODY_END_5")
             println("PROCESS_CHAIN user-reading before=$reading after=$after")
             assertTrue("User reading must remain detached after growth and completion", after.detached)
             assertEquals("Growth below the reader must preserve the list offset", reading.scroll, after.scroll, 0.00001f)
-            assertEquals("Growth below the reader must preserve the visible tool position", reading.lastToolTop, after.lastToolTop, 1f)
+            assertEquals("Growth below the reader must preserve visible body anchor", reading.firstBodyTop, after.firstBodyTop, 1f)
             assertTrue("The completed body must remain below the reader", after.scroll < after.maxScroll)
             returnToTail()
-            assertAtTail("explicit-return-after-finish", "BODY_END_4")
+            assertAtTail("explicit-return-after-finish", "BODY_END_5")
         } finally {
             compose.mainClock.autoAdvance = true
         }
     }
 
-    private fun openToolsAndReturnToTail() {
+    private fun mountLiveChatAndInspectProcessSheet() {
         compose.setContent {
             MioTheme {
                 val view = LocalView.current as RootForTest
                 SideEffect { root = view }
-                Box(Modifier.width(width).height(800.dp)) {
-                    LookaheadScope {
-                        MessageList(
-                            messages = listOf(
-                                ChatMessage("question", ChatRole.User, listOf(ChatMessagePart.Text("检查31个工具后继续回答"))),
-                                ChatMessage("reply", ChatRole.Assistant, listOf(thought) + tools +
-                                    if (body.isEmpty()) emptyList() else listOf(ChatMessagePart.Text(body))),
-                            ),
-                            generation = MessageGenerationState(generating = generating),
-                            innerPadding = PaddingValues(bottom = 80.dp), sessionId = "process-to-body",
-                            config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = mixedMarkdown,
-                                htmlEnabled = mixedMarkdown, avatarSurge = false),
-                        )
+                val replyParts = listOf(thought) + tools +
+                    if (body.isEmpty()) emptyList() else listOf(ChatMessagePart.Text(body))
+                val messages = listOf(
+                    ChatMessage("question", ChatRole.User, listOf(ChatMessagePart.Text("检查31个工具后继续回答"))),
+                    ChatMessage("reply", ChatRole.Assistant, replyParts),
+                )
+                val liveTarget = resolveLiveProcessTarget(generating = generating, messages = messages)
+                CompositionLocalProvider(LocalOpenProcessSheet provides { openSheetId = it }) {
+                    Box(Modifier.width(width).height(800.dp)) {
+                        LookaheadScope {
+                            MessageList(
+                                messages = messages,
+                                generation = MessageGenerationState(generating = generating),
+                                innerPadding = PaddingValues(bottom = 80.dp),
+                                sessionId = "process-to-body",
+                                config = MessageDisplayConfig(
+                                    markdownEnabled = true,
+                                    latexEnabled = mixedMarkdown,
+                                    htmlEnabled = mixedMarkdown,
+                                    avatarSurge = false,
+                                ),
+                            )
+                        }
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+                            LiveExecutionPill(
+                                target = liveTarget,
+                                hazeState = null,
+                                onOpenSheet = { openSheetId = it },
+                            )
+                        }
+                        if (openSheetId == "reply") {
+                            ProcessExecutionSheet(
+                                messageId = "reply",
+                                timeline = extractAssistantProcessTimeline(replyParts),
+                                isLiveStreaming = generating,
+                                onDismiss = { openSheetId = null },
+                            )
+                        }
                     }
                 }
             }
         }
         compose.waitForIdle()
-        click("正在调用 audit_31")
-        click("思考了", substring = true)
-        for (index in 1..31) click("工具：audit_$index")
+        // Pure process-only streaming: floating LiveExecutionPill is active, no inline tool rows in feed.
+        compose.onNodeWithTag(LiveExecutionPillTag).assertIsDisplayed()
+        compose.onNodeWithText("正在调用 audit_31").assertIsDisplayed()
+        assertTrue(
+            "Pure process phase must keep main feed free of inline tool steps",
+            compose.onAllNodesWithText("工具：audit_31").fetchSemanticsNodes().isEmpty(),
+        )
+        // Tapping LiveExecutionPill opens ProcessExecutionSheet containing the live steps, then dismiss cleanly.
+        compose.onNodeWithTag(LiveExecutionPillTag).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
+        compose.runOnUiThread { openSheetId = null }
+        compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        compose.waitUntil(20_000) { frame(); sample().openDetails == 31 }
-        repeat(60) { frame() }
-        assertEquals("Every tool detail must be open through real click handlers", 31, sample().openDetails)
-        if (!sample().detached) dragAway()
-        returnToTail()
-        assertAtTail("31-open-before-body", "TOOL_DETAIL_31")
     }
 
     private fun completeTools() {
         compose.runOnUiThread {
             tools = tools.mapIndexed { index, tool -> tool.copy(content = "TOOL_DETAIL_${index + 1} ready", running = false) }
         }
-        repeat(24) { frame() }
-        assertEquals("Completing tools must not close the manually opened details", 31, sample().openDetails)
+        repeat(16) { frame() }
     }
 
     private fun appendBody(batch: Int) = compose.runOnUiThread {
@@ -198,8 +253,6 @@ class ProcessToBodyFollowLayoutTest {
     }
 
     private fun awaitBody(batch: Int, following: Boolean) {
-        // 富排版异步就绪会逐波增高内容：跟随态要等到弹簧真正贴底（scroll==maxScroll）再断言，
-        // 固定帧数窗会在收尾前卡进「差一段」的中间态（45 帧 = 恰好短 100px）。
         compose.waitUntil(20_000) {
             frame(following)
             val s = sample("BODY_END_$batch")
@@ -215,23 +268,16 @@ class ProcessToBodyFollowLayoutTest {
         }
     }
 
-    private fun click(label: String, substring: Boolean = false) {
-        // Semantics clicks reach the actual Row.clickable even when a preceding expanded
-        // tool puts later rows outside the viewport; no saveable-state injection is involved.
-        compose.onNodeWithText(label, substring = substring).performSemanticsAction(SemanticsActions.OnClick) { it() }
-        compose.waitForIdle()
-    }
-
     private fun dragAway() {
-        val before = sample()
+        val before = sample("BODY_START")
         val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
         list.performTouchInput { down(Offset(1f, height * 0.3f)) }
         repeat(8) { list.performTouchInput { moveBy(Offset(0f, 32f), 40) }; frame() }
         list.performTouchInput { advanceEventTime(250); up() }
         repeat(30) { frame() }
-        val after = sample()
+        val after = sample("BODY_START")
         assertTrue("A real user drag must leave the tail: $after", after.scroll < before.scroll)
-        assertTrue("The drag must move real content beyond 24dp", after.lastToolTop > before.lastToolTop + 48f)
+        assertTrue("The drag must move real content beyond 24dp", after.firstBodyTop > before.firstBodyTop + 48f)
         assertTrue("User drag must expose the return-to-bottom action", after.detached)
     }
 
@@ -278,23 +324,28 @@ class ProcessToBodyFollowLayoutTest {
         val scroll = nodes.first { it.config.getOrNull(SemanticsActions.ScrollToIndex) != null }
             .config[SemanticsProperties.VerticalScrollAxisRange]
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
-        val detailCount = (1..31).count { index -> nodes.any { text(it).contains("TOOL_DETAIL_$index ") } }
         val tail = marker.takeIf { it.isNotEmpty() }?.let { nodes.textEvidence(it) }
         val firstBody = nodes.firstOrNull { text(it).startsWith("BODY_START") }
-        val lastTool = nodes.first { text(it) == "工具：audit_31" }
         ProcessFollowSample(
-            scroll.value(), scroll.maxValue(),
+            scroll.value(),
+            scroll.maxValue(),
             nodes.any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("回到底部") == true },
-            detailCount, tail?.present == true, tail?.fullyWithinClip == true,
-            firstBody?.size?.width ?: 0, firstBody?.size?.height ?: 0,
-            lastTool.layoutInfo.coordinates.localToRoot(Offset.Zero).y,
+            tail?.present == true,
+            tail?.fullyWithinClip == true,
+            firstBody?.size?.width ?: 0,
+            firstBody?.size?.height ?: 0,
+            firstBody?.layoutInfo?.coordinates?.localToRoot(Offset.Zero)?.y ?: 0f,
         )
     }
-
 }
 
 private data class ProcessFollowSample(
-    val scroll: Float, val maxScroll: Float, val detached: Boolean, val openDetails: Int,
-    val markerPresent: Boolean, val markerVisible: Boolean, val bodyWidth: Int, val bodyHeight: Int,
-    val lastToolTop: Float,
+    val scroll: Float,
+    val maxScroll: Float,
+    val detached: Boolean,
+    val markerPresent: Boolean,
+    val markerVisible: Boolean,
+    val bodyWidth: Int,
+    val bodyHeight: Int,
+    val firstBodyTop: Float,
 )
