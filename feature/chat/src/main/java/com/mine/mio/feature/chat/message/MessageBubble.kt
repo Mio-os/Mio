@@ -36,6 +36,7 @@ import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.feature.chat.message.parts.AssistantProcessTimeline
 import com.mine.mio.feature.chat.message.parts.BubbleParts
 import com.mine.mio.feature.chat.message.parts.DeliverableBar
+import com.mine.mio.feature.chat.message.parts.TurnProcessPill
 import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
 import com.mine.mio.feature.chat.message.parts.hasVisibleAssistantBody
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
@@ -47,7 +48,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
 // 头像与正文间距（私有，仅本文件使用）
-private val AvatarBubbleGap = 8.dp
+internal val AvatarBubbleGap = 8.dp
 // 正文/思考容器与操作行之间的行距（操作行自身尺寸已随拆分移居 MessageActions.kt）
 private val ActionRowGap = 2.dp
 // 思考容器与正文容器之间的行距（外层 spacedBy(4.dp)，两容器不再被大气泡包裹）
@@ -58,9 +59,8 @@ private const val ChromeExitMillis = 300
 // 流式正文首次显现时的纯透明度柔化时长（零 scale(0)、零高度跳变干扰 StickToBottomSpring）
 private const val BodyRevealMillis = 140
 
-// 单条消息气泡：用户靠右、助手靠左（头部行 + 正文 + 交付栏 + 快捷栏 + 统计栏——**竖序恒定**，
-// 显隐只是显隐：流式期快捷栏整个隐藏（不留占位），生成结束原地长出；统计栏流式期实时跳动），
-// 随内容收窄。各区块显隐由 MessageDisplayConfig 开关控制；等待转圈 = ghost 悬挂层（零布局高度）；
+// 单条消息气泡：用户靠右、助手靠左（回合顶栏[左头像名时 + 右流程胶囊] + 纯内容气泡 + 交付栏 + 快捷栏 + 统计栏），
+// 气泡形状对齐桌面端定向准直角并与 Mio CardGroup 20dp/4dp 组合式融合统一；
 // 渲染只消费上游内容加工车间产出的 PreparedMessage（已含换肤、引用与分块），气泡层零文本处理。
 @Composable
 internal fun MessageBubble(
@@ -77,11 +77,11 @@ internal fun MessageBubble(
     prepared: PreparedMessage = remember(message, config.markdownEnabled, config.latexEnabled) {
         PreparedMessage.plain(message, config.markdownEnabled, config.latexEnabled)
     },
+    turn: TurnRowPresentation? = null,
     surging: Boolean = false,
     streaming: Boolean = false,
     sessionBusy: Boolean = streaming,
     isGreeting: Boolean = false,
-    // 完成折盒被读位延后（D2）：true 时按流式态直显，等读位结束后再折
     // 助手消息的朗读相位（null = 用户行/无朗读能力，不显示听按钮）。
     ttsPhase: com.mine.mio.core.audio.TtsPlaybackPhase? = null,
     // 听开关（入参 = 待合成文本）；null = 无朗读能力。
@@ -89,6 +89,7 @@ internal fun MessageBubble(
     readOnly: Boolean = false,
 ) {
     val isUser = message.role == ChatRole.User
+    if (turn != null && !turn.renderRow) return
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
     if (message.parts.isEmpty()) return
     val providedPhase = LocalMessagePhase.current
@@ -99,164 +100,231 @@ internal fun MessageBubble(
         else -> MessagePhase.Settled
     }
     val bodyStreaming = !isUser && phase.isActive
+    val turnBusy = turn?.turnActive ?: bodyStreaming
     // 纯展示输入：上游内容加工车间已统一产出换肤（含思考）、内联引用与块分组。
     val renderParts = prepared.parts
-    val timeline = remember(isUser, prepared.blocks) {
-        if (isUser) AssistantProcessTimeline.Empty else extractAssistantProcessTimeline(prepared.blocks)
+    val resolvedTimeline = when {
+        isUser -> AssistantProcessTimeline.Empty
+        turn != null -> turn.turnTimeline
+        else -> remember(prepared.blocks, bodyStreaming) {
+            extractAssistantProcessTimeline(prepared.blocks, isTurnActive = bodyStreaming)
+        }
     }
-    val hasVisibleBody = remember(isUser, renderParts) {
+    val hasVisibleBody = turn?.hasVisibleBody ?: remember(isUser, renderParts) {
         if (isUser) true else hasVisibleAssistantBody(renderParts)
     }
-    // Pure Muse/Gemini 模式：流式纯思考/工具阶段（尚无可见正文/成果）返回 0px 零空气泡壳，
-    // 仍保留在 LazyColumn rows 中稳住 key 与 TopStageAnchor，实时进度交由底部 LiveExecutionPill 独占呈现。
-    if (!isUser && bodyStreaming && !hasVisibleBody) return
-    // 已结束但既无可见正文又无执行过程（例如纯空白分片）不渲染空气泡。
-    if (!isUser && !hasVisibleBody && !timeline.hasProcess) return
+    val deliverables = turn?.turnDeliverables ?: remember(renderParts) {
+        renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
+    }
+    // 独立调用（turn == null）且既无正文、无过程又无交付物时不渲染空项；列表传入 turn 时以 turn.renderRow 为唯一权威。
+    if (turn == null && !isUser && !hasVisibleBody && !resolvedTimeline.hasProcess && deliverables.isEmpty()) return
+
     // 历史定稿气泡直出快捷栏与统计行（零 AnimatedVisibility / Transition 状态机），流式期进入的末条仍保留原地展开动效。
-    val animateChrome = remember(message.id) { ChromeAnimationFlag(bodyStreaming) }
-    if (bodyStreaming && !animateChrome.value) animateChrome.value = true
+    val animateChrome = remember(message.id) { ChromeAnimationFlag(turnBusy) }
+    if (turnBusy && !animateChrome.value) animateChrome.value = true
     var revealDone by remember(message.id) { mutableStateOf(isUser || !bodyStreaming) }
-    val revealAlpha = if (!revealDone) remember(message.id) { Animatable(0f) } else null
+    val revealAlpha = if (!revealDone && hasVisibleBody) remember(message.id) { Animatable(0f) } else null
     if (revealAlpha != null) {
         LaunchedEffect(revealAlpha) {
             revealAlpha.animateTo(1f, tween(durationMillis = BodyRevealMillis, easing = MioEaseOut))
             revealDone = true
         }
     }
-    val revealModifier = if (revealAlpha != null) {
+    val bubbleRevealModifier = if (revealAlpha != null) {
         Modifier.graphicsLayer { alpha = revealAlpha.value }
     } else {
         Modifier
     }
+
     val context = LocalContext.current
-    val copy = remember(context, message.parts) { { copyTextToClipboard(context, message.parts.copyableText()) } }
-    val retry = remember(onRegenerate, message.id) { { onRegenerate(message.id) } }
-    val listenPhase = ttsPhase?.takeIf { message.parts.any { part -> part.hasCopyableText() } }
-    val listen = remember(onListen, message.parts) { onListen?.let { play -> { play(message.parts.copyableText()) } } }
+    val ownCopyableText = remember(message.parts) { message.parts.copyableText() }
+    val actionCopyableText = turn?.turnCopyableText ?: ownCopyableText
+    val copyOwn = remember(context, ownCopyableText) { { copyTextToClipboard(context, ownCopyableText) } }
+    val copyAction = remember(context, actionCopyableText) { { copyTextToClipboard(context, actionCopyableText) } }
+    val retryOwn = remember(onRegenerate, message.id) { { onRegenerate(message.id) } }
+    val turnHeadId = turn?.turnHeadMessageId ?: message.id
+    val retryAction = remember(onRegenerate, turnHeadId) { { onRegenerate(turnHeadId) } }
+    val listenPhaseOwn = ttsPhase?.takeIf { ownCopyableText.isNotBlank() }
+    val listenOwn = remember(onListen, ownCopyableText) { onListen?.let { play -> { play(ownCopyableText) } } }
+    val listenPhaseAction = ttsPhase?.takeIf { actionCopyableText.isNotBlank() }
+    val listenAction = remember(onListen, actionCopyableText) { onListen?.let { play -> { play(actionCopyableText) } } }
+
+    val isSummary = turn?.isSummaryMessage ?: isSummaryMessage(message)
+    val showHeader = turn?.showHeader ?: if (isUser) config.userAvatar else !isSummary
+    val effectiveSurging = turn?.turnSurging ?: surging
+    val bubblePosition = turn?.bubblePosition ?: BubbleGroupPosition.Solo
+    val showBottomActions = turn?.showBottomActions ?: true
+    val showDeliverables = turn?.showDeliverables ?: true
+    val statsMessage = if (turn != null) turn.turnStatsMessage else message
+
     // 外层 Box = 气泡体，等待提示由消息列表叠在末条下方。
-    Box(modifier = modifier.fillMaxWidth().then(revealModifier)) {
+    Box(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
         ) {
-        // 头部行：助手侧始终显示（二选一发头像内容）；用户侧随「显示用户头像」开关（关则整行不显示，也不留间距）
-            val showHeader = if (isUser) config.userAvatar else true
             if (showHeader) {
-                // modelId 传本条的模型（落库字段）：切模型不改写历史气泡的头像/名称
-                Column(
-                    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
-                ) {
+                val showHeaderPill = !isUser && resolvedTimeline.hasProcess
+                val headerContent: @Composable () -> Unit = {
                     DisableSelection {
                         MessageHeader(
                             isUser = isUser,
                             config = config,
                             createdAt = message.createdAt,
-                            surging = surging,
+                            surging = effectiveSurging,
                             modelId = message.modelId,
+                            trailing = if (showHeaderPill) {
+                                {
+                                    TurnProcessPill(
+                                        timeline = resolvedTimeline,
+                                        turnHeadMessageId = turnHeadId,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                         )
                     }
-                    Spacer(Modifier.height(AvatarBubbleGap))
+                }
+                Column(
+                    modifier = if (!isUser) Modifier.fillMaxWidth() else Modifier,
+                    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+                ) {
+                    // 纯过程无正文回合（!hasVisibleBody）：把长按菜单挂到顶栏，确保可长按删除/重试（零永久不可删死角）。
+                    if (!isUser && !hasVisibleBody) {
+                        MessageBubbleContent(
+                            message = message,
+                            displayedParts = renderParts,
+                            enabled = !streaming && !turnBusy,
+                            sessionBusy = sessionBusy,
+                            isGreeting = isGreeting,
+                            readOnly = readOnly,
+                            config = config,
+                            ttsPhase = listenPhaseOwn,
+                            onCopy = copyOwn.takeIf { ownCopyableText.isNotBlank() },
+                            onRetry = retryOwn,
+                            onListen = listenOwn,
+                            onExpandEdit = onExpandEdit,
+                            onEdit = onEdit,
+                            onDelete = onDelete,
+                            allowEdit = ownCopyableText.isNotBlank(),
+                            content = headerContent,
+                        )
+                    } else {
+                        headerContent()
+                    }
+                    if (hasVisibleBody || (showDeliverables && deliverables.isNotEmpty())) {
+                        Spacer(Modifier.height(AvatarBubbleGap))
+                    }
                 }
             }
             Column(
                 verticalArrangement = Arrangement.spacedBy(ActionRowGap),
                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
             ) {
-                // 思考 / 正文两个独立容器，块间 4dp 行距；本容器不得挂 animateContentSize——
-                // 高度动画必须住在各自圆角 Surface 内侧，否则圆角底边被裁出直角切口。
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(BlockSpacing),
-                    horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
-                ) {
-                    CompositionLocalProvider(
-                        LocalBodyStreaming provides bodyStreaming,
-                        // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
-                        LocalMessageSurfaceVisible provides config.messageBubble,
+                if (hasVisibleBody || (showDeliverables && deliverables.isNotEmpty())) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(BlockSpacing),
+                        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                     ) {
-                        MessageBubbleContent(
-                            message = message,
-                            displayedParts = renderParts,
-                            enabled = !streaming && !bodyStreaming,
-                            sessionBusy = sessionBusy,
-                            isGreeting = isGreeting,
-                            readOnly = readOnly,
-                            config = config,
-                            ttsPhase = listenPhase,
-                            onCopy = copy,
-                            onRetry = retry,
-                            onListen = listen,
-                            onExpandEdit = onExpandEdit,
-                            onEdit = onEdit,
-                            onDelete = onDelete,
+                        CompositionLocalProvider(
+                            LocalBodyStreaming provides bodyStreaming,
+                            // 消息内容表面显隐门：气泡/代码块/图片框与交付薄卡统一随「显示消息气泡」同开同关。
+                            LocalMessageSurfaceVisible provides config.messageBubble,
                         ) {
-                            // SelectionContainer 叠放直接子项。保持单列根，确保混合附件与正文竖排。
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(BlockSpacing),
-                                horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
-                            ) {
-                                BubbleParts(
-                                    prepared = prepared, isUser = isUser, config = config, messageId = message.id,
-                                    timeline = timeline,
-                                    onUnfoldSummary = onUnfoldSummary?.takeIf { !sessionBusy && !readOnly },
+                            if (hasVisibleBody) {
+                                MessageBubbleContent(
+                                    message = message,
+                                    displayedParts = renderParts,
+                                    enabled = !streaming && !bodyStreaming,
+                                    sessionBusy = sessionBusy,
+                                    isGreeting = isGreeting,
+                                    readOnly = readOnly,
+                                    config = config,
+                                    ttsPhase = listenPhaseOwn,
+                                    onCopy = copyOwn.takeIf { ownCopyableText.isNotBlank() },
+                                    onRetry = retryOwn,
+                                    onListen = listenOwn,
+                                    onExpandEdit = onExpandEdit,
+                                    onEdit = onEdit,
+                                    onDelete = onDelete,
+                                    allowEdit = hasVisibleBody || ownCopyableText.isNotBlank(),
+                                ) {
+                                    // SelectionContainer 叠放直接子项。保持单列根，确保混合附件与正文竖排。
+                                    Column(
+                                        modifier = bubbleRevealModifier,
+                                        verticalArrangement = Arrangement.spacedBy(BlockSpacing),
+                                        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+                                    ) {
+                                        BubbleParts(
+                                            prepared = prepared,
+                                            isUser = isUser,
+                                            config = config,
+                                            messageId = message.id,
+                                            bubblePosition = bubblePosition,
+                                            onUnfoldSummary = onUnfoldSummary?.takeIf { !sessionBusy && !readOnly },
+                                        )
+                                    }
+                                }
+                            }
+                            if (showDeliverables && deliverables.isNotEmpty()) {
+                                DisableSelection { DeliverableBar(deliverables) }
+                            }
+                        }
+                    }
+                }
+                // 快捷栏（交付栏之下、统计栏之上；竖序恒定——流式期隐藏，结束后平滑长出；仅在回合尾显示）
+                if (showBottomActions) {
+                    val hasCopyable = actionCopyableText.isNotBlank()
+                    if (!animateChrome.value) {
+                        if (!turnBusy && !readOnly) {
+                            DisableSelection {
+                                MessageActions(
+                                    messageId = message.id,
+                                    message = message,
+                                    versions = versions,
+                                    hasCopyableText = hasCopyable,
+                                    isGreeting = isGreeting,
+                                    sessionBusy = sessionBusy,
+                                    onCopy = copyAction,
+                                    onRegenerate = retryAction,
+                                    onSwipeVersion = onSwipeVersion,
+                                    ttsPhase = listenPhaseAction,
+                                    onListen = listenAction,
+                                )
+                            }
+                        }
+                    } else {
+                        AnimatedVisibility(
+                            visible = !turnBusy && !readOnly,
+                            enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
+                                fadeIn(tween(ChromeEnterMillis)),
+                            exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
+                        ) {
+                            DisableSelection {
+                                MessageActions(
+                                    messageId = message.id,
+                                    message = message,
+                                    versions = versions,
+                                    hasCopyableText = hasCopyable,
+                                    isGreeting = isGreeting,
+                                    sessionBusy = sessionBusy,
+                                    onCopy = copyAction,
+                                    onRegenerate = retryAction,
+                                    onSwipeVersion = onSwipeVersion,
+                                    ttsPhase = listenPhaseAction,
+                                    onListen = listenAction,
                                 )
                             }
                         }
                     }
-                    // 交付栏：气泡下方单行胶囊带（空集零占位；旧消息流交付卡待统一退役）
-                    val deliverables = remember(renderParts) {
-                        renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
-                    }
-                    if (deliverables.isNotEmpty()) {
-                        DisableSelection { DeliverableBar(deliverables) }
-                    }
-                }
-                // 快捷栏（交付栏之下、统计栏之上；竖序恒定——流式期隐藏，结束后平滑长出）
-                if (!animateChrome.value) {
-                    if (!bodyStreaming && !readOnly) {
-                        DisableSelection {
-                            MessageActions(
-                                messageId = message.id,
-                                message = message,
-                                versions = versions,
-                                isGreeting = isGreeting,
-                                sessionBusy = sessionBusy,
-                                onCopy = copy,
-                                onRegenerate = retry,
-                                onSwipeVersion = onSwipeVersion,
-                                ttsPhase = listenPhase,
-                                onListen = listen,
-                            )
-                        }
-                    }
-                } else {
-                    AnimatedVisibility(
-                        visible = !bodyStreaming && !readOnly,
-                        enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
-                            fadeIn(tween(ChromeEnterMillis)),
-                        exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
-                    ) {
-                        DisableSelection {
-                            MessageActions(
-                                messageId = message.id,
-                                message = message,
-                                versions = versions,
-                                isGreeting = isGreeting,
-                                sessionBusy = sessionBusy,
-                                onCopy = copy,
-                                onRegenerate = retry,
-                                onSwipeVersion = onSwipeVersion,
-                                ttsPhase = listenPhase,
-                                onListen = listen,
-                            )
-                        }
-                    }
                 }
                 // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，重入不重播
-                if (config.tokenStats) {
-                    val hasStats = message.usage != null || message.stats != null
+                if (showBottomActions && config.tokenStats && statsMessage != null) {
+                    val hasStats = statsMessage.usage != null || statsMessage.stats != null
                     if (!animateChrome.value) {
                         if (hasStats) {
-                            DisableSelection { MessageStatsLine(message) }
+                            DisableSelection { MessageStatsLine(statsMessage) }
                         }
                     } else {
                         val statsVisibility = remember { MutableTransitionState(hasStats) }
@@ -267,7 +335,7 @@ internal fun MessageBubble(
                                 fadeIn(tween(ChromeEnterMillis)),
                             exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
                         ) {
-                            DisableSelection { MessageStatsLine(message) }
+                            DisableSelection { MessageStatsLine(statsMessage) }
                         }
                     }
                 }

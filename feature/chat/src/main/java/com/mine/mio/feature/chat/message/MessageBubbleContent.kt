@@ -43,12 +43,13 @@ internal fun MessageBubbleContent(
     readOnly: Boolean,
     config: MessageDisplayConfig,
     ttsPhase: TtsPlaybackPhase?,
-    onCopy: () -> Unit,
+    onCopy: (() -> Unit)?,
     onRetry: () -> Unit,
     onListen: (() -> Unit)?,
     onExpandEdit: ((String, String) -> Unit)?,
     onEdit: (String, String) -> Unit,
     onDelete: (String) -> Unit,
+    allowEdit: Boolean = true,
     sessionBusy: Boolean = false,
     isGreeting: Boolean = false,
     content: @Composable () -> Unit,
@@ -107,7 +108,7 @@ internal fun MessageBubbleContent(
                     onSelect = if (selectionParts.isNotEmpty()) ({
                         state.select(menu, message, MessageSelectionBody(selectionParts, config.markdownEnabled, config.latexEnabled))
                     }) else null,
-                    onEdit = if (canMutate) ({
+                    onEdit = if (canMutate && allowEdit) ({
                         if (onExpandEdit != null) onExpandEdit(message.id, message.parts.copyableText()) else showEdit = true
                     }) else null,
                     onDelete = if (canMutate) ({ onDelete(message.id) }) else null,

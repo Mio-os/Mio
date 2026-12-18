@@ -12,7 +12,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.model.MessageSource
@@ -25,7 +24,6 @@ import com.mine.mio.core.model.ProviderKind
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.SessionType
 import com.mine.mio.core.model.ThinkingConfig
-import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.repository.security.ApiKeyCipher
 import kotlinx.serialization.json.Json
@@ -210,9 +208,9 @@ internal fun MessageEntity.toDomain(
         versionIndex = versionIndex,
         isSelected = isSelected,
         modelId = modelId,
-        // null = 旧行 / 用户输入：回落 user
-        source = source ?: MessageSource.USER,
-        receiptPlacement = receiptPlacement?.let { runCatching { ReceiptPlacement.valueOf(it) }.getOrNull() },
+        // null/空白 = 旧行 / 用户输入：回落 user；非空统一去空白转小写，与 Rust mio-db 同口径
+        source = normalizeMessageSource(source),
+        receiptPlacement = receiptPlacement?.let { parseReceiptPlacement(it) },
         createdAt = createdAt,
         finishedAt = finishedAt,
         usage = decoded.usage,
@@ -221,9 +219,26 @@ internal fun MessageEntity.toDomain(
     )
 }
 
-// message.role 存列字符串 → ChatRole；未知值记 W 后回落 Assistant（时间线仍可读）
+internal fun normalizeMessageSource(raw: String?): String =
+    raw?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(java.util.Locale.ROOT) ?: MessageSource.USER
+
+private fun parseReceiptPlacement(raw: String): ReceiptPlacement? = when (raw.trim().uppercase(java.util.Locale.ROOT)) {
+    "SAME_RUN" -> ReceiptPlacement.SAME_RUN
+    "NEW_RUN" -> ReceiptPlacement.NEW_RUN
+    else -> null
+}
+
+// 单源忽略大小写+去空白解析数据库 role 字符串（供 Mappers / MessageRepositoryImpl / MessageTimeline 共用）。
+internal fun tryParseChatRole(column: String): ChatRole? =
+    when (column.trim().lowercase(java.util.Locale.ROOT)) {
+        "user" -> ChatRole.User
+        "assistant" -> ChatRole.Assistant
+        else -> null
+    }
+
+// message.role 存列字符串 → ChatRole（忽略大小写，与 Rust mio-model 同口径）；未知值记 W 后回落 Assistant（时间线仍可读）
 private fun roleColumnToChatRole(column: String, messageId: String): ChatRole =
-    runCatching { ChatRole.valueOf(column) }.getOrElse {
+    tryParseChatRole(column) ?: run {
         MineLog.w("ChatRole", "未知 role='$column'（message.id=$messageId）已回落 Assistant，行仍在库")
         ChatRole.Assistant
     }

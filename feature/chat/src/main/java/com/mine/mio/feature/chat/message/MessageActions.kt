@@ -48,6 +48,7 @@ internal fun MessageActions(
     onSwipeVersion: (String, Int) -> Unit,
     ttsPhase: TtsPlaybackPhase? = null,
     onListen: (() -> Unit)? = null,
+    hasCopyableText: Boolean = true,
     isGreeting: Boolean = false,
     sessionBusy: Boolean = false,
 ) {
@@ -61,11 +62,13 @@ internal fun MessageActions(
                 onSwipeVersion = onSwipeVersion,
             )
         }
-        MessageActionIcon(
-            icon = AppIcons.Chat_CopyOutline,
-            description = stringResource(com.mine.mio.core.contentui.R.string.chat_copy),
-            onClick = onCopy,
-        )
+        if (hasCopyableText) {
+            MessageActionIcon(
+                icon = AppIcons.Chat_CopyOutline,
+                description = stringResource(com.mine.mio.core.contentui.R.string.chat_copy),
+                onClick = onCopy,
+            )
+        }
         if (!isSummary) {
             if (!isGreeting && !sessionBusy) {
                 MessageActionIcon(

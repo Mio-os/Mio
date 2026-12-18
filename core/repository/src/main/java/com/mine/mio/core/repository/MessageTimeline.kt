@@ -76,7 +76,7 @@ internal fun resolveRepresentative(group: List<MessageEntity>?, fallback: Messag
 // 首条用户消息前（纯开场白会话）保留全部开场白版本 id（按 versionIndex 升序）供左右切换。
 internal fun buildVersions(rows: List<MessageEntity>): Map<String, List<String>> {
     if (rows.isEmpty()) return emptyMap()
-    val locked = rows.any { it.role.equals(ChatRole.User.name, ignoreCase = true) }
+    val locked = rows.any { tryParseChatRole(it.role) == ChatRole.User }
     val bySlot = HashMap<String, MutableList<MessageEntity>>()
     for (r in rows) bySlot.getOrPut(r.slotId) { ArrayList(1) }.add(r)
     val out = HashMap<String, List<String>>(bySlot.size * 2)

@@ -54,7 +54,7 @@ pub fn has_any_message(conn: &Connection, session_id: &str) -> Result<bool, DbEr
 /// 会话是否已经发出过用户消息（一旦存在用户消息，开场白与全部历史消息锁死单轨单版本，禁止切分支）。
 pub fn has_user_message(conn: &Connection, session_id: &str) -> Result<bool, DbError> {
     let exists: i64 = conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM message WHERE session_id = ?1 AND LOWER(role) = 'user' LIMIT 1)",
+        "SELECT EXISTS(SELECT 1 FROM message WHERE session_id = ?1 AND LOWER(TRIM(role)) = 'user' LIMIT 1)",
         params![session_id],
         |r| r.get(0),
     )?;
@@ -315,7 +315,9 @@ fn flatten_timeline(rows: &[MessageRow]) -> Vec<MessageRow> {
 fn build_versions(rows: &[MessageRow]) -> BTreeMap<String, Vec<String>> {
     // 单轨 Agent 语义：一旦会话发出过用户消息，全部开场白与消息锁定单版本（前端自动隐藏版本切换器）；
     // 仅在尚未发送首条用户消息前，允许角色卡开场白（Greeting）多版本左右切换。
-    let locked = rows.iter().any(|r| r.role.eq_ignore_ascii_case("user"));
+    let locked = rows
+        .iter()
+        .any(|r| ChatRole::try_parse_db(&r.role) == Some(ChatRole::User));
     let mut by_slot: HashMap<&str, Vec<&MessageRow>> = HashMap::new();
     for r in rows {
         by_slot.entry(r.slot_id.as_str()).or_default().push(r);
@@ -461,18 +463,24 @@ pub(super) fn row_to_domain(
     let last_usage = stats_obj.as_ref().and_then(|v| v.get("lastUsage")).cloned();
     let stats = stats_obj.as_ref().and_then(|v| v.get("stats")).cloned();
 
+    let role = ChatRole::try_parse_db(&row.role).unwrap_or_else(|| {
+        tracing::warn!(
+            message_id = %row.id,
+            raw_role = %row.role,
+            "unknown message role in sqlite, falling back to Assistant"
+        );
+        ChatRole::Assistant
+    });
     ChatMessage {
         id: row.id,
-        role: ChatRole::parse_db(&row.role),
+        role,
         parts,
         slot_id: Some(row.slot_id),
         slot_order: row.slot_order,
         version_index: row.version_index,
         is_selected: row.is_selected,
         model_id: row.model_id,
-        source: row
-            .source
-            .unwrap_or_else(|| message_source::USER.to_string()),
+        source: message_source::normalize(row.source.as_deref()),
         created_at: row.created_at,
         finished_at: row.finished_at,
         usage,

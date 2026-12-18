@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import androidx.compose.ui.tooling.preview.Preview
@@ -36,12 +35,10 @@ import com.mine.mio.core.domain.session.AgentRetry
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
-import com.mine.mio.feature.chat.message.parts.resolveLiveProcessTarget
 import com.mine.mio.feature.chat.voice.LocalTtsPlayback
 import kotlinx.coroutines.launch
 
@@ -183,26 +180,42 @@ internal fun MessageList(
     )
 
     // 等待指示器唯一真相：响应等待模型首字（纯转圈）、前台触顶压缩阻塞态（副色文案）或网络瞬态重试（红字）；
-    // 纯思考/工具过程交由悬浮 LiveExecutionPill 与 ProcessExecutionSheet 承载，同帧互斥卸载尾行转圈。
+    // 回合顶栏右侧「流程」胶囊正在运行且无重试/压缩提示时互斥卸载尾行转圈，杜绝同帧双活进度指示器。
     val compactingStatus = compactingStatusOf(generation.activityLabel)
     val awaiting = generation.awaitingFirstToken || generation.retrying != null || compactingStatus != null
     val awaitingRetry = generation.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
-    val liveProcessActive = remember(generating, newerCount, messages, preparedMessages) {
-        resolveLiveProcessTarget(
-            generating = generating && newerCount == 0,
+    val turnCache = remember(sid) { TurnPresentationCache() }
+    val turnPresentations = remember(
+        turnCache, messages, preparedMessages, generating, newerCount,
+        config.assistantHeader, config.userAvatar, config.avatarSurge, config.modelName, config.modelWireName,
+        config.modelIndex, config.markdownEnabled,
+    ) {
+        turnCache.resolve(
             messages = messages,
             preparedMessages = preparedMessages,
+            generating = generating && newerCount == 0,
             newerCount = newerCount,
-        ) != null
+            config = config,
+        )
     }
+    val liveProcessActive = remember(turnPresentations, messages, generating, newerCount) {
+        hasActiveTurnHeaderProcess(
+            presentations = turnPresentations,
+            messages = messages,
+            generating = generating && newerCount == 0,
+            newerCount = newerCount,
+        )
+    }
+    val suppressTailIndicator = liveProcessActive && awaitingRetry == null && compactingStatus == null
 
     val hasUserMessage = paging.hasOlder || messages.any { it.role == ChatRole.User }
     var pendingRegenerateId by remember(sid) { mutableStateOf<String?>(null) }
-    val gatedActions = remember(actions, messages, newerCount) {
+    val gatedActions = remember(actions, messages, turnPresentations, newerCount) {
         actions.copy(
             onRegenerate = { messageId ->
                 val idx = messages.indexOfFirst { it.id == messageId }
-                val hasDownstream = idx >= 0 && (idx < messages.lastIndex || newerCount > 0)
+                val turnEnd = turnPresentations.getOrNull(idx)?.turnEndIndex?.takeIf { it >= idx } ?: idx
+                val hasDownstream = idx >= 0 && (turnEnd < messages.lastIndex || newerCount > 0)
                 if (hasDownstream) pendingRegenerateId = messageId else actions.onRegenerate(messageId)
             },
         )
@@ -211,9 +224,9 @@ internal fun MessageList(
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
     // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
     val listContent: LazyListScope.() -> Unit = remember(
-        messages, preparedMessages, versions, generating, newerCount, hasUserMessage, rows, saved?.anchorId, restoreBlock,
+        messages, preparedMessages, turnPresentations, versions, generating, newerCount, hasUserMessage, rows, saved?.anchorId, restoreBlock,
         config, ttsController, ttsState, gatedActions,
-        awaiting, awaitingRetry, compactingStatus, liveProcessActive, generation.skipInitialIndicatorEnter, probeSlot, readOnly,
+        awaiting, awaitingRetry, compactingStatus, suppressTailIndicator, generation.skipInitialIndicatorEnter, probeSlot, readOnly,
     ) {
         {
             messageItems(
@@ -222,7 +235,9 @@ internal fun MessageList(
                 sessionBusy = generating,
                 hasUserMessage = hasUserMessage,
                 newerCount = newerCount,
-                rows = rows, restoredAnchorId = saved?.anchorId, restoredBlock = restoreBlock,
+                rows = rows,
+                turnPresentations = turnPresentations,
+                restoredAnchorId = saved?.anchorId, restoredBlock = restoreBlock,
                 config = config,
                 actions = gatedActions,
                 ttsController = ttsController,
@@ -231,7 +246,7 @@ internal fun MessageList(
                 awaitingRetry = awaitingRetry,
                 awaitingStatus = compactingStatus,
                 skipInitialIndicatorEnter = generation.skipInitialIndicatorEnter,
-                suppressTailIndicator = liveProcessActive,
+                suppressTailIndicator = suppressTailIndicator,
                 probeSlot = probeSlot,
                 readOnly = readOnly,
             )

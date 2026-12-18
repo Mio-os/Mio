@@ -9,18 +9,18 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.domain.generation.videoReceiptId
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.ReceiptPlacement
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.pipeline.ChainStep
 import com.mine.mio.feature.chat.pipeline.MessagePartBlock
-import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import com.mine.mio.feature.chat.pipeline.groupMessageParts
 import com.mine.mio.feature.chat.pipeline.pairToolImages
 
-// 打开执行过程底抽屉的回调通道（由 ChatScaffoldContent 单源下发，气泡触发行与悬浮执行胶囊共用）。
+// 打开执行过程底抽屉的回调通道（由 ChatScaffoldContent 单源下发，回合顶栏右侧流程胶囊消费）。
 internal val LocalOpenProcessSheet = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 private const val ProseMarkerMaxChars = 48
+private val WhitespaceRegex = Regex("\\s+")
 
 // 会在主气泡正文区直接渲染为媒体任务卡的已完成工具（生成视频 / 高级生图，必须含有效 task_id 回执）。
 internal fun isCompletedMediaTaskTool(part: ChatMessagePart.Tool): Boolean =
@@ -58,15 +58,16 @@ internal fun hasVisibleAssistantBody(parts: List<ChatMessagePart>): Boolean {
             is ChatMessagePart.McpApp,
             is ChatMessagePart.Summary,
             is ChatMessagePart.WebSearch,
-            is ChatMessagePart.Deliverable,
             -> true
+            // 交付物由气泡下方 DeliverableBar 单独渲染，不进 BubbleParts 主气泡体，故不计入正文壳判据。
+            is ChatMessagePart.Deliverable -> false
         }
         if (visible) return true
     }
     return false
 }
 
-// 过程活动态（触发行 / 悬浮胶囊 / 抽屉顶栏共用数据源）：running 工具/钩子 > 未完思考 > 完成定格。
+// 过程活动态（回合顶栏流程胶囊与执行过程抽屉头部共用数据源）：running 工具/钩子 > 未完思考 > 完成定格。
 internal sealed interface SegmentActivity {
     data object Thinking : SegmentActivity
     data class Tooling(val name: String) : SegmentActivity
@@ -106,7 +107,7 @@ internal fun segmentActivityOf(steps: List<ChatMessagePart>): SegmentActivity {
     return SegmentActivity.Done(seconds, toolCount, hookCount)
 }
 
-// 执行过程底抽屉时间线条目：统一收口整条助手消息的全部思考/工具/钩子步骤，并在交错回复处插入正文分隔标记。
+// 执行过程底抽屉时间线条目：统一收口整回合全部思考/工具/钩子步骤、回合内续跑事件与交错正文分隔标记。
 @Immutable
 internal sealed interface ProcessTimelineEntry {
     val key: String
@@ -122,9 +123,24 @@ internal sealed interface ProcessTimelineEntry {
         val preview: String,
         override val key: String,
     ) : ProcessTimelineEntry
+
+    @Immutable
+    data class EventMarker(
+        val source: String,
+        val receiptPlacement: ReceiptPlacement?,
+        val preview: String,
+        val body: String,
+        override val key: String,
+    ) : ProcessTimelineEntry
 }
 
-// 整条助手消息的统一执行过程快照（跨交错 prose -> tool -> prose 全部归口）。
+// 回合内过程汇总输入源：按时间正序传入同回合所有助手消息与折入的续跑事件（GOAL / SAME_RUN）。
+internal sealed interface TurnTimelineSource {
+    data class Assistant(val messageId: String, val blocks: List<MessagePartBlock>) : TurnTimelineSource
+    data class IntraTurnEvent(val message: ChatMessage) : TurnTimelineSource
+}
+
+// 整回合统一执行过程快照（跨交错 prose -> tool -> prose 与同回合续答全部归口）。
 @Immutable
 internal data class AssistantProcessTimeline(
     val entries: List<ProcessTimelineEntry>,
@@ -134,6 +150,7 @@ internal data class AssistantProcessTimeline(
     val thinkingCount: Int,
     val toolCount: Int,
     val hookCount: Int,
+    val eventCount: Int = 0,
     val runningToolName: String?,
     val runningHookTitle: String?,
     val hasRunningStep: Boolean,
@@ -149,6 +166,7 @@ internal data class AssistantProcessTimeline(
             thinkingCount = 0,
             toolCount = 0,
             hookCount = 0,
+            eventCount = 0,
             runningToolName = null,
             runningHookTitle = null,
             hasRunningStep = false,
@@ -158,49 +176,49 @@ internal data class AssistantProcessTimeline(
     }
 }
 
-// 悬浮实时执行胶囊的唯一真源目标：仅在「生成中 + 末尾助手消息 + 有过程步骤 + 尚无可见正文」时非空。
-@Immutable
-internal data class LiveProcessTarget(
-    val messageId: String,
-    val timeline: AssistantProcessTimeline,
-)
-
-internal fun resolveLiveProcessTarget(
-    generating: Boolean,
-    messages: List<ChatMessage>,
-    preparedMessages: Map<String, PreparedMessage> = emptyMap(),
-    newerCount: Int = 0,
-): LiveProcessTarget? {
-    if (!generating || newerCount > 0) return null
-    val last = messages.lastOrNull() ?: return null
-    if (last.role != ChatRole.Assistant || last.parts.isEmpty()) return null
-    val prepared = preparedMessages[last.id]
-    val renderParts = prepared?.parts ?: last.parts
-    if (hasVisibleAssistantBody(renderParts)) return null
-    val blocks = prepared?.blocks ?: renderParts.groupMessageParts()
-    val timeline = extractAssistantProcessTimeline(blocks)
-    if (!timeline.hasProcess) return null
-    return LiveProcessTarget(messageId = last.id, timeline = timeline)
-}
-
 @JvmName("extractAssistantProcessTimelineFromParts")
-internal fun extractAssistantProcessTimeline(parts: List<ChatMessagePart>): AssistantProcessTimeline =
-    extractAssistantProcessTimeline(parts.groupMessageParts())
+internal fun extractAssistantProcessTimeline(
+    parts: List<ChatMessagePart>,
+    isTurnActive: Boolean = true,
+): AssistantProcessTimeline = extractAssistantProcessTimeline(parts.groupMessageParts(), isTurnActive)
 
-// 从分组后的 blocks 汇总整条助手消息的统一时间线：
-// - 全部 ThinkingBlock 合并为一个有序条目流；
-// - 位于最后一个过程块之前的正文块以 ProseMarker 标记因果顺序；
-// - 同类步骤按消息级出现序号生成稳定 key，零跨帧槽位漂移。
 internal fun extractAssistantProcessTimeline(
     blocks: List<MessagePartBlock>,
+    isTurnActive: Boolean = true,
+): AssistantProcessTimeline =
+    extractTurnProcessTimeline(listOf(TurnTimelineSource.Assistant("", blocks)), isTurnActive = isTurnActive)
+
+// 从同回合多条助手消息与续跑事件汇总统一时间线：
+// - 全部 ThinkingBlock 合并为单一有序条目流；
+// - 折入的同回合 GOAL / SAME_RUN 事件以 EventMarker 呈现（点开看全文，零信息丢失）；
+// - 位于最后一个过程/事件之前的正文以 ProseMarker 标记因果顺序；
+// - isTurnActive == false（已结束/异常中断的历史回合）强制冻结运行态，杜绝空闲历史消息永久脉冲与卡死「思考中」；
+// - 同类步骤按回合级出现序号生成稳定 key，零跨帧槽位漂移。
+internal fun extractTurnProcessTimeline(
+    sources: List<TurnTimelineSource>,
+    isTurnActive: Boolean = true,
 ): AssistantProcessTimeline {
-    val lastProcessIndex = blocks.indexOfLast { it is MessagePartBlock.ThinkingBlock }
+    if (sources.isEmpty()) return AssistantProcessTimeline.Empty
+
+    // 先展平为统一项序列，定位最后一个过程/事件下标，保证尾后纯正文不产生多余 ProseMarker。
+    val flatItems = buildList {
+        sources.forEach { src ->
+            when (src) {
+                is TurnTimelineSource.Assistant -> src.blocks.forEach { add(it) }
+                is TurnTimelineSource.IntraTurnEvent -> add(src)
+            }
+        }
+    }
+    val lastProcessIndex = flatItems.indexOfLast {
+        it is MessagePartBlock.ThinkingBlock || it is TurnTimelineSource.IntraTurnEvent
+    }
     if (lastProcessIndex < 0) return AssistantProcessTimeline.Empty
 
     val entries = mutableListOf<ProcessTimelineEntry>()
     val allProcessParts = mutableListOf<ChatMessagePart>()
     var thinkOrd = 0
     var proseOrd = 0
+    var eventOrd = 0
     val toolOrd = HashMap<String, Int>()
     val hookOrd = HashMap<String, Int>()
     val imgOrd = HashMap<String, Int>()
@@ -210,6 +228,7 @@ internal fun extractAssistantProcessTimeline(
     var thinkingCount = 0
     var toolCount = 0
     var hookCount = 0
+    var eventCount = 0
     var runningToolName: String? = null
     var runningHookTitle: String? = null
     var hasFailedStep = false
@@ -224,28 +243,28 @@ internal fun extractAssistantProcessTimeline(
         }
     }
 
-    blocks.forEachIndexed { blockIndex, block ->
-        when (block) {
+    flatItems.forEachIndexed { flatIndex, item ->
+        when (item) {
             is MessagePartBlock.ThinkingBlock -> {
                 flushProseMarker()
-                allProcessParts.addAll(block.steps)
-                for (step in block.steps) {
+                allProcessParts.addAll(item.steps)
+                for (step in item.steps) {
                     when (step) {
                         is ChatMessagePart.Thinking -> {
                             thinkingCount++
                             if (step.finishedAt == null) {
-                                thinkingRunning = true
+                                if (isTurnActive) thinkingRunning = true
                             } else if (step.createdAt > 0L) {
                                 thinkingSeconds += ((step.finishedAt!! - step.createdAt) / 1000f).coerceAtLeast(0f)
                             }
                         }
                         is ChatMessagePart.Tool -> {
                             toolCount++
-                            if (step.running) runningToolName = step.name
+                            if (isTurnActive && step.running) runningToolName = step.name
                         }
                         is ChatMessagePart.Hook -> {
                             hookCount++
-                            if (step.running) {
+                            if (isTurnActive && step.running) {
                                 runningHookTitle = step.title.ifBlank { step.hookId }
                             } else if (step.status == "failed" || step.status == "blocked") {
                                 hasFailedStep = true
@@ -254,7 +273,7 @@ internal fun extractAssistantProcessTimeline(
                         else -> Unit
                     }
                 }
-                val chain = pairToolImages(block.steps)
+                val chain = pairToolImages(item.steps)
                 chain.forEach { chainStep ->
                     val stableKey = when (chainStep) {
                         is ChainStep.Think -> "think:${thinkOrd++}"
@@ -278,9 +297,23 @@ internal fun extractAssistantProcessTimeline(
                     entries.add(ProcessTimelineEntry.Step(step = chainStep, key = stableKey))
                 }
             }
+            is TurnTimelineSource.IntraTurnEvent -> {
+                flushProseMarker()
+                eventCount++
+                val body = item.message.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content }
+                entries.add(
+                    ProcessTimelineEntry.EventMarker(
+                        source = item.message.source,
+                        receiptPlacement = item.message.receiptPlacement,
+                        preview = formatProseMarkerPreview(body),
+                        body = body,
+                        key = "event:${item.message.id}:${eventOrd++}",
+                    ),
+                )
+            }
             is MessagePartBlock.ContentBlock -> {
-                if (blockIndex < lastProcessIndex) {
-                    val part = block.part
+                if (flatIndex < lastProcessIndex) {
+                    val part = item.part
                     if (part is ChatMessagePart.Text && part.content.isNotBlank()) {
                         pendingProse.add(part.content)
                     }
@@ -289,11 +322,12 @@ internal fun extractAssistantProcessTimeline(
         }
     }
 
-    val hasProcess = entries.any { it is ProcessTimelineEntry.Step }
+    val hasProcess = entries.any { it is ProcessTimelineEntry.Step || it is ProcessTimelineEntry.EventMarker }
     if (!hasProcess) return AssistantProcessTimeline.Empty
 
     val latestActivity = resolveTimelineActivity(
         allSteps = allProcessParts,
+        isTurnActive = isTurnActive,
         thinkingRunning = thinkingRunning,
         thinkingSeconds = thinkingSeconds,
         toolCount = toolCount,
@@ -307,9 +341,10 @@ internal fun extractAssistantProcessTimeline(
         thinkingCount = thinkingCount,
         toolCount = toolCount,
         hookCount = hookCount,
+        eventCount = eventCount,
         runningToolName = runningToolName,
         runningHookTitle = runningHookTitle,
-        hasRunningStep = runningToolName != null || runningHookTitle != null || thinkingRunning,
+        hasRunningStep = isTurnActive && (runningToolName != null || runningHookTitle != null || thinkingRunning),
         hasFailedStep = hasFailedStep,
         hasProcess = true,
     )
@@ -317,19 +352,22 @@ internal fun extractAssistantProcessTimeline(
 
 private fun resolveTimelineActivity(
     allSteps: List<ChatMessagePart>,
+    isTurnActive: Boolean,
     thinkingRunning: Boolean,
     thinkingSeconds: Float,
     toolCount: Int,
     hookCount: Int,
 ): SegmentActivity {
-    for (index in allSteps.indices.reversed()) {
-        when (val step = allSteps[index]) {
-            is ChatMessagePart.Tool -> if (step.running) return SegmentActivity.Tooling(step.name)
-            is ChatMessagePart.Hook -> if (step.running) return SegmentActivity.Hooking(step.title.ifBlank { step.hookId })
-            else -> Unit
+    if (isTurnActive) {
+        for (index in allSteps.indices.reversed()) {
+            when (val step = allSteps[index]) {
+                is ChatMessagePart.Tool -> if (step.running) return SegmentActivity.Tooling(step.name)
+                is ChatMessagePart.Hook -> if (step.running) return SegmentActivity.Hooking(step.title.ifBlank { step.hookId })
+                else -> Unit
+            }
         }
+        if (thinkingRunning) return SegmentActivity.Thinking
     }
-    if (thinkingRunning) return SegmentActivity.Thinking
     return SegmentActivity.Done(thinkingSeconds, toolCount, hookCount)
 }
 
@@ -338,7 +376,7 @@ internal fun formatProseMarkerPreview(raw: String): String {
         .replace('\r', ' ')
         .replace('\n', ' ')
         .trim()
-        .replace(Regex("\\s+"), " ")
+        .replace(WhitespaceRegex, " ")
     if (collapsed.isEmpty()) return ""
     return if (collapsed.length <= ProseMarkerMaxChars) {
         collapsed
@@ -356,27 +394,71 @@ internal fun List<ProcessTimelineEntry>.timelineLinksAt(index: Int): StepTimelin
     return StepTimelineLinks(above = prevHasNode, below = nextHasNode)
 }
 
-// 统一摘要文案：复用于气泡顶触发行、底部悬浮胶囊与执行过程抽屉头部（零原始 JSON、零 Emoji）。
+// 统一摘要文案：执行过程底抽屉头部使用（零原始 JSON、零 Emoji）。
 @Composable
 internal fun processTimelineLabel(timeline: AssistantProcessTimeline): String = when (val act = timeline.activity) {
     SegmentActivity.Thinking -> stringResource(R.string.chat_process_thinking)
     is SegmentActivity.Tooling -> stringResource(R.string.chat_process_tooling, act.name)
     is SegmentActivity.Hooking -> stringResource(R.string.chat_process_hooking, act.title)
-    is SegmentActivity.Done -> when {
-        timeline.thinkingCount == 0 && act.tools > 0 && act.hooks > 0 ->
-            stringResource(R.string.chat_process_done_tools_only_hooks, act.tools, act.hooks)
-        timeline.thinkingCount == 0 && act.tools > 0 ->
-            stringResource(R.string.chat_process_done_tools_only, act.tools)
-        act.hooks > 0 && act.tools == 0 && timeline.thinkingCount == 0 ->
-            stringResource(R.string.chat_process_done_hooks, act.hooks)
-        act.hooks > 0 && act.tools > 0 ->
-            stringResource(R.string.chat_process_done_tools_hooks, act.seconds, act.tools, act.hooks)
-        act.hooks > 0 ->
-            stringResource(R.string.chat_process_done_thinking_hooks, act.seconds, act.hooks)
-        act.tools > 0 ->
-            stringResource(R.string.chat_process_done_tools, act.seconds, act.tools)
-        else ->
-            stringResource(R.string.chat_process_done_thinking, act.seconds)
+    is SegmentActivity.Done -> {
+        if (timeline.thinkingCount == 0 && act.tools == 0 && act.hooks == 0 && timeline.eventCount > 0) {
+            stringResource(R.string.chat_process_done_events, timeline.eventCount)
+        } else {
+            val base = when {
+                timeline.thinkingCount == 0 && act.tools > 0 && act.hooks > 0 ->
+                    stringResource(R.string.chat_process_done_tools_only_hooks, act.tools, act.hooks)
+                timeline.thinkingCount == 0 && act.tools > 0 ->
+                    stringResource(R.string.chat_process_done_tools_only, act.tools)
+                act.hooks > 0 && act.tools == 0 && timeline.thinkingCount == 0 ->
+                    stringResource(R.string.chat_process_done_hooks, act.hooks)
+                act.hooks > 0 && act.tools > 0 ->
+                    stringResource(R.string.chat_process_done_tools_hooks, act.seconds, act.tools, act.hooks)
+                act.hooks > 0 ->
+                    stringResource(R.string.chat_process_done_thinking_hooks, act.seconds, act.hooks)
+                act.tools > 0 ->
+                    stringResource(R.string.chat_process_done_tools, act.seconds, act.tools)
+                else ->
+                    stringResource(R.string.chat_process_done_thinking, act.seconds)
+            }
+            if (timeline.eventCount > 0) {
+                stringResource(R.string.chat_process_done_with_events, base, timeline.eventCount)
+            } else {
+                base
+            }
+        }
+    }
+}
+
+// 回合顶栏右侧紧凑「流程」胶囊文案（360dp 窄屏与 1.3x 字体下不挤压头像与名称）。
+@Composable
+internal fun turnProcessPillLabel(timeline: AssistantProcessTimeline): String = when (val act = timeline.activity) {
+    SegmentActivity.Thinking -> stringResource(R.string.chat_process_pill_thinking)
+    is SegmentActivity.Tooling -> stringResource(R.string.chat_process_pill_tooling, act.name)
+    is SegmentActivity.Hooking -> stringResource(R.string.chat_process_pill_hooking, act.title)
+    is SegmentActivity.Done -> {
+        val totalNonThinking = act.tools + act.hooks + timeline.eventCount
+        when {
+            timeline.thinkingCount == 0 && act.tools == 0 && act.hooks == 0 && timeline.eventCount > 0 ->
+                stringResource(R.string.chat_process_pill_done_events, timeline.eventCount)
+            timeline.eventCount > 0 && (act.tools > 0 || act.hooks > 0) ->
+                stringResource(R.string.chat_process_pill_done_events, timeline.thinkingCount + totalNonThinking)
+            timeline.thinkingCount == 0 && act.tools > 0 && act.hooks > 0 ->
+                stringResource(R.string.chat_process_pill_done_tools_hooks, act.tools, act.hooks)
+            timeline.thinkingCount == 0 && act.tools > 0 ->
+                stringResource(R.string.chat_process_pill_done_tools_only, act.tools)
+            timeline.thinkingCount == 0 && act.hooks > 0 ->
+                stringResource(R.string.chat_process_pill_done_hooks, act.hooks)
+            act.hooks > 0 && act.tools > 0 ->
+                stringResource(R.string.chat_process_pill_done_events, timeline.thinkingCount + totalNonThinking)
+            act.hooks > 0 ->
+                stringResource(R.string.chat_process_pill_done_thinking_hooks, act.seconds, act.hooks)
+            act.tools > 0 ->
+                stringResource(R.string.chat_process_pill_done_tools, act.seconds, act.tools)
+            timeline.eventCount > 0 ->
+                stringResource(R.string.chat_process_pill_done_thinking_events, act.seconds, timeline.eventCount)
+            else ->
+                stringResource(R.string.chat_process_pill_done_thinking, act.seconds)
+        }
     }
 }
 
@@ -388,6 +470,7 @@ internal fun processTimelineIcon(timeline: AssistantProcessTimeline): ImageVecto
     is SegmentActivity.Done -> when {
         timeline.thinkingCount == 0 && act.tools > 0 -> AppIcons.Settings_Mcp
         timeline.thinkingCount == 0 && act.hooks > 0 -> AppIcons.Settings_Tools
+        timeline.thinkingCount == 0 && timeline.eventCount > 0 -> AppIcons.Model_TagArrow
         else -> AppIcons.Model_Thinking
     }
 }

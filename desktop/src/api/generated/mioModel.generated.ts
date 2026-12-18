@@ -11,13 +11,13 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-// Source: core-rs/crates/mio-model/src/chat.rs:15
+// Source: core-rs/crates/mio-model/src/chat.rs:22
 export type ChatRole = "User" | "Assistant";
 
-// Source: core-rs/crates/mio-model/src/chat.rs:38
+// Source: core-rs/crates/mio-model/src/chat.rs:53
 export type ReceiptPlacement = "SAME_RUN" | "NEW_RUN";
 
-// Source: core-rs/crates/mio-model/src/chat.rs:62
+// Source: core-rs/crates/mio-model/src/chat.rs:80
 export type ChatMessagePart =
   | { type: "thinking"; content: string; createdAt: number; finishedAt?: number | null; signature?: string | null }
   | { type: "text"; content: string }
@@ -31,7 +31,7 @@ export type ChatMessagePart =
   | { type: "mcp_app"; serverId: string; toolName: string; resourceUri: string; title: string; arguments: string; resultJson: string }
   | { type: "hook"; hookId: string; stage: string; title: string; detail: string; status: string; durationMs?: number | null; running: boolean };
 
-// Source: core-rs/crates/mio-model/src/chat.rs:171
+// Source: core-rs/crates/mio-model/src/chat.rs:189
 export interface ChatMessage {
   id: string;
   role: ChatRole;
@@ -67,16 +67,16 @@ export interface ChatMessageInput {
   receiptPlacement?: ReceiptPlacement | null;
 }
 
-// Source: core-rs/crates/mio-model/src/chat.rs:211
+// Source: core-rs/crates/mio-model/src/chat.rs:229
 export interface SessionTimeline {
   messages: ChatMessage[];
   versions: Record<string, string[]>;
 }
 
-// Source: core-rs/crates/mio-model/src/chat.rs:217
+// Source: core-rs/crates/mio-model/src/chat.rs:235
 export type TimelineWindowMode = "Around" | "Before" | "After" | "Refresh";
 
-// Source: core-rs/crates/mio-model/src/chat.rs:227
+// Source: core-rs/crates/mio-model/src/chat.rs:245
 export interface TimelineWindowRequest {
   anchorId?: string | null;
   mode: TimelineWindowMode;
@@ -90,7 +90,7 @@ export interface TimelineWindowRequestInput {
   fallbackId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/chat.rs:240
+// Source: core-rs/crates/mio-model/src/chat.rs:258
 export interface TimelineWindow {
   timeline: SessionTimeline;
   hasOlder: boolean;
@@ -98,7 +98,7 @@ export interface TimelineWindow {
   restoredAnchorId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/chat.rs:250
+// Source: core-rs/crates/mio-model/src/chat.rs:268
 export interface Assistant {
   id: string;
   name: string;
@@ -122,10 +122,10 @@ export interface AssistantInput {
   alternateGreetings?: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/chat.rs:272
+// Source: core-rs/crates/mio-model/src/chat.rs:290
 export type SessionType = "MAIN" | "SUBAGENT";
 
-// Source: core-rs/crates/mio-model/src/chat.rs:289
+// Source: core-rs/crates/mio-model/src/chat.rs:307
 export interface ChatSession {
   id: string;
   title: string;

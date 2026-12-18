@@ -206,6 +206,19 @@
     <string name="chat_process_done_hooks">已执行 %1$d 项钩子</string>
     <string name="chat_process_done_thinking_hooks">已思考 %1$.1f 秒 · %2$d 项钩子</string>
     <string name="chat_process_done_tools_hooks">已思考 %1$.1f 秒 · %2$d 个工具 · %3$d 项钩子</string>
+    <string name="chat_process_done_with_events">%1$s · 续跑 %2$d 步</string>
+    <string name="chat_process_done_events">已续跑 %1$d 步</string>
+    <string name="chat_process_pill_thinking">思考中</string>
+    <string name="chat_process_pill_tooling">调用 %1$s</string>
+    <string name="chat_process_pill_hooking">执行 %1$s</string>
+    <string name="chat_process_pill_done_thinking">思考 %1$.1fs</string>
+    <string name="chat_process_pill_done_tools">思考 %1$.1fs · %2$d工具</string>
+    <string name="chat_process_pill_done_tools_only">%1$d 个工具</string>
+    <string name="chat_process_pill_done_hooks">%1$d 项钩子</string>
+    <string name="chat_process_pill_done_tools_hooks">%1$d工具 · %2$d钩子</string>
+    <string name="chat_process_pill_done_thinking_hooks">思考 %1$.1fs · %2$d钩子</string>
+    <string name="chat_process_pill_done_thinking_events">思考 %1$.1fs · %2$d步</string>
+    <string name="chat_process_pill_done_events">流程 · %1$d步</string>
     <string name="chat_process_sheet_title">执行过程</string>
     <string name="chat_process_sheet_running">进行中</string>
     <string name="chat_process_sheet_failed">含失败步骤</string>
@@ -293,6 +306,7 @@
     <string name="event_trigger_subagent_new_run">子代理报告 · 本批另起一轮</string>
     <string name="event_trigger_job">后台任务完成</string>
     <string name="event_trigger_external">外部请求</string>
+    <string name="event_trigger_memory">记忆触发</string>
     <string name="event_trigger_default">事件触发</string>
 
     <string name="chat_flow_runs">流程运行</string>

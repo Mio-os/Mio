@@ -51,26 +51,31 @@ private val TriggerShape = RoundedCornerShape(16.dp)
 private val TriggerBodyMaxHeight = 240.dp
 private val TriggerTimeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
-internal fun ChatMessage.triggerTitleRes(): Int = when (source) {
-    MessageSource.SCHEDULE -> R.string.event_trigger_schedule
-    MessageSource.GOAL -> R.string.event_trigger_goal
-    MessageSource.SUBAGENT -> when (receiptPlacement) {
-        ReceiptPlacement.SAME_RUN -> R.string.event_trigger_subagent_same_run
-        ReceiptPlacement.NEW_RUN -> R.string.event_trigger_subagent_new_run
-        null -> R.string.event_trigger_subagent
+internal fun triggerTitleResOf(source: String, receiptPlacement: ReceiptPlacement?): Int =
+    when (source.trim().lowercase(Locale.ROOT)) {
+        MessageSource.SCHEDULE -> R.string.event_trigger_schedule
+        MessageSource.GOAL -> R.string.event_trigger_goal
+        MessageSource.SUBAGENT -> when (receiptPlacement) {
+            ReceiptPlacement.SAME_RUN -> R.string.event_trigger_subagent_same_run
+            ReceiptPlacement.NEW_RUN -> R.string.event_trigger_subagent_new_run
+            null -> R.string.event_trigger_subagent
+        }
+        MessageSource.JOB -> R.string.event_trigger_job
+        MessageSource.EXTERNAL -> R.string.event_trigger_external
+        MessageSource.MEMORY -> R.string.event_trigger_memory
+        else -> R.string.event_trigger_default
     }
-    MessageSource.JOB -> R.string.event_trigger_job
-    MessageSource.EXTERNAL -> R.string.event_trigger_external
-    else -> R.string.event_trigger_default
-}
+
+internal fun ChatMessage.triggerTitleRes(): Int = triggerTitleResOf(source, receiptPlacement)
 
 // 事件来源 → 触发卡图标（AppIcons 自绘收口）。
-private fun triggerIconOf(source: String) = when (source) {
+internal fun triggerIconOf(source: String) = when (source.trim().lowercase(Locale.ROOT)) {
     MessageSource.SCHEDULE -> AppIcons.History
     MessageSource.GOAL -> AppIcons.Model_TagArrow
     MessageSource.SUBAGENT -> AppIcons.Agent
     MessageSource.JOB -> AppIcons.Chat_Duration
     MessageSource.EXTERNAL -> AppIcons.Open_External
+    MessageSource.MEMORY -> AppIcons.Settings_Memory
     else -> AppIcons.History
 }
 

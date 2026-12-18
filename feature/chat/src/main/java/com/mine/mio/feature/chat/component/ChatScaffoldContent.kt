@@ -40,31 +40,24 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
-import com.mine.mio.core.domain.session.HistoryPage
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.ChatChromeState
-import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.composer.ComposerBar
 import com.mine.mio.feature.chat.composer.ComposerBindings
 import com.mine.mio.feature.chat.composer.ComposerGlass
 import com.mine.mio.feature.chat.composer.ConfigBoxMenuController
-import com.mine.mio.feature.chat.composer.LiveExecutionPillHost
 import com.mine.mio.feature.chat.composer.SlashCommandPopup
 import com.mine.mio.feature.chat.composer.LocalComposerGlass
 import com.mine.mio.feature.chat.composer.SessionView
-import com.mine.mio.feature.chat.composer.isSlashPopupVisible
 import com.mine.mio.feature.chat.composer.rememberConfigBoxMenuController
 import com.mine.mio.feature.chat.history.SessionHistoryPane
 import com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
-import com.mine.mio.feature.chat.message.compactingStatusOf
 import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetHost
 import com.mine.mio.feature.chat.message.parts.resolveSheetMessageAfterSessionChange
-import com.mine.mio.feature.chat.message.retryLabel
 import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -106,7 +99,6 @@ internal fun ChatScaffoldContent(
     taskBar: @Composable () -> Unit = {},
     taskOverlay: @Composable () -> Unit = {},
     slashOverlay: @Composable () -> Unit = {},
-    suppressLiveExecutionPill: Boolean = false,
     configMenuController: ConfigBoxMenuController = rememberConfigBoxMenuController(),
     browserPane: (@Composable (Modifier) -> Unit)? = null,
     effectiveConfig: SessionConfig? = null,
@@ -249,32 +241,16 @@ internal fun ChatScaffoldContent(
                     }
                 }
             }
-            // 独立上层悬浮层：承载实时执行胶囊、5 类任务展开卡与斜杠命令面板，锚定在输入栏与小胶囊条正上方，
-            // 不参与 Scaffold.bottomBar 高度测量，展开/收起零顶起聊天记录；胶囊先绘制于底 Z 序，确保任务/斜杠面板始终在上。
+            // 独立上层悬浮层：承载 5 类任务展开卡与斜杠命令面板，锚定在输入栏与小胶囊条正上方，
+            // 不参与 Scaffold.bottomBar 高度测量，展开/收起零顶起聊天记录。
             if (view == SessionView.Chat) {
                 val overlayBottom = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
-                val slashPopupActive = remember(chrome.draft, composer.slashCommands) {
-                    isSlashPopupVisible(chrome.draft, composer.slashCommands)
-                }
-                val liveRetryLabel = chrome.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
-                val liveCompactingStatus = compactingStatusOf(chrome.activityLabel)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = overlayBottom),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
-                    LiveExecutionPillHost(
-                        generating = chrome.generating,
-                        sessionId = chrome.sessionId,
-                        preparedPagesFlow = preparedPagesFlow,
-                        suppressed = suppressLiveExecutionPill || slashPopupActive,
-                        hazeState = composer.hazeState,
-                        retryLabel = liveRetryLabel,
-                        statusLabel = liveCompactingStatus,
-                        onOpenSheet = openProcessSheet,
-                        modifier = Modifier.align(Alignment.BottomStart),
-                    )
                     Column(modifier = Modifier.fillMaxWidth()) {
                         taskOverlay()
                         slashOverlay()

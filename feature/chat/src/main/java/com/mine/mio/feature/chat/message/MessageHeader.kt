@@ -3,6 +3,7 @@ package com.mine.mio.feature.chat.message
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -46,6 +47,7 @@ internal fun MessageHeader(
     createdAt: Long,
     surging: Boolean = false,
     modelId: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     // 用户侧：头像开关关闭则整行不显示；助手侧：始终显示（二选一只换头像内容）
@@ -56,16 +58,28 @@ internal fun MessageHeader(
     val ownModel = config.modelIndex[modelId]
 
     if (!isUser) {
-        Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-            AssistantHeaderAvatar(config = config, surging = surging, ownModel = ownModel)
-            HeaderTextColumn(
-                name = when (config.assistantHeader) {
-                    AssistantHeaderDisplay.Assistant -> config.assistantName
-                    AssistantHeaderDisplay.Model -> ownModel?.displayName ?: config.modelName
-                },
-                timeText = timeText,
-                modifier = Modifier.padding(start = HeaderAvatarGap),
-            )
+        Row(
+            modifier = modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AssistantHeaderAvatar(config = config, surging = surging, ownModel = ownModel)
+                HeaderTextColumn(
+                    name = when (config.assistantHeader) {
+                        AssistantHeaderDisplay.Assistant -> config.assistantName
+                        AssistantHeaderDisplay.Model -> ownModel?.displayName ?: config.modelName
+                    },
+                    timeText = timeText,
+                    modifier = Modifier.padding(start = HeaderAvatarGap),
+                )
+            }
+            if (trailing != null) {
+                Spacer(Modifier.width(HeaderAvatarGap))
+                trailing()
+            }
         }
     } else {
         Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
@@ -107,6 +121,7 @@ private fun HeaderTextColumn(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.textColors.tertiary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

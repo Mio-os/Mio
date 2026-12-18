@@ -5,7 +5,9 @@ import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/a
 import type { LiveReplyOverlay } from "@/store/chatStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { ListAnchorProvider } from "./ListAnchorContext";
+import { EventTriggerCard } from "./EventTriggerCard";
 import { MessageBubble } from "./MessageBubble";
+import { computeDesktopTurnStep, scanDesktopTurnMeta, type DesktopTurnRowMeta } from "./turnGrouping";
 import { useTimelineScroll, type TimelineRenderItem } from "./useTimelineScroll";
 
 interface MessageTimelineProps {
@@ -72,6 +74,8 @@ export function MessageTimeline({
 }: MessageTimelineProps) {
   const pinUserMessage = usePreferencesStore((s) => s.pinUserMessage);
   const showMessageNav = usePreferencesStore((s) => s.showMessageNav);
+  const assistantHeaderMode = usePreferencesStore((s) => s.assistantHeaderMode);
+  const showDateTime = usePreferencesStore((s) => s.showDateTime);
   const bgMode = usePreferencesStore((s) => s.bgMode);
   const bgSolidColor = usePreferencesStore((s) => s.bgSolidColor);
 
@@ -146,6 +150,46 @@ export function MessageTimeline({
     scrollElementRef,
   });
 
+  // 仅对落库可见历史切片扫描 Turn 元信息（流式增量只追加/更新末尾 liveReply 时零重读历史消息 parts，保活 React.memo）
+  const liveReplyId = liveReply?.replyId ?? null;
+  const replacingMessageId = liveReply?.replacingMessageId ?? null;
+  const persistedTurnScan = useMemo(() => {
+    const startIdx = Math.min(scroll.hiddenOlderCount, messages.length);
+    let endIdx = messages.length;
+    if (liveReplyId) {
+      const existingIdx = messages.findIndex(
+        (m) => m.id === liveReplyId || (Boolean(replacingMessageId) && m.id === replacingMessageId),
+      );
+      if (existingIdx >= 0 && existingIdx >= startIdx) {
+        endIdx = existingIdx;
+      }
+    }
+    const persistedSlice: Array<{ message: ChatMessage; streaming: boolean }> = [];
+    for (let i = startIdx; i < endIdx; i++) {
+      persistedSlice.push({ message: messages[i], streaming: false });
+    }
+    return scanDesktopTurnMeta(persistedSlice, assistantHeaderMode, selectedModelId);
+  }, [messages, scroll.hiddenOlderCount, liveReplyId, replacingMessageId, assistantHeaderMode, selectedModelId]);
+
+  const turnMeta = useMemo<DesktopTurnRowMeta[]>(() => {
+    if (persistedTurnScan.meta.length === scroll.visibleItems.length) {
+      return persistedTurnScan.meta;
+    }
+    const out = persistedTurnScan.meta.slice();
+    let state = persistedTurnScan.endState;
+    for (let i = persistedTurnScan.meta.length; i < scroll.visibleItems.length; i++) {
+      const step = computeDesktopTurnStep(
+        scroll.visibleItems[i].message,
+        assistantHeaderMode,
+        selectedModelId,
+        state,
+      );
+      out.push(step.row);
+      state = step.nextState;
+    }
+    return out;
+  }, [persistedTurnScan, scroll.visibleItems, assistantHeaderMode, selectedModelId]);
+
   if (loading) {
     return (
       <div className="flex h-full w-full items-center justify-center">
@@ -202,6 +246,7 @@ export function MessageTimeline({
             )}
 
             {scroll.visibleItems.map((item, idx) => {
+              const rowMeta = turnMeta[idx];
               const modelInfo = item.message.modelId
                 ? modelMap.get(item.message.modelId)
                 : undefined;
@@ -221,31 +266,37 @@ export function MessageTimeline({
                   }
                 >
                   <div>
-                    <MessageBubble
-                      message={item.message}
-                      modelLabel={modelInfo ? modelInfo.name || modelInfo.wireId : undefined}
-                      modelWireId={modelInfo?.wireId}
-                      assistantName={assistantName}
-                      userName={userName}
-                      userAvatarUrl={userAvatarUrl}
-                      displayRegexScripts={displayRegexScripts}
-                      messageDepth={messageDepth}
-                      liveUsage={item.streaming ? liveStats?.usage : undefined}
-                      liveStats={item.streaming ? liveStats?.stats : undefined}
-                      liveView={item.streaming ? liveView : undefined}
-                      versions={isGreeting ? versions[item.message.id] : undefined}
-                      isGreeting={isGreeting}
-                      hasDownstreamMessages={hasDownstreamMessages}
-                      streaming={item.streaming}
-                      sessionBusy={sessionBusy}
-                      onRegenerate={onRegenerate}
-                      onEditMessage={onEditMessage}
-                      onResetAfter={onResetAfter}
-                      onUnfoldSummary={onUnfoldSummary}
-                      onDelete={onDelete}
-                      onSelectVersion={onSelectVersion}
-                      onA2uiAction={onA2uiAction}
-                    />
+                    {rowMeta?.isEventTrigger ? (
+                      <EventTriggerCard message={item.message} showDateTime={showDateTime} />
+                    ) : (
+                      <MessageBubble
+                        message={item.message}
+                        modelLabel={modelInfo ? modelInfo.name || modelInfo.wireId : undefined}
+                        modelWireId={modelInfo?.wireId}
+                        assistantName={assistantName}
+                        userName={userName}
+                        userAvatarUrl={userAvatarUrl}
+                        displayRegexScripts={displayRegexScripts}
+                        messageDepth={messageDepth}
+                        liveUsage={item.streaming ? liveStats?.usage : undefined}
+                        liveStats={item.streaming ? liveStats?.stats : undefined}
+                        liveView={item.streaming ? liveView : undefined}
+                        versions={isGreeting ? versions[item.message.id] : undefined}
+                        isGreeting={isGreeting}
+                        showAssistantHeader={rowMeta?.showAssistantHeader}
+                        isTurnContinuation={rowMeta?.isTurnContinuation}
+                        hasDownstreamMessages={hasDownstreamMessages}
+                        streaming={item.streaming}
+                        sessionBusy={sessionBusy}
+                        onRegenerate={onRegenerate}
+                        onEditMessage={onEditMessage}
+                        onResetAfter={onResetAfter}
+                        onUnfoldSummary={onUnfoldSummary}
+                        onDelete={onDelete}
+                        onSelectVersion={onSelectVersion}
+                        onA2uiAction={onA2uiAction}
+                      />
+                    )}
                   </div>
                 </div>
               );

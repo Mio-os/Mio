@@ -9,6 +9,13 @@ pub mod message_source {
     pub const JOB: &str = "job";
     pub const EXTERNAL: &str = "external";
     pub const MEMORY: &str = "memory";
+
+    pub fn normalize(raw: Option<&str>) -> String {
+        match raw.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(s) => s.to_ascii_lowercase(),
+            None => USER.to_string(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -18,11 +25,19 @@ pub enum ChatRole {
 }
 
 impl ChatRole {
-    pub fn parse_db(raw: &str) -> Self {
-        match raw.trim() {
-            "User" => Self::User,
-            _ => Self::Assistant,
+    pub fn try_parse_db(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("user") {
+            Some(Self::User)
+        } else if trimmed.eq_ignore_ascii_case("assistant") {
+            Some(Self::Assistant)
+        } else {
+            None
         }
+    }
+
+    pub fn parse_db(raw: &str) -> Self {
+        Self::try_parse_db(raw).unwrap_or(Self::Assistant)
     }
 
     pub fn as_db_str(self) -> &'static str {
@@ -42,10 +57,13 @@ pub enum ReceiptPlacement {
 
 impl ReceiptPlacement {
     pub fn parse_db(raw: &str) -> Option<Self> {
-        match raw.trim() {
-            "SAME_RUN" => Some(Self::SameRun),
-            "NEW_RUN" => Some(Self::NewRun),
-            _ => None,
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("SAME_RUN") {
+            Some(Self::SameRun)
+        } else if trimmed.eq_ignore_ascii_case("NEW_RUN") {
+            Some(Self::NewRun)
+        } else {
+            None
         }
     }
 
@@ -311,4 +329,46 @@ pub struct ChatSession {
     pub depth: i32,
     #[serde(default)]
     pub dispatched_by_automation: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chat_role_parse_db_accepts_all_ascii_casings_and_rejects_unknown() {
+        for raw in ["User", "USER", "user", "  uSeR  "] {
+            assert_eq!(ChatRole::try_parse_db(raw), Some(ChatRole::User), "raw={raw}");
+            assert_eq!(ChatRole::parse_db(raw), ChatRole::User, "raw={raw}");
+        }
+        for raw in ["Assistant", "ASSISTANT", "assistant", " Assistant "] {
+            assert_eq!(
+                ChatRole::try_parse_db(raw),
+                Some(ChatRole::Assistant),
+                "raw={raw}"
+            );
+            assert_eq!(ChatRole::parse_db(raw), ChatRole::Assistant, "raw={raw}");
+        }
+        for unknown in ["", "   ", "system", "tool", "bogus"] {
+            assert_eq!(ChatRole::try_parse_db(unknown), None, "unknown={unknown}");
+            assert_eq!(ChatRole::parse_db(unknown), ChatRole::Assistant);
+        }
+    }
+
+    #[test]
+    fn receipt_placement_and_source_normalize_case_insensitively() {
+        assert_eq!(ReceiptPlacement::parse_db("SAME_RUN"), Some(ReceiptPlacement::SameRun));
+        assert_eq!(ReceiptPlacement::parse_db(" same_run "), Some(ReceiptPlacement::SameRun));
+        assert_eq!(ReceiptPlacement::parse_db("new_run"), Some(ReceiptPlacement::NewRun));
+        assert_eq!(ReceiptPlacement::parse_db("New_Run"), Some(ReceiptPlacement::NewRun));
+        assert_eq!(ReceiptPlacement::parse_db(""), None);
+        assert_eq!(ReceiptPlacement::parse_db("INVALID"), None);
+
+        assert_eq!(message_source::normalize(None), "user");
+        assert_eq!(message_source::normalize(Some("")), "user");
+        assert_eq!(message_source::normalize(Some("   ")), "user");
+        assert_eq!(message_source::normalize(Some(" USER ")), "user");
+        assert_eq!(message_source::normalize(Some("  GOAL ")), "goal");
+        assert_eq!(message_source::normalize(Some("SubAgent")), "subagent");
+    }
 }

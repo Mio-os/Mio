@@ -259,9 +259,14 @@ object KernelWire {
         element?.jsonArray?.mapNotNull { row ->
             runCatching {
                 val o = row.jsonObject
+                val parsedRole = when (str(o, "role").trim().lowercase(java.util.Locale.ROOT)) {
+                    "user" -> ChatRole.User
+                    "assistant" -> ChatRole.Assistant
+                    else -> error("unknown role")
+                }
                 ChatMessage(
                     id = str(o, "id"),
-                    role = ChatRole.valueOf(str(o, "role")),
+                    role = parsedRole,
                     parts = decodeParts(o["parts"]),
                     slotId = opt(o, "slotId"),
                     slotOrder = o["slotOrder"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,

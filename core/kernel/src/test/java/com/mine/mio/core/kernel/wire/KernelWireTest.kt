@@ -189,4 +189,26 @@ class KernelWireTest {
         assertEquals(16, types.size)
         assertEquals(16, types.distinct().size)
     }
+
+    @Test
+    fun `历史消息 role 解码忽略大小写并丢弃未知 role`() {
+        val raw = buildJsonObject {
+            put("kind", "regenerate")
+            put("sessionId", sid)
+            put("targetMessageId", "a1")
+            put("source", "USER")
+            put("replyId", "r10")
+            put("assistantId", "a1")
+            put(
+                "promptHistory",
+                kotlinx.serialization.json.buildJsonArray {
+                    add(buildJsonObject { put("id", "u1"); put("role", "USER"); put("parts", kotlinx.serialization.json.buildJsonArray {}) })
+                    add(buildJsonObject { put("id", "a1"); put("role", "assistant"); put("parts", kotlinx.serialization.json.buildJsonArray {}) })
+                    add(buildJsonObject { put("id", "bad"); put("role", "system"); put("parts", kotlinx.serialization.json.buildJsonArray {}) })
+                },
+            )
+        }
+        val decoded = KernelWire.decodeRequest(raw) as TurnRequest.Regenerate
+        assertEquals(listOf("u1" to ChatRole.User, "a1" to ChatRole.Assistant), decoded.promptHistory.map { it.id to it.role })
+    }
 }

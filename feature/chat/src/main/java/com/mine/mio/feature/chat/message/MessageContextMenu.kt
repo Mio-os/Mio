@@ -39,7 +39,7 @@ internal fun MessageContextMenu(
     hazeState: HazeState?,
     ttsPhase: TtsPlaybackPhase?,
     onDismiss: () -> Unit,
-    onCopy: () -> Unit,
+    onCopy: (() -> Unit)?,
     onRetry: (() -> Unit)?,
     onListen: (() -> Unit)?,
     onSelect: (() -> Unit)?,
@@ -58,7 +58,7 @@ internal fun MessageContextMenu(
             properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
         ) {
             Column(Modifier.surface(style, MaterialTheme.shapes.large, hazeState)) {
-                MenuAction(AppIcons.Chat_CopyOutline, com.mine.mio.core.contentui.R.string.chat_copy, onClick = { onDismiss(); onCopy() })
+                onCopy?.let { MenuAction(AppIcons.Chat_CopyOutline, com.mine.mio.core.contentui.R.string.chat_copy, onClick = { onDismiss(); it() }) }
                 onRetry?.let { MenuAction(AppIcons.Chat_Retry, R.string.chat_message_retry) { onDismiss(); it() } }
                 if (ttsPhase != null && onListen != null) VoiceMenuAction(ttsPhase) { onDismiss(); onListen() }
                 onSelect?.let { MenuAction(AppIcons.Chat_Text, R.string.chat_message_select_text, onClick = it) }
