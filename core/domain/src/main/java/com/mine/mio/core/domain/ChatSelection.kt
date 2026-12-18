@@ -6,9 +6,14 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 
 // 应用级「当前选中」状态（模型/助手/会话）：内存真值 + DataStore 持久指针（重启恢复），供各 feature 消费。
 // 构造期用 [SelectionStore.startupSnapshot] 同步预填三指针实现首帧即目标会话；一切写盘走 [SelectionWriter] 单队列串行执行。
@@ -40,18 +45,36 @@ class ChatSelection(
     private val _activeNodeId = MutableStateFlow(com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID)
     val activeNodeId: StateFlow<String> = _activeNodeId.asStateFlow()
 
-    val draftWorkspace = MutableStateFlow<com.mine.mio.core.model.SessionConfig?>(null)
+    // 未落户新会话稀疏草稿覆写，按 (nodeId, workspaceId) 严格隔离：
+    // 绝不改写 GLOBAL 或 Workspace 默认；发送落库 / 显式新建会话 / 设为工作区默认后清空。
+    private val _draftConfigPatches = MutableStateFlow<Map<Pair<String, String>, JsonObject>>(emptyMap())
 
-    fun applyDraftWorkspace(config: com.mine.mio.core.model.SessionConfig): com.mine.mio.core.model.SessionConfig =
-        draftWorkspace.value?.let { draft ->
-            draftWorkspace.value = null
-            config.copy(
-                workenvId = draft.workenvId,
-                workspaceContext = draft.workspaceContext,
-                workspaceBindingId = draft.workspaceBindingId,
-                workspaceCwd = draft.workspaceCwd,
-            )
-        } ?: config
+    private fun draftScopeKey(workspaceId: String, nodeId: String = _activeNodeId.value): Pair<String, String> =
+        nodeId to workspaceId.trim().ifBlank { DEFAULT_WORKSPACE_ID }
+
+    fun observeDraftPatch(workspaceId: String): Flow<JsonObject> =
+        combine(_activeNodeId, _draftConfigPatches) { nodeId, map ->
+            map[draftScopeKey(workspaceId, nodeId)] ?: JsonObject(emptyMap())
+        }.distinctUntilChanged()
+
+    fun draftPatch(workspaceId: String): JsonObject =
+        _draftConfigPatches.value[draftScopeKey(workspaceId)] ?: JsonObject(emptyMap())
+
+    fun setDraftPatch(workspaceId: String, patch: JsonObject) {
+        val key = draftScopeKey(workspaceId)
+        val cleaned = JsonObject(patch.filterValues { it !is JsonNull })
+        val next = _draftConfigPatches.value.toMutableMap()
+        if (cleaned.isEmpty()) next.remove(key) else next[key] = cleaned
+        _draftConfigPatches.value = next
+    }
+
+    fun clearDraft(workspaceId: String) {
+        val key = draftScopeKey(workspaceId)
+        val current = _draftConfigPatches.value
+        if (key in current) {
+            _draftConfigPatches.value = current - key
+        }
+    }
 
     // 首帧预填的会话指针：权威校验失效时只撤销此值
     private var primedSessionId: String? = null
@@ -97,9 +120,30 @@ class ChatSelection(
     fun selectWorkspace(workspaceId: String) {
         val next = workspaceId.trim()
         if (_currentWorkspaceId.value != next) {
-            draftWorkspace.value = null
             _currentWorkspaceId.value = next
         }
+    }
+
+    // 原子切换工作区与对应会话：保证 activeSessionId 要么为 null（属于该工作区的待发新会话），要么严格属于目标工作区，
+    // 彻底杜绝「侧边栏在 WS2、主屏幕仍卡在 WS1 会话」的左右脑分裂态。
+    fun switchWorkspace(workspaceId: String, sessionId: String?, assistantId: String = "") {
+        val nextWs = workspaceId.trim()
+        val nextSid = sessionId?.trim()?.takeIf { it.isNotEmpty() }
+        val nextAssistant = if (nextSid == null) "" else assistantId.trim()
+        val fromAssistant = _currentAssistantId.value
+        if (fromAssistant.isNotBlank() && fromAssistant != nextAssistant) {
+            lastSessionByAssistant[fromAssistant] = _selectedSessionId.value.orEmpty()
+        }
+        selectionTouched = true
+        primedAssistantId = null
+        primedSessionId = null
+        _currentWorkspaceId.value = nextWs
+        _currentAssistantId.value = nextAssistant
+        _selectedSessionId.value = nextSid
+        if (nextAssistant.isNotBlank()) {
+            lastSessionByAssistant[nextAssistant] = nextSid.orEmpty()
+        }
+        writer.enqueue(SelectionWriter.Persist.AssistantAndSession(nextAssistant, nextSid.orEmpty()))
     }
 
     // 跟随当前会话同步挂载角色卡（不切换/清空当前会话；空串 = 未挂载）。
@@ -116,7 +160,6 @@ class ChatSelection(
         val from = _currentAssistantId.value
         // 同助手重复点击零查询零写盘早退
         if (id == from) return
-        draftWorkspace.value = null
         selectionTouched = true
         primedAssistantId = null // 用户显式切换 = 意图取代预填猜测（见 restoreAssistant 判据②）
         if (from.isNotBlank()) lastSessionByAssistant[from] = _selectedSessionId.value.orEmpty()
@@ -200,7 +243,7 @@ class ChatSelection(
         _activeNodeId.value = normalizedNode
         writer.enqueue(SelectionWriter.Persist.Reset)
         lastSessionByAssistant.clear()
-        draftWorkspace.value = null
+        _draftConfigPatches.value = emptyMap()
         _currentWorkspaceId.value = ""
         selectionTouched = true
         primedAssistantId = null
@@ -214,5 +257,9 @@ class ChatSelection(
             lastSessionByAssistant[nextAssistant] = nextSession
         }
         _backendGeneration.value = _backendGeneration.value + 1L
+    }
+
+    private companion object {
+        const val DEFAULT_WORKSPACE_ID = "default"
     }
 }

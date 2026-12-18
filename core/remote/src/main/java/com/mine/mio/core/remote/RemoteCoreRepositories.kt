@@ -25,6 +25,8 @@ import com.mine.mio.core.model.StartupSnapshot
 import com.mine.mio.core.model.TimelineWindow
 import com.mine.mio.core.model.TimelineWindowRequest
 import com.mine.mio.core.model.TokenUsage
+import com.mine.mio.core.model.WorkspaceConfig
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.server.api.AppendUserDto
 import com.mine.mio.core.server.api.AttachmentRefQueryDto
 import com.mine.mio.core.server.api.BatchPinnedDto
@@ -40,6 +42,8 @@ import com.mine.mio.core.server.api.SessionBranchResponseDto
 import com.mine.mio.core.server.api.SetPinnedDto
 import com.mine.mio.core.server.api.SetSelectionDto
 import com.mine.mio.core.server.api.UnfoldSummaryDto
+import com.mine.mio.core.server.api.WorkspaceConfigDto
+import kotlinx.serialization.json.JsonObject
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -395,6 +399,7 @@ internal class RemoteConfigRepository(
     diskSlot: SwrDiskSlot<SessionConfig>? = null,
 ) : ConfigRepository {
     private val globalFlow = remoteObservedFlow(stream, InvalidateScopes.CONFIG, diskSlot = diskSlot) { global() }
+    private val wsFlows = ConcurrentHashMap<String, RemoteCachedFlow<WorkspaceConfig>>()
     override fun observeGlobal(): Flow<SessionConfig> = globalFlow
     override suspend fun global(): SessionConfig = client.get("/config")
     override suspend fun updateGlobal(transform: (SessionConfig) -> SessionConfig) {
@@ -403,7 +408,52 @@ internal class RemoteConfigRepository(
         if (next != current) {
             client.put<SessionConfig, SessionConfig>("/config", next)
             globalFlow.refreshNow()
+            wsFlows.entries.toList().forEach { (wsId, flow) ->
+                try {
+                    flow.refreshNow()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: RemoteApiException) {
+                    if (e.statusCode == 404) {
+                        wsFlows.remove(wsId, flow)
+                    } else {
+                        MineLog.w("RemoteConfigRepository", "刷新工作区默认配置失败: $wsId", e)
+                    }
+                } catch (e: Exception) {
+                    MineLog.w("RemoteConfigRepository", "刷新工作区默认配置异常: $wsId", e)
+                }
+            }
         }
+    }
+    override fun observeWorkspaceConfig(workspaceId: String): Flow<WorkspaceConfig> {
+        val ws = workspaceId.trim()
+        if (ws.isEmpty()) return super.observeWorkspaceConfig(ws)
+        return wsFlows.computeIfAbsent(ws) { key ->
+            remoteObservedFlow(stream, InvalidateScopes.WORKSPACE, InvalidateScopes.CONFIG) { workspaceConfig(key) }
+        }
+    }
+    override suspend fun workspaceConfig(workspaceId: String): WorkspaceConfig {
+        val ws = workspaceId.trim()
+        if (ws.isEmpty()) return super.workspaceConfig(ws)
+        val dto = client.get<WorkspaceConfigDto>("/workspaces/${enc(ws)}/config")
+        return WorkspaceConfig(effective = dto.effective, overrides = dto.overrides)
+    }
+    override suspend fun updateWorkspaceConfig(workspaceId: String, patch: JsonObject): WorkspaceConfig {
+        val ws = workspaceId.trim()
+        require(ws.isNotEmpty()) { "workspaceId 不能为空" }
+        val dto = client.put<JsonObject, WorkspaceConfigDto>("/workspaces/${enc(ws)}/config", patch)
+        wsFlows[ws]?.refreshNow()
+        return WorkspaceConfig(effective = dto.effective, overrides = dto.overrides)
+    }
+    override suspend fun resetWorkspaceConfig(workspaceId: String): WorkspaceConfig {
+        val ws = workspaceId.trim()
+        require(ws.isNotEmpty()) { "workspaceId 不能为空" }
+        val dto = client.postEmpty<WorkspaceConfigDto>("/workspaces/${enc(ws)}/config/reset")
+        wsFlows[ws]?.refreshNow()
+        return WorkspaceConfig(effective = dto.effective, overrides = dto.overrides)
+    }
+    override suspend fun deleteWorkspaceConfig(workspaceId: String) {
+        wsFlows.remove(workspaceId.trim())
     }
 }
 

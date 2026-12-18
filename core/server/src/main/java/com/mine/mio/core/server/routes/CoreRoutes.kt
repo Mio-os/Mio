@@ -6,9 +6,12 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TimelineWindowRequest
+import com.mine.mio.core.model.applySparsePatch
+import com.mine.mio.core.model.sanitizeSessionConfigUpdate
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.SessionLiveBridge
+import com.mine.mio.core.server.api.ApiErrorCodes
 import com.mine.mio.core.server.api.AppendUserDto
 import com.mine.mio.core.server.api.AttachmentRefQueryDto
 import com.mine.mio.core.server.api.BatchPinnedDto
@@ -241,7 +244,20 @@ private fun Route.installSessionAndMessageRoutes(services: MioServerServices, ev
         }
         put("/{id}") {
             val id = call.requirePathParam("id") ?: return@put
-            val session = call.receive<ChatSession>().copy(id = id)
+            val raw = call.receive<kotlinx.serialization.json.JsonObject>()
+            val rawCfg = raw["config"] as? kotlinx.serialization.json.JsonObject
+            if (rawCfg != null) {
+                try {
+                    sanitizeSessionConfigUpdate(rawCfg)
+                } catch (err: IllegalArgumentException) {
+                    return@put call.respondError(
+                        HttpStatusCode.BadRequest,
+                        ApiErrorCodes.BAD_REQUEST,
+                        err.message ?: "无效的会话配置",
+                    )
+                }
+            }
+            val session = ServerProtocol.json.decodeFromJsonElement(ChatSession.serializer(), raw).copy(id = id)
             services.sessions.upsert(session)
             eventBus.invalidate(InvalidateScopes.SESSIONS, id)
             call.respond(session)
@@ -276,13 +292,28 @@ private fun Route.installSessionAndMessageRoutes(services: MioServerServices, ev
         }
         put("/{id}/config") {
             val id = call.requirePathParam("id") ?: return@put
-            val next = call.receive<SessionConfig>()
-            services.sessions.updateConfig(id) { next }
+            val raw = call.receive<kotlinx.serialization.json.JsonObject>()
+            val sanitized = try {
+                sanitizeSessionConfigUpdate(raw)
+            } catch (err: IllegalArgumentException) {
+                return@put call.respondError(
+                    HttpStatusCode.BadRequest,
+                    ApiErrorCodes.BAD_REQUEST,
+                    err.message ?: "无效的会话配置补丁",
+                )
+            }
+            val existing = services.sessions.getById(id)
+                ?: return@put call.respondNotFound("Session '$id' not found")
+            val merged = (existing.config ?: services.config.global()).applySparsePatch(sanitized)
+            services.sessions.updateConfig(id) { merged }
             eventBus.invalidate(InvalidateScopes.SESSIONS, id)
-            call.respond(services.sessions.getById(id)?.config ?: next)
+            call.respond(services.sessions.getById(id)?.config ?: merged)
         }
         post("/{id}/config/reset") {
             val id = call.requirePathParam("id") ?: return@post
+            if (services.sessions.getById(id) == null) {
+                return@post call.respondNotFound("Session '$id' not found")
+            }
             services.sessions.resetConfigToGlobal(id)
             eventBus.invalidate(InvalidateScopes.SESSIONS, id)
             call.respond(BoolResponseDto(true))
@@ -378,8 +409,17 @@ private fun Route.installConfigAndSelectionRoutes(services: MioServerServices, e
     route("/config") {
         get { call.respond(services.config.global()) }
         put {
-            val next = call.receive<SessionConfig>()
-            services.config.updateGlobal { next }
+            val raw = call.receive<kotlinx.serialization.json.JsonObject>()
+            val sanitized = try {
+                sanitizeSessionConfigUpdate(raw)
+            } catch (err: IllegalArgumentException) {
+                return@put call.respondError(
+                    HttpStatusCode.BadRequest,
+                    ApiErrorCodes.BAD_REQUEST,
+                    err.message ?: "无效的全局配置补丁",
+                )
+            }
+            services.config.updateGlobal { current -> current.applySparsePatch(sanitized) }
             eventBus.invalidate(InvalidateScopes.CONFIG)
             eventBus.invalidate(InvalidateScopes.SESSIONS)
             call.respond(services.config.global())

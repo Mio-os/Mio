@@ -28,7 +28,14 @@ impl DbChatPorts {
 
         let local_metas = self.tools.catalog_metas();
         let plugin_dtos = plugin_tool_catalog(&self.plugins);
-        let mcp_dtos = self.mcp_runtime.snapshot().cached_tools;
+        let enabled_mcp_servers = enabled_mcp_server_allowlist(
+            self.db.list_mcp_servers(),
+            self.plugins.enabled_plugin_mcp_servers(),
+        );
+        let mcp_dtos = filter_enabled_mcp_dtos(
+            self.mcp_runtime.snapshot().cached_tools,
+            &enabled_mcp_servers,
+        );
 
         let mut candidates: Vec<ToolVisibilityCandidate<'_>> =
             Vec::with_capacity(local_metas.len() + plugin_dtos.len() + mcp_dtos.len());
@@ -234,7 +241,39 @@ impl DbChatPorts {
         else {
             return Ok(ToolResult::err(format!("未找到工具：{tool_name}")));
         };
-        let server_id = dto.group.clone();
+        let server_id = normalize_mcp_server_id(&dto.group).to_string();
+        let sid_lookup = server_id.clone();
+        let db_server = match self
+            .db
+            .run_blocking(move |d| d.get_mcp_server(&sid_lookup))
+            .await
+        {
+            Ok(opt) => opt,
+            Err(err) => {
+                tracing::warn!("执行 MCP 工具前读取服务 '{server_id}' 失败（安全闭口拒执行）: {err}");
+                return Ok(ToolResult::err(format!(
+                    "MCP 服务 '{server_id}' 状态读取失败，已拒绝执行。"
+                )));
+            }
+        };
+        if cancel.is_cancelled() {
+            return Err(AgentLoopError::Cancelled);
+        }
+        let server_opt = db_server.or_else(|| {
+            self.plugins
+                .enabled_plugin_mcp_servers()
+                .into_iter()
+                .find(|s| s.id == server_id)
+        });
+        let Some(server) = server_opt else {
+            return Ok(ToolResult::err(format!("MCP 服务 '{server_id}' 不存在。")));
+        };
+        if !server.enabled {
+            return Ok(ToolResult::err(format!(
+                "MCP 服务 '{}' 已在全局禁用。",
+                server.name
+            )));
+        }
         let mcp_port = classify_tool_port(&format!("mcp__{server_id}__{tool_name}"));
         let mcp_sub = format!("mcp.{server_id}");
         let display = format!(
@@ -280,25 +319,6 @@ impl DbChatPorts {
             return Ok(ToolResult::err(denied));
         }
         guard_flow.finish_ok(Some(&format!("放行 · {tool_name}")), None, None);
-        let sid_lookup = server_id.clone();
-        let server_opt = self
-            .db
-            .run_blocking(move |d| d.get_mcp_server(&sid_lookup))
-            .await
-            .ok()
-            .flatten()
-            .or_else(|| {
-                self.plugins
-                    .enabled_plugin_mcp_servers()
-                    .into_iter()
-                    .find(|s| s.id == server_id)
-            });
-        if cancel.is_cancelled() {
-            return Err(AgentLoopError::Cancelled);
-        }
-        let Some(server) = server_opt else {
-            return Ok(ToolResult::err(format!("MCP 服务 '{server_id}' 不存在。")));
-        };
         let exec_flow = self.trace.flow.begin_meta(
             flow_modules::TOOLS,
             flow_modules::RUNTIME,
@@ -429,5 +449,105 @@ impl DbChatPorts {
                 versions: None,
             });
         }
+    }
+}
+
+pub(super) fn normalize_mcp_server_id(group: &str) -> &str {
+    group.strip_prefix("mcp:").unwrap_or(group)
+}
+
+pub(super) fn enabled_mcp_server_allowlist(
+    db_servers: Result<Vec<mio_model::McpServer>, mio_db::DbError>,
+    plugin_servers: Vec<mio_model::McpServer>,
+) -> std::collections::HashSet<String> {
+    let mut allowed = match db_servers {
+        Ok(servers) => servers
+            .into_iter()
+            .filter(|s| s.enabled)
+            .map(|s| s.id)
+            .collect(),
+        Err(err) => {
+            tracing::warn!("读取 MCP 服务表失败，按安全闭口屏蔽 DB MCP 工具暴露: {err}");
+            std::collections::HashSet::new()
+        }
+    };
+    for ps in plugin_servers {
+        if ps.enabled {
+            allowed.insert(ps.id);
+        }
+    }
+    allowed
+}
+
+pub(super) fn filter_enabled_mcp_dtos(
+    cached: Vec<mio_model::ToolDefinitionDto>,
+    allowed: &std::collections::HashSet<String>,
+) -> Vec<mio_model::ToolDefinitionDto> {
+    cached
+        .into_iter()
+        .filter(|dto| allowed.contains(normalize_mcp_server_id(&dto.group)))
+        .collect()
+}
+
+#[cfg(test)]
+mod mcp_kill_switch_tests {
+    use super::*;
+    use mio_model::{McpServer, McpTransport, ToolAccess, ToolDefinitionDto};
+
+    fn fake_server(id: &str, enabled: bool) -> McpServer {
+        McpServer {
+            id: id.to_string(),
+            name: id.to_string(),
+            transport: McpTransport::Http,
+            url: String::new(),
+            command: String::new(),
+            args: Vec::new(),
+            headers_json: String::new(),
+            enabled,
+        }
+    }
+
+    fn fake_dto(name: &str, group: &str) -> ToolDefinitionDto {
+        ToolDefinitionDto {
+            name: name.to_string(),
+            group: group.to_string(),
+            description: String::new(),
+            input_schema: serde_json::Map::new(),
+            source: "MCP".to_string(),
+            approval: "ALLOW".to_string(),
+            access: ToolAccess::Read,
+            execution_mode: "AUTO".to_string(),
+            timeout_ms: None,
+            mcp_ui: None,
+            requires_interaction_host: false,
+            hidden_from_model_catalog: false,
+        }
+    }
+
+    #[test]
+    fn allowlist_blocks_disabled_and_deleted_mcp_servers_and_fails_closed_on_db_error() {
+        let allowed = enabled_mcp_server_allowlist(
+            Ok(vec![fake_server("srv-on", true), fake_server("srv-off", false)]),
+            vec![fake_server("plug-on", true), fake_server("plug-off", false)],
+        );
+        let cached = vec![
+            fake_dto("t1", "mcp:srv-on"),
+            fake_dto("t2", "srv-off"),
+            fake_dto("t3", "mcp:deleted-srv"),
+            fake_dto("t4", "plug-on"),
+            fake_dto("t5", "mcp:plug-off"),
+        ];
+        let visible: Vec<String> = filter_enabled_mcp_dtos(cached.clone(), &allowed)
+            .into_iter()
+            .map(|d| d.name)
+            .collect();
+        assert_eq!(visible, vec!["t1", "t4"]);
+
+        // DB 读取报错必须 fail-closed（仅保留已启用插件 MCP，绝不放行 DB MCP）
+        let fail_closed = enabled_mcp_server_allowlist(
+            Err(mio_db::DbError::Rejected("simulated db failure".to_string())),
+            vec![],
+        );
+        assert!(filter_enabled_mcp_dtos(cached, &fail_closed).is_empty());
     }
 }

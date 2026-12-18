@@ -23,7 +23,6 @@ internal fun ChatScreenFrame(
     browserActive: State<Boolean>,
     pushSidebar: Boolean,
     onSessionClick: (String) -> Unit,
-    onNewChatInWorkspace: (String) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val staticBackdrop = rememberStaticBlurredBackdropState()
@@ -33,7 +32,6 @@ internal fun ChatScreenFrame(
             pushSidebar = pushSidebar,
             browserActive = browserActive,
             onSessionClick = onSessionClick,
-            onNewChatInWorkspace = onNewChatInWorkspace,
         ) {
             CompositionLocalProvider(LocalStaticBlurredBackdrop provides staticBackdrop) {
                 Box(Modifier.fillMaxSize()) {

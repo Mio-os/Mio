@@ -2,6 +2,8 @@ import type { MioBackendClient } from "@/api/mioClient";
 import { applyPartPatches } from "@/api/partPatch";
 import { normalizeActiveGoal } from "@/api/sessionGoal";
 import { useCreationStore } from "@/features/creation/creationStore";
+import { filterSessionsByWorkspace } from "./chatModelHelpers";
+import { pruneWorkspaceCaches } from "./chatSessionConfigActions";
 import {
   applyServerPendingQueue,
   reconcilePendingQueueOnTerminal,
@@ -195,21 +197,54 @@ const INVALIDATE_DISPATCH: Record<string, InvalidateHandler> = {
     useCreationStore.getState().invalidateProfiles();
     refreshClientField(ctx, (c) => c.listModels(), "models");
   },
-  config: (ctx) => refreshClientField(ctx, (c) => c.getGlobalConfig(), "globalConfig"),
+  config: (ctx) => {
+    refreshClientField(ctx, (c) => c.getGlobalConfig(), "globalConfig");
+    const wsId = ctx.get().activeWorkspaceId;
+    if (ctx.client && wsId && typeof ctx.client.getWorkspaceConfig === "function") {
+      ctx.client
+        .getWorkspaceConfig(wsId)
+        .then((cfg) => {
+          if (!ctx.isStale()) {
+            ctx.set((s) => ({ workspaceConfigs: { ...s.workspaceConfigs, [wsId]: cfg } }));
+          }
+        })
+        .catch(() => {});
+    }
+  },
   image_gen: handleCreationProfileInvalidate,
   video_gen: handleCreationProfileInvalidate,
   media: ({ client }) => {
     if (client) void useCreationStore.getState().refreshWorks(client);
   },
-  workspace: ({ set, get, client, isStale }) => {
+  workspace: ({ set, get, client, isStale, targetId }) => {
     if (!client) return;
     client
       .listWorkspaces()
       .then((workspaces) => {
         if (isStale()) return;
         const cur = get().activeWorkspaceId;
-        const nextActive = workspaces.some((w) => w.id === cur) ? cur : (workspaces[0]?.id ?? null);
-        set({ workspaces, activeWorkspaceId: nextActive });
+        const keepIds = new Set(workspaces.map((w) => w.id));
+        const nextActive = keepIds.has(cur ?? "") ? cur : (workspaces[0]?.id ?? null);
+        set((s) => ({
+          workspaces,
+          activeWorkspaceId: nextActive,
+          ...pruneWorkspaceCaches(s, keepIds),
+        }));
+        if (nextActive !== cur && typeof get().selectSession === "function") {
+          const scoped = filterSessionsByWorkspace(get().sessions ?? [], workspaces, nextActive);
+          void get().selectSession(client, scoped[0]?.id ?? null);
+        }
+        const wsToRefresh = targetId && keepIds.has(targetId) ? targetId : nextActive;
+        if (wsToRefresh && typeof client.getWorkspaceConfig === "function") {
+          client
+            .getWorkspaceConfig(wsToRefresh)
+            .then((cfg) => {
+              if (!isStale()) {
+                set((s) => ({ workspaceConfigs: { ...s.workspaceConfigs, [wsToRefresh]: cfg } }));
+              }
+            })
+            .catch(() => {});
+        }
       })
       .catch(() => {});
   },

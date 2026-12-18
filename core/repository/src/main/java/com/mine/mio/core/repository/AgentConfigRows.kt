@@ -12,6 +12,10 @@ import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.ConfigScope
 import com.mine.mio.core.model.FrozenAgentConfig
 import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.core.model.WorkspaceConfig
+import com.mine.mio.core.model.applySparsePatch
+import com.mine.mio.core.model.toClassAJsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -36,7 +40,7 @@ internal fun AgentConfigEntity.resolve(parent: AgentConfigBaseline): AgentConfig
 
 private fun AgentConfigEntity.baselineSource() = configJson.decodeFromString<BaselineSource>(checkNotNull(baselineSourceJson))
 
-/** 二层实时解析：无行或无冻结基线则实时继承 GLOBAL 并叠加本会话覆盖；有冻结基线（自动化派发等）走冻结基线。 */
+/** 会话配置读取：新会话已在 `overridesJson` 物化全量 Class A 独立副本，历史稀疏行按 `GLOBAL` 兜底兼容；有冻结基线（自动化派发等）走冻结基线。 */
 internal fun AgentConfigEntity?.resolveSession(global: AgentConfigBaseline): AgentConfigBaseline = when {
     this == null -> global
     baselineJson != null -> frozenSession()
@@ -114,6 +118,28 @@ internal fun AgentConfigEntity.patchField(key: String, value: SessionConfig?): A
 
 internal fun AgentConfigEntity.withOverrides(overrides: AgentConfigOverrides, now: Long) =
     copy(overridesJson = configJson.encodeToString(overrides.fields), updatedAt = now)
+
+internal fun AgentConfigEntity.withRawOverrides(fields: JsonObject, now: Long) =
+    copy(overridesJson = configJson.encodeToString(fields), updatedAt = now)
+
+/** 会话创建即独立物化快照（Copy-on-Create）：写入全量 27 项 Class A 字段（含 `workspaceCwd`/`workspaceBindingId`），对齐 Rust SQLite 互通，绝不让 GLOBAL 倒灌已建会话。 */
+internal fun AgentConfigEntity.withMaterializedSnapshot(values: SessionConfig, now: Long): AgentConfigEntity =
+    copy(
+        overridesJson = configJson.encodeToString(values.toClassAJsonObject()),
+        updatedAt = now,
+    )
+
+internal fun AgentConfigEntity?.workspaceConfig(
+    global: AgentConfigBaseline,
+    workspaceId: String,
+): WorkspaceConfig {
+    val ws = workspaceId.trim()
+    val rawOverrides = this?.overrides()?.fields?.filter { (k, v) -> k != "workspaceId" && v !is JsonNull }.orEmpty()
+    val overridesObj = JsonObject(rawOverrides)
+    val merged = global.values.applySparsePatch(overridesObj)
+    val effective = if (ws.isEmpty()) merged else merged.copy(workspaceId = ws)
+    return WorkspaceConfig(effective = effective, overrides = overridesObj)
+}
 
 private fun SessionConfig.storageFields(): JsonObject = JsonObject(
     configJson.encodeToJsonElement(copy(

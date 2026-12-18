@@ -15,11 +15,15 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.WorkspaceHooksStatus
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,6 +37,9 @@ internal class SessionConfigViewModel(
     private val workspaceRepo: WorkspaceRepository? = null,
     serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
+
+    private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val errors: SharedFlow<String> = _errors.asSharedFlow()
 
     val activeServerState: StateFlow<ActiveServerState> =
         serverNodes?.activeState ?: MutableStateFlow(ActiveServerState())
@@ -49,62 +56,109 @@ internal class SessionConfigViewModel(
     fun observeAssistantId(owner: SessionConfigOwner): Flow<String> {
         val sid = owner.sessionId
         return if (sid.isNullOrBlank()) {
-            flowOf(owner.assistantId)
+            configs.observe(owner).map { it?.defaultAssistantId ?: owner.assistantId }
         } else {
             sessionRepo.observeById(sid).map { it?.assistantId ?: owner.assistantId }
         }
     }
 
+    private fun launchSafe(action: String, block: suspend () -> Unit) = viewModelScope.launch {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w("SessionConfigViewModel", "$action 失败", e)
+            _errors.tryEmit(e.message?.takeIf { it.isNotBlank() } ?: "$action 失败")
+        }
+    }
+
+    fun selectDraftAssistant(owner: SessionConfigOwner, assistantId: String) =
+        launchSafe("设置草稿助手") { configs.update(owner) { it.copy(defaultAssistantId = assistantId.trim()) } }
+
     fun selectPreset(owner: SessionConfigOwner, presetId: String) =
-        viewModelScope.launch { configs.selectPreset(owner, presetId) }
+        launchSafe("切换预设") { configs.selectPreset(owner, presetId) }
 
     fun selectRegex(owner: SessionConfigOwner, scriptId: String) =
-        viewModelScope.launch { configs.toggleRegex(owner, scriptId) }
+        launchSafe("切换正则分组") { configs.toggleRegex(owner, scriptId) }
 
-    fun clearRegex(owner: SessionConfigOwner) = viewModelScope.launch { configs.clearRegex(owner) }
+    fun clearRegex(owner: SessionConfigOwner) =
+        launchSafe("清空正则分组") { configs.clearRegex(owner) }
 
     fun selectCompressModel(owner: SessionConfigOwner, modelId: String) =
-        viewModelScope.launch { configs.setCompressModel(owner, modelId) }
+        launchSafe("设置压缩模型") { configs.setCompressModel(owner, modelId) }
 
     fun setCompressPrecompactPercent(owner: SessionConfigOwner, percent: Int) =
-        viewModelScope.launch { configs.setCompressPrecompactPercent(owner, percent) }
+        launchSafe("设置预压缩阈值") { configs.setCompressPrecompactPercent(owner, percent) }
 
     fun setCompressTrigger(owner: SessionConfigOwner, percent: Int) =
-        viewModelScope.launch { configs.setCompressTrigger(owner, percent) }
+        launchSafe("设置触发压缩阈值") { configs.setCompressTrigger(owner, percent) }
 
     fun setCompressKeep(owner: SessionConfigOwner, percent: Int) =
-        viewModelScope.launch { configs.setCompressKeep(owner, percent) }
+        launchSafe("设置保留比例") { configs.setCompressKeep(owner, percent) }
 
     fun setCompressRatio(owner: SessionConfigOwner, ratio: Int) =
-        viewModelScope.launch { configs.setCompressRatio(owner, ratio) }
+        launchSafe("设置压缩比率") { configs.setCompressRatio(owner, ratio) }
 
     fun setCompressParams(owner: SessionConfigOwner, ratio: Int, keepPercent: Int) =
-        viewModelScope.launch { configs.setCompressParams(owner, ratio, keepPercent) }
+        launchSafe("设置压缩参数") { configs.setCompressParams(owner, ratio, keepPercent) }
 
-    fun resetToGlobal(owner: SessionConfigOwner) =
-        viewModelScope.launch { configs.resetToGlobal(owner) }
+    fun observeDraftOverrideCount(owner: SessionConfigOwner): Flow<Int> =
+        configs.observeDraftPatch(owner).map { it.size }
+
+    suspend fun promoteDraftToWorkspaceDefault(owner: SessionConfigOwner): Result<Boolean> = try {
+        Result.success(configs.promoteDraftToWorkspaceDefault(owner))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        MineLog.w("SessionConfigViewModel", "设为工作区默认失败", e)
+        Result.failure(e)
+    }
+
+    suspend fun resetToWorkspaceDefault(owner: SessionConfigOwner): Result<Unit> = try {
+        configs.resetToWorkspaceDefault(owner)
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        MineLog.w("SessionConfigViewModel", "恢复工作区默认失败", e)
+        Result.failure(e)
+    }
 
     fun setSandboxMode(owner: SessionConfigOwner, strict: Boolean) =
-        viewModelScope.launch { configs.setSandboxMode(owner, if (strict) "strict" else "off") }
+        launchSafe("切换沙盒模式") { configs.setSandboxMode(owner, if (strict) "strict" else "off") }
 
     fun setSandboxNetwork(owner: SessionConfigOwner, allowNetwork: Boolean) =
-        viewModelScope.launch { configs.setSandboxNetwork(owner, if (allowNetwork) "inherit" else "deny") }
+        launchSafe("切换沙盒联网") { configs.setSandboxNetwork(owner, if (allowNetwork) "inherit" else "deny") }
 
     fun setAutoCheckpoints(owner: SessionConfigOwner, enabled: Boolean) =
-        viewModelScope.launch { configs.setAutoCheckpoints(owner, enabled) }
+        launchSafe("切换自动检查点") { configs.setAutoCheckpoints(owner, enabled) }
 
     suspend fun inspectWorkspaceHooks(workspaceId: String): WorkspaceHooksStatus? {
         val repo = workspaceRepo ?: return null
         if (workspaceId.isBlank()) return null
-        return runCatching { repo.inspectHooks(workspaceId) }.getOrNull()
+        return try {
+            repo.inspectHooks(workspaceId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w("SessionConfigViewModel", "检查工作区钩子失败: $workspaceId", e)
+            null
+        }
     }
 
     suspend fun revokeWorkspaceHooks(workspaceId: String): WorkspaceHooksStatus? {
         val repo = workspaceRepo ?: return null
         if (workspaceId.isBlank()) return null
-        return runCatching {
+        return try {
             repo.revokeHooks(workspaceId)
             repo.inspectHooks(workspaceId)
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w("SessionConfigViewModel", "撤销工作区钩子失败: $workspaceId", e)
+            _errors.tryEmit(e.message?.takeIf { it.isNotBlank() } ?: "撤销钩子信任失败")
+            null
+        }
     }
 }

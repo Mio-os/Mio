@@ -39,6 +39,8 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       selectedModelId: s.selectedModelId,
       assistants: s.assistants,
       globalConfig: s.globalConfig,
+      workspaceConfigs: s.workspaceConfigs,
+      draftConfigByWorkspace: s.draftConfigByWorkspace,
       generatingSessions: s.generatingSessions,
       activeSubagents: s.activeSubagents,
       viewedSubagent: s.viewedSubagent,
@@ -195,11 +197,21 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
         activeWorkspaceId: chat.activeWorkspaceId,
         sessions: chat.sessions,
         globalConfig: chat.globalConfig,
+        workspaceConfigs: chat.workspaceConfigs,
+        draftConfigByWorkspace: chat.draftConfigByWorkspace,
       }),
-    [chat.activeSessionId, chat.activeWorkspaceId, chat.sessions, chat.globalConfig],
+    [
+      chat.activeSessionId,
+      chat.activeWorkspaceId,
+      chat.sessions,
+      chat.globalConfig,
+      chat.workspaceConfigs,
+      chat.draftConfigByWorkspace,
+    ],
   );
-  const activeAssistantId =
-    activeMainSession?.assistantId || chat.globalConfig?.defaultAssistantId || null;
+  const activeAssistantId = activeMainSession
+    ? (activeMainSession.assistantId || null)
+    : (effectiveSessionConfig.defaultAssistantId || null);
   const displayRegexScripts = useDisplayRegexScripts({
     effectiveConfig: effectiveSessionConfig,
     assistantId: activeAssistantId,

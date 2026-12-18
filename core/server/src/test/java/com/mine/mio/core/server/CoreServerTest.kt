@@ -237,6 +237,75 @@ class CoreServerTest {
         }
     }
 
+    @Test
+    fun `config and session routes reject Class B dirty inputs with 400 merge sparse patches and 404 missing sessions`() = runBlocking {
+        val harness = FakeServicesHarness()
+        val server = MioHttpServer(
+            config = ServerConfig(
+                nodeId = "test-node-cfg",
+                nodeName = "TestNodeCfg",
+                host = "127.0.0.1",
+                port = 0,
+                token = "tok-cfg",
+            ),
+            services = harness.services,
+        ).start()
+        try {
+            val base = "http://127.0.0.1:${server.actualPort()}/api/v1"
+            val jsonMedia = "application/json".toMediaType()
+            fun req(path: String) = Request.Builder()
+                .url("$base$path")
+                .header("Authorization", "Bearer tok-cfg")
+
+            // 1. PUT /config 拒收 Class B 键与 compressRatio=0（HTTP 400）
+            http.newCall(req("/config").put("""{"apiKey":"sk-leak"}""".toRequestBody(jsonMedia)).build())
+                .execute().use { assertEquals(400, it.code) }
+            http.newCall(req("/config").put("""{"compressRatio":0}""".toRequestBody(jsonMedia)).build())
+                .execute().use { assertEquals(400, it.code) }
+
+            // 2. PUT /config 合法稀疏更新成功保留未改字段
+            http.newCall(req("/config").put("""{"presetId":"p-global","sandboxMode":"strict"}""".toRequestBody(jsonMedia)).build())
+                .execute().use { resp ->
+                    assertEquals(200, resp.code)
+                    val saved = ServerProtocol.json.decodeFromString<SessionConfig>(resp.body!!.string())
+                    assertEquals("p-global", saved.presetId)
+                    assertEquals("strict", saved.sandboxMode)
+                }
+
+            // 3. PUT/RESET 不存在会话返回 404
+            http.newCall(req("/sessions/missing-s/config").put("""{"presetId":"x"}""".toRequestBody(jsonMedia)).build())
+                .execute().use { assertEquals(404, it.code) }
+            http.newCall(req("/sessions/missing-s/config/reset").post("".toRequestBody(jsonMedia)).build())
+                .execute().use { assertEquals(404, it.code) }
+
+            // 4. PUT /sessions/{id}/config 稀疏合并且拒收 Class B 键
+            val s = ChatSession(id = "s-merge", title = "Merge", assistantId = "", config = SessionConfig(presetId = "p-init", sandboxMode = "strict"))
+            http.newCall(req("/sessions/s-merge").put(ServerProtocol.json.encodeToString(s).toRequestBody(jsonMedia)).build())
+                .execute().use { assertEquals(200, it.code) }
+            http.newCall(req("/sessions/s-merge/config").put("""{"apiKey":"sk-bad"}""".toRequestBody(jsonMedia)).build())
+                .execute().use { assertEquals(400, it.code) }
+            http.newCall(req("/sessions/s-merge/config").put("""{"localTools":["workenv"]}""".toRequestBody(jsonMedia)).build())
+                .execute().use { resp ->
+                    assertEquals(200, resp.code)
+                    val merged = ServerProtocol.json.decodeFromString<SessionConfig>(resp.body!!.string())
+                    assertEquals(listOf("workenv"), merged.localTools)
+                    assertEquals("p-init", merged.presetId)
+                    assertEquals("strict", merged.sandboxMode)
+                }
+
+            // 5. POST /sessions/new & /sessions/send 脏 draftConfig 返回 400
+            http.newCall(req("/sessions/new").post("""{"draftConfig":{"apiKey":"sk-bad"}}""".toRequestBody(jsonMedia)).build())
+                .execute().use { assertEquals(400, it.code) }
+            http.newCall(
+                req("/sessions/send").post(
+                    """{"newChat":{"draftConfig":{"compressRatio":0}},"parts":[{"type":"text","content":"hi"}]}""".toRequestBody(jsonMedia),
+                ).build(),
+            ).execute().use { assertEquals(400, it.code) }
+        } finally {
+            server.close()
+        }
+    }
+
     private class FakeServicesHarness {
         private val providerMap = linkedMapOf<String, Provider>()
         private val modelMap = linkedMapOf<String, ModelInfo>()
@@ -350,8 +419,12 @@ class CoreServerTest {
                 override fun syncStartupMirror(snapshot: StartupSnapshot) {}
             },
             sessionSend = object : SessionSendCommands {
-                override suspend fun create(input: NewChat) = ChatSession(id = "s-new", title = "New", assistantId = input.assistantId)
+                override suspend fun create(input: NewChat): ChatSession {
+                    input.draftConfig?.let { com.mine.mio.core.model.sanitizeSessionConfigPatch(it, allowWorkspaceId = true) }
+                    return ChatSession(id = "s-new", title = "New", assistantId = input.assistantId)
+                }
                 override suspend fun send(input: SendChat): SendChatResult {
+                    input.newChat.draftConfig?.let { com.mine.mio.core.model.sanitizeSessionConfigPatch(it, allowWorkspaceId = true) }
                     val runId = "run-${input.requestId}"
                     val sid = input.sessionId ?: "s-new"
                     runs[runId] = AgentRunView(runId, sid, RunSource.USER, AgentRunView.State.RUNNING, null, null)

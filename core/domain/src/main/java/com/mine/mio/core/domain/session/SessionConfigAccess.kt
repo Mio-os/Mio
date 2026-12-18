@@ -1,48 +1,136 @@
 package com.mine.mio.core.domain.session
 
+import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.core.model.applySparsePatch
+import com.mine.mio.core.model.diffAgainst
 import com.mine.mio.core.model.toggleGroupBinding
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 @Serializable
-data class SessionConfigOwner(val sessionId: String?, val assistantId: String = "")
+data class SessionConfigOwner(
+    val sessionId: String?,
+    val assistantId: String = "",
+    val workspaceId: String = "",
+)
 
-/** 按二层配置（GLOBAL → SESSION）读取与更新：未建会话直通全局，已建会话读写会话实时覆盖。 */
+/**
+ * 三层配置访问入口（GLOBAL → WORKSPACE 稀疏覆写 → SESSION 创建即独立副本）：
+ * - 已建会话（`sessionId != null`）：直接读写该会话独立物化快照，绝不倒改全局/工作区默认；
+ * - 未落户新会话（`sessionId == null`）：读 = `Workspace[wsId].effective ⊕ 临时稀疏草稿`，写 = 仅写本地稀疏草稿，
+ *   绝不静默污染 `GLOBAL`；显式调用 [promoteDraftToWorkspaceDefault] 才将草稿提升为当前工作区默认。
+ */
 class SessionConfigAccess(
     private val sessions: SessionRepository,
     private val configs: ConfigRepository,
+    private val selection: ChatSelection? = null,
 ) {
+    private fun resolveWorkspaceId(owner: SessionConfigOwner): String =
+        owner.workspaceId.trim()
+            .ifBlank { selection?.currentWorkspaceId?.value?.trim().orEmpty() }
+            .ifBlank { "default" }
+
+    private fun workspaceIdFlow(owner: SessionConfigOwner): Flow<String> {
+        val explicit = owner.workspaceId.trim()
+        if (explicit.isNotEmpty() || selection == null) {
+            return flowOf(explicit.ifBlank { "default" })
+        }
+        return selection.currentWorkspaceId
+            .map { it.trim().ifBlank { "default" } }
+            .distinctUntilChanged()
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(owner: SessionConfigOwner): Flow<SessionConfig?> {
-        val sessionId = owner.sessionId ?: return configs.observeGlobal()
+        val sessionId = owner.sessionId
+        if (sessionId == null) {
+            return workspaceIdFlow(owner).flatMapLatest { wsId ->
+                val wsFlow = configs.observeWorkspaceConfig(wsId).map { it.effective }
+                val draftFlow = selection?.observeDraftPatch(wsId) ?: flowOf(JsonObject(emptyMap()))
+                combine(wsFlow, draftFlow) { base, draft ->
+                    base.applySparsePatch(draft).copy(workspaceId = wsId)
+                }
+            }
+        }
         return sessions.observeById(sessionId).flatMapLatest { session ->
             when {
                 session == null -> flowOf(null)
                 session.config != null -> flowOf(session.config)
-                else -> configs.observeGlobal()
+                else -> workspaceIdFlow(owner).flatMapLatest { wsId ->
+                    configs.observeWorkspaceConfig(wsId).map { it.effective }
+                }
             }
+        }
+    }
+
+    /** 观察未落户新会话草稿相对当前工作区默认的稀疏差异键（已建会话恒为空对象）。 */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeDraftPatch(owner: SessionConfigOwner): Flow<JsonObject> {
+        if (owner.sessionId != null) return flowOf(JsonObject(emptyMap()))
+        return workspaceIdFlow(owner).flatMapLatest { wsId ->
+            selection?.observeDraftPatch(wsId) ?: flowOf(JsonObject(emptyMap()))
         }
     }
 
     suspend fun update(owner: SessionConfigOwner, transform: (SessionConfig) -> SessionConfig) {
         val sessionId = owner.sessionId
         if (sessionId == null) {
-            configs.updateGlobal(transform)
+            val wsId = resolveWorkspaceId(owner)
+            val base = configs.workspaceConfig(wsId).effective.copy(workspaceId = wsId)
+            val currentDraft = selection?.draftPatch(wsId) ?: JsonObject(emptyMap())
+            val current = base.applySparsePatch(currentDraft).copy(workspaceId = wsId)
+            val next = transform(current).copy(workspaceId = wsId)
+            if (next == current) return
+            val diff = next.diffAgainst(base)
+            selection?.setDraftPatch(wsId, diff)
             return
         }
         val session = sessions.getById(sessionId) ?: return
-        val fallback = session.config ?: configs.global()
+        val fallback = session.config ?: configs.workspaceConfig(resolveWorkspaceId(owner)).effective
         sessions.updateConfig(sessionId) { current -> transform(current ?: fallback) }
     }
 
-    suspend fun resetToGlobal(owner: SessionConfigOwner) {
-        val sessionId = owner.sessionId ?: return
+    /** 一键将当前未落户新会话草稿提升为「当前工作区默认配置」（绝不触碰 GLOBAL 及其他工作区）。 */
+    suspend fun promoteDraftToWorkspaceDefault(owner: SessionConfigOwner): Boolean {
+        if (owner.sessionId != null) return false
+        val wsId = resolveWorkspaceId(owner)
+        val draft = selection?.draftPatch(wsId) ?: return false
+        val filtered = JsonObject(draft.filterKeys { it != "workspaceId" })
+        if (filtered.isEmpty()) return false
+        val saved = configs.updateWorkspaceConfig(wsId, filtered)
+        selection.clearDraft(wsId)
+        if (selection.selectedSessionId.value == null &&
+            selection.currentWorkspaceId.value.trim().ifBlank { "default" } == wsId
+        ) {
+            selection.syncAssistantForSession(saved.effective.defaultAssistantId)
+        }
+        return true
+    }
+
+    /** 重置当前草稿（清空草稿并同步回落工作区默认助手）或已建会话（拷贝所属工作区默认，保留 workspaceId）。 */
+    suspend fun resetToWorkspaceDefault(owner: SessionConfigOwner) {
+        val sessionId = owner.sessionId
+        if (sessionId == null) {
+            val wsId = resolveWorkspaceId(owner)
+            selection?.clearDraft(wsId)
+            val wsDefaultAssistant = configs.workspaceConfig(wsId).effective.defaultAssistantId
+            if (selection != null && selection.selectedSessionId.value == null &&
+                selection.currentWorkspaceId.value.trim().ifBlank { "default" } == wsId
+            ) {
+                selection.syncAssistantForSession(wsDefaultAssistant)
+            }
+            return
+        }
         sessions.resetConfigToGlobal(sessionId)
     }
 

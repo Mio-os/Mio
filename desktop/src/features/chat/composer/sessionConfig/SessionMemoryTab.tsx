@@ -44,8 +44,11 @@ export function SessionMemoryTab({
   const chat = useChatStore(
     useShallow((s) => ({
       activeSessionId: s.activeSessionId,
+      activeWorkspaceId: s.activeWorkspaceId,
       sessions: s.sessions,
       globalConfig: s.globalConfig,
+      workspaceConfigs: s.workspaceConfigs,
+      draftConfigByWorkspace: s.draftConfigByWorkspace,
       models: s.models,
       updateSessionConfig: s.updateSessionConfig,
     })),

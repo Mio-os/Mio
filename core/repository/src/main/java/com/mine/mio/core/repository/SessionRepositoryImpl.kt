@@ -15,8 +15,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
-// 会话仓库实现：二层实时配置（GLOBAL → SESSION），ChatSession.config 为实时合并投影；
-// 仅当会话行写入冻结基线（自动化派发等 createWithBaseline）时按冻结基线解析，其余普通会话全部实时跟随 GLOBAL。
+// 会话仓库实现：三层配置（GLOBAL → WORKSPACE 稀疏默认 → SESSION 创建即独立物化快照 Copy-on-Create）；
+// 历史稀疏会话行仍按 GLOBAL 兼容兜底，自动化派发等冻结基线走 baselineJson；重置会话拷贝所属工作区当前默认并保留 workspaceId/cwd。
 class SessionRepositoryImpl(
     private val sessionDao: SessionDao,
     private val configDao: AgentConfigDao,
@@ -112,7 +112,13 @@ class SessionRepositoryImpl(
                 existing == null -> session.modelId ?: requested.chatModelId
                 else -> session.modelId.orEmpty()
             }
-            val next = row.patchAgainst(parentValues, current, requested.copy(chatModelId = model))
+            val finalized = requested.copy(chatModelId = model)
+            // Copy-on-Create 独立物化快照：新建会话直接写满全量 Class A 字段，绝不因与 GLOBAL 同值而删键导致日后被全局改动倒灌污染
+            val next = if (row.baselineJson != null) {
+                row.patchAgainst(parentValues, current, finalized)
+            } else {
+                row.withMaterializedSnapshot(finalized, now)
+            }
             val saved = if (existing != null && session.config == null) entity.copy(
                 workspaceCwd = existing.workspaceCwd,
                 workspaceBindingId = existing.workspaceBindingId,
@@ -142,7 +148,12 @@ class SessionRepositoryImpl(
             val current = entity.toDomain(row.resolveSession(global).values).config
             val next = transform(current)
             if (next == current) return@run
-            val patched = row.patchAgainst(parentValues, checkNotNull(current), next)
+            val now = System.currentTimeMillis()
+            val patched = if (row.baselineJson != null) {
+                row.patchAgainst(parentValues, checkNotNull(current), next)
+            } else {
+                row.withMaterializedSnapshot(next, now)
+            }
             if (existingRow == null || patched != row) configDao.upsert(patched)
             if (next.workspaceCwd != entity.workspaceCwd || next.workspaceBindingId != entity.workspaceBindingId) {
                 sessionDao.upsert(entity.copy(workspaceCwd = next.workspaceCwd, workspaceBindingId = next.workspaceBindingId))
@@ -152,8 +163,21 @@ class SessionRepositoryImpl(
 
     override suspend fun resetConfigToGlobal(sessionId: String) {
         tx.run {
-            if (sessionDao.getById(sessionId) == null) return@run
-            configDao.upsert(configRow(ConfigScope.SESSION, sessionId).copy(updatedAt = System.currentTimeMillis()))
+            val entity = sessionDao.getById(sessionId) ?: return@run
+            val global = readGlobal()
+            val existingRow = configDao.get(ConfigScope.SESSION.name, sessionId)
+            val preservedWs = existingRow?.resolveSession(global)?.values?.workspaceId
+                ?.takeIf { it.isNotBlank() } ?: "default"
+            val wsRow = configDao.get(ConfigScope.WORKSPACE.name, preservedWs)
+            val baseTarget = wsRow.workspaceConfig(global, preservedWs).effective
+            val nextCwd = baseTarget.workspaceCwd.ifBlank { entity.workspaceCwd }
+            val nextBinding = baseTarget.workspaceBindingId.ifBlank { entity.workspaceBindingId }
+            val materialized = baseTarget.copy(workspaceCwd = nextCwd, workspaceBindingId = nextBinding)
+            val now = System.currentTimeMillis()
+            configDao.upsert(configRow(ConfigScope.SESSION, sessionId).withMaterializedSnapshot(materialized, now))
+            if (nextCwd != entity.workspaceCwd || nextBinding != entity.workspaceBindingId) {
+                sessionDao.upsert(entity.copy(workspaceCwd = nextCwd, workspaceBindingId = nextBinding))
+            }
         }
     }
 

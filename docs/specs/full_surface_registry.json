@@ -1649,6 +1649,14 @@
       "kotlinType": "PermissionEnvironmentDto",
       "kotlinFile": "core/server-api/src/main/java/com/mine/mio/core/server/api/RuntimeSyncDtos.kt"
     },
+    "WorkspaceConfigDto": {
+      "kind": "struct",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/session_config.rs",
+      "tsGenerated": true,
+      "kotlinType": "WorkspaceConfigDto",
+      "kotlinFile": "core/server-api/src/main/java/com/mine/mio/core/server/api/CoreDtos.kt"
+    },
     "WorkspaceSourcesRequestDto": {
       "kind": "struct",
       "classification": "wire",
@@ -4633,6 +4641,23 @@
     "/workspaces/{id}/avatar": {
       "methods": [
         "patch"
+      ],
+      "rustFile": "core-rs/crates/mio-server/src/routes/workenv.rs",
+      "scope": "shared-dual-core",
+      "kotlinFile": "core/server/src/main/java/com/mine/mio/core/server/routes/WorkEnvRoutes.kt"
+    },
+    "/workspaces/{id}/config": {
+      "methods": [
+        "get",
+        "put"
+      ],
+      "rustFile": "core-rs/crates/mio-server/src/routes/workenv.rs",
+      "scope": "shared-dual-core",
+      "kotlinFile": "core/server/src/main/java/com/mine/mio/core/server/routes/WorkEnvRoutes.kt"
+    },
+    "/workspaces/{id}/config/reset": {
+      "methods": [
+        "post"
       ],
       "rustFile": "core-rs/crates/mio-server/src/routes/workenv.rs",
       "scope": "shared-dual-core",

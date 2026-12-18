@@ -18,6 +18,7 @@ import type {
   TodoItemInfo,
   ToolApprovalInfo,
   Workspace,
+  WorkspaceConfig,
 } from "@/api/types";
 
 export interface LiveReplyOverlay {
@@ -45,6 +46,8 @@ export interface ChatState {
   activeSubagents: ChatSession[];
   viewedSubagent: ChatSession | null;
   globalConfig: SessionConfig | null;
+  workspaceConfigs: Record<string, WorkspaceConfig>;
+  draftConfigByWorkspace: Record<string, Partial<SessionConfig>>;
 
   activeSessionId: string | null;
   activeRunId: string | null;
@@ -89,6 +92,8 @@ export interface ChatState {
     patch: Partial<SessionConfig>,
   ) => Promise<SessionConfig | null>;
   resetSessionConfig: (client: MioBackendClient | null) => Promise<SessionConfig | null>;
+  promoteDraftToWorkspaceDefault: (client: MioBackendClient | null) => Promise<boolean>;
+  resetDraftToWorkspaceDefault: () => void;
   setSessionAssistant: (client: MioBackendClient | null, assistantId: string) => Promise<void>;
   compressSession: (client: MioBackendClient | null) => Promise<CompressResponse | null>;
   selectWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;

@@ -55,7 +55,6 @@ private val DrawerOverlayCorner = 24.dp
 fun ChatDrawer(
     active: Boolean,
     onSessionClick: (String) -> Unit,
-    onNewChatInWorkspace: (String) -> Unit = {},
     roundedEnd: Boolean = true,
     modifier: Modifier = Modifier,
 ) {

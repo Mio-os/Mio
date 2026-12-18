@@ -158,6 +158,7 @@ internal fun buildChatScreenShellState(
     chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
     sessionId: String?,
     selectedSessionId: String?,
+    workspaceId: String = "",
     displayScripts: List<RegexScript>?,
     skinStore: DisplaySkinSnapshotStore,
 ): ChatScreenShellState {
@@ -194,7 +195,11 @@ internal fun buildChatScreenShellState(
     val displaySkin = displaySkinHandle(displayScripts.orEmpty(), skinSessionKey, skinStore)
     val ringModelId = currentModelId
     val ringWindow = TaskModelResolver.chatWindowTokens(models.firstOrNull { it.id == ringModelId })
-    val configOwner = SessionConfigOwner(sessionId ?: selectedSessionId, currentAssistantId)
+    val configOwner = SessionConfigOwner(
+        sessionId = sessionId ?: selectedSessionId,
+        assistantId = currentAssistantId,
+        workspaceId = workspaceId,
+    )
     return ChatScreenShellState(
         chatModels = chatModels,
         currentModelId = currentModelId,
@@ -245,6 +250,7 @@ internal fun createChatScreenShellState(
         chatBackground = initialBackground,
         sessionId = initialSessionId,
         selectedSessionId = host.selection.selectedSessionId.value,
+        workspaceId = host.selection.currentWorkspaceId.value,
         displayScripts = initialScripts,
         skinStore = host.skinSnapshots,
     )
@@ -278,14 +284,16 @@ internal fun createChatScreenShellState(
         host.selection.currentAssistantId,
         sessionIdFlow,
         host.selection.selectedSessionId,
-        scriptsSnapshotFlow,
-    ) { assistants, assistantId, sid, selectedSid, liveSnap ->
+        host.selection.currentWorkspaceId,
+    ) { assistants, assistantId, sid, selectedSid, workspaceId ->
+        IdentityCore(assistants, assistantId, sid, selectedSid, workspaceId)
+    }.combine(scriptsSnapshotFlow) { core, liveSnap ->
         val resolvedScripts = when {
             displayScripts == null -> emptyList()
-            liveSnap != null && liveSnap.session == sid -> liveSnap.scripts
-            else -> displayScripts.cachedFor(sid)
+            liveSnap != null && liveSnap.session == core.sessionId -> liveSnap.scripts
+            else -> displayScripts.cachedFor(core.sessionId)
         }
-        IdentitySlice(assistants, assistantId, sid, selectedSid, resolvedScripts)
+        IdentitySlice(core.assistants, core.assistantId, core.sessionId, core.selectedSessionId, core.workspaceId, resolvedScripts)
     }
 
     return combine(modelsSlice, settingsSlice, identitySlice) { (models, providers, modelId), settings, identity ->
@@ -302,6 +310,7 @@ internal fun createChatScreenShellState(
             chatBackground = settings.background,
             sessionId = identity.sessionId,
             selectedSessionId = identity.selectedSessionId,
+            workspaceId = identity.workspaceId,
             displayScripts = identity.scripts,
             skinStore = host.skinSnapshots,
         )
@@ -339,10 +348,19 @@ private data class SettingsSlice(
     val background: ChatBackgroundSettings,
 )
 
+private data class IdentityCore(
+    val assistants: List<Assistant>,
+    val assistantId: String,
+    val sessionId: String?,
+    val selectedSessionId: String?,
+    val workspaceId: String,
+)
+
 private data class IdentitySlice(
     val assistants: List<Assistant>,
     val assistantId: String,
     val sessionId: String?,
     val selectedSessionId: String?,
+    val workspaceId: String,
     val scripts: List<RegexScript>?,
 )

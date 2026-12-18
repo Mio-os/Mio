@@ -177,10 +177,6 @@ fun ChatScreen(
                     }
                 }
             },
-            onNewChatInWorkspace = { workspaceId ->
-                scope.launch { drawerState.close() }
-                viewModel.onNewChatInWorkspace(workspaceId)
-            },
         ) {
             CompositionLocalProvider(LocalStreamScrollPause provides viewModel::setStreamScrollPaused) {
                 ChatScaffoldContent(

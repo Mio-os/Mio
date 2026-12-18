@@ -50,6 +50,8 @@ internal fun ChatGenerationHost.onSessionSelect(id: String) {
 }
 
 internal fun ChatGenerationHost.onNewChat() {
+    val activeWs = selection.currentWorkspaceId.value.trim().ifBlank { "default" }
+    selection.clearDraft(activeWs)
     selection.syncAssistantForSession("")
     if (selection.selectedSessionId.value != null) {
         selection.clearSession()
@@ -57,11 +59,6 @@ internal fun ChatGenerationHost.onNewChat() {
         // selectedSessionId 已为 null 时 StateFlow 同值不发射，主动触发建新会话
         launchInternal { sessions.switchSession(null, mainChat = true) }
     }
-}
-
-internal fun ChatGenerationHost.onNewChatInWorkspace(workspaceId: String) {
-    selection.selectWorkspace(workspaceId)
-    onNewChat()
 }
 
 internal fun ChatGenerationHost.onMountAssistant(assistantId: String?) = mountAssistant(assistantId)

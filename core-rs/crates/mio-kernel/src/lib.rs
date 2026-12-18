@@ -39,6 +39,7 @@ pub mod plugin_host_helpers;
 pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
+pub mod session_birth;
 mod session_cleanup;
 pub mod subagent;
 pub mod subagent_stall;

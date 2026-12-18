@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.AssistantRepository
+import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
 import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.SessionRepository
@@ -16,7 +17,9 @@ import com.mine.mio.core.model.HostDirectoryListing
 import com.mine.mio.core.model.HostDirectoryRoots
 import com.mine.mio.core.model.MemoryScope
 import com.mine.mio.core.model.Workspace
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.viewstate.ChatViewStateStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -58,8 +62,9 @@ class ChatDrawerViewModel internal constructor(
     private val assistantRepo: AssistantRepository,
     private val memoryRepo: MemoryRepository,
     private val viewState: ChatViewStateStore,
-    private val sessionDeletion: SessionDeletion,
+    private val sessionDeletion: SessionDeletionPort,
     private val daylightRepo: DaylightRepository,
+    private val configRepo: ConfigRepository? = null,
 ) : ViewModel() {
 
     val daylight: StateFlow<DaylightSchedule> = daylightRepo.schedule
@@ -98,6 +103,27 @@ class ChatDrawerViewModel internal constructor(
         private set
 
     private var flushJob: Job? = null
+    private var workspaceSwitchJob: Job? = null
+    @Volatile
+    private var deletingWorkspaceId: String? = null
+
+    private suspend fun readSessionsLogged(context: String): List<ChatSession> = try {
+        sessionRepo.observeMainSessions().first()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        MineLog.w("ChatDrawerViewModel", "$context 读取会话列表失败", e)
+        emptyList()
+    }
+
+    private suspend fun readWorkspacesLogged(context: String): List<Workspace> = try {
+        workspaceRepo.workspaces.first()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        MineLog.w("ChatDrawerViewModel", "$context 读取工作区列表失败", e)
+        emptyList()
+    }
 
     init {
         viewModelScope.launch {
@@ -110,48 +136,131 @@ class ChatDrawerViewModel internal constructor(
                 drawerScrollOffset = viewState.readDrawerOffset(nextNodeId)
             }
         }
-        // 确保当前选中的工作区始终指向有效真实工作区（首次启动或原工作区被删时自动切至首个工作区）。
+        // 确保当前选中的工作区始终指向有效真实工作区：冷启优先恢复本节点持久化工作区，
+        // 若当前工作区已失效（如远端被删），原子切至首个有效工作区并同步落定该工作区下的会话（避免左右脑分裂）。
         viewModelScope.launch {
             workspaceRepo.workspaces.collect { list ->
+                if (list.isEmpty()) return@collect
                 val current = selection.currentWorkspaceId.value
-                if (list.isNotEmpty() && list.none { it.id == current }) {
-                    selection.selectWorkspace(list.first().id)
+                if (list.any { it.id == current }) return@collect
+                // 本地 deleteWorkspace 正在接管回落，避免与列表流发生双切竞态
+                if (deletingWorkspaceId == current) return@collect
+                val saved = viewState.readLastWorkspaceId(activeNodeId)
+                val targetWsId = list.firstOrNull { it.id == saved }?.id ?: list.first().id
+                viewState.writeLastWorkspaceId(targetWsId, activeNodeId)
+                if (current.isBlank()) {
+                    // 首次冷启：若已有恢复会话则保留（后续由 syncSessionModelAndGreeting 对齐），仅落位工作区指针
+                    selection.selectWorkspace(targetWsId)
+                } else {
+                    val sessions = readSessionsLogged("失效工作区自动回落")
+                    val nextSession = pickLatestSessionForWorkspace(sessions, list, targetWsId)
+                    selection.switchWorkspace(targetWsId, nextSession?.id, nextSession?.assistantId.orEmpty())
                 }
             }
         }
     }
 
     fun selectWorkspace(workspaceId: String) {
-        selection.selectWorkspace(workspaceId)
+        val target = workspaceId.trim()
+        if (target.isEmpty() || target == selection.currentWorkspaceId.value) return
+        viewState.writeLastWorkspaceId(target, activeNodeId)
+        workspaceSwitchJob?.cancel()
+        workspaceSwitchJob = viewModelScope.launch {
+            val allWorkspaces = readWorkspacesLogged("切换工作区($target)")
+            val allSessions = readSessionsLogged("切换工作区($target)")
+            val nextSession = pickLatestSessionForWorkspace(allSessions, allWorkspaces, target)
+            selection.switchWorkspace(target, nextSession?.id, nextSession?.assistantId.orEmpty())
+        }
     }
 
     fun renameWorkspace(workspaceId: String, name: String) {
         val clean = name.trim()
         if (workspaceId.isBlank() || clean.isEmpty()) return
-        viewModelScope.launch { workspaceRepo.rename(workspaceId, clean) }
+        viewModelScope.launch {
+            try {
+                workspaceRepo.rename(workspaceId, clean)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w("ChatDrawerViewModel", "重命名工作区失败: $workspaceId", e)
+            }
+        }
     }
 
     fun updateWorkspaceAvatar(workspaceId: String, avatar: String) {
         if (workspaceId.isBlank()) return
-        viewModelScope.launch { workspaceRepo.updateAvatar(workspaceId, avatar.trim()) }
-    }
-
-    fun deleteWorkspace(workspaceId: String) {
-        if (workspaceId.isBlank()) return
         viewModelScope.launch {
-            workspaceRepo.delete(workspaceId)
-            runCatching { memoryRepo.deleteScopeFiles(MemoryScope.workspace(workspaceId)) }
+            try {
+                workspaceRepo.updateAvatar(workspaceId, avatar.trim())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w("ChatDrawerViewModel", "更新工作区头像失败: $workspaceId", e)
+            }
         }
     }
 
-    // ---- 侧边栏「+」新建工作区（命名 + 真实目录浏览 → 创建并立即切换）----
+    fun deleteWorkspace(workspaceId: String) {
+        val target = workspaceId.trim()
+        if (target.isEmpty()) return
+        val wasActive = selection.currentWorkspaceId.value == target
+        viewModelScope.launch {
+            if (wasActive) deletingWorkspaceId = target
+            try {
+                try {
+                    workspaceRepo.delete(target)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w("ChatDrawerViewModel", "删除工作区失败: $target", e)
+                    return@launch
+                }
+                selection.clearDraft(target)
+                try {
+                    configRepo?.deleteWorkspaceConfig(target)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w("ChatDrawerViewModel", "清理工作区默认配置失败: $target", e)
+                }
+                try {
+                    memoryRepo.deleteScopeFiles(MemoryScope.workspace(target))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w("ChatDrawerViewModel", "清理工作区记忆文件失败: $target", e)
+                }
+                if (wasActive) {
+                    workspaceSwitchJob?.cancel()
+                    val remaining = readWorkspacesLogged("删除工作区回落($target)")
+                        .filter { it.id != target }
+                    val nextWs = remaining.firstOrNull()?.id.orEmpty()
+                    viewState.writeLastWorkspaceId(nextWs, activeNodeId)
+                    if (nextWs.isNotEmpty()) {
+                        val allSessions = readSessionsLogged("删除工作区回落($target)")
+                        val nextSession = pickLatestSessionForWorkspace(allSessions, remaining, nextWs)
+                        selection.switchWorkspace(nextWs, nextSession?.id, nextSession?.assistantId.orEmpty())
+                    } else {
+                        selection.switchWorkspace("", sessionId = null, assistantId = "")
+                    }
+                }
+            } finally {
+                if (deletingWorkspaceId == target) deletingWorkspaceId = null
+            }
+        }
+    }
+
+    // ---- 侧边栏「+」新建工作区（命名 + 真实目录浏览 → 创建并立即切换至空白新会话）----
 
     fun openCreateWorkspace() {
         _createWorkspace.value = DrawerCreateWorkspaceState(visible = true, loading = true)
         viewModelScope.launch {
-            val roots = runCatching { workEnvRepo.browseRoots("") }.getOrDefault(HostDirectoryRoots())
+            val roots = runCatching { workEnvRepo.browseRoots("") }
+                .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "读取宿主机根目录失败", it) }
+                .getOrDefault(HostDirectoryRoots())
             val startPath = roots.defaultPath
             val listing = runCatching { workEnvRepo.listDirectories("", startPath) }
+                .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "读取初始目录失败: $startPath", it) }
                 .getOrDefault(HostDirectoryListing(currentPath = startPath, error = "读取目录失败"))
             val resolved = listing.currentPath.ifBlank { startPath }
             _createWorkspace.update {
@@ -175,6 +284,7 @@ class ChatDrawerViewModel internal constructor(
         _createWorkspace.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             val listing = runCatching { workEnvRepo.listDirectories("", path) }
+                .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "浏览目录失败: $path", it) }
                 .getOrDefault(HostDirectoryListing(currentPath = path, error = "读取目录失败"))
             val resolved = listing.currentPath.ifBlank { path }
             _createWorkspace.update { current ->
@@ -199,9 +309,12 @@ class ChatDrawerViewModel internal constructor(
         val activePath = _createWorkspace.value.listing.currentPath.ifBlank { _createWorkspace.value.selectedPath }
         _createWorkspace.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
-            val roots = runCatching { workEnvRepo.browseRoots("") }.getOrDefault(_createWorkspace.value.roots)
+            val roots = runCatching { workEnvRepo.browseRoots("") }
+                .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "刷新宿主机根目录失败", it) }
+                .getOrDefault(_createWorkspace.value.roots)
             val targetPath = activePath.ifBlank { roots.defaultPath }
             val listing = runCatching { workEnvRepo.listDirectories("", targetPath) }
+                .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "刷新目录失败: $targetPath", it) }
                 .getOrDefault(HostDirectoryListing(currentPath = targetPath, error = "刷新目录失败"))
             val resolved = listing.currentPath.ifBlank { targetPath }
             _createWorkspace.update {
@@ -222,7 +335,9 @@ class ChatDrawerViewModel internal constructor(
         if (parent.isBlank() || folderName.isBlank() || _createWorkspace.value.creatingDir) return
         _createWorkspace.update { it.copy(creatingDir = true, error = null) }
         viewModelScope.launch {
-            val created = runCatching { workEnvRepo.createDirectory("", parent, folderName.trim()) }.getOrNull()
+            val created = runCatching { workEnvRepo.createDirectory("", parent, folderName.trim()) }
+                .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "新建子目录失败: $parent/$folderName", it) }
+                .getOrNull()
             if (created != null) {
                 _createWorkspace.update { it.copy(creatingDir = false) }
                 onBrowseCreateDirectory(created)
@@ -245,9 +360,13 @@ class ChatDrawerViewModel internal constructor(
         _createWorkspace.update { it.copy(creating = true, error = null) }
         viewModelScope.launch {
             val result = runCatching { workspaceRepo.create(name = name, path = path) }
+                .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "新建工作区失败: $name", it) }
             val created = result.getOrNull()
             if (created != null) {
-                selection.selectWorkspace(created.id)
+                workspaceSwitchJob?.cancel()
+                viewState.writeLastWorkspaceId(created.id, activeNodeId)
+                selection.clearDraft(created.id)
+                selection.switchWorkspace(created.id, sessionId = null, assistantId = "")
                 _createWorkspace.value = DrawerCreateWorkspaceState()
             } else {
                 _createWorkspace.update {
@@ -316,6 +435,25 @@ internal fun buildWorkspaceOptions(
             avatar = ws.avatar,
         )
     }
+}
+
+internal fun pickLatestSessionForWorkspace(
+    sessions: List<ChatSession>,
+    workspaces: List<Workspace>,
+    workspaceId: String,
+): ChatSession? {
+    val validIds = workspaces.mapTo(HashSet()) { it.id }
+    val defaultId = workspaces.firstOrNull()?.id.orEmpty()
+    val target = workspaceId.trim().takeIf { it.isNotEmpty() } ?: return null
+    val scoped = sessions.filter { session ->
+        val raw = session.config?.workspaceId?.trim().orEmpty()
+        val ownerWs = when {
+            raw.isNotEmpty() && (validIds.isEmpty() || raw in validIds) -> raw
+            else -> defaultId
+        }
+        ownerWs == target
+    }
+    return scoped.firstOrNull { it.pinned } ?: scoped.firstOrNull()
 }
 
 internal fun filterSessionsForWorkspace(

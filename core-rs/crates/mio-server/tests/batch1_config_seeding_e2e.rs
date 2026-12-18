@@ -200,7 +200,7 @@ async fn batch1_seeding_global_config_thinking_modalities_and_tool_filter_e2e() 
     .await;
     assert_eq!(st, StatusCode::OK);
 
-    // 4. 新建会话（不传 assistantId → 自动继承 a1），localTools 默认为空，发送带图片的消息
+    // 4. 新建会话（不传 assistantId 且未配默认助手 → 保持空白不偷塞 a1），localTools 默认为空，发送带图片的消息
     let (st, sess) = api_json(
         &app,
         Method::POST,
@@ -209,7 +209,7 @@ async fn batch1_seeding_global_config_thinking_modalities_and_tool_filter_e2e() 
     )
     .await;
     assert_eq!(st, StatusCode::CREATED);
-    assert_eq!(sess["assistantId"], DEFAULT_ASSISTANT_ID);
+    assert_eq!(sess["assistantId"], "");
     let sid = sess["id"].as_str().unwrap().to_string();
 
     let mut ev_rx = kernel.subscribe_events();

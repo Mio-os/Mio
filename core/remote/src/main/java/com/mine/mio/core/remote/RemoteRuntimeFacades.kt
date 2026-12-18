@@ -111,8 +111,17 @@ internal class RemoteSessionSendCommands(
     private val client: RemoteHttpClient,
     private val media: MediaRepository? = null,
 ) : SessionSendCommands {
+    private fun NewChat.toDto(): NewChatDto = NewChatDto(
+        assistantId = assistantId,
+        modelId = modelId,
+        workspaceId = workspaceId?.takeIf { it.isNotBlank() }
+            ?: workspace?.workspaceId?.takeIf { it.isNotBlank() },
+        draftConfig = draftConfig,
+        workspace = if (draftConfig != null || !workspaceId.isNullOrBlank()) null else workspace,
+    )
+
     override suspend fun create(input: NewChat): ChatSession =
-        client.post("/sessions/new", NewChatDto(input.assistantId, input.modelId, input.workspace))
+        client.post("/sessions/new", input.toDto())
 
     override suspend fun send(input: SendChat): SendChatResult {
         val (parts, drafts) = uploadLocalDraftImages(input.parts, media)
@@ -120,7 +129,7 @@ internal class RemoteSessionSendCommands(
             "/sessions/send",
             SendChatDto(
                 sessionId = input.sessionId,
-                newChat = NewChatDto(input.newChat.assistantId, input.newChat.modelId, input.newChat.workspace),
+                newChat = input.newChat.toDto(),
                 parts = parts,
                 requestId = input.requestId,
                 greeting = input.greeting?.let { GreetingPreviewDto(it.texts, it.selectedIndex) },

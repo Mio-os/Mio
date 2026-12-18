@@ -1,7 +1,7 @@
 /* eslint-disable */
 // AUTO-GENERATED FROM `core-rs/crates/mio-model/src/*.rs` — DO NOT EDIT MANUALLY.
 // Regenerate with: `python tools/codegen/generate_ts_contracts.py`
-// Coverage: 296 serializable Rust structs/enums out of 299 total public mio-model types.
+// Coverage: 297 serializable Rust structs/enums out of 300 total public mio-model types.
 
 export type JsonValue =
   | string
@@ -1851,15 +1851,19 @@ export interface SetSelectionDto {
 export interface NewChatDto {
   assistantId: string;
   modelId: string;
+  workspaceId?: string | null;
+  draftConfig?: JsonValue | null;
   workspace?: JsonValue | null;
 }
 export interface NewChatDtoInput {
   assistantId?: string;
   modelId?: string;
+  workspaceId?: string | null;
+  draftConfig?: JsonValue | null;
   workspace?: JsonValue | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:602
+// Source: core-rs/crates/mio-model/src/protocol.rs:609
 export interface GreetingPreviewDto {
   texts: string[];
   selectedIndex: number;
@@ -1869,7 +1873,7 @@ export interface GreetingPreviewDtoInput {
   selectedIndex?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:611
+// Source: core-rs/crates/mio-model/src/protocol.rs:618
 export interface SendChatDto {
   sessionId?: string | null;
   newChat: NewChatDto;
@@ -1885,7 +1889,7 @@ export interface SendChatDtoInput {
   greeting?: GreetingPreviewDto | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:625
+// Source: core-rs/crates/mio-model/src/protocol.rs:632
 export interface SendChatResponseDto {
   accepted: boolean;
   sessionId: string;
@@ -1901,17 +1905,17 @@ export interface SendChatResponseDtoInput {
   message?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:639
+// Source: core-rs/crates/mio-model/src/protocol.rs:646
 export interface SubmitExternalDto {
   parts: ChatMessagePart[];
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:645
+// Source: core-rs/crates/mio-model/src/protocol.rs:652
 export interface RunIdResponseDto {
   runId: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:651
+// Source: core-rs/crates/mio-model/src/protocol.rs:658
 export interface RegenerateDto {
   messageId: string;
   replyId: string;
@@ -1921,28 +1925,28 @@ export interface RegenerateDtoInput {
   replyId?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:659
+// Source: core-rs/crates/mio-model/src/protocol.rs:666
 export interface RegenerateResponseDto {
   runId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:666
+// Source: core-rs/crates/mio-model/src/protocol.rs:673
 export interface EditMessageDto {
   messageId: string;
   text: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:673
+// Source: core-rs/crates/mio-model/src/protocol.rs:680
 export interface DeleteMessageDto {
   messageId: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:679
+// Source: core-rs/crates/mio-model/src/protocol.rs:686
 export interface SelectVersionDto {
   versionId: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:685
+// Source: core-rs/crates/mio-model/src/protocol.rs:692
 export interface RetryDto {
   attempt: number;
   maxAttempts: number;
@@ -1950,14 +1954,14 @@ export interface RetryDto {
   delayMs: number;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:694
+// Source: core-rs/crates/mio-model/src/protocol.rs:701
 export interface ActivityDto {
   hookId: string;
   stage: string;
   label: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:702
+// Source: core-rs/crates/mio-model/src/protocol.rs:709
 export interface LiveViewDto {
   replyId?: string | null;
   phase: string;
@@ -1979,7 +1983,7 @@ export interface LiveViewDtoInput {
   activity?: ActivityDto | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:722
+// Source: core-rs/crates/mio-model/src/protocol.rs:729
 export interface RunViewDto {
   runId: string;
   sessionId: string;
@@ -1999,7 +2003,7 @@ export interface RunViewDtoInput {
   startedAt?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:737
+// Source: core-rs/crates/mio-model/src/protocol.rs:744
 export interface PendingMessageDto {
   id: string;
   preview: string;
@@ -2017,7 +2021,7 @@ export interface PendingMessageDtoInput {
   texts?: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:750
+// Source: core-rs/crates/mio-model/src/protocol.rs:757
 export interface SessionSnapshotDto {
   sessionId: string;
   running: boolean;
@@ -2115,6 +2119,12 @@ export interface ModelInfoInput {
   thinking?: JsonValue | null;
   capabilityConfig?: string;
   maxOutputTokens?: number | null;
+}
+
+// Source: core-rs/crates/mio-model/src/session_config.rs:14
+export interface WorkspaceConfigDto {
+  effective: JsonValue;
+  overrides: JsonValue;
 }
 
 // Source: core-rs/crates/mio-model/src/sync_dtos.rs:11

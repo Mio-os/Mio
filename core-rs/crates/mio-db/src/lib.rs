@@ -10,14 +10,17 @@ mod sessions_db;
 mod stats;
 mod tools;
 mod voice_profiles_db;
+mod workspace_config_db;
 
 pub use cipher::{ApiKeyCipher, KeyProtector};
 pub use schema::{ROOM_IDENTITY_HASH, ROOM_SCHEMA_VERSION};
+pub use workspace_config_db::SessionConfigOpError;
 use crate::blob_store::{MessagePartBlobStore, DIR_NAME};
 use mio_model::{
     Assistant, AutomationTask, ChatMessage, ChatMessagePart, ChatSession, McpServer, ModelInfo,
     Provider, RegexGroup, RegexScript, SelectionDto, SessionPermission, SessionTimeline,
     SetSelectionDto, TavernPreset, TimelineWindow, TimelineWindowRequest, VideoTaskDto,
+    WorkspaceConfigDto,
 };
 use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
@@ -275,8 +278,34 @@ impl MioDb {
     pub fn touch_session(&self, id: &str) -> Result<(), DbError> {
         self.with_conn(|c| sessions_db::touch_session(c, id))
     }
-    pub fn reset_session_config(&self, session_id: &str) -> Result<(), DbError> {
-        self.with_conn(|c| sessions_db::reset_session_config(c, session_id))
+    pub fn reset_session_config(&self, session_id: &str) -> Result<bool, DbError> {
+        self.with_conn(|c| {
+            workspace_config_db::reset_session_config_to_workspace(c, session_id)
+                .map(|opt| opt.is_some())
+        })
+    }
+    pub fn get_workspace_config(&self, workspace_id: &str) -> Result<WorkspaceConfigDto, DbError> {
+        self.with_conn(|c| workspace_config_db::get_effective_workspace_config(c, workspace_id))
+    }
+    pub fn put_workspace_config(
+        &self,
+        workspace_id: &str,
+        patch: &serde_json::Value,
+    ) -> Result<Result<WorkspaceConfigDto, String>, DbError> {
+        self.with_conn(|c| workspace_config_db::put_workspace_config(c, workspace_id, patch))
+    }
+    pub fn reset_workspace_config(&self, workspace_id: &str) -> Result<WorkspaceConfigDto, DbError> {
+        self.with_conn(|c| workspace_config_db::reset_workspace_config(c, workspace_id))
+    }
+    pub fn delete_workspace_config(&self, workspace_id: &str) -> Result<(), DbError> {
+        self.with_conn(|c| workspace_config_db::delete_workspace_config(c, workspace_id))
+    }
+    pub fn put_session_config_materialized(
+        &self,
+        session_id: &str,
+        patch: &serde_json::Value,
+    ) -> Result<Result<serde_json::Value, SessionConfigOpError>, DbError> {
+        self.with_conn(|c| workspace_config_db::put_session_config_materialized(c, session_id, patch))
     }
     pub fn branch_session(&self, source_id: &str) -> Result<Option<String>, DbError> {
         self.with_conn(|c| sessions_db::branch_session(c, source_id))

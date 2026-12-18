@@ -53,7 +53,7 @@ fun mioClientPortBindingsModule(
     }
     single {
         val api = get<MioApi>()
-        SessionConfigAccess(api.chat.sessions, api.chat.config)
+        SessionConfigAccess(api.chat.sessions, api.chat.config, get())
     }
     single {
         val api = get<MioApi>()

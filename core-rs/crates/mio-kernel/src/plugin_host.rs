@@ -333,10 +333,12 @@ async fn handle_db_bridges(
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_string(),
-                workspace: v
+                workspace_id: v
                     .get("workspaceId")
-                    .or_else(|| v.get("workspace"))
-                    .cloned(),
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned),
+                draft_config: v.get("draftConfig").filter(|x| !x.is_null()).cloned(),
+                workspace: v.get("workspace").filter(|x| !x.is_null()).cloned(),
             };
             let mut created = kernel.create_session(&req).await?;
             if let Some(title) = title_opt {
@@ -378,21 +380,14 @@ async fn handle_db_bridges(
                 .and_then(|s| serde_json::from_str(s).ok())
                 .ok_or_else(|| "mio.sessions.updateConfig 缺少 JSON 对象".to_string())?;
             let merged = db
-                .run_blocking(move |d| {
-                    let mut cur = d
-                        .get_session_config(&id)?
-                        .unwrap_or_else(|| json!({}));
-                    if let (Some(base), Some(ov)) = (cur.as_object_mut(), patch.as_object()) {
-                        for (k, v) in ov {
-                            base.insert(k.clone(), v.clone());
-                        }
+                .run_blocking(move |d| match d.put_session_config_materialized(&id, &patch)? {
+                    Ok(saved) => Ok(saved),
+                    Err(mio_db::SessionConfigOpError::NotFound) => {
+                        Err(mio_db::DbError::Rejected(format!("会话 {id} 不存在")))
                     }
-                    let mut s = d
-                        .get_session(&id)?
-                        .ok_or_else(|| mio_db::DbError::Rejected(format!("会话 {id} 不存在")))?;
-                    s.config = Some(cur.clone());
-                    d.upsert_session(&s)?;
-                    Ok(cur)
+                    Err(mio_db::SessionConfigOpError::Invalid(msg)) => {
+                        Err(mio_db::DbError::Rejected(msg))
+                    }
                 })
                 .await
                 .map_err(|e| e.to_string())?;
@@ -684,11 +679,7 @@ async fn handle_agent_llm_bridges(
                 .and_then(|s| serde_json::from_str(s).ok())
                 .unwrap_or_else(|| json!({}));
             let parts = crate::plugin_host_domain::parse_agent_send_parts(&input)?;
-            let new_chat = NewChatDto {
-                assistant_id: String::new(),
-                model_id: String::new(),
-                workspace: None,
-            };
+            let new_chat = NewChatDto::default();
             let (resolved_sid, reply) = kernel
                 .send_chat(Some(sid), &new_chat, parts, "external")
                 .await?;

@@ -50,10 +50,17 @@ export function SessionConfigModal({
 }: SessionConfigModalProps) {
   const client = useNodeStore((s) => s.client);
   const activeSessionId = useChatStore((s) => s.activeSessionId);
+  const activeWorkspaceId = useChatStore((s) => s.activeWorkspaceId);
+  const draftConfigByWorkspace = useChatStore((s) => s.draftConfigByWorkspace);
   const resetSessionConfig = useChatStore((s) => s.resetSessionConfig);
+  const promoteDraftToWorkspaceDefault = useChatStore((s) => s.promoteDraftToWorkspaceDefault);
+  const resetDraftToWorkspaceDefault = useChatStore((s) => s.resetDraftToWorkspaceDefault);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [promoting, setPromoting] = useState(false);
+  const wsKey = (workspaceId || activeWorkspaceId || "default").trim() || "default";
+  const draftOverrideCount = Object.keys(draftConfigByWorkspace[wsKey] ?? {}).length;
 
   useEffect(() => {
     setNotice(null);
@@ -65,15 +72,34 @@ export function SessionConfigModal({
     setError(e ?? null);
   }
 
-  async function handleFollowGlobal() {
-    if (!client || resetting) return;
+  async function handleResetDefault() {
+    if (resetting) return;
     setResetting(true);
     setError(null);
     try {
-      const res = await resetSessionConfig(client);
-      if (res) setNotice("已恢复跟随全局默认配置");
+      if (!activeSessionId) {
+        resetDraftToWorkspaceDefault();
+        setNotice("已恢复当前工作区默认配置");
+      } else if (client) {
+        const res = await resetSessionConfig(client);
+        if (res) setNotice("已恢复当前工作区默认配置");
+        else setError(useChatStore.getState().bannerError || "恢复工作区默认配置失败");
+      }
     } finally {
       setResetting(false);
+    }
+  }
+
+  async function handlePromoteWorkspaceDefault() {
+    if (!client || activeSessionId || promoting || draftOverrideCount === 0) return;
+    setPromoting(true);
+    setError(null);
+    try {
+      const ok = await promoteDraftToWorkspaceDefault(client);
+      if (ok) setNotice("已设为当前工作区默认配置");
+      else setError(useChatStore.getState().bannerError || "设为工作区默认失败");
+    } finally {
+      setPromoting(false);
     }
   }
 
@@ -82,7 +108,7 @@ export function SessionConfigModal({
       case "thinking":
         return { title: "思考档位", icon: AppIcons.Thinking, width: "max-w-[380px]", canReset: false };
       case "tools":
-        return { title: "本地工具", icon: AppIcons.Tool, width: "max-w-[600px]", canReset: false };
+        return { title: "本地工具", icon: AppIcons.Tool, width: "max-w-[600px]", canReset: true };
       case "binding":
         return { title: "绑定", icon: AppIcons.Layers, width: "max-w-[600px]", canReset: true };
       case "compress":
@@ -124,13 +150,22 @@ export function SessionConfigModal({
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
-              {meta.canReset && activeSessionId && (
+              {meta.canReset && !activeSessionId && draftOverrideCount > 0 && (
+                <Button
+                  disabled={promoting}
+                  onClick={() => void handlePromoteWorkspaceDefault()}
+                  variant="primary"
+                >
+                  {promoting ? "保存中…" : "设为工作区默认"}
+                </Button>
+              )}
+              {meta.canReset && (activeSessionId || draftOverrideCount > 0) && (
                 <Button
                   disabled={resetting}
-                  onClick={() => void handleFollowGlobal()}
+                  onClick={() => void handleResetDefault()}
                   variant="secondary"
                 >
-                  {resetting ? "重置中…" : "跟随全局"}
+                  {resetting ? "重置中…" : "恢复默认"}
                 </Button>
               )}
               <IconButton label="关闭" size="sm" onClick={() => onChangeTab(null)}>

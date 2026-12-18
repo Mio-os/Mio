@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -9,16 +11,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.WorkspaceHooksStatus
 import com.mine.mio.feature.chat.composer.SessionSandboxSection
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarState
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import com.mine.mio.core.model.DEFAULT_COMPRESS_RATIO
@@ -46,20 +51,98 @@ fun SessionConfigScreen(
     resourceBindings: @Composable (SessionConfig?, CardGroupScope.() -> Unit, CardGroupScope.() -> Unit) -> Unit,
 ) {
     when (route.target) {
-        SessionConfigTarget.Tools -> ToolsPageHost(toolsContent, fallbackConfig, onBack)
+        SessionConfigTarget.Tools -> ToolsPageHost(route.owner, toolsContent, fallbackConfig, onBack)
         SessionConfigTarget.Inject -> InjectPageHost(route.owner, fallbackConfig, onBack, resourceBindings)
         SessionConfigTarget.Compress -> CompressPageHost(route.owner, fallbackConfig, onBack)
+    }
+}
+
+@Composable
+private fun DraftScopeNotice(draftOverrideCount: Int) {
+    val text = if (draftOverrideCount > 0) {
+        stringResource(R.string.chat_config_draft_modified_hint, draftOverrideCount)
+    } else {
+        stringResource(R.string.chat_config_draft_clean_hint)
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.textColors.secondary,
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+}
+
+@Composable
+private fun SessionConfigScopeActions(
+    owner: SessionConfigOwner,
+    draftOverrideCount: Int,
+    vm: SessionConfigViewModel,
+    snackbar: AppSnackbarState,
+) {
+    val scope = rememberCoroutineScope()
+    val savedWsDoneText = stringResource(R.string.chat_config_save_workspace_default_done)
+    val resetDoneText = stringResource(R.string.chat_config_reset_workspace_done)
+    if (owner.sessionId == null) {
+        if (draftOverrideCount > 0) {
+            TextButton(onClick = {
+                scope.launch {
+                    vm.promoteDraftToWorkspaceDefault(owner)
+                        .onSuccess { promoted ->
+                            if (promoted) snackbar.show(savedWsDoneText, AppSnackbarType.Success)
+                        }
+                        .onFailure { err ->
+                            snackbar.show(err.message?.takeIf { it.isNotBlank() } ?: "设为工作区默认失败", AppSnackbarType.Error)
+                        }
+                }
+            }) {
+                Text(stringResource(R.string.chat_config_save_workspace_default))
+            }
+            TextButton(onClick = {
+                scope.launch {
+                    vm.resetToWorkspaceDefault(owner)
+                        .onSuccess { snackbar.show(resetDoneText, AppSnackbarType.Success) }
+                        .onFailure { err ->
+                            snackbar.show(err.message?.takeIf { it.isNotBlank() } ?: "恢复默认失败", AppSnackbarType.Error)
+                        }
+                }
+            }) {
+                Text(stringResource(R.string.chat_config_reset_workspace))
+            }
+        }
+    } else {
+        TextButton(onClick = {
+            scope.launch {
+                vm.resetToWorkspaceDefault(owner)
+                    .onSuccess { snackbar.show(resetDoneText, AppSnackbarType.Success) }
+                    .onFailure { err ->
+                        snackbar.show(err.message?.takeIf { it.isNotBlank() } ?: "恢复默认失败", AppSnackbarType.Error)
+                    }
+            }
+        }) {
+            Text(stringResource(R.string.chat_config_reset_workspace))
+        }
     }
 }
 
 // 工具页：宿主快照即首帧正文；真值流在 slot 内的 SessionLocalToolsViewModel，到场即接管。
 @Composable
 private fun ToolsPageHost(
+    owner: SessionConfigOwner,
     toolsContent: @Composable (Int, SessionConfig?) -> Unit,
     fallbackConfig: SessionConfig?,
     onBack: () -> Unit,
 ) {
-    SettingsPage(title = stringResource(R.string.chat_config_tools), onBack = onBack) {
+    val vm: SessionConfigViewModel = koinViewModel()
+    val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(vm) { vm.errors.collect { snackbar.show(it, AppSnackbarType.Error) } }
+    val draftOverrideCount by remember(vm, owner) { vm.observeDraftOverrideCount(owner) }
+        .collectAsStateWithLifecycle(initialValue = 0)
+    SettingsPage(
+        title = stringResource(R.string.chat_config_tools),
+        onBack = onBack,
+        topBarActions = { SessionConfigScopeActions(owner, draftOverrideCount, vm, snackbar) },
+    ) {
+        if (owner.sessionId == null) DraftScopeNotice(draftOverrideCount)
         ToolsDetailBody(content = { tab -> toolsContent(tab, fallbackConfig) })
     }
 }
@@ -76,6 +159,8 @@ private fun InjectPageHost(
     val scopedHosts: ChatScopedHostFactory = koinInject()
     val host = scopedHosts.find(owner.sessionId) ?: koinInject<ChatGenerationHost>()
     val config = rememberSessionConfig(owner)
+    val draftOverrideCount by remember(vm, owner) { vm.observeDraftOverrideCount(owner) }
+        .collectAsStateWithLifecycle(initialValue = 0)
     val assistants by vm.assistants.collectAsStateWithLifecycle()
     val assistantId by remember(vm, owner) { vm.observeAssistantId(owner) }
         .collectAsStateWithLifecycle(initialValue = owner.assistantId)
@@ -95,28 +180,23 @@ private fun InjectPageHost(
         initialValue = remember(modelRepo) { modelRepo.modelsSnapshot() },
     )
     val snackbar = rememberAppSnackbarState()
-    val resetDoneText = stringResource(R.string.chat_config_reset_global_done)
+    LaunchedEffect(vm) { vm.errors.collect { snackbar.show(it, AppSnackbarType.Error) } }
     SettingsPage(
         title = stringResource(R.string.chat_config_binding),
         onBack = onBack,
-        topBarActions = {
-            if (owner.sessionId != null) {
-                TextButton(onClick = {
-                    vm.resetToGlobal(owner)
-                    snackbar.show(resetDoneText, AppSnackbarType.Success)
-                }) {
-                    Text(stringResource(R.string.chat_config_reset_global))
-                }
-            }
-        },
+        topBarActions = { SessionConfigScopeActions(owner, draftOverrideCount, vm, snackbar) },
     ) {
+        if (owner.sessionId == null) DraftScopeNotice(draftOverrideCount)
         InjectDetailBody(
             config = shown,
             assistants = assistants,
             selectedAssistantId = assistantId,
             presets = presets,
             regexScripts = regexes.filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId },
-            onSelectAssistant = { host.onMountAssistant(it.ifBlank { null }) },
+            onSelectAssistant = { next ->
+                host.onMountAssistant(next.ifBlank { null })
+                if (owner.sessionId == null) vm.selectDraftAssistant(owner, next)
+            },
             onSelectPreset = { vm.selectPreset(owner, it) },
             onSelectRegex = { vm.selectRegex(owner, it) },
             onClearRegex = { vm.clearRegex(owner) },
@@ -156,26 +236,20 @@ private fun CompressPageHost(owner: SessionConfigOwner, fallbackConfig: SessionC
     val host = scopedHosts.find(owner.sessionId) ?: koinInject<ChatGenerationHost>()
     val vm: SessionConfigViewModel = koinViewModel()
     val config = rememberSessionConfig(owner)
+    val draftOverrideCount by remember(vm, owner) { vm.observeDraftOverrideCount(owner) }
+        .collectAsStateWithLifecycle(initialValue = 0)
     // 聊天页被本页压住时其事件收集器不在线 ⇒ 本页在场期间由这里接手压缩回音
     val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(vm) { vm.errors.collect { snackbar.show(it, AppSnackbarType.Error) } }
     LaunchedEffect(host) { host.errorEvents.collect { snackbar.show(it, AppSnackbarType.Error) } }
     LaunchedEffect(host) { host.noticeEvents.collect { snackbar.show(it, AppSnackbarType.Success) } }
     val shown = config ?: fallbackConfig
-    val resetDoneText = stringResource(R.string.chat_config_reset_global_done)
     SettingsPage(
         title = stringResource(R.string.chat_config_compress),
         onBack = onBack,
-        topBarActions = {
-            if (owner.sessionId != null) {
-                TextButton(onClick = {
-                    vm.resetToGlobal(owner)
-                    snackbar.show(resetDoneText, AppSnackbarType.Success)
-                }) {
-                    Text(stringResource(R.string.chat_config_reset_global))
-                }
-            }
-        },
+        topBarActions = { SessionConfigScopeActions(owner, draftOverrideCount, vm, snackbar) },
     ) {
+        if (owner.sessionId == null) DraftScopeNotice(draftOverrideCount)
         CompressDetailBody(
             precompactPercent = shown?.compressPrecompactPercent ?: com.mine.mio.core.model.DEFAULT_COMPRESS_PRECOMPACT_PERCENT,
             triggerPercent = shown?.compressTriggerPercent ?: com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT,
