@@ -1,0 +1,3 @@
+# Prevent Windows CRLF diff noise in proptest regression seed files
+proptest-regressions/** text eol=lf
+**/proptest-regressions/** text eol=lf

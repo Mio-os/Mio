@@ -1,0 +1,70 @@
+use mio_tools::{ToolAccessPolicy, ToolSourceKind};
+use proptest::prelude::*;
+
+fn ident_strategy() -> impl Strategy<Value = String> {
+    "[a-zA-Z0-9_\\-]{1,24}"
+}
+
+proptest! {
+    #[test]
+    fn fail_closed_none_never_authorizes_unrevealed_tools(
+        group in ident_strategy(),
+        tool in ident_strategy(),
+        source_idx in 0u8..3u8,
+    ) {
+        let source = match source_idx {
+            0 => ToolSourceKind::Local,
+            1 => ToolSourceKind::Plugin,
+            _ => ToolSourceKind::Mcp,
+        };
+        let policy = ToolAccessPolicy::from_optional_fail_closed(None, vec![]);
+        prop_assert!(!policy.is_authorized(source, &group, &tool));
+        prop_assert!(!policy.is_allowed_with_revealed(source, &group, &tool));
+    }
+
+    #[test]
+    fn authorization_is_ascii_case_insensitive_for_tool_and_group(
+        group in ident_strategy(),
+        tool in ident_strategy(),
+    ) {
+        let by_tool = ToolAccessPolicy::for_session(vec![tool.to_ascii_uppercase()], vec![]);
+        prop_assert!(by_tool.is_authorized(ToolSourceKind::Local, &group, &tool.to_ascii_lowercase()));
+
+        let by_group = ToolAccessPolicy::for_session(vec![group.to_ascii_lowercase()], vec![]);
+        prop_assert!(by_group.is_authorized(ToolSourceKind::Local, &group.to_ascii_uppercase(), &tool));
+    }
+
+    #[test]
+    fn plugins_wildcard_never_leaks_to_local_or_mcp_tools(
+        group in "[a-z]{3,12}",
+        tool in "[a-z]{3,12}",
+    ) {
+        prop_assume!(!group.eq_ignore_ascii_case("plugins") && !tool.eq_ignore_ascii_case("plugins"));
+        let policy = ToolAccessPolicy::for_session(vec!["plugins".to_string()], vec![]);
+        prop_assert!(policy.is_authorized(ToolSourceKind::Plugin, &group, &tool));
+        prop_assert!(!policy.is_authorized(ToolSourceKind::Local, &group, &tool));
+        prop_assert!(!policy.is_authorized(ToolSourceKind::Mcp, &group, &tool));
+    }
+
+    #[test]
+    fn revealed_tools_allow_execution_only_via_with_revealed(
+        group in "[a-z]{3,10}",
+        tool in "[a-z]{3,10}",
+    ) {
+        let policy = ToolAccessPolicy::from_optional_fail_closed(Some(vec![]), vec![tool.clone()]);
+        prop_assert!(!policy.is_authorized(ToolSourceKind::Local, &group, &tool));
+        prop_assert!(policy.is_allowed_with_revealed(ToolSourceKind::Local, &group, &tool));
+    }
+
+    #[test]
+    fn from_catalog_source_maps_plugin_mcp_and_local_case_insensitively(
+        pad_l in " {0,2}",
+        pad_r in " {0,2}",
+    ) {
+        prop_assert_eq!(ToolSourceKind::from_catalog_source(&format!("{pad_l}plugin{pad_r}")), ToolSourceKind::Plugin);
+        prop_assert_eq!(ToolSourceKind::from_catalog_source(&format!("{pad_l}PLUGIN{pad_r}")), ToolSourceKind::Plugin);
+        prop_assert_eq!(ToolSourceKind::from_catalog_source(&format!("{pad_l}mcp{pad_r}")), ToolSourceKind::Mcp);
+        prop_assert_eq!(ToolSourceKind::from_catalog_source(&format!("{pad_l}MCP{pad_r}")), ToolSourceKind::Mcp);
+        prop_assert_eq!(ToolSourceKind::from_catalog_source(&format!("{pad_l}local{pad_r}")), ToolSourceKind::Local);
+    }
+}

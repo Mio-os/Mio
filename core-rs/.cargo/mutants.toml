@@ -1,0 +1,12 @@
+# cargo-mutants workspace configuration (Windows MSVC tuned per prior-art audit)
+# Run incremental diff mutation via:
+#   git diff --relative=core-rs <base>..HEAD -- core-rs/ > D:\tmp\mutants.diff
+#   cargo mutants --in-diff D:\tmp\mutants.diff --jobs 2 --output D:\tmp\cm
+minimum_test_timeout = 60
+timeout_multiplier = 8.0
+copy_target = false
+exclude_globs = [
+    "**/tests/**",
+    "**/benches/**",
+    "platforms/**",
+]

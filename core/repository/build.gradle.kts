@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.pitest)
     `java-library`
 }
 
@@ -31,8 +32,21 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.kotest.property.jvm)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
+    pitest(libs.pitest.kotlin.plugin)
+}
+
+pitest {
+    pitestVersion.set("1.23.0")
+    junit5PluginVersion.set("1.2.3")
+    useClasspathFile.set(true)
+    timestampedReports.set(false)
+    outputFormats.set(listOf("XML", "HTML"))
+    targetClasses.set(listOf("com.mine.mio.core.repository.*"))
+    avoidCallsTo.set(setOf("kotlin.jvm.internal", "kotlinx.coroutines", "kotlin.coroutines"))
+    threads.set(2)
 }
 
 tasks.withType<Test>().configureEach {

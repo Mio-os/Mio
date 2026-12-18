@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.pitest)
     `java-library`
 }
 
@@ -24,12 +25,41 @@ dependencies {
     testImplementation(kotlin("test"))
     // 虚拟时钟测挂起编排（语音合成：分段/缓存/失败语义，runTest 不依赖真实时间）
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.kotest.property.jvm)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
+    pitest(libs.pitest.kotlin.plugin)
+}
+
+pitest {
+    pitestVersion.set("1.23.0")
+    junit5PluginVersion.set("1.2.3")
+    useClasspathFile.set(true)
+    timestampedReports.set(false)
+    outputFormats.set(listOf("XML", "HTML"))
+    val explicitTarget = (findProperty("pitestTargetClasses") as? String)?.trim().orEmpty()
+    targetClasses.set(
+        if (explicitTarget.isNotEmpty()) explicitTarget.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        else listOf("com.mine.mio.core.domain.*")
+    )
+    val explicitTests = (findProperty("pitestTargetTests") as? String)?.trim().orEmpty()
+    if (explicitTests.isNotEmpty()) {
+        targetTests.set(explicitTests.split(",").map { it.trim() }.filter { it.isNotEmpty() })
+    }
+    avoidCallsTo.set(setOf("kotlin.jvm.internal", "kotlinx.coroutines", "kotlin.coroutines"))
+    threads.set(2)
 }
 
 tasks.test {
     useJUnitPlatform()
+    // Forward Track 05 property-test system properties to the forked JUnit 6 test JVM
+    listOf("mio.proptest.iterations", "mio.proptest.seed").forEach { key ->
+        val value = System.getProperty(key)
+        if (!value.isNullOrBlank()) {
+            systemProperty(key, value)
+            inputs.property(key, value)
+        }
+    }
 }
 
 // 推算跑手专用任务（不出 APK）：读用例目录的 *.case.json 清单 + ST 原生材料
