@@ -143,4 +143,6 @@ internal object ParagraphLayoutCache {
     internal fun measurerCacheSizeForTest(): Int = synchronized(measurerCache) {
         measurerCache.stats().entries
     }
+
+    internal fun cacheStatsForTest() = cache.stats()
 }

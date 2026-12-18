@@ -6,6 +6,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -19,6 +20,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -29,8 +32,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.selection.isInlineSelectionActive
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
@@ -40,12 +43,8 @@ import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
 import kotlin.math.roundToInt
 
-private val ProseQuoteBarWidth = 3.dp
-private val ProseQuoteContentInset = 12.dp
-private val ProseQuoteChildGap = 12.dp
-private val ProseListVerticalPad = 2.dp
-private val ProseListItemVerticalPad = 1.dp
-private val ProseListBulletEndGap = 4.dp
+private val ProseQuoteBarWidth = ProseQuoteBarWidthDp.dp
+private val ProseListBulletEndGap = ProseListBulletEndGapDp.dp
 private val ProseDividerThickness = 0.5.dp
 
 @Composable
@@ -54,31 +53,67 @@ fun canBatchSettledMarkdown(): Boolean =
         LocalContentViewport.current != null &&
         LocalTextWorkObserver.current == null
 
-private sealed interface PreparedProseEntry {
-    data class Text(
+internal sealed interface PreparedProseEntry {
+    val gapBeforeDp: Float
+    val extraTopPadDp: Float
+    val extraBottomPadDp: Float
+    val quoteBarLevelsDp: FloatArray
+    val quoteBarIds: IntArray
+    val contentStartDp: Float
+    val fullWidthBlock: Boolean
+
+    class Text(
         val text: AnnotatedString,
         val style: TextStyle,
         val color: Color,
-        val verticalPadding: Dp = 0.dp,
+        val bullet: AnnotatedString? = null,
+        val bulletStyle: TextStyle = style,
+        val bulletColor: Color = color,
+        val verticalPaddingDp: Float = 0f,
+        override val gapBeforeDp: Float = 0f,
+        override val extraTopPadDp: Float = 0f,
+        override val extraBottomPadDp: Float = 0f,
+        override val quoteBarLevelsDp: FloatArray,
+        override val quoteBarIds: IntArray,
+        override val contentStartDp: Float = 0f,
+        override val fullWidthBlock: Boolean = false,
     ) : PreparedProseEntry
 
-    data object Divider : PreparedProseEntry
+    class Divider(
+        override val gapBeforeDp: Float = 0f,
+        override val extraTopPadDp: Float = 0f,
+        override val extraBottomPadDp: Float = 0f,
+        override val quoteBarLevelsDp: FloatArray,
+        override val quoteBarIds: IntArray,
+        override val contentStartDp: Float = 0f,
+    ) : PreparedProseEntry {
+        override val fullWidthBlock: Boolean get() = true
+    }
+}
 
-    data class Quote(
-        val children: List<AnnotatedString>,
-        val style: TextStyle,
-        val textColor: Color,
-        val barColor: Color,
-    ) : PreparedProseEntry
+internal data class PreparedProseRun(
+    val entries: List<PreparedProseEntry>,
+    val semanticsText: AnnotatedString,
+    val hasLinks: Boolean,
+)
 
-    data class FlatList(
-        val tight: Boolean,
-        val bullets: List<AnnotatedString>,
-        val items: List<AnnotatedString>,
-        val style: TextStyle,
-        val textColor: Color,
-        val bulletColor: Color,
-    ) : PreparedProseEntry
+@Composable
+fun SettledProseRunContent(
+    segment: MarkdownRenderSegment.ProseRun,
+    blockGap: Dp,
+    htmlEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val entries = remember(segment, htmlEnabled) {
+        if (segment.entries.isNotEmpty()) segment.entries else flattenProseBlocks(segment.blocks, htmlEnabled)
+    }
+    if (entries.isEmpty()) return
+    SettledProseEntriesLayout(
+        entries = entries,
+        blockGap = blockGap,
+        htmlEnabled = htmlEnabled,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -91,8 +126,10 @@ fun SettledProseRunContent(
 ) {
     if (blocks.isEmpty()) return
     if (blocks.size <= chunkSize) {
-        SettledProseChunkLayout(
-            blocks = blocks,
+        val entries = remember(blocks, htmlEnabled) { flattenProseBlocks(blocks, htmlEnabled) }
+        if (entries.isEmpty()) return
+        SettledProseEntriesLayout(
+            entries = entries,
             blockGap = blockGap,
             htmlEnabled = htmlEnabled,
             modifier = modifier,
@@ -106,20 +143,29 @@ fun SettledProseRunContent(
     ) {
         for (chunk in chunks) {
             key(chunk.first().stableKey, chunk.size) {
-                SettledProseChunkLayout(
-                    blocks = chunk,
-                    blockGap = blockGap,
-                    htmlEnabled = htmlEnabled,
-                    modifier = Modifier,
-                )
+                val entries = remember(chunk, htmlEnabled) { flattenProseBlocks(chunk, htmlEnabled) }
+                if (entries.isNotEmpty()) {
+                    SettledProseEntriesLayout(
+                        entries = entries,
+                        blockGap = blockGap,
+                        htmlEnabled = htmlEnabled,
+                        modifier = Modifier,
+                    )
+                }
             }
         }
     }
 }
 
+private class ActiveQuoteBar(
+    val xPx: Float,
+    val topY: Float,
+    var bottomY: Float,
+)
+
 @Composable
-private fun SettledProseChunkLayout(
-    blocks: List<StableMarkdownBlock>,
+private fun SettledProseEntriesLayout(
+    entries: List<FlattenedProseEntry>,
     blockGap: Dp,
     htmlEnabled: Boolean,
     modifier: Modifier,
@@ -137,12 +183,14 @@ private fun SettledProseChunkLayout(
     val fontResolver = LocalFontFamilyResolver.current
     val viewport = LocalContentViewport.current
     val cullObserver = LocalProseCullObserver.current
+    val opsObserver = LocalProseOpsObserver.current
+    val uriHandler = LocalUriHandler.current
 
     val prepared = remember(
-        blocks, colorScheme, typography, baseStyle, resolvedColor, linkColor, bodyFonts, htmlEnabled, latexMeasurer,
+        entries, colorScheme, typography, baseStyle, resolvedColor, linkColor, bodyFonts, htmlEnabled, latexMeasurer,
     ) {
         buildPreparedProseRun(
-            blocks = blocks,
+            entries = entries,
             colorScheme = colorScheme,
             typography = typography,
             baseStyle = baseStyle,
@@ -153,20 +201,37 @@ private fun SettledProseChunkLayout(
             latexMeasurer = latexMeasurer,
         )
     }
+    val linkActions = remember(prepared.semanticsText, uriHandler) {
+        if (prepared.hasLinks) {
+            buildProseLinkAccessibilityActions(prepared.semanticsText, uriHandler::openUri)
+        } else {
+            emptyList()
+        }
+    }
 
     val holder = remember { ProseRunLayoutHolder() }
     val dividerColor = colorScheme.primary.copy(alpha = 0.4f)
+    val quoteBarColor = colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+
     Layout(
         modifier = modifier
+            .proseRunLinkTap(holder, prepared.hasLinks, uriHandler::openUri)
             .semantics {
                 this.text = prepared.semanticsText
+                if (linkActions.isNotEmpty()) {
+                    this.customActions = linkActions
+                }
                 this[ProseRunGlyphBoundsLookupKey] = { query -> findProseOpGlyphBounds(holder.ops, query) }
             }
             .then(SettledProseDrawElement(holder, viewport, cullObserver)),
     ) { _, constraints ->
-        val gapPx = blockGap.roundToPx()
+        val outerGapPx = blockGap.roundToPx()
         val maxW = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
-        val ops = ArrayList<ProseDrawOp>(prepared.entries.size * 2)
+        val isRtl = layoutDirection == LayoutDirection.Rtl
+        val bulletGapPx = ProseListBulletEndGap.roundToPx()
+        val barWidthPx = ProseQuoteBarWidth.toPx()
+        val ops = ArrayList<ProseDrawOp>(prepared.entries.size * 2 + 4)
+        val activeBars = HashMap<Int, ActiveQuoteBar>(4)
         var y = 0
         var maxUsedW = 0
         var firstBase = Int.MIN_VALUE
@@ -183,81 +248,126 @@ private fun SettledProseChunkLayout(
                 fontFamilyResolver = fontResolver,
             )
 
-        for (i in prepared.entries.indices) {
-            if (i > 0) y += gapPx
-            when (val entry = prepared.entries[i]) {
-                is PreparedProseEntry.Text -> {
-                    val vPad = entry.verticalPadding.roundToPx()
-                    y += vPad
-                    val laid = measureText(entry.text, entry.style, maxW)
-                    ops.add(ProseDrawOp.Text(laid, entry.color, 0f, y.toFloat()))
-                    if (firstBase == Int.MIN_VALUE) firstBase = y + laid.firstBaseline.roundToInt()
-                    lastBase = y + laid.lastBaseline.roundToInt()
-                    if (laid.size.width > maxUsedW) maxUsedW = laid.size.width
-                    y += laid.size.height + vPad
-                }
-                PreparedProseEntry.Divider -> {
-                    val strokePx = ProseDividerThickness.toPx().coerceAtLeast(1f)
-                    ops.add(ProseDrawOp.Line(dividerColor, y + strokePx / 2f, strokePx))
-                    // Match HorizontalDivider's fillMaxWidth() so bubbles never snap narrow on settle.
-                    if (maxW != Constraints.Infinity) maxUsedW = maxW
-                    y += strokePx.roundToInt().coerceAtLeast(1)
-                }
-                is PreparedProseEntry.Quote -> {
-                    val barW = ProseQuoteBarWidth.toPx()
-                    val insetPx = ProseQuoteContentInset.roundToPx()
-                    val childGapPx = ProseQuoteChildGap.roundToPx()
-                    val availW = if (maxW == Constraints.Infinity) maxW else (maxW - insetPx).coerceAtLeast(1)
-                    val quoteStartY = y
-                    for (cIdx in entry.children.indices) {
-                        if (cIdx > 0) y += childGapPx
-                        val laid = measureText(entry.children[cIdx], entry.style, availW)
-                        ops.add(ProseDrawOp.Text(laid, entry.textColor, insetPx.toFloat(), y.toFloat()))
-                        if (firstBase == Int.MIN_VALUE) firstBase = y + laid.firstBaseline.roundToInt()
-                        lastBase = y + laid.lastBaseline.roundToInt()
-                        val right = insetPx + laid.size.width
-                        if (right > maxUsedW) maxUsedW = right
-                        y += laid.size.height
-                    }
-                    // Match MarkdownBlockquoteBlock's Column(Modifier.fillMaxWidth()) width semantics.
-                    if (maxW != Constraints.Infinity) maxUsedW = maxW
-                    val quoteHeight = (y - quoteStartY).toFloat()
-                    if (quoteHeight > 0f) {
-                        ops.add(ProseDrawOp.Bar(entry.barColor, quoteStartY.toFloat(), barW, quoteHeight))
+        fun flushClosedBars(currentBarIds: IntArray) {
+            if (activeBars.isEmpty()) return
+            val it = activeBars.entries.iterator()
+            while (it.hasNext()) {
+                val (barId, bar) = it.next()
+                var stillOpen = false
+                for (id in currentBarIds) {
+                    if (id == barId) {
+                        stillOpen = true
+                        break
                     }
                 }
-                is PreparedProseEntry.FlatList -> {
-                    val listPadPx = ProseListVerticalPad.roundToPx()
-                    val itemVPadPx = ProseListItemVerticalPad.roundToPx()
-                    val itemGapPx = if (entry.tight) 4.dp.roundToPx() else 12.dp.roundToPx()
-                    val bulletGapPx = ProseListBulletEndGap.roundToPx()
-                    y += listPadPx
-                    for (itemIdx in entry.items.indices) {
-                        if (itemIdx > 0) y += itemGapPx
-                        y += itemVPadPx
-                        val bulletLayout = measureText(entry.bullets[itemIdx], entry.style, maxW)
-                        val contentX = bulletLayout.size.width + bulletGapPx
-                        val availW = if (maxW == Constraints.Infinity) maxW else (maxW - contentX).coerceAtLeast(1)
-                        val itemLayout = measureText(entry.items[itemIdx], entry.style, availW)
-                        ops.add(ProseDrawOp.Text(bulletLayout, entry.bulletColor, 0f, y.toFloat()))
-                        ops.add(ProseDrawOp.Text(itemLayout, entry.textColor, contentX.toFloat(), y.toFloat()))
-                        if (firstBase == Int.MIN_VALUE) firstBase = y + itemLayout.firstBaseline.roundToInt()
-                        lastBase = y + itemLayout.lastBaseline.roundToInt()
-                        val right = contentX + itemLayout.size.width
-                        if (right > maxUsedW) maxUsedW = right
-                        y += maxOf(bulletLayout.size.height, itemLayout.size.height) + itemVPadPx
-                    }
-                    // Match MarkdownListBlock's Row + Column(Modifier.weight(1f)) full-width expansion.
-                    if (maxW != Constraints.Infinity) maxUsedW = maxW
-                    y += listPadPx
+                if (!stillOpen) {
+                    val h = bar.bottomY - bar.topY
+                    if (h > 0f) ops.add(ProseDrawOp.Bar(quoteBarColor, bar.topY, barWidthPx, h, bar.xPx))
+                    it.remove()
                 }
             }
         }
 
+        for (i in prepared.entries.indices) {
+            val entry = prepared.entries[i]
+            if (i > 0) {
+                if (entry.gapBeforeDp == UseOuterBlockGapDp) {
+                    flushClosedBars(EmptyIntArray)
+                    y += outerGapPx
+                } else {
+                    y += entry.gapBeforeDp.dp.roundToPx()
+                }
+            }
+            val topPadPx = entry.extraTopPadDp.dp.roundToPx()
+            val bottomPadPx = entry.extraBottomPadDp.dp.roundToPx()
+            y += topPadPx
+            val entryTopY = y.toFloat()
+            val startPx = entry.contentStartDp.dp.roundToPx()
+
+            when (entry) {
+                is PreparedProseEntry.Divider -> {
+                    val strokePx = ProseDividerThickness.toPx().coerceAtLeast(1f)
+                    ops.add(ProseDrawOp.Line(dividerColor, y + strokePx / 2f, strokePx))
+                    if (maxW != Constraints.Infinity) maxUsedW = maxW
+                    y += strokePx.roundToInt().coerceAtLeast(1)
+                }
+                is PreparedProseEntry.Text -> {
+                    val vPad = entry.verticalPaddingDp.dp.roundToPx()
+                    y += vPad
+                    val bullet = entry.bullet
+                    if (bullet != null) {
+                        val bulletLayout = measureText(bullet, entry.bulletStyle, maxW)
+                        val bulletW = bulletLayout.size.width
+                        val textInsetPx = startPx + bulletW + bulletGapPx
+                        val availW = if (maxW == Constraints.Infinity) maxW else (maxW - textInsetPx).coerceAtLeast(1)
+                        val itemLayout = measureText(entry.text, entry.style, availW)
+                        val bulletX = if (isRtl && maxW != Constraints.Infinity) {
+                            (maxW - startPx - bulletW).coerceAtLeast(0).toFloat()
+                        } else {
+                            startPx.toFloat()
+                        }
+                        val textX = if (isRtl && maxW != Constraints.Infinity) {
+                            (maxW - textInsetPx - itemLayout.size.width).coerceAtLeast(0).toFloat()
+                        } else {
+                            textInsetPx.toFloat()
+                        }
+                        ops.add(ProseDrawOp.Text(bulletLayout, entry.bulletColor, bulletX, y.toFloat()))
+                        ops.add(ProseDrawOp.Text(itemLayout, entry.color, textX, y.toFloat()))
+                        if (firstBase == Int.MIN_VALUE) firstBase = y + itemLayout.firstBaseline.roundToInt()
+                        lastBase = y + itemLayout.lastBaseline.roundToInt()
+                        val usedRight = textInsetPx + itemLayout.size.width
+                        if (usedRight > maxUsedW) maxUsedW = usedRight
+                        y += maxOf(bulletLayout.size.height, itemLayout.size.height) + vPad
+                    } else {
+                        val availW = if (maxW == Constraints.Infinity) maxW else (maxW - startPx).coerceAtLeast(1)
+                        val laid = measureText(entry.text, entry.style, availW)
+                        val textX = if (isRtl && maxW != Constraints.Infinity) {
+                            (maxW - startPx - laid.size.width).coerceAtLeast(0).toFloat()
+                        } else {
+                            startPx.toFloat()
+                        }
+                        ops.add(ProseDrawOp.Text(laid, entry.color, textX, y.toFloat()))
+                        if (firstBase == Int.MIN_VALUE) firstBase = y + laid.firstBaseline.roundToInt()
+                        lastBase = y + laid.lastBaseline.roundToInt()
+                        val usedRight = startPx + laid.size.width
+                        if (usedRight > maxUsedW) maxUsedW = usedRight
+                        y += laid.size.height + vPad
+                    }
+                    if (entry.fullWidthBlock && maxW != Constraints.Infinity) maxUsedW = maxW
+                }
+            }
+
+            val entryBottomY = y.toFloat()
+            y += bottomPadPx
+
+            flushClosedBars(entry.quoteBarIds)
+            for (bIdx in entry.quoteBarIds.indices) {
+                val barId = entry.quoteBarIds[bIdx]
+                val barDp = entry.quoteBarLevelsDp[bIdx]
+                val existing = activeBars[barId]
+                if (existing != null) {
+                    existing.bottomY = entryBottomY
+                } else {
+                    val barPx = barDp.dp.toPx()
+                    val xPx = if (isRtl && maxW != Constraints.Infinity) {
+                        (maxW - barPx - barWidthPx).coerceAtLeast(0f)
+                    } else {
+                        barPx
+                    }
+                    activeBars[barId] = ActiveQuoteBar(xPx = xPx, topY = entryTopY, bottomY = entryBottomY)
+                }
+            }
+        }
+        flushClosedBars(EmptyIntArray)
+
+        if (isRtl && maxW != Constraints.Infinity) {
+            maxUsedW = maxW
+        }
         val finalW = maxUsedW.coerceIn(constraints.minWidth, constraints.maxWidth)
         val finalH = y.coerceIn(constraints.minHeight, constraints.maxHeight)
         if (!isLookingAhead) {
             holder.updateOps(ops, finalH.toFloat())
+            opsObserver?.invoke(ops, finalW)
         }
         val alignLines: Map<AlignmentLine, Int> = if (firstBase != Int.MIN_VALUE) {
             mapOf(FirstBaseline to firstBase, LastBaseline to lastBase)
@@ -266,29 +376,33 @@ private fun SettledProseChunkLayout(
     }
 }
 
-private data class PreparedProseRun(
-    val entries: List<PreparedProseEntry>,
-    val semanticsText: AnnotatedString,
-)
-
-private fun buildPreparedProseRun(
-    blocks: List<StableMarkdownBlock>,
+internal fun buildPreparedProseRun(
+    entries: List<FlattenedProseEntry>,
     colorScheme: ColorScheme,
-    typography: androidx.compose.material3.Typography,
+    typography: Typography,
     baseStyle: TextStyle,
     resolvedColor: Color,
     linkColor: Color,
     bodyFonts: CustomTextFonts,
     htmlEnabled: Boolean,
     latexMeasurer: LatexInlineMeasurer,
+    buildSemantics: Boolean = true,
 ): PreparedProseRun {
-    val entries = ArrayList<PreparedProseEntry>(blocks.size)
+    val preparedEntries = ArrayList<PreparedProseEntry>(entries.size)
+    val quoteColor = colorScheme.onSurfaceVariant
+    val quoteBaseStyle = baseStyle.copy(fontStyle = FontStyle.Italic, color = quoteColor)
+    var anyLinks = false
+
     val semantics = buildAnnotatedString {
         var hasText = false
-        fun appendSemantics(text: AnnotatedString) {
-            if (text.isEmpty()) return
+
+        fun appendSemantics(prefix: String?, text: AnnotatedString) {
+            if (!buildSemantics) return
+            if (text.isEmpty() && prefix.isNullOrEmpty()) return
             if (hasText) append('\n')
-            append(text.text)
+            if (!prefix.isNullOrEmpty()) append(prefix)
+            // Preserve LinkAnnotation and SpanStyle spans in SemanticsProperties.Text (never strip via text.text!).
+            append(text)
             hasText = true
         }
 
@@ -309,17 +423,50 @@ private fun buildPreparedProseRun(
             return bodyFonts.applyTo(rendered.text, cacheable = true)
         }
 
-        for (stable in blocks) {
-            when (val block = stable.block) {
-                is DocumentBlock.ThematicBreak -> entries.add(PreparedProseEntry.Divider)
-                is DocumentBlock.Paragraph -> {
-                    val styled = resolveInline(block.inlines, baseStyle, resolvedColor, stable.inlineSignatures)
-                    entries.add(PreparedProseEntry.Text(styled, baseStyle, resolvedColor))
-                    appendSemantics(styled)
+        for (entry in entries) {
+            if (entry.hasLinks) anyLinks = true
+            val inQuote = entry.quoteDepth > 0
+            val textColor = if (inQuote) quoteColor else resolvedColor
+            val effectiveBase = if (inQuote) quoteBaseStyle else baseStyle
+
+            when (entry) {
+                is FlattenedProseEntry.Divider -> {
+                    preparedEntries.add(
+                        PreparedProseEntry.Divider(
+                            gapBeforeDp = entry.gapBeforeDp,
+                            extraTopPadDp = entry.extraTopPadDp,
+                            extraBottomPadDp = entry.extraBottomPadDp,
+                            quoteBarLevelsDp = entry.quoteBarLevelsDp,
+                            quoteBarIds = entry.quoteBarIds,
+                            contentStartDp = entry.contentStartDp,
+                        ),
+                    )
                 }
-                is DocumentBlock.Heading -> {
-                    val headingStyle = baseStyle.merge(
-                        when (block.level) {
+                is FlattenedProseEntry.Text -> {
+                    val styled = resolveInline(entry.inlines, effectiveBase, textColor, entry.inlineSignatures)
+                    val bulletAnnotated = entry.bullet?.let { bodyFonts.applyTo(AnnotatedString(it), cacheable = true) }
+                    preparedEntries.add(
+                        PreparedProseEntry.Text(
+                            text = styled,
+                            style = effectiveBase,
+                            color = textColor,
+                            bullet = bulletAnnotated,
+                            bulletStyle = effectiveBase,
+                            bulletColor = linkColor,
+                            gapBeforeDp = entry.gapBeforeDp,
+                            extraTopPadDp = entry.extraTopPadDp,
+                            extraBottomPadDp = entry.extraBottomPadDp,
+                            quoteBarLevelsDp = entry.quoteBarLevelsDp,
+                            quoteBarIds = entry.quoteBarIds,
+                            contentStartDp = entry.contentStartDp,
+                            fullWidthBlock = entry.fullWidthBlock,
+                        ),
+                    )
+                    appendSemantics(entry.bullet, styled)
+                }
+                is FlattenedProseEntry.Heading -> {
+                    val headingStyle = effectiveBase.merge(
+                        when (entry.level) {
                             1 -> typography.headlineSmall
                             2 -> typography.titleLarge
                             3 -> typography.titleMedium
@@ -327,55 +474,37 @@ private fun buildPreparedProseRun(
                             else -> typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
                         },
                     )
-                    val vPad = when (block.level) {
-                        1 -> 12.dp; 2 -> 10.dp; 3 -> 8.dp; else -> 6.dp
+                    val vPadDp = when (entry.level) {
+                        1 -> 12f
+                        2 -> 10f
+                        3 -> 8f
+                        else -> 6f
                     }
-                    val styled = resolveInline(block.inlines, headingStyle, resolvedColor, stable.inlineSignatures)
-                    entries.add(PreparedProseEntry.Text(styled, headingStyle, resolvedColor, verticalPadding = vPad))
-                    appendSemantics(styled)
-                }
-                is DocumentBlock.Blockquote -> {
-                    val quoteColor = colorScheme.onSurfaceVariant
-                    val quoteStyle = baseStyle.copy(fontStyle = FontStyle.Italic, color = quoteColor)
-                    val quoteChildren = block.children.map { child ->
-                        val p = child as DocumentBlock.Paragraph
-                        resolveInline(p.inlines, quoteStyle, quoteColor, stable.inlineSignatures).also(::appendSemantics)
-                    }
-                    entries.add(
-                        PreparedProseEntry.Quote(
-                            children = quoteChildren,
-                            style = quoteStyle,
-                            textColor = quoteColor,
-                            barColor = quoteColor.copy(alpha = 0.3f),
-                        ),
-                    )
-                }
-                is DocumentBlock.ListBlock -> {
-                    val bullets = ArrayList<AnnotatedString>(block.items.size)
-                    val items = ArrayList<AnnotatedString>(block.items.size)
-                    block.items.forEachIndexed { idx, item ->
-                        val bulletStr = if (block.ordered) "${item.ordinal ?: (block.startNumber + idx)}. " else "• "
-                        val bulletText = bodyFonts.applyTo(AnnotatedString(bulletStr), cacheable = true)
-                        val p = item.blocks[0] as DocumentBlock.Paragraph
-                        val itemText = resolveInline(p.inlines, baseStyle, resolvedColor, stable.inlineSignatures)
-                        bullets.add(bulletText)
-                        items.add(itemText)
-                        appendSemantics(AnnotatedString(bulletStr + itemText.text))
-                    }
-                    entries.add(
-                        PreparedProseEntry.FlatList(
-                            tight = block.tight,
-                            bullets = bullets,
-                            items = items,
-                            style = baseStyle,
-                            textColor = resolvedColor,
+                    val styled = resolveInline(entry.inlines, headingStyle, textColor, entry.inlineSignatures)
+                    val bulletAnnotated = entry.bullet?.let { bodyFonts.applyTo(AnnotatedString(it), cacheable = true) }
+                    preparedEntries.add(
+                        PreparedProseEntry.Text(
+                            text = styled,
+                            style = headingStyle,
+                            color = textColor,
+                            bullet = bulletAnnotated,
+                            bulletStyle = effectiveBase,
                             bulletColor = linkColor,
+                            verticalPaddingDp = vPadDp,
+                            gapBeforeDp = entry.gapBeforeDp,
+                            extraTopPadDp = entry.extraTopPadDp,
+                            extraBottomPadDp = entry.extraBottomPadDp,
+                            quoteBarLevelsDp = entry.quoteBarLevelsDp,
+                            quoteBarIds = entry.quoteBarIds,
+                            contentStartDp = entry.contentStartDp,
+                            fullWidthBlock = entry.fullWidthBlock,
                         ),
                     )
+                    appendSemantics(entry.bullet, styled)
                 }
-                else -> Unit
             }
         }
     }
-    return PreparedProseRun(entries = entries, semanticsText = semantics)
+    val resolvedLinks = anyLinks || (buildSemantics && semantics.hasLinkAnnotations(0, semantics.length))
+    return PreparedProseRun(entries = preparedEntries, semanticsText = semantics, hasLinks = resolvedLinks)
 }

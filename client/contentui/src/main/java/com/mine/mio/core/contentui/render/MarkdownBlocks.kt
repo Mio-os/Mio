@@ -27,7 +27,6 @@ import dev.chrisbanes.haze.HazeState
 private val BlockQuoteBarWidth = 3.dp
 private val BlockQuoteContentInset = 12.dp
 private val ListBulletEndGap = 4.dp
-private const val MaxListIndentDepth = 5
 
 @Composable
 fun MarkdownDocumentBlock(

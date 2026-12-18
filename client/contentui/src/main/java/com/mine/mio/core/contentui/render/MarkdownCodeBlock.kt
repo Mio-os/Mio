@@ -66,8 +66,8 @@ import dev.chrisbanes.haze.HazeState
 // 代码块私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
 private val CodeBodyPaddingHorizontal = 12.dp
 private val CodeBodyPaddingVertical = 10.dp
-private val CodeFontSize = 12.sp
-private val CodeLineHeight = 16.sp
+internal val CodeFontSize = 12.sp
+internal val CodeLineHeight = 16.sp
 private val CodeExpandButtonSize = 36.dp
 private val CodeExpandIconSize = 18.dp
 private val CodeExpandInset = 6.dp

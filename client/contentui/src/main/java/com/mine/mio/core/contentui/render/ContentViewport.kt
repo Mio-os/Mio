@@ -20,9 +20,21 @@ class ContentViewport {
     var scrollDirection: Int = 0
         private set
 
+    /**
+     * Active outer drag/fling state (non-reactive so scrolling never triggers recomposition).
+     * Allows cold heavy leaves (e.g. cold tables) to defer off-thread during active fling.
+     */
+    @Volatile
+    var isScrolling: Boolean = false
+        private set
+
     fun update(coordinates: LayoutCoordinates) { bounds.value = coordinates.boundsInWindow() }
     fun updateBounds(rect: Rect?) { bounds.value = rect }
     fun boundsInWindow(): Rect? = bounds.value
+
+    fun setScrolling(active: Boolean) {
+        isScrolling = active
+    }
 
     fun recordScrollDelta(deltaPx: Float) {
         if (deltaPx < -0.5f) scrollDirection = -1
@@ -30,6 +42,9 @@ class ContentViewport {
     }
 }
 val LocalContentViewport = compositionLocalOf<ContentViewport?> { null }
+
+/** Available inner content width in pixels provided by virtualized hosts when known. */
+internal val LocalAvailableContentWidthPx = compositionLocalOf { 0 }
 
 /**
  * Optional callback provided by the outer scroll container to keep on-screen text pixel-locked
