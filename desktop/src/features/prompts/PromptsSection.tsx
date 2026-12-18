@@ -2,15 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RegexGroupWithCount, RegexScript, TavernPreset } from "@/api/configTypes";
 import {
   AppIcons,
-  Button,
-  CardGroup,
-  ConfirmDialog,
   IconButton,
   ListRow,
   MasterDetailLayout,
   SettingsSubTabs,
   StatusBanner,
-  TextInput,
   type SegmentedOption,
 } from "@/designsystem";
 import {
@@ -24,7 +20,9 @@ import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore, useScopeRevision } from "@/store/pageCacheStore";
 import { createNewPresetDraft, PresetEditorPanel } from "./PresetEditorPanel";
-import { RegexEditorPanel } from "./RegexEditorPanel";
+import { PromptsConfirmDialogs } from "./PromptsConfirmDialogs";
+import { createNewRegexDraft, RegexEditorPanel } from "./RegexEditorPanel";
+import { RegexGroupsCard } from "./RegexGroupsCard";
 
 /** 三套系统内置预设严禁删除（1:1 对齐双核 `BUILTIN_PRESET_IDS`）。 */
 export const BUILTIN_PRESET_IDS = new Set([
@@ -67,12 +65,15 @@ export function PromptsSection({
 
   const [presets, setPresets] = useState<TavernPreset[]>([]);
   const [editingPreset, setEditingPreset] = useState<TavernPreset | null>(null);
+  const [savingPreset, setSavingPreset] = useState(false);
 
   const [regexes, setRegexes] = useState<RegexScript[]>([]);
   const [regexGroups, setRegexGroups] = useState<RegexGroupWithCount[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string>("__ALL__");
   const [newGroupName, setNewGroupName] = useState("");
+  const [creatingGroup, setCreatingGroup] = useState(false);
   const [renamingGroup, setRenamingGroup] = useState<{ id: string; name: string } | null>(null);
+  const [renamingBusy, setRenamingBusy] = useState(false);
   const [editingRegex, setEditingRegex] = useState<{ script: RegexScript; isNew: boolean } | null>(
     null,
   );
@@ -83,7 +84,24 @@ export function PromptsSection({
   const [deleteRegexTarget, setDeleteRegexTarget] = useState<RegexScript | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
   const lastSignalRef = useRef(createSignal);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const presetsRef = useRef(presets);
+  presetsRef.current = presets;
+  const editingPresetRef = useRef(editingPreset);
+  editingPresetRef.current = editingPreset;
+  const editingRegexRef = useRef(editingRegex);
+  editingRegexRef.current = editingRegex;
+  const loadSeqRef = useRef(0);
+  const ignoredScopeRevRef = useRef<number | null>(null);
+
+  function bumpRegexScopeWithoutDoubleReload() {
+    usePageCacheStore.getState().bumpScope("regex");
+    const revs = usePageCacheStore.getState().scopeRevisions;
+    ignoredScopeRevRef.current = (revs.all ?? 0) + (revs.presets ?? 0) + (revs.regex ?? 0);
+  }
 
   useEffect(() => {
     if (!fixedMode && (initialSubTab === "presets" || initialSubTab === "regex")) {
@@ -95,36 +113,94 @@ export function PromptsSection({
     onCreateLabelChange?.(tab === "presets" ? "新建提示预设" : "新建显示正则");
   }, [tab, onCreateLabelChange]);
 
-  async function reload(preferPresetId?: string | null, preferRegexId?: string | null) {
+  async function reload(
+    preferPresetId?: string | null,
+    preferRegexId?: string | null,
+    preserveDirty = false,
+  ) {
     if (!client) return;
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
     const [p, r, g] = await Promise.all([
-      client.listPresets(),
-      client.listRegexScripts(),
-      client.listRegexGroups(),
+      reqClient.listPresets(),
+      reqClient.listRegexScripts(),
+      reqClient.listRegexGroups(),
     ]);
+    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+
+    const curPreset = editingPresetRef.current;
+    const prevSavedPreset = curPreset
+      ? presetsRef.current.find((x) => x.id === curPreset.id) ?? null
+      : null;
+    const presetIsDirty = Boolean(
+      curPreset &&
+        (!prevSavedPreset || JSON.stringify(prevSavedPreset) !== JSON.stringify(curPreset)),
+    );
+
+    const curRegex = editingRegexRef.current;
+
     setPresets(p);
     setRegexes(r);
     setRegexGroups(g);
 
-    const pId = preferPresetId === undefined ? editingPreset?.id : preferPresetId;
+    const pId = preferPresetId === undefined ? curPreset?.id : preferPresetId;
     const matchedPreset = p.find((x) => x.id === pId) ?? p[0] ?? null;
-    setEditingPreset(
-      matchedPreset ? { ...matchedPreset, entries: matchedPreset.entries.map((e) => ({ ...e })) } : null,
-    );
+    if (!(preserveDirty && presetIsDirty)) {
+      setEditingPreset(
+        matchedPreset
+          ? { ...matchedPreset, entries: matchedPreset.entries.map((e) => ({ ...e })) }
+          : null,
+      );
+    }
 
-    const rId = preferRegexId === undefined ? editingRegex?.script.id : preferRegexId;
+    const rId = preferRegexId === undefined ? curRegex?.script.id : preferRegexId;
     const matchedRegex = r.find((x) => x.id === rId) ?? r[0] ?? null;
-    setEditingRegex(matchedRegex ? { isNew: false, script: matchedRegex } : null);
+    const keepRegexDraft =
+      preserveDirty &&
+      curRegex &&
+      (curRegex.isNew || (matchedRegex && matchedRegex.id === curRegex.script.id));
+    if (!keepRegexDraft) {
+      setEditingRegex(matchedRegex ? { isNew: false, script: matchedRegex } : null);
+    }
   }
 
   useEffect(() => {
+    loadSeqRef.current += 1;
+    ignoredScopeRevRef.current = null;
+    setPresets([]);
+    setEditingPreset(null);
+    setSavingPreset(false);
+    setRegexes([]);
+    setRegexGroups([]);
+    setSelectedGroupId("__ALL__");
+    setNewGroupName("");
+    setCreatingGroup(false);
+    setRenamingGroup(null);
+    setRenamingBusy(false);
+    setEditingRegex(null);
+    setReorderingRegex(false);
+    setDeletePresetTarget(null);
+    setDeleteGroupTarget(null);
+    setDeleteRegexTarget(null);
+    setNotice(null);
+    setError(null);
     if (!client) return;
-    reload(null, null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    const reqClient = client;
+    reload(null, null).catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    if (ignoredScopeRevRef.current === scopeRev) {
+      ignoredScopeRevRef.current = null;
+      return;
+    }
+    const reqClient = client;
+    reload(undefined, undefined, true).catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [scopeRev]);
 
   useEffect(() => {
@@ -134,25 +210,13 @@ export function PromptsSection({
       if (tab === "presets") {
         setEditingPreset(createNewPresetDraft());
       } else {
+        const groupId =
+          selectedGroupId !== "__ALL__" && selectedGroupId !== UNGROUPED_REGEX_GROUP_ID
+            ? selectedGroupId
+            : null;
         setEditingRegex({
           isNew: true,
-          script: {
-            id: `rx-${Date.now()}`,
-            name: "",
-            groupId:
-              selectedGroupId !== "__ALL__" && selectedGroupId !== UNGROUPED_REGEX_GROUP_ID
-                ? selectedGroupId
-                : null,
-            scope: "GLOBAL",
-            findRegex: "",
-            replaceString: "",
-            trimStrings: [],
-            placement: ["AI_OUTPUT"],
-            disabled: false,
-            minDepth: null,
-            maxDepth: null,
-            sortOrder: regexes.length,
-          },
+          script: createNewRegexDraft(groupId, regexes.length),
         });
       }
     }
@@ -178,13 +242,56 @@ export function PromptsSection({
   if (!client) return <DisconnectedCard />;
 
   async function handleSavePreset() {
-    if (!client || !editingPreset) return;
+    if (!client || !editingPreset || savingPreset) return;
+    const reqClient = client;
+    const targetPreset = editingPreset;
+    setSavingPreset(true);
+    setError(null);
+    setNotice(null);
     try {
-      await client.upsertPreset(editingPreset);
-      await reload(editingPreset.id);
-      setNotice("预设已保存");
+      await reqClient.upsertPreset(targetPreset);
+      if (clientRef.current !== reqClient) return;
+      await reload(targetPreset.id, undefined, false);
+      if (clientRef.current === reqClient) setNotice("预设已保存");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (clientRef.current === reqClient) setSavingPreset(false);
+    }
+  }
+
+  async function handleCreateGroup() {
+    const trimmed = newGroupName.trim();
+    if (!client || !trimmed || creatingGroup) return;
+    const reqClient = client;
+    setCreatingGroup(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await reqClient.createRegexGroup(trimmed);
+      if (clientRef.current !== reqClient) return;
+      setNewGroupName("");
+      await reload(undefined, undefined, true);
+    } catch (e) {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (clientRef.current === reqClient) setCreatingGroup(false);
+    }
+  }
+
+  async function handleRenameGroup(group: RegexGroupWithCount, nextName: string) {
+    if (!client || renamingBusy) return;
+    const reqClient = client;
+    setRenamingBusy(true);
+    setError(null);
+    try {
+      await reqClient.renameRegexGroup(group.id, nextName);
+      if (clientRef.current !== reqClient) return;
+      await reload(undefined, undefined, true);
+    } catch (e) {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (clientRef.current === reqClient) setRenamingBusy(false);
     }
   }
 
@@ -196,19 +303,23 @@ export function PromptsSection({
       setNotice(null);
       return;
     }
+    const reqClient = client;
     setError(null);
     setNotice(null);
     try {
       const wasNew = editingRegex?.isNew ?? false;
-      await client.upsertRegexScript({
+      await reqClient.upsertRegexScript({
         ...next,
         groupId: next.groupId?.trim() ? next.groupId.trim() : null,
       });
-      usePageCacheStore.getState().bumpScope("regex");
-      await reload(undefined, next.id);
-      setNotice(wasNew ? "正则脚本已添加" : "正则脚本已保存");
+      if (clientRef.current !== reqClient) return;
+      bumpRegexScopeWithoutDoubleReload();
+      await reload(undefined, next.id, false);
+      if (clientRef.current === reqClient) {
+        setNotice(wasNew ? "正则脚本已添加" : "正则脚本已保存");
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -221,19 +332,21 @@ export function PromptsSection({
       delta,
     );
     if (!plan || plan.changed.length === 0) return;
+    const reqClient = client;
     setReorderingRegex(true);
     setError(null);
     setNotice(null);
     try {
-      await Promise.all(plan.changed.map((script) => client.upsertRegexScript(script)));
+      await Promise.all(plan.changed.map((script) => reqClient.upsertRegexScript(script)));
+      if (clientRef.current !== reqClient) return;
       setRegexes(plan.nextAll);
-      usePageCacheStore.getState().bumpScope("regex");
-      await reload(undefined, scriptId);
-      setNotice("正则执行顺序已更新");
+      bumpRegexScopeWithoutDoubleReload();
+      await reload(undefined, scriptId, true);
+      if (clientRef.current === reqClient) setNotice("正则执行顺序已更新");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setReorderingRegex(false);
+      if (clientRef.current === reqClient) setReorderingRegex(false);
     }
   }
 
@@ -292,6 +405,7 @@ export function PromptsSection({
                 preset={editingPreset}
                 isBuiltin={BUILTIN_PRESET_IDS.has(editingPreset.id)}
                 isSaved={presets.some((x) => x.id === editingPreset.id)}
+                saving={savingPreset}
                 onChange={setEditingPreset}
                 onSave={() => void handleSavePreset()}
                 onRequestDelete={() => setDeletePresetTarget(editingPreset)}
@@ -301,123 +415,26 @@ export function PromptsSection({
         />
       ) : (
         <div className="flex flex-col gap-3.5">
-          <CardGroup title={`正则分组（${regexGroups.length}）`} bodyClassName="flex flex-col gap-2.5">
-            <div className="flex items-center gap-2">
-              <TextInput
-                value={newGroupName}
-                onChange={(e) => setNewGroupName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && newGroupName.trim()) {
-                    void client
-                      .createRegexGroup(newGroupName.trim())
-                      .then(() => {
-                        setNewGroupName("");
-                        return reload();
-                      })
-                      .catch((err) => setError(String(err)));
-                  }
-                }}
-                placeholder="新建分组名称…"
-                className="flex-1"
-              />
-              <Button
-                disabled={!newGroupName.trim()}
-                onClick={() =>
-                  void client
-                    .createRegexGroup(newGroupName.trim())
-                    .then(() => {
-                      setNewGroupName("");
-                      return reload();
-                    })
-                    .catch((err) => setError(String(err)))
-                }
-                variant="secondary"
-              >
-                + 分组
-              </Button>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedGroupId("__ALL__")}
-                className={`mio-tactile cursor-pointer rounded-full border px-3 py-1 text-[12px] ${
-                  selectedGroupId === "__ALL__"
-                    ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 text-[var(--mio-text-muted)]"
-                }`}
-              >
-                全部 ({regexes.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedGroupId(UNGROUPED_REGEX_GROUP_ID)}
-                className={`mio-tactile cursor-pointer rounded-full border px-3 py-1 text-[12px] ${
-                  selectedGroupId === UNGROUPED_REGEX_GROUP_ID
-                    ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 text-[var(--mio-text-muted)]"
-                }`}
-              >
-                未分组 ({regexes.filter((r) => !r.groupId).length})
-              </button>
-              {regexGroups.map((g) =>
-                renamingGroup?.id === g.id ? (
-                  <TextInput
-                    key={g.id}
-                    autoFocus
-                    value={renamingGroup.name}
-                    onChange={(e) => setRenamingGroup({ ...renamingGroup, name: e.target.value })}
-                    onBlur={() => {
-                      const nextName = renamingGroup.name.trim();
-                      setRenamingGroup(null);
-                      if (nextName && nextName !== g.name) {
-                        void client.renameRegexGroup(g.id, nextName).then(() => reload());
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                      if (e.key === "Escape") setRenamingGroup(null);
-                    }}
-                    className="w-[160px] py-1 text-[12px]"
-                  />
-                ) : (
-                  <div
-                    key={g.id}
-                    className={`inline-flex items-center gap-1 rounded-full border py-1 pl-3 pr-1.5 text-[12px] ${
-                      selectedGroupId === g.id
-                        ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                        : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/60 text-[var(--mio-text)]"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSelectedGroupId(g.id)}
-                      className="cursor-pointer"
-                    >
-                      {g.name} ({g.scriptCount})
-                    </button>
-                    <IconButton
-                      label="重命名分组"
-                      size="sm"
-                      onClick={() => setRenamingGroup({ id: g.id, name: g.name })}
-                      className="!h-5 !w-5 rounded-full"
-                    >
-                      <AppIcons.Edit className="h-3 w-3" />
-                    </IconButton>
-                    <IconButton
-                      label="删除分组"
-                      size="sm"
-                      danger
-                      onClick={() => setDeleteGroupTarget(g)}
-                      className="!h-5 !w-5 rounded-full"
-                    >
-                      <AppIcons.Close className="h-3 w-3" />
-                    </IconButton>
-                  </div>
-                ),
-              )}
-            </div>
-          </CardGroup>
+          <RegexGroupsCard
+            regexGroups={regexGroups}
+            totalCount={regexes.length}
+            ungroupedCount={regexes.filter((r) => !r.groupId).length}
+            selectedGroupId={selectedGroupId}
+            newGroupName={newGroupName}
+            creatingGroup={creatingGroup}
+            renamingGroup={renamingGroup}
+            renamingBusy={renamingBusy}
+            onChangeNewGroupName={setNewGroupName}
+            onCreateGroup={() => void handleCreateGroup()}
+            onSelectGroup={setSelectedGroupId}
+            onStartRename={(g) => setRenamingGroup({ id: g.id, name: g.name })}
+            onChangeRenamingName={(name) =>
+              setRenamingGroup((prev) => (prev ? { ...prev, name } : null))
+            }
+            onCommitRename={(g, nextName) => void handleRenameGroup(g, nextName)}
+            onCancelRename={() => setRenamingGroup(null)}
+            onRequestDeleteGroup={setDeleteGroupTarget}
+          />
 
           <MasterDetailLayout
             listTitle={`显示正则（${filteredRegexes.length}）`}
@@ -493,63 +510,31 @@ export function PromptsSection({
         </div>
       )}
 
-      <ConfirmDialog
-        open={deletePresetTarget !== null}
-        title="删除提示预设？"
-        description={
-          deletePresetTarget
-            ? `确定删除预设「${deletePresetTarget.name}」？此操作不可撤销。`
-            : undefined
-        }
-        confirmLabel="删除"
-        danger
-        onClose={() => setDeletePresetTarget(null)}
-        onConfirm={async () => {
-          if (!client || !deletePresetTarget) return;
-          const target = deletePresetTarget;
-          setDeletePresetTarget(null);
+      <PromptsConfirmDialogs
+        deletePresetTarget={deletePresetTarget}
+        deleteGroupTarget={deleteGroupTarget}
+        deleteRegexTarget={deleteRegexTarget}
+        onClosePreset={() => setDeletePresetTarget(null)}
+        onCloseGroup={() => setDeleteGroupTarget(null)}
+        onCloseRegex={() => setDeleteRegexTarget(null)}
+        onConfirmDeletePreset={async (target) => {
           await client.deletePreset(target.id);
-          await reload(null);
+          await reload(null, undefined, false);
+          setDeletePresetTarget(null);
           setNotice(`已删除预设：${target.name}`);
         }}
-      />
-
-      <ConfirmDialog
-        open={deleteGroupTarget !== null}
-        title="删除正则分组？"
-        description={
-          deleteGroupTarget ? `确定删除正则分组「${deleteGroupTarget.name}」？` : undefined
-        }
-        confirmLabel="删除"
-        danger
-        onClose={() => setDeleteGroupTarget(null)}
-        onConfirm={async () => {
-          if (!client || !deleteGroupTarget) return;
-          const target = deleteGroupTarget;
-          setDeleteGroupTarget(null);
+        onConfirmDeleteGroup={async (target) => {
           await client.deleteRegexGroup(target.id);
           if (selectedGroupId === target.id) setSelectedGroupId("__ALL__");
-          await reload();
+          await reload(undefined, undefined, true);
+          setDeleteGroupTarget(null);
           setNotice(`已删除分组：${target.name}`);
         }}
-      />
-
-      <ConfirmDialog
-        open={deleteRegexTarget !== null}
-        title="删除显示正则？"
-        description={
-          deleteRegexTarget ? `确定删除显示正则脚本「${deleteRegexTarget.name}」？` : undefined
-        }
-        confirmLabel="删除"
-        danger
-        onClose={() => setDeleteRegexTarget(null)}
-        onConfirm={async () => {
-          if (!client || !deleteRegexTarget) return;
-          const target = deleteRegexTarget;
-          setDeleteRegexTarget(null);
+        onConfirmDeleteRegex={async (target) => {
           await client.deleteRegexScript(target.id);
-          usePageCacheStore.getState().bumpScope("regex");
-          await reload(undefined, null);
+          bumpRegexScopeWithoutDoubleReload();
+          await reload(undefined, null, false);
+          setDeleteRegexTarget(null);
           setNotice(`已删除正则脚本：${target.name}`);
         }}
       />

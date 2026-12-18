@@ -70,7 +70,7 @@ internal class RemoteCachedFlow<T>(
         val prev = (slot.value as? RemoteCacheSlot.Loaded<T>)?.value
         val disk = diskSlot
         if (disk != null && prev != value) {
-            runCatching { disk.writeCached(value) }
+            writeDiskSafe(disk, value, "updateLocal")
         }
         slot.value = RemoteCacheSlot.Loaded(value)
     }
@@ -78,9 +78,26 @@ internal class RemoteCachedFlow<T>(
     private fun hydrateFromDiskIfNeeded() {
         val disk = diskSlot ?: return
         if (!hydratedFromDisk.compareAndSet(false, true)) return
-        val cached = runCatching { disk.readCached() }.getOrNull() ?: return
+        val cached = try {
+            disk.readCached()
+        } catch (c: CancellationException) {
+            throw c
+        } catch (err: Throwable) {
+            MineLog.w(TAG, "读取 L2 磁盘 SWR 缓存失败 (scopes=$scopeKeys): ${err.javaClass.simpleName}: ${err.message}")
+            null
+        } ?: return
         if (slot.value is RemoteCacheSlot.Unloaded) {
             slot.value = RemoteCacheSlot.Loaded(cached)
+        }
+    }
+
+    private fun writeDiskSafe(disk: SwrDiskSlot<T>, value: T, op: String) {
+        try {
+            disk.writeCached(value)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (err: Throwable) {
+            MineLog.w(TAG, "回写 L2 磁盘 SWR 缓存失败 (op=$op, scopes=$scopeKeys): ${err.javaClass.simpleName}: ${err.message}")
         }
     }
 
@@ -121,7 +138,7 @@ internal class RemoteCachedFlow<T>(
                 val prev = (slot.value as? RemoteCacheSlot.Loaded<T>)?.value
                 val disk = diskSlot
                 if (disk != null && prev != value) {
-                    runCatching { disk.writeCached(value) }
+                    writeDiskSafe(disk, value, "refresh")
                 }
                 slot.value = RemoteCacheSlot.Loaded(value)
             } catch (c: CancellationException) {

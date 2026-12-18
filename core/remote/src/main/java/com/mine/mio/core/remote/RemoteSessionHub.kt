@@ -14,6 +14,7 @@ import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionPermissionState
 import com.mine.mio.core.model.TodoItem
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.LiveViewDto
@@ -27,7 +28,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +38,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 // 远端会话分类状态盒中心（对齐 OpenCode / Pi 统一事件流 + 薄投影模型）：
 // 消费唯一 /events 流，将各会话的 running/live/goal/approvals/questions/permission/pending/todos
@@ -44,7 +50,10 @@ import kotlinx.coroutines.launch
 internal class RemoteSessionHub(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    private val retryBaseDelayMs: Long = DEFAULT_WATCH_RETRY_BASE_DELAY_MS,
+    private val maxWatchRetryAttempts: Int = DEFAULT_MAX_WATCH_RETRY_ATTEMPTS,
 ) {
+    private enum class WatchSyncOutcome { CONVERGED, SYNCED, TRANSIENT_FAILURE }
     internal data class DomainVersions(
         val interactions: Long,
         val pendingQueue: Long,
@@ -64,6 +73,13 @@ internal class RemoteSessionHub(
         val todos = MutableStateFlow<List<TodoItem>>(emptyList())
         val refs = AtomicInteger(0)
         val hydrated = AtomicBoolean(false)
+        val watchMutex = Mutex()
+        @Volatile
+        var serverWatched = false
+        val watchSyncGeneration = AtomicLong(0L)
+        var syncedGeneration = 0L
+        val reconcileRunning = AtomicBoolean(false)
+        val reconcileRequested = AtomicBoolean(false)
         val interactionsVersion = AtomicLong(0L)
         val pendingQueueVersion = AtomicLong(0L)
         val todosVersion = AtomicLong(0L)
@@ -248,11 +264,14 @@ internal class RemoteSessionHub(
                     is ServerEvent.SessionSnapshot -> applySnapshot(ev.snapshot)
                     is ServerEvent.Invalidate -> {
                         if (ev.scope == InvalidateScopes.ALL) {
-                            boxes.values.forEach { it.hydrated.set(false) }
+                            boxes.values.forEach {
+                                it.hydrated.set(false)
+                                it.watchSyncGeneration.incrementAndGet()
+                            }
                             reconcileWatchedSessions()
                         } else if (ev.scope == InvalidateScopes.SESSIONS && !ev.id.isNullOrBlank()) {
                             val b = boxes[ev.id]
-                            if (b != null && b.refs.get() <= 0 && !b.running.value) {
+                            if (b != null && b.refs.get() <= 0 && !b.running.value && !b.reconcileRunning.get() && !b.serverWatched) {
                                 boxes.remove(ev.id, b)
                             }
                         }
@@ -348,16 +367,34 @@ internal class RemoteSessionHub(
 
     suspend fun refreshSnapshot(sessionId: String): Boolean {
         if (sessionId.isBlank()) return false
-        return runCatching {
-            val captured = box(sessionId).captureVersions()
-            val snap = if ((boxes[sessionId]?.refs?.get() ?: 0) > 0) {
-                client.postEmpty<SessionSnapshotDto>("/sessions/${enc(sessionId)}/watch")
+        val b = box(sessionId)
+        return try {
+            if (b.refs.get() > 0) {
+                b.watchMutex.withLock {
+                    val captured = b.captureVersions()
+                    val targetGen = b.watchSyncGeneration.get()
+                    val snap = if (b.refs.get() > 0) {
+                        val res = client.postEmpty<SessionSnapshotDto>("/sessions/${enc(sessionId)}/watch")
+                        b.serverWatched = true
+                        b.syncedGeneration = targetGen
+                        res
+                    } else {
+                        client.get<SessionSnapshotDto>("/sessions/${enc(sessionId)}/snapshot")
+                    }
+                    applySnapshot(snap, captured)
+                }
             } else {
-                client.get<SessionSnapshotDto>("/sessions/${enc(sessionId)}/snapshot")
+                val captured = b.captureVersions()
+                val snap = client.get<SessionSnapshotDto>("/sessions/${enc(sessionId)}/snapshot")
+                applySnapshot(snap, captured)
             }
-            applySnapshot(snap, captured)
             true
-        }.getOrDefault(false)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (err: Throwable) {
+            MineLog.w(TAG, "刷新会话快照失败 (sessionId=$sessionId): ${err.javaClass.simpleName}: ${err.message}")
+            false
+        }
     }
 
     fun acquireWatch(sessionId: String): AutoCloseable {
@@ -365,24 +402,107 @@ internal class RemoteSessionHub(
         val b = box(sessionId)
         val count = b.refs.incrementAndGet()
         if (count == 1) {
-            val captured = b.captureVersions()
-            stream.scope.launch {
-                runCatching {
-                    val snap = client.postEmpty<SessionSnapshotDto>("/sessions/${enc(sessionId)}/watch")
-                    applySnapshot(snap, captured)
-                }
-            }
+            scheduleWatchReconcile(sessionId, b)
         }
         val released = AtomicBoolean(false)
         return AutoCloseable {
             if (!released.compareAndSet(false, true)) return@AutoCloseable
             val left = b.refs.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
             if (left == 0) {
-                stream.scope.launch {
-                    runCatching { client.postEmpty<BoolResponseDto>("/sessions/${enc(sessionId)}/unwatch") }
+                scheduleWatchReconcile(sessionId, b)
+            }
+        }
+    }
+
+    private fun scheduleWatchReconcile(sessionId: String, b: SessionBox) {
+        b.reconcileRequested.set(true)
+        if (!b.reconcileRunning.compareAndSet(false, true)) return
+        stream.scope.launch {
+            try {
+                reconcileSessionWatch(sessionId, b)
+            } finally {
+                b.reconcileRunning.set(false)
+                if (b.reconcileRequested.get() && stream.scope.isActive) {
+                    scheduleWatchReconcile(sessionId, b)
                 }
             }
         }
+    }
+
+    private suspend fun reconcileSessionWatch(sessionId: String, b: SessionBox) {
+        var transientAttempt = 0
+        while (stream.scope.isActive) {
+            b.reconcileRequested.set(false)
+            val outcome = b.watchMutex.withLock {
+                stepSessionWatchLocked(sessionId, b, transientAttempt + 1)
+            }
+            when (outcome) {
+                WatchSyncOutcome.CONVERGED -> {
+                    transientAttempt = 0
+                    if (!b.reconcileRequested.get()) return
+                }
+                WatchSyncOutcome.SYNCED -> {
+                    transientAttempt = 0
+                }
+                WatchSyncOutcome.TRANSIENT_FAILURE -> {
+                    transientAttempt++
+                    if (transientAttempt > maxWatchRetryAttempts) {
+                        MineLog.w(TAG, "会话 watch/unwatch 达到最大重试上限 ($maxWatchRetryAttempts)，停止退避 (sessionId=$sessionId)")
+                        return
+                    }
+                    delay(watchRetryDelayMs(transientAttempt))
+                }
+            }
+        }
+    }
+
+    private suspend fun stepSessionWatchLocked(sessionId: String, b: SessionBox, attempt: Int): WatchSyncOutcome {
+        val desiredWatched = b.refs.get() > 0
+        val targetGen = b.watchSyncGeneration.get()
+        val needsWatch = desiredWatched && (!b.serverWatched || b.syncedGeneration != targetGen || !b.hydrated.get())
+        val needsUnwatch = !desiredWatched && b.serverWatched
+        if (needsWatch) return syncWatchLocked(sessionId, b, targetGen, attempt)
+        if (needsUnwatch) return syncUnwatchLocked(sessionId, b, attempt)
+        return WatchSyncOutcome.CONVERGED
+    }
+
+    private suspend fun syncWatchLocked(
+        sessionId: String,
+        b: SessionBox,
+        targetGen: Long,
+        attempt: Int,
+    ): WatchSyncOutcome {
+        val captured = b.captureVersions()
+        return try {
+            val snap = client.postEmpty<SessionSnapshotDto>("/sessions/${enc(sessionId)}/watch")
+            b.serverWatched = true
+            b.syncedGeneration = targetGen
+            applySnapshot(snap, captured)
+            WatchSyncOutcome.SYNCED
+        } catch (c: CancellationException) {
+            throw c
+        } catch (err: Throwable) {
+            MineLog.w(TAG, "会话 watch 同步失败 (sessionId=$sessionId, attempt=$attempt): ${err.javaClass.simpleName}: ${err.message}")
+            WatchSyncOutcome.TRANSIENT_FAILURE
+        }
+    }
+
+    private suspend fun syncUnwatchLocked(sessionId: String, b: SessionBox, attempt: Int): WatchSyncOutcome {
+        return try {
+            client.postEmpty<BoolResponseDto>("/sessions/${enc(sessionId)}/unwatch")
+            b.serverWatched = false
+            WatchSyncOutcome.SYNCED
+        } catch (c: CancellationException) {
+            throw c
+        } catch (err: Throwable) {
+            MineLog.w(TAG, "会话 unwatch 同步失败 (sessionId=$sessionId, attempt=$attempt): ${err.javaClass.simpleName}: ${err.message}")
+            WatchSyncOutcome.TRANSIENT_FAILURE
+        }
+    }
+
+    private fun watchRetryDelayMs(attempt: Int): Long {
+        val shift = (attempt - 1).coerceIn(0, 6)
+        return (retryBaseDelayMs * (1L shl shift)).coerceAtMost(MAX_WATCH_RETRY_DELAY_MS)
     }
 
     private fun <T> observeBox(sessionId: String, pick: (SessionBox) -> StateFlow<T>): Flow<T> = channelFlow {
@@ -405,14 +525,15 @@ internal class RemoteSessionHub(
     private fun reconcileWatchedSessions() {
         val active = watchedSessionIds()
         active.forEach { sid ->
-            val captured = box(sid).captureVersions()
-            stream.scope.launch {
-                runCatching {
-                    val snap = client.postEmpty<SessionSnapshotDto>("/sessions/${enc(sid)}/watch")
-                    applySnapshot(snap, captured)
-                }
-            }
+            scheduleWatchReconcile(sid, box(sid))
         }
+    }
+
+    companion object {
+        private const val TAG = "RemoteSessionHub"
+        private const val DEFAULT_WATCH_RETRY_BASE_DELAY_MS = 200L
+        private const val MAX_WATCH_RETRY_DELAY_MS = 2_000L
+        private const val DEFAULT_MAX_WATCH_RETRY_ATTEMPTS = 4
     }
 }
 

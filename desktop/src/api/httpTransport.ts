@@ -289,12 +289,15 @@ export class HttpTransport {
     return (await resp.json()) as T;
   }
 
-  /** 对旧版/最小服务端返回 404/501 的可选域接口做可控降级，不打断界面渲染。 */
+  /** 对旧版/最小服务端返回 404/501 的可选域接口做可控降级，其余故障（500/401/403/网络超时等）必须透传。 */
   async getOptionalJson<T>(path: string, fallback: T): Promise<T> {
     try {
       return await this.requestJson<T>("GET", path);
-    } catch {
-      return fallback;
+    } catch (err) {
+      if (err instanceof MioApiError && (err.status === 404 || err.status === 501)) {
+        return fallback;
+      }
+      throw err;
     }
   }
 

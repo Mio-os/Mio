@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { NetworkLogEntry } from "@/api/configTypes";
 import {
+  Button,
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
@@ -9,7 +10,6 @@ import {
   SegmentedPill,
   StatusBanner,
   type SegmentedOption,
-  Button,
 } from "@/designsystem";
 import { DisconnectedCard, formatBytes } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
@@ -49,70 +49,147 @@ export function NetcaptureSection() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [bodyTab, setBodyTab] = useState<BodyTab>("response");
   const [reqBodies, setReqBodies] = useState<Record<string, string>>({});
+  const [reqBodyErrors, setReqBodyErrors] = useState<Record<string, string>>({});
   const [loadingReq, setLoadingReq] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const loadSeqRef = useRef(0);
+
   async function reload() {
     if (!client) return;
-    const list = await client.listNetworkLogs();
-    setLogs(list);
-    setReqBodies({});
-    setSelectedId((prev) => (list.some((x) => x.id === prev) ? prev : (list[0]?.id ?? null)));
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
+    setRefreshing(true);
+    setError(null);
+    try {
+      const list = await reqClient.listNetworkLogs();
+      if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+      setLogs(list);
+      setReqBodies({});
+      setReqBodyErrors({});
+      setSelectedId((prev) => (list.some((x) => x.id === prev) ? prev : (list[0]?.id ?? null)));
+    } catch (e) {
+      if (seq === loadSeqRef.current && clientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      if (seq === loadSeqRef.current && clientRef.current === reqClient) {
+        setRefreshing(false);
+      }
+    }
   }
 
   useEffect(() => {
+    loadSeqRef.current += 1;
+    setLogs([]);
+    setSelectedId(null);
+    setBodyTab("response");
+    setReqBodies({});
+    setReqBodyErrors({});
+    setLoadingReq(false);
+    setRefreshing(false);
+    setConfirmClear(false);
+    setError(null);
     if (!client) return;
-    reload().catch((e) => setError(String(e)));
-  }, [client, scopeRev]);
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client]);
 
   useEffect(() => {
-    if (!client || bodyTab !== "request" || !selectedId || selectedId in reqBodies) return;
+    if (!client || scopeRev === 0) return;
+    void reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeRev]);
+
+  useEffect(() => {
+    if (
+      !client ||
+      bodyTab !== "request" ||
+      !selectedId ||
+      selectedId in reqBodies ||
+      selectedId in reqBodyErrors
+    ) {
+      return;
+    }
     let cancelled = false;
+    const reqClient = client;
+    const targetId = selectedId;
     setLoadingReq(true);
-    client
-      .fetchNetworkRequestBody(selectedId)
+    reqClient
+      .fetchNetworkRequestBody(targetId)
       .then((text) => {
-        if (!cancelled) {
-          setReqBodies((prev) => ({ ...prev, [selectedId]: text }));
+        if (!cancelled && clientRef.current === reqClient) {
+          setReqBodies((prev) => ({ ...prev, [targetId]: text }));
         }
       })
       .catch((e) => {
-        if (!cancelled) {
-          setReqBodies((prev) => ({
+        if (!cancelled && clientRef.current === reqClient) {
+          setReqBodyErrors((prev) => ({
             ...prev,
-            [selectedId]: `读取请求体失败：${e instanceof Error ? e.message : String(e)}`,
+            [targetId]: `读取请求体失败：${e instanceof Error ? e.message : String(e)}`,
           }));
         }
       })
       .finally(() => {
-        if (!cancelled) setLoadingReq(false);
+        if (!cancelled && clientRef.current === reqClient) setLoadingReq(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [client, bodyTab, selectedId, reqBodies]);
+  }, [client, bodyTab, selectedId, reqBodies, reqBodyErrors]);
 
   if (!client) return <DisconnectedCard />;
   const selected = logs.find((l) => l.id === selectedId) ?? null;
 
+  async function handleExportSelected(entry: NetworkLogEntry) {
+    if (!client) return;
+    const reqClient = client;
+    let reqBody: string | null = entry.id in reqBodies ? reqBodies[entry.id] : null;
+    if (!(entry.id in reqBodies) && !(entry.id in reqBodyErrors)) {
+      try {
+        const fetched = await reqClient.fetchNetworkRequestBody(entry.id);
+        if (clientRef.current !== reqClient) return;
+        reqBody = fetched;
+        setReqBodies((prev) => ({ ...prev, [entry.id]: fetched }));
+      } catch (e) {
+        if (clientRef.current !== reqClient) return;
+        const msg = `读取请求体失败：${e instanceof Error ? e.message : String(e)}`;
+        setReqBodyErrors((prev) => ({ ...prev, [entry.id]: msg }));
+        setError(msg);
+        reqBody = null;
+      }
+    }
+    const payload = JSON.stringify({ ...entry, requestBody: reqBody }, null, 2);
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `mio-netlog-${entry.id}.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
   return (
     <div className="flex flex-col gap-4">
-      <StatusBanner error={error} />
+      <StatusBanner error={error} onDismiss={() => setError(null)} />
 
       <MasterDetailLayout
         leftWidth={270}
         listTitle={`网络抓包（${logs.length}）`}
         emptyIcon="Heartbeat"
         emptyAction={
-          <Button onClick={() => void reload()} variant="secondary">
-            刷新
+          <Button disabled={refreshing} onClick={() => void reload()} variant="secondary">
+            {refreshing ? "刷新中…" : "刷新"}
           </Button>
         }
         listTitleAction={
           <div className="flex items-center gap-1.5">
-            <Button onClick={() => void reload()} variant="secondary">
-              刷新
+            <Button disabled={refreshing} onClick={() => void reload()} variant="secondary">
+              {refreshing ? "刷新中…" : "刷新"}
             </Button>
             <Button
               disabled={logs.length === 0}
@@ -145,7 +222,11 @@ export function NetcaptureSection() {
           selected ? (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
-                title={<span className="select-text font-mono text-[13px]">{selected.method} {selected.url}</span>}
+                title={
+                  <span className="select-text font-mono text-[13px]">
+                    {selected.method} {selected.url}
+                  </span>
+                }
                 subtitle={`状态：${selected.responseCode ?? "失败"} · 耗时：${selected.durationMs ?? "-"}ms · 请求：${formatBytes(selected.requestBodyBytes ?? 0)} · 响应：${formatBytes(selected.responseBodyBytes)}`}
                 actions={
                   <div className="flex flex-wrap items-center gap-2">
@@ -156,29 +237,7 @@ export function NetcaptureSection() {
                       size="sm"
                     />
                     <Button
-                      onClick={async () => {
-                        let reqBody: string | null = reqBodies[selected.id] ?? null;
-                        if (!(selected.id in reqBodies)) {
-                          reqBody = await client
-                            .fetchNetworkRequestBody(selected.id)
-                            .catch(() => null);
-                          if (reqBody !== null) {
-                            setReqBodies((prev) => ({ ...prev, [selected.id]: reqBody! }));
-                          }
-                        }
-                        const payload = JSON.stringify(
-                          { ...selected, requestBody: reqBody },
-                          null,
-                          2,
-                        );
-                        const blob = new Blob([payload], { type: "application/json" });
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement("a");
-                        a.href = url;
-                        a.download = `mio-netlog-${selected.id}.json`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                      }}
+                      onClick={() => void handleExportSelected(selected)}
                       variant="secondary"
                     >
                       导出
@@ -218,6 +277,10 @@ export function NetcaptureSection() {
                     )}
                   </div>
                 </div>
+              ) : bodyTab === "request" && reqBodyErrors[selected.id] ? (
+                <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] p-3 font-mono text-[11.5px] text-[var(--mio-danger)]">
+                  {reqBodyErrors[selected.id]}
+                </div>
               ) : (
                 <pre className="max-h-[420px] select-text overflow-auto rounded-[10px] bg-[var(--mio-surface-container)]/70 p-3 font-mono text-[11.5px] text-[var(--mio-text)]">
                   {bodyTab === "request"
@@ -239,9 +302,17 @@ export function NetcaptureSection() {
         confirmLabel="清空"
         danger
         onClose={() => setConfirmClear(false)}
-        onConfirm={() => {
-          setConfirmClear(false);
-          void client.clearNetworkLogs().then(() => reload());
+        onConfirm={async () => {
+          if (!client) return;
+          setError(null);
+          try {
+            await client.clearNetworkLogs();
+            await reload();
+            setConfirmClear(false);
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e));
+            throw e;
+          }
         }}
       />
     </div>

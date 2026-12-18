@@ -36,55 +36,140 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
   const [list, setList] = useState<VideoProfile[]>([]);
   const [draft, setDraft] = useState<{ profile: VideoProfile; apiKey: string } | null>(null);
   const [comfyGraphJson, setComfyGraphJson] = useState("{}");
+  const [accessLoaded, setAccessLoaded] = useState(false);
+  const [loadingAccess, setLoadingAccess] = useState(false);
+  const [accessError, setAccessError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<VideoProfile | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
   const prevSavedIdRef = useRef<string | null>(null);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const loadSeqRef = useRef(0);
+  const selectSeqRef = useRef(0);
+  const listRef = useRef(list);
+  listRef.current = list;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const comfyGraphJsonRef = useRef(comfyGraphJson);
+  comfyGraphJsonRef.current = comfyGraphJson;
+  const savedSnapshotRef = useRef<string | null>(null);
+
+  function snapshotOf(profile: VideoProfile, apiKey: string, graphJson: string): string {
+    return JSON.stringify({ profile, apiKey, graphJson });
+  }
 
   async function selectProfile(item: VideoProfile) {
     if (!client) return;
-    const access = await client.getVideoProfileAccess(item.id).catch(() => null);
-    const mergedProfile = access?.profile ? { ...item, ...access.profile } : { ...item };
-    setComfyGraphJson(
-      mergedProfile.workflow ? JSON.stringify(mergedProfile.workflow, null, 2) : "{}",
-    );
-    setDraft({ profile: mergedProfile, apiKey: access?.apiKey ?? "" });
+    const reqClient = client;
+    const seq = ++selectSeqRef.current;
+    const fallbackGraph = item.workflow ? JSON.stringify(item.workflow, null, 2) : "{}";
+    setLoadingAccess(true);
+    setAccessLoaded(false);
+    setAccessError(null);
     setNotice(null);
     setError(null);
+    setComfyGraphJson(fallbackGraph);
+    setDraft({ profile: { ...item }, apiKey: "" });
+    savedSnapshotRef.current = snapshotOf(item, "", fallbackGraph);
+    try {
+      const access = await reqClient.getVideoProfileAccess(item.id);
+      if (seq !== selectSeqRef.current || clientRef.current !== reqClient) return;
+      const mergedProfile = access?.profile ? { ...item, ...access.profile } : { ...item };
+      const graphJson = mergedProfile.workflow
+        ? JSON.stringify(mergedProfile.workflow, null, 2)
+        : "{}";
+      const apiKey = access?.apiKey ?? "";
+      setComfyGraphJson(graphJson);
+      setDraft({ profile: mergedProfile, apiKey });
+      savedSnapshotRef.current = snapshotOf(mergedProfile, apiKey, graphJson);
+      setAccessLoaded(true);
+      setAccessError(null);
+    } catch (e) {
+      if (seq !== selectSeqRef.current || clientRef.current !== reqClient) return;
+      const msg = e instanceof Error ? e.message : String(e);
+      setAccessLoaded(false);
+      setAccessError(msg);
+      setError(`加载视频渠道凭据失败（已锁定保存以防误清空密钥/工作流）：${msg}`);
+    } finally {
+      if (seq === selectSeqRef.current && clientRef.current === reqClient) {
+        setLoadingAccess(false);
+      }
+    }
   }
 
-  async function reload(preferId?: string | null) {
+  async function reload(preferId?: string | null, preserveDirty = false) {
     if (!client) return;
-    const data = await client.listVideoProfiles();
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
+    const data = await reqClient.listVideoProfiles();
+    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    const curDraft = draftRef.current;
+    const curSaved = curDraft && listRef.current.some((x) => x.id === curDraft.profile.id);
+    const isDirty = Boolean(
+      curDraft &&
+        (!curSaved ||
+          savedSnapshotRef.current !==
+            snapshotOf(curDraft.profile, curDraft.apiKey, comfyGraphJsonRef.current)),
+    );
     setList(data);
-    const targetId = preferId === undefined ? draft?.profile.id : preferId;
+    if (preserveDirty && isDirty) return;
+    const targetId = preferId === undefined ? curDraft?.profile.id : preferId;
     const matched = data.find((x) => x.id === targetId) ?? data[0] ?? null;
     if (matched) {
       await selectProfile(matched);
     } else {
+      selectSeqRef.current += 1;
+      savedSnapshotRef.current = null;
+      setAccessLoaded(false);
+      setAccessError(null);
+      setLoadingAccess(false);
+      setComfyGraphJson("{}");
       setDraft(null);
     }
   }
 
   useEffect(() => {
+    loadSeqRef.current += 1;
+    selectSeqRef.current += 1;
+    prevSavedIdRef.current = null;
+    savedSnapshotRef.current = null;
+    setList([]);
+    setDraft(null);
+    setComfyGraphJson("{}");
+    setAccessLoaded(false);
+    setLoadingAccess(false);
+    setAccessError(null);
+    setDeleteTarget(null);
     setError(null);
     setNotice(null);
     if (!client) return;
-    reload(null).catch((e) => setError(String(e)));
+    const reqClient = client;
+    reload(null).catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(String(e)));
+    const reqClient = client;
+    reload(undefined, true).catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
-      if (draft && list.some((x) => x.id === draft.profile.id)) {
-        prevSavedIdRef.current = draft.profile.id;
+      if (draftRef.current && listRef.current.some((x) => x.id === draftRef.current?.profile.id)) {
+        prevSavedIdRef.current = draftRef.current.profile.id;
       }
+      selectSeqRef.current += 1;
+      savedSnapshotRef.current = null;
+      setLoadingAccess(false);
+      setAccessError(null);
+      setAccessLoaded(true);
       setError(null);
       setNotice(null);
       setComfyGraphJson("{}");
@@ -124,7 +209,12 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
   }
 
   async function handleSave() {
-    if (!client || !draft) return;
+    if (!client || !draft || busy) return;
+    if (isSaved && !accessLoaded) {
+      setError("渠道凭据尚未加载成功，请先点击「重试加载凭据」后再保存");
+      setNotice(null);
+      return;
+    }
     if (!draft.profile.name.trim()) {
       setError("请填写视频渠道名称");
       setNotice(null);
@@ -377,14 +467,23 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                 />
               )}
 
-              <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+                {isSaved && accessError && (
+                  <Button
+                    disabled={loadingAccess}
+                    onClick={() => void selectProfile(draft.profile)}
+                    variant="secondary"
+                  >
+                    {loadingAccess ? "加载中…" : "重试加载凭据"}
+                  </Button>
+                )}
                 {!isSaved && (
                   <Button disabled={busy} onClick={handleCancelDraft} variant="secondary">
                     取消
                   </Button>
                 )}
                 <Button
-                  disabled={busy || !draft.profile.name.trim()}
+                  disabled={busy || loadingAccess || (isSaved && !accessLoaded) || !draft.profile.name.trim()}
                   onClick={() => void handleSave()}
                   variant="primary"
                 >
@@ -408,9 +507,9 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
           const target = deleteTarget;
-          setDeleteTarget(null);
           await client.deleteVideoProfile(target.id);
           await reload(null);
+          setDeleteTarget(null);
           setNotice("视频渠道已删除");
         }}
       />

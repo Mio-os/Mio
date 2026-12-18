@@ -1,7 +1,7 @@
 import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
-import { filterSessionsByWorkspace, resolveEffectiveModelId } from "./chatModelHelpers";
+import { resolveEffectiveModelId } from "./chatModelHelpers";
 import { applySnapshotPatch, makeClientId, type ChatState } from "./chatServerEvents";
 import { getConfigNodeEpoch } from "./chatSessionConfigActions";
 export {
@@ -10,12 +10,18 @@ export {
   runPromotePending,
   runStopAndSendPending,
 } from "./chatPendingActions";
+export {
+  runBatchDeleteSessions,
+  runBatchPinSessions,
+  runBranchSession,
+  runDeleteSession,
+  runRenameSession,
+  runTogglePinSession,
+} from "./chatSessionManageActions";
 import {
-  bumpSessionAllDomains,
   bumpSessionDomain,
   captureSessionDomainVersions,
   consumePendingSessionError,
-  flattenBySession,
   getLifecycleTick,
   isRunOrReplyTerminated,
 } from "./chatStreamLifecycle";
@@ -35,8 +41,10 @@ export async function runCancelPermission(
     set({ permissionChallengeId: null });
     return;
   }
+  const startNodeEpoch = getConfigNodeEpoch();
   try {
     const res = await client.cancelSessionPermission(sid, cid);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     if (get().activeSessionId === sid) {
       bumpSessionDomain(sid, "permission");
       set({
@@ -45,6 +53,7 @@ export async function runCancelPermission(
       });
     }
   } catch (err) {
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     set({
       bannerError: `取消权限挑战失败：${err instanceof Error ? err.message : String(err)}`,
       bannerErrorRetry: null,
@@ -66,8 +75,10 @@ export async function runRefreshSubagents(
     set({ activeSubagents: [] });
     return;
   }
+  const startNodeEpoch = getConfigNodeEpoch();
   try {
     const subs = await client.listSubagentSessions(targetParent);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     const cur = get();
     const stillMatches =
       (cur.viewedSubagent?.parentSessionId ?? cur.activeSessionId) === targetParent;
@@ -76,32 +87,6 @@ export async function runRefreshSubagents(
     }
   } catch {
     // 后台中心弹窗会展示显式错误，这里静默保留上次已知子代理清单避免打断主聊天
-  }
-}
-
-/** 分支会话：克隆完整对话与配置并立即切换过去。 */
-export async function runBranchSession(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  sessionId?: string | null,
-): Promise<string | null> {
-  const targetSid = sessionId ?? get().activeSessionId;
-  if (!client || !targetSid) return null;
-  try {
-    const res = await client.branchSession(targetSid);
-    const newId = res.sessionId ?? null;
-    if (!newId) return null;
-    const sessions = await client.listSessions();
-    set({ sessions, bannerError: null, bannerErrorRetry: null });
-    await get().selectSession(client, newId);
-    return newId;
-  } catch (err) {
-    set({
-      bannerError: `创建会话分支失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
-    });
-    return null;
   }
 }
 
@@ -116,14 +101,18 @@ export async function runEditMessage(
   const sid = get().activeSessionId;
   const clean = text.trim();
   if (!client || !sid || !clean) return false;
+  const startNodeEpoch = getConfigNodeEpoch();
   try {
     await client.editMessage(sid, messageId, clean);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return false;
     const tl = await client.getTimeline(sid);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return false;
     if (get().activeSessionId === sid) {
       set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
     }
     return true;
   } catch (err) {
+    if (getConfigNodeEpoch() !== startNodeEpoch) return false;
     set({
       bannerError: `编辑消息失败：${err instanceof Error ? err.message : String(err)}`,
       bannerErrorRetry: null,
@@ -141,13 +130,17 @@ export async function runResetAfterMessage(
 ): Promise<void> {
   const sid = get().activeSessionId;
   if (!client || !sid) return;
+  const startNodeEpoch = getConfigNodeEpoch();
   try {
     await client.resetAfterMessage(messageId);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     const tl = await client.getTimeline(sid);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     if (get().activeSessionId === sid) {
       set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
     }
   } catch (err) {
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     set({
       bannerError: `重置后续消息失败：${err instanceof Error ? err.message : String(err)}`,
       bannerErrorRetry: null,
@@ -164,13 +157,17 @@ export async function runUnfoldSummary(
 ): Promise<void> {
   const sid = get().activeSessionId;
   if (!client || !sid) return;
+  const startNodeEpoch = getConfigNodeEpoch();
   try {
     await client.unfoldSummary(summaryId);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     const tl = await client.getTimeline(sid);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     if (get().activeSessionId === sid) {
       set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
     }
   } catch (err) {
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     set({
       bannerError: `展开摘要失败：${err instanceof Error ? err.message : String(err)}`,
       bannerErrorRetry: null,
@@ -195,6 +192,7 @@ export async function runSendMessage(
     return;
   }
 
+  const startNodeEpoch = getConfigNodeEpoch();
   const state = get();
   const validIds = new Set(state.models.map((m) => m.id));
   const effectiveModelId =
@@ -219,13 +217,15 @@ export async function runSendMessage(
         client.chooseModel(activeSid, curSession?.assistantId ?? "", effectiveModelId),
         client.updateSelection({ modelId: effectiveModelId }),
       ]);
+      if (getConfigNodeEpoch() !== startNodeEpoch) return;
       set((s) => ({
-        selectedModelId: effectiveModelId,
+        selectedModelId: s.activeSessionId === activeSid ? effectiveModelId : s.selectedModelId,
         sessions: s.sessions.map((item) =>
           item.id === activeSid ? { ...item, modelId: effectiveModelId } : item,
         ),
       }));
     } catch (err) {
+      if (getConfigNodeEpoch() !== startNodeEpoch) return;
       set({
         bannerError: `同步模型到服务端失败：${err instanceof Error ? err.message : String(err)}`,
         bannerErrorRetry: null,
@@ -234,8 +234,12 @@ export async function runSendMessage(
     }
   } else if (state.selectedModelId !== effectiveModelId) {
     set({ selectedModelId: effectiveModelId });
-    client.updateSelection({ modelId: effectiveModelId }).catch(() => {});
+    client.updateSelection({ modelId: effectiveModelId }).catch(() => {
+      // 同步选中模型偏好失败不阻断发消息主链路
+    });
   }
+
+  if (getConfigNodeEpoch() !== startNodeEpoch) return;
 
   const requestId = makeClientId("req");
   const optimisticUser: ChatMessage = {
@@ -248,21 +252,35 @@ export async function runSendMessage(
     source: "user",
     createdAt: Date.now(),
   };
-  const prevMessages = get().messages;
-  const prevVersions = get().versions;
+  const activeWsKey = state.activeWorkspaceId?.trim() || "default";
+  let prevMessages: ChatMessage[] = [];
+  let prevVersions: Record<string, string[]> = {};
+  let appendedOptimistic = false;
 
   const pendingKey = activeSid || "__new__";
-  set((s) => ({
-    messages: [...prevMessages, optimisticUser],
-    versions: {},
-    bannerError: null,
-    bannerErrorRetry: null,
-    generatingSessions: { ...s.generatingSessions, [pendingKey]: true },
-  }));
+  set((s) => {
+    const stillSame =
+      s.activeSessionId === activeSid &&
+      (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
+    if (stillSame) {
+      prevMessages = s.messages;
+      prevVersions = s.versions;
+      appendedOptimistic = true;
+    }
+    return {
+      ...(stillSame
+        ? {
+            messages: [...s.messages, optimisticUser],
+            versions: {},
+            bannerError: null,
+            bannerErrorRetry: null,
+          }
+        : {}),
+      generatingSessions: { ...s.generatingSessions, [pendingKey]: true },
+    };
+  });
 
   const sendStartTick = getLifecycleTick();
-  const startNodeEpoch = getConfigNodeEpoch();
-  const activeWsKey = state.activeWorkspaceId?.trim() || "default";
   const pendingDraft = !activeSid ? state.draftConfigByWorkspace[activeWsKey] : undefined;
   const draftToSend = pendingDraft && Object.keys(pendingDraft).length > 0 ? pendingDraft : undefined;
   try {
@@ -281,9 +299,11 @@ export async function runSendMessage(
       set((s) => {
         const nextGen = { ...s.generatingSessions };
         delete nextGen[pendingKey];
-        const stillSame = s.activeSessionId === activeSid && (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
+        const stillSame =
+          s.activeSessionId === activeSid &&
+          (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
         return {
-          ...(stillSame ? { messages: prevMessages, versions: prevVersions } : {}),
+          ...(appendedOptimistic && stillSame ? { messages: prevMessages, versions: prevVersions } : {}),
           generatingSessions: nextGen,
           bannerError: resp.message || "发送被服务端拒绝",
           bannerErrorRetry: null,
@@ -304,9 +324,13 @@ export async function runSendMessage(
         const nextDrafts = !activeSid
           ? Object.fromEntries(Object.entries(s.draftConfigByWorkspace).filter(([k]) => k !== activeWsKey))
           : s.draftConfigByWorkspace;
-        const stillSame = s.activeSessionId === activeSid && (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
+        const stillSame =
+          s.activeSessionId === activeSid &&
+          (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
         return {
-          ...(stillSame ? { activeSessionId: targetSid, activeRunId: alreadyTerminated ? null : (resp.runId || null) } : {}),
+          ...(stillSame
+            ? { activeSessionId: targetSid, activeRunId: alreadyTerminated ? null : (resp.runId || null) }
+            : {}),
           generatingSessions: nextGen,
           draftConfigByWorkspace: nextDrafts,
           ...(stillSame && alreadyTerminated
@@ -370,6 +394,7 @@ export async function runSendMessage(
         (runEnded || get().messages.some((m) => m.id.startsWith("optimistic-")))
       ) {
         const tl = await client.getTimeline(targetSid).catch(() => null);
+        if (getConfigNodeEpoch() !== startNodeEpoch) return;
         if (tl && get().activeSessionId === targetSid) {
           set((s) => {
             const reconciled = reconcileServerTimeline(
@@ -387,200 +412,19 @@ export async function runSendMessage(
       }
     }
   } catch (err) {
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     set((s) => {
       const nextGen = { ...s.generatingSessions };
       delete nextGen[pendingKey];
+      const stillSame =
+        s.activeSessionId === activeSid &&
+        (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
       return {
-        messages: prevMessages,
-        versions: prevVersions,
+        ...(appendedOptimistic && stillSame ? { messages: prevMessages, versions: prevVersions } : {}),
         generatingSessions: nextGen,
         bannerError: err instanceof Error ? err.message : String(err),
         bannerErrorRetry: null,
       };
-    });
-  }
-}
-
-export async function runRenameSession(
-  set: SetState,
-  client: MioBackendClient | null,
-  sessionId: string,
-  title: string,
-): Promise<void> {
-  if (!client || !title.trim()) return;
-  try {
-    await client.renameSession(sessionId, title.trim());
-    set((s) => ({
-      sessions: s.sessions.map((x) =>
-        x.id === sessionId ? { ...x, title: title.trim() } : x,
-      ),
-    }));
-  } catch (err) {
-    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
-  }
-}
-
-export async function runTogglePinSession(
-  set: SetState,
-  client: MioBackendClient | null,
-  sessionId: string,
-  pinned: boolean,
-): Promise<void> {
-  if (!client) return;
-  try {
-    await client.setPinned(sessionId, pinned);
-    const sessions = await client.listSessions();
-    set({ sessions });
-  } catch (err) {
-    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
-  }
-}
-
-export async function runDeleteSession(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  sessionId: string,
-): Promise<void> {
-  if (!client) return;
-  try {
-    await client.deleteSession(sessionId);
-    const state = get();
-    const remaining = state.sessions.filter((s) => s.id !== sessionId);
-    const remainingSubs = state.activeSubagents.filter((s) => s.id !== sessionId);
-    const wasActive = state.activeSessionId === sessionId;
-    const nextScoped = wasActive
-      ? filterSessionsByWorkspace(remaining, state.workspaces, state.activeWorkspaceId)
-      : [];
-    const fallbackNext = nextScoped[0] ?? null;
-    bumpSessionAllDomains(sessionId);
-    const nextGen = { ...state.generatingSessions };
-    delete nextGen[sessionId];
-    const nextApprovals = { ...state.approvalsBySession };
-    const nextQuestions = { ...state.questionsBySession };
-    delete nextApprovals[sessionId];
-    delete nextQuestions[sessionId];
-    const nextActiveId = wasActive && !fallbackNext ? null : state.activeSessionId;
-    set({
-      sessions: remaining,
-      activeSubagents: remainingSubs,
-      generatingSessions: nextGen,
-      approvalsBySession: wasActive && !fallbackNext ? {} : nextApprovals,
-      questionsBySession: wasActive && !fallbackNext ? {} : nextQuestions,
-      pendingApprovals: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextApprovals),
-      pendingQuestions: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextQuestions),
-      backgroundRevision: state.backgroundRevision + 1,
-      ...(wasActive && !fallbackNext
-        ? {
-            activeSessionId: null,
-            viewedSubagent: null,
-            messages: [],
-            versions: {},
-            liveReply: null,
-            liveView: null,
-            activeRunId: null,
-            activeGoal: null,
-            todos: [],
-            pendingQueue: [],
-            liveStats: null,
-            loadingTimeline: false,
-            bannerError: null,
-            bannerErrorRetry: null,
-          }
-        : {}),
-    });
-    if (wasActive && fallbackNext) {
-      await get().selectSession(client, fallbackNext.id);
-    }
-  } catch (err) {
-    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
-  }
-}
-
-/** 批量置顶或取消置顶多个会话。 */
-export async function runBatchPinSessions(
-  set: SetState,
-  client: MioBackendClient | null,
-  ids: string[],
-  pinned: boolean,
-): Promise<void> {
-  if (!client || ids.length === 0) return;
-  try {
-    await client.batchPinSessions(ids, pinned);
-    const sessions = await client.listSessions();
-    set({ sessions, bannerError: null, bannerErrorRetry: null });
-  } catch (err) {
-    set({
-      bannerError: `批量置顶失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
-    });
-  }
-}
-
-/** 批量删除多个会话；若当前正在浏览的会话在删除清单中则清空时间线。 */
-export async function runBatchDeleteSessions(
-  set: SetState,
-  get: GetState,
-  client: MioBackendClient | null,
-  ids: string[],
-): Promise<void> {
-  if (!client || ids.length === 0) return;
-  try {
-    await client.batchDeleteSessions(ids);
-    const state = get();
-    const idSet = new Set(ids);
-    const remaining = state.sessions.filter((s) => !idSet.has(s.id));
-    const remainingSubs = state.activeSubagents.filter((s) => !idSet.has(s.id));
-    const curSid = state.activeSessionId;
-    const wasActive = Boolean(curSid && idSet.has(curSid));
-    const fallbackNext = wasActive
-      ? filterSessionsByWorkspace(remaining, state.workspaces, state.activeWorkspaceId)[0] ?? null
-      : null;
-    const nextGen = { ...state.generatingSessions };
-    const nextApprovals = { ...state.approvalsBySession };
-    const nextQuestions = { ...state.questionsBySession };
-    for (const delId of ids) {
-      bumpSessionAllDomains(delId);
-      delete nextGen[delId];
-      delete nextApprovals[delId];
-      delete nextQuestions[delId];
-    }
-    const nextActiveId = wasActive && !fallbackNext ? null : state.activeSessionId;
-    set({
-      sessions: remaining,
-      activeSubagents: remainingSubs,
-      generatingSessions: nextGen,
-      approvalsBySession: wasActive && !fallbackNext ? {} : nextApprovals,
-      questionsBySession: wasActive && !fallbackNext ? {} : nextQuestions,
-      pendingApprovals: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextApprovals),
-      pendingQuestions: wasActive && !fallbackNext ? [] : flattenBySession(nextActiveId, nextQuestions),
-      backgroundRevision: state.backgroundRevision + 1,
-      bannerError: null,
-      bannerErrorRetry: null,
-      ...(wasActive && !fallbackNext
-        ? {
-            activeSessionId: null,
-            viewedSubagent: null,
-            messages: [],
-            versions: {},
-            liveReply: null,
-            liveView: null,
-            activeRunId: null,
-            activeGoal: null,
-            todos: [],
-            pendingQueue: [],
-            liveStats: null,
-            loadingTimeline: false,
-          }
-        : {}),
-    });
-    if (wasActive && fallbackNext) {
-      await get().selectSession(client, fallbackNext.id);
-    }
-  } catch (err) {
-    set({
-      bannerError: `批量删除失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
     });
   }
 }

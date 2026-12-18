@@ -27,6 +27,8 @@ export interface PetAgentSignal {
   seq: number;
 }
 
+export const PET_TERMINAL_SIGNAL_DWELL_MS = 6500;
+
 export function extractReplyPreview(
   parts: { type: string; content?: string }[],
   maxLen = 48,
@@ -97,6 +99,18 @@ export function usePetAgentRuntime() {
   const prevRunningRef = useRef(false);
   const lastSpokenRef = useRef("");
   const lastLiveReplyTextRef = useRef("");
+  const dwellTimerRef = useRef<number | null>(null);
+  const dwellUntilRef = useRef(0);
+
+  const clearTerminalDwell = useCallback(() => {
+    if (dwellTimerRef.current !== null) {
+      window.clearTimeout(dwellTimerRef.current);
+      dwellTimerRef.current = null;
+    }
+    dwellUntilRef.current = 0;
+  }, []);
+
+  useEffect(() => clearTerminalDwell, [clearTerminalDwell]);
 
   // 监听主窗口焦点与最小化状态，驱动单宿主前后台互斥交接
   useEffect(() => {
@@ -183,7 +197,8 @@ export function usePetAgentRuntime() {
 
   useEffect(() => {
     lastLiveReplyTextRef.current = "";
-  }, [targetSid]);
+    clearTerminalDwell();
+  }, [targetSid, clearTerminalDwell]);
 
   useEffect(() => {
     if (!liveParts || liveParts.length === 0) return;
@@ -191,10 +206,11 @@ export function usePetAgentRuntime() {
     if (text) lastLiveReplyTextRef.current = text;
   }, [liveParts]);
 
-  // 驱动 6 态情绪信号（含 waiting 待确认态与可选 TTS 自动播报）
+  // 驱动 6 态情绪信号（含 waiting 待确认态、done/error 滞留保护与可选 TTS 自动播报）
   useEffect(() => {
     if (!pet.running) {
       prevRunningRef.current = false;
+      clearTerminalDwell();
       setSignal((prev) =>
         prev.mood === "idle" && prev.bubbleText === null
           ? prev
@@ -205,6 +221,7 @@ export function usePetAgentRuntime() {
 
     if (pendingApprovalCount > 0 || pendingQuestionCount > 0) {
       prevRunningRef.current = true;
+      clearTerminalDwell();
       const text =
         pendingApprovalCount > 0
           ? `有 ${pendingApprovalCount} 项工具调用等你确认…`
@@ -219,6 +236,7 @@ export function usePetAgentRuntime() {
 
     if (isRunning) {
       prevRunningRef.current = true;
+      clearTerminalDwell();
       let mood: PetAgentMood = "working";
       let text = isActiveSession ? "回复中…" : "后台会话处理中…";
       if (liveParts && liveParts.length > 0) {
@@ -244,6 +262,17 @@ export function usePetAgentRuntime() {
 
     if (prevRunningRef.current) {
       prevRunningRef.current = false;
+      clearTerminalDwell();
+      dwellUntilRef.current = Date.now() + PET_TERMINAL_SIGNAL_DWELL_MS;
+      dwellTimerRef.current = window.setTimeout(() => {
+        dwellTimerRef.current = null;
+        dwellUntilRef.current = 0;
+        setSignal((prev) =>
+          prev.mood === "done" || prev.mood === "error"
+            ? { mood: "idle", bubbleText: null, clickable: false, seq: prev.seq + 1 }
+            : prev,
+        );
+      }, PET_TERMINAL_SIGNAL_DWELL_MS);
       if (isActiveSession && chat.bannerError) {
         const errText = chat.bannerError.slice(0, 44);
         setSignal((prev) => ({
@@ -278,6 +307,11 @@ export function usePetAgentRuntime() {
       return;
     }
 
+    // 后续 chat.messages 刷新在滞留期内不得将 done/error 信号过早抹回 idle
+    if (dwellUntilRef.current > Date.now()) {
+      return;
+    }
+
     setSignal((prev) =>
       prev.mood === "idle" && prev.bubbleText === null
         ? prev
@@ -294,6 +328,7 @@ export function usePetAgentRuntime() {
     chat.bannerError,
     chat.messages,
     client,
+    clearTerminalDwell,
   ]);
 
   // 单宿主互斥交接：双开时主窗在前台只显应用内，失焦/最小化自动切系统悬浮窗

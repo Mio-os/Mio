@@ -124,6 +124,130 @@ class ZipGuardTest {
     }
 
     @Test
+    fun caseInsensitiveDuplicateEntriesAndStagedAliasesRejected() {
+        val manifestBytes = json.encodeToString(manifest()).toByteArray()
+        val sampleDb = ByteArray(256) { it.toByte() }
+
+        // 1. 同目录大小写冲突：db/mio.db 与 db/MIO.DB
+        val caseSameDir = zipOf(
+            entry("manifest.json", manifestBytes),
+            entry("db/mio.db", sampleDb),
+            entry("db/MIO.DB", sampleDb),
+        )
+        val err1 = assertFails {
+            ZipInputStream(ByteArrayInputStream(caseSameDir)).use { zip ->
+                val read = BackupZip.readManifest(zip)
+                ZipGuard.extract(zip, File(root, "out-case-1"), read)
+            }
+        }
+        assertTrue(err1.message!!.contains("重复条目"))
+
+        // 2. 跨分段别名 + 大小写冲突：db/mio.db 与 databases/MIO.DB
+        val aliasCase = zipOf(
+            entry("manifest.json", manifestBytes),
+            entry("db/mio.db", sampleDb),
+            entry("databases/MIO.DB", sampleDb),
+        )
+        val err2 = assertFails {
+            ZipInputStream(ByteArrayInputStream(aliasCase)).use { zip ->
+                val read = BackupZip.readManifest(zip)
+                ZipGuard.extract(zip, File(root, "out-case-2"), read)
+            }
+        }
+        assertTrue(err2.message!!.contains("重复条目"))
+
+        // 3. 媒体文件大小写冲突：files/upload/Photo.JPG 与 files/upload/photo.jpg
+        val mediaCase = zipOf(
+            entry("manifest.json", manifestBytes),
+            entry("files/upload/Photo.JPG", "a".toByteArray()),
+            entry("files/upload/photo.jpg", "b".toByteArray()),
+        )
+        val err3 = assertFails {
+            ZipInputStream(ByteArrayInputStream(mediaCase)).use { zip ->
+                val read = BackupZip.readManifest(zip)
+                ZipGuard.extract(zip, File(root, "out-case-3"), read)
+            }
+        }
+        assertTrue(err3.message!!.contains("重复条目"))
+
+        // 4. 目录条目大小写冲突：files/upload/Sub/ 与 files/upload/sub/
+        val dirCase = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zip ->
+                zip.putNextEntry(ZipEntry("manifest.json"))
+                zip.write(manifestBytes)
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("files/upload/Sub/"))
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("files/upload/sub/"))
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        val err4 = assertFails {
+            ZipInputStream(ByteArrayInputStream(dirCase)).use { zip ->
+                val read = BackupZip.readManifest(zip)
+                ZipGuard.extract(zip, File(root, "out-case-4"), read)
+            }
+        }
+        assertTrue(err4.message!!.contains("重复条目"))
+    }
+
+    @Test
+    fun multiEntryCumulativeCompressionRatioBombRejectedAndNormalMultiEntryPasses() {
+        val manifestBytes = json.encodeToString(manifest()).toByteArray()
+        val fourMibZeros = ByteArray(4 * 1024 * 1024)
+        // 3 个各 4 MiB（单个均 < 10 MiB 阈值，但累计 12 MiB > 10 MiB，压缩比 ~1000:1 > 200:1）
+        val multiBomb = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zip ->
+                zip.putNextEntry(ZipEntry("manifest.json"))
+                zip.write(manifestBytes)
+                zip.closeEntry()
+                for (i in 1..3) {
+                    zip.putNextEntry(ZipEntry("files/upload/part-$i.bin"))
+                    zip.write(fourMibZeros)
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+
+        // CountingZipInputStream 实时流式拦截
+        val countingOut = File(root, "out-multi-bomb-counting")
+        val errCounting = assertFails {
+            CountingZipInputStream(ByteArrayInputStream(multiBomb)).use { zip ->
+                val read = BackupZip.readManifest(zip)
+                ZipGuard.extract(zip, countingOut, read)
+            }
+        }
+        assertTrue(errCounting.message!!.contains("压缩比异常"), "unexpected error: ${errCounting.message}")
+        assertTrue(!File(countingOut, "files/upload/part-3.bin").exists(), "触发熔断的残缺文件必须删除")
+
+        // 普通 ZipInputStream（无外部字节计数回调）同样拦住多条目累计压缩比炸弹
+        val plainOut = File(root, "out-multi-bomb-plain")
+        val errPlain = assertFails {
+            ZipInputStream(ByteArrayInputStream(multiBomb)).use { zip ->
+                val read = BackupZip.readManifest(zip)
+                ZipGuard.extract(zip, plainOut, read)
+            }
+        }
+        assertTrue(errPlain.message!!.contains("压缩比异常"), "unexpected error: ${errPlain.message}")
+
+        // 正例：3 个各 4 MiB 不可压缩随机文件（总计 12 MiB > 10 MiB，压缩比 ~1:1）必须正常解包通过
+        val rng = java.util.Random(1234L)
+        for (i in 1..3) {
+            val payload = ByteArray(4 * 1024 * 1024).also { rng.nextBytes(it) }
+            File(staging, "files/upload/rand-$i.bin").writeBytes(payload)
+        }
+        val goodManifest = manifest()
+        val goodZip = writeZip(goodManifest)
+        val goodOut = File(root, "out-multi-good")
+        CountingZipInputStream(ByteArrayInputStream(goodZip)).use { zip ->
+            val read = BackupZip.readManifest(zip)
+            val extracted = ZipGuard.extract(zip, goodOut, read)
+            assertTrue(extracted.totalBytes > ZipGuard.RATIO_CHECK_MIN_BYTES)
+            assertEquals(4L * 1024 * 1024, File(goodOut, "files/upload/rand-3.bin").length())
+        }
+    }
+
+    @Test
     fun sectionHashMismatchRejected() {
         val wrong = manifest().copy(
             sections = manifest().sections.map {

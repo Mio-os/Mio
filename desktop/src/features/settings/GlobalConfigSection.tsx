@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { resolveSandboxSwitchState } from "@/api/capabilities";
 import type {
   AdvancedImageProfile,
   KnowledgeBase,
@@ -10,19 +9,12 @@ import type {
   WorkEnv,
 } from "@/api/configTypes";
 import type { Assistant, ModelInfo, SessionConfig } from "@/api/types";
-import {
-  Badge,
-  CardGroup,
-  FieldLabel,
-  StatusBanner,
-  SwitchRow,
-  Select,
-  TextInput,
-} from "@/designsystem";
+import { CardGroup, FieldLabel, Select, StatusBanner } from "@/designsystem";
 import { DisconnectedCard, UNGROUPED_REGEX_GROUP_ID } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
+import { GlobalConfigRuntimeCards } from "./GlobalConfigRuntimeCards";
 
 function normalizeGlobalConfig(cfg: SessionConfig): SessionConfig {
   const pre = Math.round(cfg.compressPrecompactPercent ?? 50);
@@ -34,6 +26,21 @@ function normalizeGlobalConfig(cfg: SessionConfig): SessionConfig {
     compressKeepPercent: Math.max(5, Math.min(90, Math.round(cfg.compressKeepPercent ?? 30))),
     compressRatio: Math.max(2, Math.min(100, Math.round(cfg.compressRatio ?? 4))),
   };
+}
+
+function readGlobalConfigScopeRev(revs: Record<string, number>): number {
+  return (
+    (revs.config ?? 0) +
+    (revs.models ?? 0) +
+    (revs.assistants ?? 0) +
+    (revs.presets ?? 0) +
+    (revs.knowledge ?? 0) +
+    (revs.workenv ?? 0) +
+    (revs.regex ?? 0) +
+    (revs.image_gen ?? 0) +
+    (revs.video_gen ?? 0) +
+    (revs.all ?? 0)
+  );
 }
 
 /**
@@ -58,80 +65,154 @@ export function GlobalConfigSection() {
   const [error, setError] = useState<string | null>(null);
 
   const [cfgLoaded, setCfgLoaded] = useState(false);
-  const scopeRev = usePageCacheStore(
-    (s) =>
-      (s.scopeRevisions.config ?? 0) +
-      (s.scopeRevisions.models ?? 0) +
-      (s.scopeRevisions.assistants ?? 0) +
-      (s.scopeRevisions.presets ?? 0) +
-      (s.scopeRevisions.knowledge ?? 0) +
-      (s.scopeRevisions.workenv ?? 0) +
-      (s.scopeRevisions.regex ?? 0) +
-      (s.scopeRevisions.image_gen ?? 0) +
-      (s.scopeRevisions.video_gen ?? 0) +
-      (s.scopeRevisions.all ?? 0),
-  );
+  const scopeRev = usePageCacheStore((s) => readGlobalConfigScopeRev(s.scopeRevisions));
   const saveTimerRef = useRef<number | null>(null);
   const savedFadeRef = useRef<number | null>(null);
   const syncStateRef = useRef(syncState);
   syncStateRef.current = syncState;
+  const activeClientRef = useRef(client);
+  activeClientRef.current = client;
+  const cfgRef = useRef(cfg);
+  cfgRef.current = cfg;
   const loadedClientRef = useRef(client);
+  const ignoredScopeRevRef = useRef<number | null>(null);
+  const nodeEpochRef = useRef(0);
+  const saveSeqRef = useRef(0);
+  const pendingSaveRef = useRef<{
+    client: NonNullable<typeof client>;
+    cfg: SessionConfig;
+    epoch: number;
+  } | null>(null);
 
   useEffect(() => {
     return () => {
-      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
-      if (savedFadeRef.current) window.clearTimeout(savedFadeRef.current);
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+        const pending = pendingSaveRef.current;
+        pendingSaveRef.current = null;
+        if (
+          pending &&
+          pending.client === activeClientRef.current &&
+          pending.epoch === nodeEpochRef.current
+        ) {
+          void pending.client
+            .updateGlobalConfig(normalizeGlobalConfig(pending.cfg))
+            .then((updated) => {
+              if (useNodeStore.getState().client === pending.client) {
+                useChatStore.setState({ globalConfig: updated });
+                usePageCacheStore.getState().bumpScope("config");
+              }
+            })
+            .catch((err) => {
+              console.warn("[GlobalConfigSection] flush pending config on unmount failed:", err);
+            });
+        }
+      }
+      if (savedFadeRef.current) {
+        window.clearTimeout(savedFadeRef.current);
+        savedFadeRef.current = null;
+      }
     };
   }, []);
+
+  useEffect(() => {
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    if (savedFadeRef.current) {
+      window.clearTimeout(savedFadeRef.current);
+      savedFadeRef.current = null;
+    }
+    pendingSaveRef.current = null;
+    ignoredScopeRevRef.current = null;
+    nodeEpochRef.current += 1;
+    saveSeqRef.current += 1;
+    setCfgLoaded(false);
+    setCfg({});
+    cfgRef.current = {};
+    setModels([]);
+    setAssistants([]);
+    setPresets([]);
+    setKbs([]);
+    setWorkEnvs([]);
+    setImageProfiles([]);
+    setVideoProfiles([]);
+    setRegexGroups([]);
+    setUngroupedRegexCount(0);
+    setSyncState("idle");
+    setError(null);
+  }, [client]);
 
   useEffect(() => {
     if (!client) {
       setCfgLoaded(false);
       return;
     }
+    if (loadedClientRef.current === client && ignoredScopeRevRef.current === scopeRev) {
+      ignoredScopeRevRef.current = null;
+      return;
+    }
     let cancelled = false;
-    Promise.all([
-      client.getGlobalConfig(),
-      client.listModels().catch(() => [] as ModelInfo[]),
-      client.listAssistants().catch(() => [] as Assistant[]),
-      client.listPresets().catch(() => [] as TavernPreset[]),
-      client.listKnowledgeBases().catch(() => [] as KnowledgeBase[]),
-      client.listWorkEnvs().catch(() => [] as WorkEnv[]),
-      client.listImageProfiles().catch(() => [] as AdvancedImageProfile[]),
-      client.listVideoProfiles().catch(() => [] as VideoProfile[]),
-      client.listRegexGroups().catch(() => [] as RegexGroupWithCount[]),
-      typeof client.listRegexScripts === "function"
-        ? client.listRegexScripts().catch(() => [] as RegexScript[])
+    const reqClient = client;
+    const reqEpoch = nodeEpochRef.current;
+    void Promise.allSettled([
+      reqClient.getGlobalConfig(),
+      reqClient.listModels(),
+      reqClient.listAssistants(),
+      reqClient.listPresets(),
+      reqClient.listKnowledgeBases(),
+      reqClient.listWorkEnvs(),
+      reqClient.listImageProfiles(),
+      reqClient.listVideoProfiles(),
+      reqClient.listRegexGroups(),
+      typeof reqClient.listRegexScripts === "function"
+        ? reqClient.listRegexScripts()
         : Promise.resolve([] as RegexScript[]),
-    ])
-      .then(([c, m, a, p, k, w, imgs, vids, rgs, rxScripts]) => {
-        if (cancelled) return;
-        const clientChanged = loadedClientRef.current !== client;
-        loadedClientRef.current = client;
-        const editingInFlight =
-          !clientChanged && (saveTimerRef.current !== null || syncStateRef.current === "saving");
-        if (!editingInFlight) {
-          setCfg(c);
-        }
-        setCfgLoaded(true);
-        setError(null);
-        setModels(m);
-        setAssistants(a);
-        setPresets(p);
-        setKbs(k);
-        setWorkEnvs(w.filter((env) => env.kind !== "HOST_DIRECT"));
-        setImageProfiles(imgs);
-        setVideoProfiles(vids);
-        setRegexGroups(rgs);
-        setUngroupedRegexCount(
-          rxScripts.filter((s) => !s.groupId && !s.ownerAssistantId).length,
-        );
-      })
-      .catch((e) => {
-        if (cancelled) return;
+    ]).then(([cRes, mRes, aRes, pRes, kRes, wRes, imgsRes, vidsRes, rgsRes, rxRes]) => {
+      if (cancelled || activeClientRef.current !== reqClient || nodeEpochRef.current !== reqEpoch) {
+        return;
+      }
+      if (cRes.status === "rejected") {
         setCfgLoaded(false);
-        setError(String(e));
-      });
+        setError(cRes.reason instanceof Error ? cRes.reason.message : String(cRes.reason));
+        return;
+      }
+      const clientChanged = loadedClientRef.current !== reqClient;
+      loadedClientRef.current = reqClient;
+      const editingInFlight =
+        !clientChanged && (saveTimerRef.current !== null || syncStateRef.current === "saving");
+      if (!editingInFlight) {
+        cfgRef.current = cRes.value;
+        setCfg(cRes.value);
+      }
+      setCfgLoaded(true);
+
+      const metaErrors: string[] = [];
+      const take = <T,>(res: PromiseSettledResult<T>, label: string, fallback: T): T => {
+        if (res.status === "fulfilled") return res.value;
+        metaErrors.push(
+          `${label}：${res.reason instanceof Error ? res.reason.message : String(res.reason)}`,
+        );
+        return fallback;
+      };
+      setModels(take(mRes, "模型列表", [] as ModelInfo[]));
+      setAssistants(take(aRes, "助手列表", [] as Assistant[]));
+      setPresets(take(pRes, "提示预设", [] as TavernPreset[]));
+      setKbs(take(kRes, "知识库", [] as KnowledgeBase[]));
+      setWorkEnvs(
+        take(wRes, "工作环境", [] as WorkEnv[]).filter((env) => env.kind !== "HOST_DIRECT"),
+      );
+      setImageProfiles(take(imgsRes, "图像渠道", [] as AdvancedImageProfile[]));
+      setVideoProfiles(take(vidsRes, "视频渠道", [] as VideoProfile[]));
+      setRegexGroups(take(rgsRes, "正则分组", [] as RegexGroupWithCount[]));
+      const rxScripts = take(rxRes, "显示正则", [] as RegexScript[]);
+      setUngroupedRegexCount(
+        rxScripts.filter((s) => !s.groupId && !s.ownerAssistantId).length,
+      );
+      setError(metaErrors.length > 0 ? `部分选项加载失败（${metaErrors.join("；")}）` : null);
+    });
     return () => {
       cancelled = true;
     };
@@ -142,20 +223,54 @@ export function GlobalConfigSection() {
       if (!client || !cfgLoaded) return;
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       if (savedFadeRef.current) window.clearTimeout(savedFadeRef.current);
+      const reqClient = client;
+      const epoch = nodeEpochRef.current;
+      const seq = ++saveSeqRef.current;
+      pendingSaveRef.current = { client: reqClient, cfg: nextCfg, epoch };
       setSyncState("saving");
       setError(null);
       saveTimerRef.current = window.setTimeout(() => {
         saveTimerRef.current = null;
-        void client
+        if (
+          seq !== saveSeqRef.current ||
+          epoch !== nodeEpochRef.current ||
+          activeClientRef.current !== reqClient
+        ) {
+          return;
+        }
+        pendingSaveRef.current = null;
+        void reqClient
           .updateGlobalConfig(normalizeGlobalConfig(nextCfg))
           .then((updated) => {
+            if (
+              seq !== saveSeqRef.current ||
+              epoch !== nodeEpochRef.current ||
+              activeClientRef.current !== reqClient
+            ) {
+              return;
+            }
+            cfgRef.current = updated;
             setCfg(updated);
             useChatStore.setState({ globalConfig: updated });
             usePageCacheStore.getState().bumpScope("config");
+            ignoredScopeRevRef.current = readGlobalConfigScopeRev(
+              usePageCacheStore.getState().scopeRevisions,
+            );
             setSyncState("saved");
-            savedFadeRef.current = window.setTimeout(() => setSyncState("idle"), 1800);
+            savedFadeRef.current = window.setTimeout(() => {
+              if (epoch === nodeEpochRef.current && activeClientRef.current === reqClient) {
+                setSyncState("idle");
+              }
+            }, 1800);
           })
           .catch((e) => {
+            if (
+              seq !== saveSeqRef.current ||
+              epoch !== nodeEpochRef.current ||
+              activeClientRef.current !== reqClient
+            ) {
+              return;
+            }
             setSyncState("idle");
             setError(e instanceof Error ? e.message : String(e));
           });
@@ -170,11 +285,10 @@ export function GlobalConfigSection() {
     delayMs = 260,
   ) {
     if (!cfgLoaded) return;
-    setCfg((prev) => {
-      const next = { ...prev, [key]: value };
-      scheduleAutoSave(next, delayMs);
-      return next;
-    });
+    const next = { ...cfgRef.current, [key]: value };
+    cfgRef.current = next;
+    setCfg(next);
+    scheduleAutoSave(next, delayMs);
   }
 
   if (!client) return <DisconnectedCard />;
@@ -182,8 +296,6 @@ export function GlobalConfigSection() {
   const chatModels = models.filter((m) => m.type === "CHAT");
   const imageModels = models.filter((m) => m.type === "IMAGE");
   const selectedRegexIds = cfg.regexGroupIds ?? [];
-  const strictSandboxOn = cfg.sandboxMode === "strict";
-  const sandbox = resolveSandboxSwitchState(serverInfo, strictSandboxOn);
 
   function toggleRegexGroup(id: string) {
     const nextIds = selectedRegexIds.includes(id)
@@ -386,120 +498,7 @@ export function GlobalConfigSection() {
         </FieldLabel>
       </CardGroup>
 
-      <CardGroup title="上下文压缩与记忆" bodyClassName="flex flex-col gap-3.5">
-        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-          <FieldLabel label="预压缩阈值 (%)" hint="0 关闭，30–90，基于模型上下文窗口（未填默认 162K）">
-            <TextInput
-              type="number"
-              min={0}
-              max={90}
-              step={5}
-              value={cfg.compressPrecompactPercent ?? 50}
-              onChange={(e) =>
-                updateField("compressPrecompactPercent", Number(e.target.value) || 0, 500)
-              }
-            />
-          </FieldLabel>
-          <FieldLabel label="触顶压缩 (%)" hint="0 关闭，50–95，基于模型上下文窗口（未填默认 162K）">
-            <TextInput
-              type="number"
-              min={0}
-              max={95}
-              step={5}
-              value={cfg.compressTriggerPercent ?? 75}
-              onChange={(e) =>
-                updateField("compressTriggerPercent", Number(e.target.value) || 0, 500)
-              }
-            />
-          </FieldLabel>
-          <FieldLabel label="保留比例 (%)" hint="范围 5–90">
-            <TextInput
-              type="number"
-              min={5}
-              max={90}
-              step={5}
-              value={cfg.compressKeepPercent ?? 30}
-              onChange={(e) =>
-                updateField("compressKeepPercent", Number(e.target.value) || 30, 500)
-              }
-            />
-          </FieldLabel>
-          <FieldLabel label="压缩比" hint="N:1，范围 2–100">
-            <TextInput
-              type="number"
-              min={2}
-              max={100}
-              value={cfg.compressRatio ?? 4}
-              onChange={(e) => updateField("compressRatio", Number(e.target.value) || 4, 500)}
-            />
-          </FieldLabel>
-        </div>
-
-        <div className="divide-y divide-[var(--mio-hairline)] border-t border-[var(--mio-hairline)] pt-1">
-          <SwitchRow
-            label="启用显示正则"
-            checked={cfg.regexEnabled ?? true}
-            onChange={(v) => updateField("regexEnabled", v, 150)}
-          />
-          <SwitchRow
-            label="每轮自动提取记忆"
-            checked={cfg.memoryAutoExtract ?? false}
-            onChange={(v) => updateField("memoryAutoExtract", v, 150)}
-          />
-        </div>
-      </CardGroup>
-
-      <CardGroup
-        title="安全沙箱与代码快照"
-        titleAction={
-          sandbox.visible ? (
-            <Badge tone={sandbox.ready ? "success" : "warning"} size="sm">
-              {sandbox.backendLabel} · {sandbox.ready ? "就绪" : "未就绪"}
-            </Badge>
-          ) : undefined
-        }
-        bodyClassName="flex flex-col gap-3"
-      >
-        <div className="divide-y divide-[var(--mio-hairline)]">
-          {sandbox.visible && (
-            <>
-              <SwitchRow
-                label="严格 OS 沙箱（Strict）"
-                description={
-                  sandbox.supported
-                    ? `文件工具锁死工作区根目录，Shell 强制经由 ${sandbox.backendLabel} 隔离执行且绝不降级裸跑`
-                    : "当前节点未声明 OS 沙箱能力，仅支持关闭以回退宿主机模式"
-                }
-                checked={strictSandboxOn}
-                disabled={sandbox.switchDisabled}
-                onChange={(v) => {
-                  if (!sandbox.canChangeTo(v)) return;
-                  updateField("sandboxMode", v ? "strict" : "off", 150);
-                }}
-              />
-              {strictSandboxOn && (
-                <SwitchRow
-                  label="沙箱内允许联网"
-                  description="关闭后将在支持的系统沙箱（如 AppContainer / Bubblewrap）中断开子进程网络访问"
-                  checked={cfg.sandboxNetwork !== "deny"}
-                  onChange={(v) => updateField("sandboxNetwork", v ? "inherit" : "deny", 150)}
-                />
-              )}
-            </>
-          )}
-          <SwitchRow
-            label="回合自动代码快照（Shadow-Git）"
-            description="AI 修改工作区文件前自动拍摄轻量快照以便一键回滚（自动跳过 >5 MiB 大文件，单工作区保留 30 条）"
-            checked={cfg.autoCheckpoints ?? false}
-            onChange={(v) => updateField("autoCheckpoints", v, 150)}
-          />
-        </div>
-        {sandbox.visible && strictSandboxOn && !sandbox.ready && (
-          <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
-            当前节点的 OS 沙箱底座（{sandbox.backendLabel}）尚未就绪；严格模式下将按 Fail-Closed 原则直接拒绝执行 Shell 命令。
-          </div>
-        )}
-      </CardGroup>
+      <GlobalConfigRuntimeCards cfg={cfg} serverInfo={serverInfo} updateField={updateField} />
     </div>
   );
 }

@@ -82,6 +82,18 @@ export function InAppPetHost() {
   const visible = runtime.showInApp;
   const pack = pet.loadedPack;
 
+  // 隐藏或卸载时立即清理长按定时器与拖拽引用，防止晚到回调触发幽灵菜单
+  useEffect(() => {
+    const clearDrag = () => {
+      if (dragRef.current?.longPressTimer != null) {
+        window.clearTimeout(dragRef.current.longPressTimer);
+      }
+      dragRef.current = null;
+    };
+    if (!visible) clearDrag();
+    return clearDrag;
+  }, [visible]);
+
   // 首次运行自动加载动画包
   useEffect(() => {
     if (pet.running && !pack && !pet.loadingPack) {
@@ -223,6 +235,7 @@ export function InAppPetHost() {
     let lastUiSync = 0;
 
     const loop = (now: number) => {
+      if (usePetStore.getState().loadedPack !== pack) return;
       const eng = engineRef.current!;
       const cur = eng.tick(now);
 
@@ -314,6 +327,9 @@ export function InAppPetHost() {
   function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
     if (e.button !== 0) return;
     if (!isOpaquePixel(e)) return;
+    if (dragRef.current?.longPressTimer != null) {
+      window.clearTimeout(dragRef.current.longPressTimer);
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     const cur = engineRef.current!.snapshot();
     const timer = window.setTimeout(() => {

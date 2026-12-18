@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MediaSettingsDto } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import {
@@ -105,6 +105,11 @@ export function R2MediaSettingsCard({
   const [settings, setSettings] = useState<MediaSettingsDto>(EMPTY_SETTINGS);
   const [draft, setDraft] = useState<R2Draft>(() => draftByNode.get(nodeId) ?? EMPTY_DRAFT);
   const [busyAction, setBusyAction] = useState<"connect" | "test" | "cloud" | null>(null);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const nodeIdRef = useRef(nodeId);
+  nodeIdRef.current = nodeId;
+  const opSeqRef = useRef(0);
 
   function updateDraft(patch: Partial<R2Draft>) {
     setDraft((prev) => {
@@ -116,6 +121,8 @@ export function R2MediaSettingsCard({
 
   useEffect(() => {
     let cancelled = false;
+    opSeqRef.current += 1;
+    setBusyAction(null);
     const savedDraft = draftByNode.get(nodeId) ?? EMPTY_DRAFT;
     setDraft(savedDraft);
     setSettings(EMPTY_SETTINGS);
@@ -154,6 +161,14 @@ export function R2MediaSettingsCard({
     draft.secret.trim().length > 0;
   const replaceHint = settings.connected ? "已保存，如需更换请重新输入" : undefined;
 
+  function isCurrent(reqClient: MioBackendClient, reqNodeId: string, seq: number): boolean {
+    return (
+      seq === opSeqRef.current &&
+      clientRef.current === reqClient &&
+      nodeIdRef.current === reqNodeId
+    );
+  }
+
   async function handleConnect() {
     if (!canConnect) return;
     onError(null);
@@ -163,60 +178,81 @@ export function R2MediaSettingsCard({
       onError(validationError);
       return;
     }
+    const reqClient = client;
+    const reqNodeId = nodeId;
+    const seq = ++opSeqRef.current;
+    const snapEndpoint = draft.endpoint.trim();
+    const snapBucket = draft.bucket.trim();
     setBusyAction("connect");
     try {
-      const next = await client.connectMediaR2({
-        endpoint: draft.endpoint.trim(),
-        bucket: draft.bucket.trim(),
+      const next = await reqClient.connectMediaR2({
+        endpoint: snapEndpoint,
+        bucket: snapBucket,
         accessKey: draft.accessKey.trim(),
         secret: draft.secret.trim(),
       });
+      if (!isCurrent(reqClient, reqNodeId, seq)) return;
       setSettings(next);
       const cleared: R2Draft = {
-        endpoint: next.r2Endpoint || draft.endpoint.trim(),
-        bucket: next.r2Bucket || draft.bucket.trim(),
+        endpoint: next.r2Endpoint || snapEndpoint,
+        bucket: next.r2Bucket || snapBucket,
         accessKey: "",
         secret: "",
       };
-      draftByNode.set(nodeId, cleared);
+      draftByNode.set(reqNodeId, cleared);
       setDraft(cleared);
       onNotice(`已连接 R2 存储桶「${next.r2Bucket}」`);
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      if (isCurrent(reqClient, reqNodeId, seq)) {
+        onError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setBusyAction(null);
+      if (isCurrent(reqClient, reqNodeId, seq)) setBusyAction(null);
     }
   }
 
   async function handleTest() {
     if (working || !settings.connected) return;
+    const reqClient = client;
+    const reqNodeId = nodeId;
+    const seq = ++opSeqRef.current;
+    const bucketName = settings.r2Bucket;
     setBusyAction("test");
     onError(null);
     onNotice(null);
     try {
-      const ok = await client.testMediaR2();
-      if (ok) onNotice(`R2 存储桶「${settings.r2Bucket}」连通正常`);
+      const ok = await reqClient.testMediaR2();
+      if (!isCurrent(reqClient, reqNodeId, seq)) return;
+      if (ok) onNotice(`R2 存储桶「${bucketName}」连通正常`);
       else onError("R2 连通性校验未通过");
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      if (isCurrent(reqClient, reqNodeId, seq)) {
+        onError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setBusyAction(null);
+      if (isCurrent(reqClient, reqNodeId, seq)) setBusyAction(null);
     }
   }
 
   async function handleToggleCloudOutput(enabled: boolean) {
     if (working || !settings.connected) return;
+    const reqClient = client;
+    const reqNodeId = nodeId;
+    const seq = ++opSeqRef.current;
     setBusyAction("cloud");
     onError(null);
     onNotice(null);
     try {
-      const next = await client.setMediaCloudOutput(enabled);
+      const next = await reqClient.setMediaCloudOutput(enabled);
+      if (!isCurrent(reqClient, reqNodeId, seq)) return;
       setSettings(next);
       onNotice(next.cloudOutput ? "已开启云端中转输出" : "已关闭云端中转输出");
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      if (isCurrent(reqClient, reqNodeId, seq)) {
+        onError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setBusyAction(null);
+      if (isCurrent(reqClient, reqNodeId, seq)) setBusyAction(null);
     }
   }
 

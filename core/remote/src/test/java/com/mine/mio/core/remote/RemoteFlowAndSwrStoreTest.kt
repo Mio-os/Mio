@@ -231,4 +231,110 @@ class RemoteFlowAndSwrStoreTest {
         assertEquals("", decoded.workenvId)
         assertEquals("m1", decoded.chatModelId)
     }
+
+    @Test
+    fun swrStorePreservesFileOnTransientIoExceptionAndDeletesOnlyOnCorruption() {
+        val dir = Files.createTempDirectory("mio-swr-io-vs-corrupt").toFile()
+        val failNextRead = java.util.concurrent.atomic.AtomicBoolean(false)
+        val store = RemoteNodeSnapshotStore(
+            swrDir = dir,
+            asyncWrites = false,
+            readTextFn = { f ->
+                if (failNextRead.getAndSet(false)) {
+                    throw java.io.IOException("simulated transient file lock")
+                }
+                f.readText(Charsets.UTF_8)
+            },
+        )
+        try {
+            val slot = store.metadataSlot("providers", ListSerializer(Provider.serializer()))
+            val sample = listOf(Provider(id = "p1", name = "Primary", type = ProviderType.entries.first()))
+            slot.writeCached(sample)
+            val cacheFile = File(dir, "providers.json")
+            assertTrue(cacheFile.isFile)
+
+            // 反例：瞬态 IOException 返回 null，但绝不可删除有效缓存文件
+            failNextRead.set(true)
+            assertNull(slot.readCached())
+            assertTrue(cacheFile.isFile, "瞬态 IOException 不得删除原有 SWR 缓存文件")
+
+            // 恢复后再次读取仍完整命中
+            assertEquals(sample, slot.readCached())
+
+            // 正例：真正 JSON 损坏（SerializationException）时自动删除自愈
+            cacheFile.writeText("{not-valid-json")
+            assertNull(slot.readCached())
+            assertTrue(!cacheFile.exists(), "损坏 JSON 缓存文件必须删除自愈")
+        } finally {
+            store.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun swrStoreConcurrentMetadataReadWriteNeverObservesMissingOrTornFile() {
+        val dir = Files.createTempDirectory("mio-swr-atomic").toFile()
+        val store = RemoteNodeSnapshotStore(swrDir = dir, asyncWrites = false)
+        try {
+            val slot = store.metadataSlot("providers", ListSerializer(Provider.serializer()))
+            val initial = listOf(Provider(id = "p0", name = "Init", type = ProviderType.entries.first()))
+            slot.writeCached(initial)
+
+            val done = java.util.concurrent.atomic.AtomicBoolean(false)
+            val missingOrCorrupt = AtomicInteger(0)
+            val reader = Thread {
+                while (!done.get()) {
+                    val got = slot.readCached()
+                    if (got == null || got.size != 1) {
+                        missingOrCorrupt.incrementAndGet()
+                    }
+                }
+            }
+            reader.start()
+            for (i in 1..60) {
+                slot.writeCached(listOf(Provider(id = "p$i", name = "Name-$i", type = ProviderType.entries.first())))
+            }
+            done.set(true)
+            reader.join(5_000)
+
+            assertEquals(0, missingOrCorrupt.get(), "原子替换 + 同文件锁下并发读绝不可见到空文件或半截内容")
+            assertTrue(!File(dir, "providers.json.tmp").exists(), "完成后不得残留 .tmp 临时文件")
+        } finally {
+            store.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun remoteCachedFlowPropagatesCancellationFromDiskSlotAndSurvivesDiskIoError() = runBlocking {
+        val stream = ServerEventStream(
+            RemoteHttpClient(ServerNodeProfile("n5", "Cloud", "http://127.0.0.1:1")),
+            autoStart = false,
+        )
+        try {
+            // 普通 I/O 异常：记日志但不阻断内存流拉取与发射
+            val failingDisk = object : SwrDiskSlot<String> {
+                override fun readCached(): String? = throw java.io.IOException("disk read err")
+                override fun writeCached(value: String) = throw java.io.IOException("disk write err")
+            }
+            val flow = remoteObservedFlow(stream, InvalidateScopes.PROVIDERS, diskSlot = failingDisk) { "fresh-ok" }
+            assertEquals("fresh-ok", flow.take(1).toList().single())
+
+            // CancellationException：必须原样传播，不得被吞
+            val cancellingDisk = object : SwrDiskSlot<String> {
+                override fun readCached(): String? = null
+                override fun writeCached(value: String) = throw kotlinx.coroutines.CancellationException("disk cancelled")
+            }
+            val flowCancel = remoteObservedFlow(stream, InvalidateScopes.PROVIDERS, diskSlot = cancellingDisk) { "v2" }
+            var cancelled = false
+            try {
+                flowCancel.updateLocal("v1")
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                cancelled = true
+            }
+            assertTrue(cancelled, "diskSlot 抛出 CancellationException 必须向上传播")
+        } finally {
+            stream.close()
+        }
+    }
 }

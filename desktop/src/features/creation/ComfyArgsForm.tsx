@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { ComfyWorkflow } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import {
@@ -14,7 +14,7 @@ interface ComfyArgsFormProps {
   workflow: ComfyWorkflow | null | undefined;
   fields: Record<string, string>;
   client: MioBackendClient | null;
-  onChange: (next: Record<string, string>) => void;
+  onChange: Dispatch<SetStateAction<Record<string, string>>>;
 }
 
 function fileToBase64(file: File): Promise<string> {
@@ -37,25 +37,41 @@ function fileToBase64(file: File): Promise<string> {
  */
 export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsFormProps) {
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const contextEpochRef = useRef(0);
+
+  useEffect(() => {
+    contextEpochRef.current += 1;
+    setUploadingKey(null);
+    return () => {
+      contextEpochRef.current += 1;
+    };
+  }, [client, workflow]);
+
   const params = visibleComfyParams(workflow);
   if (params.length === 0) return null;
 
   function setField(key: string, value: string) {
-    onChange({ ...fields, [key]: value });
+    onChange((prev) => ({ ...prev, [key]: value }));
   }
 
   async function handleUploadImage(key: string, file: File) {
     if (!client) return;
+    const reqEpoch = contextEpochRef.current;
     setUploadingKey(key);
     try {
       const b64 = await fileToBase64(file);
+      if (contextEpochRef.current !== reqEpoch) return;
       const uploaded = await client.uploadMediaImage(b64, file.name);
+      if (contextEpochRef.current !== reqEpoch) return;
       setField(key, uploaded.reference);
       showToast(`已上传参考图：${file.name}`, "success");
     } catch (e) {
+      if (contextEpochRef.current !== reqEpoch) return;
       showToast(`上传参考图失败：${e instanceof Error ? e.message : String(e)}`, "error");
     } finally {
-      setUploadingKey((cur) => (cur === key ? null : cur));
+      if (contextEpochRef.current === reqEpoch) {
+        setUploadingKey((cur) => (cur === key ? null : cur));
+      }
     }
   }
 

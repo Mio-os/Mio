@@ -7,10 +7,19 @@ import com.mine.mio.core.server.api.ServerProtocol
 import com.mine.mio.core.server.api.SignedMediaUrlDto
 import java.io.IOException
 import java.net.URLEncoder
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -137,11 +146,14 @@ class RemoteHttpClient(
         executeJson(awaitRequestBuilder(path).delete().build(), serializer<R>())
 
     suspend fun getBytesOrNull(path: String): ByteArray? = withContext(Dispatchers.IO) {
-        val resp = httpClient.newCall(awaitRequestBuilder(path).get().build()).awaitResponse()
-        resp.use {
-            if (it.code == 404) return@withContext null
-            if (!it.isSuccessful || it.code == 202) throw parseError(it)
-            it.body.bytes()
+        val call = httpClient.newCall(awaitRequestBuilder(path).get().build())
+        withCancellableCall(call) {
+            val resp = call.awaitResponse()
+            resp.use {
+                if (it.code == 404) return@withCancellableCall null
+                if (!it.isSuccessful || it.code == 202) throw parseError(it)
+                it.body.bytes()
+            }
         }
     }
 
@@ -163,15 +175,34 @@ class RemoteHttpClient(
         input: java.io.InputStream,
         headers: Map<String, String> = emptyMap(),
         crossinline onBytesWritten: (Long) -> Unit = {},
-    ): R {
+    ): R = postStreamForJsonInternal(path, input, serializer<R>(), headers) { written ->
+        onBytesWritten(written)
+    }
+
+    @PublishedApi
+    internal suspend fun <R> postStreamForJsonInternal(
+        path: String,
+        input: java.io.InputStream,
+        deserializer: KSerializer<R>,
+        headers: Map<String, String> = emptyMap(),
+        onBytesWritten: (Long) -> Unit = {},
+    ): R = withContext(Dispatchers.IO) {
+        val ctx = currentCoroutineContext()
         val reqBody = object : okhttp3.RequestBody() {
             override fun contentType() = octetMedia
+            override fun isOneShot(): Boolean = true
             override fun writeTo(sink: okio.BufferedSink) {
                 val buf = ByteArray(16 * 1024)
                 var total = 0L
                 while (true) {
+                    if (!ctx.isActive) throw IOException("Upload cancelled")
                     val read = input.read(buf)
-                    if (read <= 0) break
+                    if (read < 0) break
+                    if (read == 0) {
+                        Thread.yield()
+                        continue
+                    }
+                    if (!ctx.isActive) throw IOException("Upload cancelled")
                     sink.write(buf, 0, read)
                     total += read
                     onBytesWritten(total)
@@ -182,7 +213,7 @@ class RemoteHttpClient(
             headers.forEach { (k, v) -> header(k, v) }
             post(reqBody)
         }.build()
-        return executeJson(req, serializer<R>(), client = streamClient)
+        executeJsonWithCancelHook(streamClient.newCall(req), deserializer)
     }
 
     suspend fun postForStream(
@@ -195,24 +226,19 @@ class RemoteHttpClient(
             headers.forEach { (k, v) -> header(k, v) }
             post(ByteArray(0).toRequestBody(octetMedia))
         }.build()
-        val resp = streamClient.newCall(req).awaitResponse()
-        resp.use {
-            if (!it.isSuccessful || it.code == 202) throw parseError(it)
-            val body = it.body
-            val contentLength = body.contentLength()
-            var total = 0L
-            val buf = ByteArray(16 * 1024)
-            body.byteStream().use { input ->
-                while (true) {
-                    val read = input.read(buf)
-                    if (read <= 0) break
-                    output.write(buf, 0, read)
-                    total += read
-                    onBytesRead(total, contentLength)
+        val call = streamClient.newCall(req)
+        withCancellableCall(call) {
+            val resp = call.awaitResponse()
+            resp.use {
+                if (!it.isSuccessful || it.code == 202) throw parseError(it)
+                val body = it.body
+                val contentLength = body.contentLength()
+                val total = copyStreamCancellable(body.byteStream(), output, 16 * 1024) { written ->
+                    onBytesRead(written, contentLength)
                 }
+                output.flush()
+                total
             }
-            output.flush()
-            total
         }
     }
 
@@ -222,10 +248,13 @@ class RemoteHttpClient(
     }
 
     suspend fun executeBytes(request: Request): ByteArray = withContext(Dispatchers.IO) {
-        val resp = streamClient.newCall(request).awaitResponse()
-        resp.use {
-            if (!it.isSuccessful || it.code == 202) throw parseError(it)
-            it.body.bytes()
+        val call = streamClient.newCall(request)
+        withCancellableCall(call) {
+            val resp = call.awaitResponse()
+            resp.use {
+                if (!it.isSuccessful || it.code == 202) throw parseError(it)
+                it.body.bytes()
+            }
         }
     }
 
@@ -238,37 +267,76 @@ class RemoteHttpClient(
         if (!ifNoneMatch.isNullOrBlank()) {
             reqBuilder.header("If-None-Match", ifNoneMatch)
         }
-        val resp = streamClient.newCall(reqBuilder.build()).awaitResponse()
-        resp.use {
-            when (it.code) {
-                304 -> return@withContext RemoteFileDownloadResult.NotModified
-                404, 403 -> return@withContext RemoteFileDownloadResult.NotFound
+        val call = streamClient.newCall(reqBuilder.build())
+        withCancellableCall(call) {
+            val resp = call.awaitResponse()
+            resp.use {
+                when (it.code) {
+                    304 -> return@withCancellableCall RemoteFileDownloadResult.NotModified
+                    404, 403 -> return@withCancellableCall RemoteFileDownloadResult.NotFound
+                }
+                if (!it.isSuccessful || it.code == 202) throw parseError(it)
+                writeResponseBodyToFileAtomically(it, dest)
             }
-            if (!it.isSuccessful || it.code == 202) throw parseError(it)
-            dest.parentFile?.mkdirs()
-            val tmp = java.io.File(dest.parentFile, ".tmp_${dest.name}_${System.nanoTime()}")
-            var total = 0L
+        }
+    }
+
+    private suspend fun writeResponseBodyToFileAtomically(
+        resp: Response,
+        dest: java.io.File,
+    ): RemoteFileDownloadResult.Downloaded {
+        dest.parentFile?.mkdirs()
+        val tmp = java.io.File(dest.parentFile, ".tmp_${dest.name}_${System.nanoTime()}")
+        try {
+            val total = tmp.outputStream().use { output ->
+                copyStreamCancellable(resp.body.byteStream(), output, 64 * 1024)
+            }
+            replaceFileAtomically(tmp, dest)
+            return RemoteFileDownloadResult.Downloaded(total, resp.header("ETag"))
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw t
+        }
+    }
+
+    private suspend fun copyStreamCancellable(
+        input: java.io.InputStream,
+        output: java.io.OutputStream,
+        bufferSize: Int,
+        onBytesCopied: (Long) -> Unit = {},
+    ): Long {
+        var total = 0L
+        val buf = ByteArray(bufferSize)
+        input.use { src ->
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = src.read(buf)
+                if (read < 0) break
+                if (read == 0) {
+                    Thread.yield()
+                    continue
+                }
+                output.write(buf, 0, read)
+                total += read
+                onBytesCopied(total)
+            }
+        }
+        return total
+    }
+
+    private fun replaceFileAtomically(tmp: java.io.File, dest: java.io.File) {
+        val src = tmp.toPath()
+        val dst = dest.toPath()
+        try {
+            Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING)
+        } catch (err: IOException) {
             try {
-                tmp.outputStream().use { output ->
-                    it.body.byteStream().use { input ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val read = input.read(buf)
-                            if (read <= 0) break
-                            output.write(buf, 0, read)
-                            total += read
-                        }
-                    }
-                }
-                if (dest.exists()) dest.delete()
-                if (!tmp.renameTo(dest)) {
-                    tmp.copyTo(dest, overwrite = true)
-                    tmp.delete()
-                }
-                RemoteFileDownloadResult.Downloaded(total, it.header("ETag"))
-            } catch (t: Throwable) {
-                tmp.delete()
-                throw t
+                Files.move(src, dst, StandardCopyOption.REPLACE_EXISTING)
+            } catch (fallbackErr: Throwable) {
+                fallbackErr.addSuppressed(err)
+                throw fallbackErr
             }
         }
     }
@@ -285,24 +353,23 @@ class RemoteHttpClient(
     internal fun executeChunkFlow(requestProvider: suspend () -> Request): kotlinx.coroutines.flow.Flow<ByteArray> =
         kotlinx.coroutines.flow.flow {
             val call = streamClient.newCall(requestProvider())
-            val cancelHook = currentCoroutineContext().job.invokeOnCompletion { if (it != null) call.cancel() }
-            try {
+            withCancellableCall(call) {
                 val resp = withContext(Dispatchers.IO) { call.awaitResponse() }
                 resp.use {
                     if (!it.isSuccessful || it.code == 202) throw parseError(it)
                     val input = it.body.byteStream()
                     val buf = ByteArray(4096)
                     while (true) {
+                        currentCoroutineContext().ensureActive()
                         val read = withContext(Dispatchers.IO) { input.read(buf) }
-                        if (read <= 0) break
+                        if (read < 0) break
+                        if (read == 0) {
+                            Thread.yield()
+                            continue
+                        }
                         emit(buf.copyOf(read))
                     }
                 }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                call.cancel()
-                throw e
-            } finally {
-                cancelHook.dispose()
             }
         }
 
@@ -335,7 +402,14 @@ class RemoteHttpClient(
         deserializer: KSerializer<R>,
         client: OkHttpClient = httpClient,
     ): R = withContext(Dispatchers.IO) {
-        val resp = client.newCall(request).awaitResponse()
+        executeJsonWithCancelHook(client.newCall(request), deserializer)
+    }
+
+    private suspend fun <R> executeJsonWithCancelHook(
+        call: Call,
+        deserializer: KSerializer<R>,
+    ): R = withCancellableCall(call) {
+        val resp = call.awaitResponse()
         resp.use {
             val proto = it.header(ServerProtocol.HEADER_PROTOCOL)?.toIntOrNull()
             if (proto != null && proto != ServerProtocol.VERSION) {
@@ -347,7 +421,36 @@ class RemoteHttpClient(
             }
             if (!it.isSuccessful || it.code == 202) throw parseError(it)
             val text = it.body.string()
+            currentCoroutineContext().ensureActive()
             ServerProtocol.json.decodeFromString(deserializer, text)
+        }
+    }
+
+    // 协程进入 Cancelling 的瞬间通过挂起子协程的 CancellableContinuation.invokeOnCancellation
+    // 立刻中止底层 OkHttp Call（避免标准 Job.invokeOnCompletion(onCancelling=false) 等阻塞 read 超时后才触发）。
+    private suspend inline fun <T> withCancellableCall(
+        call: Call,
+        crossinline block: suspend () -> T,
+    ): T = coroutineScope {
+        val completed = AtomicBoolean(false)
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            suspendCancellableCoroutine<Nothing> { cont ->
+                cont.invokeOnCancellation {
+                    if (!completed.get()) call.cancel()
+                }
+            }
+        }
+        try {
+            block()
+        } catch (e: CancellationException) {
+            call.cancel()
+            throw e
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw e
+        } finally {
+            completed.set(true)
+            watcher.cancel()
         }
     }
 

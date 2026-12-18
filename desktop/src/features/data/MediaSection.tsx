@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GalleryImageStorage, MediaImageEntry } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { MediaImageInfo } from "@/api/runtimeTypes";
@@ -109,18 +109,45 @@ export function MediaSection() {
   const [deleteTarget, setDeleteTarget] = useState<MediaImageEntry | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const loadSeqRef = useRef(0);
 
   async function reload() {
     if (!client) return;
-    const [st, list] = await Promise.all([client.getMediaImageStorage(), client.listMediaImages()]);
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
+    const [st, list] = await Promise.all([
+      reqClient.getMediaImageStorage(),
+      reqClient.listMediaImages(),
+    ]);
+    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
     setStorage(st);
     setImages(list);
   }
 
   useEffect(() => {
+    loadSeqRef.current += 1;
+    setStorage(null);
+    setImages([]);
+    setPreviewTarget(null);
+    setDeleteTarget(null);
+    setNotice(null);
+    setError(null);
     if (!client) return;
-    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
-  }, [client, scopeRev]);
+    const reqClient = client;
+    reload().catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
+  }, [client, activeNodeId]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    const reqClient = client;
+    reload().catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
+  }, [scopeRev]);
 
   useEffect(() => {
     if (activePage !== "settings") {
@@ -128,11 +155,6 @@ export function MediaSection() {
       setError(null);
     }
   }, [activePage]);
-
-  useEffect(() => {
-    setNotice(null);
-    setError(null);
-  }, [activeNodeId]);
 
   useEffect(() => {
     if (!client || !previewTarget) {
@@ -387,12 +409,18 @@ export function MediaSection() {
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
           const target = deleteTarget;
+          await reqClient.deleteMediaImages([target.reference]);
+          if (clientRef.current !== reqClient) return;
           setDeleteTarget(null);
-          await client.deleteMediaImages([target.reference]);
           setNotice("已删除媒体条目");
           if (previewTarget?.reference === target.reference) setPreviewTarget(null);
-          await reload();
+          await reload().catch((e) => {
+            if (clientRef.current === reqClient) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
+          });
         }}
       />
     </div>

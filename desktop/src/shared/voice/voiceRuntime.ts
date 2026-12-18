@@ -87,43 +87,73 @@ export async function startVoiceRecording(client: MioBackendClient): Promise<Act
     throw new Error("当前运行环境不支持麦克风录音。");
   }
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const recorder = new MediaRecorder(stream);
-  const chunks: Blob[] = [];
-  recorder.ondataavailable = (ev) => {
-    if (ev.data.size > 0) chunks.push(ev.data);
-  };
-  recorder.start();
-
   const stopTracks = () => {
     for (const track of stream.getTracks()) track.stop();
   };
 
+  let recorder: MediaRecorder;
+  const chunks: Blob[] = [];
+  try {
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = (ev) => {
+      if (ev.data.size > 0) chunks.push(ev.data);
+    };
+    recorder.start();
+  } catch (err) {
+    stopTracks();
+    throw err;
+  }
+
   return {
     cancel() {
-      if (recorder.state !== "inactive") recorder.stop();
-      stopTracks();
+      try {
+        if (recorder.state !== "inactive") recorder.stop();
+      } catch {
+        // 忽略已异常结束的录音器状态
+      } finally {
+        stopTracks();
+      }
     },
     async stopAndTranscribe(): Promise<string> {
-      const blob = await new Promise<Blob>((resolve) => {
-        if (recorder.state === "inactive") {
-          resolve(new Blob(chunks, { type: recorder.mimeType || "audio/webm" }));
-          return;
-        }
-        recorder.onstop = () => {
-          resolve(new Blob(chunks, { type: recorder.mimeType || "audio/webm" }));
-        };
-        recorder.stop();
-      });
-      stopTracks();
-      if (blob.size === 0) return "";
-      const audioBase64 = await encodeAudioBlobToWavBase64(blob);
-      return await client.transcribeAsr({
-        provider: voiceProfileToProvider(asr),
-        modelName: asr.model || (asr.protocol === "OpenAICompat" ? "whisper-1" : ""),
-        audioBase64,
-        fileName: "recording.wav",
-        protocol: asr.protocol || "OpenAICompat",
-      });
+      try {
+        const blob = await new Promise<Blob>((resolve, reject) => {
+          if (recorder.state === "inactive") {
+            resolve(new Blob(chunks, { type: recorder.mimeType || "audio/webm" }));
+            return;
+          }
+          let settled = false;
+          recorder.onstop = () => {
+            if (settled) return;
+            settled = true;
+            resolve(new Blob(chunks, { type: recorder.mimeType || "audio/webm" }));
+          };
+          recorder.onerror = (ev) => {
+            if (settled) return;
+            settled = true;
+            const recErr = (ev as { error?: unknown })?.error;
+            reject(recErr instanceof Error ? recErr : new Error("麦克风录音异常中断"));
+          };
+          try {
+            recorder.stop();
+          } catch (err) {
+            if (!settled) {
+              settled = true;
+              reject(err instanceof Error ? err : new Error(String(err)));
+            }
+          }
+        });
+        if (blob.size === 0) return "";
+        const audioBase64 = await encodeAudioBlobToWavBase64(blob);
+        return await client.transcribeAsr({
+          provider: voiceProfileToProvider(asr),
+          modelName: asr.model || (asr.protocol === "OpenAICompat" ? "whisper-1" : ""),
+          audioBase64,
+          fileName: "recording.wav",
+          protocol: asr.protocol || "OpenAICompat",
+        });
+      } finally {
+        stopTracks();
+      }
     },
   };
 }
@@ -268,70 +298,139 @@ export async function speakMessageText(
   text: string,
   onEnd?: () => void,
 ): Promise<void> {
+  let endNotified = false;
+  const notifyEndOnce = () => {
+    if (endNotified) return;
+    endNotified = true;
+    onEnd?.();
+  };
+
   const cleaned = text.trim();
-  if (!cleaned) return;
+  if (!cleaned) {
+    notifyEndOnce();
+    return;
+  }
+
   stopActiveSpeech();
   const gen = speechGen;
-  const profiles = await client.listVoiceProfiles();
-  if (gen !== speechGen) return;
-  const tts = profiles.find((p) => p.kind === "TTS" && p.enabled);
-  if (!tts) {
-    throw new Error("尚未启用语音合成（TTS）渠道，请先在「设置 → 提供商 → 语音合成」中配置并启用。");
-  }
-  const protocol = tts.protocol || "OpenAICompat";
-  const fmt = tts.format || "mp3";
-  const req = {
-    provider: voiceProfileToProvider(tts),
-    modelName: tts.model || (protocol === "OpenAICompat" ? "tts-1" : ""),
-    voice: tts.voice || (protocol === "OpenAICompat" ? "alloy" : ""),
-    text: cleaned.slice(0, tts.maxCharsPerSegment || 3000),
-    responseFormat: fmt,
-    protocol,
-    instruction: tts.instruction || "",
+  const prepController = new AbortController();
+  const registerPrepHandle = () => {
+    activeSpeech = {
+      onEnd: notifyEndOnce,
+      stop: () => {
+        prepController.abort();
+      },
+    };
   };
+  registerPrepHandle();
 
-  if (tts.ttsPlaybackMode === "Streaming" && STREAM_PCM_PROTOCOLS.has(protocol)) {
-    const controller = new AbortController();
-    try {
-      const stream = await client.streamTtsPcm(req, controller.signal);
-      if (gen !== speechGen) {
-        controller.abort();
-        return;
-      }
-      if (stream) {
-        const played = await playStreamingPcm(stream, controller, gen, onEnd);
-        if (played || gen !== speechGen) return;
-      }
-    } catch {
-      if (gen !== speechGen) return;
-      // 回退至整段合成播报
-    }
-  }
-
-  const blob = await client.synthesizeTts(req);
-  if (gen !== speechGen) return;
-  const mime = audioMimeForFormat(fmt);
-  const typedBlob =
-    blob.type && blob.type !== "application/octet-stream" ? blob : new Blob([blob], { type: mime });
-  const url = URL.createObjectURL(typedBlob);
-  const audio = new Audio(url);
-  activeSpeech = {
-    onEnd,
-    stop: () => {
-      audio.pause();
-      URL.revokeObjectURL(url);
-    },
-  };
-  audio.onended = () => {
-    if (gen === speechGen) stopActiveSpeech();
-  };
-  audio.onerror = () => {
-    if (gen === speechGen) stopActiveSpeech();
-  };
+  let handedOffToPlayback = false;
+  let playStartFailed = false;
   try {
-    await audio.play();
+    const profiles = await client.listVoiceProfiles();
+    if (gen !== speechGen) {
+      notifyEndOnce();
+      return;
+    }
+    const tts = profiles.find((p) => p.kind === "TTS" && p.enabled);
+    if (!tts) {
+      throw new Error("尚未启用语音合成（TTS）渠道，请先在「设置 → 提供商 → 语音合成」中配置并启用。");
+    }
+    const protocol = tts.protocol || "OpenAICompat";
+    const fmt = tts.format || "mp3";
+    const req = {
+      provider: voiceProfileToProvider(tts),
+      modelName: tts.model || (protocol === "OpenAICompat" ? "tts-1" : ""),
+      voice: tts.voice || (protocol === "OpenAICompat" ? "alloy" : ""),
+      text: cleaned.slice(0, tts.maxCharsPerSegment || 3000),
+      responseFormat: fmt,
+      protocol,
+      instruction: tts.instruction || "",
+    };
+
+    if (tts.ttsPlaybackMode === "Streaming" && STREAM_PCM_PROTOCOLS.has(protocol)) {
+      const controller = new AbortController();
+      activeSpeech = {
+        onEnd: notifyEndOnce,
+        stop: () => {
+          prepController.abort();
+          controller.abort();
+        },
+      };
+      try {
+        const stream = await client.streamTtsPcm(req, controller.signal);
+        if (gen !== speechGen) {
+          controller.abort();
+          notifyEndOnce();
+          return;
+        }
+        if (stream) {
+          const played = await playStreamingPcm(stream, controller, gen, notifyEndOnce);
+          if (played) {
+            handedOffToPlayback = true;
+            return;
+          }
+          if (gen !== speechGen) {
+            notifyEndOnce();
+            return;
+          }
+          registerPrepHandle();
+        }
+      } catch {
+        if (gen !== speechGen) {
+          notifyEndOnce();
+          return;
+        }
+        registerPrepHandle();
+        // 回退至整段合成播报
+      }
+    }
+
+    const blob = await client.synthesizeTts(req);
+    if (gen !== speechGen) {
+      notifyEndOnce();
+      return;
+    }
+    const mime = audioMimeForFormat(fmt);
+    const typedBlob =
+      blob.type && blob.type !== "application/octet-stream" ? blob : new Blob([blob], { type: mime });
+    const url = URL.createObjectURL(typedBlob);
+    const audio = new Audio(url);
+    activeSpeech = {
+      onEnd: notifyEndOnce,
+      stop: () => {
+        audio.pause();
+        URL.revokeObjectURL(url);
+      },
+    };
+    handedOffToPlayback = true;
+    audio.onended = () => {
+      if (gen === speechGen) stopActiveSpeech();
+    };
+    audio.onerror = () => {
+      if (gen === speechGen) stopActiveSpeech();
+    };
+    try {
+      await audio.play();
+    } catch (err) {
+      if (gen === speechGen) {
+        playStartFailed = true;
+        stopActiveSpeech();
+      }
+      notifyEndOnce();
+      throw err;
+    }
   } catch (err) {
-    if (gen === speechGen) stopActiveSpeech();
+    if (!playStartFailed && gen !== speechGen) {
+      notifyEndOnce();
+      return;
+    }
+    if (!handedOffToPlayback) {
+      if (activeSpeech?.onEnd === notifyEndOnce) {
+        activeSpeech = null;
+      }
+      notifyEndOnce();
+    }
     throw err;
   }
 }

@@ -4,9 +4,15 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.TimelineWindow
 import com.mine.mio.core.model.UserProfile
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.server.api.ServerProtocol
 import java.io.File
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,6 +20,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 
 /**
  * 远端节点 L2 持久化 SWR 快照仓（纯 JVM，落 `cacheRoot/nodes/<safeNodeId>/swr/`）：
@@ -27,6 +34,7 @@ internal class RemoteNodeSnapshotStore(
     private val maxSessionBytes: Long = DEFAULT_MAX_SESSION_BYTES,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val asyncWrites: Boolean = true,
+    private val readTextFn: (File) -> String = { it.readText(Charsets.UTF_8) },
 ) : AutoCloseable {
 
     @Serializable
@@ -52,17 +60,22 @@ internal class RemoteNodeSnapshotStore(
 
     private val writeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val sessionLock = Any()
-    private val sessionLocks = ConcurrentHashMap<String, Any>()
+    private val fileLocks = ConcurrentHashMap<String, Any>()
     private val sessionsDir: File get() = File(swrDir, "sessions")
 
     fun <T> metadataSlot(name: String, serializer: KSerializer<T>): SwrDiskSlot<T> {
         val file = File(swrDir, "$name.json")
         val envelopeSerializer = Envelope.serializer(serializer)
+        val lock = lockForFile(file)
         return object : SwrDiskSlot<T> {
-            override fun readCached(): T? = readEnvelope(file, envelopeSerializer)
+            override fun readCached(): T? = synchronized(lock) {
+                readEnvelope(file, envelopeSerializer)
+            }
             override fun writeCached(value: T) {
                 dispatchWrite {
-                    writeEnvelope(file, envelopeSerializer, Envelope(SCHEMA_VERSION, clockMs(), value))
+                    synchronized(lock) {
+                        writeEnvelope(file, envelopeSerializer, Envelope(SCHEMA_VERSION, clockMs(), value))
+                    }
                 }
             }
         }
@@ -79,18 +92,22 @@ internal class RemoteNodeSnapshotStore(
     fun readSessionWindow(sessionId: String): TimelineWindow? {
         if (sessionId.isBlank()) return null
         val file = sessionFile(sessionId)
-        val window = synchronized(lockFor(sessionId)) {
+        val window = synchronized(lockForFile(file)) {
             readEnvelope(file, SESSION_ENVELOPE_SERIALIZER)
         } ?: return null
-        runCatching { file.setLastModified(clockMs()) }
+        try {
+            file.setLastModified(clockMs())
+        } catch (err: Throwable) {
+            MineLog.w(TAG, "更新 SWR 会话缓存 mtime 失败 (${file.name}): ${err.message}")
+        }
         return window
     }
 
     fun writeSessionWindow(sessionId: String, window: TimelineWindow) {
         if (sessionId.isBlank() || window.newerCount > 0) return
         dispatchWrite {
-            synchronized(lockFor(sessionId)) {
-                val file = sessionFile(sessionId)
+            val file = sessionFile(sessionId)
+            synchronized(lockForFile(file)) {
                 writeEnvelope(file, SESSION_ENVELOPE_SERIALIZER, Envelope(SCHEMA_VERSION, clockMs(), window))
                 pruneSessionsLocked()
             }
@@ -103,8 +120,8 @@ internal class RemoteNodeSnapshotStore(
     fun recordCommittedTailMessage(sessionId: String, message: ChatMessage, slotVersions: List<String>?) {
         if (sessionId.isBlank()) return
         dispatchWrite {
-            synchronized(lockFor(sessionId)) {
-                val file = sessionFile(sessionId)
+            val file = sessionFile(sessionId)
+            synchronized(lockForFile(file)) {
                 val existing = readEnvelope(file, SESSION_ENVELOPE_SERIALIZER) ?: return@synchronized
                 if (existing.newerCount > 0) return@synchronized
                 val nextMessages = existing.timeline.messages.toMutableList()
@@ -135,8 +152,9 @@ internal class RemoteNodeSnapshotStore(
     fun removeSessionWindow(sessionId: String) {
         if (sessionId.isBlank()) return
         dispatchWrite {
-            synchronized(lockFor(sessionId)) {
-                runCatching { sessionFile(sessionId).delete() }
+            val file = sessionFile(sessionId)
+            synchronized(lockForFile(file)) {
+                deleteQuietly(file)
             }
         }
     }
@@ -151,7 +169,7 @@ internal class RemoteNodeSnapshotStore(
             for ((index, f) in sorted.withIndex()) {
                 val size = f.length()
                 if (index >= maxSessions || (index > 0 && totalBytes + size > maxSessionBytes)) {
-                    runCatching { f.delete() }
+                    deleteQuietly(f)
                 } else {
                     totalBytes += size
                 }
@@ -160,31 +178,83 @@ internal class RemoteNodeSnapshotStore(
     }
 
     private fun <T> readEnvelope(file: File, serializer: KSerializer<Envelope<T>>): T? {
-        if (!file.isFile || file.length() <= 0L) return null
-        return runCatching {
-            val env = ServerProtocol.json.decodeFromString(serializer, file.readText(Charsets.UTF_8))
+        if (!file.isFile) return null
+        val raw = try {
+            readTextFn(file)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (err: IOException) {
+            MineLog.w(TAG, "读取 SWR 缓存 I/O 失败，保留磁盘文件 (${file.name}): ${err.message}")
+            return null
+        } catch (err: Throwable) {
+            MineLog.w(TAG, "读取 SWR 缓存异常，保留磁盘文件 (${file.name}): ${err.javaClass.simpleName}: ${err.message}")
+            return null
+        }
+        if (raw.isEmpty()) return null
+        return try {
+            val env = ServerProtocol.json.decodeFromString(serializer, raw)
             if (env.v != SCHEMA_VERSION) {
-                file.delete()
+                MineLog.w(TAG, "SWR 缓存版本不匹配 (${file.name}, v=${env.v}, want=$SCHEMA_VERSION)，已清理")
+                deleteQuietly(file)
                 null
             } else {
                 env.data
             }
-        }.getOrElse {
-            runCatching { file.delete() }
+        } catch (err: SerializationException) {
+            MineLog.w(TAG, "SWR 缓存反序列化损坏，已删除 (${file.name}): ${err.message}")
+            deleteQuietly(file)
+            null
+        } catch (err: IllegalArgumentException) {
+            MineLog.w(TAG, "SWR 缓存内容格式非法，已删除 (${file.name}): ${err.message}")
+            deleteQuietly(file)
             null
         }
     }
 
     private fun <T> writeEnvelope(file: File, serializer: KSerializer<Envelope<T>>, envelope: Envelope<T>) {
-        runCatching {
-            file.parentFile?.mkdirs()
+        val parent = file.parentFile
+        if (parent != null && !parent.exists() && !parent.mkdirs() && !parent.isDirectory) {
+            MineLog.w(TAG, "创建 SWR 缓存目录失败: ${parent.absolutePath}")
+            return
+        }
+        val tmp = File(parent, "${file.name}.tmp")
+        try {
             val encoded = ServerProtocol.json.encodeToString(serializer, envelope)
-            val tmp = File(file.parentFile, "${file.name}.tmp")
             tmp.writeText(encoded, Charsets.UTF_8)
-            if (file.exists()) file.delete()
-            if (!tmp.renameTo(file)) {
-                tmp.delete()
+            moveAtomicallyOrReplace(tmp, file)
+        } catch (c: CancellationException) {
+            deleteQuietly(tmp)
+            throw c
+        } catch (err: Throwable) {
+            deleteQuietly(tmp)
+            MineLog.w(TAG, "写入 SWR 缓存失败 (${file.name}): ${err.javaClass.simpleName}: ${err.message}")
+        }
+    }
+
+    private fun moveAtomicallyOrReplace(tmp: File, dest: File) {
+        val srcPath = tmp.toPath()
+        val dstPath = dest.toPath()
+        try {
+            Files.move(srcPath, dstPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(srcPath, dstPath, StandardCopyOption.REPLACE_EXISTING)
+        } catch (err: IOException) {
+            try {
+                Files.move(srcPath, dstPath, StandardCopyOption.REPLACE_EXISTING)
+            } catch (fallbackErr: Throwable) {
+                fallbackErr.addSuppressed(err)
+                throw fallbackErr
             }
+        }
+    }
+
+    private fun deleteQuietly(file: File) {
+        try {
+            if (file.exists() && !file.delete()) {
+                MineLog.w(TAG, "删除 SWR 缓存文件返回 false (${file.name})")
+            }
+        } catch (err: Throwable) {
+            MineLog.w(TAG, "删除 SWR 缓存文件失败 (${file.name}): ${err.message}")
         }
     }
 
@@ -193,7 +263,7 @@ internal class RemoteNodeSnapshotStore(
         return File(sessionsDir, "$safe.json")
     }
 
-    private fun lockFor(sessionId: String): Any = sessionLocks.computeIfAbsent(sessionId) { Any() }
+    private fun lockForFile(file: File): Any = fileLocks.computeIfAbsent(file.absolutePath) { Any() }
 
     private fun dispatchWrite(block: () -> Unit) {
         if (asyncWrites) {
@@ -208,6 +278,7 @@ internal class RemoteNodeSnapshotStore(
     }
 
     companion object {
+        private const val TAG = "RemoteNodeSnapshotStore"
         const val SCHEMA_VERSION = 1
         const val DEFAULT_MAX_SWR_SESSIONS = 12
         const val DEFAULT_MAX_SESSION_BYTES = 6L * 1024L * 1024L
