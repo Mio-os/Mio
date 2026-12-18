@@ -66,7 +66,8 @@ pub(crate) fn encode_flat_media_profile(
     let mut obj = profile.as_object().cloned().unwrap_or_else(Map::new);
     obj.remove("sealedKey");
     if !api_key.is_empty() {
-        obj.insert("sealedKey".into(), Value::String(db.cipher().encrypt(api_key)));
+        let sealed = db.cipher().try_encrypt(api_key)?;
+        obj.insert("sealedKey".into(), Value::String(sealed));
     }
     serde_json::to_string(&Value::Object(obj)).map_err(|e| e.to_string())
 }

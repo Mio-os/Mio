@@ -6,6 +6,9 @@ import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.VoiceProtocol
 import com.mine.mio.core.network.debug.PrivateRequestBody
 import com.mine.mio.core.network.http.HttpClients
+import com.mine.mio.core.network.http.MAX_SSE_LINE_BYTES
+import com.mine.mio.core.network.http.boundedLines
+import com.mine.mio.core.network.http.readUtf8Bounded
 import com.mine.mio.core.network.transport.Auth
 import com.mine.mio.core.network.transport.Endpoint
 import com.mine.mio.core.network.transport.HttpFailure
@@ -111,11 +114,12 @@ internal fun decodeAsr(protocol: VoiceProtocol, response: Response): String {
     }
     return when (protocol) {
         VoiceProtocol.Doubao -> readDoubaoAsr(response)
-        VoiceProtocol.StepFun -> response.body?.charStream()?.buffered()?.useLines(::readStepFunAsr)
-            ?: error("阶跃语音识别返回空响应")
-        else -> parseAsrResponse(protocol, response.body?.string().orEmpty())
+        VoiceProtocol.StepFun -> readStepFunAsr(response.body.source().boundedLines(MAX_SSE_LINE_BYTES))
+        else -> parseAsrResponse(protocol, response.body.readUtf8Bounded(MAX_ASR_RESPONSE_BYTES, "${protocol.label} 语音识别"))
     }
 }
+
+internal const val MAX_ASR_RESPONSE_BYTES = 4L * 1024 * 1024
 
 // 语种折算（纯函数）：MiMo 只认 auto/zh/en 故折算；OpenAI 兼容原样透传
 internal fun normalizeLanguage(protocol: VoiceProtocol, language: String): String = when (protocol) {

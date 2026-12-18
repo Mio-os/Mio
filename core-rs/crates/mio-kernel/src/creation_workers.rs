@@ -19,38 +19,67 @@ use std::time::Duration;
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
-/// 递归加密 JSON 载荷中的敏感凭据字段（`apiKey` / `secret` / `token`）。
-pub fn encrypt_profile_value(cipher: &ApiKeyCipher, val: &mut Value) {
-    transform_secret_fields(val, &|s| cipher.encrypt(s));
+/// 递归加密 JSON 载荷中的敏感凭据字段（`apiKey` / `secret` / `token`），失败时返回错误绝不 panic。
+pub fn encrypt_profile_value(cipher: &ApiKeyCipher, val: &mut Value) -> Result<(), String> {
+    try_transform_secret_fields(val, &|s| cipher.try_encrypt(s))
 }
 
 /// 递归解密 JSON 载荷中的敏感凭据字段（兼容老明文，绝不破坏读取）。
 pub fn decrypt_profile_value(cipher: &ApiKeyCipher, val: &mut Value) {
-    transform_secret_fields(val, &|s| cipher.decrypt(s));
+    let _ = try_transform_secret_fields(val, &|s| Ok(cipher.decrypt(s)));
 }
 
-fn transform_secret_fields(val: &mut Value, f: &dyn Fn(&str) -> String) {
+fn try_transform_secret_fields(
+    val: &mut Value,
+    f: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<(), String> {
     match val {
         Value::Object(map) => {
             for (k, v) in map.iter_mut() {
                 if matches!(k.as_str(), "apiKey" | "api_key" | "secret" | "token") {
                     if let Some(s) = v.as_str() {
                         if !s.trim().is_empty() {
-                            *v = Value::String(f(s));
+                            *v = Value::String(f(s)?);
                         }
                     }
                 } else {
-                    transform_secret_fields(v, f);
+                    try_transform_secret_fields(v, f)?;
                 }
             }
         }
         Value::Array(arr) => {
             for item in arr.iter_mut() {
-                transform_secret_fields(item, f);
+                try_transform_secret_fields(item, f)?;
             }
         }
         _ => {}
     }
+    Ok(())
+}
+
+/// 原子写 JSON 文件（先写同目录临时文件再 `rename` 覆盖，异常时自动清理残余临时文件）。
+pub(crate) fn atomic_write_json<T: serde::Serialize + ?Sized>(
+    path: &Path,
+    val: &T,
+) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
+    }
+    let text = serde_json::to_string_pretty(val).map_err(|e| format!("序列化 JSON 失败：{e}"))?;
+    let file_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("data.json");
+    let tmp_path = path.with_file_name(format!(".{file_name}.{}.tmp", uuid::Uuid::new_v4()));
+    if let Err(e) = fs::write(&tmp_path, text) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("写入临时文件失败：{e}"));
+    }
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("原子替换目标文件失败：{e}"));
+    }
+    Ok(())
 }
 
 /// 从 `VideoAccessDto` 解析出的完整视频渠道配置（含协议、宽高比、分辨率与默认时长）。
@@ -162,6 +191,41 @@ pub struct ComfyWorkerDeps {
     pub events_tx: broadcast::Sender<ServerEvent>,
 }
 
+/// RAII 后台 ComfyUI 轮询守卫：保证任意提前返回、abort 或 panic 均回收取消令牌并把异常退出标记为「失败」。
+struct ComfyWorkerGuard {
+    deps: ComfyWorkerDeps,
+    job_id: String,
+    cancel: Arc<CancellationToken>,
+    finished: bool,
+}
+
+impl ComfyWorkerGuard {
+    fn mark_finished(&mut self) {
+        self.finished = true;
+    }
+}
+
+impl Drop for ComfyWorkerGuard {
+    fn drop(&mut self) {
+        if !self.finished && is_current_cancel(&self.deps.cancels, &self.job_id, &self.cancel) {
+            let reason = if std::thread::panicking() {
+                "ComfyUI 后台轮询异常崩溃（panic）"
+            } else {
+                "ComfyUI 后台轮询意外中断"
+            };
+            update_comfy_job_if_current(
+                &self.deps,
+                &self.job_id,
+                &self.cancel,
+                "失败",
+                Some(reason.to_string()),
+                None,
+            );
+        }
+        remove_cancel_if_current(&self.deps.cancels, &self.job_id, &self.cancel);
+    }
+}
+
 /// 后台轮询 ComfyUI `/history/{prompt_id}` 并将产出图片发布进 `MediaStore`（含 R2 云存储联动）。
 pub fn spawn_comfy_job_worker(
     deps: ComfyWorkerDeps,
@@ -173,16 +237,21 @@ pub fn spawn_comfy_job_worker(
     cancel: Arc<CancellationToken>,
 ) {
     tokio::spawn(async move {
+        let mut guard = ComfyWorkerGuard {
+            deps: deps.clone(),
+            job_id: job_id.clone(),
+            cancel: cancel.clone(),
+            finished: false,
+        };
         let max_attempts = 180usize;
+        let mut consecutive_errors = 0u32;
         for attempt in 1..=max_attempts {
             let sleep_ms = if attempt <= 5 { 1200 } else { 3000 };
             tokio::select! {
                 biased;
                 _ = cancel.cancelled() => {
-                    if is_current_cancel(&deps.cancels, &job_id, &cancel) {
-                        update_comfy_job(&deps, &job_id, "已暂停", None, None);
-                    }
-                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
+                    update_comfy_job_if_current(&deps, &job_id, &cancel, "已暂停", None, None);
+                    guard.mark_finished();
                     return;
                 }
                 _ = tokio::time::sleep(Duration::from_millis(sleep_ms)) => {}
@@ -192,10 +261,8 @@ pub fn spawn_comfy_job_worker(
             let polled = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => {
-                    if is_current_cancel(&deps.cancels, &job_id, &cancel) {
-                        update_comfy_job(&deps, &job_id, "已暂停", None, None);
-                    }
-                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
+                    update_comfy_job_if_current(&deps, &job_id, &cancel, "已暂停", None, None);
+                    guard.mark_finished();
                     return;
                 }
                 res = comfy_poll_history_auth(
@@ -208,24 +275,34 @@ pub fn spawn_comfy_job_worker(
             match polled {
                 Ok(p) if p.failed => {
                     let msg = p.error.unwrap_or_else(|| "ComfyUI 工作流执行失败".to_string());
-                    if is_current_cancel(&deps.cancels, &job_id, &cancel) {
-                        update_comfy_job(&deps, &job_id, "失败", Some(msg), None);
-                    }
-                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
+                    update_comfy_job_if_current(&deps, &job_id, &cancel, "失败", Some(msg), None);
+                    guard.mark_finished();
                     return;
                 }
                 Ok(p) if p.done => {
                     if !is_current_cancel(&deps.cancels, &job_id, &cancel) {
+                        guard.mark_finished();
                         return;
                     }
                     let mut saved_ref = None;
                     for img in p.images {
                         let r2_key = format!("creations/{}", uuid::Uuid::new_v4());
-                        let uploaded = deps
+                        let uploaded = match deps
                             .r2_media
                             .put_if_absent_when_enabled(&r2_key, &img.bytes, &img.mime)
                             .await
-                            .unwrap_or(false);
+                        {
+                            Ok(ok) => ok,
+                            Err(err) => {
+                                tracing::warn!(
+                                    job_id = %job_id,
+                                    r2_key = %r2_key,
+                                    error = %err,
+                                    "ComfyUI 产出上传 R2 失败，已回落本地媒体存储"
+                                );
+                                false
+                            }
+                        };
                         let source = ImageCreationSource {
                             mode: ImageCreationMode::Advanced,
                             binding_id: binding_id.clone(),
@@ -246,52 +323,79 @@ pub fn spawn_comfy_job_worker(
                         }
                     }
                     if let Some(img_ref) = saved_ref {
-                        update_comfy_job(&deps, &job_id, "完成", None, Some(img_ref));
+                        update_comfy_job_if_current(&deps, &job_id, &cancel, "完成", None, Some(img_ref));
                     } else {
-                        update_comfy_job(
+                        update_comfy_job_if_current(
                             &deps,
                             &job_id,
+                            &cancel,
                             "失败",
                             Some("ComfyUI 已完成但未产出图片".to_string()),
                             None,
                         );
                     }
-                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
+                    guard.mark_finished();
                     return;
                 }
-                Ok(_) => {}
+                Ok(_) => {
+                    consecutive_errors = 0;
+                }
                 Err(mio_llm::LlmError::Protocol(msg)) => {
-                    if is_current_cancel(&deps.cancels, &job_id, &cancel) {
-                        update_comfy_job(&deps, &job_id, "失败", Some(msg), None);
-                    }
-                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
+                    update_comfy_job_if_current(&deps, &job_id, &cancel, "失败", Some(msg), None);
+                    guard.mark_finished();
                     return;
                 }
-                Err(e) if attempt >= 6 => {
-                    if is_current_cancel(&deps.cancels, &job_id, &cancel) {
-                        update_comfy_job(&deps, &job_id, "失败", Some(e.to_string()), None);
+                Err(e) => {
+                    consecutive_errors += 1;
+                    if consecutive_errors >= 6 {
+                        update_comfy_job_if_current(
+                            &deps,
+                            &job_id,
+                            &cancel,
+                            "失败",
+                            Some(e.to_string()),
+                            None,
+                        );
+                        guard.mark_finished();
+                        return;
                     }
-                    remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
-                    return;
                 }
-                Err(_) => {}
             }
         }
-        if is_current_cancel(&deps.cancels, &job_id, &cancel) {
-            update_comfy_job(&deps, &job_id, "失败", Some("ComfyUI 轮询超时".to_string()), None);
-        }
-        remove_cancel_if_current(&deps.cancels, &job_id, &cancel);
+        update_comfy_job_if_current(
+            &deps,
+            &job_id,
+            &cancel,
+            "失败",
+            Some("ComfyUI 轮询超时".to_string()),
+            None,
+        );
+        guard.mark_finished();
     });
 }
 
-fn update_comfy_job(
+fn update_comfy_job_if_current(
     deps: &ComfyWorkerDeps,
     job_id: &str,
+    cancel: &Arc<CancellationToken>,
     state: &str,
     detail: Option<String>,
     image: Option<String>,
-) {
-    let snapshot = {
+) -> bool {
+    // 严格锁序：cancels -> comfy_jobs，保证检查当前权威取消令牌与落盘写入原子串行，杜绝复活已取消/覆盖任务或乱序写盘。
+    let cancels = match deps.cancels.lock() {
+        Ok(g) => g,
+        Err(_) => return false,
+    };
+    if !cancels
+        .get(job_id)
+        .is_some_and(|cur| Arc::ptr_eq(cur, cancel))
+    {
+        return false;
+    }
+    let path = deps.root.join("comfy_jobs.json");
+    let mut updated = false;
+    {
         let mut g = deps.comfy_jobs.lock().unwrap();
         if let Some(j) = g.iter_mut().find(|x| x.id == job_id) {
             j.state = state.to_string();
@@ -301,13 +405,23 @@ fn update_comfy_job(
             if let Some(img) = image.clone() {
                 j.image = Some(img);
             }
+            updated = true;
         }
-        prune_comfy_jobs_only(&mut g, MAX_TERMINAL_CREATION_HISTORY);
-        g.clone()
-    };
-    let path = deps.root.join("comfy_jobs.json");
-    if let Ok(text) = serde_json::to_string_pretty(&snapshot) {
-        let _ = fs::write(path, text);
+        if updated {
+            prune_comfy_jobs_only(&mut g, MAX_TERMINAL_CREATION_HISTORY);
+            if let Err(err) = atomic_write_json(&path, &*g) {
+                tracing::warn!(
+                    job_id = %job_id,
+                    path = %path.display(),
+                    error = %err,
+                    "持久化 comfy_jobs.json 失败"
+                );
+            }
+        }
+    }
+    drop(cancels);
+    if !updated {
+        return false;
     }
     let _ = deps.events_tx.send(ServerEvent::Invalidate {
         scope: invalidate_scopes::IMAGE_GEN.to_string(),
@@ -325,6 +439,7 @@ fn update_comfy_job(
             versions: None,
         });
     }
+    true
 }
 
 pub(crate) fn is_current_cancel(
@@ -365,11 +480,12 @@ pub(crate) fn is_terminal_failure(status: &str) -> bool {
 }
 
 pub fn save_comfy_meta(path: &Path, map: &HashMap<String, (String, String, String, String)>) {
-    if let Some(p) = path.parent() {
-        let _ = fs::create_dir_all(p);
-    }
-    if let Ok(text) = serde_json::to_string_pretty(map) {
-        let _ = fs::write(path, text);
+    if let Err(err) = atomic_write_json(path, map) {
+        tracing::warn!(
+            path = %path.display(),
+            error = %err,
+            "持久化 comfy_jobs_meta.json 失败"
+        );
     }
 }
 

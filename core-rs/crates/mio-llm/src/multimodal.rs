@@ -25,7 +25,11 @@ pub use crate::multimodal_video::{
 
 const MEDIA_HTTP_TIMEOUT: Duration = Duration::from_secs(120);
 /// 远端生图 URL 下载字节上限（20 MiB，防超大响应或恶意重定向耗尽内存）。
-const MAX_GENERATED_IMAGE_BYTES: usize = 20 * 1024 * 1024;
+pub const MAX_GENERATED_IMAGE_BYTES: usize = 20 * 1024 * 1024;
+/// 远端视频下载字节上限（128 MiB，防超大响应耗尽内存）。
+pub const MAX_GENERATED_VIDEO_BYTES: usize = 128 * 1024 * 1024;
+/// TTS 语音下载字节上限（20 MiB）。
+const MAX_TTS_AUDIO_BYTES: usize = 20 * 1024 * 1024;
 
 /// 高级图像生成渠道协议类型（对齐桌面/Android `AdvancedImageProtocol`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -134,13 +138,16 @@ pub async fn generate_image(
                 remote_url: None,
             });
         } else if let Some(img_url) = item.get("url").and_then(Value::as_str) {
-            validate_generated_image_url(img_url, &provider.base_url)?;
-            let mut dl = http
-                .get(img_url)
-                .timeout(MEDIA_HTTP_TIMEOUT)
-                .send()
-                .await
-                .map_err(classify_reqwest_error)?;
+            let mut dl = crate::ssrf::fetch_url_with_safe_redirects(
+                http.observer().cloned(),
+                img_url,
+                None,
+                Some(&provider.base_url),
+                MEDIA_HTTP_TIMEOUT,
+                "生图下载",
+            )
+            .await?
+            .response;
             if !dl.status().is_success() {
                 let code = dl.status().as_u16();
                 let detail = dl.read_error_body().await;
@@ -154,20 +161,9 @@ pub async fn generate_image(
                     retry_after_ms: None,
                 });
             }
-            let mut bytes = Vec::new();
-            while let Some(chunk) = dl
-                .chunk()
-                .await
-                .map_err(|e| LlmError::Network(e.to_string()))?
-            {
-                if bytes.len().saturating_add(chunk.len()) > MAX_GENERATED_IMAGE_BYTES {
-                    return Err(LlmError::Protocol(format!(
-                        "下载生图结果超过 {} MiB 安全上限",
-                        MAX_GENERATED_IMAGE_BYTES / (1024 * 1024)
-                    )));
-                }
-                bytes.extend_from_slice(&chunk);
-            }
+            let bytes =
+                read_traced_response_bounded(&mut dl, MAX_GENERATED_IMAGE_BYTES, "下载生图结果")
+                    .await?;
             let mime = validate_generated_image_bytes(&bytes)?.to_string();
             out.push(GeneratedMedia {
                 bytes,
@@ -235,20 +231,33 @@ async fn generate_image_gemini(
     Ok(out)
 }
 
-/// 2. 视频生成异步任务提交与轮询（兼容 OpenAI / Seedance / Wanx 异步任务接口）。
+/// 2. 远端媒体结果下载（强校验 SSRF + 按 Content-Type 实施图片 20 MiB / 视频 128 MiB 有界分块读取）。
 pub async fn download_media_bytes(
     http: &TracedHttpClient,
     url: &str,
     bearer_token: Option<&str>,
 ) -> Result<Vec<u8>, LlmError> {
-    let mut req = http.get(url).timeout(MEDIA_HTTP_TIMEOUT);
-    if let Some(tok) = bearer_token.map(str::trim).filter(|s| !s.is_empty()) {
-        req = req.bearer_auth(tok);
-    }
-    let resp = req
-        .send()
-        .await
-        .map_err(classify_reqwest_error)?;
+    download_media_bytes_scoped(http, url, bearer_token, None, None).await
+}
+
+/// 带可选同源 Provider 白名单与自定义字节上限的媒体下载原语（逐跳无自动重定向 SSRF 校验 + 有界分块读取）。
+pub async fn download_media_bytes_scoped(
+    http: &TracedHttpClient,
+    url: &str,
+    bearer_token: Option<&str>,
+    allowed_provider_base_url: Option<&str>,
+    max_bytes_override: Option<usize>,
+) -> Result<Vec<u8>, LlmError> {
+    let mut resp = crate::ssrf::fetch_url_with_safe_redirects(
+        http.observer().cloned(),
+        url,
+        bearer_token,
+        allowed_provider_base_url,
+        MEDIA_HTTP_TIMEOUT,
+        "下载媒体结果",
+    )
+    .await?
+    .response;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = resp.read_error_body().await;
@@ -262,9 +271,54 @@ pub async fn download_media_bytes(
             retry_after_ms: None,
         });
     }
-    resp.bytes()
+    let is_image = resp
+        .headers()
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|ct| ct.trim().to_ascii_lowercase().starts_with("image/"));
+    let cap = max_bytes_override.unwrap_or(if is_image {
+        MAX_GENERATED_IMAGE_BYTES
+    } else {
+        MAX_GENERATED_VIDEO_BYTES
+    });
+    read_traced_response_bounded(&mut resp, cap, "下载媒体结果").await
+}
+
+/// 分块有界读取 `TracedResponse` 响应体（同时前置校验 `Content-Length`，杜绝超大响应 OOM）。
+pub(crate) async fn read_traced_response_bounded(
+    resp: &mut crate::traced_http::TracedResponse,
+    max_bytes: usize,
+    label: &str,
+) -> Result<Vec<u8>, LlmError> {
+    let limit_msg = || {
+        if max_bytes >= 1024 * 1024 {
+            format!("{label}超过 {} MiB 安全上限", max_bytes / (1024 * 1024))
+        } else {
+            format!("{label}超过 {max_bytes} 字节安全上限")
+        }
+    };
+    if let Some(cl) = resp
+        .headers()
+        .get(reqwest::header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<u64>().ok())
+    {
+        if cl > max_bytes as u64 {
+            return Err(LlmError::Protocol(limit_msg()));
+        }
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))
+        .map_err(|e| LlmError::Network(e.to_string()))?
+    {
+        if bytes.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(LlmError::Protocol(limit_msg()));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
 }
 
 /// 4. 语音识别 ASR（纯 Rust 手拼 RFC 7578 `multipart/form-data`，零额外 crate 膨胀，兼容 OpenAI Whisper / FunASR）。
@@ -378,7 +432,7 @@ pub async fn synthesize_speech(
             req = req.header(name, val);
         }
     }
-    let resp = req
+    let mut resp = req
         .send()
         .await
         .map_err(classify_reqwest_error)?;
@@ -402,10 +456,7 @@ pub async fn synthesize_speech(
             "flac" => "audio/flac".into(),
             _ => "audio/mpeg".into(),
         });
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+    let bytes = read_traced_response_bounded(&mut resp, MAX_TTS_AUDIO_BYTES, "语音合成响应").await?;
     Ok((bytes, mime))
 }
 
@@ -460,7 +511,7 @@ fn size_to_aspect_ratio(size: &str) -> Option<&'static str> {
     }
 }
 
-fn sanitize_multipart_header_token(raw: &str, fallback: &str) -> String {
+pub(crate) fn sanitize_multipart_header_token(raw: &str, fallback: &str) -> String {
     let cleaned: String = raw
         .trim()
         .chars()
@@ -473,58 +524,8 @@ fn sanitize_multipart_header_token(raw: &str, fallback: &str) -> String {
     }
 }
 
-fn validate_generated_image_url(img_url: &str, provider_base_url: &str) -> Result<(), LlmError> {
-    let parsed = reqwest::Url::parse(img_url.trim())
-        .map_err(|e| LlmError::Protocol(format!("非法生图下载 URL：{e}")))?;
-    let scheme = parsed.scheme();
-    if scheme != "https" && scheme != "http" {
-        return Err(LlmError::Protocol(format!(
-            "生图下载 URL 协议受限：{scheme}"
-        )));
-    }
-    let Some(host) = parsed.host_str() else {
-        return Err(LlmError::Protocol("生图下载 URL 缺少主机名".into()));
-    };
-    // 与已配置的 provider baseUrl 同源时放行（兼容局域网/自托管代理）；否则阻断私网/回环/云元数据 SSRF
-    if let Ok(base) = reqwest::Url::parse(provider_base_url.trim()) {
-        if base.host_str().map(|h| h.to_ascii_lowercase()) == Some(host.to_ascii_lowercase())
-            && base.port_or_known_default() == parsed.port_or_known_default()
-        {
-            return Ok(());
-        }
-    }
-    if is_blocked_ssrf_host(host) {
-        return Err(LlmError::Protocol(format!(
-            "安全策略拦截生图下载指向内网或回环地址：{host}"
-        )));
-    }
-    Ok(())
-}
-
-fn is_blocked_ssrf_host(host: &str) -> bool {
-    let h = host.trim().trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase();
-    if h == "localhost" || h.ends_with(".localhost") || h.ends_with(".local") || h == "metadata.google.internal" {
-        return true;
-    }
-    if let Ok(ip) = h.parse::<std::net::IpAddr>() {
-        return match ip {
-            std::net::IpAddr::V4(v4) => {
-                v4.is_loopback()
-                    || v4.is_private()
-                    || v4.is_link_local()
-                    || v4.is_unspecified()
-                    || v4.is_broadcast()
-                    || (v4.octets()[0] == 100 && (64..=127).contains(&v4.octets()[1]))
-            }
-            std::net::IpAddr::V6(v6) => {
-                v6.is_loopback()
-                    || v6.is_unspecified()
-                    || (v6.segments()[0] & 0xfe00) == 0xfc00
-                    || (v6.segments()[0] & 0xffc0) == 0xfe80
-            }
-        };
-    }
-    false
+pub(crate) fn is_blocked_ssrf_host(host: &str) -> bool {
+    crate::ssrf::is_blocked_ssrf_host(host)
 }
 
 /// 严格按图片文件魔数校验字节头并返回权威 MIME；空字节或损坏/非图片字节（如 HTML 错误页、纯文本）返回 `None`。
@@ -766,5 +767,110 @@ mod tests {
         assert_eq!(images[0].mime, "image/png");
         assert!(!images[0].bytes.is_empty());
         assert_eq!(*hit_paths.lock().unwrap(), vec!["/v1/images/generations"]);
+    }
+
+    #[test]
+    fn ssrf_host_check_blocks_ipv4_mapped_ipv6_and_preserves_public_and_fake_ip() {
+        for blocked in [
+            "127.0.0.1",
+            "localhost",
+            "localhost.",
+            "sub.localhost",
+            "printer.local",
+            "169.254.169.254",
+            "metadata.google.internal",
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "100.64.0.1",
+            "0.0.0.0",
+            "[::1]",
+            "[fe80::1]",
+            "[fc00::1]",
+            "::ffff:127.0.0.1",
+            "[::ffff:127.0.0.1]",
+            "::ffff:169.254.169.254",
+            "[::ffff:169.254.169.254]",
+            "::ffff:10.0.0.1",
+            "::ffff:100.64.0.1",
+        ] {
+            assert!(
+                is_blocked_ssrf_host(blocked),
+                "expected SSRF block for {blocked}"
+            );
+        }
+
+        for allowed in ["api.openai.com", "1.1.1.1", "8.8.8.8", "198.18.0.1", "198.19.255.254"] {
+            assert!(
+                !is_blocked_ssrf_host(allowed),
+                "expected public / TUN Fake-IP host to be allowed: {allowed}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn download_media_bytes_enforces_ssrf_and_bounded_stream_cap() {
+        use axum::routing::get;
+
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder().no_proxy().build().unwrap(),
+        );
+        // 反例：无同源白名单时阻断 loopback / IMDS / IPv4-mapped IPv6
+        for blocked in [
+            "http://127.0.0.1:8765/secret",
+            "https://169.254.169.254/latest/meta-data/",
+            "http://[::ffff:127.0.0.1]:8765/secret",
+            "https://[::ffff:169.254.169.254]/meta",
+        ] {
+            let err = download_media_bytes(&http, blocked, None)
+                .await
+                .expect_err(&format!("expected SSRF rejection for {blocked}"));
+            assert!(
+                err.to_string().contains("安全策略拦截"),
+                "unexpected error for {blocked}: {err}"
+            );
+        }
+
+        // 本地 Axum 实测：同源白名单放行正常下载，超出字节上限时中途拦截
+        let app = Router::new()
+            .route(
+                "/small.bin",
+                get(|| async { ([(CONTENT_TYPE, "application/octet-stream")], vec![7u8; 64]) }),
+            )
+            .route(
+                "/oversized.png",
+                get(|| async { ([(CONTENT_TYPE, "image/png")], vec![0x89u8; 4096]) }),
+            );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let origin = format!("http://{addr}");
+        let ok = download_media_bytes_scoped(
+            &http,
+            &format!("{origin}/small.bin"),
+            None,
+            Some(&origin),
+            Some(1024),
+        )
+        .await
+        .expect("same-origin within cap must succeed");
+        assert_eq!(ok.len(), 64);
+
+        let too_big = download_media_bytes_scoped(
+            &http,
+            &format!("{origin}/oversized.png"),
+            None,
+            Some(&origin),
+            Some(1024),
+        )
+        .await
+        .expect_err("oversized media response must be rejected");
+        assert!(
+            too_big.to_string().contains("安全上限"),
+            "unexpected cap error: {too_big}"
+        );
     }
 }

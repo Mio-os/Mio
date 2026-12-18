@@ -316,15 +316,28 @@ impl AgentKernel {
         task_id: &str,
         override_session_id: Option<String>,
     ) -> Result<String, String> {
+        self.trigger_automation_with_guard(task_id, override_session_id, None)
+            .await
+    }
+
+    pub(crate) async fn trigger_automation_with_guard(
+        &self,
+        task_id: &str,
+        override_session_id: Option<String>,
+        preclaimed_guard: Option<crate::automation::AutomationRunGuard>,
+    ) -> Result<String, String> {
         let mut task = self
             .automations
             .get_internal(task_id)
             .ok_or_else(|| format!("自动化任务 '{task_id}' 不存在。"))?;
-        let mut active_guard = self.automations.try_claim_slot(
-            task_id,
-            &format!("pending:{task_id}:{}", Uuid::new_v4()),
-            &task.title,
-        )?;
+        let mut active_guard = match preclaimed_guard {
+            Some(g) => g,
+            None => self.automations.try_claim_slot(
+                task_id,
+                &format!("pending:{task_id}:{}", Uuid::new_v4()),
+                &task.title,
+            )?,
+        };
 
         if let Some(watch_job) = task
             .cancel_on_job_id
@@ -373,8 +386,41 @@ impl AgentKernel {
                 .then_some(task.anchor_id.clone())
             });
 
+        let mut task_override_map = serde_json::Map::new();
+        if let Some(fields) = task
+            .binding_overrides
+            .get("fields")
+            .and_then(serde_json::Value::as_object)
+        {
+            for (k, v) in fields {
+                if !v.is_null() {
+                    task_override_map.insert(k.clone(), v.clone());
+                }
+            }
+        }
+        if !task.model_id.trim().is_empty() {
+            task_override_map.insert(
+                "chatModelId".to_string(),
+                serde_json::json!(task.model_id.trim()),
+            );
+        }
+        if !task.preset_id.trim().is_empty() {
+            task_override_map.insert(
+                "presetId".to_string(),
+                serde_json::json!(task.preset_id.trim()),
+            );
+        }
+        if !task.tool_groups.is_empty() {
+            task_override_map.insert(
+                "localTools".to_string(),
+                serde_json::json!(task.tool_groups),
+            );
+        }
+        let turn_override = (!task_override_map.is_empty())
+            .then_some(serde_json::Value::Object(task_override_map));
+
         let base_sid = anchor_sid.clone();
-        let task_for_cfg = task.clone();
+        let ov_for_merge = turn_override.clone();
         let merged_cfg = self
             .db
             .run_blocking(move |d| {
@@ -382,17 +428,8 @@ impl AgentKernel {
                     d,
                     base_sid.as_deref().unwrap_or(""),
                 )?;
-                if let Some(fields) = task_for_cfg.binding_overrides.get("fields") {
-                    eff.apply_overlay(fields);
-                }
-                if !task_for_cfg.model_id.trim().is_empty() {
-                    eff.set_field("chatModelId", serde_json::json!(task_for_cfg.model_id.trim()));
-                }
-                if !task_for_cfg.preset_id.trim().is_empty() {
-                    eff.set_field("presetId", serde_json::json!(task_for_cfg.preset_id.trim()));
-                }
-                if !task_for_cfg.tool_groups.is_empty() {
-                    eff.set_field("localTools", serde_json::json!(task_for_cfg.tool_groups));
+                if let Some(ref ov) = ov_for_merge {
+                    eff.apply_overlay(ov);
                 }
                 Ok(eff.into_value())
             })
@@ -487,26 +524,29 @@ impl AgentKernel {
         let parts = vec![ChatMessagePart::Text {
             content: prompt_text,
         }];
-        active_guard.rebind_session(&session_id);
 
         if task.execution == mio_model::ExecutionKind::Inject
             && self
                 .enqueue_steer(&session_id, parts.clone(), message_source::SCHEDULE)
                 .await
         {
-            // Inject 仅将提示词插话进既有运行回合（非独立 Schedule Run），必须立即释放自动化占位槽防永久泄漏
+            // Inject 仅将提示词插话进既有运行回合（非独立 Schedule Run），此时仅按自身 task_id 释放占位，绝不干扰同会话其他任务
             drop(active_guard);
             self.automations
                 .record_outcome(task_id, Some(&session_id), None);
             return Ok(session_id);
         }
 
+        active_guard.rebind_session(&session_id);
+
         match self
-            .send_chat(
+            .send_chat_with_config_override(
                 Some(session_id.clone()),
                 &NewChatDto::default(),
                 parts,
                 message_source::SCHEDULE,
+                turn_override,
+                Some(task_id.to_string()),
             )
             .await
         {
@@ -531,8 +571,8 @@ impl AgentKernel {
             let mut ticker = tokio::time::interval(std::time::Duration::from_secs(5));
             loop {
                 ticker.tick().await;
-                let due = kernel.automations.claim_due(now_epoch_ms());
-                for task in due {
+                let due = kernel.automations.claim_due_with_guards(now_epoch_ms());
+                for (task, guard) in due {
                     let _ = kernel.events_tx.send(ServerEvent::Invalidate {
                         scope: invalidate_scopes::AUTOMATIONS.to_string(),
                         id: Some(task.id.clone()),
@@ -542,7 +582,16 @@ impl AgentKernel {
                     });
                     let k = kernel.clone();
                     tokio::spawn(async move {
-                        let _ = k.trigger_automation(&task.id, None).await;
+                        if let Err(err) = k
+                            .trigger_automation_with_guard(&task.id, None, Some(guard))
+                            .await
+                        {
+                            tracing::warn!(
+                                task_id = %task.id,
+                                error = %err,
+                                "定时自动化任务派发失败"
+                            );
+                        }
                     });
                 }
             }
@@ -553,7 +602,14 @@ impl AgentKernel {
                 while let Some((task_id, session_id)) = rx.recv().await {
                     let k = kernel_r.clone();
                     tokio::spawn(async move {
-                        let _ = k.trigger_automation(&task_id, Some(session_id)).await;
+                        if let Err(err) = k.trigger_automation(&task_id, Some(session_id.clone())).await {
+                            tracing::warn!(
+                                task_id = %task_id,
+                                session_id = %session_id,
+                                error = %err,
+                                "轮次触发自动化任务派发失败"
+                            );
+                        }
                     });
                 }
             });

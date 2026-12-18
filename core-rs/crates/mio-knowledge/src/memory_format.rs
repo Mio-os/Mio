@@ -1,4 +1,7 @@
-use mio_model::{MemoryCategory, MemoryFile};
+use crate::knowledge_db::KnowledgeError;
+use mio_model::{MemoryCategory, MemoryFile, MemoryScope};
+use rusqlite::{params, Connection, OptionalExtension};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const MEMORY_ROOM_SCHEMA_VERSION: i32 = 1;
 pub const MEMORY_ROOM_IDENTITY_HASH: &str = "aedad88187980872d9b3e9e7e093e89e";
@@ -168,4 +171,64 @@ pub fn compose_memory_content(description: &str, aliases: &[String], body: &str)
     }
     header.push("---".to_string());
     format!("{}\n\n{}", header.join("\n"), body)
+}
+
+pub(crate) fn get_file_locked(
+    conn: &Connection,
+    norm: &MemoryScope,
+    category: MemoryCategory,
+    trimmed_name: &str,
+) -> Result<Option<MemoryFile>, KnowledgeError> {
+    conn.query_row(
+        "SELECT category, name, content, updated_at, pinned, sort_order
+         FROM memory_file
+         WHERE scope_type = ?1 AND scope_id = ?2 AND category = ?3 AND name = ?4",
+        params![
+            norm.scope_type.as_db_str(),
+            norm.id,
+            category.as_db_str(),
+            trimmed_name
+        ],
+        row_to_memory_file,
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
+pub(crate) fn next_sort_order_locked(
+    conn: &Connection,
+    norm: &MemoryScope,
+    category: MemoryCategory,
+) -> Result<i32, KnowledgeError> {
+    let max_val: Option<i32> = conn.query_row(
+        "SELECT MAX(sort_order) FROM memory_file
+         WHERE scope_type = ?1 AND scope_id = ?2 AND category = ?3",
+        params![norm.scope_type.as_db_str(), norm.id, category.as_db_str()],
+        |r| r.get(0),
+    )?;
+    Ok(max_val.map_or(0, |m| m + 1))
+}
+
+pub(crate) fn row_to_memory_file(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryFile> {
+    let cat_str: String = row.get(0)?;
+    let name: String = row.get(1)?;
+    let content: String = row.get(2)?;
+    let updated_at: i64 = row.get(3)?;
+    let pinned: i32 = row.get(4)?;
+    let sort_order: i32 = row.get(5)?;
+    Ok(build_memory_file(
+        MemoryCategory::parse_db(&cat_str),
+        &name,
+        &content,
+        updated_at,
+        pinned != 0,
+        sort_order,
+    ))
+}
+
+pub(crate) fn now_epoch_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }

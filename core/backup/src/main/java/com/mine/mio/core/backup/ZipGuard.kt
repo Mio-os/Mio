@@ -5,15 +5,57 @@ import com.mine.mio.core.model.BackupDatabaseInfo
 import com.mine.mio.core.model.BackupSection
 import com.mine.mio.core.model.DataBackupManifest
 import java.io.File
+import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
-// 不可信 zip 解包：路径穿越/重复名/绝对路径/超限/压缩比，落盘前全部拒绝
+// 记录底层输入流已消费的压缩字节数，供 ZipGuard 在流式 ZIP（entry.size/compressedSize == -1）下实时执行压缩比熔断。
+class CountingInputStream(private val delegate: InputStream) : InputStream() {
+    var count: Long = 0L
+        private set
+
+    override fun read(): Int {
+        val value = delegate.read()
+        if (value >= 0) count++
+        return value
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        val n = delegate.read(b, off, len)
+        if (n > 0) count += n
+        return n
+    }
+
+    override fun skip(n: Long): Long {
+        val skipped = delegate.skip(n)
+        if (skipped > 0) count += skipped
+        return skipped
+    }
+
+    override fun available(): Int = delegate.available()
+
+    override fun close() = delegate.close()
+}
+
+// 包装 CountingInputStream 的 ZipInputStream，使解包循环始终能读到实时已消费压缩字节。
+class CountingZipInputStream private constructor(
+    private val counter: CountingInputStream,
+) : ZipInputStream(counter) {
+    constructor(input: InputStream) : this(CountingInputStream(input))
+
+    val compressedBytesRead: Long
+        get() = counter.count
+}
+
+// 不可信 zip 解包：路径穿越/重复名/绝对路径/超限/实时压缩比，落盘前全部拒绝
 object ZipGuard {
     const val MAX_ENTRIES = 200_000
     const val MAX_TOTAL_BYTES = 50L * 1024 * 1024 * 1024
     const val MAX_ENTRY_BYTES = 20L * 1024 * 1024 * 1024
     const val MAX_COMPRESSION_RATIO = 200L
+    const val RATIO_CHECK_MIN_BYTES = 10L * 1024 * 1024
+    // ZipInputStream 内部 PushbackInputStream 默认 512B 预读缓冲，计入余量避免贴近阈值时误报
+    private const val ZIP_PUSHBACK_SLACK = 512L
 
     val SECTIONS: List<String> = listOf("db", "datastore", "shared_prefs") +
         BackupPaths.MEDIA_DIR_NAMES.map { "files/$it" }
@@ -37,16 +79,29 @@ object ZipGuard {
         "files/attachments",
     )
 
+    private val flatDirectorySections: Set<String> = setOf(
+        "db",
+        "databases",
+        "datastore",
+        "shared_prefs",
+        "config",
+        "files/videos/works",
+    )
+
     fun extract(
         zip: ZipInputStream,
         stagingDir: File,
         manifest: DataBackupManifest,
+        compressedBytesRead: (() -> Long)? = null,
     ): ExtractedBackup {
         val root = stagingDir.canonicalFile
-        val seen = mutableSetOf<String>()
-        val sectionFiles = (SECTIONS + manifest.sections.map { it.name })
+        val seenEntries = mutableSetOf<String>()
+        val seenStaged = mutableSetOf<String>()
+        val compressedSource = compressedBytesRead
+            ?: (zip as? CountingZipInputStream)?.let { stream -> { stream.compressedBytesRead } }
+        val sectionEntries = (SECTIONS + manifest.sections.map { BackupZip.canonicalSection(it.name) })
             .distinct()
-            .associateWith { mutableListOf<File>() }
+            .associateWith { mutableListOf<Pair<String, File>>() }
             .toMutableMap()
         var totalBytes = 0L
         var entries = 0
@@ -59,85 +114,131 @@ object ZipGuard {
             val entry = zip.nextEntry ?: break
             entries++
             if (entries > MAX_ENTRIES) throw DataBackupException("备份条目过多")
-            val name = normalize(entry.name)
+            val name = normalize(entry.name, isDirectory = entry.isDirectory)
             if (name == BackupZip.MANIFEST) {
                 zip.closeEntry()
                 continue
             }
-            if (!seen.add(name)) throw DataBackupException("备份包含重复条目：$name")
-            val section = BackupZip.sectionOf(name)
-                ?: throw DataBackupException("备份包含未知条目：$name")
-            validateSectionPath(section, name)
-            val stagedName = if (name.startsWith("databases/")) "db/${name.removePrefix("databases/")}" else name
-            val target = File(root, stagedName)
-            ensureInside(root, target)
             if (entry.isDirectory) {
+                if (!seenEntries.add("$name/")) throw DataBackupException("备份包含重复条目：$name/")
+                validateDirectoryEntry(name)
+                val stagedDir = stageRelativePath(name)
+                val target = File(root, stagedDir)
+                ensureInside(root, target)
                 target.mkdirs()
                 zip.closeEntry()
                 continue
             }
+            if (!seenEntries.add(name)) throw DataBackupException("备份包含重复条目：$name")
+            val section = BackupZip.sectionOf(name)
+                ?: throw DataBackupException("备份包含未知条目：$name")
+            validateSectionPath(section, name)
+            val stagedName = stageRelativePath(name)
+            if (!seenStaged.add(stagedName)) throw DataBackupException("备份包含重复条目：$name")
+            val target = File(root, stagedName)
+            ensureInside(root, target)
             target.parentFile?.mkdirs()
-            val written = copyEntry(zip, target, entry)
+            val written = copyEntry(zip, target, entry, compressedSource)
             totalBytes += written
             if (totalBytes > MAX_TOTAL_BYTES) throw DataBackupException("备份解压后体积超限")
-            sectionFiles.getOrPut(section) { mutableListOf() }.add(target)
+            sectionEntries.getOrPut(section) { mutableListOf() }.add(name to target)
             zip.closeEntry()
         }
 
-        val sections = sectionFiles.map { (name, files) ->
+        val sections = sectionEntries.map { (name, pairs) ->
             BackupSection(
                 name = name,
-                fileCount = files.size,
-                bytes = files.sumOf { it.length() },
-                sha256 = SectionHasher.hash(files, root),
+                fileCount = pairs.size,
+                bytes = pairs.sumOf { (_, file) -> file.length() },
+                sha256 = SectionHasher.hashEntries(pairs),
             )
         }.sortedBy { it.name }
 
         verifySections(sections, manifest.sections)
-        val dbFiles = sectionFiles.getValue("db").associateBy { it.name }
+        val dbFiles = sectionEntries.getValue("db").associate { (_, file) -> file.name to file }
         verifyDatabases(dbFiles, manifest.databases)
         return ExtractedBackup(sections, dbFiles, totalBytes)
     }
 
-    private fun copyEntry(zip: ZipInputStream, target: File, entry: ZipEntry): Long {
+    private fun copyEntry(
+        zip: ZipInputStream,
+        target: File,
+        entry: ZipEntry,
+        compressedBytesRead: (() -> Long)?,
+    ): Long {
         val declared = entry.size
         if (declared > MAX_ENTRY_BYTES) throw DataBackupException("备份单条目过大：${entry.name}")
-        val compressed = entry.compressedSize
-        if (declared > 10L * 1024 * 1024 && compressed > 0 && declared / compressed > MAX_COMPRESSION_RATIO) {
+        val declaredCompressed = entry.compressedSize
+        if (declared > RATIO_CHECK_MIN_BYTES && declaredCompressed > 0 && declared / declaredCompressed > MAX_COMPRESSION_RATIO) {
             throw DataBackupException("备份条目压缩比异常：${entry.name}")
         }
+        val startCompressed = compressedBytesRead?.invoke()
         var total = 0L
-        target.outputStream().buffered(64 * 1024).use { out ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                ensureBackupNotCancelled()
-                val read = zip.read(buffer)
-                if (read < 0) break
-                total += read
-                if (total > MAX_ENTRY_BYTES) throw DataBackupException("备份单条目过大：${entry.name}")
-                out.write(buffer, 0, read)
+        try {
+            target.outputStream().buffered(64 * 1024).use { out ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    ensureBackupNotCancelled()
+                    val read = zip.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_ENTRY_BYTES) throw DataBackupException("备份单条目过大：${entry.name}")
+                    checkLiveCompressionRatio(entry, total, startCompressed, compressedBytesRead)
+                    out.write(buffer, 0, read)
+                }
             }
+            if (declared >= 0 && total != declared) {
+                throw DataBackupException("备份条目长度异常：${entry.name}")
+            }
+            val finalCompressed = entry.compressedSize
+            if (total > RATIO_CHECK_MIN_BYTES && finalCompressed > 0 && total / finalCompressed > MAX_COMPRESSION_RATIO) {
+                throw DataBackupException("备份条目压缩比异常：${entry.name}")
+            }
+            return total
+        } catch (e: Throwable) {
+            target.delete()
+            throw e
         }
-        if (declared >= 0 && total != declared) {
-            throw DataBackupException("备份条目长度异常：${entry.name}")
+    }
+
+    private fun checkLiveCompressionRatio(
+        entry: ZipEntry,
+        uncompressedSoFar: Long,
+        startCompressed: Long?,
+        compressedBytesRead: (() -> Long)?,
+    ) {
+        if (uncompressedSoFar <= RATIO_CHECK_MIN_BYTES) return
+        val compressedSoFar = when {
+            entry.compressedSize > 0L -> entry.compressedSize
+            startCompressed != null && compressedBytesRead != null ->
+                (compressedBytesRead() - startCompressed + ZIP_PUSHBACK_SLACK).coerceAtLeast(1L)
+            else -> return
         }
-        return total
+        if (uncompressedSoFar / compressedSoFar > MAX_COMPRESSION_RATIO) {
+            throw DataBackupException("备份条目压缩比异常：${entry.name}")
+        }
     }
 
     private fun verifySections(actual: List<BackupSection>, expected: List<BackupSection>) {
         val actualMap = actual.associateBy { it.name }
-        val expectedMap = expected.associateBy { it.name }
+        val expectedMap = linkedMapOf<String, BackupSection>()
+        expected.forEach { section ->
+            val canonical = BackupZip.canonicalSection(section.name)
+            if (expectedMap.put(canonical, section) != null) {
+                throw DataBackupException("备份段清单存在重复分段：$canonical")
+            }
+        }
         // 允许跨核备份省略空分段（fileCount == 0），但非空实际分段必须出现在 manifest 中且哈希精确匹配。
         actualMap.forEach { (name, got) ->
             if (got.fileCount > 0 && name !in expectedMap) {
                 throw DataBackupException("备份段清单不一致：缺少 $name")
             }
         }
-        expectedMap.forEach { (name, section) ->
-            val got = actualMap[name]
-                ?: throw DataBackupException("备份段清单不一致：未解出 $name")
+        expectedMap.forEach { (canonical, section) ->
+            val got = actualMap[canonical]
+                ?: throw DataBackupException("备份段清单不一致：未解出 ${section.name}")
             if (got.fileCount != section.fileCount || got.bytes != section.bytes || got.sha256 != section.sha256) {
-                throw DataBackupException("备份段校验失败：$name")
+                throw DataBackupException("备份段校验失败：${section.name}")
             }
         }
     }
@@ -154,6 +255,23 @@ object ZipGuard {
     private val allowedDbEntries: Set<String> = BackupPaths.DB_NAMES
         .flatMap { name -> listOf(name, "$name-wal", "$name-shm") }
         .toSet()
+
+    private fun stageRelativePath(name: String): String = when {
+        name == "databases" -> "db"
+        name.startsWith("databases/") -> "db/${name.removePrefix("databases/")}"
+        else -> name
+    }
+
+    private fun validateDirectoryEntry(name: String) {
+        if (name == "files" || name == "db" || name == "databases" || name == "datastore" || name == "shared_prefs") {
+            return
+        }
+        val section = BackupZip.sectionOf("$name/")
+            ?: throw DataBackupException("备份包含未知目录：$name/")
+        if (section in flatDirectorySections && name != section) {
+            throw DataBackupException("备份包含非法目录：$name/")
+        }
+    }
 
     private fun validateSectionPath(section: String, name: String) {
         val rest = when {
@@ -179,11 +297,13 @@ object ZipGuard {
         }
     }
 
-    private fun normalize(raw: String): String {
+    private fun normalize(raw: String, isDirectory: Boolean = false): String {
         if (raw.isBlank() || raw.startsWith("/") || raw.startsWith("\\") || raw.contains('\u0000')) {
             throw DataBackupException("备份包含非法路径")
         }
-        val parts = raw.replace('\\', '/').split('/')
+        val unified = raw.replace('\\', '/')
+        val trimmed = if (isDirectory && unified.endsWith('/')) unified.dropLast(1) else unified
+        val parts = trimmed.split('/')
         if (parts.any { it.isEmpty() || it == "." || it == ".." || it.contains(':') }) {
             throw DataBackupException("备份包含非法路径：$raw")
         }

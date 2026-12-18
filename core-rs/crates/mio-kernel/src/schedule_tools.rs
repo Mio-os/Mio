@@ -62,7 +62,10 @@ fn parse_schedule_trigger(
     args: &Map<String, Value>,
 ) -> Result<(AutomationTrigger, bool, String), String> {
     let mut found: Vec<(AutomationTrigger, bool, String)> = Vec::new();
-    if let Some(secs) = args.get("after_seconds").and_then(Value::as_i64) {
+    if let Some(raw_secs) = args.get("after_seconds").filter(|v| !v.is_null()) {
+        let Some(secs) = raw_secs.as_i64() else {
+            return Err("after_seconds 必须是 ≥ 1 的整数。".to_string());
+        };
         if secs < 1 {
             return Err("after_seconds 必须 ≥ 1。".to_string());
         }
@@ -159,6 +162,12 @@ fn parse_schedule_trigger(
     Ok(found.remove(0))
 }
 
+fn parse_positive_i32(val: &Value) -> Option<i32> {
+    val.as_i64()
+        .and_then(|n| i32::try_from(n).ok())
+        .filter(|&n| n >= 1)
+}
+
 fn parse_at_timestamp_ms(raw: &str) -> Option<i64> {
     if let Ok(ms) = raw.parse::<i64>() {
         return Some(ms);
@@ -243,9 +252,9 @@ impl Tool for ScheduleCreateTool {
         };
         let max_runs = match args.get("max_runs").filter(|v| !v.is_null()) {
             None => None,
-            Some(v) => match v.as_i64() {
-                Some(n) if n >= 1 => Some(n as i32),
-                _ => return ToolResult::err("max_runs 必须是 ≥1 的整数。"),
+            Some(v) => match parse_positive_i32(v) {
+                Some(n) => Some(n),
+                None => return ToolResult::err("max_runs 必须是 1..=2147483647 范围内的整数。"),
             },
         };
         let cancel_on_job_id = args
@@ -474,14 +483,17 @@ impl Tool for ScheduleUpdateTool {
             }
             task.preset_id = pid;
         }
+        if task.prompt.trim().is_empty() && task.preset_id.trim().is_empty() {
+            return ToolResult::err("prompt 与 preset_id 不能同时为空。");
+        }
         if let Some(en) = args.get("enabled").and_then(Value::as_bool) {
             task.enabled = en;
         }
-        if let Some(mr) = args.get("max_runs").and_then(Value::as_i64) {
-            if mr < 1 {
-                return ToolResult::err("max_runs 必须是 ≥1 的整数。");
-            }
-            task.max_runs = Some(mr as i32);
+        if let Some(v) = args.get("max_runs").filter(|v| !v.is_null()) {
+            let Some(mr) = parse_positive_i32(v) else {
+                return ToolResult::err("max_runs 必须是 1..=2147483647 范围内的整数。");
+            };
+            task.max_runs = Some(mr);
         }
         match self.automations.upsert(task) {
             Ok(updated) => ToolResult::ok(format!(
@@ -542,5 +554,80 @@ impl Tool for ScheduleDeleteTool {
             Ok(_) => ToolResult::ok(format!("✅ 已删除定时唤醒 {id}。")),
             Err(e) => ToolResult::err(format!("删除失败：{e}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_ctx(session_id: &str) -> ToolCallContext {
+        ToolCallContext {
+            session_id: session_id.into(),
+            call_id: "c1".into(),
+            workspace_root: std::path::PathBuf::from("."),
+            workspace_id: None,
+            workenv_id: None,
+            sandbox_mode: mio_model::SandboxMode::Off,
+            sandbox_allow_network: true,
+            cancel: tokio_util::sync::CancellationToken::new(),
+            knowledge_base_id: None,
+            privileged_files: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn schedule_tools_reject_overflow_max_runs_and_empty_prompt_preset_on_update() {
+        let db = MioDb::open_in_memory().unwrap();
+        let store = AutomationStore::open(db.clone());
+        let create = ScheduleCreateTool {
+            db: db.clone(),
+            automations: store.clone(),
+        };
+        let update = ScheduleUpdateTool {
+            db,
+            automations: store.clone(),
+        };
+        let ctx = test_ctx("s-sched");
+
+        // 反例 1：max_runs 超出 i32::MAX（旧代码 `as i32` 会截断成负数或小正数）
+        let mut bad_create = Map::new();
+        bad_create.insert("prompt".into(), json!("提醒我"));
+        bad_create.insert("after_seconds".into(), json!(60));
+        bad_create.insert("max_runs".into(), json!(i64::from(i32::MAX) + 10));
+        let res = create.invoke(&bad_create, &ctx).await;
+        assert!(res.is_error, "overflowing max_runs must be rejected");
+
+        // 反例 2：after_seconds 非法类型或 0
+        let mut bad_delay = Map::new();
+        bad_delay.insert("prompt".into(), json!("提醒我"));
+        bad_delay.insert("after_seconds".into(), json!(0));
+        assert!(create.invoke(&bad_delay, &ctx).await.is_error);
+
+        // 正例创建
+        let mut ok_create = Map::new();
+        ok_create.insert("prompt".into(), json!("喝水"));
+        ok_create.insert("after_seconds".into(), json!(60));
+        ok_create.insert("max_runs".into(), json!(2));
+        let created = create.invoke(&ok_create, &ctx).await;
+        assert!(!created.is_error, "valid create failed: {}", created.text);
+        let task_id = store.list()[0].id.clone();
+
+        // 反例 3：schedule_update 把 prompt 清空且无 preset_id 必须拒绝
+        let mut bad_upd = Map::new();
+        bad_upd.insert("id".into(), json!(task_id.clone()));
+        bad_upd.insert("prompt".into(), json!("   "));
+        let upd_res = update.invoke(&bad_upd, &ctx).await;
+        assert!(
+            upd_res.is_error && upd_res.text.contains("不能同时为空"),
+            "clearing prompt without preset_id must be rejected: {}",
+            upd_res.text
+        );
+
+        // 反例 4：schedule_update 传入溢出 max_runs 必须拒绝
+        let mut bad_upd_mr = Map::new();
+        bad_upd_mr.insert("id".into(), json!(task_id));
+        bad_upd_mr.insert("max_runs".into(), json!(5_000_000_000i64));
+        assert!(update.invoke(&bad_upd_mr, &ctx).await.is_error);
     }
 }

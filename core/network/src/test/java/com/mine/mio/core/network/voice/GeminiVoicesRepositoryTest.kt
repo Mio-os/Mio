@@ -78,4 +78,37 @@ class GeminiVoicesRepositoryTest {
         assertTrue("403" in error.message.orEmpty())
         assertFalse("private" in error.message.orEmpty())
     }
+
+    @Test fun paginationEnforcesMaxPagesCapAndAllowsExactLimit() = runBlocking {
+        // Positive: exactly MAX_PAGES (50) pages succeeds cleanly
+        var okCalls = 0
+        val okApi = repo {
+            val page = ++okCalls
+            val next = if (page < GeminiVoicesRepositoryImpl.MAX_PAGES) ""","next_page_token":"p$page"""" else ""
+            200 to """{"voices":[${voice("v$page")}]$next}"""
+        }
+        val voices = okApi.list(profile)
+        assertEquals(GeminiVoicesRepositoryImpl.MAX_PAGES, okCalls)
+        assertEquals(GeminiVoicesRepositoryImpl.MAX_PAGES, voices.size)
+
+        // Negative: unbounded distinct next_page_token aborts at MAX_PAGES without making page 51 call
+        var loopCalls = 0
+        val loopApi = repo {
+            val page = ++loopCalls
+            200 to """{"voices":[${voice("v$page")}],"next_page_token":"endless-$page"}"""
+        }
+        val ex = assertThrows(IllegalStateException::class.java) { runBlocking { loopApi.list(profile) } }
+        assertTrue(ex.message.orEmpty().contains("分页超过上限"), "unexpected error: ${ex.message}")
+        assertEquals(GeminiVoicesRepositoryImpl.MAX_PAGES, loopCalls)
+
+        // Negative: repeating next_page_token still aborts immediately
+        var repeatCalls = 0
+        val repeatApi = repo {
+            repeatCalls++
+            200 to """{"voices":[${voice("a")}],"next_page_token":"same"}"""
+        }
+        val repeatEx = assertThrows(IllegalStateException::class.java) { runBlocking { repeatApi.list(profile) } }
+        assertTrue(repeatEx.message.orEmpty().contains("重复分页"))
+        assertEquals(2, repeatCalls)
+    }
 }

@@ -606,17 +606,33 @@ pub fn build_clear_cookie(secure: bool) -> String {
 }
 
 fn resolve_rate_limit_key(headers: &HeaderMap, peer_ip: Option<&str>) -> String {
-    if is_trust_proxy_enabled() {
-        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-            if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
-                return first.to_string();
+    resolve_rate_limit_key_with_trust(headers, peer_ip, is_trust_proxy_enabled())
+}
+
+/// 反向代理限流键解析：当开启 `trust_proxy` 时，优先逆序遍历全部 `X-Forwarded-For` 头并取最右侧（最靠近本机反代追加）的非空跳；
+/// 仅当不存在有效 `X-Forwarded-For` 项时回落到最后一个非空 `X-Real-IP` 头；其余情况回退底层 TCP `peer_ip`。
+pub(crate) fn resolve_rate_limit_key_with_trust(
+    headers: &HeaderMap,
+    peer_ip: Option<&str>,
+    trust_proxy: bool,
+) -> String {
+    if trust_proxy {
+        for xff in headers.get_all("x-forwarded-for").iter().rev() {
+            if let Ok(raw) = xff.to_str() {
+                if let Some(rightmost) = raw.rsplit(',').map(str::trim).find(|s| !s.is_empty()) {
+                    return rightmost.to_string();
+                }
             }
         }
-        if let Some(real_ip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
-            let trimmed = real_ip.trim();
-            if !trimmed.is_empty() {
-                return trimmed.to_string();
-            }
+        if let Some(real_ip) = headers
+            .get_all("x-real-ip")
+            .iter()
+            .rev()
+            .filter_map(|v| v.to_str().ok())
+            .map(str::trim)
+            .find(|s| !s.is_empty())
+        {
+            return real_ip.to_string();
         }
     }
     peer_ip.unwrap_or("local").to_string()
@@ -706,6 +722,69 @@ mod tests {
         assert!(
             mgr.check_rate_limit("203.0.113.50").is_err(),
             "active lockout must survive high-cardinality flood"
+        );
+    }
+
+    #[test]
+    fn rate_limit_key_uses_real_ip_or_rightmost_xff_and_blocks_spoofed_leftmost_bypass() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("spoofed-1.2.3.4, 203.0.113.5"),
+        );
+        // 负例：受信任代理下不能使用最左侧可伪造跳
+        assert_eq!(
+            resolve_rate_limit_key_with_trust(&headers, Some("127.0.0.1"), true),
+            "203.0.113.5"
+        );
+        // 未开启 trust_proxy 时必须忽略代理头，回退 peer_ip
+        assert_eq!(
+            resolve_rate_limit_key_with_trust(&headers, Some("10.1.2.3"), false),
+            "10.1.2.3"
+        );
+
+        // 轮换最左侧伪造 IP 连续失败，必须命中真实右端 IP 锁定
+        let mgr = WebAuthManager::from_config(&WebRuntimeConfig::default());
+        for i in 0..MAX_FAILED_ATTEMPTS {
+            let mut h = HeaderMap::new();
+            h.insert(
+                "x-forwarded-for",
+                HeaderValue::from_str(&format!("spoof-{i}, 203.0.113.5")).unwrap(),
+            );
+            let key = resolve_rate_limit_key_with_trust(&h, Some("127.0.0.1"), true);
+            assert_eq!(key, "203.0.113.5");
+            mgr.record_failure(&key);
+        }
+        assert!(mgr.check_rate_limit("203.0.113.5").is_err());
+
+        // 反例 A：多个独立 X-Forwarded-For 头（先客户端伪造头、后反代追加头）必须取最后一个头的最右端 IP
+        let mut multi_xff = HeaderMap::new();
+        multi_xff.append("x-forwarded-for", HeaderValue::from_static("198.51.100.1"));
+        multi_xff.append("x-forwarded-for", HeaderValue::from_static("203.0.113.9"));
+        assert_eq!(
+            resolve_rate_limit_key_with_trust(&multi_xff, Some("127.0.0.1"), true),
+            "203.0.113.9"
+        );
+
+        // 反例 B：客户端伪造 X-Real-IP + 反代追加 X-Forwarded-For 时，必须优先 X-Forwarded-For 最右端而非伪造 X-Real-IP
+        let mut spoofed_real_ip = HeaderMap::new();
+        spoofed_real_ip.insert("x-real-ip", HeaderValue::from_static("10.0.0.99"));
+        spoofed_real_ip.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("198.51.100.1, 203.0.113.9"),
+        );
+        assert_eq!(
+            resolve_rate_limit_key_with_trust(&spoofed_real_ip, Some("127.0.0.1"), true),
+            "203.0.113.9"
+        );
+
+        // 正例：仅存在 X-Real-IP（无 X-Forwarded-For）时回落到最后一个 X-Real-IP
+        let mut only_real_ip = HeaderMap::new();
+        only_real_ip.append("x-real-ip", HeaderValue::from_static("198.51.100.1"));
+        only_real_ip.append("x-real-ip", HeaderValue::from_static("198.51.100.77"));
+        assert_eq!(
+            resolve_rate_limit_key_with_trust(&only_real_ip, Some("127.0.0.1"), true),
+            "198.51.100.77"
         );
     }
 }

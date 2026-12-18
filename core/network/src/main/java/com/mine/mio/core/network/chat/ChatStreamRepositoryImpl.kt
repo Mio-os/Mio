@@ -14,6 +14,9 @@ import com.mine.mio.core.network.codec.stream.SseFrame
 import com.mine.mio.core.network.codec.stream.SseFrameDecoder
 import com.mine.mio.core.network.util.jsonObjectOrNull
 import com.mine.mio.core.network.http.HttpClients
+import com.mine.mio.core.network.http.MAX_SSE_LINE_BYTES
+import com.mine.mio.core.network.http.ResponseSizeLimitException
+import com.mine.mio.core.network.http.readUtf8LineOrNullBounded
 import com.mine.mio.core.network.transport.HttpFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +46,7 @@ class ChatStreamRepositoryImpl(
     private val media: com.mine.mio.core.domain.repository.MediaRepository? = null,
     private val protocols: ChatProtocolRegistry = ChatProtocolRegistry.withBuiltins(),
     private val harnessEventsProvider: () -> HarnessEventBus? = { null },
+    private val maxSseLineBytes: Long = MAX_SSE_LINE_BYTES,
 ) : ChatStreamRepository {
 
     // 共享连接池派生：建连/写超时沿用基座，读超时作停滞看门狗（进流后由 stream 收窄）
@@ -136,7 +140,12 @@ class ChatStreamRepositoryImpl(
                     while (true) {
                         // 每行先显式检查取消，心跳行刷屏时也能即时退出
                         job.ensureActive()
-                        val line = source.readUtf8Line() ?: break
+                        val line = try {
+                            source.readUtf8LineOrNullBounded(maxSseLineBytes) ?: break
+                        } catch (limit: ResponseSizeLimitException) {
+                            terminal = ChatStreamEvent.Failed(limit.message ?: "SSE 单行响应超过长度上限")
+                            break
+                        }
                         if (!sawFirstLine) {
                             sawFirstLine = true
                             source.timeout().timeout(idleTimeoutStreamingSeconds, TimeUnit.SECONDS)

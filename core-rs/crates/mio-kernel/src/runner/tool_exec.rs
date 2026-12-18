@@ -847,6 +847,8 @@ mod tests {
             target_slot_id: None,
             truncate_after_message_id: None,
             max_steps: None,
+            turn_config_override: None,
+            automation_task_id: None,
         };
         assert!(runner
             .persist_partial_if_any(&deleted_spec, "rep-del", false, "m-1", &make_applier())
@@ -868,6 +870,8 @@ mod tests {
             target_slot_id: None,
             truncate_after_message_id: None,
             max_steps: None,
+            turn_config_override: None,
+            automation_task_id: None,
         };
         let saved_id = runner
             .persist_partial_if_any(&live_spec, "rep-live", false, "m-1", &make_applier())

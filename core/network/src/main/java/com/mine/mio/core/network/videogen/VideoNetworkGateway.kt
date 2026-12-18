@@ -15,7 +15,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import com.mine.mio.core.network.comfy.ComfyPhase
+import com.mine.mio.core.network.http.OutboundUrlGuard
+import com.mine.mio.core.network.http.copyToBounded
+import com.mine.mio.core.network.http.readUtf8Bounded
 import com.mine.mio.core.network.transport.HttpFailure
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -64,9 +68,18 @@ internal fun extractVideoErrorDetail(body: String): String {
 }
 
 private const val MaxVideoErrorLength = 240
+private const val MaxVideoJsonBytes = 4L * 1024 * 1024
+private const val MaxVideoDownloadBytes = 512L * 1024 * 1024
 
-class VideoNetworkGateway(base: OkHttpClient, private val comfy: com.mine.mio.core.network.comfy.ComfyClient =
-    com.mine.mio.core.network.comfy.ComfyClient(base)) : VideoGateway {
+class VideoNetworkGateway internal constructor(
+    base: OkHttpClient,
+    private val comfy: com.mine.mio.core.network.comfy.ComfyClient,
+    private val urlValidator: (HttpUrl, HttpUrl?) -> String?,
+) : VideoGateway {
+    constructor(
+        base: OkHttpClient,
+        comfy: com.mine.mio.core.network.comfy.ComfyClient = com.mine.mio.core.network.comfy.ComfyClient(base),
+    ) : this(base, comfy, OutboundUrlGuard::checkUrl)
     private val client = base.newBuilder().apply {
         interceptors().clear()
         networkInterceptors().clear()
@@ -98,7 +111,7 @@ class VideoNetworkGateway(base: OkHttpClient, private val comfy: com.mine.mio.co
 
     override suspend fun downloadFor(profile: VideoProfile, key: String, url: String, destination: File) {
         if (profile.protocol == VideoProtocol.COMFYUI) comfy.download(profile.baseUrl, key, url, destination)
-        else download(url, destination)
+        else downloadInternal(url, destination, allowedOrigin = profile.baseUrl.toHttpUrlOrNull())
     }
 
     override suspend fun query(profile: VideoProfile, key: String, remoteId: String): RemoteVideo = withContext(Dispatchers.IO) {
@@ -122,15 +135,31 @@ class VideoNetworkGateway(base: OkHttpClient, private val comfy: com.mine.mio.co
             val errBody = runCatching { response.peekBody(64L * 1024L).string() }.getOrDefault("")
             throw VideoHttpFailure(response.code, extractVideoErrorDetail(errBody))
         }
-        Json.parseToJsonElement(response.body.string()).jsonObject
+        Json.parseToJsonElement(response.body.readUtf8Bounded(MaxVideoJsonBytes, "视频接口")).jsonObject
     }
 
-    override suspend fun download(url: String, destination: File): Unit = withContext(Dispatchers.IO) {
+    override suspend fun download(url: String, destination: File): Unit =
+        downloadInternal(url, destination, allowedOrigin = null)
+
+    private suspend fun downloadInternal(url: String, destination: File, allowedOrigin: HttpUrl?): Unit = withContext(Dispatchers.IO) {
         val address = url.toHttpUrl()
-        require(address.isHttps && address.username.isEmpty() && address.password.isEmpty()) { "下载地址须使用 HTTPS" }
+        require(
+            (address.isHttps || OutboundUrlGuard.isSameOrigin(address, allowedOrigin)) &&
+                address.username.isEmpty() && address.password.isEmpty(),
+        ) { "下载地址须使用 HTTPS" }
+        urlValidator(address, allowedOrigin)?.let { throw IllegalArgumentException(it) }
         client.newCall(Request.Builder().url(address).get().build()).execute().use { response ->
             if (!response.isSuccessful) throw VideoHttpFailure(response.code)
-            destination.outputStream().use { output -> response.body.byteStream().copyTo(output); output.fd.sync() }
+            check(response.body.contentLength() <= MaxVideoDownloadBytes) { "视频文件体积超过上限" }
+            try {
+                destination.outputStream().use { output ->
+                    response.body.byteStream().copyToBounded(output, MaxVideoDownloadBytes, "视频文件")
+                    output.fd.sync()
+                }
+            } catch (e: Throwable) {
+                destination.delete()
+                throw e
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 //! 无头运行内核门面：每会话独立 Tokio Actor 调度、`CancellationToken` 协作取消与非中断半成品落盘。
 
 pub mod actor;
+mod actor_guards;
 pub mod agent_tools;
 pub mod appconfig_tools;
 mod appconfig_validate;
@@ -13,8 +14,11 @@ mod compressor_helpers;
 pub mod context_view_tools;
 pub mod creation;
 pub mod creation_http;
+mod creation_profile_comfy;
 mod creation_profile_io;
+mod creation_profile_video;
 pub mod creation_profiles;
+mod creation_tools;
 mod creation_video_worker;
 pub mod creation_workers;
 pub mod debug_tool_harness;
@@ -148,6 +152,7 @@ pub struct AgentKernel {
     tool_settings: ToolSettingsStore,
     attachments: AttachmentDocumentStore,
     backup_cancel: Arc<std::sync::atomic::AtomicBool>,
+    backup_lock: Arc<AsyncMutex<()>>,
     round_auto_tx: mpsc::UnboundedSender<(String, String)>,
     round_auto_rx: RoundAutoRx,
 }
@@ -357,6 +362,7 @@ impl AgentKernel {
         let tool_settings = ToolSettingsStore::open_with_db(&data_dir, db.clone());
         let attachments = AttachmentDocumentStore::open(&data_dir);
         let backup_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let backup_lock = Arc::new(AsyncMutex::new(()));
         let (round_auto_tx, round_auto_rx_raw) = mpsc::unbounded_channel();
         let round_auto_rx = Arc::new(Mutex::new(Some(round_auto_rx_raw)));
         if let Some(ref codec) = platform.media_codec {
@@ -451,45 +457,11 @@ impl AgentKernel {
             Arc::new(move || settings_for_hanime.get().hanime_cookie),
             Some(wire_observer.clone()),
         );
-        let lens_db = db.clone();
-        let lens_media = media.clone();
-        let lens_resolver: mio_tools::LensImageResolver = Arc::new(move |session_id, src| {
-            let resolve_media = |raw: &str| {
-                let key = media_resolve::extract_safe_media_key(raw);
-                let lookup = key.as_deref().unwrap_or(raw);
-                lens_media
-                    .get(lookup)
-                    .and_then(|(_, path)| std::fs::read(path).ok())
-            };
-            if let Some(bytes) = resolve_media(src) {
-                return Some(bytes);
-            }
-            if src.eq_ignore_ascii_case("latest") {
-                if let Ok(tl) = lens_db.get_timeline(session_id) {
-                    for msg in tl.messages.iter().rev() {
-                        for part in msg.parts.iter().rev() {
-                            if let mio_model::ChatMessagePart::Image { url, .. } = part {
-                                if let Some(bytes) = resolve_media(url) {
-                                    return Some(bytes);
-                                }
-                                let clean = mio_llm::util::strip_file_uri(url);
-                                let path = std::path::Path::new(&clean);
-                                if path.is_absolute()
-                                    && !path
-                                        .components()
-                                        .any(|c| matches!(c, std::path::Component::ParentDir))
-                                {
-                                    if let Ok(bytes) = std::fs::read(path) {
-                                        return Some(bytes);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            None
-        });
+        let lens_resolver = media_resolve::build_lens_image_resolver(
+            db.clone(),
+            media.clone(),
+            vec![data_dir.join("media"), data_dir.join("attachments")],
+        );
         mio_tools::register_google_tools_with_backends(
             &mut registry,
             platform.browser.clone(),
@@ -634,6 +606,7 @@ impl AgentKernel {
             let u_tset = tool_settings.clone();
             let u_att = attachments.clone();
             let u_bcancel = backup_cancel.clone();
+            let u_block = backup_lock.clone();
             let u_rtx = round_auto_tx.clone();
             let u_rrx = round_auto_rx.clone();
             Arc::new(move || {
@@ -682,6 +655,7 @@ impl AgentKernel {
                     tool_settings: u_tset.clone(),
                     attachments: u_att.clone(),
                     backup_cancel: u_bcancel.clone(),
+                    backup_lock: u_block.clone(),
                     round_auto_tx: u_rtx.clone(),
                     round_auto_rx: u_rrx.clone(),
                 })
@@ -744,6 +718,7 @@ impl AgentKernel {
             tool_settings,
             attachments,
             backup_cancel,
+            backup_lock,
             round_auto_tx,
             round_auto_rx,
         })

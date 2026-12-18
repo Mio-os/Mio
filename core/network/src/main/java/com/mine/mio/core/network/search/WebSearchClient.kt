@@ -9,9 +9,12 @@ import com.mine.mio.core.model.validateWebSearchInstanceUrl
 import com.mine.mio.core.network.http.HttpClients
 import com.mine.mio.core.network.util.jsonObjectOrNull
 import com.mine.mio.core.network.util.jsonPrimitiveOrNull
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -46,7 +49,7 @@ internal class WebSearchClient(http: HttpClients) : WebSearchRepository {
                 ?: return@withContext WebSearchQueryResult(query, error = "搜索服务配置无效")
             val call = client.newCall(request)
             coroutineScope {
-                val watchdog = launch {
+                val watchdog = launch(start = CoroutineStart.UNDISPATCHED) {
                     try { awaitCancellation() } finally { call.cancel() }
                 }
                 try {
@@ -62,6 +65,7 @@ internal class WebSearchClient(http: HttpClients) : WebSearchRepository {
                         WebSearchQueryResult(query, hits.orEmpty(), if (hits == null) "搜索响应格式错误" else null)
                     }
                 } catch (_: IOException) {
+                    currentCoroutineContext().ensureActive()
                     WebSearchQueryResult(query, error = "搜索网络连接失败或超时")
                 } finally {
                     watchdog.cancel()

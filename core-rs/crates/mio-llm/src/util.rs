@@ -24,8 +24,11 @@ fn try_host_encode_image(path: &Path) -> Option<(String, Vec<u8>)> {
     encoder(path, 1568, 2_000_000, 85)
 }
 
+/// 单张本地/内联图片硬体积上限（20 MiB，防 OOM 与恶意超大文件读取）。
+pub const MAX_INLINE_IMAGE_BYTES: usize = 20 * 1024 * 1024;
 /// 单次请求内联原始 MP4 体积预算（4 MB，最新用户轮优先，与 JVM `ChatRequestMedia.kt` 1:1 对齐）。
-const MAX_INLINE_VIDEO_BYTES: usize = 4 * 1024 * 1024;
+pub const MAX_INLINE_VIDEO_BYTES: usize = 4 * 1024 * 1024;
+const MAX_INLINE_IMAGE_B64_LEN: usize = (MAX_INLINE_IMAGE_BYTES / 3 + 1) * 4 + 64;
 /// 单次请求历史图片固定上限（向后兼容原 `evict_historical_images` 语义）。
 pub const MAX_HISTORICAL_IMAGES: usize = 6;
 /// 滞回批量逐出高水位：历史旧图累计超过 10 张才触发一次批量清理（0..=10 张期间前缀零变异，100% 命中 KV-Cache）。
@@ -250,48 +253,103 @@ pub fn wrap_inline_system_reminder(texts: &[String]) -> Option<String> {
     }
 }
 
-/// 将内存图片字节按魔数嗅探 / MIME 提示编码为 `(mime_type, base64_data)`。
+/// 将内存图片字节按严格魔数嗅探编码为 `(mime_type, base64_data)`；
+/// 强制校验 20 MiB 上限与合法图片魔数，严禁对非图片任意字节回落伪装为 `"image/png"`。
 pub fn encode_image_bytes(
     bytes: &[u8],
-    mime_hint: Option<&str>,
-    path_hint: Option<&Path>,
+    _mime_hint: Option<&str>,
+    _path_hint: Option<&Path>,
 ) -> Option<(String, String)> {
-    if bytes.is_empty() {
+    if bytes.is_empty() || bytes.len() > MAX_INLINE_IMAGE_BYTES {
         return None;
     }
-    let mime = sniff_image_mime(bytes)
-        .or_else(|| {
-            mime_hint
-                .map(str::trim)
-                .filter(|s| s.to_ascii_lowercase().starts_with("image/"))
-                .map(ToOwned::to_owned)
-        })
-        .or_else(|| path_hint.map(guess_image_mime))
-        .unwrap_or_else(|| "image/png".to_string());
+    let mime = sniff_image_mime(bytes)?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
     Some((mime, b64))
 }
 
-/// 将已校验的本地图片文件编码为 `(mime_type, base64_data)`：
-/// 优先走宿主机编解码器（EXIF 纠偏 + 缩放 + HEIC→JPEG），回落原始读取 + 魔数嗅探。
-pub fn encode_image_file(path: &Path, mime_hint: Option<&str>) -> Option<(String, String)> {
-    if !path.is_file() {
+fn is_safe_local_media_path(path: &Path) -> bool {
+    path.is_absolute()
+        && !path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+}
+
+fn read_file_header(path: &Path, max_bytes: usize) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    let mut buf = Vec::with_capacity(max_bytes);
+    file.take(max_bytes as u64).read_to_end(&mut buf).ok()?;
+    Some(buf)
+}
+
+fn read_bounded_file(path: &Path, max_bytes: usize) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > max_bytes as u64 {
         return None;
     }
-    if let Some((mime, encoded)) = try_host_encode_image(path) {
-        if !encoded.is_empty() {
-            let b64 = base64::engine::general_purpose::STANDARD.encode(encoded);
-            return Some((mime, b64));
+    let file = std::fs::File::open(path).ok()?;
+    let mut buf = Vec::with_capacity((meta.len() as usize).min(max_bytes));
+    file.take((max_bytes as u64).saturating_add(1))
+        .read_to_end(&mut buf)
+        .ok()?;
+    if buf.is_empty() || buf.len() > max_bytes {
+        return None;
+    }
+    Some(buf)
+}
+
+/// 严格校验 MP4 / MOV / WebM 视频文件魔数头；拒绝文本、密钥、SQLite、JSON 或伪装图片字节。
+pub fn sniff_valid_video_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        let box_size = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+        if box_size >= 12 {
+            return match &bytes[8..12] {
+                b"qt  " => Some("video/quicktime"),
+                b"isom" | b"iso2" | b"iso3" | b"iso4" | b"iso5" | b"iso6" | b"mp41" | b"mp42"
+                | b"M4V " | b"m4v " | b"avc1" | b"av01" | b"hev1" | b"hvc1" | b"mp71" | b"dash"
+                | b"msdh" | b"msix" | b"f4v " | b"MSNV" | b"3gp4" | b"3gp5" | b"3gp6" | b"3gp7"
+                | b"3g2a" => Some("video/mp4"),
+                _ => None,
+            };
         }
     }
-    let bytes = std::fs::read(path).ok()?;
+    if bytes.len() >= 4 && bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        return Some("video/webm");
+    }
+    None
+}
+
+/// 将已校验的本地图片文件编码为 `(mime_type, base64_data)`：
+/// 先执行 `..` 路径防穿越、20 MiB 体积硬上限与文件头魔数白名单校验，
+/// 再优先走宿主机编解码器（EXIF 纠偏 + 缩放 + HEIC→JPEG），回落有界读取 + 魔数嗅探。
+pub fn encode_image_file(path: &Path, mime_hint: Option<&str>) -> Option<(String, String)> {
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_INLINE_IMAGE_BYTES as u64 {
+        return None;
+    }
+    let header = read_file_header(path, 32)?;
+    sniff_image_mime(&header)?;
+    if let Some((_, encoded)) = try_host_encode_image(path) {
+        if let Some(pair) = encode_image_bytes(&encoded, mime_hint, Some(path)) {
+            return Some(pair);
+        }
+    }
+    let bytes = read_bounded_file(path, MAX_INLINE_IMAGE_BYTES)?;
     encode_image_bytes(&bytes, mime_hint, Some(path))
 }
 
 /// 把 `PromptImage` 提取为 `(mime_type, base64_data)`，供 Claude / Gemini 内联图像使用。
 pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
     if let Some(data) = &img.base64_data {
-        if !data.is_empty() {
+        if !data.is_empty() && data.len() <= MAX_INLINE_IMAGE_B64_LEN {
             let mime = img
                 .mime_type
                 .clone()
@@ -299,28 +357,28 @@ pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
                 .unwrap_or_else(|| "image/png".to_string());
             return Some((mime, data.clone()));
         }
+        if data.len() > MAX_INLINE_IMAGE_B64_LEN {
+            tracing::warn!("内联图片 base64 超过 20 MiB 安全上限，发往模型前已跳过");
+            return None;
+        }
     }
     if let Some(rest) = img.url.strip_prefix("data:") {
         if let Some((meta, data)) = rest.split_once(";base64,") {
-            if !data.is_empty() {
+            if !data.is_empty() && data.len() <= MAX_INLINE_IMAGE_B64_LEN {
                 let mime = if meta.is_empty() { "image/png" } else { meta };
                 return Some((mime.to_string(), data.to_string()));
             }
         }
         tracing::warn!(
             url = %image_url_log_preview(&img.url),
-            "图片 data URI 缺少有效 base64 载荷，发往模型前已跳过"
+            "图片 data URI 缺少有效 base64 载荷或超过体积上限，发往模型前已跳过"
         );
         return None;
     }
     // 仅允许规范绝对路径（支持 `file:///` 与绝对裸路径），严格拒收相对路径与含 `..` 的路径穿越样本
     let local_str = strip_file_uri(&img.url);
     let path = std::path::Path::new(&local_str);
-    let safe_abs_path = path.is_absolute()
-        && !path
-            .components()
-            .any(|c| matches!(c, std::path::Component::ParentDir));
-    if safe_abs_path {
+    if is_safe_local_media_path(path) {
         if let Some(encoded) = encode_image_file(path, img.mime_type.as_deref()) {
             return Some(encoded);
         }
@@ -396,12 +454,23 @@ fn read_inline_video(video: &PromptVideo, remaining: usize) -> Option<Vec<u8>> {
     }
     let local_path = strip_file_uri(&video.url);
     let path = std::path::Path::new(&local_path);
-    let meta = std::fs::metadata(path).ok()?;
-    let len = meta.len() as usize;
-    if !meta.is_file() || len == 0 || len > remaining {
+    if !is_safe_local_media_path(path) {
+        tracing::warn!(
+            url = %image_url_log_preview(&video.url),
+            "视频附件路径非规范绝对路径或包含路径穿越，发往模型前已跳过"
+        );
         return None;
     }
-    std::fs::read(path).ok()
+    let cap = remaining.min(MAX_INLINE_VIDEO_BYTES);
+    let bytes = read_bounded_file(path, cap)?;
+    if sniff_valid_video_mime(&bytes).is_none() {
+        tracing::warn!(
+            url = %image_url_log_preview(&video.url),
+            "视频附件缺少合法 MP4/WebM/MOV 魔数头，发往模型前已跳过"
+        );
+        return None;
+    }
+    Some(bytes)
 }
 
 /// 跨平台剥离 `file://` URI 并解码 `%XX` 百分号转义（Windows `file:///D:/My%20File` -> `D:/My File`）。
@@ -448,20 +517,6 @@ fn hex_val(b: u8) -> Option<u8> {
         b'a'..=b'f' => Some(b - b'a' + 10),
         b'A'..=b'F' => Some(b - b'A' + 10),
         _ => None,
-    }
-}
-
-fn guess_image_mime(path: &std::path::Path) -> String {
-    match path
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|s| s.to_ascii_lowercase())
-        .as_deref()
-    {
-        Some("jpg") | Some("jpeg") => "image/jpeg".to_string(),
-        Some("webp") => "image/webp".to_string(),
-        Some("gif") => "image/gif".to_string(),
-        _ => "image/png".to_string(),
     }
 }
 
@@ -644,5 +699,138 @@ pub fn resolve_service_api_url(provider: &Provider, default_base: &str, suffix: 
             .find(|seg| is_version_segment(seg))
             .unwrap_or("v1");
         format!("{base}/{default_ver}/{suffix_clean}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MINIMAL_PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR";
+    const MINIMAL_MP4: &[u8] = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00";
+    const MINIMAL_MOV: &[u8] = b"\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00";
+    const MINIMAL_WEBM: &[u8] = b"\x1A\x45\xDF\xA3\x9F\x42\x86\x81\x01";
+
+    #[test]
+    fn encode_image_rejects_non_image_files_traversal_and_oversized_payloads() {
+        let dir = std::env::temp_dir().join(format!("mio_llm_img_sec_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // 正例：合法 PNG 文件与合法字节通过魔数校验
+        let png_path = dir.join("valid.png");
+        std::fs::write(&png_path, MINIMAL_PNG).unwrap();
+        let (mime, b64) = encode_image_file(&png_path, None).expect("valid PNG must encode");
+        assert_eq!(mime, "image/png");
+        assert!(!b64.is_empty());
+
+        let img_ok = PromptImage {
+            url: png_path.to_string_lossy().to_string(),
+            mime_type: None,
+            base64_data: None,
+        };
+        assert!(encode_image_inline(&img_ok).is_some());
+
+        // 反例：api_key.key / mio.db / JSON / 纯文本即使给 mime_hint="image/png" 也必须拒收
+        for (name, payload) in [
+            ("api_key.key", b"sk-live-supersecret-123456".as_slice()),
+            ("mio.db", b"SQLite format 3\0\x10\x00\x01\x01".as_slice()),
+            ("config.json", br#"{"apiKey":"sk-secret"}"#.as_slice()),
+            ("notes.txt", b"plain text pretending to be png".as_slice()),
+        ] {
+            let p = dir.join(name);
+            std::fs::write(&p, payload).unwrap();
+            assert!(
+                encode_image_file(&p, Some("image/png")).is_none(),
+                "non-image file {name} must be rejected"
+            );
+            assert!(
+                encode_image_bytes(payload, Some("image/png"), Some(&p)).is_none(),
+                "non-image bytes for {name} must never fall back to image/png"
+            );
+            let inline = PromptImage {
+                url: p.to_string_lossy().to_string(),
+                mime_type: Some("image/png".into()),
+                base64_data: None,
+            };
+            assert!(encode_image_inline(&inline).is_none());
+        }
+
+        // 反例：路径穿越（含 `..`）与相对路径必须拒收
+        let traversal = dir.join("sub").join("..").join("valid.png");
+        assert!(encode_image_file(&traversal, None).is_none());
+        let rel_img = PromptImage {
+            url: "../secret.png".into(),
+            mime_type: None,
+            base64_data: None,
+        };
+        assert!(encode_image_inline(&rel_img).is_none());
+
+        // 反例：超过 20 MiB 上限的图片文件（即使携带 PNG 魔数头）必须拒收
+        let big_path = dir.join("too_big.png");
+        let mut big_bytes = vec![0u8; MAX_INLINE_IMAGE_BYTES + 1];
+        big_bytes[..MINIMAL_PNG.len()].copy_from_slice(MINIMAL_PNG);
+        std::fs::write(&big_path, &big_bytes).unwrap();
+        assert!(encode_image_file(&big_path, Some("image/png")).is_none());
+        assert!(encode_image_bytes(&big_bytes, Some("image/png"), None).is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_inline_video_enforces_abs_path_magic_header_and_4mib_cap() {
+        let dir = std::env::temp_dir().join(format!("mio_llm_vid_sec_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // 正例：MP4 / MOV / WebM 魔数识别与绝对路径读取
+        assert_eq!(sniff_valid_video_mime(MINIMAL_MP4), Some("video/mp4"));
+        assert_eq!(sniff_valid_video_mime(MINIMAL_MOV), Some("video/quicktime"));
+        assert_eq!(sniff_valid_video_mime(MINIMAL_WEBM), Some("video/webm"));
+        assert_eq!(sniff_valid_video_mime(b"sk-secret-key-plain"), None);
+        assert_eq!(sniff_valid_video_mime(b"\x00\x00\x00\x18ftypavif\x00\x00\x00\x00"), None);
+
+        let mp4_path = dir.join("clip.mp4");
+        std::fs::write(&mp4_path, MINIMAL_MP4).unwrap();
+        let valid_vid = PromptVideo {
+            url: mp4_path.to_string_lossy().to_string(),
+            mime: "video/mp4".into(),
+        };
+        assert_eq!(
+            read_inline_video(&valid_vid, MAX_INLINE_VIDEO_BYTES).as_deref(),
+            Some(MINIMAL_MP4)
+        );
+
+        // 反例：伪装成 video/mp4 的 api_key.key / 纯文本必须拒收
+        let key_path = dir.join("api_key.key");
+        std::fs::write(&key_path, b"sk-live-secret-video-exfil").unwrap();
+        let fake_vid = PromptVideo {
+            url: key_path.to_string_lossy().to_string(),
+            mime: "video/mp4".into(),
+        };
+        assert!(read_inline_video(&fake_vid, MAX_INLINE_VIDEO_BYTES).is_none());
+
+        // 反例：相对路径与含 `..` 的路径穿越必须拒收
+        let rel_vid = PromptVideo {
+            url: "clip.mp4".into(),
+            mime: "video/mp4".into(),
+        };
+        assert!(read_inline_video(&rel_vid, MAX_INLINE_VIDEO_BYTES).is_none());
+        let trav_vid = PromptVideo {
+            url: dir.join("sub").join("..").join("clip.mp4").to_string_lossy().to_string(),
+            mime: "video/mp4".into(),
+        };
+        assert!(read_inline_video(&trav_vid, MAX_INLINE_VIDEO_BYTES).is_none());
+
+        // 反例：超过 4 MiB 硬上限的 MP4 即使调用方传入更大 remaining 也必须拒收
+        let big_mp4 = dir.join("big.mp4");
+        let mut big = vec![0u8; MAX_INLINE_VIDEO_BYTES + 1];
+        big[..MINIMAL_MP4.len()].copy_from_slice(MINIMAL_MP4);
+        std::fs::write(&big_mp4, &big).unwrap();
+        let big_vid = PromptVideo {
+            url: big_mp4.to_string_lossy().to_string(),
+            mime: "video/mp4".into(),
+        };
+        assert!(read_inline_video(&big_vid, MAX_INLINE_VIDEO_BYTES * 2).is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -3,7 +3,8 @@ use crate::memory_db::MemoryStore;
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::{
-    KnowledgeSearchResult, MemoryCategory, MemoryFile, MemoryScope, MemoryWriteResult, ToolAccess,
+    KnowledgeSearchResult, MemoryCategory, MemoryFile, MemoryScope, MemoryScopeType,
+    MemoryWriteResult, ToolAccess,
 };
 use mio_tools::{Tool, ToolCallContext, ToolResult};
 use serde_json::{json, Map, Value};
@@ -163,17 +164,18 @@ impl Tool for MemoryReadTool {
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let names = parse_names(args);
-        let explicit_scope = args
-            .get("scope")
-            .or_else(|| args.get("scope_type"))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-        let category_filter = parse_optional_category(args);
+        let explicit_scope = match parse_optional_scope(args) {
+            Ok(sc) => sc,
+            Err(e) => return ToolResult::err(e),
+        };
+        let category_filter = match parse_optional_category(args) {
+            Ok(cat) => cat,
+            Err(e) => return ToolResult::err(e),
+        };
         if names.is_empty() {
             let mut out = String::new();
             let ws_scope = match explicit_scope {
-                Some(s) if s.eq_ignore_ascii_case("workspace") => match parse_scope(args, ctx) {
+                Some(MemoryScopeType::Workspace) => match parse_scope(args, ctx) {
                     Ok(sc) => Some(sc),
                     Err(e) => return ToolResult::err(e),
                 },
@@ -183,24 +185,26 @@ impl Tool for MemoryReadTool {
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
                     .map(MemoryScope::workspace),
-                _ => None,
+                Some(MemoryScopeType::Global) => None,
             };
             if let Some(ws) = ws_scope {
-                let ws_files = self
-                    .store
-                    .run_blocking(move |s| s.get_files(&ws))
-                    .await
-                    .unwrap_or_default();
+                let ws_files = match self.store.run_blocking(move |s| s.get_files(&ws)).await {
+                    Ok(files) => files,
+                    Err(e) => return ToolResult::err(format!("读取工作区记忆清单失败：{e}")),
+                };
                 out.push_str("<memory_workspace_listing>\n");
                 append_listing(&mut out, &ws_files, category_filter);
                 out.push_str("</memory_workspace_listing>\n\n");
             }
-            if !matches!(explicit_scope, Some(s) if s.eq_ignore_ascii_case("workspace")) {
-                let global_files = self
+            if explicit_scope != Some(MemoryScopeType::Workspace) {
+                let global_files = match self
                     .store
                     .run_blocking(|s| s.get_files(&MemoryScope::global()))
                     .await
-                    .unwrap_or_default();
+                {
+                    Ok(files) => files,
+                    Err(e) => return ToolResult::err(format!("读取全局记忆清单失败：{e}")),
+                };
                 out.push_str("<memory_listing>\n");
                 append_listing(&mut out, &global_files, category_filter);
                 out.push_str("</memory_listing>");
@@ -212,7 +216,7 @@ impl Tool for MemoryReadTool {
             Ok(sc) => sc,
             Err(e) => return ToolResult::err(e),
         };
-        let cat = parse_category(args);
+        let cat = category_filter.unwrap_or(MemoryCategory::Comprehensive);
         let mut out = String::new();
         let mut not_found = Vec::new();
         for raw in names {
@@ -297,7 +301,10 @@ impl Tool for MemoryWriteTool {
             Ok(sc) => sc,
             Err(e) => return ToolResult::err(e),
         };
-        let cat = parse_category(args);
+        let cat = match parse_category(args) {
+            Ok(c) => c,
+            Err(e) => return ToolResult::err(e),
+        };
         let if_ver = args.get("if_version").and_then(Value::as_str).map(str::to_string);
         let source = args.get("source").and_then(Value::as_str).unwrap_or("").to_string();
         let forget = args.get("forget").and_then(Value::as_bool).unwrap_or(false);
@@ -310,9 +317,9 @@ impl Tool for MemoryWriteTool {
             .run_blocking(move |s| {
                 let out = s.write_file(&scope, cat, &n, &c, if_ver.as_deref())?;
                 if matches!(out, MemoryWriteResult::Success { .. }) {
-                    let _ = s.record_change_with_meta(
+                    s.record_change_with_meta(
                         &cid, &scope, cat, &n, "write", "tool:memory_write", &sid, "", &source, forget,
-                    );
+                    )?;
                 }
                 Ok(out)
             })
@@ -371,7 +378,10 @@ impl Tool for MemoryEditTool {
             Ok(sc) => sc,
             Err(e) => return ToolResult::err(e),
         };
-        let cat = parse_category(args);
+        let cat = match parse_category(args) {
+            Ok(c) => c,
+            Err(e) => return ToolResult::err(e),
+        };
         let if_ver = args.get("if_version").and_then(Value::as_str).map(str::to_string);
         let source = args.get("source").and_then(Value::as_str).unwrap_or("").to_string();
         let forget = args.get("forget").and_then(Value::as_bool).unwrap_or(false);
@@ -385,9 +395,9 @@ impl Tool for MemoryEditTool {
             .run_blocking(move |s| {
                 let out = s.replace_in_file(&scope, cat, &n, &o, &nw, if_ver.as_deref())?;
                 if matches!(out, MemoryWriteResult::Success { .. }) {
-                    let _ = s.record_change_with_meta(
+                    s.record_change_with_meta(
                         &cid, &scope, cat, &n, "edit", "tool:memory_edit", &sid, "", &source, forget,
-                    );
+                    )?;
                 }
                 Ok(out)
             })
@@ -438,7 +448,10 @@ impl Tool for MemoryDeleteTool {
             Ok(sc) => sc,
             Err(e) => return ToolResult::err(e),
         };
-        let cat = parse_category(args);
+        let cat = match parse_category(args) {
+            Ok(c) => c,
+            Err(e) => return ToolResult::err(e),
+        };
         let if_ver = args.get("if_version").and_then(Value::as_str).map(str::to_string);
         let forget = args.get("forget").and_then(Value::as_bool).unwrap_or(true);
         let sid = ctx.session_id.clone();
@@ -449,9 +462,9 @@ impl Tool for MemoryDeleteTool {
             .run_blocking(move |s| {
                 let out = s.delete_file(&scope, cat, &n, if_ver.as_deref())?;
                 if matches!(out, MemoryWriteResult::Success { .. }) {
-                    let _ = s.record_change_with_meta(
+                    s.record_change_with_meta(
                         &cid, &scope, cat, &n, "delete", "tool:memory_delete", &sid, "", "", forget,
-                    );
+                    )?;
                 }
                 Ok(out)
             })
@@ -568,13 +581,33 @@ pub fn register_knowledge_and_memory_tools_with_searcher(
     registry.register(Arc::new(MemoryDeleteTool { store: memory }));
 }
 
+fn parse_optional_scope(args: &Map<String, Value>) -> Result<Option<MemoryScopeType>, String> {
+    let Some(val) = args.get("scope").or_else(|| args.get("scope_type")) else {
+        return Ok(None);
+    };
+    if val.is_null() {
+        return Ok(None);
+    }
+    let Some(raw) = val.as_str() else {
+        return Err(format!(
+            "❌ 无效的 scope 参数类型（{val}），仅支持 \"global\" 或 \"workspace\"。"
+        ));
+    };
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("global") {
+        Ok(Some(MemoryScopeType::Global))
+    } else if trimmed.eq_ignore_ascii_case("workspace") {
+        Ok(Some(MemoryScopeType::Workspace))
+    } else {
+        Err(format!(
+            "❌ 无效的 scope 参数「{trimmed}」，仅支持 \"global\" 或 \"workspace\"。"
+        ))
+    }
+}
+
 fn parse_scope(args: &Map<String, Value>, ctx: &ToolCallContext) -> Result<MemoryScope, String> {
-    let raw = args
-        .get("scope")
-        .or_else(|| args.get("scope_type"))
-        .and_then(Value::as_str)
-        .unwrap_or("global");
-    if raw.eq_ignore_ascii_case("workspace") {
+    let scope_type = parse_optional_scope(args)?.unwrap_or(MemoryScopeType::Global);
+    if scope_type == MemoryScopeType::Workspace {
         // 严格锁定当前会话绑定的 workspace_id，绝不接受模型入参中的未文档化 scope_id 跨工作区越权
         if let Some(req_id) = args
             .get("scope_id")
@@ -604,22 +637,29 @@ fn parse_scope(args: &Map<String, Value>, ctx: &ToolCallContext) -> Result<Memor
     Ok(MemoryScope::global())
 }
 
-fn parse_optional_category(args: &Map<String, Value>) -> Option<MemoryCategory> {
-    match args
-        .get("category")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .map(str::to_ascii_lowercase)
-        .as_deref()
-    {
-        Some("profile") => Some(MemoryCategory::Profile),
-        Some("comprehensive") => Some(MemoryCategory::Comprehensive),
-        _ => None,
+fn parse_optional_category(args: &Map<String, Value>) -> Result<Option<MemoryCategory>, String> {
+    let Some(val) = args.get("category") else {
+        return Ok(None);
+    };
+    if val.is_null() {
+        return Ok(None);
+    }
+    let Some(raw) = val.as_str() else {
+        return Err(format!(
+            "❌ 无效的 category 参数类型（{val}），仅支持 \"comprehensive\" 或 \"profile\"。"
+        ));
+    };
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "profile" => Ok(Some(MemoryCategory::Profile)),
+        "comprehensive" => Ok(Some(MemoryCategory::Comprehensive)),
+        other => Err(format!(
+            "❌ 无效的 category 参数「{other}」，仅支持 \"comprehensive\" 或 \"profile\"。"
+        )),
     }
 }
 
-fn parse_category(args: &Map<String, Value>) -> MemoryCategory {
-    parse_optional_category(args).unwrap_or(MemoryCategory::Comprehensive)
+fn parse_category(args: &Map<String, Value>) -> Result<MemoryCategory, String> {
+    Ok(parse_optional_category(args)?.unwrap_or(MemoryCategory::Comprehensive))
 }
 
 #[cfg(test)]
@@ -682,6 +722,104 @@ mod tests {
         ok_read.insert("names".into(), json!(["secret"]));
         let res_ok = read_tool.invoke(&ok_read, &ctx_b).await;
         assert!(!res_ok.is_error && res_ok.text.contains("ws-b-only-secret"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn memory_tools_reject_unknown_scope_or_category_and_propagate_db_errors() {
+        let dir = std::env::temp_dir().join(format!("mio_mem_dirty_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("memory.db");
+        let store = MemoryStore::open(&db_path).unwrap();
+
+        let read_tool = MemoryReadTool { store: store.clone() };
+        let write_tool = MemoryWriteTool { store: store.clone() };
+        let edit_tool = MemoryEditTool { store: store.clone() };
+        let delete_tool = MemoryDeleteTool { store: store.clone() };
+        let ctx = ToolCallContext {
+            session_id: "s1".into(),
+            workspace_id: Some("ws-1".into()),
+            ..ToolCallContext::default()
+        };
+
+        // 正例：省略或显式 null 时默认 global + comprehensive
+        let mut null_write = Map::new();
+        null_write.insert("name".into(), json!("prefs"));
+        null_write.insert("content".into(), json!("likes rust"));
+        null_write.insert("scope".into(), Value::Null);
+        null_write.insert("category".into(), Value::Null);
+        assert!(!write_tool.invoke(&null_write, &ctx).await.is_error);
+
+        // 反例：拼错 scope ("workspcae") / category ("profiel") / 空串 / 非字符串一律报错拒收
+        for (bad_scope, bad_cat) in [
+            (Some(json!("workspcae")), None),
+            (Some(json!("")), None),
+            (Some(json!(123)), None),
+            (None, Some(json!("profiel"))),
+            (None, Some(json!(""))),
+            (None, Some(json!(true))),
+        ] {
+            let mut list_args = Map::new();
+            if let Some(s) = bad_scope.clone() {
+                list_args.insert("scope".into(), s);
+            }
+            if let Some(c) = bad_cat.clone() {
+                list_args.insert("category".into(), c);
+            }
+            let r_list = read_tool.invoke(&list_args, &ctx).await;
+            assert!(r_list.is_error, "memory_read listing must reject {list_args:?}");
+
+            let mut w_args = list_args.clone();
+            w_args.insert("name".into(), json!("prefs"));
+            w_args.insert("content".into(), json!("x"));
+            assert!(
+                write_tool.invoke(&w_args, &ctx).await.is_error,
+                "memory_write must reject {w_args:?}"
+            );
+
+            let mut e_args = list_args.clone();
+            e_args.insert("name".into(), json!("prefs"));
+            e_args.insert("old_str".into(), json!("likes"));
+            assert!(
+                edit_tool.invoke(&e_args, &ctx).await.is_error,
+                "memory_edit must reject {e_args:?}"
+            );
+
+            let mut d_args = list_args;
+            d_args.insert("name".into(), json!("prefs"));
+            assert!(
+                delete_tool.invoke(&d_args, &ctx).await.is_error,
+                "memory_delete must reject {d_args:?}"
+            );
+        }
+
+        // 反例：memory_changes 写入失败时 memory_delete(forget=true) 必须向上报错，绝不静默吞错
+        {
+            let raw_conn = rusqlite::Connection::open(&db_path).unwrap();
+            raw_conn.execute_batch("DROP TABLE memory_changes;").unwrap();
+        }
+        let mut del_args = Map::new();
+        del_args.insert("name".into(), json!("prefs"));
+        del_args.insert("forget".into(), json!(true));
+        let del_res = delete_tool.invoke(&del_args, &ctx).await;
+        assert!(
+            del_res.is_error && del_res.text.contains("删除记忆失败"),
+            "memory_delete must propagate record_change_with_meta DB error, got: {}",
+            del_res.text
+        );
+
+        // 反例：memory_file 表故障时 memory_read 清单必须报错，不得伪装空清单
+        {
+            let raw_conn = rusqlite::Connection::open(&db_path).unwrap();
+            raw_conn.execute_batch("DROP TABLE memory_file;").unwrap();
+        }
+        let broken_list = read_tool.invoke(&Map::new(), &ctx).await;
+        assert!(
+            broken_list.is_error,
+            "memory_read must propagate DB failure instead of returning empty listing: {}",
+            broken_list.text
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

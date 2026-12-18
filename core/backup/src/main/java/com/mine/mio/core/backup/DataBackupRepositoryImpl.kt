@@ -125,7 +125,7 @@ class DataBackupRepositoryImpl(
             var dbsClosed = false
             try {
                 onProgress(DataBackupProgress.Preparing)
-                val zip = ZipInputStream(BufferedInputStream(input, 64 * 1024))
+                val zip = CountingZipInputStream(BufferedInputStream(input, 64 * 1024))
                 val manifest = BackupZip.readManifest(zip)
                 validateManifest(manifest)
                 onProgress(DataBackupProgress.Freezing)
@@ -138,6 +138,9 @@ class DataBackupRepositoryImpl(
                 verifyStagedDatabases(extracted.dbFiles, manifest.databases)
                 pauseRestoredImageJobs(staging.resolve("files/comfy-image-jobs"))
                 extracted.dbFiles[BackupPaths.MAIN_DB]?.let(::pauseRestoredVideos)
+                val restoreDbs = manifest.databases.map { it.name }.toSet()
+                // 关库前先按 manifest 校验暂存目标与恢复锁状态，避免关掉在线 Room 后才发现缺少必需库。
+                stateMachine.validateStaging(staging, restoreDbs)
                 onProgress(DataBackupProgress.Packing(extracted.totalBytes, extracted.totalBytes))
                 ensureBackupNotCancelled()
 
@@ -151,7 +154,7 @@ class DataBackupRepositoryImpl(
                         mainDb.close()
                         memoryDb.close()
                         knowledgeDb.close()
-                        val applied = runCatching { stateMachine.apply(staging) }
+                        val applied = runCatching { stateMachine.apply(staging, restoreDbs) }
                         if (applied.isSuccess) {
                             DataBackupResult.NeedsRestart()
                         } else {
@@ -197,6 +200,10 @@ class DataBackupRepositoryImpl(
         if (got.isEmpty() || !got.all { it in knownDbs }) {
             throw DataBackupException("备份数据库清单不合法：$got")
         }
+        val missingCore = BackupPaths.CORE_DB_NAMES.filter { it !in got }
+        if (missingCore.isNotEmpty()) {
+            throw DataBackupException("备份缺少核心数据库：$missingCore")
+        }
         val live = mapOf<String, androidx.room.RoomDatabase>(
             BackupPaths.MAIN_DB to mainDb,
             BackupPaths.MEMORY_DB to memoryDb,
@@ -217,6 +224,10 @@ class DataBackupRepositoryImpl(
         val gotSections = manifest.sections.map { it.name }.toSet()
         if (!gotSections.all { it in knownSections }) {
             throw DataBackupException("备份段清单包含未知分段：$gotSections")
+        }
+        val canonicalSections = manifest.sections.map { BackupZip.canonicalSection(it.name) }
+        if (canonicalSections.size != canonicalSections.toSet().size) {
+            throw DataBackupException("备份段清单存在重复分段：$gotSections")
         }
     }
 

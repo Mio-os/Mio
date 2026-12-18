@@ -36,6 +36,10 @@ impl AgentKernel {
         self.backup_cancel.clone()
     }
 
+    pub fn backup_lock(&self) -> &Arc<tokio::sync::Mutex<()>> {
+        &self.backup_lock
+    }
+
     pub fn reset_backup_cancel(&self) {
         self.backup_cancel
             .store(false, std::sync::atomic::Ordering::SeqCst);
@@ -146,6 +150,11 @@ impl AgentKernel {
 
     pub fn media_resolver(&self) -> crate::media_resolve::MediaResolver {
         crate::media_resolve::MediaResolver::new(self.media.clone(), self.r2_media.clone())
+            .with_allowed_roots(vec![
+                self.data_dir.join("media"),
+                self.data_dir.join("attachments"),
+                self.data_dir.join("creation").join("videos"),
+            ])
     }
 
     pub fn creation(&self) -> &CreationService {
@@ -207,16 +216,16 @@ impl AgentKernel {
         }
         if let Ok(mut runs) = self.runs.lock() {
             let cap = if aggressive { 32 } else { crate::actor::MAX_TERMINAL_RUNS_IN_MEMORY };
-            crate::actor::prune_terminal_runs(&mut runs, cap);
+            crate::actor_guards::prune_terminal_runs(&mut runs, cap);
         }
     }
 
     /// 立即扫描并派发已到期的定时自动化任务（供 Android Doze/Alarm 唤醒后立即触发，免等 5s 轮询周期）。
     pub fn tick_due_automations_now(&self) -> usize {
         let now = crate::runner::now_epoch_ms();
-        let due = self.automations.claim_due(now);
+        let due = self.automations.claim_due_with_guards(now);
         let count = due.len();
-        for task in due {
+        for (task, guard) in due {
             let _ = self.events_tx.send(ServerEvent::Invalidate {
                 scope: mio_model::invalidate_scopes::AUTOMATIONS.to_string(),
                 id: Some(task.id.clone()),
@@ -226,7 +235,16 @@ impl AgentKernel {
             });
             let k = self.clone();
             tokio::spawn(async move {
-                let _ = k.trigger_automation(&task.id, None).await;
+                if let Err(err) = k
+                    .trigger_automation_with_guard(&task.id, None, Some(guard))
+                    .await
+                {
+                    tracing::warn!(
+                        task_id = %task.id,
+                        error = %err,
+                        "立即派发到期自动化任务失败"
+                    );
+                }
             });
         }
         self.automations.sync_next_wakeup();

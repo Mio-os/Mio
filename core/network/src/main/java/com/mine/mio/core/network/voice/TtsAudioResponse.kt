@@ -2,6 +2,7 @@ package com.mine.mio.core.network.voice
 
 import com.fasterxml.jackson.core.JsonFactory
 import com.fasterxml.jackson.core.JsonToken
+import com.mine.mio.core.network.http.OutboundUrlGuard
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
@@ -43,6 +44,7 @@ internal fun qwenAudioRequest(raw: String): Request {
         url.newBuilder().scheme("https").build()
     }
     check(https.username.isEmpty() && https.password.isEmpty()) { "Qwen 音频链接格式无效" }
+    OutboundUrlGuard.checkUrl(https)?.let { error(it) }
     return Request.Builder().url(https).get().build()
 }
 
@@ -72,6 +74,7 @@ internal fun readDoubaoAudio(input: InputStream): ByteArray =
             if (!data.isNullOrEmpty()) {
                 val bytes = runCatching { Base64.getDecoder().decode(data) }
                     .getOrElse { error("豆包语音返回了无效的 Base64 音频") }
+                check(audio.size().toLong() + bytes.size <= TtsRepositoryImpl.MAX_TTS_AUDIO_BYTES) { "豆包语音音频体积超过上限" }
                 audio.write(bytes)
             }
             if (code == 20_000_000) return@use audio.toByteArray()

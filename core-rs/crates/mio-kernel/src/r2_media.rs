@@ -16,6 +16,9 @@ use std::time::Duration;
 
 type HmacSha256 = Hmac<Sha256>;
 
+/// R2 单对象读取硬字节上限（64 MiB，防恶意/异常超大对象撑爆内存）。
+pub const MAX_R2_OBJECT_BYTES: usize = 64 * 1024 * 1024;
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct PersistedR2State {
@@ -256,8 +259,8 @@ impl R2MediaStore {
         let signer = R2Signer::new(&host, b, access_key, secret)?;
         self.check_bucket(&signer).await?;
 
-        let enc_ak = self.cipher.encrypt(access_key.trim());
-        let enc_sk = self.cipher.encrypt(secret.trim());
+        let enc_ak = self.cipher.try_encrypt(access_key.trim())?;
+        let enc_sk = self.cipher.try_encrypt(secret.trim())?;
         let dto = {
             let mut g = self.state.lock().expect("r2 state lock");
             g.r2_endpoint = format!("https://{host}");
@@ -348,6 +351,14 @@ impl R2MediaStore {
     }
 
     pub async fn get_object(&self, key: &str) -> Result<Vec<u8>, String> {
+        self.get_object_with_limit(key, MAX_R2_OBJECT_BYTES).await
+    }
+
+    pub(crate) async fn get_object_with_limit(
+        &self,
+        key: &str,
+        max_bytes: usize,
+    ) -> Result<Vec<u8>, String> {
         let k = key.trim();
         if k.is_empty() {
             return Err("R2 对象键为空".to_string());
@@ -361,7 +372,7 @@ impl R2MediaStore {
             &BTreeMap::new(),
             Utc::now(),
         ));
-        let resp = self
+        let mut resp = self
             .http
             .get(&url)
             .send()
@@ -370,9 +381,34 @@ impl R2MediaStore {
         if !resp.status().is_success() {
             return Err(format!("R2 读取对象失败（HTTP {}）", resp.status().as_u16()));
         }
-        resp.bytes()
+        if let Some(cl) = resp
+            .headers()
+            .get(reqwest::header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<u64>().ok())
+        {
+            if cl > max_bytes as u64 {
+                return Err(format!(
+                    "R2 对象体积超出安全上限（{} 字节 > {} 字节）",
+                    cl, max_bytes
+                ));
+            }
+        }
+        let mut out = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
             .await
-            .map_err(|e| format!("读取 R2 响应体失败：{e}"))
+            .map_err(|e| format!("读取 R2 响应体失败：{e}"))?
+        {
+            if out.len().saturating_add(chunk.len()) > max_bytes {
+                return Err(format!(
+                    "R2 对象流式读取超出安全上限（最大 {} 字节）",
+                    max_bytes
+                ));
+            }
+            out.extend_from_slice(&chunk);
+        }
+        Ok(out)
     }
 
     fn active_signer(&self) -> Result<R2Signer, String> {
@@ -537,5 +573,90 @@ mod tests {
             "SECRET",
         );
         assert!(eu_signer.is_ok());
+    }
+
+    #[tokio::test]
+    async fn r2_get_object_enforces_streaming_byte_cap_and_non_panicking_cipher() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            for _ in 0..4 {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut req_buf = [0u8; 2048];
+                let n = sock.read(&mut req_buf).await.unwrap_or(0);
+                let req_str = String::from_utf8_lossy(&req_buf[..n]);
+                let first_line = req_str.lines().next().unwrap_or("");
+                let resp = if first_line.contains("/mio-media/big") {
+                    let body = vec![b'X'; 512];
+                    let mut raw = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .into_bytes();
+                    raw.extend_from_slice(&body);
+                    raw
+                } else if first_line.contains("/mio-media/small") {
+                    let body = b"ok-bytes";
+                    let mut raw = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    )
+                    .into_bytes();
+                    raw.extend_from_slice(body);
+                    raw
+                } else {
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"
+                        .to_vec()
+                };
+                let _ = sock.write_all(&resp).await;
+            }
+        });
+
+        let dir = std::env::temp_dir().join(format!("mio-r2-cap-{}", uuid::Uuid::new_v4()));
+        let store = R2MediaStore::open(&dir, ApiKeyCipher::in_memory());
+        store.set_test_override_origin(Some(format!("http://{addr}")));
+        store
+            .connect_r2(
+                "0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+                "mio-media",
+                "AKIA_TEST",
+                "SECRET_TEST",
+            )
+            .await
+            .unwrap();
+
+        let small = store.get_object_with_limit("small", 128).await.unwrap();
+        assert_eq!(small, b"ok-bytes");
+
+        let err = store
+            .get_object_with_limit("big", 128)
+            .await
+            .expect_err("oversized object must be rejected by bounded cap");
+        assert!(err.contains("上限"), "unexpected err: {err}");
+
+        // 反例：cipher 无法持久化主密钥时 connect_r2 必须返回 Err 而不是 panic
+        let blocker = std::env::temp_dir().join(format!("mio-r2-block-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&blocker, b"not-a-dir").unwrap();
+        let broken_store = R2MediaStore::open(&dir, ApiKeyCipher::open(blocker.clone(), None));
+        broken_store.set_test_override_origin(Some(format!("http://{addr}")));
+        let cipher_err = broken_store
+            .connect_r2(
+                "0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+                "mio-media",
+                "AKIA_TEST",
+                "SECRET_TEST",
+            )
+            .await
+            .expect_err("cipher failure must return Err cleanly");
+        assert!(!cipher_err.is_empty());
+
+        server.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&blocker);
     }
 }

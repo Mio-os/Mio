@@ -502,6 +502,54 @@ impl AgentKernel {
         request_id: Option<String>,
         greeting: Option<GreetingPreviewDto>,
     ) -> Result<(String, SubmitReply), String> {
+        self.send_chat_with_options(
+            session_id,
+            new_chat,
+            parts,
+            source,
+            request_id,
+            greeting,
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// 供自动化 `SessionWake` / `Inject` 透传单回合配置覆写与精确 `automation_task_id` 的内部发送入口。
+    pub(crate) async fn send_chat_with_config_override(
+        &self,
+        session_id: Option<String>,
+        new_chat: &NewChatDto,
+        parts: Vec<ChatMessagePart>,
+        source: &str,
+        turn_config_override: Option<serde_json::Value>,
+        automation_task_id: Option<String>,
+    ) -> Result<(String, SubmitReply), String> {
+        self.send_chat_with_options(
+            session_id,
+            new_chat,
+            parts,
+            source,
+            None,
+            None,
+            turn_config_override,
+            automation_task_id,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn send_chat_with_options(
+        &self,
+        session_id: Option<String>,
+        new_chat: &NewChatDto,
+        parts: Vec<ChatMessagePart>,
+        source: &str,
+        request_id: Option<String>,
+        greeting: Option<GreetingPreviewDto>,
+        turn_config_override: Option<serde_json::Value>,
+        automation_task_id: Option<String>,
+    ) -> Result<(String, SubmitReply), String> {
         if parts.is_empty() {
             return Err("消息内容不能为空".to_string());
         }
@@ -613,7 +661,11 @@ impl AgentKernel {
                 } else {
                     source.to_string()
                 },
-                request_id, max_steps: None, reply: reply_tx,
+                request_id,
+                max_steps: None,
+                turn_config_override,
+                automation_task_id,
+                reply: reply_tx,
             })
             .await
             .map_err(|_| "会话 Actor 不可用".to_string())?;

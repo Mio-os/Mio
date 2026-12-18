@@ -47,7 +47,8 @@ impl Default for LlmClient {
 
 impl LlmClient {
     pub fn new() -> Result<Self, LlmError> {
-        // 仅允许同主机且不降级 HTTPS→HTTP 的最多 5 次重定向，防止恶意/错配 3xx 将 x-goog-api-key / x-api-key 泄漏给跨域名主机
+        // 仅允许同源（同主机 + 同端口）且不降级 HTTPS→HTTP 的最多 5 次重定向，
+        // 防止恶意/错配 3xx 将 x-goog-api-key / x-api-key 泄漏给跨域名或跨端口主机
         let redirect_policy = reqwest::redirect::Policy::custom(|attempt| {
             if attempt.previous().len() >= 5 {
                 return attempt.error("too many redirects");
@@ -56,8 +57,10 @@ impl LlmClient {
                 let same_host = prev.host_str().zip(attempt.url().host_str()).is_some_and(
                     |(a, b)| a.eq_ignore_ascii_case(b),
                 );
+                let same_port =
+                    prev.port_or_known_default() == attempt.url().port_or_known_default();
                 let downgraded = prev.scheme() == "https" && attempt.url().scheme() != "https";
-                if !same_host || downgraded {
+                if !same_host || !same_port || downgraded {
                     return attempt.stop();
                 }
             }
