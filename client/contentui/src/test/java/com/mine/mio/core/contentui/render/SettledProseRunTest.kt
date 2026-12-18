@@ -58,12 +58,19 @@ class SettledProseRunTest {
         stableOf(id, DocumentBlock.Paragraph(id, listOf(InlineNode.Text(text))))
 
     @Test
-    fun batchesConsecutiveProseAroundCodeAndLinks() {
+    fun batchesConsecutiveProseIncludingLinksAroundCodeAndInlineMath() {
         val linkPara = stableOf(
             "p-link",
             DocumentBlock.Paragraph(
                 "p-link",
                 listOf(InlineNode.Link("https://example.com", listOf(InlineNode.Text("link")))),
+            ),
+        )
+        val mathPara = stableOf(
+            "p-math",
+            DocumentBlock.Paragraph(
+                "p-math",
+                listOf(InlineNode.Text("Value "), InlineNode.InlineMath("x^2", 0)),
             ),
         )
         val code = stableOf("c1", DocumentBlock.CodeFence("c1", "kotlin", "val x = 1"))
@@ -77,18 +84,23 @@ class SettledProseRunTest {
             linkPara,
             para("p2", "After link one"),
             para("p3", "After link two"),
+            mathPara,
+            para("p4", "Tail one"),
+            para("p5", "Tail two"),
         )
 
         val segments = batchSettledMarkdownBlocks(blocks, htmlEnabled = false)
-        assertEquals(4, segments.size)
+        assertEquals(5, segments.size)
         assertTrue(segments[0] is MarkdownRenderSegment.ProseRun)
         assertEquals(3, (segments[0] as MarkdownRenderSegment.ProseRun).blocks.size)
         assertTrue(segments[1] is MarkdownRenderSegment.Single)
         assertEquals(3, (segments[1] as MarkdownRenderSegment.Single).index)
-        assertTrue(segments[2] is MarkdownRenderSegment.Single)
-        assertEquals(4, (segments[2] as MarkdownRenderSegment.Single).index)
-        assertTrue(segments[3] is MarkdownRenderSegment.ProseRun)
-        assertEquals(2, (segments[3] as MarkdownRenderSegment.ProseRun).blocks.size)
+        assertTrue(segments[2] is MarkdownRenderSegment.ProseRun)
+        assertEquals(3, (segments[2] as MarkdownRenderSegment.ProseRun).blocks.size)
+        assertTrue(segments[3] is MarkdownRenderSegment.Single)
+        assertEquals(7, (segments[3] as MarkdownRenderSegment.Single).index)
+        assertTrue(segments[4] is MarkdownRenderSegment.ProseRun)
+        assertEquals(2, (segments[4] as MarkdownRenderSegment.ProseRun).blocks.size)
     }
 
     @Test

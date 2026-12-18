@@ -119,6 +119,15 @@ internal fun MessageListBody(
             }
         }
     }
+    // 同步活跃滑动状态给 ContentViewport，便于大表在 Fling 期间主动退让到后台预热而非阻塞主线程。
+    LaunchedEffect(scroll, contentViewport) {
+        snapshotFlow { scroll.userScrolling }
+            .distinctUntilChanged()
+            .collect { active -> contentViewport.setScrolling(active) }
+    }
+    DisposableEffect(contentViewport) {
+        onDispose { contentViewport.setScrolling(false) }
+    }
     // 滑动期流式退让：仅在用户手势拖动 / 惯性 Fling（scroll.userScrolling）期间暂缓流式刷新，
     // 程序自动跟底（maintainTail）不触发暂停；离场时无条件复位防滞留。
     val onStreamScrollPause = LocalStreamScrollPause.current

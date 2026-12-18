@@ -1,13 +1,21 @@
 package com.mine.mio.core.contentui.render
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mine.mio.core.contentui.SharedPreparation
 import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.model.cache.WeightedLruCache
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 internal data class PreparedTableCell(
     val source: Cell,
@@ -160,6 +168,29 @@ internal object TablePreparation {
         }
     }
 
+    internal fun prepareCells(
+        model: TableModel,
+        paragraph: ParagraphEnvironment,
+        cacheable: Boolean,
+        previous: List<PreparedTableCell>? = null,
+        sameStyle: Boolean = false,
+    ): List<PreparedTableCell> = model.cells.mapIndexed { index, cell ->
+        val unchanged = previous?.getOrNull(index)?.takeIf { sameStyle && it.source == cell }
+        if (unchanged != null) return@mapIndexed unchanged
+        val env = paragraph.let {
+            if (cell.isHeader) it.copy(style = it.style.copy(fontWeight = FontWeight.SemiBold)) else it
+        }
+        val key = env.key(cell.inlines)
+        val old = previous?.getOrNull(index)?.takeIf {
+            it.source.isHeader == cell.isHeader && it.source.align == cell.align && it.key == key
+        }
+        if (old != null) old else {
+            val stable = cacheable || index < model.cells.size - model.columnCount
+            val text = RichInlineCache.get(key) ?: env.build(cell.inlines).also { if (stable) RichInlineCache.put(key, it) }
+            PreparedTableCell(cell, text, key, env.fonts.applyTo(text.text, cacheable = stable))
+        }
+    }
+
     private fun buildGeometry(
         model: TableModel,
         environment: TableEnvironment,
@@ -171,22 +202,7 @@ internal object TablePreparation {
             val paragraphKey = environment.paragraph.key(emptyList())
             val math = environment.paragraph.math.takeIf { model.hasInlineMath }
             val sameStyle = previous != null && previous.paragraphKey == paragraphKey && previous.math === math
-            val cells = model.cells.mapIndexed { index, cell ->
-                val unchanged = previous?.cells?.getOrNull(index)?.takeIf { sameStyle && it.source == cell }
-                if (unchanged != null) return@mapIndexed unchanged
-                val env = environment.paragraph.let {
-                    if (cell.isHeader) it.copy(style = it.style.copy(fontWeight = FontWeight.SemiBold)) else it
-                }
-                val key = env.key(cell.inlines)
-                val old = previous?.cells?.getOrNull(index)?.takeIf {
-                    it.source.isHeader == cell.isHeader && it.source.align == cell.align && it.key == key
-                }
-                if (old != null) old else {
-                    val stable = cacheable || index < model.cells.size - model.columnCount
-                    val text = RichInlineCache.get(key) ?: env.build(cell.inlines).also { if (stable) RichInlineCache.put(key, it) }
-                    PreparedTableCell(cell, text, key, env.fonts.applyTo(text.text, cacheable = stable))
-                }
-            }
+            val cells = prepareCells(model, environment.paragraph, cacheable, previous?.cells, sameStyle)
             val sameLayout = previous != null && previous.layoutKey.copy(viewport = 0) == layoutKey.copy(viewport = 0)
             fun unchanged(index: Int) = sameLayout && previous.cells.getOrNull(index) === cells[index]
 
@@ -274,36 +290,176 @@ internal object TablePreparation {
     }
 }
 
+internal fun buildTableEnvironment(
+    paragraph: ParagraphEnvironment,
+    viewportWidthPx: Int,
+    density: Density,
+    resolver: Any,
+    direction: androidx.compose.ui.unit.LayoutDirection,
+): TableEnvironment = with(density) {
+    TableEnvironment(
+        paragraph = paragraph,
+        viewportWidth = viewportWidthPx,
+        horizontalPadding = CellPaddingHorizontal.roundToPx(),
+        verticalPadding = CellPaddingVertical.roundToPx(),
+        minCellWidth = MinCellWidth.roundToPx(),
+        density = density.density,
+        fontScale = fontScale,
+        fontResolver = resolver,
+        direction = direction,
+    )
+}
+
 internal fun alignedOffsetX(align: TextAlign, contentWidth: Int, layoutWidth: Int): Float = when (align) {
     TextAlign.Right, TextAlign.End -> (contentWidth - layoutWidth).coerceAtLeast(0).toFloat()
     TextAlign.Center -> ((contentWidth - layoutWidth) / 2).coerceAtLeast(0).toFloat()
     else -> 0f
 }
 
-internal fun handleTableLinkTap(
+internal fun hitTestTableLink(
     geometry: TableGeometry,
-    tap: androidx.compose.ui.geometry.Offset,
+    tap: Offset,
     padH: Float,
     padV: Float,
-    openUri: (String) -> Unit,
-) {
-    val row = indexInEdges(geometry.tops, tap.y) ?: return
-    val col = indexInEdges(geometry.columnLefts, tap.x) ?: return
+): LinkAnnotation? {
+    val row = indexInEdges(geometry.tops, tap.y) ?: return null
+    val col = indexInEdges(geometry.columnLefts, tap.x) ?: return null
     val idx = row * geometry.widths.size + col
-    val cell = geometry.cells.getOrNull(idx) ?: return
-    if (!cell.styled.hasLinkAnnotations(0, cell.styled.length)) return
+    val cell = geometry.cells.getOrNull(idx) ?: return null
+    if (!cell.styled.hasLinkAnnotations(0, cell.styled.length)) return null
     val layout = geometry.layouts[idx]
     val contentW = (geometry.widths[col] - geometry.layoutKey.horizontal * 2).coerceAtLeast(1)
     val dx = alignedOffsetX(cell.source.align, contentW, layout.size.width)
     val localX = tap.x - (geometry.columnLefts[col] + padH + dx)
     val localY = tap.y - (geometry.tops[row] + padV)
-    if (localX < 0f || localY < 0f || localX > layout.size.width || localY > layout.size.height) return
-    val charOffset = layout.getOffsetForPosition(androidx.compose.ui.geometry.Offset(localX, localY))
-    val link = cell.styled.getLinkAnnotations(charOffset, charOffset).firstOrNull()?.item ?: return
-    when (link) {
-        is androidx.compose.ui.text.LinkAnnotation.Url -> runCatching { openUri(link.url) }
-        is androidx.compose.ui.text.LinkAnnotation.Clickable -> link.linkInteractionListener?.onClick(link)
+    return hitTestTextLayoutLink(layout, localX, localY)
+}
+
+internal fun handleTableLinkTap(
+    geometry: TableGeometry,
+    tap: Offset,
+    padH: Float,
+    padV: Float,
+    openUri: (String) -> Unit,
+): Boolean {
+    val link = hitTestTableLink(geometry, tap, padH, padV) ?: return false
+    activateProseLink(link, openUri)
+    return true
+}
+
+internal fun hasInlineLink(nodes: List<InlineNode>): Boolean = nodes.any { node ->
+    when (node) {
+        is InlineNode.Link -> node.href.isNotEmpty()
+        is InlineNode.Strong -> hasInlineLink(node.children)
+        is InlineNode.Emphasis -> hasInlineLink(node.children)
+        is InlineNode.Strikethrough -> hasInlineLink(node.children)
+        is InlineNode.StyledSpan -> hasInlineLink(node.children)
+        else -> false
     }
+}
+
+/**
+ * Content-aware wrapped height estimator for [DocumentBlock.Table] matching [TablePreparation.buildGeometry]:
+ * columns grow up to `viewportWidth` (causing horizontal scroll) and wrap when a cell exceeds `viewportWidth - 2*padH`
+ * or contains explicit line breaks.
+ */
+internal fun estimateTableHeightPx(
+    table: DocumentBlock.Table,
+    widthPx: Int,
+    density: Density,
+): Int = with(density) {
+    val rows = table.rows
+    if (rows.isEmpty()) return 48.dp.toPx().roundToInt()
+    val safeViewportPx = if (widthPx > 0) widthPx.toFloat() else 320.dp.toPx()
+    val padHPx = 16.dp.toPx()
+    val padVPx = 12.dp.toPx()
+    val maxCellContentPx = (safeViewportPx - padHPx).coerceAtLeast(40.dp.toPx())
+    val charUnitPx = 8.2.dp.toPx()
+    val lineHeightPx = 22.sp.toPx()
+    var totalPx = 2.dp.toPx()
+    for (row in rows) {
+        var maxLines = 1
+        for (cell in row.cells) {
+            val lines = estimateCellWrappedLines(cell.inlines, charUnitPx, maxCellContentPx)
+            if (lines > maxLines) maxLines = lines
+        }
+        totalPx += maxLines * lineHeightPx + padVPx
+    }
+    totalPx.roundToInt().coerceAtLeast(48.dp.toPx().roundToInt())
+}
+
+internal fun estimateTableModelHeightPx(
+    model: TableModel,
+    widthPx: Int,
+    density: Density,
+): Int = with(density) {
+    val columns = model.columnCount.coerceAtLeast(1)
+    val rowCount = (model.cells.size / columns).coerceAtLeast(1)
+    val safeViewportPx = if (widthPx > 0) widthPx.toFloat() else 320.dp.toPx()
+    val padHPx = 16.dp.toPx()
+    val padVPx = 12.dp.toPx()
+    val maxCellContentPx = (safeViewportPx - padHPx).coerceAtLeast(40.dp.toPx())
+    val charUnitPx = 8.2.dp.toPx()
+    val lineHeightPx = 22.sp.toPx()
+    var totalPx = 2.dp.toPx()
+    for (r in 0 until rowCount) {
+        var maxLines = 1
+        val base = r * columns
+        for (c in 0 until columns) {
+            val cell = model.cells.getOrNull(base + c) ?: continue
+            val lines = estimateCellWrappedLines(cell.inlines, charUnitPx, maxCellContentPx)
+            if (lines > maxLines) maxLines = lines
+        }
+        totalPx += maxLines * lineHeightPx + padVPx
+    }
+    totalPx.roundToInt().coerceAtLeast(56.dp.toPx().roundToInt())
+}
+
+private fun estimateCellWrappedLines(
+    inlines: List<InlineNode>,
+    charUnitPx: Float,
+    maxContentWidthPx: Float,
+): Int {
+    if (inlines.isEmpty()) return 1
+    var totalLines = 0
+    var currentLineUnits = 0f
+
+    fun flushLine() {
+        val px = currentLineUnits * charUnitPx
+        totalLines += ceil(px / maxContentWidthPx).toInt().coerceAtLeast(1)
+        currentLineUnits = 0f
+    }
+
+    fun accumulateText(value: String) {
+        for (ch in value) {
+            if (ch == '\n') {
+                flushLine()
+            } else {
+                currentLineUnits += if (ch.code > 0x7F) 1.75f else 1.0f
+            }
+        }
+    }
+
+    fun walk(nodes: List<InlineNode>) {
+        for (node in nodes) {
+            when (node) {
+                is InlineNode.Text -> accumulateText(node.value)
+                is InlineNode.CodeSpan -> accumulateText(node.code)
+                is InlineNode.LineBreak -> flushLine()
+                is InlineNode.InlineMath -> currentLineUnits += (node.latex.length * 0.9f + 3f)
+                is InlineNode.InlineImage -> currentLineUnits += 8f
+                is InlineNode.Strong -> walk(node.children)
+                is InlineNode.Emphasis -> walk(node.children)
+                is InlineNode.Strikethrough -> walk(node.children)
+                is InlineNode.Link -> walk(node.children)
+                is InlineNode.StyledSpan -> walk(node.children)
+            }
+        }
+    }
+
+    walk(inlines)
+    if (currentLineUnits > 0f || totalLines == 0) flushLine()
+    return totalLines.coerceAtLeast(1)
 }
 
 private fun indexInEdges(edges: IntArray, value: Float): Int? {

@@ -3,16 +3,17 @@ package com.mine.mio.core.contentui.render
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
+import com.mine.mio.core.contentui.SharedPreparation
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.highlight.HighlightedCodeLines
 import com.mine.mio.core.model.cache.WeightedLruCache
+import java.util.concurrent.atomic.AtomicInteger
 
 internal data class CodeBlockLayoutKey(
     val language: String,
@@ -33,8 +34,8 @@ internal class CachedCodeBlockLayout(
 
 /**
  * L0 纯内容寻址代码块排版缓存（只读派生，零节点状态）：
- * 定稿代码块 `softWrap = false` 排版与容器宽无关，缓存 `AnnotatedString` + `TextLayoutResult` 后，
- * 列表上下回滚与 Lookahead/Approach 双遍测量直接 O(1) 复用，消除每次入屏重建 StaticLayout（2~3ms/块）。
+ * 定稿代码块 `softWrap = false` 排版与容器宽无关，复用共享无内部缓存池的 [TextMeasurer] 并通过
+ * [SharedPreparation] 实现后台单飞去重预热，使列表回滚与前瞻入屏直接 O(1) 0ms 命中。
  */
 internal object CodeBlockLayoutCache {
     private const val MaxEntries = 256
@@ -45,6 +46,8 @@ internal object CodeBlockLayoutCache {
         maxWeight = MaxWeightBytes,
         weigh = { _, value -> value.weightBytes },
     )
+    private val preparation = SharedPreparation(cache)
+    private val measureCount = AtomicInteger(0)
 
     fun get(key: CodeBlockLayoutKey): CachedCodeBlockLayout? = cache.get(key)
 
@@ -56,12 +59,38 @@ internal object CodeBlockLayoutCache {
         density: Density,
     ): CachedCodeBlockLayout {
         cache.get(key)?.let { return it }
+        val built = measureAndBuild(key, lines, fontSize, lineHeight, density)
+        cache.put(key, built)
+        return built
+    }
+
+    /**
+     * Bounded off-thread single-flight prewarm on [com.mine.mio.core.contentui.ContentPreparationDispatcher].
+     * Concurrent callers requesting the same [key] share one in-flight build; cancelling one caller does not abort others.
+     */
+    suspend fun prewarm(
+        key: CodeBlockLayoutKey,
+        lines: HighlightedCodeLines,
+        fontSize: TextUnit,
+        lineHeight: TextUnit,
+        density: Density,
+    ): CachedCodeBlockLayout = preparation.get(key) {
+        measureAndBuild(key, lines, fontSize, lineHeight, density)
+    }
+
+    private fun measureAndBuild(
+        key: CodeBlockLayoutKey,
+        lines: HighlightedCodeLines,
+        fontSize: TextUnit,
+        lineHeight: TextUnit,
+        density: Density,
+    ): CachedCodeBlockLayout {
+        measureCount.incrementAndGet()
         val text = buildLineAnnotatedString(lines, 0, lines.lineCount, key.colors)
-        val measurer = TextMeasurer(
-            defaultFontFamilyResolver = key.fontFamilyResolver,
-            defaultDensity = density,
-            defaultLayoutDirection = key.layoutDirection,
-            cacheSize = 0,
+        val measurer = ParagraphLayoutCache.getOrCreateMeasurer(
+            density = density,
+            layoutDirection = key.layoutDirection,
+            fontFamilyResolver = key.fontFamilyResolver,
         )
         val layout = measurer.measure(
             text = text,
@@ -75,12 +104,16 @@ internal object CodeBlockLayoutCache {
             constraints = Constraints(),
         )
         val weight = 2_048L + text.length * 16L + text.spanStyles.size * 48L
-        val built = CachedCodeBlockLayout(text = text, layout = layout, weightBytes = weight)
-        cache.put(key, built)
-        return built
+        return CachedCodeBlockLayout(text = text, layout = layout, weightBytes = weight)
     }
 
     fun clear() = cache.clear()
 
     fun trimToFraction(fraction: Float) = cache.trimToFraction(fraction)
+
+    internal fun measureCountForTest(): Int = measureCount.get()
+
+    internal fun resetMeasureCountForTest() {
+        measureCount.set(0)
+    }
 }

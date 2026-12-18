@@ -2,46 +2,44 @@ package com.mine.mio.core.contentui.render
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.contentui.ContentPreparationDispatcher
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.document.TableCellModel
@@ -50,16 +48,18 @@ import com.mine.mio.core.contentui.document.TextAlignKind
 import com.mine.mio.core.contentui.rememberStablePrepared
 import com.mine.mio.core.contentui.selection.inlineSelectionText
 import com.mine.mio.core.designsystem.theme.MioTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 // 表格单元格私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
-private val CellPaddingHorizontal = 8.dp
-private val CellPaddingVertical = 6.dp
-private val MinCellWidth = 56.dp
-private val EstimatedColdRowHeight = 36.dp
-private val MaxColdPlaceholderHeight = 420.dp
-// 无行内公式且单元格数 ≤240 的常规表格（覆盖 99% 聊天表格）首帧同步完成测量与缓存，
-// 彻底消除冷启动时文字已出而表格塌成 56dp 空框、数帧后爆开顶飞底部元素的闪烁。
-private const val SyncTableMaxCells = 240
+internal val CellPaddingHorizontal = 8.dp
+internal val CellPaddingVertical = 6.dp
+internal val MinCellWidth = 56.dp
+// 仅小表（≤24 格、无行内公式、且非 Fling 态）在主线程同步构建（Cortex-A53 ≤3-4ms）；
+// 更大表格通过前瞻预热 + ContentPreparationDispatcher 异步构建 + 内容感知折行占位，杜绝冷滑卡顿与 56dp 塌缩。
+internal const val SyncTableMaxCells = 24
 
 // 表格单元格：是否表头 + AST 行内节点 + 对齐。
 data class Cell(val isHeader: Boolean, val inlines: List<InlineNode>, val align: TextAlign)
@@ -73,6 +73,7 @@ class TableModel(
     internal val sourceAlignments: List<TextAlignKind?> = emptyList(),
 ) {
     internal val hasInlineMath = cells.any { hasInlineMath(it.inlines) }
+    internal val hasLinks = cells.any { hasInlineLink(it.inlines) }
     internal val semanticSignature: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
         buildString(cells.size * 16) {
             append(columnCount).append(':')
@@ -135,8 +136,74 @@ internal fun buildTableModel(table: DocumentBlock.Table, previous: TableModel? =
     return TableModel(cells, columnCount, rows, table.alignments)
 }
 
+private class TableAsyncPrepController {
+    private val lock = Any()
+    private var inFlightKey: Pair<TableModel, TableEnvironment>? = null
+    private var inFlightJob: Job? = null
+    @Volatile
+    private var lastCompleted: Pair<Pair<TableModel, TableEnvironment>, TableGeometry>? = null
+
+    fun completedFor(model: TableModel, environment: TableEnvironment): TableGeometry? =
+        lastCompleted?.takeIf { it.first.first == model && it.first.second == environment }?.second
+
+    fun ensurePreparing(
+        scope: CoroutineScope,
+        model: TableModel,
+        environment: TableEnvironment,
+        measurer: TextMeasurer,
+        cacheable: Boolean,
+        previous: TableGeometry?,
+        onReadySignal: (TableGeometry) -> Unit,
+    ) {
+        val reqKey = model to environment
+        val jobToCancel: Job?
+        synchronized(lock) {
+            if (inFlightKey == reqKey && inFlightJob?.isActive == true) return
+            jobToCancel = inFlightJob
+            inFlightKey = reqKey
+            inFlightJob = scope.launch {
+                val ready = withContext(ContentPreparationDispatcher) {
+                    TablePreparation.prepare(model, environment, measurer, cacheable, previous)
+                }
+                val stillCurrent = synchronized(lock) {
+                    if (inFlightKey == reqKey) {
+                        inFlightKey = null
+                        inFlightJob = null
+                        lastCompleted = reqKey to ready
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (stillCurrent) {
+                    // Only write Compose Snapshot state here; LayoutNode draw/semantics invalidation
+                    // always executes strictly on the UI thread inside Layout MeasurePolicy.
+                    onReadySignal(ready)
+                }
+            }
+        }
+        jobToCancel?.cancel()
+    }
+
+    fun cancel() {
+        val job: Job?
+        synchronized(lock) {
+            job = inFlightJob
+            inFlightJob = null
+            inFlightKey = null
+        }
+        job?.cancel()
+    }
+}
+
+private data class PreparedSelectableTable(
+    val model: TableModel,
+    val cells: List<PreparedTableCell>,
+)
+
 // Markdown 表格（GFM pipe table / HTML table）：shapes.small 圆角 + outlineVariant 边框、无内部网格线。
-// 后台按单元格缓存 TextLayoutResult 与行列几何；阅读态走单节点 Canvas 2D 裁剪直绘（0 滚动重组 / 0 子组合），
+// 零 BoxWithConstraints 嵌套子组合：通过叶节点 Layout MeasurePolicy 直接读取 horizontalScroll 传入的
+// constraints.minWidth；共享线程安全 cacheSize=0 TextMeasurer；阅读态走 TableViewportCullNode 范围门控直绘，
 // 选字态（LocalContentViewport == null）切换为轻量原生 Text 参与选区登记。
 @Composable
 fun MarkdownTable(
@@ -148,177 +215,207 @@ fun MarkdownTable(
     val model = precomputedModel ?: remember(table) { TablePreparation.modelFor(table) } ?: return
     val shape = MaterialTheme.shapes.small
     val scrollState = rememberScrollState()
+    val viewport = LocalContentViewport.current
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
-        TableLayout(
-            model = model,
-            htmlEnabled = htmlEnabled,
-            scrollState = scrollState,
-            modifier = Modifier.fillMaxWidth().horizontalScroll(scrollState),
-        )
+        val scrollModifier = Modifier.fillMaxWidth().horizontalScroll(scrollState)
+        if (viewport != null) {
+            CanvasTableLayout(
+                blockId = table.blockId,
+                model = model,
+                htmlEnabled = htmlEnabled,
+                viewport = viewport,
+                scrollState = scrollState,
+                modifier = scrollModifier,
+            )
+        } else {
+            SelectableTableLayout(
+                model = model,
+                htmlEnabled = htmlEnabled,
+                modifier = scrollModifier,
+            )
+        }
     }
 }
 
 @Composable
-private fun TableLayout(
+private fun CanvasTableLayout(
+    blockId: String,
     model: TableModel,
     htmlEnabled: Boolean,
+    viewport: ContentViewport,
     scrollState: ScrollState,
     modifier: Modifier,
 ) {
     val paragraph = paragraphEnvironment(htmlEnabled)
-    val measurer = rememberTextMeasurer(cacheSize = 128)
     val density = LocalDensity.current
     val resolver = LocalFontFamilyResolver.current
     val direction = LocalLayoutDirection.current
-    val viewport = LocalContentViewport.current
-    // originY 仅在绘制期与无障碍语义查询期读取，绝不在组合体内读取，保证纵向滚动 0 重组。
-    val originY = remember { mutableFloatStateOf(Float.NaN) }
-    BoxWithConstraints(modifier.onGloballyPositioned { originY.floatValue = it.positionInWindow().y }) {
-        val viewportWidthPx = constraints.minWidth
-        val environment = with(density) {
-            TableEnvironment(
-                paragraph = paragraph,
-                viewportWidth = viewportWidthPx,
-                horizontalPadding = CellPaddingHorizontal.roundToPx(),
-                verticalPadding = CellPaddingVertical.roundToPx(),
-                minCellWidth = MinCellWidth.roundToPx(),
-                density = density.density,
-                fontScale = fontScale,
-                fontResolver = resolver,
-                direction = direction,
-            )
-        }
-        val cacheable = LocalCacheableContent.current
-        val cached = TablePreparation.get(model, environment, promoteToMain = cacheable)
-        val lastGeometry = remember { arrayOfNulls<TableGeometry>(1) }
-        val syncBuilt = if (cached == null && !model.hasInlineMath && model.cells.size <= SyncTableMaxCells) {
-            remember(model, environment, cacheable) {
-                TablePreparation.prepareSync(
-                    model = model,
-                    environment = environment,
-                    measurer = measurer,
-                    cacheable = cacheable,
-                    previous = lastGeometry[0],
-                )
-            }
-        } else null
-        // 常规表格首帧同步直出；超大/含公式表格经统一 SWR 原语异步准备，未命中保住上一帧几何绝不塌回 56dp 占位。
-        val geometry = rememberStablePrepared(
-            ownerKey = Unit,
-            model, environment, cacheable,
-            dispatcher = MarkdownDispatcher,
-            syncGet = { cached ?: syncBuilt },
-            prepare = { previous -> TablePreparation.prepare(model, environment, measurer, cacheable, previous) },
-        )
-        if (geometry != null) lastGeometry[0] = geometry
-        if (geometry == null) {
-            val rowCount = (model.cells.size / model.columnCount.coerceAtLeast(1)).coerceAtLeast(1)
-            val estimatedHeight = (EstimatedColdRowHeight * rowCount).coerceIn(MinCellWidth, MaxColdPlaceholderHeight)
-            Spacer(Modifier.fillMaxWidth().height(estimatedHeight))
-            return@BoxWithConstraints
-        }
-        if (viewport != null) {
-            CanvasTableContent(
-                geometry = geometry,
-                viewport = viewport,
-                originY = originY,
-                scrollState = scrollState,
-                viewportWidthPx = viewportWidthPx,
-            )
-        } else {
-            SelectableTableContent(geometry)
-        }
-    }
-}
-
-@Composable
-private fun CanvasTableContent(
-    geometry: TableGeometry,
-    viewport: ContentViewport,
-    originY: androidx.compose.runtime.MutableFloatState,
-    scrollState: ScrollState,
-    viewportWidthPx: Int,
-) {
-    val density = LocalDensity.current
+    val cacheable = LocalCacheableContent.current
+    val availableWidthHintPx = LocalAvailableContentWidthPx.current
     val uriHandler = LocalUriHandler.current
-    val padH = geometry.layoutKey.horizontal.toFloat()
-    val padV = geometry.layoutKey.vertical.toFloat()
-    val columns = geometry.widths.size
-    val widthDp = with(density) { geometry.width.toDp() }
-    val heightDp = with(density) { geometry.height.toDp() }
+    val cullObserver = LocalTableCullObserver.current
+    val coroutineScope = rememberCoroutineScope()
+    val measurer = ParagraphLayoutCache.getOrCreateMeasurer(density, direction, resolver)
 
-    val tapModifier = if (geometry.hasLinks) {
-        Modifier.pointerInput(geometry, uriHandler) {
-            detectTapGestures { offset ->
-                handleTableLinkTap(geometry, offset, padH, padV, uriHandler::openUri)
+    val holder = remember(blockId, model.hasInlineMath) {
+        TableCanvasHolder(if (model.hasInlineMath) mutableFloatStateOf(Float.NaN) else null)
+    }
+    val readyRevision = remember(blockId) { mutableIntStateOf(0) }
+    val initialOverlay = if (model.hasInlineMath && availableWidthHintPx > 0) {
+        remember(blockId, model, paragraph, availableWidthHintPx, density, resolver, direction, cacheable) {
+            val env = buildTableEnvironment(paragraph, availableWidthHintPx, density, resolver, direction)
+            TablePreparation.get(model, env, promoteToMain = cacheable)
+        }
+    } else {
+        null
+    }
+    val mathOverlayGeometry = remember(blockId) { mutableStateOf(initialOverlay) }
+    val prepController = remember(blockId) { TableAsyncPrepController() }
+    DisposableEffect(prepController) { onDispose { prepController.cancel() } }
+
+    val tapModifier = if (model.hasLinks) {
+        Modifier.pointerInput(holder, uriHandler) {
+            val touchSlop = viewConfiguration.touchSlop
+            val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = true)
+                val g = holder.geometry ?: return@awaitEachGesture
+                val padH = g.layoutKey.horizontal.toFloat()
+                val padV = g.layoutKey.vertical.toFloat()
+                if (hitTestTableLink(g, down.position, padH, padV) == null) return@awaitEachGesture
+                val downTime = down.uptimeMillis
+                var movedPastSlop = false
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed) break
+                    if (!change.pressed) {
+                        if (!movedPastSlop && change.uptimeMillis - downTime < longPressTimeoutMs) {
+                            val currentGeo = holder.geometry ?: break
+                            if (handleTableLinkTap(
+                                    currentGeo,
+                                    change.position,
+                                    currentGeo.layoutKey.horizontal.toFloat(),
+                                    currentGeo.layoutKey.vertical.toFloat(),
+                                    uriHandler::openUri,
+                                )
+                            ) {
+                                change.consume()
+                            }
+                        }
+                        break
+                    }
+                    if ((change.position - down.position).getDistance() > touchSlop) {
+                        movedPastSlop = true
+                        break
+                    }
+                }
             }
         }
     } else {
         Modifier
     }
 
-    Box(
-        modifier = Modifier
-            .size(widthDp, heightDp)
+    Layout(
+        modifier = modifier
             .then(tapModifier)
-            .semantics {
-                val window = viewport.bounds.value
-                val oy = originY.floatValue
-                val rows = when {
-                    window == null -> 0 until geometry.tops.lastIndex
-                    oy.isNaN() -> visibleTableRows(geometry.tops, 0f, window.height)
-                    else -> visibleTableRows(geometry.tops, window.top - oy, window.bottom - oy)
-                }
-                if (!rows.isEmpty()) {
-                    val texts = ArrayList<androidx.compose.ui.text.AnnotatedString>(rows.count() * columns)
-                    for (r in rows) {
-                        val base = r * columns
-                        for (c in 0 until columns) texts.add(geometry.cells[base + c].styled)
-                    }
-                    this[SemanticsProperties.Text] = texts
+            .then(TableViewportCullElement(holder, viewport, scrollState, cullObserver)),
+        content = {
+            if (model.hasInlineMath) {
+                val overlayGeo = mathOverlayGeometry.value
+                val mathOrigin = holder.mathOriginY
+                if (overlayGeo != null && mathOrigin != null) {
+                    InlineMathTableOverlay(
+                        geometry = overlayGeo,
+                        viewport = viewport,
+                        originY = mathOrigin,
+                        scrollState = scrollState,
+                        viewportWidthPx = holder.viewportWidthPx,
+                    )
                 }
             }
-            .drawBehind {
-                val window = viewport.bounds.value
-                val oy = originY.floatValue
-                val visRows = when {
-                    window == null -> 0 until geometry.tops.lastIndex
-                    oy.isNaN() -> visibleTableRows(geometry.tops, 0f, window.height)
-                    else -> visibleTableRows(geometry.tops, window.top - oy, window.bottom - oy)
-                }
-                if (visRows.isEmpty()) return@drawBehind
-                val scrollX = scrollState.value.toFloat()
-                val visCols = if (viewportWidthPx > 0) {
-                    visibleTableColumns(geometry.columnLefts, scrollX, scrollX + viewportWidthPx)
-                } else {
-                    0 until columns
-                }
-                for (r in visRows) {
-                    val y = geometry.tops[r].toFloat() + padV
-                    val base = r * columns
-                    for (c in visCols) {
-                        val idx = base + c
-                        val cell = geometry.cells[idx]
-                        if (cell.paragraph.hasInlineMath) continue
-                        val layout = geometry.layouts[idx]
-                        val contentW = (geometry.widths[c] - geometry.layoutKey.horizontal * 2).coerceAtLeast(1)
-                        val dx = alignedOffsetX(cell.source.align, contentW, layout.size.width)
-                        drawText(
-                            textLayoutResult = layout,
-                            color = cell.key.contentColor,
-                            topLeft = Offset(geometry.columnLefts[c].toFloat() + padH + dx, y),
-                        )
+        },
+    ) { measurables, constraints ->
+        // 仅订阅异步准备完成版本号（组合体不读，零滚动/完成期多余重组）。
+        readyRevision.intValue
+        val viewportWidthPx = constraints.minWidth.takeIf { it > 0 } ?: availableWidthHintPx
+        if (viewportWidthPx <= 0) {
+            val estHeight = constraints.constrainHeight(estimateTableModelHeightPx(model, 0, this))
+            val estWidth = constraints.constrainWidth(0)
+            return@Layout layout(estWidth, estHeight) {}
+        }
+        val environment = buildTableEnvironment(paragraph, viewportWidthPx, density, resolver, direction)
+        val cached = TablePreparation.get(model, environment, promoteToMain = cacheable)
+            ?: prepController.completedFor(model, environment)
+        val resolved = cached ?: if (
+            !model.hasInlineMath &&
+            model.cells.size <= SyncTableMaxCells &&
+            !viewport.isScrolling
+        ) {
+            TablePreparation.prepareSync(
+                model = model,
+                environment = environment,
+                measurer = measurer,
+                cacheable = cacheable,
+                previous = holder.geometry,
+            )
+        } else {
+            null
+        }
+        if (!isLookingAhead) {
+            if (resolved != null) {
+                // Immediately cancel any stale async job (e.g. pre-rotation width) so it cannot overwrite holder later.
+                prepController.cancel()
+            } else {
+                prepController.ensurePreparing(
+                    scope = coroutineScope,
+                    model = model,
+                    environment = environment,
+                    measurer = measurer,
+                    cacheable = cacheable,
+                    previous = holder.geometry,
+                ) { ready ->
+                    if (model.hasInlineMath) {
+                        holder.pendingOverlayGeometry = ready
+                        mathOverlayGeometry.value = ready
                     }
+                    readyRevision.intValue++
                 }
-            },
-    ) {
-        if (geometry.hasInlineMath) {
-            InlineMathTableOverlay(geometry, viewport, originY, scrollState, viewportWidthPx)
+            }
+        }
+        val activeGeometry = resolved ?: holder.geometry
+        if (activeGeometry == null) {
+            if (!isLookingAhead) holder.updateGeometry(null, viewportWidthPx)
+            val estHeight = constraints.constrainHeight(estimateTableModelHeightPx(model, viewportWidthPx, this))
+            val estWidth = constraints.constrainWidth(viewportWidthPx.coerceAtLeast(1))
+            layout(estWidth, estHeight) {}
+        } else {
+            if (!isLookingAhead) {
+                holder.updateGeometry(activeGeometry, viewportWidthPx)
+                if (model.hasInlineMath &&
+                    mathOverlayGeometry.value !== activeGeometry &&
+                    holder.pendingOverlayGeometry !== activeGeometry
+                ) {
+                    holder.pendingOverlayGeometry = activeGeometry
+                    coroutineScope.launch { mathOverlayGeometry.value = activeGeometry }
+                }
+            }
+            val resolvedW = constraints.constrainWidth(activeGeometry.width)
+            val resolvedH = constraints.constrainHeight(activeGeometry.height)
+            val overlayPlaceables = if (measurables.isNotEmpty()) {
+                val fixed = Constraints.fixed(resolvedW, resolvedH)
+                measurables.map { it.measure(fixed) }
+            } else {
+                emptyList()
+            }
+            layout(resolvedW, resolvedH) {
+                overlayPlaceables.forEach { it.placeRelative(0, 0) }
+            }
         }
     }
 }
@@ -327,26 +424,15 @@ private fun CanvasTableContent(
 private fun InlineMathTableOverlay(
     geometry: TableGeometry,
     viewport: ContentViewport,
-    originY: androidx.compose.runtime.MutableFloatState,
+    originY: MutableFloatState,
     scrollState: ScrollState,
     viewportWidthPx: Int,
 ) {
     val columns = geometry.widths.size
-    val visibleMathIndicesState = remember(geometry, viewport, viewportWidthPx) {
+    val visibleMathIndicesState = remember(geometry, viewport, originY, scrollState, viewportWidthPx) {
         derivedStateOf {
-            val window = viewport.bounds.value
-            val oy = originY.floatValue
-            val visRows = when {
-                window == null -> 0 until geometry.tops.lastIndex
-                oy.isNaN() -> visibleTableRows(geometry.tops, 0f, window.height)
-                else -> visibleTableRows(geometry.tops, window.top - oy, window.bottom - oy)
-            }
-            val scrollX = scrollState.value.toFloat()
-            val visCols = if (viewportWidthPx > 0) {
-                visibleTableColumns(geometry.columnLefts, scrollX, scrollX + viewportWidthPx)
-            } else {
-                0 until columns
-            }
+            val visRows = computeTableVisibleRows(geometry, viewport.bounds.value, originY.floatValue)
+            val visCols = computeTableVisibleColumns(geometry, scrollState.value.toFloat(), viewportWidthPx)
             buildList {
                 for (r in visRows) {
                     val base = r * columns
@@ -388,26 +474,82 @@ private fun InlineMathTableOverlay(
 }
 
 @Composable
-private fun SelectableTableContent(geometry: TableGeometry) {
-    val columns = geometry.widths.size
-    val rowCount = geometry.tops.lastIndex
-    Layout(content = {
-        for (row in 0 until rowCount) {
-            androidx.compose.runtime.key(row) {
-                val base = row * columns
-                for (column in 0 until columns) {
-                    androidx.compose.runtime.key(column) {
-                        TableCellText(geometry.cells[base + column])
+private fun SelectableTableLayout(
+    model: TableModel,
+    htmlEnabled: Boolean,
+    modifier: Modifier,
+) {
+    val paragraph = paragraphEnvironment(htmlEnabled)
+    val density = LocalDensity.current
+    val resolver = LocalFontFamilyResolver.current
+    val direction = LocalLayoutDirection.current
+    val cacheable = LocalCacheableContent.current
+    val availableWidthHintPx = LocalAvailableContentWidthPx.current
+    val measurer = ParagraphLayoutCache.getOrCreateMeasurer(density, direction, resolver)
+    val lastGeometry = remember { arrayOfNulls<TableGeometry>(1) }
+
+    val syncReady = if (!model.hasInlineMath && model.cells.size <= SyncTableMaxCells) {
+        remember(model, paragraph, cacheable) {
+            PreparedSelectableTable(model, TablePreparation.prepareCells(model, paragraph, cacheable))
+        }
+    } else {
+        null
+    }
+    val prepared = rememberStablePrepared(
+        ownerKey = Unit,
+        model, paragraph, cacheable,
+        dispatcher = ContentPreparationDispatcher,
+        syncGet = { syncReady },
+        prepare = { previous ->
+            val prevCells = previous?.takeIf { it.model.columnCount == model.columnCount }?.cells
+            PreparedSelectableTable(model, TablePreparation.prepareCells(model, paragraph, cacheable, prevCells))
+        },
+    )
+    if (prepared == null) {
+        val estHeightDp = with(density) { estimateTableModelHeightPx(model, availableWidthHintPx, density).toDp() }
+        Spacer(modifier.height(estHeightDp))
+        return
+    }
+    val activeModel = prepared.model
+    val columns = activeModel.columnCount
+    val rowCount = activeModel.cells.size / columns
+    Layout(
+        modifier = modifier,
+        content = {
+            for (row in 0 until rowCount) {
+                androidx.compose.runtime.key(row) {
+                    val base = row * columns
+                    for (column in 0 until columns) {
+                        androidx.compose.runtime.key(column) {
+                            TableCellText(prepared.cells[base + column])
+                        }
                     }
                 }
             }
+        },
+    ) { measurables, constraints ->
+        val viewportWidthPx = constraints.minWidth.takeIf { it > 0 } ?: availableWidthHintPx
+        if (viewportWidthPx <= 0) {
+            val estHeight = constraints.constrainHeight(estimateTableModelHeightPx(activeModel, 0, this))
+            val estWidth = constraints.constrainWidth(0)
+            return@Layout layout(estWidth, estHeight) {}
         }
-    }) { measurables, _ ->
+        val environment = buildTableEnvironment(paragraph, viewportWidthPx, density, resolver, direction)
+        val geometry = TablePreparation.prepareSync(
+            model = activeModel,
+            environment = environment,
+            measurer = measurer,
+            cacheable = cacheable,
+            previous = lastGeometry[0],
+        )
+        lastGeometry[0] = geometry
         val measured = measurables.mapIndexed { index, cell ->
             val column = index % columns
             cell.measure(Constraints.fixedWidth(geometry.widths[column]))
         }
-        layout(geometry.width, geometry.height) {
+        val resolvedW = constraints.constrainWidth(geometry.width)
+        val resolvedH = constraints.constrainHeight(geometry.height)
+        layout(resolvedW, resolvedH) {
             measured.forEachIndexed { index, cell ->
                 val row = index / columns
                 val column = index % columns

@@ -26,6 +26,7 @@ val ProseRunGlyphBoundsLookupKey =
     SemanticsPropertyKey<((String) -> Rect?)>("ProseRunGlyphBoundsLookup")
 
 internal val LocalProseCullObserver = compositionLocalOf<((drawnOps: Int, totalOps: Int) -> Unit)?> { null }
+internal val LocalProseOpsObserver = compositionLocalOf<((ops: List<ProseDrawOp>, widthPx: Int) -> Unit)?> { null }
 
 internal sealed interface ProseDrawOp {
     val topY: Float
@@ -41,7 +42,13 @@ internal sealed interface ProseDrawOp {
         override val bottomY: Float get() = y + strokePx / 2f
     }
 
-    data class Bar(val color: Color, val top: Float, val widthPx: Float, val heightPx: Float) : ProseDrawOp {
+    data class Bar(
+        val color: Color,
+        val top: Float,
+        val widthPx: Float,
+        val heightPx: Float,
+        val x: Float = 0f,
+    ) : ProseDrawOp {
         override val topY: Float get() = top
         override val bottomY: Float get() = top + heightPx
     }
@@ -255,7 +262,7 @@ internal class SettledProseViewportCullNode(
                 )
                 is ProseDrawOp.Bar -> drawRect(
                     color = op.color,
-                    topLeft = Offset(0f, op.top),
+                    topLeft = Offset(op.x, op.top),
                     size = Size(op.widthPx, op.heightPx),
                 )
             }
