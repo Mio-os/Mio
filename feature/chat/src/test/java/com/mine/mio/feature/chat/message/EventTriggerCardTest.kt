@@ -13,12 +13,13 @@ class EventTriggerCardTest {
         ChatMessage("event", ChatRole.User, emptyList(), source = source, receiptPlacement = placement).triggerTitleRes()
 
     @Test
-    fun `五种唤醒源各自映射到专属标题`() {
+    fun `六种唤醒源各自映射到专属标题`() {
         assertEquals(R.string.event_trigger_schedule, titleFor(MessageSource.SCHEDULE))
         assertEquals(R.string.event_trigger_goal, titleFor(MessageSource.GOAL))
         assertEquals(R.string.event_trigger_subagent, titleFor(MessageSource.SUBAGENT))
         assertEquals(R.string.event_trigger_job, titleFor(MessageSource.JOB))
         assertEquals(R.string.event_trigger_external, titleFor(MessageSource.EXTERNAL))
+        assertEquals(R.string.event_trigger_memory, titleFor(MessageSource.MEMORY))
     }
 
     @Test

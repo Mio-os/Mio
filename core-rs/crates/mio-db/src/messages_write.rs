@@ -35,11 +35,7 @@ pub fn append_user(
     let is_selected = existing.as_ref().map(|r| r.is_selected).unwrap_or(true);
     let created_at = existing.as_ref().map(|r| r.created_at).unwrap_or_else(now_ms);
     let preview = ChatMessagePart::preview_text(parts);
-    let src = if source.trim().is_empty() {
-        message_source::USER
-    } else {
-        source
-    };
+    let src = message_source::normalize(Some(source));
 
     tx.execute(
         "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected,

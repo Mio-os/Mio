@@ -34,14 +34,12 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.composer.LiveExecutionPill
-import com.mine.mio.feature.chat.composer.LiveExecutionPillTag
 import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetListTag
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetTag
 import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
-import com.mine.mio.feature.chat.message.parts.resolveLiveProcessTarget
+import com.mine.mio.feature.chat.message.parts.turnProcessPillTag
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -81,7 +79,6 @@ class StreamThinkingExpandCollapseLayoutTest {
             val view = LocalView.current as RootForTest
             SideEffect { root = view }
             MioTheme {
-                val liveTarget = resolveLiveProcessTarget(generating = generating, messages = messages)
                 CompositionLocalProvider(LocalOpenProcessSheet provides { openSheetId = it }) {
                     Box(Modifier.width(393.dp).height(600.dp)) {
                         MessageList(
@@ -92,9 +89,6 @@ class StreamThinkingExpandCollapseLayoutTest {
                             sentMessageId = "u1",
                             config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
                         )
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-                            LiveExecutionPill(target = liveTarget, hazeState = null, onOpenSheet = { openSheetId = it })
-                        }
                         val sheetMsg = messages.firstOrNull { it.id == openSheetId }
                         if (sheetMsg != null) {
                             ProcessExecutionSheet(
@@ -118,8 +112,8 @@ class StreamThinkingExpandCollapseLayoutTest {
         }
         compose.waitForIdle()
 
-        // 1) 纯思考阶段：主列表不膨胀，底部悬浮 LiveExecutionPill 点开可看实时思考步骤
-        compose.onNodeWithTag(LiveExecutionPillTag).assertIsDisplayed().performClick()
+        // 1) 纯思考阶段：主列表不膨胀，回合顶栏右侧 TurnProcessPill 点开可看实时思考步骤
+        compose.onNodeWithTag(turnProcessPillTag("a1")).assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
         compose.onNodeWithText("思考了", substring = true).assertIsDisplayed().performClick()
@@ -263,7 +257,7 @@ class StreamThinkingExpandCollapseLayoutTest {
         compose.waitForIdle()
 
         // 打开再关闭执行过程抽屉后弹键盘
-        compose.onNodeWithText("已思考", substring = true).performClick()
+        compose.onNodeWithTag(turnProcessPillTag("a1")).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
         compose.runOnIdle { openSheetId = null }
@@ -292,28 +286,26 @@ class StreamThinkingExpandCollapseLayoutTest {
             val view = LocalView.current as RootForTest
             SideEffect { root = view }
             MioTheme {
-                val liveTarget = resolveLiveProcessTarget(generating = true, messages = messages)
-                LookaheadScope {
-                    Box(Modifier.width(393.dp).height(600.dp)) {
-                        MessageList(
-                            messages = messages,
-                            generation = MessageGenerationState(generating = true),
-                            innerPadding = PaddingValues(bottom = 80.dp),
-                            sessionId = "s1",
-                            sentMessageId = "u1",
-                            config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
-                        )
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-                            LiveExecutionPill(target = liveTarget, hazeState = null, onOpenSheet = { openSheetId = it })
-                        }
-                        val sheetMsg = messages.firstOrNull { it.id == openSheetId }
-                        if (sheetMsg != null) {
-                            ProcessExecutionSheet(
-                                messageId = sheetMsg.id,
-                                timeline = extractAssistantProcessTimeline(sheetMsg.parts),
-                                isLiveStreaming = true,
-                                onDismiss = { openSheetId = null },
+                CompositionLocalProvider(LocalOpenProcessSheet provides { openSheetId = it }) {
+                    LookaheadScope {
+                        Box(Modifier.width(393.dp).height(600.dp)) {
+                            MessageList(
+                                messages = messages,
+                                generation = MessageGenerationState(generating = true),
+                                innerPadding = PaddingValues(bottom = 80.dp),
+                                sessionId = "s1",
+                                sentMessageId = "u1",
+                                config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
                             )
+                            val sheetMsg = messages.firstOrNull { it.id == openSheetId }
+                            if (sheetMsg != null) {
+                                ProcessExecutionSheet(
+                                    messageId = sheetMsg.id,
+                                    timeline = extractAssistantProcessTimeline(sheetMsg.parts),
+                                    isLiveStreaming = true,
+                                    onDismiss = { openSheetId = null },
+                                )
+                            }
                         }
                     }
                 }
@@ -329,7 +321,7 @@ class StreamThinkingExpandCollapseLayoutTest {
         }
         compose.waitForIdle()
 
-        compose.onNodeWithTag(LiveExecutionPillTag).performClick()
+        compose.onNodeWithTag(turnProcessPillTag("a1")).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("思考了", substring = true).performClick()
         compose.mainClock.advanceTimeBy(300L)

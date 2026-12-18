@@ -58,6 +58,8 @@ interface MessageBubbleProps {
   liveView?: LiveViewInfo | null;
   versions?: string[];
   isGreeting?: boolean;
+  showAssistantHeader?: boolean;
+  isTurnContinuation?: boolean;
   hasDownstreamMessages?: boolean;
   streaming?: boolean;
   sessionBusy?: boolean;
@@ -84,6 +86,8 @@ export const MessageBubble = memo(function MessageBubble({
   liveView = null,
   versions,
   isGreeting = false,
+  showAssistantHeader,
+  isTurnContinuation = false,
   hasDownstreamMessages = false,
   streaming = false,
   sessionBusy = false,
@@ -242,9 +246,12 @@ export const MessageBubble = memo(function MessageBubble({
     );
   }
 
+  const renderAssistantHeader =
+    showAssistantHeader !== undefined ? showAssistantHeader : assistantHeaderMode !== "hidden" && !isSummaryMsg;
+
   return (
-    <div className="group flex flex-col items-start gap-1.5 py-3">
-      {assistantHeaderMode !== "hidden" && (
+    <div className={`group flex flex-col items-start gap-1.5 ${isTurnContinuation ? "pb-3 pt-1" : "py-3"}`}>
+      {renderAssistantHeader && (
         <div className="flex select-none items-center gap-2 px-1 text-[12px] text-[var(--mio-text-muted)]">
           <span
             className={`inline-flex rounded-full ${

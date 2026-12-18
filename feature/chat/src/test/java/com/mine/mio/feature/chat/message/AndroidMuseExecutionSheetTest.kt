@@ -51,23 +51,17 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.feature.chat.LruMap
-import com.mine.mio.feature.chat.composer.LiveExecutionPill
-import com.mine.mio.feature.chat.composer.LiveExecutionPillHost
-import com.mine.mio.feature.chat.composer.LiveExecutionPillTag
-import com.mine.mio.feature.chat.composer.SlashCommandPopup
-import com.mine.mio.feature.chat.composer.isSlashPopupVisible
 import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetHost
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetListTag
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetTag
 import com.mine.mio.feature.chat.message.parts.ProcessTimelineEntry
-import com.mine.mio.feature.chat.message.parts.ProcessTriggerRow
 import com.mine.mio.feature.chat.message.parts.SegmentActivity
+import com.mine.mio.feature.chat.message.parts.TurnProcessPill
 import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
 import com.mine.mio.feature.chat.message.parts.hasVisibleAssistantBody
-import com.mine.mio.feature.chat.message.parts.processTriggerRowTag
-import com.mine.mio.feature.chat.message.parts.resolveLiveProcessTarget
+import com.mine.mio.feature.chat.message.parts.turnProcessPillTag
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -102,6 +96,8 @@ class AndroidMuseExecutionSheetTest {
         assertFalse(hasVisibleAssistantBody(listOf(ChatMessagePart.Tool("generate_image_advanced", "", running = true))))
         assertFalse(hasVisibleAssistantBody(listOf(ChatMessagePart.Tool("get_video_task", "{}", running = false))))
         assertFalse(hasVisibleAssistantBody(listOf(ChatMessagePart.Tool("get_image_task", "{}", running = false))))
+        // Deliverable renders in DeliverableBar outside BubbleParts, so it must NOT inflate an empty bubble shell.
+        assertFalse(hasVisibleAssistantBody(listOf(ChatMessagePart.Deliverable("file:///out.txt", "report"))))
 
         // Positive cases: every body-producing subtype + completed media-task tools
         assertTrue(hasVisibleAssistantBody(listOf(ChatMessagePart.Text("answer"))))
@@ -115,7 +111,6 @@ class AndroidMuseExecutionSheetTest {
                 listOf(ChatMessagePart.WebSearch(NativeSearchReport(NativeWebSearch.OPENAI, running = false, used = true))),
             ),
         )
-        assertTrue(hasVisibleAssistantBody(listOf(ChatMessagePart.Deliverable("file:///out.txt", "report"))))
         assertTrue(hasVisibleAssistantBody(listOf(ChatMessagePart.Tool("generate_video", "{\"task_id\":\"v1\"}", running = false))))
         assertTrue(hasVisibleAssistantBody(listOf(ChatMessagePart.Tool("generate_image_advanced", "{\"task_id\":\"i1\"}", running = false))))
     }
@@ -416,7 +411,7 @@ class AndroidMuseExecutionSheetTest {
     }
 
     @Test
-    fun completedToolOnlyTurnUnmountsPillRendersCompactBubbleAndOpensSheet() {
+    fun completedToolOnlyTurnRendersHeaderRightPillWithoutEmptyBubbleAndOpensSheet() {
         val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("只调工具检查文件")))
         var generating by mutableStateOf(true)
         var messages by mutableStateOf(
@@ -429,7 +424,6 @@ class AndroidMuseExecutionSheetTest {
 
         compose.setContent {
             MioTheme {
-                val liveTarget = resolveLiveProcessTarget(generating = generating, messages = messages)
                 CompositionLocalProvider(LocalOpenProcessSheet provides { openSheetId = it }) {
                     Box(Modifier.width(393.dp).height(700.dp)) {
                         MessageList(
@@ -439,15 +433,18 @@ class AndroidMuseExecutionSheetTest {
                             sessionId = "s-tool-only",
                             config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
                         )
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-                            LiveExecutionPill(target = liveTarget, hazeState = null, onOpenSheet = { openSheetId = it })
+                        val sheetState = openSheetId?.let { id ->
+                            resolveTurnSheetState(
+                                messages = messages,
+                                targetMessageId = id,
+                                generating = generating,
+                            )
                         }
-                        val sheetMsg = messages.firstOrNull { it.id == openSheetId }
-                        if (sheetMsg != null) {
+                        if (sheetState != null) {
                             ProcessExecutionSheet(
-                                messageId = sheetMsg.id,
-                                timeline = extractAssistantProcessTimeline(sheetMsg.parts),
-                                isLiveStreaming = generating,
+                                messageId = sheetState.turnHeadMessageId,
+                                timeline = sheetState.timeline,
+                                isLiveStreaming = sheetState.isLiveStreaming,
                                 onDismiss = { openSheetId = null },
                             )
                         }
@@ -457,11 +454,11 @@ class AndroidMuseExecutionSheetTest {
         }
         compose.waitForIdle()
 
-        // While running: LiveExecutionPill visible, no bubble trigger row in main feed.
-        compose.onNodeWithTag(LiveExecutionPillTag).assertIsDisplayed()
-        assertTrue(compose.onAllNodesWithTag(processTriggerRowTag("a_tool")).fetchSemanticsNodes().isEmpty())
+        // While running (Option 1A): Turn header mounts immediately with live right-side TurnProcessPill (no bottom pill).
+        compose.onNodeWithTag(turnProcessPillTag("a_tool")).assertIsDisplayed()
+        compose.onNodeWithText("调用 read_file").assertIsDisplayed()
 
-        // Finish tool-only turn with zero prose: pill unmounts, compact bubble renders with ProcessTriggerRow + MessageActions.
+        // Finish tool-only turn with zero prose: Turn header keeps settled right-side pill + MessageActions.
         compose.runOnIdle {
             generating = false
             messages = listOf(
@@ -476,22 +473,22 @@ class AndroidMuseExecutionSheetTest {
         compose.mainClock.advanceTimeBy(300L)
         compose.waitForIdle()
 
-        assertTrue(compose.onAllNodesWithTag(LiveExecutionPillTag).fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithTag(processTriggerRowTag("a_tool")).assertIsDisplayed()
-        compose.onNodeWithText("已调用 1 个工具").assertIsDisplayed()
+        compose.onNodeWithTag(turnProcessPillTag("a_tool")).assertIsDisplayed()
+        compose.onNodeWithText("1 个工具").assertIsDisplayed()
         // Both user message u1 and completed tool-only assistant message a_tool render MessageActions (2 regenerate buttons).
         assertEquals(2, compose.onAllNodesWithContentDescription("重新生成").fetchSemanticsNodes().size)
 
-        // Tapping compact bubble's ProcessTriggerRow opens ProcessExecutionSheet.
-        compose.onNodeWithTag(processTriggerRowTag("a_tool")).performClick()
+        // Tapping Turn header's right-side TurnProcessPill opens ProcessExecutionSheet.
+        compose.onNodeWithTag(turnProcessPillTag("a_tool")).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
         compose.onNodeWithText("工具：read_file").assertIsDisplayed()
     }
 
     @Test
-    fun singleLiveChromeNonCollisionYieldingAndInterleavedInPlaceUpdate() {
-        val history = (0 until 14).map { i ->
+    fun singleLiveChromeMutualExclusionAndInterleavedInPlaceHeaderPillUpdate() {
+        // 0..14 共 15 条，以用户消息 h14 结尾，确保后续追加的 a_live 独立开启新回合而非并入历史助手 h13。
+        val history = (0 until 15).map { i ->
             ChatMessage(
                 id = "h$i",
                 role = if (i % 2 == 0) ChatRole.User else ChatRole.Assistant,
@@ -504,18 +501,12 @@ class AndroidMuseExecutionSheetTest {
         var generating by mutableStateOf(true)
         var awaitingFirstToken by mutableStateOf(true)
         var retrying by mutableStateOf<AgentRetry?>(null)
-        var draft by mutableStateOf("")
-        var suppressLivePill by mutableStateOf(false)
         var openSheetId by mutableStateOf<String?>(null)
-        val slashCommands = listOf(
-            SlashCommand("help", "查看全部命令", "/help", SlashCommandSource.BUILTIN, execute = { SlashCommandResult.Pass }),
-        )
 
         compose.setContent {
             MioTheme {
                 val currentPages by pages.collectAsState()
                 val page = currentPages["s-chrome"]!!
-                val slashPopupActive = remember(draft, slashCommands) { isSlashPopupVisible(draft, slashCommands) }
                 val bottomBarSpace = 64.dp
                 CompositionLocalProvider(LocalOpenProcessSheet provides { openSheetId = it }) {
                     Box(Modifier.width(393.dp).height(760.dp)) {
@@ -531,32 +522,6 @@ class AndroidMuseExecutionSheetTest {
                             sessionId = "s-chrome",
                             config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
                         )
-                        // Exact ChatScaffoldContent floating overlay geometry above ComposerBar.
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(bottom = bottomBarSpace),
-                            contentAlignment = Alignment.BottomCenter,
-                        ) {
-                            LiveExecutionPillHost(
-                                generating = generating,
-                                sessionId = "s-chrome",
-                                preparedPagesFlow = pages,
-                                suppressed = suppressLivePill || slashPopupActive,
-                                hazeState = null,
-                                retryLabel = retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) },
-                                onOpenSheet = { openSheetId = it },
-                                modifier = Modifier.align(Alignment.BottomStart),
-                            )
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                SlashCommandPopup(
-                                    draft = draft,
-                                    commands = slashCommands,
-                                    hazeState = null,
-                                    onCommandClick = { _, _ -> },
-                                )
-                            }
-                        }
                         val sheetId = openSheetId
                         if (sheetId != null) {
                             ProcessExecutionSheetHost(
@@ -575,18 +540,21 @@ class AndroidMuseExecutionSheetTest {
         }
         compose.waitForIdle()
 
-        // Stage 1: awaiting first token -> TailGeneratingIndicator mounted, LiveExecutionPill NOT mounted.
+        // Stage 1: awaiting first token -> TailGeneratingIndicator mounted, no TurnProcessPill yet.
         compose.onNodeWithTag(GeneratingIndicatorTag).assertIsDisplayed()
-        assertTrue(compose.onAllNodesWithTag(LiveExecutionPillTag).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithTag(turnProcessPillTag("a_live")).fetchSemanticsNodes().isEmpty())
 
-        // Stage 2: process-only streaming starts (even with retrying non-null!) -> LiveExecutionPill mounts,
-        // TailGeneratingIndicator MUST NOT co-mount in the same frame!
+        // Stage 2: process-only streaming starts (no retry) -> Turn header's right-side TurnProcessPill mounts
+        // and TailGeneratingIndicator yields so dual-active spinners NEVER co-mount.
         compose.runOnIdle {
             awaitingFirstToken = false
-            retrying = AgentRetry(1, 3, "429", 1000L)
             pages.value = mapOf(
                 "s-chrome" to PreparedChatContent(
-                    history + ChatMessage("a_live", ChatRole.Assistant, listOf(ChatMessagePart.Tool("very_long_tool_name_for_horizontal_clearance_check", "", running = true))),
+                    history + ChatMessage(
+                        "a_live",
+                        ChatRole.Assistant,
+                        listOf(ChatMessagePart.Tool("very_long_tool_name_for_horizontal_clearance_check", "", running = true)),
+                    ),
                     emptyMap(), emptyMap(), hasOlder = false, newerCount = 0,
                 ),
             )
@@ -594,51 +562,21 @@ class AndroidMuseExecutionSheetTest {
         compose.mainClock.advanceTimeBy(300L)
         compose.waitForIdle()
 
-        compose.onNodeWithTag(LiveExecutionPillTag).assertIsDisplayed()
-        compose.onNodeWithText("正在重试 1/3 · 429").assertIsDisplayed()
+        compose.onNodeWithTag(turnProcessPillTag("a_live")).assertIsDisplayed()
         assertTrue(
-            "TailGeneratingIndicator and LiveExecutionPill must NEVER co-mount in the same frame",
+            "TailGeneratingIndicator must yield while header TurnProcessPill is active without retry/compaction",
             compose.onAllNodesWithTag(GeneratingIndicatorTag).fetchSemanticsNodes().isEmpty(),
         )
 
-        // Scroll up to reveal FollowFab while LiveExecutionPill is visible -> verify zero bounding-box intersection!
-        val list = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
-        repeat(3) {
-            list.performTouchInput { swipeDown() }
-            compose.waitForIdle()
-        }
-        compose.onNodeWithContentDescription("回到底部").assertIsDisplayed()
-        val pillBounds = compose.onNodeWithTag(LiveExecutionPillTag).getUnclippedBoundsInRoot()
-        val fabBounds = compose.onNodeWithContentDescription("回到底部").getUnclippedBoundsInRoot()
-        assertTrue(
-            "LiveExecutionPill ($pillBounds) must clear FollowFab ($fabBounds) horizontally by >= 8dp",
-            pillBounds.right <= fabBounds.left - 8.dp,
-        )
-
-        // Yielding to ComposerTaskOverlayPanel (suppressLiveExecutionPill = true)
-        compose.runOnIdle { suppressLivePill = true }
+        // Stage 3: transient retry during live process -> retry indicator surfaces clearly at tail.
+        compose.runOnIdle { retrying = AgentRetry(1, 3, "429", 1000L) }
         compose.mainClock.advanceTimeBy(200L)
         compose.waitForIdle()
-        assertTrue(compose.onAllNodesWithTag(LiveExecutionPillTag).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("正在重试 1/3 · 429").assertIsDisplayed()
 
-        // Restores when task overlay closes, then yields to SlashCommandPopup when draft starts with '/'
-        compose.runOnIdle { suppressLivePill = false }
-        compose.mainClock.advanceTimeBy(250L)
-        compose.waitForIdle()
-        compose.onNodeWithTag(LiveExecutionPillTag).assertIsDisplayed()
-
-        compose.runOnIdle { draft = "/" }
-        compose.mainClock.advanceTimeBy(200L)
-        compose.waitForIdle()
-        assertTrue(
-            "LiveExecutionPill must yield when SlashCommandPopup is visible",
-            compose.onAllNodesWithTag(LiveExecutionPillTag).fetchSemanticsNodes().isEmpty(),
-        )
-
-        // Clear slash draft and test interleaved turn (prose already visible + second tool running):
-        // LiveExecutionPill MUST NOT re-mount; bubble's top ProcessTriggerRow updates in place!
+        // Stage 4: interleaved turn (prose already visible + second tool running) ->
+        // Turn header pill stays in place and updates live to grep_workspace.
         compose.runOnIdle {
-            draft = ""
             retrying = null
             pages.value = mapOf(
                 "s-chrome" to PreparedChatContent(
@@ -652,16 +590,9 @@ class AndroidMuseExecutionSheetTest {
         }
         compose.mainClock.advanceTimeBy(250L)
         compose.waitForIdle()
-        assertTrue(
-            "Interleaved tool after visible prose must NOT re-mount LiveExecutionPill",
-            compose.onAllNodesWithTag(LiveExecutionPillTag).fetchSemanticsNodes().isEmpty(),
-        )
-        // Jump to bottom to verify bubble's top ProcessTriggerRow shows the live running tool in-place.
-        compose.onNodeWithContentDescription("回到底部").performClick()
-        compose.mainClock.advanceTimeBy(300L)
-        compose.waitForIdle()
-        compose.onNodeWithTag(processTriggerRowTag("a_live")).assertIsDisplayed()
-        compose.onNodeWithText("正在调用 grep_workspace").assertIsDisplayed()
+        compose.onNodeWithTag(turnProcessPillTag("a_live")).assertIsDisplayed()
+        compose.onNodeWithText("调用 grep_workspace").assertIsDisplayed()
+        compose.onNodeWithText("已读完第一个文件，下面继续检索。").assertIsDisplayed()
     }
 
     @Test
@@ -681,10 +612,9 @@ class AndroidMuseExecutionSheetTest {
             MioTheme {
                 CompositionLocalProvider(LocalReducedMotion provides true) {
                     Box(Modifier.width(393.dp).height(760.dp)) {
-                        ProcessTriggerRow(
+                        TurnProcessPill(
                             timeline = timeline,
-                            messageId = "a_rm",
-                            showBottomDivider = true,
+                            turnHeadMessageId = "a_rm",
                             onClick = { triggerClicked = true },
                         )
                         if (sheetOpen) {
@@ -727,10 +657,10 @@ class AndroidMuseExecutionSheetTest {
         compose.waitForIdle()
         compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
 
-        // Dismiss sheet and verify reduced-motion trigger row click still works cleanly.
+        // Dismiss sheet and verify reduced-motion header pill click still works cleanly.
         compose.runOnIdle { sheetOpen = false }
         compose.waitForIdle()
-        compose.onNodeWithTag(processTriggerRowTag("a_rm")).assertIsDisplayed().performClick()
+        compose.onNodeWithTag(turnProcessPillTag("a_rm")).assertIsDisplayed().performClick()
         assertTrue(triggerClicked)
     }
 

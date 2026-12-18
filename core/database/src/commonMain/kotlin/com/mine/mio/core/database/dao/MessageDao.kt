@@ -52,7 +52,7 @@ interface MessageDao {
     suspend fun hasAnyInSession(sessionId: String): Boolean
 
     // 会话内是否已有任何用户消息（一旦为 true，开场白锁死且全会话禁切分支）。
-    @Query("SELECT EXISTS(SELECT 1 FROM message WHERE session_id = :sessionId AND LOWER(role) = 'user')")
+    @Query("SELECT EXISTS(SELECT 1 FROM message WHERE session_id = :sessionId AND LOWER(TRIM(role)) = 'user')")
     suspend fun hasUserMessage(sessionId: String): Boolean
 
     // 清理本会话全部未选中废稿行（发出首条用户消息锁死开场白时回收多余版本）。

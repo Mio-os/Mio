@@ -212,3 +212,80 @@ fn edit_updates_in_place_and_reset_from_truncates_target_and_downstream() {
     let ids: Vec<&str> = tl.messages.iter().map(|m| m.id.as_str()).collect();
     assert_eq!(ids, vec!["u1"]);
 }
+
+#[test]
+fn role_source_and_receipt_placement_decode_case_insensitively_in_sqlite() {
+    let dir = TempDir::new();
+    let db_path = dir.0.join("mio.db");
+    let db = MioDb::open(&db_path).unwrap();
+    db.upsert_session(&test_session("s_case")).unwrap();
+
+    let raw = rusqlite::Connection::open(&db_path).unwrap();
+    raw.execute(
+        "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected, preview, source, receipt_placement, created_at)
+         VALUES
+           ('u_upper', 's_case', 'USER', 'u_upper', 1000, 0, 1, 'upper prompt', ' USER ', NULL, 100),
+           ('a_lower', 's_case', 'assistant', 'a_lower', 2000, 0, 1, 'lower reply', NULL, NULL, 200),
+           ('ev_same', 's_case', 'user', 'ev_same', 3000, 0, 1, 'subagent note', '  SUBAGENT ', 'same_run', 300),
+           ('bad_role', 's_case', 'BOGUS_ROLE', 'bad_role', 4000, 0, 1, 'unknown role fallback', '  ', 'INVALID', 400)",
+        [],
+    )
+    .unwrap();
+
+    assert!(db.has_user_message("s_case").unwrap());
+    let tl = db.get_timeline("s_case").unwrap();
+    assert_eq!(tl.messages.len(), 4);
+
+    assert_eq!(tl.messages[0].id, "u_upper");
+    assert_eq!(tl.messages[0].role, mio_model::ChatRole::User);
+    assert_eq!(tl.messages[0].source, "user");
+
+    assert_eq!(tl.messages[1].id, "a_lower");
+    assert_eq!(tl.messages[1].role, mio_model::ChatRole::Assistant);
+    assert_eq!(tl.messages[1].source, "user");
+
+    assert_eq!(tl.messages[2].id, "ev_same");
+    assert_eq!(tl.messages[2].role, mio_model::ChatRole::User);
+    assert_eq!(tl.messages[2].source, "subagent");
+    assert_eq!(
+        tl.messages[2].receipt_placement,
+        Some(mio_model::ReceiptPlacement::SameRun)
+    );
+
+    assert_eq!(tl.messages[3].id, "bad_role");
+    assert_eq!(tl.messages[3].role, mio_model::ChatRole::Assistant);
+    assert_eq!(tl.messages[3].source, "user");
+    assert_eq!(tl.messages[3].receipt_placement, None);
+
+    // 验证带前后空白的小写 ' user ' 同样锁死开场白单轨版本，且 append_user 写侧归一 source
+    db.upsert_session(&test_session("s_ws")).unwrap();
+    let g = db
+        .seed_greeting("s_ws", &["g0".into(), "g1".into()], 0, 100)
+        .unwrap()
+        .unwrap();
+    raw.execute(
+        "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected, preview, source, created_at)
+         VALUES ('u_ws', 's_ws', '  user  ', 'u_ws', 50000, 0, 1, 'ws prompt', '  USER ', 500)",
+        [],
+    )
+    .unwrap();
+    assert!(db.has_user_message("s_ws").unwrap(), "'  user  ' must satisfy has_user_message");
+    let tl_ws = db.get_timeline("s_ws").unwrap();
+    assert_eq!(
+        tl_ws.versions.get(&g.id).unwrap().len(),
+        1,
+        "'  user  ' must lock greeting versions to single-track"
+    );
+
+    let written = db
+        .append_user(
+            "s_ws",
+            "u_goal_norm",
+            &[ChatMessagePart::Text { content: "next".into() }],
+            "  GOAL  ",
+        )
+        .unwrap();
+    assert_eq!(written.source, "goal");
+    let tl_after_write = db.get_timeline("s_ws").unwrap();
+    assert_eq!(tl_after_write.messages.last().unwrap().source, "goal");
+}

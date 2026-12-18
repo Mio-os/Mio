@@ -2,36 +2,35 @@ package com.mine.mio.feature.chat.message.parts
 
 import com.mine.mio.feature.chat.pipeline.MessagePartBlock
 import com.mine.mio.feature.chat.pipeline.a2uiOrdinals
-import com.mine.mio.feature.chat.pipeline.readPartIndex
 import com.mine.mio.feature.chat.message.parts.richtext.LocalContentDocumentKey
 import com.mine.mio.feature.chat.pipeline.contentDocumentKeys
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.feature.chat.message.BubbleGroupPosition
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.InlineNonBodyContent
 import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.ReadPart
+import com.mine.mio.feature.chat.message.chatBubbleShape
 import com.mine.mio.feature.chat.message.trackReadBlock
 import com.mine.mio.feature.chat.message.UserBodyBubble
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
@@ -40,13 +39,14 @@ import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.respectMessageSurface
 import com.mine.mio.feature.chat.LocalChatRuntimeDeps
 
-// 助手气泡内容渲染器（Muse/Gemini 干净正文模式）：
-// 整条助手消息的全部思考/工具/钩子统一收口为气泡顶部唯一单行 ProcessTriggerRow（点开进底抽屉），
-// 气泡体内仅直排正文、媒体任务卡、图片、A2UI、MCP Apps 与联网来源；用户消息保持直排不变。
+// 助手气泡纯内容渲染器（回合过程已彻底上提至回合顶栏右侧 TurnProcessPill）：
+// 气泡体内 100% 只放正文、媒体任务卡、图片、A2UI、MCP Apps 与联网来源；
+// 气泡形状对齐桌面端左上角 6dp 准直角，并在同回合多气泡时切换为 Mio CardGroup 20dp/4dp 组合形态；
+// 独立 Summary 摘要卡不套外层气泡壳，消除卡片套卡片。
 
 // 助手气泡垂直内边距（收窄流式首 chunk 首帧预算）
 private val BubbleVerticalPadding = 10.dp
-// 气泡内块间行距（触发行 ↔ 正文、相邻正文块之间）
+// 气泡内相邻内容块行距
 private val BubbleBlockSpacing = 6.dp
 
 @Composable
@@ -56,7 +56,7 @@ internal fun BubbleParts(
     config: MessageDisplayConfig,
     messageId: String,
     modifier: Modifier = Modifier,
-    timeline: AssistantProcessTimeline? = null,
+    bubblePosition: BubbleGroupPosition = BubbleGroupPosition.Solo,
     onUnfoldSummary: ((String) -> Unit)? = null,
 ) {
     val renderParts = prepared.parts
@@ -77,6 +77,7 @@ internal fun BubbleParts(
                             is ChatMessagePart.Text -> UserBodyBubble(
                                 content = part.content,
                                 config = config,
+                                bubblePosition = bubblePosition,
                                 preparedArtifact = prepared.artifact(content.partIndex, part.content, config.latexEnabled),
                             )
                             is ChatMessagePart.Image -> InlineNonBodyContent { ImageAttachment(part.url, userAttachment = true) }
@@ -95,16 +96,45 @@ internal fun BubbleParts(
         }
         return
     }
-    val resolvedTimeline = timeline ?: remember(blocks) {
-        extractAssistantProcessTimeline(blocks)
-    }
     val bodyItems = remember(blocks) { extractAssistantBodyItems(blocks) }
     val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
     val hasBodyBelow = bodyItems.isNotEmpty() || replyImage != null
-    if (!resolvedTimeline.hasProcess && !hasBodyBelow) return
+    if (!hasBodyBelow) return
+    val singleSummary = if (replyImage == null && bodyItems.size == 1) {
+        (bodyItems[0] as? AssistantBodyItem.Content)?.takeIf { it.block.part is ChatMessagePart.Summary }
+    } else {
+        null
+    }
+    if (singleSummary != null) {
+        val block = singleSummary.block
+        val part = block.part as ChatMessagePart.Summary
+        val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
+        CompositionLocalProvider(
+            LocalReadPart provides ReadPart(messageId, block.partIndex),
+            LocalContentDocumentKey provides docKeys.getOrNull(block.partIndex),
+        ) {
+            ProvideRichContentContext(messageId, block.partIndex, config.mermaidEnabled) {
+                Box(modifier.trackReadBlock(-1)) {
+                    SummaryBlock(
+                        part = part,
+                        config = config,
+                        preparedArtifact = prepared.artifact(block.partIndex, part.content, config.latexEnabled),
+                        onUnfold = onUnfoldSummary?.let { cb -> { cb(messageId) } },
+                    )
+                }
+            }
+        }
+        return
+    }
     val haze = config.hazeState
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze).respectMessageSurface()
-    val shape = RoundedCornerShape(16.dp)
+    val shapes = LocalMioStyleKit.current.shapes
+    val shape = chatBubbleShape(
+        isUser = false,
+        position = bubblePosition,
+        outerCorner = shapes.groupOuterCorner,
+        innerCorner = shapes.groupInnerCorner,
+    )
     // A2UI 消息级宿主（M2.1 修复：住进程级寄存表，**出屏不销毁、回屏原样复**——状态不回炉 + 首帧全高不弹跳）；
     // applicationContext 入宿主（IntentUrlOpener 内部本就自持 app context，宿主常驻不持 Activity 引用）；
     // 收集循环住宿主自己的 scope（M2.7 修复：组合域 LaunchedEffect 会在 activity 销毁时取消收集，
@@ -128,20 +158,7 @@ internal fun BubbleParts(
     ) {
         // 垂直内边距在气泡首次生成时一起长出，后续新块不再动已有块的几何。
         Column(Modifier.padding(horizontal = Dimens.spacingM)) {
-            if (resolvedTimeline.hasProcess) {
-                InlineNonBodyContent {
-                    ProcessTriggerRow(
-                        timeline = resolvedTimeline,
-                        messageId = messageId,
-                        showBottomDivider = hasBodyBelow,
-                    )
-                }
-                if (hasBodyBelow) {
-                    Spacer(Modifier.height(BubbleBlockSpacing))
-                }
-            } else {
-                BubbleVerticalInset()
-            }
+            BubbleVerticalInset()
             if (bodyItems.isNotEmpty()) {
                 val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
                 AssistantBodyItems(
@@ -163,9 +180,7 @@ internal fun BubbleParts(
                     )
                 }
             }
-            if (hasBodyBelow) {
-                BubbleVerticalInset()
-            }
+            BubbleVerticalInset()
         }
     }
 }

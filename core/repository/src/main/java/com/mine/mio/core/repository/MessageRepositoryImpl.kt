@@ -69,7 +69,7 @@ class MessageRepositoryImpl(
 
     override suspend fun automationUser(sessionId: String, userId: String): ChatMessage? {
         val row = messageDao.getById(userId)
-            ?.takeIf { it.sessionId == sessionId && it.role == ChatRole.User.name }
+            ?.takeIf { it.sessionId == sessionId && tryParseChatRole(it.role) == ChatRole.User }
             ?: return null
         return StoredMessageParts(messagePartDao.getByMessage(row.id), 1, blobStore).read(row)
     }
@@ -77,7 +77,7 @@ class MessageRepositoryImpl(
     override suspend fun automationBranch(sessionId: String, replyId: String): List<ChatMessage> = tx.run {
         val rows = messageDao.getBySession(sessionId)
         val reply = rows.firstOrNull { it.id == replyId }
-            ?.takeIf { it.role == ChatRole.Assistant.name && it.finishedAt != null }
+            ?.takeIf { tryParseChatRole(it.role) == ChatRole.Assistant && it.finishedAt != null }
             ?: return@run emptyList()
         val chain = flattenTimeline(rows).filter { it.slotOrder < reply.slotOrder } + reply
         val parts = StoredMessageParts(messagePartDao.getBySession(sessionId), rows.size, blobStore)
@@ -91,7 +91,7 @@ class MessageRepositoryImpl(
         output: List<ChatMessagePart>,
     ): Boolean = tx.run {
         val reply = messageDao.getById(replyId) ?: return@run false
-        if (reply.sessionId != sessionId || reply.role != ChatRole.Assistant.name || reply.finishedAt == null || output.isEmpty()) {
+        if (reply.sessionId != sessionId || tryParseChatRole(reply.role) != ChatRole.Assistant || reply.finishedAt == null || output.isEmpty()) {
             return@run false
         }
         val existing = messagePartDao.getByMessage(replyId)
@@ -140,7 +140,7 @@ class MessageRepositoryImpl(
                 versionIndex = existing?.versionIndex ?: 0,
                 isSelected = existing?.isSelected ?: true,
                 preview = parts.previewText(),
-                source = source,
+                source = normalizeMessageSource(source),
                 receiptPlacement = existing?.receiptPlacement,
                 modelId = null,
                 createdAt = existing?.createdAt ?: System.currentTimeMillis(),

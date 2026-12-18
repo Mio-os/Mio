@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,10 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -63,13 +68,19 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.component.InertSheetDragHandle
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.rotate
 import com.mine.mio.feature.chat.message.LocalListAnchor
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.resolveTurnSheetState
+import com.mine.mio.feature.chat.message.triggerIconOf
+import com.mine.mio.feature.chat.message.triggerTitleResOf
 import com.mine.mio.feature.chat.message.parts.richtext.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.scrollOrYield
 import com.mine.mio.feature.chat.pipeline.CachedContent
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
-import com.mine.mio.feature.chat.pipeline.groupMessageParts
 import kotlinx.coroutines.flow.StateFlow
 
 internal const val ProcessExecutionSheetTag = "process-execution-sheet"
@@ -120,28 +131,42 @@ internal fun ProcessExecutionSheetHost(
         else -> primaryPage
     }
     val cached = contentCache[slotKey]
-    val message = page?.messages?.firstOrNull { it.id == messageId }
-        ?: cached?.messages?.firstOrNull { it.id == messageId }
-
-    if (message == null) {
+    // 仅在权威 page 尚未就绪（page == null）时回退 LRU 缓存；一旦 page 已就绪且目标已被删除，严禁读过期缓存保活僵尸抽屉。
+    val activeMessages = if (page != null) {
+        page.messages.takeIf { it.any { m -> m.id == messageId } }
+    } else {
+        cached?.messages?.takeIf { it.any { m -> m.id == messageId } }
+    }
+    if (activeMessages == null) {
         // 冷恢复 / 预热槽位尚未落位期间等待页面到齐，仅在非加载态且页面已就绪仍查无该消息时自动关闭。
         if (!sessionLoading && page != null) {
             LaunchedEffect(messageId) { onDismiss() }
         }
         return
     }
-
-    val prepared = page?.bodies?.get(messageId)
-        ?.takeIf { it.matchesDisplay(message, displayConfig.markdownEnabled) }
-    val renderParts = prepared?.parts ?: message.parts
-    val blocks = remember(prepared, renderParts) { prepared?.blocks ?: renderParts.groupMessageParts() }
-    val timeline = remember(blocks) { extractAssistantProcessTimeline(blocks) }
-    val isLiveStreaming = generating && page?.newerCount == 0 && page.messages.lastOrNull()?.id == messageId
+    val preparedBodies = if (page?.messages === activeMessages) page.bodies else emptyMap()
+    val newerCount = if (page?.messages === activeMessages) page.newerCount else 0
+    val turnSheet = remember(activeMessages, preparedBodies, messageId, generating, newerCount, displayConfig) {
+        resolveTurnSheetState(
+            messages = activeMessages,
+            preparedMessages = preparedBodies,
+            targetMessageId = messageId,
+            generating = generating,
+            newerCount = newerCount,
+            config = displayConfig,
+        )
+    }
+    if (turnSheet == null) {
+        if (!sessionLoading && page != null) {
+            LaunchedEffect(messageId) { onDismiss() }
+        }
+        return
+    }
 
     ProcessExecutionSheet(
-        messageId = messageId,
-        timeline = timeline,
-        isLiveStreaming = isLiveStreaming,
+        messageId = turnSheet.turnHeadMessageId,
+        timeline = turnSheet.timeline,
+        isLiveStreaming = turnSheet.isLiveStreaming,
         config = displayConfig,
         onDismiss = onDismiss,
     )
@@ -260,6 +285,7 @@ internal fun ProcessExecutionSheetContent(
                             when (entry) {
                                 is ProcessTimelineEntry.Step -> "step"
                                 is ProcessTimelineEntry.ProseMarker -> "prose_marker"
+                                is ProcessTimelineEntry.EventMarker -> "event_marker"
                             }
                         },
                     ) { index, entry ->
@@ -281,6 +307,9 @@ internal fun ProcessExecutionSheetContent(
                             }
                             is ProcessTimelineEntry.ProseMarker -> {
                                 ProcessProseMarkerRow(preview = entry.preview)
+                            }
+                            is ProcessTimelineEntry.EventMarker -> {
+                                ProcessEventMarkerRow(entry = entry)
                             }
                         }
                     }
@@ -410,10 +439,82 @@ private fun ProcessProseMarkerRow(preview: String) {
             modifier = Modifier.weight(1f, fill = false),
         )
         HorizontalDivider(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.width(ProseMarkerLeadDividerWidth),
             thickness = SheetDividerThickness,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SheetDividerAlpha),
         )
+    }
+}
+
+// 回合内折入事件（GOAL / SAME_RUN 回执）在抽屉内的行内可展开条目：>=48dp 触控热区、零嵌套弹窗、响应减动效、零信息丢失。
+@Composable
+private fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
+    var expanded by remember(entry.key) { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
+    val title = stringResource(triggerTitleResOf(entry.source, entry.receiptPlacement))
+    val hasBody = entry.body.isNotBlank()
+    val expandStateDesc = if (expanded) "已展开" else "已收起"
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = Dimens.spacingXs)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .then(
+                if (hasBody) {
+                    Modifier
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            stateDescription = expandStateDesc
+                        }
+                        .clickable { expanded = !expanded }
+                } else {
+                    Modifier
+                },
+            )
+            .then(if (!reducedMotion) Modifier.animateContentSize() else Modifier)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            Icon(
+                imageVector = triggerIconOf(entry.source),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(ProseMarkerIconSize),
+            )
+            Text(
+                text = if (!expanded && entry.preview.isNotEmpty()) "$title · ${entry.preview}" else title,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.textColors.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (hasBody) {
+                Icon(
+                    imageVector = AppIcons.Chevron_Right,
+                    contentDescription = null,
+                    tint = MaterialTheme.textColors.tertiary,
+                    modifier = Modifier
+                        .size(ProseMarkerIconSize)
+                        .rotate(if (expanded) 90f else 0f),
+                )
+            }
+        }
+        if (expanded && hasBody) {
+            Text(
+                text = entry.body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.secondary,
+                modifier = Modifier.padding(top = Dimens.spacingS),
+            )
+        }
     }
 }
 

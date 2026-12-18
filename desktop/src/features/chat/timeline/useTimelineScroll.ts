@@ -21,6 +21,7 @@ import {
 } from "./chatScrollEngine";
 import type { ListAnchorActions } from "./ListAnchorContext";
 import { TOP_STAGE_MAX_PEEK_PX, TopStageAnchor } from "./topStageAnchor";
+import { isDesktopEventTrigger } from "./turnGrouping";
 
 export interface TimelineRenderItem {
   key: string;
@@ -289,7 +290,9 @@ export function useTimelineScroll({
       pendingSendRef.current = true;
     }
     if (!pendingSendRef.current || visibleItems.length === 0) return;
-    const lastUser = [...visibleItems].reverse().find((it) => it.message.role === "User");
+    const lastUser = [...visibleItems]
+      .reverse()
+      .find((it) => it.message.role === "User" && !isDesktopEventTrigger(it.message));
     if (!lastUser) return;
     pendingSendRef.current = false;
 
@@ -344,7 +347,9 @@ export function useTimelineScroll({
     const anchorId = topStageRef.current.messageId;
     if (!anchorId || !anchorId.startsWith("optimistic-")) return;
     if (visibleItems.some((it) => it.message.id === anchorId)) return;
-    const latestUser = [...visibleItems].reverse().find((it) => it.message.role === "User");
+    const latestUser = [...visibleItems]
+      .reverse()
+      .find((it) => it.message.role === "User" && !isDesktopEventTrigger(it.message));
     if (latestUser) topStageRef.current.adoptMessageId(latestUser.message.id);
   }, [visibleItems]);
 
@@ -471,7 +476,10 @@ export function useTimelineScroll({
   }, [autoFollow, scrollToBottom]);
 
   const userMessageIds = useMemo(
-    () => visibleItems.filter((it) => it.message.role === "User").map((it) => it.message.id),
+    () =>
+      visibleItems
+        .filter((it) => it.message.role === "User" && !isDesktopEventTrigger(it.message))
+        .map((it) => it.message.id),
     [visibleItems],
   );
 

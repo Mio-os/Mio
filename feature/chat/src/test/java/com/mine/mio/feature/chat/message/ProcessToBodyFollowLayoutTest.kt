@@ -36,13 +36,11 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.composer.LiveExecutionPill
-import com.mine.mio.feature.chat.composer.LiveExecutionPillTag
 import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetTag
 import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
-import com.mine.mio.feature.chat.message.parts.resolveLiveProcessTarget
+import com.mine.mio.feature.chat.message.parts.turnProcessPillTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -90,14 +88,10 @@ class ProcessToBodyFollowLayoutTest {
                 awaitBody(batch, following = true)
                 assertAtTail("body-$batch", "BODY_END_$batch")
             }
-            // Main feed must remain clean: single unified trigger row, zero inline tool step rows.
+            // Main feed must remain clean: Turn header right-side pill stays mounted, zero inline tool step rows.
             assertTrue(
                 "Main chat feed must never render inline tool rows",
                 compose.onAllNodesWithText("工具：audit_1").fetchSemanticsNodes().isEmpty(),
-            )
-            assertTrue(
-                "LiveExecutionPill must unmount once body is visible",
-                compose.onAllNodesWithTag(LiveExecutionPillTag).fetchSemanticsNodes().isEmpty(),
             )
             compose.runOnUiThread { generating = false }
             val finishedAt = compose.mainClock.currentTime
@@ -162,7 +156,6 @@ class ProcessToBodyFollowLayoutTest {
                     ChatMessage("question", ChatRole.User, listOf(ChatMessagePart.Text("检查31个工具后继续回答"))),
                     ChatMessage("reply", ChatRole.Assistant, replyParts),
                 )
-                val liveTarget = resolveLiveProcessTarget(generating = generating, messages = messages)
                 CompositionLocalProvider(LocalOpenProcessSheet provides { openSheetId = it }) {
                     Box(Modifier.width(width).height(800.dp)) {
                         LookaheadScope {
@@ -179,13 +172,6 @@ class ProcessToBodyFollowLayoutTest {
                                 ),
                             )
                         }
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
-                            LiveExecutionPill(
-                                target = liveTarget,
-                                hazeState = null,
-                                onOpenSheet = { openSheetId = it },
-                            )
-                        }
                         if (openSheetId == "reply") {
                             ProcessExecutionSheet(
                                 messageId = "reply",
@@ -199,15 +185,15 @@ class ProcessToBodyFollowLayoutTest {
             }
         }
         compose.waitForIdle()
-        // Pure process-only streaming: floating LiveExecutionPill is active, no inline tool rows in feed.
-        compose.onNodeWithTag(LiveExecutionPillTag).assertIsDisplayed()
-        compose.onNodeWithText("正在调用 audit_31").assertIsDisplayed()
+        // Pure process-only streaming (Option 1A): Turn header right-side TurnProcessPill is active immediately, zero inline tool rows.
+        compose.onNodeWithTag(turnProcessPillTag("reply")).assertIsDisplayed()
+        compose.onNodeWithText("调用 audit_31").assertIsDisplayed()
         assertTrue(
             "Pure process phase must keep main feed free of inline tool steps",
             compose.onAllNodesWithText("工具：audit_31").fetchSemanticsNodes().isEmpty(),
         )
-        // Tapping LiveExecutionPill opens ProcessExecutionSheet containing the live steps, then dismiss cleanly.
-        compose.onNodeWithTag(LiveExecutionPillTag).performClick()
+        // Tapping header-right TurnProcessPill opens ProcessExecutionSheet containing the live steps, then dismiss cleanly.
+        compose.onNodeWithTag(turnProcessPillTag("reply")).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
         compose.runOnUiThread { openSheetId = null }

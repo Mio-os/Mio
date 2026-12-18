@@ -221,7 +221,6 @@ fun ChatScreen(
                             onCopied = { snackbarState.show(it, AppSnackbarType.Success) },
                         )
                     },
-                    suppressLiveExecutionPill = taskBarState?.expandedKey != null || slashHost.overlay != null,
                     configMenuController = configMenuController,
                 )
             }

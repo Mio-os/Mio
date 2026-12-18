@@ -29,6 +29,7 @@ import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetTag
 import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
+import com.mine.mio.feature.chat.message.parts.turnProcessPillTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -117,8 +118,8 @@ class ThinkingExpandScrollLayoutTest {
         assertEquals(initUserTop, userTop(), 0.5f)
         assertFalse(fabVisible())
 
-        // 点触发行打开执行过程抽屉，并在抽屉内行内展开长思考：主列表零位移、零脱离
-        compose.onNodeWithText("已思考", substring = true).performClick()
+        // 点回合顶栏右侧流程胶囊打开执行过程抽屉，并在抽屉内行内展开长思考：主列表零位移、零脱离
+        compose.onNodeWithTag(turnProcessPillTag("a1")).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
         compose.onNodeWithText("思考了", substring = true).performClick()

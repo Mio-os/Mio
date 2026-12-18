@@ -61,4 +61,30 @@ class ChatRoleMappingCoverageTest {
         assertTrue(line.contains("System"), "日志缺原始列值线索：$line")
         assertTrue(line.contains("m1"), "日志缺 message.id 线索：$line")
     }
+
+    @Test
+    fun `忽略大小写解析 role、source 与 receiptPlacement`() {
+        val sink = CapturingLogSink()
+        MineLog.install(sink)
+        try {
+            val upperUser = row("USER").copy(source = "  SUBAGENT ", receiptPlacement = "same_run").toDomain()
+            assertEquals(ChatRole.User, upperUser.role)
+            assertEquals("subagent", upperUser.source)
+            assertEquals(com.mine.mio.core.model.ReceiptPlacement.SAME_RUN, upperUser.receiptPlacement)
+
+            val lowerAssistant = row(" assistant ").copy(source = "   ", receiptPlacement = "new_run").toDomain()
+            assertEquals(ChatRole.Assistant, lowerAssistant.role)
+            assertEquals("user", lowerAssistant.source)
+            assertEquals(com.mine.mio.core.model.ReceiptPlacement.NEW_RUN, lowerAssistant.receiptPlacement)
+
+            // 带空白的 '  user  ' 必须同步锁死开场白单轨版本
+            val g0 = row("Assistant").copy(id = "g0", slotId = "g", versionIndex = 0, isSelected = true)
+            val g1 = row("Assistant").copy(id = "g1", slotId = "g", versionIndex = 1, isSelected = false)
+            val uWs = row("  user  ").copy(id = "u_ws", slotId = "u_ws", slotOrder = SLOT_STEP * 2)
+            assertEquals(listOf("g0"), buildVersions(listOf(g0, g1, uWs))["g0"])
+        } finally {
+            MineLog.reset()
+        }
+        assertTrue(sink.lines.isEmpty(), "合法大小写变体不得触发回落警告：${sink.lines}")
+    }
 }

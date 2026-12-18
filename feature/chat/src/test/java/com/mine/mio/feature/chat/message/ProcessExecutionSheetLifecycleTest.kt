@@ -26,8 +26,6 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.LruMap
-import com.mine.mio.feature.chat.composer.LiveExecutionPill
-import com.mine.mio.feature.chat.composer.LiveExecutionPillTag
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetHost
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetListTag
@@ -35,9 +33,8 @@ import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetTag
 import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
 import com.mine.mio.feature.chat.message.parts.hasVisibleAssistantBody
 import com.mine.mio.feature.chat.message.parts.isCompletedMediaTaskTool
-import com.mine.mio.feature.chat.message.parts.processTriggerRowTag
-import com.mine.mio.feature.chat.message.parts.resolveLiveProcessTarget
 import com.mine.mio.feature.chat.message.parts.resolveSheetMessageAfterSessionChange
+import com.mine.mio.feature.chat.message.parts.turnProcessPillTag
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,11 +79,12 @@ class ProcessExecutionSheetLifecycleTest {
             ChatMessagePart.Tool("analyze", "", running = true),
         )
         assertFalse("Blank text must not break inThinkingRun before tool-echo image", hasVisibleAssistantBody(blankBetweenToolAndEcho))
-        val liveTarget = resolveLiveProcessTarget(
-            generating = true,
-            messages = listOf(ChatMessage("a_echo", ChatRole.Assistant, blankBetweenToolAndEcho)),
+        val echoMsgs = listOf(ChatMessage("a_echo", ChatRole.Assistant, blankBetweenToolAndEcho))
+        val echoPresentations = computeTurnPresentations(echoMsgs, generating = true)
+        assertTrue(
+            "Turn header process pill must stay active during tool-echo image loop",
+            hasActiveTurnHeaderProcess(echoPresentations, echoMsgs, generating = true, newerCount = 0),
         )
-        assertNotNull("Pure Muse/Gemini pill must stay active during tool-echo image loop", liveTarget)
 
         // Positive counterexamples: standalone image before any thinking/tool, and explicit reply image after tool.
         assertTrue(hasVisibleAssistantBody(listOf(ChatMessagePart.Image("file:///standalone.png"))))
@@ -141,49 +139,21 @@ class ProcessExecutionSheetLifecycleTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithTag(processTriggerRowTag("a_failed_video")).assertIsDisplayed()
-        compose.onNodeWithText("已调用 1 个工具").assertIsDisplayed()
+        compose.onNodeWithTag(turnProcessPillTag("a_failed_video")).assertIsDisplayed()
+        compose.onNodeWithText("1 个工具").assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("视频", substring = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test
-    fun liveExecutionPillSurfacesCompactingStatusAndRetryPriorityOverGenericLabel() {
-        val target = resolveLiveProcessTarget(
-            generating = true,
-            messages = listOf(
-                ChatMessage("a1", ChatRole.Assistant, listOf(ChatMessagePart.Tool("read_file", "", running = true))),
-            ),
-        )!!
-        var retryText by mutableStateOf<String?>(null)
-        var statusText by mutableStateOf<String?>("正在压缩上下文…")
-
-        compose.setContent {
-            MioTheme {
-                LiveExecutionPill(
-                    target = target,
-                    hazeState = null,
-                    retryLabel = retryText,
-                    statusLabel = statusText,
-                    onOpenSheet = {},
-                )
-            }
-        }
-        compose.waitForIdle()
-        compose.onNodeWithTag(LiveExecutionPillTag).assertIsDisplayed()
-        compose.onNodeWithText("正在压缩上下文…").assertIsDisplayed()
-
-        // Retry banner takes precedence over compaction status and process label.
-        compose.runOnIdle { retryText = retryLabel(2, 3, "503 Service Unavailable") }
-        compose.waitForIdle()
-        compose.onNodeWithText("正在重试 2/3 · 503 Service Unavailable").assertIsDisplayed()
-
-        // Clearing both returns to live tool label.
-        compose.runOnIdle {
-            retryText = null
-            statusText = null
-        }
-        compose.waitForIdle()
-        compose.onNodeWithText("正在调用 read_file").assertIsDisplayed()
+    fun tailIndicatorYieldsToActiveHeaderPillUnlessRetryingOrCompacting() {
+        val msgs = listOf(
+            ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("开始"))),
+            ChatMessage("a1", ChatRole.Assistant, listOf(ChatMessagePart.Tool("read_file", "", running = true))),
+        )
+        val presentations = computeTurnPresentations(msgs, generating = true)
+        assertTrue(hasActiveTurnHeaderProcess(presentations, msgs, generating = true, newerCount = 0))
+        assertFalse(hasActiveTurnHeaderProcess(presentations, msgs, generating = false, newerCount = 0))
+        assertFalse(hasActiveTurnHeaderProcess(presentations, msgs, generating = true, newerCount = 1))
     }
 
     @Test

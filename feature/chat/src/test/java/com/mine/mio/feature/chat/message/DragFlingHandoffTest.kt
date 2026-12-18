@@ -367,16 +367,16 @@ class DragFlingHandoffTest {
         compose.waitForIdle()
 
         // Clean Muse/Gemini bubbles expose single-line ProcessTriggerRows that open the sheet (zero inline expansion).
-        compose.onNodeWithText("已思考 4.0 秒").assertIsDisplayed().performClick()
-        compose.onNodeWithText("已思考 2.0 秒").assertIsDisplayed().performClick()
+        compose.onNodeWithText("思考 4.0s").assertIsDisplayed().performClick()
+        compose.onNodeWithText("思考 2.0s").assertIsDisplayed().performClick()
         compose.waitForIdle()
         assertEquals(listOf(siblingAbove.id, message.id), openedSheetIds)
         assertTrue(
             "Thinking detail rows must not expand inline inside chat bubbles",
             compose.onAllNodesWithText("思考了", substring = true).fetchSemanticsNodes().isEmpty(),
         )
-        val siblingHeaderBeforeId = compose.onNodeWithText("已思考 4.0 秒").fetchSemanticsNode().id
-        val targetHeaderBeforeId = compose.onNodeWithText("已思考 2.0 秒").fetchSemanticsNode().id
+        val siblingHeaderBeforeId = compose.onNodeWithText("思考 4.0s").fetchSemanticsNode().id
+        val targetHeaderBeforeId = compose.onNodeWithText("思考 2.0s").fetchSemanticsNode().id
 
         // Enter inline selection on target bubble: BOTH trigger rows keep identical node identity,
         // and neither sibling text nor ProcessTriggerRow labels leak into SelectionContainer.
@@ -395,16 +395,16 @@ class DragFlingHandoffTest {
         val registeredTexts = compose.runOnIdle { state.selection.getSelectableTexts().joinToString("\n") { it.text } }
         assertTrue("Target body text must be selectable: $registeredTexts", "Selectable paragraph alpha." in registeredTexts)
         assertFalse("Sibling body text must stay excluded: $registeredTexts", "Sibling text must stay non-selectable." in registeredTexts)
-        assertFalse("ProcessTriggerRow label must stay excluded: $registeredTexts", "已思考 2.0 秒" in registeredTexts)
+        assertFalse("ProcessTriggerRow label must stay excluded: $registeredTexts", "思考 2.0s" in registeredTexts)
         assertEquals(
             "Target trigger row node identity must survive null -> Selecting transition",
             targetHeaderBeforeId,
-            compose.onNodeWithText("已思考 2.0 秒").fetchSemanticsNode().id,
+            compose.onNodeWithText("思考 2.0s").fetchSemanticsNode().id,
         )
         assertEquals(
             "Sibling trigger row node identity above target must survive null -> Selecting transition",
             siblingHeaderBeforeId,
-            compose.onNodeWithText("已思考 4.0 秒").fetchSemanticsNode().id,
+            compose.onNodeWithText("思考 4.0s").fetchSemanticsNode().id,
         )
 
         // Exit inline selection: both trigger rows keep identical node identity.
@@ -413,12 +413,12 @@ class DragFlingHandoffTest {
         assertEquals(
             "Target trigger row node identity must survive Selecting -> null transition",
             targetHeaderBeforeId,
-            compose.onNodeWithText("已思考 2.0 秒").fetchSemanticsNode().id,
+            compose.onNodeWithText("思考 2.0s").fetchSemanticsNode().id,
         )
         assertEquals(
             "Sibling trigger row node identity must survive Selecting -> null transition",
             siblingHeaderBeforeId,
-            compose.onNodeWithText("已思考 4.0 秒").fetchSemanticsNode().id,
+            compose.onNodeWithText("思考 4.0s").fetchSemanticsNode().id,
         )
     }
 
