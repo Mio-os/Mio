@@ -13,24 +13,58 @@ use mio_model::{
 };
 use mio_tools::resolve_safe_path;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{LazyLock, Mutex};
 use uuid::Uuid;
 
+const MAX_PLUGIN_RUN_OWNERS: usize = 2048;
+
+#[derive(Default)]
+struct PluginRunOwnerCache {
+    map: HashMap<String, String>,
+    order: VecDeque<String>,
+}
+
+impl PluginRunOwnerCache {
+    fn insert(&mut self, run_id: String, plugin_id: String, cap: usize) {
+        if cap == 0 {
+            return;
+        }
+        if let Some(existing) = self.map.get_mut(&run_id) {
+            *existing = plugin_id;
+            if let Some(pos) = self.order.iter().position(|k| k == &run_id) {
+                self.order.remove(pos);
+            }
+            self.order.push_back(run_id);
+            return;
+        }
+        while self.map.len() >= cap {
+            if let Some(oldest) = self.order.pop_front() {
+                self.map.remove(&oldest);
+            } else {
+                break;
+            }
+        }
+        self.order.push_back(run_id.clone());
+        self.map.insert(run_id, plugin_id);
+    }
+
+    fn get(&self, run_id: &str) -> Option<String> {
+        self.map.get(run_id).cloned()
+    }
+}
+
 /// 记录由某个插件（经 `mio.agent.send` / `steer` / `regenerate`）发起的 `run_id -> plugin_id`，
-/// 供 `UnifiedSignalBridge` 准确标注 `initiatedBySelf`。
-static PLUGIN_RUN_OWNERS: LazyLock<Mutex<HashMap<String, String>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+/// 供 `UnifiedSignalBridge` 准确标注 `initiatedBySelf`；超过 2048 条时按 FIFO/LRU 淘汰最旧项，绝不整表清空抹掉在飞运行。
+static PLUGIN_RUN_OWNERS: LazyLock<Mutex<PluginRunOwnerCache>> =
+    LazyLock::new(|| Mutex::new(PluginRunOwnerCache::default()));
 
 pub fn record_plugin_run_owner(run_id: &str, plugin_id: &str) {
     if run_id.trim().is_empty() || plugin_id.trim().is_empty() {
         return;
     }
-    if let Ok(mut map) = PLUGIN_RUN_OWNERS.lock() {
-        if map.len() > 2048 {
-            map.clear();
-        }
-        map.insert(run_id.to_string(), plugin_id.to_string());
+    if let Ok(mut cache) = PLUGIN_RUN_OWNERS.lock() {
+        cache.insert(run_id.to_string(), plugin_id.to_string(), MAX_PLUGIN_RUN_OWNERS);
     }
 }
 
@@ -41,7 +75,7 @@ pub fn lookup_plugin_run_owner(run_id: &str) -> Option<String> {
     PLUGIN_RUN_OWNERS
         .lock()
         .ok()
-        .and_then(|m| m.get(run_id).cloned())
+        .and_then(|c| c.get(run_id))
 }
 
 pub fn is_domain_bridge(name: &str) -> bool {
@@ -482,34 +516,44 @@ pub(crate) async fn handle_domain_bridges(
                 .first()
                 .and_then(|s| serde_json::from_str(s).ok())
                 .unwrap_or_else(|| json!({}));
-            let rel = q.get("path").and_then(Value::as_str).unwrap_or("").trim();
+            let rel = q
+                .get("path")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string();
             let root = kernel.workspaces().default_dir().to_path_buf();
-            let dir = if rel.is_empty() || rel == "." {
-                root.clone()
-            } else {
-                resolve_safe_path(&root, rel)?
-            };
-            let mut entries = Vec::new();
-            if let Ok(rd) = std::fs::read_dir(&dir) {
-                for ent in rd.flatten() {
-                    let meta = ent.metadata().ok();
-                    let name = ent.file_name().to_string_lossy().to_string();
-                    let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
-                    let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-                    let child_rel = if rel.is_empty() || rel == "." {
-                        name.clone()
-                    } else {
-                        format!("{}/{}", rel.trim_end_matches('/'), name)
-                    };
-                    entries.push(json!({
-                        "name": name,
-                        "path": child_rel,
-                        "isDir": is_dir,
-                        "sizeBytes": size,
-                    }));
+            let entries = tokio::task::spawn_blocking(move || {
+                let dir = if rel.is_empty() || rel == "." {
+                    root.clone()
+                } else {
+                    resolve_safe_path(&root, &rel)?
+                };
+                let mut entries = Vec::new();
+                if let Ok(rd) = std::fs::read_dir(&dir) {
+                    for ent in rd.flatten() {
+                        let meta = ent.metadata().ok();
+                        let name = ent.file_name().to_string_lossy().to_string();
+                        let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
+                        let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+                        let child_rel = if rel.is_empty() || rel == "." {
+                            name.clone()
+                        } else {
+                            format!("{}/{}", rel.trim_end_matches('/'), name)
+                        };
+                        entries.push(json!({
+                            "name": name,
+                            "path": child_rel,
+                            "isDir": is_dir,
+                            "sizeBytes": size,
+                        }));
+                    }
                 }
-            }
-            entries.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+                entries.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+                Ok::<Vec<Value>, String>(entries)
+            })
+            .await
+            .map_err(|e| format!("列举工作区目录线程异常：{e}"))??;
             Ok(Some(serde_json::to_string(&entries).map_err(|e| e.to_string())?))
         }
         "__mio_workenv_delete" => {
@@ -522,17 +566,27 @@ pub(crate) async fn handle_domain_bridges(
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .filter(|s| !s.is_empty() && *s != "." && *s != "/")
-                .ok_or_else(|| "mio.workenv.delete 缺少有效路径".to_string())?;
+                .ok_or_else(|| "mio.workenv.delete 缺少有效路径".to_string())?
+                .to_string();
             let root = kernel.workspaces().default_dir().to_path_buf();
-            let target = resolve_safe_path(&root, rel)?;
-            if target == root {
-                return Err("拒绝删除工作区根目录".to_string());
-            }
-            if target.is_dir() {
-                std::fs::remove_dir_all(&target).map_err(|e| format!("删除目录失败：{e}"))?;
-            } else if target.exists() {
-                std::fs::remove_file(&target).map_err(|e| format!("删除文件失败：{e}"))?;
-            } else {
+            let deleted = tokio::task::spawn_blocking(move || {
+                let target = resolve_safe_path(&root, &rel)?;
+                if target == root {
+                    return Err("拒绝删除工作区根目录".to_string());
+                }
+                if target.is_dir() {
+                    std::fs::remove_dir_all(&target).map_err(|e| format!("删除目录失败：{e}"))?;
+                    Ok(true)
+                } else if target.exists() {
+                    std::fs::remove_file(&target).map_err(|e| format!("删除文件失败：{e}"))?;
+                    Ok(true)
+                } else {
+                    Ok(false)
+                }
+            })
+            .await
+            .map_err(|e| format!("删除工作区路径线程异常：{e}"))??;
+            if !deleted {
                 return Ok(Some("false".to_string()));
             }
             let _ = kernel.events_sender().send(ServerEvent::Invalidate {
@@ -607,4 +661,29 @@ pub fn parse_agent_send_parts(input: &Value) -> Result<Vec<mio_model::ChatMessag
         return Err("发送消息内容不能为空".to_string());
     }
     Ok(parts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugin_run_owner_cache_evicts_oldest_entries_without_clearing_inflight_runs() {
+        let mut cache = PluginRunOwnerCache::default();
+        for i in 0..5 {
+            cache.insert(format!("run-{i}"), format!("plugin-{i}"), 4);
+        }
+        // run-0 最旧被淘汰，其余 4 个在飞运行必须全部保留（绝不整表 clear）
+        assert_eq!(cache.get("run-0"), None);
+        for i in 1..5 {
+            assert_eq!(cache.get(&format!("run-{i}")).as_deref(), Some(format!("plugin-{i}").as_str()));
+        }
+
+        // 更新已有 run-1 应刷新其新近度，下一轮淘汰应先淘汰 run-2 而非 run-1
+        cache.insert("run-1".into(), "plugin-1-updated".into(), 4);
+        cache.insert("run-5".into(), "plugin-5".into(), 4);
+        assert_eq!(cache.get("run-2"), None);
+        assert_eq!(cache.get("run-1").as_deref(), Some("plugin-1-updated"));
+        assert_eq!(cache.get("run-5").as_deref(), Some("plugin-5"));
+    }
 }

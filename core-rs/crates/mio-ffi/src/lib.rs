@@ -79,11 +79,6 @@ impl EmbeddedMioServer {
         key_protector: Option<Arc<dyn KeyProtector>>,
         adapters: PlatformAdapters,
     ) -> Result<Self> {
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(4)
-            .enable_all()
-            .build()?;
-
         let bind_host = cfg
             .host
             .as_deref()
@@ -141,25 +136,43 @@ impl EmbeddedMioServer {
         let addr: SocketAddr = format!("{bind_host}:{}", cfg.port).parse()?;
         let kernel_for_boot = kernel.clone();
 
-        let actual_port = rt.block_on(async move {
-            kernel_for_boot.spawn_automation_scheduler();
-            kernel_for_boot.spawn_startup_housekeeping();
-            kernel_for_boot.reconcile_plugins();
-            let app = build_router(state);
-            let listener = tokio::net::TcpListener::bind(addr).await?;
-            let bound_port = listener.local_addr()?.port();
-            tokio::spawn(async move {
-                let _ = axum::serve(
-                    listener,
-                    app.into_make_service_with_connect_info::<SocketAddr>(),
-                )
-                .with_graceful_shutdown(async move {
-                    let _ = shutdown_rx.await;
-                })
-                .await;
-            });
-            Ok::<u16, anyhow::Error>(bound_port)
-        })?;
+        let boot = move || -> Result<(tokio::runtime::Runtime, u16)> {
+            // 仅在全部前置校验通过后才构造内部 Tokio Runtime，避免异步上下文早返 Err 时在调用线程 Drop Runtime 触发 panic。
+            let rt = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(4)
+                .enable_all()
+                .build()?;
+            let actual_port = rt.block_on(async move {
+                // 先完成端口绑定再拉起自动化调度器与插件后台，避免绑定失败时泄漏后台任务。
+                let listener = tokio::net::TcpListener::bind(addr).await?;
+                let bound_port = listener.local_addr()?.port();
+                kernel_for_boot.spawn_automation_scheduler();
+                kernel_for_boot.spawn_startup_housekeeping();
+                kernel_for_boot.reconcile_plugins();
+                let app = build_router(state);
+                tokio::spawn(async move {
+                    let _ = axum::serve(
+                        listener,
+                        app.into_make_service_with_connect_info::<SocketAddr>(),
+                    )
+                    .with_graceful_shutdown(async move {
+                        let _ = shutdown_rx.await;
+                    })
+                    .await;
+                });
+                Ok::<u16, anyhow::Error>(bound_port)
+            })?;
+            Ok((rt, actual_port))
+        };
+        let (rt, actual_port) = if tokio::runtime::Handle::try_current().is_ok() {
+            std::thread::Builder::new()
+                .name("mio-ffi-boot".into())
+                .spawn(boot)?
+                .join()
+                .map_err(|_| anyhow::anyhow!("mio-ffi boot thread panicked"))??
+        } else {
+            boot()?
+        };
 
         Ok(Self {
             base_url: format!("http://127.0.0.1:{actual_port}"),
@@ -186,14 +199,49 @@ impl EmbeddedMioServer {
     }
 
     fn stop_inner(&mut self) {
-        if let Some(kernel) = self.kernel.take() {
-            kernel.stop_all_plugins();
-        }
+        // 先停止 Axum 接入新流量，再按序释放插件/子进程/MCP/浏览器与 Tokio 运行时。
         if let Some(tx) = self.shutdown_tx.take() {
             let _ = tx.send(());
         }
-        if let Some(rt) = self.runtime.take() {
-            rt.shutdown_timeout(std::time::Duration::from_secs(2));
+        let kernel = self.kernel.take();
+        let runtime = self.runtime.take();
+        if kernel.is_none() && runtime.is_none() {
+            return;
+        }
+        let teardown = move || {
+            if let Some(kernel) = kernel {
+                kernel.stop_all_plugins();
+                kernel.processes().stop_all();
+                if let Some(rt) = runtime.as_ref() {
+                    let mcp = kernel.mcp().clone();
+                    let browser = kernel.platform().browser.clone();
+                    rt.block_on(async move {
+                        let _ = tokio::time::timeout(
+                            std::time::Duration::from_secs(2),
+                            async move {
+                                mcp.shutdown().await;
+                                if let Some(b) = browser {
+                                    let _ = b.close_session().await;
+                                }
+                            },
+                        )
+                        .await;
+                    });
+                }
+            }
+            if let Some(rt) = runtime {
+                rt.shutdown_timeout(std::time::Duration::from_secs(2));
+            }
+        };
+        if tokio::runtime::Handle::try_current().is_ok() {
+            if let Ok(handle) = std::thread::Builder::new()
+                .name("mio-ffi-shutdown".into())
+                .spawn(teardown)
+            {
+                let _ = handle.join();
+            }
+        } else {
+            teardown();
         }
     }
 }
@@ -383,5 +431,47 @@ mod tests {
 
         server.shutdown();
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn embedded_server_starts_and_drops_cleanly_inside_tokio_runtime_without_panic() {
+        let dir = std::env::temp_dir().join(format!("mio_ffi_async_drop_{}", uuid::Uuid::new_v4()));
+        let server = EmbeddedMioServer::start(EmbeddedConfig {
+            data_dir: dir.clone(),
+            databases_dir: None,
+            node_name: Some("Async Runtime Embed".into()),
+            explicit_token: Some("tok-async-drop".into()),
+            host: None,
+            port: 0,
+        })
+        .expect("embedded server must start cleanly inside an async Tokio runtime");
+
+        let client = reqwest::Client::new();
+        let health: serde_json::Value = client
+            .get(format!("{}/api/v1/health", server.base_url))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        assert_eq!(health["ok"], true);
+
+        // 反例边界 1：在同一 Tokio 异步运行时内直接 drop（触发 stop_inner + rt.block_on + rt.shutdown_timeout）绝不 panic
+        drop(server);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // 反例边界 2：异步运行时内遭遇前置启动错误（如非法 host）必须安全返回 Err，绝不因早构造 Runtime Drop 而 panic
+        let bad_dir = std::env::temp_dir().join(format!("mio_ffi_async_bad_{}", uuid::Uuid::new_v4()));
+        let err = EmbeddedMioServer::start(EmbeddedConfig {
+            data_dir: bad_dir.clone(),
+            databases_dir: None,
+            node_name: Some("Async Bad Host".into()),
+            explicit_token: Some("tok-bad".into()),
+            host: Some("not-an-ip".into()),
+            port: 0,
+        });
+        assert!(err.is_err(), "invalid host must return Err cleanly inside async Tokio runtime");
+        let _ = std::fs::remove_dir_all(&bad_dir);
     }
 }

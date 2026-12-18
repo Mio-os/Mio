@@ -37,6 +37,8 @@ pub mod plugin_host;
 mod plugin_host_domain;
 mod plugin_host_extra;
 pub mod plugin_host_helpers;
+mod plugin_host_messages;
+mod plugin_host_tools;
 pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
@@ -524,6 +526,7 @@ impl AgentKernel {
         let desc_for_search = tool_descriptions.clone();
         let mcp_for_search = mcp_runtime.clone();
         let plug_for_search = plugins.clone();
+        let db_for_search = db.clone();
         registry.register(Arc::new(SearchToolsTool::new(
             Arc::new(move || {
                 let Some(strong) = reg_weak_for_search.get().and_then(Weak::upgrade) else {
@@ -543,7 +546,14 @@ impl AgentKernel {
                     };
                     pairs.push((dto, def));
                 }
-                for dto in mcp_for_search.snapshot().cached_tools {
+                let allowed_mcp = runner::enabled_mcp_server_allowlist(
+                    db_for_search.list_mcp_servers(),
+                    plug_for_search.enabled_plugin_mcp_servers(),
+                );
+                for dto in runner::filter_enabled_mcp_dtos(
+                    mcp_for_search.snapshot().cached_tools,
+                    &allowed_mcp,
+                ) {
                     let def = mio_llm::ToolDefinition {
                         name: dto.name.clone(),
                         description: dto.description.clone(),
@@ -570,6 +580,8 @@ impl AgentKernel {
             &mut registry,
             db.clone(),
             interactions.clone(),
+            events_tx.clone(),
+            runs.clone(),
             plugins.clone(),
             plugin_runtime.quickjs.clone(),
             mcp_runtime.clone(),
@@ -758,5 +770,67 @@ mod tests {
                 reply: None,
             })
             .await;
+    }
+
+    #[tokio::test]
+    async fn search_tools_hides_disabled_and_deleted_mcp_servers_while_showing_enabled() {
+        let dir = std::env::temp_dir().join(format!("mio-search-mcp-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db.clone(), dir.clone());
+
+        let mk_srv = |id: &str, enabled: bool| mio_model::McpServer {
+            id: id.into(),
+            name: id.into(),
+            transport: mio_model::McpTransport::Http,
+            url: "http://127.0.0.1:9".into(),
+            command: String::new(),
+            args: Vec::new(),
+            headers_json: String::new(),
+            enabled,
+        };
+        let mk_dto = |name: &str, group: &str| mio_model::ToolDefinitionDto {
+            name: name.into(),
+            group: group.into(),
+            description: "alpha_needle tool".into(),
+            input_schema: serde_json::Map::new(),
+            source: "MCP".into(),
+            approval: "ASK".into(),
+            access: mio_model::ToolAccess::Read,
+            execution_mode: "AUTO".into(),
+            timeout_ms: None,
+            mcp_ui: None,
+            requires_interaction_host: false,
+            hidden_from_model_catalog: false,
+        };
+
+        let srv_on = mk_srv("srv-on", true);
+        let srv_off = mk_srv("srv-off", false);
+        db.upsert_mcp_server(&srv_on).unwrap();
+        db.upsert_mcp_server(&srv_off).unwrap();
+        kernel
+            .mcp_runtime()
+            .insert_cached_for_test(srv_on, vec![mk_dto("mcp_alpha_on", "mcp:srv-on")]);
+        kernel
+            .mcp_runtime()
+            .insert_cached_for_test(srv_off, vec![mk_dto("mcp_alpha_off", "mcp:srv-off")]);
+        kernel.mcp_runtime().insert_cached_for_test(
+            mk_srv("srv-del", true),
+            vec![mk_dto("mcp_alpha_deleted", "srv-del")],
+        );
+
+        let search_tool = kernel.tools().get("search_tools").expect("search_tools registered");
+        let args = serde_json::json!({ "query": "alpha_needle" });
+        let ctx = mio_tools::ToolCallContext {
+            session_id: "sess-search-mcp".into(),
+            ..mio_tools::ToolCallContext::default()
+        };
+        let out = search_tool.invoke(args.as_object().unwrap(), &ctx).await;
+        assert!(!out.is_error, "got: {}", out.text);
+        assert!(out.text.contains("mcp_alpha_on"), "enabled MCP tool must appear: {}", out.text);
+        assert!(!out.text.contains("mcp_alpha_off"), "disabled MCP tool must be hidden: {}", out.text);
+        assert!(!out.text.contains("mcp_alpha_deleted"), "deleted MCP tool must be hidden: {}", out.text);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

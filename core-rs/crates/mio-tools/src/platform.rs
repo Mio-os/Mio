@@ -56,7 +56,7 @@ pub trait BrowserBackend: Send + Sync {
 
     /// 查询当前浏览器实例运行态（严禁在未启动时拉起进程）。
     async fn session_status(&self) -> Result<BrowserSessionStatus, String> {
-        let tabs = self.list_tabs().await.unwrap_or_default();
+        let tabs = self.list_tabs().await?;
         Ok(BrowserSessionStatus {
             running: !tabs.is_empty(),
             visible: false,
@@ -79,11 +79,23 @@ pub trait BrowserBackend: Send + Sync {
 
     /// 关闭整个浏览器实例并释放进程资源（保留持久化用户配置与 Cookie）。
     async fn close_session(&self) -> Result<String, String> {
-        let tabs = self.list_tabs().await.unwrap_or_default();
+        let tabs = self.list_tabs().await?;
+        let mut closed = 0usize;
+        let mut failed = Vec::new();
         for t in &tabs {
-            let _ = self.close(Some(&t.tab_id)).await;
+            match self.close(Some(&t.tab_id)).await {
+                Ok(_) => closed += 1,
+                Err(e) => failed.push(format!("{}: {e}", t.tab_id)),
+            }
         }
-        Ok(format!("已关闭全部浏览器标签页（共 {} 个）。", tabs.len()))
+        if !failed.is_empty() {
+            return Err(format!(
+                "关闭浏览器标签页时部分失败（成功 {closed}/{}）：{}",
+                tabs.len(),
+                failed.join("；")
+            ));
+        }
+        Ok(format!("已关闭全部浏览器标签页（共 {closed} 个）。"))
     }
 
     async fn open(&self, url: &str) -> Result<BrowserTabInfo, String>;
@@ -122,6 +134,15 @@ pub trait BrowserBackend: Send + Sync {
     ) -> Result<String, String>;
     async fn scroll(&self, tab_id: Option<&str>, delta_y: i32) -> Result<String, String>;
     async fn eval_js(&self, tab_id: Option<&str>, script: &str) -> Result<String, String>;
+    /// 带单次超时提示的页面 JS 执行（默认委托 `eval_js`，各平台后端可覆写以透传底层超时控制）。
+    async fn eval_js_with_timeout(
+        &self,
+        tab_id: Option<&str>,
+        script: &str,
+        _timeout_ms: u64,
+    ) -> Result<String, String> {
+        self.eval_js(tab_id, script).await
+    }
     /// 人工接管（登录/验证码/支付确认）：保留当前页面状态切换可见并置手动控制标志；默认回退弹出可见窗口。
     async fn handoff(&self, reason: &str, kind: &str) -> Result<Value, String> {
         let mut st = self.session_status().await.ok();

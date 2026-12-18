@@ -18,6 +18,66 @@ pub(crate) fn active_privileged(ctx: &ToolCallContext) -> Option<Arc<dyn Privile
     backend.is_active().then(|| Arc::clone(backend))
 }
 
+/// 词法归一化绝对/POSIX 路径：统一分隔符、折叠重复 `/` 与 `.`、解析 `..`，同时报告是否出现过 `..` 段。
+fn lexical_normalize_slash(path: &Path) -> (String, bool) {
+    let raw = path.to_string_lossy().replace('\\', "/");
+    let stripped = raw.strip_prefix("//?/").unwrap_or(&raw);
+    let has_leading_slash = stripped.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    let mut has_parent_dir = false;
+    for seg in stripped.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                has_parent_dir = true;
+                if parts.len() > 1
+                    || (parts.len() == 1 && !parts[0].ends_with(':'))
+                {
+                    parts.pop();
+                }
+            }
+            other => parts.push(other),
+        }
+    }
+    let norm = if has_leading_slash {
+        if parts.is_empty() {
+            "/".to_string()
+        } else {
+            format!("/{}", parts.join("/"))
+        }
+    } else {
+        parts.join("/")
+    };
+    (norm, has_parent_dir)
+}
+
+fn is_protected_normalized_root(norm: &str) -> bool {
+    let trimmed = norm.trim_end_matches('/');
+    // Windows 盘符根（如 "C:" / "c:"）同样受保护
+    if trimmed.len() == 2 && trimmed.as_bytes()[0].is_ascii_alphabetic() && trimmed.as_bytes()[1] == b':' {
+        return true;
+    }
+    matches!(
+        trimmed,
+        "" | "/"
+            | "/system"
+            | "/vendor"
+            | "/product"
+            | "/data"
+            | "/data/data"
+            | "/data/user"
+            | "/data/user/0"
+            | "/proc"
+            | "/dev"
+            | "/sys"
+            | "/etc"
+            | "/sdcard"
+            | "/storage"
+            | "/storage/emulated"
+            | "/storage/emulated/0"
+    )
+}
+
 pub(crate) fn resolve_tool_path(ctx: &ToolCallContext, rel: &str) -> Result<PathBuf, String> {
     let trimmed = rel.trim();
     if trimmed.contains('\0') {
@@ -36,30 +96,38 @@ pub(crate) fn is_protected_delete_root(target: &Path, workspace_root: &Path) -> 
     if target == workspace_root || target.parent().is_none() {
         return true;
     }
-    let norm = target
-        .to_string_lossy()
-        .replace('\\', "/")
-        .trim_end_matches('/')
-        .to_string();
-    matches!(
-        norm.as_str(),
-        "" | "/"
-            | "/system"
-            | "/vendor"
-            | "/product"
-            | "/data"
-            | "/data/data"
-            | "/data/user"
-            | "/data/user/0"
-            | "/proc"
-            | "/dev"
-            | "/sys"
-            | "/etc"
-            | "/sdcard"
-            | "/storage"
-            | "/storage/emulated"
-            | "/storage/emulated/0"
-    )
+    let (norm_target, has_parent_dir) = lexical_normalize_slash(target);
+    // 特权删除路径严禁包含 `..` 段（防止通过符号链接 + `..` 绕过系统根目录守卫）
+    if has_parent_dir
+        || target
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return true;
+    }
+    if is_protected_normalized_root(&norm_target) {
+        return true;
+    }
+    if !workspace_root.as_os_str().is_empty() {
+        let (norm_ws, _) = lexical_normalize_slash(workspace_root);
+        if norm_target == norm_ws
+            || (cfg!(windows) && norm_target.eq_ignore_ascii_case(&norm_ws))
+        {
+            return true;
+        }
+    }
+    if let Ok(canon_target) = std::fs::canonicalize(target) {
+        if let Ok(canon_ws) = std::fs::canonicalize(workspace_root) {
+            if canon_target == canon_ws {
+                return true;
+            }
+        }
+        let (canon_norm, _) = lexical_normalize_slash(&canon_target);
+        if is_protected_normalized_root(&canon_norm) {
+            return true;
+        }
+    }
+    false
 }
 
 pub(crate) async fn priv_list_files(
@@ -327,6 +395,49 @@ mod tests {
         assert!(is_protected_delete_root(Path::new("/data"), &dir));
         assert!(is_protected_delete_root(Path::new("/sdcard"), &dir));
         assert!(!is_protected_delete_root(&dir.join("note.txt"), &dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn protected_delete_root_blocks_normalized_bypasses_and_parent_segments() {
+        let dir = std::env::temp_dir().join(format!("mio-del-guard-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // 反例：P0-3 所有归一化绕过与 `..` 段必须全部拦截
+        for dangerous in [
+            "/data/.",
+            "//data",
+            "///data///",
+            "/data/local/..",
+            "/storage/emulated/0/.",
+            "/data//data/",
+            "/data/user/0/.",
+            "/data/local/tmp/../other",
+            "/system/./",
+            "C:\\",
+            "C:\\.",
+        ] {
+            assert!(
+                is_protected_delete_root(Path::new(dangerous), &dir),
+                "expected protected delete root to reject {dangerous:?}"
+            );
+        }
+        assert!(
+            is_protected_delete_root(&dir.join("."), &dir),
+            "workspace root with trailing /. must be protected"
+        );
+        assert!(
+            is_protected_delete_root(&dir.join("sub/.."), &dir),
+            "workspace root via sub/.. must be protected"
+        );
+
+        // 正例：常规子路径放行
+        assert!(!is_protected_delete_root(
+            Path::new("/data/local/tmp/mio_temp_ok.txt"),
+            &dir
+        ));
+        assert!(!is_protected_delete_root(&dir.join("sub/ok.txt"), &dir));
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

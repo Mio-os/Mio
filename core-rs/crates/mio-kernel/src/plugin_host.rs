@@ -8,7 +8,7 @@ use crate::plugin_host_helpers::{
 use crate::workspace_hooks::WorkspaceHooksManager;
 use crate::AgentKernel;
 use async_trait::async_trait;
-use mio_model::{Assistant, ChatMessagePart, NewChatDto, TavernPreset};
+use mio_model::NewChatDto;
 use mio_plugin::{
     has_permission, PluginDaemonRunner, PluginHostDispatcher, PluginHttpClient, PluginKvStore,
     PluginStore, PluginWebSocketHub, PluginWsConnectRequest, QuickJsPluginRuntime,
@@ -194,7 +194,13 @@ impl PluginHostDispatcher for KernelPluginHost {
                     }
                     let offset = bm.get("offset").and_then(Value::as_u64).unwrap_or(0);
                     let length = bm.get("length").and_then(Value::as_u64);
-                    let (bytes, mime) = media_file_slice(&kernel, reference, offset, length)?;
+                    let k_bg = kernel.clone();
+                    let ref_bg = reference.to_string();
+                    let (bytes, mime) = tokio::task::spawn_blocking(move || {
+                        media_file_slice(&k_bg, &ref_bg, offset, length)
+                    })
+                    .await
+                    .map_err(|e| format!("读取上传媒体分片线程异常：{e}"))??;
                     Some((bytes, Some(mime)))
                 } else {
                     None
@@ -250,417 +256,26 @@ impl PluginHostDispatcher for KernelPluginHost {
                 || bridge_name.starts_with("__mio_providers_")
                 || bridge_name.starts_with("__mio_mcp_") =>
             {
-                handle_db_bridges(&kernel, bridge_name, &args).await
+                crate::plugin_host_messages::handle_db_bridges(
+                    &kernel,
+                    permissions,
+                    bridge_name,
+                    &args,
+                )
+                .await
             }
             _ if bridge_name.starts_with("__mio_agent_") || bridge_name == "__mio_llm_complete" => {
                 handle_agent_llm_bridges(&kernel, plugin_id, permissions, bridge_name, &args).await
             }
-            _ => handle_media_voice_tools_data(&kernel, plugin_id, bridge_name, &args).await,
+            _ => {
+                handle_media_voice_tools_data(&kernel, plugin_id, permissions, bridge_name, &args)
+                    .await
+            }
         };
         if res.is_ok() {
             crate::plugin_host_helpers::emit_plugin_write_invalidate(&kernel, bridge_name, &args);
         }
         res
-    }
-}
-
-async fn handle_db_bridges(
-    kernel: &AgentKernel,
-    bridge_name: &str,
-    args: &[String],
-) -> Result<Option<String>, String> {
-    let db = kernel.db().clone();
-    match bridge_name {
-        "__mio_sessions_list" => {
-            let q: Value = args
-                .first()
-                .and_then(|s| serde_json::from_str(s).ok())
-                .unwrap_or_else(|| json!({}));
-            let aid = q
-                .get("assistantId")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned);
-            let limit = q
-                .get("limit")
-                .and_then(Value::as_u64)
-                .filter(|&v| v > 0)
-                .unwrap_or(50)
-                .clamp(1, 200) as usize;
-            let list = db
-                .run_blocking(move |d| d.list_sessions(aid.as_deref(), None))
-                .await
-                .map_err(|e| e.to_string())?;
-            let out: Vec<_> = list.into_iter().take(limit).collect();
-            Ok(Some(serde_json::to_string(&out).map_err(|e| e.to_string())?))
-        }
-        "__mio_sessions_get" => {
-            let id = req_arg(args, 0, "sessionId")?;
-            let item = db
-                .run_blocking(move |d| d.get_session(&id))
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&item).map_err(|e| e.to_string())?))
-        }
-        "__mio_sessions_get_config" => {
-            let id = req_arg(args, 0, "sessionId")?;
-            let cfg = db
-                .run_blocking(move |d| d.get_session_config(&id))
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&cfg).map_err(|e| e.to_string())?))
-        }
-        "__mio_sessions_create" => {
-            let v: Value = args
-                .first()
-                .and_then(|s| serde_json::from_str(s).ok())
-                .unwrap_or_else(|| json!({}));
-            let title_opt = v
-                .get("title")
-                .and_then(Value::as_str)
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned);
-            let req = NewChatDto {
-                assistant_id: v
-                    .get("assistantId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
-                model_id: v
-                    .get("modelId")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string(),
-                workspace_id: v
-                    .get("workspaceId")
-                    .and_then(Value::as_str)
-                    .map(ToOwned::to_owned),
-                draft_config: v.get("draftConfig").filter(|x| !x.is_null()).cloned(),
-                workspace: v.get("workspace").filter(|x| !x.is_null()).cloned(),
-            };
-            let mut created = kernel.create_session(&req).await?;
-            if let Some(title) = title_opt {
-                let cid = created.id.clone();
-                let t = title.clone();
-                let _ = db.run_blocking(move |d| d.rename_session(&cid, &t)).await;
-                created.title = title;
-            }
-            Ok(Some(
-                serde_json::to_string(&created).map_err(|e| e.to_string())?,
-            ))
-        }
-        "__mio_sessions_update" => {
-            let id = req_arg(args, 0, "sessionId")?;
-            let patch: Value = args
-                .get(1)
-                .and_then(|s| serde_json::from_str(s).ok())
-                .unwrap_or_else(|| json!({}));
-            let updated = db
-                .run_blocking(move |d| {
-                    if let Some(title) = patch.get("title").and_then(Value::as_str) {
-                        d.rename_session(&id, title)?;
-                    }
-                    if let Some(aid) = patch.get("assistantId").and_then(Value::as_str) {
-                        d.set_session_assistant(&id, Some(aid))?;
-                    }
-                    d.get_session(&id)
-                })
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(
-                serde_json::to_string(&updated).map_err(|e| e.to_string())?,
-            ))
-        }
-        "__mio_sessions_update_config" => {
-            let id = req_arg(args, 0, "sessionId")?;
-            let patch: Value = args
-                .get(1)
-                .and_then(|s| serde_json::from_str(s).ok())
-                .ok_or_else(|| "mio.sessions.updateConfig 缺少 JSON 对象".to_string())?;
-            let merged = db
-                .run_blocking(move |d| match d.put_session_config_materialized(&id, &patch)? {
-                    Ok(saved) => Ok(saved),
-                    Err(mio_db::SessionConfigOpError::NotFound) => {
-                        Err(mio_db::DbError::Rejected(format!("会话 {id} 不存在")))
-                    }
-                    Err(mio_db::SessionConfigOpError::Invalid(msg)) => {
-                        Err(mio_db::DbError::Rejected(msg))
-                    }
-                })
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&merged).map_err(|e| e.to_string())?))
-        }
-        "__mio_sessions_delete" => {
-            let id = req_arg(args, 0, "sessionId")?;
-            let ok = kernel.delete_session_clean(&id).await.is_ok();
-            Ok(Some(if ok { "true".into() } else { "false".into() }))
-        }
-        "__mio_sessions_fork" => {
-            let id = req_arg(args, 0, "sessionId")?;
-            let new_id = db
-                .run_blocking(move |d| d.branch_session(&id))
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(json!({ "sessionId": new_id }).to_string()))
-        }
-        "__mio_messages_list" => {
-            let sid = req_arg(args, 0, "sessionId")?;
-            let q: Value = args
-                .get(1)
-                .and_then(|s| serde_json::from_str(s).ok())
-                .unwrap_or_else(|| json!({}));
-            let limit = q
-                .get("limit")
-                .and_then(Value::as_u64)
-                .filter(|&v| v > 0)
-                .unwrap_or(50)
-                .clamp(1, 200) as usize;
-            let role_filter = q
-                .get("role")
-                .and_then(Value::as_str)
-                .map(str::to_ascii_lowercase);
-            let tl = db
-                .run_blocking(move |d| d.get_timeline(&sid))
-                .await
-                .map_err(|e| e.to_string())?;
-            let mut msgs: Vec<_> = tl
-                .messages
-                .into_iter()
-                .filter(|m| {
-                    role_filter.as_deref().is_none_or(|rf| {
-                        m.role.as_db_str().eq_ignore_ascii_case(rf)
-                    })
-                })
-                .collect();
-            if msgs.len() > limit {
-                msgs = msgs.split_off(msgs.len() - limit);
-            }
-            Ok(Some(serde_json::to_string(&msgs).map_err(|e| e.to_string())?))
-        }
-        "__mio_messages_get" => {
-            let _sid = req_arg(args, 0, "sessionId")?;
-            let mid = req_arg(args, 1, "messageId")?;
-            let msg = db
-                .run_blocking(move |d| d.get_message(&mid))
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&msg).map_err(|e| e.to_string())?))
-        }
-        "__mio_messages_append" => {
-            let sid = req_arg(args, 0, "sessionId")?;
-            let input: Value = args
-                .get(1)
-                .and_then(|s| serde_json::from_str(s).ok())
-                .unwrap_or_else(|| json!({}));
-            let text = input
-                .get("text")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
-            let role = input
-                .get("role")
-                .and_then(Value::as_str)
-                .unwrap_or("user")
-                .to_string();
-            let mid = uuid::Uuid::new_v4().to_string();
-            let parts = vec![ChatMessagePart::Text { content: text }];
-            let now = crate::runner::now_epoch_ms();
-            let saved = db
-                .run_blocking(move |d| {
-                    if role.eq_ignore_ascii_case("assistant") {
-                        d.append_assistant(&sid, &mid, &parts, None, now, Some(now))
-                    } else {
-                        d.append_user(&sid, &mid, &parts, "external")
-                    }
-                })
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&saved).map_err(|e| e.to_string())?))
-        }
-        "__mio_messages_delete" => {
-            let _sid = req_arg(args, 0, "sessionId")?;
-            let mid = req_arg(args, 1, "messageId")?;
-            let ok = db
-                .run_blocking(move |d| d.delete_message(&mid))
-                .await
-                .is_ok();
-            Ok(Some(if ok { "true".into() } else { "false".into() }))
-        }
-        "__mio_assistants_list" => {
-            let list = db
-                .run_blocking(|d| d.list_assistants())
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&list).map_err(|e| e.to_string())?))
-        }
-        "__mio_assistants_get" => {
-            let id = req_arg(args, 0, "assistantId")?;
-            let item = db
-                .run_blocking(move |d| d.get_assistant(&id))
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&item).map_err(|e| e.to_string())?))
-        }
-        "__mio_assistants_default" => {
-            let item = db
-                .run_blocking(|d| {
-                    let sel = d.get_selection().unwrap_or_default();
-                    if !sel.assistant_id.is_empty() {
-                        if let Some(a) = d.get_assistant(&sel.assistant_id)? {
-                            return Ok(Some(a));
-                        }
-                    }
-                    Ok(d.list_assistants()?.into_iter().next())
-                })
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&item).map_err(|e| e.to_string())?))
-        }
-        "__mio_assistants_config" => {
-            let id = req_arg(args, 0, "assistantId")?;
-            let cfg = db
-                .run_blocking(move |d| {
-                    let a = d.get_assistant(&id)?;
-                    Ok(a.map(|_| d.get_global_config().unwrap_or_else(|_| json!({}))))
-                })
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&cfg).map_err(|e| e.to_string())?))
-        }
-        "__mio_assistants_create" | "__mio_assistants_update" => {
-            let raw = if bridge_name == "__mio_assistants_create" {
-                args.first().map(String::as_str).unwrap_or("{}")
-            } else {
-                args.get(1).map(String::as_str).unwrap_or("{}")
-            };
-            let mut a: Assistant =
-                serde_json::from_str(raw).map_err(|e| format!("assistant 参数非法：{e}"))?;
-            if bridge_name == "__mio_assistants_update" {
-                a.id = req_arg(args, 0, "assistantId")?;
-            } else if a.id.trim().is_empty() {
-                a.id = uuid::Uuid::new_v4().to_string();
-            }
-            let out = a.clone();
-            db.run_blocking(move |d| d.upsert_assistant(&a))
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&out).map_err(|e| e.to_string())?))
-        }
-        "__mio_assistants_delete" => {
-            let id = req_arg(args, 0, "assistantId")?;
-            let ok = db
-                .run_blocking(move |d| d.delete_assistant(&id))
-                .await
-                .is_ok();
-            Ok(Some(if ok { "true".into() } else { "false".into() }))
-        }
-        "__mio_models_list" => {
-            let list = db
-                .run_blocking(|d| d.list_models(None))
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&list).map_err(|e| e.to_string())?))
-        }
-        "__mio_models_default" => {
-            let item = db
-                .run_blocking(|d| {
-                    let sel = d.get_selection().unwrap_or_default();
-                    let list = d.list_models(None)?;
-                    Ok(list
-                        .iter()
-                        .find(|m| m.id == sel.model_id || m.wire_id == sel.model_id)
-                        .or_else(|| list.first())
-                        .cloned())
-                })
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&item).map_err(|e| e.to_string())?))
-        }
-        "__mio_presets_list" => {
-            let list = db
-                .run_blocking(|d| d.list_presets())
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&list).map_err(|e| e.to_string())?))
-        }
-        "__mio_presets_get" => {
-            let id = req_arg(args, 0, "id")?;
-            let item = db
-                .run_blocking(move |d| d.get_preset(&id))
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&item).map_err(|e| e.to_string())?))
-        }
-        "__mio_presets_upsert" => {
-            let raw = args.first().map(String::as_str).unwrap_or("{}");
-            let p: TavernPreset =
-                serde_json::from_str(raw).map_err(|e| format!("preset 参数非法：{e}"))?;
-            let out = p.clone();
-            db.run_blocking(move |d| d.upsert_preset(&p))
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&out).map_err(|e| e.to_string())?))
-        }
-        "__mio_presets_delete" => {
-            let id = req_arg(args, 0, "id")?;
-            let ok = db.run_blocking(move |d| d.delete_preset(&id)).await.is_ok();
-            Ok(Some(if ok { "true".into() } else { "false".into() }))
-        }
-        "__mio_settings_get" => {
-            let cfg = db
-                .run_blocking(|d| d.get_global_config())
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&cfg).map_err(|e| e.to_string())?))
-        }
-        "__mio_settings_update" => {
-            let patch: Value = args
-                .first()
-                .and_then(|s| serde_json::from_str(s).ok())
-                .unwrap_or_else(|| json!({}));
-            let merged = db
-                .run_blocking(move |d| {
-                    let mut cur = d.get_global_config()?;
-                    if let (Some(base), Some(ov)) = (cur.as_object_mut(), patch.as_object()) {
-                        for (k, v) in ov {
-                            base.insert(k.clone(), v.clone());
-                        }
-                    }
-                    d.put_global_config(&cur)?;
-                    Ok(cur)
-                })
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(Some(serde_json::to_string(&merged).map_err(|e| e.to_string())?))
-        }
-        "__mio_stats_summary" => {
-            let st = kernel.compute_usage_stats().await?;
-            Ok(Some(serde_json::to_string(&st).map_err(|e| e.to_string())?))
-        }
-        "__mio_providers_list" => {
-            let mut list = db
-                .run_blocking(|d| d.list_providers())
-                .await
-                .map_err(|e| e.to_string())?;
-            for p in &mut list {
-                p.api_key.clear();
-            }
-            Ok(Some(serde_json::to_string(&list).map_err(|e| e.to_string())?))
-        }
-        "__mio_mcp_list" => {
-            let mut list = db
-                .run_blocking(|d| d.list_mcp_servers())
-                .await
-                .map_err(|e| e.to_string())?;
-            for s in &mut list {
-                s.headers_json = "{}".to_string();
-            }
-            Ok(Some(serde_json::to_string(&list).map_err(|e| e.to_string())?))
-        }
-        other => Err(format!("未知数据库桥接方法：{other}")),
     }
 }
 
@@ -764,8 +379,7 @@ async fn handle_agent_llm_bridges(
                 .first()
                 .and_then(|s| serde_json::from_str(s).ok())
                 .unwrap_or_else(|| json!({}));
-            let allow_tools = has_permission(permissions, "tools.invoke");
-            let out = run_isolated_agent_task(kernel, &input, allow_tools).await?;
+            let out = run_isolated_agent_task(kernel, &input, permissions).await?;
             Ok(Some(out.to_string()))
         }
         "__mio_llm_complete" => {

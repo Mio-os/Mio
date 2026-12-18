@@ -9,16 +9,13 @@ import com.mine.mio.core.browser.sanitizeReadSelector
 import com.mine.mio.core.browser.toToolResult
 import com.mine.mio.core.tools.local.webgrab.WebGrabTextFormat
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
@@ -43,9 +40,9 @@ internal object AndroidBrowserHostBridge {
                 val raw = backend.sessionStatus()
                 val tabs = normalizeTabsArray(raw["tabs"] as? JsonArray)
                 buildJsonObject {
-                    put("running", raw["running"]?.jsonPrimitive?.booleanOrNull ?: false)
-                    put("visible", raw["visible"]?.jsonPrimitive?.booleanOrNull ?: false)
-                    put("desktopMode", raw["desktop"]?.jsonPrimitive?.booleanOrNull ?: false)
+                    put("running", raw.optBool("running") ?: false)
+                    put("visible", raw.optBool("visible") ?: false)
+                    put("desktopMode", raw.optBool("desktop") ?: false)
                     put("backend", "android-webview")
                     put("available", true)
                     put("tabs", tabs)
@@ -391,7 +388,13 @@ internal object AndroidBrowserHostBridge {
     }
 
     private suspend fun resolveActiveUrl(backend: BrowserBackend): String =
-        runCatching { backend.sessionStatus().optStr("url").orEmpty() }.getOrDefault("")
+        try {
+            backend.sessionStatus().optStr("url").orEmpty()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+            ""
+        }
 
     private fun ensureOpenSucceeded(res: BrowserResult, url: String) {
         if (res.status == "ready" || res.status == "navigation_observed") return
@@ -448,13 +451,4 @@ internal object AndroidBrowserHostBridge {
         put("url", url)
         put("active", active)
     }
-
-    private fun JsonObject.str(key: String): String =
-        (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content.orEmpty()
-    private fun JsonObject.optStr(key: String): String? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-    private fun JsonObject.optBool(key: String): Boolean? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull
-    private fun JsonObject.optInt(key: String): Int? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull
 }
