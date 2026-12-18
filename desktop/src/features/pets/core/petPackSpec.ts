@@ -7,6 +7,7 @@ export const BUILTIN_GHOST_CAT_ID = "builtin:ghost_cat";
 export const BUILTIN_GHOST_CAT_NAME = "幽灵小猫";
 export const MAX_PET_ZIP_BYTES = 64 * 1024 * 1024; // 64 MiB（对齐安卓）
 export const MAX_PET_ZIP_ENTRIES = 512;
+export const MAX_PET_CLIP_FRAMES = 256;
 
 export const BUILTIN_PET_PACK_ENTRIES: readonly PetPackEntry[] = [
   { id: BUILTIN_PACK_ID, name: BUILTIN_PACK_NAME, builtIn: true, clipCount: 12, format: "builtin" },
@@ -218,6 +219,9 @@ export function parseMioPetManifest(
         ? spec.frames
         : null;
     if (rawFiles && rawFiles.length > 0) {
+      if (rawFiles.length > MAX_PET_CLIP_FRAMES) {
+        throw new Error(`动作 ${clipId} 的帧数超过 ${MAX_PET_CLIP_FRAMES} 上限`);
+      }
       const files = rawFiles.map((f) => normalizeZipEntryPath(String(f)));
       for (const f of files) {
         if (!availableFiles.has(f)) throw new Error(`动画帧文件缺失：${f}`);
@@ -226,10 +230,48 @@ export function parseMioPetManifest(
     } else if (typeof spec.file === "string" || typeof spec.spritesheet === "string") {
       const file = normalizeZipEntryPath(String(spec.file || spec.spritesheet));
       if (!availableFiles.has(file)) throw new Error(`精灵图文件缺失：${file}`);
-      const cols = Math.max(1, Number(spec.cols) || 1);
-      const rows = Math.max(1, Number(spec.rows) || 1);
-      const frames = Math.max(1, Number(spec.frames) || cols);
-      const startRow = Math.max(0, Number(spec.startRow) || 0);
+      const cols = spec.cols === undefined ? 1 : Number(spec.cols);
+      if (
+        (spec.cols !== undefined && typeof spec.cols !== "number") ||
+        !Number.isInteger(cols) ||
+        cols < 1 ||
+        cols > MAX_PET_CLIP_FRAMES
+      ) {
+        throw new Error(`动作 ${clipId} 的 cols 必须为 1~${MAX_PET_CLIP_FRAMES} 的整数`);
+      }
+      const rows = spec.rows === undefined ? 1 : Number(spec.rows);
+      if (
+        (spec.rows !== undefined && typeof spec.rows !== "number") ||
+        !Number.isInteger(rows) ||
+        rows < 1 ||
+        rows > MAX_PET_CLIP_FRAMES
+      ) {
+        throw new Error(`动作 ${clipId} 的 rows 必须为 1~${MAX_PET_CLIP_FRAMES} 的整数`);
+      }
+      const frames = spec.frames === undefined ? cols : Number(spec.frames);
+      if (
+        (spec.frames !== undefined && typeof spec.frames !== "number") ||
+        !Number.isInteger(frames) ||
+        frames < 1 ||
+        frames > MAX_PET_CLIP_FRAMES
+      ) {
+        throw new Error(`动作 ${clipId} 的 frames 必须为 1~${MAX_PET_CLIP_FRAMES} 的整数`);
+      }
+      const startRow = spec.startRow === undefined ? 0 : Number(spec.startRow);
+      if (
+        (spec.startRow !== undefined && typeof spec.startRow !== "number") ||
+        !Number.isInteger(startRow) ||
+        startRow < 0 ||
+        startRow >= rows
+      ) {
+        throw new Error(`动作 ${clipId} 的 startRow 超出有效范围`);
+      }
+      const maxAvailableFrames = (rows - startRow) * cols;
+      if (frames > maxAvailableFrames) {
+        throw new Error(
+          `动作 ${clipId} 的 frames (${frames}) 超出精灵图可用格数 (${maxAvailableFrames})`,
+        );
+      }
       clips[clipId] = { kind: "spritesheet", file, cols, rows, frames, startRow, fps, loop };
     }
   }

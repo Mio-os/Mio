@@ -136,10 +136,13 @@ export function PetQuickInputPanel({
   const [err, setErr] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<ActiveVoiceRecorder | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     inputRef.current?.focus();
     return () => {
+      mountedRef.current = false;
       recorderRef.current?.cancel();
       recorderRef.current = null;
     };
@@ -151,6 +154,7 @@ export function PetQuickInputPanel({
     setSending(true);
     setErr(null);
     const errorMsg = await onSend(clean);
+    if (!mountedRef.current) return;
     setSending(false);
     if (errorMsg) {
       setErr(errorMsg);
@@ -169,14 +173,19 @@ export function PetQuickInputPanel({
       setErr(null);
       try {
         const recognized = await rec.stopAndTranscribe();
+        if (!mountedRef.current) return;
         if (recognized.trim()) {
           setText((prev) => (prev ? `${prev} ${recognized.trim()}` : recognized.trim()));
           inputRef.current?.focus();
         }
       } catch (e) {
-        setErr(e instanceof Error ? e.message : String(e));
+        if (mountedRef.current) {
+          setErr(e instanceof Error ? e.message : String(e));
+        }
       } finally {
-        setTranscribing(false);
+        if (mountedRef.current) {
+          setTranscribing(false);
+        }
       }
       return;
     }
@@ -186,10 +195,17 @@ export function PetQuickInputPanel({
     }
     setErr(null);
     try {
-      recorderRef.current = await startVoiceRecording(client);
+      const rec = await startVoiceRecording(client);
+      if (!mountedRef.current) {
+        rec.cancel();
+        return;
+      }
+      recorderRef.current = rec;
       setRecording(true);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      if (mountedRef.current) {
+        setErr(e instanceof Error ? e.message : String(e));
+      }
     }
   }
 

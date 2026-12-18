@@ -72,7 +72,7 @@ interface CreationState {
 
   hydrate: (client: MioBackendClient, force?: boolean) => Promise<void>;
   resetForNodeSwitch: () => void;
-  refreshWorks: (client: MioBackendClient) => Promise<void>;
+  refreshWorks: (client: MioBackendClient, expectedEpoch?: number) => Promise<void>;
   invalidateProfiles: () => void;
   ensureImageBlobUrl: (client: MioBackendClient, reference: string) => Promise<string | null>;
   ensureVideoBlobUrl: (client: MioBackendClient, taskId: string) => Promise<string | null>;
@@ -149,6 +149,8 @@ export const useCreationStore = create<CreationState>((set, get) => ({
       failedBlobs: {},
       loading: false,
       hydratedAt: 0,
+      generatingImage: false,
+      submittingVideo: false,
       error: null,
       notice: null,
     });
@@ -169,8 +171,8 @@ export const useCreationStore = create<CreationState>((set, get) => ({
       try {
         const [models, providers, imageProfiles, videoProfiles, images, comfyJobs, videoTasks] =
           await Promise.all([
-            client.listModels().catch(() => []),
-            client.listProviders().catch(() => []),
+            client.listModels(),
+            client.listProviders(),
             client.listImageProfiles(),
             client.listVideoProfiles(),
             client.listMediaImages(),
@@ -206,8 +208,9 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     return run;
   },
 
-  async refreshWorks(client) {
-    const epoch = creationEpoch;
+  async refreshWorks(client, expectedEpoch) {
+    const epoch = expectedEpoch ?? creationEpoch;
+    if (epoch !== creationEpoch) return;
     try {
       const [images, comfyJobs, videoTasks] = await Promise.all([
         client.listMediaImages(),
@@ -305,18 +308,27 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     if (!profileId) return null;
     if (profileId in get().videoWorkflows) return get().videoWorkflows[profileId];
     const epoch = creationEpoch;
-    const wf = await client.getVideoWorkflow(profileId).catch(() => null);
-    if (epoch !== creationEpoch) return null;
-    set((s) => ({ videoWorkflows: { ...s.videoWorkflows, [profileId]: wf } }));
-    return wf;
+    try {
+      const wf = await client.getVideoWorkflow(profileId);
+      if (epoch !== creationEpoch) return null;
+      set((s) => ({ videoWorkflows: { ...s.videoWorkflows, [profileId]: wf } }));
+      return wf;
+    } catch (err) {
+      if (epoch === creationEpoch) {
+        set({ error: err instanceof Error ? err.message : String(err) });
+      }
+      return null;
+    }
   },
 
   async generateImage(client, source, rawPrompt, aspectRatio, comfyArgs) {
+    if (get().generatingImage) return;
     const prompt = rawPrompt.trim();
     const isComfy =
       source.mode === "ADVANCED" &&
       isWorkflowMediaProtocol(get().imageProfiles.find((p) => p.id === source.id)?.protocol);
     if (!prompt && !isComfy) return;
+    const epoch = creationEpoch;
     set({ generatingImage: true, error: null, notice: null });
     try {
       const st = get();
@@ -330,7 +342,9 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           modelName: model.wireId,
           prompt,
         });
+        if (epoch !== creationEpoch) return;
         const b64 = await blobToBase64(blob);
+        if (epoch !== creationEpoch) return;
         await client.publishCreation({
           base64: b64,
           mime: inferImageMime(blob),
@@ -341,7 +355,9 @@ export const useCreationStore = create<CreationState>((set, get) => ({
             prompt,
           },
         });
-        await get().refreshWorks(client);
+        if (epoch !== creationEpoch) return;
+        await get().refreshWorks(client, epoch);
+        if (epoch !== creationEpoch) return;
         set({ notice: "图片已生成并收入创作库" });
       } else {
         const profile = st.imageProfiles.find((p) => p.id === source.id);
@@ -354,17 +370,22 @@ export const useCreationStore = create<CreationState>((set, get) => ({
             owner: "library",
             operation: makeOpId(),
           });
-          await get().refreshWorks(client);
+          if (epoch !== creationEpoch) return;
+          await get().refreshWorks(client, epoch);
+          if (epoch !== creationEpoch) return;
           set({ notice: "ComfyUI 生图作业已提交" });
         } else {
           const access = await client.getImageProfileAccess(profile.id);
+          if (epoch !== creationEpoch) return;
           const blob = await client.generateAdvancedImage({
             profile,
             apiKey: access?.apiKey ?? "",
             prompt,
             aspectRatio: aspectRatio || profile.aspectRatio || "1:1",
           });
+          if (epoch !== creationEpoch) return;
           const b64 = await blobToBase64(blob);
+          if (epoch !== creationEpoch) return;
           await client.publishCreation({
             base64: b64,
             mime: inferImageMime(blob),
@@ -375,32 +396,45 @@ export const useCreationStore = create<CreationState>((set, get) => ({
               prompt,
             },
           });
-          await get().refreshWorks(client);
+          if (epoch !== creationEpoch) return;
+          await get().refreshWorks(client, epoch);
+          if (epoch !== creationEpoch) return;
           set({ notice: "图片已生成并收入创作库" });
         }
       }
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err) });
+      if (epoch === creationEpoch) {
+        set({ error: err instanceof Error ? err.message : String(err) });
+      }
     } finally {
-      set({ generatingImage: false });
+      if (epoch === creationEpoch) {
+        set({ generatingImage: false });
+      }
     }
   },
 
   async resumeComfyJob(client, id) {
+    const epoch = creationEpoch;
     set({ error: null });
     try {
       await client.resumeComfyImageJob(id, "library");
-      await get().refreshWorks(client);
+      if (epoch !== creationEpoch) return;
+      await get().refreshWorks(client, epoch);
+      if (epoch !== creationEpoch) return;
       set({ notice: "已恢复 ComfyUI 作业" });
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err) });
+      if (epoch === creationEpoch) {
+        set({ error: err instanceof Error ? err.message : String(err) });
+      }
     }
   },
 
   async deleteImage(client, reference) {
+    const epoch = creationEpoch;
     set({ error: null });
     try {
       await client.deleteMediaImages([reference]);
+      if (epoch !== creationEpoch) return;
       const oldUrl = get().blobUrls[`img:${reference}`];
       if (oldUrl) URL.revokeObjectURL(oldUrl);
       set((s) => {
@@ -413,13 +447,17 @@ export const useCreationStore = create<CreationState>((set, get) => ({
         };
       });
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err) });
+      if (epoch === creationEpoch) {
+        set({ error: err instanceof Error ? err.message : String(err) });
+      }
     }
   },
 
   async submitVideo(client, profileId, rawPrompt, comfyArgs) {
+    if (get().submittingVideo) return;
     const prompt = rawPrompt.trim();
     if (!profileId || (!prompt && !comfyArgs)) return;
+    const epoch = creationEpoch;
     set({ submittingVideo: true, error: null, notice: null });
     try {
       await client.submitVideoTask({
@@ -429,36 +467,52 @@ export const useCreationStore = create<CreationState>((set, get) => ({
         operation: makeOpId(),
         arguments: comfyArgs,
       });
-      await get().refreshWorks(client);
+      if (epoch !== creationEpoch) return;
+      await get().refreshWorks(client, epoch);
+      if (epoch !== creationEpoch) return;
       set({ notice: "视频任务已提交队列" });
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err) });
+      if (epoch === creationEpoch) {
+        set({ error: err instanceof Error ? err.message : String(err) });
+      }
     } finally {
-      set({ submittingVideo: false });
+      if (epoch === creationEpoch) {
+        set({ submittingVideo: false });
+      }
     }
   },
 
   async stopVideo(client, id) {
+    const epoch = creationEpoch;
     try {
       await client.stopVideoTask(id);
-      await get().refreshWorks(client);
+      if (epoch !== creationEpoch) return;
+      await get().refreshWorks(client, epoch);
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err) });
+      if (epoch === creationEpoch) {
+        set({ error: err instanceof Error ? err.message : String(err) });
+      }
     }
   },
 
   async resumeVideo(client, id) {
+    const epoch = creationEpoch;
     try {
       await client.resumeVideoTask(id);
-      await get().refreshWorks(client);
+      if (epoch !== creationEpoch) return;
+      await get().refreshWorks(client, epoch);
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err) });
+      if (epoch === creationEpoch) {
+        set({ error: err instanceof Error ? err.message : String(err) });
+      }
     }
   },
 
   async deleteVideo(client, id) {
+    const epoch = creationEpoch;
     try {
       await client.deleteVideoTask(id);
+      if (epoch !== creationEpoch) return;
       const oldUrl = get().blobUrls[`vid:${id}`];
       if (oldUrl) URL.revokeObjectURL(oldUrl);
       set((s) => {
@@ -471,7 +525,9 @@ export const useCreationStore = create<CreationState>((set, get) => ({
         };
       });
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err) });
+      if (epoch === creationEpoch) {
+        set({ error: err instanceof Error ? err.message : String(err) });
+      }
     }
   },
 }));

@@ -2,6 +2,7 @@ import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/socketContract";
 import type { ChatMessage } from "@/api/types";
 import { makeClientId, type BannerErrorRetry, type ChatState } from "./chatServerEvents";
+import { getConfigNodeEpoch } from "./chatSessionConfigActions";
 import { bumpSessionDomain } from "./chatStreamLifecycle";
 
 type SetState = StoreApi<ChatState>["setState"];
@@ -69,8 +70,10 @@ export async function runRegenerateMessage(
   const singletonVersions: Record<string, string[]> = {};
   for (const m of truncatedMessages) singletonVersions[m.id] = [m.id];
 
+  const startNodeEpoch = getConfigNodeEpoch();
   const replyId = makeClientId("reply");
   const rollback = (errorMsg?: string) => {
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     bumpSessionDomain(sid, "liveState");
     set((s) => {
       const nextGen = { ...s.generatingSessions };
@@ -109,6 +112,7 @@ export async function runRegenerateMessage(
       },
     }));
     const runId = await client.regenerateMessage(sid, messageId, replyId);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     if (!runId) {
       rollback("未能开始重新生成（当前会话正忙或目标不可重生成）");
     }
@@ -125,13 +129,17 @@ export async function runDeleteMessage(
 ): Promise<void> {
   const sid = get().activeSessionId;
   if (!client || !sid) return;
+  const startNodeEpoch = getConfigNodeEpoch();
   try {
     await client.deleteMessage(sid, messageId);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     const tl = await client.getTimeline(sid);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     if (get().activeSessionId === sid) {
       set({ messages: tl.messages, versions: tl.versions, bannerErrorRetry: null });
     }
   } catch (err) {
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     set({
       bannerError: err instanceof Error ? err.message : String(err),
       bannerErrorRetry: null,
@@ -149,9 +157,12 @@ export async function runSelectVersion(
   const sid = state.activeSessionId;
   if (!client || !sid || state.generatingSessions[sid]) return;
   if (state.messages.some((m) => m.role === "User")) return;
+  const startNodeEpoch = getConfigNodeEpoch();
   try {
     const ok = await client.selectVersion(sid, versionId);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     const tl = await client.getTimeline(sid);
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     if (get().activeSessionId === sid) {
       set({
         messages: tl.messages,
@@ -162,6 +173,7 @@ export async function runSelectVersion(
       });
     }
   } catch (err) {
+    if (getConfigNodeEpoch() !== startNodeEpoch) return;
     set({
       bannerError: err instanceof Error ? err.message : String(err),
       bannerErrorRetry: null,

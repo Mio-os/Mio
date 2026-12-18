@@ -19,9 +19,27 @@ interface HostDirectoryBrowserPanelProps {
   footer?: ReactNode;
 }
 
-function splitBreadcrumbs(rawPath: string): { label: string; path: string }[] {
+export function splitBreadcrumbs(rawPath: string): { label: string; path: string }[] {
   const trimmed = rawPath.trim();
   if (!trimmed) return [];
+
+  if (/^(\\\\|\/\/)[^\\/]+/.test(trimmed)) {
+    const parts = trimmed.replace(/^[\\/]+/, "").split(/[\\/]+/).filter(Boolean);
+    if (parts.length === 0) return [];
+    if (parts.length === 1) {
+      const hostRoot = `\\\\${parts[0]}`;
+      return [{ label: hostRoot, path: hostRoot }];
+    }
+    const shareRoot = `\\\\${parts[0]}\\${parts[1]}`;
+    const crumbs: { label: string; path: string }[] = [{ label: shareRoot, path: shareRoot }];
+    let acc = shareRoot;
+    for (let i = 2; i < parts.length; i++) {
+      acc = `${acc}\\${parts[i]}`;
+      crumbs.push({ label: parts[i], path: acc });
+    }
+    return crumbs;
+  }
+
   const isWindows = /^[a-zA-Z]:/.test(trimmed);
   const sep = isWindows ? "\\" : "/";
   const normalized = trimmed.replace(/[\\/]+/g, sep);
@@ -30,7 +48,7 @@ function splitBreadcrumbs(rawPath: string): { label: string; path: string }[] {
   if (!isWindows) {
     crumbs.push({ label: "/", path: "/" });
   }
-  let acc = isWindows ? "" : "";
+  let acc = "";
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i];
     if (isWindows && i === 0) {
@@ -67,6 +85,7 @@ export function HostDirectoryBrowserPanel({
 }: HostDirectoryBrowserPanelProps) {
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
   const breadcrumbRef = useRef<HTMLDivElement | null>(null);
 
   const crumbs = splitBreadcrumbs(listing.currentPath);
@@ -103,12 +122,21 @@ export function HostDirectoryBrowserPanel({
     };
   }, [listing.currentPath, loaded]);
 
+  useEffect(() => {
+    setCreateError(null);
+  }, [listing.currentPath]);
+
   async function submitNewFolder() {
     const clean = folderName.trim();
     if (!clean || creating) return;
-    await onCreateDirectory(clean);
-    setFolderName("");
-    setShowNewFolder(false);
+    setCreateError(null);
+    try {
+      await onCreateDirectory(clean);
+      setFolderName("");
+      setShowNewFolder(false);
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : String(err));
+    }
   }
 
   return (
@@ -121,7 +149,10 @@ export function HostDirectoryBrowserPanel({
             label="新建文件夹"
             size="sm"
             disabled={!listing.canCreate || creating || loading}
-            onClick={() => setShowNewFolder((v) => !v)}
+            onClick={() => {
+              setCreateError(null);
+              setShowNewFolder((v) => !v);
+            }}
           >
             <AppIcons.Add className="h-4 w-4" />
           </IconButton>
@@ -192,26 +223,39 @@ export function HostDirectoryBrowserPanel({
 
       {/* 内联新建子文件夹条 */}
       {showNewFolder && (
-        <div className="flex items-center gap-2 border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 px-4 py-2">
-          <input
-            autoFocus
-            value={folderName}
-            onChange={(e) => setFolderName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void submitNewFolder();
-              if (e.key === "Escape") setShowNewFolder(false);
-            }}
-            placeholder="输入新文件夹名"
-            className="min-w-0 flex-1 rounded-[9px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
-          />
-          <button
-            type="button"
-            disabled={!folderName.trim() || creating}
-            onClick={() => void submitNewFolder()}
-            className="mio-tactile cursor-pointer rounded-[9px] bg-[var(--mio-accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--mio-accent-fg)] disabled:opacity-45"
-          >
-            创建
-          </button>
+        <div className="flex flex-col gap-1.5 border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 px-4 py-2">
+          <div className="flex items-center gap-2">
+            <input
+              autoFocus
+              value={folderName}
+              onChange={(e) => {
+                setFolderName(e.target.value);
+                if (createError) setCreateError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void submitNewFolder();
+                if (e.key === "Escape") {
+                  setCreateError(null);
+                  setShowNewFolder(false);
+                }
+              }}
+              placeholder="输入新文件夹名"
+              className="min-w-0 flex-1 rounded-[9px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
+            />
+            <button
+              type="button"
+              disabled={!folderName.trim() || creating}
+              onClick={() => void submitNewFolder()}
+              className="mio-tactile cursor-pointer rounded-[9px] bg-[var(--mio-accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--mio-accent-fg)] disabled:opacity-45"
+            >
+              创建
+            </button>
+          </div>
+          {createError && (
+            <div role="alert" className="text-[11.5px] text-[var(--mio-danger)]">
+              {createError}
+            </div>
+          )}
         </div>
       )}
 

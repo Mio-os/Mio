@@ -122,25 +122,39 @@ class ServerEventStream(
 
     internal fun dispatch(envelope: ServerEventEnvelope) {
         if (closed.get()) return
-        if (envelope.seq > 0L) {
-            lastSeq.set(envelope.seq)
+        val ev = envelope.event
+        if (ev is ServerEvent.Invalidate && ev.scope == InvalidateScopes.ALL) {
+            lastSeq.set(envelope.seq.coerceAtLeast(0L))
+        } else if (envelope.seq > 0L) {
+            advanceLastSeqMonotonic(envelope.seq)
         }
         for (sub in subscribers) {
             sub.enqueue(envelope)
         }
     }
 
+    private fun advanceLastSeqMonotonic(seq: Long) {
+        while (true) {
+            val prev = lastSeq.get()
+            if (seq <= prev) return
+            if (lastSeq.compareAndSet(prev, seq)) return
+        }
+    }
+
     // 处理重连后的首帧协商与老服兜底：
     // - 新版服务端首帧心跳携带 resumed=true（由服务端权威决定精确补发或下发 Invalidate(ALL)），解除本地猜跳号；
+    // - 网络侧 Invalidate(ALL) 无条件重置 lastSeq（含服务端重启后 seq=0L 场景），根除死循环重连风暴；
     // - 连到忽略 Last-Event-ID 的老服务端（resumed=false）或重启导致 seq 回卷时，自动补发一次 Invalidate(ALL)。
     internal fun dispatchFromNetwork(envelope: ServerEventEnvelope, resumedFromSeq: Long?): Long? {
         var pendingResume = resumedFromSeq
         val ev = envelope.event
+        val isServerInvalidateAll = ev is ServerEvent.Invalidate && ev.scope == InvalidateScopes.ALL
         if (pendingResume != null && ev is ServerEvent.Heartbeat && ev.resumed) {
             pendingResume = null
+        } else if (pendingResume != null && isServerInvalidateAll) {
+            pendingResume = null
         } else if (pendingResume != null && envelope.seq > 0L) {
-            val isServerInvalidateAll = ev is ServerEvent.Invalidate && ev.scope == InvalidateScopes.ALL
-            if (!isServerInvalidateAll && (envelope.seq > pendingResume + 1L || envelope.seq <= pendingResume)) {
+            if (envelope.seq > pendingResume + 1L || envelope.seq <= pendingResume) {
                 dispatch(
                     ServerEventEnvelope(
                         seq = 0L,

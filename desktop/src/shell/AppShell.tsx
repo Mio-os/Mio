@@ -169,7 +169,9 @@ export function AppShell() {
             void handleConnect();
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.warn("[AppShell] 检测本机内置服务状态失败:", err);
+        });
     }
   }, [handleConnect, setActivePage]);
 

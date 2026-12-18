@@ -8,7 +8,6 @@ import type {
   VoiceProfile, WebSearchSettings, WorkEnv, WorkEnvCapability,
 } from "./configTypes";
 import { HttpMioMediaOpsClient } from "./httpMioMediaOps";
-import { MioApiError } from "./httpTransport";
 import {
   normalizeInstalledPlugin,
   normalizeStagedPlugin,
@@ -232,7 +231,7 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
     persona?: string;
     clearAvatar?: boolean;
   }): Promise<UserProfile> => this.http.requestJson("PUT", "/user-profile", patch);
-  getGlobalConfig = (): Promise<SessionConfig> => this.http.getOptionalJson("/config", {});
+  getGlobalConfig = (): Promise<SessionConfig> => this.http.requestJson("GET", "/config");
   updateGlobalConfig = (next: SessionConfig): Promise<SessionConfig> =>
     this.http.requestJson("PUT", "/config", next);
 
@@ -332,16 +331,8 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
   deleteMcpServer = async (id: string): Promise<void> => {
     await this.http.requestJson("DELETE", `/mcp-servers/${enc(id)}`);
   };
-  listToolCatalog = async (): Promise<ToolCatalogItem[]> => {
-    try {
-      return await this.http.requestJson<ToolCatalogItem[]>("GET", "/tools/catalog");
-    } catch (err) {
-      if (err instanceof MioApiError && (err.status === 404 || err.status === 501)) {
-        return [];
-      }
-      throw err;
-    }
-  };
+  listToolCatalog = (): Promise<ToolCatalogItem[]> =>
+    this.http.getOptionalJson("/tools/catalog", []);
   getToolSettings = (): Promise<ToolSettings> =>
     this.http.getOptionalJson("/tools/settings", {
       vercelGatewayApiKey: "",

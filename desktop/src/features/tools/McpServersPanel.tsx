@@ -1,23 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import type { McpServer, McpTransport, ToolCatalogItem } from "@/api/configTypes";
+import type { McpServer, ToolCatalogItem } from "@/api/configTypes";
 import type { McpOAuthState, McpRuntimeSnapshot } from "@/api/runtimeTypes";
 import {
   AppIcons,
-  Button,
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
-  EmptyState,
-  FieldLabel,
   ListRow,
   MasterDetailLayout,
   SegmentedPill,
-  Select,
   showToast,
   StatusBanner,
-  TactileSwitch,
-  TextArea,
-  TextInput,
   type SegmentedOption,
 } from "@/designsystem";
 import { validateHttpUrl } from "@/shared";
@@ -25,26 +18,19 @@ import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { McpPromptsTab, McpResourcesTab, McpSkillsTab } from "./McpExtrasTabs";
 import { McpOAuthPanel } from "./McpOAuthPanel";
+import { formatStdioArgs, McpServerConfigForm, parseStdioArgs } from "./McpServerConfigForm";
+import {
+  EMPTY_MCP_SNAPSHOT,
+  filterMcpCachedTools,
+  mcpStatusPillStyle,
+  McpToolsTab,
+} from "./McpToolsTab";
 
 type McpDetailTab = "config" | "tools" | "prompts" | "resources" | "skills" | "oauth";
 
 interface McpServersPanelProps {
   createSignal: number;
   onChanged?: () => void;
-}
-
-function statusPillStyle(state: string): { label: string; cls: string } {
-  const s = state.toLowerCase();
-  if (s === "connected") {
-    return { label: "已连通", cls: "bg-[var(--mio-accent-soft)]/70 text-[var(--mio-success)]" };
-  }
-  if (s === "checking") {
-    return { label: "探测中", cls: "bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]" };
-  }
-  if (s === "failed") {
-    return { label: "失败", cls: "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]" };
-  }
-  return { label: "未探测", cls: "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]" };
 }
 
 /**
@@ -54,12 +40,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
   const client = useNodeStore((s) => s.client);
   const scopeRev = useScopeRevision("mcp", "mcp_runtime", "tools");
   const [servers, setServers] = useState<McpServer[]>([]);
-  const [snapshot, setSnapshot] = useState<McpRuntimeSnapshot>({
-    connectionStates: {},
-    serverStatuses: {},
-    cachedToolCounts: {},
-    cachedTools: [],
-  });
+  const [snapshot, setSnapshot] = useState<McpRuntimeSnapshot>(EMPTY_MCP_SNAPSHOT);
   const [oauthState, setOauthState] = useState<McpOAuthState>({ authorizedServerIds: [] });
   const [longTaskIds, setLongTaskIds] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<McpServer | null>(null);
@@ -67,76 +48,135 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
   const [detailTab, setDetailTab] = useState<McpDetailTab>("config");
   const [discoveredTools, setDiscoveredTools] = useState<ToolCatalogItem[]>([]);
 
+  const [saving, setSaving] = useState(false);
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<McpServer | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
   const lastSignalRef = useRef(createSignal);
   const prevSavedIdRef = useRef<string | null>(null);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const serversRef = useRef(servers);
+  serversRef.current = servers;
+  const loadSeqRef = useRef(0);
+  const probeSeqRef = useRef(0);
 
   function selectServer(s: McpServer, snap?: McpRuntimeSnapshot) {
+    probeSeqRef.current += 1;
     setDraft({ ...s });
-    setArgsDraft((s.args ?? []).join(" "));
+    setArgsDraft(formatStdioArgs(s.args ?? []));
     setDetailTab("config");
-    const activeSnap = snap ?? snapshot;
-    const cached = activeSnap.cachedTools.filter(
-      (t) => t.source === s.id || t.group === s.id || t.source === `mcp:${s.id}`,
-    );
-    setDiscoveredTools(cached);
+    setDiscoveredTools(filterMcpCachedTools(snap ?? snapshot, s.id));
     setNotice(null);
     setError(null);
   }
 
   async function reload(preferId?: string | null, preserveUi = false) {
     if (!client) return;
-    const [m, snap, oauth, settings] = await Promise.all([
-      client.listMcpServers(),
-      client.getMcpRuntimeSnapshot().catch(() => ({
-        connectionStates: {},
-        serverStatuses: {},
-        cachedToolCounts: {},
-        cachedTools: [],
-      })),
-      client.getMcpOAuthState().catch(() => ({ authorizedServerIds: [] })),
-      client.getToolSettings().catch(() => null),
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
+    const [mRes, snapRes, oauthRes, settingsRes] = await Promise.allSettled([
+      reqClient.listMcpServers(),
+      reqClient.getMcpRuntimeSnapshot(),
+      reqClient.getMcpOAuthState(),
+      reqClient.getToolSettings(),
     ]);
+    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    if (mRes.status === "rejected") {
+      throw mRes.reason;
+    }
+    const m = mRes.value;
+    const errs: string[] = [];
+    const snap = snapRes.status === "fulfilled" ? snapRes.value : EMPTY_MCP_SNAPSHOT;
+    if (snapRes.status === "rejected") {
+      errs.push(
+        `加载运行快照失败：${snapRes.reason instanceof Error ? snapRes.reason.message : String(snapRes.reason)}`,
+      );
+    }
+    const oauth =
+      oauthRes.status === "fulfilled" ? oauthRes.value : { authorizedServerIds: [] as string[] };
+    if (oauthRes.status === "rejected") {
+      errs.push(
+        `加载 OAuth 状态失败：${oauthRes.reason instanceof Error ? oauthRes.reason.message : String(oauthRes.reason)}`,
+      );
+    }
+    const settings = settingsRes.status === "fulfilled" ? settingsRes.value : null;
+    if (settingsRes.status === "rejected") {
+      errs.push(
+        `加载工具设置失败：${settingsRes.reason instanceof Error ? settingsRes.reason.message : String(settingsRes.reason)}`,
+      );
+    }
+    const curDraft = draftRef.current;
+    const curServers = serversRef.current;
     setServers(m);
     setSnapshot(snap);
     setOauthState(oauth);
     setLongTaskIds(new Set(settings?.mcpLongTaskServerIds ?? []));
-    const targetId = preferId === undefined ? draft?.id : preferId;
+    if (errs.length > 0) setError(errs.join("；"));
+
+    const targetId = preferId === undefined ? curDraft?.id : preferId;
     const matched = m.find((x) => x.id === targetId) ?? m[0] ?? null;
     if (preserveUi) {
-      if (draft && !servers.some((x) => x.id === draft.id)) return;
-      if (matched && draft?.id === matched.id) {
-        setDiscoveredTools(
-          snap.cachedTools.filter(
-            (t) => t.source === matched.id || t.group === matched.id || t.source === `mcp:${matched.id}`,
-          ),
-        );
+      if (curDraft && !curServers.some((x) => x.id === curDraft.id)) return;
+      if (matched && curDraft?.id === matched.id) {
+        setDiscoveredTools(filterMcpCachedTools(snap, matched.id));
         return;
       }
     }
-    if (matched) selectServer(matched, snap);
-    else setDraft(null);
+    if (matched) {
+      selectServer(matched, snap);
+      if (errs.length > 0) setError(errs.join("；"));
+    } else {
+      setDraft(null);
+      setArgsDraft("");
+      setDiscoveredTools([]);
+    }
   }
 
   useEffect(() => {
+    loadSeqRef.current += 1;
+    probeSeqRef.current += 1;
+    prevSavedIdRef.current = null;
+    setServers([]);
+    setSnapshot(EMPTY_MCP_SNAPSHOT);
+    setOauthState({ authorizedServerIds: [] });
+    setLongTaskIds(new Set());
+    setDraft(null);
+    setArgsDraft("");
+    setDetailTab("config");
+    setDiscoveredTools([]);
+    setSaving(false);
+    setCheckingId(null);
+    setRefreshingAll(false);
+    setDeleteTarget(null);
+    setNotice(null);
+    setError(null);
     if (!client) return;
-    reload(null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    const reqClient = client;
+    reload(null).catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload(undefined, true).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    const reqClient = client;
+    reload(undefined, true).catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
-      if (draft && servers.some((x) => x.id === draft.id)) {
-        prevSavedIdRef.current = draft.id;
+      if (draftRef.current && serversRef.current.some((x) => x.id === draftRef.current?.id)) {
+        prevSavedIdRef.current = draftRef.current.id;
       }
+      probeSeqRef.current += 1;
       setDraft({
         id: `mcp-${Date.now()}`,
         name: "",
@@ -184,7 +224,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
   }
 
   async function handleSaveServer() {
-    if (!client || !draft) return;
+    if (!client || !draft || saving) return;
     setError(null);
     setNotice(null);
     if (!draft.name.trim()) {
@@ -215,59 +255,101 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
         return;
       }
     }
+    const reqClient = client;
+    setSaving(true);
     try {
       const payload: McpServer = {
         ...draft,
         name: draft.name.trim(),
         url: draft.transport === "STDIO" ? "" : draft.url.trim(),
         command: draft.transport === "STDIO" ? draft.command.trim() : "",
-        args: draft.transport === "STDIO" ? argsDraft.trim().split(/\s+/).filter(Boolean) : [],
+        args: draft.transport === "STDIO" ? parseStdioArgs(argsDraft) : [],
       };
-      await client.upsertMcpServer(payload);
-      await client.invalidateMcpServer(payload.id).catch(() => {});
+      await reqClient.upsertMcpServer(payload);
+      if (clientRef.current !== reqClient) return;
+      let invalidateErr: string | null = null;
+      try {
+        await reqClient.invalidateMcpServer(payload.id);
+      } catch (ie) {
+        invalidateErr = ie instanceof Error ? ie.message : String(ie);
+      }
+      if (clientRef.current !== reqClient) return;
       await reload(payload.id);
+      if (clientRef.current !== reqClient) return;
       onChanged?.();
-      setNotice("MCP 服务配置已保存");
+      if (invalidateErr) {
+        setError(`配置已保存，但刷新服务缓存失败：${invalidateErr}`);
+      } else {
+        setNotice("MCP 服务配置已保存");
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      if (clientRef.current === reqClient) setSaving(false);
     }
   }
 
   async function handleCheckAndDiscover(s: McpServer) {
     if (!client) return;
-    if (s.transport !== "STDIO") {
-      const urlErr = validateHttpUrl(s.url, "MCP 服务 URL");
+    const probeTarget: McpServer =
+      s.transport === "STDIO"
+        ? { ...s, command: s.command.trim(), args: parseStdioArgs(argsDraft) }
+        : { ...s, url: s.url.trim() };
+    if (probeTarget.transport !== "STDIO") {
+      const urlErr = validateHttpUrl(probeTarget.url, "MCP 服务 URL");
       if (urlErr) {
         setError(urlErr);
         setNotice(null);
         return;
       }
-    } else if (!s.command.trim()) {
+    } else if (!probeTarget.command) {
       setError("请填写 STDIO 启动命令");
       setNotice(null);
       return;
     }
-    setCheckingId(s.id);
+    const reqClient = client;
+    const targetId = probeTarget.id;
+    const probeSeq = ++probeSeqRef.current;
+    setCheckingId(targetId);
     setError(null);
     setNotice(null);
     try {
-      const snap = await client.checkMcpServer(s);
+      const snap = await reqClient.checkMcpServer(probeTarget);
+      if (clientRef.current !== reqClient) return;
       setSnapshot(snap);
-      const st = snap.serverStatuses[s.id];
-      const conn = snap.connectionStates[s.id] ?? "";
+      if (probeSeq !== probeSeqRef.current || draftRef.current?.id !== targetId) return;
+      const st = snap.serverStatuses[targetId];
+      const conn = snap.connectionStates[targetId] ?? "";
       if (conn.toLowerCase() === "connected") {
-        const tools = await client.listMcpServerTools(s).catch(() => []);
+        const tools = await reqClient.listMcpServerTools(probeTarget);
+        if (
+          clientRef.current !== reqClient ||
+          probeSeq !== probeSeqRef.current ||
+          draftRef.current?.id !== targetId
+        ) {
+          return;
+        }
         setDiscoveredTools(tools);
         setDetailTab("tools");
         onChanged?.();
-        showToast(`${s.name} 已连通，发现 ${tools.length} 件工具`, "success");
+        showToast(`${probeTarget.name} 已连通，发现 ${tools.length} 件工具`, "success");
       } else {
-        setError(st?.errorMessage || `${s.name} 探测未连通（状态：${conn || "未知"}）`);
+        setError(st?.errorMessage || `${probeTarget.name} 探测未连通（状态：${conn || "未知"}）`);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (
+        clientRef.current === reqClient &&
+        probeSeq === probeSeqRef.current &&
+        draftRef.current?.id === targetId
+      ) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setCheckingId(null);
+      if (clientRef.current === reqClient && probeSeq === probeSeqRef.current) {
+        setCheckingId(null);
+      }
     }
   }
 
@@ -292,17 +374,26 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
               type="button"
               disabled={refreshingAll}
               onClick={() => {
+                if (!client || refreshingAll) return;
+                const reqClient = client;
                 setRefreshingAll(true);
                 const enabledIds = servers.filter((s) => s.enabled).map((s) => s.id);
-                void client
+                void reqClient
                   .refreshMcpCatalog(enabledIds)
                   .then((tools) => {
+                    if (clientRef.current !== reqClient) return;
                     onChanged?.();
                     setNotice(`已刷新全部 MCP 工具目录（共 ${tools.length} 件）`);
                     return reload(undefined, true);
                   })
-                  .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-                  .finally(() => setRefreshingAll(false));
+                  .catch((e) => {
+                    if (clientRef.current === reqClient) {
+                      setError(e instanceof Error ? e.message : String(e));
+                    }
+                  })
+                  .finally(() => {
+                    if (clientRef.current === reqClient) setRefreshingAll(false);
+                  });
               }}
               className="mio-tactile cursor-pointer whitespace-nowrap text-[11.5px] font-medium text-[var(--mio-accent)] disabled:opacity-50"
             >
@@ -313,7 +404,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
         listEmpty={servers.length === 0}
         listContent={servers.map((s) => {
           const connState = snapshot.connectionStates[s.id] ?? "Idle";
-          const pill = statusPillStyle(checkingId === s.id ? "checking" : connState);
+          const pill = mcpStatusPillStyle(checkingId === s.id ? "checking" : connState);
           const count = snapshot.cachedToolCounts[s.id] ?? 0;
           return (
             <ListRow
@@ -355,185 +446,50 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
               />
 
               {detailTab === "config" && (
-                <>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <FieldLabel label="名称">
-                      <TextInput
-                        value={draft.name}
-                        onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                      />
-                    </FieldLabel>
-                    <FieldLabel label="传输协议">
-                      <Select
-                        value={draft.transport}
-                        onChange={(e) =>
-                          setDraft({ ...draft, transport: e.target.value as McpTransport })
+                <McpServerConfigForm
+                  draft={draft}
+                  argsDraft={argsDraft}
+                  isSaved={isSaved}
+                  saving={saving}
+                  checking={checkingId === draft.id}
+                  longTask={longTaskIds.has(draft.id)}
+                  statusError={snapshot.serverStatuses[draft.id]?.errorMessage}
+                  onChangeDraft={setDraft}
+                  onChangeArgs={setArgsDraft}
+                  onToggleLongTask={(v) => {
+                    const reqClient = client;
+                    const targetId = draft.id;
+                    void reqClient
+                      .setMcpLongTask(targetId, v)
+                      .then(() => {
+                        if (clientRef.current !== reqClient) return;
+                        setLongTaskIds((prev) => {
+                          const next = new Set(prev);
+                          if (v) next.add(targetId);
+                          else next.delete(targetId);
+                          return next;
+                        });
+                      })
+                      .catch((e) => {
+                        if (clientRef.current === reqClient) {
+                          setError(e instanceof Error ? e.message : String(e));
                         }
-                      >
-                        <option value="HTTP">HTTP (Streamable)</option>
-                        <option value="SSE">SSE</option>
-                        <option value="STDIO">STDIO（本机命令）</option>
-                      </Select>
-                    </FieldLabel>
-                  </div>
-
-                  {draft.transport === "STDIO" ? (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <FieldLabel label="启动命令">
-                        <TextInput
-                          value={draft.command}
-                          onChange={(e) => setDraft({ ...draft, command: e.target.value })}
-                          placeholder="npx"
-                          mono
-                        />
-                      </FieldLabel>
-                      <FieldLabel label="命令参数（空格分隔）">
-                        <TextInput
-                          value={argsDraft}
-                          onChange={(e) => setArgsDraft(e.target.value)}
-                          placeholder="-y @modelcontextprotocol/server-filesystem D:/work"
-                          mono
-                        />
-                      </FieldLabel>
-                    </div>
-                  ) : (
-                    <>
-                      <FieldLabel label="服务 URL">
-                        <TextInput
-                          value={draft.url}
-                          onChange={(e) => setDraft({ ...draft, url: e.target.value })}
-                          placeholder="http://127.0.0.1:3100/mcp"
-                          mono
-                        />
-                      </FieldLabel>
-                      <FieldLabel label="自定义请求头 JSON（可选）">
-                        <TextArea
-                          rows={2}
-                          value={draft.headersJson}
-                          onChange={(e) => setDraft({ ...draft, headersJson: e.target.value })}
-                          placeholder='{"Authorization": "Bearer ..."}'
-                          mono className="text-[12px]"
-                        />
-                      </FieldLabel>
-                    </>
-                  )}
-
-                  <div className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5">
-                    <div className="flex items-center justify-between gap-2 text-[12.5px]">
-                      <span className="text-[var(--mio-text)]">启用此 MCP 服务</span>
-                      <TactileSwitch
-                        checked={draft.enabled}
-                        onChange={(enabled) => setDraft({ ...draft, enabled })}
-                        label="启用此 MCP 服务"
-                      />
-                    </div>
-                    {isSaved && (
-                      <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--mio-text-muted)]">
-                        <span>长任务异步模式（超时自动转后台跟踪）</span>
-                        <TactileSwitch
-                          checked={longTaskIds.has(draft.id)}
-                          onChange={(v) =>
-                            void client
-                              .setMcpLongTask(draft.id, v)
-                              .then(() =>
-                                setLongTaskIds((prev) => {
-                                  const next = new Set(prev);
-                                  if (v) next.add(draft.id);
-                                  else next.delete(draft.id);
-                                  return next;
-                                }),
-                              )
-                              .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-                          }
-                          label="长任务异步模式"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  {isSaved && snapshot.serverStatuses[draft.id]?.errorMessage && (
-                    <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
-                      {snapshot.serverStatuses[draft.id].errorMessage}
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                    <div>
-                      {isSaved && (
-                        <Button
-                          onClick={() => setDeleteTarget(draft)}
-                          variant="danger"
-                        >
-                          删除服务
-                        </Button>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {!isSaved && (
-                        <Button onClick={handleCancelDraft} variant="secondary">
-                          取消
-                        </Button>
-                      )}
-                      {isSaved && (
-                        <Button
-                          disabled={checkingId === draft.id}
-                          onClick={() => void handleCheckAndDiscover(draft)}
-                          variant="secondary"
-                        >
-                          {checkingId === draft.id ? "探测中…" : "探测连通"}
-                        </Button>
-                      )}
-                      <Button
-                        disabled={
-                          !draft.name.trim() ||
-                          (draft.transport === "STDIO" ? !draft.command.trim() : !draft.url.trim())
-                        }
-                        onClick={() => void handleSaveServer()}
-                        variant="primary"
-                      >
-                        保存配置
-                      </Button>
-                    </div>
-                  </div>
-                </>
+                      });
+                  }}
+                  onDelete={() => setDeleteTarget(draft)}
+                  onCancelDraft={handleCancelDraft}
+                  onCheckAndDiscover={() => void handleCheckAndDiscover(draft)}
+                  onSave={() => void handleSaveServer()}
+                />
               )}
 
               {detailTab === "tools" && (
-                <div className="flex flex-col gap-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[12px] text-[var(--mio-text-muted)]">
-                      已发现工具（{discoveredTools.length}）
-                    </span>
-                    {isSaved && (
-                      <Button
-                        disabled={checkingId === draft.id}
-                        onClick={() => void handleCheckAndDiscover(draft)}
-                        variant="secondary"
-                      >
-                        {checkingId === draft.id ? "拉取中…" : "重新探测拉取"}
-                      </Button>
-                    )}
-                  </div>
-                  {discoveredTools.length === 0 ? (
-                    <EmptyState className="py-8" />
-                  ) : (
-                    discoveredTools.map((t) => (
-                      <div
-                        key={t.name}
-                        className="rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 px-3.5 py-2.5"
-                      >
-                        <div className="font-mono text-[12.5px] font-semibold text-[var(--mio-text)]">
-                          {t.name}
-                        </div>
-                        {t.description && (
-                          <div className="mt-1 text-[12px] leading-relaxed text-[var(--mio-text-muted)]">
-                            {t.description}
-                          </div>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
+                <McpToolsTab
+                  tools={discoveredTools}
+                  isSaved={isSaved}
+                  checking={checkingId === draft.id}
+                  onRediscover={() => void handleCheckAndDiscover(draft)}
+                />
               )}
 
               {detailTab === "prompts" && isSaved && (
@@ -576,10 +532,10 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
           const target = deleteTarget;
-          setDeleteTarget(null);
           await client.deleteMcpServer(target.id);
           onChanged?.();
           await reload(null);
+          setDeleteTarget(null);
         }}
       />
     </div>

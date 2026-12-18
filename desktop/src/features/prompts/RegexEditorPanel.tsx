@@ -13,6 +13,23 @@ import {
 } from "@/designsystem";
 import { validateRegexPattern } from "@/shared";
 
+export function createNewRegexDraft(groupId: string | null, sortOrder: number): RegexScript {
+  return {
+    id: `rx-${Date.now()}`,
+    name: "",
+    groupId,
+    scope: "GLOBAL",
+    findRegex: "",
+    replaceString: "",
+    trimStrings: [],
+    placement: ["AI_OUTPUT"],
+    disabled: false,
+    minDepth: null,
+    maxDepth: null,
+    sortOrder,
+  };
+}
+
 const PLACEMENT_OPTIONS: { value: RegexPlacement; label: string }[] = [
   { value: "USER_INPUT", label: "用户输入" },
   { value: "AI_OUTPUT", label: "AI 输出" },
@@ -27,6 +44,22 @@ interface RegexEditorPanelProps {
   onError?: (msg: string | null) => void;
   onCancel?: () => void;
   onRequestDelete?: () => void;
+}
+
+function parseOptionalNonNegInt(
+  raw: string,
+  label: string,
+): { ok: true; value: number | null } | { ok: false; error: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: null };
+  if (!/^\d+$/.test(trimmed)) {
+    return { ok: false, error: `${label}必须为非负整数` };
+  }
+  const n = Number(trimmed);
+  if (!Number.isInteger(n) || n < 0) {
+    return { ok: false, error: `${label}必须为非负整数` };
+  }
+  return { ok: true, value: n };
 }
 
 /**
@@ -48,7 +81,14 @@ export function RegexEditorPanel({
     trimStrings: [...script.trimStrings],
   });
   const [trimText, setTrimText] = useState((script.trimStrings ?? []).join("\n"));
+  const [minDepthText, setMinDepthText] = useState(
+    script.minDepth === null || script.minDepth === undefined ? "" : String(script.minDepth),
+  );
+  const [maxDepthText, setMaxDepthText] = useState(
+    script.maxDepth === null || script.maxDepth === undefined ? "" : String(script.maxDepth),
+  );
   const [regexError, setRegexError] = useState<string | null>(null);
+  const [depthError, setDepthError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -58,7 +98,14 @@ export function RegexEditorPanel({
       trimStrings: [...script.trimStrings],
     });
     setTrimText((script.trimStrings ?? []).join("\n"));
+    setMinDepthText(
+      script.minDepth === null || script.minDepth === undefined ? "" : String(script.minDepth),
+    );
+    setMaxDepthText(
+      script.maxDepth === null || script.maxDepth === undefined ? "" : String(script.maxDepth),
+    );
     setRegexError(null);
+    setDepthError(null);
   }, [script]);
 
   function togglePlacement(p: RegexPlacement) {
@@ -68,6 +115,7 @@ export function RegexEditorPanel({
   }
 
   async function handleSubmit() {
+    if (saving) return;
     if (!draft.name.trim()) {
       onError?.("请填写显示正则名称");
       return;
@@ -78,7 +126,26 @@ export function RegexEditorPanel({
       onError?.(patternErr);
       return;
     }
+    const parsedMin = parseOptionalNonNegInt(minDepthText, "最小深度");
+    if (!parsedMin.ok) {
+      setDepthError(parsedMin.error);
+      onError?.(parsedMin.error);
+      return;
+    }
+    const parsedMax = parseOptionalNonNegInt(maxDepthText, "最大深度");
+    if (!parsedMax.ok) {
+      setDepthError(parsedMax.error);
+      onError?.(parsedMax.error);
+      return;
+    }
+    if (parsedMin.value !== null && parsedMax.value !== null && parsedMin.value > parsedMax.value) {
+      const msg = "最小深度不能大于最大深度";
+      setDepthError(msg);
+      onError?.(msg);
+      return;
+    }
     setRegexError(null);
+    setDepthError(null);
     onError?.(null);
     setSaving(true);
     try {
@@ -90,6 +157,8 @@ export function RegexEditorPanel({
         ...draft,
         name: draft.name.trim(),
         trimStrings,
+        minDepth: parsedMin.value,
+        maxDepth: parsedMax.value,
       });
     } finally {
       setSaving(false);
@@ -197,17 +266,17 @@ export function RegexEditorPanel({
       </FieldLabel>
 
       <div className="grid grid-cols-2 gap-3">
-        <FieldLabel label="最小深度（可选）">
+        <FieldLabel label="最小深度（可选）" error={depthError}>
           <TextInput
             type="number"
             min={0}
-            value={draft.minDepth ?? ""}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                minDepth: e.target.value === "" ? null : Math.max(0, Number(e.target.value)),
-              })
-            }
+            step={1}
+            invalid={Boolean(depthError)}
+            value={minDepthText}
+            onChange={(e) => {
+              setMinDepthText(e.target.value);
+              if (depthError) setDepthError(null);
+            }}
             placeholder="不限"
           />
         </FieldLabel>
@@ -215,13 +284,13 @@ export function RegexEditorPanel({
           <TextInput
             type="number"
             min={0}
-            value={draft.maxDepth ?? ""}
-            onChange={(e) =>
-              setDraft({
-                ...draft,
-                maxDepth: e.target.value === "" ? null : Math.max(0, Number(e.target.value)),
-              })
-            }
+            step={1}
+            invalid={Boolean(depthError)}
+            value={maxDepthText}
+            onChange={(e) => {
+              setMaxDepthText(e.target.value);
+              if (depthError) setDepthError(null);
+            }}
             placeholder="不限"
           />
         </FieldLabel>

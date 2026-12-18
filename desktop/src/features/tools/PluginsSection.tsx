@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { InstalledPlugin, PluginPermissionTier, StagedPlugin } from "@/api/configTypes";
+import type { InstalledPlugin, StagedPlugin } from "@/api/configTypes";
 import { extractPluginSettings, extractPluginUi } from "@/api/pluginAdapter";
 import type { PluginRuntimeStatus } from "@/api/runtimeTypes";
 import {
@@ -7,7 +7,6 @@ import {
   Badge,
   Button,
   CardGroup,
-  Checkbox,
   ConfirmDialog,
   DetailPanelHeader,
   EmptyState,
@@ -22,42 +21,13 @@ import { DisconnectedCard } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { PluginConfigPanel } from "./PluginConfigPanel";
+import { PluginStagePreviewCard, tierMetaOf } from "./PluginStagePreviewCard";
 import { PluginUiPanel } from "./PluginUiPanel";
 
 type PluginDetailTab = "overview" | "config" | "ui";
 
 interface PluginsSectionProps {
   createSignal: number;
-}
-
-const TIER_META: Record<
-  PluginPermissionTier,
-  { label: string; badgeCls: string; bannerCls: string; desc: string }
-> = {
-  TIER1_ROUTINE: {
-    label: "一级常规",
-    badgeCls: "bg-[var(--mio-success)]/15 text-[var(--mio-success)]",
-    bannerCls: "border-[var(--mio-success)]/25 bg-[var(--mio-success)]/10 text-[var(--mio-success)]",
-    desc: "常规能力范围，未申请敏感权限。",
-  },
-  TIER2_PRIVACY: {
-    label: "二级隐私提醒",
-    badgeCls: "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]",
-    bannerCls:
-      "border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent-soft-fg)]",
-    desc: "申请了外网或读取类隐私权限，请确认来源可信。",
-  },
-  TIER3_HIGH_RISK: {
-    label: "三级高敏",
-    badgeCls: "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]",
-    bannerCls:
-      "border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/80 text-[var(--mio-danger)]",
-    desc: "申请了系统命令、写文件或设备控制等高敏感权限，须二次确认后方可安装。",
-  },
-};
-
-function tierMetaOf(tier: PluginPermissionTier | undefined) {
-  return TIER_META[tier ?? "TIER1_ROUTINE"] ?? TIER_META.TIER1_ROUTINE;
 }
 
 function formatRuntimeState(state: string): { label: string; cls: string } {
@@ -97,21 +67,29 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lastSignalRef = useRef(createSignal);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const loadSeqRef = useRef(0);
 
   const handleNotice = useCallback((msg: string) => setNotice(msg), []);
   const handleError = useCallback((msg: string) => setError(msg), []);
 
   async function reload(preferId?: string | null) {
     if (!client) return;
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
     const [list, statuses] = await Promise.all([
-      client.listPlugins(),
-      client.listPluginRuntimeStatuses(),
+      reqClient.listPlugins(),
+      reqClient.listPluginRuntimeStatuses(),
     ]);
+    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
     setPlugins(list);
     const map: Record<string, PluginRuntimeStatus> = {};
     for (const st of statuses) map[st.pluginId] = st;
     setRuntimeMap(map);
-    const targetId = preferId === undefined ? selectedId : preferId;
+    const targetId = preferId === undefined ? selectedIdRef.current : preferId;
     const hit = list.find((p) => (p.manifest?.id || p.dirPath) === targetId) ?? list[0] ?? null;
     setSelectedId(hit ? hit.manifest?.id || hit.dirPath : null);
   }
@@ -120,19 +98,40 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
     if (installing) return;
     const cur = staged;
     setStaged(null);
+    setConfirmHighRisk(false);
     if (cur && client) {
-      void client.cancelPluginStage(cur.stagingPath).catch(() => {});
+      void client.cancelPluginStage(cur.stagingPath).catch((e) => {
+        setError(`清理预检临时包失败：${e instanceof Error ? e.message : String(e)}`);
+      });
     }
   }
 
   useEffect(() => {
+    loadSeqRef.current += 1;
+    setPlugins([]);
+    setRuntimeMap({});
+    setSelectedId(null);
+    setDetailTab("overview");
+    setStaged(null);
+    setConfirmHighRisk(false);
+    setInstalling(false);
+    setStagingBusy(false);
+    setUninstallTarget(null);
+    setNotice(null);
+    setError(null);
     if (!client) return;
-    reload(null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    const reqClient = client;
+    reload(null).catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    const reqClient = client;
+    reload().catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [scopeRev]);
 
   useEffect(() => {
@@ -149,45 +148,54 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
   async function handlePickZip(file: File) {
     if (!client) return;
+    const reqClient = client;
     setStagingBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const result = await client.stagePluginZip(file);
+      const result = await reqClient.stagePluginZip(file);
+      if (clientRef.current !== reqClient) return;
       setStaged(result);
       setConfirmHighRisk(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setStagingBusy(false);
+      if (clientRef.current === reqClient) setStagingBusy(false);
     }
   }
 
   async function handleInstallConfirm() {
-    if (!client || !staged) return;
+    if (!client || !staged || installing) return;
+    const reqClient = client;
+    const snapStaged = staged;
     setInstalling(true);
     setError(null);
     try {
-      const installedManifest = await client.installPlugin({
-        stagingPath: staged.stagingPath,
-        confirmHighRisk: staged.risk.requiresSecondConfirm ? confirmHighRisk : false,
+      const installedManifest = await reqClient.installPlugin({
+        stagingPath: snapStaged.stagingPath,
+        confirmHighRisk: snapStaged.risk.requiresSecondConfirm ? confirmHighRisk : false,
         removeSource: true,
       });
-      const fallbackName = staged.manifest.name || staged.manifest.id;
-      const installedId = installedManifest.id || staged.manifest.id;
+      if (clientRef.current !== reqClient) return;
+      const fallbackName = snapStaged.manifest.name || snapStaged.manifest.id;
+      const installedId = installedManifest.id || snapStaged.manifest.id;
       setStaged(null);
       setConfirmHighRisk(false);
       await reload(installedId);
-      setNotice(`已安装插件：${installedManifest.name || installedId || fallbackName}`);
+      if (clientRef.current === reqClient) {
+        setNotice(`已安装插件：${installedManifest.name || installedId || fallbackName}`);
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setInstalling(false);
+      if (clientRef.current === reqClient) setInstalling(false);
     }
   }
 
-  const stagedTier = staged ? tierMetaOf(staged.risk.tier) : null;
-  const needsSecondConfirm = Boolean(staged?.risk.requiresSecondConfirm);
   const activeId = activePlugin ? activePlugin.manifest?.id || activePlugin.dirPath : "";
   const activeUi = activePlugin
     ? (activePlugin.parsedUi ?? extractPluginUi(activePlugin.manifest))
@@ -278,86 +286,15 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
           </>
         }
         detailContent={
-          staged && stagedTier ? (
-            <CardGroup bodyClassName="flex flex-col gap-3.5">
-              <DetailPanelHeader
-                leading={<AppIcons.Plugin className="h-5 w-5 text-[var(--mio-accent)]" />}
-                title={`安装插件预检：${staged.manifest.name || staged.manifest.id}`}
-                subtitle={`${staged.manifest.id} · v${staged.manifest.version}`}
-                actions={
-                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${stagedTier.badgeCls}`}>
-                    {stagedTier.label}
-                  </span>
-                }
-              />
-
-              <div className={`rounded-[12px] border px-3.5 py-2.5 text-[12px] leading-relaxed ${stagedTier.bannerCls}`}>
-                <div className="font-medium">{stagedTier.desc}</div>
-                {staged.risk.warnings.length > 0 && (
-                  <ul className="mt-1.5 list-disc pl-4">
-                    {staged.risk.warnings.map((w, i) => (
-                      <li key={i}>{w}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {(staged.manifest.permissions ?? []).length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                  {staged.manifest.permissions.map((perm) => (
-                    <Badge key={perm} tone="neutral" mono>
-                      {perm}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge tone={staged.manifest.hasMioExtension ? "accent" : "success"} size="sm">
-                  {staged.manifest.hasMioExtension
-                    ? "Mio QuickJS 扩展"
-                    : "Agent Plugins 1.0 · 纯社区包"}
-                </Badge>
-                {(staged.skillNames?.length ?? 0) > 0 && (
-                  <Badge tone="neutral" size="sm">
-                    附带 {staged.skillNames!.length} 个技能
-                  </Badge>
-                )}
-                {(staged.manifest.mcpServers?.length ?? 0) > 0 && (
-                  <Badge tone="neutral" size="sm">
-                    声明 {staged.manifest.mcpServers!.length} 个 MCP 服务
-                  </Badge>
-                )}
-              </div>
-
-              {needsSecondConfirm && (
-                <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[var(--mio-danger)]">
-                  <Checkbox
-                    checked={confirmHighRisk}
-                    onChange={setConfirmHighRisk}
-                    className="accent-[var(--mio-danger)]"
-                  />
-                  <span>我已了解上述三级高敏权限风险，确认安装此插件</span>
-                </label>
-              )}
-
-              <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                <Button
-                  disabled={installing}
-                  onClick={closeStaged}
-                  variant="secondary"
-                >
-                  取消安装
-                </Button>
-                <Button
-                  disabled={installing || (needsSecondConfirm && !confirmHighRisk)}
-                  onClick={() => void handleInstallConfirm()}
-                  variant="primary"
-                >
-                  {installing ? "安装中…" : "确认安装"}
-                </Button>
-              </div>
-            </CardGroup>
+          staged ? (
+            <PluginStagePreviewCard
+              staged={staged}
+              confirmHighRisk={confirmHighRisk}
+              installing={installing}
+              onChangeConfirmHighRisk={setConfirmHighRisk}
+              onCancel={closeStaged}
+              onInstall={() => void handleInstallConfirm()}
+            />
           ) : !activePlugin ? null : (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
@@ -477,12 +414,17 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                       <span className="font-medium text-[var(--mio-text)]">启用插件</span>
                       <TactileSwitch
                         checked={activePlugin.enabled}
-                        onChange={(enabled) =>
-                          void client
+                        onChange={(enabled) => {
+                          const reqClient = client;
+                          void reqClient
                             .togglePlugin(activeId, enabled)
                             .then(() => reload(activeId))
-                            .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-                        }
+                            .catch((e) => {
+                              if (clientRef.current === reqClient) {
+                                setError(e instanceof Error ? e.message : String(e));
+                              }
+                            });
+                        }}
                         label={activePlugin.manifest?.name || activeId}
                       />
                     </div>
@@ -491,12 +433,17 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                         <span className="font-medium text-[var(--mio-text)]">允许插件界面展示</span>
                         <TactileSwitch
                           checked={activePlugin.uiEnabled !== false}
-                          onChange={(v) =>
-                            void client
+                          onChange={(v) => {
+                            const reqClient = client;
+                            void reqClient
                               .togglePluginUi(activeId, v)
                               .then(() => reload(activeId))
-                              .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-                          }
+                              .catch((e) => {
+                                if (clientRef.current === reqClient) {
+                                  setError(e instanceof Error ? e.message : String(e));
+                                }
+                              });
+                          }}
                           label="允许插件界面展示"
                         />
                       </div>
@@ -504,10 +451,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                    <Button
-                      onClick={() => setUninstallTarget(activePlugin)}
-                      variant="danger"
-                    >
+                    <Button onClick={() => setUninstallTarget(activePlugin)} variant="danger">
                       卸载插件
                     </Button>
                     <div className="flex items-center gap-2">
@@ -515,16 +459,14 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                         <Button
                           disabled={activePlugin.uiEnabled === false}
                           onClick={() => setDetailTab("ui")}
-                          variant="secondary" className="disabled:opacity-45"
+                          variant="secondary"
+                          className="disabled:opacity-45"
                         >
                           打开界面
                         </Button>
                       )}
                       {activeHasConfig && (
-                        <Button
-                          onClick={() => setDetailTab("config")}
-                          variant="primary"
-                        >
+                        <Button onClick={() => setDetailTab("config")} variant="primary">
                           配置参数
                         </Button>
                       )}
@@ -541,13 +483,13 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                 />
               )}
 
-              {resolvedTab === "ui" && activeHasUi && (
-                activePlugin.uiEnabled === false ? (
+              {resolvedTab === "ui" &&
+                activeHasUi &&
+                (activePlugin.uiEnabled === false ? (
                   <EmptyState className="py-8" />
                 ) : (
                   <PluginUiPanel plugin={activePlugin} />
-                )
-              )}
+                ))}
             </CardGroup>
           )
         }
@@ -569,14 +511,10 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
           const id = uninstallTarget.manifest.id;
           const label = uninstallTarget.manifest.name || id;
           setError(null);
-          try {
-            await client.uninstallPlugin(id);
-            setUninstallTarget(null);
-            await reload(null);
-            setNotice(`已卸载插件：${label}`);
-          } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
-          }
+          await client.uninstallPlugin(id);
+          await reload(null);
+          setUninstallTarget(null);
+          setNotice(`已卸载插件：${label}`);
         }}
       />
     </div>

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { RegexScript } from "@/api/configTypes";
 import type {
@@ -105,6 +105,7 @@ export const MessageBubble = memo(function MessageBubble({
   const anchor = useListAnchor();
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  const speakTokenRef = useRef(0);
   const [pendingConfirm, setPendingConfirm] = useState<"regenerate" | "reset" | "delete" | null>(
     null,
   );
@@ -166,17 +167,23 @@ export const MessageBubble = memo(function MessageBubble({
 
   async function handleToggleSpeak() {
     if (speaking) {
+      speakTokenRef.current += 1;
       stopActiveSpeech();
       setSpeaking(false);
       return;
     }
     if (!copyableText || !client) return;
+    const token = ++speakTokenRef.current;
     setSpeaking(true);
     try {
-      await speakMessageText(client, copyableText, () => setSpeaking(false));
+      await speakMessageText(client, copyableText, () => {
+        if (speakTokenRef.current === token) setSpeaking(false);
+      });
     } catch (err) {
-      setSpeaking(false);
-      showToast(err instanceof Error ? err.message : String(err), "error");
+      if (speakTokenRef.current === token) {
+        setSpeaking(false);
+        showToast(err instanceof Error ? err.message : String(err), "error");
+      }
     }
   }
 

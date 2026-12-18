@@ -12,9 +12,7 @@ import {
   ListRow,
   MasterDetailLayout,
   SegmentedPill,
-  Select,
   StatusBanner,
-  TactileSwitch,
   TextArea,
   TextInput,
   type SegmentedOption,
@@ -23,6 +21,7 @@ import { DisconnectedCard, validateMemoryFileName } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
+import { MemoryExtractPolicyCard } from "./MemoryExtractPolicyCard";
 
 const CAT_OPTS: readonly SegmentedOption<MemoryCategory>[] = [
   { value: "PROFILE", label: "用户画像" },
@@ -51,6 +50,9 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   );
   const [nameError, setNameError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [extractSaving, setExtractSaving] = useState(false);
+  const [globalCfgLoaded, setGlobalCfgLoaded] = useState(false);
   const [confirmClearScope, setConfirmClearScope] = useState(false);
   const [deleteFileTarget, setDeleteFileTarget] = useState<MemoryFile | null>(null);
   const [globalCfg, setGlobalCfg] = useState<SessionConfig>({});
@@ -64,6 +66,11 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   draftRef.current = draft;
   const filesRef = useRef(files);
   filesRef.current = files;
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const prevClientRef = useRef(client);
+  const loadSeqRef = useRef(0);
+  const cfgSeqRef = useRef(0);
 
   function scopeLabel(s: MemoryScope): string {
     if (s.type === "GLOBAL") return "全局记忆";
@@ -73,10 +80,13 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
 
   async function reload(targetScope = scope, preferName?: string | null, preserveDirty = false) {
     if (!client) return;
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
     const [all, nonGlobal] = await Promise.all([
-      client.listMemoryFiles(targetScope),
-      client.listNonGlobalMemoryScopes(),
+      reqClient.listMemoryFiles(targetScope),
+      reqClient.listNonGlobalMemoryScopes(),
     ]);
+    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
     const list = all.filter((f) => f.category === category);
     const curDraft = draftRef.current;
     const prevFile =
@@ -93,28 +103,84 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   }
 
   useEffect(() => {
+    cfgSeqRef.current += 1;
+    loadSeqRef.current += 1;
+    setGlobalCfgLoaded(false);
+    setExtractSaving(false);
+    setGlobalCfg({});
+    setModels([]);
+    setPresets([]);
+    setScope(GLOBAL_MEMORY_SCOPE);
+    setExtraScopes([]);
+    setFiles([]);
+    setDraft(null);
+    setNameError(null);
+    setConfirmClearScope(false);
+    setDeleteFileTarget(null);
+    setNotice(null);
+    setError(null);
     if (!client) return;
-    Promise.all([
-      client.getGlobalConfig().catch(() => ({} as SessionConfig)),
-      client.listModels().catch(() => [] as ModelInfo[]),
-      client.listPresets().catch(() => [] as TavernPreset[]),
-    ]).then(([c, m, p]) => {
-      setGlobalCfg(c);
-      setModels(m);
-      setPresets(p);
+    const reqClient = client;
+    const seq = cfgSeqRef.current;
+    void Promise.allSettled([
+      reqClient.getGlobalConfig(),
+      reqClient.listModels(),
+      reqClient.listPresets(),
+    ]).then(([cfgRes, modelsRes, presetsRes]) => {
+      if (seq !== cfgSeqRef.current || clientRef.current !== reqClient) return;
+      const errs: string[] = [];
+      if (cfgRes.status === "fulfilled") {
+        setGlobalCfg(cfgRes.value);
+        setGlobalCfgLoaded(true);
+      } else {
+        setGlobalCfgLoaded(false);
+        errs.push(
+          `加载全局配置失败：${cfgRes.reason instanceof Error ? cfgRes.reason.message : String(cfgRes.reason)}`,
+        );
+      }
+      if (modelsRes.status === "fulfilled") {
+        setModels(modelsRes.value);
+      } else {
+        errs.push(
+          `加载模型列表失败：${modelsRes.reason instanceof Error ? modelsRes.reason.message : String(modelsRes.reason)}`,
+        );
+      }
+      if (presetsRes.status === "fulfilled") {
+        setPresets(presetsRes.value);
+      } else {
+        errs.push(
+          `加载预设列表失败：${presetsRes.reason instanceof Error ? presetsRes.reason.message : String(presetsRes.reason)}`,
+        );
+      }
+      if (errs.length > 0) setError(errs.join("；"));
     });
   }, [client]);
 
   useEffect(() => {
+    const clientChanged = prevClientRef.current !== client;
+    prevClientRef.current = client;
     if (!client) return;
-    reload(scope, null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    if (clientChanged && (scope.type !== "GLOBAL" || scope.id !== "")) {
+      setScope(GLOBAL_MEMORY_SCOPE);
+      return;
+    }
+    const targetScope = clientChanged ? GLOBAL_MEMORY_SCOPE : scope;
+    const reqClient = client;
+    reload(targetScope, null).catch((e) => {
+      if (clientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    });
   }, [client, category, scope.type, scope.id]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload(scope, undefined, true).catch((e) =>
-      setError(e instanceof Error ? e.message : String(e)),
-    );
+    const reqClient = client;
+    reload(scope, undefined, true).catch((e) => {
+      if (clientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    });
   }, [scopeRev]);
 
   useEffect(() => {
@@ -174,12 +240,13 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   }
 
   async function handleMove(index: number, delta: -1 | 1) {
-    if (!client) return;
+    if (!client || moving) return;
     const nextIdx = index + delta;
     if (nextIdx < 0 || nextIdx >= files.length) return;
     const ordered = [...files];
     const [picked] = ordered.splice(index, 1);
     ordered.splice(nextIdx, 0, picked);
+    setMoving(true);
     setFiles(ordered);
     try {
       await client.reorderMemoryFiles(
@@ -189,33 +256,49 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
       );
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-      await reload(scope, picked.name);
+      try {
+        await reload(scope, picked.name, true);
+      } catch (re) {
+        setError(re instanceof Error ? re.message : String(re));
+      }
+    } finally {
+      setMoving(false);
     }
   }
 
   async function handleDeleteCurrentScope() {
     if (!client || scope.type === "GLOBAL") return;
-    try {
-      await client.deleteMemoryScope(scope);
-      setScope(GLOBAL_MEMORY_SCOPE);
-      await reload(GLOBAL_MEMORY_SCOPE, null);
-      setNotice("已删除该作用域全部记忆");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
+    await client.deleteMemoryScope(scope);
+    setScope(GLOBAL_MEMORY_SCOPE);
+    await reload(GLOBAL_MEMORY_SCOPE, null);
+    setConfirmClearScope(false);
+    setNotice("已删除该作用域全部记忆");
   }
 
   async function patchExtractCfg(patch: Partial<SessionConfig>) {
-    if (!client) return;
-    const merged = { ...globalCfg, ...patch };
+    if (!client || !globalCfgLoaded || extractSaving) return;
+    const reqClient = client;
+    const seq = cfgSeqRef.current;
+    const prevCfg = globalCfg;
+    const merged = { ...prevCfg, ...patch };
     setGlobalCfg(merged);
+    setExtractSaving(true);
+    setError(null);
+    setNotice(null);
     try {
-      const saved = await client.updateGlobalConfig(merged);
+      const saved = await reqClient.updateGlobalConfig(merged);
+      if (seq !== cfgSeqRef.current || clientRef.current !== reqClient) return;
       setGlobalCfg(saved);
       useChatStore.setState({ globalConfig: saved });
       setNotice("全局记忆提取配置已保存");
     } catch (e) {
+      if (seq !== cfgSeqRef.current || clientRef.current !== reqClient) return;
+      setGlobalCfg(prevCfg);
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (seq === cfgSeqRef.current && clientRef.current === reqClient) {
+        setExtractSaving(false);
+      }
     }
   }
 
@@ -225,44 +308,13 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   return (
     <div className="flex flex-col gap-4">
       {scope.type === "GLOBAL" && (
-        <CardGroup title="全局记忆提取策略" bodyClassName="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[13px] text-[var(--mio-text)]">每轮对话后自动提取记忆</span>
-            <TactileSwitch
-              checked={globalCfg.memoryAutoExtract ?? false}
-              onChange={(v) => void patchExtractCfg({ memoryAutoExtract: v })}
-              label="每轮对话后自动提取记忆"
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <FieldLabel label="记忆提取模型">
-              <Select
-                value={globalCfg.memoryExtractModelId ?? ""}
-                onChange={(e) => void patchExtractCfg({ memoryExtractModelId: e.target.value })}
-              >
-                <option value="">跟随当前聊天模型</option>
-                {chatModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.name || m.wireId}
-                  </option>
-                ))}
-              </Select>
-            </FieldLabel>
-            <FieldLabel label="记忆提取预设">
-              <Select
-                value={globalCfg.memoryExtractPresetId ?? ""}
-                onChange={(e) => void patchExtractCfg({ memoryExtractPresetId: e.target.value })}
-              >
-                <option value="">跟随默认提取预设</option>
-                {presets.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name || p.id}
-                  </option>
-                ))}
-              </Select>
-            </FieldLabel>
-          </div>
-        </CardGroup>
+        <MemoryExtractPolicyCard
+          globalCfg={globalCfg}
+          chatModels={chatModels}
+          presets={presets}
+          disabled={!globalCfgLoaded || extractSaving}
+          onPatch={(patch) => void patchExtractCfg(patch)}
+        />
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -344,6 +396,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                         <IconButton
                           label="上移"
                           size="sm"
+                          disabled={moving}
                           onClick={() => void handleMove(activeIdx, -1)}
                         >
                           <AppIcons.Promote className="h-3.5 w-3.5" />
@@ -353,6 +406,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                         <IconButton
                           label="下移"
                           size="sm"
+                          disabled={moving}
                           onClick={() => void handleMove(activeIdx, 1)}
                         >
                           <AppIcons.Demote className="h-3.5 w-3.5" />
@@ -364,7 +418,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                         onClick={() =>
                           void client
                             .setMemoryPinned(scope, category, activeFile.name, !activeFile.pinned)
-                            .then(() => reload(scope, activeFile.name))
+                            .then(() => reload(scope, activeFile.name, true))
                             .catch((e) => setError(e instanceof Error ? e.message : String(e)))
                         }
                       >
@@ -441,10 +495,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
         confirmLabel="确认清空"
         danger
         onClose={() => setConfirmClearScope(false)}
-        onConfirm={() => {
-          setConfirmClearScope(false);
-          void handleDeleteCurrentScope();
-        }}
+        onConfirm={() => handleDeleteCurrentScope()}
       />
 
       <ConfirmDialog
@@ -461,15 +512,11 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
         onConfirm={async () => {
           if (!client || !deleteFileTarget) return;
           const name = deleteFileTarget.name;
-          setDeleteFileTarget(null);
           setError(null);
-          try {
-            await client.deleteMemoryFile(scope, category, name);
-            await reload(scope, null);
-            setNotice(`已删除记忆：${name}`);
-          } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
-          }
+          await client.deleteMemoryFile(scope, category, name);
+          await reload(scope, null);
+          setDeleteFileTarget(null);
+          setNotice(`已删除记忆：${name}`);
         }}
       />
     </div>

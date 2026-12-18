@@ -6,6 +6,7 @@ import com.mine.mio.core.model.BackupSection
 import com.mine.mio.core.model.DataBackupManifest
 import java.io.File
 import java.io.InputStream
+import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
@@ -99,11 +100,13 @@ object ZipGuard {
         val seenStaged = mutableSetOf<String>()
         val compressedSource = compressedBytesRead
             ?: (zip as? CountingZipInputStream)?.let { stream -> { stream.compressedBytesRead } }
+        val archiveStartCompressed = compressedSource?.invoke()
         val sectionEntries = (SECTIONS + manifest.sections.map { BackupZip.canonicalSection(it.name) })
             .distinct()
             .associateWith { mutableListOf<Pair<String, File>>() }
             .toMutableMap()
         var totalBytes = 0L
+        var totalDeclaredCompressed = 0L
         var entries = 0
 
         // 空段也要有目录与哈希，导入侧才能和 manifest 的 sections 一一对上。
@@ -120,7 +123,7 @@ object ZipGuard {
                 continue
             }
             if (entry.isDirectory) {
-                if (!seenEntries.add("$name/")) throw DataBackupException("备份包含重复条目：$name/")
+                if (!seenEntries.add(normEntryKey("$name/"))) throw DataBackupException("备份包含重复条目：$name/")
                 validateDirectoryEntry(name)
                 val stagedDir = stageRelativePath(name)
                 val target = File(root, stagedDir)
@@ -129,17 +132,29 @@ object ZipGuard {
                 zip.closeEntry()
                 continue
             }
-            if (!seenEntries.add(name)) throw DataBackupException("备份包含重复条目：$name")
+            if (!seenEntries.add(normEntryKey(name))) throw DataBackupException("备份包含重复条目：$name")
+            val stagedName = stageRelativePath(name)
+            if (!seenStaged.add(normEntryKey(stagedName))) throw DataBackupException("备份包含重复条目：$name")
             val section = BackupZip.sectionOf(name)
                 ?: throw DataBackupException("备份包含未知条目：$name")
             validateSectionPath(section, name)
-            val stagedName = stageRelativePath(name)
-            if (!seenStaged.add(stagedName)) throw DataBackupException("备份包含重复条目：$name")
             val target = File(root, stagedName)
             ensureInside(root, target)
             target.parentFile?.mkdirs()
-            val written = copyEntry(zip, target, entry, compressedSource)
+            val written = copyEntry(
+                zip = zip,
+                target = target,
+                entry = entry,
+                compressedBytesRead = compressedSource,
+                archiveStartCompressed = archiveStartCompressed,
+                totalWrittenBeforeEntry = totalBytes,
+                totalDeclaredCompressedBeforeEntry = totalDeclaredCompressed,
+            )
             totalBytes += written
+            val entryCompressed = entry.compressedSize
+            if (totalDeclaredCompressed >= 0L) {
+                totalDeclaredCompressed = if (entryCompressed >= 0L) totalDeclaredCompressed + entryCompressed else -1L
+            }
             if (totalBytes > MAX_TOTAL_BYTES) throw DataBackupException("备份解压后体积超限")
             sectionEntries.getOrPut(section) { mutableListOf() }.add(name to target)
             zip.closeEntry()
@@ -165,6 +180,9 @@ object ZipGuard {
         target: File,
         entry: ZipEntry,
         compressedBytesRead: (() -> Long)?,
+        archiveStartCompressed: Long?,
+        totalWrittenBeforeEntry: Long,
+        totalDeclaredCompressedBeforeEntry: Long,
     ): Long {
         val declared = entry.size
         if (declared > MAX_ENTRY_BYTES) throw DataBackupException("备份单条目过大：${entry.name}")
@@ -183,7 +201,17 @@ object ZipGuard {
                     if (read < 0) break
                     total += read
                     if (total > MAX_ENTRY_BYTES) throw DataBackupException("备份单条目过大：${entry.name}")
+                    val cumulativeUncompressed = totalWrittenBeforeEntry + total
+                    if (cumulativeUncompressed > MAX_TOTAL_BYTES) throw DataBackupException("备份解压后体积超限")
                     checkLiveCompressionRatio(entry, total, startCompressed, compressedBytesRead)
+                    checkCumulativeCompressionRatio(
+                        entryName = entry.name,
+                        cumulativeUncompressed = cumulativeUncompressed,
+                        entryCompressedSize = entry.compressedSize,
+                        totalDeclaredCompressedBeforeEntry = totalDeclaredCompressedBeforeEntry,
+                        archiveStartCompressed = archiveStartCompressed,
+                        compressedBytesRead = compressedBytesRead,
+                    )
                     out.write(buffer, 0, read)
                 }
             }
@@ -194,6 +222,14 @@ object ZipGuard {
             if (total > RATIO_CHECK_MIN_BYTES && finalCompressed > 0 && total / finalCompressed > MAX_COMPRESSION_RATIO) {
                 throw DataBackupException("备份条目压缩比异常：${entry.name}")
             }
+            checkCumulativeCompressionRatio(
+                entryName = entry.name,
+                cumulativeUncompressed = totalWrittenBeforeEntry + total,
+                entryCompressedSize = finalCompressed,
+                totalDeclaredCompressedBeforeEntry = totalDeclaredCompressedBeforeEntry,
+                archiveStartCompressed = archiveStartCompressed,
+                compressedBytesRead = compressedBytesRead,
+            )
             return total
         } catch (e: Throwable) {
             target.delete()
@@ -218,6 +254,29 @@ object ZipGuard {
             throw DataBackupException("备份条目压缩比异常：${entry.name}")
         }
     }
+
+    private fun checkCumulativeCompressionRatio(
+        entryName: String,
+        cumulativeUncompressed: Long,
+        entryCompressedSize: Long,
+        totalDeclaredCompressedBeforeEntry: Long,
+        archiveStartCompressed: Long?,
+        compressedBytesRead: (() -> Long)?,
+    ) {
+        if (cumulativeUncompressed <= RATIO_CHECK_MIN_BYTES) return
+        val cumulativeCompressed = when {
+            archiveStartCompressed != null && compressedBytesRead != null ->
+                (compressedBytesRead() - archiveStartCompressed + ZIP_PUSHBACK_SLACK).coerceAtLeast(1L)
+            entryCompressedSize >= 0L && totalDeclaredCompressedBeforeEntry >= 0L ->
+                (totalDeclaredCompressedBeforeEntry + entryCompressedSize).coerceAtLeast(1L)
+            else -> return
+        }
+        if (cumulativeUncompressed / cumulativeCompressed > MAX_COMPRESSION_RATIO) {
+            throw DataBackupException("备份累计压缩比异常：$entryName")
+        }
+    }
+
+    private fun normEntryKey(path: String): String = path.lowercase(Locale.ROOT)
 
     private fun verifySections(actual: List<BackupSection>, expected: List<BackupSection>) {
         val actualMap = actual.associateBy { it.name }

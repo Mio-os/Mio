@@ -5,13 +5,78 @@ import type { ChatMessage, ChatMessagePart } from "@/api/types";
 export const UNGROUPED_REGEX_GROUP_ID = "__UNGROUPED__";
 
 const VALID_REGEX_FLAGS = new Set(["g", "i", "m", "s", "u"]);
-const MATCH_PLACEHOLDER_RE = /\{\{match\}\}/gi;
-const GROUP_REF_RE = /\$(\d+)|\$<([^>]+)>/g;
+const REPLACEMENT_TOKEN_RE = /\$\$|\$&|\$(\d+)|\$<([^>]+)>|\{\{match\}\}/gi;
 const MAX_COMPILED_CACHE = 256;
 const MAX_INPUT_CHARS = 256_000;
 const MAX_OUTPUT_CHARS = 512_000;
+const MAX_QUARANTINED_SCRIPTS = 256;
+
+export const DISPLAY_REGEX_SLOW_THRESHOLD_MS = 50;
+const DISPLAY_REGEX_CONSECUTIVE_SLOW_MS = 16;
+const DISPLAY_REGEX_CONSECUTIVE_SLOW_LIMIT = 3;
 
 const compiledCache = new Map<string, RegExp | null>();
+const quarantinedScripts = new Set<string>();
+const slowRunStreaks = new Map<string, number>();
+
+function makeQuarantineKey(script: Pick<RegexScript, "id" | "findRegex">): string {
+  return `${script.id}\0${script.findRegex}`;
+}
+
+export function isDisplayRegexQuarantined(script: Pick<RegexScript, "id" | "findRegex">): boolean {
+  return quarantinedScripts.has(makeQuarantineKey(script));
+}
+
+export function resetDisplayRegexQuarantine(): void {
+  quarantinedScripts.clear();
+  slowRunStreaks.clear();
+}
+
+function quarantineScript(
+  script: Pick<RegexScript, "id" | "name" | "findRegex">,
+  key: string,
+  reason: string,
+): void {
+  if (quarantinedScripts.size >= MAX_QUARANTINED_SCRIPTS) {
+    const oldest = quarantinedScripts.values().next().value;
+    if (oldest !== undefined) quarantinedScripts.delete(oldest);
+  }
+  quarantinedScripts.add(key);
+  slowRunStreaks.delete(key);
+  console.warn(
+    `[displayRegex] 规则「${script.name || script.id}」(${script.id})${reason}，已在本会话内熔断隔离`,
+  );
+}
+
+function recordScriptTimingAndCheckQuarantine(
+  script: Pick<RegexScript, "id" | "name" | "findRegex">,
+  key: string,
+  elapsedMs: number,
+): boolean {
+  if (elapsedMs > DISPLAY_REGEX_SLOW_THRESHOLD_MS) {
+    quarantineScript(
+      script,
+      key,
+      `单次耗时 ${elapsedMs.toFixed(1)}ms 超过 ${DISPLAY_REGEX_SLOW_THRESHOLD_MS}ms 阈值`,
+    );
+    return true;
+  }
+  if (elapsedMs > DISPLAY_REGEX_CONSECUTIVE_SLOW_MS) {
+    const streak = (slowRunStreaks.get(key) ?? 0) + 1;
+    if (streak >= DISPLAY_REGEX_CONSECUTIVE_SLOW_LIMIT) {
+      quarantineScript(
+        script,
+        key,
+        `连续 ${streak} 次耗时超过 ${DISPLAY_REGEX_CONSECUTIVE_SLOW_MS}ms（最近 ${elapsedMs.toFixed(1)}ms）`,
+      );
+      return true;
+    }
+    slowRunStreaks.set(key, streak);
+    return false;
+  }
+  slowRunStreaks.delete(key);
+  return false;
+}
 
 function compareIds(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
@@ -165,25 +230,32 @@ function buildReplacement(
   const namedGroups = hasNamed ? (lastArg as Record<string, string | undefined>) : undefined;
   const captureLimit = hasNamed ? matchArgs.length - 3 : matchArgs.length - 2;
 
-  return template.replace(GROUP_REF_RE, (_token, numStr?: string, groupName?: string) => {
-    let captured: unknown;
-    if (numStr !== undefined) {
-      const idx = Number(numStr);
-      captured = Number.isInteger(idx) && idx >= 0 && idx < captureLimit ? matchArgs[idx] : undefined;
-    } else if (groupName !== undefined) {
-      captured = namedGroups?.[groupName];
-    }
-    if (typeof captured !== "string" || captured.length === 0) {
-      return "";
-    }
-    return applyTrimStrings(captured, trimStrings);
-  });
+  return template.replace(
+    REPLACEMENT_TOKEN_RE,
+    (token: string, numStr?: string, groupName?: string) => {
+      if (token === "$$") return "$";
+      let captured: unknown;
+      if (token === "$&" || token.toLowerCase() === "{{match}}") {
+        captured = matchArgs[0];
+      } else if (numStr !== undefined) {
+        const idx = Number(numStr);
+        captured =
+          Number.isInteger(idx) && idx >= 0 && idx < captureLimit ? matchArgs[idx] : undefined;
+      } else if (groupName !== undefined) {
+        captured = namedGroups?.[groupName];
+      }
+      if (typeof captured !== "string" || captured.length === 0) {
+        return "";
+      }
+      return applyTrimStrings(captured, trimStrings);
+    },
+  );
 }
 
 /**
  * 纯显示端正则串行求值：
  * - 按 `(sortOrder, id)` 确定性串行执行（规则 1 的输出直接作为规则 2 的输入）；
- * - 任何非法或运行期异常规则均安全跳过，绝不抛错破坏聊天渲染；
+ * - 任何非法或运行期异常规则均安全跳过，超过耗时预算的慢规则自动按会话熔断隔离，绝不卡死主线程；
  * - 仅用于 UI 渲染期换肤，严禁回写持久化消息或发往模型的上下文。
  */
 export function applyDisplayRegex(
@@ -200,20 +272,30 @@ export function applyDisplayRegex(
     if (!displayScriptApplies(script, placement, depth)) continue;
     if (current.length > MAX_INPUT_CHARS) break;
 
+    const quarantineKey = makeQuarantineKey(script);
+    if (quarantinedScripts.has(quarantineKey)) continue;
+
     const rx = parseDisplayRegex(script.findRegex);
     if (!rx) continue;
 
+    const startedAt = performance.now();
+    let after: string;
     try {
       rx.lastIndex = 0;
-      const template = (script.replaceString ?? "").replace(MATCH_PLACEHOLDER_RE, () => "$0");
-      const after = current.replace(rx, (...args: unknown[]) =>
+      const template = script.replaceString ?? "";
+      after = current.replace(rx, (...args: unknown[]) =>
         buildReplacement(template, args, script.trimStrings),
       );
-      if (after.length > MAX_OUTPUT_CHARS) continue;
-      current = after;
     } catch {
       // 单条坏规则安全跳过，保留前序合法规则产物
+      continue;
     }
+    const elapsedMs = performance.now() - startedAt;
+    if (recordScriptTimingAndCheckQuarantine(script, quarantineKey, elapsedMs)) {
+      continue;
+    }
+    if (after.length > MAX_OUTPUT_CHARS) continue;
+    current = after;
   }
   return current;
 }
