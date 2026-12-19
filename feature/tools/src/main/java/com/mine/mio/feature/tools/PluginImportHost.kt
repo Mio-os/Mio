@@ -2,12 +2,10 @@ package com.mine.mio.feature.tools
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +21,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityActionSheet
+import com.mine.mio.core.designsystem.component.EntityOptionRow
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -157,10 +156,11 @@ private fun PluginDevPickerDialog(
             } else {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     candidates.forEach { dev ->
-                        ListItem(
-                            headlineContent = { Text(dev.manifest.name) },
-                            supportingContent = { Text("${dev.envName} · v${dev.manifest.version}") },
-                            modifier = Modifier.clickable { onPick(dev) },
+                        EntityOptionRow(
+                            name = dev.manifest.name,
+                            subtitle = "${dev.envName} · v${dev.manifest.version}",
+                            selected = false,
+                            onClick = { onPick(dev) },
                         )
                     }
                 }
