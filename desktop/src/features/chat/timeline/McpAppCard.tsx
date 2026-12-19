@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { McpServer } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { McpAppResource } from "@/api/runtimeTypes";
@@ -100,7 +100,7 @@ export function McpAppCard({
     }
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!activeApp) return;
     const rawBridge = scope.beginChannel("bridge");
     if (!rawBridge) return;
