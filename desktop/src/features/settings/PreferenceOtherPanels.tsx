@@ -1,12 +1,15 @@
 import { useShallow } from "zustand/react/shallow";
 import {
+  AppIcons,
   Button,
   CardGroup,
   SegmentedPill,
   Slider,
   SwitchRow,
+  type ColorMode,
   type SegmentedOption,
 } from "@/designsystem";
+import { useThemeStore } from "@/store/themeStore";
 import {
   CHAT_COLUMN_MAX_W,
   CHAT_COLUMN_MIN_W,
@@ -33,6 +36,12 @@ const HEADER_MODE_OPTIONS: readonly SegmentedOption<AssistantHeaderMode>[] = [
 const STARTUP_PAGE_OPTIONS: readonly SegmentedOption<StartupPage>[] = [
   { value: "chat", label: "主聊天" },
   { value: "home", label: "主页" },
+];
+
+const COLOR_MODE_OPTIONS: readonly SegmentedOption<ColorMode>[] = [
+  { value: "system", label: "跟随系统", icon: <AppIcons.System className="h-3.5 w-3.5" /> },
+  { value: "light", label: "浅色", icon: <AppIcons.Light className="h-3.5 w-3.5" /> },
+  { value: "dark", label: "深色", icon: <AppIcons.Dark className="h-3.5 w-3.5" /> },
 ];
 
 /** 偏好设置 · 聊天分层：内容渲染 + 消息展示（含头像涌动）+ 聊天交互 */
@@ -136,8 +145,14 @@ export function PreferenceChatPanel() {
   );
 }
 
-/** 偏好设置 · 通用与布局分层：合并启动行为与桌面版面宽距，消除稀疏分页与重复调试入口 */
+/** 偏好设置 · 通用与布局分层：颜色模式（对齐安卓通用设置首项）+ 启动行为 + 桌面版面宽距 */
 export function PreferenceGeneralLayoutPanel() {
+  const theme = useThemeStore(
+    useShallow((s) => ({
+      colorMode: s.colorMode,
+      setColorMode: s.setColorMode,
+    })),
+  );
   const prefs = usePreferencesStore(
     useShallow((s) => ({
       startupPage: s.startupPage,
@@ -165,8 +180,22 @@ export function PreferenceGeneralLayoutPanel() {
 
   return (
     <div className="flex flex-col gap-5">
-      <CardGroup title="启动逻辑" divided bodyClassName="flex flex-col">
+      <CardGroup title="通用" divided bodyClassName="flex flex-col">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+          <div>
+            <div className="text-[13px] font-medium text-[var(--mio-text)]">颜色模式</div>
+            <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+              切换浅色、深色或跟随系统外观
+            </div>
+          </div>
+          <SegmentedPill
+            value={theme.colorMode}
+            options={COLOR_MODE_OPTIONS}
+            onChange={theme.setColorMode}
+            size="sm"
+          />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div>
             <div className="text-[13px] font-medium text-[var(--mio-text)]">启动默认打开页面</div>
             <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
