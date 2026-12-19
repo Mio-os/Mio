@@ -12,6 +12,28 @@ static LEGACY_TRIM_RE: LazyLock<Regex> =
 static UTC_OFFSET_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^UTC([+-]\d+)$").unwrap());
 
+/// 单次 `MacroEngine::apply` 输出字节预算上限（2 MiB，防止嵌套宏 / `addvar` 指数膨胀炸弹触发 OOM）。
+const MAX_MACRO_OUTPUT_BYTES: usize = 2 * 1024 * 1024;
+
+fn push_str_budgeted(out: &mut String, seg: &str, budget: &mut usize) -> bool {
+    if *budget == 0 {
+        return false;
+    }
+    if seg.len() <= *budget {
+        out.push_str(seg);
+        *budget -= seg.len();
+        true
+    } else {
+        let mut end = *budget;
+        while end > 0 && !seg.is_char_boundary(end) {
+            end -= 1;
+        }
+        out.push_str(&seg[..end]);
+        *budget = 0;
+        false
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct MacroChatMessage {
     pub role: String,
@@ -94,12 +116,13 @@ impl MacroEngine {
         self.ctx.chat_messages = messages;
     }
 
-    /// 求值字符串中的全部 `{{...}}` 宏（支持嵌套宏、跨消息变量表与后置 `{{trim}}` 吞换行）。
+    /// 求值字符串中的全部 `{{...}}` 宏（支持嵌套宏、跨消息变量表与后置 `{{trim}}` 吞换行，内置 2 MiB 输出预算防膨胀炸弹）。
     pub fn apply(&mut self, text: &str) -> String {
         if !text.contains("{{") {
             return text.to_string();
         }
-        let evaluated = self.eval_str(text, 0);
+        let mut budget = MAX_MACRO_OUTPUT_BYTES.max(text.len());
+        let evaluated = self.eval_str(text, 0, &mut budget);
         if evaluated.contains("{{trim}}") {
             LEGACY_TRIM_RE.replace_all(&evaluated, "").into_owned()
         } else {
@@ -118,15 +141,20 @@ impl MacroEngine {
         set.into_iter().collect()
     }
 
-    fn eval_str(&mut self, input: &str, depth: usize) -> String {
+    fn eval_str(&mut self, input: &str, depth: usize, budget: &mut usize) -> String {
+        if *budget == 0 {
+            return String::new();
+        }
         if depth > 16 || !input.contains("{{") {
-            return input.to_string();
+            let mut clipped = String::with_capacity(input.len().min(*budget));
+            push_str_budgeted(&mut clipped, input, budget);
+            return clipped;
         }
         let bytes = input.as_bytes();
-        let mut out = String::with_capacity(input.len());
+        let mut out = String::with_capacity(input.len().min(*budget));
         let mut i = 0;
 
-        while i < bytes.len() {
+        while i < bytes.len() && *budget > 0 {
             if i + 1 < bytes.len() && bytes[i] == b'{' && bytes[i + 1] == b'{' {
                 if let Some(close_pos) = find_matching_close(input, i) {
                     let inner = &input[i + 2..close_pos];
@@ -137,13 +165,14 @@ impl MacroEngine {
                         if let Some((block_end, then_branch, else_branch)) =
                             parse_if_block(input, close_pos + 2)
                         {
-                            let cond_val = self.eval_str(cond_raw, depth + 1);
+                            let mut cond_budget = *budget;
+                            let cond_val = self.eval_str(cond_raw, depth + 1, &mut cond_budget);
                             let chosen = if is_truthy(&cond_val) {
                                 then_branch
                             } else {
                                 else_branch.unwrap_or("")
                             };
-                            let rendered = self.eval_str(chosen, depth + 1);
+                            let rendered = self.eval_str(chosen, depth + 1, budget);
                             out.push_str(&rendered);
                             i = block_end;
                             continue;
@@ -152,13 +181,14 @@ impl MacroEngine {
 
                     // 惰性求值行内 {{if::cond::then::else}}：按顶层 `::` 切分后仅求值命中分支，避免未命中分支触发副作用（如 setvar）
                     if let Some((cond_raw, then_raw, else_raw)) = split_inline_if_lazy(trimmed) {
-                        let cond_val = self.eval_str(cond_raw, depth + 1);
+                        let mut cond_budget = *budget;
+                        let cond_val = self.eval_str(cond_raw, depth + 1, &mut cond_budget);
                         let chosen = if is_truthy(&cond_val) {
                             then_raw
                         } else {
                             else_raw.unwrap_or("")
                         };
-                        let rendered = self.eval_str(chosen, depth + 1);
+                        let rendered = self.eval_str(chosen, depth + 1, budget);
                         out.push_str(&rendered);
                         i = close_pos + 2;
                         continue;
@@ -166,24 +196,31 @@ impl MacroEngine {
 
                     // 先递归求值内部嵌套宏（如 {{if::{{hasTool::todo_write}}::...}}）
                     let resolved_inner = if inner.contains("{{") {
-                        self.eval_str(inner, depth + 1)
+                        let mut inner_budget = (*budget).min(crate::macro_vars::MAX_VAR_VALUE_BYTES * 2);
+                        self.eval_str(inner, depth + 1, &mut inner_budget)
                     } else {
                         inner.to_string()
                     };
                     if let Some(replaced) = self.eval_single_macro(&resolved_inner, i) {
-                        out.push_str(&replaced);
+                        push_str_budgeted(&mut out, &replaced, budget);
                     } else {
-                        out.push_str("{{");
-                        out.push_str(&resolved_inner);
-                        out.push_str("}}");
+                        push_str_budgeted(&mut out, "{{", budget);
+                        push_str_budgeted(&mut out, &resolved_inner, budget);
+                        push_str_budgeted(&mut out, "}}", budget);
                     }
                     i = close_pos + 2;
                     continue;
                 }
             }
             let ch = input[i..].chars().next().unwrap();
+            let ch_len = ch.len_utf8();
+            if ch_len > *budget {
+                *budget = 0;
+                break;
+            }
             out.push(ch);
-            i += ch.len_utf8();
+            *budget -= ch_len;
+            i += ch_len;
         }
         out
     }
@@ -620,5 +657,44 @@ fn split_inline_if_lazy(trimmed: &str) -> Option<(&str, &str, Option<&str>)> {
         [] => None,
         [s1] => Some((&rest[..*s1], &rest[*s1 + 2..], None)),
         [s1, s2, ..] => Some((&rest[..*s1], &rest[*s1 + 2..*s2], Some(&rest[*s2 + 2..]))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exponential_addvar_and_output_amplification_stay_strictly_bounded() {
+        let mut engine = MacroEngine::new(MacroContext::default());
+        let seed = "A".repeat(4096);
+        let mut bomb = format!("{{{{setvar::x::{seed}}}}}");
+        // 30 次自倍增在无上限下会膨胀到 4096 * 2^30 = 4 TiB
+        for _ in 0..30 {
+            bomb.push_str("{{addvar::x::{{getvar::x}}}}");
+        }
+        // 再尝试把变量重复输出 20 次（20 * 256 KiB = 5 MiB > 2 MiB 输出上限）
+        for _ in 0..20 {
+            bomb.push_str("{{getvar::x}}");
+        }
+        let out = engine.apply(&bomb);
+        assert!(
+            engine.ctx.local_vars.get("x").map(|v| v.len()).unwrap_or(0)
+                <= crate::macro_vars::MAX_VAR_VALUE_BYTES
+        );
+        assert!(out.len() <= MAX_MACRO_OUTPUT_BYTES);
+    }
+
+    #[test]
+    fn macro_var_entry_count_is_bounded_and_existing_keys_remain_updatable() {
+        let mut engine = MacroEngine::new(MacroContext::default());
+        let mut script = String::new();
+        for i in 0..(crate::macro_vars::MAX_VAR_ENTRIES + 50) {
+            script.push_str(&format!("{{{{setvar::k{i}::v{i}}}}}"));
+        }
+        script.push_str("{{setvar::k0::updated}}{{getvar::k0}}");
+        let out = engine.apply(&script);
+        assert_eq!(engine.ctx.local_vars.len(), crate::macro_vars::MAX_VAR_ENTRIES);
+        assert_eq!(out, "updated");
     }
 }

@@ -2,6 +2,32 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+pub(crate) const MAX_VAR_VALUE_BYTES: usize = 256 * 1024;
+pub(crate) const MAX_VAR_ENTRIES: usize = 512;
+
+fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
+fn store_bounded(store: &mut HashMap<String, String>, key: &str, value: String) -> String {
+    let bounded = if value.len() > MAX_VAR_VALUE_BYTES {
+        truncate_utf8_bytes(&value, MAX_VAR_VALUE_BYTES).to_string()
+    } else {
+        value
+    };
+    if store.contains_key(key) || store.len() < MAX_VAR_ENTRIES {
+        store.insert(key.to_string(), bounded.clone());
+    }
+    bounded
+}
+
 /// 变量宏派发结果：区分“不是变量宏”与“是变量宏但可能因缺参保原文”。
 pub(crate) enum VarMacroResult {
     NotVarMacro,
@@ -58,7 +84,7 @@ fn exec_set(store: &mut HashMap<String, String>, args: &[&str]) -> Option<String
     if !key.is_empty() {
         let joined = join_value_args(args);
         let value = js_trim(&joined);
-        store.insert(key.to_string(), value.to_string());
+        store_bounded(store, key, value.to_string());
     }
     Some(String::new())
 }
@@ -186,8 +212,10 @@ fn var_add_impl(store: &mut HashMap<String, String>, name: &str, input: AddInput
             };
             arr.push(elem);
             let serialized = json_stringify_value(&Value::Array(arr));
-            store.insert(name.to_string(), serialized.clone());
-            return serialized;
+            if serialized.len() > MAX_VAR_VALUE_BYTES {
+                return s.clone();
+            }
+            return store_bounded(store, name, serialized);
         }
     }
 
@@ -210,9 +238,13 @@ fn var_add_impl(store: &mut HashMap<String, String>, name: &str, input: AddInput
             AddInput::Str(v) => v.to_string(),
             AddInput::Num(n) => js_number_to_string(n),
         };
-        let string_value = format!("{prefix}{suffix}");
-        store.insert(name.to_string(), string_value.clone());
-        return string_value;
+        let combined = if prefix.len() >= MAX_VAR_VALUE_BYTES {
+            prefix
+        } else {
+            let avail = MAX_VAR_VALUE_BYTES - prefix.len();
+            format!("{prefix}{}", truncate_utf8_bytes(&suffix, avail))
+        };
+        return store_bounded(store, name, combined);
     }
 
     let new_value = cur_num + inc_num;
@@ -220,8 +252,7 @@ fn var_add_impl(store: &mut HashMap<String, String>, name: &str, input: AddInput
         return String::new();
     }
     let formatted = js_number_to_string(new_value);
-    store.insert(name.to_string(), formatted.clone());
-    formatted
+    store_bounded(store, name, formatted)
 }
 
 fn var_truthy(val: &VarVal) -> bool {
