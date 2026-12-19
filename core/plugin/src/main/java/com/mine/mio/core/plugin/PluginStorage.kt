@@ -4,6 +4,9 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
 
 // 插件私有持久化数据（配置值 + 轻量 KV）：
 // 存储在 pluginsDir/.data/<pluginId>/，与插件代码目录物理隔离——覆盖升级不丢配置与游标，卸载时一并清理。
@@ -67,10 +70,32 @@ class PluginStorage(private val dataRoot: File) {
     }
 
     fun deletePluginData(pluginId: String) = synchronized(lock) {
-        pluginDir(pluginId).deleteRecursively()
+        val dir = pluginDir(pluginId)
+        val path = dir.toPath()
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return@synchronized
+        val attrs = runCatching {
+            Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        }.getOrNull() ?: return@synchronized
+        if (attrs.isSymbolicLink || attrs.isOther) {
+            Files.deleteIfExists(path)
+            return@synchronized
+        }
+        val rootReal = runCatching { dataRoot.toPath().toRealPath() }.getOrNull() ?: return@synchronized
+        val dirReal = runCatching { path.toRealPath() }.getOrNull() ?: return@synchronized
+        if (dirReal.startsWith(rootReal) && dirReal != rootReal) {
+            dirReal.toFile().deleteRecursively()
+        }
     }
 
-    private fun pluginDir(pluginId: String): File = File(dataRoot, pluginId)
+    internal fun pluginDir(pluginId: String): File {
+        val safeId = validatePluginId(pluginId)
+        val rootPath = dataRoot.toPath().toAbsolutePath().normalize()
+        val candidate = rootPath.resolve(safeId).normalize()
+        if (candidate.parent != rootPath) {
+            throw PluginException("非法插件数据目录：$pluginId")
+        }
+        return candidate.toFile()
+    }
 
     private fun fileFor(pluginId: String, name: String): File = File(pluginDir(pluginId), name)
 

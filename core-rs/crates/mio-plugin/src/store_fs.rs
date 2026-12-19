@@ -1,0 +1,265 @@
+//! 插件目录与路径安全原语：插件 ID 校验、UNC/设备/ADS 前置拦截、安全路径拼接与防符号链接递归拷贝。
+
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Component, Path, PathBuf, Prefix};
+
+pub(crate) fn validate_plugin_id(id: &str) -> Result<(), String> {
+    if id.is_empty()
+        || id != id.trim()
+        || id == "."
+        || id == ".."
+        || id.starts_with('.')
+        || id.ends_with('.')
+        || id.contains('/')
+        || id.contains('\\')
+        || id.contains("..")
+        || id.contains(':')
+        || id.contains('\0')
+        || id.chars().any(char::is_control)
+    {
+        return Err("非法插件 ID".to_string());
+    }
+    let lower = id.to_ascii_lowercase();
+    if matches!(
+        lower.as_str(),
+        "state.json" | "enabled.json" | "ui_enabled.json"
+    ) || lower.ends_with(".installing")
+        || is_windows_reserved_device_name(id)
+    {
+        return Err("非法插件 ID".to_string());
+    }
+    Ok(())
+}
+
+fn is_windows_reserved_device_name(name: &str) -> bool {
+    let base = name
+        .trim_end_matches(['.', ' '])
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ');
+    let upper = base.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn is_verbatim_local_drive_str(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix(r"\\?\") else {
+        return false;
+    };
+    let b = rest.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
+}
+
+/// 在任何 `fs::canonicalize` 之前拦截 Windows UNC、混合斜杠、设备命名空间、Verbatim 非盘符前缀与 NTFS ADS `:`。
+pub(crate) fn is_safe_local_fs_path(path: &Path) -> bool {
+    let raw = path.to_string_lossy();
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.contains('\0')
+        || trimmed.starts_with("//")
+        || trimmed.starts_with(r"\/")
+        || trimmed.starts_with(r"/\")
+        || (trimmed.starts_with(r"\\") && !is_verbatim_local_drive_str(trimmed))
+    {
+        return false;
+    }
+    !path.components().any(|c| match c {
+        Component::Prefix(p) => matches!(
+            p.kind(),
+            Prefix::UNC(_, _)
+                | Prefix::VerbatimUNC(_, _)
+                | Prefix::DeviceNS(_)
+                | Prefix::Verbatim(_)
+        ),
+        Component::Normal(seg) => seg.to_string_lossy().contains(':'),
+        _ => false,
+    })
+}
+
+pub(crate) fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
+    if rel.contains('\0') || rel.contains(':') {
+        return Err(format!("插件包包含非法路径字符：{rel}"));
+    }
+    let p = Path::new(rel);
+    if p.is_absolute() {
+        return Err(format!("插件包包含非法绝对路径：{rel}"));
+    }
+    let mut out = root.to_path_buf();
+    for comp in p.components() {
+        match comp {
+            Component::Normal(seg) => {
+                let s = seg.to_string_lossy();
+                if s.contains(':') || s.ends_with('.') || s.ends_with(' ') {
+                    return Err(format!("插件包包含非法路径段：{rel}"));
+                }
+                if s.trim().trim_end_matches(['.', ' ']).eq_ignore_ascii_case(".data") {
+                    return Err(format!("安全拦截：禁止访问插件私有数据目录：{rel}"));
+                }
+                out.push(seg);
+            }
+            Component::CurDir => {}
+            _ => return Err(format!("插件包包含非法目录穿越：{rel}")),
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn has_forbidden_plugin_data_segment(rel: &str) -> bool {
+    if rel.contains('\0') || rel.contains(':') {
+        return true;
+    }
+    rel.split(['/', '\\']).any(|seg| {
+        let norm = seg.trim().trim_end_matches(['.', ' ']);
+        norm.eq_ignore_ascii_case(".data")
+            || (!seg.is_empty() && seg != "." && (seg.ends_with('.') || seg.ends_with(' ')))
+    })
+}
+
+pub(crate) fn resolve_safe_ui_asset_target(
+    canon_root: &Path,
+    candidates: &[PathBuf],
+    rel: &str,
+) -> Result<PathBuf, String> {
+    for candidate in candidates {
+        if fs::symlink_metadata(candidate).is_err() {
+            continue;
+        }
+        let canon = fs::canonicalize(candidate)
+            .map_err(|_| format!("安全拦截：插件静态资源不可访问或包含失效符号链接：{rel}"))?;
+        if !canon.starts_with(canon_root) {
+            return Err(format!("安全拦截：插件静态资源越界逃逸：{rel}"));
+        }
+        let rel_inside = canon
+            .strip_prefix(canon_root)
+            .map_err(|_| format!("安全拦截：插件静态资源越界逃逸：{rel}"))?;
+        if rel_inside.components().any(|c| match c {
+            Component::Normal(seg) => {
+                let s = seg.to_string_lossy();
+                s.contains(':')
+                    || s.trim()
+                        .trim_end_matches(['.', ' '])
+                        .eq_ignore_ascii_case(".data")
+            }
+            _ => false,
+        }) {
+            return Err(format!("安全拦截：禁止访问插件私有数据目录：{rel}"));
+        }
+        if canon.is_file() {
+            return Ok(canon);
+        }
+    }
+    Err(format!("插件静态资源不存在：{rel}"))
+}
+
+pub(crate) fn plugin_ui_asset_mime(target: &Path) -> &'static str {
+    match target
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "html" | "htm" => "text/html; charset=utf-8",
+        "js" | "mjs" => "application/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        _ => "application/octet-stream",
+    }
+}
+
+pub(crate) fn scan_plugin_skills(dir: &Path) -> Vec<String> {
+    let skills_dir = dir.join("skills");
+    let Ok(rd) = fs::read_dir(&skills_dir) else {
+        return Vec::new();
+    };
+    let mut names = Vec::new();
+    for entry in rd.flatten() {
+        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            names.push(entry.file_name().to_string_lossy().to_string());
+        }
+    }
+    names.sort();
+    names
+}
+
+pub(crate) fn load_bool_map(path: &Path) -> HashMap<String, bool> {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+pub(crate) fn save_bool_map(path: &Path, map: &HashMap<String, bool>) {
+    if let Ok(text) = serde_json::to_string_pretty(map) {
+        let _ = fs::write(path, text);
+    }
+}
+
+pub(crate) fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    let canon_src_root = fs::canonicalize(src).map_err(|e| e.to_string())?;
+    copy_dir_recursive_inner(src, dst, &canon_src_root)
+}
+
+fn copy_dir_recursive_inner(
+    src: &Path,
+    dst: &Path,
+    canon_src_root: &Path,
+) -> Result<(), String> {
+    fs::create_dir_all(dst).map_err(|e| e.to_string())?;
+    let rd = fs::read_dir(src).map_err(|e| e.to_string())?;
+    for entry_res in rd {
+        let entry = entry_res.map_err(|e| e.to_string())?;
+        let from = entry.path();
+        let meta = fs::symlink_metadata(&from).map_err(|e| e.to_string())?;
+        let ft = meta.file_type();
+        if ft.is_symlink() {
+            return Err(format!(
+                "安全拦截：插件目录禁止包含符号链接 '{}'",
+                entry.file_name().to_string_lossy()
+            ));
+        }
+        let canon_from = fs::canonicalize(&from).map_err(|e| e.to_string())?;
+        if !canon_from.starts_with(canon_src_root) {
+            return Err(format!(
+                "安全拦截：插件目录包含越界链接 '{}'",
+                entry.file_name().to_string_lossy()
+            ));
+        }
+        let to = dst.join(entry.file_name());
+        if ft.is_dir() {
+            copy_dir_recursive_inner(&from, &to, canon_src_root)?;
+        } else if ft.is_file() {
+            fs::copy(&from, &to).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}

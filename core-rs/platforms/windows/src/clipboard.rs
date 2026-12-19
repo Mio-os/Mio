@@ -8,7 +8,9 @@ mod imp {
         CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable,
         OpenClipboard, SetClipboardData,
     };
-    use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+    use windows::Win32::System::Memory::{
+        GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+    };
 
     const CF_UNICODETEXT: u32 = 13;
 
@@ -46,15 +48,19 @@ mod imp {
             let handle = GetClipboardData(CF_UNICODETEXT)
                 .map_err(|e| format!("读取剪贴板失败: {e}"))?;
             let hglobal = HGLOBAL(handle.0);
+            let byte_size = GlobalSize(hglobal);
+            let max_u16 = byte_size / std::mem::size_of::<u16>();
             let ptr = GlobalLock(hglobal) as *const u16;
             if ptr.is_null() {
                 return Ok(None);
             }
-            let mut len = 0usize;
-            while *ptr.add(len) != 0 {
-                len += 1;
-            }
-            let slice = std::slice::from_raw_parts(ptr, len);
+            let slice = if max_u16 == 0 {
+                &[]
+            } else {
+                let raw = std::slice::from_raw_parts(ptr, max_u16);
+                let len = raw.iter().position(|&ch| ch == 0).unwrap_or(raw.len());
+                &raw[..len]
+            };
             let text = String::from_utf16_lossy(slice);
             let _ = GlobalUnlock(hglobal);
             Ok(Some(text))

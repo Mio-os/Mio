@@ -1,6 +1,10 @@
 package com.mine.mio.core.server.routes
 
 import com.mine.mio.core.domain.attachment.ImageBytes
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
+import com.mine.mio.core.domain.repository.AttachmentRepository
+import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
+import com.mine.mio.core.domain.repository.MediaReferencePrefix
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerAuth
 import com.mine.mio.core.server.ServerEventBus
@@ -33,10 +37,12 @@ import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
+import java.io.File
 import java.io.RandomAccessFile
 import java.net.URLEncoder
-import java.util.Base64
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 private const val MEDIA_SIGN_TTL_SEC = 300L
 private const val MEDIA_CONTENT_CSP = "default-src 'none'; sandbox"
@@ -140,7 +146,11 @@ internal fun Route.installMediaRoutes(
             val repo = services.media ?: return@get call.respondNotImplemented("media")
             val ref = call.request.queryParameters["ref"]?.takeIf { it.isNotBlank() }
                 ?: return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Missing query param 'ref'")
+            if (!call.ensureSafeMediaRef(ref, services)) return@get
             val info = repo.imageInfo(ref)
+            if (info.localFile != null && !isSafeResolvedMediaFile(info.localFile!!, mediaAllowedRoots(services.userProfileAvatarDir))) {
+                return@get call.respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Media path outside allowed directories")
+            }
             call.respond(
                 MediaImageInfoDto(
                     title = info.title,
@@ -168,7 +178,7 @@ internal fun Route.installMediaRoutes(
         post("/upload") {
             val repo = services.media ?: return@post call.respondNotImplemented("media")
             val body = call.receive<MediaUploadDto>()
-            val bytes = Base64.getDecoder().decode(body.base64)
+            val bytes = call.decodeBase64OrBadRequest(body.base64, "base64") ?: return@post
             val reference = repo.importImage(ImageBytes { it.write(bytes) }, body.name)
             eventBus.invalidate(InvalidateScopes.MEDIA, reference)
             val signed = buildSignedMediaPath(auth, reference)
@@ -177,7 +187,7 @@ internal fun Route.installMediaRoutes(
         post("/creations") {
             val repo = services.media ?: return@post call.respondNotImplemented("media")
             val body = call.receive<MediaPublishCreationDto>()
-            val bytes = Base64.getDecoder().decode(body.base64)
+            val bytes = call.decodeBase64OrBadRequest(body.base64, "base64") ?: return@post
             val stored = repo.publishCreation(ImageBytes { it.write(bytes) }, body.source)
             eventBus.invalidate(InvalidateScopes.MEDIA, stored.reference)
             val signed = buildSignedMediaPath(auth, stored.reference)
@@ -186,14 +196,19 @@ internal fun Route.installMediaRoutes(
         get("/sign") {
             val ref = call.request.queryParameters["ref"]?.takeIf { it.isNotBlank() }
                 ?: return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Missing query param 'ref'")
+            if (!call.ensureSafeMediaRef(ref, services, forSigning = true)) return@get
             call.respond(buildSignedMediaPath(auth, ref))
         }
         get("/content") {
             val repo = services.media ?: return@get call.respondNotImplemented("media")
             val ref = call.request.queryParameters["ref"]?.takeIf { it.isNotBlank() }
                 ?: return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Missing query param 'ref'")
+            if (!call.ensureSafeMediaRef(ref, services)) return@get
             val file = repo.localCopy(ref)?.takeIf { it.isFile }
                 ?: return@get call.respondNotFound("Media '$ref' not found")
+            if (!isSafeResolvedMediaFile(file, mediaAllowedRoots(services.userProfileAvatarDir))) {
+                return@get call.respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Media path outside allowed directories")
+            }
             val info = runCatching { repo.imageInfo(ref) }.getOrNull()
             val resolved = classifySafeMediaContentType(info?.mime)
             val contentType = resolved.contentType
@@ -280,4 +295,135 @@ internal fun parseSingleByteRange(header: String, totalLength: Long): Pair<Long,
         end = if (endStr.isEmpty()) totalLength - 1L else (endStr.toLongOrNull() ?: return null).coerceAtMost(totalLength - 1L)
     }
     return if (start in 0L..end && end < totalLength) start to end else null
+}
+
+private suspend fun io.ktor.server.application.ApplicationCall.ensureSafeMediaRef(
+    ref: String,
+    services: MioServerServices,
+    forSigning: Boolean = false,
+): Boolean {
+    val trimmed = ref.trim()
+    if (trimmed.isEmpty() || LocalPathSecurity.hasUnsafeUncOrDevicePrefix(trimmed)) {
+        respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Unsafe media reference")
+        return false
+    }
+    if (trimmed.startsWith(LibraryImageReferencePrefix) || trimmed.startsWith(MediaReferencePrefix)) {
+        val tail = trimmed.substringAfter("://")
+        if ('\\' in tail || ':' in tail || tail.split('/').any { it == ".." }) {
+            respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Unsafe media reference")
+            return false
+        }
+        return true
+    }
+    if (trimmed.startsWith("https://", ignoreCase = true) || trimmed.startsWith("http://", ignoreCase = true)) {
+        return true
+    }
+    val allowedRoots = mediaAllowedRoots(services.userProfileAvatarDir)
+    val looksLikePath = trimmed.startsWith("file:", ignoreCase = true) ||
+        trimmed.startsWith("/") ||
+        LocalPathSecurity.isWindowsDrivePath(trimmed) ||
+        '/' in trimmed ||
+        '\\' in trimmed ||
+        ':' in trimmed
+    if (!looksLikePath) {
+        if (LocalPathSecurity.isDeniedInternalAssetName(trimmed)) {
+            respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Access to internal media file denied")
+            return false
+        }
+        return true
+    }
+    if (!trimmed.startsWith("file:", ignoreCase = true)) {
+        if (LocalPathSecurity.hasNtfsAdsColon(trimmed) || '\\' in trimmed || trimmed.split('/').any { it == ".." }) {
+            respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Unsafe media path reference")
+            return false
+        }
+        val leaf = trimmed.substringAfterLast('/')
+        if (leaf.startsWith(".") || LocalPathSecurity.isDeniedInternalAssetName(leaf)) {
+            respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Access to internal media file denied")
+            return false
+        }
+    }
+    val ok = withContext(Dispatchers.IO) {
+        validateLocalMediaPathRef(trimmed, allowedRoots, services, forSigning)
+    }
+    if (!ok) {
+        respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Media path outside allowed directories")
+        return false
+    }
+    return true
+}
+
+private suspend fun validateLocalMediaPathRef(
+    trimmed: String,
+    allowedRoots: List<File>,
+    services: MioServerServices,
+    forSigning: Boolean,
+): Boolean {
+    if (trimmed.startsWith("file:", ignoreCase = true)) {
+        val parsed = LocalPathSecurity.parseSafeLocalFile(trimmed) ?: return false
+        if (LocalPathSecurity.isDeniedInternalAssetName(parsed.name)) return false
+        if (allowedRoots.isNotEmpty()) {
+            val check = resolveContainedAssetFile(trimmed, allowedRoots)
+            return when (check) {
+                is AvatarPathCheck.Allowed -> !isInsideHiddenUploadSegment(check.file, allowedRoots)
+                AvatarPathCheck.Missing -> !forSigning
+                AvatarPathCheck.Forbidden -> false
+            }
+        }
+        val local = services.media?.localCopy(trimmed) ?: return false
+        return isSafeResolvedMediaFile(local, allowedRoots)
+    }
+    if (trimmed.startsWith("/") || LocalPathSecurity.isWindowsDrivePath(trimmed)) {
+        if (allowedRoots.isEmpty()) return false
+        val check = resolveContainedAssetFile(trimmed, allowedRoots)
+        return check is AvatarPathCheck.Allowed && !isInsideHiddenUploadSegment(check.file, allowedRoots)
+    }
+    // 相对路径（如 media/r2_settings.json 或 upload/sub/a.png）：仅允许显式落于受控根内的非敏感文件
+    val dataDir = services.userProfileAvatarDir?.parentFile
+    if (dataDir != null && allowedRoots.isNotEmpty()) {
+        val candidate = File(dataDir, trimmed)
+        val check = resolveContainedAssetFile(candidate.path, allowedRoots)
+        return check is AvatarPathCheck.Allowed && !isInsideHiddenUploadSegment(check.file, allowedRoots)
+    }
+    val local = services.media?.localCopy(trimmed) ?: return false
+    return isSafeResolvedMediaFile(local, allowedRoots)
+}
+
+private suspend fun isSafeResolvedMediaFile(file: File, allowedRoots: List<File>): Boolean =
+    withContext(Dispatchers.IO) {
+        val path = runCatching { file.toPath() }.getOrNull() ?: return@withContext false
+        if (LocalPathSecurity.hasUncPathRoot(path) || LocalPathSecurity.hasNtfsAdsColon(path)) {
+            return@withContext false
+        }
+        val real = runCatching { path.toRealPath() }.getOrNull() ?: return@withContext false
+        if (LocalPathSecurity.hasNtfsAdsColon(real) || LocalPathSecurity.isDeniedInternalAssetFile(real)) {
+            return@withContext false
+        }
+        if (allowedRoots.isEmpty()) return@withContext true
+        val realRoots = allowedRoots.mapNotNull { root ->
+            runCatching { root.toPath().toRealPath() }.getOrNull()
+        }
+        val matched = realRoots.firstOrNull { root -> real.startsWith(root) && real != root }
+            ?: return@withContext false
+        val rel = matched.relativize(real)
+        for (i in 0 until rel.nameCount) {
+            val seg = rel.getName(i).toString()
+            if (i < rel.nameCount - 1 && seg == AttachmentRepository.ImageDraftDirName) continue
+            if (seg.startsWith(".")) return@withContext false
+        }
+        true
+    }
+
+private fun isInsideHiddenUploadSegment(file: File, allowedRoots: List<File>): Boolean {
+    val real = runCatching { file.toPath().toRealPath() }.getOrNull() ?: return true
+    val matched = allowedRoots.mapNotNull { r -> runCatching { r.toPath().toRealPath() }.getOrNull() }
+        .firstOrNull { root -> real.startsWith(root) && real != root }
+        ?: return true
+    val rel = matched.relativize(real)
+    for (i in 0 until rel.nameCount) {
+        val seg = rel.getName(i).toString()
+        if (i < rel.nameCount - 1 && seg == AttachmentRepository.ImageDraftDirName) continue
+        if (seg.startsWith(".")) return true
+    }
+    return false
 }

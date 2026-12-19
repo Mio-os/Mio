@@ -348,10 +348,13 @@ impl AgentKernel {
             .as_ref()
             .and_then(|h| h.default_workspace_dir())
             .unwrap_or_else(|| data_dir.join("workenv").join("default"));
-        let workspaces = Arc::new(WorkspaceStore::open(
-            data_dir.join("workenv").join("workspaces").join("workspaces.json"),
-            default_ws_dir,
-        ));
+        let workspaces = Arc::new(
+            WorkspaceStore::open(
+                data_dir.join("workenv").join("workspaces").join("workspaces.json"),
+                default_ws_dir,
+            )
+            .with_data_dir(&data_dir),
+        );
         let skills = Arc::new(SkillStore::new(data_dir.join("skills")));
         let mcp = Arc::new(McpClient::new().with_wire_observer(Some(wire_observer.clone())));
         let subagents = SubagentManager::open(&data_dir);

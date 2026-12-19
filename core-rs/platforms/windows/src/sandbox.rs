@@ -1,10 +1,10 @@
 //! Windows OS 级受限执行沙箱（免管理员权限，纯 Win32 原生实现）：
-//! 1. 通过 `SetNamedSecurityInfoW` 给 `sandbox_root`（含继承子项）标记低完整性级别 `S:(ML;OICI;NW;;;LW)`；
-//! 2. 通过 `CreateRestrictedToken(DISABLE_MAX_PRIVILEGE)` + `SetTokenInformation(TokenIntegrityLevel, S-1-16-4096)`
-//!    构造低完整性受限主令牌，剥离所有特权；
-//! 3. 通过 `CreateProcessAsUserW(..., CREATE_SUSPENDED)` 挂载 `ChildJobGuard` 作业对象后放行，
-//!    Windows 内核强制执行 `NO_WRITE_UP`：子进程仅可写入 `sandbox_root`，对桌面/文档/其他盘符与注册表的写入
-//!    全部由内核直接拦截返回 `Access Denied`，同时剥离高敏凭据环境变量并在取消时整树强杀。
+//! 1. 通过句柄级 `CreateFileW(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)` + `SetSecurityInfo`
+//!    给非重解析点 `sandbox_root` 与宿主侧临时目录标记低完整性级别 `S:(ML;OICI;NW;;;LW)` 与 AppContainer ACL；
+//! 2. AppContainer 模式启用能力隔离（默认拒绝沙箱外读写与网络；`allow_network=true` 仅附带 `internetClient`），
+//!    并通过 `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` 严格限定子进程仅继承 `[stdin_r, stdout_w, stderr_w]`；
+//! 3. `CreateProcessW` / `CreateProcessAsUserW(..., CREATE_SUSPENDED)` 后以 `ChildJobGuard::attach_handle_strict(pi.hProcess)`
+//!    严格挂载作业对象，挂载或 `ResumeThread` 任一失败即刻终止并回收全部句柄（Fail-Closed）。
 
 #[cfg(target_os = "windows")]
 mod imp {
@@ -23,12 +23,12 @@ mod imp {
     use tokio::io::{AsyncRead, AsyncWrite};
     use windows::core::{BOOL, PCWSTR, PWSTR};
     use windows::Win32::Foundation::{
-        CloseHandle, LocalFree, SetHandleInformation, HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT,
-        HLOCAL,
+        CloseHandle, GetLastError, LocalFree, SetHandleInformation, HANDLE, HANDLE_FLAGS,
+        HANDLE_FLAG_INHERIT, HLOCAL,
     };
     use windows::Win32::Security::Authorization::{
         ConvertStringSecurityDescriptorToSecurityDescriptorW, ConvertStringSidToSidW,
-        SetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
+        SetSecurityInfo, SDDL_REVISION_1, SE_FILE_OBJECT,
     };
     use windows::Win32::Security::{
         CreateRestrictedToken, GetSecurityDescriptorSacl, SetTokenInformation,
@@ -36,12 +36,13 @@ mod imp {
         PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SID_AND_ATTRIBUTES, TOKEN_ADJUST_DEFAULT,
         TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
     };
+    use windows::Win32::Storage::FileSystem::{READ_CONTROL, WRITE_OWNER};
     use windows::Win32::System::Pipes::CreatePipe;
     use windows::Win32::System::Threading::{
         CreateProcessAsUserW, GetCurrentProcess, GetExitCodeProcess, OpenProcessToken,
         ResumeThread, TerminateProcess, WaitForSingleObject, CREATE_NO_WINDOW, CREATE_SUSPENDED,
-        CREATE_UNICODE_ENVIRONMENT, INFINITE, PROCESS_INFORMATION, STARTF_USESTDHANDLES,
-        STARTUPINFOW,
+        CREATE_UNICODE_ENVIRONMENT, EXTENDED_STARTUPINFO_PRESENT, INFINITE, PROCESS_INFORMATION,
+        PROC_THREAD_ATTRIBUTE_HANDLE_LIST, STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW,
     };
 
     const SE_GROUP_INTEGRITY: u32 = 0x0000_0020;
@@ -66,13 +67,12 @@ mod imp {
         })
     }
 
-    /// 把 `sandbox_root` 及其后代标记为 Low Integrity，以便低完整性受限进程可写该目录（而外部目录维持 Medium/High 禁写）。
-    fn label_directory_low_integrity(dir: &Path) -> Result<(), String> {
+    /// 通过无重解析点句柄 `SetSecurityInfo` 把目录及其后代标记为 Low Integrity，以便低完整性受限进程可写该目录。
+    pub(crate) fn label_directory_low_integrity(dir: &Path) -> Result<(), String> {
         let sddl_w = to_wide_null(LOW_INTEGRITY_DIR_SDDL);
         let path_str = dir.to_string_lossy();
-        // 去掉 std::fs::canonicalize 产生的 `\\?\` 扩展前缀，避免部分 Win32 ACL 路径解析不认前缀。
         let clean_path = path_str.strip_prefix(r"\\?\").unwrap_or(&path_str);
-        let path_w = to_wide_null(clean_path);
+        let handle = ac_imp::open_dir_no_reparse(dir, READ_CONTROL.0 | WRITE_OWNER.0)?;
 
         unsafe {
             let mut sd = PSECURITY_DESCRIPTOR::default();
@@ -98,8 +98,8 @@ mod imp {
                 return Err(format!("读取低完整性 SACL 失败：{e}"));
             }
 
-            let err = SetNamedSecurityInfoW(
-                PCWSTR(path_w.as_ptr()),
+            let err = SetSecurityInfo(
+                handle.0,
                 SE_FILE_OBJECT,
                 LABEL_SECURITY_INFORMATION,
                 None,
@@ -171,34 +171,53 @@ mod imp {
         }
     }
 
-    /// 构造清洗敏感凭据后的 UTF-16 排序环境块。
+    pub(crate) fn is_allowed_extra_env_pair(k: &str, v: &str) -> bool {
+        if k.is_empty() || k.contains('\0') || k.contains('=') || v.contains('\0') {
+            return false;
+        }
+        !SENSITIVE_ENV_VARS
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case(k))
+    }
+
+    /// 构造清洗敏感凭据后的 UTF-16 排序环境块（沙箱临时目录位于 `sandbox_root` 外部的宿主私有目录，错误一律向上传播）。
     fn build_scrubbed_env_block(
         sandbox_root: &Path,
+        cwd: &Path,
         extra_env: &BTreeMap<String, String>,
         sandbox_tag: &str,
         ac_sid: Option<&ac_imp::AppContainerSid>,
-    ) -> Vec<u16> {
+    ) -> Result<Vec<u16>, String> {
         let mut entries: BTreeMap<String, (String, String)> = BTreeMap::new();
         for (k, v) in std::env::vars() {
-            if SENSITIVE_ENV_VARS
-                .iter()
-                .any(|s| s.eq_ignore_ascii_case(&k))
-            {
+            if !is_allowed_extra_env_pair(&k, &v) {
                 continue;
             }
             entries.insert(k.to_ascii_uppercase(), (k, v));
         }
 
-        let tmp_dir = sandbox_root.join(".mio-sandbox-tmp");
-        let _ = std::fs::create_dir_all(&tmp_dir);
-        let _ = label_directory_low_integrity(&tmp_dir);
+        let tmp_dir = ac_imp::ensure_host_sandbox_temp_dir(sandbox_root)?;
+        label_directory_low_integrity(&tmp_dir)?;
         if let Some(sid) = ac_sid {
-            let _ = ac_imp::grant_directory_to_appcontainer(&tmp_dir, sid);
+            ac_imp::grant_directory_to_appcontainer(&tmp_dir, sid)?;
         }
+
+        for (k, v) in extra_env {
+            if !is_allowed_extra_env_pair(k, v) {
+                continue;
+            }
+            entries.insert(k.to_ascii_uppercase(), (k.clone(), v.clone()));
+        }
+
         let clean_root = sandbox_root
             .to_string_lossy()
             .strip_prefix(r"\\?\")
             .unwrap_or(&sandbox_root.to_string_lossy())
+            .to_string();
+        let clean_cwd = cwd
+            .to_string_lossy()
+            .strip_prefix(r"\\?\")
+            .unwrap_or(&cwd.to_string_lossy())
             .to_string();
         let clean_tmp = tmp_dir
             .to_string_lossy()
@@ -206,23 +225,15 @@ mod imp {
             .unwrap_or(&tmp_dir.to_string_lossy())
             .to_string();
 
+        // 宿主保护变量在 extra_env 之后写入，防止调用方通过 extra_env 覆盖 TEMP/TMP/MIO_SANDBOX_CWD 等关键路径
         for (k, v) in [
             ("TEMP".to_string(), clean_tmp.clone()),
             ("TMP".to_string(), clean_tmp),
             ("MIO_SANDBOX_ROOT".to_string(), clean_root),
+            ("MIO_SANDBOX_CWD".to_string(), clean_cwd),
             ("MIO_SANDBOX".to_string(), sandbox_tag.to_string()),
         ] {
             entries.insert(k.to_ascii_uppercase(), (k, v));
-        }
-
-        for (k, v) in extra_env {
-            if SENSITIVE_ENV_VARS
-                .iter()
-                .any(|s| s.eq_ignore_ascii_case(k))
-            {
-                continue;
-            }
-            entries.insert(k.to_ascii_uppercase(), (k.clone(), v.clone()));
         }
 
         let mut block: Vec<u16> = Vec::new();
@@ -233,7 +244,7 @@ mod imp {
             block.push(0);
         }
         block.push(0);
-        block
+        Ok(block)
     }
 
     fn create_inheritable_pipe(child_reads: bool) -> Result<(HANDLE, HANDLE), String> {
@@ -275,6 +286,17 @@ mod imp {
     struct WindowsSandboxedChild {
         process: Arc<RawHandleGuard>,
         job: Mutex<Option<ChildJobGuard>>,
+    }
+
+    impl Drop for WindowsSandboxedChild {
+        fn drop(&mut self) {
+            if let Ok(mut g) = self.job.lock() {
+                g.take();
+            }
+            unsafe {
+                let _ = TerminateProcess(self.process.0, 1);
+            }
+        }
     }
 
     #[async_trait]
@@ -383,12 +405,10 @@ mod imp {
         ) -> Result<SandboxSpawned, SandboxError> {
             let (root_canon, cwd_canon) = verify_contained_cwd(&spec.sandbox_root, &spec.cwd)?;
 
-            let cwd_str = cwd_canon.to_string_lossy();
-            let clean_cwd = cwd_str.strip_prefix(r"\\?\").unwrap_or(&cwd_str);
-            let cwd_escaped = clean_cwd.replace('\'', "''");
             let shell = detect_windows_shell();
+            // 经环境变量 `$env:MIO_SANDBOX_CWD` 传递工作目录，彻底杜绝 Unicode 智能弯引号（‘’）截断单引号字符串注入
             let wrapped = format!(
-                "$ProgressPreference='SilentlyContinue'; [Console]::InputEncoding=[System.Text.Encoding]::UTF8; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; try {{ Set-Location -LiteralPath '{cwd_escaped}' -ErrorAction Stop }} catch {{ try {{ New-PSDrive -Name MioSbx -PSProvider FileSystem -Root '{cwd_escaped}' -ErrorAction Stop | Out-Null; Set-Location 'MioSbx:\\' -ErrorAction SilentlyContinue }} catch {{}} }}; {}",
+                "$ProgressPreference='SilentlyContinue'; [Console]::InputEncoding=[System.Text.Encoding]::UTF8; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; try {{ Set-Location -LiteralPath $env:MIO_SANDBOX_CWD -ErrorAction Stop }} catch {{ try {{ New-PSDrive -Name MioSbx -PSProvider FileSystem -Root $env:MIO_SANDBOX_CWD -ErrorAction Stop | Out-Null; Set-Location 'MioSbx:\\' -ErrorAction SilentlyContinue }} catch {{}} }}; {}",
                 spec.command
             );
             // 用 UTF-16LE Base64 `-EncodedCommand` 传给 PowerShell，彻底杜绝命令行引号转义注入！
@@ -426,89 +446,108 @@ mod imp {
             };
 
             let spawn_low_il = || -> Result<PROCESS_INFORMATION, String> {
-                label_directory_low_integrity(&root_canon).and_then(|()| {
-                    let token = create_low_integrity_token()?;
-                    let env_block = build_scrubbed_env_block(
-                        &root_canon,
-                        &spec.extra_env,
-                        "windows_low_il",
-                        None,
-                    );
-                    let mut cmdline_w = to_wide_null(&cmdline);
-                    let cwd_str = cwd_canon.to_string_lossy();
-                    let clean_cwd = cwd_str.strip_prefix(r"\\?\").unwrap_or(&cwd_str);
-                    let cwd_w = to_wide_null(clean_cwd);
-                    let si = STARTUPINFOW {
-                        cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+                label_directory_low_integrity(&root_canon)?;
+                let token = create_low_integrity_token()?;
+                let env_block = match build_scrubbed_env_block(
+                    &root_canon,
+                    &cwd_canon,
+                    &spec.extra_env,
+                    "windows_low_il",
+                    None,
+                ) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        unsafe {
+                            let _ = CloseHandle(token);
+                        }
+                        return Err(e);
+                    }
+                };
+                let mut inherit_handles: [HANDLE; 3] = [stdin_r, stdout_w, stderr_w];
+                let attr_list = match ac_imp::ProcThreadAttrList::new(1).and_then(|mut al| {
+                    al.update(
+                        PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+                        inherit_handles.as_mut_ptr().cast::<c_void>(),
+                        std::mem::size_of_val(&inherit_handles),
+                    )?;
+                    Ok(al)
+                }) {
+                    Ok(al) => al,
+                    Err(e) => {
+                        unsafe {
+                            let _ = CloseHandle(token);
+                        }
+                        return Err(e);
+                    }
+                };
+                let mut cmdline_w = to_wide_null(&cmdline);
+                let cwd_str = cwd_canon.to_string_lossy();
+                let clean_cwd = cwd_str.strip_prefix(r"\\?\").unwrap_or(&cwd_str);
+                let cwd_w = to_wide_null(clean_cwd);
+                let si_ex = STARTUPINFOEXW {
+                    StartupInfo: STARTUPINFOW {
+                        cb: std::mem::size_of::<STARTUPINFOEXW>() as u32,
                         dwFlags: STARTF_USESTDHANDLES,
                         hStdInput: stdin_r,
                         hStdOutput: stdout_w,
                         hStdError: stderr_w,
                         ..Default::default()
-                    };
-                    let mut pi = PROCESS_INFORMATION::default();
-                    let r = unsafe {
-                        CreateProcessAsUserW(
-                            Some(token),
-                            PCWSTR::null(),
-                            Some(PWSTR(cmdline_w.as_mut_ptr())),
-                            None,
-                            None,
-                            true,
-                            CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED,
-                            Some(env_block.as_ptr().cast::<c_void>()),
-                            PCWSTR(cwd_w.as_ptr()),
-                            &si,
-                            &mut pi,
-                        )
-                    };
-                    unsafe {
-                        let _ = CloseHandle(token);
-                    }
-                    r.map(|()| pi)
-                        .map_err(|e| format!("CreateProcessAsUserW 启动受限进程失败：{e}"))
-                })
+                    },
+                    lpAttributeList: attr_list.as_raw(),
+                };
+                let mut pi = PROCESS_INFORMATION::default();
+                let r = unsafe {
+                    CreateProcessAsUserW(
+                        Some(token),
+                        PCWSTR::null(),
+                        Some(PWSTR(cmdline_w.as_mut_ptr())),
+                        None,
+                        None,
+                        true,
+                        EXTENDED_STARTUPINFO_PRESENT
+                            | CREATE_NO_WINDOW
+                            | CREATE_UNICODE_ENVIRONMENT
+                            | CREATE_SUSPENDED,
+                        Some(env_block.as_ptr().cast::<c_void>()),
+                        PCWSTR(cwd_w.as_ptr()),
+                        &si_ex.StartupInfo,
+                        &mut pi,
+                    )
+                };
+                drop(attr_list);
+                unsafe {
+                    let _ = CloseHandle(token);
+                }
+                r.map(|()| pi)
+                    .map_err(|e| format!("CreateProcessAsUserW 启动受限进程失败：{e}"))
             };
 
+            // prefer_appcontainer 开启时严禁静默降级至 Low-IL（Low-IL 无法阻止沙箱外读取敏感文件），一律 Fail-Closed。
             let spawn_res: Result<PROCESS_INFORMATION, String> = if self.prefer_appcontainer {
-                match ac_imp::ensure_appcontainer_sid_for_root(&root_canon) {
-                    Ok(ac_sid) => {
-                        let grant_res =
-                            ac_imp::grant_directory_to_appcontainer(&root_canon, &ac_sid);
-                        let _ = label_directory_low_integrity(&root_canon);
-                        match grant_res {
-                            Ok(()) => {
-                                if let Some(ref idx) = self.profile_index {
-                                    ac_imp::record_appcontainer_root(idx, &root_canon);
-                                }
-                                let env_block = build_scrubbed_env_block(
-                                    &root_canon,
-                                    &spec.extra_env,
-                                    "windows_appcontainer",
-                                    Some(&ac_sid),
-                                );
-                                ac_imp::spawn_in_appcontainer(
-                                    &ac_sid,
-                                    &cmdline,
-                                    &cwd_canon,
-                                    &env_block,
-                                    spec.allow_network,
-                                    stdin_r,
-                                    stdout_w,
-                                    stderr_w,
-                                )
-                            }
-                            Err(e) if spec.allow_network => spawn_low_il().map_err(|low_e| {
-                                format!("AppContainer 授权失败（{e}），且 Low-IL 回退失败（{low_e}）")
-                            }),
-                            Err(e) => Err(e),
-                        }
+                ac_imp::ensure_appcontainer_sid_for_root(&root_canon).and_then(|ac_sid| {
+                    ac_imp::grant_directory_to_appcontainer(&root_canon, &ac_sid)?;
+                    label_directory_low_integrity(&root_canon)?;
+                    if let Some(ref idx) = self.profile_index {
+                        ac_imp::record_appcontainer_root(idx, &root_canon);
                     }
-                    Err(e) if spec.allow_network => spawn_low_il().map_err(|low_e| {
-                        format!("AppContainer 初始化失败（{e}），且 Low-IL 回退失败（{low_e}）")
-                    }),
-                    Err(e) => Err(e),
-                }
+                    let env_block = build_scrubbed_env_block(
+                        &root_canon,
+                        &cwd_canon,
+                        &spec.extra_env,
+                        "windows_appcontainer",
+                        Some(&ac_sid),
+                    )?;
+                    ac_imp::spawn_in_appcontainer(
+                        &ac_sid,
+                        &cmdline,
+                        &cwd_canon,
+                        &env_block,
+                        spec.allow_network,
+                        stdin_r,
+                        stdout_w,
+                        stderr_w,
+                    )
+                })
             } else if spec.allow_network {
                 spawn_low_il()
             } else {
@@ -537,10 +576,46 @@ mod imp {
                 }
             };
 
-            let job = ChildJobGuard::attach_pid_strict(pi.dwProcessId);
+            let close_parent_pipes = || unsafe {
+                let _ = CloseHandle(stdin_w);
+                let _ = CloseHandle(stdout_r);
+                let _ = CloseHandle(stderr_r);
+            };
+
+            let job = match ChildJobGuard::attach_handle_strict(pi.hProcess) {
+                Ok(j) => j,
+                Err(e) => {
+                    unsafe {
+                        let _ = TerminateProcess(pi.hProcess, 1);
+                        let _ = CloseHandle(pi.hThread);
+                        let _ = CloseHandle(pi.hProcess);
+                    }
+                    close_parent_pipes();
+                    return Err(SandboxError::LaunchFailed(format!(
+                        "挂载严格作业对象失败（Fail-Closed 已终止子进程）：{e}"
+                    )));
+                }
+            };
+
+            let resume_res = unsafe { ResumeThread(pi.hThread) };
+            let resume_err = if resume_res == u32::MAX {
+                Some(unsafe { GetLastError() })
+            } else {
+                None
+            };
             unsafe {
-                let _ = ResumeThread(pi.hThread);
                 let _ = CloseHandle(pi.hThread);
+            }
+            if let Some(win_err) = resume_err {
+                drop(job);
+                unsafe {
+                    let _ = TerminateProcess(pi.hProcess, 1);
+                    let _ = CloseHandle(pi.hProcess);
+                }
+                close_parent_pipes();
+                return Err(SandboxError::LaunchFailed(format!(
+                    "恢复受限子进程主线程失败（ResumeThread err={win_err:?}，Fail-Closed 已终止子进程）"
+                )));
             }
 
             let stdin_file = unsafe { std::fs::File::from_raw_handle(stdin_w.0) };
@@ -556,7 +631,7 @@ mod imp {
                     as Box<dyn AsyncRead + Unpin + Send>),
                 handle: Box::new(WindowsSandboxedChild {
                     process: Arc::new(RawHandleGuard(pi.hProcess)),
-                    job: Mutex::new(job),
+                    job: Mutex::new(Some(job)),
                 }),
             })
         }
@@ -683,7 +758,93 @@ mod tests {
         assert!(!out3.contains("TOP-SECRET-KEY-999"), "secret leaked: {out3}");
 
         if let Ok(canon) = std::fs::canonicalize(&sandbox_root) {
-            crate::appcontainer::imp::delete_appcontainer_profile_for_root(&canon);
+            // 确认沙箱临时目录建在宿主隔离目录下，而非不可信工作区内的 .mio-sandbox-tmp
+            assert!(
+                !sandbox_root.join(".mio-sandbox-tmp").exists(),
+                "untrusted sandbox_root/.mio-sandbox-tmp must not be created"
+            );
+            crate::appcontainer::imp::cleanup_appcontainer_for_root(&canon);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn reparse_point_junction_is_rejected_by_acl_and_sacl_helpers() {
+        let base = std::env::temp_dir().join(format!("mio_win_reparse_{}", uuid::Uuid::new_v4()));
+        let target_dir = base.join("victim_dir");
+        let junction_dir = base.join("evil_junction");
+        std::fs::create_dir_all(&target_dir).unwrap();
+
+        let status = std::process::Command::new("cmd.exe")
+            .args([
+                "/C",
+                "mklink",
+                "/J",
+                &junction_dir.to_string_lossy(),
+                &target_dir.to_string_lossy(),
+            ])
+            .status()
+            .expect("invoke mklink /J");
+        assert!(status.success(), "mklink /J must succeed without admin");
+
+        let sid = crate::appcontainer::imp::ensure_appcontainer_sid().expect("ac sid");
+        let acl_err = crate::appcontainer::imp::grant_directory_to_appcontainer(&junction_dir, &sid)
+            .expect_err("junction must be rejected by handle-based SetSecurityInfo ACL grant");
+        assert!(acl_err.contains("重解析点"), "unexpected acl err: {acl_err}");
+
+        let sacl_err = imp::label_directory_low_integrity(&junction_dir)
+            .expect_err("junction must be rejected by handle-based SetSecurityInfo SACL label");
+        assert!(sacl_err.contains("重解析点"), "unexpected sacl err: {sacl_err}");
+
+        let _ = std::fs::remove_dir(&junction_dir);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn extra_env_filter_blocks_nul_equals_and_sensitive_keys() {
+        assert!(imp::is_allowed_extra_env_pair("SAFE_VAR", "hello=world"));
+        assert!(!imp::is_allowed_extra_env_pair("", "val"));
+        assert!(!imp::is_allowed_extra_env_pair("BAD=KEY", "val"));
+        assert!(!imp::is_allowed_extra_env_pair("BAD\0KEY", "val"));
+        assert!(!imp::is_allowed_extra_env_pair("GOOD_KEY", "bad\0val"));
+        assert!(!imp::is_allowed_extra_env_pair("OPENAI_API_KEY", "sk-123"));
+        assert!(!imp::is_allowed_extra_env_pair("mio_server_token", "tok"));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[tokio::test]
+    async fn smart_quote_cwd_does_not_break_powershell_invocation() {
+        let base = std::env::temp_dir().join(format!("mio_win_q_{}", uuid::Uuid::new_v4()));
+        // 含 Unicode 智能弯引号 U+2019 的子目录，老版单引号插值会被 PowerShell 5.1 截断引发注入
+        let smart_cwd = base.join("dir\u{2019};echo INJECTED");
+        std::fs::create_dir_all(&smart_cwd).unwrap();
+
+        let executor: Arc<dyn SandboxExecutor> = Arc::new(WindowsSandboxExecutor::new());
+        let pm = ProcessManager::with_sandbox_executor(Some(executor));
+        let mut extra = BTreeMap::new();
+        extra.insert("MIO_SANDBOX_CWD".to_string(), r"C:\Windows".to_string());
+        extra.insert("BAD=KEY".to_string(), "1".to_string());
+
+        let spec = SandboxExecSpec {
+            sandbox_root: base.clone(),
+            cwd: smart_cwd.clone(),
+            command: "Write-Output \"CWD_OK=$($env:MIO_SANDBOX_CWD.Contains('dir'))\"".to_string(),
+            workenv_id: None,
+            allow_network: false,
+            extra_env: extra,
+        };
+        let (_id, status, out) = pm
+            .spawn_sandboxed_exec("s_q", &spec, 20, false)
+            .await
+            .expect("smart-quote cwd must execute safely");
+        assert_eq!(status, ProcessStatus::Exited(0), "out={out}");
+        assert!(out.contains("CWD_OK=True"), "out={out}");
+        assert!(!out.contains("INJECTED"), "command injection occurred: {out}");
+
+        if let Ok(canon) = std::fs::canonicalize(&base) {
+            crate::appcontainer::imp::cleanup_appcontainer_for_root(&canon);
         }
         let _ = std::fs::remove_dir_all(&base);
     }

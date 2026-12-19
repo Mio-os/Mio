@@ -424,16 +424,11 @@ fn validate_authorized_local_media_path_with_cap(
     allowed_roots: &[PathBuf],
     max_bytes: u64,
 ) -> Option<PathBuf> {
-    let clean = mio_llm::util::strip_file_uri(raw);
-    let trimmed = clean.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let candidate = Path::new(trimmed);
+    let candidate = crate::parse_safe_local_file_path(raw)?;
     if !candidate.is_absolute() {
         return None;
     }
-    let canonical = std::fs::canonicalize(candidate).ok()?;
+    let canonical = std::fs::canonicalize(&candidate).ok()?;
     let meta = std::fs::metadata(&canonical).ok()?;
     if !meta.is_file() || meta.len() == 0 || meta.len() > max_bytes {
         return None;
@@ -443,37 +438,74 @@ fn validate_authorized_local_media_path_with_cap(
     }
     let in_allowed = allowed_roots.iter().any(|root| {
         std::fs::canonicalize(root)
-            .map(|cr| canonical.starts_with(&cr))
+            .map(|cr| canonical.starts_with(&cr) && canonical != cr)
             .unwrap_or(false)
     });
     in_allowed.then_some(canonical)
 }
 
+fn has_ntfs_ads_colon(path: &Path) -> bool {
+    path.components().any(|c| match c {
+        std::path::Component::Normal(seg) => seg.to_string_lossy().contains(':'),
+        _ => false,
+    })
+}
+
 fn is_denied_local_media_file(path: &Path) -> bool {
-    let name_lc = path
-        .file_name()
-        .and_then(|s| s.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default();
+    if has_ntfs_ads_colon(path) {
+        return true;
+    }
+    let Some(raw_name) = path.file_name().and_then(|s| s.to_str()) else {
+        return true;
+    };
+    let clean = raw_name
+        .trim()
+        .trim_end_matches(['.', ' '])
+        .to_ascii_lowercase();
+    if clean.is_empty() {
+        return true;
+    }
     if matches!(
-        name_lc.as_str(),
+        clean.as_str(),
         "r2_settings.json"
+            | "media-credentials.json"
             | "index.json"
+            | "web_auth.json"
+            | "state.json"
+            | "enabled.json"
+            | "ui_enabled.json"
+            | "server_settings.json"
             | "comfy_jobs.json"
             | "comfy_jobs_meta.json"
             | "video_tasks.json"
             | "server.json"
             | "trusted_workspace_hooks.json"
             | "creation_tasks.json"
-    ) {
+            | "voice_profiles.json"
+            | "image_profiles.json"
+            | "video_profiles.json"
+    ) || clean.starts_with(".env.")
+    {
         return true;
     }
-    let ext_lc = path
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default();
-    matches!(ext_lc.as_str(), "json" | "key" | "dpapi" | "db" | "db-wal" | "db-shm")
+    const DENIED_SUFFIXES: &[&str] = &[
+        ".json",
+        ".key",
+        ".pem",
+        ".p12",
+        ".jks",
+        ".keystore",
+        ".dpapi",
+        ".db",
+        ".db-wal",
+        ".db-shm",
+        ".db-journal",
+        ".sqlite",
+        ".sqlite3",
+        ".tmp",
+        ".env",
+    ];
+    DENIED_SUFFIXES.iter().any(|sfx| clean.ends_with(sfx))
 }
 
 /// 构造受根目录围栏保护的 Google Lens 本地图片解析器（禁止任意宿主机绝对路径读盘）。
@@ -722,7 +754,7 @@ mod tests {
         )
         .unwrap();
 
-        let lens = build_lens_image_resolver(db.clone(), media, allowed_roots);
+        let lens = build_lens_image_resolver(db.clone(), media, allowed_roots.clone());
         assert!(
             lens("s-lens", "latest").is_none(),
             "lens_resolver must refuse reading outside host path or metadata JSON"
@@ -774,6 +806,45 @@ mod tests {
         );
         let expected_canon = std::fs::canonicalize(&ok_mp4).unwrap();
         assert_eq!(resolved_v[0].videos[0].url, expected_canon.to_string_lossy());
+
+        // 6. 反例：UNC / file:// authority / NTFS ADS 与全量内部敏感后缀（.pem/.p12/.jks/.keystore/.tmp/.env/.env.* 及内部 JSON）一律拦截
+        for unc_or_ads in [
+            r"\\attacker\share\pic.png",
+            "//attacker/share/pic.png",
+            r"\/attacker\share\pic.png",
+            r"/\attacker/share/pic.png",
+            "file://attacker/share/pic.png",
+            "file:////attacker/share/pic.png",
+            &format!("{}:Zone.Identifier", ok_attach.to_string_lossy()),
+        ] {
+            assert!(
+                validate_authorized_local_media_path(unc_or_ads, &allowed_roots).is_none(),
+                "must reject UNC/ADS before canonicalize: {unc_or_ads}"
+            );
+        }
+        for denied_name in [
+            "cert.pem",
+            "client.p12",
+            "trust.jks",
+            "release.keystore",
+            "staging.tmp",
+            ".env",
+            ".env.local",
+            "web_auth.json",
+            "media-credentials.json",
+            "state.json",
+            "enabled.json",
+            "ui_enabled.json",
+            "server_settings.json",
+        ] {
+            let p = attach_dir.join(denied_name);
+            std::fs::write(&p, PNG_HDR).unwrap();
+            assert!(
+                validate_authorized_local_media_path(&p.to_string_lossy(), &allowed_roots)
+                    .is_none(),
+                "denied internal file must be rejected even with PNG magic header: {denied_name}"
+            );
+        }
 
         let _ = std::fs::remove_dir_all(&root);
     }

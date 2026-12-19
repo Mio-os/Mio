@@ -40,6 +40,7 @@ fn build_test_plugin_zip(id: &str) -> Vec<u8> {
             serde_json::to_vec_pretty(&json!({
                 "id": id,
                 "entry": "main.js",
+                "ui": { "entry": "ui/index.html" },
                 "permissions": []
             }))
             .unwrap()

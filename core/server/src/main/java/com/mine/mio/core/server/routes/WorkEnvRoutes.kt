@@ -34,7 +34,6 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import java.io.File
-import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -142,7 +141,8 @@ internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: S
             val files = services.workEnvFiles ?: return@get call.respondNotImplemented("workEnvFiles")
             val id = call.requirePathParam("id") ?: return@get
             val relPath = call.request.queryParameters["path"].orEmpty()
-            val maxBytes = call.request.queryParameters["maxBytes"]?.toIntOrNull() ?: WORKENV_READ_MAX_BYTES
+            val maxBytes = (call.request.queryParameters["maxBytes"]?.toIntOrNull()?.takeIf { it > 0 } ?: WORKENV_READ_MAX_BYTES)
+                .coerceAtMost(WORKENV_READ_MAX_BYTES)
             val text = files.readText(id, relPath, maxBytes) ?: return@get call.respondNotFound("File not found: $relPath")
             call.respond(text)
         }
@@ -199,7 +199,7 @@ internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: S
             val files = services.workEnvFiles ?: return@post call.respondNotImplemented("workEnvFiles")
             val id = call.requirePathParam("id") ?: return@post
             val body = call.receive<WorkEnvImportDto>()
-            val bytes = Base64.getDecoder().decode(body.base64)
+            val bytes = call.decodeBase64OrBadRequest(body.base64, "base64") ?: return@post
             val savedPath = files.importFile(id, body.relDir, body.name, bytes)
             if (savedPath != null) eventBus.invalidate(InvalidateScopes.WORKENV, id)
             call.respond(StringValueDto(savedPath))
@@ -216,6 +216,8 @@ internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: S
             val files = services.workEnvFiles ?: return@get call.respondNotImplemented("workEnvFiles")
             val id = call.requirePathParam("id") ?: return@get
             val bytes = files.exportZip(id) ?: return@get call.respondNotFound("Export unavailable for WorkEnv '$id'")
+            call.response.header("X-Content-Type-Options", "nosniff")
+            call.response.header(HttpHeaders.ContentDisposition, "attachment")
             call.respondBytes(bytes, ContentType.Application.Zip)
         }
     }

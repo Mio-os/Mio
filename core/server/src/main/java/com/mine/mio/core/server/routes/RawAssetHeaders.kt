@@ -1,5 +1,7 @@
 package com.mine.mio.core.server.routes
 
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
+import com.mine.mio.core.domain.repository.AttachmentRepository
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.withCharset
@@ -12,7 +14,6 @@ import io.ktor.utils.io.readAvailable
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
-import java.net.URI
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
@@ -24,6 +25,7 @@ internal const val ERROR_CODE_PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
 internal const val AVATAR_OUTSIDE_ALLOWED_MESSAGE = "Avatar path outside allowed asset directories"
 internal const val AVATAR_ASSET_TOO_LARGE_MESSAGE = "Avatar asset exceeds maximum size (10 MiB)"
 internal const val MAX_AVATAR_UPLOAD_BYTES = 10 * 1024 * 1024
+internal const val MAX_UI_ASSET_BYTES = 16 * 1024 * 1024
 
 internal sealed interface AvatarPathCheck {
     data class Allowed(val file: File) : AvatarPathCheck
@@ -139,59 +141,28 @@ internal fun userProfileAvatarAllowedRoots(userProfileAvatarDir: File?): List<Fi
     }.distinctBy { it.path }
 }
 
-private val DENIED_INTERNAL_ASSET_FILENAMES = setOf(
-    "r2_settings.json",
-    "index.json",
-    "web_auth.json",
-    "state.json",
-    "enabled.json",
-    "ui_enabled.json",
-    "server_settings.json",
-    "comfy_jobs.json",
-    "comfy_jobs_meta.json",
-    "video_tasks.json",
-    "server.json",
-    "trusted_workspace_hooks.json",
-    "creation_tasks.json",
-    "voice_profiles.json",
-    "image_profiles.json",
-    "video_profiles.json",
-)
-
-private val DENIED_INTERNAL_ASSET_SUFFIXES = listOf(
-    ".db",
-    ".db-wal",
-    ".db-shm",
-    ".db-journal",
-    ".sqlite",
-    ".sqlite3",
-    ".key",
-    ".pem",
-    ".p12",
-    ".jks",
-    ".keystore",
-    ".dpapi",
-    ".tmp",
-    ".env",
-)
+internal fun mediaAllowedRoots(userProfileAvatarDir: File?): List<File> {
+    val dataDir = userProfileAvatarDir?.parentFile ?: return emptyList()
+    return listOf(
+        File(dataDir, AttachmentRepository.UploadDirName),
+        File(dataDir, "media"),
+    ).distinctBy { it.path }
+}
 
 // 统一基于 Path.toRealPath() 的资产目录收口校验：穿透符号链接与 Windows NTFS 目录联接，
-// 在任何磁盘解析前拦截 UNC/网络路径与 NTFS ADS，并在解析后拒绝越界路径及敏感内部文件（对齐 Rust routes/files.rs）。
+// 在任何磁盘解析前拦截 UNC/混合斜杠/网络路径与 NTFS ADS，并在解析后拒绝越界路径及敏感内部文件（对齐 Rust routes/files.rs）。
 internal fun resolveContainedAssetFile(
     rawPath: String,
     allowedRoots: List<File>,
 ): AvatarPathCheck {
     val trimmed = rawPath.trim()
     if (trimmed.isEmpty()) return AvatarPathCheck.Missing
-    if (trimmed.indexOf('\u0000') >= 0) return AvatarPathCheck.Forbidden
-    if (trimmed.startsWith("\\\\") || trimmed.startsWith("//")) return AvatarPathCheck.Forbidden
-    val candidateFile = parseLocalAssetFile(trimmed) ?: return AvatarPathCheck.Forbidden
+    if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(trimmed)) return AvatarPathCheck.Forbidden
+    val candidateFile = LocalPathSecurity.parseSafeLocalFile(trimmed) ?: return AvatarPathCheck.Forbidden
     val candidatePath = runCatching { candidateFile.toPath() }.getOrNull() ?: return AvatarPathCheck.Forbidden
-    val rootStr = candidatePath.root?.toString()
-    if (rootStr != null && (rootStr.startsWith("\\\\") || rootStr.startsWith("//"))) {
+    if (LocalPathSecurity.hasUncPathRoot(candidatePath) || LocalPathSecurity.hasNtfsAdsColon(candidatePath)) {
         return AvatarPathCheck.Forbidden
     }
-    if (hasNtfsAdsColon(candidatePath)) return AvatarPathCheck.Forbidden
 
     val resolved = try {
         candidatePath.toRealPath()
@@ -208,7 +179,9 @@ internal fun resolveContainedAssetFile(
         return AvatarPathCheck.Forbidden
     }
 
-    if (hasNtfsAdsColon(resolved) || isDeniedInternalAssetFile(resolved)) return AvatarPathCheck.Forbidden
+    if (LocalPathSecurity.hasNtfsAdsColon(resolved) || isDeniedInternalAssetFile(resolved)) {
+        return AvatarPathCheck.Forbidden
+    }
     val allowedRealRoots = allowedRoots.mapNotNull { root ->
         runCatching { root.toPath().toRealPath() }.getOrNull()
     }
@@ -218,15 +191,7 @@ internal fun resolveContainedAssetFile(
     return AvatarPathCheck.Allowed(resolved.toFile())
 }
 
-internal fun isDeniedInternalAssetFile(path: Path): Boolean {
-    if (hasNtfsAdsColon(path)) return true
-    val rawName = path.fileName?.toString() ?: return true
-    val clean = rawName.trim().trimEnd('.', ' ').lowercase()
-    if (clean.isEmpty()) return true
-    if (clean in DENIED_INTERNAL_ASSET_FILENAMES) return true
-    if (clean.startsWith(".env.")) return true
-    return DENIED_INTERNAL_ASSET_SUFFIXES.any { clean.endsWith(it) }
-}
+internal fun isDeniedInternalAssetFile(path: Path): Boolean = LocalPathSecurity.isDeniedInternalAssetFile(path)
 
 // 严格按完整图片魔数识别（8 字节 PNG / 3 字节 JPEG / GIF87a|GIF89a / RIFF....WEBP），其余一律降级为附件下载。
 internal fun detectImageAvatarContentType(bytes: ByteArray): ContentType? {
@@ -348,24 +313,6 @@ internal suspend fun ByteReadChannel.readBytesBounded(
     return BoundedReadResult.Ok(out.toByteArray())
 }
 
-private fun parseLocalAssetFile(raw: String): File? {
-    if (!raw.startsWith("file:", ignoreCase = true)) {
-        return File(raw)
-    }
-    val uri = runCatching { URI(raw) }.getOrNull() ?: return null
-    if (!uri.rawAuthority.isNullOrEmpty()) return null
-    val rawPath = uri.rawPath ?: return null
-    if (rawPath.startsWith("//")) return null
-    val decodedPath = uri.path ?: return null
-    if (decodedPath.startsWith("//") || decodedPath.startsWith("\\\\") || decodedPath.removePrefix("/").startsWith("\\\\")) {
-        return null
-    }
-    val file = runCatching { File(uri) }.getOrNull() ?: return null
-    val pathStr = file.path
-    if (pathStr.startsWith("\\\\") || pathStr.startsWith("//")) return null
-    return file
-}
-
 private fun isPathUnderAnyRoot(normalizedCandidate: Path, allowedRoots: List<File>): Boolean =
     allowedRoots.any { root ->
         val normRoot = runCatching { root.toPath().toAbsolutePath().normalize() }.getOrNull()
@@ -373,10 +320,3 @@ private fun isPathUnderAnyRoot(normalizedCandidate: Path, allowedRoots: List<Fil
         (normRoot != null && normalizedCandidate.startsWith(normRoot) && normalizedCandidate != normRoot) ||
             (realRoot != null && normalizedCandidate.startsWith(realRoot) && normalizedCandidate != realRoot)
     }
-
-private fun hasNtfsAdsColon(path: Path): Boolean {
-    for (i in 0 until path.nameCount) {
-        if (path.getName(i).toString().contains(':')) return true
-    }
-    return false
-}

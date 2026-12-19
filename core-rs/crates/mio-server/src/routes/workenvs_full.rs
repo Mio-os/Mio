@@ -233,7 +233,11 @@ async fn read_workenv_file_text(
     Path(id): Path<String>,
     Query(q): Query<RelPathQuery>,
 ) -> Response {
-    let cap = q.max_bytes.unwrap_or(WORKENV_READ_MAX_BYTES);
+    let cap = q
+        .max_bytes
+        .filter(|&v| v > 0)
+        .unwrap_or(WORKENV_READ_MAX_BYTES)
+        .min(WORKENV_READ_MAX_BYTES);
     match state.kernel.workenvs().read_text(&id, &q.path, cap) {
         Some(text) => Json(text).into_response(),
         None => not_found(format!("File not found: {}", q.path)),
@@ -411,15 +415,15 @@ async fn inspect_workspace_sources(
             .kernel
             .workspaces()
             .get(ws_id)
-            .map(|w| PathBuf::from(w.path))
+            .and_then(|w| mio_kernel::parse_safe_local_file_path(&w.path))
             .or_else(|| state.kernel.workenvs().root_dir(ws_id))
     } else if !we_id.is_empty() {
         state.kernel.workenvs().root_dir(we_id)
     } else if !cfg_cwd.is_empty() {
-        Some(PathBuf::from(cfg_cwd))
+        mio_kernel::parse_safe_local_file_path(cfg_cwd)
     } else if !body.session_id.trim().is_empty() {
         let env = state.kernel.permission_env(&body.session_id).await;
-        (!env.workspace_path.trim().is_empty()).then(|| PathBuf::from(env.workspace_path))
+        mio_kernel::parse_safe_local_file_path(&env.workspace_path)
     } else {
         Some(state.kernel.workspaces().default_dir().to_path_buf())
     };

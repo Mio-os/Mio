@@ -255,6 +255,63 @@ class MediaImageLibraryTest {
         assertTrue(library.saveLocal(three).exists())
     }
 
+    @Test fun localResolutionEnforcesUploadContainmentDenylistJunctionsAndRejectsUncAds() = runBlocking {
+        val test = fixture()
+        val originals = MediaOriginalFiles(test.upload)
+        val valid = test.upload.resolve("valid.gif").apply { writeBytes(Gif) }
+        val mediaDir = test.upload.resolve("media").apply { mkdirs() }
+        val r2Settings = mediaDir.resolve("r2_settings.json").apply { writeText("""{"secret":"R2"}""") }
+        val indexJson = mediaDir.resolve("index.json").apply { writeText("""{}""") }
+        val strayKey = mediaDir.resolve("priv.key").apply { writeText("KEY") }
+        val envFile = mediaDir.resolve(".env").apply { writeText("SECRET=1") }
+        val outsideDir = File(folder, "outside-media-sec").apply { mkdirs() }
+        val outsideDb = File(outsideDir, "mio.db").apply { writeText("SQLITE_SECRET") }
+        val outsideGif = File(outsideDir, "outside.gif").apply { writeBytes(Gif) }
+
+        // Positive: valid file inside upload/ resolves cleanly
+        assertEquals(valid.toPath().toRealPath(), originals.local(uri(valid))?.toPath()?.toRealPath())
+
+        // Negative: outside files, internal sensitive files, UNC/mixed-slash/authority, and NTFS ADS are all rejected
+        for (badRef in listOf(
+            uri(outsideDb),
+            uri(outsideGif),
+            uri(r2Settings),
+            uri(indexJson),
+            uri(strayKey),
+            uri(envFile),
+            "media/r2_settings.json",
+            """\\attacker\share\a.png""",
+            "//attacker/share/a.png",
+            """\/attacker\share\a.png""",
+            """/\attacker\share\a.png""",
+            "file://attacker/share/a.png",
+            "file:////attacker/share/a.png",
+            "${uri(valid)}:Zone.Identifier",
+        )) {
+            assertNull(originals.local(badRef), "MediaOriginalFiles.local must reject $badRef")
+        }
+
+        // Negative: symlink / Windows NTFS directory junction escaping upload/ must be rejected via toRealPath()
+        val escapeLink = File(test.upload, "escape_dir")
+        val linked = try {
+            if (System.getProperty("os.name").orEmpty().lowercase().contains("win")) {
+                ProcessBuilder("cmd", "/c", "mklink", "/J", escapeLink.absolutePath, outsideDir.absolutePath)
+                    .redirectErrorStream(true).start().waitFor() == 0
+            } else {
+                java.nio.file.Files.createSymbolicLink(escapeLink.toPath(), outsideDir.toPath())
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+        assertTrue(linked, "Expected symlink or NTFS junction creation to succeed")
+        try {
+            assertNull(originals.local(uri(File(escapeLink, "outside.gif"))), "Junction escape must be rejected")
+        } finally {
+            escapeLink.delete()
+        }
+    }
+
     // 构造最小合法 JPEG（SOI + APP1 Exif IFD0 Orientation + SOF0 宽高 + EOI），纯 JVM 零平台依赖。
     private fun writeJpegWithExif(file: File, width: Int, height: Int, orientation: Int) {
         val out = ByteArrayOutputStream()

@@ -66,7 +66,11 @@ async fn file_text(State(state): State<Arc<AppState>>, Query(q): Query<FileQuery
     let Some(stat) = build_stat(&file) else {
         return not_found(format!("Text file not accessible: {}", q.path));
     };
-    let max_bytes = q.max_bytes.unwrap_or(NODE_FILE_READ_MAX_BYTES).max(1);
+    let max_bytes = q
+        .max_bytes
+        .filter(|&v| v > 0)
+        .unwrap_or(NODE_FILE_READ_MAX_BYTES)
+        .min(NODE_FILE_READ_MAX_BYTES);
     let file_clone = file.clone();
     let Ok(Ok((buf, truncated))) = tokio::task::spawn_blocking(move || -> std::io::Result<(Vec<u8>, bool)> {
         let f = fs::File::open(&file_clone)?;
@@ -457,7 +461,8 @@ fn has_ntfs_ads_colon(path: &FsPath) -> bool {
     })
 }
 
-/// 严禁通过 `/api/v1/files/*` 读取任何位于资产子目录内的凭据、密钥、SQLite 数据库、临时文件、NTFS ADS 或内部索引元数据文件。
+/// 严禁通过 `/api/v1/files/*` 读取任何位于资产子目录内的凭据、密钥、SQLite 数据库、临时文件、NTFS ADS 或内部索引元数据文件
+/// （1:1 对齐 JVM `RawAssetHeaders.kt::isDeniedInternalAssetFile`）。
 fn is_denied_internal_file(path: &FsPath) -> bool {
     if has_ntfs_ads_colon(path) {
         return true;
@@ -465,11 +470,23 @@ fn is_denied_internal_file(path: &FsPath) -> bool {
     let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
         return true;
     };
-    let lower = name.to_ascii_lowercase();
-    matches!(
-        lower.as_str(),
+    let clean = name
+        .trim()
+        .trim_end_matches(['.', ' '])
+        .to_ascii_lowercase();
+    if clean.is_empty() {
+        return true;
+    }
+    if matches!(
+        clean.as_str(),
         "r2_settings.json"
+            | "media-credentials.json"
             | "index.json"
+            | "web_auth.json"
+            | "state.json"
+            | "enabled.json"
+            | "ui_enabled.json"
+            | "server_settings.json"
             | "comfy_jobs.json"
             | "comfy_jobs_meta.json"
             | "video_tasks.json"
@@ -479,12 +496,27 @@ fn is_denied_internal_file(path: &FsPath) -> bool {
             | "voice_profiles.json"
             | "image_profiles.json"
             | "video_profiles.json"
-    ) || lower.ends_with(".key")
-        || lower.ends_with(".dpapi")
-        || lower.ends_with(".db")
-        || lower.ends_with(".db-wal")
-        || lower.ends_with(".db-shm")
-        || lower.ends_with(".tmp")
+    ) || clean.starts_with(".env.")
+    {
+        return true;
+    }
+    const DENIED_SUFFIXES: &[&str] = &[
+        ".db",
+        ".db-wal",
+        ".db-shm",
+        ".db-journal",
+        ".sqlite",
+        ".sqlite3",
+        ".key",
+        ".pem",
+        ".p12",
+        ".jks",
+        ".keystore",
+        ".dpapi",
+        ".tmp",
+        ".env",
+    ];
+    DENIED_SUFFIXES.iter().any(|sfx| clean.ends_with(sfx))
 }
 
 fn build_stat(file: &FsPath) -> Option<NodeFileStat> {

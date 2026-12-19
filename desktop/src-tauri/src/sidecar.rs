@@ -1,16 +1,18 @@
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 const READY_PREFIX: &str = "MIO_READY ";
 const HANDSHAKE_TIMEOUT_SECS: u64 = 15;
 const MAX_LOG_LINES: usize = 60;
+const MAX_PIPE_LINE_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,8 +61,35 @@ impl Drop for RunningSidecar {
     }
 }
 
+struct ChildKillGuard(Option<Child>);
+
+impl ChildKillGuard {
+    fn new(child: Child) -> Self {
+        Self(Some(child))
+    }
+
+    fn as_mut(&mut self) -> Option<&mut Child> {
+        self.0.as_mut()
+    }
+
+    fn disarm(mut self) -> Child {
+        self.0.take().expect("ChildKillGuard already disarmed")
+    }
+}
+
+impl Drop for ChildKillGuard {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
 pub struct SidecarManager {
     start_lock: Mutex<()>,
+    stopping: AtomicBool,
+    exiting: AtomicBool,
     inner: Mutex<Option<RunningSidecar>>,
     logs: Arc<Mutex<VecDeque<String>>>,
 }
@@ -69,6 +98,8 @@ impl Default for SidecarManager {
     fn default() -> Self {
         Self {
             start_lock: Mutex::new(()),
+            stopping: AtomicBool::new(false),
+            exiting: AtomicBool::new(false),
             inner: Mutex::new(None),
             logs: Arc::new(Mutex::new(VecDeque::with_capacity(MAX_LOG_LINES))),
         }
@@ -77,7 +108,7 @@ impl Default for SidecarManager {
 
 impl Drop for SidecarManager {
     fn drop(&mut self) {
-        self.stop();
+        self.shutdown();
     }
 }
 
@@ -235,6 +266,56 @@ fn push_log_line(logs: &Arc<Mutex<VecDeque<String>>>, line: String) {
     }
 }
 
+/// 有界按行读取字节流并做 UTF-8 宽容解码：遇到非 UTF-8 字节绝不中断管道排空，超长单行也会持续排空剩余字节防死锁与 OOM。
+fn read_lossy_line_bounded<R: BufRead>(
+    reader: &mut R,
+    buf: &mut Vec<u8>,
+    max_bytes: usize,
+) -> std::io::Result<Option<String>> {
+    buf.clear();
+    let n = reader.by_ref().take(max_bytes as u64).read_until(b'\n', buf)?;
+    if n == 0 {
+        return Ok(None);
+    }
+    if !buf.ends_with(b"\n") {
+        let mut discard = Vec::new();
+        loop {
+            discard.clear();
+            let skipped = reader.by_ref().take(8192).read_until(b'\n', &mut discard)?;
+            if skipped == 0 || discard.ends_with(b"\n") {
+                break;
+            }
+        }
+    }
+    while matches!(buf.last(), Some(b'\n' | b'\r')) {
+        buf.pop();
+    }
+    Ok(Some(String::from_utf8_lossy(buf).into_owned()))
+}
+
+fn build_sidecar_command(binary_path: &Path, data_dir: &Path, token: &str) -> Command {
+    let mut cmd = Command::new(binary_path);
+    // 鉴权凭据仅经环境变量 MIO_SERVER_TOKEN 传递，绝不写入进程命令行参数防止本机其他进程窃取
+    cmd.arg("--host")
+        .arg("127.0.0.1")
+        .arg("--port")
+        .arg("0")
+        .arg("--data-dir")
+        .arg(data_dir)
+        .arg("--ready-json")
+        .env("MIO_SERVER_TOKEN", token)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
 impl SidecarManager {
     pub fn status(&self, app: &AppHandle) -> SidecarStatus {
         let mut guard = match self.inner.lock() {
@@ -270,6 +351,7 @@ impl SidecarManager {
     }
 
     pub fn stop(&self) {
+        self.stopping.store(true, Ordering::SeqCst);
         let mut guard = match self.inner.lock() {
             Ok(g) => g,
             Err(e) => e.into_inner(),
@@ -280,11 +362,26 @@ impl SidecarManager {
         }
     }
 
+    pub fn shutdown(&self) {
+        self.exiting.store(true, Ordering::SeqCst);
+        self.stopping.store(true, Ordering::SeqCst);
+        // 按与 start() 一致的锁序（start_lock -> inner）等待在途启动在 150ms 切片内中止并回收，避免退出瞬间残留孤儿
+        let _start_guard = self
+            .start_lock
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        self.stop();
+    }
+
     pub fn start(&self, app: &AppHandle) -> Result<SidecarSessionInfo, String> {
         let _start_guard = self
             .start_lock
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        if self.exiting.load(Ordering::SeqCst) {
+            return Err("应用正在退出，已拒绝启动 Sidecar".to_string());
+        }
+        self.stopping.store(false, Ordering::SeqCst);
         {
             let mut guard = self.inner.lock().map_err(|_| "Sidecar 状态锁异常".to_string())?;
             if let Some(running) = guard.as_mut() {
@@ -308,51 +405,40 @@ impl SidecarManager {
             logs.clear();
         }
 
-        let mut cmd = Command::new(&binary_path);
-        cmd.arg("--host")
-            .arg("127.0.0.1")
-            .arg("--port")
-            .arg("0")
-            .arg("--token")
-            .arg(&token)
-            .arg("--data-dir")
-            .arg(&data_dir)
-            .arg("--ready-json")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            cmd.creation_flags(CREATE_NO_WINDOW);
-        }
-
-        let mut child = cmd
+        let mut cmd = build_sidecar_command(&binary_path, &data_dir, &token);
+        let spawned = cmd
             .spawn()
             .map_err(|e| format!("启动 mio-server-rs 失败: {e}"))?;
+        // spawn 后立即由 RAII 守卫接管：任何错误/panic/并发 stop() 都必杀必回收，杜绝孤儿进程
+        let mut child_guard = ChildKillGuard::new(spawned);
 
-        if let Some(stderr) = child.stderr.take() {
+        if let Some(stderr) = child_guard.as_mut().and_then(|c| c.stderr.take()) {
             let logs = Arc::clone(&self.logs);
             std::thread::spawn(move || {
-                let reader = BufReader::new(stderr);
-                for line in reader.lines().map_while(Result::ok) {
+                let mut reader = BufReader::new(stderr);
+                let mut buf = Vec::with_capacity(512);
+                while let Ok(Some(line)) =
+                    read_lossy_line_bounded(&mut reader, &mut buf, MAX_PIPE_LINE_BYTES)
+                {
                     push_log_line(&logs, line);
                 }
             });
         }
 
-        let stdout = child
-            .stdout
-            .take()
+        let stdout = child_guard
+            .as_mut()
+            .and_then(|c| c.stdout.take())
             .ok_or_else(|| "无法读取 mio-server-rs 标准输出".to_string())?;
         let (tx, rx) = mpsc::channel::<Result<ReadyWirePayload, String>>();
         let logs_stdout = Arc::clone(&self.logs);
 
         std::thread::spawn(move || {
-            let reader = BufReader::new(stdout);
+            let mut reader = BufReader::new(stdout);
+            let mut buf = Vec::with_capacity(512);
             let mut announced = false;
-            for line in reader.lines().map_while(Result::ok) {
+            while let Ok(Some(line)) =
+                read_lossy_line_bounded(&mut reader, &mut buf, MAX_PIPE_LINE_BYTES)
+            {
                 if !announced {
                     if let Some(json_str) = line.strip_prefix(READY_PREFIX) {
                         let parsed = serde_json::from_str::<ReadyWirePayload>(json_str.trim())
@@ -369,19 +455,27 @@ impl SidecarManager {
             }
         });
 
-        let ready = match rx.recv_timeout(Duration::from_secs(HANDSHAKE_TIMEOUT_SECS)) {
-            Ok(Ok(payload)) => payload,
-            Ok(Err(msg)) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(self.format_error_with_logs(msg));
+        let deadline = Instant::now() + Duration::from_secs(HANDSHAKE_TIMEOUT_SECS);
+        let ready = loop {
+            if self.stopping.load(Ordering::SeqCst) || self.exiting.load(Ordering::SeqCst) {
+                return Err("Sidecar 启动已取消（收到停止指令）".to_string());
             }
-            Err(_) => {
-                let _ = child.kill();
-                let _ = child.wait();
+            let remain = deadline.saturating_duration_since(Instant::now());
+            if remain.is_zero() {
                 return Err(self.format_error_with_logs(format!(
                     "等待 mio-server-rs 就绪握手超时（{HANDSHAKE_TIMEOUT_SECS}s）"
                 )));
+            }
+            let slice = remain.min(Duration::from_millis(150));
+            match rx.recv_timeout(slice) {
+                Ok(Ok(payload)) => break payload,
+                Ok(Err(msg)) => return Err(self.format_error_with_logs(msg)),
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(self.format_error_with_logs(
+                        "mio-server-rs 在输出 MIO_READY 握手前已退出".to_string(),
+                    ));
+                }
             }
         };
 
@@ -398,6 +492,11 @@ impl SidecarManager {
         };
 
         let mut guard = self.inner.lock().map_err(|_| "Sidecar 状态锁异常".to_string())?;
+        // 持锁二次核对 stopping/exiting，确保与并发 stop() 严格线性化，杜绝入库后漏杀
+        if self.stopping.load(Ordering::SeqCst) || self.exiting.load(Ordering::SeqCst) {
+            return Err("Sidecar 启动期间收到停止指令，已安全终止".to_string());
+        }
+        let child = child_guard.disarm();
         *guard = Some(RunningSidecar {
             child,
             info: info.clone(),
@@ -468,5 +567,56 @@ mod tests {
         assert_eq!(resolved, base.join("data"));
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn sidecar_command_passes_token_via_env_not_cmdline() {
+        let secret = "deadbeef0123456789secret";
+        let cmd = build_sidecar_command(
+            Path::new("mio-server-rs.exe"),
+            Path::new("data"),
+            secret,
+        );
+        let args: Vec<String> = cmd
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert!(!args.iter().any(|a| a == "--token" || a.contains(secret)));
+        let token_env = cmd
+            .get_envs()
+            .find(|(k, _)| k.to_string_lossy() == "MIO_SERVER_TOKEN")
+            .and_then(|(_, v)| v.map(|s| s.to_string_lossy().into_owned()));
+        assert_eq!(token_env.as_deref(), Some(secret));
+    }
+
+    #[test]
+    fn read_lossy_line_bounded_survives_non_utf8_and_oversized_lines() {
+        let mut raw = Vec::new();
+        raw.extend_from_slice(b"warn \xff\xfe gbk-bytes\r\n");
+        raw.extend_from_slice(&vec![b'A'; 128]);
+        raw.extend_from_slice(b"\n");
+        raw.extend_from_slice(b"MIO_READY {\"ok\":true}\n");
+
+        let mut reader = BufReader::new(std::io::Cursor::new(raw));
+        let mut buf = Vec::new();
+
+        let l1 = read_lossy_line_bounded(&mut reader, &mut buf, 32)
+            .unwrap()
+            .unwrap();
+        assert!(l1.starts_with("warn ") && l1.contains("gbk-bytes"));
+
+        let l2 = read_lossy_line_bounded(&mut reader, &mut buf, 32)
+            .unwrap()
+            .unwrap();
+        assert_eq!(l2.len(), 32);
+
+        let l3 = read_lossy_line_bounded(&mut reader, &mut buf, 64)
+            .unwrap()
+            .unwrap();
+        assert_eq!(l3, "MIO_READY {\"ok\":true}");
+
+        assert!(read_lossy_line_bounded(&mut reader, &mut buf, 64)
+            .unwrap()
+            .is_none());
     }
 }

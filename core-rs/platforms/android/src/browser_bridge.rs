@@ -12,6 +12,40 @@ use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// 校验 Android WebView 浏览器入口 URL：仅允许 `http://`、`https://`、`about:blank`（及在 `allow_empty=true` 时允许空字符串），
+/// 严禁 `file://`、`content://`、`javascript:`、`intent://`、`data:` 与控制字符穿透到 JNI。
+pub(crate) fn validate_android_browser_url(
+    url: &str,
+    allow_empty: bool,
+) -> Result<String, String> {
+    if url.chars().any(char::is_control) {
+        return Err("url 格式无效：不能包含控制字符".to_string());
+    }
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        if allow_empty {
+            return Ok(String::new());
+        }
+        return Err("url 不能为空".to_string());
+    }
+    if trimmed.eq_ignore_ascii_case("about:blank") {
+        return Ok("about:blank".to_string());
+    }
+    mio_tools::validate_http_url(trimmed, "url")
+}
+
+fn validate_optional_android_url(url: Option<&str>) -> Result<Option<String>, String> {
+    let Some(raw) = url else {
+        return Ok(None);
+    };
+    let validated = validate_android_browser_url(raw, true)?;
+    if validated.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(validated))
+    }
+}
+
 pub struct AndroidBrowserBridge {
     dispatcher: Arc<dyn AndroidBridgeDispatcher>,
 }
@@ -43,11 +77,12 @@ impl BrowserBackend for AndroidBrowserBridge {
         desktop: Option<bool>,
         reveal: bool,
     ) -> Result<BrowserTabInfo, String> {
+        let checked_url = validate_optional_android_url(url)?;
         call_bridge(
             &self.dispatcher,
             "browser",
             "start",
-            json!({ "url": url, "desktop": desktop, "reveal": reveal }),
+            json!({ "url": checked_url, "desktop": desktop, "reveal": reveal }),
         )
         .await
     }
@@ -65,11 +100,12 @@ impl BrowserBackend for AndroidBrowserBridge {
         url: &str,
         desktop: Option<bool>,
     ) -> Result<BrowserTabInfo, String> {
+        let checked_url = validate_android_browser_url(url, true)?;
         call_bridge(
             &self.dispatcher,
             "browser",
             "open",
-            json!({ "url": url, "desktop": desktop }),
+            json!({ "url": checked_url, "desktop": desktop }),
         )
         .await
     }
@@ -79,11 +115,12 @@ impl BrowserBackend for AndroidBrowserBridge {
         url: Option<&str>,
         desktop: Option<bool>,
     ) -> Result<BrowserTabInfo, String> {
+        let checked_url = validate_optional_android_url(url)?;
         call_bridge(
             &self.dispatcher,
             "browser",
             "new_tab",
-            json!({ "url": url, "desktop": desktop }),
+            json!({ "url": checked_url, "desktop": desktop }),
         )
         .await
     }
@@ -98,11 +135,12 @@ impl BrowserBackend for AndroidBrowserBridge {
         url: &str,
         desktop: Option<bool>,
     ) -> Result<BrowserTabInfo, String> {
+        let checked_url = validate_android_browser_url(url, false)?;
         call_bridge(
             &self.dispatcher,
             "browser",
             "navigate",
-            json!({ "tabId": tab_id, "url": url, "desktop": desktop }),
+            json!({ "tabId": tab_id, "url": checked_url, "desktop": desktop }),
         )
         .await
     }
@@ -397,5 +435,71 @@ impl BrowserBackend for AndroidBrowserBridge {
     async fn wait(&self, ms: u64) -> Result<String, String> {
         tokio::time::sleep(std::time::Duration::from_millis(ms.min(15_000))).await;
         Ok(format!("已等待 {ms}ms"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingHost(AtomicUsize);
+    impl AndroidBridgeDispatcher for CountingHost {
+        fn call(&self, _domain: &str, _op: &str, _payload_json: &str) -> Result<String, String> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(json!({
+                "ok": true,
+                "data": { "tabId": "t1", "title": "", "url": "about:blank", "active": true }
+            })
+            .to_string())
+        }
+    }
+
+    #[tokio::test]
+    async fn browser_bridge_rejects_dangerous_urls_before_jni_dispatch() {
+        let host = Arc::new(CountingHost(AtomicUsize::new(0)));
+        let bridge = AndroidBrowserBridge::new(host.clone());
+
+        for bad in [
+            "file:///data/user/0/com.mine.mio/databases/mio.db",
+            "javascript:alert(1)",
+            "content://com.android.contacts/data",
+            "intent://scan/#Intent;scheme=zxing;end",
+            "data:text/html,<script>alert(1)</script>",
+            "https://example.com/\0evil",
+            "https://example.com/\nevil",
+        ] {
+            assert!(bridge.open(bad).await.is_err(), "open must reject {bad:?}");
+            assert!(
+                bridge.navigate(None, bad).await.is_err(),
+                "navigate must reject {bad:?}"
+            );
+            assert!(
+                bridge.new_tab(Some(bad), None).await.is_err(),
+                "new_tab must reject {bad:?}"
+            );
+            assert!(
+                bridge.start_session(Some(bad), None, false).await.is_err(),
+                "start_session must reject {bad:?}"
+            );
+        }
+        assert!(
+            bridge.navigate(None, "   ").await.is_err(),
+            "navigate must reject empty url"
+        );
+        assert_eq!(
+            host.0.load(Ordering::SeqCst),
+            0,
+            "rejected URLs must never reach JNI dispatcher"
+        );
+
+        // 正例：http(s) / about:blank / 空字符串（open/new_tab/start_session）均正常放行
+        assert!(bridge.open("https://mio.dev").await.is_ok());
+        assert!(bridge.open("about:blank").await.is_ok());
+        assert!(bridge.open("").await.is_ok());
+        assert!(bridge.navigate(None, "http://127.0.0.1:8080/health").await.is_ok());
+        assert!(bridge.navigate(None, "about:blank").await.is_ok());
+        assert!(bridge.start_session(None, None, false).await.is_ok());
+        assert_eq!(host.0.load(Ordering::SeqCst), 6);
     }
 }

@@ -1,5 +1,6 @@
 package com.mine.mio.core.workenv.env
 
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.model.HostDirectoryEntry
 import com.mine.mio.core.model.HostDirectoryListing
 import com.mine.mio.core.model.HostDirectoryRoot
@@ -59,6 +60,9 @@ internal object HostDirectoryBrowser {
 
         // 将已创建的工作区作为快捷入口一并展示，方便直接点选
         engine.workspaceStore.listAll().forEach { ws ->
+            if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(ws.path) || LocalPathSecurity.hasNtfsAdsColon(ws.path)) {
+                return@forEach
+            }
             val targetDir = File(ws.path).takeIf { it.isDirectory } ?: return@forEach
             val display = HostDirectoryPathPolicy.normalizeDisplay(targetDir.canonicalFile)
             if (list.none { it.path == display }) {
@@ -89,8 +93,15 @@ internal object HostDirectoryBrowser {
         val roots = if (workenvId.isBlank()) engine.defaultNativeRoots() else engine.roots(workenvId)
             ?: engine.defaultNativeRoots()
         val targetPath = path.trim().ifBlank { roots.paths.defaultCwd }
+        if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(targetPath) || LocalPathSecurity.hasNtfsAdsColon(targetPath)) {
+            return HostDirectoryListing(
+                currentPath = targetPath,
+                canCreate = false,
+                error = "禁止访问网络共享、设备路径或非法路径",
+            )
+        }
         // 用户主动浏览本机/节点文件树时，只要操作系统允许读取就全部放行，不人为截拦。
-        val directCandidate = runCatching { File(targetPath).canonicalFile }.getOrNull()
+        val directCandidate = runCatching { File(targetPath).toPath().toRealPath().toFile() }.getOrNull()
         val resolved = when {
             directCandidate != null && directCandidate.isDirectory && directCandidate.canRead() ->
                 HostDirectoryPathPolicy.normalizeDisplay(directCandidate) to directCandidate
@@ -188,14 +199,15 @@ internal object HostDirectoryBrowser {
     }
 
     fun createDirectory(engine: WorkEnvEngine, workenvId: String, parentPath: String, name: String): String? {
+        if (!LocalPathSecurity.isValidDirectoryEntryName(name)) return null
         val trimmedName = name.trim()
-        if (trimmedName.isEmpty() || trimmedName == "." || trimmedName == ".." ||
-            '/' in trimmedName || '\\' in trimmedName || '\u0000' in trimmedName
-        ) return null
         val roots = if (workenvId.isBlank()) engine.defaultNativeRoots() else engine.roots(workenvId)
             ?: engine.defaultNativeRoots()
         val targetParent = parentPath.trim().ifBlank { roots.paths.defaultCwd }
-        val directParent = runCatching { File(targetParent).canonicalFile }.getOrNull()
+        if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(targetParent) || LocalPathSecurity.hasNtfsAdsColon(targetParent)) {
+            return null
+        }
+        val directParent = runCatching { File(targetParent).toPath().toRealPath().toFile() }.getOrNull()
         val resolved = when {
             directParent != null && directParent.isDirectory ->
                 HostDirectoryPathPolicy.normalizeDisplay(directParent) to directParent

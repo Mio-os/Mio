@@ -25,9 +25,11 @@ import com.mine.mio.core.server.api.RemoteModelsRequestDto
 import com.mine.mio.core.server.api.SweepOrphansRequestDto
 import com.mine.mio.core.server.api.SweepOrphansResponseDto
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.request.receiveStream
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Route
@@ -188,6 +190,8 @@ private fun Route.installBackupAndStorageRoutes(services: MioServerServices, eve
         }
         post("/export") {
             val repo = services.dataBackup ?: return@post call.respondNotImplemented("dataBackup")
+            call.response.header("X-Content-Type-Options", "nosniff")
+            call.response.header(HttpHeaders.ContentDisposition, "attachment")
             call.respondOutputStream(ContentType.Application.Zip) {
                 repo.exportTo(this) {}
             }

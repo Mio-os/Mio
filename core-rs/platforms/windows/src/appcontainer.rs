@@ -1,20 +1,22 @@
 //! Windows AppContainer 能力隔离沙箱（Win10/11 免管理员权限，默认拒绝一切沙箱外读写与网络）：
 //! - 使用 `CreateAppContainerProfile` / `DeriveAppContainerSidFromAppContainerName` 获取专属容器 SID；
-//! - 仅对目标 `sandbox_root`（及其 `.mio-sandbox-tmp`）授予该容器 SID 的 `FILE_ALL_ACCESS` ACL，
+//! - 仅对目标 `sandbox_root` 及宿主侧隔离临时目录授予该容器 SID 的 `FILE_ALL_ACCESS` ACL（句柄级无重解析点跟踪），
 //!   对工作区之外的用户目录（如 `%USERPROFILE%\.ssh`、文档、桌面等）从内核层**同时拦截读与写**；
-//! - `allow_network == false` 时不附带任何网络能力 SID（内核强制断网）；`allow_network == true` 时附带 `internetClient`；
-//! - 经 `STARTUPINFOEXW` + `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` + `CREATE_SUSPENDED` 启动并绑定 `ChildJobGuard`。
+//! - `allow_network == false` 时不附带任何网络能力 SID（内核强制断网）；`allow_network == true` 时仅附带 `internetClient`；
+//! - 经指针按 `usize` 对齐的 `STARTUPINFOEXW` + `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES` + `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`
+//!   + `CREATE_SUSPENDED` 启动并严格绑定 `ChildJobGuard`。
 
 #[cfg(target_os = "windows")]
 pub mod imp {
     use std::ffi::c_void;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
     use windows::core::{PCWSTR, PWSTR};
     use windows::Win32::Foundation::{
         CloseHandle, LocalFree, ERROR_ALREADY_EXISTS, HANDLE, HLOCAL,
     };
     use windows::Win32::Security::Authorization::{
-        ConvertStringSidToSidW, GetNamedSecurityInfoW, SetEntriesInAclW, SetNamedSecurityInfoW,
+        ConvertStringSidToSidW, GetSecurityInfo, SetEntriesInAclW, SetSecurityInfo,
         EXPLICIT_ACCESS_W, GRANT_ACCESS, REVOKE_ACCESS, SE_FILE_OBJECT, TRUSTEE_IS_SID,
         TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
     };
@@ -26,13 +28,18 @@ pub mod imp {
         FreeSid, ACL, DACL_SECURITY_INFORMATION, PSID, PSECURITY_DESCRIPTOR, SECURITY_CAPABILITIES,
         SID_AND_ATTRIBUTES, SUB_CONTAINERS_AND_OBJECTS_INHERIT,
     };
-    use windows::Win32::Storage::FileSystem::FILE_ALL_ACCESS;
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ALL_ACCESS,
+        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, OPEN_EXISTING, READ_CONTROL, WRITE_DAC,
+    };
     use windows::Win32::System::Threading::{
         CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList,
         UpdateProcThreadAttribute, CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
         EXTENDED_STARTUPINFO_PRESENT, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION,
-        PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, STARTF_USESTDHANDLES, STARTUPINFOEXW,
-        STARTUPINFOW,
+        PROC_THREAD_ATTRIBUTE_HANDLE_LIST, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
+        STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW,
     };
 
     const APPCONTAINER_PROFILE_NAME: &str = "Mio.Agent.Sandbox.v1";
@@ -41,7 +48,164 @@ pub mod imp {
         "Isolated capability-based workspace sandbox for Mio Agent shell execution";
     const SE_GROUP_ENABLED: u32 = 0x0000_0004;
     const CAP_INTERNET_CLIENT_SID: &str = "S-1-15-3-1";
-    const CAP_PRIVATE_NETWORK_SID: &str = "S-1-15-3-3";
+
+    static PROFILE_INDEX_LOCK: Mutex<()> = Mutex::new(());
+    static PROFILE_API_LOCK: Mutex<()> = Mutex::new(());
+
+    /// Win32 内核句柄 RAII 守卫（Drop 自动 `CloseHandle`）。
+    pub(crate) struct OwnedHandle(pub(crate) HANDLE);
+
+    unsafe impl Send for OwnedHandle {}
+    unsafe impl Sync for OwnedHandle {}
+
+    impl Drop for OwnedHandle {
+        fn drop(&mut self) {
+            unsafe {
+                if !self.0.is_invalid() && !self.0 .0.is_null() {
+                    let _ = CloseHandle(self.0);
+                }
+            }
+        }
+    }
+
+    /// 指针按 `usize` 对齐的 `LPPROC_THREAD_ATTRIBUTE_LIST` RAII 封装。
+    pub(crate) struct ProcThreadAttrList {
+        _buf: Vec<usize>,
+        list: LPPROC_THREAD_ATTRIBUTE_LIST,
+    }
+
+    impl ProcThreadAttrList {
+        pub(crate) fn new(attr_count: u32) -> Result<Self, String> {
+            unsafe {
+                let mut attr_size: usize = 0;
+                let _ = InitializeProcThreadAttributeList(None, attr_count, None, &mut attr_size);
+                if attr_size == 0 {
+                    return Err("获取 ProcThreadAttributeList 大小失败".to_string());
+                }
+                let word_count = attr_size.div_ceil(std::mem::size_of::<usize>());
+                let mut buf: Vec<usize> = vec![0usize; word_count];
+                let list = LPPROC_THREAD_ATTRIBUTE_LIST(buf.as_mut_ptr().cast::<c_void>());
+                InitializeProcThreadAttributeList(Some(list), attr_count, None, &mut attr_size)
+                    .map_err(|e| format!("初始化 ProcThreadAttributeList 失败：{e}"))?;
+                Ok(Self { _buf: buf, list })
+            }
+        }
+
+        pub(crate) fn update(
+            &mut self,
+            attribute: usize,
+            value: *mut c_void,
+            size: usize,
+        ) -> Result<(), String> {
+            unsafe {
+                UpdateProcThreadAttribute(self.list, 0, attribute, Some(value), size, None, None)
+                    .map_err(|e| format!("更新 ProcThreadAttribute(0x{attribute:x}) 失败：{e}"))
+            }
+        }
+
+        pub(crate) fn as_raw(&self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
+            self.list
+        }
+    }
+
+    impl Drop for ProcThreadAttrList {
+        fn drop(&mut self) {
+            unsafe {
+                DeleteProcThreadAttributeList(self.list);
+            }
+        }
+    }
+
+    /// 以句柄方式打开目录并强制拒绝任何重解析点（符号链接 / NTFS Junction / 挂载点），彻底消除 ACL/SACL 路径跟随竞态。
+    pub(crate) fn open_dir_no_reparse(dir: &Path, desired_access: u32) -> Result<OwnedHandle, String> {
+        let clean = clean_win_path(dir);
+        let path_w = to_wide_null(&clean);
+        unsafe {
+            let handle = CreateFileW(
+                PCWSTR(path_w.as_ptr()),
+                desired_access | FILE_READ_ATTRIBUTES.0,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                None,
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                None,
+            )
+            .map_err(|e| format!("打开目录句柄失败（{clean}）：{e}"))?;
+            let guard = OwnedHandle(handle);
+            let mut info = BY_HANDLE_FILE_INFORMATION::default();
+            GetFileInformationByHandle(guard.0, &mut info)
+                .map_err(|e| format!("查询目录属性失败（{clean}）：{e}"))?;
+            if (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0) != 0 {
+                return Err(format!(
+                    "拒绝向重解析点/符号链接/目录联接授予或修改沙箱权限：{clean}"
+                ));
+            }
+            if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0) == 0 {
+                return Err(format!("目标路径不是目录：{clean}"));
+            }
+            Ok(guard)
+        }
+    }
+
+    /// 返回位于 `sandbox_root` 外部的宿主专属沙箱临时目录（`%LOCALAPPDATA%\MioSandboxTmp\<profile>`）。
+    pub fn sandbox_temp_dir_for_root(dir: &Path) -> PathBuf {
+        let base = std::env::var_os("LOCALAPPDATA")
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir);
+        base.join("MioSandboxTmp").join(profile_name_for_root(dir))
+    }
+
+    fn path_is_inside_or_equal(candidate: &Path, root: &Path) -> bool {
+        let c = clean_win_path(candidate)
+            .to_ascii_lowercase()
+            .replace('/', "\\");
+        let r = clean_win_path(root)
+            .to_ascii_lowercase()
+            .replace('/', "\\");
+        let c_trim = c.trim_end_matches('\\');
+        let r_trim = r.trim_end_matches('\\');
+        c_trim == r_trim
+            || (c_trim.len() > r_trim.len()
+                && c_trim.starts_with(r_trim)
+                && c_trim.as_bytes().get(r_trim.len()) == Some(&b'\\'))
+    }
+
+    /// 创建并校验位于 `sandbox_root` 之外、且非重解析点的宿主专属沙箱临时目录。
+    pub fn ensure_host_sandbox_temp_dir(sandbox_root: &Path) -> Result<PathBuf, String> {
+        let tmp_dir = sandbox_temp_dir_for_root(sandbox_root);
+        let parent = tmp_dir
+            .parent()
+            .ok_or_else(|| "无法解析沙箱临时目录父路径".to_string())?;
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            if e.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(format!(
+                    "创建宿主沙箱临时父目录失败（{}）：{e}",
+                    parent.display()
+                ));
+            }
+        }
+        let _ = open_dir_no_reparse(parent, FILE_READ_ATTRIBUTES.0)?;
+        if let Err(e) = std::fs::create_dir(&tmp_dir) {
+            if e.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(format!(
+                    "创建宿主沙箱临时目录失败（{}）：{e}",
+                    tmp_dir.display()
+                ));
+            }
+        }
+        let _ = open_dir_no_reparse(&tmp_dir, FILE_READ_ATTRIBUTES.0)?;
+        let tmp_canon = std::fs::canonicalize(&tmp_dir)
+            .map_err(|e| format!("规范化沙箱临时目录失败（{}）：{e}", tmp_dir.display()))?;
+        if path_is_inside_or_equal(&tmp_canon, sandbox_root) {
+            return Err(format!(
+                "宿主沙箱临时目录（{}）不得位于不可信工作区内部（{}）",
+                tmp_canon.display(),
+                sandbox_root.display()
+            ));
+        }
+        Ok(tmp_canon)
+    }
 
     fn to_wide_null(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -88,6 +252,9 @@ pub mod imp {
     }
 
     fn ensure_appcontainer_sid_named(profile_name: &str) -> Result<AppContainerSid, String> {
+        let _api_guard = PROFILE_API_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let name_w = to_wide_null(profile_name);
         let disp_w = to_wide_null(APPCONTAINER_DISPLAY_NAME);
         let desc_w = to_wide_null(APPCONTAINER_DESCRIPTION);
@@ -127,13 +294,16 @@ pub mod imp {
 
     /// 删除指定工作区对应的临时 AppContainer Profile（供测试清理与孤儿回收使用）。
     pub fn delete_appcontainer_profile_for_root(dir: &Path) {
+        let _api_guard = PROFILE_API_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let name_w = to_wide_null(&profile_name_for_root(dir));
         unsafe {
             let _ = DeleteAppContainerProfile(PCWSTR(name_w.as_ptr()));
         }
     }
 
-    /// 撤销目录 DACL 上的指定 AppContainer SID 授权条目，防止删 Profile 后遗留孤儿 SID。
+    /// 撤销目录 DACL 上的指定 AppContainer SID 授权条目（句柄级无重解析点跟随），防止删 Profile 后遗留孤儿 SID。
     pub fn revoke_directory_appcontainer_acl(
         dir: &Path,
         ac: &AppContainerSid,
@@ -142,19 +312,19 @@ pub mod imp {
             return Ok(());
         }
         let clean = clean_win_path(dir);
-        let path_w = to_wide_null(&clean);
+        let handle = open_dir_no_reparse(dir, READ_CONTROL.0 | WRITE_DAC.0)?;
         unsafe {
             let mut old_dacl: *mut ACL = std::ptr::null_mut();
             let mut sd = PSECURITY_DESCRIPTOR::default();
-            let get_err = GetNamedSecurityInfoW(
-                PCWSTR(path_w.as_ptr()),
+            let get_err = GetSecurityInfo(
+                handle.0,
                 SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION,
                 None,
                 None,
                 Some(&mut old_dacl),
                 None,
-                &mut sd,
+                Some(&mut sd),
             );
             if get_err.is_err() {
                 return Err(format!("读取目录 DACL 失败（{clean}）：{get_err:?}"));
@@ -177,8 +347,8 @@ pub mod imp {
                 let _ = LocalFree(Some(HLOCAL(sd.0)));
                 return Err(format!("撤销 AppContainer ACL 失败（{clean}）：{acl_err:?}"));
             }
-            let set_err = SetNamedSecurityInfoW(
-                PCWSTR(path_w.as_ptr()),
+            let set_err = SetSecurityInfo(
+                handle.0,
                 SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION,
                 None,
@@ -195,24 +365,31 @@ pub mod imp {
         Ok(())
     }
 
-    /// 完整清理工作区绑定的 AppContainer SID ACL 与 Windows Profile。
+    /// 完整清理工作区绑定的 AppContainer SID ACL、宿主侧沙箱临时目录与 Windows Profile。
     pub fn cleanup_appcontainer_for_root(dir: &Path) {
         let name = profile_name_for_root(dir);
         let name_w = to_wide_null(&name);
+        let host_tmp = sandbox_temp_dir_for_root(dir);
         if let Ok(sid) =
             unsafe { DeriveAppContainerSidFromAppContainerName(PCWSTR(name_w.as_ptr())) }
         {
             if !sid.0.is_null() {
                 let ac = AppContainerSid { sid };
                 let _ = revoke_directory_appcontainer_acl(dir, &ac);
-                let _ = revoke_directory_appcontainer_acl(&dir.join(".mio-sandbox-tmp"), &ac);
+                let _ = revoke_directory_appcontainer_acl(&host_tmp, &ac);
             }
+        }
+        if host_tmp.exists() && open_dir_no_reparse(&host_tmp, FILE_READ_ATTRIBUTES.0).is_ok() {
+            let _ = std::fs::remove_dir_all(&host_tmp);
         }
         delete_appcontainer_profile_for_root(dir);
     }
 
     /// 记录曾经授予过 AppContainer 权限的目录，供下次启动自动回收已删除临时/worktree 目录对应的孤儿 Profile。
     pub fn record_appcontainer_root(index_file: &Path, dir: &Path) {
+        let _guard = PROFILE_INDEX_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let mut list: Vec<String> = std::fs::read_to_string(index_file)
             .ok()
             .map(|s| {
@@ -244,6 +421,9 @@ pub mod imp {
 
     /// 启动时自动回收已不存在目录的孤儿 AppContainer Profile（防止 Windows 长期运行后 Profile 泄漏）。
     pub fn prune_orphan_appcontainer_profiles(index_file: &Path) -> usize {
+        let _guard = PROFILE_INDEX_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let list: Vec<String> = std::fs::read_to_string(index_file)
             .ok()
             .map(|s| {
@@ -279,25 +459,25 @@ pub mod imp {
         ensure_appcontainer_sid().is_ok()
     }
 
-    /// 仅为 `sandbox_root`（含子目录与文件继承）授予 AppContainer SID 读写权限，外部路径维持默认拒绝。
+    /// 仅为非重解析点目录（含子目录与文件继承）经句柄级 `SetSecurityInfo` 授予 AppContainer SID 读写权限，外部路径维持默认拒绝。
     pub fn grant_directory_to_appcontainer(
         dir: &Path,
         ac: &AppContainerSid,
     ) -> Result<(), String> {
         let clean = clean_win_path(dir);
-        let path_w = to_wide_null(&clean);
+        let handle = open_dir_no_reparse(dir, READ_CONTROL.0 | WRITE_DAC.0)?;
         unsafe {
             let mut old_dacl: *mut ACL = std::ptr::null_mut();
             let mut sd = PSECURITY_DESCRIPTOR::default();
-            let get_err = GetNamedSecurityInfoW(
-                PCWSTR(path_w.as_ptr()),
+            let get_err = GetSecurityInfo(
+                handle.0,
                 SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION,
                 None,
                 None,
                 Some(&mut old_dacl),
                 None,
-                &mut sd,
+                Some(&mut sd),
             );
             if get_err.is_err() {
                 return Err(format!("读取沙箱目录 DACL 失败（{clean}）：{get_err:?}"));
@@ -323,8 +503,8 @@ pub mod imp {
                 return Err(format!("合并 AppContainer ACL 失败（{clean}）：{acl_err:?}"));
             }
 
-            let set_err = SetNamedSecurityInfoW(
-                PCWSTR(path_w.as_ptr()),
+            let set_err = SetSecurityInfo(
+                handle.0,
                 SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION,
                 None,
@@ -379,14 +559,13 @@ pub mod imp {
         let mut cap_guards: Vec<LocalSidGuard> = Vec::new();
         let mut cap_attrs: Vec<SID_AND_ATTRIBUTES> = Vec::new();
         if allow_network {
-            for s in [CAP_INTERNET_CLIENT_SID, CAP_PRIVATE_NETWORK_SID] {
-                let g = parse_cap_sid(s)?;
-                cap_attrs.push(SID_AND_ATTRIBUTES {
-                    Sid: g.0,
-                    Attributes: SE_GROUP_ENABLED,
-                });
-                cap_guards.push(g);
-            }
+            // 仅授予公网出站能力 internetClient，禁止附带 privateNetworkClientServer (S-1-15-3-3) 以防横向访问内网/本机服务
+            let g = parse_cap_sid(CAP_INTERNET_CLIENT_SID)?;
+            cap_attrs.push(SID_AND_ATTRIBUTES {
+                Sid: g.0,
+                Attributes: SE_GROUP_ENABLED,
+            });
+            cap_guards.push(g);
         }
 
         let mut sec_caps = SECURITY_CAPABILITIES {
@@ -400,35 +579,24 @@ pub mod imp {
             Reserved: 0,
         };
 
+        let mut inherit_handles: [HANDLE; 3] = [stdin_r, stdout_w, stderr_w];
         let mut cmdline_w = to_wide_null(cmdline);
         let cwd_clean = clean_win_path(cwd);
         let cwd_w = to_wide_null(&cwd_clean);
 
+        let mut attr_list = ProcThreadAttrList::new(2)?;
+        attr_list.update(
+            PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
+            (&mut sec_caps as *mut SECURITY_CAPABILITIES).cast::<c_void>(),
+            std::mem::size_of::<SECURITY_CAPABILITIES>(),
+        )?;
+        attr_list.update(
+            PROC_THREAD_ATTRIBUTE_HANDLE_LIST as usize,
+            inherit_handles.as_mut_ptr().cast::<c_void>(),
+            std::mem::size_of_val(&inherit_handles),
+        )?;
+
         unsafe {
-            let mut attr_size: usize = 0;
-            let _ = InitializeProcThreadAttributeList(None, 1, None, &mut attr_size);
-            if attr_size == 0 {
-                return Err("获取 ProcThreadAttributeList 大小失败".to_string());
-            }
-            let mut attr_buf: Vec<u8> = vec![0u8; attr_size];
-            let attr_list = LPPROC_THREAD_ATTRIBUTE_LIST(attr_buf.as_mut_ptr().cast::<c_void>());
-            InitializeProcThreadAttributeList(Some(attr_list), 1, None, &mut attr_size)
-                .map_err(|e| format!("初始化 ProcThreadAttributeList 失败：{e}"))?;
-
-            let upd = UpdateProcThreadAttribute(
-                attr_list,
-                0,
-                PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES as usize,
-                Some((&mut sec_caps as *mut SECURITY_CAPABILITIES).cast::<c_void>()),
-                std::mem::size_of::<SECURITY_CAPABILITIES>(),
-                None,
-                None,
-            );
-            if let Err(e) = upd {
-                DeleteProcThreadAttributeList(attr_list);
-                return Err(format!("挂载 AppContainer 属性失败：{e}"));
-            }
-
             let si_ex = STARTUPINFOEXW {
                 StartupInfo: STARTUPINFOW {
                     cb: std::mem::size_of::<STARTUPINFOEXW>() as u32,
@@ -438,7 +606,7 @@ pub mod imp {
                     hStdError: stderr_w,
                     ..Default::default()
                 },
-                lpAttributeList: attr_list,
+                lpAttributeList: attr_list.as_raw(),
             };
 
             let mut pi = PROCESS_INFORMATION::default();
@@ -457,7 +625,7 @@ pub mod imp {
                 &si_ex.StartupInfo,
                 &mut pi,
             );
-            DeleteProcThreadAttributeList(attr_list);
+            drop(attr_list);
             drop(cap_guards);
 
             match res {
