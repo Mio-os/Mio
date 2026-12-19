@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import com.mine.mio.core.model.ChatMessagePart
@@ -85,6 +86,7 @@ class RestoredReadingEntryLayoutTest {
             scroll.requestBottom()
             mounted = true
         }
+        compose.waitUntil(10000) { compose.onAllNodesWithText(detail).fetchSemanticsNodes().size == 1 }
         compose.waitForIdle()
         compose.onNodeWithText(detail).assertExists()
         assertEquals("Saveable expansion restoration is not a new click", 1, readingStarts)
