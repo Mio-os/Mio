@@ -436,7 +436,7 @@ fn last_seq_in_file(path: &Path) -> i64 {
     0
 }
 
-fn sanitize_session_id(raw: &str) -> Option<String> {
+pub(crate) fn sanitize_session_id(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
         || trimmed == "."

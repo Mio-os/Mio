@@ -66,7 +66,11 @@ pub async fn fetch_remote_models(
     }
     const MAX_MODELS_JSON_BYTES: usize = 8 * 1024 * 1024;
     let mut raw_buf = Vec::new();
-    while let Ok(Some(chunk)) = resp.chunk().await {
+    while let Some(chunk) = resp
+        .chunk()
+        .await
+        .map_err(|e| format!("读取模型目录响应失败：{}", mio_llm::classify_reqwest_error(e)))?
+    {
         if raw_buf.len().saturating_add(chunk.len()) > MAX_MODELS_JSON_BYTES {
             return Err("上游模型目录响应超过 8 MiB 安全上限".to_string());
         }

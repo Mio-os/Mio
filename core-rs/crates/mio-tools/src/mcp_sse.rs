@@ -368,14 +368,24 @@ async fn connect_and_init_sse(
     let reader_task = AbortOnDropGuard::new(tokio::spawn(async move {
         let mut buf = sse_buf;
         drain_sse_messages(&mut buf, &pending_bg);
-        while let Ok(Some(chunk)) = sse_resp.chunk().await {
-            let text = decoder.push(&chunk);
-            if !text.is_empty() {
-                buf.push_str(&text);
-                if buf.len() > MAX_MCP_MESSAGE_BYTES {
+        loop {
+            match sse_resp.chunk().await {
+                Ok(Some(chunk)) => {
+                    let text = decoder.push(&chunk);
+                    if !text.is_empty() {
+                        buf.push_str(&text);
+                        if buf.len() > MAX_MCP_MESSAGE_BYTES {
+                            tracing::warn!("MCP SSE 响应缓冲区超过上限，主动断开连接");
+                            break;
+                        }
+                        drain_sse_messages(&mut buf, &pending_bg);
+                    }
+                }
+                Ok(None) => break,
+                Err(err) => {
+                    tracing::warn!(error = %err, "MCP SSE 长连接读取中断");
                     break;
                 }
-                drain_sse_messages(&mut buf, &pending_bg);
             }
         }
         let tail = decoder.finish();

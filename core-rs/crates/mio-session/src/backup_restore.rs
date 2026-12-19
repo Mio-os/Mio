@@ -661,6 +661,12 @@ pub(crate) fn apply_staged_files_with_rollback(
         now_epoch_ms(),
         RB_SEQ.fetch_add(1, Ordering::Relaxed)
     ));
+    fs::create_dir_all(target_dir).map_err(|e| format!("创建恢复目标目录失败：{e}"))?;
+    fs::create_dir_all(databases_dir).map_err(|e| format!("创建恢复数据库目录失败：{e}"))?;
+    let canon_target = fs::canonicalize(target_dir)
+        .map_err(|e| format!("规范化恢复目标目录失败：{e}"))?;
+    let canon_dbs = fs::canonicalize(databases_dir)
+        .map_err(|e| format!("规范化恢复数据库目录失败：{e}"))?;
     fs::create_dir_all(&rollback_dir).map_err(|e| format!("创建恢复回滚日志目录失败：{e}"))?;
 
     let mut journal: Vec<RollbackRecord> = Vec::with_capacity(rel_paths.len());
@@ -668,8 +674,17 @@ pub(crate) fn apply_staged_files_with_rollback(
         for (idx, rel) in rel_paths.iter().enumerate() {
             let src = safe_join(stage_dir, rel)?;
             let dst = resolve_restore_destination(target_dir, databases_dir, rel)?;
+            let is_db_rel = rel.starts_with("databases/") || rel.starts_with("db/");
+            let expected_root = if is_db_rel { &canon_dbs } else { &canon_target };
             if let Some(parent) = dst.parent() {
                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                let canon_parent = fs::canonicalize(parent)
+                    .map_err(|e| format!("校验恢复目标父目录 {rel} 失败：{e}"))?;
+                if !canon_parent.starts_with(expected_root) {
+                    return Err(format!(
+                        "安全拦截：恢复目标父目录包含越界符号链接，拒绝写入：{rel}"
+                    ));
+                }
             }
             match fs::symlink_metadata(&dst) {
                 Ok(meta) if meta.file_type().is_symlink() => {
