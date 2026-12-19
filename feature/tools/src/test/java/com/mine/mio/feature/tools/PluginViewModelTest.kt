@@ -252,6 +252,8 @@ class PluginViewModelTest {
         assertEquals(1, installCalls, "防双击重入：只执行一次安装")
         assertFalse(vm.installing.value)
         assertEquals("unexpected io error", vm.error.value)
+        vm.reportError("插件压缩包超过 32 MiB 上限")
+        assertEquals("插件压缩包超过 32 MiB 上限", vm.error.value)
     }
 
     private class FakeCatalog(existing: List<String>) : ToolCatalog {

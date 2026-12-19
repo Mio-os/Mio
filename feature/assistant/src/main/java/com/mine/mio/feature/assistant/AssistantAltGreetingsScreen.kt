@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +27,7 @@ import com.mine.mio.core.model.Assistant
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.SettingsPage
@@ -112,23 +111,14 @@ private fun GreetingDeleteDialog(
     onDismiss: () -> Unit,
 ) {
     index?.let { i ->
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            title = { Text(stringResource(R.string.card_greetings_delete_title)) },
-            text = { Text(stringResource(R.string.card_greetings_delete_confirm, i + 1)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDelete(i)
-                    onDismiss()
-                }) {
-                    Text(stringResource(R.string.card_greetings_delete))
-                }
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.card_greetings_delete_title),
+            message = stringResource(R.string.card_greetings_delete_confirm, i + 1),
+            onConfirm = {
+                onDelete(i)
+                onDismiss()
             },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.assistant_cancel))
-                }
-            },
+            onDismiss = onDismiss,
         )
     }
 }

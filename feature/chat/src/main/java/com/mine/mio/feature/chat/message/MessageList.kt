@@ -7,10 +7,7 @@ import com.mine.mio.feature.chat.viewstate.initialMessageListPosition
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -35,6 +32,7 @@ import com.mine.mio.core.domain.session.AgentRetry
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.designsystem.component.ConfirmDialog
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -257,36 +255,20 @@ internal fun MessageList(
     if (confirmTargetId != null) {
         val targetIdx = messages.indexOfFirst { it.id == confirmTargetId }
         val downstreamCount = if (targetIdx >= 0) (messages.lastIndex - targetIdx) + newerCount else 0
-        AlertDialog(
-            onDismissRequest = { pendingRegenerateId = null },
-            title = { Text(stringResource(R.string.chat_regenerate_confirm_title)) },
-            text = {
-                Text(
-                    if (newerCount > 0 || downstreamCount <= 0) {
-                        stringResource(R.string.chat_regenerate_confirm_message_all)
-                    } else {
-                        stringResource(R.string.chat_regenerate_confirm_message_count, downstreamCount)
-                    },
-                )
+        ConfirmDialog(
+            title = stringResource(R.string.chat_regenerate_confirm_title),
+            message = if (newerCount > 0 || downstreamCount <= 0) {
+                stringResource(R.string.chat_regenerate_confirm_message_all)
+            } else {
+                stringResource(R.string.chat_regenerate_confirm_message_count, downstreamCount)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingRegenerateId = null
-                        actions.onRegenerate(confirmTargetId)
-                    },
-                ) {
-                    Text(
-                        stringResource(R.string.chat_regenerate_confirm_action),
-                        color = MaterialTheme.textColors.danger,
-                    )
-                }
+            confirmLabel = stringResource(R.string.chat_regenerate_confirm_action),
+            confirmColor = MaterialTheme.textColors.danger,
+            onConfirm = {
+                pendingRegenerateId = null
+                actions.onRegenerate(confirmTargetId)
             },
-            dismissButton = {
-                TextButton(onClick = { pendingRegenerateId = null }) {
-                    Text(stringResource(R.string.drawer_rename_cancel))
-                }
-            },
+            onDismiss = { pendingRegenerateId = null },
         )
     }
 
