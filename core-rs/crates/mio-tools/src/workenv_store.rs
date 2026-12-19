@@ -90,29 +90,30 @@ impl WorkEnvStore {
         let mut loaded = scan_envs_dir(&root);
         // 兼容旧版 Rust `<data_dir>/workenvs/index.json`，一次性迁入标准 `workenv/envs/<id>/meta.json`
         let legacy_index = data_dir.join("workenvs").join("index.json");
-        if let Ok(raw) = fs::read_to_string(&legacy_index) {
-            if let Ok(legacy) = serde_json::from_str::<LegacyPersistedWorkEnvs>(&raw) {
-                for env in legacy.envs {
-                    if loaded.contains_key(&env.id) {
-                        continue;
-                    }
-                    let ext = legacy.extensions.get(&env.id).cloned().unwrap_or_default();
-                    let meta = WorkEnvMetaFile {
-                        format_version: 1,
-                        id: env.id.clone(),
-                        name: env.name,
-                        created_at: env.created_at,
-                        updated_at: env.updated_at,
-                        ext_global: ext.global,
-                        ext_native_shell: ext.native_shell,
-                        kind: env.kind,
-                        host_path: env.host_path,
-                    };
-                    let env_dir = root.join(&meta.id);
-                    let _ = fs::create_dir_all(env_dir.join("files"));
-                    let _ = write_meta_atomic(&env_dir.join("meta.json"), &meta);
-                    loaded.insert(meta.id.clone(), meta);
+        if let Some(legacy) = crate::workspace::read_json_with_cap::<LegacyPersistedWorkEnvs>(
+            &legacy_index,
+            8 * 1024 * 1024,
+        ) {
+            for env in legacy.envs {
+                if loaded.contains_key(&env.id) {
+                    continue;
                 }
+                let ext = legacy.extensions.get(&env.id).cloned().unwrap_or_default();
+                let meta = WorkEnvMetaFile {
+                    format_version: 1,
+                    id: env.id.clone(),
+                    name: env.name,
+                    created_at: env.created_at,
+                    updated_at: env.updated_at,
+                    ext_global: ext.global,
+                    ext_native_shell: ext.native_shell,
+                    kind: env.kind,
+                    host_path: env.host_path,
+                };
+                let env_dir = root.join(&meta.id);
+                let _ = fs::create_dir_all(env_dir.join("files"));
+                let _ = write_meta_atomic(&env_dir.join("meta.json"), &meta);
+                loaded.insert(meta.id.clone(), meta);
             }
         }
         Self {
@@ -705,10 +706,9 @@ fn scan_envs_dir(root: &Path) -> HashMap<String, WorkEnvMetaFile> {
             continue;
         }
         let meta_path = dir.join("meta.json");
-        let Ok(raw) = fs::read_to_string(&meta_path) else {
-            continue;
-        };
-        if let Ok(meta) = serde_json::from_str::<WorkEnvMetaFile>(&raw) {
+        if let Some(meta) =
+            crate::workspace::read_json_with_cap::<WorkEnvMetaFile>(&meta_path, 1024 * 1024)
+        {
             if !meta.id.trim().is_empty() {
                 out.insert(meta.id.clone(), meta);
             }
@@ -718,16 +718,8 @@ fn scan_envs_dir(root: &Path) -> HashMap<String, WorkEnvMetaFile> {
 }
 
 fn write_meta_atomic(path: &Path, meta: &WorkEnvMetaFile) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let text = serde_json::to_string_pretty(meta).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, path).or_else(|_| {
-        let _ = fs::remove_file(path);
-        fs::rename(&tmp, path)
-    }).map_err(|e| e.to_string())
+    crate::workspace::atomic_write_bytes(path, text.as_bytes())
 }
 
 fn which_exists(cmd: &str) -> bool {
