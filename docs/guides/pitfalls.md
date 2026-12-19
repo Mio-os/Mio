@@ -319,21 +319,7 @@
 
 ---
 
-## 13. 全栈 QA 自动化、三端变异测试与 Windows 回环隔离防呆（QA v3 Harness）
-
-- **Windows 变异测试与并发测试三连假阴/假阳陷阱：`CARGO_TARGET_DIR` 跨变异污染基线、`@fast-check/vitest` 动态种子标题击穿 Stryker `testNamePattern`、`urllib` 回环流量误走系统代理、PITest 1.23 无商业历史插件报错与 `jqwik` 撞 JUnit Platform 6.1.3**
-  - **同类变体**：全局 `CARGO_TARGET_DIR` 共享给 `cargo-mutants` 时，前次变异 `.rlib` 时间戳新于复制后的未变异源码，导致 Cargo 拿带变异的产物跑基线并报 `cargo test failed in an unmutated tree`；`@fast-check/vitest` 的 `test.prop()` 每次在 Vitest 用例名尾追加随机 `(with seed=...)`，使 Stryker Vitest 5 runner 按 dryRun 录下的带种子名过滤时匹配 0 条用例而全部误报 `Survived`；pnpm 隔离下 Stryker 漏显式 `plugins: ["@stryker-mutator/vitest-runner"]` 直接找不到 runner，且 `< 10.1.0` 在 Vitest 5 存在 `#6210` 100% 假存活、`--logLevel debug` 触发 `#6258` 循环 JSON 崩；`jqwik 1.10.x` 编译在 JUnit Platform 1.x 上与 Mio 的 JUnit Platform `6.1.3` 链接冲突；PITest `1.23.0` 开启 `enableDefaultIncrementalAnalysis` 在无 Arcmutate 插件时直接抛 `ErroringHistoryFactory`；Python `urllib.request.urlopen("http://127.0.0.1:...")` 在本机开启系统代理时会在高并发下随机断连；`differential_dual_core.py` 若把确定性字段 `"name"` 放进易变字段掩码会静默吞掉真实双核漂移。
-  - **硬禁令**：`cargo-mutants` 运行器必须传入相对路径 `CARGO_TARGET_DIR=target`（覆盖全局 `CARGO_TARGET_DIR` 并落到每个 worker 各自独立临时 `build_dir/target` 内，严禁在 `--jobs > 1` 时把多个并发 worker 指向同一绝对路径 `CARGO_TARGET_DIR` 造成 `.cargo-lock` 串行化或 Windows 文件锁/mtime 污染），且超时必须整树终止子进程并由 RAII `finally` 清理临时 scratch/reports 目录；Desktop `fast-check` 属性用例一律使用静态标题 `it(...) + fc.assert(fc.property(...))` + 固定 `FAST_CHECK_SEED`，Stryker 锁 `>= 10.1.1`、显式声明 `plugins: ["@stryker-mutator/vitest-runner"]`、禁用 `--logLevel debug` 并预热 Vite 缓存；JVM 属性测试统一用独立无引擎冲突的 `io.kotest:kotest-property-jvm:6.2.7`，PITest 禁开 `enableDefaultIncrementalAnalysis` 改以 `-PpitestTargetClasses` 按 diff 定点；`tools/qa_runners/common.py` 所有回环 HTTP 请求一律经 `urllib.request.build_opener(urllib.request.ProxyHandler({}))` 绕过系统代理；`evidence_gate_v3.py` 强制三端变异引擎各自独立非零且拦截 0 覆盖/0 击杀假绿，并将 `tools/qa_runners/` 纳入 `PreToolUse` 与 `anti_cheat_guard` 物理保护面。
-  - **机械锁点**：[common.py](../../tools/qa_runners/common.py) · [evidence_gate_v3.py](../../tools/qa_runners/evidence_gate_v3.py) · [mutation_auditor.py](../../tools/qa_runners/mutation_auditor.py) · [differential_dual_core.py](../../tools/qa_runners/differential_dual_core.py) · [stryker.config.mjs](../../desktop/stryker.config.mjs) · [coreInvariants.prop.test.ts](../../desktop/tests/coreInvariants.prop.test.ts) · [DomainPropertyTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/DomainPropertyTest.kt) · [proptest_policy.rs](../../core-rs/crates/mio-tools/tests/proptest_policy.rs) · [test_gates.py](../../tools/test_gates.py)
-
-- **文档/全局插件 Skill 与代码活计数漂移及新会话流程断层：`full_surface_registry.json` 摘要头与手册硬编码旧 DTO/路由/轨道数、`dev-harness/rules/AGENTS.md` 漏编排子代理接力链与无效反问红线**
-  - **同类变体**：代码已升级至 21 轨 QA v3.1、6 子代理、300 Rust DTO / 297 TS / 279 路由，但 `full_surface_registry.json["summary"]`、`docs/guides/engineering-standards.md`、`tools/qa_runners/common.py` 注释及全局插件 `mio-evolver/skills/evolve/SKILL.md` 仍停留在旧数字（18 轨 / 299 / 277）；原有文档门禁只检文件路径断链，未比对活计数也未接进 `pre-commit`，且 `dev-harness/rules/AGENTS.md` 未固化四级任务路由与按波次毒舌复审接力，导致新会话退化为单代理反复反问。
-  - **硬禁令**：`tools/doc_and_harness_gardener.py` 必须接入 `tools/pre_commit_check.py` 每次提交必跑，机械校核 `full_surface_registry.json` 摘要与规范文档 DTO/TS/路由计数、live `TRACK_CATALOG` 与 `evolve/SKILL.md` / `QUALITY_SCORE.md` / `common.py` 轨道数，以及 `dev-harness/agents/*.md` 全部子代理均已写入 `dev-harness/rules/AGENTS.md`（<=80 行），并由 `tools/test_gates.py` 锁死正反例自测。
-  - **机械锁点**：[doc_and_harness_gardener.py](../../tools/doc_and_harness_gardener.py) · [pre_commit_check.py](../../tools/pre_commit_check.py) · [test_gates.py](../../tools/test_gates.py) · [engineering-standards.md](engineering-standards.md) · [full_surface_registry.json](../specs/full_surface_registry.json)
-
----
-
-## 14. Android Compose / 协程生命周期与状态机防坑
+## 13. Android Compose / 协程生命周期与状态机防坑
 
 - **挂起取消吞错、`runBlocking { Mutex }` 主线程死锁、OkHttp `writeTo` 崩退与状态机竞态**
   - **同类变体**：挂起函数内写裸 `runCatching` 吞掉 `CancellationException` 破坏结构化并发；`BackendRouter` 纯内存临界区用 `runBlocking { Mutex }` 引发主线程死锁，且 `_activeRemote` 先于 `_state` 发射，订阅方分流收集易读到半切换态；OkHttp `RequestBody.writeTo` 跑在 OkHttp 线程，内部调 `ensureActive()` 抛 `CancellationException` 未被 OkHttp 当作 I/O 取消捕获而直接炸崩 App；ViewModel 一次性初始化错误用 `MutableSharedFlow(replay = 0)` 在界面首帧订阅前发射即静默丢失；多并发操作启动后才写回 `activeJob`，旧协程 `finally` 误把新协程状态清零；Compose `AndroidView` 重建未按实例隔离致旧 `onDispose` 错卸新 `WebView` 桥；跨页编辑用布尔 `dirty = true` 在保存中续编或保存完成后粘滞不归零。
