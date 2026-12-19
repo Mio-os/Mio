@@ -300,7 +300,7 @@ impl KnowledgeStore {
             let chunk_id = Uuid::new_v4().to_string();
             let (emb_blob, mid_col, dim): (Option<Vec<u8>>, Option<&str>, Option<i32>) =
                 match (clean_model, vectors.and_then(|vs| vs.get(i))) {
-                    (Some(mid), Some(v)) if !v.is_empty() => {
+                    (Some(mid), Some(v)) if !v.is_empty() && v.iter().all(|x| x.is_finite()) => {
                         (Some(encode_embedding(v)), Some(mid), Some(v.len() as i32))
                     }
                     _ => (None, None, None),
@@ -395,10 +395,14 @@ impl KnowledgeStore {
     }
 
     pub fn rename_document(&self, doc_id: &str, new_name: &str) -> Result<(), KnowledgeError> {
+        let clean = new_name.trim();
+        if clean.is_empty() {
+            return Err(KnowledgeError::Invalid("文档名称不能为空".into()));
+        }
         let conn = self.conn.lock().expect("knowledge db lock poisoned");
         conn.execute(
             "UPDATE knowledge_document SET name = ?1 WHERE id = ?2",
-            params![new_name.trim(), doc_id],
+            params![clean, doc_id],
         )?;
         Ok(())
     }
@@ -477,7 +481,7 @@ impl KnowledgeStore {
         let tx = conn.transaction()?;
         let mut updated = 0usize;
         for (chunk_id, vec) in updates {
-            if vec.is_empty() {
+            if vec.is_empty() || !vec.iter().all(|x| x.is_finite()) {
                 continue;
             }
             let blob = encode_embedding(vec);
@@ -657,7 +661,7 @@ impl KnowledgeStore {
         let vec_limit = (top_k * 4).max(1);
         let mut vec_top: Vec<(String, f32)> = Vec::with_capacity(vec_limit);
 
-        if let Some(q_vec) = query_embedding {
+        if let Some(q_vec) = query_embedding.filter(|v| !v.is_empty() && v.iter().all(|x| x.is_finite())) {
             let expected_model = if kb.embedding_model_id.is_empty() {
                 None
             } else {
@@ -873,5 +877,58 @@ mod tests {
         assert_eq!(rebuilt, 1);
         assert_eq!(store.search("kb-doc-fts", "photon", None).unwrap().hits.len(), 1);
         assert_eq!(store.search("kb-doc-fts", "neutron", None).unwrap().hits.len(), 1);
+    }
+
+    #[test]
+    fn corrupt_nan_embedding_blob_cannot_win_rank_one_and_blank_rename_is_rejected() {
+        let store = KnowledgeStore::open_in_memory().unwrap();
+        store
+            .upsert_base(&KnowledgeBase {
+                id: "kb-nan".into(),
+                name: "KB".into(),
+                embedding_model_id: "emb".into(),
+                rerank_model_id: String::new(),
+                top_k: 5,
+                threshold: 0.5,
+                dimensions: Some(3),
+                created_at: 1,
+            })
+            .unwrap();
+        let d1 = store
+            .import_document("kb-nan", "good.txt", "text/plain", b"good content")
+            .unwrap();
+        let d2 = store
+            .import_document("kb-nan", "corrupt.txt", "text/plain", b"corrupt content")
+            .unwrap();
+
+        // 空白重命名必须拒绝，绝不把文档名写空
+        assert!(store.rename_document(&d1.id, "   ").is_err());
+
+        // 通过 update_chunk_embeddings 写入合法向量，再直接往 DB 注入损坏的 NaN BLOB
+        let (_, good_chunks) = store.list_chunks_for_doc(&d1.id).unwrap().unwrap();
+        let (_, bad_chunks) = store.list_chunks_for_doc(&d2.id).unwrap().unwrap();
+        assert_eq!(
+            store
+                .update_chunk_embeddings("emb", &[(bad_chunks[0].0.clone(), vec![f32::NAN, 1.0, 0.0])])
+                .unwrap(),
+            0,
+            "update_chunk_embeddings must skip non-finite vectors"
+        );
+        store
+            .update_chunk_embeddings("emb", &[(good_chunks[0].0.clone(), vec![1.0, 0.0, 0.0])])
+            .unwrap();
+        {
+            let conn = store.conn.lock().unwrap();
+            let nan_blob = encode_embedding(&[f32::NAN, 1.0, 0.0]);
+            conn.execute(
+                "UPDATE knowledge_chunk SET embedding = ?1, model = 'emb', dim = 3 WHERE id = ?2",
+                params![nan_blob, bad_chunks[0].0],
+            )
+            .unwrap();
+        }
+        let res = store.search("kb-nan", "zzz_no_fts_match", Some(&[1.0, 0.0, 0.0])).unwrap();
+        assert_eq!(res.hits.len(), 1);
+        assert_eq!(res.hits[0].doc_name, "good.txt");
+        assert!(res.hits[0].score.is_finite());
     }
 }

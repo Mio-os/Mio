@@ -419,7 +419,7 @@ pub fn decode_embedding(bytes: &[u8]) -> Option<Vec<f32>> {
     Some(out)
 }
 
-/// 余弦相似度（零向量返回 0.0）。
+/// 余弦相似度（零向量或含 NaN/Inf 返回 0.0，有限结果钳制在 `[-1.0, 1.0]`）。
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     if a.len() != b.len() || a.is_empty() {
         return 0.0;
@@ -428,6 +428,9 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     let mut na = 0.0f64;
     let mut nb = 0.0f64;
     for (&x, &y) in a.iter().zip(b.iter()) {
+        if !x.is_finite() || !y.is_finite() {
+            return 0.0;
+        }
         let xf = x as f64;
         let yf = y as f64;
         dot += xf * yf;
@@ -435,14 +438,15 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
         nb += yf * yf;
     }
     let denom = na.sqrt() * nb.sqrt();
-    if denom <= 1e-12 {
+    if !dot.is_finite() || !denom.is_finite() || denom <= 1e-12 {
         0.0
     } else {
-        (dot / denom) as f32
+        ((dot / denom) as f32).clamp(-1.0, 1.0)
     }
 }
 
 /// 零堆分配余弦相似度：直接对 SQLite 借出的小端 `f32` BLOB 切片计算，消除大知识库检索瞬时内存尖刺。
+/// 若查询向量或 BLOB 含 `NaN`/`Inf` 则返回 `None`，避免损坏向量绕过阈值并在 `total_cmp` 中篡夺第 1 名。
 pub fn cosine_similarity_le_bytes(query: &[f32], blob: &[u8]) -> Option<f32> {
     let expected_bytes = query.len().checked_mul(4)?;
     if query.is_empty() || blob.len() != expected_bytes {
@@ -452,17 +456,23 @@ pub fn cosine_similarity_le_bytes(query: &[f32], blob: &[u8]) -> Option<f32> {
     let mut na = 0.0f64;
     let mut nb = 0.0f64;
     for (&q, chunk) in query.iter().zip(blob.as_chunks::<4>().0) {
+        let b_f32 = f32::from_le_bytes(*chunk);
+        if !q.is_finite() || !b_f32.is_finite() {
+            return None;
+        }
         let a = q as f64;
-        let b = f32::from_le_bytes(*chunk) as f64;
+        let b = b_f32 as f64;
         dot += a * b;
         na += a * a;
         nb += b * b;
     }
     let denom = na.sqrt() * nb.sqrt();
-    if denom <= 1e-12 {
+    if !dot.is_finite() || !denom.is_finite() {
+        None
+    } else if denom <= 1e-12 {
         Some(0.0)
     } else {
-        Some((dot / denom) as f32)
+        Some(((dot / denom) as f32).clamp(-1.0, 1.0))
     }
 }
 
@@ -503,5 +513,28 @@ mod tests {
             .join(" ");
         let capped = build_fts_query(&many_terms).unwrap();
         assert_eq!(capped.split(" OR ").count(), MAX_FTS_QUERY_TERMS);
+    }
+
+    #[test]
+    fn cosine_similarity_rejects_nan_and_inf_vectors() {
+        let valid = [1.0f32, 0.0, 0.0];
+        let nan_vec = [f32::NAN, 1.0, 0.0];
+        let inf_vec = [f32::INFINITY, 1.0, 0.0];
+        assert_eq!(cosine_similarity(&valid, &nan_vec), 0.0);
+        assert_eq!(cosine_similarity(&valid, &inf_vec), 0.0);
+        assert_eq!(
+            cosine_similarity_le_bytes(&valid, &encode_embedding(&nan_vec)),
+            None
+        );
+        assert_eq!(
+            cosine_similarity_le_bytes(&valid, &encode_embedding(&inf_vec)),
+            None
+        );
+        assert_eq!(
+            cosine_similarity_le_bytes(&nan_vec, &encode_embedding(&valid)),
+            None
+        );
+        let sim = cosine_similarity_le_bytes(&valid, &encode_embedding(&valid)).unwrap();
+        assert!((sim - 1.0).abs() < 1e-6);
     }
 }
