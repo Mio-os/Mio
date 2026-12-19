@@ -187,11 +187,16 @@ impl ToolOutputSpillStore {
         let safe_id = sanitize_seg(spill_id);
         let path = self.root.join(safe_sid).join(format!("{safe_id}.txt"));
         let max_bytes = self.max_total_bytes.max(16 * 1024 * 1024);
-        let meta = fs::metadata(&path).ok()?;
-        if !meta.is_file() || meta.len() > max_bytes {
+        let mut raw_bytes = Vec::new();
+        {
+            use std::io::Read;
+            let file = fs::File::open(&path).ok()?;
+            file.take(max_bytes + 1).read_to_end(&mut raw_bytes).ok()?;
+        }
+        if raw_bytes.len() as u64 > max_bytes {
             return None;
         }
-        let raw = fs::read_to_string(path).ok()?;
+        let raw = String::from_utf8(raw_bytes).ok()?;
         let total_chars = raw.chars().count();
         let total_lines = raw.lines().count();
         let (start, end) = if let Some(tail) = tail_chars.filter(|&v| v > 0) {

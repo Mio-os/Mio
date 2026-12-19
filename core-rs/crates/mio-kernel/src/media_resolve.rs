@@ -531,15 +531,23 @@ pub(crate) fn build_lens_image_resolver(
     allowed_roots: Vec<PathBuf>,
 ) -> mio_tools::LensImageResolver {
     Arc::new(move |session_id, src| {
+        let read_bounded_image = |p: &Path| -> Option<Vec<u8>> {
+            use std::io::Read;
+            let file = std::fs::File::open(p).ok()?;
+            let mut bytes = Vec::new();
+            file.take(MAX_LOCAL_IMAGE_BYTES + 1)
+                .read_to_end(&mut bytes)
+                .ok()?;
+            if bytes.is_empty() || bytes.len() as u64 > MAX_LOCAL_IMAGE_BYTES {
+                return None;
+            }
+            Some(bytes)
+        };
         let resolve_media = |raw: &str| -> Option<Vec<u8>> {
             let key = extract_safe_media_key(raw);
             let lookup = key.as_deref().unwrap_or(raw);
             let (_, path) = media.get(lookup)?;
-            let meta = std::fs::metadata(&path).ok()?;
-            if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_LOCAL_IMAGE_BYTES {
-                return None;
-            }
-            let bytes = std::fs::read(&path).ok()?;
+            let bytes = read_bounded_image(&path)?;
             if mio_llm::multimodal::sniff_valid_image_mime(&bytes).is_none() {
                 tracing::warn!(
                     path = %path.display(),
@@ -551,7 +559,7 @@ pub(crate) fn build_lens_image_resolver(
         };
         let resolve_authorized_local = |raw: &str| -> Option<Vec<u8>> {
             let safe_path = validate_authorized_local_media_path(raw, &allowed_roots)?;
-            let bytes = std::fs::read(&safe_path).ok()?;
+            let bytes = read_bounded_image(&safe_path)?;
             if mio_llm::multimodal::sniff_valid_image_mime(&bytes).is_none() {
                 tracing::warn!(
                     path = %safe_path.display(),

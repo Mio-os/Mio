@@ -328,7 +328,11 @@ pub fn html_to_markdown(html: &str) -> String {
         .replace_all(&text, |caps: &regex::Captures<'_>| {
             let href = caps[1].trim();
             let label = strip_tags(&caps[2]).trim().to_string();
-            if label.is_empty() || href.starts_with("javascript:") {
+            let lower = href.to_ascii_lowercase();
+            let unsafe_scheme = lower.starts_with("javascript:")
+                || lower.starts_with("vbscript:")
+                || lower.starts_with("data:");
+            if label.is_empty() || unsafe_scheme {
                 label
             } else {
                 format!("[{label}]({href})")

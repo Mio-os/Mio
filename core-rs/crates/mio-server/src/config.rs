@@ -253,24 +253,39 @@ impl LaunchOptions {
     }
 }
 
+const MAX_STATE_FILE_BYTES: u64 = 1024 * 1024;
+
 fn write_private_state_file(path: &Path, bytes: &[u8]) -> Result<()> {
-    #[cfg(unix)]
-    {
-        use std::io::Write;
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?;
+    use std::io::Write;
+    let parent = path
+        .parent()
+        .ok_or_else(|| anyhow!("Invalid server state path"))?;
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("server.json");
+    let tmp = parent.join(format!("{name}.{}.tmp", uuid::Uuid::new_v4()));
+    let write_res = (|| -> std::io::Result<()> {
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp)?;
         f.write_all(bytes)?;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+        f.sync_all()
+    })();
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err.into());
     }
-    #[cfg(not(unix))]
-    {
-        std::fs::write(path, bytes)?;
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err.into());
     }
+    harden_private_file_permissions(path);
     Ok(())
 }
 
@@ -287,8 +302,16 @@ fn harden_private_file_permissions(path: &Path) {
 }
 
 fn read_state_file(path: &Path) -> Option<PersistedServerState> {
-    let raw = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&raw).ok()
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    let mut raw = Vec::new();
+    file.take(MAX_STATE_FILE_BYTES + 1)
+        .read_to_end(&mut raw)
+        .ok()?;
+    if raw.len() as u64 > MAX_STATE_FILE_BYTES {
+        return None;
+    }
+    serde_json::from_slice(&raw).ok()
 }
 
 fn require_value<I: Iterator<Item = String>>(iter: &mut I, flag: &str) -> Result<String> {

@@ -376,10 +376,13 @@ fn run_local_grep(
         if is_likely_binary(start) {
             return Ok(out);
         }
-        match fs::read_to_string(start) {
-            Ok(text) => {
+        match read_grep_text_bounded(start, MAX_GREP_FILE_BYTES) {
+            Ok(Some(text)) => {
                 out.files_scanned = 1;
                 grep_text_into(&rel_path, &text, rx, cfg, collect_cap, &mut out.results);
+            }
+            Ok(None) => {
+                out.skipped_large.push(rel_path);
             }
             Err(e) if e.kind() == ErrorKind::InvalidData => {}
             Err(e) => return Err(format!("读取文件失败：{}（{e}）", start.display())),
@@ -429,10 +432,13 @@ fn run_local_grep(
         if is_likely_binary(p) {
             continue;
         }
-        match fs::read_to_string(p) {
-            Ok(text) => {
+        match read_grep_text_bounded(p, MAX_GREP_FILE_BYTES) {
+            Ok(Some(text)) => {
                 out.files_scanned += 1;
                 grep_text_into(&rel_path, &text, rx, cfg, collect_cap, &mut out.results);
+            }
+            Ok(None) => {
+                out.skipped_large.push(rel_path);
             }
             Err(e) if e.kind() == ErrorKind::InvalidData => {}
             Err(e) => {
@@ -444,4 +450,17 @@ fn run_local_grep(
         }
     }
     Ok(out)
+}
+
+fn read_grep_text_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Option<String>> {
+    use std::io::Read;
+    let file = fs::File::open(path)?;
+    let mut raw = Vec::new();
+    file.take(max_bytes + 1).read_to_end(&mut raw)?;
+    if raw.len() as u64 > max_bytes {
+        return Ok(None);
+    }
+    String::from_utf8(raw)
+        .map(Some)
+        .map_err(|e| std::io::Error::new(ErrorKind::InvalidData, e))
 }

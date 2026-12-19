@@ -11,7 +11,7 @@ use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
 use serde_json::{json, Map, Value};
 use std::fs;
-use std::io::{Cursor, Read, Write};
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -569,8 +569,8 @@ pub fn export_workspace_zip(root: &Path) -> Result<Vec<u8>, String> {
         let Ok(rel) = path.strip_prefix(root) else {
             continue;
         };
-        total_bytes = total_bytes.saturating_add(meta.len());
-        if total_bytes > MAX_EXPORT_ZIP_BYTES {
+        let remaining = MAX_EXPORT_ZIP_BYTES.saturating_sub(total_bytes);
+        if meta.len() > remaining {
             return Err(format!(
                 "工作区文件总大小超过 {}MB 导出上限。",
                 MAX_EXPORT_ZIP_BYTES / (1024 * 1024)
@@ -579,8 +579,16 @@ pub fn export_workspace_zip(root: &Path) -> Result<Vec<u8>, String> {
         let rel_slash = rel.to_string_lossy().replace('\\', "/");
         zip.start_file(rel_slash, options)
             .map_err(|e| e.to_string())?;
-        let data = fs::read(path).map_err(|e| e.to_string())?;
-        zip.write_all(&data).map_err(|e| e.to_string())?;
+        let file = fs::File::open(path).map_err(|e| e.to_string())?;
+        let written = std::io::copy(&mut file.take(remaining + 1), &mut zip)
+            .map_err(|e| e.to_string())?;
+        total_bytes = total_bytes.saturating_add(written);
+        if total_bytes > MAX_EXPORT_ZIP_BYTES {
+            return Err(format!(
+                "工作区文件总大小超过 {}MB 导出上限。",
+                MAX_EXPORT_ZIP_BYTES / (1024 * 1024)
+            ));
+        }
     }
 
     zip.finish().map_err(|e| e.to_string())?;

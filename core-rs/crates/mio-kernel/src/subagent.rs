@@ -530,12 +530,16 @@ fn is_safe_agent_id(id: &str) -> bool {
 const MAX_SUBAGENT_SNAPSHOT_BYTES: u64 = 4 * 1024 * 1024;
 
 fn read_snapshot_bounded(path: &Path) -> Option<SubagentSnapshot> {
-    let meta = fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_SUBAGENT_SNAPSHOT_BYTES {
+    use std::io::Read;
+    let file = fs::File::open(path).ok()?;
+    let mut raw = Vec::new();
+    file.take(MAX_SUBAGENT_SNAPSHOT_BYTES + 1)
+        .read_to_end(&mut raw)
+        .ok()?;
+    if raw.len() as u64 > MAX_SUBAGENT_SNAPSHOT_BYTES {
         return None;
     }
-    let raw = fs::read_to_string(path).ok()?;
-    serde_json::from_str::<SubagentSnapshot>(&raw).ok()
+    serde_json::from_slice::<SubagentSnapshot>(&raw).ok()
 }
 
 fn load_all_snapshots(dir: &Path) -> HashMap<String, SubagentSnapshot> {
