@@ -9,7 +9,6 @@ use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -213,10 +212,8 @@ pub struct R2MediaStore {
 impl R2MediaStore {
     pub fn open(media_root: &Path, cipher: ApiKeyCipher) -> Self {
         let settings_file = media_root.join("r2_settings.json");
-        let loaded: PersistedR2State = fs::read_to_string(&settings_file)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let loaded: PersistedR2State =
+            crate::node_stores::read_json_bounded(&settings_file, 1024 * 1024).unwrap_or_default();
         let http = TracedHttpClient::from_client(
             Client::builder()
                 .redirect(reqwest::redirect::Policy::none())

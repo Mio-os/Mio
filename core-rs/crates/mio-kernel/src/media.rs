@@ -54,10 +54,9 @@ impl MediaStore {
         let root = root.into();
         let _ = fs::create_dir_all(&root);
         let meta_file = root.join("index.json");
-        let entries: HashMap<String, MediaRecord> = fs::read_to_string(&meta_file)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let entries: HashMap<String, MediaRecord> =
+            crate::node_stores::read_json_bounded(&meta_file, 16 * 1024 * 1024)
+                .unwrap_or_default();
         Self {
             root,
             meta_file,

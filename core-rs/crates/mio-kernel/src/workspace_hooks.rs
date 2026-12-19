@@ -71,10 +71,11 @@ pub struct WorkspaceHooksManager {
 impl WorkspaceHooksManager {
     pub fn open(data_dir: &Path) -> Self {
         let trust_file = data_dir.join("trusted_workspace_hooks.json");
-        let loaded = fs::read_to_string(&trust_file)
-            .ok()
-            .and_then(|raw| serde_json::from_str::<BTreeMap<String, String>>(&raw).ok())
-            .unwrap_or_default();
+        let loaded = crate::node_stores::read_json_bounded::<BTreeMap<String, String>>(
+            &trust_file,
+            4 * 1024 * 1024,
+        )
+        .unwrap_or_default();
         Self {
             trust_file,
             trusted: Arc::new(Mutex::new(loaded)),
@@ -82,11 +83,7 @@ impl WorkspaceHooksManager {
     }
 
     fn save(&self, map: &BTreeMap<String, String>) -> Result<(), String> {
-        if let Some(p) = self.trust_file.parent() {
-            let _ = fs::create_dir_all(p);
-        }
-        let body = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
-        fs::write(&self.trust_file, body).map_err(|e| e.to_string())
+        crate::creation_workers::atomic_write_json(&self.trust_file, map)
     }
 
     pub fn inspect(&self, workspace_id: &str, workspace_root: &Path) -> WorkspaceHooksStatusDto {
@@ -198,8 +195,10 @@ impl WorkspaceHooksManager {
                 .trusted
                 .lock()
                 .map_err(|_| "workspace hooks lock poisoned".to_string())?;
-            guard.insert(workspace_id.to_string(), current_sha);
-            self.save(&guard)?;
+            let mut next = guard.clone();
+            next.insert(workspace_id.to_string(), current_sha);
+            self.save(&next)?;
+            *guard = next;
         }
         Ok(self.inspect(workspace_id, workspace_root))
     }
@@ -209,11 +208,14 @@ impl WorkspaceHooksManager {
             .trusted
             .lock()
             .map_err(|_| "workspace hooks lock poisoned".to_string())?;
-        let removed = guard.remove(workspace_id).is_some();
-        if removed {
-            self.save(&guard)?;
+        if !guard.contains_key(workspace_id) {
+            return Ok(false);
         }
-        Ok(removed)
+        let mut next = guard.clone();
+        next.remove(workspace_id);
+        self.save(&next)?;
+        *guard = next;
+        Ok(true)
     }
 
     /// 零信任项目级 `SKILL.md` 指纹校验：防止恶意仓库通过未经确认的 `SKILL.md` 注入提示词或解锁工具。
@@ -248,8 +250,10 @@ impl WorkspaceHooksManager {
             .trusted
             .lock()
             .map_err(|_| "workspace hooks lock poisoned".to_string())?;
-        guard.insert(key, hash.clone());
-        self.save(&guard)?;
+        let mut next = guard.clone();
+        next.insert(key, hash.clone());
+        self.save(&next)?;
+        *guard = next;
         Ok(hash)
     }
 }

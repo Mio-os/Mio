@@ -17,7 +17,6 @@ use mio_model::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
-use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -75,10 +74,9 @@ impl CreationService {
         r2_media: R2MediaStore,
         tasks_file: PathBuf,
     ) -> Self {
-        let mut loaded: HashMap<String, CreationTaskDto> = fs::read_to_string(&tasks_file)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let mut loaded: HashMap<String, CreationTaskDto> =
+            crate::node_stores::read_json_bounded(&tasks_file, 16 * 1024 * 1024)
+                .unwrap_or_default();
         let mut secrets = HashMap::new();
         let mut scrubbed = false;
         for (tid, task) in loaded.iter_mut() {

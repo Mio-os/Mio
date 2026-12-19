@@ -150,12 +150,10 @@ fn hydrate_workflow_version(obj: &mut Map<String, Value>, workflow_dir: &Path) {
         return;
     };
     let path = workflow_dir.join(format!("{hash}.json"));
-    if let Ok(raw) = std::fs::read_to_string(&path) {
-        if let Ok(graph) = serde_json::from_str::<Value>(&raw) {
-            if graph.is_object() {
-                obj.remove("workflowVersion");
-                obj.insert("workflow".to_string(), graph);
-            }
+    if let Some(graph) = crate::node_stores::read_json_bounded::<Value>(&path, 8 * 1024 * 1024) {
+        if graph.is_object() {
+            obj.remove("workflowVersion");
+            obj.insert("workflow".to_string(), graph);
         }
     }
 }
