@@ -65,10 +65,13 @@ internal fun AutomationListContent(
     ) {
         TaskCardList(tasks, anchorSessionId, viewModel, onOpenTask, bottomPadding) { menuTaskId = it.id }
     }
-    tasks.firstOrNull { it.id == menuTaskId && it.showActionsIn(anchorSessionId) }?.let { task ->
+    tasks.firstOrNull { it.id == menuTaskId }?.let { task ->
         val copyTitle = stringResource(R.string.automation_copy_title, task.title)
+        val allowMutate = task.kind == AutomationKind.USER && task.showActionsIn(anchorSessionId)
         TaskActionSheet(
             task = task,
+            allowMutate = allowMutate,
+            onOpen = { onOpenTask(task) },
             onCopy = { viewModel.copyTask(task.id, copyTitle) },
             onDelete = { deleteTarget = task },
             onDismiss = { menuTaskId = null },
@@ -115,9 +118,7 @@ private fun TaskCardList(
                 subtitle = listOfNotNull(state, target, summary).joinToString(" · "),
                 badge = taskBadge(task, anchorSessionId),
                 onClick = { onOpenTask(task) },
-                onMore = if (task.showActionsIn(anchorSessionId)) {
-                    { onMore(task) }
-                } else null,
+                onMore = { onMore(task) },
             )
         }
     }
@@ -135,6 +136,8 @@ private fun taskBadge(task: AutomationTask, sessionId: String?): String? = when 
 @Composable
 private fun TaskActionSheet(
     task: AutomationTask,
+    allowMutate: Boolean,
+    onOpen: () -> Unit,
     onCopy: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -142,7 +145,17 @@ private fun TaskActionSheet(
     EntityActionSheet(
         title = task.title,
         actions = buildList {
-            if (task.kind == AutomationKind.USER) {
+            add(
+                SheetAction(
+                    icon = AppIcons.Tool_Schedule,
+                    label = "查看详情",
+                    onClick = {
+                        onDismiss()
+                        onOpen()
+                    },
+                ),
+            )
+            if (allowMutate) {
                 add(
                     SheetAction(
                         icon = AppIcons.Chat_CopyOutline,

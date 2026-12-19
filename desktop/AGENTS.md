@@ -6,7 +6,7 @@
 
 ```powershell
 cd desktop
-pnpm check      # typecheck + 17 条架构门禁（gates）+ vitest 单测
+pnpm check      # typecheck + 21 条架构门禁（gates）+ vitest 单测
 pnpm build      # 生产构建校验
 ```
 
@@ -14,7 +14,7 @@ pnpm build      # 生产构建校验
 
 1. **单一总插座**：所有后端请求与 SSE 订阅统一走 `MioBackendClient`（优先连接本地 Sidecar `mio-server-rs`，也支持热切远端节点）；禁止在组件或 store 中裸写 `fetch`。
 2. **能力双表分离**：业务模块与工具显隐只听后端 `nodeCapabilities`；窗口标题栏、系统托盘、桌宠悬浮窗、开机自启等只听本机 `shellCapabilities`，禁止混用。
-3. **17 条架构门禁（`pnpm gates`，见 `scripts/check-gates.mjs`）**：
+3. **21 条架构门禁（`pnpm gates`，见 `scripts/check-gates.mjs`）**：
    - `designsystem/` 绝对纯净：禁引 `shell`/`store`/`features`/`api`/`shared` 及 `@tauri-apps/*`。
    - `shared/` 禁反向依赖 `shell/` 或 `features/`；`features/<A>` 严禁跨模块引用 `features/<B>`。
    - **资源统一总出口**：外部模块一律从 `@/designsystem` 与 `@/shared` 总出口导入（禁穿透子路径）；静态资源路径走 `assetRegistry`；字体/渐变/层级/色板全部归口 `designsystem/theme/`。
