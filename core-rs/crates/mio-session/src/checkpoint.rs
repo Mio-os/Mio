@@ -1,6 +1,9 @@
 use mio_model::RunCheckpoint;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_CHECKPOINT_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// 步级持久化检查点仓库（`<root>/checkpoints/<run_id>.json`），支持进程意外重启后的中断识别与续跑。
 #[derive(Debug, Clone)]
@@ -19,9 +22,15 @@ impl CheckpointStore {
         let safe = sanitize_id(&cp.run_id)?;
         fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let target = self.dir.join(format!("{safe}.json"));
-        let tmp = self.dir.join(format!("{safe}.tmp"));
+        let seq = NEXT_CHECKPOINT_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = self
+            .dir
+            .join(format!("{safe}.{}.{seq}.tmp", std::process::id()));
         let data = serde_json::to_string_pretty(cp).map_err(|e| e.to_string())?;
-        fs::write(&tmp, data).map_err(|e| e.to_string())?;
+        fs::write(&tmp, data).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            e.to_string()
+        })?;
         fs::rename(&tmp, &target).map_err(|e| {
             let _ = fs::remove_file(&tmp);
             e.to_string()

@@ -99,13 +99,15 @@ impl MessagePartBlobStore {
 
 pub fn extract_blob_hash(stored: &str) -> Option<String> {
     let rest = stored.strip_prefix(SENTINEL_PREFIX)?;
-    if rest.len() < SHA256_HEX_LEN {
+    let prefix = rest.as_bytes().get(..SHA256_HEX_LEN)?;
+    if !prefix
+        .iter()
+        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))
+    {
         return None;
     }
+    // 全部 64 字节均为 ASCII hex，故索引 64 必定是合法 UTF-8 字符边界，绝不因多字节中文/Emoji panic
     let (hash, tail) = rest.split_at(SHA256_HEX_LEN);
-    if !is_valid_sha256_hex(hash) {
-        return None;
-    }
     if let Some(ch) = tail.chars().next() {
         if ch != '?' && ch != '\n' {
             return None;
@@ -123,12 +125,6 @@ fn truncate_chars(s: &str, max_chars: usize) -> &str {
         Some((idx, _)) => &s[..idx],
         None => s,
     }
-}
-
-fn is_valid_sha256_hex(s: &str) -> bool {
-    s.len() == SHA256_HEX_LEN
-        && s.bytes()
-            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -155,5 +151,15 @@ mod tests {
         assert!(extract_blob_hash(&stored).is_some());
         assert_eq!(store.decode_if_sentinel(&stored), huge);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extract_blob_hash_never_panics_on_multibyte_utf8_after_sentinel_prefix() {
+        // 64 字节边界恰好落在 3 字节中文字符中间，旧 split_at(64) 会直接 panic
+        let malicious = format!("{SENTINEL_PREFIX}{}", "你".repeat(30));
+        assert_eq!(extract_blob_hash(&malicious), None);
+        let dir = std::env::temp_dir().join(format!("mio_blob_utf8_{}", uuid::Uuid::new_v4()));
+        let store = MessagePartBlobStore::new(&dir);
+        assert_eq!(store.decode_if_sentinel(&malicious), malicious);
     }
 }
