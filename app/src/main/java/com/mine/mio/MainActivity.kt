@@ -28,6 +28,7 @@ import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import com.mine.mio.core.browser.BrowserSession
 import com.mine.mio.core.domain.repository.ClientActivityRepository
@@ -184,7 +185,13 @@ class MainActivity : ComponentActivity() {
         petForeground.onStart()
         com.mine.mio.infra.MioDaemonService.ensureRunningIfNeeded(this)
         lifecycleScope.launch {
-            runCatching { getKoin().get<ClientActivityRepository>().recordForegroundDay() }
+            try {
+                getKoin().get<ClientActivityRepository>().recordForegroundDay()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w("MainActivity", "记录前台活跃天数失败", e)
+            }
         }
     }
 
@@ -230,7 +237,13 @@ class MainActivity : ComponentActivity() {
         if (data.scheme == McpOAuthCoordinator.CALLBACK_SCHEME && data.host == McpOAuthCoordinator.CALLBACK_HOST) {
             val uriString = data.toString()
             lifecycleScope.launch {
-                getKoin().get<MioApi>().tools.mcpOAuth.handleCallback(uriString)
+                try {
+                    getKoin().get<MioApi>().tools.mcpOAuth.handleCallback(uriString)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w("MainActivity", "处理 MCP OAuth 深链回调失败", e)
+                }
             }
             return
         }
