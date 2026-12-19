@@ -375,7 +375,7 @@ class ChatPromptAssembler(
                     result.addAll(textLayer)
                     spliced = true
                 }
-            } else if (!StorySceneMemory.isSubmission(part)) {
+            } else if (!StorySceneMemory.isSubmission(part) && part !is ChatMessagePart.NativeState) {
                 result.add(part)
             }
         }

@@ -246,7 +246,7 @@ pub fn get_message_session_id(conn: &Connection, message_id: &str) -> Result<Opt
     .map_err(Into::into)
 }
 
-// ---- 内部辅助：线性槽位读取与 11 种分片解码 ----
+// ---- 内部辅助：线性槽位读取与 12 种分片解码 ----
 
 pub(super) fn load_row_by_id(conn: &Connection, id: &str) -> Result<Option<MessageRow>, DbError> {
     conn.query_row(
@@ -402,6 +402,12 @@ fn decode_part(
             arguments: row.arguments.clone().unwrap_or_default(),
             running: false,
             tool_call_id: row.tool_call_id.clone(),
+            thought_signature: row
+                .signature
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned),
         }),
         "image" => Some(ChatMessagePart::Image {
             url: row.content.clone(),
@@ -426,6 +432,20 @@ fn decode_part(
         "a2ui" => Some(ChatMessagePart::A2ui { raw: raw() }),
         "mcp_app" => decode_tagged_json_part("mcp_app", &raw()),
         "hook" => decode_tagged_json_part("hook", &raw()),
+        "native_state" => {
+            let content = raw();
+            match decode_tagged_json_part("native_state", &content) {
+                Some(part) => Some(part),
+                None => {
+                    tracing::warn!(
+                        message_id = %row.message_id,
+                        content_len = content.len(),
+                        "failed to decode native_state message_part; skipping corrupt or missing-blob entry"
+                    );
+                    None
+                }
+            }
+        }
         _ => None,
     }
 }
@@ -435,8 +455,7 @@ fn decode_part(
 fn decode_tagged_json_part(tag: &str, raw: &str) -> Option<ChatMessagePart> {
     let mut val: serde_json::Value = serde_json::from_str(raw).ok()?;
     if let Some(obj) = val.as_object_mut() {
-        obj.entry("type".to_string())
-            .or_insert_with(|| serde_json::Value::String(tag.to_string()));
+        obj.insert("type".to_string(), serde_json::Value::String(tag.to_string()));
     }
     serde_json::from_value::<ChatMessagePart>(val).ok()
 }

@@ -33,6 +33,7 @@ import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.model.observability.FlowModules
 import com.mine.mio.core.model.observability.FlowPhase
 import com.mine.mio.core.model.observability.FlowPorts
+import com.mine.mio.core.model.canonicalProviderOrigin
 import com.mine.mio.core.model.resolveVideoInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -301,6 +302,9 @@ internal class ChatAgentRequestExecutor(
             streamListener = streamListener,
             onContent = { state.sawRoundContent = true; markStreamStarted() },
             geminiGrounding = request.nativeWebSearch == NativeWebSearch.GEMINI,
+            originProtocol = effectiveTurn.provider.type,
+            originProviderId = canonicalProviderOrigin(effectiveTurn.provider.id, effectiveTurn.provider.baseUrl),
+            originModelId = effectiveTurn.model.wireId,
         )
         state.stats.onRoundStart(roundStartMs)
         emitLiveStats(state.stats, streamListener)

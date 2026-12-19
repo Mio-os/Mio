@@ -401,7 +401,7 @@ class PluginHostApiImpl(
         id = m.id, sessionId = sessionId, role = if (m.role == ChatRole.User) "user" else "assistant",
         text = m.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content },
         images = m.parts.filterIsInstance<ChatMessagePart.Image>().map { it.url }.filter { it.isNotBlank() },
-        parts = m.parts.map(PluginMessagePartMapper::toDto),
+        parts = m.parts.mapNotNull(PluginMessagePartMapper::toDto),
         createdAt = m.createdAt,
     )
 }

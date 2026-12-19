@@ -3,18 +3,24 @@ package com.mine.mio.core.network.chat
 import com.mine.mio.core.model.BlockKind
 import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
+import com.mine.mio.core.model.DialectProfile
 import com.mine.mio.core.model.NativeWebSearch
+import com.mine.mio.core.model.PromptCacheTtl
 import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.ThinkingDisplayMode
+import com.mine.mio.core.model.ThinkingWireMode
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.network.transport.Auth
 import com.mine.mio.core.network.transport.Endpoint
 import com.mine.mio.core.network.util.deepMerge
 import com.mine.mio.core.network.util.withoutReservedKeys
+import com.mine.mio.core.network.util.jsonArrayOrNull
 import com.mine.mio.core.network.util.jsonObjectOrNull
 import com.mine.mio.core.network.util.jsonPrimitiveOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -23,7 +29,7 @@ import kotlinx.serialization.json.put
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-private val SuccessfulStopReasons = setOf("end_turn", "stop_sequence", "tool_use", "pause_turn")
+private val SuccessfulStopReasons = setOf("end_turn", "stop_sequence", "tool_use", "pause_turn", "compaction")
 
 // Claude 原生格式：POST {base}{path}（默认 /messages，SSE，message_stop 结束）
 internal object ClaudeStreamFormat : ChatStreamFormat {
@@ -41,47 +47,69 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
     override fun suppressDefaultNativeBlocks(request: ChatStreamRequest): Boolean =
         request.nativeWebSearch == NativeWebSearch.CLAUDE
 
-    override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
-        .url(Endpoint.url(request.provider))
-        // 鉴权（x-api-key + anthropic-version）收口在 Auth
-        .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
-        .apply { request.extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
-        // 思考类 beta 头与 extraHeaders 中已有 anthropic-beta 去重合并，避免重复头或互相覆盖
-        .apply {
-            ClaudeBetaHeaders.of(request.extraBody)?.let { autoBeta ->
-                val existing = request.extraHeaders.entries
-                    .firstOrNull { it.key.equals("anthropic-beta", ignoreCase = true) }
-                    ?.value
-                    .orEmpty()
-                val merged = (existing.split(',') + autoBeta.split(','))
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-                    .joinToString(",")
-                if (merged.isNotEmpty()) header("anthropic-beta", merged)
+    override fun buildRequest(request: ChatStreamRequest): Request {
+        val profile = request.effectiveProfile()
+        val finalBody = buildBodyObject(request, profile)
+        val extraBetas = buildList {
+            request.extraHeaders.entries
+                .firstOrNull { it.key.equals("anthropic-beta", ignoreCase = true) }
+                ?.value?.split(',')?.forEach { add(it) }
+            ClaudeBetaHeaders.of(request.extraBody)?.split(',')?.forEach { add(it) }
+            finalBody["context_management"]?.jsonObjectOrNull?.get("edits")?.jsonArrayOrNull?.forEach { ed ->
+                when (ed.jsonObjectOrNull?.get("type")?.jsonPrimitiveOrNull?.contentOrNull) {
+                    "compact_20260112" -> add("compact-2026-01-12")
+                    "compact_20260904" -> add("compact-2026-09-04")
+                    "clear_tool_uses_20250919", "clear_thinking_20251015" -> add("context-management-2025-06-27")
+                }
             }
-        }
-        .addHeader("Content-Type", "application/json")
-        .post(body(request).toRequestBody(jsonMediaType()))
-        .build()
+        }.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(",")
+        return Request.Builder()
+            .url(Endpoint.url(request.provider))
+            .apply { Auth.headersForProfile(request.provider, profile).forEach { (k, v) -> addHeader(k, v) } }
+            .apply { request.extraHeaders.forEach { (k, v) -> if (k.isNotBlank() && !k.equals("anthropic-beta", ignoreCase = true)) header(k, v) } }
+            .apply { if (extraBetas.isNotEmpty()) header("anthropic-beta", extraBetas) }
+            .addHeader("Content-Type", "application/json")
+            .post(finalBody.toString().toRequestBody(jsonMediaType()))
+            .build()
+    }
 
-    // 组装 Claude 请求体（system 提到顶层、tools 用 input_schema、顶层自动提示词缓存）
-    private fun body(request: ChatStreamRequest): String {
+    private fun buildBodyObject(request: ChatStreamRequest, profile: DialectProfile): JsonObject {
+        val fallbackMax = profile.fallbackMaxTokens ?: FALLBACK_MAX_TOKENS
+        val cacheCtrl = when (profile.promptCacheTtl) {
+            PromptCacheTtl.Disabled -> null
+            PromptCacheTtl.Ephemeral5m -> buildJsonObject { put("type", "ephemeral"); put("ttl", "5m") }
+            PromptCacheTtl.Ephemeral1h -> buildJsonObject { put("type", "ephemeral"); put("ttl", "1h") }
+        }
         val base = buildJsonObject {
             put("model", request.modelId)
-            put("max_tokens", request.maxTokens ?: FALLBACK_MAX_TOKENS)
-            put("stream", true)
-            // Anthropic 顶层自动缓存：自动追踪并前推最长可缓存前缀，extraBody 可覆写 TTL 或置 null 关闭
-            put("cache_control", buildJsonObject { put("type", "ephemeral") })
-            request.temperature?.let { put("temperature", it) }
-            request.topP?.let { put("top_p", it) }
+            put("max_tokens", request.maxTokens ?: fallbackMax)
+            put("stream", request.stream)
+            if (cacheCtrl != null && !profile.promptCacheBlockFallback) {
+                put("cache_control", cacheCtrl)
+            }
+            if (!profile.strictClaude202610) {
+                request.temperature?.let { put("temperature", it) }
+                request.topP?.let { put("top_p", it) }
+            }
             val partitioned = partitionLeadingSystem(request.messages)
-            if (partitioned.leadingSystem.isNotEmpty()) put("system", partitioned.leadingSystem)
+            if (partitioned.leadingSystem.isNotEmpty()) {
+                if (profile.promptCacheBlockFallback) {
+                    put("system", buildJsonArray {
+                        add(buildJsonObject {
+                            put("type", "text")
+                            put("text", partitioned.leadingSystem)
+                            if (cacheCtrl != null) put("cache_control", cacheCtrl)
+                        })
+                    })
+                } else {
+                    put("system", partitioned.leadingSystem)
+                }
+            }
             val search = request.nativeWebSearch == NativeWebSearch.CLAUDE
             if (request.tools.isNotEmpty() || search) {
-                put("tools", buildJsonArray {
+                val toolsList = buildList {
                     if (search) add(buildJsonObject {
-                        put("type", "web_search_20250305")
+                        put("type", profile.claudeWebSearchVersion.wireToolType())
                         put("name", "web_search")
                         put("max_uses", 3)
                     })
@@ -92,29 +120,130 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                             put("input_schema", tool.inputSchema)
                         })
                     }
+                }
+                put("tools", buildJsonArray {
+                    toolsList.forEachIndexed { idx, tObj ->
+                        if (profile.promptCacheBlockFallback && cacheCtrl != null && idx == toolsList.lastIndex) {
+                            add(JsonObject(tObj.toMutableMap().apply { put("cache_control", cacheCtrl) }))
+                        } else {
+                            add(tObj)
+                        }
+                    }
                 })
                 if (request.disableToolCalls) {
                     put("tool_choice", buildJsonObject { put("type", "none") })
                 }
             }
             val messages = partitioned.conversation.map { it.message }
-            put("messages", messagesJson(if (search) messages else messages.map(::withoutSearchReplay)))
+            val rawMsgs = messagesJson(if (search) messages else messages.map(::withoutSearchReplay))
+            put("messages", if (profile.strictClaude202610) sanitizeStrict202610(rawMsgs) else rawMsgs)
+            if (profile.enableServerCompaction) {
+                put("context_management", buildJsonObject {
+                    put("edits", buildJsonArray { add(buildJsonObject { put("type", "compact_20260112") }) })
+                })
+            }
+            when (val mode = profile.thinkingWireMode) {
+                ThinkingWireMode.ExplicitDisabled -> put("thinking", buildJsonObject { put("type", "disabled") })
+                is ThinkingWireMode.Adaptive -> put("thinking", buildJsonObject {
+                    put("type", "adaptive")
+                    put("display", if (mode.display == ThinkingDisplayMode.Omitted) "omitted" else "summarized")
+                })
+                ThinkingWireMode.LegacyBudget -> put("thinking", buildJsonObject {
+                    put("type", "enabled")
+                    put("budget_tokens", profile.thinkingBudgetTokens ?: 10_240)
+                })
+                else -> Unit
+            }
         }.deepMerge(request.extraBody?.withoutReservedKeys())
-        return sanitizeThinkingParams(base).toString()
+        return sanitizeThinkingParams(base, request.modelId, profile, fallbackMax)
     }
 
-    // Claude 开启扩展思考（thinking.type = enabled / adaptive）时硬约束：不得传 temperature/top_p，且 max_tokens 须大于 budget_tokens。
-    private fun sanitizeThinkingParams(obj: JsonObject): JsonObject {
-        val thinking = obj["thinking"]?.jsonObjectOrNull ?: return obj
-        val tType = thinking["type"]?.jsonPrimitiveOrNull?.contentOrNull?.lowercase().orEmpty()
-        if (tType != "enabled" && tType != "adaptive") return obj
+    private fun claudeGeneration(modelId: String): Pair<Int, Int>? {
+        val low = modelId.lowercase()
+        for (minor in 9 downTo 0) {
+            if (low.contains("4-$minor") || low.contains("4.$minor")) return 4 to minor
+        }
+        if (low.contains("claude-5") || low.contains("opus-5") || low.contains("sonnet-5") || low.contains("haiku-5")) {
+            return 5 to 0
+        }
+        if (low.contains("claude-3")) return 3 to 7
+        return null
+    }
+
+    private fun sanitizeStrict202610(msgs: JsonArray): JsonArray = buildJsonArray {
+        msgs.forEach { elem ->
+            val obj = elem.jsonObjectOrNull ?: run { add(elem); return@forEach }
+            val role = obj["role"]?.jsonPrimitiveOrNull?.contentOrNull.orEmpty()
+            val arr = obj["content"]?.jsonArrayOrNull ?: run { add(obj); return@forEach }
+            val cleaned = buildJsonArray {
+                arr.forEach { blk ->
+                    val bObj = blk.jsonObjectOrNull ?: run { add(blk); return@forEach }
+                    if (role == "assistant" && bObj["type"]?.jsonPrimitiveOrNull?.contentOrNull == "document") {
+                        val title = bObj["title"]?.jsonPrimitiveOrNull?.contentOrNull ?: "document"
+                        add(buildJsonObject { put("type", "text"); put("text", "[document: $title]") })
+                    } else if (role == "user" && !bObj["citations"]?.jsonArrayOrNull.isNullOrEmpty()) {
+                        add(JsonObject(bObj.toMutableMap().apply { remove("citations") }))
+                    } else {
+                        add(bObj)
+                    }
+                }
+            }
+            add(JsonObject(obj.toMutableMap().apply { put("content", cleaned) }))
+        }
+    }
+
+    // Claude 2026-10-21 严检 + <=4.5 / 4.7+ / 5+ 思考 400 矩阵 + 预算自动抬升（+4096）
+    private fun sanitizeThinkingParams(
+        obj: JsonObject,
+        modelId: String,
+        profile: DialectProfile,
+        fallbackMax: Int,
+    ): JsonObject {
         val mutable = obj.toMutableMap()
+        if (profile.strictClaude202610) {
+            mutable.remove("temperature")
+            mutable.remove("top_p")
+            mutable.remove("top_k")
+        }
+        if (profile.thinkingWireMode == ThinkingWireMode.Omit && profile.presetId != null) {
+            mutable.remove("thinking")
+            return JsonObject(mutable)
+        }
+        val gen = claudeGeneration(modelId)
+        val rawThinking = mutable["thinking"]?.jsonObjectOrNull
+        if (rawThinking != null) {
+            val mode = rawThinking["type"]?.jsonPrimitiveOrNull?.contentOrNull?.lowercase().orEmpty()
+            if (mode == "adaptive" && gen != null && (gen.first == 3 || (gen.first == 4 && gen.second <= 5))) {
+                mutable["thinking"] = buildJsonObject {
+                    put("type", "enabled")
+                    put("budget_tokens", profile.thinkingBudgetTokens ?: 10_240)
+                }
+            } else if (mode == "enabled" && gen != null && ((gen.first == 4 && gen.second >= 7) || gen.first >= 5)) {
+                val disp = if ((profile.thinkingWireMode as? ThinkingWireMode.Adaptive)?.display == ThinkingDisplayMode.Omitted) "omitted" else "summarized"
+                mutable["thinking"] = buildJsonObject {
+                    put("type", "adaptive")
+                    put("display", disp)
+                }
+            }
+        }
+        val thinking = mutable["thinking"]?.jsonObjectOrNull ?: return JsonObject(mutable)
+        val tType = thinking["type"]?.jsonPrimitiveOrNull?.contentOrNull?.lowercase().orEmpty()
+        if (tType == "disabled") {
+            mutable["output_config"]?.jsonObjectOrNull?.let { oc ->
+                val ocMut = oc.toMutableMap()
+                ocMut.remove("effort")
+                if (ocMut.isEmpty()) mutable.remove("output_config") else mutable["output_config"] = JsonObject(ocMut)
+            }
+            return JsonObject(mutable)
+        }
+        if (tType != "enabled" && tType != "adaptive") return JsonObject(mutable)
         mutable.remove("temperature")
         mutable.remove("top_p")
+        mutable.remove("top_k")
         val budget = thinking["budget_tokens"]?.jsonPrimitiveOrNull?.intOrNull
-        val curMax = mutable["max_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: FALLBACK_MAX_TOKENS
+        val curMax = mutable["max_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: fallbackMax
         if (budget != null && budget >= curMax) {
-            mutable["max_tokens"] = kotlinx.serialization.json.JsonPrimitive(budget + 4096)
+            mutable["max_tokens"] = JsonPrimitive(budget + 4096)
         }
         return JsonObject(mutable)
     }
@@ -339,10 +468,14 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                     else -> emptyList()
                 }
             }
-            "message_delta" -> listOfNotNull(
-                streamEnd(frame["delta"]?.jsonObjectOrNull?.get("stop_reason")?.jsonPrimitiveOrNull?.contentOrNull,
-                    SuccessfulStopReasons) as? ChatStreamEvent.Failed,
-            )
+            "message_delta" -> {
+                val reason = frame["delta"]?.jsonObjectOrNull?.get("stop_reason")?.jsonPrimitiveOrNull?.contentOrNull
+                when (reason) {
+                    "refusal" -> listOf(ChatStreamEvent.Failed("模型拒绝回答 (refusal)"))
+                    "model_context_window_exceeded" -> listOf(ChatStreamEvent.Failed("model_context_window_exceeded"))
+                    else -> listOfNotNull(streamEnd(reason, SuccessfulStopReasons) as? ChatStreamEvent.Failed)
+                }
+            }
             "message_stop" -> listOf(ChatStreamEvent.Done())
             "error" -> listOf(
                 ChatStreamEvent.Failed(

@@ -59,8 +59,10 @@ internal fun hasVisibleAssistantBody(parts: List<ChatMessagePart>): Boolean {
             is ChatMessagePart.Summary,
             is ChatMessagePart.WebSearch,
             -> true
-            // 交付物由气泡下方 DeliverableBar 单独渲染，不进 BubbleParts 主气泡体，故不计入正文壳判据。
-            is ChatMessagePart.Deliverable -> false
+            // 交付物由气泡下方 DeliverableBar 单独渲染，不进 BubbleParts 主气泡体；NativeState 对 UI 完全不可见。
+            is ChatMessagePart.Deliverable,
+            is ChatMessagePart.NativeState,
+            -> false
         }
         if (visible) return true
     }

@@ -1,5 +1,6 @@
 use crate::blob_store::MessagePartBlobStore;
 use crate::entities::now_ms;
+use crate::message_parts_write::replace_parts;
 use crate::messages::{has_user_message, load_row_by_id, row_to_domain, MessageRow};
 use crate::DbError;
 use mio_model::{message_source, ChatMessage, ChatMessagePart, ChatRole};
@@ -57,7 +58,7 @@ pub fn append_user(
             created_at,
         ],
     )?;
-    persist_parts(&tx, id, parts, blob_store)?;
+    replace_parts(&tx, id, parts, blob_store)?;
     tx.execute(
         "UPDATE session SET updated_at = ?1 WHERE id = ?2",
         params![now_ms(), session_id],
@@ -134,7 +135,7 @@ pub fn append_assistant(
             finished_at,
         ],
     )?;
-    persist_parts(&tx, id, parts, blob_store)?;
+    replace_parts(&tx, id, parts, blob_store)?;
     tx.execute(
         "UPDATE session SET updated_at = ?1 WHERE id = ?2",
         params![now_ms(), session_id],
@@ -229,7 +230,7 @@ pub fn save_assistant_reply(
             stats_json,
         ],
     )?;
-    persist_parts(&tx, id, parts, blob_store)?;
+    replace_parts(&tx, id, parts, blob_store)?;
     tx.execute(
         "UPDATE session SET updated_at = ?1 WHERE id = ?2",
         params![now_ms(), session_id],
@@ -314,7 +315,7 @@ pub fn edit_message(
          WHERE id = ?2",
         params![preview, row.id],
     )?;
-    persist_parts(&tx, &row.id, parts, blob_store)?;
+    replace_parts(&tx, &row.id, parts, blob_store)?;
     tx.execute(
         "UPDATE session SET updated_at = ?1 WHERE id = ?2",
         params![now, row.session_id],
@@ -465,7 +466,7 @@ pub fn seed_greeting(
                 created_at,
             ],
         )?;
-        persist_parts(&tx, &id, &parts, blob_store)?;
+        replace_parts(&tx, &id, &parts, blob_store)?;
         if is_selected {
             let mut parts_map = HashMap::new();
             parts_map.insert(id.clone(), parts);
@@ -557,7 +558,7 @@ pub fn insert_summary_after(
             created_at,
         ],
     )?;
-    persist_parts(&tx, id, &parts, blob_store)?;
+    replace_parts(&tx, id, &parts, blob_store)?;
     tx.execute(
         "UPDATE session SET updated_at = ?1 WHERE id = ?2",
         params![now_ms(), session_id],
@@ -590,144 +591,4 @@ fn next_slot_order(conn: &Connection, session_id: &str) -> Result<i64, DbError> 
         |r| r.get(0),
     )?;
     Ok(max_order.unwrap_or(0) + SLOT_STEP)
-}
-
-fn persist_parts(
-    conn: &Connection,
-    message_id: &str,
-    parts: &[ChatMessagePart],
-    blob_store: Option<&MessagePartBlobStore>,
-) -> Result<(), DbError> {
-    conn.execute(
-        "DELETE FROM message_part WHERE message_id = ?1",
-        params![message_id],
-    )?;
-    let store_text = |s: &str| -> Result<String, DbError> {
-        match blob_store {
-            Some(store) => Ok(store.encode_if_overflow(s)?),
-            None => Ok(s.to_string()),
-        }
-    };
-    let mut stmt = conn.prepare(
-        "INSERT INTO message_part (id, message_id, type, part_index, content, name, created_at,
-                                   finished_at, arguments, folded_from_id, folded_to_id, tool_call_id, signature)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-    )?;
-    for (idx, part) in parts.iter().enumerate() {
-        let part_id = format!("{message_id}_p{idx}");
-        let idx_i64 = idx as i64;
-        let row = build_part_row(part, &store_text)?;
-        stmt.execute(params![
-            part_id,
-            message_id,
-            row.kind,
-            idx_i64,
-            row.content,
-            row.name,
-            row.created_at,
-            row.finished_at,
-            row.arguments,
-            row.folded_from_id,
-            row.folded_to_id,
-            row.tool_call_id,
-            row.signature,
-        ])?;
-    }
-    Ok(())
-}
-
-#[derive(Default)]
-struct PartRow<'a> {
-    kind: &'static str,
-    content: String,
-    name: Option<&'a str>,
-    created_at: Option<i64>,
-    finished_at: Option<i64>,
-    arguments: Option<&'a str>,
-    folded_from_id: Option<&'a str>,
-    folded_to_id: Option<&'a str>,
-    tool_call_id: Option<&'a str>,
-    signature: Option<&'a str>,
-}
-
-fn build_part_row<'a, F>(part: &'a ChatMessagePart, store_text: &F) -> Result<PartRow<'a>, DbError>
-where
-    F: Fn(&str) -> Result<String, DbError>,
-{
-    Ok(match part {
-        ChatMessagePart::Thinking { content, created_at, finished_at, signature } => PartRow {
-            kind: "thinking",
-            content: store_text(content)?,
-            created_at: (*created_at > 0).then_some(*created_at),
-            finished_at: *finished_at,
-            signature: signature.as_deref().filter(|s| !s.trim().is_empty()),
-            ..Default::default()
-        },
-        ChatMessagePart::Text { content } => PartRow {
-            kind: "text",
-            content: store_text(content)?,
-            ..Default::default()
-        },
-        ChatMessagePart::Tool { name, content, arguments, tool_call_id, .. } => PartRow {
-            kind: "tool",
-            content: store_text(content)?,
-            name: Some(name.as_str()),
-            arguments: (!arguments.trim().is_empty()).then_some(arguments.as_str()),
-            tool_call_id: tool_call_id.as_deref().filter(|s| !s.trim().is_empty()),
-            ..Default::default()
-        },
-        ChatMessagePart::Image { url } => PartRow {
-            kind: "image",
-            content: url.clone(),
-            ..Default::default()
-        },
-        ChatMessagePart::Document { url, file_name } => PartRow {
-            kind: "document",
-            content: url.clone(),
-            name: Some(file_name.as_str()),
-            ..Default::default()
-        },
-        ChatMessagePart::Deliverable { path, description } => PartRow {
-            kind: "deliverable",
-            content: path.clone(),
-            name: Some(description.as_str()),
-            ..Default::default()
-        },
-        ChatMessagePart::Summary { content, folded_from_id, folded_to_id, created_at } => PartRow {
-            kind: "summary",
-            content: store_text(content)?,
-            created_at: (*created_at > 0).then_some(*created_at),
-            folded_from_id: Some(folded_from_id.as_str()),
-            folded_to_id: Some(folded_to_id.as_str()),
-            ..Default::default()
-        },
-        ChatMessagePart::WebSearch { report } => {
-            let raw = serde_json::to_string(report).unwrap_or_else(|_| "{}".to_string());
-            PartRow { kind: "web_search", content: store_text(&raw)?, ..Default::default() }
-        }
-        ChatMessagePart::A2ui { raw } => PartRow {
-            kind: "a2ui",
-            content: store_text(raw)?,
-            ..Default::default()
-        },
-        ChatMessagePart::McpApp { .. } => {
-            // 对齐 JVM MessagePartMapping.kt：去掉多余的 "type" 标签（由 message_part.type 列承载），防止老版本 Kotlin 严格 JSON 崩溃
-            let raw = encode_untagged_part_json(part);
-            PartRow { kind: "mcp_app", content: store_text(&raw)?, ..Default::default() }
-        }
-        ChatMessagePart::Hook { .. } => {
-            let raw = encode_untagged_part_json(part);
-            PartRow { kind: "hook", content: store_text(&raw)?, ..Default::default() }
-        }
-    })
-}
-
-fn encode_untagged_part_json(part: &ChatMessagePart) -> String {
-    match serde_json::to_value(part) {
-        Ok(serde_json::Value::Object(mut obj)) => {
-            obj.remove("type");
-            serde_json::to_string(&obj).unwrap_or_else(|_| "{}".to_string())
-        }
-        _ => "{}".to_string(),
-    }
 }

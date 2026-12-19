@@ -110,8 +110,9 @@ class ClaudePromptCachingTest {
                 ChatStreamRequest(msgs, "gpt-5", Provider("p", "Resp", ProviderType.OpenAIResponses, apiKey = "k")),
             ),
         )
+        // OpenAI Responses 默认 systemRoleMode = Developer，system 自动升为 developer；原有 developer 原样透传
         assertEquals(
-            listOf("system", "developer", "user"),
+            listOf("developer", "developer", "user"),
             responses["input"]!!.jsonArray.map { it.jsonObject["role"]!!.jsonPrimitive.content },
         )
 

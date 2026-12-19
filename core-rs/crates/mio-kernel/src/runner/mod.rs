@@ -1,5 +1,6 @@
 //! 聊天回合执行器入口：管理回合生命周期、取消非中断半成品落盘与实时 LiveState。
 
+mod dialect_prep;
 mod ext_tools;
 mod flow_probes;
 mod ports;
@@ -385,8 +386,18 @@ impl ChatTurnRunner {
             Some(reply_id.clone()),
         );
 
-        let shared_applier = Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new())));
+        let mut initial_applier = RoundStreamApplier::new(Vec::new());
+        initial_applier.set_origin(
+            resolved.provider.provider_type,
+            mio_model::canonical_provider_origin(
+                &resolved.provider.id,
+                &resolved.provider.base_url,
+            ),
+            resolved.model.wire_id.clone(),
+        );
+        let shared_applier = Arc::new(Mutex::new(initial_applier));
         let committed_message_id = Arc::new(Mutex::new(None::<String>));
+        let assembled_chain = Arc::new(Mutex::new(Vec::new()));
 
         // 严格对齐 ADR-0003：统一经 EffectiveSessionConfig::resolve_workspace_root 解析工作区目录
         let workspace_root = resolved.effective_config.resolve_workspace_root(
@@ -439,6 +450,7 @@ impl ChatTurnRunner {
             turn_cancel: cancel.clone(),
             hook_prompt_additions,
             current_reply_id: current_reply_id.clone(),
+            assembled_chain,
         };
 
         let info = AgentSessionInfo {

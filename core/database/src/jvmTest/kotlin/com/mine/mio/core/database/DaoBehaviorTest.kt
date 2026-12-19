@@ -221,4 +221,30 @@ class DaoBehaviorTest {
 
         assertEquals(listOf("p1", "p2"), db.messagePartDao().getByMessage("m1").map { it.id })
     }
+
+    @Test
+    fun `searchContent 过滤 native_state 分片不泄露原始协议载荷`() = runBlocking {
+        db.assistantDao().upsert(assistant("a1"))
+        db.sessionDao().upsert(session("s1", "a1"))
+        db.messageDao().upsert(message("m1", "s1"))
+        db.messagePartDao().insertAll(
+            listOf(
+                MessagePartEntity("p-text", "m1", "text", 0, "包含关键字 shared_needle 的可见正文"),
+                MessagePartEntity(
+                    "p-native-1",
+                    "m1",
+                    "native_state",
+                    1,
+                    """{"protocol":"claude","payload":{"token":"shared_needle","only":"native_secret_only"}}""",
+                ),
+            ),
+        )
+
+        val sharedHits = db.messagePartDao().searchContent("%shared_needle%", "s1", 10)
+        assertEquals(1, sharedHits.size)
+        assertEquals("text", sharedHits.single().partType)
+
+        val secretHits = db.messagePartDao().searchContent("%native_secret_only%", null, 10)
+        assertTrue(secretHits.isEmpty(), "native_state 绝不得被全文检索命中：$secretHits")
+    }
 }

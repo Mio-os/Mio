@@ -2,6 +2,9 @@ package com.mine.mio.core.network.chat
 
 import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
+import com.mine.mio.core.model.MaxTokensField
+import com.mine.mio.core.model.SystemRoleMode
+import com.mine.mio.core.model.ThinkingWireMode
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.VideoInputFormat
 import com.mine.mio.core.network.transport.Auth
@@ -26,98 +29,117 @@ private val SuccessfulFinishReasons = setOf("stop", "tool_calls", "function_call
 internal object OpenAiStreamFormat : ChatStreamFormat {
     override val readsPastCompletion = true
 
-    override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
-        .url(Endpoint.url(request.provider))
-        .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
-        .apply { request.extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
-        .addHeader("Content-Type", "application/json")
-        .post(body(request).toRequestBody(jsonMediaType()))
-        .build()
+    override fun buildRequest(request: ChatStreamRequest): Request {
+        val profile = request.effectiveProfile()
+        return Request.Builder()
+            .url(Endpoint.url(request.provider))
+            .apply { Auth.headersForProfile(request.provider, profile).forEach { (k, v) -> addHeader(k, v) } }
+            .apply { request.extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
+            .addHeader("Content-Type", "application/json")
+            .post(body(request).toRequestBody(jsonMediaType()))
+            .build()
+    }
 
-    private fun body(request: ChatStreamRequest): String = buildJsonObject {
-        put("model", request.modelId)
-        put("stream", true)
-        put("stream_options", buildJsonObject { put("include_usage", true) })
-        request.maxTokens?.let { put("max_tokens", it) }
-        request.temperature?.let { put("temperature", it) }
-        request.topP?.let { put("top_p", it) }
-        if (request.tools.isNotEmpty()) {
-            put("tools", buildJsonArray {
-                request.tools.forEach { tool ->
-                    add(buildJsonObject {
-                        put("type", "function")
-                        put("function", buildJsonObject {
-                            put("name", tool.name)
-                            put("description", tool.description)
-                            put("parameters", tool.inputSchema)
-                        })
-                    })
-                }
-            })
-            if (request.disableToolCalls) {
-                put("tool_choice", "none")
+    private fun body(request: ChatStreamRequest): String {
+        val profile = request.effectiveProfile()
+        val base = buildJsonObject {
+            put("model", request.modelId)
+            put("stream", request.stream)
+            if (request.stream && profile.sendStreamOptions) {
+                put("stream_options", buildJsonObject { put("include_usage", true) })
             }
-        }
-        val videos = request.encodeVideos(VideoInputFormat.ChatVideoUrl)
-        put("messages", buildJsonArray {
-            request.messages.forEachIndexed { index, message ->
-                add(buildJsonObject {
-                    put("role", message.role)
-                    when {
-                        message.role == "tool" -> {
-                            message.toolCallId?.let { put("tool_call_id", it) }
-                            put("content", message.texts.joinToString("\n"))
-                        }
-                        message.toolCalls.isNotEmpty() -> {
-                            // 同轮正文随工具调用一起回传（content 与 tool_calls 可并存）；
-                            // reasoning_content = 思考回传（DeepSeek 系思考模式多轮/工具序列要求）
-                            if (message.reasoning.isNotEmpty()) put("reasoning_content", message.reasoning)
-                            if (message.texts.isNotEmpty()) put("content", message.texts.joinToString("\n"))
-                            put("tool_calls", buildJsonArray {
-                                message.toolCalls.forEach { tc ->
-                                    add(buildJsonObject {
-                                        put("id", tc.id)
-                                        put("type", "function")
-                                        put("function", buildJsonObject {
-                                            put("name", tc.name)
-                                            put("arguments", tc.arguments.toString())
-                                        })
-                                    })
-                                }
+            request.maxTokens?.let {
+                val maxKey = if (profile.maxTokensField == MaxTokensField.MaxCompletionTokens) "max_completion_tokens" else "max_tokens"
+                put(maxKey, it)
+            }
+            request.temperature?.let { put("temperature", it) }
+            request.topP?.let { put("top_p", it) }
+            profile.promptCacheKey?.trim()?.takeIf { it.isNotEmpty() }?.let { put("prompt_cache_key", it) }
+            if (profile.thinkingWireMode == ThinkingWireMode.ExplicitDisabled) {
+                put("reasoning_effort", "none")
+            }
+            if (request.tools.isNotEmpty()) {
+                put("tools", buildJsonArray {
+                    request.tools.forEach { tool ->
+                        add(buildJsonObject {
+                            put("type", "function")
+                            put("function", buildJsonObject {
+                                put("name", tool.name)
+                                put("description", tool.description)
+                                put("parameters", tool.inputSchema)
                             })
-                        }
-                        else -> {
-                            val images = imageUrls(message)
-                            val clips = videos[index].orEmpty()
-                            // 思考回传（DeepSeek 系思考模式多轮要求）：assistant 历史行带思考原文
-                            if (message.reasoning.isNotEmpty()) put("reasoning_content", message.reasoning)
-                            if (images.isEmpty() && clips.isEmpty() && message.texts.size == 1) {
-                                put("content", message.texts[0])
-                            } else {
-                                put("content", buildJsonArray {
-                                    message.texts.forEach { text ->
-                                        add(buildJsonObject { put("type", "text"); put("text", text) })
-                                    }
-                                    clips.forEach { data ->
+                        })
+                    }
+                })
+                if (request.disableToolCalls) {
+                    put("tool_choice", "none")
+                }
+            }
+            val videos = request.encodeVideos(VideoInputFormat.ChatVideoUrl)
+            put("messages", buildJsonArray {
+                request.messages.forEachIndexed { index, message ->
+                    val wireRole = if (message.role == "system" && profile.systemRoleMode == SystemRoleMode.Developer) "developer" else message.role
+                    add(buildJsonObject {
+                        put("role", wireRole)
+                        when {
+                            message.role == "tool" -> {
+                                message.toolCallId?.let { put("tool_call_id", it) }
+                                put("content", message.texts.joinToString("\n"))
+                            }
+                            message.toolCalls.isNotEmpty() -> {
+                                if (message.reasoning.isNotEmpty()) put("reasoning_content", message.reasoning)
+                                if (message.texts.isNotEmpty()) put("content", message.texts.joinToString("\n"))
+                                put("tool_calls", buildJsonArray {
+                                    message.toolCalls.forEach { tc ->
                                         add(buildJsonObject {
-                                            put("type", "video_url")
-                                            put("video_url", buildJsonObject { put("url", "data:video/mp4;base64,$data") })
-                                        })
-                                    }
-                                    images.forEach { img ->
-                                        add(buildJsonObject {
-                                            put("type", "image_url")
-                                            put("image_url", buildJsonObject { put("url", img) })
+                                            put("id", tc.id)
+                                            put("type", "function")
+                                            put("function", buildJsonObject {
+                                                put("name", tc.name)
+                                                put("arguments", tc.arguments.toString())
+                                            })
                                         })
                                     }
                                 })
                             }
+                            else -> {
+                                val images = imageUrls(message)
+                                val clips = videos[index].orEmpty()
+                                if (message.reasoning.isNotEmpty()) put("reasoning_content", message.reasoning)
+                                if (images.isEmpty() && clips.isEmpty() && message.texts.size == 1) {
+                                    put("content", message.texts[0])
+                                } else {
+                                    put("content", buildJsonArray {
+                                        message.texts.forEach { text ->
+                                            add(buildJsonObject { put("type", "text"); put("text", text) })
+                                        }
+                                        clips.forEach { data ->
+                                            add(buildJsonObject {
+                                                put("type", "video_url")
+                                                put("video_url", buildJsonObject { put("url", "data:video/mp4;base64,$data") })
+                                            })
+                                        }
+                                        images.forEach { img ->
+                                            add(buildJsonObject {
+                                                put("type", "image_url")
+                                                put("image_url", buildJsonObject { put("url", img) })
+                                            })
+                                        }
+                                    })
+                                }
+                            }
                         }
-                    }
-                })
-            }
-        })
-    }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
+                    })
+                }
+            })
+        }.deepMerge(request.extraBody?.withoutReservedKeys())
+        val cleaned = base.toMutableMap()
+        if (!request.stream) cleaned.remove("stream_options")
+        if (profile.thinkingWireMode == ThinkingWireMode.Omit && profile.presetId != null) {
+            cleaned.remove("reasoning_effort")
+        }
+        return JsonObject(cleaned).toString()
+    }
 
     override val supportsPreParsedFrame: Boolean get() = true
 
@@ -172,9 +194,11 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
 
     override fun parseUsage(frame: JsonObject): TokenUsage? {
         val u = frame["usage"]?.jsonObjectOrNull ?: return null
+        val reasoningTokens = u["completion_tokens_details"]?.jsonObjectOrNull
+            ?.get("reasoning_tokens")?.jsonPrimitiveOrNull?.intOrNull
         return com.mine.mio.core.model.ReportedTokens(
             input = u["prompt_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
-            output = u["completion_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            output = u["completion_tokens"]?.jsonPrimitiveOrNull?.intOrNull ?: reasoningTokens,
             read = u["prompt_tokens_details"]?.jsonObjectOrNull?.get("cached_tokens")?.jsonPrimitiveOrNull?.intOrNull,
         ).usage()
     }

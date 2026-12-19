@@ -2,6 +2,7 @@ package com.mine.mio.core.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 // 消息内容块（多段式）：一条消息由多个 part 按序组成，每个 part 对应一种「渲染容器」
 @Serializable
@@ -24,7 +25,8 @@ sealed interface ChatMessagePart {
     data class Text(val content: String) : ChatMessagePart
 
     // 工具调用/结果块：渲染为「工具容器」；running == true 表示已发起但响应未回（仅流式过程中）。
-    // toolCallId = 服务商原样调用 id（tool_use ↔ tool_result 配对键），null = 老行/未回报
+    // toolCallId = 服务商原样调用 id（tool_use ↔ tool_result 配对键），null = 老行/未回报；
+    // thoughtSignature = Gemini 等协议工具调用的加密思考签名（复用 message_part.signature 列持久化）。
     @Serializable
     @SerialName("tool")
     data class Tool(
@@ -33,6 +35,7 @@ sealed interface ChatMessagePart {
         val arguments: String = "",
         val running: Boolean = false,
         val toolCallId: String? = null,
+        val thoughtSignature: String? = null,
     ) : ChatMessagePart
 
     // 图片附件：file:// 地址（base64 压缩与编码在 network 层进行）
@@ -103,4 +106,24 @@ sealed interface ChatMessagePart {
         val durationMs: Long? = null,
         val running: Boolean = false,
     ) : ChatMessagePart
+
+    // 跨轮协议原生状态块（不向 UI/FTS/复制/导出/压缩暴露）：
+    // 以 untagged JSON 存入 message_part.content（零加列，超 131KB 自动走 MessagePartBlobStore），
+    // 按 (protocol, originProviderId, originModelId) 精确来源门控回放。
+    @Serializable
+    @SerialName("native_state")
+    data class NativeState(
+        val protocol: String,
+        val originProviderId: String = "",
+        val originModelId: String = "",
+        val payload: JsonElement,
+        val blockOrder: List<String>? = null,
+    ) : ChatMessagePart
+}
+
+// 规范化提供商来源指纹（长度前缀防 providerId 含 `@`/`:` 碰撞，与 Rust `canonical_provider_origin` 逐字节一致）。
+fun canonicalProviderOrigin(providerId: String, baseUrl: String): String {
+    val id = providerId.trim()
+    val normUrl = baseUrl.trim().trimEnd('/').lowercase()
+    return "${id.length}:$id@$normUrl"
 }

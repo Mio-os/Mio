@@ -5,6 +5,7 @@ import com.mine.mio.core.model.PartDelta
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -83,6 +84,7 @@ private fun KernelWire.encodePart(part: ChatMessagePart): JsonObject = when (par
         put("arguments", part.arguments)
         put("running", part.running)
         part.toolCallId?.let { put("toolCallId", it) }
+        part.thoughtSignature?.let { put("thoughtSignature", it) }
     }
     is ChatMessagePart.Image -> obj { put("type", "image"); put("url", part.url) }
     is ChatMessagePart.Document -> obj {
@@ -129,6 +131,16 @@ private fun KernelWire.encodePart(part: ChatMessagePart): JsonObject = when (par
         part.durationMs?.let { put("durationMs", it) }
         put("running", part.running)
     }
+    is ChatMessagePart.NativeState -> obj {
+        put("type", "native_state")
+        put("protocol", part.protocol)
+        put("originProviderId", part.originProviderId)
+        put("originModelId", part.originModelId)
+        put("payload", part.payload)
+        part.blockOrder?.let { order ->
+            put("blockOrder", buildJsonArray { order.forEach { add(JsonPrimitive(it)) } })
+        }
+    }
 }
 
 private fun KernelWire.decodePart(json: JsonObject): ChatMessagePart? = when (str(json, "type")) {
@@ -145,6 +157,7 @@ private fun KernelWire.decodePart(json: JsonObject): ChatMessagePart? = when (st
         arguments = str(json, "arguments"),
         running = bool(json, "running") ?: false,
         toolCallId = opt(json, "toolCallId"),
+        thoughtSignature = optWireString(json, "thoughtSignature"),
     )
     "image" -> ChatMessagePart.Image(str(json, "url"))
     "document" -> ChatMessagePart.Document(str(json, "url"), str(json, "fileName"))
@@ -174,5 +187,24 @@ private fun KernelWire.decodePart(json: JsonObject): ChatMessagePart? = when (st
         durationMs = optLong(json, "durationMs"),
         running = bool(json, "running") ?: false,
     )
+    "native_state" -> decodeNativeState(json)
     else -> null
+}
+
+private fun optWireString(json: JsonObject, key: String): String? =
+    (json[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+private fun decodeNativeState(json: JsonObject): ChatMessagePart.NativeState? {
+    val protocol = optWireString(json, "protocol") ?: return null
+    val payload = json["payload"] ?: return null
+    val blockOrder = (json["blockOrder"] as? JsonArray)?.mapNotNull { elem ->
+        (elem as? JsonPrimitive)?.takeIf { it.isString }?.content
+    }
+    return ChatMessagePart.NativeState(
+        protocol = protocol,
+        originProviderId = optWireString(json, "originProviderId").orEmpty(),
+        originModelId = optWireString(json, "originModelId").orEmpty(),
+        payload = payload,
+        blockOrder = blockOrder,
+    )
 }

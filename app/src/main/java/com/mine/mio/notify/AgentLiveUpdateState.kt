@@ -213,7 +213,7 @@ internal object LiveUpdateDerivation {
             )
         }
 
-        val lastPart = session.parts.lastOrNull()
+        val lastPart = session.parts.lastOrNull { it !is ChatMessagePart.NativeState }
         val activeThinking = (lastPart as? ChatMessagePart.Thinking)?.takeIf { it.finishedAt == null }
         if (activeThinking != null || (live?.output == AgentOutputKind.THINKING && lastPart is ChatMessagePart.Thinking)) {
             return LiveNotificationModel(

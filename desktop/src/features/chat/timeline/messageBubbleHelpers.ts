@@ -8,6 +8,7 @@ export type RenderSegment =
 export function groupParts(parts: ChatMessagePart[]): RenderSegment[] {
   const segments: RenderSegment[] = [];
   for (const part of parts) {
+    if (part.type === "native_state") continue;
     if (part.type === "thinking" || part.type === "tool" || part.type === "hook") {
       const prev = segments[segments.length - 1];
       if (prev && prev.kind === "process") {

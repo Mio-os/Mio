@@ -25,7 +25,11 @@ internal object MessagePartType {
     const val A2UI = "a2ui"
     const val MCP_APP = "mcp_app"
     const val HOOK = "hook"
+    const val NATIVE_STATE = "native_state"
 }
+
+// 单个 native_state 分片 UTF-8 体积告警阈值（256 KiB）：超限仍正常走 Blob 分流落盘，同时打告警日志便于排查。
+internal const val NATIVE_STATE_WARN_BYTES = 256 * 1024
 
 internal suspend fun ChatMessage.recordCommitted(sessionId: String): ChatMessage = apply {
     val trace = coroutineContext[SessionTrace]?.takeIf { it.sessionId == sessionId } ?: return@apply
@@ -51,7 +55,13 @@ internal fun MessagePartEntity.toPart(blobStore: MessagePartBlobStore? = null): 
     fun raw(): String = blobStore?.decodeIfSentinel(content) ?: content
     return when (type) {
         MessagePartType.THINKING -> ChatMessagePart.Thinking(raw(), createdAt ?: 0L, finishedAt, signature)
-        MessagePartType.TOOL -> ChatMessagePart.Tool(name.orEmpty(), raw(), arguments.orEmpty(), toolCallId = toolCallId)
+        MessagePartType.TOOL -> ChatMessagePart.Tool(
+            name = name.orEmpty(),
+            content = raw(),
+            arguments = arguments.orEmpty(),
+            toolCallId = toolCallId,
+            thoughtSignature = signature?.takeIf { it.isNotBlank() },
+        )
         MessagePartType.TEXT -> ChatMessagePart.Text(raw())
         MessagePartType.IMAGE -> ChatMessagePart.Image(content)
         MessagePartType.DOCUMENT -> ChatMessagePart.Document(content, name.orEmpty())
@@ -66,6 +76,9 @@ internal fun MessagePartEntity.toPart(blobStore: MessagePartBlobStore? = null): 
         MessagePartType.HOOK -> runCatching {
             lenientPartJson.decodeFromString<ChatMessagePart.Hook>(raw())
         }.onFailure { MineLog.w("MessagePart", "hook 分片反序列化失败（messageId=$messageId）：${it.message}") }.getOrNull()
+        MessagePartType.NATIVE_STATE -> runCatching {
+            lenientPartJson.decodeFromString<ChatMessagePart.NativeState>(raw())
+        }.onFailure { MineLog.w("MessagePart", "native_state 分片反序列化失败（messageId=$messageId）：${it.message}") }.getOrNull()
         MessagePartType.SUMMARY -> ChatMessagePart.Summary(
             content = raw(),
             foldedFromId = foldedFromId.orEmpty(),
@@ -107,6 +120,7 @@ internal fun ChatMessagePart.toPartEntity(
             name = name,
             arguments = arguments.takeIf { it.isNotBlank() },
             toolCallId = toolCallId?.takeIf { it.isNotBlank() },
+            signature = thoughtSignature?.takeIf { it.isNotBlank() },
         )
         is ChatMessagePart.Text -> MessagePartEntity(id, messageId, MessagePartType.TEXT, index, store(content))
         is ChatMessagePart.Image -> MessagePartEntity(id, messageId, MessagePartType.IMAGE, index, url)
@@ -116,6 +130,14 @@ internal fun ChatMessagePart.toPartEntity(
         is ChatMessagePart.A2ui -> MessagePartEntity(id, messageId, MessagePartType.A2UI, index, store(raw))
         is ChatMessagePart.McpApp -> MessagePartEntity(id, messageId, MessagePartType.MCP_APP, index, store(Json.encodeToString(this)))
         is ChatMessagePart.Hook -> MessagePartEntity(id, messageId, MessagePartType.HOOK, index, store(Json.encodeToString(this)))
+        is ChatMessagePart.NativeState -> {
+            val encoded = Json.encodeToString(this)
+            val bytes = encoded.toByteArray(Charsets.UTF_8).size
+            if (bytes > NATIVE_STATE_WARN_BYTES) {
+                MineLog.w("MessagePart", "native_state 分片超过 256 KiB（messageId=$messageId, bytes=$bytes）")
+            }
+            MessagePartEntity(id, messageId, MessagePartType.NATIVE_STATE, index, store(encoded))
+        }
         is ChatMessagePart.Summary -> MessagePartEntity(
             id = id,
             messageId = messageId,

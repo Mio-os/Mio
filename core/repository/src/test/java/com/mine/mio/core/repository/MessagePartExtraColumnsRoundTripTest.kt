@@ -59,8 +59,32 @@ class MessagePartExtraColumnsRoundTripTest {
     }
 
     @Test
+    fun `tool thoughtSignature 复用 signature 列往返保真且空白不入库`() {
+        val part = ChatMessagePart.Tool(
+            name = "get_weather",
+            content = "sunny",
+            arguments = """{"city":"Tokyo"}""",
+            toolCallId = "call_gem_1",
+            thoughtSignature = "GEM_SIG_XYZ+/==",
+        )
+        val entity = part.toPartEntity(id = "p0", messageId = "m1", index = 0)
+        assertEquals("GEM_SIG_XYZ+/==", entity.signature)
+        assertEquals(part, entity.toPart())
+
+        val blankSig = ChatMessagePart.Tool(
+            name = "get_weather",
+            content = "sunny",
+            toolCallId = "call_gem_2",
+            thoughtSignature = "   \t  ",
+        )
+        val blankEntity = blankSig.toPartEntity(id = "p1", messageId = "m1", index = 1)
+        assertNull(blankEntity.signature)
+        assertNull((blankEntity.toPart() as ChatMessagePart.Tool).thoughtSignature)
+    }
+
+    @Test
     fun `两类列互不串味`() {
-        // tool 行不该带 signature，thinking 行不该带 tool_call_id
+        // 无 thoughtSignature 的 tool 行 signature 为 null，thinking 行不带 tool_call_id
         val toolRow = ChatMessagePart.Tool(name = "t", content = "r", toolCallId = "c1")
             .toPartEntity("p0", "m1", 0)
         assertNull(toolRow.signature)

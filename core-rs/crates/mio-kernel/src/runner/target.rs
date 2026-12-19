@@ -400,6 +400,7 @@ pub(super) fn estimate_prompt_messages_tokens(messages: &[mio_llm::PromptMessage
 pub(super) fn is_context_overflow_error(err: &str) -> bool {
     let lower = err.to_ascii_lowercase();
     lower.contains("context_length_exceeded")
+        || lower.contains("model_context_window_exceeded")
         || lower.contains("maximum context length")
         || lower.contains("prompt is too long")
         || lower.contains("input is too long")

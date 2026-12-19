@@ -10,8 +10,11 @@ import com.mine.mio.core.model.NativeBlock
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.PartDelta
+import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.ToolCall
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 // 一轮流式事件应用器：以 LivePartBuffer（StringBuilder）作热路径唯一缓冲，
 // ThinkingDelta / TextDelta 严格 O(delta) 追加并直发 onPartDeltas，彻底消灭逐 token 全串拷贝；
@@ -23,6 +26,9 @@ internal class RoundStreamApplier(
     private val streamListener: AgentLoopListener,
     private val onContent: () -> Unit,
     private val geminiGrounding: Boolean = false,
+    private val originProtocol: ProviderType? = null,
+    private val originProviderId: String = "",
+    private val originModelId: String = "",
 ) {
     val texts = mutableListOf<String>()
     val thinking = StringBuilder()
@@ -120,6 +126,7 @@ internal class RoundStreamApplier(
             is ChatStreamEvent.ContentOrder -> blockOrder = event.kinds
             is ChatStreamEvent.Done -> {
                 flushToParts()
+                appendNativeStatesToParts()
                 usage = event.usage
                 event.usage?.let { stats.onUsage(it) }
                 emitLiveStats(stats, streamListener)
@@ -140,6 +147,32 @@ internal class RoundStreamApplier(
     /** Syncs StringBuilder slots back to the shared [parts] list (called at round end, error, or cancellation). */
     fun flushToParts() {
         buffer.syncTo(parts)
+    }
+
+    private fun appendNativeStatesToParts() {
+        if (nativeBlocks.isEmpty()) return
+        val orderStrings = blockOrder.takeIf { it.isNotEmpty() }?.map { it.name }
+        var orderAttached = false
+        for (block in nativeBlocks) {
+            val proto = (originProtocol ?: block.protocol).name
+            val isAnchor = block.payload["kind"]?.jsonPrimitive?.contentOrNull == "server_state_anchor"
+            val attachedOrder = if (!isAnchor && !orderAttached) {
+                orderAttached = true
+                orderStrings
+            } else {
+                null
+            }
+            parts.add(
+                ChatMessagePart.NativeState(
+                    protocol = proto,
+                    originProviderId = originProviderId,
+                    originModelId = originModelId,
+                    payload = block.payload,
+                    blockOrder = attachedOrder,
+                ),
+            )
+        }
+        buffer.reset(parts)
     }
 
     private fun emitLiveStatsThrottled(nowMs: Long) {

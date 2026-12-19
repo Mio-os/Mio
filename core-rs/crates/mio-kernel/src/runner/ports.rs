@@ -75,6 +75,7 @@ pub(super) struct DbChatPorts {
     pub turn_cancel: CancellationToken,
     pub hook_prompt_additions: Vec<String>,
     pub current_reply_id: Arc<Mutex<String>>,
+    pub assembled_chain: Arc<Mutex<Vec<mio_model::ChatMessage>>>,
 }
 
 impl DbChatPorts {
@@ -166,8 +167,17 @@ impl AgentPorts for DbChatPorts {
         }
 
         let projected = self.context_views.project(&self.spec.session_id, &filtered);
+        if let Ok(mut g) = self.assembled_chain.lock() {
+            *g = projected.clone();
+        }
+        let (active_tools, visibility_plan) = self.resolve_active_tools_and_plan().await;
+        let replay_ctx = super::dialect_prep::build_replay_context(
+            &self.provider,
+            &self.model,
+            !active_tools.is_empty(),
+        );
         let history_lines =
-            PromptBuilder::history_from_timeline(&projected, self.provider.thinking_passback);
+            PromptBuilder::history_from_timeline_for_target(&projected, &replay_ctx);
         let mut extra_macros = BTreeMap::new();
         let mut memory_bytes: i64 = 0;
         let mut memory_count: i64 = 0;
@@ -194,7 +204,6 @@ impl AgentPorts for DbChatPorts {
                 );
             }
         }
-        let (active_tools, visibility_plan) = self.resolve_active_tools_and_plan().await;
         let skill_catalog = crate::unified_skills::build_prompt_available_skills_catalog(
             &self.skills,
             &self.plugins,
@@ -740,6 +749,7 @@ mod tests {
             turn_cancel: CancellationToken::new(),
             hook_prompt_additions: Vec::new(),
             current_reply_id: Arc::new(Mutex::new("rep-seg-1".into())),
+            assembled_chain: Arc::new(Mutex::new(Vec::new())),
         };
 
         let dummy_res = AgentRunResult {

@@ -1,21 +1,32 @@
+use crate::format::responses_ext::build_inline_compaction_entry;
+use crate::format::transport::allows_stream_field;
 use crate::format::{ChatStreamFormat, HttpRequestSpec};
+use crate::headers::auth_headers_for_profile;
 use crate::types::{
     ChatStreamEvent, ChatStreamRequest, NativeBlock, PromptMessage, ReportedTokens, TokenUsage,
 };
 use crate::util::{
-    auth_headers, deep_merge_json, image_url_for_openai, incomplete_stream, json_i32, json_i64,
-    json_str, without_reserved_keys, NativeBlockAcc, ToolCallAcc,
+    deep_merge_json, image_url_for_openai, incomplete_stream, json_i32, json_i64, json_str,
+    partition_leading_system, without_reserved_keys, NativeBlockAcc, ToolCallAcc,
 };
-use mio_model::{NativeWebSearch, ProviderType};
+use mio_model::{
+    NativeWebSearch, PromptCacheRetention, ProviderType, ReasoningSummaryMode, ServerStateMode,
+    SystemRoleMode, ThinkingWireMode, TruncationMode,
+};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
+
+/// 内联压缩默认触发阈值（Token），启用 `enable_server_compaction` 时自动写入。
+const DEFAULT_INLINE_COMPACT_THRESHOLD: u32 = 120_000;
+const ANCHOR_BLOCK_INDEX: i32 = i32::MAX;
 
 /// OpenAI Responses API（`POST {base}/responses`，无状态 `store: false`，加密推理块原样回传）。
 pub struct OpenAiResponsesFormat;
 
 impl ChatStreamFormat for OpenAiResponsesFormat {
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
-        let mut headers = auth_headers(&request.provider);
+        let profile = request.effective_profile();
+        let mut headers = auth_headers_for_profile(&request.provider, &profile);
         for (k, v) in &request.extra_headers {
             if !k.trim().is_empty() {
                 headers.push((k.clone(), v.clone()));
@@ -25,12 +36,61 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
 
         let mut body = Map::new();
         body.insert("model".into(), Value::String(request.model_id.clone()));
-        body.insert("stream".into(), Value::Bool(true));
-        body.insert("store".into(), Value::Bool(false));
+        if allows_stream_field(profile.transport) {
+            body.insert("stream".into(), Value::Bool(request.stream));
+        }
+        let use_server_state = profile.supports_server_state
+            && profile.server_state_mode == ServerStateMode::ChainedIfEligible;
+        body.insert("store".into(), Value::Bool(use_server_state));
+        if profile.include_encrypted_reasoning {
+            body.insert("include".into(), json!(["reasoning.encrypted_content"]));
+        }
         body.insert(
-            "include".into(),
-            json!(["reasoning.encrypted_content"]),
+            "truncation".into(),
+            Value::String(match profile.truncation_mode {
+                TruncationMode::Disabled => "disabled".to_string(),
+                TruncationMode::Auto => "auto".to_string(),
+            }),
         );
+        match profile.prompt_cache_retention {
+            PromptCacheRetention::InMemory => {
+                body.insert("prompt_cache_retention".into(), Value::String("in_memory".into()));
+            }
+            PromptCacheRetention::Extended24h => {
+                body.insert("prompt_cache_retention".into(), Value::String("24h".into()));
+            }
+            PromptCacheRetention::Default | PromptCacheRetention::Disabled => {}
+        }
+        if let Some(key) = profile
+            .prompt_cache_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            body.insert("prompt_cache_key".into(), Value::String(key.to_string()));
+        }
+        if profile.enable_server_compaction {
+            body.insert(
+                "context_management".into(),
+                Value::Array(vec![build_inline_compaction_entry(
+                    DEFAULT_INLINE_COMPACT_THRESHOLD,
+                )]),
+            );
+        }
+        if profile.reasoning_summary != ReasoningSummaryMode::Omit
+            && profile.thinking_wire_mode != ThinkingWireMode::Omit
+            && profile.thinking_wire_mode != ThinkingWireMode::ExplicitDisabled
+        {
+            let summary = match profile.reasoning_summary {
+                ReasoningSummaryMode::Auto => "auto",
+                ReasoningSummaryMode::Concise => "concise",
+                ReasoningSummaryMode::Detailed => "detailed",
+                ReasoningSummaryMode::Omit => "",
+            };
+            if !summary.is_empty() {
+                body.insert("reasoning".into(), json!({ "summary": summary }));
+            }
+        }
         if let Some(max_tokens) = request.max_tokens {
             body.insert("max_output_tokens".into(), json!(max_tokens));
         }
@@ -66,14 +126,44 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
             request.video_input_format,
         );
         let mut input = Vec::new();
-        for (idx, msg) in request.messages.iter().enumerate() {
-            let clips = videos_map.get(&idx).map(Vec::as_slice).unwrap_or(&[]);
-            push_input_items(&mut input, msg, clips);
+        if let Some(resume) = request.server_state_resume.as_ref().filter(|_| use_server_state) {
+            // OpenAI 规范：previous_response_id 不继承 instructions，每轮续传必重发！
+            let partitioned = partition_leading_system(&request.messages);
+            if !partitioned.leading_system.is_empty() {
+                body.insert("instructions".into(), Value::String(partitioned.leading_system));
+            }
+            body.insert(
+                "previous_response_id".into(),
+                Value::String(resume.previous_id.clone()),
+            );
+            let delta_start = request
+                .messages
+                .iter()
+                .rposition(|m| m.role == "assistant")
+                .map(|i| i + 1)
+                .unwrap_or(0);
+            for (idx, msg) in request.messages.iter().enumerate().skip(delta_start) {
+                if msg.role == "system" || msg.role == "developer" {
+                    continue;
+                }
+                let clips = videos_map.get(&idx).map(Vec::as_slice).unwrap_or(&[]);
+                push_input_items(&mut input, msg, clips, profile.system_role_mode);
+            }
+        } else {
+            for (idx, msg) in request.messages.iter().enumerate() {
+                let clips = videos_map.get(&idx).map(Vec::as_slice).unwrap_or(&[]);
+                push_input_items(&mut input, msg, clips, profile.system_role_mode);
+            }
         }
         body.insert("input".into(), Value::Array(input));
 
         let filtered = request.extra_body.as_ref().map(without_reserved_keys);
-        let merged = deep_merge_json(body, filtered.as_ref());
+        let mut merged = deep_merge_json(body, filtered.as_ref());
+        if profile.thinking_wire_mode == ThinkingWireMode::Omit && profile.preset_id.is_some() {
+            merged.remove("reasoning");
+        } else if profile.thinking_wire_mode == ThinkingWireMode::ExplicitDisabled {
+            merged.insert("reasoning".into(), json!({ "effort": "none" }));
+        }
 
         HttpRequestSpec {
             url: request.provider.request_endpoint(),
@@ -153,6 +243,22 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
         frame: &Map<String, Value>,
         acc: &mut BTreeMap<i32, NativeBlockAcc>,
     ) {
+        if json_str(frame, "type") == Some("response.completed") {
+            if let Some(resp_id) = frame
+                .get("response")
+                .and_then(Value::as_object)
+                .and_then(|r| json_str(r, "id"))
+                .filter(|s| !s.trim().is_empty())
+            {
+                let mut payload = Map::new();
+                payload.insert("kind".into(), Value::String("server_state_anchor".into()));
+                payload.insert("remoteId".into(), Value::String(resp_id.to_string()));
+                let slot = acc.entry(ANCHOR_BLOCK_INDEX).or_default();
+                slot.block_type = Some("server_state_anchor".to_string());
+                slot.raw_block = Some(payload);
+            }
+            return;
+        }
         if json_str(frame, "type") != Some("response.output_item.done") {
             return;
         }
@@ -162,6 +268,12 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
         let Some(item) = frame.get("item").and_then(Value::as_object) else {
             return;
         };
+        if json_str(item, "type") == Some("compaction") {
+            let slot = acc.entry(index).or_default();
+            slot.block_type = Some("compaction".to_string());
+            slot.raw_block = Some(item.clone());
+            return;
+        }
         if json_str(item, "type") != Some("reasoning") {
             return;
         }
@@ -192,6 +304,12 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
     }
 
     fn build_native_block(&self, acc: &NativeBlockAcc) -> Option<NativeBlock> {
+        if let Some(payload) = acc.raw_block.clone() {
+            return Some(NativeBlock {
+                protocol: ProviderType::OpenAIResponses,
+                payload,
+            });
+        }
         if acc.block_type.as_deref() != Some("reasoning") {
             return None;
         }
@@ -213,7 +331,7 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
                     None => Vec::new(),
                 }
             }
-            Some("response.output_text.delta") => {
+            Some("response.output_text.delta" | "response.refusal.delta") => {
                 match json_str(frame, "delta").filter(|s| !s.is_empty()) {
                     Some(d) => vec![ChatStreamEvent::TextDelta(d.to_string())],
                     None => Vec::new(),
@@ -275,6 +393,7 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
                 }))]
             }
             Some("response.completed") => vec![ChatStreamEvent::done()],
+            Some("response.cancelled") => vec![incomplete_stream("response.cancelled")],
             Some("response.incomplete") => {
                 let reason = frame
                     .get("response")
@@ -304,10 +423,15 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
             .get("input_tokens_details")
             .and_then(Value::as_object)
             .and_then(|d| json_i64(d, "cached_tokens"));
+        let reasoning_tokens = usage
+            .get("output_tokens_details")
+            .and_then(Value::as_object)
+            .and_then(|d| json_i64(d, "reasoning_tokens"));
+        let output = json_i64(usage, "output_tokens").or(reasoning_tokens);
         Some(
             ReportedTokens {
                 input: json_i64(usage, "input_tokens"),
-                output: json_i64(usage, "output_tokens"),
+                output,
                 read: cached,
                 write: None,
                 exclusive_input: false,
@@ -317,7 +441,17 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
     }
 }
 
-fn push_input_items(out: &mut Vec<Value>, msg: &PromptMessage, video_clips: &[String]) {
+fn push_input_items(
+    out: &mut Vec<Value>,
+    msg: &PromptMessage,
+    video_clips: &[String],
+    system_role_mode: SystemRoleMode,
+) {
+    let wire_role = if msg.role == "system" && system_role_mode == SystemRoleMode::Developer {
+        "developer"
+    } else {
+        msg.role.as_str()
+    };
     match msg.role.as_str() {
         "tool" => {
             out.push(json!({
@@ -328,7 +462,9 @@ fn push_input_items(out: &mut Vec<Value>, msg: &PromptMessage, video_clips: &[St
         }
         "assistant" => {
             for nb in &msg.native_blocks {
-                if nb.protocol == ProviderType::OpenAIResponses {
+                if nb.protocol == ProviderType::OpenAIResponses
+                    && json_str(&nb.payload, "kind") != Some("server_state_anchor")
+                {
                     out.push(Value::Object(nb.payload.clone()));
                 }
             }
@@ -357,7 +493,7 @@ fn push_input_items(out: &mut Vec<Value>, msg: &PromptMessage, video_clips: &[St
                 .collect();
             if images.is_empty() && video_clips.is_empty() && msg.texts.len() <= 1 {
                 out.push(json!({
-                    "role": msg.role,
+                    "role": wire_role,
                     "content": msg.texts.first().map(String::as_str).unwrap_or(""),
                 }));
             } else {
@@ -375,7 +511,7 @@ fn push_input_items(out: &mut Vec<Value>, msg: &PromptMessage, video_clips: &[St
                     }));
                 }
                 out.push(json!({
-                    "role": msg.role,
+                    "role": wire_role,
                     "content": content,
                 }));
             }

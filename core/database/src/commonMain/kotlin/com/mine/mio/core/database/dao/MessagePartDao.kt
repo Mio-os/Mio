@@ -131,6 +131,7 @@ interface MessagePartDao {
         FROM message_part mp
         INNER JOIN message m ON m.id = mp.message_id
         WHERE mp.content LIKE :pattern ESCAPE '\'
+          AND mp.type != 'native_state'
           AND (:sessionId IS NULL OR m.session_id = :sessionId)
         ORDER BY m.created_at DESC
         LIMIT :limit

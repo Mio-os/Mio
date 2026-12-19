@@ -5,6 +5,7 @@ pub mod hooks;
 pub mod inbox;
 pub mod loop_runner;
 pub mod ports;
+mod search_report;
 pub mod stream_applier;
 
 pub use doom_loop::{DoomLoopAction, DoomLoopDetector};

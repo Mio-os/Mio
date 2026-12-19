@@ -28,8 +28,12 @@ impl DbChatPorts {
         cancel: CancellationToken,
         allow_tools: bool,
     ) -> Result<AgentStepResult, AgentLoopError> {
+        let (before_text_len, before_tool_count) = {
+            let g = self.applier.lock().expect("applier lock poisoned");
+            (g.text().len(), g.tool_calls().len())
+        };
         let initial = self
-            .run_llm_request_once(step, messages, cancel.clone(), allow_tools)
+            .run_llm_request_once(step, messages, cancel.clone(), allow_tools, false)
             .await;
         let Err(AgentLoopError::Failed(err_str)) = initial else {
             return initial;
@@ -38,12 +42,28 @@ impl DbChatPorts {
             return Err(AgentLoopError::Cancelled);
         }
 
+        // 0. 服务端状态链窄错误 1-shot 无状态全量回退（仅限锚点失效 400/404 且未吐出任何可见增量）
+        let saw_visible_delta = {
+            let g = self.applier.lock().expect("applier lock poisoned");
+            g.text().len() > before_text_len || g.tool_calls().len() > before_tool_count
+        };
+        if !saw_visible_delta && super::dialect_prep::is_server_state_eviction_error(&err_str) {
+            tracing::warn!(
+                session_id = %self.spec.session_id,
+                error = %err_str,
+                "检测到服务端状态链锚点失效，执行 1-shot 无状态全量回退"
+            );
+            return self
+                .run_llm_request_once(step, messages, cancel.clone(), allow_tools, true)
+                .await;
+        }
+
         // 1. 图像不支持 / 过大响应式恢复：自动卸载历史图片后重试一次并冻结前缀
         if super::target::is_image_error(&err_str) {
             if let Some(rewritten) = super::target::offload_images_from_messages(messages) {
                 tracing::warn!(session_id = %self.spec.session_id, error = %err_str, "检测到模型拒绝图像载荷，自动卸载历史图片并重试");
                 let mut retried = self
-                    .run_llm_request_once(step, &rewritten, cancel.clone(), allow_tools)
+                    .run_llm_request_once(step, &rewritten, cancel.clone(), allow_tools, true)
                     .await?;
                 retried.rewritten_messages = Some(rewritten);
                 return Ok(retried);
@@ -112,7 +132,7 @@ impl DbChatPorts {
             if let Some(rewritten) = compacted.or(fallback) {
                 tracing::warn!(session_id = %self.spec.session_id, error = %err_str, "检测到上下文溢出，已完成应急压缩/遮蔽并重试");
                 let mut retried = self
-                    .run_llm_request_once(step, &rewritten, cancel.clone(), allow_tools)
+                    .run_llm_request_once(step, &rewritten, cancel.clone(), allow_tools, true)
                     .await?;
                 retried.rewritten_messages = Some(rewritten);
                 return Ok(retried);
@@ -128,6 +148,7 @@ impl DbChatPorts {
         messages: &[PromptMessage],
         cancel: CancellationToken,
         allow_tools: bool,
+        disable_server_state: bool,
     ) -> Result<AgentStepResult, AgentLoopError> {
         {
             let mut guard = self.applier.lock().expect("applier lock poisoned");
@@ -248,16 +269,36 @@ impl DbChatPorts {
             None
         };
         let native_web_search = resolve_native_web_search(&self.model, &self.provider);
-        let resolved_profile = Some(mio_model::DialectProfile::resolve(
+        let tools = self.active_tool_definitions().await;
+        let guarded_profile = super::dialect_prep::resolve_guarded_profile(
             &self.provider,
-            &self.model.capability_config,
-        ));
+            &self.model,
+            &outgoing_messages,
+        );
+        let server_state_resume = if disable_server_state || step > 0 {
+            None
+        } else {
+            let chain_snapshot = self
+                .assembled_chain
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            super::dialect_prep::try_resolve_server_state(
+                &guarded_profile,
+                &self.provider,
+                &self.model,
+                &chain_snapshot,
+                &outgoing_messages,
+                &tools,
+                req_started_ms,
+            )
+        };
         let req = ChatStreamRequest {
             messages: outgoing_messages,
             model_id: self.model.wire_id.clone(),
             provider: self.provider.clone(),
             max_tokens: self.model.max_output_tokens,
-            tools: self.active_tool_definitions().await,
+            tools,
             temperature: self.model.temperature,
             top_p: self.model.top_p,
             extra_body: resolve_model_thinking_extra_body(&self.model, &self.provider),
@@ -266,8 +307,8 @@ impl DbChatPorts {
             native_web_search,
             disable_tool_calls: !allow_tools,
             stream: true,
-            resolved_profile,
-            server_state_resume: None,
+            resolved_profile: Some(guarded_profile),
+            server_state_resume,
         };
 
         let (prev_tool_count, prev_text_len, prev_parts_len) = {

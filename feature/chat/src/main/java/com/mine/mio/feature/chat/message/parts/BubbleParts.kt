@@ -192,7 +192,9 @@ private fun BubbleVerticalInset() {
 
 internal fun MessagePartBlock.isVisibleAssistantBlock(): Boolean {
     val part = (this as? MessagePartBlock.ContentBlock)?.part
-    return part !is ChatMessagePart.Deliverable && (part as? ChatMessagePart.Image)?.isReplyImage() != true
+    return part !is ChatMessagePart.Deliverable &&
+        part !is ChatMessagePart.NativeState &&
+        (part as? ChatMessagePart.Image)?.isReplyImage() != true
 }
 
 private sealed interface AssistantBodyItem {

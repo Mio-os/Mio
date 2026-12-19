@@ -213,12 +213,16 @@ async fn handle_session_message_bridges(
             if msgs.len() > limit {
                 msgs = msgs.split_off(msgs.len() - limit);
             }
+            for m in &mut msgs {
+                m.parts
+                    .retain(|p| !matches!(p, ChatMessagePart::NativeState { .. }));
+            }
             Ok(Some(serde_json::to_string(&msgs).map_err(|e| e.to_string())?))
         }
         "__mio_messages_get" => {
             let sid = req_arg(args, 0, "sessionId")?;
             let mid = req_arg(args, 1, "messageId")?;
-            let msg = db
+            let mut msg = db
                 .run_blocking(move |d| {
                     let owner = d.get_message_session_id(&mid)?;
                     match owner {
@@ -231,6 +235,10 @@ async fn handle_session_message_bridges(
                 })
                 .await
                 .map_err(|e| e.to_string())?;
+            if let Some(m) = msg.as_mut() {
+                m.parts
+                    .retain(|p| !matches!(p, ChatMessagePart::NativeState { .. }));
+            }
             Ok(Some(serde_json::to_string(&msg).map_err(|e| e.to_string())?))
         }
         "__mio_messages_append" => {

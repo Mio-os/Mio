@@ -2,6 +2,7 @@ pub mod blob_store;
 pub mod cipher;
 mod entities;
 mod extras;
+mod message_parts_write;
 mod messages;
 mod messages_write;
 mod presets;
@@ -144,7 +145,10 @@ impl MioDb {
             .map_err(|e| DbError::Join(e.to_string()))?
     }
 
-    fn with_conn<T>(&self, f: impl FnOnce(&Connection) -> Result<T, DbError>) -> Result<T, DbError> {
+    pub(crate) fn with_conn<T>(
+        &self,
+        f: impl FnOnce(&Connection) -> Result<T, DbError>,
+    ) -> Result<T, DbError> {
         let conn = self.conn.lock().map_err(|_| DbError::Poisoned)?;
         f(&conn)
     }

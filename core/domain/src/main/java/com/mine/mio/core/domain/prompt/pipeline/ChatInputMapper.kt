@@ -1,6 +1,7 @@
 package com.mine.mio.core.domain.prompt.pipeline
 
 import com.mine.mio.core.domain.attachment.filekind.DocumentPromptText
+import com.mine.mio.core.model.BlockKind
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
@@ -13,8 +14,29 @@ import com.mine.mio.core.model.ToolCall
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+
+data class HistoryReplayTarget(
+    val protocol: ProviderType,
+    val providerOrigin: String,
+    val modelId: String,
+    val hasTools: Boolean = false,
+) {
+    fun matches(protocolRaw: String, originProviderId: String, originModelId: String): Boolean {
+        if (providerOrigin.isBlank() || modelId.isBlank()) return false
+        return protocolRaw.replace("_", "").equals(protocol.name, ignoreCase = true) &&
+            originProviderId == providerOrigin &&
+            originModelId == modelId
+    }
+
+    val isGemini: Boolean get() = protocol == ProviderType.Google || protocol == ProviderType.GeminiInteractions
+    val isDeepSeekLike: Boolean get() = modelId.contains("deepseek", ignoreCase = true) || providerOrigin.contains("deepseek", ignoreCase = true)
+}
+
+const val GEMINI_SKIP_THOUGHT_SIGNATURE = "skip_thought_signature_validator"
 
 // 聊天层输入输出转换（ChatViewModel 接线面）：历史/本轮输入 → 管线消息，管线产物 → PromptMessage。
 // 图片不进管线，组装后挂到产物最后一条 user 消息；工具块历史以原生 wire 段原样回传。
@@ -23,21 +45,31 @@ object ChatInputMapper {
     // 聊天历史 → 管线历史行（role 用 OpenAI 语义 user/assistant）。
     // thinkingPassback（提供商级开关，默认开）：开 = 思考原文/签名随行透传（wire 侧各协议挑自己那份）；
     // 关 = 思考载荷一律不进请求（工具段照常配对，只剥思考）。
-    fun historyOf(history: List<ChatMessage>, thinkingPassback: Boolean = true): List<PipelineHistoryMessage> =
-        history.map {
+    fun historyOf(
+        history: List<ChatMessage>,
+        thinkingPassback: Boolean = true,
+        target: HistoryReplayTarget? = null,
+    ): List<PipelineHistoryMessage> {
+        val sessionHasTools = target?.hasTools == true ||
+            history.any { m -> m.parts.any { it is ChatMessagePart.Tool } }
+        val keepReasoning = thinkingPassback || (sessionHasTools && target?.isDeepSeekLike == true)
+        return history.map {
             val role = it.role.promptRole()
-            // 思考载荷只收 assistant 行（思考块只可能由助手流产出；user 行不引入噪声）
-            val collect = thinkingPassback && role == "assistant"
+            val collectReasoning = keepReasoning && role == "assistant"
+            val collectSig = thinkingPassback && role == "assistant"
+            val hasAnyOrigin = it.parts.any { p -> p is ChatMessagePart.NativeState }
+            val allowLegacyClaudeSig = !hasAnyOrigin && (target == null || target.protocol == ProviderType.Claude)
             PipelineHistoryMessage(
                 role = role,
                 content = textOf(it.parts),
-                segments = segmentsOf(it, thinkingPassback),
-                reasoning = if (collect) reasoningOf(it.parts) else "",
-                thinkingSignatures = if (collect) thinkingSignaturesOf(it.parts) else emptyList(),
+                segments = segmentsOf(it, thinkingPassback, keepReasoning, target),
+                reasoning = if (collectReasoning) reasoningOf(it.parts) else "",
+                thinkingSignatures = if (collectSig && allowLegacyClaudeSig) thinkingSignaturesOf(it.parts) else emptyList(),
                 images = if (role == "user") imagesOf(it.parts) else emptyList(),
                 videos = if (role == "user") videosOf(it.parts) else emptyList(),
             )
         }
+    }
 
     // 本轮用户输入 → (文本, 图片)。文本 = 各 Text/Document 块按序 '\n' 拼接。
     fun userInputOf(parts: List<ChatMessagePart>): Pair<String, List<PromptImage>> =
@@ -77,6 +109,7 @@ object ChatInputMapper {
                             texts = listOfNotNull(s.text.takeIf { it.isNotBlank() }),
                             toolCalls = s.toolCalls,
                             nativeBlocks = s.nativeBlocks,
+                            blockOrder = s.blockOrder,
                             reasoning = s.reasoning,
                         )
                     } else if (s.role == "tool") {
@@ -102,51 +135,99 @@ object ChatInputMapper {
     // 一条历史消息 → 原生 wire 段；仅当消息真的带工具块时产出，否则空表走旧单条正文形态。
     // 工具块产出 assistant(tool_use) + tool(result) 立即配对；id/签名取落库真值。
     // thinkingPassback = false 时思考签名块不随段回传（工具配对照常，只剥思考）。
-    private fun segmentsOf(message: ChatMessage, thinkingPassback: Boolean = true): List<HistorySegment> {
+    private fun segmentsOf(
+        message: ChatMessage,
+        thinkingPassback: Boolean = true,
+        keepReasoning: Boolean = thinkingPassback,
+        target: HistoryReplayTarget? = null,
+    ): List<HistorySegment> {
         val parts = message.parts.filterNot(com.mine.mio.core.domain.prompt.memory.StorySceneMemory::isSubmission)
         if (message.role == ChatRole.Assistant) claudeSearchHistory(parts, thinkingPassback)?.let { return it }
+        val matchingNative = if (target != null) {
+            parts.filterIsInstance<ChatMessagePart.NativeState>().filter { ns ->
+                !ServerStateAnchor.isAnchorPayload(ns.payload) &&
+                    target.matches(ns.protocol, ns.originProviderId, ns.originModelId) &&
+                    (thinkingPassback || !isThinkingNativePayload(ns.payload))
+            }
+        } else {
+            emptyList()
+        }
         val hasTool = parts.any { it is ChatMessagePart.Tool }
-        if (!hasTool) return emptyList()
+        if (!hasTool && matchingNative.isEmpty()) return emptyList()
+        val hasAnyOriginNative = parts.any { it is ChatMessagePart.NativeState }
+        val allowLegacyClaudeSig = !hasAnyOriginNative && (target == null || target.protocol == ProviderType.Claude)
+        val originMatchesForTools = if (hasAnyOriginNative) {
+            target != null && parts.any { it is ChatMessagePart.NativeState && target.matches(it.protocol, it.originProviderId, it.originModelId) }
+        } else {
+            target == null || target.isGemini
+        }
         val out = mutableListOf<HistorySegment>()
-        // 挂起、尚未落到某段上的 thinking 载荷（搭在紧随其后的 assistant 段上回传）；剥思考档不收集
         val pendingSignatures = mutableListOf<String>()
         val pendingReasoning = StringBuilder()
+        val pendingNative = mutableListOf<NativeBlock>()
+        var pendingOrder: List<BlockKind> = emptyList()
         for (part in parts) {
             when (part) {
-                is ChatMessagePart.Thinking -> if (thinkingPassback) {
-                    part.signature?.takeIf { it.isNotBlank() }?.let { pendingSignatures += it }
-                    if (part.content.isNotBlank()) pendingReasoning.append(part.content).append('\n')
+                is ChatMessagePart.Thinking -> {
+                    if (thinkingPassback && allowLegacyClaudeSig) {
+                        part.signature?.takeIf { it.isNotBlank() }?.let { pendingSignatures += it }
+                    }
+                    if (keepReasoning && part.content.isNotBlank()) pendingReasoning.append(part.content).append('\n')
+                }
+                is ChatMessagePart.NativeState -> {
+                    if (target != null && !ServerStateAnchor.isAnchorPayload(part.payload) &&
+                        target.matches(part.protocol, part.originProviderId, part.originModelId) &&
+                        (thinkingPassback || !isThinkingNativePayload(part.payload))
+                    ) {
+                        val obj = part.payload as? JsonObject ?: continue
+                        val nb = NativeBlock(protocol = target.protocol, payload = obj)
+                        val parsedOrder = part.blockOrder?.mapNotNull(::parseBlockKind).orEmpty()
+                        val lastAsst = out.indexOfLast { it.role == "assistant" }
+                        if (lastAsst >= 0 && pendingSignatures.isEmpty() && pendingReasoning.isEmpty()) {
+                            val prev = out[lastAsst]
+                            out[lastAsst] = prev.copy(
+                                nativeBlocks = prev.nativeBlocks + nb,
+                                blockOrder = prev.blockOrder.ifEmpty { parsedOrder },
+                            )
+                        } else {
+                            pendingNative += nb
+                            if (pendingOrder.isEmpty() && parsedOrder.isNotEmpty()) pendingOrder = parsedOrder
+                        }
+                    }
                 }
                 is ChatMessagePart.Text ->
                     if (part.content.isNotBlank()) {
                         out += HistorySegment(
                             role = "assistant",
                             text = part.content,
-                            nativeBlocks = drainClaudeThinking(pendingSignatures),
+                            nativeBlocks = drainNative(pendingNative, pendingSignatures),
                             reasoning = drainReasoning(pendingReasoning),
+                            blockOrder = pendingOrder.also { pendingOrder = emptyList() },
                         )
                     }
-                // A2UI 卡片块：raw（标签全文）原样回喂——模型看得见自己吐过的卡，跨轮续作不瞎
                 is ChatMessagePart.A2ui ->
                     if (part.raw.isNotBlank()) {
                         out += HistorySegment(
                             role = "assistant",
                             text = part.raw,
-                            nativeBlocks = drainClaudeThinking(pendingSignatures),
+                            nativeBlocks = drainNative(pendingNative, pendingSignatures),
                             reasoning = drainReasoning(pendingReasoning),
+                            blockOrder = pendingOrder.also { pendingOrder = emptyList() },
                         )
                     }
                 is ChatMessagePart.Tool -> {
-                    // 调用与结果同处一个 part：先发 tool_use，再发配对结果
                     val argJson = runCatching {
                         Json.parseToJsonElement(part.arguments.ifBlank { "{}" }).jsonObject
                     }.getOrElse { JsonObject(emptyMap()) }
                     val callId = part.toolCallId?.takeIf { it.isNotBlank() } ?: "${message.id}_${out.size}"
+                    val sig = part.thoughtSignature?.trim()?.takeIf { it.isNotEmpty() && originMatchesForTools }
+                        ?: if (target?.isGemini == true) GEMINI_SKIP_THOUGHT_SIGNATURE else null
                     out += HistorySegment(
                         role = "assistant",
-                        toolCalls = listOf(ToolCall(id = callId, name = part.name, arguments = argJson)),
-                        nativeBlocks = drainClaudeThinking(pendingSignatures),
+                        toolCalls = listOf(ToolCall(id = callId, name = part.name, arguments = argJson, thoughtSignature = sig)),
+                        nativeBlocks = drainNative(pendingNative, pendingSignatures),
                         reasoning = drainReasoning(pendingReasoning),
+                        blockOrder = pendingOrder.also { pendingOrder = emptyList() },
                     )
                     out += HistorySegment(
                         role = "tool",
@@ -158,7 +239,35 @@ object ChatInputMapper {
                 else -> Unit
             }
         }
+        if (pendingNative.isNotEmpty()) {
+            out += HistorySegment(
+                role = "assistant",
+                nativeBlocks = drainNative(pendingNative, pendingSignatures),
+                reasoning = drainReasoning(pendingReasoning),
+                blockOrder = pendingOrder,
+            )
+        }
         return out
+    }
+
+    private fun drainNative(native: MutableList<NativeBlock>, signatures: MutableList<String>): List<NativeBlock> {
+        val merged = ArrayList<NativeBlock>(native.size + signatures.size)
+        merged.addAll(native)
+        native.clear()
+        merged.addAll(drainClaudeThinking(signatures))
+        return merged
+    }
+
+    private fun isThinkingNativePayload(payload: kotlinx.serialization.json.JsonElement): Boolean {
+        val t = (payload as? JsonObject)?.get("type")?.jsonPrimitive?.contentOrNull ?: return false
+        return t == "thinking" || t == "redacted_thinking" || t == "reasoning" || t == "thought"
+    }
+
+    private fun parseBlockKind(raw: String): BlockKind? = when (raw.uppercase()) {
+        "NATIVE" -> BlockKind.NATIVE
+        "TEXT" -> BlockKind.TEXT
+        "TOOL" -> BlockKind.TOOL
+        else -> null
     }
 
     // 挂起的 Claude thinking 签名还原成可回传的协议块：thinking 传空串，签名一字不动。

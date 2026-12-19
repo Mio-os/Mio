@@ -2,16 +2,24 @@ package com.mine.mio.feature.chat.message
 
 import com.mine.mio.feature.chat.pipeline.contentDocumentKey
 
+import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
+import com.mine.mio.feature.chat.message.parts.hasVisibleAssistantBody
 import com.mine.mio.feature.chat.pipeline.PartKey
 import com.mine.mio.feature.chat.pipeline.PartKeyMapper
 import com.mine.mio.feature.chat.pipeline.ChainStep
 import com.mine.mio.feature.chat.pipeline.MessagePartBlock
+import com.mine.mio.feature.chat.pipeline.contentDocumentKeys
 import com.mine.mio.feature.chat.pipeline.groupMessageParts
 import com.mine.mio.feature.chat.pipeline.pairToolImages
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -96,5 +104,58 @@ class ChatKeyStabilityContractTest {
         val beforeImage = stepKeys(listOf(think1, tool1, think2))
         val afterImage = stepKeys(listOf(think1, tool1, img, think2))
         assertEquals(beforeImage, afterImage)
+    }
+
+    @Test
+    fun `NativeState 在身份映射、分块、气泡可见性、复制文本与回合呈现中完全隐身`() {
+        val messageId = "msg-native-1"
+        val nativeState = ChatMessagePart.NativeState(
+            protocol = "claude",
+            originProviderId = "p1",
+            originModelId = "claude-sonnet-4-6",
+            payload = buildJsonObject { put("signature", "SECRET_UI_NEVER_SHOW") },
+            blockOrder = listOf("native", "text"),
+        )
+        val baseParts = listOf(
+            ChatMessagePart.Thinking("思考一", createdAt = 10L, finishedAt = 20L),
+            ChatMessagePart.Tool(name = "web_search", content = "ok", toolCallId = "call-1"),
+            ChatMessagePart.Text("可见正文"),
+        )
+        val withNativeParts = listOf(
+            ChatMessagePart.Thinking("思考一", createdAt = 10L, finishedAt = 20L),
+            nativeState,
+            ChatMessagePart.Tool(name = "web_search", content = "ok", toolCallId = "call-1"),
+            ChatMessagePart.Text("可见正文"),
+            nativeState,
+        )
+
+        // 1. PartKey 与 contentDocumentKeys 保持等长且不偏移任何可见段身份
+        assertEquals(withNativeParts.size, contentDocumentKeys(messageId, withNativeParts).size)
+        val baseVisibleKeys = PartKeyMapper.map(baseParts)
+            .filterNot { it.first is PartKey.TransientBlank }
+            .map { it.first to contentDocumentKey(messageId, it.first) }
+        val withNativeVisibleKeys = PartKeyMapper.map(withNativeParts)
+            .filterNot { it.first is PartKey.TransientBlank }
+            .map { it.first to contentDocumentKey(messageId, it.first) }
+        assertEquals(baseVisibleKeys, withNativeVisibleKeys)
+
+        // 2. groupMessageParts：插在 Thinking 与 Tool 之间的 NativeState 绝不打断 ThinkingBlock，尾插也不生成 ContentBlock
+        val grouped = withNativeParts.groupMessageParts()
+        assertEquals(2, grouped.size)
+        assertTrue(grouped[0] is MessagePartBlock.ThinkingBlock)
+        assertEquals(2, (grouped[0] as MessagePartBlock.ThinkingBlock).steps.size)
+        assertTrue(grouped[1] is MessagePartBlock.ContentBlock)
+        assertEquals(ChatMessagePart.Text("可见正文"), (grouped[1] as MessagePartBlock.ContentBlock).part)
+
+        // 3. 仅含 NativeState 的消息：不可见、零分块、零复制文本、不升级 assistant_rich、回合呈现 renderRow=false
+        val nativeOnlyMsg = ChatMessage(id = "a-native-only", role = ChatRole.Assistant, parts = listOf(nativeState))
+        assertFalse(hasVisibleAssistantBody(nativeOnlyMsg.parts))
+        assertTrue(nativeOnlyMsg.parts.groupMessageParts().isEmpty())
+        assertEquals("", nativeOnlyMsg.parts.copyableText())
+        assertEquals("assistant_short", messageRowContentType(nativeOnlyMsg))
+        val presentations = computeTurnPresentations(listOf(nativeOnlyMsg))
+        assertEquals(1, presentations.size)
+        assertFalse(presentations.single().renderRow)
+        assertFalse(presentations.single().hasVisibleBody)
     }
 }

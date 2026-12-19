@@ -42,6 +42,12 @@ data class ToolCall(
     val thoughtSignature: String? = null,
 )
 
+// 服务端状态链续传锚点（OpenAI Responses `previous_response_id` / Gemini Interactions `previous_interaction_id`）
+data class ServerStateResume(
+    val previousId: String,
+    val ancestorHash: String,
+)
+
 // 一次流式补全请求（不含 HTTP 细节）；modelId = 请求用模型名（wire id，非库主键）
 data class ChatStreamRequest(
     val messages: List<PromptMessage>,
@@ -68,6 +74,8 @@ data class ChatStreamRequest(
     val stream: Boolean = true,
     // 4 级方言合并产物（L1 协议默认 <- L2 Preset <- L3 provider.protocolConfig <- L4 model.capabilityConfig.dialect）。
     val resolvedProfile: DialectProfile? = null,
+    // 可选服务端状态链续传锚点。
+    val serverStateResume: ServerStateResume? = null,
 ) {
     // 返回生效的协议方言配置：优先使用调用方预解析的 4 级结果，缺失时回落提供商级解析。
     fun effectiveProfile(): DialectProfile = resolvedProfile ?: DialectProfile.resolve(provider)

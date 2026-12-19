@@ -236,6 +236,7 @@ internal fun messageRowContentType(message: ChatMessage, streaming: Boolean = fa
                 textChars += part.content.length
                 if (textChars >= AssistantRichTextCharsThreshold) return "assistant_rich"
             }
+            is ChatMessagePart.NativeState -> Unit
             is ChatMessagePart.Thinking,
             is ChatMessagePart.Tool,
             is ChatMessagePart.Hook,

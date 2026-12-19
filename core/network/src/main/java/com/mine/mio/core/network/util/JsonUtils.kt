@@ -45,7 +45,7 @@ internal fun JsonObject.withoutReservedKeys(): JsonObject =
     else JsonObject(filterKeys { it !in RESERVED_REQUEST_KEYS })
 
 private val RESERVED_REQUEST_KEYS = setOf(
-    "model", "messages", "stream", "stream_options",
+    "model", "messages", "stream",
     "input", "contents", "systemInstruction", "system",
     "system_instruction", "system_input",
 )

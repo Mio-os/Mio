@@ -6,6 +6,8 @@ import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -119,6 +121,26 @@ class MessagePartTypeCoverageTest {
                     )
                 },
                 domain = ChatMessagePart.Hook("plugin.review", "turn/before", "并行审校", "注入 1 段上下文", "completed", 42L, false),
+            ),
+            TypeSample(
+                constantName = "NATIVE_STATE",
+                literal = MessagePartType.NATIVE_STATE,
+                row = { id ->
+                    MessagePartEntity(
+                        id, "m1", MessagePartType.NATIVE_STATE, 0,
+                        """{"protocol":"claude","originProviderId":"p1","originModelId":"claude-sonnet-4-6","payload":{"type":"thinking","signature":"sig_1"},"blockOrder":["native","text"]}""",
+                    )
+                },
+                domain = ChatMessagePart.NativeState(
+                    protocol = "claude",
+                    originProviderId = "p1",
+                    originModelId = "claude-sonnet-4-6",
+                    payload = buildJsonObject {
+                        put("type", "thinking")
+                        put("signature", "sig_1")
+                    },
+                    blockOrder = listOf("native", "text"),
+                ),
             ),
         )
 

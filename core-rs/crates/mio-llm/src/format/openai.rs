@@ -1,10 +1,11 @@
 use crate::format::{ChatStreamFormat, HttpRequestSpec};
+use crate::headers::auth_headers_for_profile;
 use crate::types::{ChatStreamEvent, ChatStreamRequest, ReportedTokens, TokenUsage};
 use crate::util::{
-    auth_headers, deep_merge_json, encode_videos_for_format, image_url_for_openai, json_i32,
-    json_i64, json_str, stream_end, without_reserved_keys, ToolCallAcc,
+    deep_merge_json, encode_videos_for_format, image_url_for_openai, json_i32, json_i64, json_str,
+    stream_end, without_reserved_keys, ToolCallAcc,
 };
-use mio_model::VideoInputFormat;
+use mio_model::{MaxTokensField, SystemRoleMode, ThinkingWireMode, VideoInputFormat};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -19,7 +20,8 @@ impl ChatStreamFormat for OpenAiFormat {
     }
 
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
-        let mut headers = auth_headers(&request.provider);
+        let profile = request.effective_profile();
+        let mut headers = auth_headers_for_profile(&request.provider, &profile);
         for (k, v) in &request.extra_headers {
             if !k.trim().is_empty() {
                 headers.push((k.clone(), v.clone()));
@@ -29,19 +31,33 @@ impl ChatStreamFormat for OpenAiFormat {
 
         let mut body = Map::new();
         body.insert("model".into(), Value::String(request.model_id.clone()));
-        body.insert("stream".into(), Value::Bool(true));
-        body.insert(
-            "stream_options".into(),
-            json!({ "include_usage": true }),
-        );
+        body.insert("stream".into(), Value::Bool(request.stream));
+        if request.stream && profile.send_stream_options {
+            body.insert("stream_options".into(), json!({ "include_usage": true }));
+        }
         if let Some(max_tokens) = request.max_tokens {
-            body.insert("max_tokens".into(), json!(max_tokens));
+            let max_key = match profile.max_tokens_field {
+                MaxTokensField::MaxCompletionTokens => "max_completion_tokens",
+                MaxTokensField::MaxTokens | MaxTokensField::MaxOutputTokens => "max_tokens",
+            };
+            body.insert(max_key.into(), json!(max_tokens));
         }
         if let Some(temperature) = request.temperature {
             body.insert("temperature".into(), json!(temperature));
         }
         if let Some(top_p) = request.top_p {
             body.insert("top_p".into(), json!(top_p));
+        }
+        if let Some(key) = profile
+            .prompt_cache_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            body.insert("prompt_cache_key".into(), Value::String(key.to_string()));
+        }
+        if profile.thinking_wire_mode == ThinkingWireMode::ExplicitDisabled {
+            body.insert("reasoning_effort".into(), Value::String("none".to_string()));
         }
 
         if !request.tools.is_empty() {
@@ -76,7 +92,14 @@ impl ChatStreamFormat for OpenAiFormat {
             .enumerate()
             .map(|(idx, msg)| {
                 let mut m = Map::new();
-                m.insert("role".into(), Value::String(msg.role.clone()));
+                let wire_role = if msg.role == "system"
+                    && profile.system_role_mode == SystemRoleMode::Developer
+                {
+                    "developer"
+                } else {
+                    msg.role.as_str()
+                };
+                m.insert("role".into(), Value::String(wire_role.to_string()));
                 if msg.role == "tool" {
                     if let Some(id) = &msg.tool_call_id {
                         m.insert("tool_call_id".into(), Value::String(id.clone()));
@@ -144,7 +167,13 @@ impl ChatStreamFormat for OpenAiFormat {
         body.insert("messages".into(), Value::Array(messages));
 
         let filtered = request.extra_body.as_ref().map(without_reserved_keys);
-        let merged = deep_merge_json(body, filtered.as_ref());
+        let mut merged = deep_merge_json(body, filtered.as_ref());
+        if !request.stream {
+            merged.remove("stream_options");
+        }
+        if profile.thinking_wire_mode == ThinkingWireMode::Omit && profile.preset_id.is_some() {
+            merged.remove("reasoning_effort");
+        }
 
         HttpRequestSpec {
             url: request.provider.request_endpoint(),
@@ -240,10 +269,15 @@ impl ChatStreamFormat for OpenAiFormat {
             .get("prompt_tokens_details")
             .and_then(Value::as_object)
             .and_then(|d| json_i64(d, "cached_tokens"));
+        let reasoning_tokens = u
+            .get("completion_tokens_details")
+            .and_then(Value::as_object)
+            .and_then(|d| json_i64(d, "reasoning_tokens"));
+        let completion = json_i64(u, "completion_tokens").or(reasoning_tokens);
         Some(
             ReportedTokens {
                 input: json_i64(u, "prompt_tokens"),
-                output: json_i64(u, "completion_tokens"),
+                output: completion,
                 read: cached,
                 write: None,
                 exclusive_input: false,

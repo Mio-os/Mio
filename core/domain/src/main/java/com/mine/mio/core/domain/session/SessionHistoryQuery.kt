@@ -108,14 +108,15 @@ class SessionHistoryQuery(private val logs: SessionLogSource, private val messag
         val stored = resolved.firstOrNull { (_, e) -> e.isStoredMessage() } ?: return null
         val messageId = stored.first.message?.id ?: stored.second.field("messageId") ?: return null
         val message = bodies.messageVersion(messageId) ?: return null
-        return message.parts.joinToString("\n\n") { part ->
+        return message.parts.mapNotNull { part ->
             when (part) {
                 is ChatMessagePart.Text -> part.content
                 is ChatMessagePart.Thinking -> part.content
                 is ChatMessagePart.Tool -> part.name + "\n" + part.content
+                is ChatMessagePart.NativeState -> null
                 else -> part.toString()
             }
-        }.takeIf { it.isNotEmpty() }
+        }.joinToString("\n\n").takeIf { it.isNotEmpty() }
     }
 
     private fun encodeEventJson(id: String, row: HistoryLine, event: SessionEvent): String =
@@ -135,12 +136,13 @@ class SessionHistoryQuery(private val logs: SessionLogSource, private val messag
             callId != null && event.field("truncated") == "true" -> event.field("replyId")?.let { reply ->
                 bodies.messageVersion(reply)?.parts?.filterIsInstance<ChatMessagePart.Tool>()?.find { it.toolCallId == callId }?.content
             } ?: "完整工具结果缺失"
-            message != null -> message.parts.joinToString("\n") { part -> when (part) {
+            message != null -> message.parts.mapNotNull { part -> when (part) {
                 is ChatMessagePart.Text -> part.content
                 is ChatMessagePart.Thinking -> part.content
                 is ChatMessagePart.Tool -> part.name + "\n" + part.content
+                is ChatMessagePart.NativeState -> null
                 else -> part.toString()
-            } }
+            } }.joinToString("\n")
             else -> event.field("hash")?.let { logs.promptSnapshot(it) ?: "请求快照缺失" }
         }
         listOfNotNull(body?.takeIf(String::isNotEmpty), original.takeUnless { it == "{}" }).joinToString("\n\n").ifEmpty { "暂无" }
