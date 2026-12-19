@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+const MAX_PENDING_OAUTH_SESSIONS: usize = 64;
+
 #[derive(Default)]
 struct McpRuntimeInner {
     connection_states: BTreeMap<String, String>,
@@ -42,6 +44,7 @@ impl McpRuntimeManager {
             reqwest::Client::builder()
                 .connect_timeout(Duration::from_secs(15))
                 .timeout(Duration::from_secs(20))
+                .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .expect("failed to build MCP OAuth HTTP client"),
         );
@@ -134,6 +137,24 @@ impl McpRuntimeManager {
         }
     }
 
+    async fn call_with_401_retry<T, F, Fut>(&self, server_id: &str, mut op: F) -> Result<T, McpRpcError>
+    where
+        F: FnMut(McpCallOptions) -> Fut,
+        Fut: std::future::Future<Output = Result<T, McpRpcError>>,
+    {
+        let opts = self.call_options_for(server_id).await;
+        match op(opts).await {
+            Err(e) if e.status == Some(401) => {
+                if let Some(refreshed) = self.try_refresh_after_401(server_id).await {
+                    op(refreshed).await
+                } else {
+                    Err(e)
+                }
+            }
+            other => other,
+        }
+    }
+
     pub async fn list_tools(&self, server: &McpServer) -> Result<Vec<ToolDefinitionDto>, McpRpcError> {
         {
             let mut g = self.inner.lock().unwrap();
@@ -145,11 +166,14 @@ impl McpRuntimeManager {
             mio_model::McpTransport::Sse => Some("LEGACY_SSE".to_string()),
             mio_model::McpTransport::Stdio => None,
         };
-        let opts = self.call_options_for(&server.id).await;
-        let list_res = match self.client.list_tools_with_options(server, &opts).await {
+        let mut effective_opts = self.call_options_for(&server.id).await;
+        let list_res = match self.client.list_tools_with_options(server, &effective_opts).await {
             Err(e) if e.status == Some(401) => {
                 if let Some(refreshed) = self.try_refresh_after_401(&server.id).await {
-                    self.client.list_tools_with_options(server, &refreshed).await
+                    effective_opts = refreshed;
+                    self.client
+                        .list_tools_with_options(server, &effective_opts)
+                        .await
                 } else {
                     Err(e)
                 }
@@ -208,10 +232,10 @@ impl McpRuntimeManager {
                     g.cached_tools.insert(server.id.clone(), dtos.clone());
                     g.cached_servers.insert(server.id.clone(), server.clone());
                 }
-                // 自动尝试探测 SEP-2640 skills/list（不支持该扩展的旧 MCP 服务静默忽略）
+                // 自动尝试探测 SEP-2640 skills/list（使用可能刚刷新后的 effective_opts；旧 MCP 静默忽略）
                 if let Ok(skill_page) = self
                     .client
-                    .list_skills_with_options(server, None, &opts)
+                    .list_skills_with_options(server, None, &effective_opts)
                     .await
                 {
                     if let Ok(mut g) = self.inner.lock() {
@@ -230,6 +254,7 @@ impl McpRuntimeManager {
                 g.connection_states
                     .insert(server.id.clone(), "Failed".to_string());
                 g.cached_tools.remove(&server.id);
+                g.cached_skills.remove(&server.id);
                 g.server_statuses.insert(
                     server.id.clone(),
                     McpServerStatusDto {
@@ -285,10 +310,12 @@ impl McpRuntimeManager {
         server: &McpServer,
         cursor: Option<&str>,
     ) -> Result<mio_model::McpSkillListResultDto, McpRpcError> {
-        let opts = self.call_options_for(&server.id).await;
         let res = self
-            .client
-            .list_skills_with_options(server, cursor, &opts)
+            .call_with_401_retry(&server.id, |opts| async move {
+                self.client
+                    .list_skills_with_options(server, cursor, &opts)
+                    .await
+            })
             .await?;
         if let Ok(mut g) = self.inner.lock() {
             g.cached_servers.insert(server.id.clone(), server.clone());
@@ -296,10 +323,14 @@ impl McpRuntimeManager {
                 g.cached_skills
                     .insert(server.id.clone(), res.skills.clone());
             } else {
-                g.cached_skills
-                    .entry(server.id.clone())
-                    .or_default()
-                    .extend(res.skills.clone());
+                let entry = g.cached_skills.entry(server.id.clone()).or_default();
+                for skill in &res.skills {
+                    if let Some(pos) = entry.iter().position(|e| e.uri == skill.uri) {
+                        entry[pos] = skill.clone();
+                    } else {
+                        entry.push(skill.clone());
+                    }
+                }
             }
         }
         Ok(res)
@@ -310,10 +341,10 @@ impl McpRuntimeManager {
         server: &McpServer,
         uri: &str,
     ) -> Result<mio_model::McpSkillEntryDto, McpRpcError> {
-        let opts = self.call_options_for(&server.id).await;
         let entry = self
-            .client
-            .get_skill_with_options(server, uri, &opts)
+            .call_with_401_retry(&server.id, |opts| async move {
+                self.client.get_skill_with_options(server, uri, &opts).await
+            })
             .await?;
         if let Ok(mut g) = self.inner.lock() {
             g.cached_servers.insert(server.id.clone(), server.clone());
@@ -326,10 +357,12 @@ impl McpRuntimeManager {
         server: &McpServer,
         uri: &str,
     ) -> Result<Vec<mio_model::McpDirectoryEntryDto>, McpRpcError> {
-        let opts = self.call_options_for(&server.id).await;
-        self.client
-            .read_directory_with_options(server, uri, &opts)
-            .await
+        self.call_with_401_retry(&server.id, |opts| async move {
+            self.client
+                .read_directory_with_options(server, uri, &opts)
+                .await
+        })
+        .await
     }
 
     pub async fn read_skill_file_verified(
@@ -338,10 +371,12 @@ impl McpRuntimeManager {
         uri: &str,
         expected_sha256: Option<&str>,
     ) -> Result<mio_model::McpReadSkillFileResponseDto, McpRpcError> {
-        let opts = self.call_options_for(&server.id).await;
-        self.client
-            .read_skill_file_verified_with_options(server, uri, expected_sha256, &opts)
-            .await
+        self.call_with_401_retry(&server.id, |opts| async move {
+            self.client
+                .read_skill_file_verified_with_options(server, uri, expected_sha256, &opts)
+                .await
+        })
+        .await
     }
 
     pub async fn read_resource(
@@ -349,20 +384,22 @@ impl McpRuntimeManager {
         server: &McpServer,
         uri: &str,
     ) -> Result<McpAppResourceDto, McpRpcError> {
-        let opts = self.call_options_for(&server.id).await;
-        self.client
-            .read_resource_with_options(server, uri, &opts)
-            .await
+        self.call_with_401_retry(&server.id, |opts| async move {
+            self.client
+                .read_resource_with_options(server, uri, &opts)
+                .await
+        })
+        .await
     }
 
     pub async fn list_prompts(
         &self,
         server: &McpServer,
     ) -> Result<Vec<mio_model::McpPromptDto>, McpRpcError> {
-        let opts = self.call_options_for(&server.id).await;
-        self.client
-            .list_prompts_with_options(server, &opts)
-            .await
+        self.call_with_401_retry(&server.id, |opts| async move {
+            self.client.list_prompts_with_options(server, &opts).await
+        })
+        .await
     }
 
     pub async fn get_prompt(
@@ -371,20 +408,22 @@ impl McpRuntimeManager {
         name: &str,
         arguments: &BTreeMap<String, String>,
     ) -> Result<mio_model::McpGetPromptResultDto, McpRpcError> {
-        let opts = self.call_options_for(&server.id).await;
-        self.client
-            .get_prompt_with_options(server, name, arguments, &opts)
-            .await
+        self.call_with_401_retry(&server.id, |opts| async move {
+            self.client
+                .get_prompt_with_options(server, name, arguments, &opts)
+                .await
+        })
+        .await
     }
 
     pub async fn list_resources(
         &self,
         server: &McpServer,
     ) -> Result<Vec<mio_model::McpResourceEntryDto>, McpRpcError> {
-        let opts = self.call_options_for(&server.id).await;
-        self.client
-            .list_resources_with_options(server, &opts)
-            .await
+        self.call_with_401_retry(&server.id, |opts| async move {
+            self.client.list_resources_with_options(server, &opts).await
+        })
+        .await
     }
 
     pub async fn call_app_tool(
@@ -393,10 +432,12 @@ impl McpRuntimeManager {
         name: &str,
         arguments: &Map<String, Value>,
     ) -> Result<Value, McpRpcError> {
-        let opts = self.call_options_for(&server.id).await;
-        self.client
-            .call_app_tool_with_options(server, name, arguments, &opts)
-            .await
+        self.call_with_401_retry(&server.id, |opts| async move {
+            self.client
+                .call_app_tool_with_options(server, name, arguments, &opts)
+                .await
+        })
+        .await
     }
 
     /// 供 Agent 主循环执行 MCP 工具：解析多模态结果、401 刷新重试一次、自动轮询 MCP Tasks，
@@ -466,23 +507,35 @@ impl McpRuntimeManager {
         self.prune_expired_pending_oauth();
         let meta = discover_metadata(&self.http, &base, www_authenticate).await?;
         let client_id = if let Some(ref reg_url) = meta.registration_endpoint {
-            register_client(&self.http, reg_url).await?
+            register_client(&self.http, reg_url, Some(&base)).await?
         } else {
             "mio".to_string()
         };
         let pkce = generate_pkce();
         let authorize_url = build_authorize_url(&meta, &client_id, &pkce)?;
-        self.pending_oauth.lock().unwrap().insert(
-            pkce.state.clone(),
-            PendingOAuthSession {
-                server_id: server.id.clone(),
-                token_endpoint: meta.token_endpoint,
-                client_id,
-                code_verifier: pkce.verifier,
-                resource: meta.resource,
-                created_at_ms: now_epoch_ms(),
-            },
-        );
+        {
+            let mut guard = self.pending_oauth.lock().unwrap();
+            if guard.len() >= MAX_PENDING_OAUTH_SESSIONS {
+                if let Some(oldest_key) = guard
+                    .iter()
+                    .min_by_key(|(_, s)| s.created_at_ms)
+                    .map(|(k, _)| k.clone())
+                {
+                    guard.remove(&oldest_key);
+                }
+            }
+            guard.insert(
+                pkce.state.clone(),
+                PendingOAuthSession {
+                    server_id: server.id.clone(),
+                    token_endpoint: meta.token_endpoint,
+                    client_id,
+                    code_verifier: pkce.verifier,
+                    resource: meta.resource,
+                    created_at_ms: now_epoch_ms(),
+                },
+            );
+        }
         Ok(authorize_url)
     }
 

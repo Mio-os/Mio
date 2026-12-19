@@ -250,6 +250,25 @@ where
     Ok(parsed)
 }
 
+/// 同步校验外部/回调 URL 的协议与 SSRF 边界（无条件阻断非 `http(s)`、userinfo、云元数据与链路本地，
+/// 仅在同源于 `allowed_origin_base_url` 时放行本机/内网开发地址）。
+pub fn validate_outbound_url_sync(
+    url: &str,
+    allowed_origin_base_url: Option<&str>,
+    label: &str,
+) -> Result<reqwest::Url, LlmError> {
+    validate_media_download_url_parsed(url, allowed_origin_base_url, label).map(|(parsed, _)| parsed)
+}
+
+/// 异步校验外部 URL 的协议、字面量地址与 DNS 解析 IP（防 DNS 重绑定与 IMDS/内网 SSRF）。
+pub async fn validate_outbound_url_async(
+    url: &str,
+    allowed_origin_base_url: Option<&str>,
+    label: &str,
+) -> Result<reqwest::Url, LlmError> {
+    validate_media_download_url_async(url, allowed_origin_base_url, label).await
+}
+
 pub(crate) async fn validate_media_download_url_async(
     media_url: &str,
     allowed_provider_base_url: Option<&str>,
