@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { extractPluginUi } from "@/api/pluginAdapter";
 import type { InstalledPlugin } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
@@ -214,7 +214,7 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
     };
   }, [pluginId, entryPath, client]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pluginId || !client || !html) return;
     let cancelled = false;
     function postIfCurrent(targetWin: Window | null, payload: unknown) {

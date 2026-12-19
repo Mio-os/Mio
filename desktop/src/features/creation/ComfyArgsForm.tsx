@@ -18,10 +18,15 @@ interface ComfyArgsFormProps {
   onChange: Dispatch<SetStateAction<Record<string, string>>>;
 }
 
+const MAX_COMFY_IMAGE_BYTES = 40 * 1024 * 1024;
+
 function fileToBase64(file: File): Promise<string> {
+  if (file.size > MAX_COMFY_IMAGE_BYTES) {
+    return Promise.reject(new Error(`图片超过 40 MB 上限（${(file.size / 1024 / 1024).toFixed(1)} MB）`));
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onloadend = () => {
+    reader.onload = () => {
       const str = String(reader.result || "");
       const idx = str.indexOf(",");
       resolve(idx >= 0 ? str.slice(idx + 1) : str);
