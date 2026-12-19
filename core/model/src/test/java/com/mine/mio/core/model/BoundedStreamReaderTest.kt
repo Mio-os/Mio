@@ -1,6 +1,7 @@
 package com.mine.mio.core.model
 
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -45,6 +46,19 @@ class BoundedStreamReaderTest {
             assertArrayEquals(valid, okTarget.readBytes())
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `copyStreamBounded enforces exact cap and rejects oversize streams`() {
+        val exact = ByteArray(1024) { 5 }
+        val okOut = ByteArrayOutputStream()
+        assertEquals(1024L, copyStreamBounded(ByteArrayInputStream(exact), okOut, maxBytes = 1024L, label = "图片"))
+        assertArrayEquals(exact, okOut.toByteArray())
+
+        val tooBig = ByteArray(1025) { 9 }
+        assertThrows(IllegalArgumentException::class.java) {
+            copyStreamBounded(ByteArrayInputStream(tooBig), ByteArrayOutputStream(), maxBytes = 1024L, label = "图片")
         }
     }
 
