@@ -34,7 +34,14 @@ internal class RemoteNodeSnapshotStore(
     private val maxSessionBytes: Long = DEFAULT_MAX_SESSION_BYTES,
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val asyncWrites: Boolean = true,
-    private val readTextFn: (File) -> String = { it.readText(Charsets.UTF_8) },
+    private val readTextFn: (File) -> String = { file ->
+        file.inputStream().use { input ->
+            String(
+                com.mine.mio.core.model.readStreamBounded(input, MAX_SWR_FILE_BYTES, "SWR 缓存"),
+                Charsets.UTF_8,
+            )
+        }
+    },
 ) : AutoCloseable {
 
     @Serializable
@@ -282,6 +289,7 @@ internal class RemoteNodeSnapshotStore(
         const val SCHEMA_VERSION = 1
         const val DEFAULT_MAX_SWR_SESSIONS = 12
         const val DEFAULT_MAX_SESSION_BYTES = 6L * 1024L * 1024L
+        const val MAX_SWR_FILE_BYTES = 8 * 1024 * 1024
         private val UNSAFE_CHARS = Regex("[^a-zA-Z0-9._-]")
         private val SESSION_ENVELOPE_SERIALIZER = Envelope.serializer(TimelineWindow.serializer())
     }
