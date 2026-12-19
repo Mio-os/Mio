@@ -600,9 +600,21 @@ impl WorkEnvStore {
                 format!("{dir_prefix}/{final_name}")
             };
             let target = resolve_safe_path(&root, &candidate_rel).ok()?;
-            if fs::symlink_metadata(&target).is_err() {
-                fs::write(&target, bytes).ok()?;
-                return Some(candidate_rel);
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&target)
+            {
+                Ok(mut f) => {
+                    use std::io::Write;
+                    if f.write_all(bytes).is_err() {
+                        let _ = fs::remove_file(&target);
+                        return None;
+                    }
+                    return Some(candidate_rel);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(_) => return None,
             }
             final_name = match ext {
                 Some(e) => format!("{stem} ({idx}).{e}"),

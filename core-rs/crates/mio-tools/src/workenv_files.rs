@@ -581,7 +581,20 @@ impl Tool for WorkEnvDeleteFileTool {
         let rel_owned = rel.to_string();
         let target_bg = target.clone();
         let local = tokio::task::spawn_blocking(move || -> Result<ToolResult, std::io::Error> {
-            if target_bg.is_dir() {
+            let meta = fs::symlink_metadata(&target_bg)?;
+            let ft = meta.file_type();
+            if ft.is_symlink() {
+                #[cfg(windows)]
+                {
+                    if let Err(file_err) = fs::remove_file(&target_bg) {
+                        fs::remove_dir(&target_bg).map_err(|_| file_err)?;
+                    }
+                }
+                #[cfg(not(windows))]
+                {
+                    fs::remove_file(&target_bg)?;
+                }
+            } else if ft.is_dir() {
                 fs::remove_dir_all(&target_bg)?;
             } else {
                 fs::remove_file(&target_bg)?;
@@ -742,5 +755,51 @@ mod tests {
         assert_eq!(n_skip, READ_MAX_LINE_BYTES * 2);
         assert!(!trunc_skip);
         assert!(buf.is_empty());
+    }
+
+    #[tokio::test]
+    async fn delete_file_tool_unlinks_directory_link_without_deleting_target_contents() {
+        let base = std::env::temp_dir().join(format!("mio-del-link-{}", uuid::Uuid::new_v4()));
+        let target_dir = base.join("real_dir");
+        std::fs::create_dir_all(&target_dir).unwrap();
+        let victim = target_dir.join("keep.txt");
+        std::fs::write(&victim, "precious").unwrap();
+
+        let link = base.join("alias_dir");
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&target_dir, &link).is_ok();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_dir(&target_dir, &link).is_ok()
+            || std::process::Command::new("cmd")
+                .args([
+                    "/C",
+                    "mklink",
+                    "/J",
+                    &link.to_string_lossy(),
+                    &target_dir.to_string_lossy(),
+                ])
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+        assert!(linked, "failed to create test directory link");
+
+        let ctx = ToolCallContext {
+            workspace_root: base.clone(),
+            ..ToolCallContext::default()
+        };
+        let mut args = Map::new();
+        args.insert("path".into(), json!("alias_dir"));
+        let res = WorkEnvDeleteFileTool.invoke(&args, &ctx).await;
+        assert!(!res.is_error, "expected link deletion ok, got: {}", res.text);
+        assert!(
+            std::fs::symlink_metadata(&link).is_err(),
+            "link itself must be removed"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&victim).unwrap(),
+            "precious",
+            "target directory contents must remain untouched"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

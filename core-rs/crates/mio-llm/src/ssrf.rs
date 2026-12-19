@@ -57,14 +57,26 @@ fn unwrap_ipv6_embedded_ipv4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
     if let Some(v4) = v6.to_ipv4_mapped() {
         return Some(v4);
     }
-    // IPv4-compatible IPv6（如 `::127.0.0.1`、`::169.254.169.254`）；排除 `::` 与 `::1` 由 IPv6 自身语义处理
     let s = v6.segments();
+    // IPv4-compatible IPv6（如 `::127.0.0.1`、`::169.254.169.254`）；排除 `::` 与 `::1` 由 IPv6 自身语义处理
     if s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0 {
         let [a, b] = s[6].to_be_bytes();
         let [c, d] = s[7].to_be_bytes();
         if !(a == 0 && b == 0 && c == 0 && d <= 1) {
             return Some(Ipv4Addr::new(a, b, c, d));
         }
+    }
+    // RFC 6052 Well-Known NAT64 (`64:ff9b::/96`) 与 RFC 8215 本地 NAT64 (`64:ff9b:1::/48` 末尾 32 位嵌 IPv4)
+    if s[0] == 0x0064
+        && s[1] == 0xff9b
+        && (s[2] == 0 || s[2] == 0x0001)
+        && s[3] == 0
+        && s[4] == 0
+        && s[5] == 0
+    {
+        let [a, b] = s[6].to_be_bytes();
+        let [c, d] = s[7].to_be_bytes();
+        return Some(Ipv4Addr::new(a, b, c, d));
     }
     None
 }
@@ -108,13 +120,17 @@ pub(crate) fn is_blocked_ssrf_ip(ip: IpAddr) -> bool {
         IpAddr::V4(v4) => is_blocked_ssrf_ipv4(v4),
         IpAddr::V6(v6) => {
             if let Some(v4) = unwrap_ipv6_embedded_ipv4(v6) {
-                return is_blocked_ssrf_ipv4(v4);
+                if is_blocked_ssrf_ipv4(v4) {
+                    return true;
+                }
             }
+            let s = v6.segments();
             v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
-                || (v6.segments()[0] & 0xfe00) == 0xfc00
-                || (v6.segments()[0] & 0xffc0) == 0xfe80
+                || (s[0] & 0xfe00) == 0xfc00
+                || (s[0] & 0xffc0) == 0xfe80
+                || (s[0] == 0x0064 && s[1] == 0xff9b && s[2] == 0x0001) // RFC 8215 local-use NAT64
         }
     }
 }
@@ -752,13 +768,25 @@ mod tests {
             "::ffff:169.254.169.254",
             "::ffff:224.0.0.1",
             "::169.254.169.254",
+            "64:ff9b::169.254.169.254",
+            "64:ff9b:1::169.254.169.254",
         ] {
             let ip: IpAddr = IpAddr::V6(always_v6.parse().unwrap());
             assert!(is_always_blocked_ssrf_ip(ip), "always blocked v6: {always_v6}");
             assert!(is_blocked_ssrf_ip(ip), "blocked v6: {always_v6}");
         }
 
-        for private_only_v6 in ["::1", "fc00::1", "fd12::1", "::ffff:127.0.0.1", "::127.0.0.1"] {
+        for private_only_v6 in [
+            "::1",
+            "fc00::1",
+            "fd12::1",
+            "::ffff:127.0.0.1",
+            "::127.0.0.1",
+            "64:ff9b::127.0.0.1",
+            "64:ff9b::10.0.0.1",
+            "64:ff9b:1::8.8.8.8",
+            "64:ff9b:1:2::1",
+        ] {
             let ip: IpAddr = IpAddr::V6(private_only_v6.parse().unwrap());
             assert!(
                 !is_always_blocked_ssrf_ip(ip),

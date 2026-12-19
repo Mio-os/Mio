@@ -5,7 +5,6 @@ use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
 use regex::{Regex, RegexBuilder};
 use serde_json::{json, Map, Value};
-use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -193,7 +192,11 @@ impl WebGrabClient {
             }
         }
         let mut buf = Vec::new();
-        while let Ok(Some(chunk)) = resp.chunk().await {
+        while let Some(chunk) = resp
+            .chunk()
+            .await
+            .map_err(|e| format!("读取网页内容中断：{e}"))?
+        {
             let remaining = MAX_DOWNLOAD_BYTES.saturating_sub(buf.len());
             if remaining == 0 {
                 break;
@@ -483,6 +486,14 @@ impl Tool for WebGrabTool {
                 Ok(u) => u,
                 Err(e) => return ToolResult::err(e),
             };
+            let parsed_url = match reqwest::Url::parse(&url_ok) {
+                Ok(u) => u,
+                Err(e) => return ToolResult::err(format!("网页地址解析失败（{url_ok}）：{e}")),
+            };
+            // 离屏 WebView / 宿主机后端前同样强制走统一公网 SSRF 闸门，防内网/回环/云元数据探测。
+            if let Err(e) = validate_public_web_url(&parsed_url).await {
+                return ToolResult::err(e);
+            }
             match backend.fetch_page(&url_ok, format).await {
                 Ok(rendered) if !rendered.trim().is_empty() => {
                     let limit = max_chars.clamp(500, 64_000);
@@ -630,66 +641,13 @@ pub fn apply_script_filter(text: &str, script: &str) -> Result<String, String> {
     Ok(matched.join("\n"))
 }
 
-fn is_disallowed_web_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let o = v4.octets();
-            v4.is_loopback()
-                || v4.is_private()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4.is_multicast()
-                || (o[0] == 100 && (o[1] & 0xc0) == 64) // CGNAT 100.64.0.0/10
-        }
-        IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return is_disallowed_web_ip(IpAddr::V4(v4));
-            }
-            v6.is_loopback()
-                || v6.is_unspecified()
-                || v6.is_multicast()
-                || (v6.segments()[0] & 0xfe00) == 0xfc00 // ULA fc00::/7
-                || (v6.segments()[0] & 0xffc0) == 0xfe80 // link-local fe80::/10
-        }
-    }
-}
-
-/// 网页抓取专用 SSRF 公网闸门：只允许 http/https，并拦截回环/私网/云元数据/IPv4-mapped IPv6（含 DNS 解析复核）。
+/// 网页抓取专用 SSRF 公网闸门：复用 `mio_llm::validate_outbound_url_async` 单一真相，
+/// 只允许无 userinfo 的 http/https 公网地址，拦截回环/私网/云元数据/IPv4-mapped/IPv4-compatible/NAT64（含 DNS 解析复核）。
 pub async fn validate_public_web_url(url: &reqwest::Url) -> Result<(), String> {
-    let scheme = url.scheme().to_ascii_lowercase();
-    if scheme != "http" && scheme != "https" {
-        return Err(format!("SSRF 防护：不支持的网页协议「{scheme}」"));
-    }
-    let host = url
-        .host_str()
-        .ok_or_else(|| "网页地址缺少主机名".to_string())?
-        .to_ascii_lowercase();
-    let bare = host.trim_start_matches('[').trim_end_matches(']');
-    if bare == "localhost"
-        || bare.ends_with(".localhost")
-        || bare == "metadata.google.internal"
-    {
-        return Err(format!("SSRF 防护：禁止网页抓取访问本机或云元数据域名「{bare}」"));
-    }
-    if let Ok(ip) = bare.parse::<IpAddr>() {
-        if is_disallowed_web_ip(ip) {
-            return Err(format!("SSRF 防护：禁止网页抓取访问内网/回环/元数据地址「{ip}」"));
-        }
-        return Ok(());
-    }
-    let port = url.port_or_known_default().unwrap_or(80);
-    if let Ok(addrs) = tokio::net::lookup_host((bare, port)).await {
-        for addr in addrs {
-            if is_disallowed_web_ip(addr.ip()) {
-                return Err(format!(
-                    "SSRF 防护：域名「{bare}」解析到受限地址 {}，已拒绝抓取",
-                    addr.ip()
-                ));
-            }
-        }
-    }
-    Ok(())
+    mio_llm::validate_outbound_url_async(url.as_str(), None, "网页抓取")
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("SSRF 防护：{e}"))
 }
 
 #[cfg(test)]
@@ -710,6 +668,10 @@ mod tests {
             "http://100.64.0.1/",
             "http://[::1]:8765/",
             "http://[::ffff:127.0.0.1]:8765/",
+            "http://[64:ff9b::127.0.0.1]/",
+            "http://[64:ff9b::169.254.169.254]/latest/meta-data/",
+            "http://metadata.goog/",
+            "https://user:pass@93.184.216.34/",
             "http://0.0.0.0/",
             "file:///etc/passwd",
         ] {
@@ -721,6 +683,46 @@ mod tests {
         }
         let ok_url = reqwest::Url::parse("https://93.184.216.34/docs").unwrap();
         assert!(validate_public_web_url(&ok_url).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn web_grab_tool_blocks_ssrf_before_invoking_offscreen_backend() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        struct CountingBackend(Arc<AtomicUsize>);
+        #[async_trait]
+        impl WebGrabBackend for CountingBackend {
+            async fn fetch_page(&self, _url: &str, _format: &str) -> Result<String, String> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Ok("should never be reached".to_string())
+            }
+            async fn google_lens_upload(&self, _image_bytes: &[u8]) -> Result<String, String> {
+                Ok(String::new())
+            }
+        }
+
+        let hits = Arc::new(AtomicUsize::new(0));
+        let tool = WebGrabTool {
+            client: WebGrabClient::new(),
+            backend: Some(Arc::new(CountingBackend(hits.clone()))),
+        };
+        let ctx = ToolCallContext::default();
+        for blocked in [
+            "http://127.0.0.1:8765/api/v1/config",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[64:ff9b::127.0.0.1]/secret",
+        ] {
+            let mut args = Map::new();
+            args.insert("url".into(), json!(blocked));
+            let res = tool.invoke(&args, &ctx).await;
+            assert!(res.is_error, "expected SSRF rejection for {blocked}");
+            assert!(res.text.contains("SSRF"), "unexpected text for {blocked}: {}", res.text);
+        }
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            0,
+            "offscreen WebGrabBackend must NEVER be called for SSRF-blocked URLs"
+        );
     }
 
     #[tokio::test]
