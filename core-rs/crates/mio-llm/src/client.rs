@@ -6,8 +6,8 @@ use crate::retry::{
 };
 use crate::types::{ChatStreamEvent, ChatStreamRequest, LlmError};
 use crate::wire_trace::{
-    build_dedup_json_headers, format_http_error, HttpWireTrace, SharedWireTrace, WireLogObserver,
-    MAX_ERROR_BODY_BYTES,
+    build_dedup_json_headers, extract_error_detail, format_http_error, HttpWireTrace,
+    SharedWireTrace, WireLogObserver, MAX_ERROR_BODY_BYTES,
 };
 use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
@@ -442,7 +442,24 @@ impl LlmClient {
         }
 
         let mut driver = StreamDriver::new(format);
-        let mut es_stream = response.bytes_stream().eventsource();
+        // 仅采样前 4 KiB 原始响应字节：当代理网关返回 HTTP 200 非 SSE 载荷（如 JSON 错误体或 HTML 502 页）
+        // 导致 eventsource 未解析出任何帧时，还原真实错误并写入抓包，不中断正常流式解析。
+        const RAW_HEAD_PEEK_CAP: usize = 4096;
+        let raw_head: Arc<Mutex<Vec<u8>>> = Arc::new(Mutex::new(Vec::new()));
+        let raw_head_tap = Arc::clone(&raw_head);
+        let mut es_stream = response
+            .bytes_stream()
+            .inspect(move |res| {
+                if let Ok(bytes) = res {
+                    if let Ok(mut buf) = raw_head_tap.lock() {
+                        if buf.len() < RAW_HEAD_PEEK_CAP {
+                            let take = (RAW_HEAD_PEEK_CAP - buf.len()).min(bytes.len());
+                            buf.extend_from_slice(&bytes[..take]);
+                        }
+                    }
+                }
+            })
+            .eventsource();
         let mut saw_first_event = false;
 
         loop {
@@ -509,6 +526,30 @@ impl LlmClient {
             }
             if should_stop {
                 break;
+            }
+        }
+
+        if !saw_first_event {
+            let head_bytes = raw_head
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            if !head_bytes.is_empty() {
+                let head_text = String::from_utf8_lossy(&head_bytes);
+                if let Some(wt) = wire_trace {
+                    if let Ok(mut guard) = wt.lock() {
+                        guard.append_response_chunk(&head_text);
+                    }
+                }
+                if let Some(detail) = extract_error_detail(&head_text) {
+                    return Err(LlmError::Protocol(format!("上游返回非流式错误：{detail}")));
+                }
+                let snippet: String = head_text.trim().chars().take(200).collect();
+                if !snippet.is_empty() {
+                    return Err(LlmError::Protocol(format!(
+                        "上游返回非 SSE 响应：{snippet}"
+                    )));
+                }
             }
         }
 
@@ -1012,5 +1053,52 @@ mod tests {
             .await
             .expect("custom registry stream must succeed");
         assert_eq!(text, "evt-77:ok");
+    }
+
+    #[tokio::test]
+    async fn http_200_non_sse_json_error_surfaces_upstream_error_and_records_wire_trace() {
+        let app = Router::new().route(
+            "/messages",
+            post(|| async {
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"error":{"message":"Quota exceeded on proxy"}}"#))
+                    .unwrap()
+                    .into_response()
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let client = test_client();
+        let req = test_claude_request(format!("http://{addr}"));
+        let trace = Arc::new(Mutex::new(HttpWireTrace::default()));
+        let (tx, _rx) = mpsc::channel(16);
+        let err = client
+            .stream_with_retry_traced(
+                &req,
+                CancellationToken::new(),
+                &fast_retry_config(),
+                &tx,
+                Some(Arc::clone(&trace)),
+                |_, _, _| {},
+            )
+            .await
+            .expect_err("HTTP 200 JSON error must fail with upstream detail");
+
+        let msg = err.to_string();
+        assert!(
+            msg.contains("Quota exceeded on proxy"),
+            "expected upstream error message, got: {msg}"
+        );
+        let recorded = trace.lock().unwrap().response_body.clone().unwrap_or_default();
+        assert!(
+            recorded.contains("Quota exceeded on proxy"),
+            "expected wire_trace to capture non-SSE body, got: {recorded}"
+        );
     }
 }

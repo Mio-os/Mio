@@ -110,14 +110,19 @@ impl ChatStreamFormat for GeminiInteractionsFormat {
             gen_cfg.insert("thinking_level".into(), Value::String("minimal".into()));
             gen_cfg.insert("thinking_summaries".into(), Value::String("none".into()));
         }
+        let use_search = request.native_web_search == Some(NativeWebSearch::Gemini);
+        let use_url_ctx = profile.enable_url_context;
+        let use_code_exec = profile.enable_code_execution;
+        let has_any_tools =
+            use_search || use_url_ctx || use_code_exec || !request.tools.is_empty();
+        if request.disable_tool_calls && has_any_tools {
+            gen_cfg.insert("tool_choice".into(), Value::String("none".into()));
+        }
         if !gen_cfg.is_empty() {
             body.insert("generation_config".into(), Value::Object(gen_cfg));
         }
 
-        let use_search = request.native_web_search == Some(NativeWebSearch::Gemini);
-        let use_url_ctx = profile.enable_url_context;
-        let use_code_exec = profile.enable_code_execution;
-        if use_search || use_url_ctx || use_code_exec || !request.tools.is_empty() {
+        if has_any_tools {
             let mut tools = Vec::new();
             if use_search {
                 tools.push(json!({ "type": "google_search" }));
@@ -530,10 +535,16 @@ mod tests {
         assert_eq!(spec.body["model"], "gemini-3-flash");
         assert_eq!(spec.body["store"], false);
         assert_eq!(spec.body["system_input"], "You are Mio.");
+        assert!(spec.body["generation_config"].get("tool_choice").is_none());
         let tools = spec.body["tools"].as_array().unwrap();
         assert_eq!(tools[0], json!({ "type": "google_search" }));
         assert_eq!(tools[1], json!({ "type": "url_context" }));
         assert_eq!(tools[2], json!({ "type": "code_execution" }));
+
+        let mut soft_landing_req = req.clone();
+        soft_landing_req.disable_tool_calls = true;
+        let soft_spec = GeminiInteractionsFormat.build_request(&soft_landing_req);
+        assert_eq!(soft_spec.body["generation_config"]["tool_choice"], "none");
 
         let resume = build_resume_stream_request(&req.provider, &profile, "int_1", "evt_42", &BTreeMap::new());
         assert_eq!(
