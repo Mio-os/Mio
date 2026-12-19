@@ -400,6 +400,10 @@ impl MemoryAutoExtractor {
             transcript
         );
 
+        let resolved_profile = Some(mio_model::DialectProfile::resolve(
+            &provider,
+            &model.capability_config,
+        ));
         let req = ChatStreamRequest {
             messages: vec![
                 PromptMessage::text("system", system_prompt),
@@ -416,6 +420,9 @@ impl MemoryAutoExtractor {
             video_input_format: None,
             native_web_search: None,
             disable_tool_calls: false,
+            stream: true,
+            resolved_profile,
+            server_state_resume: None,
         };
 
         let raw = self
@@ -841,6 +848,7 @@ mod tests {
             enabled: true,
             kind: mio_model::ProviderKind::Model,
             thinking_passback: false,
+            protocol_config: String::new(),
         };
         let dummy_model = ModelInfo {
             id: "m1".into(),

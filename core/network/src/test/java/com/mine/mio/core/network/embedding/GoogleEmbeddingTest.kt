@@ -191,12 +191,43 @@ class GoogleEmbeddingTest {
     }
 
     @Test
-    fun `反例：不支持的提供商类型 Claude 明确拒绝`() {
-        val provider = Provider("p-c", "Claude", ProviderType.Claude, apiKey = "k")
-        val ex = assertThrows(IllegalStateException::class.java) {
-            runBlocking { repo.embed(provider, "claude-3", listOf("a")) }
+    fun `反例：不支持的提供商类型 Claude 与 OpenAIResponses 明确拒绝`() {
+        for (unsupported in listOf(ProviderType.Claude, ProviderType.OpenAIResponses)) {
+            val provider = Provider("p-u", unsupported.name, unsupported, apiKey = "k")
+            val ex = assertThrows(IllegalStateException::class.java) {
+                runBlocking { repo.embed(provider, "m-1", listOf("a")) }
+            }
+            assertTrue(ex.message.orEmpty().contains(unsupported.name), "got: ${ex.message}")
         }
-        assertTrue(ex.message.orEmpty().contains("Claude"), "got: ${ex.message}")
+    }
+
+    @Test
+    fun `正例：GeminiInteractions 同样路由至 embedGemini 并携带 x-goog-api-key`() {
+        val responseJson = """{"embeddings":[{"values":[0.2,0.8]}]}"""
+        withServer(200, responseJson) { baseUrl, captured ->
+            val provider = Provider(
+                id = "p-gi-emb",
+                name = "Gemini Interactions",
+                type = ProviderType.GeminiInteractions,
+                baseUrl = baseUrl,
+                apiKey = "  sk-gi-key  ",
+            )
+            val vectors = runBlocking {
+                repo.embed(
+                    provider = provider,
+                    modelName = "text-embedding-004",
+                    texts = listOf("interactions doc"),
+                    dimensions = 512,
+                    inputType = EmbeddingInputType.QUERY,
+                )
+            }
+            assertEquals(1, vectors.size)
+            assertArrayEquals(floatArrayOf(0.2f, 0.8f), vectors[0], 1e-6f)
+            val req = captured.get()!!
+            assertEquals("/v1beta/models/text-embedding-004:batchEmbedContents", req.path)
+            assertEquals("sk-gi-key", req.apiKeyHeader)
+            assertNull(req.authHeader)
+        }
     }
 
     @Test

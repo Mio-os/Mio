@@ -130,7 +130,9 @@ pub fn classify_retry(
     }
 
     match err {
-        LlmError::Cancelled | LlmError::InvalidUrl(_) => RetryDecision::Stop,
+        LlmError::Cancelled | LlmError::InvalidUrl(_) | LlmError::UnsupportedTransport(_) => {
+            RetryDecision::Stop
+        }
         LlmError::Timeout(_) | LlmError::Connect(_) | LlmError::Network(_) => {
             RetryDecision::Retry(compute_backoff(retries_so_far, None, config))
         }
@@ -186,6 +188,7 @@ pub fn retry_reason(err: &LlmError) -> String {
             code => format!("服务端错误 {code}"),
         },
         LlmError::InvalidUrl(_) => "Base URL 格式无效".to_string(),
+        LlmError::UnsupportedTransport(_) => "传输模式不受支持".to_string(),
         LlmError::Timeout(_) => "请求超时".to_string(),
         LlmError::Connect(_) => "无法连接服务器".to_string(),
         LlmError::Network(_) => "网络断开".to_string(),
@@ -395,5 +398,12 @@ mod tests {
             classify_retry(&normal_429, false, cfg.max_retries, &cfg),
             RetryDecision::Stop
         );
+
+        let unsupported = LlmError::UnsupportedTransport("ws disabled".into());
+        assert_eq!(
+            classify_retry(&unsupported, false, 0, &cfg),
+            RetryDecision::Stop
+        );
+        assert_eq!(retry_reason(&unsupported), "传输模式不受支持");
     }
 }

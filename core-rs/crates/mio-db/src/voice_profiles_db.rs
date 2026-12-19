@@ -237,8 +237,8 @@ pub fn replace_voice_profiles(
             let pid = Uuid::new_v4().to_string();
             let enc = cipher.try_encrypt(&api_key).map_err(DbError::Rejected)?;
             tx.execute(
-                "INSERT INTO provider (id, name, provider_type, base_url, api_key, path, enabled, sort_order, provider_kind, thinking_passback)
-                 VALUES (?1, ?2, 'OpenAI', ?3, ?4, '', 1, ?5, 'VOICE', 0)",
+                "INSERT INTO provider (id, name, provider_type, base_url, api_key, path, enabled, sort_order, provider_kind, thinking_passback, protocol_config)
+                 VALUES (?1, ?2, 'OpenAI', ?3, ?4, '', 1, ?5, 'VOICE', 0, '')",
                 params![pid, display_name, base_url, enc, next_sort],
             )?;
             next_sort += 1;

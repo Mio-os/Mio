@@ -47,6 +47,7 @@ fn make_provider(provider_type: ProviderType, base_url: &str) -> Provider {
         enabled: true,
         kind: ProviderKind::Model,
         thinking_passback: false,
+        protocol_config: String::new(),
     }
 }
 

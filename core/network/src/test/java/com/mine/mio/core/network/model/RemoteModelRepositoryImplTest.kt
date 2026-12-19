@@ -198,4 +198,42 @@ class RemoteModelRepositoryImplTest {
         assertEquals(ModelType.TTS, voiceTypes["gpt-image-1"])
         assertEquals(ModelType.TTS, voiceTypes["gpt-4o"])
     }
+
+    @Test
+    fun `正例：GeminiInteractions 拉取远端模型走 models 端点而非 interactions 并带 x-goog-api-key`() = runBlocking {
+        var seenUrl: String? = null
+        var seenGoogKey: String? = null
+        var seenAuth: String? = null
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val req = chain.request()
+                seenUrl = req.url.toString()
+                seenGoogKey = req.header("x-goog-api-key")
+                seenAuth = req.header("Authorization")
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(
+                        """{"models":[{"name":"models/gemini-2.5-pro","displayName":"Gemini 2.5 Pro","supportedGenerationMethods":["generateContent"]}]}"""
+                            .toResponseBody("application/json".toMediaType()),
+                    )
+                    .build()
+            }
+            .build()
+        val repo = RemoteModelRepositoryImpl.withClient(client)
+        val gi = Provider(
+            id = "p-gi",
+            name = "GI",
+            type = ProviderType.GeminiInteractions,
+            baseUrl = "http://127.0.0.1:18080/v1",
+            apiKey = "  sk-goog-1  ",
+        )
+        val models = repo.listModels(gi, forceRefresh = true)
+        assertEquals(listOf("gemini-2.5-pro"), models.map { it.wireId })
+        assertEquals("http://127.0.0.1:18080/v1/models?pageSize=100", seenUrl)
+        assertEquals("sk-goog-1", seenGoogKey)
+        assertEquals(null, seenAuth)
+    }
 }

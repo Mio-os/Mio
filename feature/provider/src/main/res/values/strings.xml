@@ -12,6 +12,7 @@
     <string name="provider_type_openai">OpenAI Chat Completions</string>
     <string name="provider_type_openai_responses">OpenAI Responses</string>
     <string name="provider_type_google">Google Gemini</string>
+    <string name="provider_type_gemini_interactions">Google Gemini Interactions</string>
     <string name="provider_type_claude">Anthropic</string>
     <!-- 格式定型（2026-10-20）：创建即定型、配置页只读展示 -->
     <string name="provider_format_label">API 格式</string>

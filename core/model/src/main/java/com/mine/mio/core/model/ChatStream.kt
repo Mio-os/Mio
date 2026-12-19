@@ -64,7 +64,14 @@ data class ChatStreamRequest(
     val extraHeaders: Map<String, String> = emptyMap(),
     // 软着陆禁调标志：保留 tools 声明以保护 KV-Cache 且满足 Claude 历史 tool_use 校验，改由协议下发 tool_choice=none。
     val disableToolCalls: Boolean = false,
-)
+    // 是否启用流式传输（默认 true；保留给非流式探测/压缩路径）。
+    val stream: Boolean = true,
+    // 4 级方言合并产物（L1 协议默认 <- L2 Preset <- L3 provider.protocolConfig <- L4 model.capabilityConfig.dialect）。
+    val resolvedProfile: DialectProfile? = null,
+) {
+    // 返回生效的协议方言配置：优先使用调用方预解析的 4 级结果，缺失时回落提供商级解析。
+    fun effectiveProfile(): DialectProfile = resolvedProfile ?: DialectProfile.resolve(provider)
+}
 
 fun ModelInfo.chatRequest(
     provider: Provider,
@@ -85,6 +92,7 @@ fun ModelInfo.chatRequest(
     nativeWebSearch = resolveNativeWebSearch(provider),
     modelKey = id,
     disableToolCalls = disableToolCalls,
+    resolvedProfile = DialectProfile.resolve(provider, capabilityConfig),
 )
 
 // 流式事件（累积器据此逐字拼装正文/思考/工具调用）

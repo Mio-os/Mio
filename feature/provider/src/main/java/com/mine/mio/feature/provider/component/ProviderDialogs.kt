@@ -17,6 +17,7 @@ internal fun providerTypeName(type: ProviderType): String = when (type) {
     ProviderType.OpenAI -> stringResource(R.string.provider_type_openai)
     ProviderType.OpenAIResponses -> stringResource(R.string.provider_type_openai_responses)
     ProviderType.Google -> stringResource(R.string.provider_type_google)
+    ProviderType.GeminiInteractions -> stringResource(R.string.provider_type_gemini_interactions)
     ProviderType.Claude -> stringResource(R.string.provider_type_claude)
 }
 

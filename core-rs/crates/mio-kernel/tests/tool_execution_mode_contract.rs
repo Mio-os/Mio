@@ -416,6 +416,7 @@ fn seed_provider_and_model(kernel: &AgentKernel, base_url: &str) {
         enabled: true,
         kind: Default::default(),
         thinking_passback: true,
+        protocol_config: String::new(),
     }).unwrap();
     let model: ModelInfo = serde_json::from_value(json!({
         "id": "m-exec-mode", "wireId": "mock-exec-mode", "name": "Mock", "providerId": "p-exec-mode", "type": "CHAT"

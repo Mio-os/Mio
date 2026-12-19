@@ -585,6 +585,7 @@ mod tests {
             enabled: true,
             kind: mio_model::ProviderKind::Voice,
             thinking_passback: false,
+            protocol_config: String::new(),
         };
         let el = build_tts_request(&p, VoiceProtocol::ElevenLabs, "eleven_v2", "v123", "hi", "mp3", "", false).unwrap();
         assert!(el.url.contains("/text-to-speech/v123?output_format=mp3_44100_128"));

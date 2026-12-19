@@ -1,13 +1,16 @@
-//! 四家大模型协议流式适配与瞬态重试引擎（OpenAI Chat / OpenAI Responses / Claude / Gemini）。
+//! 五家大模型协议流式适配与瞬态重试引擎（OpenAI Chat / OpenAI Responses / Claude / Gemini / Gemini Interactions）。
 
 pub mod client;
 pub mod comfy_graph;
 pub mod embeddings;
 pub mod format;
+pub mod headers;
+pub mod media_io;
 pub mod multimodal;
 pub mod multimodal_comfy;
 pub mod multimodal_video;
 pub mod retry;
+pub mod sse;
 pub(crate) mod ssrf;
 pub mod traced_http;
 pub mod types;
@@ -20,17 +23,23 @@ pub mod wire_trace;
 
 pub use client::{classify_reqwest_error, LlmClient};
 pub use embeddings::{EmbeddingInputType, RerankItem};
-pub use url_validate::{validate_http_url, validate_optional_http_url};
-pub use format::{format_for, replay_sse_lines, ChatStreamFormat, HttpRequestSpec, StreamDriver};
+pub use format::{
+    format_for, replay_sse_lines, ChatStreamFormat, HttpRequestSpec, ProtocolRegistry,
+    StreamDriver, TransportRequest,
+};
+pub use headers::{auth_headers, auth_headers_for_profile, ANTHROPIC_VERSION};
 pub use retry::{
     classify_retry, is_spend_limit_error, parse_should_retry_header, retry_reason, LlmRetryConfig,
     RetryDecision, DEFAULT_FIRST_BYTE_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT,
 };
+pub use sse::{assemble_sse_events, SseEvent, SseFrame, SseLineAssembler};
 pub use traced_http::{TracedHttpClient, TracedRequestBuilder, TracedResponse};
 pub use types::{
     BlockKind, ChatStreamEvent, ChatStreamRequest, LlmError, NativeBlock, PromptImage,
-    PromptMessage, PromptVideo, ReportedTokens, TokenUsage, ToolCall, ToolDefinition,
+    PromptMessage, PromptVideo, ReportedTokens, ServerStateResume, TokenUsage, ToolCall,
+    ToolDefinition,
 };
+pub use url_validate::{validate_http_url, validate_optional_http_url};
 pub use util::{
     evict_historical_images, evict_historical_images_hysteresis, HISTORICAL_IMAGE_HIGH_WATER,
     HISTORICAL_IMAGE_LOW_WATER, MAX_HISTORICAL_IMAGES,
@@ -71,6 +80,7 @@ mod tests {
             enabled: true,
             kind: ProviderKind::Model,
             thinking_passback: true,
+            protocol_config: String::new(),
         }
     }
 
@@ -99,6 +109,9 @@ mod tests {
             video_input_format: None,
             native_web_search: None,
             disable_tool_calls: false,
+            stream: true,
+            resolved_profile: None,
+            server_state_resume: None,
         }
     }
 
@@ -119,13 +132,13 @@ mod tests {
         assert_eq!(spec.body["model"], "deepseek-reasoner");
         assert_eq!(spec.body["presence_penalty"], 0.2);
 
-        let sse = r#"
-data: {"choices":[{"delta":{"reasoning_content":"先分析问题"},"finish_reason":null}]}
-data: {"choices":[{"delta":{"content":"好的，我来查天气。","tool_calls":[{"index":0,"id":"call_1","function":{"name":"get_","arguments":"{\"ci"}}]},"finish_reason":null}]}
-data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"weather","arguments":"ty\":\"Beijing\"}"}}]},"finish_reason":"tool_calls"}]}
-data: {"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":45,"prompt_tokens_details":{"cached_tokens":64}}}
-data: [DONE]
-"#;
+        let sse = concat!(
+            r#"data: {"choices":[{"delta":{"reasoning_content":"先分析问题"},"finish_reason":null}]}"#, "\n\n",
+            r#"data: {"choices":[{"delta":{"content":"好的，我来查天气。","tool_calls":[{"index":0,"id":"call_1","function":{"name":"get_","arguments":"{\"ci"}}]},"finish_reason":null}]}"#, "\n\n",
+            r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"weather","arguments":"ty\":\"Beijing\"}"}}]},"finish_reason":"tool_calls"}]}"#, "\n\n",
+            r#"data: {"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":45,"prompt_tokens_details":{"cached_tokens":64}}}"#, "\n\n",
+            "data: [DONE]\n\n",
+        );
         let events = replay_sse_lines(ProviderType::OpenAI, sse);
         assert_eq!(
             events[0],
@@ -166,14 +179,14 @@ data: [DONE]
         assert_eq!(spec.body["store"], false);
         assert_eq!(spec.body["max_output_tokens"], 1024);
 
-        let sse = r#"
-data: {"type":"response.reasoning_summary_text.delta","delta":"推理摘要"}
-data: {"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"enc_abc123"}}
-data: {"type":"response.output_text.delta","delta":"正在查询"}
-data: {"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","call_id":"fc_9","name":"get_weather","arguments":""}}
-data: {"type":"response.function_call_arguments.delta","output_index":1,"delta":"{\"city\":\"Shanghai\"}"}
-data: {"type":"response.completed","response":{"usage":{"input_tokens":80,"output_tokens":30,"input_tokens_details":{"cached_tokens":20}}}}
-"#;
+        let sse = concat!(
+            r#"data: {"type":"response.reasoning_summary_text.delta","delta":"推理摘要"}"#, "\n\n",
+            r#"data: {"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"enc_abc123"}}"#, "\n\n",
+            r#"data: {"type":"response.output_text.delta","delta":"正在查询"}"#, "\n\n",
+            r#"data: {"type":"response.output_item.added","output_index":1,"item":{"type":"function_call","call_id":"fc_9","name":"get_weather","arguments":""}}"#, "\n\n",
+            r#"data: {"type":"response.function_call_arguments.delta","output_index":1,"delta":"{\"city\":\"Shanghai\"}"}"#, "\n\n",
+            r#"data: {"type":"response.completed","response":{"usage":{"input_tokens":80,"output_tokens":30,"input_tokens_details":{"cached_tokens":20}}}}"#, "\n\n",
+        );
         let events = replay_sse_lines(ProviderType::OpenAIResponses, sse);
         assert!(events
             .iter()
@@ -220,16 +233,16 @@ data: {"type":"response.completed","response":{"usage":{"input_tokens":80,"outpu
         assert_eq!(msgs[2]["role"], "user");
         assert_eq!(msgs[2]["content"].as_array().unwrap().len(), 2);
 
-        let sse = r#"
-data: {"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":90,"cache_creation_input_tokens":50}}}
-data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}
-data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"深度思考中"}}
-data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_xyz"}}
-data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
-data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"最终答案"}}
-data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":25}}
-data: {"type":"message_stop"}
-"#;
+        let sse = concat!(
+            r#"data: {"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":90,"cache_creation_input_tokens":50}}}"#, "\n\n",
+            r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}"#, "\n\n",
+            r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"深度思考中"}}"#, "\n\n",
+            r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_xyz"}}"#, "\n\n",
+            r#"data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}"#, "\n\n",
+            r#"data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"最终答案"}}"#, "\n\n",
+            r#"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":25}}"#, "\n\n",
+            r#"data: {"type":"message_stop"}"#, "\n\n",
+        );
         let events = replay_sse_lines(ProviderType::Claude, sse);
         assert!(events
             .iter()
@@ -275,10 +288,10 @@ data: {"type":"message_stop"}
             .iter()
             .any(|(k, v)| k == "x-goog-api-key" && v == "sk-test-key"));
 
-        let sse = r#"
-data: {"candidates":[{"content":{"parts":[{"text":"思考步骤","thought":true}]}}]}
-data: {"candidates":[{"content":{"parts":[{"text":"准备查天气"},{"functionCall":{"id":"g_call_1","name":"get_weather","args":{"city":"Shenzhen"}},"thoughtSignature":"ts_999"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":12,"cachedContentTokenCount":8}}
-"#;
+        let sse = concat!(
+            r#"data: {"candidates":[{"content":{"parts":[{"text":"思考步骤","thought":true}]}}]}"#, "\n\n",
+            r#"data: {"candidates":[{"content":{"parts":[{"text":"准备查天气"},{"functionCall":{"id":"g_call_1","name":"get_weather","args":{"city":"Shenzhen"}},"thoughtSignature":"ts_999"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":40,"candidatesTokenCount":12,"cachedContentTokenCount":8}}"#, "\n\n",
+        );
         let events = replay_sse_lines(ProviderType::Google, sse);
         assert_eq!(events[0], ChatStreamEvent::ThinkingDelta("思考步骤".into()));
         assert_eq!(events[1], ChatStreamEvent::TextDelta("准备查天气".into()));
@@ -300,10 +313,10 @@ data: {"candidates":[{"content":{"parts":[{"text":"准备查天气"},{"functionC
 
     #[test]
     fn truncated_finish_reason_rejects_tool_calls() {
-        let sse = r#"
-data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"rm","arguments":"{\"a\":1}"}}]},"finish_reason":"length"}]}
-data: [DONE]
-"#;
+        let sse = concat!(
+            r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"rm","arguments":"{\"a\":1}"}}]},"finish_reason":"length"}]}"#, "\n\n",
+            "data: [DONE]\n\n",
+        );
         let events = replay_sse_lines(ProviderType::OpenAI, sse);
         assert!(!events
             .iter()
@@ -689,16 +702,16 @@ data: [DONE]
         assert!(beta_headers[0].contains("prompt-caching-2024-07-31"));
         assert!(beta_headers[0].contains("thinking-display-updates-2026-08-18"));
 
-        let sse = r#"
-data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}
-data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"step "}}
-data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"\n"}}
-data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_part_1"}}
-data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"_part_2"}}
-data: {"type":"content_block_stop","index":0}
-data: {"type":"message_delta","delta":{"stop_reason":"pause_turn"},"usage":{"output_tokens":12}}
-data: {"type":"message_stop"}
-"#;
+        let sse = concat!(
+            r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}"#, "\n\n",
+            r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"step "}}"#, "\n\n",
+            r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"\n"}}"#, "\n\n",
+            r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig_part_1"}}"#, "\n\n",
+            r#"data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"_part_2"}}"#, "\n\n",
+            r#"data: {"type":"content_block_stop","index":0}"#, "\n\n",
+            r#"data: {"type":"message_delta","delta":{"stop_reason":"pause_turn"},"usage":{"output_tokens":12}}"#, "\n\n",
+            r#"data: {"type":"message_stop"}"#, "\n\n",
+        );
         let events = replay_sse_lines(ProviderType::Claude, sse);
         assert!(events
             .iter()

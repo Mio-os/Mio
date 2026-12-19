@@ -332,6 +332,10 @@ pub async fn run_llm_complete(kernel: &AgentKernel, input: &Value) -> Result<Val
     }
     messages.push(PromptMessage::text("user", prompt));
 
+    let resolved_profile = Some(mio_model::DialectProfile::resolve(
+        &provider,
+        &model.capability_config,
+    ));
     let req = ChatStreamRequest {
         messages,
         model_id: model.wire_id.clone(),
@@ -345,6 +349,9 @@ pub async fn run_llm_complete(kernel: &AgentKernel, input: &Value) -> Result<Val
         video_input_format: None,
         native_web_search: None,
         disable_tool_calls: false,
+        stream: true,
+        resolved_profile,
+        server_state_resume: None,
     };
 
     let cancel = CancellationToken::new();
@@ -511,6 +518,12 @@ pub async fn run_isolated_agent_task(
                 video_input_format: None,
                 native_web_search: None,
                 disable_tool_calls: false,
+                stream: true,
+                resolved_profile: Some(mio_model::DialectProfile::resolve(
+                    &provider,
+                    &model.capability_config,
+                )),
+                server_state_resume: None,
             };
             let mut rx = kernel
                 .llm()

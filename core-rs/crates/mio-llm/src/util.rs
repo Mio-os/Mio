@@ -1,9 +1,20 @@
-use crate::types::{ChatStreamEvent, PromptImage, PromptMessage, PromptVideo, ToolCall};
+pub use crate::headers::{
+    auth_headers, auth_headers_for_profile, http_failure_message, parse_retry_after_ms,
+    ANTHROPIC_VERSION,
+};
+pub use crate::media_io::{parse_safe_local_media_path, sniff_valid_video_mime, strip_file_uri};
+pub use crate::sse::{
+    assemble_sse_events, completed_tool_calls, decode_sse_line, incomplete_stream, stream_end,
+    NativeBlockAcc, SseEvent, SseFrame, SseLineAssembler, ToolCallAcc,
+};
+
+use crate::media_io::{has_unsafe_local_media_components, read_bounded_file, read_file_header};
+use crate::types::{PromptImage, PromptMessage, PromptVideo};
 use base64::Engine;
-use mio_model::{Provider, ProviderType, VideoInputFormat};
+use mio_model::{Provider, VideoInputFormat};
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, HashMap};
-use std::path::{Component, Path, PathBuf, Prefix};
+use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, RwLock};
 
 /// 可选宿主机图片编解码回调（如 Android `AndroidMediaCodec`：EXIF 纠偏 + 1568px/2MP 缩放 + HEIC→JPEG）。
@@ -86,10 +97,7 @@ pub fn evict_historical_images_hysteresis(
     out
 }
 
-/// Anthropic API 版本号：唯一权威常量。
-pub const ANTHROPIC_VERSION: &str = "2023-06-01";
-
-/// extraBody 不得覆写的请求骨架键（覆盖 OpenAI / Responses / Claude / Gemini）。
+/// extraBody 不得覆写的请求骨架键（覆盖 OpenAI / Responses / Claude / Gemini / Gemini Interactions）。
 const RESERVED_REQUEST_KEYS: &[&str] = &[
     "model",
     "messages",
@@ -97,36 +105,11 @@ const RESERVED_REQUEST_KEYS: &[&str] = &[
     "stream_options",
     "input",
     "contents",
+    "system",
     "systemInstruction",
+    "system_instruction",
+    "system_input",
 ];
-
-/// 按协议族生成鉴权 HTTP 头（密钥自动 trim）。
-pub fn auth_headers(provider: &Provider) -> Vec<(String, String)> {
-    let key = provider.api_key.trim();
-    match provider.provider_type {
-        ProviderType::OpenAI | ProviderType::OpenAIResponses => {
-            vec![("Authorization".to_string(), format!("Bearer {key}"))]
-        }
-        ProviderType::Claude => vec![
-            ("x-api-key".to_string(), key.to_string()),
-            ("anthropic-version".to_string(), ANTHROPIC_VERSION.to_string()),
-        ],
-        ProviderType::Google => vec![("x-goog-api-key".to_string(), key.to_string())],
-    }
-}
-
-/// HTTP 非 2xx 状态码 → 面向用户的中文可读提示（默认 LLM 服务商语义）。
-pub fn http_failure_message(code: u16) -> String {
-    crate::wire_trace::http_failure_message_for_domain(
-        crate::wire_trace::HttpErrorDomain::LlmProvider,
-        code,
-    )
-}
-
-/// 解析 HTTP `Retry-After` 头（目前支持标准秒数形式，转为毫秒）。
-pub fn parse_retry_after_ms(raw: Option<&str>) -> Option<u64> {
-    raw?.trim().parse::<u64>().ok().map(|sec| sec.saturating_mul(1000))
-}
 
 /// 剥离请求骨架保留键，确保 `extra_body` 只能增改扩展参数。
 pub fn without_reserved_keys(overlay: &Map<String, Value>) -> Map<String, Value> {
@@ -167,29 +150,6 @@ pub fn deep_merge_json(mut base: Map<String, Value>, overlay: Option<&Map<String
         }
     }
     base
-}
-
-/// 解析单条 SSE 文本行（与 JVM `SseFrameDecoder` 语义完全一致）。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SseFrame {
-    Data(String),
-    Done,
-    Ignore,
-}
-
-pub fn decode_sse_line(line: &str) -> SseFrame {
-    let line = line.trim_end_matches('\r');
-    if line.starts_with("event:") || !line.starts_with("data:") {
-        return SseFrame::Ignore;
-    }
-    let payload = line["data:".len()..].trim();
-    if payload.is_empty() {
-        return SseFrame::Ignore;
-    }
-    if payload == "[DONE]" {
-        return SseFrame::Done;
-    }
-    SseFrame::Data(payload.to_string())
 }
 
 /// 仅抽提对话历史前的连续 system/developer 为顶层系统指令；
@@ -266,98 +226,6 @@ pub fn encode_image_bytes(
     let mime = sniff_image_mime(bytes)?;
     let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
     Some((mime, b64))
-}
-
-fn is_verbatim_local_drive_str(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix(r"\\?\") else {
-        return false;
-    };
-    let b = rest.as_bytes();
-    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
-}
-
-fn has_unsafe_local_media_components(path: &Path) -> bool {
-    let raw = path.to_string_lossy();
-    if raw.contains('\0')
-        || raw.starts_with("//")
-        || raw.starts_with(r"\/")
-        || raw.starts_with(r"/\")
-        || (raw.starts_with(r"\\") && !is_verbatim_local_drive_str(&raw))
-    {
-        return true;
-    }
-    path.components().any(|c| match c {
-        Component::ParentDir => true,
-        Component::Prefix(p) => matches!(
-            p.kind(),
-            Prefix::UNC(_, _)
-                | Prefix::VerbatimUNC(_, _)
-                | Prefix::DeviceNS(_)
-                | Prefix::Verbatim(_)
-        ),
-        Component::Normal(seg) => seg.to_string_lossy().contains(':'),
-        _ => false,
-    })
-}
-
-fn is_safe_local_media_path(path: &Path) -> bool {
-    path.is_absolute() && !has_unsafe_local_media_components(path)
-}
-
-/// 在任何 `std::fs::metadata` 之前，拦截 UNC、混合斜杠、设备命名空间、非空 authority `file://` 与 NTFS ADS `:`。
-pub fn parse_safe_local_media_path(raw: &str) -> Option<PathBuf> {
-    let stripped = strip_file_uri(raw);
-    if stripped.is_empty() {
-        return None;
-    }
-    let path = PathBuf::from(stripped);
-    is_safe_local_media_path(&path).then_some(path)
-}
-
-fn read_file_header(path: &Path, max_bytes: usize) -> Option<Vec<u8>> {
-    use std::io::Read;
-    let file = std::fs::File::open(path).ok()?;
-    let mut buf = Vec::with_capacity(max_bytes);
-    file.take(max_bytes as u64).read_to_end(&mut buf).ok()?;
-    Some(buf)
-}
-
-fn read_bounded_file(path: &Path, max_bytes: usize) -> Option<Vec<u8>> {
-    use std::io::Read;
-    let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() == 0 || meta.len() > max_bytes as u64 {
-        return None;
-    }
-    let file = std::fs::File::open(path).ok()?;
-    let mut buf = Vec::with_capacity((meta.len() as usize).min(max_bytes));
-    file.take((max_bytes as u64).saturating_add(1))
-        .read_to_end(&mut buf)
-        .ok()?;
-    if buf.is_empty() || buf.len() > max_bytes {
-        return None;
-    }
-    Some(buf)
-}
-
-/// 严格校验 MP4 / MOV / WebM 视频文件魔数头；拒绝文本、密钥、SQLite、JSON 或伪装图片字节。
-pub fn sniff_valid_video_mime(bytes: &[u8]) -> Option<&'static str> {
-    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
-        let box_size = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
-        if box_size >= 12 {
-            return match &bytes[8..12] {
-                b"qt  " => Some("video/quicktime"),
-                b"isom" | b"iso2" | b"iso3" | b"iso4" | b"iso5" | b"iso6" | b"mp41" | b"mp42"
-                | b"M4V " | b"m4v " | b"avc1" | b"av01" | b"hev1" | b"hvc1" | b"mp71" | b"dash"
-                | b"msdh" | b"msix" | b"f4v " | b"MSNV" | b"3gp4" | b"3gp5" | b"3gp6" | b"3gp7"
-                | b"3g2a" => Some("video/mp4"),
-                _ => None,
-            };
-        }
-    }
-    if bytes.len() >= 4 && bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
-        return Some("video/webm");
-    }
-    None
 }
 
 /// 将已校验的本地图片文件编码为 `(mime_type, base64_data)`：
@@ -505,152 +373,6 @@ fn read_inline_video(video: &PromptVideo, remaining: usize) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// 跨平台剥离 `file://` URI 并解码 `%XX` 百分号转义（Windows `file:///D:/My%20File` -> `D:/My File`）；
-/// 对 UNC、混合斜杠、设备路径、非空 authority `file://host/...` 与 NTFS ADS `:` 返回空串，避免后续触发 SMB 出站。
-pub fn strip_file_uri(raw: &str) -> String {
-    let trimmed = raw.trim();
-    if trimmed.is_empty()
-        || trimmed.contains('\0')
-        || trimmed.starts_with("//")
-        || trimmed.starts_with(r"\/")
-        || trimmed.starts_with(r"/\")
-        || (trimmed.starts_with(r"\\") && !is_verbatim_local_drive_str(trimmed))
-    {
-        return String::new();
-    }
-    let candidate = if trimmed
-        .as_bytes()
-        .get(..7)
-        .is_some_and(|p| p.eq_ignore_ascii_case(b"file://"))
-    {
-        let after_scheme = &trimmed[7..];
-        if !after_scheme.starts_with('/') {
-            return String::new();
-        }
-        let decoded = percent_decode_path(after_scheme);
-        if decoded.contains('\0') {
-            return String::new();
-        }
-        let Some(rest) = decoded.strip_prefix('/') else {
-            return String::new();
-        };
-        if rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\') {
-            return String::new();
-        }
-        let b = rest.as_bytes();
-        if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
-            rest.to_string()
-        } else {
-            format!("/{rest}")
-        }
-    } else {
-        trimmed.to_string()
-    };
-    if has_unsafe_local_media_components(Path::new(&candidate)) {
-        return String::new();
-    }
-    candidate
-}
-
-fn percent_decode_path(s: &str) -> String {
-    if !s.contains('%') {
-        return s.to_string();
-    }
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
-                out.push((hi << 4) | lo);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
-}
-
-fn hex_val(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
-}
-
-/// 流式 tool_calls 单槽位累积器。
-#[derive(Debug, Default)]
-pub struct ToolCallAcc {
-    pub id: Option<String>,
-    pub name: Option<String>,
-    pub arguments: String,
-    pub start_emitted: bool,
-    pub thought_signature: Option<String>,
-}
-
-/// 流式协议专有块单槽位累积器（Claude thinking / server_tool_use / web_search_tool_result / OpenAI Responses 加密推理块）。
-#[derive(Debug, Default)]
-pub struct NativeBlockAcc {
-    pub block_type: Option<String>,
-    pub text: String,
-    pub signature: Option<String>,
-    pub raw_block: Option<Map<String, Value>>,
-    pub input_json: String,
-}
-
-/// 协议给出终止原因时只放行成功原因；其余一律转 Failed（防止截断回复授权工具执行）。
-pub fn stream_end(reason: Option<&str>, successful_reasons: &[&str]) -> Option<ChatStreamEvent> {
-    let reason = reason.filter(|s| !s.is_empty())?;
-    if successful_reasons.contains(&reason) {
-        Some(ChatStreamEvent::done())
-    } else {
-        Some(incomplete_stream(reason))
-    }
-}
-
-pub fn incomplete_stream(reason: &str) -> ChatStreamEvent {
-    ChatStreamEvent::failed(format!("生成未完成（{reason}）"))
-}
-
-/// 仅在成功终态后调用：整批工具参数 JSON 校验通过才允许发出 `ToolCalls`。
-pub fn completed_tool_calls(
-    accumulated: &BTreeMap<i32, ToolCallAcc>,
-) -> Result<Vec<ToolCall>, String> {
-    let mut out = Vec::new();
-    for (&index, acc) in accumulated {
-        let name = acc.name.as_deref().unwrap_or("");
-        if name.trim().is_empty() {
-            continue;
-        }
-        let raw = acc.arguments.trim();
-        let arguments = if raw.is_empty() {
-            Map::new()
-        } else {
-            let parsed: Value = serde_json::from_str(raw)
-                .map_err(|_| format!("工具调用「{name}」参数 JSON 不完整或格式错误"))?;
-            match parsed {
-                Value::Object(map) => map,
-                _ => return Err(format!("工具调用「{name}」参数 JSON 不完整或格式错误")),
-            }
-        };
-        out.push(ToolCall {
-            id: acc
-                .id
-                .clone()
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| format!("call_{index}")),
-            name: name.to_string(),
-            arguments,
-            thought_signature: acc.thought_signature.clone(),
-        });
-    }
-    Ok(out)
-}
-
 /// JSON 对象便捷取字符串字段（非字符串或 null 返回 None）。
 pub fn json_str<'a>(obj: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     obj.get(key).and_then(Value::as_str)
@@ -701,7 +423,7 @@ pub fn has_version_path_segment(url: &str) -> bool {
 }
 
 /// 判断 `provider.path` 是否为空或通用聊天/模型列表默认路径
-/// （`/chat/completions`、`/responses`、`/messages`、`/models`，含带版本前缀形式），
+/// （`/chat/completions`、`/responses`、`/messages`、`/models`、`/interactions`，含带版本前缀形式），
 /// 此类路径仅供聊天流式请求使用，严禁劫持生图、嵌入、精排、语音或视频等非聊天端点。
 pub fn is_default_chat_path(raw_path: &str) -> bool {
     let cleaned = raw_path
@@ -722,7 +444,7 @@ pub fn is_default_chat_path(raw_path: &str) -> bool {
     }
     matches!(
         segs.as_slice(),
-        ["chat", "completions"] | ["responses"] | ["messages"] | ["models"]
+        ["chat", "completions"] | ["responses"] | ["messages"] | ["models"] | ["interactions"]
     )
 }
 
@@ -941,5 +663,38 @@ mod tests {
         // 正例：标准本地 file:/// 与 canonicalize 产出的本地盘符路径仍正常放行
         assert_eq!(strip_file_uri("file:///D:/My%20File/a.png"), "D:/My File/a.png");
         assert_eq!(strip_file_uri("file:///tmp/a.png"), "/tmp/a.png");
+    }
+
+    #[test]
+    fn is_default_chat_path_recognizes_interactions_and_rejects_non_chat_paths() {
+        for chat_path in [
+            "",
+            "/chat/completions",
+            "/v1/chat/completions",
+            "/responses",
+            "/v1/responses",
+            "/messages",
+            "/models",
+            "/interactions",
+            "/v1/interactions",
+            "/v1beta/interactions",
+            "/api/v1/interactions",
+        ] {
+            assert!(
+                is_default_chat_path(chat_path),
+                "expected default chat path: {chat_path}"
+            );
+        }
+        for custom_path in [
+            "/embeddings",
+            "/v1/audio/speech",
+            "/custom/proxy",
+            "/interactions/custom",
+        ] {
+            assert!(
+                !is_default_chat_path(custom_path),
+                "must preserve non-chat custom path: {custom_path}"
+            );
+        }
     }
 }

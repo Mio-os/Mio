@@ -38,7 +38,7 @@ import kotlinx.serialization.json.JsonPrimitive
 internal fun ProviderEntity.toDomain(cipher: ApiKeyCipher) = Provider(
     id = id,
     name = name,
-    type = runCatching { ProviderType.valueOf(type) }.getOrDefault(ProviderType.OpenAI),
+    type = ProviderType.parseOrDefault(type),
     baseUrl = baseUrl,
     apiKey = cipher.decrypt(apiKey),
     path = path,
@@ -46,6 +46,7 @@ internal fun ProviderEntity.toDomain(cipher: ApiKeyCipher) = Provider(
     // 旧行/坏值一律回落 MODEL：语音行由语音仓库显式写 VOICE
     kind = runCatching { ProviderKind.valueOf(kind) }.getOrDefault(ProviderKind.MODEL),
     thinkingPassback = thinkingPassback,
+    protocolConfig = protocolConfig,
 )
 
 internal fun Provider.toEntity(cipher: ApiKeyCipher) = ProviderEntity(
@@ -58,6 +59,7 @@ internal fun Provider.toEntity(cipher: ApiKeyCipher) = ProviderEntity(
     enabled = enabled,
     kind = kind.name,
     thinkingPassback = thinkingPassback,
+    protocolConfig = protocolConfig,
 )
 
 // ---- Model ----

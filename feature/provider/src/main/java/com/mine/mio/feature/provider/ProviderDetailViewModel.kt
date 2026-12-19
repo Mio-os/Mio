@@ -55,6 +55,7 @@ class ProviderDetailViewModel(
             path = provider.path,
             enabled = provider.enabled,
             thinkingPassback = provider.thinkingPassback,
+            protocolConfig = provider.protocolConfig,
         )
     }
 
@@ -115,6 +116,7 @@ class ProviderDetailViewModel(
                     path = provider.path,
                     enabled = provider.enabled,
                     thinkingPassback = provider.thinkingPassback,
+                    protocolConfig = provider.protocolConfig,
                     // 归属模型按提供商主键直取
                     models = loadedModels,
                     // 同提供商（如 seed 后 load 接管）保留在途或已捕获的远端模型拉取态；切提供商则清空。
@@ -133,6 +135,7 @@ class ProviderDetailViewModel(
         val provider = Provider(
             id = s.providerId, name = s.name, type = s.type,
             baseUrl = s.baseUrl, apiKey = s.apiKey, path = s.path,
+            protocolConfig = s.protocolConfig,
         )
         try {
             val models = remoteModelRepo.listModels(provider, forceRefresh = force)
@@ -188,6 +191,7 @@ class ProviderDetailViewModel(
         val provider = Provider(
             id = s.providerId, name = s.name, type = s.type,
             baseUrl = s.baseUrl, apiKey = s.apiKey, path = s.path, enabled = s.enabled,
+            protocolConfig = s.protocolConfig,
         )
         _uiState.update { it.copy(testing = true) }
         viewModelScope.launch {
@@ -367,6 +371,7 @@ class ProviderDetailViewModel(
                         path = s.path,
                         enabled = s.enabled,
                         thinkingPassback = s.thinkingPassback,
+                        protocolConfig = s.protocolConfig,
                     ),
                 )
                 _uiState.update { state ->

@@ -73,8 +73,8 @@
         "core/model/src/main/java/com/mine/mio/core/model/ThinkingConfig.kt"
       ],
       "verification": "Zero generic Serialize/Deserialize types in mio-model, zero <Name>Input collision, strict/stored key-parity unit test passes, Gemini keeps xhigh, legacy default ThinkingConfig selectedIndex=0 returns None; Rust & JVM model tests exit 0.",
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Added ProviderType::GeminiInteractions (/v1 + /interactions), zero-generic total-enum DialectProfile/ProtocolDialectPatch/ThinkingWireMode (orthogonal include_encrypted_reasoning, private StrictProtocolDialectPatch/StrictThinkingWireMode with 4-way key parity + serde#1358 guard, warn on unknown/invalid stored keys), and legacy ThinkingConfig blank-level neutralization (retaining Gemini xhigh) across Rust mio-model (26/26 tests + clippy 0 warnings) & JVM core:model (BUILD SUCCESSFUL); Wave 2 ruthless-reviewer PASS."
     },
     {
       "id": "M06",
@@ -90,8 +90,8 @@
         "docs/specs/sqlite_columns_golden.json"
       ],
       "verification": "Room KSP generates 2.json with matching ROOM_IDENTITY_HASH in Rust; v1->v2 migration tests cover existing rows, idempotent reopen, crash-recovery column check, and unknown future JSON key tolerance; `check_docs_and_contracts.py`, `cargo test -p mio-db`, and `./gradlew :core:database:test` exit 0.",
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Implemented crash-recovery-idempotent mio.db v1->v2 migration (provider.protocol_config) across Room KMP MioDatabase v2 (KSP 2.json identityHash=62485f9f0397afbaf26da30e16bfe513, MIGRATION_1_2 wired in all builders) & Rust mio-db (ROOM_SCHEMA_VERSION=2, migrate_v1_to_v2, 29/29 tests passing); updated schema_contract_gate.py (2.json) & sqlite_columns_golden.json (239 cols); `:core:database:jvmTest` & `check_docs_and_contracts.py` exited 0; Wave 2 ruthless-reviewer PASS."
     },
     {
       "id": "M07",
@@ -107,8 +107,8 @@
         "core-rs/crates/mio-llm/src/util.rs"
       ],
       "verification": "`generate_ts_contracts.py --check`, `full_contract_coverage_gate.py`, `check_docs_and_contracts.py`, Rust workspace compile/test, JVM compile/test, and Desktop `pnpm check` all exit 0; PUT provider rejects unknown keys and 0/empty positive ints with HTTP 400.",
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Regenerated mioModel.generated.ts (312/312 TS types byte-identical), synced full_surface_registry.json (315/315 Rust DTO, 292 Kotlin AST, 279/279 routes), wired HTTP 400 strict protocol_config & capabilityConfig.dialect validation in Rust mio-server/appconfig_validate & JVM CoreRoutes/ModelAndProviderDomains (5/5 E2E + CoreServerTest/AppConfigToolsTest passing), updated all exhaustive ProviderType callsites (embeddings, is_default_chat_path, Desktop/Android), and synced docGardener metrics (100.0/100); `test_gates.py` 22/22, Desktop 50/50 files 355/355 tests + 21/21 gates, Gradle `:app:compileDebugKotlin :server:compileKotlin lineGate` all exited 0; Wave 2 ruthless-reviewer PASS."
     },
     {
       "id": "M08",
@@ -125,8 +125,8 @@
         "core/network/src/main/java/com/mine/mio/core/network/chat/ChatProtocolRegistry.kt"
       ],
       "verification": "ProtocolRegistry registers all 5 protocols dynamically; StreamDriver holds Arc<dyn ChatStreamFormat> + last_event_id; WebSocket runtime dispatch returns typed UnsupportedTransport error; SSE event/id plumbed in Rust & JVM; Wave 2 ruthless-reviewer PASS.",
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Extracted mio-llm sse.rs (WHATWG SseLineAssembler + last_event_id persistence), headers.rs (AuthStyle parity), media_io.rs (shrinking util.rs 766->488L); introduced dynamic Arc<ProtocolRegistry> (ascending priority + FIFO parity with JVM), StreamTransportKind (WebSocket fail-closed with 0 retries in Rust & JVM), baseline GeminiInteractions driver, and Level-4 model.capabilityConfig.dialect resolution on both cores; full Rust workspace test + clippy (0 warnings) & Gradle tests passed; Wave 2 ruthless-reviewer PASS."
     },
     {
       "id": "M09",

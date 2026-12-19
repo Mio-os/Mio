@@ -104,6 +104,7 @@ export function ProvidersSection({
         enabled: true,
         kind: "MODEL",
         thinkingPassback: true,
+        protocolConfig: "",
       };
       setSelectedId(fresh.id);
       setDraft(fresh);

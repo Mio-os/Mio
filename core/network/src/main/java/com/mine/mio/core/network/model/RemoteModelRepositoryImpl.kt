@@ -56,7 +56,9 @@ class RemoteModelRepositoryImpl private constructor(
                 // 两种 OpenAI 端点共用同一个 /models 目录（Responses 只是另一个对话端点）
                 ProviderType.OpenAIResponses -> openAiModels(provider)
                 ProviderType.Claude -> claudeModels(provider)
-                ProviderType.Google -> geminiModels(provider)
+                ProviderType.Google,
+                ProviderType.GeminiInteractions,
+                -> geminiModels(provider)
             }
         }
         cache.put(key, models)
@@ -108,10 +110,12 @@ class RemoteModelRepositoryImpl private constructor(
         }
     }
 
-    // Gemini：GET {base}{path}?pageSize=100 → models[].name（取末段）/ displayName，只留可 generateContent 的
+    // Gemini：GET {base}{modelsPath}?pageSize=100 → models[].name（取末段）/ displayName，只留可 generateContent 的
+    // Interactions 协议默认聊天路径是 /interactions，拉取模型目录必须显式走 /models。
     private fun geminiModels(provider: Provider): List<ModelInfo> {
+        val modelsPath = if (provider.type == ProviderType.GeminiInteractions) "/models" else Endpoint.path(provider)
         val body = get(
-            url = "${Endpoint.baseUrl(provider)}${Endpoint.path(provider)}?pageSize=100",
+            url = "${Endpoint.baseUrl(provider)}$modelsPath?pageSize=100",
             headers = Auth.headers(provider),
         )
         val models = parseJson(body)["models"]?.jsonArray ?: return emptyList()

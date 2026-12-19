@@ -710,6 +710,7 @@ mod tests {
             enabled: true,
             kind: mio_model::ProviderKind::Model,
             thinking_passback: false,
+            protocol_config: String::new(),
         })
         .unwrap();
         db.upsert_model(&ModelInfo {

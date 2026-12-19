@@ -815,4 +815,133 @@ mod tests {
         assert!(missing.text.contains("未找到"));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[tokio::test]
+    async fn provider_and_model_config_tools_enforce_protocol_config_and_gemini_interactions() {
+        let dir = std::env::temp_dir().join(format!("mio-appconfig-dialect-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).expect("db");
+        let (tx, _rx) = broadcast::channel(16);
+        let ctx = test_ctx();
+
+        // 1. config_schema("provider") 暴露 GeminiInteractions 与 protocolConfig
+        let schema_res = ConfigSchemaTool
+            .invoke(json!({ "domain": "provider" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!schema_res.is_error);
+        assert!(schema_res.text.contains("GeminiInteractions"));
+        assert!(schema_res.text.contains("protocolConfig"));
+
+        let create = ConfigCreateTool {
+            db: db.clone(),
+            events_tx: tx.clone(),
+        };
+        let patch = ConfigPatchTool {
+            db: db.clone(),
+            events_tx: tx.clone(),
+        };
+
+        // 2. 正例：创建 GeminiInteractions 提供商并写入合法 protocolConfig（自动 trim）
+        let ok_prov = create
+            .invoke(
+                json!({
+                    "domain": "provider",
+                    "fields": {
+                        "id": "p-gi-1",
+                        "name": "Gemini GA",
+                        "type": "GeminiInteractions",
+                        "protocolConfig": "  {\"presetId\":\"gemini_interactions_ga\",\"fallbackMaxTokens\":8192}  "
+                    }
+                })
+                .as_object()
+                .unwrap(),
+                &ctx,
+            )
+            .await;
+        assert!(!ok_prov.is_error, "valid provider create failed: {}", ok_prov.text);
+        let saved = db.get_provider("p-gi-1").unwrap().expect("provider saved");
+        assert_eq!(saved.provider_type, mio_model::ProviderType::GeminiInteractions);
+        assert_eq!(
+            saved.protocol_config,
+            r#"{"presetId":"gemini_interactions_ga","fallbackMaxTokens":8192}"#
+        );
+
+        // 3. 反例：create / patch 非法 protocolConfig（未知字段与 0 正整数）必须拒收
+        for bad_cfg in [
+            r#"{"hallucinatedKey":true}"#,
+            r#"{"fallbackMaxTokens":0}"#,
+            r#"{"presetId":"unknown_preset_999"}"#,
+        ] {
+            let bad_create = create
+                .invoke(
+                    json!({
+                        "domain": "provider",
+                        "fields": {
+                            "name": "BadProv",
+                            "type": "OpenAI",
+                            "protocolConfig": bad_cfg
+                        }
+                    })
+                    .as_object()
+                    .unwrap(),
+                    &ctx,
+                )
+                .await;
+            assert!(bad_create.is_error, "expected error for {bad_cfg}, got {}", bad_create.text);
+
+            let bad_patch = patch
+                .invoke(
+                    json!({
+                        "domain": "provider",
+                        "id": "p-gi-1",
+                        "fields": { "protocolConfig": bad_cfg }
+                    })
+                    .as_object()
+                    .unwrap(),
+                    &ctx,
+                )
+                .await;
+            assert!(bad_patch.is_error, "expected patch error for {bad_cfg}, got {}", bad_patch.text);
+        }
+
+        // 4. 正反例：model capabilityConfig.dialect 严格校验
+        let ok_model = create
+            .invoke(
+                json!({
+                    "domain": "model",
+                    "fields": {
+                        "id": "m-gi-1",
+                        "providerId": "p-gi-1",
+                        "wireId": "gemini-2.5-pro",
+                        "name": "Gemini 2.5 Pro",
+                        "capabilityConfig": "{\"dialect\":{\"fallbackMaxTokens\":4096}}"
+                    }
+                })
+                .as_object()
+                .unwrap(),
+                &ctx,
+            )
+            .await;
+        assert!(!ok_model.is_error, "valid model create failed: {}", ok_model.text);
+
+        let bad_model = create
+            .invoke(
+                json!({
+                    "domain": "model",
+                    "fields": {
+                        "providerId": "p-gi-1",
+                        "wireId": "gemini-2.5-pro",
+                        "name": "BadDialectModel",
+                        "capabilityConfig": "{\"dialect\":{\"unknownDialectKey\":1}}"
+                    }
+                })
+                .as_object()
+                .unwrap(),
+                &ctx,
+            )
+            .await;
+        assert!(bad_model.is_error, "invalid model dialect must fail: {}", bad_model.text);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

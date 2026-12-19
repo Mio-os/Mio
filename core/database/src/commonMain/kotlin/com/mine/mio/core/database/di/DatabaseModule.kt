@@ -44,6 +44,7 @@ fun databaseCoreModule(
         mioBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
+            .addMigrations(MioDatabase.MIGRATION_1_2)
             .addCallback(
                 standardPragmaCallback(
                     onOpenLog = { conn ->

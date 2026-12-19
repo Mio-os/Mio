@@ -49,12 +49,13 @@ class ChatProtocolRegistryTest {
     }
 
     @Test
-    fun `ChatProtocolRegistry 预注册四协议并支持按 protocolId 与匹配器热覆写及卸载回退`() {
+    fun `ChatProtocolRegistry 预注册五协议并支持按 protocolId 与匹配器热覆写及卸载回退`() {
         val registry = ChatProtocolRegistry.withBuiltins()
         assertSame(OpenAiStreamFormat, registry.resolve(sampleRequest(ProviderType.OpenAI)))
         assertSame(OpenAiResponsesStreamFormat, registry.resolve(sampleRequest(ProviderType.OpenAIResponses)))
         assertSame(ClaudeStreamFormat, registry.resolve(sampleRequest(ProviderType.Claude)))
         assertSame(GeminiStreamFormat, registry.resolve(sampleRequest(ProviderType.Google)))
+        assertSame(GeminiInteractionsStreamFormat, registry.resolve(sampleRequest(ProviderType.GeminiInteractions)))
 
         val custom = FakeFormat("custom-openai")
         val idReg = registry.register(ProviderType.OpenAI, custom)

@@ -616,10 +616,11 @@ fn build_assistant_content(m: &PromptMessage) -> Vec<Value> {
 mod tests {
     use super::*;
     use crate::format::StreamDriver;
+    use std::sync::Arc;
 
     #[test]
     fn claude_pause_turn_preserves_server_tool_use_and_web_search_result_blocks() {
-        let mut driver = StreamDriver::new(&ClaudeFormat);
+        let mut driver = StreamDriver::new(Arc::new(ClaudeFormat));
         let frames = [
             r#"{"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}"#,
             r#"{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":\"rust 1.90\"}"}}"#,
@@ -690,6 +691,7 @@ mod tests {
                 enabled: true,
                 kind: ProviderKind::Model,
                 thinking_passback: true,
+                protocol_config: String::new(),
             },
             max_tokens,
             tools: Vec::new(),
@@ -700,6 +702,9 @@ mod tests {
             video_input_format: None,
             native_web_search: None,
             disable_tool_calls: false,
+            stream: true,
+            resolved_profile: None,
+            server_state_resume: None,
         };
 
         // 正例 1：max_tokens < budget_tokens 时自动抬升为 budget + 4096（对齐 JVM ClaudeStreamFormat）

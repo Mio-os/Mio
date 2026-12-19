@@ -34,6 +34,7 @@ fn make_request(provider_type: ProviderType, model_id: &str, img: PromptImage) -
             enabled: true,
             kind: ProviderKind::Model,
             thinking_passback: true,
+            protocol_config: String::new(),
         },
         max_tokens: Some(1024),
         tools: Vec::new(),
@@ -44,6 +45,9 @@ fn make_request(provider_type: ProviderType, model_id: &str, img: PromptImage) -
         video_input_format: None,
         native_web_search: None,
         disable_tool_calls: false,
+        stream: true,
+        resolved_profile: None,
+        server_state_resume: None,
     }
 }
 

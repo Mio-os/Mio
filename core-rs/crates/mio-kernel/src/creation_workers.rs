@@ -164,6 +164,7 @@ pub fn resolve_video_profile(access: &VideoAccessDto) -> Result<ResolvedVideoPro
         enabled: true,
         kind: ProviderKind::Model,
         thinking_passback: false,
+        protocol_config: String::new(),
     };
     Ok(ResolvedVideoProfile {
         provider,

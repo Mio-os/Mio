@@ -59,8 +59,12 @@ class EmbeddingRepositoryImpl private constructor(
         require(texts.isNotEmpty()) { "嵌入文本为空" }
         when (provider.type) {
             ProviderType.OpenAI -> embedOpenAi(provider, modelName, texts, dimensions, inputType)
-            ProviderType.Google -> embedGemini(provider, modelName, texts, dimensions, inputType)
-            else -> error("嵌入仅支持 OpenAI 兼容或 Google 提供商（当前：${provider.type.name}）")
+            ProviderType.Google,
+            ProviderType.GeminiInteractions,
+            -> embedGemini(provider, modelName, texts, dimensions, inputType)
+            ProviderType.OpenAIResponses,
+            ProviderType.Claude,
+            -> error("嵌入仅支持 OpenAI 兼容或 Google 提供商（当前：${provider.type.name}）")
         }
     }
 

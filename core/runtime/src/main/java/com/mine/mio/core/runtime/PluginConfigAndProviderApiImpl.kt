@@ -154,6 +154,7 @@ class PluginConfigAndProviderApiImpl(
             path = dto.path.trim(),
             enabled = dto.enabled,
             thinkingPassback = dto.thinkingPassback,
+            protocolConfig = existing?.protocolConfig.orEmpty(),
         )
         providers.upsert(model)
         return toProviderDto(model)

@@ -119,7 +119,9 @@ pub fn available_video_input_format(provider: &Provider) -> Option<VideoInputFor
                 .unwrap_or(false);
             (!is_official_openai).then_some(VideoInputFormat::ChatVideoUrl)
         }
-        ProviderType::Google => Some(VideoInputFormat::GeminiInline),
+        ProviderType::Google | ProviderType::GeminiInteractions => {
+            Some(VideoInputFormat::GeminiInline)
+        }
         ProviderType::OpenAIResponses | ProviderType::Claude => None,
     }
 }
@@ -164,13 +166,15 @@ pub fn resolve_video_input(provider: &Provider, model: &ModelInfo) -> Option<Vid
                     ARK_VIDEO_MODELS.contains(&model.wire_id.as_str())
                 }
                 None => {
-                    provider.provider_type == ProviderType::Google
-                        && provider.request_endpoint()
-                            == format!(
-                                "{}{}",
-                                provider.provider_type.default_base_url(),
-                                provider.provider_type.default_path()
-                            )
+                    matches!(
+                        provider.provider_type,
+                        ProviderType::Google | ProviderType::GeminiInteractions
+                    ) && provider.request_endpoint()
+                        == format!(
+                            "{}{}",
+                            provider.provider_type.default_base_url(),
+                            provider.provider_type.default_path()
+                        )
                         && GEMINI_VIDEO_MODELS.contains(&model.wire_id.as_str())
                 }
             };
@@ -203,7 +207,9 @@ pub fn provider_native_web_search(provider: &Provider, model_id: &str) -> Option
             (is_openai_search_model(clean_id) && clean_id != "gpt-5-nano")
                 .then_some(NativeWebSearch::OpenAi)
         }
-        ProviderType::Google => is_gemini_search_model(clean_id).then_some(NativeWebSearch::Gemini),
+        ProviderType::Google | ProviderType::GeminiInteractions => {
+            is_gemini_search_model(clean_id).then_some(NativeWebSearch::Gemini)
+        }
         ProviderType::Claude => is_claude_search_model(clean_id).then_some(NativeWebSearch::Claude),
         ProviderType::OpenAI => None,
     }
@@ -387,6 +393,7 @@ mod tests {
             enabled: true,
             kind: ProviderKind::Model,
             thinking_passback: true,
+            protocol_config: String::new(),
         }
     }
 
@@ -567,5 +574,30 @@ mod tests {
             provider_native_web_search(&resp, "gpt-4.1-mini-2025-04-14"),
             Some(NativeWebSearch::OpenAi)
         );
+    }
+
+    #[test]
+    fn gemini_interactions_mirrors_google_video_and_native_web_search() {
+        let gi = mk_provider(ProviderType::GeminiInteractions, "");
+        assert_eq!(
+            available_video_input_format(&gi),
+            Some(VideoInputFormat::GeminiInline)
+        );
+        assert_eq!(
+            resolve_video_input(&gi, &mk_model("gemini-2.5-flash", "")),
+            Some(VideoInputFormat::GeminiInline)
+        );
+        assert_eq!(
+            provider_native_web_search(&gi, "gemini-4-carbon"),
+            Some(NativeWebSearch::Gemini)
+        );
+        assert!(provider_native_web_search_allows_tools(&gi, "gemini-4-carbon"));
+
+        // 反例：自定义非官方基址不触发官方原生联网搜索
+        let custom_gi = mk_provider(
+            ProviderType::GeminiInteractions,
+            "https://proxy.example.com/v1",
+        );
+        assert_eq!(provider_native_web_search(&custom_gi, "gemini-4-carbon"), None);
     }
 }

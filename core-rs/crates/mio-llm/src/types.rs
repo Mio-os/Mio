@@ -1,4 +1,4 @@
-use mio_model::{NativeWebSearch, Provider, ProviderType, VideoInputFormat};
+use mio_model::{DialectProfile, NativeWebSearch, Provider, ProviderType, VideoInputFormat};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -163,6 +163,18 @@ pub struct TokenUsage {
     pub reported: Option<ReportedTokens>,
 }
 
+/// 服务端状态链续传锚点（供 OpenAI Responses `previous_response_id` / Gemini Interactions `previous_interaction_id` 使用）。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerStateResume {
+    pub previous_id: String,
+    pub ancestor_hash: String,
+}
+
+fn default_stream_true() -> bool {
+    true
+}
+
 /// 单次模型流式补全请求。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -194,9 +206,49 @@ pub struct ChatStreamRequest {
     /// 由各协议分别下发 `tool_choice: none` / `functionCallingConfig.mode = NONE`。
     #[serde(default)]
     pub disable_tool_calls: bool,
+    /// 是否请求流式输出（默认 `true`）。
+    #[serde(default = "default_stream_true")]
+    pub stream: bool,
+    /// 已解析的 4 级合并协议方言配置；缺失时运行时按 `DialectProfile::resolve(&provider, "")` 兜底。
+    #[serde(default)]
+    pub resolved_profile: Option<DialectProfile>,
+    /// 可选服务端状态链续传锚点。
+    #[serde(default)]
+    pub server_state_resume: Option<ServerStateResume>,
 }
 
-/// 通用流式补全事件（四协议归一化输出）。
+impl Default for ChatStreamRequest {
+    fn default() -> Self {
+        Self {
+            messages: Vec::new(),
+            model_id: String::new(),
+            provider: Provider::default(),
+            max_tokens: None,
+            tools: Vec::new(),
+            temperature: None,
+            top_p: None,
+            extra_body: None,
+            extra_headers: BTreeMap::new(),
+            video_input_format: None,
+            native_web_search: None,
+            disable_tool_calls: false,
+            stream: true,
+            resolved_profile: None,
+            server_state_resume: None,
+        }
+    }
+}
+
+impl ChatStreamRequest {
+    /// 获取本次请求生效的方言配置：优先使用上层预解析结果，否则按 Provider 兜底解析。
+    pub fn effective_profile(&self) -> DialectProfile {
+        self.resolved_profile
+            .clone()
+            .unwrap_or_else(|| DialectProfile::resolve(&self.provider, ""))
+    }
+}
+
+/// 通用流式补全事件（五协议归一化输出）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChatStreamEvent {
     ThinkingDelta(String),
@@ -267,6 +319,8 @@ pub enum LlmError {
     Network(String),
     #[error("请求已取消")]
     Cancelled,
+    #[error("不支持的传输模式: {0}")]
+    UnsupportedTransport(String),
     #[error("{0}")]
     Protocol(String),
 }

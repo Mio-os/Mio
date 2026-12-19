@@ -66,6 +66,7 @@ pub(crate) const PROVIDER_CREATE_FIELDS: &[&str] = &[
     "kind",
     "name",
     "path",
+    "protocolConfig",
     "thinkingPassback",
     "type",
 ];
@@ -77,6 +78,7 @@ pub(crate) const PROVIDER_PATCH_FIELDS: &[&str] = &[
     "kind",
     "name",
     "path",
+    "protocolConfig",
     "thinkingPassback",
     "type",
 ];
@@ -400,6 +402,8 @@ pub(crate) fn validate_and_normalize_provider(p: &mut Provider) -> Result<(), St
     p.name = trimmed_name.to_string();
     p.base_url = mio_llm::validate_optional_http_url(&p.base_url, "Base URL")?;
     p.path = p.path.trim().to_string();
+    p.protocol_config = p.protocol_config.trim().to_string();
+    mio_model::validate_strict_dialect_patch_json(&p.protocol_config)?;
     Ok(())
 }
 
@@ -443,6 +447,7 @@ pub(crate) fn validate_and_normalize_model(m: &mut ModelInfo) -> Result<(), Stri
         }
     }
     m.capability_config = cap.to_string();
+    mio_model::validate_strict_model_capability_dialect(&m.capability_config)?;
     Ok(())
 }
 
@@ -520,8 +525,8 @@ pub(crate) fn domain_schema_doc(domain: &str) -> Option<&'static str> {
         ),
         "provider" => Some(
             "provider（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
-            - 必填：name(string), type(\"OpenAI\"|\"Claude\"|\"Google\"|\"OpenAIResponses\")\n\
-            - 可选：id(string, 仅 create 可省略自动生成), baseUrl(string, 可空或合法 http(s) URL), apiKey(string, 读时脱敏), path(string), enabled(boolean, 默认 true), kind(\"MODEL\"|\"VOICE\", 默认 \"MODEL\"), thinkingPassback(boolean)\n\
+            - 必填：name(string), type(\"OpenAI\"|\"Claude\"|\"Google\"|\"OpenAIResponses\"|\"GeminiInteractions\")\n\
+            - 可选：id(string, 仅 create 可省略自动生成), baseUrl(string, 可空或合法 http(s) URL), apiKey(string, 读时脱敏), path(string), enabled(boolean, 默认 true), kind(\"MODEL\"|\"VOICE\", 默认 \"MODEL\"), thinkingPassback(boolean), protocolConfig(string, 空串或协议方言 JSON 对象)\n\
             - create 示例：{\"name\":\"Demo\",\"type\":\"OpenAI\",\"baseUrl\":\"https://api.example.com/v1\"}",
         ),
         "model" => Some(

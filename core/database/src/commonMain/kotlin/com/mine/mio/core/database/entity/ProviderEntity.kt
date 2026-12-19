@@ -20,4 +20,6 @@ data class ProviderEntity(
     @ColumnInfo(name = "provider_kind", defaultValue = "MODEL") val kind: String = "MODEL",
     // 思考回传开关（历史轮思考内容随请求发回）；默认开。
     @ColumnInfo(name = "thinking_passback", defaultValue = "1") val thinkingPassback: Boolean = true,
+    // 提供商级协议方言覆写 JSON（空串 = 遵循协议默认）。
+    @ColumnInfo(name = "protocol_config", defaultValue = "") val protocolConfig: String = "",
 )

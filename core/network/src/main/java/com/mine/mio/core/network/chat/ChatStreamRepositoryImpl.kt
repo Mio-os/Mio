@@ -8,6 +8,7 @@ import com.mine.mio.core.model.BlockKind
 import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
 import com.mine.mio.core.model.NativeSearchReport
+import com.mine.mio.core.model.StreamTransportKind
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.nativeWebSearch
@@ -83,6 +84,18 @@ class ChatStreamRepositoryImpl(
     }
 
     private fun streamOnce(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
+        when (request.effectiveProfile().transport) {
+            StreamTransportKind.HttpSse, StreamTransportKind.HttpSseResumable -> Unit
+            StreamTransportKind.WebSocket -> {
+                emit(
+                    ChatStreamEvent.Failed(
+                        message = "当前运行时不支持 WebSocket 流式传输（transport=web_socket），请改用 HTTP SSE",
+                        shouldRetry = false,
+                    ),
+                )
+                return@flow
+            }
+        }
         val native = request.nativeWebSearch
         if (native != null && request.provider.nativeWebSearch(request.modelId) != native) {
             emit(ChatStreamEvent.Failed("模型或端点不支持请求的内置搜索"))
@@ -145,6 +158,8 @@ class ChatStreamRepositoryImpl(
                     source.timeout().timeout(idleTimeoutBeforeFirstByteSeconds, TimeUnit.SECONDS)
                     var sawFirstLine = false
                     var terminal: ChatStreamEvent? = null
+                    var currentEventType: String? = null
+                    var lastEventId: String? = null
                     var searchStarted = false
                     var usage: TokenUsage? = null
                     val toolCallsAcc = mutableMapOf<Int, ToolCallAcc>()
@@ -168,6 +183,9 @@ class ChatStreamRepositoryImpl(
                         // 帧级解码（纯函数，住 codec/stream）；读行/超时收窄/取消检查留在本循环
                         val payload = when (val frame = SseFrameDecoder.decode(line)) {
                             SseFrame.Ignore -> continue
+                            SseFrame.Blank -> { currentEventType = null; continue }
+                            is SseFrame.EventType -> { currentEventType = frame.event; continue }
+                            is SseFrame.EventId -> { lastEventId = frame.id; continue }
                             SseFrame.Done -> { terminal = terminal ?: ChatStreamEvent.Done(); break }
                             is SseFrame.Data -> frame.payload
                         }
@@ -200,9 +218,10 @@ class ChatStreamRepositoryImpl(
                             if (frameObj != null) format.accumulateBlockOrder(frameObj, blockOrder)
                             else format.accumulateBlockOrder(payload, blockOrder)
                         }
-                        // 单事件解析失败不打断整条流
+                        // 单事件解析失败不打断整条流；透传 SSE event:/id: 帧头元数据
                         val events = runCatching {
-                            if (frameObj != null) format.parseDelta(frameObj) else format.parseDelta(payload)
+                            if (frameObj != null) format.parseSseFrame(currentEventType, lastEventId, frameObj)
+                            else format.parseSseFrame(currentEventType, lastEventId, payload)
                         }.getOrDefault(emptyList())
                         events.forEach { event ->
                             when (event) {

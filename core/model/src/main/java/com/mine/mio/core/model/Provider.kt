@@ -2,12 +2,27 @@ package com.mine.mio.core.model
 
 import kotlinx.serialization.Serializable
 
-// 提供商 API 格式（通用新建四档）：两种 OpenAI 是两套协议故分开；格式创建即定型，改格式只能删除重建
+// 提供商 API 格式（通用新建五档）：OpenAI Chat/Responses、Gemini GenerateContent/Interactions 与 Claude；
+// 格式创建即定型，改格式只能删除重建
 enum class ProviderType(val defaultBaseUrl: String, val defaultPath: String) {
     OpenAI("https://api.openai.com/v1", "/chat/completions"),
     OpenAIResponses("https://api.openai.com/v1", "/responses"),
     Google("https://generativelanguage.googleapis.com/v1beta", "/models"),
-    Claude("https://api.anthropic.com/v1", "/messages"),
+    GeminiInteractions("https://generativelanguage.googleapis.com/v1", "/interactions"),
+    Claude("https://api.anthropic.com/v1", "/messages");
+
+    companion object {
+        // 统一解析存储/输入协议名：精确匹配全部五档（去首尾空白），非法值回退 fallback（默认 OpenAI）
+        fun parseOrDefault(raw: String, fallback: ProviderType = OpenAI): ProviderType =
+            when (raw.trim()) {
+                "OpenAI" -> OpenAI
+                "OpenAIResponses" -> OpenAIResponses
+                "Google" -> Google
+                "GeminiInteractions" -> GeminiInteractions
+                "Claude" -> Claude
+                else -> fallback
+            }
+    }
 }
 
 // 提供商种类：区分「通用模型提供商」与「语音专用渠道」的唯一判据；必须显式落库，不许用挂了什么模型反推
@@ -39,6 +54,8 @@ data class Provider(
     val kind: ProviderKind = ProviderKind.MODEL,
     // 思考回传（2026-11-10）：历史轮思考内容是否随请求发回（OpenAI=reasoning_content / Claude=thinking 签名块）
     val thinkingPassback: Boolean = true,
+    // 提供商级协议方言覆写 JSON（空串 = 遵循协议默认；前向容错读取，HTTP 写入边界严检）
+    val protocolConfig: String = "",
 )
 
 fun Provider.requestBaseUrl(): String = baseUrl.trim().ifBlank { type.defaultBaseUrl }.trimEnd('/')

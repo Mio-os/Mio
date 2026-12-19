@@ -1,5 +1,7 @@
 package com.mine.mio.core.network.transport
 
+import com.mine.mio.core.model.AuthStyle
+import com.mine.mio.core.model.DialectProfile
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.requestBaseUrl
@@ -17,17 +19,25 @@ internal object Auth {
     // Anthropic API 版本号：唯一权威，不要在能力里写字面量
     const val ANTHROPIC_VERSION = "2023-06-01"
 
-    // 按协议族返回鉴权头（OpenAI 系 Bearer / Anthropic x-api-key / Google x-goog-api-key）；密钥一律 trim
-    fun headers(provider: Provider): Map<String, String> = when (provider.type) {
-        ProviderType.OpenAI,
-        ProviderType.OpenAIResponses,
-        -> mapOf("Authorization" to "Bearer ${provider.apiKey.trim()}")
-        ProviderType.Claude -> mapOf(
-            "x-api-key" to provider.apiKey.trim(),
-            "anthropic-version" to ANTHROPIC_VERSION,
-        )
-        ProviderType.Google -> mapOf("x-goog-api-key" to provider.apiKey.trim())
+    // 按已解析 DialectProfile 返回鉴权头（1:1 对齐 Rust headers_for_profile）；密钥一律 trim
+    fun headersForProfile(provider: Provider, profile: DialectProfile): Map<String, String> {
+        val key = provider.apiKey.trim()
+        val version = profile.anthropicVersion?.trim()?.takeIf { it.isNotEmpty() }
+        return buildMap {
+            when (profile.authStyle) {
+                AuthStyle.Bearer -> put("Authorization", "Bearer $key")
+                AuthStyle.XApiKey -> put("x-api-key", key)
+                AuthStyle.GoogApiKey -> put("x-goog-api-key", key)
+            }
+            if (version != null || provider.type == ProviderType.Claude) {
+                put("anthropic-version", version ?: ANTHROPIC_VERSION)
+            }
+        }
     }
+
+    // 按协议默认方言返回鉴权头（OpenAI 系 Bearer / Anthropic x-api-key / Google x-goog-api-key）；密钥一律 trim
+    fun headers(provider: Provider): Map<String, String> =
+        headersForProfile(provider, DialectProfile.defaultFor(provider.type))
 }
 
 internal object Endpoint {

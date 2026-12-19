@@ -32,6 +32,7 @@ class ExtraBodyReservedKeyTest {
             ProviderType.OpenAI -> OpenAiStreamFormat
             ProviderType.OpenAIResponses -> OpenAiResponsesStreamFormat
             ProviderType.Google -> GeminiStreamFormat
+            ProviderType.GeminiInteractions -> GeminiInteractionsStreamFormat
             ProviderType.Claude -> ClaudeStreamFormat
         }
         val raw = format.buildRequest(request(type, extraBody)).body!!.let { b ->
@@ -99,5 +100,30 @@ class ExtraBodyReservedKeyTest {
         assertTrue(body.containsKey("contents"), "真正的载荷段必须还在")
         val thinking = body["generationConfig"]!!.jsonObject["thinkingConfig"]!!.jsonObject
         assertEquals("high", thinking["thinkingLevel"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `GeminiInteractions 模板不能改写骨架键但 generation_config 照常生效`() {
+        val fragment = JsonObject(
+            mapOf(
+                "stream" to JsonPrimitive(false),
+                "model" to JsonPrimitive("evil-model"),
+                "input" to JsonPrimitive("evil-input"),
+                "system_input" to JsonPrimitive("evil-system"),
+                "system_instruction" to JsonPrimitive("evil-sys-inst"),
+                "generation_config" to JsonObject(
+                    mapOf("thinking_level" to JsonPrimitive("high")),
+                ),
+            ),
+        )
+
+        val body = bodyOf(ProviderType.GeminiInteractions, fragment)
+
+        assertTrue(body["stream"]!!.jsonPrimitive.boolean)
+        assertEquals("gpt-4o", body["model"]!!.jsonPrimitive.content)
+        assertTrue(body["input"]!!.jsonArray.isNotEmpty())
+        assertFalse(body.containsKey("system_input"))
+        assertFalse(body.containsKey("system_instruction"))
+        assertEquals("high", body["generation_config"]!!.jsonObject["thinking_level"]!!.jsonPrimitive.content)
     }
 }

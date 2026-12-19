@@ -71,6 +71,7 @@ fn builtin_providers() -> Vec<Provider> {
             enabled: true,
             kind: ProviderKind::Model,
             thinking_passback: true,
+            protocol_config: String::new(),
         },
         Provider {
             id: "p1".to_string(),
@@ -82,6 +83,7 @@ fn builtin_providers() -> Vec<Provider> {
             enabled: true,
             kind: ProviderKind::Model,
             thinking_passback: true,
+            protocol_config: String::new(),
         },
         Provider {
             id: "p3".to_string(),
@@ -93,6 +95,7 @@ fn builtin_providers() -> Vec<Provider> {
             enabled: false,
             kind: ProviderKind::Model,
             thinking_passback: true,
+            protocol_config: String::new(),
         },
         Provider {
             id: "p4".to_string(),
@@ -104,6 +107,7 @@ fn builtin_providers() -> Vec<Provider> {
             enabled: true,
             kind: ProviderKind::Model,
             thinking_passback: true,
+            protocol_config: String::new(),
         },
     ]
 }

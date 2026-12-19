@@ -19,7 +19,7 @@ pub fn now_ms() -> i64 {
 pub fn list_providers(conn: &Connection, cipher: &ApiKeyCipher) -> Result<Vec<Provider>, DbError> {
     let mut stmt = conn.prepare(
         "SELECT id, name, provider_type, base_url, api_key, path,
-                enabled, provider_kind, thinking_passback
+                enabled, provider_kind, thinking_passback, protocol_config
          FROM provider
          WHERE provider_kind = 'MODEL'
          ORDER BY sort_order ASC, id ASC",
@@ -35,7 +35,7 @@ pub fn get_provider(
 ) -> Result<Option<Provider>, DbError> {
     conn.query_row(
         "SELECT id, name, provider_type, base_url, api_key, path,
-                enabled, provider_kind, thinking_passback
+                enabled, provider_kind, thinking_passback, protocol_config
          FROM provider WHERE id = ?1",
         params![id],
         |row| map_provider_row(row, cipher),
@@ -62,8 +62,8 @@ pub fn upsert_provider(
         });
     let encrypted_key = cipher.try_encrypt(&p.api_key).map_err(DbError::Rejected)?;
     conn.execute(
-        "INSERT INTO provider (id, name, provider_type, base_url, api_key, path, enabled, sort_order, provider_kind, thinking_passback)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+        "INSERT INTO provider (id, name, provider_type, base_url, api_key, path, enabled, sort_order, provider_kind, thinking_passback, protocol_config)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
          ON CONFLICT(id) DO UPDATE SET
            name=excluded.name,
            provider_type=excluded.provider_type,
@@ -72,7 +72,8 @@ pub fn upsert_provider(
            path=excluded.path,
            enabled=excluded.enabled,
            provider_kind=excluded.provider_kind,
-           thinking_passback=excluded.thinking_passback",
+           thinking_passback=excluded.thinking_passback,
+           protocol_config=excluded.protocol_config",
         params![
             p.id,
             p.name,
@@ -84,6 +85,7 @@ pub fn upsert_provider(
             sort_order,
             p.kind.as_db_str(),
             i64::from(p.thinking_passback),
+            p.protocol_config,
         ],
     )?;
     Ok(())
@@ -124,6 +126,7 @@ fn map_provider_row(
         enabled: row.get::<_, i64>(6)? != 0,
         kind: ProviderKind::parse_db(&kind),
         thinking_passback: row.get::<_, i64>(8)? != 0,
+        protocol_config: row.get(9)?,
     })
 }
 

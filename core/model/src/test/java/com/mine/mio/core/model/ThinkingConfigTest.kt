@@ -10,7 +10,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-// ThinkingConfig 占位符替换 / 片段构建语义单测：空值档 = JsonNull、非法模板/越界 = null 不注入；另验三协议默认
+// ThinkingConfig 占位符替换 / 内置默认空档中性化 / 自定义模板保留语义单测
 class ThinkingConfigTest {
 
     private val levels = listOf(
@@ -20,8 +20,48 @@ class ThinkingConfigTest {
     )
 
     @Test
-    fun `关闭档产出 JsonNull 值键`() {
-        val body = ThinkingConfig(levels = levels, selectedIndex = 0).buildExtraBody()
+    fun `内置默认模板在空值档位中性化返回 null`() {
+        for (type in ProviderType.entries) {
+            val cfg = ThinkingConfig.defaultFor(type)
+            assertEquals(0, cfg.selectedIndex)
+            assertNull(cfg.buildExtraBody(), "default blank level for $type must neutralize to null")
+        }
+        // 空白/换行/压缩格式差异的已存库旧默认模板同样中性化返回 null
+        val compactGoogle = ThinkingConfig(
+            template = """{"generationConfig":{"thinkingConfig":{"thinkingLevel":${'$'}think,"includeThoughts":true}}}""",
+            levels = GOOGLE_THINKING_LEVELS,
+            selectedIndex = 0,
+        )
+        assertNull(compactGoogle.buildExtraBody())
+        val crlfClaude = ThinkingConfig(
+            template = CLAUDE_THINKING_TEMPLATE.replace("\n", "\r\n"),
+            levels = CLAUDE_THINKING_LEVELS,
+            selectedIndex = 0,
+        )
+        assertNull(crlfClaude.buildExtraBody())
+        val legacyGoogle = ThinkingConfig(
+            template = """{"generationConfig":{"thinkingConfig":{"thinkingLevel":${'$'}think}}}""",
+            levels = GOOGLE_THINKING_LEVELS,
+            selectedIndex = 0,
+        )
+        assertNull(legacyGoogle.buildExtraBody())
+        val legacyClaude = ThinkingConfig(
+            template = "{\r\n  \"thinking\": { \"type\": \"adaptive\" },\r\n  \"output_config\": { \"effort\": ${'$'}think }\r\n}",
+            levels = CLAUDE_THINKING_LEVELS,
+            selectedIndex = 0,
+        )
+        assertNull(legacyClaude.buildExtraBody())
+    }
+
+    @Test
+    fun `用户自定义模板在空值档位仍产出 JsonNull 值键保留自定义字段`() {
+        val custom = ThinkingConfig(
+            template = """{"custom_flag": true, "reasoning_effort": ${'$'}think}""",
+            levels = levels,
+            selectedIndex = 0,
+        )
+        val body = custom.buildExtraBody()
+        assertEquals(JsonPrimitive(true), body?.get("custom_flag")?.jsonPrimitive)
         assertEquals(JsonNull, body?.get("reasoning_effort"))
     }
 
@@ -96,80 +136,65 @@ class ThinkingConfigTest {
         assertEquals(JsonPrimitive("high"), nested?.get("mode")?.jsonPrimitive)
     }
 
-    // ---- 三协议默认 ----
+    // ---- 五协议默认 ----
 
     @Test
-    fun `OpenAI 默认模板走顶层 reasoning_effort 且默认档为关闭`() {
+    fun `OpenAI 默认模板走顶层 reasoning_effort 且默认档为关闭并中性化`() {
         val cfg = ProviderType.OpenAI.defaultThinking()
         assertEquals(OPENAI_THINKING_TEMPLATE, cfg.template)
         assertEquals("关闭", cfg.selectedLabel())
-        assertEquals(JsonNull, cfg.buildExtraBody()?.get("reasoning_effort"))
+        assertNull(cfg.buildExtraBody())
+        assertEquals(
+            JsonPrimitive("medium"),
+            cfg.copy(selectedIndex = 2).buildExtraBody()?.get("reasoning_effort")?.jsonPrimitive,
+        )
     }
 
     @Test
-    fun `Gemini 默认档不发送 thinkingLevel 但恒带 includeThoughts`() {
-        val cfg = ProviderType.Google.defaultThinking()
-        val nested = cfg.buildExtraBody()
-            ?.get("generationConfig")?.jsonObject
-            ?.get("thinkingConfig")?.jsonObject
-        // 默认档 = 值空 ⇒ JsonNull ⇒ 合并侧递归摘键（摘键由 MergeJson 单测覆盖）
-        assertEquals(JsonNull, nested?.get("thinkingLevel"))
-        assertEquals(JsonPrimitive(true), nested?.get("includeThoughts"))
-    }
-
-    @Test
-    fun `Gemini 六档含极高且默认档名为默认而非关闭`() {
+    fun `Gemini 六档保留极高 xhigh 且默认档中性化、非默认档产出小写枚举值`() {
         val cfg = ProviderType.Google.defaultThinking()
         assertEquals(6, cfg.levels.size)
         assertEquals(listOf("默认", "最小", "低", "中", "高", "极高"), cfg.levels.map { it.label })
         assertEquals(listOf("", "minimal", "low", "medium", "high", "xhigh"), cfg.levels.map { it.value })
         assertEquals(0, cfg.selectedIndex)
-        // 3.1 Pro 等模型不支持关思考 ⇒ 该档不能叫「关闭」
         assertTrue(cfg.levels.none { it.label == "关闭" })
-    }
+        assertNull(cfg.buildExtraBody())
 
-    @Test
-    fun `Gemini 选中非默认档时产出小写枚举值`() {
-        val cfg = ProviderType.Google.defaultThinking().copy(selectedIndex = 3)
-        val nested = cfg.buildExtraBody()
+        val nested = cfg.copy(selectedIndex = 5).buildExtraBody()
             ?.get("generationConfig")?.jsonObject
             ?.get("thinkingConfig")?.jsonObject
-        assertEquals(JsonPrimitive("medium"), nested?.get("thinkingLevel")?.jsonPrimitive)
+        assertEquals(JsonPrimitive("xhigh"), nested?.get("thinkingLevel")?.jsonPrimitive)
+        assertEquals(JsonPrimitive(true), nested?.get("includeThoughts")?.jsonPrimitive)
     }
 
     @Test
-    fun `Claude 默认注入 adaptive 思考与摘要显示`() {
-        // 默认走 adaptive（4.6+ 形态）；旧形态在 4.7+ 直接 400，故绝不写进默认模板
+    fun `GeminiInteractions 默认档中性化且非默认档产出蛇形 generation_config`() {
+        val cfg = ThinkingConfig.defaultFor(ProviderType.GeminiInteractions)
+        assertEquals(GEMINI_INTERACTIONS_THINKING_TEMPLATE, cfg.template)
+        assertEquals(listOf("", "minimal", "low", "medium", "high", "xhigh"), cfg.levels.map { it.value })
+        assertNull(cfg.buildExtraBody())
+
+        val nested = cfg.copy(selectedIndex = 3).buildExtraBody()
+            ?.get("generation_config")?.jsonObject
+        assertEquals(JsonPrimitive("medium"), nested?.get("thinking_level")?.jsonPrimitive)
+        assertEquals(JsonPrimitive("auto"), nested?.get("thinking_summaries")?.jsonPrimitive)
+    }
+
+    @Test
+    fun `Claude 默认注入 adaptive 模板，空档中性化且选中档位写入 effort 小写枚举`() {
         val cfg = ProviderType.Claude.defaultThinking()
         assertTrue(cfg.template.contains("\"adaptive\""))
         assertTrue(cfg.template.contains("\"display\": \"summarized\""))
         assertFalse(cfg.template.contains("budget_tokens"))
         assertFalse(cfg.template.contains("\"enabled\""))
-    }
+        assertNull(cfg.buildExtraBody())
 
-    @Test
-    fun `Claude 默认档位渲染 JsonNull 供合并层摘键`() {
-        // 「默认」档值为空 ⇒ 保留 JsonNull 键，由 network 的 deepMerge 递归摘除 ⇒ 请求体不含 effort
-        val cfg = ProviderType.Claude.defaultThinking()
-        val body = cfg.buildExtraBody()!!.jsonObject
+        val body = cfg.copy(selectedIndex = 4).buildExtraBody()!!.jsonObject
         assertEquals(JsonPrimitive("adaptive"), body["thinking"]?.jsonObject?.get("type")?.jsonPrimitive)
-        assertEquals(JsonNull, body["output_config"]?.jsonObject?.get("effort"))
-    }
-
-    @Test
-    fun `Claude 选中档位写入 effort 小写枚举`() {
-        val cfg = ProviderType.Claude.defaultThinking().copy(selectedIndex = 4)
-        val effort = cfg.buildExtraBody()!!.jsonObject["output_config"]?.jsonObject?.get("effort")
-        assertEquals(JsonPrimitive("xhigh"), effort?.jsonPrimitive)
-    }
-
-    @Test
-    fun `Claude 档位表覆盖官方 effort 枚举`() {
-        // 官方枚举 low/medium/high/xhigh/max + 一档「默认」(null)，共六档
+        assertEquals(JsonPrimitive("xhigh"), body["output_config"]?.jsonObject?.get("effort")?.jsonPrimitive)
         assertEquals(
             listOf("", "low", "medium", "high", "xhigh", "max"),
             CLAUDE_THINKING_LEVELS.map { it.value },
         )
     }
-
 }

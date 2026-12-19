@@ -102,6 +102,10 @@ fn sse_payload_for(provider_type: ProviderType) -> &'static str {
         ProviderType::Google => {
             "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"已收到图片\"}]},\"finishReason\":\"STOP\"}]}\n\n"
         }
+        ProviderType::GeminiInteractions => {
+            "event: step.delta\nid: gi_1\ndata: {\"type\":\"step.delta\",\"delta\":{\"type\":\"text\",\"text\":\"已收到图片\"}}\n\n\
+             event: interaction.completed\nid: gi_2\ndata: {\"type\":\"interaction.completed\"}\n\n"
+        }
     }
 }
 
@@ -171,6 +175,7 @@ fn seed_model(
         enabled: true,
         kind: Default::default(),
         thinking_passback: true,
+        protocol_config: String::new(),
     };
     let model: ModelInfo = serde_json::from_value(serde_json::json!({
         "id": model_id,

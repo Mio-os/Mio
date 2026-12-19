@@ -40,7 +40,7 @@ internal fun readMiMoPcm(lines: Sequence<String>, emit: (ByteArray) -> Boolean) 
                 check(hasAudio) { "MiMo 没有返回可播放的音频" }
                 return
             }
-            SseFrame.Ignore -> Unit
+            SseFrame.Ignore, SseFrame.Blank, is SseFrame.EventType, is SseFrame.EventId -> Unit
         }
     }
     error("MiMo 音频连接提前结束")

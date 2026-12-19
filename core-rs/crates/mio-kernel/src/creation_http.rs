@@ -343,6 +343,7 @@ pub async fn generate_advanced_image_http(
         enabled: true,
         kind: ProviderKind::Model,
         thinking_passback: false,
+        protocol_config: String::new(),
     };
     let size = match aspect_ratio.trim() {
         "16:9" => Some("1792x1024"),

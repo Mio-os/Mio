@@ -99,6 +99,7 @@ class DualCoreSqlitePingPongTest {
         val roomDb = Room.databaseBuilder<MioDatabase>(name = dbFile.absolutePath)
             .setDriver(BundledSQLiteDriver())
             .setQueryCoroutineContext(Dispatchers.IO)
+            .addMigrations(MioDatabase.MIGRATION_1_2)
             .addCallback(standardPragmaCallback())
             .build()
         try {

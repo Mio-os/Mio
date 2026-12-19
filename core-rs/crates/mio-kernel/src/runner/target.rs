@@ -608,6 +608,7 @@ mod tests {
             enabled: true,
             kind: mio_model::ProviderKind::Model,
             thinking_passback: false,
+            protocol_config: String::new(),
         })
         .unwrap();
         let mk_model = |id: &str| ModelInfo {
