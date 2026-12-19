@@ -2,7 +2,10 @@ use crate::auth::ServerAuth;
 use crate::event_bus::now_epoch_ms;
 use crate::{attach_protocol_header, not_found, AppState};
 use axum::extract::{Query, State};
-use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
+use axum::http::header::{
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    COOKIE, SET_COOKIE, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -357,7 +360,7 @@ async fn auth_status_handler(
         } else {
             profile.name.trim().to_string()
         };
-        let has_av = profile.has_avatar && st.app.kernel.user_profile().read_avatar_bytes().is_some();
+        let has_av = profile.has_avatar && st.app.kernel.user_profile().has_valid_avatar();
         let av_url = if has_av {
             Some(format!(
                 "/api/v1/auth/lock-avatar?v={}",
@@ -397,11 +400,21 @@ async fn auth_lock_avatar_handler(State(st): State<AuthRouterState>) -> Response
     }
     match st.app.kernel.user_profile().read_avatar_bytes() {
         Some(bytes) => {
-            let mime = detect_image_mime(&bytes);
-            let mut resp = axum::response::Response::builder()
+            let (mime, force_attachment) =
+                crate::routes::files::detect_safe_image_headers(&bytes);
+            let mut builder = axum::response::Response::builder()
                 .status(StatusCode::OK)
                 .header(CONTENT_TYPE, mime)
-                .header(CACHE_CONTROL, "no-cache")
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(
+                    CONTENT_SECURITY_POLICY,
+                    crate::routes::files::FILE_RAW_CSP_HEADER,
+                )
+                .header(CACHE_CONTROL, "no-cache");
+            if force_attachment {
+                builder = builder.header(CONTENT_DISPOSITION, "attachment");
+            }
+            let mut resp = builder
                 .body(axum::body::Body::from(bytes))
                 .unwrap()
                 .into_response();
@@ -642,18 +655,6 @@ fn constant_time_str_eq(expected: &str, actual: &str) -> bool {
     let a = expected.as_bytes();
     let b = actual.as_bytes();
     a.len() == b.len() && bool::from(a.ct_eq(b))
-}
-
-fn detect_image_mime(bytes: &[u8]) -> &'static str {
-    if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
-        "image/png"
-    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        "image/webp"
-    } else if bytes.starts_with(b"GIF8") {
-        "image/gif"
-    } else {
-        "image/jpeg"
-    }
 }
 
 #[cfg(test)]

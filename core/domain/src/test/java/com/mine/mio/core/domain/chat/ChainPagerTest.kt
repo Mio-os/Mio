@@ -132,4 +132,90 @@ class ChainPagerTest {
         // 且分页**不禁**用 promptWindow：压缩照旧在回补回来的全链上找折叠缝（两者互不干扰）
         assertSame(chain, ChainWindow.promptWindow(chain))
     }
+
+    // 锚正好指向下标 0（链首首条消息）时不得误判为失效并退化为链尾一页。
+    @Test
+    fun `锚指向链首首条消息时startOf返回0且全链原样驻留`() {
+        val chain = chainOf(120)
+        assertEquals(0, ChainPager.startOf(chain, "m1"))
+        assertNull(ChainPager.normalizedAnchor(chain, "m1"))
+        assertSame(chain, ChainPager.resident(chain, "m1"))
+    }
+
+    // 恰好等于字符预算上限的两条消息应完整留在同一页，仅超过 1 字符才切页。
+    @Test
+    fun `恰好达到字符预算上限时不提前切页`() {
+        val exactChain = listOf(
+            text("m1").filler(60_000),
+            text("m2").filler(ChainPager.PAGE_CHAR_BUDGET - 60_000),
+        )
+        assertNull(ChainPager.tailAnchor(exactChain))
+        assertSame(exactChain, ChainPager.resident(exactChain, ChainPager.tailAnchor(exactChain)))
+
+        val overByOne = listOf(
+            text("m1").filler(60_000),
+            text("m2").filler(ChainPager.PAGE_CHAR_BUDGET - 60_000 + 1),
+        )
+        assertEquals("m2", ChainPager.tailAnchor(overByOne))
+    }
+
+    // charsOf 必须同时计入 Summary、Thinking、Tool(arguments + content)，非文本块（Image）计 0。
+    @Test
+    fun `字符预算计入Summary与Thinking与Tool入参结果且非文本块计0`() {
+        val summaryChain = listOf(
+            ChatMessage(
+                id = "m1",
+                role = ChatRole.Assistant,
+                parts = listOf(ChatMessagePart.Summary(content = "s".repeat(60_000), foldedFromId = "a", foldedToId = "b")),
+            ),
+            text("m2").filler(50_000),
+        )
+        assertEquals("m2", ChainPager.tailAnchor(summaryChain))
+
+        val thinkingChain = listOf(
+            ChatMessage(
+                id = "m1",
+                role = ChatRole.Assistant,
+                parts = listOf(ChatMessagePart.Thinking(content = "k".repeat(60_000))),
+            ),
+            text("m2").filler(50_000),
+        )
+        assertEquals("m2", ChainPager.tailAnchor(thinkingChain))
+
+        // Tool 块若误将 arguments.length + content.length 写成减法（40k - 40k = 0），则 30k + 0 <= 100k 不会切页
+        val toolChain = listOf(
+            ChatMessage(
+                id = "m1",
+                role = ChatRole.Assistant,
+                parts = listOf(
+                    ChatMessagePart.Tool(
+                        name = "search",
+                        arguments = "a".repeat(40_000),
+                        content = "r".repeat(40_000),
+                    ),
+                ),
+            ),
+            text("m2").filler(30_000),
+        )
+        assertEquals("m2", ChainPager.tailAnchor(toolChain))
+
+        // 非文本 Image 块不消耗字符预算，配合恰好满预算的 Text 仍可同页驻留
+        val nonTextChain = listOf(
+            ChatMessage(id = "m1", role = ChatRole.User, parts = listOf(ChatMessagePart.Image("file:///a.png"))),
+            text("m2").filler(ChainPager.PAGE_CHAR_BUDGET),
+        )
+        assertNull(ChainPager.tailAnchor(nonTextChain))
+    }
+
+    // resident 传给 ChainWindow.window 的窗口长度必须是 chain.size - start（超大虚拟链下加号会溢出成负数导致返回空表）。
+    @Test
+    fun `resident计算剩余长度使用减法避免大列表limit溢出`() {
+        val virtualHugeChain = object : AbstractList<ChatMessage>() {
+            override val size: Int = Int.MAX_VALUE
+            override fun get(index: Int): ChatMessage = text("m$index")
+        }
+        val window = ChainPager.resident(virtualHugeChain, "m1")
+        assertEquals(Int.MAX_VALUE - 1, window.size)
+        assertEquals("m1", window.first().id)
+    }
 }

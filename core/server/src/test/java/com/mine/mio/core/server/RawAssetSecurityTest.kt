@@ -153,14 +153,20 @@ class RawAssetSecurityTest {
         val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4)
         workEnvFiles.put("ok.png", pngBytes)
 
-        val svgAvatar = File(tempDir, "evil.svg").apply { writeText("<svg onload='alert(1)'/>") }
-        val pngAvatar = File(tempDir, "ok.png").apply { writeBytes(pngBytes) }
+        val avatarDir = File(tempDir, "avatars").apply { mkdirs() }
+        val assistantAssetsDir = File(tempDir, "assistant_assets").apply { mkdirs() }
+        val svgAvatar = File(assistantAssetsDir, "evil.svg").apply { writeText("<svg onload='alert(1)'/>") }
+        val pngAvatar = File(assistantAssetsDir, "ok.png").apply { writeBytes(pngBytes) }
         val assistants = mapOf(
             "a-svg" to Assistant(id = "a-svg", name = "Bad", avatar = svgAvatar.absolutePath),
             "a-png" to Assistant(id = "a-png", name = "Good", avatar = pngAvatar.absolutePath),
         )
 
-        val server = startServer(workEnvFiles = workEnvFiles, assistantsById = assistants)
+        val server = startServer(
+            workEnvFiles = workEnvFiles,
+            assistantsById = assistants,
+            userProfileAvatarDir = avatarDir,
+        )
         try {
             val base = "http://127.0.0.1:${server.actualPort()}/api/v1"
             for ((rel, _) in dangerousWorkEnvFiles) {
@@ -322,9 +328,10 @@ class RawAssetSecurityTest {
         workEnvFiles: WorkEnvFileRepository? = null,
         plugins: PluginStore? = null,
         assistantsById: Map<String, Assistant> = emptyMap(),
+        userProfileAvatarDir: File? = null,
     ): MioHttpServer = MioHttpServer(
         config = ServerConfig(host = "127.0.0.1", port = 0, token = "tok-raw-sec"),
-        services = minimalServices(nodeFiles, workEnvFiles, plugins, assistantsById),
+        services = minimalServices(nodeFiles, workEnvFiles, plugins, assistantsById, userProfileAvatarDir),
     ).start()
 
     private class FakeNodeFiles(private val dir: File) : NodeFileRepository {
@@ -377,6 +384,7 @@ class RawAssetSecurityTest {
         workEnvFiles: WorkEnvFileRepository?,
         plugins: PluginStore?,
         assistantsById: Map<String, Assistant>,
+        userProfileAvatarDir: File?,
     ) = MioServerServices(
         providers = object : ProviderRepository {
             override val providers: Flow<List<Provider>> = flowOf(emptyList())
@@ -470,5 +478,6 @@ class RawAssetSecurityTest {
         nodeFiles = nodeFiles,
         workEnvFiles = workEnvFiles,
         plugins = plugins,
+        userProfileAvatarDir = userProfileAvatarDir,
     )
 }

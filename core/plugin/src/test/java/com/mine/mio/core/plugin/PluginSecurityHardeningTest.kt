@@ -228,12 +228,16 @@ class PluginSecurityHardeningTest {
     }
 
     @Test
-    fun `PluginNetworkGuard unwraps RFC 8215 local-use NAT64 and 6to4 embedded IPv4 addresses`() {
+    fun `PluginNetworkGuard unwraps RFC 6052 well-known NAT64 and 6to4 and blocks entire RFC 8215 64_ff9b_1__48 prefix`() {
         val blocked = listOf(
             "http://[64:ff9b::127.0.0.1]/",
+            "http://[64:ff9b::169.254.169.254]/",
             "http://[64:ff9b:1::127.0.0.1]/",
             "http://[64:ff9b:1::169.254.169.254]/",
             "http://[64:ff9b:1:cafe::10.0.0.1]/",
+            "http://[64:ff9b:1:1234::1]/",
+            "http://[64:ff9b:1:a9fe:00a9:fe00:0808:0808]/",
+            "http://[64:ff9b:1::8.8.8.8]/",
             "http://[2002:7f00:0001::1]/",
             "http://[2002:a9fe:a9fe::1]/",
             "http://[2002:c0a8:0101::1]/",
@@ -241,26 +245,37 @@ class PluginSecurityHardeningTest {
         for (raw in blocked) {
             assertThrows(PluginException::class.java, {
                 PluginNetworkGuard.validateTarget(java.net.URI(raw), setOf("http", "https"), allowedDomains = null)
-            }, "必须拦截内嵌私网/回环/IMDS 的 NAT64/6to4 地址：$raw")
+            }, "必须拦截危险 NAT64/6to4 地址：$raw")
         }
 
-        // IMDS embedded in NAT64 / 6to4 must stay blocked even if explicitly listed in allowedDomains
-        for (imds in listOf("64:ff9b:1::169.254.169.254", "2002:a9fe:a9fe::1")) {
+        // IMDS embedded in NAT64 / 6to4 and any RFC 8215 64:ff9b:1::/48 local-use NAT64 must stay blocked even with explicit allowedDomains
+        for (alwaysBlocked in listOf(
+            "64:ff9b::169.254.169.254",
+            "64:ff9b:1::169.254.169.254",
+            "64:ff9b:1:1234::1",
+            "64:ff9b:1:a9fe:00a9:fe00:0808:0808",
+            "2002:a9fe:a9fe::1",
+        )) {
+            val addr = java.net.InetAddress.getByName(alwaysBlocked)
             assertTrue(
-                PluginNetworkGuard.isAlwaysBlockedIp(java.net.InetAddress.getByName(imds)),
-                "IMDS 嵌入地址必须永久拦截：$imds",
+                PluginNetworkGuard.isAlwaysBlockedIp(addr),
+                "IMDS 嵌入或 RFC 8215 本地 NAT64 地址必须永久拦截：$alwaysBlocked",
             )
             assertThrows(PluginException::class.java) {
                 PluginNetworkGuard.validateTarget(
-                    java.net.URI("http://[$imds]/latest/meta-data/"),
+                    java.net.URI("http://[$alwaysBlocked]/latest/meta-data/"),
                     setOf("http"),
-                    allowedDomains = setOf(imds),
+                    allowedDomains = setOf(alwaysBlocked),
                 )
             }
         }
+        assertTrue(
+            PluginNetworkGuard.isPrivateOrLoopbackIp(java.net.InetAddress.getByName("64:ff9b:1:1234::1")),
+            "RFC 8215 非 /96 本地 NAT64 地址在 isPrivateOrLoopbackIp 中也必须返回 true",
+        )
 
-        // Positive: public IPv4 (8.8.8.8) embedded in 6to4 / local NAT64 is not treated as private/always-blocked
-        for (pub in listOf("2002:0808:0808::1", "64:ff9b:1::8.8.8.8")) {
+        // Positive: public IPv4 (8.8.8.8) in well-known 64:ff9b::/96 NAT64 / 2002::/16 6to4 and adjacent non-local IPv6 are allowed
+        for (pub in listOf("2002:0808:0808::1", "64:ff9b::8.8.8.8", "64:ff9b:2::1", "2606:4700:4700::1111")) {
             val addr = java.net.InetAddress.getByName(pub)
             assertFalse(PluginNetworkGuard.isAlwaysBlockedIp(addr), pub)
             assertFalse(PluginNetworkGuard.isPrivateOrLoopbackIp(addr), pub)

@@ -40,10 +40,8 @@ import com.mine.mio.core.server.api.WorkspaceInstructionEntryDto
 import com.mine.mio.core.server.api.WorkspaceNoticeDto
 import com.mine.mio.core.server.api.WorkspaceSourcesRequestDto
 import com.mine.mio.core.server.api.WorkspaceSourcesResponseDto
-import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
-import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
@@ -52,7 +50,6 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
-import io.ktor.utils.io.toByteArray
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -97,9 +94,10 @@ private fun Route.installBackgroundJobRoutes(services: MioServerServices, eventB
 
 private fun Route.installUserProfileRoutes(services: MioServerServices, eventBus: ServerEventBus) {
     route("/user-profile") {
+        val allowedRoots = userProfileAvatarAllowedRoots(services.userProfileAvatarDir)
         get {
             val repo = services.userProfile ?: return@get call.respondNotImplemented("userProfile")
-            call.respond(repo.userProfile.first().toProfileDto())
+            call.respond(repo.userProfile.first().toProfileDto(allowedRoots))
         }
         put {
             val repo = services.userProfile ?: return@put call.respondNotImplemented("userProfile")
@@ -108,21 +106,41 @@ private fun Route.installUserProfileRoutes(services: MioServerServices, eventBus
             body.persona?.let { repo.setProfilePersona(it) }
             if (body.clearAvatar) repo.setProfileAvatar("")
             eventBus.invalidate(InvalidateScopes.USER_PROFILE)
-            call.respond(repo.userProfile.first().toProfileDto())
+            call.respond(repo.userProfile.first().toProfileDto(allowedRoots))
         }
         get("/avatar") {
             val repo = services.userProfile ?: return@get call.respondNotImplemented("userProfile")
             val path = repo.userProfile.first().avatar
             if (path.isBlank()) return@get call.respondNotFound("User avatar not set")
-            val file = File(path)
-            if (!file.isFile) return@get call.respondNotFound("User avatar file missing")
-            val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-            call.applyRawFileSecurityHeaders(forceAttachment = false)
-            call.respondBytes(bytes, ContentType.Image.JPEG)
+            val file = when (val check = withContext(Dispatchers.IO) { resolveContainedAssetFile(path, allowedRoots) }) {
+                is AvatarPathCheck.Allowed -> check.file
+                AvatarPathCheck.Missing -> return@get call.respondNotFound("User avatar file missing")
+                AvatarPathCheck.Forbidden -> return@get call.respondError(
+                    HttpStatusCode.Forbidden,
+                    ERROR_CODE_FORBIDDEN,
+                    AVATAR_OUTSIDE_ALLOWED_MESSAGE,
+                )
+            }
+            val bytes = withContext(Dispatchers.IO) { readFileBytesBounded(file, MAX_AVATAR_UPLOAD_BYTES) }
+                ?: return@get call.respondError(
+                    HttpStatusCode.PayloadTooLarge,
+                    ERROR_CODE_PAYLOAD_TOO_LARGE,
+                    AVATAR_ASSET_TOO_LARGE_MESSAGE,
+                )
+            val safe = resolveSafeImageAvatarHeaders(bytes)
+            call.applyRawFileSecurityHeaders(safe.forceAttachment)
+            call.respondBytes(bytes, safe.contentType)
         }
         post("/avatar") {
             val repo = services.userProfile ?: return@post call.respondNotImplemented("userProfile")
-            val bytes = call.receiveChannel().toByteArray()
+            val bytes = when (val read = call.readBoundedBytes(MAX_AVATAR_UPLOAD_BYTES)) {
+                is BoundedReadResult.Ok -> read.bytes
+                BoundedReadResult.TooLarge -> return@post call.respondError(
+                    HttpStatusCode.PayloadTooLarge,
+                    ERROR_CODE_PAYLOAD_TOO_LARGE,
+                    "Avatar upload exceeds ${MAX_AVATAR_UPLOAD_BYTES / (1024 * 1024)} MiB limit",
+                )
+            }
             if (bytes.isEmpty()) {
                 return@post call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Empty avatar bytes")
             }
@@ -135,7 +153,7 @@ private fun Route.installUserProfileRoutes(services: MioServerServices, eventBus
             }
             repo.setProfileAvatar(saved.absolutePath)
             eventBus.invalidate(InvalidateScopes.USER_PROFILE)
-            call.respond(repo.userProfile.first().toProfileDto())
+            call.respond(repo.userProfile.first().toProfileDto(allowedRoots))
         }
     }
 }
@@ -322,17 +340,20 @@ private fun ActiveBackgroundRun.toDto(): ActiveBackgroundRunDto = ActiveBackgrou
     startedAt = startedAt,
 )
 
-private fun com.mine.mio.core.model.UserProfile.toProfileDto(): UserProfileDto {
-    val file = avatar.takeIf { it.isNotBlank() }?.let { File(it) }
-    val exists = file != null && file.isFile
-    val version = if (exists) "${file.name}:${file.lastModified()}:${file.length()}" else ""
-    return UserProfileDto(
-        name = name,
-        persona = persona,
-        avatarVersion = version,
-        hasAvatar = exists,
-    )
-}
+private suspend fun com.mine.mio.core.model.UserProfile.toProfileDto(allowedRoots: List<File>): UserProfileDto =
+    withContext(Dispatchers.IO) {
+        val file = avatar.takeIf { it.isNotBlank() }?.let { raw ->
+            (resolveContainedAssetFile(raw, allowedRoots) as? AvatarPathCheck.Allowed)?.file
+        }
+        val exists = file != null && file.isFile
+        val version = if (exists) "${file.name}:${file.lastModified()}:${file.length()}" else ""
+        UserProfileDto(
+            name = name,
+            persona = persona,
+            avatarVersion = version,
+            hasAvatar = exists,
+        )
+    }
 
 private fun ToolDefinition.toDto(): ToolDefinitionDto = ToolDefinitionDto(
     name = name,

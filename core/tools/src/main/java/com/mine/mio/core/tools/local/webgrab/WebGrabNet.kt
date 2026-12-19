@@ -57,7 +57,7 @@ object WebGrabSsrfGuard {
         return null
     }
 
-    // 永久禁止地址（即使同源 OAuth 也一律拦截）：0.0.0.0/8、169.254.0.0/16（IMDS/链路本地）、组播、240.0.0.0/4、::、fe80::/10、ff00::/8 及内嵌 IPv4。
+    // 永久禁止地址（即使同源 OAuth 也一律拦截）：0.0.0.0/8、169.254.0.0/16（IMDS/链路本地）、组播、240.0.0.0/4、::、fe80::/10、ff00::/8、本地 NAT64 64:ff9b:1::/48 及内嵌 IPv4。
     internal fun isAlwaysBlockedAddress(addr: InetAddress): Boolean {
         if (addr.isAnyLocalAddress || addr.isLinkLocalAddress || addr.isMulticastAddress) {
             return true
@@ -72,13 +72,14 @@ object WebGrabSsrfGuard {
             val b0 = bytes[0].toInt() and 0xFF
             val b1 = bytes[1].toInt() and 0xFF
             if ((b0 == 0xFE && (b1 and 0xC0) == 0x80) || b0 == 0xFF) return true
+            if (isNat64LocalUsePrefix(bytes)) return true
             val embeddedV4 = extractEmbeddedIpv4(bytes)
             if (embeddedV4 != null) return isAlwaysBlockedAddress(embeddedV4)
         }
         return false
     }
 
-    // 完整 SSRF 拦截（保留 198.18.0.0/15 TUN Fake-IP）：叠加回环、RFC1918 私网、CGNAT 100.64/10、ULA fc00::/7 与 IPv4-mapped/compatible IPv6。
+    // 完整 SSRF 拦截（保留 198.18.0.0/15 TUN Fake-IP）：叠加回环、RFC1918 私网、CGNAT 100.64/10、ULA fc00::/7、本地 NAT64 64:ff9b:1::/48 与 IPv4-mapped/compatible IPv6。
     internal fun isBlockedAddress(addr: InetAddress): Boolean {
         if (isAlwaysBlockedAddress(addr)) return true
         if (addr.isLoopbackAddress || addr.isSiteLocalAddress) return true
@@ -104,6 +105,12 @@ object WebGrabSsrfGuard {
         return false
     }
 
+    // RFC 8215 reserves the entire 64:ff9b:1::/48 prefix for local-use IPv4/IPv6 translation (including non-/96 RFC 6052 layouts).
+    private fun isNat64LocalUsePrefix(bytes: ByteArray): Boolean =
+        bytes[0] == 0x00.toByte() && bytes[1] == 0x64.toByte() &&
+            bytes[2] == 0xFF.toByte() && bytes[3] == 0x9B.toByte() &&
+            bytes[4] == 0x00.toByte() && bytes[5] == 0x01.toByte()
+
     private fun extractEmbeddedIpv4(bytes: ByteArray): InetAddress? {
         val isMappedV4 = (0..9).all { bytes[it] == 0.toByte() } &&
             bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
@@ -113,11 +120,7 @@ object WebGrabSsrfGuard {
         val isNat64WellKnown = bytes[0] == 0x00.toByte() && bytes[1] == 0x64.toByte() &&
             bytes[2] == 0xFF.toByte() && bytes[3] == 0x9B.toByte() &&
             (4..11).all { bytes[it] == 0.toByte() }
-        // RFC 8215 local-use NAT64 prefix: 64:ff9b:1::/48
-        val isNat64Local = bytes[0] == 0x00.toByte() && bytes[1] == 0x64.toByte() &&
-            bytes[2] == 0xFF.toByte() && bytes[3] == 0x9B.toByte() &&
-            bytes[4] == 0x00.toByte() && bytes[5] == 0x01.toByte()
-        if (isMappedV4 || isCompatV4 || isNat64WellKnown || isNat64Local) {
+        if (isMappedV4 || isCompatV4 || isNat64WellKnown) {
             return InetAddress.getByAddress(bytes.copyOfRange(12, 16))
         }
         // RFC 3056 6to4 prefix: 2002::/16 (embedded IPv4 occupies bytes 2..5)

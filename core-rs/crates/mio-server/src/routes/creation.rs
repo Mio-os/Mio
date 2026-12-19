@@ -3,7 +3,7 @@
 
 use crate::{bad_request, not_found, AppState};
 use axum::extract::{Path, Query, State};
-use axum::http::header::CONTENT_TYPE;
+use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
@@ -618,6 +618,11 @@ async fn get_video_task_file(
         let Some((start, end)) = parsed else {
             return axum::response::Response::builder()
                 .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(
+                    CONTENT_SECURITY_POLICY,
+                    crate::routes::files::FILE_RAW_CSP_HEADER,
+                )
                 .header(axum::http::header::ACCEPT_RANGES, "bytes")
                 .header(
                     axum::http::header::CONTENT_RANGE,
@@ -642,6 +647,11 @@ async fn get_video_task_file(
             Ok(Ok(buf)) => axum::response::Response::builder()
                 .status(StatusCode::PARTIAL_CONTENT)
                 .header(CONTENT_TYPE, "video/mp4")
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(
+                    CONTENT_SECURITY_POLICY,
+                    crate::routes::files::FILE_RAW_CSP_HEADER,
+                )
                 .header(axum::http::header::ACCEPT_RANGES, "bytes")
                 .header(
                     axum::http::header::CONTENT_RANGE,
@@ -658,6 +668,11 @@ async fn get_video_task_file(
         Ok(bytes) => axum::response::Response::builder()
             .status(StatusCode::OK)
             .header(CONTENT_TYPE, "video/mp4")
+            .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+            .header(
+                CONTENT_SECURITY_POLICY,
+                crate::routes::files::FILE_RAW_CSP_HEADER,
+            )
             .header(axum::http::header::ACCEPT_RANGES, "bytes")
             .header(axum::http::header::CONTENT_LENGTH, bytes.len().to_string())
             .body(axum::body::Body::from(bytes))

@@ -2,8 +2,10 @@
 
 use crate::{bad_request, internal_error, not_found, not_implemented, AppState};
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
-use axum::http::header::CONTENT_TYPE;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::header::{
+    CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
@@ -31,7 +33,10 @@ pub fn sync_routes() -> Router<Arc<AppState>> {
         .route("/user-profile", get(get_user_profile).put(update_user_profile))
         .route(
             "/user-profile/avatar",
-            get(get_user_avatar).post(upload_user_avatar),
+            get(get_user_avatar).merge(
+                post(upload_user_avatar)
+                    .layer(DefaultBodyLimit::max(mio_kernel::MAX_AVATAR_BYTES)),
+            ),
         )
         // Stats
         .route("/stats/usage", get(get_usage_stats))
@@ -153,18 +158,20 @@ async fn update_user_profile(
 async fn get_user_avatar(State(state): State<Arc<AppState>>) -> Response {
     match state.kernel.user_profile().read_avatar_bytes() {
         Some(bytes) => {
-            let mime = if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
-                "image/png"
-            } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-                "image/webp"
-            } else if bytes.starts_with(b"GIF8") {
-                "image/gif"
-            } else {
-                "image/jpeg"
-            };
-            axum::response::Response::builder()
+            let (mime, force_attachment) =
+                crate::routes::files::detect_safe_image_headers(&bytes);
+            let mut builder = axum::response::Response::builder()
                 .status(StatusCode::OK)
                 .header(CONTENT_TYPE, mime)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(
+                    CONTENT_SECURITY_POLICY,
+                    crate::routes::files::FILE_RAW_CSP_HEADER,
+                );
+            if force_attachment {
+                builder = builder.header(CONTENT_DISPOSITION, "attachment");
+            }
+            builder
                 .body(axum::body::Body::from(bytes))
                 .unwrap()
                 .into_response()
@@ -176,6 +183,16 @@ async fn get_user_avatar(State(state): State<Arc<AppState>>) -> Response {
 async fn upload_user_avatar(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
     if body.is_empty() {
         return bad_request("Empty avatar bytes");
+    }
+    if body.len() > mio_kernel::MAX_AVATAR_BYTES {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(ApiError::new(
+                "PAYLOAD_TOO_LARGE",
+                "Avatar payload exceeds 10 MiB limit",
+            )),
+        )
+            .into_response();
     }
     match state.kernel.user_profile().save_avatar_bytes(&body) {
         Ok(profile) => {

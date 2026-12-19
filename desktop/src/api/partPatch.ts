@@ -21,10 +21,8 @@ export function applyPartPatches(
         break;
       }
       case "replace_part": {
-        if (op.index >= 0 && op.index < next.length) {
+        if (op.index >= 0 && op.index <= next.length) {
           next[op.index] = op.part;
-        } else if (op.index === next.length) {
-          next.push(op.part);
         }
         break;
       }

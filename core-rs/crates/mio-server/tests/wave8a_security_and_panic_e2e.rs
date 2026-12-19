@@ -363,3 +363,393 @@ async fn plugin_ui_asset_emits_opaque_sandbox_csp_blocks_disabled_plugins_and_do
         );
     }
 }
+
+#[tokio::test]
+async fn avatar_and_export_endpoints_emit_strict_security_headers_and_neutralize_html_payload() {
+    let srv = FreshServer::open("raw_asset_headers");
+
+    // 1. 正例：PNG / JPEG / GIF87a / GIF89a / WEBP 魔数精准识别并附带 nosniff + sandbox CSP，不加 attachment
+    let valid_cases: &[(&str, &[u8], &str)] = &[
+        ("png", b"\x89PNG\r\n\x1a\n1234", "image/png"),
+        ("jpeg", b"\xFF\xD8\xFF\xE0\x00\x10JFIF", "image/jpeg"),
+        ("gif87a", b"GIF87a\x01\x00\x01\x00", "image/gif"),
+        ("gif89a", b"GIF89a\x01\x00\x01\x00", "image/gif"),
+        ("webp", b"RIFF\x10\x00\x00\x00WEBPVP8 ", "image/webp"),
+    ];
+    for (label, payload, expected_mime) in valid_cases {
+        let (ust, _) = srv
+            .send_bytes(
+                Method::POST,
+                "/api/v1/user-profile/avatar",
+                "application/octet-stream",
+                payload.to_vec(),
+            )
+            .await;
+        assert_eq!(ust, StatusCode::OK, "upload {label} must succeed");
+
+        for (uri, with_auth) in [
+            ("/api/v1/user-profile/avatar", true),
+            ("/api/v1/auth/lock-avatar", false),
+        ] {
+            let mut req_builder = Request::builder().method(Method::GET).uri(uri);
+            if with_auth {
+                req_builder = req_builder.header(AUTHORIZATION, format!("Bearer {}", srv.token));
+            }
+            let resp = srv
+                .app
+                .clone()
+                .oneshot(req_builder.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK, "{uri} ({label})");
+            assert_eq!(
+                resp.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+                Some(*expected_mime),
+                "{uri} ({label}) must serve exact image MIME"
+            );
+            assert!(
+                resp.headers().get(CONTENT_DISPOSITION).is_none(),
+                "{uri} ({label}) valid image must stay inline"
+            );
+            assert_eq!(
+                resp.headers()
+                    .get(X_CONTENT_TYPE_OPTIONS)
+                    .and_then(|v| v.to_str().ok()),
+                Some("nosniff")
+            );
+            assert_eq!(
+                resp.headers()
+                    .get(CONTENT_SECURITY_POLICY)
+                    .and_then(|v| v.to_str().ok()),
+                Some("default-src 'none'; sandbox")
+            );
+        }
+    }
+
+    // 2. 反例：HTML / SVG / 截断 4 字节 PNG / 伪造前缀载荷一律中和为 application/octet-stream + attachment + nosniff + sandbox CSP
+    let hostile_cases: &[(&str, &[u8])] = &[
+        ("html", b"<!doctype html><html><script>alert(1)</script></html>"),
+        ("svg", b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>"),
+        ("truncated_png_4b", b"\x89PNG<html><script>alert(1)</script></html>"),
+        ("fake_gif", b"GIF8xx<html>not-a-gif</html>"),
+        ("riff_non_webp", b"RIFF\x10\x00\x00\x00WAVEfmt "),
+    ];
+    for (label, payload) in hostile_cases {
+        let (ust, _) = srv
+            .send_bytes(
+                Method::POST,
+                "/api/v1/user-profile/avatar",
+                "application/octet-stream",
+                payload.to_vec(),
+            )
+            .await;
+        assert_eq!(ust, StatusCode::OK, "upload {label} payload");
+
+        for (uri, with_auth) in [
+            ("/api/v1/user-profile/avatar", true),
+            ("/api/v1/auth/lock-avatar", false),
+        ] {
+            let mut req_builder = Request::builder().method(Method::GET).uri(uri);
+            if with_auth {
+                req_builder = req_builder.header(AUTHORIZATION, format!("Bearer {}", srv.token));
+            }
+            let resp = srv
+                .app
+                .clone()
+                .oneshot(req_builder.body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK, "{uri} ({label})");
+            assert_eq!(
+                resp.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+                Some("application/octet-stream"),
+                "{uri} ({label}) must downgrade non-image payload"
+            );
+            assert_eq!(
+                resp.headers()
+                    .get(CONTENT_DISPOSITION)
+                    .and_then(|v| v.to_str().ok()),
+                Some("attachment"),
+                "{uri} ({label}) must force Content-Disposition: attachment"
+            );
+            assert_eq!(
+                resp.headers()
+                    .get(X_CONTENT_TYPE_OPTIONS)
+                    .and_then(|v| v.to_str().ok()),
+                Some("nosniff")
+            );
+            assert_eq!(
+                resp.headers()
+                    .get(CONTENT_SECURITY_POLICY)
+                    .and_then(|v| v.to_str().ok()),
+                Some("default-src 'none'; sandbox")
+            );
+        }
+    }
+
+    // 3. WorkEnv ZIP 导出与 Backup 导出必须带 nosniff + Content-Disposition: attachment
+    let (st, created) = srv
+        .post("/api/v1/workenvs", json!({ "name": "export-hdr-env" }))
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let we_id = created["id"].as_str().unwrap();
+    let zip_resp = srv
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri(format!("/api/v1/workenvs/{we_id}/export-zip"))
+                .header(AUTHORIZATION, format!("Bearer {}", srv.token))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(zip_resp.status(), StatusCode::OK);
+    assert_eq!(
+        zip_resp
+            .headers()
+            .get(X_CONTENT_TYPE_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("nosniff")
+    );
+    assert_eq!(
+        zip_resp
+            .headers()
+            .get(CONTENT_DISPOSITION)
+            .and_then(|v| v.to_str().ok()),
+        Some("attachment")
+    );
+
+    let backup_resp = srv
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/api/v1/backup/export")
+                .header(AUTHORIZATION, format!("Bearer {}", srv.token))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(backup_resp.status(), StatusCode::OK);
+    assert_eq!(
+        backup_resp
+            .headers()
+            .get(X_CONTENT_TYPE_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("nosniff")
+    );
+    assert_eq!(
+        backup_resp
+            .headers()
+            .get(CONTENT_DISPOSITION)
+            .and_then(|v| v.to_str().ok()),
+        Some("attachment")
+    );
+}
+
+#[tokio::test]
+async fn avatar_and_assistant_asset_enforce_10mib_413_magic_check_and_unc_403() {
+    let srv = FreshServer::open("avatar_assistant_hardening");
+    let oversized = vec![0x89u8; mio_kernel::MAX_AVATAR_BYTES + 1];
+
+    // 1. >10 MiB 上传在用户头像与助手资产两端均返回 413 PAYLOAD_TOO_LARGE
+    for uri in [
+        "/api/v1/user-profile/avatar",
+        "/api/v1/assistants/a-hard/asset/avatar?ext=png",
+    ] {
+        let resp = srv
+            .app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri(uri)
+                    .header(AUTHORIZATION, format!("Bearer {}", srv.token))
+                    .header(CONTENT_TYPE, "application/octet-stream")
+                    .body(Body::from(oversized.clone()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.status(),
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "{uri} must reject >10 MiB with 413"
+        );
+    }
+
+    // 2. 助手头像上传 HTML/?ext=jpg 与截断 4 字节 PNG/?ext=png 均被魔数检测降级为 attachment
+    let (st, _) = srv
+        .put(
+            "/api/v1/assistants/a-hard",
+            json!({ "id": "a-hard", "name": "Hardened", "avatar": "" }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+
+    for (ext, payload) in [
+        ("jpg", b"<html><script>alert(1)</script></html>".as_slice()),
+        ("png", b"\x89PNG<html><script>alert(1)</script></html>".as_slice()),
+    ] {
+        let (ust, up_bytes) = srv
+            .send_bytes(
+                Method::POST,
+                &format!("/api/v1/assistants/a-hard/asset/avatar?ext={ext}"),
+                "application/octet-stream",
+                payload.to_vec(),
+            )
+            .await;
+        assert_eq!(ust, StatusCode::OK);
+        let up_json: serde_json::Value = serde_json::from_slice(&up_bytes).unwrap();
+        let path = up_json["name"].as_str().unwrap();
+        let (pst, _) = srv
+            .put(
+                "/api/v1/assistants/a-hard",
+                json!({ "id": "a-hard", "name": "Hardened", "avatar": path }),
+            )
+            .await;
+        assert_eq!(pst, StatusCode::OK);
+
+        let resp = srv
+            .app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/v1/assistants/a-hard/asset/avatar")
+                    .header(AUTHORIZATION, format!("Bearer {}", srv.token))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            resp.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+            Some("application/octet-stream")
+        );
+        assert_eq!(
+            resp.headers()
+                .get(CONTENT_DISPOSITION)
+                .and_then(|v| v.to_str().ok()),
+            Some("attachment")
+        );
+        assert_eq!(
+            resp.headers()
+                .get(X_CONTENT_TYPE_OPTIONS)
+                .and_then(|v| v.to_str().ok()),
+            Some("nosniff")
+        );
+        assert_eq!(
+            resp.headers()
+                .get(CONTENT_SECURITY_POLICY)
+                .and_then(|v| v.to_str().ok()),
+            Some("default-src 'none'; sandbox")
+        );
+    }
+
+    // 3. 正例：完整 8 字节 PNG 助手头像内联放行并带 nosniff + sandbox CSP
+    let (ust, up_bytes) = srv
+        .send_bytes(
+            Method::POST,
+            "/api/v1/assistants/a-hard/asset/avatar?ext=png",
+            "image/png",
+            b"\x89PNG\r\n\x1a\nvalid-png-body".to_vec(),
+        )
+        .await;
+    assert_eq!(ust, StatusCode::OK);
+    let ok_path = serde_json::from_slice::<serde_json::Value>(&up_bytes).unwrap()["name"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (pst, _) = srv
+        .put(
+            "/api/v1/assistants/a-hard",
+            json!({ "id": "a-hard", "name": "Hardened", "avatar": ok_path }),
+        )
+        .await;
+    assert_eq!(pst, StatusCode::OK);
+    let ok_resp = srv
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/v1/assistants/a-hard/asset/avatar")
+                .header(AUTHORIZATION, format!("Bearer {}", srv.token))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ok_resp.status(), StatusCode::OK);
+    assert_eq!(
+        ok_resp.headers().get(CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+        Some("image/png")
+    );
+    assert!(ok_resp.headers().get(CONTENT_DISPOSITION).is_none());
+
+    // 4. 磁盘直接植入 >10 MiB 助手头像文件 -> GET 有界读取返回 413
+    let giant = srv.dir.join("assistant_assets").join("a-hard_giant.png");
+    std::fs::create_dir_all(giant.parent().unwrap()).unwrap();
+    std::fs::write(&giant, &oversized).unwrap();
+    let (pst, _) = srv
+        .put(
+            "/api/v1/assistants/a-hard",
+            json!({ "id": "a-hard", "name": "Hardened", "avatar": giant.to_string_lossy() }),
+        )
+        .await;
+    assert_eq!(pst, StatusCode::OK);
+    let giant_resp = srv
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::GET)
+                .uri("/api/v1/assistants/a-hard/asset/avatar")
+                .header(AUTHORIZATION, format!("Bearer {}", srv.token))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(giant_resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+    // 5. Windows UNC / file://// 路径在 canonicalize 前直接返回 403 FORBIDDEN（零 SMB 出站）
+    for unc in [
+        r"\\attacker\share\a.png",
+        "//attacker/share/a.png",
+        "file:////attacker/share/a.png",
+    ] {
+        let (pst, _) = srv
+            .put(
+                "/api/v1/assistants/a-hard",
+                json!({ "id": "a-hard", "name": "Hardened", "avatar": unc }),
+            )
+            .await;
+        assert_eq!(pst, StatusCode::OK);
+        let unc_resp = srv
+            .app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::GET)
+                    .uri("/api/v1/assistants/a-hard/asset/avatar")
+                    .header(AUTHORIZATION, format!("Bearer {}", srv.token))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            unc_resp.status(),
+            StatusCode::FORBIDDEN,
+            "UNC path '{unc}' must return 403 immediately"
+        );
+    }
+}

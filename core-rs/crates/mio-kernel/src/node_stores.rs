@@ -4,14 +4,13 @@ pub use crate::node_helpers::{
     clean_storage_orphans, fetch_remote_models, scan_storage_orphans, test_provider_connection,
     vercel_gateway_query,
 };
+pub use crate::user_profile_store::{UserProfileStore, MAX_AVATAR_BYTES};
 
 use mio_db::{ApiKeyCipher, MioDb};
 use mio_model::{
-    BundledSkillDto, StoredDocumentDto, ToolSettingsDto, UserProfileDto, UserProfilePatchDto,
-    WebSearchService, WebSearchSettings,
+    BundledSkillDto, StoredDocumentDto, ToolSettingsDto, WebSearchService, WebSearchSettings,
 };
 use mio_tools::{ToolDescriptionStore, WebSearchStore};
-use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,7 +18,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
-const NS_USER_PROFILE: &str = "user_profile";
 const NS_TOOL_SETTINGS: &str = "tool_settings";
 const NS_TOOL_DESCRIPTION: &str = "tool_description";
 const KEY_VERCEL_GATEWAY: &str = "vercel_gateway_api_key";
@@ -27,195 +25,6 @@ const KEY_HANIME_COOKIE: &str = "hanime_cookie";
 const KEY_MCP_LONG_TASK: &str = "mcp_long_task_servers";
 const KEY_MCP_OAUTH_TOKENS: &str = "mcp_oauth_tokens";
 const KEY_WEB_SEARCH: &str = "web_search_config";
-
-// ── User Profile Store ────────────────────────────────────────────────────────
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct PersistedUserProfile {
-    name: String,
-    #[serde(default)]
-    persona: String,
-    #[serde(default)]
-    avatar_path: String,
-    #[serde(default)]
-    avatar_version: String,
-}
-
-impl Default for PersistedUserProfile {
-    fn default() -> Self {
-        Self {
-            name: "Mio 用户".to_string(),
-            persona: String::new(),
-            avatar_path: String::new(),
-            avatar_version: String::new(),
-        }
-    }
-}
-
-#[derive(Clone)]
-pub struct UserProfileStore {
-    db: Option<MioDb>,
-    file_path: PathBuf,
-    avatar_dir: PathBuf,
-    state: Arc<Mutex<PersistedUserProfile>>,
-}
-
-impl UserProfileStore {
-    pub fn open(data_dir: &Path) -> Self {
-        let file_path = data_dir.join("user_profile.json");
-        let avatar_dir = data_dir.join("avatars");
-        let loaded: PersistedUserProfile = fs::read_to_string(&file_path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
-        Self {
-            db: None,
-            file_path,
-            avatar_dir,
-            state: Arc::new(Mutex::new(loaded)),
-        }
-    }
-
-    /// 优先读写 `mio.db` `server_setting`（`namespace = "user_profile"`，与 JVM `ServerUserProfileRepositoryImpl` 1:1 互通）；
-    /// 首次从旧版 Rust 升级时若库中无记录且存在历史 `user_profile.json`，自动迁移写入 `server_setting`。
-    pub fn open_with_db(data_dir: &Path, db: MioDb) -> Self {
-        let file_path = data_dir.join("user_profile.json");
-        let avatar_dir = data_dir.join("avatars");
-        let rows = db.list_server_settings(NS_USER_PROFILE).unwrap_or_default();
-        let (loaded, migrated_legacy) = if !rows.is_empty() {
-            let map: HashMap<String, String> = rows.into_iter().collect();
-            let avatar_path = map.get("avatar").cloned().unwrap_or_default();
-            let avatar_version = avatar_version_for(&avatar_path);
-            (
-                PersistedUserProfile {
-                    name: map
-                        .get("name")
-                        .cloned()
-                        .unwrap_or_else(|| PersistedUserProfile::default().name),
-                    persona: map.get("persona").cloned().unwrap_or_default(),
-                    avatar_path,
-                    avatar_version,
-                },
-                false,
-            )
-        } else if let Some(legacy) = fs::read_to_string(&file_path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<PersistedUserProfile>(&s).ok())
-        {
-            (legacy, true)
-        } else {
-            (PersistedUserProfile::default(), false)
-        };
-        let store = Self {
-            db: Some(db),
-            file_path,
-            avatar_dir,
-            state: Arc::new(Mutex::new(loaded.clone())),
-        };
-        if migrated_legacy {
-            let _ = store.persist_locked(&loaded);
-        }
-        store
-    }
-
-    pub fn get(&self) -> UserProfileDto {
-        let guard = self.state.lock().expect("user profile lock poisoned");
-        Self::to_dto(&guard)
-    }
-
-    pub fn patch(&self, req: &UserProfilePatchDto) -> Result<UserProfileDto, String> {
-        let mut guard = self.state.lock().expect("user profile lock poisoned");
-        if let Some(name) = &req.name {
-            guard.name = name.clone();
-        }
-        if let Some(persona) = &req.persona {
-            guard.persona = persona.clone();
-        }
-        if req.clear_avatar {
-            if !guard.avatar_path.is_empty() {
-                let _ = fs::remove_file(&guard.avatar_path);
-            }
-            guard.avatar_path.clear();
-            guard.avatar_version.clear();
-        }
-        self.persist_locked(&guard)?;
-        Ok(Self::to_dto(&guard))
-    }
-
-    pub fn read_avatar_bytes(&self) -> Option<Vec<u8>> {
-        let path = self.state.lock().expect("user profile lock poisoned").avatar_path.clone();
-        if path.trim().is_empty() {
-            return None;
-        }
-        fs::read(path).ok()
-    }
-
-    pub fn save_avatar_bytes(&self, bytes: &[u8]) -> Result<UserProfileDto, String> {
-        if bytes.is_empty() {
-            return Err("Empty avatar bytes".to_string());
-        }
-        fs::create_dir_all(&self.avatar_dir).map_err(|e| e.to_string())?;
-        let now = now_ms();
-        let out = self.avatar_dir.join(format!("user_{now}.jpg"));
-        fs::write(&out, bytes).map_err(|e| e.to_string())?;
-
-        let mut guard = self.state.lock().expect("user profile lock poisoned");
-        let old = std::mem::replace(&mut guard.avatar_path, out.to_string_lossy().to_string());
-        if !old.is_empty() && old != guard.avatar_path {
-            let _ = fs::remove_file(old);
-        }
-        guard.avatar_version = format!("{now}");
-        self.persist_locked(&guard)?;
-        Ok(Self::to_dto(&guard))
-    }
-
-    fn persist_locked(&self, state: &PersistedUserProfile) -> Result<(), String> {
-        if let Some(ref db) = self.db {
-            db.upsert_server_setting(NS_USER_PROFILE, "name", &state.name)
-                .map_err(|e| e.to_string())?;
-            db.upsert_server_setting(NS_USER_PROFILE, "avatar", &state.avatar_path)
-                .map_err(|e| e.to_string())?;
-            db.upsert_server_setting(NS_USER_PROFILE, "persona", &state.persona)
-                .map_err(|e| e.to_string())?;
-            return Ok(());
-        }
-        if let Some(p) = self.file_path.parent() {
-            fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
-        let json = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-        fs::write(&self.file_path, json).map_err(|e| e.to_string())
-    }
-
-    fn to_dto(p: &PersistedUserProfile) -> UserProfileDto {
-        let has_avatar = !p.avatar_path.trim().is_empty() && Path::new(&p.avatar_path).is_file();
-        UserProfileDto {
-            name: p.name.clone(),
-            persona: p.persona.clone(),
-            avatar_version: if has_avatar {
-                if p.avatar_version.is_empty() {
-                    avatar_version_for(&p.avatar_path)
-                } else {
-                    p.avatar_version.clone()
-                }
-            } else {
-                String::new()
-            },
-            has_avatar,
-        }
-    }
-}
-
-fn avatar_version_for(path: &str) -> String {
-    if path.trim().is_empty() {
-        return String::new();
-    }
-    fs::metadata(path)
-        .ok()
-        .and_then(|m| m.modified().ok())
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_millis().to_string())
-        .unwrap_or_default()
-}
 
 // ── Tool Settings Store ───────────────────────────────────────────────────────
 
@@ -729,7 +538,8 @@ pub(crate) fn now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mio_model::{WebSearchConnection, WebSearchEngine};
+    use crate::user_profile_store::NS_USER_PROFILE;
+    use mio_model::{UserProfilePatchDto, WebSearchConnection, WebSearchEngine};
 
     #[test]
     fn shared_server_setting_stores_roundtrip_with_jvm_schema() {

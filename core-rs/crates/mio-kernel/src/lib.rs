@@ -37,6 +37,7 @@ pub mod media_resolve;
 pub mod memory_extractor;
 pub mod node_helpers;
 pub mod node_stores;
+mod user_profile_store;
 pub mod plugin_bridge;
 pub mod plugin_host;
 mod plugin_host_domain;
@@ -76,8 +77,9 @@ pub use r2_media::{parse_r2_endpoint_host, R2MediaStore, R2Signer};
 pub use memory_extractor::MemoryAutoExtractor;
 pub use node_stores::{
     list_bundled_skills, read_bundled_skill, AttachmentDocumentStore, ToolSettingsStore,
-    UserProfileStore,
+    UserProfileStore, MAX_AVATAR_BYTES,
 };
+pub use user_profile_store::parse_safe_local_file_path;
 pub use mio_knowledge::{validate_knowledge_base, validate_memory_file_name, KnowledgeError};
 pub use mio_llm::{validate_http_url, validate_optional_http_url};
 pub use mio_plugin::PLUGIN_UI_DISABLED_PREFIX;

@@ -346,6 +346,27 @@ impl KnowledgeStore {
         Ok(())
     }
 
+    /// 仅当文档当前仍处于 `expected_status` 时条件更新为 `new_status`，防止过期 Drop/取消回写覆盖已就绪或新一轮重试的文档。
+    pub fn set_document_status_if_current(
+        &self,
+        doc_id: &str,
+        expected_status: KnowledgeDocumentStatus,
+        new_status: KnowledgeDocumentStatus,
+        fail_reason: &str,
+    ) -> Result<bool, KnowledgeError> {
+        let conn = self.conn.lock().expect("knowledge db lock poisoned");
+        let changed = conn.execute(
+            "UPDATE knowledge_document SET status = ?1, fail_reason = ?2 WHERE id = ?3 AND status = ?4",
+            params![
+                new_status.as_db_str(),
+                fail_reason,
+                doc_id,
+                expected_status.as_db_str()
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
     pub fn read_document_source(
         &self,
         doc_id: &str,

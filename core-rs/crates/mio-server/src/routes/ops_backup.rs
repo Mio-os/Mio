@@ -3,7 +3,9 @@
 use crate::{internal_error, AppState};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::header::{
+    CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -253,6 +255,8 @@ async fn export_backup(State(state): State<Arc<AppState>>) -> Response {
                     axum::response::Response::builder()
                         .status(StatusCode::OK)
                         .header(CONTENT_TYPE, "application/zip")
+                        .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                        .header(CONTENT_DISPOSITION, "attachment")
                         .header(CONTENT_LENGTH, file_len.to_string())
                         .body(Body::from_stream(stream))
                         .unwrap()

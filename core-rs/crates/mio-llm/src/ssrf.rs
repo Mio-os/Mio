@@ -269,6 +269,23 @@ pub(crate) async fn validate_media_download_url_async(
     .await
 }
 
+fn resolve_redirect_url(
+    current_url: &reqwest::Url,
+    location: &str,
+    label: &str,
+) -> Result<reqwest::Url, LlmError> {
+    let next_url = current_url
+        .join(location)
+        .map_err(|e| LlmError::Protocol(format!("非法{label}重定向目标：{e}")))?;
+    if current_url.scheme() == "https" && next_url.scheme() != "https" {
+        return Err(LlmError::Protocol(format!(
+            "安全策略拦截{label}重定向从 HTTPS 降级至 {}",
+            next_url.scheme()
+        )));
+    }
+    Ok(next_url)
+}
+
 /// 手动逐跳安全下载：使用 `Policy::none()` 客户端，在每次建连前对初始 URL 及所有 `3xx Location`
 /// 执行同步+异步 DNS SSRF 校验；禁止 HTTPS→HTTP 降级，并在跨源跳转时剥离 `Authorization`。
 pub(crate) async fn fetch_url_with_safe_redirects(
@@ -312,15 +329,7 @@ pub(crate) async fn fetch_url_with_safe_redirects(
                         resp.status().as_u16()
                     ))
                 })?;
-            let next_url = current_url
-                .join(loc)
-                .map_err(|e| LlmError::Protocol(format!("非法{label}重定向目标：{e}")))?;
-            if current_url.scheme() == "https" && next_url.scheme() != "https" {
-                return Err(LlmError::Protocol(format!(
-                    "安全策略拦截{label}重定向从 HTTPS 降级至 {}",
-                    next_url.scheme()
-                )));
-            }
+            let next_url = resolve_redirect_url(&current_url, loc, label)?;
             let validated = validate_media_download_url_async(
                 next_url.as_str(),
                 allowed_provider_base_url,
@@ -599,5 +608,358 @@ mod tests {
             *seen_auth.lock().unwrap(),
             vec![Some("Bearer same-origin-tok".to_string())]
         );
+    }
+
+    #[test]
+    fn strip_zone_id_normalize_host_and_unwrap_ipv6_embedded_ipv4_exact_boundaries() {
+        assert_eq!(normalize_host("  [FE80::1%ETH0] "), "fe80::1%eth0");
+        assert_eq!(normalize_host("Example.COM."), "example.com");
+
+        assert_eq!(strip_zone_id("fe80::1%eth0"), "fe80::1");
+        assert_eq!(strip_zone_id("fe80::1%lo0"), "fe80::1");
+        assert_eq!(strip_zone_id("2606:4700::1"), "2606:4700::1");
+        assert_eq!(strip_zone_id(""), "");
+
+        // IPv4-mapped
+        assert_eq!(
+            unwrap_ipv6_embedded_ipv4("::ffff:169.254.169.254".parse().unwrap()),
+            Some(Ipv4Addr::new(169, 254, 169, 254))
+        );
+        assert_eq!(
+            unwrap_ipv6_embedded_ipv4("::ffff:8.8.8.8".parse().unwrap()),
+            Some(Ipv4Addr::new(8, 8, 8, 8))
+        );
+
+        // IPv4-compatible boundary cases (every byte a/b/c/d exercised; :: and ::1 excluded)
+        assert_eq!(unwrap_ipv6_embedded_ipv4("::".parse().unwrap()), None);
+        assert_eq!(unwrap_ipv6_embedded_ipv4("::1".parse().unwrap()), None);
+        assert_eq!(
+            unwrap_ipv6_embedded_ipv4("::0.0.0.2".parse().unwrap()),
+            Some(Ipv4Addr::new(0, 0, 0, 2))
+        );
+        assert_eq!(
+            unwrap_ipv6_embedded_ipv4("::0.0.1.0".parse().unwrap()),
+            Some(Ipv4Addr::new(0, 0, 1, 0))
+        );
+        assert_eq!(
+            unwrap_ipv6_embedded_ipv4("::0.1.0.0".parse().unwrap()),
+            Some(Ipv4Addr::new(0, 1, 0, 0))
+        );
+        assert_eq!(
+            unwrap_ipv6_embedded_ipv4("::1.0.0.0".parse().unwrap()),
+            Some(Ipv4Addr::new(1, 0, 0, 0))
+        );
+        assert_eq!(
+            unwrap_ipv6_embedded_ipv4("::169.254.169.254".parse().unwrap()),
+            Some(Ipv4Addr::new(169, 254, 169, 254))
+        );
+
+        // Single non-zero segment in each of s[0]..s[5] must NOT unwrap as IPv4-compatible
+        for non_compat in [
+            "1:0:0:0:0:0:7f00:1",
+            "0:1:0:0:0:0:7f00:1",
+            "0:0:1:0:0:0:7f00:1",
+            "0:0:0:1:0:0:7f00:1",
+            "0:0:0:0:1:0:7f00:1",
+            "0:0:0:0:0:1:7f00:1",
+            "2606:4700::1",
+        ] {
+            let v6: Ipv6Addr = non_compat.parse().unwrap();
+            assert_eq!(
+                unwrap_ipv6_embedded_ipv4(v6),
+                None,
+                "{non_compat} must not unwrap as embedded IPv4"
+            );
+        }
+    }
+
+    #[test]
+    fn always_blocked_and_full_ssrf_ip_host_classification_matrix() {
+        for v4 in [
+            "169.254.169.254",
+            "0.0.0.0",
+            "0.1.2.3",
+            "224.0.0.1",
+            "239.255.255.255",
+            "240.0.0.0",
+            "240.0.0.1",
+            "255.255.255.255",
+        ] {
+            let addr: Ipv4Addr = v4.parse().unwrap();
+            assert!(is_always_blocked_ssrf_ipv4(addr), "always blocked v4: {v4}");
+            assert!(is_always_blocked_ssrf_ip(IpAddr::V4(addr)));
+            assert!(is_blocked_ssrf_ipv4(addr));
+            assert!(is_blocked_ssrf_ip(IpAddr::V4(addr)));
+        }
+
+        for private_only_v4 in [
+            "127.0.0.1",
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "100.64.0.1",
+            "100.100.100.200",
+            "100.127.255.254",
+        ] {
+            let addr: Ipv4Addr = private_only_v4.parse().unwrap();
+            assert!(
+                !is_always_blocked_ssrf_ipv4(addr),
+                "private-only must not be always-blocked: {private_only_v4}"
+            );
+            assert!(is_blocked_ssrf_ipv4(addr), "blocked v4: {private_only_v4}");
+            assert!(is_blocked_ssrf_ip(IpAddr::V4(addr)));
+        }
+
+        for public_v4 in [
+            "8.8.8.8",
+            "1.1.1.1",
+            "99.64.0.1",
+            "100.63.255.255",
+            "100.128.0.1",
+            "198.18.0.1",
+            "223.255.255.255",
+        ] {
+            let addr: Ipv4Addr = public_v4.parse().unwrap();
+            assert!(!is_always_blocked_ssrf_ipv4(addr), "public v4: {public_v4}");
+            assert!(!is_blocked_ssrf_ipv4(addr), "public v4 allowed: {public_v4}");
+            assert!(!is_blocked_ssrf_ip(IpAddr::V4(addr)));
+        }
+
+        for always_v6 in [
+            "::",
+            "ff02::1",
+            "fe80::1",
+            "febf::1",
+            "::ffff:169.254.169.254",
+            "::ffff:224.0.0.1",
+            "::169.254.169.254",
+        ] {
+            let ip: IpAddr = IpAddr::V6(always_v6.parse().unwrap());
+            assert!(is_always_blocked_ssrf_ip(ip), "always blocked v6: {always_v6}");
+            assert!(is_blocked_ssrf_ip(ip), "blocked v6: {always_v6}");
+        }
+
+        for private_only_v6 in ["::1", "fc00::1", "fd12::1", "::ffff:127.0.0.1", "::127.0.0.1"] {
+            let ip: IpAddr = IpAddr::V6(private_only_v6.parse().unwrap());
+            assert!(
+                !is_always_blocked_ssrf_ip(ip),
+                "private-only v6 must not be always-blocked: {private_only_v6}"
+            );
+            assert!(is_blocked_ssrf_ip(ip), "blocked v6: {private_only_v6}");
+        }
+
+        for public_v6 in [
+            "2606:4700::1",
+            "fbff::1",
+            "fe00::1",
+            "fec0::1",
+            "140::1",
+            "::ffff:8.8.8.8",
+        ] {
+            let ip: IpAddr = IpAddr::V6(public_v6.parse().unwrap());
+            assert!(!is_always_blocked_ssrf_ip(ip), "public v6 not always: {public_v6}");
+            assert!(!is_blocked_ssrf_ip(ip), "public v6 allowed: {public_v6}");
+        }
+
+        for always_host in [
+            "metadata.google.internal",
+            "sub.metadata.google.internal",
+            "metadata.goog",
+            "sub.metadata.goog",
+            "instance-data",
+            "[fe80::1%eth0]",
+            "fe80::1%lo0",
+        ] {
+            assert!(
+                is_always_blocked_ssrf_host(always_host),
+                "always blocked host: {always_host}"
+            );
+            assert!(is_blocked_ssrf_host(always_host));
+        }
+        assert!(!is_always_blocked_ssrf_host("127.0.0.1"));
+        assert!(!is_always_blocked_ssrf_host("localhost"));
+        assert!(!is_always_blocked_ssrf_host("api.openai.com"));
+        assert!(is_blocked_ssrf_host(""));
+        assert!(is_blocked_ssrf_host("   "));
+    }
+
+    #[test]
+    fn same_origin_url_validation_and_redirect_downgrade_boundaries() {
+        let u_https = reqwest::Url::parse("https://Example.COM/a").unwrap();
+        let u_https_443 = reqwest::Url::parse("https://example.com:443/b").unwrap();
+        let u_http_443 = reqwest::Url::parse("http://example.com:443/b").unwrap();
+        let u_other_host = reqwest::Url::parse("https://other.example.com/a").unwrap();
+        let u_other_port = reqwest::Url::parse("https://example.com:8443/a").unwrap();
+        assert!(is_same_origin(&u_https, &u_https_443));
+        assert!(!is_same_origin(&u_https, &u_http_443));
+        assert!(!is_same_origin(&u_https, &u_other_host));
+        assert!(!is_same_origin(&u_https, &u_other_port));
+
+        // Scheme & userinfo variants
+        assert!(validate_media_download_url("https://8.8.8.8/a.png", None, "测试").is_ok());
+        assert!(validate_media_download_url("http://8.8.8.8/a.png", None, "测试").is_ok());
+        assert!(validate_media_download_url("ftp://8.8.8.8/a.png", None, "测试").is_err());
+        assert!(validate_media_download_url("https://onlyuser@8.8.8.8/a.png", None, "测试").is_err());
+        assert!(validate_media_download_url("https://:onlypass@8.8.8.8/a.png", None, "测试").is_err());
+
+        // Same-origin local provider allowed; blank/unrelated provider rejected
+        let (parsed, same) = validate_media_download_url_parsed(
+            "http://127.0.0.1:8080/img.png",
+            Some("http://127.0.0.1:8080/v1"),
+            "测试",
+        )
+        .expect("same-origin loopback provider allowed");
+        assert!(same);
+        assert_eq!(parsed.as_str(), "http://127.0.0.1:8080/img.png");
+
+        assert!(validate_media_download_url(
+            "http://127.0.0.1:8080/img.png",
+            Some("   "),
+            "测试"
+        )
+        .is_err());
+        assert!(validate_media_download_url(
+            "http://127.0.0.1:8080/img.png",
+            Some("http://127.0.0.1:9090"),
+            "测试"
+        )
+        .is_err());
+
+        // HTTPS->HTTP downgrade blocked; HTTPS->HTTPS, HTTP->HTTP, HTTP->HTTPS allowed
+        let cur_https = reqwest::Url::parse("https://cdn.example.com/start").unwrap();
+        let cur_http = reqwest::Url::parse("http://cdn.example.com/start").unwrap();
+        assert!(resolve_redirect_url(&cur_https, "http://cdn.example.com/down", "测试").is_err());
+        assert_eq!(
+            resolve_redirect_url(&cur_https, "https://cdn.example.com/next", "测试")
+                .unwrap()
+                .as_str(),
+            "https://cdn.example.com/next"
+        );
+        assert_eq!(
+            resolve_redirect_url(&cur_http, "http://cdn.example.com/next", "测试")
+                .unwrap()
+                .as_str(),
+            "http://cdn.example.com/next"
+        );
+        assert_eq!(
+            resolve_redirect_url(&cur_http, "https://cdn.example.com/up", "测试")
+                .unwrap()
+                .as_str(),
+            "https://cdn.example.com/up"
+        );
+    }
+
+    #[tokio::test]
+    async fn async_lookup_same_origin_and_redirect_edge_errors() {
+        // Same-origin domain resolving to loopback is permitted; non-same-origin is rejected
+        let ok_url = validate_media_download_url_with_lookup(
+            "https://local-ai.example.test/out.png",
+            Some("https://local-ai.example.test/v1"),
+            "媒体下载",
+            |_, _| async { Some(vec![IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))]) },
+        )
+        .await
+        .expect("same-origin provider resolving to loopback should pass");
+        assert_eq!(ok_url.as_str(), "https://local-ai.example.test/out.png");
+
+        // Literal IP skips DNS lookup directly
+        let ip_url = validate_media_download_url_async("https://8.8.8.8/img.png", None, "测试")
+            .await
+            .expect("public IP literal passes async check");
+        assert_eq!(ip_url.as_str(), "https://8.8.8.8/img.png");
+        assert!(validate_media_download_url_async("http://169.254.169.254/", None, "测试")
+            .await
+            .is_err());
+
+        // Local server for redirect loop (>5 hops), empty Location, and whitespace bearer token
+        let seen_auth = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+        let seen_auth_c = seen_auth.clone();
+        let app = Router::new()
+            .route(
+                "/loop",
+                get(|| async {
+                    (StatusCode::FOUND, [(header::LOCATION, "/loop")]).into_response()
+                }),
+            )
+            .route(
+                "/empty-loc",
+                get(|| async { (StatusCode::FOUND, [(header::LOCATION, "   ")]).into_response() }),
+            )
+            .route(
+                "/no-loc",
+                get(|| async { StatusCode::FOUND.into_response() }),
+            )
+            .route(
+                "/echo-auth",
+                get(move |headers: HeaderMap| {
+                    let auths = seen_auth_c.clone();
+                    async move {
+                        let auth = headers
+                            .get(header::AUTHORIZATION)
+                            .and_then(|v| v.to_str().ok())
+                            .map(ToOwned::to_owned);
+                        auths.lock().unwrap().push(auth);
+                        (StatusCode::OK, "DONE")
+                    }
+                }),
+            );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let origin = format!("http://{addr}");
+
+        let loop_err = fetch_url_with_safe_redirects(
+            None,
+            &format!("{origin}/loop"),
+            None,
+            Some(&origin),
+            Duration::from_secs(5),
+            "媒体下载",
+        )
+        .await
+        .err()
+        .expect("redirect loop > 5 hops must fail");
+        assert!(loop_err.to_string().contains("重定向次数超过上限"), "got: {loop_err}");
+
+        let empty_loc_err = fetch_url_with_safe_redirects(
+            None,
+            &format!("{origin}/empty-loc"),
+            None,
+            Some(&origin),
+            Duration::from_secs(5),
+            "媒体下载",
+        )
+        .await
+        .err()
+        .expect("whitespace Location must fail");
+        assert!(empty_loc_err.to_string().contains("Location"), "got: {empty_loc_err}");
+
+        let no_loc_err = fetch_url_with_safe_redirects(
+            None,
+            &format!("{origin}/no-loc"),
+            None,
+            Some(&origin),
+            Duration::from_secs(5),
+            "媒体下载",
+        )
+        .await
+        .err()
+        .expect("missing Location must fail");
+        assert!(no_loc_err.to_string().contains("Location"), "got: {no_loc_err}");
+
+        let ok = fetch_url_with_safe_redirects(
+            None,
+            &format!("{origin}/echo-auth"),
+            Some("   "),
+            Some(&origin),
+            Duration::from_secs(5),
+            "媒体下载",
+        )
+        .await
+        .expect("blank bearer should still succeed without sending Authorization");
+        assert_eq!(ok.final_url.as_str(), format!("{origin}/echo-auth"));
+        assert_eq!(*seen_auth.lock().unwrap(), vec![None]);
     }
 }
