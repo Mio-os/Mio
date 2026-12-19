@@ -102,11 +102,16 @@ class RegexGroupViewModel(
         onReady(fileName)
     }
 
-    // 导出第二段（SAF 回调）：暂存 JSON 写入选定 Uri；false = 无暂存或流打不开
+    // 导出第二段（SAF 回调）：暂存 JSON 写入选定 Uri；false = 无暂存、流打不开或写入失败
     fun writePendingExport(resolver: ContentResolver, uri: Uri): Boolean {
         val json = pendingExportJson.getAndSet(null) ?: return false
-        resolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } ?: return false
-        return true
+        return try {
+            resolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } ?: return false
+            true
+        } catch (e: Exception) {
+            MineLog.w(TAG, "write regex group export failed: uri=$uri", e)
+            false
+        }
     }
 
     fun onImport(

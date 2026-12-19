@@ -123,8 +123,13 @@ class AssistantViewModel(
     // 导出第二段（SAF 回调）：取出暂存 JSON（即取即清）写入用户选定 Uri。
     fun writePendingExport(resolver: ContentResolver, uri: Uri): Boolean {
         val json = pendingExportJson.getAndSet(null) ?: return false
-        resolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } ?: return false
-        return true
+        return try {
+            resolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } ?: return false
+            true
+        } catch (e: Exception) {
+            MineLog.w(TAG, "write assistant export failed: uri=$uri", e)
+            false
+        }
     }
 
     // 删除助手：级联逻辑在 core:domain AssistantDeletion。

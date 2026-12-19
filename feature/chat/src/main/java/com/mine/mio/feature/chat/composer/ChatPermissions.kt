@@ -16,9 +16,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.designsystem.component.ConfirmDialog
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.InteractionClient
 import com.mine.mio.core.domain.tool.SessionPermissions
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.component.AskUserDialog
 import com.mine.mio.core.model.SessionPermission
 import com.mine.mio.core.model.SessionPermissionState
@@ -52,13 +54,18 @@ internal class ChatPermissionsViewModel(
     }
 
     fun select(sessionId: String, mode: SessionPermission) {
-        viewModelScope.launch { permissions.requestChange(sessionId, mode) }
+        viewModelScope.launch {
+            runSuspendCatching { permissions.requestChange(sessionId, mode) }
+                .onFailure { MineLog.w("ChatPermissions", "切换会话权限模式失败: sessionId=$sessionId, mode=$mode", it) }
+        }
     }
 
     fun respond(sessionId: String, id: String, confirm: Boolean) {
         viewModelScope.launch {
-            if (confirm) permissions.confirmChange(sessionId, id)
-            else permissions.cancelChange(sessionId, id)
+            runSuspendCatching {
+                if (confirm) permissions.confirmChange(sessionId, id)
+                else permissions.cancelChange(sessionId, id)
+            }.onFailure { MineLog.w("ChatPermissions", "响应权限确认失败: sessionId=$sessionId, id=$id, confirm=$confirm", it) }
         }
     }
 }
@@ -126,7 +133,9 @@ private fun ActiveChatPermissions(sessionId: String, viewModel: ChatPermissionsV
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val attached by produceState<InteractionClient?>(null, sessionId, viewModel, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            val client = viewModel.attach(sessionId) ?: return@repeatOnLifecycle
+            val client = runSuspendCatching { viewModel.attach(sessionId) }
+                .onFailure { MineLog.w("ChatPermissions", "挂载会话交互通道失败: sessionId=$sessionId", it) }
+                .getOrNull() ?: return@repeatOnLifecycle
             value = client
             try {
                 awaitCancellation()
