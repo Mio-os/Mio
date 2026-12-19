@@ -195,11 +195,22 @@ impl ProcessManager {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        for (k, v) in extra_env {
+            if sandboxed
+                && (k.is_empty()
+                    || k.contains('\0')
+                    || k.contains('=')
+                    || v.contains('\0')
+                    || crate::sandbox::SENSITIVE_ENV_VARS
+                        .iter()
+                        .any(|s| s.eq_ignore_ascii_case(k)))
+            {
+                continue;
+            }
+            cmd.env(k, v);
+        }
         if sandboxed {
             apply_scrubbed_env(&mut cmd, workspace_root.unwrap_or(&cwd), "env_scrubbed");
-        }
-        for (k, v) in extra_env {
-            cmd.env(k, v);
         }
 
         let child = cmd

@@ -346,6 +346,10 @@ async fn spawn_and_init_stdio(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    // 绝不把 Mio 自身本地鉴权令牌暴露给第三方 MCP Stdio 子进程
+    for secret_key in ["MIO_SERVER_TOKEN", "MIO_ADMIN_TOKEN", "MIO_AUTH_TOKEN"] {
+        cmd.env_remove(secret_key);
+    }
     #[cfg(target_os = "windows")]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
