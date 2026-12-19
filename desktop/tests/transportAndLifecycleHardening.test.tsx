@@ -79,6 +79,48 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
     await waitFor(() => expect(eofReceived).toEqual([7]));
   });
 
+  it("subscribeSse emits invalidate(all) on reconnect when prior connection had no data seq", async () => {
+    const events: ServerEventEnvelope[] = [];
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: makeStream([
+          'data: {"seq":0,"timestampMs":1,"event":{"type":"heartbeat","serverTimeMs":1}}\n\n',
+        ]),
+      } as unknown as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: makeStream([
+          'data: {"seq":0,"timestampMs":2,"event":{"type":"heartbeat","serverTimeMs":2}}\n\n',
+        ]),
+      } as unknown as Response);
+
+    const transport = new HttpTransport("http://127.0.0.1:8765", "tok");
+    let unsub: (() => void) | null = null;
+    unsub = transport.subscribeSse(
+      "/events",
+      (env) => {
+        events.push(env);
+        if (env.event.type === "invalidate" && env.event.scope === "all") {
+          unsub?.();
+        }
+      },
+      () => {},
+    );
+
+    await waitFor(
+      () =>
+        expect(
+          events.some((e) => e.event.type === "invalidate" && e.event.scope === "all"),
+        ).toBe(true),
+      { timeout: 3000 },
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("subscribeNamedSse flushes trailing EOF frame without losing last event", async () => {
     const frames: Array<{ event: string; data: string; id?: string }> = [];
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({

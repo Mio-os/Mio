@@ -80,10 +80,13 @@ export function UserProfileModal({
     if (!open) return;
     setName(profile.name);
     setPersona(profile.persona);
+    setSaving(false);
+    setUploadingAvatar(false);
     setError(null);
-  }, [open, profile.name, profile.persona]);
+  }, [open, activeNodeId, profile.name, profile.persona]);
 
   async function handleUploadAvatar(file: File) {
+    if (uploadingAvatar) return;
     const run = scope.begin();
     if (!run) return;
     const targetNodeId = activeNodeId;
@@ -110,6 +113,7 @@ export function UserProfileModal({
   }
 
   async function handleClearAvatar() {
+    if (uploadingAvatar) return;
     const run = scope.begin();
     if (!run) return;
     const targetNodeId = activeNodeId;
@@ -136,6 +140,7 @@ export function UserProfileModal({
   }
 
   async function handleSave() {
+    if (saving) return;
     const targetNodeId = activeNodeId;
     const run = scope.begin();
     const next: LocalUserProfile = {
