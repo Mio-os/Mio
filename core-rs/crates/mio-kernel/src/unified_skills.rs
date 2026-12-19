@@ -42,7 +42,9 @@ pub fn build_prompt_available_skills_catalog(
     }
 
     for (plugin_id, skill_name, dir) in plugins.enabled_plugin_skill_dirs() {
-        let skill_md = dir.join("SKILL.md");
+        let Ok(skill_md) = resolve_safe_path(&dir, "SKILL.md") else {
+            continue;
+        };
         if !skill_md.is_file() {
             continue;
         }
@@ -149,7 +151,9 @@ pub fn build_unified_skill_catalog(
 
     // 2. 已启用 Agent Plugin 1.0.0 内附技能（`<plugin>/skills/<name>/SKILL.md`）
     for (plugin_id, skill_name, dir) in plugins.enabled_plugin_skill_dirs() {
-        let skill_md = dir.join("SKILL.md");
+        let Ok(skill_md) = resolve_safe_path(&dir, "SKILL.md") else {
+            continue;
+        };
         if !skill_md.is_file() {
             continue;
         }
@@ -603,10 +607,15 @@ impl UnifiedSkillTool {
         };
 
         let (server_id, entry) = found;
-        let Some(server) = self.mcp_runtime.cached_server(&server_id) else {
-            return Some(ToolResult::err(format!(
-                "MCP 技能所属服务 '{server_id}' 当前未连接。"
-            )));
+        let server = match crate::runner::resolve_enabled_mcp_server(
+            &self.db,
+            &self.plugins,
+            &server_id,
+        )
+        .await
+        {
+            Ok(s) => s,
+            Err(err) => return Some(ToolResult::err(err)),
         };
 
         let expected_sha = entry
