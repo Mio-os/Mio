@@ -197,14 +197,20 @@ export function McpOAuthPanel({
           <div className="mb-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
             请在浏览器打开以下链接完成授权：
           </div>
-          <a
-            href={oauthUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="block break-all font-mono text-[11.5px] text-[var(--mio-accent)] underline"
-          >
-            {oauthUrl}
-          </a>
+          {/^https?:\/\//i.test(oauthUrl.trim()) ? (
+            <a
+              href={oauthUrl.trim()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block break-all font-mono text-[11.5px] text-[var(--mio-accent)] underline"
+            >
+              {oauthUrl}
+            </a>
+          ) : (
+            <div className="break-all font-mono text-[11.5px] text-[var(--mio-danger)]">
+              已拦截非 http(s) 授权链接：{oauthUrl}
+            </div>
+          )}
         </div>
       )}
 

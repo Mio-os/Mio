@@ -43,24 +43,39 @@ export function WebSearchTestTab({
           {result.results.length === 0 ? (
             <EmptyState className="py-6" />
           ) : (
-            result.results.map((hit, i) => (
-              <a
-                key={`${hit.url}-${i}`}
-                href={hit.url}
-                target="_blank"
-                rel="noreferrer"
-                className="mio-pressable block rounded-[12px] border border-[var(--mio-border)]/70 px-3 py-2"
-              >
-                <div className="truncate text-[13px] font-medium text-[var(--mio-accent)]">
-                  {hit.title || hit.url}
-                </div>
-                {hit.snippet && (
-                  <div className="mt-1 line-clamp-2 text-[12px] text-[var(--mio-text-muted)]">
-                    {hit.snippet}
+            result.results.map((hit, i) => {
+              const safeUrl = /^https?:\/\//i.test(hit.url.trim()) ? hit.url.trim() : null;
+              const inner = (
+                <>
+                  <div className="truncate text-[13px] font-medium text-[var(--mio-accent)]">
+                    {hit.title || hit.url}
                   </div>
-                )}
-              </a>
-            ))
+                  {hit.snippet && (
+                    <div className="mt-1 line-clamp-2 text-[12px] text-[var(--mio-text-muted)]">
+                      {hit.snippet}
+                    </div>
+                  )}
+                </>
+              );
+              return safeUrl ? (
+                <a
+                  key={`${hit.url}-${i}`}
+                  href={safeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mio-pressable block rounded-[12px] border border-[var(--mio-border)]/70 px-3 py-2"
+                >
+                  {inner}
+                </a>
+              ) : (
+                <div
+                  key={`${hit.url}-${i}`}
+                  className="block rounded-[12px] border border-[var(--mio-border)]/70 px-3 py-2"
+                >
+                  {inner}
+                </div>
+              );
+            })
           )}
         </div>
       )}
