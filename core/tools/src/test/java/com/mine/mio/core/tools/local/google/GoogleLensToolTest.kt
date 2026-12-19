@@ -113,6 +113,117 @@ class GoogleLensToolTest {
         assertEquals(4, deps.uploadedImages.single().size)
     }
 
+    @Test
+    fun `rejects outside-sandbox paths, traversal, and non-image files while allowing canonical in-sandbox PNG`() = runBlocking {
+        val sandbox = File(tempDir, "sandbox").apply { mkdirs() }
+        val outside = File(tempDir, "outside").apply { mkdirs() }
+        val validPng = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D,
+        )
+        val inSandboxPng = File(sandbox, "photo.png").apply { writeBytes(validPng) }
+        val inSandboxSecret = File(sandbox, "server.json").apply { writeText("""{"apiKey":"sk-secret-123"}""") }
+        val outsidePng = File(outside, "leak.png").apply { writeBytes(validPng) }
+        val outsideSecret = File(outside, "passwd.txt").apply { writeText("root:x:0:0") }
+
+        val deps = FakeGoogleDeps()
+        val lens = googleTools(deps, bases = listOf(sandbox)).first { it.definition.name == "google_lens" }
+
+        // Negative 1: outside-sandbox absolute path (even valid PNG) must be rejected
+        val outsideAbsRes = lens.invoke(
+            buildJsonObject { put("image_source", outsidePng.absolutePath) },
+            ToolCallContext(tool = lens, name = lens.definition.name, arguments = buildJsonObject {}, sessionId = "s3"),
+        )
+        assertTrue(outsideAbsRes.isError, "必须拒绝沙箱外绝对路径")
+
+        // Negative 2: ../ traversal outside sandbox must be rejected
+        val traversalRes = lens.invoke(
+            buildJsonObject { put("image_source", "../outside/passwd.txt") },
+            ToolCallContext(tool = lens, name = lens.definition.name, arguments = buildJsonObject {}, sessionId = "s3"),
+        )
+        assertTrue(traversalRes.isError, "必须拒绝 .. 越界遍历")
+
+        // Negative 3: file:// URI outside sandbox must be rejected
+        val outsideUriRes = lens.invoke(
+            buildJsonObject { put("image_source", "file://" + outsideSecret.absolutePath) },
+            ToolCallContext(tool = lens, name = lens.definition.name, arguments = buildJsonObject {}, sessionId = "s3"),
+        )
+        assertTrue(outsideUriRes.isError, "必须拒绝沙箱外 file:// URI")
+
+        // Negative 4: non-image file inside sandbox must be rejected by magic bytes check
+        val nonImgRes = lens.invoke(
+            buildJsonObject { put("image_source", inSandboxSecret.name) },
+            ToolCallContext(tool = lens, name = lens.definition.name, arguments = buildJsonObject {}, sessionId = "s3"),
+        )
+        assertTrue(nonImgRes.isError, "必须拒绝沙箱内非图片文件，防止通过 R2/Lens 外泄配置")
+
+        // Negative 5: non-image base64 must be rejected
+        val badB64 = java.util.Base64.getEncoder().encodeToString("plain text secret payload".toByteArray())
+        val badB64Res = lens.invoke(
+            buildJsonObject { put("image_source", "data:image/png;base64,$badB64") },
+            ToolCallContext(tool = lens, name = lens.definition.name, arguments = buildJsonObject {}, sessionId = "s3"),
+        )
+        assertTrue(badB64Res.isError, "必须拒绝伪装成图片 base64 的文本载荷")
+        assertEquals(0, deps.uploadedImages.size, "拒绝分支不得触发任何上传")
+        assertEquals(0, deps.fetchedUrls.size, "拒绝分支不得触发任何公网抓取")
+
+        // Positive: canonical in-sandbox PNG is accepted and uploaded
+        val okRes = lens.invoke(
+            buildJsonObject { put("image_source", inSandboxPng.name) },
+            ToolCallContext(tool = lens, name = lens.definition.name, arguments = buildJsonObject {}, sessionId = "s3"),
+        )
+        assertFalse(okRes.isError, okRes.text)
+        assertEquals(1, deps.uploadedImages.size)
+        assertEquals(validPng.size, deps.uploadedImages.single().size)
+
+        // Verify supported magic formats
+        assertTrue(GoogleLensTool.isSupportedImageMagic(validPng))
+        assertTrue(GoogleLensTool.isSupportedImageMagic(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())))
+        assertTrue(GoogleLensTool.isSupportedImageMagic("GIF89a...".toByteArray()))
+        assertTrue(GoogleLensTool.isSupportedImageMagic("RIFF1234WEBP".toByteArray()))
+        assertTrue(GoogleLensTool.isSupportedImageMagic(byteArrayOf(0x42, 0x4D, 0x00, 0x00)))
+        assertTrue(GoogleLensTool.isSupportedImageMagic(byteArrayOf(0, 0, 0, 16) + "ftypavif".toByteArray()))
+        assertFalse(GoogleLensTool.isSupportedImageMagic("""{"secret":"nope"}""".toByteArray()))
+
+        // Negative 6: UNC / SMB / file:// authority / NUL byte / sandbox symlink escape must never trigger upload
+        val uncAndAuthority = listOf(
+            "\\\\attacker\\share\\x.png",
+            "//attacker/share/x.png",
+            "file://attacker/share/x.png",
+            "file:////attacker/share/x.png",
+            "photo.png\u0000.txt",
+        )
+        for (bad in uncAndAuthority) {
+            val r = lens.invoke(
+                buildJsonObject { put("image_source", bad) },
+                ToolCallContext(tool = lens, name = lens.definition.name, arguments = buildJsonObject {}, sessionId = "s3"),
+            )
+            assertTrue(r.isError, "GoogleLensTool 必须拒绝 UNC / file authority / NUL 路径：$bad")
+        }
+        val linkDir = File(sandbox, "escape_link")
+        var linked = runCatching {
+            java.nio.file.Files.createSymbolicLink(linkDir.toPath(), outside.toPath())
+            true
+        }.getOrDefault(false)
+        if (!linked && System.getProperty("os.name").orEmpty().lowercase().contains("win")) {
+            val proc = ProcessBuilder("cmd.exe", "/c", "mklink", "/J", linkDir.absolutePath, outside.absolutePath)
+                .redirectErrorStream(true).start()
+            proc.inputStream.use { it.readBytes() }
+            linked = proc.waitFor() == 0 && linkDir.exists()
+        }
+        assertTrue(linked)
+        try {
+            val viaLink = lens.invoke(
+                buildJsonObject { put("image_source", "escape_link/leak.png") },
+                ToolCallContext(tool = lens, name = lens.definition.name, arguments = buildJsonObject {}, sessionId = "s3"),
+            )
+            assertTrue(viaLink.isError, "GoogleLensTool 必须拒绝经沙箱符号链接读取外部 PNG")
+            assertEquals(1, deps.uploadedImages.size, "除前面唯一正例外不得再触发上传")
+        } finally {
+            runCatching { java.nio.file.Files.deleteIfExists(linkDir.toPath()) }
+        }
+    }
+
     private class FakeGoogleDeps : GooglePlatformDeps {
         val fetchedUrls = mutableListOf<String>()
         val uploadedImages = mutableListOf<ByteArray>()

@@ -114,21 +114,29 @@ impl RoundStreamApplier {
         step_calls: Vec<ToolCall>,
         include_thinking: bool,
     ) -> PromptMessage {
-        let step_text: String = self.texts[self.step_texts_start..].concat();
+        let step_text: String = self
+            .texts
+            .get(self.step_texts_start..)
+            .map(|s| s.concat())
+            .unwrap_or_default();
         let texts = if step_text.is_empty() {
             Vec::new()
         } else {
             vec![step_text]
         };
-        let reasoning = if include_thinking && self.step_thinking_start <= self.thinking.len() {
-            self.thinking[self.step_thinking_start..].to_string()
+        let reasoning = if include_thinking {
+            self.thinking
+                .get(self.step_thinking_start..)
+                .unwrap_or_default()
+                .to_string()
         } else {
             String::new()
         };
-        let native_blocks = if include_thinking
-            && self.step_native_blocks_start <= self.native_blocks.len()
-        {
-            self.native_blocks[self.step_native_blocks_start..].to_vec()
+        let native_blocks = if include_thinking {
+            self.native_blocks
+                .get(self.step_native_blocks_start..)
+                .map(|s| s.to_vec())
+                .unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -623,4 +631,29 @@ fn now_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_step_assistant_message_handles_non_char_boundary_thinking_offset_safely() {
+        let mut applier = RoundStreamApplier::new(Vec::new());
+        applier.thinking = "深度思考推理内容".to_string();
+        // 字节索引 1 位于三字节中文字符“深”内部，绝不能触发 char-boundary panic
+        applier.step_thinking_start = 1;
+        applier.step_texts_start = 99;
+        applier.step_native_blocks_start = 99;
+
+        let msg = applier.build_step_assistant_message(Vec::new(), true);
+        assert!(msg.reasoning.is_empty());
+        assert!(msg.texts.is_empty());
+        assert!(msg.native_blocks.is_empty());
+
+        // 正例：合法字符边界偏移正常切出本步推理文本
+        applier.step_thinking_start = "深度".len();
+        let ok_msg = applier.build_step_assistant_message(Vec::new(), true);
+        assert_eq!(ok_msg.reasoning, "思考推理内容");
+    }
 }

@@ -375,7 +375,8 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
         opts: &PluginInvokeOptions,
     ) -> Result<String, String> {
         let entry_path = safe_plugin_entry(plugin_dir, entry_rel)?;
-        let script = std::fs::read_to_string(&entry_path)
+        let script = tokio::fs::read_to_string(&entry_path)
+            .await
             .map_err(|e| format!("读取插件脚本失败（{}）：{e}", entry_path.display()))?;
         self.invoke_script_handler(&script, handler, args, config, opts)
             .await

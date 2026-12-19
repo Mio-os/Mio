@@ -6,6 +6,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 // 统一插件目录加载器：同时兼容开放标准 Agent Plugins 1.0.0（plugin.json + 可选 skills/、mcp.json、com.mine.mio/extension.json）
@@ -15,6 +16,8 @@ internal object AgentPluginLoader {
     const val MCP_JSON = "mcp.json"
     const val MIO_NAMESPACE = "com.mine.mio"
     const val EXTENSION_JSON = "extension.json"
+    internal const val MAX_MANIFEST_BYTES = 1 * 1024 * 1024
+    internal const val MAX_SCRIPT_BYTES = 8 * 1024 * 1024
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -90,13 +93,17 @@ internal object AgentPluginLoader {
         val scriptFile = File(dir, PluginManager.SCRIPT_FILE)
         if (!manifestFile.isFile) throw PluginException("缺少 plugin.json 或 manifest.json")
         if (!scriptFile.isFile) throw PluginException("缺少 main.js")
-        val manifest = PluginManifestParser.parse(manifestFile.readText())
-        return LoadedPluginDir(manifest = manifest, script = scriptFile.readText())
+        val manifest = PluginManifestParser.parse(readBoundedText(manifestFile, MAX_MANIFEST_BYTES, PluginManager.MANIFEST_FILE))
+        return LoadedPluginDir(
+            manifest = manifest,
+            script = readBoundedText(scriptFile, MAX_SCRIPT_BYTES, PluginManager.SCRIPT_FILE),
+        )
     }
 
     private fun loadAgentPluginV1(dir: File, pluginJsonFile: File): LoadedPluginDir {
+        val pluginJsonText = readBoundedText(pluginJsonFile, MAX_MANIFEST_BYTES, PLUGIN_JSON)
         val std = try {
-            json.decodeFromString(StandardPluginJson.serializer(), pluginJsonFile.readText())
+            json.decodeFromString(StandardPluginJson.serializer(), pluginJsonText)
         } catch (e: Throwable) {
             throw PluginException("plugin.json 解析失败：${e.message ?: "格式错误"}")
         }
@@ -111,8 +118,9 @@ internal object AgentPluginLoader {
         val extFile = File(mioDir, EXTENSION_JSON)
         val hasMioDir = mioDir.isDirectory
         val ext = if (extFile.isFile) {
+            val extText = readBoundedText(extFile, MAX_MANIFEST_BYTES, "$MIO_NAMESPACE/$EXTENSION_JSON")
             try {
-                json.decodeFromString(MioExtensionJson.serializer(), extFile.readText())
+                json.decodeFromString(MioExtensionJson.serializer(), extText)
             } catch (e: Throwable) {
                 throw PluginException("$MIO_NAMESPACE/$EXTENSION_JSON 解析失败：${e.message ?: "格式错误"}")
             }
@@ -181,14 +189,15 @@ internal object AgentPluginLoader {
             if (needsScript) throw PluginException("缺少入口脚本 $MIO_NAMESPACE/$relInsideNs")
             return "" to ""
         }
-        return "$MIO_NAMESPACE/$relInsideNs" to candidate.readText()
+        return "$MIO_NAMESPACE/$relInsideNs" to readBoundedText(candidate, MAX_SCRIPT_BYTES, "$MIO_NAMESPACE/$relInsideNs")
     }
 
     private fun parseMcpJson(dir: File, pluginId: String, pluginName: String): List<McpServer> {
         val file = File(dir, MCP_JSON)
         if (!file.isFile) return emptyList()
+        val mcpText = readBoundedText(file, MAX_MANIFEST_BYTES, MCP_JSON)
         val parsed = try {
-            json.decodeFromString(StandardMcpJson.serializer(), file.readText())
+            json.decodeFromString(StandardMcpJson.serializer(), mcpText)
         } catch (e: Throwable) {
             throw PluginException("mcp.json 解析失败：${e.message ?: "格式错误"}")
         }
@@ -211,6 +220,28 @@ internal object AgentPluginLoader {
                 enabled = true,
             )
         }
+    }
+
+    private fun readBoundedText(file: File, maxBytes: Int, label: String): String {
+        if (file.length() > maxBytes.toLong()) {
+            throw PluginException("插件文件 $label 超过安全大小上限（${maxBytes / (1024 * 1024)} MiB）")
+        }
+        val out = ByteArrayOutputStream(minOf(file.length().coerceAtLeast(0L), maxBytes.toLong()).toInt())
+        val buf = ByteArray(16 * 1024)
+        var total = 0
+        file.inputStream().use { input ->
+            while (true) {
+                val want = minOf(buf.size, maxBytes + 1 - total)
+                val n = input.read(buf, 0, want)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) {
+                    throw PluginException("插件文件 $label 超过安全大小上限（${maxBytes / (1024 * 1024)} MiB）")
+                }
+                out.write(buf, 0, n)
+            }
+        }
+        return String(out.toByteArray(), Charsets.UTF_8)
     }
 
     private fun slugifyPluginId(name: String): String {

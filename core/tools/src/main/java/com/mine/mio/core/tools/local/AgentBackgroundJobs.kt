@@ -1,16 +1,19 @@
 package com.mine.mio.core.tools.local
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.session.AgentConfigResolver
 import com.mine.mio.core.domain.session.SessionTurnRequest
 import com.mine.mio.core.domain.tool.AgentEvent
 import com.mine.mio.core.domain.tool.SubagentWorktreeHandle
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.log.MineLog
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
-import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // 子代理后台运行器：agent_run 的唯一执行体；生成委托 SessionTurnService（主聊天同一条管线）。
 // 本类只管准入、活跃计数、事件；终局三分支（完成/停止/失败）都回父会话。每父会话活跃上限 5。
@@ -88,7 +91,10 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
             try {
                 store.openChild(childId, sessionId, assistantId, modelId, title, task, originMessageId, effectiveParentConfig)
                 childOpened = true
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
+                MineLog.w("AgentBackgroundJobs", "子代理 $childId 会话创建失败", e)
                 deps.events?.submit(
                     AgentEvent(childId, sessionId, AgentEvent.Kind.FAILED, "❌ 子代理 $childId 会话创建失败：${reason(e)}", context = parentContext.continuation()),
                 )
@@ -168,8 +174,16 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
         } finally {
             if (!handedOff) {
                 release(sessionId)
-                worktreeHandle?.let { runSuspendCatching { deps.worktrees?.forceCleanup(it) } }
-                if (childOpened) runSuspendCatching { deps.sessions.delete(childId) }
+                withContext(NonCancellable) {
+                    worktreeHandle?.let { handle ->
+                        runSuspendCatching { deps.worktrees?.forceCleanup(handle) }
+                            .onFailure { MineLog.w("AgentBackgroundJobs", "回滚子代理 worktree 失败：$childId", it) }
+                    }
+                    if (childOpened) {
+                        runSuspendCatching { deps.sessions.delete(childId) }
+                            .onFailure { MineLog.w("AgentBackgroundJobs", "回滚子代理会话失败：$childId", it) }
+                    }
+                }
             }
         }
     }

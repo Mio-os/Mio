@@ -2,6 +2,7 @@ package com.mine.mio.core.skill
 
 import com.mine.mio.core.skill.SkillRepositoryImpl.Companion.catalogDigest
 import kotlinx.coroutines.test.runTest
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -186,6 +187,25 @@ class SkillRepositoryImplTest {
         assertNull(repo.readText("flat-demo", "other.txt"))
         assertTrue(repo.delete("flat-demo"))
         assertFalse(File(dir, "flat-demo.md").exists())
+    }
+
+    @Test
+    fun oversizedSkillAndBundledFilesRejectedWithoutFullRead() = runTest {
+        val (repo, dir) = newRepo()
+        assertTrue(repo.create("huge"))
+        val bigFile = File(File(dir, "huge"), "SKILL.md")
+        RandomAccessFile(bigFile, "rw").use { it.setLength(2L * 1024L * 1024L) }
+
+        assertNull(repo.readText("huge", "SKILL.md"))
+        assertEquals("文件超过 1MB，不支持在线编辑", repo.errorMessage)
+
+        val bundledDir = Files.createTempDirectory("bundled-huge").toFile()
+        val bundledSkillDir = File(bundledDir, "giant").apply { mkdirs() }
+        val bundledBig = File(bundledSkillDir, "SKILL.md")
+        RandomAccessFile(bundledBig, "rw").use { it.setLength(2L * 1024L * 1024L) }
+        val roots = listOf(BundledSkillRoot(namespace = "p1", label = "Plugin1", dir = bundledDir))
+        assertNull(BundledSkillScanner.read(roots, "p1/giant", 1_000_000))
+        assertTrue(BundledSkillScanner.list(roots).isEmpty())
     }
 
     private fun File(parent: java.io.File, child: String) = java.io.File(parent, child)

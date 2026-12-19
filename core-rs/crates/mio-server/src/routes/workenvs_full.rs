@@ -2,7 +2,10 @@
 
 use crate::{bad_request, internal_error, not_found, AppState};
 use axum::extract::{Path, Query, State};
-use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::header::{
+    CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
@@ -248,15 +251,28 @@ async fn read_workenv_file_raw(
     let Some(file) = state.kernel.workenvs().resolve_file(&id, &q.path) else {
         return not_found(format!("File not found: {}", q.path));
     };
-    let mime = crate::routes::files::guess_mime(&file);
+    let raw_mime = crate::routes::files::guess_mime(&file);
+    let (served_mime, force_attachment) =
+        crate::routes::files::resolve_safe_raw_file_headers(raw_mime);
     match tokio::fs::read(&file).await {
-        Ok(bytes) => axum::response::Response::builder()
-            .status(StatusCode::OK)
-            .header(CONTENT_TYPE, mime)
-            .header(CONTENT_LENGTH, bytes.len().to_string())
-            .body(axum::body::Body::from(bytes))
-            .unwrap()
-            .into_response(),
+        Ok(bytes) => {
+            let mut builder = axum::response::Response::builder()
+                .status(StatusCode::OK)
+                .header(CONTENT_TYPE, served_mime)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(
+                    CONTENT_SECURITY_POLICY,
+                    crate::routes::files::FILE_RAW_CSP_HEADER,
+                )
+                .header(CONTENT_LENGTH, bytes.len().to_string());
+            if force_attachment {
+                builder = builder.header(CONTENT_DISPOSITION, "attachment");
+            }
+            builder
+                .body(axum::body::Body::from(bytes))
+                .unwrap()
+                .into_response()
+        }
         Err(e) => internal_error(e.to_string()),
     }
 }

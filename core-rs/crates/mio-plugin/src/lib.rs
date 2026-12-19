@@ -37,7 +37,7 @@ pub use quickjs_engine::{
     PluginInvokeOptions, QuickJsPluginRuntime, DEFAULT_MEMORY_LIMIT_BYTES,
     DEFAULT_STACK_LIMIT_BYTES, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS,
 };
-pub use store::PluginStore;
+pub use store::{PluginStore, PLUGIN_UI_DISABLED_PREFIX};
 pub use ws_bridge::ws_exchange;
 pub use ws_hub::{
     PluginWebSocketHub, PluginWsConnectRequest, PluginWsEvent, PluginWsStatus,

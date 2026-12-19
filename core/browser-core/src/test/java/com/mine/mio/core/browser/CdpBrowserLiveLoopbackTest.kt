@@ -6,6 +6,8 @@ import com.mine.mio.core.browser.cdp.CdpWebPageFetcher
 import com.mine.mio.core.browser.cdp.ManagedChromiumRuntime
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.tools.local.webgrab.GrabFormat
+import com.mine.mio.core.tools.local.webgrab.GrabOutcome
 import com.mine.mio.core.tools.local.webgrab.urlContentTools
 import com.sun.net.httpserver.HttpServer
 import java.io.File
@@ -131,10 +133,14 @@ class CdpBrowserLiveLoopbackTest {
             val listTabs = callTool(tabsTool, buildJsonObject { put("action", "list") })
             assertEquals(2, Json.parseToJsonElement(listTabs.text).jsonObject.intValue("tab_count"))
 
-            // 10. url_content（CDP 离屏抓取动态 JS 渲染的 SPA）
-            val grabRes = callTool(urlContent, buildJsonObject { put("url", "$baseUrl/spa"); put("format", "text") })
-            assertFalse(grabRes.isError, grabRes.text)
-            assertTrue(grabRes.text.contains("SPA_HYDRATED_CONTENT_9527"), "应抓到 JS 渲染后内容：${grabRes.text}")
+            // 10. CdpWebPageFetcher 离屏抓取动态 JS 渲染的 SPA；同时验证 url_content SSRF 守卫拒绝回环地址
+            val cdpFetcher = CdpWebPageFetcher(manager)
+            val cdpOutcome = cdpFetcher.fetch("$baseUrl/spa", GrabFormat.TEXT)
+            assertTrue(cdpOutcome is GrabOutcome.Ok, "CDP 应抓到回环 SPA 页面：$cdpOutcome")
+            val spaText = (cdpOutcome as GrabOutcome.Ok).text
+            assertTrue(spaText.contains("SPA_HYDRATED_CONTENT_9527"), "应抓到 JS 渲染后内容：$spaText")
+            val ssrfBlocked = callTool(urlContent, buildJsonObject { put("url", "$baseUrl/spa"); put("format", "text") })
+            assertTrue(ssrfBlocked.isError, "url_content 必须拦截 127.0.0.1 回环 SSRF：${ssrfBlocked.text}")
 
             // 11. browser_handoff（无头提示）
             val handoffTool = tools.getValue("browser_handoff")

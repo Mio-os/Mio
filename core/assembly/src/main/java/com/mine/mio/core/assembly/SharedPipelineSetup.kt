@@ -6,11 +6,13 @@ import com.mine.mio.core.automation.trigger.TimeTriggerEngine
 import com.mine.mio.core.domain.MaintenanceGate
 import com.mine.mio.core.domain.command.SkillSlashCommandProvider
 import com.mine.mio.core.domain.command.SlashCommandRegistry
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.generation.ComfyImageJobs
 import com.mine.mio.core.domain.harness.HarnessContext
 import com.mine.mio.core.domain.harness.HarnessManifest
 import com.mine.mio.core.domain.harness.mount
 import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.plugin.PluginAgentHookBridge
 import com.mine.mio.core.plugin.PluginManager
 import com.mine.mio.core.plugin.PluginSlashCommandBridge
@@ -88,7 +90,10 @@ suspend fun activateHeadlessRuntime(
     koin.get<AutomationOrchestrator>().evaluateRoundsColdStart()
     val ioScope = koin.get<MioCoreScopes>().ioScope
     onExtraIoReady(ioScope)
-    ioScope.launch { runCatching { koin.get<ComfyImageJobs>().run() } }
+    ioScope.launch {
+        runSuspendCatching { koin.get<ComfyImageJobs>().run() }
+            .onFailure { MineLog.w("SharedPipelineSetup", "后台 ComfyImageJobs 异常退出", it) }
+    }
     ioScope.launch { runHeadlessVideoQueue(koin.get<VideoTasks>()) }
 }
 
@@ -108,7 +113,8 @@ internal suspend fun runHeadlessVideoQueue(queue: VideoTasks) {
             }
         } catch (cancel: CancellationException) {
             throw cancel
-        } catch (_: Throwable) {
+        } catch (err: Throwable) {
+            MineLog.w("SharedPipelineSetup", "后台视频队列轮询异常，10s 后重试", err)
             delay(10_000L)
         }
     }

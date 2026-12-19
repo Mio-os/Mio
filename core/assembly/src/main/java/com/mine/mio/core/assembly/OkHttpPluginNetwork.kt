@@ -6,6 +6,7 @@ import com.mine.mio.core.plugin.PluginHttpClient
 import com.mine.mio.core.plugin.PluginHttpMultipartPart
 import com.mine.mio.core.plugin.PluginHttpRequest
 import com.mine.mio.core.plugin.PluginHttpResponse
+import com.mine.mio.core.plugin.PluginNetworkGuard
 import com.mine.mio.core.plugin.PluginWebSocketClient
 import com.mine.mio.core.plugin.PluginWebSocketHandle
 import com.mine.mio.core.plugin.PluginWebSocketHub
@@ -14,12 +15,14 @@ import com.mine.mio.core.plugin.PluginWsConnectRequest
 import com.mine.mio.core.tools.util.executeCancellable
 import java.io.InterruptedIOException
 import java.net.URI
+import java.net.UnknownHostException
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -50,6 +53,7 @@ class OkHttpPluginHttpClient(
         val client = baseClient.newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
+            .dns(pluginValidatingDns(baseClient.dns, request.allowedDomains))
             .callTimeout(timeout, TimeUnit.MILLISECONDS)
             .connectTimeout(timeout, TimeUnit.MILLISECONDS)
             .readTimeout(timeout, TimeUnit.MILLISECONDS)
@@ -89,10 +93,8 @@ class OkHttpPluginHttpClient(
                         if (resp.code == 303 || ((resp.code == 301 || resp.code == 302) && currentMethod == "POST")) {
                             currentMethod = "GET"
                         }
-                        if (!sameOrigin(currentUri, nextUri)) {
-                            currentHeaders = currentHeaders.filterKeys { k ->
-                                !k.equals("Authorization", ignoreCase = true) && !k.equals("Cookie", ignoreCase = true)
-                            }
+                        if (!PluginHttp.sameOrigin(currentUri, nextUri)) {
+                            currentHeaders = PluginHttp.stripCrossOriginHeaders(currentHeaders)
                         }
                         nextUri
                     } else {
@@ -105,7 +107,10 @@ class OkHttpPluginHttpClient(
                             val bytes = resp.body.byteStream().use { PluginHttp.readBytesCapped(it) }
                             Base64.getEncoder().encodeToString(bytes)
                         } else {
-                            PluginHttp.truncateBody(resp.body.string())
+                            val bytes = resp.body.byteStream().use {
+                                PluginHttp.readBytesCapped(it, PluginHttp.MAX_TEXT_RESPONSE_BYTES)
+                            }
+                            PluginHttp.truncateBody(String(bytes, Charsets.UTF_8))
                         }
                         return PluginHttpResponse(
                             status = resp.code,
@@ -129,6 +134,11 @@ class OkHttpPluginHttpClient(
             activeCall?.cancel()
             if (Thread.currentThread().isInterrupted) throw PluginException("网络请求已取消")
             throw PluginException("网络请求超时：${e.message ?: "超时"}")
+        } catch (e: UnknownHostException) {
+            activeCall?.cancel()
+            val pluginCause = e.cause as? PluginException
+            if (pluginCause != null) throw pluginCause
+            throw PluginException("网络请求失败：${e.message ?: e.javaClass.simpleName}")
         } catch (e: Throwable) {
             if (Thread.currentThread().isInterrupted) {
                 activeCall?.cancel()
@@ -159,17 +169,6 @@ class OkHttpPluginHttpClient(
         }
     }
 
-    private fun sameOrigin(a: URI, b: URI): Boolean =
-        a.scheme.equals(b.scheme, ignoreCase = true) &&
-            a.host.equals(b.host, ignoreCase = true) &&
-            effectivePort(a) == effectivePort(b)
-
-    private fun effectivePort(uri: URI): Int = when {
-        uri.port > 0 -> uri.port
-        uri.scheme.equals("https", ignoreCase = true) -> 443
-        else -> 80
-    }
-
     private fun buildMultipartBody(parts: List<PluginHttpMultipartPart>): RequestBody {
         val mb = MultipartBody.Builder().setType(MultipartBody.FORM)
         for (part in parts) {
@@ -195,10 +194,13 @@ class OkHttpPluginHttpClient(
  * 跨平台插件 WebSocket 客户端（Android / Windows / Linux 共用）。
  */
 class OkHttpPluginWebSocketClient(
-    baseClient: OkHttpClient,
+    private val baseClient: OkHttpClient,
 ) : PluginWebSocketClient {
 
     private val wsClient: OkHttpClient = baseClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .dns(pluginValidatingDns(baseClient.dns, allowedDomains = null))
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .pingInterval(0, TimeUnit.MILLISECONDS)
         .build()
@@ -210,8 +212,15 @@ class OkHttpPluginWebSocketClient(
         PluginWebSocketHub.validateWsUrl(request.url, request.allowedDomains)
         val reqBuilder = Request.Builder().url(request.url)
         request.headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+        val perConnectClient = if (request.allowedDomains == null) {
+            wsClient
+        } else {
+            wsClient.newBuilder()
+                .dns(pluginValidatingDns(baseClient.dns, request.allowedDomains))
+                .build()
+        }
 
-        val socket = wsClient.newWebSocket(
+        val socket = perConnectClient.newWebSocket(
             reqBuilder.build(),
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) = listener.onOpen()
@@ -236,4 +245,14 @@ class OkHttpPluginWebSocketClient(
             }
         }
     }
+}
+
+private fun pluginValidatingDns(delegate: Dns, allowedDomains: Set<String>?): Dns = Dns { hostname ->
+    val addresses = delegate.lookup(hostname)
+    try {
+        PluginNetworkGuard.validateResolvedAddresses(hostname, addresses, allowedDomains)
+    } catch (e: PluginException) {
+        throw UnknownHostException(e.message ?: "SSRF 防护拦截：$hostname").apply { initCause(e) }
+    }
+    addresses
 }

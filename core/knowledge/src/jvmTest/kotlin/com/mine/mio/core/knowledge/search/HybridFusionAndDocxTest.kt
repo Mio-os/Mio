@@ -2,6 +2,7 @@ package com.mine.mio.core.knowledge.search
 
 import com.mine.mio.core.knowledge.chunk.DocParser
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
@@ -58,5 +59,86 @@ class HybridFusionAndDocxTest {
             baos.toByteArray(),
         )
         assertEquals("Hello & Mio\n第二段：无状态 MCP", text)
+    }
+
+    @Test
+    fun `DocParser 拦截超过 16 MiB 解压体积的 DOCX 压缩炸弹且不回落为乱码`() {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            zos.putNextEntry(ZipEntry("word/document.xml"))
+            zos.write("<w:document><w:body><w:p><w:r><w:t>".toByteArray(Charsets.UTF_8))
+            val chunk = ByteArray(64 * 1024) { 'A'.code.toByte() }
+            // 260 * 64 KiB = 16.25 MiB uncompressed, compresses to ~17 KB
+            repeat(260) { zos.write(chunk) }
+            zos.write("</w:t></w:r></w:p></w:body></w:document>".toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+        }
+        val zipBomb = baos.toByteArray()
+        assertTrue(zipBomb.size < 256 * 1024, "压缩炸弹本体应很小：${zipBomb.size} bytes")
+
+        val parseEx = assertThrows(IllegalArgumentException::class.java) {
+            DocParser.parse(
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                zipBomb,
+            )
+        }
+        assertTrue(parseEx.message.orEmpty().contains("16 MiB"), parseEx.message)
+
+        val decodeEx = assertThrows(IllegalArgumentException::class.java) {
+            DocParser.decode(zipBomb)
+        }
+        assertTrue(decodeEx.message.orEmpty().contains("16 MiB"), decodeEx.message)
+    }
+
+    @Test
+    fun `DocParser 拦截超过 2048 条目的 DOCX 压缩包`() {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            repeat(DocParser.MAX_DOCX_ENTRIES + 5) { i ->
+                zos.putNextEntry(ZipEntry("junk/$i.txt"))
+                zos.closeEntry()
+            }
+            zos.putNextEntry(ZipEntry("word/document.xml"))
+            zos.write("<w:p>ok</w:p>".toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+        }
+        val ex = assertThrows(IllegalArgumentException::class.java) {
+            DocParser.parse(
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                baos.toByteArray(),
+            )
+        }
+        assertTrue(ex.message.orEmpty().contains("条目数"), ex.message)
+    }
+
+    @Test
+    fun `DocParser 拦截前置超大非 document_xml 条目的 DOCX 压缩炸弹`() {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos).use { zos ->
+            // >32 MiB deflated junk entry placed BEFORE a valid word/document.xml
+            zos.putNextEntry(ZipEntry("word/styles.xml"))
+            val chunk = ByteArray(64 * 1024) { 'S'.code.toByte() }
+            repeat(520) { zos.write(chunk) } // 32.5 MiB uncompressed, ~35 KB compressed
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("word/document.xml"))
+            zos.write("<w:p><w:r><w:t>tiny valid body</w:t></w:r></w:p>".toByteArray(Charsets.UTF_8))
+            zos.closeEntry()
+        }
+        val zipBomb = baos.toByteArray()
+        assertTrue(zipBomb.size < 256 * 1024, "前置非正文压缩炸弹本体应很小：${zipBomb.size} bytes")
+
+        val parseEx = assertThrows(IllegalArgumentException::class.java) {
+            DocParser.parse(
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                zipBomb,
+            )
+        }
+        assertTrue(parseEx.message.orEmpty().contains("32 MiB"), parseEx.message)
+
+        val decodeEx = assertThrows(IllegalArgumentException::class.java) {
+            DocParser.decode(zipBomb)
+        }
+        assertTrue(decodeEx.message.orEmpty().contains("32 MiB"), decodeEx.message)
     }
 }

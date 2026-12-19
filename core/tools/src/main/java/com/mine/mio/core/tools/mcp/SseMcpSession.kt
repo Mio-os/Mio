@@ -1,6 +1,7 @@
 package com.mine.mio.core.tools.mcp
 
 import com.mine.mio.core.domain.tool.McpProtocolMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +13,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,6 +34,10 @@ internal class SseMcpSession(
     @Volatile override var protocolVersion: String = McpJsonRpc.PROTOCOL_LEGACY_SSE
         private set
 
+    private val safeHttp: OkHttpClient = http.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val idGen = AtomicLong(1)
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonObject>>()
@@ -94,12 +100,12 @@ internal class SseMcpSession(
     }
 
     private suspend fun post(req: Request, callTimeoutMs: Long) {
-        val call = http.newCall(req)
+        val call = safeHttp.newCall(req)
         call.timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS)
         withContext(Dispatchers.IO) {
             call.awaitResponse().use { resp ->
-                if (resp.code >= 400) {
-                    val msg = runSuspendCatching { resp.body?.string() }.getOrNull().orEmpty().take(240)
+                if (resp.code >= 300) {
+                    val msg = runSuspendCatching { resp.peekBody(4096L).string() }.getOrNull().orEmpty().take(240)
                     throw McpException(resp.code, "HTTP ${resp.code}: $msg", resp.code, resp.header("WWW-Authenticate"))
                 }
             }
@@ -109,7 +115,9 @@ internal class SseMcpSession(
     override fun close() {
         call?.cancel()
         scope.cancel()
-        pending.values.forEach { it.completeExceptionally(McpException(-1, "会话已关闭")) }
+        val closed = McpException(-1, "会话已关闭")
+        if (!endpointReady.isCompleted) endpointReady.completeExceptionally(closed)
+        pending.values.forEach { it.completeExceptionally(closed) }
     }
 
     private suspend fun openStream() {
@@ -119,7 +127,7 @@ internal class SseMcpSession(
                 .header("Accept", "text/event-stream")
                 .apply { headers.forEach { (k, v) -> header(k, v) } }
                 .build()
-            val c = http.newCall(req)
+            val c = safeHttp.newCall(req)
             call = c
             // 有意保留阻塞 execute()：SSE 长活流（readTimeout=0），取消由 close() 承包。
             withContext(Dispatchers.IO) {
@@ -135,49 +143,90 @@ internal class SseMcpSession(
                         return@use
                     }
                     sessionId = resp.header(McpJsonRpc.HEADER_SESSION_ID)
-                    val source = resp.body?.source() ?: return@use
+                    val source = resp.body.source()
                     var eventName: String? = null
                     val dataBuf = StringBuilder()
-                    fun flushEvent() {
+                    fun flushEvent(): Boolean {
                         val data = dataBuf.toString().trim()
                         dataBuf.clear()
                         val ev = eventName
                         eventName = null
-                        if (data.isEmpty()) return
+                        if (data.isEmpty()) return true
                         if (ev == "endpoint") {
-                            endpointReady.complete(resolveUrl(url, data))
-                            return
+                            val resolved = resolveSameOriginEndpoint(url, data)
+                            if (resolved == null) {
+                                endpointReady.completeExceptionally(
+                                    McpException(-1, "SSRF 防护拦截：拒绝跨源 SSE endpoint：$data"),
+                                )
+                                return false
+                            }
+                            endpointReady.complete(resolved)
+                            return true
                         }
-                        val obj = runSuspendCatching { json.parseToJsonElement(data).obj() }.getOrNull() ?: return
+                        val obj = runSuspendCatching { json.parseToJsonElement(data).obj() }.getOrNull() ?: return true
                         obj["id"]?.num()?.let { pending[it]?.complete(obj) }
+                        return true
                     }
                     while (true) {
-                        val rawLine = source.readUtf8Line() ?: break
-                        val line = rawLine.trimEnd('\r')
+                        val line = readLineBounded(source, MAX_SSE_LINE_BYTES) ?: break
                         when {
-                            line.isEmpty() -> flushEvent()
+                            line.isEmpty() -> if (!flushEvent()) break
                             line.startsWith("event:") -> eventName = line.removePrefix("event:").trim()
                             line.startsWith("data:") -> {
-                                if (dataBuf.isNotEmpty()) dataBuf.append('\n')
-                                dataBuf.append(line.removePrefix("data:").removePrefix(" "))
+                                val chunk = line.removePrefix("data:").removePrefix(" ")
+                                val extra = if (dataBuf.isNotEmpty()) 1 else 0
+                                if (dataBuf.length + extra + chunk.length > MAX_SSE_EVENT_CHARS) {
+                                    throw McpException(-1, "SSE 事件载荷超过安全上限（16 MiB）")
+                                }
+                                if (extra > 0) dataBuf.append('\n')
+                                dataBuf.append(chunk)
                             }
                         }
                     }
                     flushEvent()
+                    val eof = McpException(-1, "SSE 连接已提前关闭（EOF）")
+                    if (!endpointReady.isCompleted) endpointReady.completeExceptionally(eof)
+                    pending.values.forEach { it.completeExceptionally(eof) }
                 }
             }
+        } catch (e: CancellationException) {
+            endpointReady.completeExceptionally(e)
+            pending.values.forEach { it.completeExceptionally(e) }
+            throw e
         } catch (e: Exception) {
             endpointReady.completeExceptionally(e)
             pending.values.forEach { it.completeExceptionally(e) }
         }
     }
+
+    private companion object {
+        const val MAX_SSE_LINE_BYTES = 4L * 1024 * 1024
+        const val MAX_SSE_EVENT_CHARS = 16 * 1024 * 1024
+    }
 }
 
-private fun resolveUrl(base: String, rel: String): String = when {
-    rel.startsWith("http://") || rel.startsWith("https://") -> rel
-    rel.startsWith("/") -> {
-        val i = base.indexOf("/", base.indexOf("://") + 3)
-        (if (i < 0) base else base.substring(0, i)) + rel
+private fun readLineBounded(source: okio.BufferedSource, maxBytes: Long): String? {
+    if (source.exhausted()) return null
+    val lfIndex = source.indexOf('\n'.code.toByte(), 0L, maxBytes + 1)
+    if (lfIndex >= 0L) {
+        if (lfIndex > maxBytes) throw McpException(-1, "SSE 单行长度超过安全上限（${maxBytes / (1024 * 1024)} MiB）")
+        val line = source.readUtf8(lfIndex)
+        source.skip(1L)
+        return line.trimEnd('\r')
     }
-    else -> base.substringBeforeLast('/') + "/" + rel
+    if (source.buffer.size > maxBytes) {
+        throw McpException(-1, "SSE 单行长度超过安全上限（${maxBytes / (1024 * 1024)} MiB）")
+    }
+    return source.readUtf8().trimEnd('\r')
+}
+
+internal fun resolveSameOriginEndpoint(base: String, rel: String): String? {
+    val baseUrl = base.toHttpUrlOrNull() ?: return null
+    val target = rel.trim()
+    if (target.isEmpty()) return null
+    val resolved = baseUrl.resolve(target) ?: return null
+    val sameOrigin = resolved.scheme.equals(baseUrl.scheme, ignoreCase = true) &&
+        resolved.host.equals(baseUrl.host, ignoreCase = true) &&
+        resolved.port == baseUrl.port
+    return if (sameOrigin) resolved.toString() else null
 }

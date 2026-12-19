@@ -154,11 +154,9 @@ internal class NodeJsSandboxPool(
         }
         spawnCount.incrementAndGet()
         val rpcScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val errText = StringBuilder()
+        val errBuf = BoundedStderrBuffer()
         val errJob = rpcScope.launch {
-            runSuspendCatching {
-                proc.errorStream.bufferedReader(Charsets.UTF_8).use { errText.append(it.readText()) }
-            }
+            runSuspendCatching { errBuf.drainFrom(proc.errorStream) }
         }
         val worker = LiveWorker(
             proc = proc,
@@ -166,7 +164,7 @@ internal class NodeJsSandboxPool(
             writer = BufferedWriter(OutputStreamWriter(proc.outputStream, Charsets.UTF_8)),
             rpcScope = rpcScope,
             errJob = errJob,
-            errText = errText,
+            errBuf = errBuf,
         )
         val initLine = json.encodeToString(
             PoolInitEnvelope.serializer(),
@@ -192,7 +190,7 @@ internal class NodeJsSandboxPool(
                             }
                             while (true) {
                                 val line = worker.reader.readLine()
-                                    ?: throw PluginSandboxException("插件常驻沙箱初始化失败（$scriptName）：${worker.errText.toString().trim().ifEmpty { "进程提前退出" }}")
+                                    ?: throw PluginSandboxException("插件常驻沙箱初始化失败（$scriptName）：${worker.errBuf.snapshot().ifEmpty { "进程提前退出" }}")
                                 if (line.startsWith(READY_PREFIX)) {
                                     val ready = json.decodeFromString(ReadyEnvelope.serializer(), line.removePrefix(READY_PREFIX))
                                     if (!ready.ok) {
@@ -260,7 +258,7 @@ internal class NodeJsSandboxPool(
                                 val line = worker.reader.readLine()
                                 if (line == null) {
                                     if (!isActive) return@runInterruptible null
-                                    throw PluginSandboxException("插件常驻沙箱异常退出（$scriptName）：${worker.errText.toString().trim().ifEmpty { "EOF" }}")
+                                    throw PluginSandboxException("插件常驻沙箱异常退出（$scriptName）：${worker.errBuf.snapshot().ifEmpty { "EOF" }}")
                                 }
                                 if (line.startsWith(DONE_PREFIX)) {
                                     val done = json.decodeFromString(PoolDoneEnvelope.serializer(), line.removePrefix(DONE_PREFIX))
@@ -348,7 +346,7 @@ internal class NodeJsSandboxPool(
 
     private class LiveWorker(
         val proc: Process, val reader: BufferedReader, val writer: BufferedWriter,
-        val rpcScope: CoroutineScope, val errJob: Job, val errText: StringBuilder,
+        val rpcScope: CoroutineScope, val errJob: Job, val errBuf: BoundedStderrBuffer,
     ) { val writeLock = Any() }
 
     @Serializable

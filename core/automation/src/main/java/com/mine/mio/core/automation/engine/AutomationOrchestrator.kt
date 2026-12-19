@@ -4,6 +4,7 @@ import com.mine.mio.core.domain.automation.AutomationDeliveryClaim
 import com.mine.mio.core.domain.automation.AutomationDeliveryLedger
 import com.mine.mio.core.domain.automation.AutomationTurnPort
 import com.mine.mio.core.domain.automation.ManualAutomation
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.MessageRepository
@@ -26,6 +27,7 @@ import com.mine.mio.core.model.SessionType
 import com.mine.mio.core.model.appliesTo
 import com.mine.mio.core.model.inheritsSessionWakeConfig
 import com.mine.mio.core.model.isSupportedSetup
+import com.mine.mio.core.model.log.MineLog
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -139,12 +141,12 @@ class AutomationOrchestrator(
     // 冷启补评：全部主会话逐会话走同一评估（对齐时间触发器的补跑语义）
     fun evaluateRoundsColdStart() {
         scope.launch {
-            runCatching {
+            runSuspendCatching {
                 val scopedIds = taskRepo.tasks.first().asSequence()
                     .filter { it.enabled && it.anchorType == "SESSION" && it.triggers.any { trigger -> trigger is AutomationTrigger.Rounds } }
                     .map { it.anchorId }
                 (sessionRepo.mainSessionIds().asSequence() + scopedIds).distinct().forEach { evaluateRounds(it) }
-            }
+            }.onFailure { MineLog.w("AutomationOrchestrator", "冷启补评轮次自动化失败", it) }
         }
     }
 

@@ -2,6 +2,7 @@ package com.mine.mio.core.knowledge
 
 import androidx.room.immediateTransaction
 import androidx.room.useWriterConnection
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.EmbeddingInputType
 import com.mine.mio.core.domain.repository.EmbeddingRepository
 import com.mine.mio.core.domain.repository.KnowledgeDocumentSource
@@ -30,6 +31,7 @@ import com.mine.mio.core.model.KnowledgeSearchHit
 import com.mine.mio.core.model.KnowledgeSearchResult
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -188,7 +190,9 @@ internal class KnowledgeIndexRepositoryImpl(
     override suspend fun rebuild(kbId: String) {
         val kb = kbDao.getById(kbId)?.toDomain() ?: return
         // 未配嵌入模型：全库重建无意义，直接返回。
-        val (model, provider) = runCatching { resolveEmbedding(kb) }.getOrElse { return }
+        val (model, provider) = runSuspendCatching { resolveEmbedding(kb) }
+            .onFailure { MineLog.w(TAG, "跳过知识库重建（嵌入配置不可用）：kbId=$kbId", it) }
+            .getOrElse { return }
         for (doc in docDao.getByKb(kbId)) {
             if (doc.chunkCount == 0) continue
             indexDocument(doc.id, pendingOnly = false) { chunks -> embedBatches(chunks, kb, model, provider) }
@@ -274,13 +278,15 @@ internal class KnowledgeIndexRepositoryImpl(
         query: String,
         coarse: List<Pair<String, Float>>,
         texts: Map<String, ChunkTextRow>,
-    ): List<Pair<String, Float>> = runCatching {
+    ): List<Pair<String, Float>> = runSuspendCatching {
         val model = modelRepo.getById(kb.rerankModelId) ?: error("排序模型不存在")
         val provider = providerRepo.getById(model.providerId) ?: error("排序模型的提供商不存在")
         val sendable = coarse.filter { texts.containsKey(it.first) }
         rerankRepo.rerank(provider, model.wireId, query, sendable.map { texts.getValue(it.first).text }, kb.topK)
             .mapNotNull { hit -> sendable.getOrNull(hit.index)?.let { it.first to hit.relevanceScore } }
             .ifEmpty { coarse.take(kb.topK) }
+    }.onFailure {
+        MineLog.w(TAG, "知识库精排失败，降级为粗排结果：kbId=${kb.id}", it)
     }.getOrElse { coarse.take(kb.topK) }
 
     // ── 公共小件 ─────────────────────────────────────────────────────
@@ -292,6 +298,7 @@ internal class KnowledgeIndexRepositoryImpl(
     }
 
     companion object {
+        private const val TAG = "KnowledgeIndexRepo"
         private const val SOURCE_PART_BYTES = 64 * 1024
         private const val BATCH_SIZE = 64
         private const val COARSE_FACTOR = 4

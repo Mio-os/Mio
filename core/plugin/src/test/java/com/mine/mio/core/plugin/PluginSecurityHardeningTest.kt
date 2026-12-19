@@ -1,0 +1,245 @@
+package com.mine.mio.core.plugin
+
+import com.sun.net.httpserver.HttpServer
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.RandomAccessFile
+import java.net.InetSocketAddress
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.GZIPOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import kotlin.test.assertFailsWith
+
+class PluginSecurityHardeningTest {
+
+    @TempDir
+    lateinit var root: File
+
+    @Test
+    fun `PluginManager installFrom rejects symlinks or Windows directory junctions inside staging dir`() = runBlocking {
+        val outside = File(root, "outside-secret").apply { mkdirs() }
+        File(outside, "credentials.txt").writeText("top-secret-host-data")
+
+        val staging = File(root, "staging/evil-link").apply { mkdirs() }
+        File(staging, "manifest.json").writeText(
+            """{"id":"evil_link","name":"Evil","version":"1.0.0","tools":[{"name":"ping_evil","description":"ping"}]}""",
+        )
+        File(staging, "main.js").writeText("function ping_evil() { return 'ok'; }")
+
+        val linkFile = File(staging, "exfil")
+        var linkCreated = runCatching {
+            Files.createSymbolicLink(linkFile.toPath(), outside.toPath())
+            true
+        }.getOrDefault(false)
+        if (!linkCreated && System.getProperty("os.name").orEmpty().lowercase().contains("win")) {
+            val proc = ProcessBuilder("cmd.exe", "/c", "mklink", "/J", linkFile.absolutePath, outside.absolutePath)
+                .redirectErrorStream(true)
+                .start()
+            proc.inputStream.use { it.readBytes() }
+            linkCreated = proc.waitFor() == 0 && linkFile.exists()
+        }
+        assertTrue(linkCreated, "测试环境必须能创建符号链接或 Windows 目录联接点以验证拦截")
+
+        val pluginsDir = File(root, "plugins")
+        val manager = PluginManager(pluginsDir, jsEngine = NodeTestJsEngine())
+        val ex = assertFailsWith<PluginException> {
+            manager.installFrom(staging, existingToolNames = emptySet(), removeSource = false)
+        }
+        assertTrue(ex.message.orEmpty().contains("符号链接") || ex.message.orEmpty().contains("挂载点"), ex.message)
+        assertFalse(File(pluginsDir, "evil_link").exists(), "被拒装插件不得落地")
+        assertFalse(File(pluginsDir, "evil_link.installing").exists(), "被拒装插件不得残留 .installing 目录")
+
+        // Remove junction/symlink before JUnit cleans up temp dir
+        runCatching { Files.deleteIfExists(linkFile.toPath()) }
+        Unit
+    }
+
+    @Test
+    fun `NodeArchiveExtractor rejects negative tar size without NegativeArraySizeException and enforces zip or tar caps`() {
+        // 1. Negative octal size in tar header (extended 'L' entry with size "-1")
+        val negTarGz = File(root, "neg-size.tar.gz")
+        val negHeader = buildTarHeader(name = "././@LongLink", type = 'L', rawSizeField = "-0000000001")
+        GZIPOutputStream(negTarGz.outputStream()).use { gz ->
+            gz.write(negHeader)
+            gz.write(ByteArray(1024))
+        }
+        val negEx = assertThrows(PluginSandboxException::class.java) {
+            NodeArchiveExtractor.extractTarGz(negTarGz, File(root, "out-neg"))
+        }
+        assertTrue(negEx.message.orEmpty().contains("大小非法"), negEx.message)
+
+        // 2. Oversized tar.gz archive exceeding maxTotalBytes
+        val bigTarGz = File(root, "big.tar.gz")
+        val payload = ByteArray(2048) { 'x'.code.toByte() }
+        GZIPOutputStream(bigTarGz.outputStream()).use { gz ->
+            gz.write(buildTarHeader(name = "node/bin/node", type = '0', rawSizeField = "%011o".format(payload.size)))
+            gz.write(payload)
+            val pad = (512 - (payload.size % 512)) % 512
+            if (pad > 0) gz.write(ByteArray(pad))
+            gz.write(ByteArray(1024))
+        }
+        assertThrows(PluginSandboxException::class.java) {
+            NodeArchiveExtractor.extractTarGz(bigTarGz, File(root, "out-big-tar"), maxTotalBytes = 1024L)
+        }
+
+        // 3. Oversized zip archive exceeding maxTotalBytes and maxEntries
+        val bigZip = File(root, "big.zip")
+        ZipOutputStream(bigZip.outputStream()).use { zos ->
+            repeat(5) { idx ->
+                zos.putNextEntry(ZipEntry("node/file-$idx.txt"))
+                zos.write(ByteArray(512) { 'z'.code.toByte() })
+                zos.closeEntry()
+            }
+        }
+        assertThrows(PluginSandboxException::class.java) {
+            NodeArchiveExtractor.extractZip(bigZip, File(root, "out-big-zip-bytes"), maxTotalBytes = 1024L)
+        }
+        assertThrows(PluginSandboxException::class.java) {
+            NodeArchiveExtractor.extractZip(bigZip, File(root, "out-big-zip-entries"), maxEntries = 3)
+        }
+
+        // Positive: valid zip within limits succeeds
+        val okDest = File(root, "out-ok-zip")
+        NodeArchiveExtractor.extractZip(bigZip, okDest, maxEntries = 10, maxTotalBytes = 10_000L)
+        assertTrue(File(okDest, "node/file-0.txt").isFile)
+    }
+
+    @Test
+    fun `PluginHttp URLConnection fallback strips Authorization, Cookie and Proxy-Authorization on cross-origin redirect`() {
+        val targetAuth = AtomicReference<String?>()
+        val targetCookie = AtomicReference<String?>()
+        val targetProxyAuth = AtomicReference<String?>()
+        val targetTrace = AtomicReference<String?>()
+
+        val serverB = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        serverB.createContext("/land") { ex ->
+            targetAuth.set(ex.requestHeaders.getFirst("Authorization"))
+            targetCookie.set(ex.requestHeaders.getFirst("Cookie"))
+            targetProxyAuth.set(ex.requestHeaders.getFirst("Proxy-Authorization"))
+            targetTrace.set(ex.requestHeaders.getFirst("X-Trace"))
+            val body = "landed".toByteArray()
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        serverB.start()
+
+        val sameOriginAuth = AtomicReference<String?>()
+        val serverA = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        serverA.createContext("/cross") { ex ->
+            ex.responseHeaders.add("Location", "http://127.0.0.1:${serverB.address.port}/land")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        serverA.createContext("/same") { ex ->
+            ex.responseHeaders.add("Location", "/same-target")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        serverA.createContext("/same-target") { ex ->
+            sameOriginAuth.set(ex.requestHeaders.getFirst("Authorization"))
+            val body = "same-ok".toByteArray()
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        serverA.start()
+
+        try {
+            val baseA = "http://127.0.0.1:${serverA.address.port}"
+            val reqHeaders = mapOf(
+                "Authorization" to "Bearer secret-jwt",
+                "Cookie" to "sid=super-secret",
+                "Proxy-Authorization" to "Basic proxy-secret",
+                "X-Trace" to "keep-me",
+            )
+            // Cross-origin redirect (different port): sensitive headers stripped, X-Trace preserved
+            val crossResp = PluginHttp.executeChecked(
+                PluginHttpRequest(
+                    url = "$baseA/cross",
+                    headers = reqHeaders,
+                    allowedDomains = setOf("127.0.0.1"),
+                ),
+                PluginHttp.defaultHttpClient,
+            )
+            assertEquals(200, crossResp.status)
+            assertNull(targetAuth.get(), "跨源重定向必须剥离 Authorization")
+            assertNull(targetCookie.get(), "跨源重定向必须剥离 Cookie")
+            assertNull(targetProxyAuth.get(), "跨源重定向必须剥离 Proxy-Authorization")
+            assertEquals("keep-me", targetTrace.get())
+
+            // Same-origin redirect: Authorization preserved
+            val sameResp = PluginHttp.executeChecked(
+                PluginHttpRequest(
+                    url = "$baseA/same",
+                    headers = reqHeaders,
+                    allowedDomains = setOf("127.0.0.1"),
+                ),
+                PluginHttp.defaultHttpClient,
+            )
+            assertEquals(200, sameResp.status)
+            assertEquals("Bearer secret-jwt", sameOriginAuth.get())
+        } finally {
+            serverA.stop(0)
+            serverB.stop(0)
+        }
+    }
+
+    @Test
+    fun `BoundedStderrBuffer caps memory at 64 KiB while draining oversized stream`() {
+        val buf = BoundedStderrBuffer(maxBytes = 1024)
+        val input = ByteArray(128 * 1024) { 'E'.code.toByte() }
+        buf.drainFrom(ByteArrayInputStream(input))
+        val snap = buf.snapshot()
+        assertTrue(snap.length < 2048, "快照必须有界：len=${snap.length}")
+        assertTrue(snap.contains("已截断"), snap)
+    }
+
+    @Test
+    fun `AgentPluginLoader rejects oversized manifest and ManagedNodeRuntime enforces https + SSRF while preserving 198_18`() {
+        val dir = File(root, "huge-manifest").apply { mkdirs() }
+        RandomAccessFile(File(dir, "manifest.json"), "rw").use { it.setLength(AgentPluginLoader.MAX_MANIFEST_BYTES + 4096L) }
+        File(dir, "main.js").writeText("function x() {}")
+        assertThrows(PluginException::class.java) {
+            AgentPluginLoader.loadFromDir(dir)
+        }
+
+        // ManagedNodeRuntime download URL policy: HTTPS-only + SSRF guard + preserve 198.18.0.0/15
+        assertThrows(PluginSandboxException::class.java) {
+            ManagedNodeRuntime.validateDownloadUrl("http://nodejs.org/dist/v22.15.0/node.zip")
+        }
+        assertThrows(PluginSandboxException::class.java) {
+            ManagedNodeRuntime.validateDownloadUrl("https://127.0.0.1/node.zip")
+        }
+        assertThrows(PluginSandboxException::class.java) {
+            ManagedNodeRuntime.validateDownloadUrl("https://169.254.169.254/latest/meta-data/")
+        }
+        val fakeIpUri = ManagedNodeRuntime.validateDownloadUrl("https://198.18.0.1/dist/node.zip")
+        assertEquals("https", fakeIpUri.scheme)
+    }
+
+    private fun buildTarHeader(name: String, type: Char, rawSizeField: String): ByteArray {
+        val header = ByteArray(512)
+        name.toByteArray(Charsets.UTF_8).copyInto(header, 0)
+        "0000644\u0000".toByteArray(Charsets.US_ASCII).copyInto(header, 100)
+        "0000000\u0000".toByteArray(Charsets.US_ASCII).copyInto(header, 108)
+        "0000000\u0000".toByteArray(Charsets.US_ASCII).copyInto(header, 116)
+        (rawSizeField + "\u0000").toByteArray(Charsets.US_ASCII).copyInto(header, 124)
+        "00000000000\u0000".toByteArray(Charsets.US_ASCII).copyInto(header, 136)
+        for (i in 148..155) header[i] = ' '.code.toByte()
+        header[156] = type.code.toByte()
+        "ustar\u000000".toByteArray(Charsets.US_ASCII).copyInto(header, 257)
+        val sum = header.sumOf { it.toInt() and 0xFF }
+        "%06o\u0000 ".format(sum).toByteArray(Charsets.US_ASCII).copyInto(header, 148)
+        return header
+    }
+}

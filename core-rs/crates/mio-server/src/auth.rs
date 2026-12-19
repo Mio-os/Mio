@@ -27,10 +27,16 @@ impl ServerAuth {
         let Some(raw) = header_value.map(str::trim) else {
             return false;
         };
-        if raw.len() < 7 || !raw[..7].eq_ignore_ascii_case("Bearer ") {
+        if !raw
+            .as_bytes()
+            .get(..7)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"Bearer "))
+        {
             return false;
         }
-        let provided = raw[7..].trim();
+        let Some(provided) = raw.get(7..).map(str::trim) else {
+            return false;
+        };
         self.constant_time_equals(provided)
     }
 
@@ -58,5 +64,34 @@ mod tests {
         assert!(auth.verify_bearer_header(Some("bearer secret-token")));
         assert!(!auth.verify_bearer_header(Some("Bearer wrong")));
         assert!(!auth.verify_bearer_header(None));
+    }
+
+    #[test]
+    fn non_ascii_bearer_headers_return_false_without_panicking() {
+        let auth = ServerAuth::new("secret-token");
+        // 核心必红反例：字节索引 7 严格落在多字节 UTF-8 字符内部，若回退为 raw[..7] 必 panic
+        for mid_char in ["中文测试密钥", "Bearer中文", "你好世界"] {
+            assert!(
+                !mid_char.trim().is_char_boundary(7),
+                "test fixture '{mid_char}' must have non-char-boundary byte index 7"
+            );
+            assert!(
+                !auth.verify_bearer_header(Some(mid_char)),
+                "unexpected auth acceptance for '{mid_char}'"
+            );
+        }
+        for bad in [
+            "测试Bearer字符串",
+            "测试",
+            "Bearer ",
+            "Bearer   ",
+            "Basic secret-token",
+            "密钥 secret-token",
+        ] {
+            assert!(
+                !auth.verify_bearer_header(Some(bad)),
+                "unexpected auth acceptance for '{bad}'"
+            );
+        }
     }
 }
