@@ -7,6 +7,7 @@ import {
   ModalDialog,
   showToast,
 } from "@/designsystem";
+import { useClientScope } from "@/shared";
 import { readNodeUserProfileRaw, writeNodeUserProfileRaw } from "@/store/nodeScopeReset";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -61,6 +62,8 @@ export function UserProfileModal({
   onSaved,
 }: UserProfileModalProps) {
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
+  const scope = useClientScope(client);
   const [name, setName] = useState(profile.name);
   const [persona, setPersona] = useState(profile.persona);
   const [saving, setSaving] = useState(false);
@@ -75,50 +78,60 @@ export function UserProfileModal({
   }, [open, profile.name, profile.persona]);
 
   async function handleUploadAvatar(file: File) {
-    if (!client) return;
+    const run = scope.begin();
+    if (!run) return;
+    const targetNodeId = activeNodeId;
     setUploadingAvatar(true);
     setError(null);
     try {
-      const synced = await client.uploadUserAvatar(file);
+      const synced = await run.client.uploadUserAvatar(file);
       const next: LocalUserProfile = {
         name: synced.name?.trim() || name.trim() || "Mio 用户",
         persona: synced.persona ?? persona.trim(),
         hasAvatar: Boolean(synced.hasAvatar),
         avatarVersion: synced.avatarVersion ?? String(Date.now()),
       };
-      writeCachedUserProfile(next);
-      onSaved(next);
-      showToast("用户头像已更新", "success");
+      writeCachedUserProfile(next, targetNodeId);
+      run.apply(() => {
+        onSaved(next);
+        showToast("用户头像已更新", "success");
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      setUploadingAvatar(false);
+      run.apply(() => setUploadingAvatar(false));
     }
   }
 
   async function handleClearAvatar() {
-    if (!client) return;
+    const run = scope.begin();
+    if (!run) return;
+    const targetNodeId = activeNodeId;
     setUploadingAvatar(true);
     setError(null);
     try {
-      const synced = await client.updateUserProfile({ clearAvatar: true });
+      const synced = await run.client.updateUserProfile({ clearAvatar: true });
       const next: LocalUserProfile = {
         name: synced.name?.trim() || name.trim() || "Mio 用户",
         persona: synced.persona ?? persona.trim(),
         hasAvatar: false,
         avatarVersion: "",
       };
-      writeCachedUserProfile(next);
-      onSaved(next);
-      showToast("已恢复默认头像", "info");
+      writeCachedUserProfile(next, targetNodeId);
+      run.apply(() => {
+        onSaved(next);
+        showToast("已恢复默认头像", "info");
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      setUploadingAvatar(false);
+      run.apply(() => setUploadingAvatar(false));
     }
   }
 
   async function handleSave() {
+    const targetNodeId = activeNodeId;
+    const run = scope.begin();
     const next: LocalUserProfile = {
       name: name.trim() || "Mio 用户",
       persona: persona.trim(),
@@ -128,25 +141,35 @@ export function UserProfileModal({
     setSaving(true);
     setError(null);
     try {
-      if (client) {
-        const synced = await client.updateUserProfile({ name: next.name, persona: next.persona });
+      if (run) {
+        const synced = await run.client.updateUserProfile({
+          name: next.name,
+          persona: next.persona,
+        });
         const finalProfile: LocalUserProfile = {
           name: synced.name?.trim() || next.name,
           persona: synced.persona ?? next.persona,
           hasAvatar: Boolean(synced.hasAvatar),
           avatarVersion: synced.avatarVersion ?? next.avatarVersion,
         };
-        writeCachedUserProfile(finalProfile);
-        onSaved(finalProfile);
+        writeCachedUserProfile(finalProfile, targetNodeId);
+        run.apply(() => {
+          onSaved(finalProfile);
+          onClose();
+        });
       } else {
-        writeCachedUserProfile(next);
+        writeCachedUserProfile(next, targetNodeId);
         onSaved(next);
+        onClose();
       }
-      onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (!run || run.isCurrent()) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setSaving(false);
+      if (!run || run.isCurrent()) {
+        setSaving(false);
+      }
     }
   }
 

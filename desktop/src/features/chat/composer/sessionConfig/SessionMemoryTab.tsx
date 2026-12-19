@@ -17,6 +17,7 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
+import { useClientScope } from "@/shared";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -41,6 +42,7 @@ export function SessionMemoryTab({
   onStatus,
 }: SessionMemoryTabProps) {
   const client = useNodeStore((s) => s.client);
+  const clientScope = useClientScope(client);
   const chat = useChatStore(
     useShallow((s) => ({
       activeSessionId: s.activeSessionId,
@@ -71,65 +73,112 @@ export function SessionMemoryTab({
   const chatModels = chat.models.filter((m) => m.type === "CHAT");
 
   async function reload() {
-    if (!client) return;
-    const all = await client.listMemoryFiles(scope);
-    setFiles(all.filter((f) => f.category === category));
+    const run = clientScope.beginChannel("memory");
+    if (!run) return;
+    const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
+    const targetCategory = category;
+    const all = await run.client.listMemoryFiles(targetScope);
+    run.apply(() => {
+      setFiles(all.filter((f) => f.category === targetCategory));
+    });
   }
 
   useEffect(() => {
-    reload().catch((e) => onStatus(null, e instanceof Error ? e.message : String(e)));
-  }, [client, effectiveWorkspaceId, category]);
+    clientScope.invalidateChannel("memory");
+    clientScope.invalidateChannel("presets");
+    setFiles([]);
+    setPresets([]);
+    setEditing(null);
+    setCreating(false);
+    setNewName("");
+    setDeleteTarget(null);
+    setDeleting(false);
+  }, [client, clientScope]);
 
   useEffect(() => {
-    if (!client) return;
-    let cancelled = false;
-    client
+    const run = clientScope.beginChannel("memory");
+    if (!run) {
+      setFiles([]);
+      return;
+    }
+    setFiles([]);
+    const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
+    const targetCategory = category;
+    run.client
+      .listMemoryFiles(targetScope)
+      .then((all) => {
+        run.apply(() => setFiles(all.filter((f) => f.category === targetCategory)));
+      })
+      .catch((e) => {
+        run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+      });
+  }, [client, clientScope, effectiveWorkspaceId, category]);
+
+  useEffect(() => {
+    const run = clientScope.beginChannel("presets");
+    if (!run) return;
+    run.client
       .listPresets()
-      .then((list) => !cancelled && setPresets(list))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [client]);
+      .then((list) => {
+        run.apply(() => setPresets(list));
+      })
+      .catch((e) => {
+        run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+      });
+  }, [client, clientScope]);
 
   async function handleCreate() {
-    if (!client || !newName.trim()) return;
+    const run = clientScope.begin();
+    if (!run || !newName.trim()) return;
     const name = newName.trim();
+    const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
+    const targetCategory = category;
     try {
-      await client.writeMemoryFile(scope, category, name, "");
+      await run.client.writeMemoryFile(targetScope, targetCategory, name, "");
+      if (!run.isCurrent()) return;
       setNewName("");
       setCreating(false);
       await reload();
-      onStatus(`已新建工作区记忆：${name}`);
+      run.apply(() => onStatus(`已新建工作区记忆：${name}`));
     } catch (e) {
-      onStatus(null, e instanceof Error ? e.message : String(e));
+      run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
     }
   }
 
   async function handleSaveEdit() {
-    if (!client || !editing) return;
+    const run = clientScope.begin();
+    if (!run || !editing) return;
+    const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
+    const targetCategory = category;
+    const targetEdit = editing;
     try {
-      await client.writeMemoryFile(scope, category, editing.name, editing.content);
+      await run.client.writeMemoryFile(targetScope, targetCategory, targetEdit.name, targetEdit.content);
+      if (!run.isCurrent()) return;
       setEditing(null);
       await reload();
-      onStatus("工作区记忆已保存");
+      run.apply(() => onStatus("工作区记忆已保存"));
     } catch (e) {
-      onStatus(null, e instanceof Error ? e.message : String(e));
+      run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
     }
   }
 
   async function handleConfirmDelete() {
-    if (!client || !deleteTarget) return;
+    const run = clientScope.begin();
+    if (!run || !deleteTarget) return;
+    const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
+    const targetCategory = category;
+    const targetName = deleteTarget.name;
     setDeleting(true);
     try {
-      await client.deleteMemoryFile(scope, category, deleteTarget.name);
+      await run.client.deleteMemoryFile(targetScope, targetCategory, targetName);
+      if (!run.isCurrent()) return;
       setDeleteTarget(null);
       await reload();
-      onStatus("记忆文件已删除");
+      run.apply(() => onStatus("记忆文件已删除"));
     } catch (e) {
-      onStatus(null, e instanceof Error ? e.message : String(e));
+      run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
     } finally {
-      setDeleting(false);
+      run.apply(() => setDeleting(false));
     }
   }
 

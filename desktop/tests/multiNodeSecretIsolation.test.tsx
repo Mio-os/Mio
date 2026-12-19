@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InstalledPlugin, ToolCatalogItem, ToolSettings } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ModelInfo, Provider } from "@/api/types";
+import { SessionAutomationTab } from "@/features/chat/composer/sessionConfig/SessionAutomationTab";
+import { SessionMemoryTab } from "@/features/chat/composer/sessionConfig/SessionMemoryTab";
 import { ProvidersSection } from "@/features/provider/ProvidersSection";
 import { LocalToolsCatalogPanel } from "@/features/tools/LocalToolsCatalogPanel";
 import { PluginConfigPanel } from "@/features/tools/PluginConfigPanel";
@@ -229,5 +231,54 @@ describe("Slice 24: Desktop multi-node secret & state isolation", () => {
     });
 
     expect(await screen.findByDisplayValue("plug-secret-node-b")).toBeInTheDocument();
+  });
+
+  it("SessionMemoryTab and SessionAutomationTab drop stale Node A responses after switching to Node B", async () => {
+    const slowMemA = deferred<{ category: string; name: string; content: string }[]>();
+    const slowAutoA = deferred<{ id: string; title: string; kind: string; enabled: boolean; triggers: []; anchorType: string; anchorId: string }[]>();
+    const clientA = {
+      listMemoryFiles: vi.fn().mockReturnValue(slowMemA.promise),
+      listPresets: vi.fn().mockResolvedValue([]),
+      listAutomations: vi.fn().mockReturnValue(slowAutoA.promise),
+    } as unknown as MioBackendClient;
+    const clientB = {
+      listMemoryFiles: vi.fn().mockResolvedValue([]),
+      listPresets: vi.fn().mockResolvedValue([]),
+      listAutomations: vi.fn().mockResolvedValue([]),
+    } as unknown as MioBackendClient;
+
+    const onStatus = vi.fn();
+    useNodeStore.setState({ client: clientA, activeNodeId: "node-a" });
+    render(
+      <>
+        <SessionMemoryTab workspaceId="ws-1" workspaceName="WS1" onStatus={onStatus} />
+        <SessionAutomationTab onStatus={onStatus} />
+      </>,
+    );
+
+    act(() => {
+      useNodeStore.setState({ client: clientB, activeNodeId: "node-b" });
+    });
+
+    await act(async () => {
+      slowMemA.resolve([{ category: "PROFILE", name: "node-a-only.md", content: "secret" }]);
+      slowAutoA.resolve([
+        {
+          id: "auto-a",
+          title: "NodeA Secret Task",
+          kind: "USER",
+          enabled: true,
+          triggers: [],
+          anchorType: "GLOBAL",
+          anchorId: "",
+        },
+      ]);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText("node-a-only.md")).not.toBeInTheDocument();
+      expect(screen.queryByText("NodeA Secret Task")).not.toBeInTheDocument();
+    });
   });
 });
