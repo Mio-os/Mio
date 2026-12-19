@@ -37,8 +37,8 @@ class DataDetailsViewModel(
 
     fun scanOrphans() {
         if (_uiState.value.scanning || _uiState.value.cleaning) return
+        _uiState.update { it.copy(scanning = true) }
         viewModelScope.launch {
-            _uiState.update { it.copy(scanning = true) }
             try {
                 val report = try {
                     cleanerRepo.scanOrphans()
@@ -57,8 +57,8 @@ class DataDetailsViewModel(
 
     fun cleanOrphans() {
         if (_uiState.value.scanning || _uiState.value.cleaning) return
+        _uiState.update { it.copy(cleaning = true) }
         viewModelScope.launch {
-            _uiState.update { it.copy(cleaning = true) }
             try {
                 val result = try {
                     cleanerRepo.cleanOrphans()

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -37,20 +38,11 @@ class LocalToolsViewModel(
         ?: MutableStateFlow(true)
 
     init {
-        viewModelScope.launch {
-            try {
-                _toolSetsFlow.value = buildToolSets(catalog.currentTools())
-            } catch (e: CancellationException) {
-                throw e
-            } catch (err: Exception) {
-                MineLog.w(TAG, "拉取工具目录失败: ${err.message}", err)
-            }
-        }
-        serverNodes?.let { ctrl ->
+        if (serverNodes != null) {
             viewModelScope.launch {
-                ctrl.activeState
+                serverNodes.activeState
                     .catch { err -> MineLog.w(TAG, "观察节点切换流失败: ${err.message}", err) }
-                    .collect {
+                    .collectLatest {
                         try {
                             _toolSetsFlow.value = buildToolSets(catalog.currentTools())
                         } catch (e: CancellationException) {
@@ -59,6 +51,16 @@ class LocalToolsViewModel(
                             MineLog.w(TAG, "切节点刷新工具目录失败: ${err.message}", err)
                         }
                     }
+            }
+        } else {
+            viewModelScope.launch {
+                try {
+                    _toolSetsFlow.value = buildToolSets(catalog.currentTools())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (err: Exception) {
+                    MineLog.w(TAG, "拉取工具目录失败: ${err.message}", err)
+                }
             }
         }
     }
