@@ -519,27 +519,6 @@ impl KnowledgeStore {
         Ok(count)
     }
 
-    pub fn retry_document(&self, doc_id: &str) -> Result<(), KnowledgeError> {
-        let conn = self.conn.lock().expect("knowledge db lock poisoned");
-        let kb_id: Option<String> = conn
-            .query_row(
-                "SELECT kb_id FROM knowledge_document WHERE id = ?1",
-                params![doc_id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        drop(conn);
-        if let Some(kb) = kb_id {
-            let _ = self.rebuild_base(&kb)?;
-            let conn = self.conn.lock().expect("knowledge db lock poisoned");
-            conn.execute(
-                "UPDATE knowledge_document SET status = 'READY', fail_reason = '' WHERE id = ?1",
-                params![doc_id],
-            )?;
-        }
-        Ok(())
-    }
-
     /// 统计与当前知识库 `embedding_model_id` / `dimensions` 不一致或尚未向量化的陈旧块数。
     pub fn stale_count(&self, kb_id: &str) -> Result<i32, KnowledgeError> {
         let Some(kb) = self.get_base(kb_id)? else {
