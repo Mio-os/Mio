@@ -2,6 +2,8 @@
  * 全站节点作用域重置中枢与按 nodeId 物理隔离的本地视图态存储：
  * 任何切节点、断开、停内核、删节点都会统一广播给所有节点作用域 Store 与缓存句柄，杜绝跨节点串味。
  */
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
+
 type NodeScopeResetHandler = (nextNodeId: string) => void;
 
 const resetHandlers = new Set<NodeScopeResetHandler>();
@@ -35,7 +37,7 @@ export interface NodePetBinding {
 export function readNodePetBinding(nodeId: string): NodePetBinding | null {
   if (!nodeId) return null;
   try {
-    const raw = localStorage.getItem(`${PET_BINDING_PREFIX}${nodeId}`);
+    const raw = safeStorageGet(`${PET_BINDING_PREFIX}${nodeId}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<NodePetBinding>;
     if (
@@ -53,58 +55,34 @@ export function readNodePetBinding(nodeId: string): NodePetBinding | null {
 
 export function writeNodePetBinding(nodeId: string, binding: NodePetBinding): void {
   if (!nodeId) return;
-  try {
-    localStorage.setItem(`${PET_BINDING_PREFIX}${nodeId}`, JSON.stringify(binding));
-  } catch {
-    // ignore storage errors
-  }
+  safeStorageSet(`${PET_BINDING_PREFIX}${nodeId}`, JSON.stringify(binding));
 }
 
 export function readNodeLastWorkspaceId(nodeId: string): string | null {
   if (!nodeId) return null;
-  try {
-    return localStorage.getItem(`${LAST_WS_PREFIX}${nodeId}`);
-  } catch {
-    return null;
-  }
+  return safeStorageGet(`${LAST_WS_PREFIX}${nodeId}`);
 }
 
 export function writeNodeLastWorkspaceId(nodeId: string, workspaceId: string | null): void {
   if (!nodeId) return;
-  try {
-    if (workspaceId) localStorage.setItem(`${LAST_WS_PREFIX}${nodeId}`, workspaceId);
-    else localStorage.removeItem(`${LAST_WS_PREFIX}${nodeId}`);
-  } catch {
-    // ignore storage errors
-  }
+  if (workspaceId) safeStorageSet(`${LAST_WS_PREFIX}${nodeId}`, workspaceId);
+  else safeStorageRemove(`${LAST_WS_PREFIX}${nodeId}`);
 }
 
 export function readNodeUserProfileRaw(nodeId: string): string | null {
   if (!nodeId) return null;
-  try {
-    return localStorage.getItem(`${USER_PROFILE_PREFIX}${nodeId}`);
-  } catch {
-    return null;
-  }
+  return safeStorageGet(`${USER_PROFILE_PREFIX}${nodeId}`);
 }
 
 export function writeNodeUserProfileRaw(nodeId: string, raw: string | null): void {
   if (!nodeId) return;
-  try {
-    if (raw) localStorage.setItem(`${USER_PROFILE_PREFIX}${nodeId}`, raw);
-    else localStorage.removeItem(`${USER_PROFILE_PREFIX}${nodeId}`);
-  } catch {
-    // ignore storage errors
-  }
+  if (raw) safeStorageSet(`${USER_PROFILE_PREFIX}${nodeId}`, raw);
+  else safeStorageRemove(`${USER_PROFILE_PREFIX}${nodeId}`);
 }
 
 export function purgeNodeLocalViewState(nodeId: string): void {
   if (!nodeId) return;
-  try {
-    localStorage.removeItem(`${LAST_WS_PREFIX}${nodeId}`);
-    localStorage.removeItem(`${USER_PROFILE_PREFIX}${nodeId}`);
-    localStorage.removeItem(`${PET_BINDING_PREFIX}${nodeId}`);
-  } catch {
-    // ignore storage errors
-  }
+  safeStorageRemove(`${LAST_WS_PREFIX}${nodeId}`);
+  safeStorageRemove(`${USER_PROFILE_PREFIX}${nodeId}`);
+  safeStorageRemove(`${PET_BINDING_PREFIX}${nodeId}`);
 }

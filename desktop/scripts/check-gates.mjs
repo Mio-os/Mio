@@ -21,6 +21,7 @@ const RAW_SLOT_CLASS_RE = /(?<!var\(--)\bmio-slot-(?:panel|card|float|inset|assi
 const WHOLE_STORE_RE = /\buse[A-Z][A-Za-z]+Store\s*\(\s*\)/;
 const HARDCODED_ASSET_PATH_RE = /["'`]\/(?:icons|pet_packs)\//;
 const SILENT_CATCH_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
+const RAW_STORAGE_RE = /\b(?:localStorage|sessionStorage)\./;
 
 const SETTINGS_MODAL_MODULES = new Set([
   "settings",
@@ -59,6 +60,7 @@ const results = {
   assetPathLeaks: [],
   silentCatchLeaks: [],
   scrollJankLeaks: [],
+  rawStorageLeaks: [],
 };
 
 /**
@@ -272,6 +274,10 @@ function walk(dir) {
     if ((rel.startsWith("api/") || rel.startsWith("store/")) && SILENT_CATCH_RE.test(text)) {
       results.silentCatchLeaks.push(rel);
     }
+    // 20. store/ 统一走 safeStorage.ts，禁止裸调 localStorage/sessionStorage（防隐私模式与配额满崩壳）
+    if (rel.startsWith("store/") && rel !== "store/safeStorage.ts" && RAW_STORAGE_RE.test(code)) {
+      results.rawStorageLeaks.push(rel);
+    }
   }
 }
 
@@ -289,5 +295,5 @@ if (isMain) {
     console.error("DESKTOP ARCHITECTURE GATES FAILED");
     process.exit(1);
   }
-  console.log("ALL 19 DESKTOP ARCHITECTURE GATES PASSED");
+  console.log("ALL 20 DESKTOP ARCHITECTURE GATES PASSED");
 }

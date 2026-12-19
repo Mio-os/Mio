@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
 import type {
   BackgroundJobSnapshot,
   NetworkLogEntry,
@@ -52,7 +53,7 @@ export interface CachedSubagents {
 function readUsageSnapshot(nodeId: string): UsageStats | null {
   if (!nodeId) return null;
   try {
-    const raw = localStorage.getItem(`${USAGE_SWR_PREFIX}${nodeId}`);
+    const raw = safeStorageGet(`${USAGE_SWR_PREFIX}${nodeId}`);
     if (!raw) return null;
     return JSON.parse(raw) as UsageStats;
   } catch {
@@ -62,20 +63,12 @@ function readUsageSnapshot(nodeId: string): UsageStats | null {
 
 function writeUsageSnapshot(nodeId: string, stats: UsageStats) {
   if (!nodeId) return;
-  try {
-    localStorage.setItem(`${USAGE_SWR_PREFIX}${nodeId}`, JSON.stringify(stats));
-  } catch {
-    // 忽略配额受限环境，不影响内存态运行
-  }
+  safeStorageSet(`${USAGE_SWR_PREFIX}${nodeId}`, JSON.stringify(stats));
 }
 
 export function purgeNodeSwrSnapshots(nodeId: string) {
   if (!nodeId) return;
-  try {
-    localStorage.removeItem(`${USAGE_SWR_PREFIX}${nodeId}`);
-  } catch {
-    // ignore
-  }
+  safeStorageRemove(`${USAGE_SWR_PREFIX}${nodeId}`);
 }
 
 // 进行中的请求去重表（按 nodeId + 槽位去重，切节点立即废弃旧句柄）
