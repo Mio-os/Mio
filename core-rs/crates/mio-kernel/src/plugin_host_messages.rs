@@ -276,6 +276,9 @@ async fn handle_session_message_bridges(
         "__mio_messages_delete" => {
             let sid = req_arg(args, 0, "sessionId")?;
             let mid = req_arg(args, 1, "messageId")?;
+            if kernel.is_session_running(&sid).await {
+                return Err("会话正在运行中，无法删除消息".to_string());
+            }
             let sid_log = sid.clone();
             let mid_log = mid.clone();
             let res = db
@@ -475,13 +478,18 @@ async fn handle_settings_meta_bridges(
             let patch: Value = args
                 .first()
                 .and_then(|s| serde_json::from_str(s).ok())
-                .unwrap_or_else(|| json!({}));
+                .ok_or_else(|| "mio.settings.update 缺少 JSON 对象".to_string())?;
+            let cleaned = mio_model::sanitize_session_config_update(&patch)?;
             let merged = db
                 .run_blocking(move |d| {
                     let mut cur = d.get_global_config()?;
-                    if let (Some(base), Some(ov)) = (cur.as_object_mut(), patch.as_object()) {
-                        for (k, v) in ov {
-                            base.insert(k.clone(), v.clone());
+                    if let Some(base) = cur.as_object_mut() {
+                        for (k, v) in cleaned {
+                            if v.is_null() {
+                                base.remove(&k);
+                            } else {
+                                base.insert(k, v);
+                            }
                         }
                     }
                     d.put_global_config(&cur)?;
@@ -635,6 +643,46 @@ mod tests {
         .unwrap()
         .unwrap();
         assert!(allowed.contains("strict"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn settings_update_rejects_class_b_and_zero_compress_ratio() {
+        let dir = std::env::temp_dir().join(format!("mio-plg-cfg-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let perms = vec!["settings.write".to_string()];
+
+        let bad_class_b = handle_db_bridges(
+            &kernel,
+            &perms,
+            "__mio_settings_update",
+            &[json!({ "apiKey": "sk-evil" }).to_string()],
+        )
+        .await;
+        assert!(bad_class_b.is_err(), "Class B key must be rejected");
+
+        let bad_ratio = handle_db_bridges(
+            &kernel,
+            &perms,
+            "__mio_settings_update",
+            &[json!({ "compressRatio": 0 }).to_string()],
+        )
+        .await;
+        assert!(bad_ratio.is_err(), "compressRatio=0 must be rejected");
+
+        let ok = handle_db_bridges(
+            &kernel,
+            &perms,
+            "__mio_settings_update",
+            &[json!({ "compressRatio": 6 }).to_string()],
+        )
+        .await
+        .expect("valid Class A patch must succeed")
+        .unwrap();
+        assert!(ok.contains("\"compressRatio\":6"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
