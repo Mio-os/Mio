@@ -167,12 +167,15 @@ async fn delete_mcp_server(
 // ── Skills ────────────────────────────────────────────────────────────────────
 
 async fn list_skills(State(state): State<Arc<AppState>>) -> Response {
-    let summaries = state.kernel.skills().list();
-    Json(SkillListDto {
-        summaries,
-        error_message: None,
-    })
-    .into_response()
+    let skills = state.kernel.skills().clone();
+    match tokio::task::spawn_blocking(move || skills.list()).await {
+        Ok(summaries) => Json(SkillListDto {
+            summaries,
+            error_message: None,
+        })
+        .into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
 }
 
 async fn list_bundled_skills() -> Response {
@@ -190,27 +193,36 @@ async fn create_skill(
     State(state): State<Arc<AppState>>,
     Json(body): Json<NameDto>,
 ) -> Response {
-    match state.kernel.skills().create(&body.name) {
-        Ok(ok) => {
+    let skills = state.kernel.skills().clone();
+    let name = body.name;
+    match tokio::task::spawn_blocking(move || skills.create(&name)).await {
+        Ok(Ok(ok)) => {
             if ok {
                 state.event_bus.invalidate(invalidate_scopes::SKILLS, None);
             }
             Json(BoolResponseDto { ok }).into_response()
         }
-        Err(e) => bad_request(e),
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
 async fn list_unified_skill_catalog(State(state): State<Arc<AppState>>) -> Response {
-    Json(state.kernel.unified_skill_catalog()).into_response()
+    let kernel = state.kernel.clone();
+    match tokio::task::spawn_blocking(move || kernel.unified_skill_catalog()).await {
+        Ok(catalog) => Json(catalog).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
 }
 
 async fn delete_skill(
     State(state): State<Arc<AppState>>,
     Path(name): Path<String>,
 ) -> Response {
-    match state.kernel.skills().delete(&name) {
-        Ok(ok) => {
+    let skills = state.kernel.skills().clone();
+    let target = name.clone();
+    match tokio::task::spawn_blocking(move || skills.delete(&target)).await {
+        Ok(Ok(ok)) => {
             if ok {
                 state
                     .event_bus
@@ -218,7 +230,8 @@ async fn delete_skill(
             }
             Json(BoolResponseDto { ok }).into_response()
         }
-        Err(e) => bad_request(e),
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -233,9 +246,13 @@ async fn list_skill_tree(
     Path(name): Path<String>,
     Query(q): Query<PathQuery>,
 ) -> Response {
-    match state.kernel.skills().list_tree(&name, &q.path) {
-        Some(entries) => Json(entries).into_response(),
-        None => not_found(format!("Skill directory '{name}/{}' not found", q.path)),
+    let skills = state.kernel.skills().clone();
+    let target = name.clone();
+    let rel = q.path.clone();
+    match tokio::task::spawn_blocking(move || skills.list_tree(&target, &rel)).await {
+        Ok(Some(entries)) => Json(entries).into_response(),
+        Ok(None) => not_found(format!("Skill directory '{name}/{}' not found", q.path)),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -244,9 +261,13 @@ async fn read_skill_text(
     Path(name): Path<String>,
     Query(q): Query<PathQuery>,
 ) -> Response {
-    match state.kernel.skills().read_text(&name, &q.path) {
-        Some(text) => Json(StringValueDto::some(text)).into_response(),
-        None => not_found(format!("Skill file '{name}/{}' not found", q.path)),
+    let skills = state.kernel.skills().clone();
+    let target = name.clone();
+    let rel = q.path.clone();
+    match tokio::task::spawn_blocking(move || skills.read_text(&target, &rel)).await {
+        Ok(Some(text)) => Json(StringValueDto::some(text)).into_response(),
+        Ok(None) => not_found(format!("Skill file '{name}/{}' not found", q.path)),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -255,12 +276,14 @@ async fn write_skill_text(
     Path(name): Path<String>,
     Json(body): Json<SkillTextWriteDto>,
 ) -> Response {
-    match state
-        .kernel
-        .skills()
-        .write_text(&name, &body.rel_path, &body.content)
+    let skills = state.kernel.skills().clone();
+    let target = name.clone();
+    match tokio::task::spawn_blocking(move || {
+        skills.write_text(&target, &body.rel_path, &body.content)
+    })
+    .await
     {
-        Ok(ok) => {
+        Ok(Ok(ok)) => {
             if ok {
                 state
                     .event_bus
@@ -268,7 +291,8 @@ async fn write_skill_text(
             }
             Json(BoolResponseDto { ok }).into_response()
         }
-        Err(e) => bad_request(e),
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -277,8 +301,10 @@ async fn create_skill_folder(
     Path(name): Path<String>,
     Json(body): Json<SkillPathDto>,
 ) -> Response {
-    match state.kernel.skills().create_folder(&name, &body.rel_path) {
-        Ok(ok) => {
+    let skills = state.kernel.skills().clone();
+    let target = name.clone();
+    match tokio::task::spawn_blocking(move || skills.create_folder(&target, &body.rel_path)).await {
+        Ok(Ok(ok)) => {
             if ok {
                 state
                     .event_bus
@@ -286,7 +312,8 @@ async fn create_skill_folder(
             }
             Json(BoolResponseDto { ok }).into_response()
         }
-        Err(e) => bad_request(e),
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -295,8 +322,11 @@ async fn delete_skill_entry(
     Path(name): Path<String>,
     Query(q): Query<PathQuery>,
 ) -> Response {
-    match state.kernel.skills().delete_entry(&name, &q.path) {
-        Ok(ok) => {
+    let skills = state.kernel.skills().clone();
+    let target = name.clone();
+    let rel = q.path;
+    match tokio::task::spawn_blocking(move || skills.delete_entry(&target, &rel)).await {
+        Ok(Ok(ok)) => {
             if ok {
                 state
                     .event_bus
@@ -304,7 +334,8 @@ async fn delete_skill_entry(
             }
             Json(BoolResponseDto { ok }).into_response()
         }
-        Err(e) => bad_request(e),
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -490,8 +521,11 @@ async fn get_workspace_hooks(
     Path(id): Path<String>,
 ) -> Response {
     let root = state.kernel.workspaces().resolve_dir(Some(&id));
-    let status = state.kernel.workspace_hooks().inspect(&id, &root);
-    Json(status).into_response()
+    let hooks = state.kernel.workspace_hooks().clone();
+    match tokio::task::spawn_blocking(move || hooks.inspect(&id, &root)).await {
+        Ok(status) => Json(status).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
 }
 
 async fn trust_workspace_hooks(
@@ -501,18 +535,19 @@ async fn trust_workspace_hooks(
 ) -> Response {
     let root = state.kernel.workspaces().resolve_dir(Some(&id));
     let expected = body.and_then(|Json(b)| b.sha256);
-    match state
-        .kernel
-        .workspace_hooks()
-        .trust(&id, &root, expected.as_deref())
+    let hooks = state.kernel.workspace_hooks().clone();
+    let target = id.clone();
+    match tokio::task::spawn_blocking(move || hooks.trust(&target, &root, expected.as_deref()))
+        .await
     {
-        Ok(status) => {
+        Ok(Ok(status)) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::WORKSPACE, Some(id));
             Json(status).into_response()
         }
-        Err(e) => bad_request(e),
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 

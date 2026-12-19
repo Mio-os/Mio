@@ -60,7 +60,11 @@ async fn list_dev_plugins(State(state): State<Arc<AppState>>) -> Response {
             roots.push((env.name, std::path::PathBuf::from(env.host_path)));
         }
     }
-    Json(state.kernel.plugins().scan_dev_plugins_in(&roots)).into_response()
+    let store = state.kernel.plugins().clone();
+    match tokio::task::spawn_blocking(move || store.scan_dev_plugins_in(&roots)).await {
+        Ok(list) => Json(list).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
 }
 
 async fn stage_plugin_zip(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
@@ -196,8 +200,10 @@ async fn uninstall_plugin(
     Path(id): Path<String>,
 ) -> Response {
     state.kernel.stop_plugin(&id);
-    match state.kernel.plugins().uninstall(&id) {
-        Ok(_) => {
+    let store = state.kernel.plugins().clone();
+    let target = id.clone();
+    match tokio::task::spawn_blocking(move || store.uninstall(&target)).await {
+        Ok(Ok(_)) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::PLUGINS, Some(id));
@@ -212,11 +218,12 @@ async fn uninstall_plugin(
                 .invalidate(invalidate_scopes::MCP, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
-        Err(e) => (
+        Ok(Err(e)) => (
             StatusCode::BAD_REQUEST,
             Json(ApiError::new("PLUGIN_ERROR", e)),
         )
             .into_response(),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 

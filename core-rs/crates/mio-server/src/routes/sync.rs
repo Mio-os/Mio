@@ -156,8 +156,9 @@ async fn update_user_profile(
 }
 
 async fn get_user_avatar(State(state): State<Arc<AppState>>) -> Response {
-    match state.kernel.user_profile().read_avatar_bytes() {
-        Some(bytes) => {
+    let store = state.kernel.user_profile().clone();
+    match tokio::task::spawn_blocking(move || store.read_avatar_bytes()).await {
+        Ok(Some(bytes)) => {
             let (mime, force_attachment) =
                 crate::routes::files::detect_safe_image_headers(&bytes);
             let mut builder = axum::response::Response::builder()
@@ -176,7 +177,8 @@ async fn get_user_avatar(State(state): State<Arc<AppState>>) -> Response {
                 .map(IntoResponse::into_response)
                 .unwrap_or_else(|e| internal_error(e.to_string()))
         }
-        None => not_found("User avatar not set"),
+        Ok(None) => not_found("User avatar not set"),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -194,14 +196,16 @@ async fn upload_user_avatar(State(state): State<Arc<AppState>>, body: Bytes) -> 
         )
             .into_response();
     }
-    match state.kernel.user_profile().save_avatar_bytes(&body) {
-        Ok(profile) => {
+    let store = state.kernel.user_profile().clone();
+    match tokio::task::spawn_blocking(move || store.save_avatar_bytes(&body)).await {
+        Ok(Ok(profile)) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::USER_PROFILE, None);
             Json(profile).into_response()
         }
-        Err(e) => bad_request(e),
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -252,7 +256,11 @@ async fn clean_storage_orphans(
 // ── Media Info & Storage ──────────────────────────────────────────────────────
 
 async fn get_media_storage(State(state): State<Arc<AppState>>) -> Response {
-    Json(state.kernel.media().storage_summary()).into_response()
+    let media = state.kernel.media().clone();
+    match tokio::task::spawn_blocking(move || media.storage_summary()).await {
+        Ok(summary) => Json(summary).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -456,18 +464,25 @@ async fn upload_attachment_document(
     body: Bytes,
 ) -> Response {
     let name = if q.name.trim().is_empty() {
-        "file.bin"
+        "file.bin".to_string()
     } else {
-        q.name.trim()
+        q.name.trim().to_string()
     };
-    match state.kernel.attachments().store_document(name, &body) {
-        Ok(stored) => (StatusCode::CREATED, Json(stored)).into_response(),
-        Err(e) => bad_request(format!("Failed to store document '{name}': {e}")),
+    let attachments = state.kernel.attachments().clone();
+    let name_for_err = name.clone();
+    match tokio::task::spawn_blocking(move || attachments.store_document(&name, &body)).await {
+        Ok(Ok(stored)) => (StatusCode::CREATED, Json(stored)).into_response(),
+        Ok(Err(e)) => bad_request(format!("Failed to store document '{name_for_err}': {e}")),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
 async fn list_attachment_documents(State(state): State<Arc<AppState>>) -> Response {
-    Json(state.kernel.attachments().list_documents()).into_response()
+    let attachments = state.kernel.attachments().clone();
+    match tokio::task::spawn_blocking(move || attachments.list_documents()).await {
+        Ok(docs) => Json(docs).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
 }
 
 // ── PRoot Linux Env (platform plug on Android; 501 on non-PRoot nodes) ────────
