@@ -272,12 +272,17 @@ class VirtualDisplayController(
     private fun runRootCmd(command: String, timeoutMs: Long): Pair<Int, String> = runCatching {
         val pb = ProcessBuilder("su", "-c", command).redirectErrorStream(true)
         val p = pb.start()
-        val out = p.inputStream.bufferedReader().use { it.readText() }
-        val ok = p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+        var out = ""
+        val reader = kotlin.concurrent.thread(name = "vd-root-cmd") {
+            out = runCatching { MobileShellService.readBoundedAndDrain(p.inputStream) }.getOrDefault("")
+        }
+        val ok = p.waitFor(timeoutMs.coerceAtLeast(500L), TimeUnit.MILLISECONDS)
         if (!ok) {
             p.destroyForcibly()
+            runCatching { reader.join(1_500L) }
             return@runCatching -1 to "[timeout]"
         }
+        runCatching { reader.join(1_500L) }
         p.exitValue() to out
     }.getOrElse { -1 to (it.message ?: it.javaClass.simpleName) }
 

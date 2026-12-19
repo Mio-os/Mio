@@ -55,12 +55,32 @@ class MobileShellService : IMobileShellService.Stub() {
     }
 
     private fun readAll(stream: InputStream): String = runCatching {
-        stream.use { it.readBytes().toString(Charsets.UTF_8) }
+        readBoundedAndDrain(stream, MAX_CAPTURE_BYTES)
     }.getOrDefault("")
 
     companion object {
         private const val FAILED_EXIT = -999
         private const val CAP = 30_000
+        private const val MAX_CAPTURE_BYTES = 256 * 1024
         private const val JOIN_CAP_MS = 2_000L
+
+        internal fun readBoundedAndDrain(stream: InputStream, maxBytes: Int = MAX_CAPTURE_BYTES): String {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var captured = 0
+            stream.use { input ->
+                while (true) {
+                    val read = input.read(buf)
+                    if (read < 0) break
+                    val remain = maxBytes - captured
+                    if (remain > 0) {
+                        val take = minOf(read, remain)
+                        out.write(buf, 0, take)
+                        captured += take
+                    }
+                }
+            }
+            return out.toString(Charsets.UTF_8.name())
+        }
     }
 }
