@@ -78,6 +78,13 @@ class MotionPhotoReaderTest {
         assertNull(readMotionPhotoVideo(file))
     }
 
+    @Test
+    fun `rejects lowercase doctype and entity declarations in XMP`() {
+        val doctypeXmp = "<!doctype foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>${xmp()}"
+        val (file) = photo(doctypeXmp)
+        assertNull(readMotionPhotoVideo(file))
+    }
+
     private fun photo(xml: String?, trailer: ByteArray = mp4): Pair<File, Long> {
         val buffer = ByteArrayOutputStream()
         DataOutputStream(buffer).use { jpeg ->
