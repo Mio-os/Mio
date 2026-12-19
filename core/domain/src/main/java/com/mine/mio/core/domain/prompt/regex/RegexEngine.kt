@@ -157,44 +157,45 @@ class RegexEngine {
         // 合法返回 null；非法返回人类可读中文错误文案。
         fun validatePattern(pat: String): String? {
             if (pat.isBlank()) return "查找正则不能为空"
-            if (pat.startsWith('/')) {
-                val rest = pat.substring(1)
-                val lastSlash = rest.lastIndexOf('/')
-                if (lastSlash >= 0) {
-                    val body = rest.substring(0, lastSlash)
-                    val flags = rest.substring(lastSlash + 1)
-                    if (flags.all { it in 'a'..'z' || it in 'A'..'Z' }) {
-                        if (body.isEmpty()) return "正则表达式内容不能为空"
-                        val seen = hashSetOf<Char>()
-                        for (ch in flags) {
-                            if (ch !in VALID_REGEX_FLAGS || ch in JS_MISSING_FLAGS) {
-                                return "正则修饰符无效：不支持的标志「$ch」（仅支持 g、i、m、s、u）"
-                            }
-                            if (!seen.add(ch)) {
-                                return "正则修饰符无效：重复标志「$ch」"
-                            }
-                        }
-                        val inline = buildString {
-                            if ('i' in flags) append("iu")
-                            if ('s' in flags) append('s')
-                            if ('m' in flags) append('m')
-                        }
-                        val finalPat = if (inline.isEmpty()) body else "(?$inline)$body"
-                        return try {
-                            Regex(finalPat)
-                            null
-                        } catch (e: PatternSyntaxException) {
-                            "正则表达式语法错误：${e.description ?: e.message}"
-                        }
+            val slashSpec = parseSlashRegexSpec(pat)
+            if (slashSpec != null) {
+                val (body, flags) = slashSpec
+                if (body.isEmpty()) return "正则表达式内容不能为空"
+                val seen = hashSetOf<Char>()
+                for (ch in flags) {
+                    if (ch !in VALID_REGEX_FLAGS || ch in JS_MISSING_FLAGS) {
+                        return "正则修饰符无效：不支持的标志「$ch」（仅支持 g、i、m、s、u）"
+                    }
+                    if (!seen.add(ch)) {
+                        return "正则修饰符无效：重复标志「$ch」"
                     }
                 }
+                val inline = buildString {
+                    if ('i' in flags) append("iu")
+                    if ('s' in flags) append('s')
+                    if ('m' in flags) append('m')
+                }
+                val finalPat = if (inline.isEmpty()) body else "(?$inline)$body"
+                return compileRegexOrError(finalPat)
             }
-            return try {
-                Regex(pat)
-                null
-            } catch (e: PatternSyntaxException) {
-                "正则表达式语法错误：${e.description ?: e.message}"
-            }
+            return compileRegexOrError(pat)
+        }
+
+        private fun parseSlashRegexSpec(pat: String): Pair<String, String>? {
+            if (!pat.startsWith('/')) return null
+            val rest = pat.substring(1)
+            val lastSlash = rest.lastIndexOf('/')
+            if (lastSlash < 0) return null
+            val flags = rest.substring(lastSlash + 1)
+            if (!flags.all { it in 'a'..'z' || it in 'A'..'Z' }) return null
+            return rest.substring(0, lastSlash) to flags
+        }
+
+        private fun compileRegexOrError(pattern: String): String? = try {
+            Regex(pattern)
+            null
+        } catch (e: PatternSyntaxException) {
+            "正则表达式语法错误：${e.description ?: e.message}"
         }
     }
 }

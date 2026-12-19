@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { SessionLogRecord } from "@/api/configTypes";
 import { Button, CardGroup, EmptyState, Select, StatusBanner } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, useClientScope } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -16,18 +16,31 @@ export function LogsSection() {
   const [records, setRecords] = useState<SessionLogRecord[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const clientRef = useRef(client);
-  clientRef.current = client;
+  const scope = useClientScope(client);
   const targetSidRef = useRef(targetSid);
   targetSidRef.current = targetSid;
-  const loadSeqRef = useRef(0);
+
+  function beginLoadForSession(sid: string) {
+    const run = scope.beginChannel("load");
+    if (!run) return null;
+    const isCurrent = () => run.isCurrent() && targetSidRef.current === sid;
+    return {
+      client: run.client,
+      isCurrent,
+      apply(fn: () => void) {
+        if (!isCurrent()) return false;
+        fn();
+        return true;
+      },
+    };
+  }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
+    scope.invalidateChannel("load");
     setRecords([]);
     setRefreshing(false);
     setError(null);
-  }, [client]);
+  }, [client, scope]);
 
   useEffect(() => {
     const valid = targetSid && sessions.some((s) => s.id === targetSid);
@@ -43,68 +56,47 @@ export function LogsSection() {
   }, [sessions, activeSessionId, targetSid]);
 
   async function reload(sid: string) {
-    if (!client || !sid) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
+    if (!sid) return;
+    const run = beginLoadForSession(sid);
+    if (!run) return;
     setRefreshing(true);
     setError(null);
     try {
-      const list = await reqClient.readSessionLogs(sid);
-      if (
-        seq !== loadSeqRef.current ||
-        clientRef.current !== reqClient ||
-        targetSidRef.current !== sid
-      ) {
-        return;
-      }
-      setRecords(list);
+      const list = await run.client.readSessionLogs(sid);
+      run.apply(() => setRecords(list));
     } catch (e) {
-      if (
-        seq === loadSeqRef.current &&
-        clientRef.current === reqClient &&
-        targetSidRef.current === sid
-      ) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (
-        seq === loadSeqRef.current &&
-        clientRef.current === reqClient &&
-        targetSidRef.current === sid
-      ) {
-        setRefreshing(false);
-      }
+      run.apply(() => setRefreshing(false));
     }
   }
 
   useEffect(() => {
     if (!client || !targetSid) {
-      loadSeqRef.current += 1;
+      scope.invalidateChannel("load");
       setRecords([]);
       setRefreshing(false);
       setError(null);
       return;
     }
-    let cancelled = false;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
+    const run = beginLoadForSession(targetSid);
+    if (!run) return;
     setError(null);
-    reqClient
+    run.client
       .readSessionLogs(targetSid)
       .then((list) => {
-        if (!cancelled && seq === loadSeqRef.current && clientRef.current === reqClient) {
+        run.apply(() => {
           setRecords(list);
           setError(null);
-        }
+        });
       })
       .catch((e) => {
-        if (!cancelled && seq === loadSeqRef.current && clientRef.current === reqClient) {
-          setError(e instanceof Error ? e.message : String(e));
-        }
+        run.apply(() => setError(e instanceof Error ? e.message : String(e)));
       });
     return () => {
-      cancelled = true;
+      scope.invalidateChannel("load");
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, targetSid]);
 
   return (

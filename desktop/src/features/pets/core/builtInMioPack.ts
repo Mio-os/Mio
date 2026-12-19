@@ -59,28 +59,39 @@ function drawMioBlobFrame(
   const absWave = Math.abs(wave);
 
   let bounce = 0;
-  if (clip === "walk") bounce = absWave * s * 0.06;
-  else if (clip === "done") bounce = absWave * s * 0.11;
-  else if (clip === "working") bounce = absWave * s * 0.045;
-  else if (clip === "poke") bounce = frame === 1 || frame === 2 ? -s * 0.04 : s * 0.02;
-
   let sx = 1;
   let sy = 1;
-  if (clip === "drag") {
-    sx = 0.88;
-    sy = 1.12;
-  } else if (clip === "poke") {
-    sx = frame === 1 || frame === 2 ? 1.14 : 0.98;
-    sy = frame === 1 || frame === 2 ? 0.88 : 1.02;
-  } else if (clip === "idle") {
-    sx = 1 + wave * 0.025;
-    sy = 1 - wave * 0.025;
-  } else if (clip === "walk") {
-    sx = 1 - absWave * 0.04;
-    sy = 1 + absWave * 0.04;
-  } else if (clip === "fall") {
-    sx = 0.92;
-    sy = 1.09;
+  switch (clip) {
+    case "walk":
+      bounce = absWave * s * 0.06;
+      sx = 1 - absWave * 0.04;
+      sy = 1 + absWave * 0.04;
+      break;
+    case "done":
+      bounce = absWave * s * 0.11;
+      break;
+    case "working":
+      bounce = absWave * s * 0.045;
+      break;
+    case "poke": {
+      const squished = frame === 1 || frame === 2;
+      bounce = squished ? -s * 0.04 : s * 0.02;
+      sx = squished ? 1.14 : 0.98;
+      sy = squished ? 0.88 : 1.02;
+      break;
+    }
+    case "drag":
+      sx = 0.88;
+      sy = 1.12;
+      break;
+    case "idle":
+      sx = 1 + wave * 0.025;
+      sy = 1 - wave * 0.025;
+      break;
+    case "fall":
+      sx = 0.92;
+      sy = 1.09;
+      break;
   }
 
   const cx = clip === "peek" ? s * 0.36 : s * 0.5;

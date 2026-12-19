@@ -455,32 +455,34 @@ fn parse_if_block(input: &str, after_open: usize) -> Option<(usize, &str, Option
     let mut else_pos: Option<(usize, usize)> = None;
 
     while i + 1 < bytes.len() {
-        if bytes[i] == b'{' && bytes[i + 1] == b'{' {
-            if let Some(close) = find_matching_close(input, i) {
-                let tag = input[i + 2..close].trim();
-                let lower = tag.to_ascii_lowercase();
-                if strip_if_header(tag).is_some() {
-                    nesting += 1;
-                } else if lower == "else" && nesting == 1 && else_pos.is_none() {
-                    else_pos = Some((i, close + 2));
-                } else if lower == "/if" {
-                    nesting -= 1;
-                    if nesting == 0 {
-                        return match else_pos {
-                            Some((e_start, e_end)) => Some((
-                                close + 2,
-                                &input[after_open..e_start],
-                                Some(&input[e_end..i]),
-                            )),
-                            None => Some((close + 2, &input[after_open..i], None)),
-                        };
-                    }
-                }
-                i = close + 2;
-                continue;
+        if bytes[i] != b'{' || bytes[i + 1] != b'{' {
+            i += 1;
+            continue;
+        }
+        let Some(close) = find_matching_close(input, i) else {
+            i += 1;
+            continue;
+        };
+        let tag = input[i + 2..close].trim();
+        let lower = tag.to_ascii_lowercase();
+        if strip_if_header(tag).is_some() {
+            nesting += 1;
+        } else if lower == "else" && nesting == 1 && else_pos.is_none() {
+            else_pos = Some((i, close + 2));
+        } else if lower == "/if" {
+            nesting -= 1;
+            if nesting == 0 {
+                return match else_pos {
+                    Some((e_start, e_end)) => Some((
+                        close + 2,
+                        &input[after_open..e_start],
+                        Some(&input[e_end..i]),
+                    )),
+                    None => Some((close + 2, &input[after_open..i], None)),
+                };
             }
         }
-        i += 1;
+        i = close + 2;
     }
     None
 }
@@ -571,17 +573,17 @@ fn format_local(now_millis: Option<i64>, fmt: &str) -> String {
 }
 
 fn format_time(now_millis: Option<i64>, offset_arg: Option<&str>) -> String {
-    if let Some(spec) = offset_arg.map(str::trim).filter(|s| !s.is_empty()) {
-        if let Some(cap) = UTC_OFFSET_RE.captures(spec) {
-            if let Ok(hours) = cap[1].parse::<i32>() {
-                if let Some(offset) = FixedOffset::east_opt(hours * 3600) {
-                    let utc = now_millis
-                        .and_then(DateTime::<Utc>::from_timestamp_millis)
-                        .unwrap_or_else(Utc::now);
-                    return utc.with_timezone(&offset).format("%-I:%M %p").to_string();
-                }
-            }
-        }
+    let parsed_offset = offset_arg
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .and_then(|spec| UTC_OFFSET_RE.captures(spec))
+        .and_then(|cap| cap[1].parse::<i32>().ok())
+        .and_then(|hours| FixedOffset::east_opt(hours * 3600));
+    if let Some(offset) = parsed_offset {
+        let utc = now_millis
+            .and_then(DateTime::<Utc>::from_timestamp_millis)
+            .unwrap_or_else(Utc::now);
+        return utc.with_timezone(&offset).format("%-I:%M %p").to_string();
     }
     format_local(now_millis, "%-I:%M %p")
 }

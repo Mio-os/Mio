@@ -184,7 +184,7 @@ internal object TablePreparation {
         val old = previous?.getOrNull(index)?.takeIf {
             it.source.isHeader == cell.isHeader && it.source.align == cell.align && it.key == key
         }
-        if (old != null) old else {
+        old ?: run {
             val stable = cacheable || index < model.cells.size - model.columnCount
             val text = RichInlineCache.get(key) ?: env.build(cell.inlines).also { if (stable) RichInlineCache.put(key, it) }
             PreparedTableCell(cell, text, key, env.fonts.applyTo(text.text, cacheable = stable))

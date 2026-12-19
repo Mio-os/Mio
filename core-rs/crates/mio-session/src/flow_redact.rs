@@ -60,34 +60,31 @@ fn match_sensitive_query_param(rest: &[u8]) -> Option<usize> {
 }
 
 fn match_prefixed_secret_len(bytes: &[u8]) -> Option<usize> {
-    let prefix_len = if bytes.get(..3).is_some_and(|p| p.eq_ignore_ascii_case(b"sk-")) {
-        3
-    } else if bytes.starts_with(b"AIza") {
-        4
-    } else if bytes
-        .get(..6)
-        .is_some_and(|p| p.eq_ignore_ascii_case(b"nvapi-"))
-    {
-        6
-    } else if bytes.starts_with(b"github_pat_") {
-        11
-    } else if bytes.starts_with(b"ghp_") || bytes.starts_with(b"gho_") {
-        4
-    } else if bytes.starts_with(b"xoxb-") || bytes.starts_with(b"xoxp-") {
-        5
-    } else {
-        return None;
-    };
+    const PREFIXES: &[(&[u8], bool)] = &[
+        (b"sk-", true),
+        (b"AIza", false),
+        (b"nvapi-", true),
+        (b"github_pat_", false),
+        (b"ghp_", false),
+        (b"gho_", false),
+        (b"xoxb-", false),
+        (b"xoxp-", false),
+    ];
+    let prefix_len = PREFIXES.iter().find_map(|(prefix, ignore_case)| {
+        let matched = if *ignore_case {
+            bytes
+                .get(..prefix.len())
+                .is_some_and(|p| p.eq_ignore_ascii_case(prefix))
+        } else {
+            bytes.starts_with(prefix)
+        };
+        matched.then_some(prefix.len())
+    })?;
     let mut end = prefix_len;
     while end < bytes.len() && is_key_token_byte(bytes[end]) {
         end += 1;
     }
-    let tail_len = end - prefix_len;
-    if tail_len >= 8 {
-        Some(end)
-    } else {
-        None
-    }
+    (end - prefix_len >= 8).then_some(end)
 }
 
 pub(crate) fn redact_secrets(input: &str) -> String {

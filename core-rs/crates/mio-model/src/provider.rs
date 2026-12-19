@@ -89,25 +89,23 @@ impl ProviderKind {
     /// - 通用模型提供商（`Model`）绝不将远端条目误判为 `Tts`/`Asr`；
     /// - 语音渠道（`Voice`）仅产出 `Tts`/`Asr`。
     pub fn infer_model_type(self, wire_id: &str) -> ModelType {
+        const RULES: &[(&[&str], ModelType)] = &[
+            (&["embed"], ModelType::Embedding),
+            (&["rerank"], ModelType::Rerank),
+            (&["tts"], ModelType::Tts),
+            (&["whisper", "transcribe", "asr"], ModelType::Asr),
+            (&["image", "dall-e", "imagen", "flux"], ModelType::Image),
+        ];
         let lower = wire_id.trim().to_ascii_lowercase();
-        let candidate = if lower.contains("embed") {
-            ModelType::Embedding
-        } else if lower.contains("rerank") {
-            ModelType::Rerank
-        } else if lower.contains("tts") {
-            ModelType::Tts
-        } else if lower.contains("whisper") || lower.contains("transcribe") || lower.contains("asr")
-        {
-            ModelType::Asr
-        } else if lower.contains("image")
-            || lower.contains("dall-e")
-            || lower.contains("imagen")
-            || lower.contains("flux")
-        {
-            ModelType::Image
-        } else {
-            ModelType::Chat
-        };
+        let candidate = RULES
+            .iter()
+            .find_map(|(keywords, kind)| {
+                keywords
+                    .iter()
+                    .any(|kw| lower.contains(kw))
+                    .then_some(*kind)
+            })
+            .unwrap_or(ModelType::Chat);
         if self.allows(candidate) {
             candidate
         } else {

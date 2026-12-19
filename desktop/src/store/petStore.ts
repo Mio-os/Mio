@@ -13,6 +13,7 @@ import {
   listPetPacks,
   loadPetPack,
 } from "@/features/pets/core/petPackStorage";
+import { captureEpoch, type EpochToken } from "./epochGuard";
 import {
   readNodePetBinding,
   registerNodeScopeReset,
@@ -169,6 +170,21 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     return next;
   }
 
+  function commitLoadedPack(
+    guard: EpochToken,
+    loaded: LoadedPetPack,
+    settingsPatch: Partial<PetSettings>,
+    extra: Partial<Pick<PetStoreState, "packs" | "notice">>,
+  ): void {
+    const applied = guard.apply(() => {
+      const prev = get().loadedPack;
+      const next = persist(settingsPatch);
+      set({ ...next, ...extra, loadedPack: loaded, loadingPack: false });
+      if (prev && prev !== loaded) prev.dispose();
+    });
+    if (!applied) loaded.dispose();
+  }
+
   return {
     ...initial,
     desktopOverlayEnabled: getShellCapabilities().isTauri ? initial.desktopOverlayEnabled : false,
@@ -183,28 +199,23 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     async initPacks() {
       if (get().packs.length > 0 && get().loadedPack) return;
       if (inflightInitPacks) return inflightInitPacks;
-      const opSeq = ++packOpSeq;
+      packOpSeq += 1;
+      const guard = captureEpoch(() => packOpSeq);
       set({ loadingPack: true, error: null });
       const run = (async () => {
         try {
           const packs = await listPetPacks();
-          if (opSeq !== packOpSeq) return;
+          if (!guard.isFresh()) return;
           const curId = get().selectedPackId;
           const validId = packs.some((p) => p.id === curId) ? curId : BUILTIN_PACK_ID;
           const loaded = await loadPetPack(validId);
-          if (opSeq !== packOpSeq) {
-            loaded.dispose();
-            return;
-          }
-          const prev = get().loadedPack;
-          const next = persist({ selectedPackId: validId });
-          set({ ...next, packs, loadedPack: loaded, loadingPack: false });
-          if (prev && prev !== loaded) prev.dispose();
+          commitLoadedPack(guard, loaded, { selectedPackId: validId }, { packs });
         } catch (err) {
-          if (opSeq !== packOpSeq) return;
-          set({
-            loadingPack: false,
-            error: err instanceof Error ? err.message : String(err),
+          guard.apply(() => {
+            set({
+              loadingPack: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
           });
         }
       })();
@@ -218,97 +229,80 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     },
 
     async selectPack(packId) {
-      const opSeq = ++packOpSeq;
+      packOpSeq += 1;
+      const guard = captureEpoch(() => packOpSeq);
       set({ loadingPack: true, error: null, notice: null });
       try {
         const loaded = await loadPetPack(packId);
-        if (opSeq !== packOpSeq) {
-          loaded.dispose();
-          return;
-        }
-        const prev = get().loadedPack;
-        const next = persist({ selectedPackId: loaded.entry.id });
-        set({
-          ...next,
-          loadedPack: loaded,
-          loadingPack: false,
-          notice: `已切换至「${loaded.entry.name}」`,
-        });
-        if (prev && prev !== loaded) prev.dispose();
+        commitLoadedPack(
+          guard,
+          loaded,
+          { selectedPackId: loaded.entry.id },
+          { notice: `已切换至「${loaded.entry.name}」` },
+        );
       } catch (err) {
-        if (opSeq !== packOpSeq) return;
-        set({
-          loadingPack: false,
-          error: err instanceof Error ? err.message : String(err),
+        guard.apply(() => {
+          set({
+            loadingPack: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
         });
       }
     },
 
     async importZip(file) {
-      const opSeq = ++packOpSeq;
+      packOpSeq += 1;
+      const guard = captureEpoch(() => packOpSeq);
       set({ loadingPack: true, error: null, notice: null });
       try {
         const entry = await importPetPackZip(file);
         const packs = await listPetPacks();
-        if (opSeq !== packOpSeq) return;
+        if (!guard.isFresh()) return;
         const loaded = await loadPetPack(entry.id);
-        if (opSeq !== packOpSeq) {
-          loaded.dispose();
-          return;
-        }
-        const prev = get().loadedPack;
-        const next = persist({ selectedPackId: entry.id });
-        set({
-          ...next,
-          packs,
-          loadedPack: loaded,
-          loadingPack: false,
-          notice: `已导入动画包「${entry.name}」（${entry.clipCount} 个动作）`,
-        });
-        if (prev && prev !== loaded) prev.dispose();
+        commitLoadedPack(
+          guard,
+          loaded,
+          { selectedPackId: entry.id },
+          { packs, notice: `已导入动画包「${entry.name}」（${entry.clipCount} 个动作）` },
+        );
       } catch (err) {
-        if (opSeq !== packOpSeq) return;
-        set({
-          loadingPack: false,
-          error: err instanceof Error ? err.message : String(err),
+        guard.apply(() => {
+          set({
+            loadingPack: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
         });
       }
     },
 
     async removePack(packId) {
       if (isBuiltInPetPackId(packId)) return;
-      const opSeq = ++packOpSeq;
+      packOpSeq += 1;
+      const guard = captureEpoch(() => packOpSeq);
       set({ error: null, notice: null });
       try {
         await deletePetPack(packId);
         const packs = await listPetPacks();
-        if (opSeq !== packOpSeq) return;
+        if (!guard.isFresh()) return;
         const wasCurrent = get().selectedPackId === packId;
         if (wasCurrent) {
           set({ loadingPack: true });
           const loaded = await loadPetPack(BUILTIN_PACK_ID);
-          if (opSeq !== packOpSeq) {
-            loaded.dispose();
-            return;
-          }
-          const prev = get().loadedPack;
-          const next = persist({ selectedPackId: BUILTIN_PACK_ID, running: false });
-          set({
-            ...next,
-            packs,
-            loadedPack: loaded,
-            loadingPack: false,
-            notice: "已删除动画包并回退至 Mio 小团子",
-          });
-          if (prev && prev !== loaded) prev.dispose();
+          commitLoadedPack(
+            guard,
+            loaded,
+            { selectedPackId: BUILTIN_PACK_ID, running: false },
+            { packs, notice: "已删除动画包并回退至 Mio 小团子" },
+          );
         } else {
           set({ packs, loadingPack: false, notice: "已删除动画包" });
         }
       } catch (err) {
-        if (opSeq !== packOpSeq) return;
-        set({
-          loadingPack: false,
-          error: err instanceof Error ? err.message : String(err),
+        guard.apply(() => {
+          set({
+            loadingPack: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
         });
       }
     },

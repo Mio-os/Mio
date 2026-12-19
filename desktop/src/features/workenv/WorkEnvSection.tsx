@@ -17,7 +17,7 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import {
@@ -65,19 +65,16 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
   const deletingIdRef = useRef<string | null>(null);
-  const clientRef = useRef(client);
-  clientRef.current = client;
-  const loadSeqRef = useRef(0);
+  const scope = useClientScope(client);
 
   async function reload(preferId?: string | null) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
+    const run = scope.beginChannel("load");
+    if (!run) return;
     const [envsRes, capRes] = await Promise.allSettled([
-      reqClient.listWorkEnvs(),
-      reqClient.getWorkEnvCapabilities(),
+      run.client.listWorkEnvs(),
+      run.client.getWorkEnvCapabilities(),
     ]);
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    if (!run.isCurrent()) return;
     if (envsRes.status === "rejected") throw envsRes.reason;
     const envs = envsRes.value;
     const errs: string[] = [];
@@ -95,27 +92,29 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
     setCapability(cap);
     if (cap?.supportsContainer) {
       try {
-        const snap = await reqClient.getLinuxEnvSnapshot();
-        if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
-        setLinuxEnvSnapshot(snap);
+        const snap = await run.client.getLinuxEnvSnapshot();
+        run.apply(() => setLinuxEnvSnapshot(snap));
       } catch (e) {
-        if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
-        setLinuxEnvSnapshot(null);
-        errs.push(`读取容器状态失败：${e instanceof Error ? e.message : String(e)}`);
+        run.apply(() => {
+          setLinuxEnvSnapshot(null);
+          errs.push(`读取容器状态失败：${e instanceof Error ? e.message : String(e)}`);
+        });
       }
     } else {
       setLinuxEnvSnapshot(null);
     }
-    setSelectedId((prev) => {
-      const target = preferId !== undefined ? preferId : prev;
-      if (target && filtered.some((w) => w.id === target)) return target;
-      return filtered[0]?.id ?? null;
+    run.apply(() => {
+      setSelectedId((prev) => {
+        const target = preferId !== undefined ? preferId : prev;
+        if (target && filtered.some((w) => w.id === target)) return target;
+        return filtered[0]?.id ?? null;
+      });
+      if (errs.length > 0) setError(errs.join("；"));
     });
-    if (errs.length > 0) setError(errs.join("；"));
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
+    scope.invalidateChannel("load");
     deletingIdRef.current = null;
     setList([]);
     setCapability(null);
@@ -135,16 +134,13 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   }, [client]);
 
   useEffect(() => {
-    if (!client) return;
-    let cancelled = false;
-    const reqClient = client;
+    const run = scope.beginChannel("loadEffect");
+    if (!run) return;
     reload().catch((e) => {
-      if (!cancelled && clientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
     return () => {
-      cancelled = true;
+      scope.invalidateChannel("loadEffect");
     };
   }, [client, scopeRev]);
 
@@ -173,21 +169,21 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
       setContainerPath("");
       return;
     }
-    let cancelled = false;
-    const reqClient = client;
-    void reqClient
+    const run = scope.beginChannel("containerPath");
+    if (!run) return;
+    void run.client
       .getLinuxEnvPath(selected.id)
       .then((path) => {
-        if (!cancelled && clientRef.current === reqClient) setContainerPath(path);
+        run.apply(() => setContainerPath(path));
       })
       .catch((e) => {
-        if (!cancelled && clientRef.current === reqClient) {
+        run.apply(() => {
           setContainerPath("");
           setError(`读取容器路径失败：${e instanceof Error ? e.message : String(e)}`);
-        }
+        });
       });
     return () => {
-      cancelled = true;
+      scope.invalidateChannel("containerPath");
     };
   }, [client, creatingMode, selected?.id, supportsContainer, selectedContainerReady]);
 
@@ -201,31 +197,33 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
     ) : undefined;
 
   async function handleCreate() {
-    if (!client || !newName.trim() || creating) return;
-    const reqClient = client;
+    if (!newName.trim() || creating) return;
+    const run = scope.begin();
+    if (!run) return;
     setCreating(true);
     setError(null);
     setNotice(null);
     try {
-      const created = await reqClient.createWorkEnv(newName.trim());
-      if (clientRef.current !== reqClient) return;
+      const created = await run.client.createWorkEnv(newName.trim());
+      if (!run.isCurrent()) return;
       setCreatingMode(false);
       setNewName("");
       await reload(created?.id ?? null);
-      if (clientRef.current === reqClient) {
+      run.apply(() => {
         setDetailTab("config");
         setNotice("已新建工作环境");
-      }
+      });
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setCreating(false);
+      run.apply(() => setCreating(false));
     }
   }
 
   async function handleSaveName() {
-    if (!client || !selected || !editName.trim() || savingName) return;
-    const reqClient = client;
+    if (!selected || !editName.trim() || savingName) return;
+    const run = scope.begin();
+    if (!run) return;
     const trimmed = editName.trim();
     const targetId = selected.id;
     const prevName = selected.name;
@@ -234,15 +232,15 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
     setNotice(null);
     try {
       if (trimmed !== prevName) {
-        await reqClient.renameWorkEnv(targetId, trimmed);
-        if (clientRef.current !== reqClient) return;
+        await run.client.renameWorkEnv(targetId, trimmed);
+        if (!run.isCurrent()) return;
         await reload(targetId);
       }
-      if (clientRef.current === reqClient) setNotice(`已保存工作环境「${trimmed}」`);
+      run.apply(() => setNotice(`已保存工作环境「${trimmed}」`));
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setSavingName(false);
+      run.apply(() => setSavingName(false));
     }
   }
 
@@ -395,8 +393,9 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
         danger
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
-          if (!client || !deleteTarget) return;
-          const reqClient = client;
+          if (!deleteTarget) return;
+          const run = scope.begin();
+          if (!run) return;
           const target = deleteTarget;
           const wasSelected = selectedId === target.id;
           const remaining = list.filter((w) => w.id !== target.id);
@@ -413,27 +412,23 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
             setSelectedId(nextSelectedId);
           }
           try {
-            await reqClient.deleteWorkEnv(target.id);
+            await run.client.deleteWorkEnv(target.id);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             deletingIdRef.current = null;
             setDeletingId(null);
             setError(e instanceof Error ? e.message : String(e));
             await reload(target.id).catch((err) => {
-              if (clientRef.current === reqClient) {
-                setError(err instanceof Error ? err.message : String(err));
-              }
+              run.apply(() => setError(err instanceof Error ? err.message : String(err)));
             });
             return;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           deletingIdRef.current = null;
           setDeletingId(null);
           setNotice(`已删除工作环境：${target.name}`);
           await reload(nextSelectedId).catch((err) => {
-            if (clientRef.current === reqClient) {
-              setError(err instanceof Error ? err.message : String(err));
-            }
+            run.apply(() => setError(err instanceof Error ? err.message : String(err)));
           });
         }}
       />

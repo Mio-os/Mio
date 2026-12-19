@@ -14,6 +14,7 @@ import {
 import {
   DisconnectedCard,
   parseAndValidateKnowledgeConfig,
+  useClientScope,
   type KnowledgeConfigFieldErrors,
 } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
@@ -79,41 +80,31 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   activeBaseIdRef.current = activeBase?.id ?? null;
   const configDraftRef = useRef(configDraft);
   configDraftRef.current = configDraft;
-  const clientRef = useRef(client);
-  clientRef.current = client;
-  const loadSeqRef = useRef(0);
-  const docsSeqRef = useRef(0);
-  const searchSeqRef = useRef(0);
+  const scope = useClientScope(client);
   const dirtyFieldsRef = useRef<Set<keyof KnowledgeConfigFieldErrors>>(new Set());
 
   async function refreshActiveBase(baseId: string) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++docsSeqRef.current;
+    const run = scope.beginChannel("docs");
+    if (!run) return;
     try {
       const [nextDocs, stale] = await Promise.all([
-        reqClient.listKnowledgeDocuments(baseId),
-        reqClient.getKnowledgeStaleCount(baseId),
+        run.client.listKnowledgeDocuments(baseId),
+        run.client.getKnowledgeStaleCount(baseId),
       ]);
-      if (
-        seq === docsSeqRef.current &&
-        clientRef.current === reqClient &&
-        activeBaseIdRef.current === baseId
-      ) {
+      run.apply(() => {
+        if (activeBaseIdRef.current !== baseId) return;
         setDocs(nextDocs);
         setStaleCount(stale);
-      }
+      });
     } catch (e) {
-      if (seq === docsSeqRef.current && clientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     }
   }
 
   async function selectBase(kb: KnowledgeBase) {
     if (!client) return;
-    searchSeqRef.current += 1;
-    docsSeqRef.current += 1;
+    scope.invalidateChannel("search");
+    scope.invalidateChannel("docs");
     dirtyFieldsRef.current.clear();
     activeBaseIdRef.current = kb.id;
     setCreating(false);
@@ -133,14 +124,13 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   }
 
   async function reload(preferId?: string | null, preserveUi = false) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
+    const run = scope.beginChannel("load");
+    if (!run) return;
     const [bRes, mRes] = await Promise.allSettled([
-      reqClient.listKnowledgeBases(),
-      reqClient.listModels(),
+      run.client.listKnowledgeBases(),
+      run.client.listModels(),
     ]);
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    if (!run.isCurrent()) return;
     if (bRes.status === "rejected") throw bRes.reason;
     const bList = bRes.value;
     setBases(bList);
@@ -173,8 +163,8 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     if (matched) {
       await selectBase(matched);
     } else {
-      searchSeqRef.current += 1;
-      docsSeqRef.current += 1;
+      scope.invalidateChannel("search");
+      scope.invalidateChannel("docs");
       dirtyFieldsRef.current.clear();
       activeBaseIdRef.current = null;
       setCreating(false);
@@ -191,9 +181,9 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
-    docsSeqRef.current += 1;
-    searchSeqRef.current += 1;
+    scope.invalidateChannel("load");
+    scope.invalidateChannel("docs");
+    scope.invalidateChannel("search");
     dirtyFieldsRef.current.clear();
     prevBaseIdRef.current = null;
     activeBaseIdRef.current = null;
@@ -220,25 +210,26 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     setDeleteDocTarget(null);
     setNotice(null);
     setError(null);
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     reload(null).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [client]);
 
   useEffect(() => {
-    if (!client || scopeRev === 0) return;
-    const reqClient = client;
+    if (scopeRev === 0) return;
+    const run = scope.begin();
+    if (!run) return;
     reload(undefined, true).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
       prevBaseIdRef.current = activeBaseIdRef.current;
-      searchSeqRef.current += 1;
+      scope.invalidateChannel("search");
       dirtyFieldsRef.current.clear();
       activeBaseIdRef.current = null;
       setCreating(true);
@@ -305,7 +296,9 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   }
 
   async function handleSaveConfig() {
-    if (!client || !configDraft || savingConfig) return;
+    if (!configDraft || savingConfig) return;
+    const run = scope.begin();
+    if (!run) return;
     const parsed = parseAndValidateKnowledgeConfig(configDraft);
     if (!parsed.ok) {
       setFieldErrors(parsed.errors);
@@ -313,14 +306,13 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
       setNotice(null);
       return;
     }
-    const reqClient = client;
     const wasCreating = creating;
     setFieldErrors({});
     setSavingConfig(true);
     setError(null);
     setNotice(null);
     try {
-      const saved = await reqClient.upsertKnowledgeBase({
+      const saved = await run.client.upsertKnowledgeBase({
         id: configDraft.id,
         name: parsed.values.name,
         embeddingModelId: configDraft.embeddingModelId,
@@ -330,125 +322,119 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
         dimensions: parsed.values.dimensions,
         createdAt: configDraft.createdAt,
       });
-      if (clientRef.current !== reqClient) return;
+      if (!run.isCurrent()) return;
       setCreating(false);
       await reload(saved.id);
-      if (clientRef.current === reqClient) {
-        setNotice(wasCreating ? "已新建知识库" : "知识库配置已保存");
-      }
+      run.apply(() => setNotice(wasCreating ? "已新建知识库" : "知识库配置已保存"));
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setSavingConfig(false);
+      run.apply(() => setSavingConfig(false));
     }
   }
 
   async function handleUploadFile(file: File) {
-    if (!client || !activeBase || uploading) return;
-    const reqClient = client;
+    if (!activeBase || uploading) return;
+    const run = scope.begin();
+    if (!run) return;
     const baseId = activeBase.id;
     setUploading(true);
     setError(null);
     setNotice(null);
     try {
       const b64 = await fileToBase64(file);
-      if (clientRef.current !== reqClient) return;
-      await reqClient.uploadKnowledgeDocument(baseId, file.name, file.type || "text/plain", b64);
-      if (clientRef.current !== reqClient) return;
+      if (!run.isCurrent()) return;
+      await run.client.uploadKnowledgeDocument(baseId, file.name, file.type || "text/plain", b64);
+      if (!run.isCurrent()) return;
       await refreshActiveBase(baseId);
-      if (clientRef.current === reqClient) setNotice(`已导入文档：${file.name}`);
+      run.apply(() => setNotice(`已导入文档：${file.name}`));
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setUploading(false);
+      run.apply(() => setUploading(false));
     }
   }
 
   async function handleRebuild() {
-    if (!client || !activeBase || rebuilding) return;
-    const reqClient = client;
+    if (!activeBase || rebuilding) return;
+    const run = scope.begin();
+    if (!run) return;
     const baseId = activeBase.id;
     setRebuilding(true);
     setError(null);
     setNotice(null);
     try {
-      await reqClient.rebuildKnowledgeBase(baseId);
-      if (clientRef.current !== reqClient) return;
+      await run.client.rebuildKnowledgeBase(baseId);
+      if (!run.isCurrent()) return;
       setNotice("已触发索引重建");
       await refreshActiveBase(baseId);
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setRebuilding(false);
+      run.apply(() => setRebuilding(false));
     }
   }
 
   async function handleRenameDoc(doc: KnowledgeDocument, nextName: string) {
-    if (!client || !activeBase || renamingBusy) return;
-    const reqClient = client;
+    if (!activeBase || renamingBusy) return;
+    const run = scope.begin();
+    if (!run) return;
     const baseId = activeBase.id;
     setRenamingBusy(true);
     setError(null);
     try {
-      await reqClient.renameKnowledgeDocument(doc.id, nextName);
-      if (clientRef.current !== reqClient) return;
+      await run.client.renameKnowledgeDocument(doc.id, nextName);
+      if (!run.isCurrent()) return;
       await refreshActiveBase(baseId);
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setRenamingBusy(false);
+      run.apply(() => setRenamingBusy(false));
     }
   }
 
   async function handleRetryDoc(doc: KnowledgeDocument) {
-    if (!client || !activeBase || retryingDocId) return;
-    const reqClient = client;
+    if (!activeBase || retryingDocId) return;
+    const run = scope.begin();
+    if (!run) return;
     const baseId = activeBase.id;
     setRetryingDocId(doc.id);
     setError(null);
     setNotice(null);
     try {
-      await reqClient.retryKnowledgeDocument(doc.id);
-      if (clientRef.current !== reqClient) return;
+      await run.client.retryKnowledgeDocument(doc.id);
+      if (!run.isCurrent()) return;
       setNotice(`已重试索引：${doc.name}`);
       await refreshActiveBase(baseId);
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setRetryingDocId(null);
+      run.apply(() => setRetryingDocId(null));
     }
   }
 
   async function handleSearch() {
     const q = query.trim();
-    if (!client || !activeBase || !q || searching) return;
-    const reqClient = client;
+    if (!activeBase || !q || searching) return;
+    const run = scope.beginChannel("search");
+    if (!run) return;
     const baseId = activeBase.id;
-    const seq = ++searchSeqRef.current;
     setSearching(true);
     setError(null);
     try {
-      const nextHits = await reqClient.searchKnowledgeBase(baseId, q);
-      if (
-        searchSeqRef.current === seq &&
-        clientRef.current === reqClient &&
-        activeBaseIdRef.current === baseId
-      ) {
+      const nextHits = await run.client.searchKnowledgeBase(baseId, q);
+      run.apply(() => {
+        if (activeBaseIdRef.current !== baseId) return;
         setHits(nextHits);
         setSearchedQuery(q);
-      }
+      });
     } catch (e) {
-      if (
-        searchSeqRef.current === seq &&
-        clientRef.current === reqClient &&
-        activeBaseIdRef.current === baseId
-      ) {
+      run.apply(() => {
+        if (activeBaseIdRef.current !== baseId) return;
         setError(e instanceof Error ? e.message : String(e));
-      }
+      });
     } finally {
-      if (searchSeqRef.current === seq && clientRef.current === reqClient) {
-        setSearching(false);
-      }
+      run.apply(() => setSearching(false));
     }
   }
 
@@ -545,39 +531,41 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
         onCloseKb={() => setDeleteKbTarget(null)}
         onCloseDoc={() => setDeleteDocTarget(null)}
         onConfirmDeleteKb={async (target) => {
-          const reqClient = client;
+          const run = scope.begin();
+          if (!run) return;
           setError(null);
           setNotice(null);
           try {
-            await reqClient.deleteKnowledgeBase(target.id);
+            await run.client.deleteKnowledgeBase(target.id);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeleteKbTarget(null);
           setNotice(`已删除知识库：${target.name}`);
           await reload(null).catch((e) => {
-            if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           });
         }}
         onConfirmDeleteDoc={async (doc) => {
           if (!activeBase) return;
-          const reqClient = client;
+          const run = scope.begin();
+          if (!run) return;
           const baseId = activeBase.id;
           setError(null);
           setNotice(null);
           try {
-            await reqClient.deleteKnowledgeDocument(doc.id);
+            await run.client.deleteKnowledgeDocument(doc.id);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeleteDocTarget(null);
           setNotice(`已删除文档：${doc.name}`);
           await refreshActiveBase(baseId).catch((e) => {
-            if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           });
         }}
       />

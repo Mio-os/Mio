@@ -26,6 +26,7 @@ import {
   isRunOrReplyTerminated,
 } from "./chatStreamLifecycle";
 import { reconcileServerTimeline } from "./chatTimelineMerge";
+import { captureEpoch } from "./epochGuard";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
@@ -41,22 +42,24 @@ export async function runCancelPermission(
     set({ permissionChallengeId: null });
     return;
   }
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     const res = await client.cancelSessionPermission(sid, cid);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    if (get().activeSessionId === sid) {
-      bumpSessionDomain(sid, "permission");
-      set({
-        sessionPermission: res.mode,
-        permissionChallengeId: res.challengeId ?? null,
-      });
-    }
+    guard.apply(() => {
+      if (get().activeSessionId === sid) {
+        bumpSessionDomain(sid, "permission");
+        set({
+          sessionPermission: res.mode,
+          permissionChallengeId: res.challengeId ?? null,
+        });
+      }
+    });
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set({
-      bannerError: `取消权限挑战失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
+    guard.apply(() => {
+      set({
+        bannerError: `取消权限挑战失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     });
   }
 }
@@ -75,16 +78,17 @@ export async function runRefreshSubagents(
     set({ activeSubagents: [] });
     return;
   }
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     const subs = await client.listSubagentSessions(targetParent);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    const cur = get();
-    const stillMatches =
-      (cur.viewedSubagent?.parentSessionId ?? cur.activeSessionId) === targetParent;
-    if (stillMatches) {
-      set({ activeSubagents: subs });
-    }
+    guard.apply(() => {
+      const cur = get();
+      const stillMatches =
+        (cur.viewedSubagent?.parentSessionId ?? cur.activeSessionId) === targetParent;
+      if (stillMatches) {
+        set({ activeSubagents: subs });
+      }
+    });
   } catch {
     // 后台中心弹窗会展示显式错误，这里静默保留上次已知子代理清单避免打断主聊天
   }
@@ -101,21 +105,22 @@ export async function runEditMessage(
   const sid = get().activeSessionId;
   const clean = text.trim();
   if (!client || !sid || !clean) return false;
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.editMessage(sid, messageId, clean);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return false;
+    if (!guard.isFresh()) return false;
     const tl = await client.getTimeline(sid);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return false;
-    if (get().activeSessionId === sid) {
-      set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
-    }
-    return true;
+    return guard.apply(() => {
+      if (get().activeSessionId === sid) {
+        set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
+      }
+    });
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return false;
-    set({
-      bannerError: `编辑消息失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
+    guard.apply(() => {
+      set({
+        bannerError: `编辑消息失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     });
     return false;
   }
@@ -130,20 +135,22 @@ export async function runResetAfterMessage(
 ): Promise<void> {
   const sid = get().activeSessionId;
   if (!client || !sid) return;
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.resetAfterMessage(messageId);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
+    if (!guard.isFresh()) return;
     const tl = await client.getTimeline(sid);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    if (get().activeSessionId === sid) {
-      set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
-    }
+    guard.apply(() => {
+      if (get().activeSessionId === sid) {
+        set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
+      }
+    });
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set({
-      bannerError: `重置后续消息失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
+    guard.apply(() => {
+      set({
+        bannerError: `重置后续消息失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     });
   }
 }
@@ -157,20 +164,22 @@ export async function runUnfoldSummary(
 ): Promise<void> {
   const sid = get().activeSessionId;
   if (!client || !sid) return;
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.unfoldSummary(summaryId);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
+    if (!guard.isFresh()) return;
     const tl = await client.getTimeline(sid);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    if (get().activeSessionId === sid) {
-      set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
-    }
+    guard.apply(() => {
+      if (get().activeSessionId === sid) {
+        set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
+      }
+    });
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set({
-      bannerError: `展开摘要失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
+    guard.apply(() => {
+      set({
+        bannerError: `展开摘要失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     });
   }
 }
@@ -192,7 +201,7 @@ export async function runSendMessage(
     return;
   }
 
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   const state = get();
   const validIds = new Set(state.models.map((m) => m.id));
   const effectiveModelId =
@@ -217,7 +226,7 @@ export async function runSendMessage(
         client.chooseModel(activeSid, curSession?.assistantId ?? "", effectiveModelId),
         client.updateSelection({ modelId: effectiveModelId }),
       ]);
-      if (getConfigNodeEpoch() !== startNodeEpoch) return;
+      if (!guard.isFresh()) return;
       set((s) => ({
         selectedModelId: s.activeSessionId === activeSid ? effectiveModelId : s.selectedModelId,
         sessions: s.sessions.map((item) =>
@@ -225,10 +234,11 @@ export async function runSendMessage(
         ),
       }));
     } catch (err) {
-      if (getConfigNodeEpoch() !== startNodeEpoch) return;
-      set({
-        bannerError: `同步模型到服务端失败：${err instanceof Error ? err.message : String(err)}`,
-        bannerErrorRetry: null,
+      guard.apply(() => {
+        set({
+          bannerError: `同步模型到服务端失败：${err instanceof Error ? err.message : String(err)}`,
+          bannerErrorRetry: null,
+        });
       });
       return;
     }
@@ -239,7 +249,7 @@ export async function runSendMessage(
     });
   }
 
-  if (getConfigNodeEpoch() !== startNodeEpoch) return;
+  if (!guard.isFresh()) return;
 
   const requestId = makeClientId("req");
   const optimisticUser: ChatMessage = {
@@ -297,7 +307,7 @@ export async function runSendMessage(
       parts,
       requestId,
     });
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
+    if (!guard.isFresh()) return;
     if (!resp.accepted) {
       set((s) => {
         const nextGen = { ...s.generatingSessions };
@@ -367,7 +377,7 @@ export async function runSendMessage(
           ? client.getTimeline(targetSid).catch(() => null)
           : Promise.resolve(null),
       ]);
-      if (getConfigNodeEpoch() !== startNodeEpoch) return;
+      if (!guard.isFresh()) return;
       const lateErr = consumePendingSessionError(targetSid, resp.runId, sendStartTick);
       set((s) => {
         const patch: Partial<ChatState> = {
@@ -409,37 +419,39 @@ export async function runSendMessage(
         (runEnded || get().messages.some((m) => m.id.startsWith("optimistic-")))
       ) {
         const tl = await client.getTimeline(targetSid).catch(() => null);
-        if (getConfigNodeEpoch() !== startNodeEpoch) return;
-        if (tl && get().activeSessionId === targetSid) {
-          set((s) => {
-            const reconciled = reconcileServerTimeline(
-              s.messages,
-              s.versions,
-              tl.messages,
-              tl.versions,
-              expectedUserMsgId,
-            );
-            return reconciled.reconciled
-              ? { messages: reconciled.messages, versions: reconciled.versions }
-              : {};
-          });
-        }
+        guard.apply(() => {
+          if (tl && get().activeSessionId === targetSid) {
+            set((s) => {
+              const reconciled = reconcileServerTimeline(
+                s.messages,
+                s.versions,
+                tl.messages,
+                tl.versions,
+                expectedUserMsgId,
+              );
+              return reconciled.reconciled
+                ? { messages: reconciled.messages, versions: reconciled.versions }
+                : {};
+            });
+          }
+        });
       }
     }
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set((s) => {
-      const nextGen = { ...s.generatingSessions };
-      delete nextGen[pendingKey];
-      const stillSame =
-        s.activeSessionId === activeSid &&
-        (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
-      return {
-        ...(appendedOptimistic && stillSame ? { messages: prevMessages, versions: prevVersions } : {}),
-        generatingSessions: nextGen,
-        bannerError: err instanceof Error ? err.message : String(err),
-        bannerErrorRetry: null,
-      };
+    guard.apply(() => {
+      set((s) => {
+        const nextGen = { ...s.generatingSessions };
+        delete nextGen[pendingKey];
+        const stillSame =
+          s.activeSessionId === activeSid &&
+          (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
+        return {
+          ...(appendedOptimistic && stillSame ? { messages: prevMessages, versions: prevVersions } : {}),
+          generatingSessions: nextGen,
+          bannerError: err instanceof Error ? err.message : String(err),
+          bannerErrorRetry: null,
+        };
+      });
     });
   }
 }

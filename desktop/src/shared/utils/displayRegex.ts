@@ -137,6 +137,24 @@ export function selectActiveDisplayRegexScripts(
   return sortDisplayRegexScripts(matched);
 }
 
+function parseSlashRegexLiteral(raw: string): { body: string; flags: string } | null {
+  if (!raw.startsWith("/")) return null;
+  const lastSlash = raw.lastIndexOf("/");
+  if (lastSlash <= 0) return null;
+  const flags = raw.slice(lastSlash + 1);
+  if (!/^[a-zA-Z]*$/.test(flags)) return null;
+  return { body: raw.slice(1, lastSlash), flags };
+}
+
+function areRegexFlagsValid(flags: string): boolean {
+  const seen = new Set<string>();
+  for (const ch of flags) {
+    if (!VALID_REGEX_FLAGS.has(ch) || seen.has(ch)) return false;
+    seen.add(ch);
+  }
+  return true;
+}
+
 /**
  * 解析 `/pattern/flags` 或裸正则模式（与 Rust `regex_engine.rs` / Kotlin `RegexEngine.kt` 语义一致）：
  * 非法语法或不支持的标志返回 `null`，永不抛异常中断聊天渲染。
@@ -148,34 +166,17 @@ export function parseDisplayRegex(raw: string): RegExp | null {
   }
 
   let compiled: RegExp | null = null;
-  if (raw.startsWith("/")) {
-    const lastSlash = raw.lastIndexOf("/");
-    if (lastSlash > 0) {
-      const body = raw.slice(1, lastSlash);
-      const flags = raw.slice(lastSlash + 1);
-      if (/^[a-zA-Z]*$/.test(flags)) {
-        if (body) {
-          let flagsOk = true;
-          const seen = new Set<string>();
-          for (const ch of flags) {
-            if (!VALID_REGEX_FLAGS.has(ch) || seen.has(ch)) {
-              flagsOk = false;
-              break;
-            }
-            seen.add(ch);
-          }
-          if (flagsOk) {
-            try {
-              compiled = new RegExp(body, flags);
-            } catch {
-              compiled = null;
-            }
-          }
-        }
-        cacheCompiled(raw, compiled);
-        return compiled;
+  const literal = parseSlashRegexLiteral(raw);
+  if (literal) {
+    if (literal.body && areRegexFlagsValid(literal.flags)) {
+      try {
+        compiled = new RegExp(literal.body, literal.flags);
+      } catch {
+        compiled = null;
       }
     }
+    cacheCompiled(raw, compiled);
+    return compiled;
   }
 
   try {

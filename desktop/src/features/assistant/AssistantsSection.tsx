@@ -25,6 +25,7 @@ import {
   invalidateAssistantAvatar,
   isDirectAvatarUrl,
   useAssistantAvatarMap,
+  useClientScope,
 } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -61,23 +62,19 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
   const lastSignalRef = useRef(createSignal);
   const scopeRev = useScopeRevision("assistants");
   const avatarMap = useAssistantAvatarMap(client, activeNodeId, list);
-  const clientRef = useRef(client);
-  clientRef.current = client;
+  const scope = useClientScope(client);
   const listRef = useRef(list);
   listRef.current = list;
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
-  const loadSeqRef = useRef(0);
-  const uploadSeqRef = useRef(0);
 
   async function reload(preferId?: string | null, preserveDirty = false) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
-    const data = await reqClient.listAssistants();
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    const run = scope.beginChannel("load");
+    if (!run) return;
+    const data = await run.client.listAssistants();
+    if (!run.isCurrent()) return;
     const curDraft = draftRef.current;
     const prevSaved = curDraft
       ? listRef.current.find((a) => a.id === curDraft.id) ?? null
@@ -103,8 +100,8 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
-    uploadSeqRef.current += 1;
+    scope.invalidateChannel("load");
+    scope.invalidateChannel("upload");
     setList([]);
     setSelectedId(null);
     setDraft(null);
@@ -115,18 +112,19 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
     setBusy(false);
     setNotice(null);
     setError(null);
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     reload(null).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [client]);
 
   useEffect(() => {
-    if (!client || scopeRev === 0) return;
-    const reqClient = client;
+    if (scopeRev === 0) return;
+    const run = scope.begin();
+    if (!run) return;
     reload(undefined, true).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [scopeRev]);
 
@@ -192,66 +190,65 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
   }
 
   async function handleUploadAvatar(file: File) {
-    if (!client || !draft || uploadingAvatar) return;
-    const reqClient = client;
+    if (!draft || uploadingAvatar) return;
+    const run = scope.beginChannel("upload");
+    if (!run) return;
     const reqNodeId = activeNodeId;
     const targetId = draft.id;
-    const seq = ++uploadSeqRef.current;
     setUploadingAvatar(true);
     setError(null);
     try {
       const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-      const savedPath = await reqClient.uploadAssistantAvatar(targetId, ext, file);
-      if (clientRef.current !== reqClient || seq !== uploadSeqRef.current) return;
-      invalidateAssistantAvatar(reqNodeId, targetId);
-      setDraft((cur) => (cur?.id === targetId ? { ...cur, avatar: savedPath } : cur));
-      if (draftRef.current?.id === targetId) {
-        setNotice("头像已上传，点击「保存助手」生效");
-      }
+      const savedPath = await run.client.uploadAssistantAvatar(targetId, ext, file);
+      run.apply(() => {
+        invalidateAssistantAvatar(reqNodeId, targetId);
+        setDraft((cur) => (cur?.id === targetId ? { ...cur, avatar: savedPath } : cur));
+        if (draftRef.current?.id === targetId) {
+          setNotice("头像已上传，点击「保存助手」生效");
+        }
+      });
     } catch (e) {
-      if (clientRef.current === reqClient && seq === uploadSeqRef.current) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient && seq === uploadSeqRef.current) {
-        setUploadingAvatar(false);
-      }
+      run.apply(() => setUploadingAvatar(false));
     }
   }
 
   async function handleSave() {
-    if (!client || !draft || busy) return;
-    const reqClient = client;
+    if (!draft || busy) return;
+    const run = scope.begin();
+    if (!run) return;
     const payload = draft;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const saved = await reqClient.upsertAssistant(payload);
-      if (clientRef.current !== reqClient) return;
+      const saved = await run.client.upsertAssistant(payload);
+      if (!run.isCurrent()) return;
       await reload(saved.id || payload.id);
-      if (clientRef.current === reqClient) setNotice("助手已保存");
+      run.apply(() => setNotice("助手已保存"));
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setBusy(false);
+      run.apply(() => setBusy(false));
     }
   }
 
   async function handleCopy(id: string) {
-    if (!client || busy) return;
-    const reqClient = client;
+    if (busy) return;
+    const run = scope.begin();
+    if (!run) return;
     setBusy(true);
     setError(null);
     try {
-      const copied = await reqClient.copyAssistant(id);
-      if (clientRef.current !== reqClient) return;
+      const copied = await run.client.copyAssistant(id);
+      if (!run.isCurrent()) return;
       await reload(copied?.id ?? id);
-      if (clientRef.current === reqClient) setNotice("已复制助手");
+      run.apply(() => setNotice("已复制助手"));
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setBusy(false);
+      run.apply(() => setBusy(false));
     }
   }
 
@@ -505,31 +502,28 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
         busy={busy}
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
-          if (!client || !deleteTarget) return;
-          const reqClient = client;
+          if (!deleteTarget) return;
+          const run = scope.begin();
+          if (!run) return;
           const target = deleteTarget;
           setBusy(true);
           try {
-            await reqClient.deleteAssistant(target.id);
+            await run.client.deleteAssistant(target.id);
           } catch (e) {
-            if (clientRef.current === reqClient) {
-              setBusy(false);
-              throw e;
-            }
-            return;
+            if (!run.isCurrent()) return;
+            setBusy(false);
+            throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeleteTarget(null);
           setError(null);
           setNotice("助手已删除");
           try {
             await reload(null);
           } catch (e) {
-            if (clientRef.current === reqClient) {
-              setError(e instanceof Error ? e.message : String(e));
-            }
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           } finally {
-            if (clientRef.current === reqClient) setBusy(false);
+            run.apply(() => setBusy(false));
           }
         }}
       />

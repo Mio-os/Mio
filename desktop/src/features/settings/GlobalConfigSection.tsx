@@ -10,7 +10,12 @@ import type {
 } from "@/api/configTypes";
 import type { Assistant, ModelInfo, SessionConfig } from "@/api/types";
 import { CardGroup, FieldLabel, Select, StatusBanner } from "@/designsystem";
-import { DisconnectedCard, UNGROUPED_REGEX_GROUP_ID } from "@/shared";
+import {
+  DisconnectedCard,
+  UNGROUPED_REGEX_GROUP_ID,
+  useClientScope,
+  type ClientRunScope,
+} from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
@@ -66,22 +71,18 @@ export function GlobalConfigSection() {
 
   const [cfgLoaded, setCfgLoaded] = useState(false);
   const scopeRev = usePageCacheStore((s) => readGlobalConfigScopeRev(s.scopeRevisions));
+  const scope = useClientScope(client);
   const saveTimerRef = useRef<number | null>(null);
   const savedFadeRef = useRef<number | null>(null);
   const syncStateRef = useRef(syncState);
   syncStateRef.current = syncState;
-  const activeClientRef = useRef(client);
-  activeClientRef.current = client;
   const cfgRef = useRef(cfg);
   cfgRef.current = cfg;
   const loadedClientRef = useRef(client);
   const ignoredScopeRevRef = useRef<number | null>(null);
-  const nodeEpochRef = useRef(0);
-  const saveSeqRef = useRef(0);
   const pendingSaveRef = useRef<{
-    client: NonNullable<typeof client>;
+    run: ClientRunScope<NonNullable<typeof client>>;
     cfg: SessionConfig;
-    epoch: number;
   } | null>(null);
 
   useEffect(() => {
@@ -91,22 +92,20 @@ export function GlobalConfigSection() {
         saveTimerRef.current = null;
         const pending = pendingSaveRef.current;
         pendingSaveRef.current = null;
-        if (
-          pending &&
-          pending.client === activeClientRef.current &&
-          pending.epoch === nodeEpochRef.current
-        ) {
-          void pending.client
-            .updateGlobalConfig(normalizeGlobalConfig(pending.cfg))
-            .then((updated) => {
-              if (useNodeStore.getState().client === pending.client) {
-                useChatStore.setState({ globalConfig: updated });
-                usePageCacheStore.getState().bumpScope("config");
-              }
-            })
-            .catch((err) => {
-              console.warn("[GlobalConfigSection] flush pending config on unmount failed:", err);
-            });
+        if (pending) {
+          pending.run.apply(() => {
+            void pending.run.client
+              .updateGlobalConfig(normalizeGlobalConfig(pending.cfg))
+              .then((updated) => {
+                if (useNodeStore.getState().client === pending.run.client) {
+                  useChatStore.setState({ globalConfig: updated });
+                  usePageCacheStore.getState().bumpScope("config");
+                }
+              })
+              .catch((err) => {
+                console.warn("[GlobalConfigSection] flush pending config on unmount failed:", err);
+              });
+          });
         }
       }
       if (savedFadeRef.current) {
@@ -127,8 +126,8 @@ export function GlobalConfigSection() {
     }
     pendingSaveRef.current = null;
     ignoredScopeRevRef.current = null;
-    nodeEpochRef.current += 1;
-    saveSeqRef.current += 1;
+    scope.invalidateChannel("load");
+    scope.invalidateChannel("save");
     setCfgLoaded(false);
     setCfg({});
     cfgRef.current = {};
@@ -143,7 +142,7 @@ export function GlobalConfigSection() {
     setUngroupedRegexCount(0);
     setSyncState("idle");
     setError(null);
-  }, [client]);
+  }, [client, scope]);
 
   useEffect(() => {
     if (!client) {
@@ -154,129 +153,109 @@ export function GlobalConfigSection() {
       ignoredScopeRevRef.current = null;
       return;
     }
-    let cancelled = false;
-    const reqClient = client;
-    const reqEpoch = nodeEpochRef.current;
+    const run = scope.beginChannel("load");
+    if (!run) return;
     void Promise.allSettled([
-      reqClient.getGlobalConfig(),
-      reqClient.listModels(),
-      reqClient.listAssistants(),
-      reqClient.listPresets(),
-      reqClient.listKnowledgeBases(),
-      reqClient.listWorkEnvs(),
-      reqClient.listImageProfiles(),
-      reqClient.listVideoProfiles(),
-      reqClient.listRegexGroups(),
-      typeof reqClient.listRegexScripts === "function"
-        ? reqClient.listRegexScripts()
+      run.client.getGlobalConfig(),
+      run.client.listModels(),
+      run.client.listAssistants(),
+      run.client.listPresets(),
+      run.client.listKnowledgeBases(),
+      run.client.listWorkEnvs(),
+      run.client.listImageProfiles(),
+      run.client.listVideoProfiles(),
+      run.client.listRegexGroups(),
+      typeof run.client.listRegexScripts === "function"
+        ? run.client.listRegexScripts()
         : Promise.resolve([] as RegexScript[]),
     ]).then(([cRes, mRes, aRes, pRes, kRes, wRes, imgsRes, vidsRes, rgsRes, rxRes]) => {
-      if (cancelled || activeClientRef.current !== reqClient || nodeEpochRef.current !== reqEpoch) {
-        return;
-      }
-      if (cRes.status === "rejected") {
-        setCfgLoaded(false);
-        setError(cRes.reason instanceof Error ? cRes.reason.message : String(cRes.reason));
-        return;
-      }
-      const clientChanged = loadedClientRef.current !== reqClient;
-      loadedClientRef.current = reqClient;
-      const editingInFlight =
-        !clientChanged && (saveTimerRef.current !== null || syncStateRef.current === "saving");
-      if (!editingInFlight) {
-        cfgRef.current = cRes.value;
-        setCfg(cRes.value);
-      }
-      setCfgLoaded(true);
+      run.apply(() => {
+        if (cRes.status === "rejected") {
+          setCfgLoaded(false);
+          setError(cRes.reason instanceof Error ? cRes.reason.message : String(cRes.reason));
+          return;
+        }
+        const clientChanged = loadedClientRef.current !== run.client;
+        loadedClientRef.current = run.client;
+        const editingInFlight =
+          !clientChanged && (saveTimerRef.current !== null || syncStateRef.current === "saving");
+        if (!editingInFlight) {
+          cfgRef.current = cRes.value;
+          setCfg(cRes.value);
+        }
+        setCfgLoaded(true);
 
-      const metaErrors: string[] = [];
-      const take = <T,>(res: PromiseSettledResult<T>, label: string, fallback: T): T => {
-        if (res.status === "fulfilled") return res.value;
-        metaErrors.push(
-          `${label}：${res.reason instanceof Error ? res.reason.message : String(res.reason)}`,
+        const metaErrors: string[] = [];
+        const take = <T,>(res: PromiseSettledResult<T>, label: string, fallback: T): T => {
+          if (res.status === "fulfilled") return res.value;
+          metaErrors.push(
+            `${label}：${res.reason instanceof Error ? res.reason.message : String(res.reason)}`,
+          );
+          return fallback;
+        };
+        setModels(take(mRes, "模型列表", [] as ModelInfo[]));
+        setAssistants(take(aRes, "助手列表", [] as Assistant[]));
+        setPresets(take(pRes, "提示预设", [] as TavernPreset[]));
+        setKbs(take(kRes, "知识库", [] as KnowledgeBase[]));
+        setWorkEnvs(
+          take(wRes, "工作环境", [] as WorkEnv[]).filter((env) => env.kind !== "HOST_DIRECT"),
         );
-        return fallback;
-      };
-      setModels(take(mRes, "模型列表", [] as ModelInfo[]));
-      setAssistants(take(aRes, "助手列表", [] as Assistant[]));
-      setPresets(take(pRes, "提示预设", [] as TavernPreset[]));
-      setKbs(take(kRes, "知识库", [] as KnowledgeBase[]));
-      setWorkEnvs(
-        take(wRes, "工作环境", [] as WorkEnv[]).filter((env) => env.kind !== "HOST_DIRECT"),
-      );
-      setImageProfiles(take(imgsRes, "图像渠道", [] as AdvancedImageProfile[]));
-      setVideoProfiles(take(vidsRes, "视频渠道", [] as VideoProfile[]));
-      setRegexGroups(take(rgsRes, "正则分组", [] as RegexGroupWithCount[]));
-      const rxScripts = take(rxRes, "显示正则", [] as RegexScript[]);
-      setUngroupedRegexCount(
-        rxScripts.filter((s) => !s.groupId && !s.ownerAssistantId).length,
-      );
-      setError(metaErrors.length > 0 ? `部分选项加载失败（${metaErrors.join("；")}）` : null);
+        setImageProfiles(take(imgsRes, "图像渠道", [] as AdvancedImageProfile[]));
+        setVideoProfiles(take(vidsRes, "视频渠道", [] as VideoProfile[]));
+        setRegexGroups(take(rgsRes, "正则分组", [] as RegexGroupWithCount[]));
+        const rxScripts = take(rxRes, "显示正则", [] as RegexScript[]);
+        setUngroupedRegexCount(
+          rxScripts.filter((s) => !s.groupId && !s.ownerAssistantId).length,
+        );
+        setError(metaErrors.length > 0 ? `部分选项加载失败（${metaErrors.join("；")}）` : null);
+      });
     });
     return () => {
-      cancelled = true;
+      scope.invalidateChannel("load");
     };
-  }, [client, scopeRev]);
+  }, [client, scopeRev, scope]);
 
   const scheduleAutoSave = useCallback(
     (nextCfg: SessionConfig, delayMs = 350) => {
-      if (!client || !cfgLoaded) return;
+      if (!cfgLoaded) return;
+      const run = scope.beginChannel("save");
+      if (!run) return;
       if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
       if (savedFadeRef.current) window.clearTimeout(savedFadeRef.current);
-      const reqClient = client;
-      const epoch = nodeEpochRef.current;
-      const seq = ++saveSeqRef.current;
-      pendingSaveRef.current = { client: reqClient, cfg: nextCfg, epoch };
+      pendingSaveRef.current = { run, cfg: nextCfg };
       setSyncState("saving");
       setError(null);
       saveTimerRef.current = window.setTimeout(() => {
         saveTimerRef.current = null;
-        if (
-          seq !== saveSeqRef.current ||
-          epoch !== nodeEpochRef.current ||
-          activeClientRef.current !== reqClient
-        ) {
-          return;
-        }
-        pendingSaveRef.current = null;
-        void reqClient
-          .updateGlobalConfig(normalizeGlobalConfig(nextCfg))
-          .then((updated) => {
-            if (
-              seq !== saveSeqRef.current ||
-              epoch !== nodeEpochRef.current ||
-              activeClientRef.current !== reqClient
-            ) {
-              return;
-            }
-            cfgRef.current = updated;
-            setCfg(updated);
-            useChatStore.setState({ globalConfig: updated });
-            usePageCacheStore.getState().bumpScope("config");
-            ignoredScopeRevRef.current = readGlobalConfigScopeRev(
-              usePageCacheStore.getState().scopeRevisions,
-            );
-            setSyncState("saved");
-            savedFadeRef.current = window.setTimeout(() => {
-              if (epoch === nodeEpochRef.current && activeClientRef.current === reqClient) {
+        run.apply(() => {
+          pendingSaveRef.current = null;
+          void run.client
+            .updateGlobalConfig(normalizeGlobalConfig(nextCfg))
+            .then((updated) => {
+              run.apply(() => {
+                cfgRef.current = updated;
+                setCfg(updated);
+                useChatStore.setState({ globalConfig: updated });
+                usePageCacheStore.getState().bumpScope("config");
+                ignoredScopeRevRef.current = readGlobalConfigScopeRev(
+                  usePageCacheStore.getState().scopeRevisions,
+                );
+                setSyncState("saved");
+                savedFadeRef.current = window.setTimeout(() => {
+                  run.apply(() => setSyncState("idle"));
+                }, 1800);
+              });
+            })
+            .catch((e) => {
+              run.apply(() => {
                 setSyncState("idle");
-              }
-            }, 1800);
-          })
-          .catch((e) => {
-            if (
-              seq !== saveSeqRef.current ||
-              epoch !== nodeEpochRef.current ||
-              activeClientRef.current !== reqClient
-            ) {
-              return;
-            }
-            setSyncState("idle");
-            setError(e instanceof Error ? e.message : String(e));
-          });
+                setError(e instanceof Error ? e.message : String(e));
+              });
+            });
+        });
       }, delayMs);
     },
-    [client, cfgLoaded],
+    [cfgLoaded, scope],
   );
 
   function updateField<K extends keyof SessionConfig>(

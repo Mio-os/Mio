@@ -19,6 +19,7 @@ import {
   IMAGE_PROTOCOL_LIST,
   getImageProtocolSpec,
   isWorkflowMediaProtocol,
+  useClientScope,
   validateHttpUrl,
 } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
@@ -45,10 +46,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
   const prevSavedIdRef = useRef<string | null>(null);
-  const clientRef = useRef(client);
-  clientRef.current = client;
-  const loadSeqRef = useRef(0);
-  const selectSeqRef = useRef(0);
+  const scope = useClientScope(client);
   const listRef = useRef(list);
   listRef.current = list;
   const draftRef = useRef(draft);
@@ -62,9 +60,8 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   }
 
   async function selectProfile(item: AdvancedImageProfile) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++selectSeqRef.current;
+    const run = scope.beginChannel("select");
+    if (!run) return;
     const fallbackGraph = item.workflow ? JSON.stringify(item.workflow, null, 2) : "{}";
     setLoadingAccess(true);
     setAccessLoaded(false);
@@ -75,37 +72,36 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     setDraft({ profile: { ...item }, apiKey: "" });
     savedSnapshotRef.current = snapshotOf(item, "", fallbackGraph);
     try {
-      const access = await reqClient.getImageProfileAccess(item.id);
-      if (seq !== selectSeqRef.current || clientRef.current !== reqClient) return;
-      const mergedProfile = access?.profile ? { ...item, ...access.profile } : { ...item };
-      const graphJson = mergedProfile.workflow
-        ? JSON.stringify(mergedProfile.workflow, null, 2)
-        : "{}";
-      const apiKey = access?.apiKey ?? "";
-      setComfyGraphJson(graphJson);
-      setDraft({ profile: mergedProfile, apiKey });
-      savedSnapshotRef.current = snapshotOf(mergedProfile, apiKey, graphJson);
-      setAccessLoaded(true);
-      setAccessError(null);
+      const access = await run.client.getImageProfileAccess(item.id);
+      run.apply(() => {
+        const mergedProfile = access?.profile ? { ...item, ...access.profile } : { ...item };
+        const graphJson = mergedProfile.workflow
+          ? JSON.stringify(mergedProfile.workflow, null, 2)
+          : "{}";
+        const apiKey = access?.apiKey ?? "";
+        setComfyGraphJson(graphJson);
+        setDraft({ profile: mergedProfile, apiKey });
+        savedSnapshotRef.current = snapshotOf(mergedProfile, apiKey, graphJson);
+        setAccessLoaded(true);
+        setAccessError(null);
+      });
     } catch (e) {
-      if (seq !== selectSeqRef.current || clientRef.current !== reqClient) return;
-      const msg = e instanceof Error ? e.message : String(e);
-      setAccessLoaded(false);
-      setAccessError(msg);
-      setError(`加载图像渠道凭据失败（已锁定保存以防误清空密钥/工作流）：${msg}`);
+      run.apply(() => {
+        const msg = e instanceof Error ? e.message : String(e);
+        setAccessLoaded(false);
+        setAccessError(msg);
+        setError(`加载图像渠道凭据失败（已锁定保存以防误清空密钥/工作流）：${msg}`);
+      });
     } finally {
-      if (seq === selectSeqRef.current && clientRef.current === reqClient) {
-        setLoadingAccess(false);
-      }
+      run.apply(() => setLoadingAccess(false));
     }
   }
 
   async function reload(preferId?: string | null, preserveDirty = false) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
-    const data = await reqClient.listImageProfiles();
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    const run = scope.beginChannel("load");
+    if (!run) return;
+    const data = await run.client.listImageProfiles();
+    if (!run.isCurrent()) return;
     const curDraft = draftRef.current;
     const curSaved = curDraft && listRef.current.some((x) => x.id === curDraft.profile.id);
     const isDirty = Boolean(
@@ -121,7 +117,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     if (matched) {
       await selectProfile(matched);
     } else {
-      selectSeqRef.current += 1;
+      scope.invalidateChannel("select");
       savedSnapshotRef.current = null;
       setAccessLoaded(false);
       setAccessError(null);
@@ -132,8 +128,8 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
-    selectSeqRef.current += 1;
+    scope.invalidateChannel("load");
+    scope.invalidateChannel("select");
     prevSavedIdRef.current = null;
     savedSnapshotRef.current = null;
     setList([]);
@@ -146,18 +142,19 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     setDeleteTarget(null);
     setError(null);
     setNotice(null);
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     reload(null).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [client]);
 
   useEffect(() => {
-    if (!client || scopeRev === 0) return;
-    const reqClient = client;
+    if (scopeRev === 0) return;
+    const run = scope.begin();
+    if (!run) return;
     reload(undefined, true).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [scopeRev]);
 
@@ -166,7 +163,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
       if (draftRef.current && listRef.current.some((x) => x.id === draftRef.current?.profile.id)) {
         prevSavedIdRef.current = draftRef.current.profile.id;
       }
-      selectSeqRef.current += 1;
+      scope.invalidateChannel("select");
       savedSnapshotRef.current = null;
       setLoadingAccess(false);
       setAccessError(null);
@@ -208,7 +205,9 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   }
 
   async function handleSave() {
-    if (!client || !draft || busy) return;
+    if (!draft || busy) return;
+    const run = scope.begin();
+    if (!run) return;
     if (isSaved && !accessLoaded) {
       setError("渠道凭据尚未加载成功，请先点击「重试加载凭据」后再保存");
       setNotice(null);
@@ -236,7 +235,6 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     } else {
       nextWorkflow = null;
     }
-    const reqClient = client;
     const payload: AdvancedImageProfile = {
       ...draft.profile,
       name: draft.profile.name.trim(),
@@ -248,14 +246,14 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     setError(null);
     setNotice(null);
     try {
-      await reqClient.saveImageProfile(payload, trimmedApiKey);
-      if (clientRef.current !== reqClient) return;
+      await run.client.saveImageProfile(payload, trimmedApiKey);
+      if (!run.isCurrent()) return;
       await reload(payload.id);
-      if (clientRef.current === reqClient) setNotice("图像渠道已保存");
+      run.apply(() => setNotice("图像渠道已保存"));
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setBusy(false);
+      run.apply(() => setBusy(false));
     }
   }
 
@@ -467,27 +465,26 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
         danger
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
-          if (!client || !deleteTarget) return;
-          const reqClient = client;
+          if (!deleteTarget) return;
+          const run = scope.begin();
+          if (!run) return;
           const target = deleteTarget;
           try {
-            await reqClient.deleteImageProfile(target.id);
+            await run.client.deleteImageProfile(target.id);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeleteTarget(null);
           setError(null);
           setNotice("图像渠道已删除");
           await reload(null)
             .then(() => {
-              if (clientRef.current === reqClient) setNotice("图像渠道已删除");
+              run.apply(() => setNotice("图像渠道已删除"));
             })
             .catch((e) => {
-              if (clientRef.current === reqClient) {
-                setError(e instanceof Error ? e.message : String(e));
-              }
+              run.apply(() => setError(e instanceof Error ? e.message : String(e)));
             });
         }}
       />

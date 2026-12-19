@@ -151,7 +151,7 @@ class RemoteHttpClient(
             val resp = call.awaitResponse()
             resp.use {
                 if (it.code == 404) return@withCancellableCall null
-                if (!it.isSuccessful || it.code == 202) throw parseError(it)
+                it.ensureOk()
                 it.body.bytes()
             }
         }
@@ -230,7 +230,7 @@ class RemoteHttpClient(
         withCancellableCall(call) {
             val resp = call.awaitResponse()
             resp.use {
-                if (!it.isSuccessful || it.code == 202) throw parseError(it)
+                it.ensureOk()
                 val body = it.body
                 val contentLength = body.contentLength()
                 val total = copyStreamCancellable(body.byteStream(), output, 16 * 1024) { written ->
@@ -252,7 +252,7 @@ class RemoteHttpClient(
         withCancellableCall(call) {
             val resp = call.awaitResponse()
             resp.use {
-                if (!it.isSuccessful || it.code == 202) throw parseError(it)
+                it.ensureOk()
                 it.body.bytes()
             }
         }
@@ -275,7 +275,7 @@ class RemoteHttpClient(
                     304 -> return@withCancellableCall RemoteFileDownloadResult.NotModified
                     404, 403 -> return@withCancellableCall RemoteFileDownloadResult.NotFound
                 }
-                if (!it.isSuccessful || it.code == 202) throw parseError(it)
+                it.ensureOk()
                 writeResponseBodyToFileAtomically(it, dest)
             }
         }
@@ -356,7 +356,7 @@ class RemoteHttpClient(
             withCancellableCall(call) {
                 val resp = withContext(Dispatchers.IO) { call.awaitResponse() }
                 resp.use {
-                    if (!it.isSuccessful || it.code == 202) throw parseError(it)
+                    it.ensureOk()
                     val input = it.body.byteStream()
                     val buf = ByteArray(4096)
                     while (true) {
@@ -419,7 +419,7 @@ class RemoteHttpClient(
                     message = "Server protocol v$proto is incompatible with client v${ServerProtocol.VERSION}",
                 )
             }
-            if (!it.isSuccessful || it.code == 202) throw parseError(it)
+            it.ensureOk()
             val text = it.body.string()
             currentCoroutineContext().ensureActive()
             ServerProtocol.json.decodeFromString(deserializer, text)
@@ -452,6 +452,10 @@ class RemoteHttpClient(
             completed.set(true)
             watcher.cancel()
         }
+    }
+
+    private fun Response.ensureOk() {
+        if (!isSuccessful || code == 202) throw parseError(this)
     }
 
     private fun parseError(resp: Response): RemoteApiException {

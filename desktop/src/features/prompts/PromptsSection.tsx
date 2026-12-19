@@ -14,6 +14,7 @@ import {
   DisconnectedCard,
   sortDisplayRegexScripts,
   UNGROUPED_REGEX_GROUP_ID,
+  useClientScope,
   validateRegexPattern,
 } from "@/shared";
 import { useNavStore } from "@/store/navStore";
@@ -86,15 +87,13 @@ export function PromptsSection({
   const [error, setError] = useState<string | null>(null);
 
   const lastSignalRef = useRef(createSignal);
-  const clientRef = useRef(client);
-  clientRef.current = client;
+  const scope = useClientScope(client);
   const presetsRef = useRef(presets);
   presetsRef.current = presets;
   const editingPresetRef = useRef(editingPreset);
   editingPresetRef.current = editingPreset;
   const editingRegexRef = useRef(editingRegex);
   editingRegexRef.current = editingRegex;
-  const loadSeqRef = useRef(0);
   const ignoredScopeRevRef = useRef<number | null>(null);
 
   function bumpRegexScopeWithoutDoubleReload() {
@@ -118,15 +117,14 @@ export function PromptsSection({
     preferRegexId?: string | null,
     preserveDirty = false,
   ) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
+    const run = scope.beginChannel("load");
+    if (!run) return;
     const [p, r, g] = await Promise.all([
-      reqClient.listPresets(),
-      reqClient.listRegexScripts(),
-      reqClient.listRegexGroups(),
+      run.client.listPresets(),
+      run.client.listRegexScripts(),
+      run.client.listRegexGroups(),
     ]);
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    if (!run.isCurrent()) return;
 
     const curPreset = editingPresetRef.current;
     const prevSavedPreset = curPreset
@@ -165,7 +163,7 @@ export function PromptsSection({
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
+    scope.invalidateChannel("load");
     ignoredScopeRevRef.current = null;
     setPresets([]);
     setEditingPreset(null);
@@ -184,22 +182,23 @@ export function PromptsSection({
     setDeleteRegexTarget(null);
     setNotice(null);
     setError(null);
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     reload(null, null).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [client]);
 
   useEffect(() => {
-    if (!client || scopeRev === 0) return;
+    if (scopeRev === 0) return;
+    const run = scope.begin();
+    if (!run) return;
     if (ignoredScopeRevRef.current === scopeRev) {
       ignoredScopeRevRef.current = null;
       return;
     }
-    const reqClient = client;
     reload(undefined, undefined, true).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [scopeRev]);
 
@@ -242,89 +241,92 @@ export function PromptsSection({
   if (!client) return <DisconnectedCard />;
 
   async function handleSavePreset() {
-    if (!client || !editingPreset || savingPreset) return;
-    const reqClient = client;
+    if (!editingPreset || savingPreset) return;
+    const run = scope.begin();
+    if (!run) return;
     const targetPreset = editingPreset;
     setSavingPreset(true);
     setError(null);
     setNotice(null);
     try {
-      await reqClient.upsertPreset(targetPreset);
-      if (clientRef.current !== reqClient) return;
+      await run.client.upsertPreset(targetPreset);
+      if (!run.isCurrent()) return;
       await reload(targetPreset.id, undefined, false);
-      if (clientRef.current === reqClient) setNotice("预设已保存");
+      run.apply(() => setNotice("预设已保存"));
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setSavingPreset(false);
+      run.apply(() => setSavingPreset(false));
     }
   }
 
   async function handleCreateGroup() {
     const trimmed = newGroupName.trim();
-    if (!client || !trimmed || creatingGroup) return;
-    const reqClient = client;
+    if (!trimmed || creatingGroup) return;
+    const run = scope.begin();
+    if (!run) return;
     setCreatingGroup(true);
     setError(null);
     setNotice(null);
     try {
-      await reqClient.createRegexGroup(trimmed);
-      if (clientRef.current !== reqClient) return;
+      await run.client.createRegexGroup(trimmed);
+      if (!run.isCurrent()) return;
       setNewGroupName("");
       await reload(undefined, undefined, true);
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setCreatingGroup(false);
+      run.apply(() => setCreatingGroup(false));
     }
   }
 
   async function handleRenameGroup(group: RegexGroupWithCount, nextName: string) {
-    if (!client || renamingBusy) return;
-    const reqClient = client;
+    if (renamingBusy) return;
+    const run = scope.begin();
+    if (!run) return;
     setRenamingBusy(true);
     setError(null);
     try {
-      await reqClient.renameRegexGroup(group.id, nextName);
-      if (clientRef.current !== reqClient) return;
+      await run.client.renameRegexGroup(group.id, nextName);
+      if (!run.isCurrent()) return;
       await reload(undefined, undefined, true);
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setRenamingBusy(false);
+      run.apply(() => setRenamingBusy(false));
     }
   }
 
   async function handleSaveRegex(next: RegexScript) {
-    if (!client) return;
+    const run = scope.begin();
+    if (!run) return;
     const patternErr = validateRegexPattern(next.findRegex);
     if (patternErr) {
       setError(patternErr);
       setNotice(null);
       return;
     }
-    const reqClient = client;
     setError(null);
     setNotice(null);
     try {
       const wasNew = editingRegex?.isNew ?? false;
-      await reqClient.upsertRegexScript({
+      await run.client.upsertRegexScript({
         ...next,
         groupId: next.groupId?.trim() ? next.groupId.trim() : null,
       });
-      if (clientRef.current !== reqClient) return;
+      if (!run.isCurrent()) return;
       bumpRegexScopeWithoutDoubleReload();
       await reload(undefined, next.id, false);
-      if (clientRef.current === reqClient) {
-        setNotice(wasNew ? "正则脚本已添加" : "正则脚本已保存");
-      }
+      run.apply(() => setNotice(wasNew ? "正则脚本已添加" : "正则脚本已保存"));
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     }
   }
 
   async function handleMoveRegex(scriptId: string, delta: -1 | 1) {
-    if (!client || reorderingRegex) return;
+    if (reorderingRegex) return;
+    const run = scope.begin();
+    if (!run) return;
     const plan = computeReorderedRegexScripts(
       sortedRegexes,
       filteredRegexes.map((item) => item.id),
@@ -332,21 +334,20 @@ export function PromptsSection({
       delta,
     );
     if (!plan || plan.changed.length === 0) return;
-    const reqClient = client;
     setReorderingRegex(true);
     setError(null);
     setNotice(null);
     try {
-      await Promise.all(plan.changed.map((script) => reqClient.upsertRegexScript(script)));
-      if (clientRef.current !== reqClient) return;
+      await Promise.all(plan.changed.map((script) => run.client.upsertRegexScript(script)));
+      if (!run.isCurrent()) return;
       setRegexes(plan.nextAll);
       bumpRegexScopeWithoutDoubleReload();
       await reload(undefined, scriptId, true);
-      if (clientRef.current === reqClient) setNotice("正则执行顺序已更新");
+      run.apply(() => setNotice("正则执行顺序已更新"));
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setReorderingRegex(false);
+      run.apply(() => setReorderingRegex(false));
     }
   }
 
@@ -518,53 +519,56 @@ export function PromptsSection({
         onCloseGroup={() => setDeleteGroupTarget(null)}
         onCloseRegex={() => setDeleteRegexTarget(null)}
         onConfirmDeletePreset={async (target) => {
-          const reqClient = client;
+          const run = scope.begin();
+          if (!run) return;
           try {
-            await reqClient.deletePreset(target.id);
+            await run.client.deletePreset(target.id);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeletePresetTarget(null);
           setError(null);
           setNotice(`已删除预设：${target.name}`);
           await reload(null, undefined, false).catch((e) => {
-            if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           });
         }}
         onConfirmDeleteGroup={async (target) => {
-          const reqClient = client;
+          const run = scope.begin();
+          if (!run) return;
           try {
-            await reqClient.deleteRegexGroup(target.id);
+            await run.client.deleteRegexGroup(target.id);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeleteGroupTarget(null);
           setError(null);
           if (selectedGroupId === target.id) setSelectedGroupId("__ALL__");
           setNotice(`已删除分组：${target.name}`);
           await reload(undefined, undefined, true).catch((e) => {
-            if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           });
         }}
         onConfirmDeleteRegex={async (target) => {
-          const reqClient = client;
+          const run = scope.begin();
+          if (!run) return;
           try {
-            await reqClient.deleteRegexScript(target.id);
+            await run.client.deleteRegexScript(target.id);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeleteRegexTarget(null);
           setError(null);
           bumpRegexScopeWithoutDoubleReload();
           setNotice(`已删除正则脚本：${target.name}`);
           await reload(undefined, null, false).catch((e) => {
-            if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           });
         }}
       />

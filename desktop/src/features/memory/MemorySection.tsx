@@ -17,7 +17,7 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { DisconnectedCard, validateMemoryFileName } from "@/shared";
+import { DisconnectedCard, useClientScope, validateMemoryFileName } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
@@ -66,11 +66,8 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   draftRef.current = draft;
   const filesRef = useRef(files);
   filesRef.current = files;
-  const clientRef = useRef(client);
-  clientRef.current = client;
+  const clientScope = useClientScope(client);
   const prevClientRef = useRef(client);
-  const loadSeqRef = useRef(0);
-  const cfgSeqRef = useRef(0);
 
   function scopeLabel(s: MemoryScope): string {
     if (s.type === "GLOBAL") return "全局记忆";
@@ -79,14 +76,13 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   }
 
   async function reload(targetScope = scope, preferName?: string | null, preserveDirty = false) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
+    const run = clientScope.beginChannel("load");
+    if (!run) return;
     const [all, nonGlobal] = await Promise.all([
-      reqClient.listMemoryFiles(targetScope),
-      reqClient.listNonGlobalMemoryScopes(),
+      run.client.listMemoryFiles(targetScope),
+      run.client.listNonGlobalMemoryScopes(),
     ]);
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    if (!run.isCurrent()) return;
     const list = all.filter((f) => f.category === category);
     const curDraft = draftRef.current;
     const prevFile =
@@ -103,8 +99,8 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   }
 
   useEffect(() => {
-    cfgSeqRef.current += 1;
-    loadSeqRef.current += 1;
+    clientScope.invalidateChannel("cfg");
+    clientScope.invalidateChannel("load");
     setGlobalCfgLoaded(false);
     setSaving(false);
     setMoving(false);
@@ -121,67 +117,64 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     setDeleteFileTarget(null);
     setNotice(null);
     setError(null);
-    if (!client) return;
-    const reqClient = client;
-    const seq = cfgSeqRef.current;
+    const cfgRun = clientScope.beginChannel("cfg");
+    if (!cfgRun) return;
     void Promise.allSettled([
-      reqClient.getGlobalConfig(),
-      reqClient.listModels(),
-      reqClient.listPresets(),
+      cfgRun.client.getGlobalConfig(),
+      cfgRun.client.listModels(),
+      cfgRun.client.listPresets(),
     ]).then(([cfgRes, modelsRes, presetsRes]) => {
-      if (seq !== cfgSeqRef.current || clientRef.current !== reqClient) return;
-      const errs: string[] = [];
-      if (cfgRes.status === "fulfilled") {
-        setGlobalCfg(cfgRes.value);
-        setGlobalCfgLoaded(true);
-      } else {
-        setGlobalCfgLoaded(false);
-        errs.push(
-          `加载全局配置失败：${cfgRes.reason instanceof Error ? cfgRes.reason.message : String(cfgRes.reason)}`,
-        );
-      }
-      if (modelsRes.status === "fulfilled") {
-        setModels(modelsRes.value);
-      } else {
-        errs.push(
-          `加载模型列表失败：${modelsRes.reason instanceof Error ? modelsRes.reason.message : String(modelsRes.reason)}`,
-        );
-      }
-      if (presetsRes.status === "fulfilled") {
-        setPresets(presetsRes.value);
-      } else {
-        errs.push(
-          `加载预设列表失败：${presetsRes.reason instanceof Error ? presetsRes.reason.message : String(presetsRes.reason)}`,
-        );
-      }
-      if (errs.length > 0) setError(errs.join("；"));
+      cfgRun.apply(() => {
+        const errs: string[] = [];
+        if (cfgRes.status === "fulfilled") {
+          setGlobalCfg(cfgRes.value);
+          setGlobalCfgLoaded(true);
+        } else {
+          setGlobalCfgLoaded(false);
+          errs.push(
+            `加载全局配置失败：${cfgRes.reason instanceof Error ? cfgRes.reason.message : String(cfgRes.reason)}`,
+          );
+        }
+        if (modelsRes.status === "fulfilled") {
+          setModels(modelsRes.value);
+        } else {
+          errs.push(
+            `加载模型列表失败：${modelsRes.reason instanceof Error ? modelsRes.reason.message : String(modelsRes.reason)}`,
+          );
+        }
+        if (presetsRes.status === "fulfilled") {
+          setPresets(presetsRes.value);
+        } else {
+          errs.push(
+            `加载预设列表失败：${presetsRes.reason instanceof Error ? presetsRes.reason.message : String(presetsRes.reason)}`,
+          );
+        }
+        if (errs.length > 0) setError(errs.join("；"));
+      });
     });
   }, [client]);
 
   useEffect(() => {
     const clientChanged = prevClientRef.current !== client;
     prevClientRef.current = client;
-    if (!client) return;
+    const run = clientScope.begin();
+    if (!run) return;
     if (clientChanged && (scope.type !== "GLOBAL" || scope.id !== "")) {
       setScope(GLOBAL_MEMORY_SCOPE);
       return;
     }
     const targetScope = clientChanged ? GLOBAL_MEMORY_SCOPE : scope;
-    const reqClient = client;
     reload(targetScope, null).catch((e) => {
-      if (clientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [client, category, scope.type, scope.id]);
 
   useEffect(() => {
-    if (!client || scopeRev === 0) return;
-    const reqClient = client;
+    if (scopeRev === 0) return;
+    const run = clientScope.begin();
+    if (!run) return;
     reload(scope, undefined, true).catch((e) => {
-      if (clientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [scopeRev]);
 
@@ -214,7 +207,9 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   }
 
   async function handleSave() {
-    if (!client || !draft || saving) return;
+    if (!draft || saving) return;
+    const run = clientScope.begin();
+    if (!run) return;
     const validationErr = validateMemoryFileName(draft.name);
     if (validationErr) {
       setNameError(validationErr);
@@ -222,7 +217,6 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
       setNotice(null);
       return;
     }
-    const reqClient = client;
     const targetScope = scope;
     const targetCategory = category;
     const name = draft.name.trim();
@@ -232,28 +226,27 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     setError(null);
     setNotice(null);
     try {
-      await reqClient.writeMemoryFile(targetScope, targetCategory, name, draft.content);
-      if (clientRef.current !== reqClient) return;
+      await run.client.writeMemoryFile(targetScope, targetCategory, name, draft.content);
+      if (!run.isCurrent()) return;
       await reload(targetScope, name);
-      if (clientRef.current === reqClient) {
-        setNotice(isNew ? `已新建记忆：${name}` : "记忆已保存");
-      }
+      run.apply(() => setNotice(isNew ? `已新建记忆：${name}` : "记忆已保存"));
     } catch (e) {
-      if (clientRef.current === reqClient) {
+      run.apply(() => {
         const msg = e instanceof Error ? e.message : String(e);
         setError(msg);
         if (isNew) setNameError(msg);
-      }
+      });
     } finally {
-      if (clientRef.current === reqClient) setSaving(false);
+      run.apply(() => setSaving(false));
     }
   }
 
   async function handleMove(index: number, delta: -1 | 1) {
-    if (!client || moving) return;
+    if (moving) return;
+    const run = clientScope.begin();
+    if (!run) return;
     const nextIdx = index + delta;
     if (nextIdx < 0 || nextIdx >= files.length) return;
-    const reqClient = client;
     const targetScope = scope;
     const targetCategory = category;
     const ordered = [...files];
@@ -262,52 +255,49 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     setMoving(true);
     setFiles(ordered);
     try {
-      await reqClient.reorderMemoryFiles(
+      await run.client.reorderMemoryFiles(
         targetScope,
         targetCategory,
         ordered.map((f) => f.name),
       );
     } catch (e) {
-      if (clientRef.current !== reqClient) return;
+      if (!run.isCurrent()) return;
       setError(e instanceof Error ? e.message : String(e));
       try {
         await reload(targetScope, picked.name, true);
       } catch (re) {
-        if (clientRef.current === reqClient) {
-          setError(re instanceof Error ? re.message : String(re));
-        }
+        run.apply(() => setError(re instanceof Error ? re.message : String(re)));
       }
     } finally {
-      if (clientRef.current === reqClient) setMoving(false);
+      run.apply(() => setMoving(false));
     }
   }
 
   async function handleDeleteCurrentScope() {
-    if (!client || scope.type === "GLOBAL") return;
-    const reqClient = client;
+    if (scope.type === "GLOBAL") return;
+    const run = clientScope.begin();
+    if (!run) return;
     const targetScope = scope;
     try {
-      await reqClient.deleteMemoryScope(targetScope);
+      await run.client.deleteMemoryScope(targetScope);
     } catch (e) {
-      if (clientRef.current !== reqClient) return;
+      if (!run.isCurrent()) return;
       throw e;
     }
-    if (clientRef.current !== reqClient) return;
+    if (!run.isCurrent()) return;
     setConfirmClearScope(false);
     setError(null);
     setNotice("已删除该作用域全部记忆");
     setScope(GLOBAL_MEMORY_SCOPE);
     await reload(GLOBAL_MEMORY_SCOPE, null).catch((e) => {
-      if (clientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }
 
   async function patchExtractCfg(patch: Partial<SessionConfig>) {
-    if (!client || !globalCfgLoaded || extractSaving) return;
-    const reqClient = client;
-    const seq = cfgSeqRef.current;
+    if (!globalCfgLoaded || extractSaving) return;
+    const run = clientScope.beginChannel("cfg");
+    if (!run) return;
     const prevCfg = globalCfg;
     const merged = { ...prevCfg, ...patch };
     setGlobalCfg(merged);
@@ -315,19 +305,19 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     setError(null);
     setNotice(null);
     try {
-      const saved = await reqClient.updateGlobalConfig(merged);
-      if (seq !== cfgSeqRef.current || clientRef.current !== reqClient) return;
-      setGlobalCfg(saved);
-      useChatStore.setState({ globalConfig: saved });
-      setNotice("全局记忆提取配置已保存");
+      const saved = await run.client.updateGlobalConfig(merged);
+      run.apply(() => {
+        setGlobalCfg(saved);
+        useChatStore.setState({ globalConfig: saved });
+        setNotice("全局记忆提取配置已保存");
+      });
     } catch (e) {
-      if (seq !== cfgSeqRef.current || clientRef.current !== reqClient) return;
-      setGlobalCfg(prevCfg);
-      setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => {
+        setGlobalCfg(prevCfg);
+        setError(e instanceof Error ? e.message : String(e));
+      });
     } finally {
-      if (seq === cfgSeqRef.current && clientRef.current === reqClient) {
-        setExtractSaving(false);
-      }
+      run.apply(() => setExtractSaving(false));
     }
   }
 
@@ -445,20 +435,17 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                         label={activeFile.pinned ? "取消常驻注入" : "设为常驻注入"}
                         size="sm"
                         onClick={() => {
-                          const reqClient = client;
+                          const run = clientScope.begin();
+                          if (!run) return;
                           const targetScope = scope;
                           const targetName = activeFile.name;
-                          void reqClient
+                          void run.client
                             .setMemoryPinned(targetScope, category, targetName, !activeFile.pinned)
                             .then(() =>
-                              clientRef.current === reqClient
-                                ? reload(targetScope, targetName, true)
-                                : undefined,
+                              run.isCurrent() ? reload(targetScope, targetName, true) : undefined,
                             )
                             .catch((e) => {
-                              if (clientRef.current === reqClient) {
-                                setError(e instanceof Error ? e.message : String(e));
-                              }
+                              run.apply(() => setError(e instanceof Error ? e.message : String(e)));
                             });
                         }}
                       >
@@ -550,24 +537,23 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
         danger
         onClose={() => setDeleteFileTarget(null)}
         onConfirm={async () => {
-          if (!client || !deleteFileTarget) return;
-          const reqClient = client;
+          if (!deleteFileTarget) return;
+          const run = clientScope.begin();
+          if (!run) return;
           const targetScope = scope;
           const name = deleteFileTarget.name;
           setError(null);
           try {
-            await reqClient.deleteMemoryFile(targetScope, category, name);
+            await run.client.deleteMemoryFile(targetScope, category, name);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeleteFileTarget(null);
           setNotice(`已删除记忆：${name}`);
           await reload(targetScope, null).catch((e) => {
-            if (clientRef.current === reqClient) {
-              setError(e instanceof Error ? e.message : String(e));
-            }
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           });
         }}
       />
