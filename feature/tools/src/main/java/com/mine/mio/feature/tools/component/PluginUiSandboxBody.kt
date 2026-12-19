@@ -140,6 +140,10 @@ private fun interceptPluginAsset(
     val relPath = request.url.path?.trimStart('/').orEmpty().ifEmpty { entryPath }
     val file = pluginManager.resolveUiAsset(pluginId, relPath) ?: return emptySandboxResponse()
     if (relPath == entryPath || file.extension.equals("html", true) || file.extension.equals("htm", true)) {
+        if (file.length() > MAX_PLUGIN_HTML_BYTES) {
+            MineLog.w("PluginUiClient", "插件页面 HTML 超过 4MB 上限，已拒绝加载（$relPath）")
+            return emptySandboxResponse()
+        }
         val raw = runCatching { file.readText() }
             .onFailure { e -> MineLog.w("PluginUiClient", "读取插件页面 HTML 失败（$relPath）：${e.message}") }
             .getOrNull() ?: return emptySandboxResponse()
@@ -167,6 +171,8 @@ private fun guessPluginAssetMime(file: File): String = when (file.extension.lowe
     "ttf" -> "font/ttf"
     else -> "application/octet-stream"
 }
+
+private const val MAX_PLUGIN_HTML_BYTES = 4L * 1024 * 1024
 
 private const val PLUGIN_UI_BRIDGE_SHIM = """<script id="mio-plugin-bridge">(function(){
 if(window.mioApp)return;

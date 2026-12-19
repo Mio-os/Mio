@@ -86,8 +86,23 @@ class CrashReportStore(private val context: Context) {
             ?: emptyList()
     }.getOrDefault(emptyList())
 
-    // 读某份崩溃的堆栈全文（缺失回空串）
-    fun readStack(id: String): String = runCatching { stackFileRaw(id).readText() }.getOrDefault("")
+    // 读某份崩溃的堆栈全文（缺失回空串；按 2MB 上限截断防畸形日志 OOM）
+    fun readStack(id: String): String = runCatching {
+        val file = stackFileRaw(id)
+        if (!file.isFile) return@runCatching ""
+        file.inputStream().use { input ->
+            val buf = ByteArray(8192)
+            val out = java.io.ByteArrayOutputStream()
+            var total = 0
+            while (total < MAX_STACK_READ_BYTES) {
+                val read = input.read(buf, 0, minOf(buf.size, MAX_STACK_READ_BYTES - total))
+                if (read <= 0) break
+                out.write(buf, 0, read)
+                total += read
+            }
+            out.toString(Charsets.UTF_8.name())
+        }
+    }.getOrDefault("")
 
     fun stackFile(id: String): File? = stackFileRaw(id).takeIf { it.exists() }
 
@@ -189,3 +204,5 @@ class CrashReportStore(private val context: Context) {
 
     private fun dumpLogFileRaw(id: String) = File(crashDir, "$CrashFilePrefix$id$DumpLogSuffix")
 }
+
+private const val MAX_STACK_READ_BYTES = 2 * 1024 * 1024
