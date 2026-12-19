@@ -27,6 +27,8 @@ edition = "2021"
 
 [workspace.lints.clippy]
 cognitive_complexity = "warn"
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
 
 [workspace.dependencies]
 aes-gcm = "0.10"
