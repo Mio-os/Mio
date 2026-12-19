@@ -119,9 +119,13 @@ class HttpWebPageFetcherTest {
             "http://[::ffff:169.254.169.254]/",
             "http://[::127.0.0.1]/",
             "http://[64:ff9b::127.0.0.1]/",
+            "http://[64:ff9b::169.254.169.254]/",
             "http://[64:ff9b:1::127.0.0.1]/",
             "http://[64:ff9b:1::169.254.169.254]/",
             "http://[64:ff9b:1:cafe::10.0.0.1]/",
+            "http://[64:ff9b:1:1234::1]/",
+            "http://[64:ff9b:1:a9fe:00a9:fe00:0808:0808]/",
+            "http://[64:ff9b:1::8.8.8.8]/",
             "http://[2002:7f00:0001::1]/",
             "http://[2002:a9fe:a9fe::1]/",
             "http://[2002:c0a8:0101::1]/",
@@ -155,6 +159,18 @@ class HttpWebPageFetcherTest {
             "RFC 8215 NAT64 内嵌 IMDS 必须被永久拦截",
         )
         assertTrue(
+            WebGrabSsrfGuard.isAlwaysBlockedAddress(InetAddress.getByName("64:ff9b:1:1234::1")),
+            "RFC 8215 非 /96 本地 NAT64 前缀 64:ff9b:1::/48 必须整段拦截",
+        )
+        assertTrue(
+            WebGrabSsrfGuard.isBlockedAddress(InetAddress.getByName("64:ff9b:1:a9fe:00a9:fe00:0808:0808")),
+            "RFC 6052 非 /96 布局本地 NAT64 即使末尾字节像公网 IP 也必须被拦截",
+        )
+        assertTrue(
+            WebGrabSsrfGuard.isBlockedAddress(InetAddress.getByName("64:ff9b:1::8.8.8.8")),
+            "RFC 8215 64:ff9b:1::/48 属于本地专用前缀，必须整段拦截",
+        )
+        assertTrue(
             WebGrabSsrfGuard.isAlwaysBlockedAddress(InetAddress.getByName("2002:a9fe:a9fe::1")),
             "6to4 内嵌 IMDS 必须被永久拦截",
         )
@@ -163,8 +179,12 @@ class HttpWebPageFetcherTest {
             "6to4 内嵌公网 IPv4 (8.8.8.8) 应放行",
         )
         assertFalse(
-            WebGrabSsrfGuard.isBlockedAddress(InetAddress.getByName("64:ff9b:1::8.8.8.8")),
-            "RFC 8215 NAT64 内嵌公网 IPv4 (8.8.8.8) 应放行",
+            WebGrabSsrfGuard.isBlockedAddress(InetAddress.getByName("64:ff9b::8.8.8.8")),
+            "RFC 6052 标准 /96 NAT64 (64:ff9b::/96) 内嵌公网 IPv4 (8.8.8.8) 应放行",
+        )
+        assertFalse(
+            WebGrabSsrfGuard.isBlockedAddress(InetAddress.getByName("64:ff9b:2::1")),
+            "非 64:ff9b:1::/48 且非 64:ff9b::/96 的公网 IPv6 应放行",
         )
     }
 

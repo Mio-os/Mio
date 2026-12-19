@@ -375,6 +375,8 @@ async fn export_workenv_zip(
         Some(zip) => axum::response::Response::builder()
             .status(StatusCode::OK)
             .header(CONTENT_TYPE, "application/zip")
+            .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+            .header(CONTENT_DISPOSITION, "attachment")
             .body(axum::body::Body::from(zip))
             .unwrap()
             .into_response(),

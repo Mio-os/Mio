@@ -588,9 +588,12 @@ impl Drop for IndexingStatusGuard {
         let store = self.store.clone();
         let doc_id = std::mem::take(&mut self.doc_id);
         let mark_failed = move || {
-            if let Err(err) =
-                store.set_document_status(&doc_id, KnowledgeDocumentStatus::Failed, reason)
-            {
+            if let Err(err) = store.set_document_status_if_current(
+                &doc_id,
+                KnowledgeDocumentStatus::Indexing,
+                KnowledgeDocumentStatus::Failed,
+                reason,
+            ) {
                 tracing::warn!(doc_id = %doc_id, error = %err, "RAII 回写文档 FAILED 状态失败");
             }
         };
@@ -840,5 +843,22 @@ mod tests {
         let docs2 = store.list_documents("kb-sync-guard").unwrap();
         let after_disarm = docs2.iter().find(|d| d.id == doc.id).unwrap();
         assert_eq!(after_disarm.status, KnowledgeDocumentStatus::Ready);
+
+        // 反例 2：即使守卫仍处于 armed 状态被 Drop（如过期并发任务延迟退场），若文档已转为 READY 则绝不覆写
+        assert!(!store
+            .set_document_status_if_current(
+                &doc.id,
+                KnowledgeDocumentStatus::Indexing,
+                KnowledgeDocumentStatus::Failed,
+                "should-not-apply",
+            )
+            .unwrap());
+        {
+            let _stale_armed_guard = IndexingStatusGuard::new(store.clone(), doc.id.clone());
+        }
+        let docs3 = store.list_documents("kb-sync-guard").unwrap();
+        let after_stale = docs3.iter().find(|d| d.id == doc.id).unwrap();
+        assert_eq!(after_stale.status, KnowledgeDocumentStatus::Ready);
+        assert!(after_stale.fail_reason.is_empty());
     }
 }

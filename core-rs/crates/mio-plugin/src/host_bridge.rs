@@ -724,6 +724,7 @@ pub fn safe_plugin_entry(plugin_dir: &Path, entry_rel: &str) -> Result<PathBuf, 
         || trimmed.starts_with('/')
         || trimmed.contains('\\')
         || trimmed.contains("..")
+        || trimmed.contains(':')
     {
         return Err(format!("非法的插件入口路径：{entry_rel}"));
     }
@@ -732,6 +733,7 @@ pub fn safe_plugin_entry(plugin_dir: &Path, entry_rel: &str) -> Result<PathBuf, 
         || !rel_path
             .components()
             .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        || has_forbidden_entry_segment(rel_path, true)
     {
         return Err(format!("非法的插件入口路径：{entry_rel}"));
     }
@@ -751,10 +753,28 @@ pub fn safe_plugin_entry(plugin_dir: &Path, entry_rel: &str) -> Result<PathBuf, 
     if !canon_entry.starts_with(&canon_dir) || canon_entry == canon_dir {
         return Err(format!("安全拦截：插件入口脚本越界逃逸：{entry_rel}"));
     }
+    if canon_entry
+        .strip_prefix(&canon_dir)
+        .map(|rel| has_forbidden_entry_segment(rel, false))
+        .unwrap_or(true)
+    {
+        return Err(format!("安全拦截：禁止加载插件私有数据目录入口：{entry_rel}"));
+    }
     if !canon_entry.is_file() {
         return Err(format!("插件入口脚本不存在：{}", canon_entry.display()));
     }
     Ok(canon_entry)
+}
+
+fn has_forbidden_entry_segment(path: &Path, reject_trailing: bool) -> bool {
+    path.components().any(|c| match c {
+        Component::Normal(seg) => {
+            let s = seg.to_string_lossy();
+            (reject_trailing && (s.ends_with('.') || s.ends_with(' ')))
+                || s.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(".data")
+        }
+        _ => false,
+    })
 }
 
 #[allow(dead_code)]

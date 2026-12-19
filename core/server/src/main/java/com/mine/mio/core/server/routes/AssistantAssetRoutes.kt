@@ -4,14 +4,12 @@ import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.api.ApiErrorCodes
 import com.mine.mio.core.server.api.NameDto
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
-import io.ktor.utils.io.toByteArray
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,7 +25,14 @@ internal fun Route.installAssistantAssetRoutes(services: MioServerServices) {
             if (kind != "avatar") {
                 return@post call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Unsupported asset kind: $kind")
             }
-            val bytes = call.receiveChannel().toByteArray()
+            val bytes = when (val read = call.readBoundedBytes(MAX_AVATAR_UPLOAD_BYTES)) {
+                is BoundedReadResult.Ok -> read.bytes
+                BoundedReadResult.TooLarge -> return@post call.respondError(
+                    HttpStatusCode.PayloadTooLarge,
+                    ERROR_CODE_PAYLOAD_TOO_LARGE,
+                    "Avatar upload exceeds ${MAX_AVATAR_UPLOAD_BYTES / (1024 * 1024)} MiB limit",
+                )
+            }
             if (bytes.isEmpty()) {
                 return@post call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Empty asset bytes")
             }
@@ -56,10 +61,24 @@ internal fun Route.installAssistantAssetRoutes(services: MioServerServices) {
                 ?: return@get call.respondNotFound("Assistant '$id' not found")
             val path = assistant.avatar
             if (path.isBlank()) return@get call.respondNotFound("Assistant $kind not set")
-            val file = File(path)
-            if (!file.isFile) return@get call.respondNotFound("Assistant $kind file missing")
-            val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-            val safe = resolveSafeRawFileHeaders(rawMimeForExt(file.extension), file.name)
+            val allowedRoots = assistantAvatarAllowedRoots(services.userProfileAvatarDir)
+            val file = when (val check = withContext(Dispatchers.IO) { resolveContainedAssetFile(path, allowedRoots) }) {
+                is AvatarPathCheck.Allowed -> check.file
+                AvatarPathCheck.Missing -> return@get call.respondNotFound("Assistant $kind file missing")
+                AvatarPathCheck.Forbidden -> return@get call.respondError(
+                    HttpStatusCode.Forbidden,
+                    ERROR_CODE_FORBIDDEN,
+                    AVATAR_OUTSIDE_ALLOWED_MESSAGE,
+                )
+            }
+            val bytes = withContext(Dispatchers.IO) { readFileBytesBounded(file, MAX_AVATAR_UPLOAD_BYTES) }
+                ?: return@get call.respondError(
+                    HttpStatusCode.PayloadTooLarge,
+                    ERROR_CODE_PAYLOAD_TOO_LARGE,
+                    AVATAR_ASSET_TOO_LARGE_MESSAGE,
+                )
+            val safeByExt = resolveSafeRawFileHeaders(rawMimeForExt(file.extension), file.name)
+            val safe = if (safeByExt.forceAttachment) safeByExt else resolveSafeImageAvatarHeaders(bytes)
             call.applyRawFileSecurityHeaders(safe.forceAttachment)
             call.respondBytes(bytes, safe.contentType)
         }

@@ -122,7 +122,7 @@ object PluginNetworkGuard {
     private fun looksLikeIpLiteral(host: String): Boolean =
         host.all { it.isDigit() || it == '.' } || host.contains(':')
 
-    // 永久禁止地址（即使显式声明主机白名单也一律拦截）：0/8、169.254/16（链路本地/IMDS）、组播、240/4、::、fe80::/10、ff00::/8 及内嵌 IPv4。
+    // 永久禁止地址（即使显式声明主机白名单也一律拦截）：0/8、169.254/16（链路本地/IMDS）、组播、240/4、::、fe80::/10、ff00::/8、本地 NAT64 64:ff9b:1::/48 及内嵌 IPv4。
     internal fun isAlwaysBlockedIp(addr: InetAddress): Boolean {
         if (addr.isAnyLocalAddress || addr.isLinkLocalAddress || addr.isMulticastAddress) {
             return true
@@ -137,13 +137,14 @@ object PluginNetworkGuard {
             val b0 = bytes[0].toInt() and 0xFF
             val b1 = bytes[1].toInt() and 0xFF
             if ((b0 == 0xFE && (b1 and 0xC0) == 0x80) || b0 == 0xFF) return true
+            if (isNat64LocalUsePrefix(bytes)) return true
             val embeddedV4 = extractEmbeddedIpv4(bytes)
             if (embeddedV4 != null) return isAlwaysBlockedIp(embeddedV4)
         }
         return false
     }
 
-    // 回环与私网地址（127/8、10/8、172.16/12、192.168/16、CGNAT 100.64/10、::1、ULA fc00::/7）；
+    // 回环与私网地址（127/8、10/8、172.16/12、192.168/16、CGNAT 100.64/10、::1、ULA fc00::/7、本地 NAT64 64:ff9b:1::/48）；
     // 不拦截 198.18.0.0/15（避免误杀 Clash/Mihomo/Surge TUN Fake-IP 代理用户）。
     internal fun isPrivateOrLoopbackIp(addr: InetAddress): Boolean {
         if (addr.isLoopbackAddress || addr.isSiteLocalAddress) {
@@ -164,11 +165,18 @@ object PluginNetworkGuard {
             val b1 = bytes[1].toInt() and 0xFF
             if ((b0 and 0xFE) == 0xFC) return true
             if (b0 == 0xFE && (b1 and 0xC0) == 0xC0) return true
+            if (isNat64LocalUsePrefix(bytes)) return true
             val embeddedV4 = extractEmbeddedIpv4(bytes)
             if (embeddedV4 != null) return isPrivateOrLoopbackIp(embeddedV4)
         }
         return false
     }
+
+    // RFC 8215 reserves the entire 64:ff9b:1::/48 prefix for local-use IPv4/IPv6 translation (including non-/96 RFC 6052 layouts).
+    private fun isNat64LocalUsePrefix(bytes: ByteArray): Boolean =
+        bytes[0] == 0x00.toByte() && bytes[1] == 0x64.toByte() &&
+            bytes[2] == 0xFF.toByte() && bytes[3] == 0x9B.toByte() &&
+            bytes[4] == 0x00.toByte() && bytes[5] == 0x01.toByte()
 
     private fun extractEmbeddedIpv4(bytes: ByteArray): InetAddress? {
         val isMappedV4 = (0..9).all { bytes[it] == 0.toByte() } &&
@@ -179,11 +187,7 @@ object PluginNetworkGuard {
         val isNat64WellKnown = bytes[0] == 0x00.toByte() && bytes[1] == 0x64.toByte() &&
             bytes[2] == 0xFF.toByte() && bytes[3] == 0x9B.toByte() &&
             (4..11).all { bytes[it] == 0.toByte() }
-        // RFC 8215 local-use NAT64 prefix: 64:ff9b:1::/48
-        val isNat64Local = bytes[0] == 0x00.toByte() && bytes[1] == 0x64.toByte() &&
-            bytes[2] == 0xFF.toByte() && bytes[3] == 0x9B.toByte() &&
-            bytes[4] == 0x00.toByte() && bytes[5] == 0x01.toByte()
-        if (isMappedV4 || isCompatV4 || isNat64WellKnown || isNat64Local) {
+        if (isMappedV4 || isCompatV4 || isNat64WellKnown) {
             return InetAddress.getByAddress(bytes.copyOfRange(12, 16))
         }
         // RFC 3056 6to4 prefix: 2002::/16 (embedded IPv4 occupies bytes 2..5)

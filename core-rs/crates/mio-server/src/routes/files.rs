@@ -2,7 +2,7 @@
 
 use crate::{bad_request, internal_error, not_found, AppState};
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{
     ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_SECURITY_POLICY,
     CONTENT_TYPE, ETAG, IF_NONE_MATCH, RANGE, X_CONTENT_TYPE_OPTIONS,
@@ -27,7 +27,10 @@ pub fn file_and_asset_routes() -> Router<Arc<AppState>> {
         .route("/files/raw", get(file_raw))
         .route(
             "/assistants/{id}/asset/{kind}",
-            post(upload_assistant_asset).get(get_assistant_asset),
+            get(get_assistant_asset).merge(
+                post(upload_assistant_asset)
+                    .layer(DefaultBodyLimit::max(mio_kernel::MAX_AVATAR_BYTES)),
+            ),
         )
 }
 
@@ -207,6 +210,22 @@ async fn file_raw(
 
 pub(crate) const FILE_RAW_CSP_HEADER: &str = "default-src 'none'; sandbox";
 
+/// 严格基于魔数识别安全位图格式（完整 8 字节 PNG / JPEG / GIF87a / GIF89a / WEBP）；
+/// 其余任意非位图载荷（如 HTML / SVG / 截断魔数）一律降级为 `application/octet-stream` + `attachment`。
+pub(crate) fn detect_safe_image_headers(bytes: &[u8]) -> (&'static str, bool) {
+    if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
+        ("image/png", false)
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        ("image/jpeg", false)
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        ("image/gif", false)
+    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        ("image/webp", false)
+    } else {
+        ("application/octet-stream", true)
+    }
+}
+
 /// 防止 `/api/v1/files/raw` 与 `/api/v1/workenvs/{id}/files/raw` 在 Web Cookie 同源鉴权下成为 Stored XSS 载体：
 /// 对 HTML/SVG/XML/JS/PDF 及兜底二进制流（`application/octet-stream`）强制降级为 `application/octet-stream` + `attachment`。
 pub(crate) fn resolve_safe_raw_file_headers(raw_mime: &str) -> (&str, bool) {
@@ -245,6 +264,16 @@ async fn upload_assistant_asset(
     }
     if body.is_empty() {
         return bad_request("Empty asset bytes");
+    }
+    if body.len() > mio_kernel::MAX_AVATAR_BYTES {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(ApiError::new(
+                "PAYLOAD_TOO_LARGE",
+                "Assistant asset payload exceeds 10 MiB limit",
+            )),
+        )
+            .into_response();
     }
     let ext = match q.ext.trim().to_ascii_lowercase().as_str() {
         "png" => "png",
@@ -304,7 +333,16 @@ async fn get_assistant_asset(
     if assistant.avatar.trim().is_empty() {
         return not_found(format!("Assistant {kind} not set"));
     }
-    let raw_avatar = parse_file_uri_or_path(&assistant.avatar);
+    let Some(raw_avatar) = mio_kernel::parse_safe_local_file_path(&assistant.avatar) else {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(ApiError::new(
+                "FORBIDDEN",
+                "Avatar path outside allowed asset directories",
+            )),
+        )
+            .into_response();
+    };
     let Ok(resolved) = fs::canonicalize(raw_avatar) else {
         return not_found(format!("Assistant {kind} file missing"));
     };
@@ -329,33 +367,55 @@ async fn get_assistant_asset(
     if !resolved.is_file() || is_denied_internal_file(&resolved) {
         return not_found(format!("Assistant {kind} file missing"));
     }
-    let (served_mime, force_attachment) = resolve_safe_raw_file_headers(guess_mime(&resolved));
-    match tokio::fs::read(&resolved).await {
-        Ok(bytes) => {
-            let mut builder = axum::response::Response::builder()
-                .status(StatusCode::OK)
-                .header(CONTENT_TYPE, served_mime)
-                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
-                .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER);
-            if force_attachment {
-                builder = builder.header(CONTENT_DISPOSITION, "attachment");
-            }
-            builder
-                .body(axum::body::Body::from(bytes))
-                .unwrap()
-                .into_response()
+    let resolved_for_read = resolved.clone();
+    let read_res = tokio::task::spawn_blocking(move || -> std::io::Result<Vec<u8>> {
+        let file = fs::File::open(&resolved_for_read)?;
+        let mut buf = Vec::new();
+        file.take((mio_kernel::MAX_AVATAR_BYTES as u64) + 1)
+            .read_to_end(&mut buf)?;
+        Ok(buf)
+    })
+    .await;
+    let bytes = match read_res {
+        Ok(Ok(b)) if b.len() > mio_kernel::MAX_AVATAR_BYTES => {
+            return (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                Json(ApiError::new(
+                    "PAYLOAD_TOO_LARGE",
+                    "Assistant asset exceeds 10 MiB limit",
+                )),
+            )
+                .into_response();
         }
-        Err(e) => internal_error(e.to_string()),
+        Ok(Ok(b)) => b,
+        Ok(Err(e)) => return internal_error(e.to_string()),
+        Err(e) => return internal_error(e.to_string()),
+    };
+    let (_, ext_attachment) = resolve_safe_raw_file_headers(guess_mime(&resolved));
+    let (magic_mime, magic_attachment) = detect_safe_image_headers(&bytes);
+    let (served_mime, force_attachment) = if ext_attachment || magic_attachment {
+        ("application/octet-stream", true)
+    } else {
+        (magic_mime, false)
+    };
+    let mut builder = axum::response::Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, served_mime)
+        .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER);
+    if force_attachment {
+        builder = builder.header(CONTENT_DISPOSITION, "attachment");
     }
+    builder
+        .body(axum::body::Body::from(bytes))
+        .unwrap()
+        .into_response()
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 fn resolve_authorized_file(state: &AppState, raw: &str) -> Option<PathBuf> {
-    let candidate = parse_file_uri_or_path(raw);
-    if has_ntfs_ads_colon(&candidate) {
-        return None;
-    }
+    let candidate = mio_kernel::parse_safe_local_file_path(raw)?;
     let resolved = if candidate.is_absolute() {
         fs::canonicalize(&candidate).ok()?
     } else {
@@ -459,53 +519,6 @@ fn build_stat(file: &FsPath) -> Option<NodeFileStat> {
         last_modified,
         etag: format!("\"{last_modified}-{size_bytes}\""),
     })
-}
-
-fn parse_file_uri_or_path(raw: &str) -> PathBuf {
-    let trimmed = raw.trim();
-    let unescaped = if trimmed.starts_with("file://") {
-        percent_decode_utf8(trimmed)
-    } else {
-        trimmed.to_string()
-    };
-    if let Some(rest) = unescaped.strip_prefix("file:///") {
-        let bytes = rest.as_bytes();
-        if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
-            return PathBuf::from(rest);
-        }
-        return PathBuf::from(format!("/{rest}"));
-    }
-    if let Some(rest) = unescaped.strip_prefix("file://") {
-        return PathBuf::from(rest);
-    }
-    PathBuf::from(unescaped)
-}
-
-fn percent_decode_utf8(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(h), Some(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
-                out.push((h << 4) | l);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8(out).unwrap_or_else(|_| input.to_string())
-}
-
-fn hex_val(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
 }
 
 fn clean_display_path(path: &FsPath) -> String {
