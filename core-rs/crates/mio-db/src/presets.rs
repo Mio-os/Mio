@@ -84,11 +84,18 @@ pub fn upsert_preset_at(
             system_prompt, marker, forbid_overrides, mounted
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
     )?;
-    for (fallback_idx, entry) in preset.entries.iter().enumerate() {
-        let idx = if entry.entry_index >= 0 {
+    let mut used_indices = std::collections::HashSet::with_capacity(preset.entries.len());
+    let mut next_free: i32 = 0;
+    for entry in &preset.entries {
+        let idx = if entry.entry_index >= 0 && used_indices.insert(entry.entry_index) {
             entry.entry_index
         } else {
-            fallback_idx as i32
+            while !used_indices.insert(next_free) {
+                next_free = next_free.saturating_add(1);
+            }
+            let allocated = next_free;
+            next_free = next_free.saturating_add(1);
+            allocated
         };
         stmt.execute(params![
             preset.id,
@@ -385,4 +392,52 @@ fn map_regex_script(r: &rusqlite::Row<'_>) -> rusqlite::Result<RegexScript> {
         min_depth: r.get(10)?,
         max_depth: r.get(11)?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::MioDb;
+
+    fn sample_entry(idx: i32, id: &str) -> PresetEntry {
+        PresetEntry {
+            entry_index: idx,
+            identifier: id.into(),
+            name: id.into(),
+            enabled: true,
+            role: "system".into(),
+            content: format!("content-{id}"),
+            injection_position: None,
+            injection_depth: None,
+            injection_order: None,
+            system_prompt: false,
+            marker: false,
+            forbid_overrides: false,
+            mounted: true,
+        }
+    }
+
+    #[test]
+    fn upsert_preset_deduplicates_colliding_and_negative_entry_indices() {
+        let db = MioDb::open_in_memory().unwrap();
+        let preset = TavernPreset {
+            id: "preset-dup-idx".into(),
+            name: "Dup Test".into(),
+            squash_system_messages: false,
+            entries: vec![
+                sample_entry(0, "a"),
+                sample_entry(0, "b"),
+                sample_entry(-1, "c"),
+                sample_entry(5, "d"),
+                sample_entry(5, "e"),
+            ],
+        };
+        db.upsert_preset(&preset).expect("duplicate entry_index must not fail UNIQUE PK");
+        let loaded = db.get_preset("preset-dup-idx").unwrap().unwrap();
+        assert_eq!(loaded.entries.len(), 5);
+        let indices: std::collections::HashSet<i32> =
+            loaded.entries.iter().map(|e| e.entry_index).collect();
+        assert_eq!(indices.len(), 5);
+        assert!(loaded.entries.iter().any(|e| e.identifier == "d" && e.entry_index == 5));
+    }
 }
