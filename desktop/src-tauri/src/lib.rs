@@ -180,10 +180,10 @@ fn pet_open_overlay(
     let overlay_win = builder.build().map_err(|e| e.to_string())?;
     let app_for_overlay = app.clone();
     overlay_win.on_window_event(move |event| {
-        if matches!(event, WindowEvent::Destroyed) {
-            if !app_for_overlay.state::<AppExitFlag>().0.load(Ordering::SeqCst) {
-                let _ = app_for_overlay.emit("mio-pet-overlay-closed", serde_json::json!({}));
-            }
+        if matches!(event, WindowEvent::Destroyed)
+            && !app_for_overlay.state::<AppExitFlag>().0.load(Ordering::SeqCst)
+        {
+            let _ = app_for_overlay.emit("mio-pet-overlay-closed", serde_json::json!({}));
         }
     });
     Ok(())
