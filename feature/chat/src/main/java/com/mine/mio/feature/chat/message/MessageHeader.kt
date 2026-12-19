@@ -23,9 +23,9 @@ import com.mine.mio.core.designsystem.component.entityAvatarStyle
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ModelInfo
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 // 消息头部头像直径（与助手头像一致 32dp）
 private val HeaderAvatarSize = 32.dp
@@ -34,8 +34,8 @@ private val HeaderAvatarGap = 8.dp
 // 模型 logo 在圆形底内的内缩（留白，避免 logo 贴边）
 private val ModelLogoInset = 8.dp
 
-// 全消息列表共享的日期格式（UI 线程单例，线程安全无虞）
-private val dateTimeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+// 全消息列表共享的不可变线程安全日期格式化器（动态取系统时区）
+private val dateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
 
 // 消息头部行：头像 + 名称 + 时间；助手头像二选一（助手/模型），用户整行随「显示用户头像」开关。
 // surging=true 时头像轮廓为旋转花边；createdAt<=0 时不显示时间。
@@ -162,4 +162,5 @@ private fun AssistantHeaderAvatar(
 }
 
 // 毫秒时间戳 → `yyyy-MM-dd HH:mm:ss`（本地时区）。
-private fun formatDateTime(timestamp: Long): String = dateTimeFormat.format(Date(timestamp))
+private fun formatDateTime(timestamp: Long): String =
+    dateTimeFormatter.format(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()))

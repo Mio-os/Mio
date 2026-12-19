@@ -42,14 +42,15 @@ import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.parts.ChatPartsDimens
 import com.mine.mio.feature.chat.message.parts.RevealBox
 import com.mine.mio.core.contentui.render.respectMessageSurface
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val TriggerShape = RoundedCornerShape(16.dp)
 // 展开正文高度封顶（对齐 DSH TurnTrigger 卡 body max-height 240px）：超出内部滚动
 private val TriggerBodyMaxHeight = 240.dp
-private val TriggerTimeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+private val TriggerTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 internal fun triggerTitleResOf(source: String, receiptPlacement: ReceiptPlacement?): Int =
     when (source.trim().lowercase(Locale.ROOT)) {
@@ -89,7 +90,9 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
     var open by remember { mutableStateOf(false) }
     val anchor = LocalListAnchor.current
     val body = remember(message.id, message.parts) { triggerBody(message.parts) }
-    val time = remember(message.createdAt) { TriggerTimeFormat.format(Date(message.createdAt)) }
+    val time = remember(message.createdAt) {
+        TriggerTimeFormatter.format(Instant.ofEpochMilli(message.createdAt).atZone(ZoneId.systemDefault()))
+    }
     val scrollState = rememberScrollState()
     val haze = config.hazeState
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.FoldedBox, haze).respectMessageSurface()

@@ -188,7 +188,13 @@ internal fun BackgroundPickerDialog(
                             softWrap = false,
                         )
                     }
-                    OutlinedButton(onClick = { showUrlDialog = true }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = {
+                            url = ""
+                            showUrlDialog = true
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
                         Text(
                             text = stringResource(R.string.settings_background_link),
                             maxLines = 1,

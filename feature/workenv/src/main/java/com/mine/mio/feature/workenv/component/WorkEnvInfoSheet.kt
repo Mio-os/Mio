@@ -22,12 +22,12 @@ import com.mine.mio.core.model.WorkEnvStats
 import com.mine.mio.feature.workenv.R
 import com.mine.mio.feature.workenv.WorkEnvDetailUiState
 import com.mine.mio.core.designsystem.component.formatFileSize
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
-// 本文件私有格式（页面级不进 theme/Dimens）
-private val createdAtFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+// 线程安全且随系统时区动态生效的日期格式化器
+private val createdAtFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
 // 详情弹层（配置页左圆入口）：原设置页签精简版——基本信息 + 能力档案两卡组；
 // 能力各项只报「正常/不正常」（ABI 为身份信息保持原值），不再展开版本明细。
@@ -128,7 +128,7 @@ private fun WorkEnvCheckText(ok: Boolean?) {
 }
 
 private fun formatCreatedAt(millis: Long): String =
-    if (millis <= 0L) "-" else createdAtFormat.format(Date(millis))
+    if (millis <= 0L) "-" else createdAtFormatter.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
 
 @Preview(showBackground = true)
 @Composable
