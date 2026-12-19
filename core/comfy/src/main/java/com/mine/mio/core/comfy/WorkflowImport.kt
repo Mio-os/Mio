@@ -3,8 +3,11 @@ package com.mine.mio.core.comfy
 import kotlinx.serialization.json.*
 
 object WorkflowImport {
-    fun read(source: String, definitions: JsonObject = JsonObject(emptyMap())) =
-        read(Json.parseToJsonElement(source).jsonObject, definitions)
+    fun read(source: String, definitions: JsonObject = JsonObject(emptyMap())): ComfyWorkflow {
+        val root = Json.parseToJsonElement(source) as? JsonObject
+            ?: throw IllegalArgumentException("请选择画布或 API 工作流 JSON")
+        return read(root, definitions)
+    }
 
     fun read(root: JsonObject, definitions: JsonObject): ComfyWorkflow {
         if ("positions" in root && root["nodes"] is JsonObject) return Json.decodeFromJsonElement(root)
@@ -41,22 +44,42 @@ object WorkflowImport {
 
     private fun canvas(root: JsonObject, definitions: JsonObject): ComfyWorkflow {
         val local = (root["extra"] as? JsonObject)?.get("mio") as? JsonObject
-        val nodes = root.getValue("nodes").jsonArray.map { it.jsonObject }
+        val nodes = (root["nodes"] as? JsonArray).orEmpty().map {
+            it as? JsonObject ?: throw IllegalArgumentException("画布节点必须是 JSON 对象")
+        }
         val groups = ((root["definitions"] as? JsonObject)?.get("subgraphs") as? JsonArray).orEmpty()
-            .associate { it.jsonObject.text("id") to it.jsonObject }
+            .mapNotNull { it as? JsonObject }
+            .mapNotNull { g -> g.text("id")?.let { it to g } }
+            .toMap()
         val issues = mutableMapOf<String, String>()
         val widgetNames = mutableMapOf<String,List<String>>()
         val positions = mutableMapOf<String, NodePoint>()
-        val links = root["links"]?.jsonArray.orEmpty().associate { link ->
-            if (link is JsonArray) link[0].jsonPrimitive.content to connection(link[1].jsonPrimitive.content, link[2].jsonPrimitive.int)
-            else link.jsonObject.run { text("id")!! to connection(text("origin_id")!!, getValue("origin_slot").jsonPrimitive.int) }
-        }
+        val links = (root["links"] as? JsonArray).orEmpty().mapNotNull { link ->
+            when (link) {
+                is JsonNull -> null
+                is JsonArray -> {
+                    val linkId = (link.getOrNull(0) as? JsonPrimitive)?.contentOrNull
+                    val originId = (link.getOrNull(1) as? JsonPrimitive)?.contentOrNull
+                    val originSlot = (link.getOrNull(2) as? JsonPrimitive)?.intOrNull
+                    require(linkId != null && originId != null && originSlot != null) { "画布连线缺少必要字段" }
+                    linkId to connection(originId, originSlot)
+                }
+                is JsonObject -> {
+                    val linkId = link.text("id")
+                    val originId = link.text("origin_id")
+                    val originSlot = (link["origin_slot"] as? JsonPrimitive)?.intOrNull
+                    require(linkId != null && originId != null && originSlot != null) { "画布连线缺少必要字段" }
+                    linkId to connection(originId, originSlot)
+                }
+                else -> throw IllegalArgumentException("画布连线格式无效")
+            }
+        }.toMap()
         val api = buildJsonObject {
             for (node in nodes) {
-                val id = node.text("id")!!
-                val type = node.text("type")!!
+                val id = requireNotNull(node.text("id")) { "画布节点缺少 id" }
+                val type = requireNotNull(node.text("type")) { "画布节点 $id 缺少 type" }
                 val spec = ComfyNodes.catalog[type]
-                val slots = (node["inputs"] as? JsonArray).orEmpty().map { it.jsonObject }
+                val slots = (node["inputs"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
                 val values = node["widgets_values"]
                 val inputs = buildJsonObject {
                     when (values) {
@@ -66,11 +89,11 @@ object WorkflowImport {
                             val savedNames = (local?.get("widgetNames") as? JsonObject)?.get(id) as? JsonArray
                             val names = when {
                                 type == "PrimitiveNode" -> listOf("value","-")
-                                type in groups -> proxy.map { it.jsonArray[1].jsonPrimitive.content }
+                                type in groups -> proxy.mapNotNull { (it as? JsonArray)?.getOrNull(1)?.let { el -> (el as? JsonPrimitive)?.contentOrNull } }
                                 type == "SaveAnimatedWEBP" -> listOf("filename_prefix","fps","lossless","quality","method","-")
                                 spec != null -> spec.widgetOrder
                                 definitions[type] is JsonObject -> instanceWidgets(definitions.getValue(type).jsonObject)
-                                savedNames != null -> savedNames.map { it.jsonPrimitive.content }
+                                savedNames != null -> savedNames.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
                                 else -> slots.mapNotNull { (it["widget"] as? JsonObject)?.text("name") }
                             }
                             if (names.isNotEmpty()) widgetNames[id] = names
@@ -84,14 +107,17 @@ object WorkflowImport {
                         issues.remove(id)
                         saved.forEach { (name,value) -> put(name,value) }
                     }
-                    for (slot in slots) slot.text("link")?.let { link -> links[link]?.let { put(slot.text("name")!!, it) } }
+                    for (slot in slots) slot.text("link")?.let { link ->
+                        val slotName = slot.text("name") ?: return@let
+                        links[link]?.let { put(slotName, it) }
+                    }
                 }
                 val pos = node["pos"]
                 fun xy(i: Int) = when (pos) {
                     is JsonArray -> pos.getOrNull(i)
                     is JsonObject -> pos[i.toString()]
                     else -> null
-                }?.jsonPrimitive?.floatOrNull ?: 0f
+                }?.let { it as? JsonPrimitive }?.floatOrNull ?: 0f
                 positions[id] = NodePoint(xy(0), xy(1))
                 if (node.text("mode") in setOf("2","4")) issues.remove(id)
                 put(id, buildJsonObject {
@@ -112,7 +138,7 @@ object WorkflowImport {
         val order = definition["input_order"] as? JsonObject
         for (group in listOf("required","optional")) {
             val fields = groups[group] as? JsonObject ?: continue
-            val names = (order?.get(group) as? JsonArray)?.map { it.jsonPrimitive.content } ?: fields.keys
+            val names = (order?.get(group) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull } ?: fields.keys
             for (field in names) {
                 val parts = fields[field] as? JsonArray ?: continue
                 val kind = parts.firstOrNull()
@@ -132,7 +158,7 @@ object WorkflowImport {
         val shared = canvas.nodes.keys.intersect(api.nodes.keys)
         require(shared.isNotEmpty() && shared.all { canvas.type(it) == api.type(it) }) { "这两份文件的节点不匹配" }
         require(canvas.nodes.keys.all { id -> id in shared || id in canvas.issues || api.nodes.keys.any { it.startsWith("$id:") } ||
-            (canvas.original?.get("nodes") as? JsonArray).orEmpty().any { it.jsonObject.text("id")==id && (it.jsonObject.text("mode") in setOf("2","4") || it.jsonObject.text("type") in setOf("Reroute","PrimitiveNode")) } }) { "API 导出缺少画布节点" }
+            (canvas.original?.get("nodes") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.any { it.text("id")==id && (it.text("mode") in setOf("2","4") || it.text("type") in setOf("Reroute","PrimitiveNode")) } }) { "API 导出缺少画布节点" }
         for (id in shared) {
             for ((name,value) in canvas.inputs(id)) {
                 if (value.linkSource() in shared) require(api.inputs(id)[name] == value) { "$id · $name 与 API 连线不匹配" }
