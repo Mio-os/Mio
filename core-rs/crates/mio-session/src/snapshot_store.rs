@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const GZIP_THRESHOLD: usize = 8 * 1024;
 const MAX_SNAPSHOT_READ_BYTES: usize = 32 * 1024 * 1024;
@@ -99,11 +99,11 @@ impl PromptSnapshotStore {
             return Ok(());
         }
         fs::create_dir_all(&self.blobs_dir)?;
-        let nonce = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let tmp = self.blobs_dir.join(format!("{}.{nonce}.tmp", snap.hash));
+        static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp = self
+            .blobs_dir
+            .join(format!("{}.{}.{seq}.tmp", snap.hash, std::process::id()));
         {
             let mut file = File::create(&tmp)?;
             if snap.gzip {

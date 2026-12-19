@@ -73,12 +73,14 @@ pub fn resolve_logs_dir(base: &Path) -> PathBuf {
 
 /// 读取指定会话的全部轨迹事件（含历史轮转分片 `<id>.<n>.jsonl` 按 seq 升序拼接）。
 pub fn load_session_events(base: &Path, session_id: &str) -> Result<Vec<SessionEvent>, String> {
+    let safe_id = crate::jsonl_log::sanitize_session_id(session_id)
+        .ok_or_else(|| format!("非法的会话 ID：{session_id}"))?;
     let logs_dir = resolve_logs_dir(base);
     if !logs_dir.is_dir() {
         return Err(format!("轨迹目录不存在：{}", logs_dir.display()));
     }
-    let prefix = format!("{session_id}.");
-    let exact = format!("{session_id}.jsonl");
+    let prefix = format!("{safe_id}.");
+    let exact = format!("{safe_id}.jsonl");
     let mut files: Vec<PathBuf> = fs::read_dir(&logs_dir)
         .map_err(|e| format!("读取轨迹目录失败：{e}"))?
         .flatten()
@@ -87,7 +89,12 @@ pub fn load_session_events(base: &Path, session_id: &str) -> Result<Vec<SessionE
             let Some(name) = p.file_name().and_then(|s| s.to_str()) else {
                 return false;
             };
-            name == exact || (name.starts_with(&prefix) && name.ends_with(".jsonl"))
+            if name == exact {
+                return true;
+            }
+            name.strip_prefix(&prefix)
+                .and_then(|rest| rest.strip_suffix(".jsonl"))
+                .is_some_and(|num| !num.is_empty() && num.parse::<u64>().is_ok())
         })
         .collect();
     files.sort();
@@ -305,11 +312,13 @@ fn parse_jsonl_file(path: &Path, out: &mut Vec<SessionEvent>) -> Result<(), Stri
     let file = File::open(path).map_err(|e| format!("打开轨迹文件失败（{}）：{e}", path.display()))?;
     let mut reader = BufReader::new(file);
     let mut line_buf = Vec::new();
-    while let Ok(Some((_, truncated))) = crate::jsonl_log::read_jsonl_line_bounded(
+    while let Some((_, truncated)) = crate::jsonl_log::read_jsonl_line_bounded(
         &mut reader,
         &mut line_buf,
         crate::jsonl_log::MAX_LOG_LINE_BYTES,
-    ) {
+    )
+    .map_err(|e| format!("读取轨迹文件失败（{}）：{e}", path.display()))?
+    {
         if truncated {
             continue;
         }
@@ -404,6 +413,54 @@ mod tests {
         );
         assert_eq!(violations.len(), 2);
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn load_session_events_matches_only_numeric_rotations_and_rejects_invalid_ids() {
+        let root = std::env::temp_dir().join(format!(
+            "mio_eval_seg_test_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let logs = root.join("session_logs");
+        fs::create_dir_all(&logs).unwrap();
+        let line_a = serde_json::to_string(&SessionEvent {
+            seq: 1,
+            ts: 1,
+            session_id: "sess".into(),
+            event_type: "turn/start".into(),
+            payload: json!({}),
+        })
+        .unwrap();
+        let line_rot = serde_json::to_string(&SessionEvent {
+            seq: 0,
+            ts: 0,
+            session_id: "sess".into(),
+            event_type: "turn/start".into(),
+            payload: json!({}),
+        })
+        .unwrap();
+        let line_other = serde_json::to_string(&SessionEvent {
+            seq: 99,
+            ts: 99,
+            session_id: "sess.other".into(),
+            event_type: "turn/error".into(),
+            payload: json!({}),
+        })
+        .unwrap();
+        fs::write(logs.join("sess.jsonl"), format!("{line_a}\n")).unwrap();
+        fs::write(logs.join("sess.1.jsonl"), format!("{line_rot}\n")).unwrap();
+        fs::write(logs.join("sess.other.jsonl"), format!("{line_other}\n")).unwrap();
+
+        let evs = load_session_events(&root, "sess").unwrap();
+        assert_eq!(evs.len(), 2);
+        assert_eq!(evs[0].seq, 0);
+        assert_eq!(evs[1].seq, 1);
+
+        assert!(load_session_events(&root, "../evil").is_err());
         let _ = fs::remove_dir_all(&root);
     }
 }
