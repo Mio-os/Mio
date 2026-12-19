@@ -149,12 +149,12 @@ class CrashReportStore(private val context: Context) {
         }
     }
 
-    // 系统缓冲兜底转储：logcat -d 末段，读取线程限时，超时强杀
+    // 系统缓冲兜底转储：logcat -d 末段，合并 stderr 防管道死锁，读取线程限时，超时强杀
     private fun dumpLogcatBuffer(id: String) {
         runCatching {
-            val process = Runtime.getRuntime().exec(
-                arrayOf("logcat", "-d", "-v", "threadtime", "-t", LogcatDumpLines.toString())
-            )
+            val process = ProcessBuilder(
+                "logcat", "-d", "-v", "threadtime", "-t", LogcatDumpLines.toString()
+            ).redirectErrorStream(true).start()
             val target = dumpLogFileRaw(id)
             val copyThread = Thread {
                 runCatching {
@@ -167,6 +167,7 @@ class CrashReportStore(private val context: Context) {
             // 超时即强杀，崩溃线程绝不无限等待
             copyThread.join(DumpTimeoutMs)
             process.destroy()
+            if (process.isAlive) process.destroyForcibly()
         }
     }
 
