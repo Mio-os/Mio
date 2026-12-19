@@ -53,6 +53,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -271,7 +273,7 @@ fun VideoThumbnail(file: File, modifier: Modifier = Modifier) {
                 .take(12)
                 .joinToString("") { "%02x".format(it) }
             val cover = cache.resolve("video-covers/$coverKey.jpg")
-            android.graphics.BitmapFactory.decodeFile(cover.path) ?: runCatching {
+            android.graphics.BitmapFactory.decodeFile(cover.path) ?: runSuspendCatching {
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(file.path)
@@ -281,7 +283,7 @@ fun VideoThumbnail(file: File, modifier: Modifier = Modifier) {
                         retriever.getFrameAtTime(0)
                     })?.also { frame ->
                         cover.parentFile?.mkdirs()
-                        val tmp = File(cover.parentFile, "$coverKey.tmp")
+                        val tmp = File(cover.parentFile, "$coverKey.${System.nanoTime()}.tmp")
                         try {
                             tmp.outputStream().use { frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
                             if (!tmp.renameTo(cover)) {
@@ -290,13 +292,14 @@ fun VideoThumbnail(file: File, modifier: Modifier = Modifier) {
                             }
                         } catch (t: Throwable) {
                             tmp.delete()
+                            frame.recycle()
                             throw t
                         }
                     }
                 } finally {
                     retriever.release()
                 }
-            }.getOrNull()
+            }.onFailure { MineLog.w("VideoThumbnail", "提取本地视频缩略图失败：${file.name}", it) }.getOrNull()
         }
     }
     bitmap?.let { Image(it.asImageBitmap(), null, modifier, contentScale = ContentScale.Crop) }
