@@ -320,8 +320,5 @@ pub(crate) fn profile_id(v: &Value) -> String {
 }
 
 fn load_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+    crate::node_stores::read_json_bounded(path, 4 * 1024 * 1024).unwrap_or_default()
 }

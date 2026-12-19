@@ -1,6 +1,6 @@
 //! 用户资料与头像持久化存储（严格限制头像路径落于 `avatar_dir` 内部并强制 10 MiB 体积上限）。
 
-use crate::node_stores::now_ms;
+use crate::node_stores::{now_ms, read_json_bounded};
 use mio_db::MioDb;
 use mio_model::{UserProfileDto, UserProfilePatchDto};
 use serde::{Deserialize, Serialize};
@@ -48,10 +48,8 @@ impl UserProfileStore {
     pub fn open(data_dir: &Path) -> Self {
         let file_path = data_dir.join("user_profile.json");
         let avatar_dir = data_dir.join("avatars");
-        let loaded: PersistedUserProfile = fs::read_to_string(&file_path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let loaded: PersistedUserProfile =
+            read_json_bounded(&file_path, 1024 * 1024).unwrap_or_default();
         Self {
             db: None,
             file_path,
@@ -84,9 +82,8 @@ impl UserProfileStore {
                 },
                 false,
             )
-        } else if let Some(legacy) = fs::read_to_string(&file_path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<PersistedUserProfile>(&s).ok())
+        } else if let Some(legacy) =
+            read_json_bounded::<PersistedUserProfile>(&file_path, 1024 * 1024)
         {
             (legacy, true)
         } else {
@@ -111,18 +108,25 @@ impl UserProfileStore {
 
     pub fn patch(&self, req: &UserProfilePatchDto) -> Result<UserProfileDto, String> {
         let mut guard = self.state.lock().expect("user profile lock poisoned");
+        let mut next = guard.clone();
         if let Some(name) = &req.name {
-            guard.name = name.clone();
+            next.name = name.clone();
         }
         if let Some(persona) = &req.persona {
-            guard.persona = persona.clone();
+            next.persona = persona.clone();
         }
-        if req.clear_avatar {
-            self.remove_contained_avatar(&guard.avatar_path, None, "clear_remove");
-            guard.avatar_path.clear();
-            guard.avatar_version.clear();
+        let old_avatar_to_remove = if req.clear_avatar {
+            next.avatar_path.clear();
+            next.avatar_version.clear();
+            Some(guard.avatar_path.clone())
+        } else {
+            None
+        };
+        self.persist_locked(&next)?;
+        if let Some(old) = old_avatar_to_remove {
+            self.remove_contained_avatar(&old, None, "clear_remove");
         }
-        self.persist_locked(&guard)?;
+        *guard = next;
         Ok(self.to_dto(&guard))
     }
 
@@ -181,12 +185,18 @@ impl UserProfileStore {
         let new_canon = fs::canonicalize(&out).ok();
 
         let mut guard = self.state.lock().expect("user profile lock poisoned");
-        let old = std::mem::replace(&mut guard.avatar_path, out.to_string_lossy().to_string());
+        let mut next = guard.clone();
+        next.avatar_path = out.to_string_lossy().to_string();
+        next.avatar_version = format!("{now}");
+        if let Err(err) = self.persist_locked(&next) {
+            let _ = fs::remove_file(&out);
+            return Err(err);
+        }
+        let old = std::mem::replace(&mut guard.avatar_path, next.avatar_path);
+        guard.avatar_version = next.avatar_version;
         if !old.is_empty() && old != guard.avatar_path {
             self.remove_contained_avatar(&old, new_canon.as_deref(), "replace_remove");
         }
-        guard.avatar_version = format!("{now}");
-        self.persist_locked(&guard)?;
         Ok(self.to_dto(&guard))
     }
 
@@ -211,11 +221,7 @@ impl UserProfileStore {
                 .map_err(|e| e.to_string())?;
             return Ok(());
         }
-        if let Some(p) = self.file_path.parent() {
-            fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
-        let json = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-        fs::write(&self.file_path, json).map_err(|e| e.to_string())
+        crate::creation_workers::atomic_write_json(&self.file_path, state)
     }
 
     fn to_dto(&self, p: &PersistedUserProfile) -> UserProfileDto {

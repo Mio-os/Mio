@@ -112,38 +112,50 @@ impl ToolSettingsStore {
 
     pub fn set_vercel_key(&self, key: &str) -> Result<(), String> {
         let mut g = self.state.lock().expect("tool settings lock poisoned");
-        g.vercel_gateway_api_key = key.trim().to_string();
-        self.persist_locked(&g)
+        let mut next = g.clone();
+        next.vercel_gateway_api_key = key.trim().to_string();
+        self.persist_locked(&next)?;
+        *g = next;
+        Ok(())
     }
 
     pub fn set_hanime_cookie(&self, cookie: &str) -> Result<(), String> {
         let mut g = self.state.lock().expect("tool settings lock poisoned");
-        g.hanime_cookie = cookie.trim().to_string();
-        self.persist_locked(&g)
+        let mut next = g.clone();
+        next.hanime_cookie = cookie.trim().to_string();
+        self.persist_locked(&next)?;
+        *g = next;
+        Ok(())
     }
 
     pub fn set_mcp_long_task(&self, server_id: &str, enabled: bool) -> Result<(), String> {
         let mut g = self.state.lock().expect("tool settings lock poisoned");
+        let mut next = g.clone();
         if enabled {
-            g.mcp_long_task_server_ids.insert(server_id.to_string());
+            next.mcp_long_task_server_ids.insert(server_id.to_string());
         } else {
-            g.mcp_long_task_server_ids.remove(server_id);
+            next.mcp_long_task_server_ids.remove(server_id);
         }
-        self.persist_locked(&g)
+        self.persist_locked(&next)?;
+        *g = next;
+        Ok(())
     }
 
     pub fn set_mcp_oauth_token(&self, server_id: &str, token_json: Option<&str>) -> Result<(), String> {
         let mut g = self.state.lock().expect("tool settings lock poisoned");
+        let mut next = g.clone();
         match token_json.map(str::trim).filter(|s| !s.is_empty()) {
             Some(tok) => {
-                g.mcp_o_auth_tokens
+                next.mcp_o_auth_tokens
                     .insert(server_id.to_string(), tok.to_string());
             }
             None => {
-                g.mcp_o_auth_tokens.remove(server_id);
+                next.mcp_o_auth_tokens.remove(server_id);
             }
         }
-        self.persist_locked(&g)
+        self.persist_locked(&next)?;
+        *g = next;
+        Ok(())
     }
 
     pub fn authorized_oauth_servers(&self) -> BTreeSet<String> {
@@ -207,9 +219,6 @@ impl ToolSettingsStore {
             }
             return Ok(());
         }
-        if let Some(p) = self.file_path.parent() {
-            fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
         let mut to_save = state.clone();
         if let Some(ref c) = self.cipher {
             to_save.vercel_gateway_api_key = c.try_encrypt(&to_save.vercel_gateway_api_key)?;
@@ -218,9 +227,20 @@ impl ToolSettingsStore {
                 *val = c.try_encrypt(val)?;
             }
         }
-        let json = serde_json::to_string_pretty(&to_save).map_err(|e| e.to_string())?;
-        fs::write(&self.file_path, json).map_err(|e| e.to_string())
+        crate::creation_workers::atomic_write_json(&self.file_path, &to_save)
     }
+}
+
+pub(crate) fn read_json_bounded<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    max_bytes: u64,
+) -> Option<T> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > max_bytes {
+        return None;
+    }
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
 }
 
 fn decrypt_opt(cipher: Option<&ApiKeyCipher>, raw: &str) -> String {
@@ -231,9 +251,7 @@ fn decrypt_opt(cipher: Option<&ApiKeyCipher>, raw: &str) -> String {
 }
 
 fn read_legacy_tool_settings(path: &Path, cipher: Option<&ApiKeyCipher>) -> Option<ToolSettingsDto> {
-    let mut loaded: ToolSettingsDto = fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())?;
+    let mut loaded: ToolSettingsDto = read_json_bounded(path, 2 * 1024 * 1024)?;
     if let Some(c) = cipher {
         loaded.vercel_gateway_api_key = c.decrypt(&loaded.vercel_gateway_api_key);
         loaded.hanime_cookie = c.decrypt(&loaded.hanime_cookie);
@@ -252,9 +270,8 @@ pub fn open_tool_descriptions_with_db(data_dir: &Path, db: MioDb) -> ToolDescrip
         .unwrap_or_default();
     let initial: HashMap<String, String> = if !rows.is_empty() {
         rows.into_iter().collect()
-    } else if let Some(legacy) = fs::read_to_string(&legacy_path)
-        .ok()
-        .and_then(|s| serde_json::from_str::<HashMap<String, String>>(&s).ok())
+    } else if let Some(legacy) =
+        read_json_bounded::<HashMap<String, String>>(&legacy_path, 2 * 1024 * 1024)
     {
         for (k, v) in &legacy {
             let _ = db.upsert_server_setting(NS_TOOL_DESCRIPTION, k, v);
@@ -292,10 +309,8 @@ pub fn open_web_search_with_db(data_dir: &Path, db: MioDb) -> WebSearchStore {
             .map(|s| s.services)
             .unwrap_or_default(),
         None => {
-            let legacy: Vec<WebSearchService> = fs::read_to_string(&legacy_path)
-                .ok()
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_default();
+            let legacy: Vec<WebSearchService> =
+                read_json_bounded(&legacy_path, 2 * 1024 * 1024).unwrap_or_default();
             if !legacy.is_empty() {
                 if let Ok(encoded) = serde_json::to_string(&WebSearchSettings {
                     services: legacy.clone(),
