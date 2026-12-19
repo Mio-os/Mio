@@ -132,8 +132,12 @@ fn compute_usage_stats_as_of(conn: &Connection, today_date: NaiveDate) -> Result
                 None
             };
             let is_today = day.as_deref() == Some(today_key.as_str());
-            let is_7d = day.as_deref().is_some_and(|d| d >= d7_key.as_str());
-            let is_30d = day.as_deref().is_some_and(|d| d >= d30_key.as_str());
+            let is_7d = day
+                .as_deref()
+                .is_some_and(|d| d >= d7_key.as_str() && d <= today_key.as_str());
+            let is_30d = day
+                .as_deref()
+                .is_some_and(|d| d >= d30_key.as_str() && d <= today_key.as_str());
             let Some(parsed_role) = mio_model::ChatRole::try_parse_db(&role) else {
                 continue;
             };
@@ -281,17 +285,25 @@ pub fn compute_storage_stats(
     let mut per_asst: HashMap<String, AssistantUsage> = HashMap::new();
 
     {
+        // SQLite 侧直接按 assistant_id 聚合字节数与字符数，避免把整库所有 message_part.content 整段拷入 Rust 内存
         let mut stmt = conn.prepare(
-            "SELECT COALESCE(s.assistant_id, ''), mp.content
+            "SELECT COALESCE(s.assistant_id, ''),
+                    COALESCE(SUM(LENGTH(CAST(mp.content AS BLOB))), 0),
+                    COALESCE(SUM(LENGTH(mp.content)), 0)
              FROM message_part mp
              INNER JOIN message m ON mp.message_id = m.id
              INNER JOIN session s ON m.session_id = s.id
-             WHERE mp.type != 'native_state'",
+             WHERE mp.type != 'native_state'
+             GROUP BY COALESCE(s.assistant_id, '')",
         )?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-        for (aid, content) in rows.flatten() {
-            let b = content.len() as i64;
-            let c = content.chars().count() as i64;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })?;
+        for (aid, b, c) in rows.flatten() {
             text_bytes += b;
             text_char_count += c;
             if !aid.is_empty() {
@@ -560,5 +572,60 @@ mod tests {
         assert_eq!(stats.text_char_count, 5);
         assert_eq!(stats.assistant_usages.len(), 1);
         assert_eq!(stats.assistant_usages[0].text_bytes, 5);
+    }
+
+    #[test]
+    fn storage_stats_counts_multibyte_utf8_bytes_and_chars_accurately_and_usage_excludes_future_days()
+    {
+        let conn = Connection::open_in_memory().unwrap();
+        ensure_core_schema(&conn).unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 12, 14).unwrap();
+        let today_ms = local_noon_ms(today);
+        let future_ms = local_noon_ms(today + Duration::days(3));
+
+        conn.execute(
+            "INSERT INTO assistant(id, name, avatar, description, personality, scenario, first_message, mes_examples, alternate_greetings, sort_order, created_at, updated_at)
+             VALUES('a1', 'Mio', '', '', '', '', '', '', '[]', 0, 100, 100)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO session(id, assistant_id, title, created_at, updated_at, pinned, session_type, depth, workspace_cwd, workspace_binding_id)
+             VALUES('s1', 'a1', 'test', ?1, ?1, 0, 'MAIN', 0, '', '')",
+            [today_ms],
+        )
+        .unwrap();
+        let stats_json = r#"{"usage":{"promptTokens":100,"completionTokens":50,"cachedTokens":0},"stats":{"requestCount":1}}"#;
+        conn.execute(
+            "INSERT INTO message(id, session_id, role, slot_id, slot_order, version_index, is_selected, preview, created_at, stats_json)
+             VALUES('m-today', 's1', 'Assistant', 'sl1', 0, 0, 1, 'hi', ?1, ?2),
+                   ('m-future', 's1', 'Assistant', 'sl2', 1, 0, 1, 'future', ?3, ?2)",
+            rusqlite::params![today_ms, stats_json, future_ms],
+        )
+        .unwrap();
+        // ASCII (1B) + 2 CJK chars (6B) + 4-byte Emoji 🚀 (4B) = 11 bytes, 4 chars
+        let sample = "A你好🚀";
+        assert_eq!(sample.len(), 11);
+        assert_eq!(sample.chars().count(), 4);
+        conn.execute(
+            "INSERT INTO message_part(id, message_id, type, part_index, content)
+             VALUES('p1', 'm-today', 'text', 0, ?1)",
+            rusqlite::params![sample],
+        )
+        .unwrap();
+
+        let storage = compute_storage_stats(&conn, 0, 0, 0, 0).unwrap();
+        assert_eq!(storage.text_bytes, 11);
+        assert_eq!(storage.text_char_count, 4);
+        assert_eq!(storage.assistant_usages[0].text_bytes, 11);
+
+        // 未来日期的消息仍计入 total，但不得污染 today / last7_days / last30_days
+        let usage = compute_usage_stats_as_of(&conn, today).unwrap();
+        assert_eq!(usage.total.assistant_messages, 2);
+        assert_eq!(usage.today.assistant_messages, 1);
+        assert_eq!(usage.last7_days.assistant_messages, 1);
+        assert_eq!(usage.last30_days.assistant_messages, 1);
+        assert_eq!(usage.last7_days.prompt_tokens, 100);
+        assert_eq!(usage.last30_days.prompt_tokens, 100);
     }
 }

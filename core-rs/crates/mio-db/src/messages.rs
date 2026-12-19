@@ -86,25 +86,27 @@ pub fn get_window(
     req: &TimelineWindowRequest,
     blob_store: Option<&MessagePartBlobStore>,
 ) -> Result<TimelineWindow, DbError> {
-    let full = get_timeline(conn, session_id, blob_store)?;
-    let total = full.messages.len();
-    if total == 0 {
+    let rows = load_session_rows(conn, session_id)?;
+    if rows.is_empty() {
         return Ok(TimelineWindow {
-            timeline: full,
+            timeline: SessionTimeline::default(),
             has_older: false,
             newer_count: 0,
             restored_anchor_id: None,
         });
     }
+    let selected = flatten_timeline(&rows);
+    let all_versions = build_versions(&rows);
+    let total = selected.len();
 
     let anchor_idx = req
         .anchor_id
         .as_deref()
-        .and_then(|id| full.messages.iter().position(|m| m.id == id))
+        .and_then(|id| selected.iter().position(|m| m.id == id))
         .or_else(|| {
             req.fallback_id
                 .as_deref()
-                .and_then(|id| full.messages.iter().position(|m| m.id == id))
+                .and_then(|id| selected.iter().position(|m| m.id == id))
         });
 
     let (start, end, restored_anchor) = match req.mode {
@@ -123,10 +125,10 @@ pub fn get_window(
             let end = req
                 .last_id
                 .as_deref()
-                .and_then(|id| full.messages.iter().position(|m| m.id == id))
+                .and_then(|id| selected.iter().position(|m| m.id == id))
                 .map(|i| (i + 1).max(start + 1).min(total))
                 .unwrap_or(total);
-            (start, end, anchor_idx.map(|i| full.messages[i].id.clone()))
+            (start, end, anchor_idx.map(|i| selected[i].id.clone()))
         }
         TimelineWindowMode::Around => {
             if let Some(idx) = anchor_idx {
@@ -134,7 +136,7 @@ pub fn get_window(
                 let start = idx.saturating_sub(half);
                 let end = (start + WINDOW_PAGE_SIZE).min(total);
                 let start = end.saturating_sub(WINDOW_PAGE_SIZE);
-                (start, end, Some(full.messages[idx].id.clone()))
+                (start, end, Some(selected[idx].id.clone()))
             } else {
                 let start = total.saturating_sub(WINDOW_PAGE_SIZE);
                 (start, total, None)
@@ -142,10 +144,18 @@ pub fn get_window(
         }
     };
 
-    let slice = full.messages[start..end].to_vec();
+    // 仅水合窗口切片内的 message_part（避免长会话窗口分页时把几百条历史消息与大 Blob 全拉进内存）
+    let slice_rows = &selected[start..end];
+    let slice_ids: Vec<&str> = slice_rows.iter().map(|r| r.id.as_str()).collect();
+    let parts_map = load_parts_for_message_ids(conn, &slice_ids, blob_store)?;
+    let slice: Vec<ChatMessage> = slice_rows
+        .iter()
+        .cloned()
+        .map(|row| row_to_domain(row, &parts_map))
+        .collect();
     let mut versions = BTreeMap::new();
     for msg in &slice {
-        if let Some(v) = full.versions.get(&msg.id) {
+        if let Some(v) = all_versions.get(&msg.id) {
             versions.insert(msg.id.clone(), v.clone());
         }
     }
@@ -169,7 +179,7 @@ pub fn get_message(
     let Some(row) = load_row_by_id(conn, message_id)? else {
         return Ok(None);
     };
-    let parts_map = load_parts_for_session(conn, &row.session_id, blob_store)?;
+    let parts_map = load_parts_for_message_ids(conn, &[row.id.as_str()], blob_store)?;
     Ok(Some(row_to_domain(row, &parts_map)))
 }
 
@@ -220,7 +230,8 @@ pub fn list_message_versions(
     if rows.is_empty() {
         return Ok(Vec::new());
     }
-    let parts_map = load_parts_for_session(conn, &row.session_id, blob_store)?;
+    let row_ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
+    let parts_map = load_parts_for_message_ids(conn, &row_ids, blob_store)?;
     Ok(rows
         .into_iter()
         .map(|r| row_to_domain(r, &parts_map))
@@ -342,6 +353,50 @@ fn build_versions(rows: &[MessageRow]) -> BTreeMap<String, Vec<String>> {
     out
 }
 
+fn load_parts_for_message_ids(
+    conn: &Connection,
+    message_ids: &[&str],
+    blob_store: Option<&MessagePartBlobStore>,
+) -> Result<HashMap<String, Vec<ChatMessagePart>>, DbError> {
+    let mut map: HashMap<String, Vec<ChatMessagePart>> = HashMap::new();
+    if message_ids.is_empty() {
+        return Ok(map);
+    }
+    let mut stmt = conn.prepare(
+        "SELECT message_id, type, content, name, created_at, finished_at,
+                arguments, folded_from_id, folded_to_id, tool_call_id, signature
+         FROM message_part
+         WHERE message_id = ?1
+         ORDER BY part_index ASC",
+    )?;
+    for &mid in message_ids {
+        let rows = stmt.query_map(params![mid], map_part_row)?;
+        for item in rows {
+            let p = item?;
+            if let Some(decoded) = decode_part(&p, blob_store) {
+                map.entry(p.message_id).or_default().push(decoded);
+            }
+        }
+    }
+    Ok(map)
+}
+
+fn map_part_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<PartRow> {
+    Ok(PartRow {
+        message_id: r.get(0)?,
+        part_type: r.get(1)?,
+        content: r.get(2)?,
+        name: r.get(3)?,
+        created_at: r.get(4)?,
+        finished_at: r.get(5)?,
+        arguments: r.get(6)?,
+        folded_from_id: r.get(7)?,
+        folded_to_id: r.get(8)?,
+        tool_call_id: r.get(9)?,
+        signature: r.get(10)?,
+    })
+}
+
 fn load_parts_for_session(
     conn: &Connection,
     session_id: &str,
@@ -355,21 +410,7 @@ fn load_parts_for_session(
          WHERE m.session_id = ?1
          ORDER BY p.message_id ASC, p.part_index ASC",
     )?;
-    let rows = stmt.query_map(params![session_id], |r| {
-        Ok(PartRow {
-            message_id: r.get(0)?,
-            part_type: r.get(1)?,
-            content: r.get(2)?,
-            name: r.get(3)?,
-            created_at: r.get(4)?,
-            finished_at: r.get(5)?,
-            arguments: r.get(6)?,
-            folded_from_id: r.get(7)?,
-            folded_to_id: r.get(8)?,
-            tool_call_id: r.get(9)?,
-            signature: r.get(10)?,
-        })
-    })?;
+    let rows = stmt.query_map(params![session_id], map_part_row)?;
     let mut map: HashMap<String, Vec<ChatMessagePart>> = HashMap::new();
     for item in rows {
         let p = item?;
