@@ -47,6 +47,8 @@ import com.mine.mio.core.server.api.ToolDescriptionOverrideDto
 import com.mine.mio.core.server.api.ToolSettingsDto
 import com.mine.mio.core.server.api.WebSearchExecuteDto
 import com.mine.mio.core.server.api.WebSearchSaveDto
+import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.readStreamBounded
 import com.mine.mio.core.server.api.WebSearchToggleDto
 import java.io.File
 import java.io.InputStream
@@ -382,15 +384,50 @@ internal class RemotePluginStore(
     }
 
     override fun resolveUiAsset(pluginId: String, relativePath: String): File? {
-        val clean = relativePath.trimStart('/')
-        if (clean.isEmpty() || clean.contains("..")) return null
+        val target = resolveSafeUiCacheTarget(uiCacheDir, pluginId, relativePath) ?: return null
+        val clean = relativePath.trim().replace('\\', '/').trimStart('/')
         val bytes = runCatching {
-            client.openGetStreamBlocking("/plugins/${enc(pluginId)}/ui-asset?path=${enc(clean)}").use { it.readBytes() }
+            client.openGetStreamBlocking("/plugins/${enc(pluginId)}/ui-asset?path=${enc(clean)}").use {
+                readStreamBounded(it, maxBytes = MAX_PLUGIN_UI_ASSET_BYTES, label = "插件界面资源")
+            }
         }.getOrNull() ?: return null
-        val target = File(File(uiCacheDir, pluginId), clean)
         target.parentFile?.mkdirs()
-        target.writeBytes(bytes)
-        return target
+        val tmp = File(target.parentFile, "${target.name}.${System.nanoTime()}.tmp")
+        return try {
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            target
+        } catch (t: Throwable) {
+            tmp.delete()
+            MineLog.w("RemotePluginHost", "缓存插件界面资源失败（$pluginId/$clean）：${t.message}")
+            null
+        }
+    }
+
+    internal companion object {
+        internal const val MAX_PLUGIN_UI_ASSET_BYTES = 16 * 1024 * 1024
+
+        internal fun resolveSafeUiCacheTarget(uiCacheDir: File, pluginId: String, relativePath: String): File? {
+            val safeId = pluginId.trim()
+            if (safeId.isEmpty() || safeId.length > 128 || !safeId.matches(Regex("[A-Za-z0-9._-]+")) ||
+                safeId == "." || safeId == ".." || safeId.contains("..")
+            ) return null
+            val clean = relativePath.trim().replace('\\', '/').trimStart('/')
+            if (clean.isEmpty() || clean.contains('\u0000') || clean.contains(':')) return null
+            val segments = clean.split('/')
+            if (segments.any { it.isEmpty() || it == "." || it == ".." }) return null
+            val rootCanon = uiCacheDir.canonicalFile
+            val pluginRoot = File(rootCanon, safeId).canonicalFile
+            val rootPrefix = if (rootCanon.path.endsWith(File.separator)) rootCanon.path else "${rootCanon.path}${File.separator}"
+            if (!pluginRoot.path.startsWith(rootPrefix)) return null
+            val target = File(pluginRoot, clean).canonicalFile
+            val pluginPrefix = if (pluginRoot.path.endsWith(File.separator)) pluginRoot.path else "${pluginRoot.path}${File.separator}"
+            if (!target.path.startsWith(pluginPrefix)) return null
+            return target
+        }
     }
 
     override suspend fun invokeUiAction(pluginId: String, fn: String, args: JsonObject): JsonElement =
