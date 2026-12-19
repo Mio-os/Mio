@@ -16,6 +16,8 @@ import {
   type StyleKitDefinition,
   type SurfacePackRecipe,
 } from "@/designsystem";
+import { ModelEditorPanel } from "@/features/provider/ModelEditorPanel";
+import { PreferenceGeneralLayoutPanel } from "@/features/settings/PreferenceOtherPanels";
 import { PreferenceVisualPanel } from "@/features/settings/PreferenceVisualPanel";
 import { ShellFrameHost } from "@/shell/ShellFrameHost";
 import { useThemeStore } from "@/store/themeStore";
@@ -93,47 +95,77 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     }
   });
 
-  it("4 层正交独立：切换当前 UI 风格材质与微调不覆写外置配色/明暗，切配色不覆写 UI 风格与材质", () => {
+  it("4 层正交独立：外观页不含重复颜色模式与表面材质，颜色模式收口至通用与布局，模型基本配置三卡精排", () => {
     useThemeStore.getState().setColorMode("dark");
     useThemeStore.getState().selectPresetColor("pine_ink");
     useThemeStore.getState().setInkPackId("jade_ink");
 
-    render(<PreferenceVisualPanel />);
+    const { unmount } = render(<PreferenceVisualPanel />);
     expect(screen.getByText("UI 风格")).toBeTruthy();
     expect(screen.getByText("Mio 流体画框")).toBeTruthy();
     expect(screen.getByText("主题配色")).toBeTruthy();
+    // 反例守门：外观页严禁回流颜色模式与表面材质/微调面板
+    expect(screen.queryByText("颜色模式")).toBeNull();
+    expect(screen.queryByText("跟随系统")).toBeNull();
+    expect(screen.queryByText("表面材质")).toBeNull();
+    expect(screen.queryByText("微调")).toBeNull();
+    expect(screen.queryByText("玻璃")).toBeNull();
+    unmount();
 
-    // 在「UI 风格」内部切换材质为「纯色」，并展开「微调」直接改描边：完全不覆写外置配色与明暗
-    const surfaceLabel = screen.getByText("表面材质");
-    const surfaceBar = surfaceLabel.parentElement?.parentElement?.parentElement;
-    expect(surfaceBar).toBeTruthy();
-    fireEvent.click(within(surfaceBar!).getByRole("tab", { name: "纯色" }));
-
+    // 颜色模式位于「通用与布局」首项，切换明暗不覆写配色与 UI 风格
+    const { unmount: unmountGeneral } = render(<PreferenceGeneralLayoutPanel />);
+    expect(screen.getByText("颜色模式")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "浅色" }));
     let state = useThemeStore.getState();
+    expect(state.colorMode).toBe("light");
+    expect(state.presetId).toBe("pine_ink");
+    expect(state.inkPackId).toBe("jade_ink");
     expect(state.styleKitId).toBe("mio_fluid");
+    unmountGeneral();
+
+    // Store 底层三层正交与持久化仍完整可用
+    useThemeStore.getState().selectStyleSurfacePreset("clean");
+    state = useThemeStore.getState();
     expect(state.activeSurfaceRecipe.baseKind).toBe("solid");
     expect(state.isSurfaceCustomized).toBe(true);
     expect(state.presetId).toBe("pine_ink");
-    expect(state.inkPackId).toBe("jade_ink");
-    expect(state.colorMode).toBe("dark");
-
-    // 展开内联微调并验证实时预览区无模态弹窗
-    fireEvent.click(within(surfaceBar!).getByRole("button", { name: "微调" }));
-    expect(screen.getByTestId("style-surface-live-preview")).toBeTruthy();
-    expect(document.querySelector(".mio-modal-backdrop")).toBeNull();
-
-    // 持久化重载后仍保留当前风格的材质微调与外置配色
     useThemeStore.getState().reloadFromStorage();
     expect(useThemeStore.getState().activeSurfaceRecipe.baseKind).toBe("solid");
-    expect(useThemeStore.getState().presetId).toBe("pine_ink");
+    useThemeStore.getState().resetStyleSurface();
+    expect(useThemeStore.getState().isSurfaceCustomized).toBe(false);
+    expect(useThemeStore.getState().activeSurfaceRecipe.baseKind).toBe("glass");
 
-    // 一键「恢复默认」仅还原当前 UI 风格材质，外置配色与明暗不受影响
-    fireEvent.click(within(surfaceBar!).getByRole("button", { name: "恢复默认" }));
-    state = useThemeStore.getState();
-    expect(state.isSurfaceCustomized).toBe(false);
-    expect(state.activeSurfaceRecipe.baseKind).toBe("glass");
-    expect(state.presetId).toBe("pine_ink");
-    expect(state.colorMode).toBe("dark");
+    // 模型编辑「基本配置」三卡精排且不回流旧 max_tokens 提示
+    render(
+      <ModelEditorPanel
+        provider={{
+          id: "p1",
+          name: "OpenAI",
+          type: "OpenAI",
+          baseUrl: "https://api.openai.com/v1",
+          apiKey: "sk-test",
+          path: "",
+          enabled: true,
+          thinkingPassback: true,
+          protocolConfig: "",
+        }}
+        model={{
+          id: "m1",
+          wireId: "gpt-5",
+          name: "GPT-5",
+          providerId: "p1",
+          type: "CHAT",
+          contextTokens: 128000,
+          inputModalities: ["TEXT", "IMAGE"],
+        }}
+        onBack={() => {}}
+        onSave={async () => {}}
+      />,
+    );
+    expect(screen.getByText("基本信息")).toBeTruthy();
+    expect(screen.getByText("对话参数")).toBeTruthy();
+    expect(screen.getByText("多模态与能力")).toBeTruthy();
+    expect(screen.queryByText(/max_tokens/)).toBeNull();
   });
 
   it("ShellFrameHost 按当前骨相 shellVariant 真实派发外壳并渲染子舞台", () => {

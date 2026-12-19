@@ -401,7 +401,8 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     await waitFor(() => expect(screen.getByText("消息生成时的头像涌动")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("tab", { name: "通用与布局" }));
-    await waitFor(() => expect(screen.getByText("启动逻辑")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("颜色模式")).toBeInTheDocument());
+    expect(screen.getByText("启动默认打开页面")).toBeInTheDocument();
     expect(screen.getByText("桌面版面宽距")).toBeInTheDocument();
   });
 
