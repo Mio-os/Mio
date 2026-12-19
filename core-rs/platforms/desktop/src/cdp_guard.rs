@@ -69,7 +69,78 @@ pub fn is_profile_locked(profile_dir: &Path) -> bool {
     }
 }
 
-/// 校验进程镜像名与命令行是否确实为挂载当前 `profile_dir` 的 Chromium / Chrome / Edge 实例（纯字面量匹配，防 PID 复用误杀与正则注入）。
+fn normalize_dir_token(raw: &str) -> String {
+    let trimmed = raw
+        .trim()
+        .strip_prefix(r"\\?\")
+        .unwrap_or(raw.trim())
+        .trim_end_matches(['/', '\\']);
+    #[cfg(target_os = "windows")]
+    {
+        trimmed.replace('/', "\\").to_ascii_lowercase()
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        trimmed.to_string()
+    }
+}
+
+/// 精确提取命令行中的 `--user-data-dir` 参数值，并与 `profile_dir` 做严格目录相等比对，
+/// 彻底避免前缀碰撞（如 `browser_profile` 误杀 `browser_profile_2`）或 URL 参数携带路径误杀个人浏览器。
+pub fn cmdline_matches_user_data_dir(cmdline: &str, profile_dir: &Path) -> bool {
+    let target = normalize_dir_token(&profile_dir.to_string_lossy());
+    if target.len() < 8 {
+        return false;
+    }
+    let lower = cmdline.to_ascii_lowercase();
+    let flag = "--user-data-dir";
+    let mut offset = 0usize;
+    while let Some(rel) = lower[offset..].find(flag) {
+        let idx = offset + rel;
+        let boundary_before = idx == 0
+            || cmdline.as_bytes()[idx - 1].is_ascii_whitespace()
+            || cmdline.as_bytes()[idx - 1] == b'"';
+        let after_flag = idx + flag.len();
+        offset = after_flag;
+        if !boundary_before || after_flag >= cmdline.len() {
+            continue;
+        }
+        let rest = &cmdline[after_flag..];
+        let val_slice = if let Some(after_eq) = rest.strip_prefix('=') {
+            after_eq
+        } else if rest.starts_with(char::is_whitespace) {
+            rest.trim_start()
+        } else {
+            continue;
+        };
+        let extracted = if let Some(quoted) = val_slice.strip_prefix('"') {
+            match quoted.find('"') {
+                Some(end) => &quoted[..end],
+                None => quoted,
+            }
+        } else if let Some(quoted) = val_slice.strip_prefix('\'') {
+            match quoted.find('\'') {
+                Some(end) => &quoted[..end],
+                None => quoted,
+            }
+        } else {
+            // 未加引号时兼容路径中间带空格（如 `C:\Program Files\... --flag`）：截取到下一个 ` --` 或结尾，
+            // 若内部无 `--` 则再按空白截断与整体比较两者兼顾。
+            if let Some(next_flag) = val_slice.find(" --") {
+                val_slice[..next_flag].trim_end()
+            } else {
+                val_slice.trim_end()
+            }
+        };
+        let first_tok = extracted.split_whitespace().next().unwrap_or("");
+        if normalize_dir_token(extracted) == target || normalize_dir_token(first_tok) == target {
+            return true;
+        }
+    }
+    false
+}
+
+/// 校验进程镜像名与命令行是否确实为挂载当前 `profile_dir` 的 Chromium / Chrome / Edge 实例（精确解析 `--user-data-dir`，防 PID 复用误杀、前缀碰撞与正则注入）。
 pub fn is_managed_browser_cmdline(image_name: &str, cmdline: &str, profile_dir: &Path) -> bool {
     let base = image_name
         .trim()
@@ -96,21 +167,7 @@ pub fn is_managed_browser_cmdline(image_name: &str, cmdline: &str, profile_dir: 
     if !is_browser {
         return false;
     }
-    let needle_raw = profile_dir.to_string_lossy();
-    let needle = needle_raw.strip_prefix(r"\\?\").unwrap_or(&needle_raw).trim();
-    if needle.len() < 8 {
-        return false;
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let cmd_low = cmdline.to_ascii_lowercase();
-        let needle_low = needle.to_ascii_lowercase();
-        cmd_low.contains("--user-data-dir") && cmd_low.contains(&needle_low)
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        cmdline.contains("--user-data-dir") && cmdline.contains(needle)
-    }
+    cmdline_matches_user_data_dir(cmdline, profile_dir)
 }
 
 /// 从 `ps -ww -axo pid=,args=` 输出中按纯字面量筛选匹配指定 `profile_dir` 的浏览器进程 PID（零 `pkill -f` 正则注入）。
@@ -310,21 +367,18 @@ fn kill_orphans_for_profile_dir(profile_dir: &Path) {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        // 通过环境变量传路径，避免路径中的特殊字符破坏脚本语法
+        // 仅向系统查询候选浏览器进程的 PID/Name/CommandLine，统一交由 Rust 侧 `is_managed_browser_cmdline` 精确比对，
+        // 彻底杜绝子串前缀碰撞误杀其他节点的浏览器或个人浏览器。
         let script = r#"
-$target = $env:MIO_PROFILE_NEEDLE
-if (-not $target) { exit 0 }
 Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe' OR Name='chromium.exe'" |
-  Where-Object {
-    $_.CommandLine -and
-    $_.CommandLine.IndexOf('--user-data-dir', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -and
-    $_.CommandLine.IndexOf($target, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
-  } |
-  ForEach-Object { Write-Output $_.ProcessId }
+  Where-Object { $_.CommandLine } |
+  ForEach-Object {
+    $cmd = $_.CommandLine -replace "[\r\n]+", " "
+    Write-Output "$($_.ProcessId)`t$($_.Name)`t$cmd"
+  }
 "#;
         if let Ok(out) = std::process::Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
-            .env("MIO_PROFILE_NEEDLE", &needle)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -344,8 +398,15 @@ Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe' OR
             }
             let text = String::from_utf8_lossy(&out.stdout);
             for line in text.lines() {
-                if let Ok(pid) = line.trim().parse::<u32>() {
-                    if pid > 0 && pid != std::process::id() {
+                let mut parts = line.splitn(3, '\t');
+                let Some(pid_s) = parts.next() else { continue };
+                let Some(name) = parts.next() else { continue };
+                let Some(cmdline) = parts.next() else { continue };
+                if let Ok(pid) = pid_s.trim().parse::<u32>() {
+                    if pid > 0
+                        && pid != std::process::id()
+                        && is_managed_browser_cmdline(name, cmdline, profile_dir)
+                    {
                         tracing::warn!(
                             orphan_pid = pid,
                             profile = %needle,
@@ -451,8 +512,28 @@ mod tests {
  1002 /usr/bin/chromium --user-data-dir=/tmp/mio.(prod)+[1]/browser_profile
  1003 /usr/bin/python3 --user-data-dir=/tmp/mio.(prod)+[1]/browser_profile
  1004 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless=new --user-data-dir=/tmp/mio.(prod)+[1]/browser_profile
+ 1005 /usr/bin/chromium --user-data-dir=/tmp/mio.(prod)+[1]/browser_profile_2
+ 1006 /usr/bin/chromium --user-data-dir=/Users/me/PersonalChrome https://example.com/?ref=/tmp/mio.(prod)+[1]/browser_profile
 ";
         let matched = parse_ps_matching_pids(ps_out, profile, 9999);
         assert_eq!(matched, vec![1002, 1004]);
+
+        // 带空格与引号的路径及尾部斜杠兼容，同时拒绝前缀碰撞
+        let spaced = Path::new("/tmp/mio data/browser_profile");
+        assert!(is_managed_browser_cmdline(
+            "chrome.exe",
+            "\"C:\\Program Files\\chrome.exe\" --user-data-dir=\"/tmp/mio data/browser_profile/\" --headless=new",
+            spaced,
+        ));
+        assert!(!is_managed_browser_cmdline(
+            "chrome.exe",
+            "\"C:\\Program Files\\chrome.exe\" --user-data-dir=\"/tmp/mio data/browser_profile_other\" --headless=new",
+            spaced,
+        ));
+        assert!(!is_managed_browser_cmdline(
+            "chrome.exe",
+            "\"C:\\Program Files\\chrome.exe\" --user-data-dir=\"/Users/me/Chrome\" \"/tmp/mio data/browser_profile\"",
+            spaced,
+        ));
     }
 }

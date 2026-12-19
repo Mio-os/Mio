@@ -27,6 +27,7 @@ mod imp {
 
     const PW_RENDERFULLCONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(0x0000_0002);
     const MAX_EDGE: u32 = 1280;
+    const MAX_CAPTURE_PIXELS: usize = 64_000_000;
 
     struct DcGuard(HDC);
     impl Drop for DcGuard {
@@ -74,6 +75,20 @@ mod imp {
             if w_i32 <= 0 || h_i32 <= 0 || w_i32 > 16_384 || h_i32 > 16_384 {
                 return Err(format!("窗口尺寸非法或超出截屏上限：{w_i32}x{h_i32}"));
             }
+            let pixel_count = (w_i32 as usize)
+                .checked_mul(h_i32 as usize)
+                .ok_or_else(|| format!("窗口像素总数溢出：{w_i32}x{h_i32}"))?;
+            if pixel_count > MAX_CAPTURE_PIXELS {
+                return Err(format!(
+                    "窗口像素总数超出截屏内存上限（{w_i32}x{h_i32} = {pixel_count} > {MAX_CAPTURE_PIXELS}）"
+                ));
+            }
+            let bgra_len = pixel_count
+                .checked_mul(4)
+                .ok_or_else(|| "窗口截屏 BGRA 缓冲溢出".to_string())?;
+            let rgb_len = pixel_count
+                .checked_mul(3)
+                .ok_or_else(|| "窗口截屏 RGB 缓冲溢出".to_string())?;
 
             let screen_dc = GetDC(None);
             if screen_dc.is_invalid() {
@@ -112,7 +127,7 @@ mod imp {
                 },
                 ..Default::default()
             };
-            let mut bgra = vec![0u8; (w_i32 as usize) * (h_i32 as usize) * 4];
+            let mut bgra = vec![0u8; bgra_len];
             let lines = GetDIBits(
                 mem_dc,
                 bmp,
@@ -129,7 +144,7 @@ mod imp {
 
             let w = w_i32 as u32;
             let h = h_i32 as u32;
-            let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+            let mut rgb = Vec::with_capacity(rgb_len);
             let (pixels, _) = bgra.as_chunks::<4>();
             for px in pixels {
                 rgb.push(px[2]);
