@@ -151,7 +151,9 @@ fn parse_unified_diff(raw: &str) -> Result<Vec<FilePatch>, String> {
             let mut hunks = Vec::new();
             while i < lines.len() {
                 let cur = lines[i];
-                if cur.starts_with("--- ") || cur.starts_with("diff --git ") {
+                let is_next_file_header = cur.starts_with("--- ")
+                    && lines.get(i + 1).is_some_and(|n| n.starts_with("+++ "));
+                if is_next_file_header || cur.starts_with("diff --git ") {
                     break;
                 }
                 if cur.starts_with("@@ ") {
@@ -160,9 +162,9 @@ fn parse_unified_diff(raw: &str) -> Result<Vec<FilePatch>, String> {
                     let mut hunk_lines = Vec::new();
                     while i < lines.len() {
                         let hl = lines[i];
-                        if hl.starts_with("@@ ")
-                            || hl.starts_with("--- ")
-                            || hl.starts_with("diff --git ")
+                        let is_file_header = hl.starts_with("--- ")
+                            && lines.get(i + 1).is_some_and(|n| n.starts_with("+++ "));
+                        if hl.starts_with("@@ ") || is_file_header || hl.starts_with("diff --git ")
                         {
                             break;
                         }
@@ -233,7 +235,7 @@ pub(crate) fn apply_hunks(original: &str, hunks: &[Hunk], file_label: &str) -> R
         let base_idx = if hunk.old_start == 0 {
             0
         } else {
-            ((hunk.old_start as isize - 1) + offset).max(0) as usize
+            hunk.old_start.saturating_sub(1).saturating_add_signed(offset)
         };
 
         let match_pos = if expected.is_empty() {
@@ -309,7 +311,9 @@ fn find_nearby_match(
     radius: usize,
 ) -> Option<usize> {
     let low = hint.saturating_sub(radius);
-    let high = (hint + radius).min(src.len().saturating_sub(expected.len()));
+    let high = hint
+        .saturating_add(radius)
+        .min(src.len().saturating_sub(expected.len()));
     for tier in [MatchTier::Exact, MatchTier::TrimEnd, MatchTier::Trim] {
         if matches_at(src, hint, expected, tier) {
             return Some(hint);
@@ -349,4 +353,20 @@ fn find_unique_match(src: &[String], expected: &[&str]) -> Option<usize> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unified_diff_removing_sql_comment_starting_with_double_dash_does_not_truncate_hunk() {
+        let original = "SELECT 1;\n-- old comment\nSELECT 2;\n";
+        let diff = "--- a/query.sql\n+++ b/query.sql\n@@ -1,3 +1,3 @@\n SELECT 1;\n--- old comment\n+-- new comment\n SELECT 2;\n";
+        let patches = parse_any_patch(diff).expect("parse unified diff");
+        assert_eq!(patches.len(), 1);
+        assert_eq!(patches[0].hunks.len(), 1);
+        let applied = apply_hunks(original, &patches[0].hunks, "query.sql").expect("apply hunk");
+        assert_eq!(applied, "SELECT 1;\n-- new comment\nSELECT 2;\n");
+    }
 }

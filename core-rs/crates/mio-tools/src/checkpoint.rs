@@ -8,12 +8,14 @@ use mio_model::{RestoreCheckpointResponseDto, WorkspaceCheckpointDto};
 use rusqlite::{params, Connection};
 use std::collections::HashSet;
 use std::fs;
-use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
+
+const MAX_SHADOW_STDOUT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_SHADOW_STDERR_BYTES: usize = 1024 * 1024;
 
 pub const CHECKPOINTS_SCHEMA_VERSION: i32 = 1;
 const SHADOW_GIT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -311,16 +313,38 @@ impl ShadowGitCheckpointManager {
         if session_ids.is_empty() {
             return 0;
         }
+        let _guard = self.lock.lock().expect("shadow git lock poisoned");
         let Ok(conn) = open_and_migrate(&self.db_path) else {
             return 0;
         };
         let mut removed = 0usize;
+        let mut refs_to_drop: Vec<(String, String)> = Vec::new();
         for sid in session_ids {
+            if let Ok(mut stmt) = conn.prepare(
+                "SELECT id, workspace_id FROM workspace_checkpoints WHERE session_id = ?1",
+            ) {
+                if let Ok(rows) = stmt.query_map(params![sid], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                }) {
+                    refs_to_drop.extend(rows.flatten());
+                }
+            }
             if let Ok(n) = conn.execute(
                 "DELETE FROM workspace_checkpoints WHERE session_id = ?1",
                 params![sid],
             ) {
                 removed = removed.saturating_add(n);
+            }
+        }
+        for (cp_id, ws_id) in refs_to_drop {
+            let repo_dir = self.shadow_repo_dir(&ws_id);
+            if repo_dir.join("HEAD").is_file() {
+                let ref_name = format!("refs/mio/checkpoints/{cp_id}");
+                let _ = git_command()
+                    .arg("--git-dir")
+                    .arg(&repo_dir)
+                    .args(["update-ref", "-d", &ref_name])
+                    .output();
             }
         }
         removed
@@ -403,11 +427,22 @@ impl ShadowGitCheckpointManager {
         )?;
         let current_paths = split_nul_paths(&current_raw);
 
+        let canon_root = fs::canonicalize(&workspace_root).ok();
         let mut removed_files = 0usize;
         for rel in current_paths {
             if !target_paths.contains(&rel) && is_safe_shadow_rel_path(&rel) {
                 let full = workspace_root.join(&rel);
-                if (full.is_file() || full.is_symlink()) && fs::remove_file(&full).is_ok() {
+                let parent_contained = match (&canon_root, full.parent().and_then(|p| fs::canonicalize(p).ok())) {
+                    (Some(cr), Some(cp)) => cp.starts_with(cr),
+                    _ => false,
+                };
+                if !parent_contained {
+                    continue;
+                }
+                let is_removable = fs::symlink_metadata(&full)
+                    .map(|m| m.is_file() || m.file_type().is_symlink())
+                    .unwrap_or(false);
+                if is_removable && fs::remove_file(&full).is_ok() {
                     removed_files += 1;
                     prune_empty_parents(&workspace_root, full.parent());
                 }
@@ -544,21 +579,17 @@ fn run_shadow_git_bytes(
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("执行影子 git {sub:?} 失败：{e}"))?;
-    let mut stdout_pipe = child.stdout.take();
-    let mut stderr_pipe = child.stderr.take();
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
     let out_handle = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(ref mut r) = stdout_pipe {
-            let _ = r.read_to_end(&mut buf);
-        }
-        buf
+        stdout_pipe
+            .map(|r| crate::worktree::read_pipe_bounded_and_drain(r, MAX_SHADOW_STDOUT_BYTES))
+            .unwrap_or_default()
     });
     let err_handle = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(ref mut r) = stderr_pipe {
-            let _ = r.read_to_end(&mut buf);
-        }
-        buf
+        stderr_pipe
+            .map(|r| crate::worktree::read_pipe_bounded_and_drain(r, MAX_SHADOW_STDERR_BYTES))
+            .unwrap_or_default()
     });
     let deadline = Instant::now() + SHADOW_GIT_TIMEOUT;
     let status = loop {

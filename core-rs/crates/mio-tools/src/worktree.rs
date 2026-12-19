@@ -292,7 +292,7 @@ fn run_git(cwd: &Path, args: &[&str]) -> Result<String, String> {
 
 const MAX_GIT_PIPE_BYTES: usize = 2 * 1024 * 1024;
 
-fn read_pipe_bounded_and_drain<R: Read>(mut reader: R, cap: usize) -> Vec<u8> {
+pub(crate) fn read_pipe_bounded_and_drain<R: Read>(mut reader: R, cap: usize) -> Vec<u8> {
     let mut out = Vec::new();
     let mut buf = [0u8; 8192];
     loop {
