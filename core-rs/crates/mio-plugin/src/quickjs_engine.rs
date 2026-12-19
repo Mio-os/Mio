@@ -202,7 +202,12 @@ impl QuickJsPluginRuntime {
         plugin_id: &str,
         script: &str,
         permissions: &[String],
+        timeout_ms: u64,
+        cancel: &CancellationToken,
     ) -> Result<Arc<CachedIsolate>, String> {
+        if cancel.is_cancelled() {
+            return Err("插件执行已取消".to_string());
+        }
         let _ = self.evict_idle();
         let granted = granted_bridge_names(permissions);
         let fp = compute_fingerprint(script, &granted);
@@ -218,7 +223,7 @@ impl QuickJsPluginRuntime {
         }
 
         let created = self
-            .build_isolate(plugin_id, script, permissions, granted, fp)
+            .build_isolate(plugin_id, script, permissions, granted, fp, timeout_ms, cancel)
             .await?;
         let arc = Arc::new(created);
         if let Ok(mut guard) = self.isolates.lock() {
@@ -240,6 +245,7 @@ impl QuickJsPluginRuntime {
         Ok(arc)
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn build_isolate(
         &self,
         plugin_id: &str,
@@ -247,6 +253,8 @@ impl QuickJsPluginRuntime {
         permissions: &[String],
         granted: BTreeSet<String>,
         fingerprint: String,
+        timeout_ms: u64,
+        cancel: &CancellationToken,
     ) -> Result<CachedIsolate, String> {
         let runtime = AsyncRuntime::new()
             .map_err(|e| format!("创建 QuickJS 运行时失败：{e}"))?;
@@ -254,7 +262,7 @@ impl QuickJsPluginRuntime {
         runtime.set_max_stack_size(self.stack_limit).await;
 
         let created_at = Instant::now();
-        let deadline_rel_ms = Arc::new(AtomicU64::new(u64::MAX));
+        let deadline_rel_ms = Arc::new(AtomicU64::new(timeout_ms));
         let abort_flag = Arc::new(AtomicBool::new(false));
         let flag_for_cb = Arc::clone(&abort_flag);
         let deadline_for_cb = Arc::clone(&deadline_rel_ms);
@@ -279,49 +287,65 @@ impl QuickJsPluginRuntime {
         let granted_for_call = granted;
         let script_owned = script.to_string();
 
-        let init_res: Result<(), String> = context
-            .async_with(async |ctx| -> Result<(), String> {
-                let globals = ctx.globals();
+        let watchdog_done = Arc::new(AtomicBool::new(false));
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let watchdog = spawn_cancel_watchdog(
+            cancel.clone(),
+            Arc::clone(&watchdog_done),
+            Arc::clone(&cancelled),
+            Arc::clone(&abort_flag),
+        );
+        let run_guard = IsolateRunGuard::new(
+            Arc::clone(&abort_flag),
+            Arc::clone(&deadline_rel_ms),
+            Arc::clone(&watchdog_done),
+            watchdog,
+        );
 
-                let has_fn = Function::new(ctx.clone(), move |name: String| -> bool {
-                    granted_for_has.contains(&name)
-                })
-                .map_err(|e| format!("注册 __mio_has 失败：{e}"))?;
-                globals
-                    .set("__mio_has", has_fn)
-                    .map_err(|e| format!("挂载 __mio_has 失败：{e}"))?;
+        let init_fut = async {
+            context
+                .async_with(async |ctx| -> Result<(), String> {
+                    let globals = ctx.globals();
 
-                let call_fn = Function::new(
-                    ctx.clone(),
-                    JsAsync(move |bridge_name: String, args_json: String| {
-                        let disp = Arc::clone(&dispatcher);
-                        let pid = pid_owned.clone();
-                        let perms = perms_owned.clone();
-                        let allowed = granted_for_call.clone();
-                        async move {
-                            if !allowed.contains(&bridge_name) {
-                                return json!({
-                                    "ok": false,
-                                    "e": format!("插件 '{pid}' 未获授权调用桥接方法 {bridge_name}")
-                                })
-                                .to_string();
+                    let has_fn = Function::new(ctx.clone(), move |name: String| -> bool {
+                        granted_for_has.contains(&name)
+                    })
+                    .map_err(|e| format!("注册 __mio_has 失败：{e}"))?;
+                    globals
+                        .set("__mio_has", has_fn)
+                        .map_err(|e| format!("挂载 __mio_has 失败：{e}"))?;
+
+                    let call_fn = Function::new(
+                        ctx.clone(),
+                        JsAsync(move |bridge_name: String, args_json: String| {
+                            let disp = Arc::clone(&dispatcher);
+                            let pid = pid_owned.clone();
+                            let perms = perms_owned.clone();
+                            let allowed = granted_for_call.clone();
+                            async move {
+                                if !allowed.contains(&bridge_name) {
+                                    return json!({
+                                        "ok": false,
+                                        "e": format!("插件 '{pid}' 未获授权调用桥接方法 {bridge_name}")
+                                    })
+                                    .to_string();
+                                }
+                                let args: Vec<String> =
+                                    serde_json::from_str(&args_json).unwrap_or_default();
+                                match disp.call_bridge(&pid, &perms, &bridge_name, args).await {
+                                    Ok(val) => json!({ "ok": true, "v": val }).to_string(),
+                                    Err(err) => json!({ "ok": false, "e": err }).to_string(),
+                                }
                             }
-                            let args: Vec<String> =
-                                serde_json::from_str(&args_json).unwrap_or_default();
-                            match disp.call_bridge(&pid, &perms, &bridge_name, args).await {
-                                Ok(val) => json!({ "ok": true, "v": val }).to_string(),
-                                Err(err) => json!({ "ok": false, "e": err }).to_string(),
-                            }
-                        }
-                    }),
-                )
-                .map_err(|e| format!("注册 __mio_call_raw 失败：{e}"))?;
-                globals
-                    .set("__mio_call_raw", call_fn)
-                    .map_err(|e| format!("挂载 __mio_call_raw 失败：{e}"))?;
+                        }),
+                    )
+                    .map_err(|e| format!("注册 __mio_call_raw 失败：{e}"))?;
+                    globals
+                        .set("__mio_call_raw", call_fn)
+                        .map_err(|e| format!("挂载 __mio_call_raw 失败：{e}"))?;
 
-                let bootstrap = format!(
-                    r#"
+                    let bootstrap = format!(
+                        r#"
 const __mio_call = async (name, args) => {{
   const raw = await __mio_call_raw(String(name ?? ""), JSON.stringify(args || []));
   const env = JSON.parse(raw);
@@ -338,17 +362,43 @@ globalThis.exports = exports;
 const __mio_builtin_globals = new Set(Object.getOwnPropertyNames(globalThis));
 globalThis.__mio_builtin_globals = __mio_builtin_globals;
 "#
-                );
-                ctx.eval::<(), _>(bootstrap)
-                    .map_err(|e| format_js_error(&ctx, "初始化 mio 宿主桥失败", e))?;
+                    );
+                    ctx.eval::<(), _>(bootstrap)
+                        .map_err(|e| format_js_error(&ctx, "初始化 mio 宿主桥失败", e))?;
 
-                ctx.eval::<(), _>(script_owned)
-                    .map_err(|e| format_js_error(&ctx, "加载插件脚本失败", e))?;
+                    ctx.eval::<(), _>(script_owned)
+                        .map_err(|e| format_js_error(&ctx, "加载插件脚本失败", e))?;
 
-                Ok(())
-            })
-            .await
-            .map_err(|e| format!("QuickJS 初始化任务失败：{e:?}"))?;
+                    Ok(())
+                })
+                .await
+                .map_err(|e| format!("QuickJS 初始化任务失败：{e:?}"))?
+        };
+
+        let mut timed_out_flag = false;
+        let init_res = tokio::select! {
+            res = init_fut => res,
+            _ = tokio::time::sleep(Duration::from_millis(timeout_ms) + Duration::from_millis(200)) => {
+                timed_out_flag = true;
+                abort_flag.store(true, Ordering::Relaxed);
+                Err(format!("加载插件脚本超时（>{timeout_ms}ms）"))
+            }
+            _ = cancel.cancelled() => {
+                cancelled.store(true, Ordering::Relaxed);
+                abort_flag.store(true, Ordering::Relaxed);
+                Err("插件执行已取消".to_string())
+            }
+        };
+
+        let hit_deadline = (created_at.elapsed().as_millis() as u64) >= timeout_ms;
+        run_guard.disarm();
+
+        if cancelled.load(Ordering::Relaxed) {
+            return Err("插件执行已取消".to_string());
+        }
+        if timed_out_flag || (init_res.is_err() && hit_deadline) {
+            return Err(format!("加载插件脚本超时（>{timeout_ms}ms）"));
+        }
 
         init_res?;
 
@@ -403,33 +453,51 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
         if is_forbidden_handler_name(handler) {
             return Err(format!("禁止调用原型链或内置保留函数名：{handler}"));
         }
-        let isolate = self
-            .get_or_create_isolate(&opts.plugin_id, script, &opts.permissions)
-            .await?;
-
-        let _serial_guard = isolate.exec_lock.lock().await;
-        isolate.abort_flag.store(false, Ordering::Relaxed);
-
+        if opts.cancel.is_cancelled() {
+            return Err("插件执行已取消".to_string());
+        }
         let timeout_ms = opts.timeout_ms.clamp(50, MAX_TIMEOUT_MS);
         let timeout = Duration::from_millis(timeout_ms);
-        let call_deadline_rel = (isolate.created_at.elapsed().as_millis() as u64).saturating_add(timeout_ms);
+        let isolate = self
+            .get_or_create_isolate(
+                &opts.plugin_id,
+                script,
+                &opts.permissions,
+                timeout_ms,
+                &opts.cancel,
+            )
+            .await?;
+
+        let _serial_guard = tokio::select! {
+            guard = isolate.exec_lock.lock() => guard,
+            _ = opts.cancel.cancelled() => {
+                return Err("插件执行已取消".to_string());
+            }
+            _ = tokio::time::sleep(timeout) => {
+                return Err(format!("插件执行超时（>{}ms）", opts.timeout_ms));
+            }
+        };
+        isolate.abort_flag.store(false, Ordering::Relaxed);
+
+        let call_deadline_rel =
+            (isolate.created_at.elapsed().as_millis() as u64).saturating_add(timeout_ms);
         isolate
             .deadline_rel_ms
             .store(call_deadline_rel, Ordering::Relaxed);
-        let flag_for_cancel = Arc::clone(&isolate.abort_flag);
-        let cancel_for_watchdog = opts.cancel.clone();
         let watchdog_done = Arc::new(AtomicBool::new(false));
-        let watchdog_done_c = Arc::clone(&watchdog_done);
         let cancelled = Arc::new(AtomicBool::new(false));
-        let cancelled_c = Arc::clone(&cancelled);
-
-        let watchdog = tokio::spawn(async move {
-            cancel_for_watchdog.cancelled().await;
-            if !watchdog_done_c.load(Ordering::Relaxed) {
-                cancelled_c.store(true, Ordering::Relaxed);
-                flag_for_cancel.store(true, Ordering::Relaxed);
-            }
-        });
+        let watchdog = spawn_cancel_watchdog(
+            opts.cancel.clone(),
+            Arc::clone(&watchdog_done),
+            Arc::clone(&cancelled),
+            Arc::clone(&isolate.abort_flag),
+        );
+        let run_guard = IsolateRunGuard::new(
+            Arc::clone(&isolate.abort_flag),
+            Arc::clone(&isolate.deadline_rel_ms),
+            Arc::clone(&watchdog_done),
+            watchdog,
+        );
 
         let handler_json = serde_json::to_string(handler).map_err(|e| e.to_string())?;
         let args_json =
@@ -504,10 +572,8 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
             }
         };
 
-        watchdog_done.store(true, Ordering::Relaxed);
-        watchdog.abort();
         let hit_deadline = (isolate.created_at.elapsed().as_millis() as u64) >= call_deadline_rel;
-        isolate.deadline_rel_ms.store(u64::MAX, Ordering::Relaxed);
+        run_guard.disarm();
         isolate
             .last_used_ms
             .store(self.now_rel_ms(), Ordering::Relaxed);
@@ -556,6 +622,68 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
             Err(err)
         }
     }
+}
+
+struct IsolateRunGuard {
+    abort_flag: Arc<AtomicBool>,
+    deadline_rel_ms: Arc<AtomicU64>,
+    watchdog_done: Arc<AtomicBool>,
+    watchdog: Option<tokio::task::JoinHandle<()>>,
+    disarmed: bool,
+}
+
+impl IsolateRunGuard {
+    fn new(
+        abort_flag: Arc<AtomicBool>,
+        deadline_rel_ms: Arc<AtomicU64>,
+        watchdog_done: Arc<AtomicBool>,
+        watchdog: tokio::task::JoinHandle<()>,
+    ) -> Self {
+        Self {
+            abort_flag,
+            deadline_rel_ms,
+            watchdog_done,
+            watchdog: Some(watchdog),
+            disarmed: false,
+        }
+    }
+
+    fn disarm(mut self) {
+        self.disarmed = true;
+        self.watchdog_done.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.watchdog.take() {
+            handle.abort();
+        }
+        self.deadline_rel_ms.store(u64::MAX, Ordering::Relaxed);
+    }
+}
+
+impl Drop for IsolateRunGuard {
+    fn drop(&mut self) {
+        self.watchdog_done.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.watchdog.take() {
+            handle.abort();
+        }
+        if !self.disarmed {
+            self.abort_flag.store(true, Ordering::Relaxed);
+            self.deadline_rel_ms.store(u64::MAX, Ordering::Relaxed);
+        }
+    }
+}
+
+fn spawn_cancel_watchdog(
+    cancel: CancellationToken,
+    watchdog_done: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
+    abort_flag: Arc<AtomicBool>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        cancel.cancelled().await;
+        if !watchdog_done.load(Ordering::Relaxed) {
+            cancelled.store(true, Ordering::Relaxed);
+            abort_flag.store(true, Ordering::Relaxed);
+        }
+    })
 }
 
 fn is_forbidden_handler_name(name: &str) -> bool {
@@ -737,5 +865,33 @@ mod pool_tests {
 
         drop(_link_guard);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[tokio::test]
+    async fn top_level_infinite_loop_in_plugin_script_respects_timeout_and_cancel() {
+        let dir = std::env::temp_dir().join(format!("mio-qjs-loop-{}", uuid::Uuid::new_v4()));
+        let rt = QuickJsPluginRuntime::standalone(&dir);
+        let args = Map::new();
+        let mut opts = PluginInvokeOptions::basic("loop-plugin", vec![]);
+        opts.timeout_ms = 120;
+
+        let err = rt
+            .invoke_script_handler("while (true) {}", "run", &args, &json!({}), &opts)
+            .await
+            .expect_err("top-level infinite loop must time out");
+        assert!(err.contains("超时"), "expected timeout error, got: {err}");
+        assert_eq!(rt.cached_isolate_count(), 0);
+
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let mut cancel_opts = PluginInvokeOptions::basic("cancel-plugin", vec![]);
+        cancel_opts.cancel = cancel;
+        let cerr = rt
+            .invoke_script_handler("while (true) {}", "run", &args, &json!({}), &cancel_opts)
+            .await
+            .expect_err("pre-cancelled token must abort immediately");
+        assert!(cerr.contains("取消"), "expected cancel error, got: {cerr}");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

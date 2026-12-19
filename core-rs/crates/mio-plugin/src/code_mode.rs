@@ -73,6 +73,9 @@ pub async fn run_code_mode_script(
     if trimmed.is_empty() {
         return Err("code 参数不能为空。".to_string());
     }
+    if cancel.is_cancelled() {
+        return Err("Code Mode 执行已被用户取消。".to_string());
+    }
 
     let timeout_ms = timeout_ms.clamp(500, CODE_MODE_MAX_TIMEOUT_MS);
     let runtime = AsyncRuntime::new().map_err(|e| format!("初始化 QuickJS Code Mode 失败：{e}"))?;
@@ -82,6 +85,13 @@ pub async fn run_code_mode_script(
     let started = Instant::now();
     let deadline_rel_ms = Arc::new(AtomicU64::new(timeout_ms));
     let abort_flag = Arc::new(AtomicBool::new(false));
+    struct AbortOnDrop(Arc<AtomicBool>);
+    impl Drop for AbortOnDrop {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Relaxed);
+        }
+    }
+    let _abort_on_drop = AbortOnDrop(abort_flag.clone());
     let cb_deadline = deadline_rel_ms.clone();
     let cb_abort = abort_flag.clone();
     runtime
