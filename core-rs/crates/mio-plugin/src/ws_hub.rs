@@ -10,15 +10,20 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
-use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+use tokio_tungstenite::tungstenite::protocol::{CloseFrame, WebSocketConfig};
 use tokio_tungstenite::tungstenite::Message;
 
 pub const MAX_CONNECTIONS_PER_PLUGIN: usize = 4;
 pub const WS_CMD_QUEUE_CAPACITY: usize = 256;
+pub const WS_CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
+pub const WS_CONTROL_SEND_TIMEOUT: Duration = Duration::from_secs(2);
+pub const WS_MAX_MESSAGE_BYTES: usize = 4 * 1024 * 1024;
+pub const WS_MAX_FRAME_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,9 +158,16 @@ impl PluginWebSocketHub {
             }
         }
 
-        let (stream, _) = tokio_tungstenite::connect_async(ws_req)
-            .await
-            .map_err(|e| format!("WebSocket 连接失败：{e}"))?;
+        let mut ws_cfg = WebSocketConfig::default();
+        ws_cfg.max_message_size = Some(WS_MAX_MESSAGE_BYTES);
+        ws_cfg.max_frame_size = Some(WS_MAX_FRAME_BYTES);
+        let (stream, _) = tokio::time::timeout(
+            WS_CONNECT_TIMEOUT,
+            tokio_tungstenite::connect_async_with_config(ws_req, Some(ws_cfg), false),
+        )
+        .await
+        .map_err(|_| format!("WebSocket 连接超时（>{}s）", WS_CONNECT_TIMEOUT.as_secs()))?
+        .map_err(|e| format!("WebSocket 连接失败：{e}"))?;
 
         let gen = self.next_gen.fetch_add(1, Ordering::Relaxed);
         let (cmd_tx, mut cmd_rx) = mpsc::channel::<WsCommand>(WS_CMD_QUEUE_CAPACITY);
@@ -164,9 +176,17 @@ impl PluginWebSocketHub {
         let key = (plugin_id.to_string(), conn_id.clone());
         let url_str = parsed.to_string();
 
-        // 若存在旧连接，关闭之并替换为新代次
+        // 若存在旧连接，关闭之并替换为新代次；并在锁内复检并发上限，杜绝并发 connect 绕过配额
         {
             let mut guard = self.conns.lock().expect("ws hub lock poisoned");
+            if !guard.contains_key(&key) {
+                let count = guard.keys().filter(|(pid, _)| pid == plugin_id).count();
+                if count >= MAX_CONNECTIONS_PER_PLUGIN {
+                    return Err(format!(
+                        "单个插件最多维持 {MAX_CONNECTIONS_PER_PLUGIN} 条 WebSocket 长连接"
+                    ));
+                }
+            }
             if let Some(old) = guard.remove(&key) {
                 let _ = old.cmd_tx.try_send(WsCommand::Close {
                     code: 1000,
@@ -211,10 +231,14 @@ impl PluginWebSocketHub {
                 tokio::select! {
                     biased;
                     _ = cancel_worker.cancelled() => {
-                        let _ = write.send(Message::Close(Some(CloseFrame {
-                            code: CloseCode::Normal,
-                            reason: "closed".into(),
-                        }))).await;
+                        let _ = tokio::time::timeout(
+                            WS_CONTROL_SEND_TIMEOUT,
+                            write.send(Message::Close(Some(CloseFrame {
+                                code: CloseCode::Normal,
+                                reason: "closed".into(),
+                            }))),
+                        )
+                        .await;
                         break;
                     }
                     maybe_cmd = cmd_rx.recv() => {
@@ -228,10 +252,14 @@ impl PluginWebSocketHub {
                             Some(WsCommand::Close { code, reason }) => {
                                 close_code = code;
                                 close_reason = reason.clone();
-                                let _ = write.send(Message::Close(Some(CloseFrame {
-                                    code: CloseCode::from(code),
-                                    reason: reason.into(),
-                                }))).await;
+                                let _ = tokio::time::timeout(
+                                    WS_CONTROL_SEND_TIMEOUT,
+                                    write.send(Message::Close(Some(CloseFrame {
+                                        code: CloseCode::from(code),
+                                        reason: reason.into(),
+                                    }))),
+                                )
+                                .await;
                                 break;
                             }
                             None => break,
@@ -254,7 +282,11 @@ impl PluginWebSocketHub {
                                 }
                             }
                             Some(Ok(Message::Ping(p))) => {
-                                let _ = write.send(Message::Pong(p)).await;
+                                let _ = tokio::time::timeout(
+                                    WS_CONTROL_SEND_TIMEOUT,
+                                    write.send(Message::Pong(p)),
+                                )
+                                .await;
                             }
                             Some(Ok(Message::Close(frame))) => {
                                 if let Some(f) = frame {

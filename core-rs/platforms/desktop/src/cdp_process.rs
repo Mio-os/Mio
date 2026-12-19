@@ -540,13 +540,16 @@ async fn verify_cdp_http_ready(
 }
 
 async fn send_browser_close(ws_url: &str) {
-    let Ok((mut ws, _)) = tokio_tungstenite::connect_async(ws_url).await else {
-        return;
-    };
-    let req = json!({ "id": 1, "method": "Browser.close", "params": {} });
-    let _ = ws.send(Message::Text(req.to_string().into())).await;
-    let _ = ws.next().await;
-    let _ = ws.close(None).await;
+    let _ = tokio::time::timeout(Duration::from_secs(3), async {
+        let Ok((mut ws, _)) = tokio_tungstenite::connect_async(ws_url).await else {
+            return;
+        };
+        let req = json!({ "id": 1, "method": "Browser.close", "params": {} });
+        let _ = ws.send(Message::Text(req.to_string().into())).await;
+        let _ = ws.next().await;
+        let _ = ws.close(None).await;
+    })
+    .await;
 }
 
 fn append_stderr(buf: &mut String, line: &str) {
