@@ -69,6 +69,25 @@ fn local_variable_macros_and_aliases_positive_paths() {
 }
 
 #[test]
+fn extreme_time_utc_offset_and_roll_dice_modifiers_never_overflow_panic() {
+    let mut eng = MacroEngine::new(MacroContext {
+        now_millis: Some(1_700_000_000_000),
+        ..MacroContext::default()
+    });
+    // 反例：极端 UTC 偏移（hours * 3600 超出 i32 范围）不得触发算术溢出 panic，应安全回退本地时间
+    let t_big = eng.apply("{{time::UTC+1000000}}");
+    assert!(!t_big.is_empty());
+    let t_neg = eng.apply("{{time::UTC-1000000}}");
+    assert!(!t_neg.is_empty());
+
+    // 反例：i64::MAX 修正值掷骰子不得触发加法溢出 panic
+    let r_max = eng.apply("{{roll::1d6+9223372036854775807}}");
+    assert_eq!(r_max, i64::MAX.to_string());
+    let r_min = eng.apply("{{roll::1d6-9223372036854775807}}");
+    assert!(!r_min.is_empty());
+}
+
+#[test]
 fn global_variable_macros_and_aliases_positive_paths() {
     let mut eng = new_engine();
 
