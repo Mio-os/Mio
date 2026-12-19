@@ -177,15 +177,14 @@ impl AgentKernel {
             }
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
-        let _ = self
-            .send_chat(
-                Some(session_id.to_string()),
-                &NewChatDto::default(),
-                parts,
-                &source,
-            )
-            .await;
-        true
+        self.send_chat(
+            Some(session_id.to_string()),
+            &NewChatDto::default(),
+            parts,
+            &source,
+        )
+        .await
+        .is_ok()
     }
 
     pub async fn submit_card(&self, session_id: &str, text: &str) -> Result<(), String> {
@@ -657,7 +656,9 @@ impl AgentKernel {
                 });
             }
         }
-        let actor = self.ensure_session_actor(&sid).await;
+        let Some(actor) = self.ensure_live_session_actor(&sid).await else {
+            return Err(format!("SESSION_NOT_FOUND:{sid}"));
+        };
         let (reply_tx, reply_rx) = oneshot::channel();
         actor
             .send(SessionCommand::Send {
@@ -731,7 +732,9 @@ impl AgentKernel {
             }
         };
 
-        let actor = self.ensure_session_actor(session_id).await;
+        let Some(actor) = self.ensure_live_session_actor(session_id).await else {
+            return Ok(None);
+        };
         let (reply_tx, reply_rx) = oneshot::channel();
         actor
             .send(SessionCommand::Regenerate {
@@ -869,5 +872,50 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(sess_after.title, "我的自定义标题");
+    }
+
+    #[tokio::test]
+    async fn send_chat_and_regenerate_reject_deleting_session_without_spawning_actor() {
+        let kernel = AgentKernel::new(MioDb::open_in_memory().unwrap());
+        let sess = kernel
+            .create_session(&NewChatDto::default())
+            .await
+            .expect("create session");
+        let sid = sess.id.clone();
+
+        // 模拟会话正在执行删除流程（位于 deleting_sessions 集合中）
+        kernel
+            .deleting_sessions
+            .lock()
+            .unwrap()
+            .insert(sid.clone());
+
+        let send_res = kernel
+            .send_chat(
+                Some(sid.clone()),
+                &NewChatDto::default(),
+                vec![ChatMessagePart::Text {
+                    content: "并发发送".to_string(),
+                }],
+                message_source::USER,
+            )
+            .await;
+        assert!(
+            matches!(send_res, Err(ref e) if e.starts_with("SESSION_NOT_FOUND:")),
+            "send_chat must fail with SESSION_NOT_FOUND for deleting session, got: {send_res:?}"
+        );
+
+        let regen_res = kernel
+            .regenerate(&sid, "", "reply-1")
+            .await
+            .expect("regenerate ok");
+        assert!(
+            regen_res.is_none(),
+            "regenerate must return None for deleting session"
+        );
+        assert!(
+            !kernel.sessions.lock().await.contains_key(&sid),
+            "deleting session must not have a ghost actor spawned"
+        );
     }
 }
