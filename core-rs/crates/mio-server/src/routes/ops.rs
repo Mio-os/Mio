@@ -240,10 +240,18 @@ async fn serve_media_content(
                 return not_found(format!("Media '{reference}' file missing"));
             };
             match state.kernel.r2_media().get_object(key).await {
-                Ok(bytes) => match state.kernel.media().restore_local_bytes(reference, &bytes) {
-                    Ok(restored) => (rec, restored),
-                    Err(_) => return not_found(format!("Media '{reference}' restore failed")),
-                },
+                Ok(bytes) => {
+                    let media = state.kernel.media().clone();
+                    let ref_owned = reference.to_string();
+                    match tokio::task::spawn_blocking(move || {
+                        media.restore_local_bytes(&ref_owned, &bytes)
+                    })
+                    .await
+                    {
+                        Ok(Ok(restored)) => (rec, restored),
+                        _ => return not_found(format!("Media '{reference}' restore failed")),
+                    }
+                }
                 Err(_) => return not_found(format!("Media '{reference}' not found in R2")),
             }
         }
@@ -482,7 +490,13 @@ async fn delete_media(
     State(state): State<Arc<AppState>>,
     Json(body): Json<IdListDto>,
 ) -> Response {
-    let (deleted, r2_keys) = state.kernel.media().delete_returning_r2_keys(&body.ids);
+    let media = state.kernel.media().clone();
+    let ids = body.ids;
+    let (deleted, r2_keys) =
+        match tokio::task::spawn_blocking(move || media.delete_returning_r2_keys(&ids)).await {
+            Ok(v) => v,
+            Err(e) => return internal_error(e.to_string()),
+        };
     for key in r2_keys {
         if let Err(err) = state.kernel.r2_media().delete_object(&key).await {
             tracing::warn!(r2_key = %key, error = %err, "删除 R2 云端媒体对象失败");

@@ -233,7 +233,7 @@ pub async fn reclaim_stale_profile_holders(profile_dir: &Path) {
                         profile = %profile_dir.display(),
                         "清理历史遗留的 Mio 托管浏览器进程"
                     );
-                    kill_process_tree(old_pid);
+                    let _ = tokio::task::spawn_blocking(move || kill_process_tree(old_pid)).await;
                 } else {
                     tracing::info!(
                         old_pid,
