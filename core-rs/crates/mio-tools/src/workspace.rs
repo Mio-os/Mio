@@ -22,10 +22,7 @@ impl WorkspaceStore {
         let _ = fs::create_dir_all(&default_dir);
 
         let meta_existed = meta_file.exists();
-        let mut list: Vec<Workspace> = fs::read_to_string(&meta_file)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let mut list: Vec<Workspace> = read_json_bounded(&meta_file).unwrap_or_default();
 
         if !meta_existed && list.is_empty() {
             let now = now_ms();
@@ -159,12 +156,40 @@ impl WorkspaceStore {
     }
 }
 
-fn persist_list(meta_file: &Path, list: &[Workspace]) -> Result<(), String> {
-    if let Some(parent) = meta_file.parent() {
+const MAX_SMALL_JSON_BYTES: u64 = 2 * 1024 * 1024;
+
+pub(crate) fn read_json_bounded<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_SMALL_JSON_BYTES {
+        return None;
+    }
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
+    let file_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("data.json");
+    let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", uuid::Uuid::new_v4().simple()));
+    if let Err(e) = fs::write(&tmp, bytes) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
+fn persist_list(meta_file: &Path, list: &[Workspace]) -> Result<(), String> {
     let json = serde_json::to_string_pretty(list).map_err(|e| e.to_string())?;
-    fs::write(meta_file, json).map_err(|e| e.to_string())
+    atomic_write_bytes(meta_file, json.as_bytes())
 }
 
 fn now_ms() -> i64 {
