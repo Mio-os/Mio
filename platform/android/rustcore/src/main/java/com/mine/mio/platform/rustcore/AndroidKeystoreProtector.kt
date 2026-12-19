@@ -3,6 +3,7 @@ package com.mine.mio.platform.rustcore
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.mine.mio.core.model.log.MineLog
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -83,10 +84,13 @@ class AndroidSharedKeystoreFieldCipher(
         return runCatching {
             val raw = Base64.decode(stored.removePrefix(PREFIX), Base64.NO_WRAP)
             String(protector.unprotect(raw), Charsets.UTF_8)
+        }.onFailure { err ->
+            MineLog.w(TAG, "Android Keystore 字段解密失败：${err.message}")
         }.getOrDefault("")
     }
 
     private companion object {
+        const val TAG = "AndroidKeystoreCipher"
         const val PREFIX = "enc:v1:"
         const val SHARED_KEY_ALIAS = "mio.provider.api_key.v1"
     }

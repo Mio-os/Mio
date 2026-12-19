@@ -26,6 +26,7 @@ import kotlinx.serialization.json.put
  */
 internal object AndroidBrowserHostBridge {
     private const val BRIDGE_SESSION_ID = "rust-ffi"
+    private const val MAX_SCREENSHOT_BYTES = 20L * 1024L * 1024L
 
     suspend fun handleBrowser(
         op: String,
@@ -183,6 +184,9 @@ internal object AndroidBrowserHostBridge {
                         }
                         error("Android WebView 截图失败$hint")
                     }
+                if (file.length() > MAX_SCREENSHOT_BYTES) {
+                    error("Android WebView 截图文件体积超过 20 MiB 上限")
+                }
                 val bytes = file.readBytes()
                 val ext = detectImageExt(file, bytes)
                 buildJsonObject {

@@ -46,32 +46,38 @@ object AndroidMediaCodec : PlatformMediaCodec {
             BitmapFactory.Options().apply { inSampleSize = sample },
         ) ?: return null
 
-        val scaled = if (decoded.width > targetW || decoded.height > targetH) {
-            Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
-                if (it !== decoded) decoded.recycle()
+        var scaled: Bitmap? = null
+        var finalBitmap: Bitmap? = null
+        return try {
+            val nextScaled = if (decoded.width > targetW || decoded.height > targetH) {
+                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
+                    if (it !== decoded) decoded.recycle()
+                }
+            } else {
+                decoded
             }
-        } else {
-            decoded
-        }
-
-        val finalBitmap = if (normalizeExif) {
-            try {
-                normalizeByExif(scaled, file.absolutePath)
-            } catch (_: Exception) {
-                scaled
+            scaled = nextScaled
+            val nextFinal = if (normalizeExif) {
+                try {
+                    normalizeByExif(nextScaled, file.absolutePath)
+                } catch (_: Exception) {
+                    nextScaled
+                }
+            } else {
+                nextScaled
             }
-        } else {
-            scaled
-        }
+            finalBitmap = nextFinal
 
-        val out = ByteArrayOutputStream()
-        val width = finalBitmap.width
-        val height = finalBitmap.height
-        val ok = finalBitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(1, 100), out)
-        if (finalBitmap !== scaled) finalBitmap.recycle()
-        scaled.recycle()
-        if (!ok) return null
-        return EncodedImageBytes(out.toByteArray(), width, height, "image/jpeg")
+            val out = ByteArrayOutputStream()
+            val width = nextFinal.width
+            val height = nextFinal.height
+            val ok = nextFinal.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(1, 100), out)
+            if (!ok) null else EncodedImageBytes(out.toByteArray(), width, height, "image/jpeg")
+        } finally {
+            if (finalBitmap != null && finalBitmap !== scaled && !finalBitmap.isRecycled) finalBitmap.recycle()
+            if (scaled != null && scaled !== decoded && !scaled.isRecycled) scaled.recycle()
+            if (!decoded.isRecycled) decoded.recycle()
+        }
     }
 
     override fun isVideoReadable(file: File): Boolean {
