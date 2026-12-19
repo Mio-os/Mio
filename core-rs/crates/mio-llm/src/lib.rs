@@ -23,8 +23,8 @@ pub use embeddings::{EmbeddingInputType, RerankItem};
 pub use url_validate::{validate_http_url, validate_optional_http_url};
 pub use format::{format_for, replay_sse_lines, ChatStreamFormat, HttpRequestSpec, StreamDriver};
 pub use retry::{
-    classify_retry, retry_reason, LlmRetryConfig, RetryDecision, DEFAULT_FIRST_BYTE_TIMEOUT,
-    DEFAULT_STREAM_IDLE_TIMEOUT,
+    classify_retry, is_spend_limit_error, parse_should_retry_header, retry_reason, LlmRetryConfig,
+    RetryDecision, DEFAULT_FIRST_BYTE_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT,
 };
 pub use traced_http::{TracedHttpClient, TracedRequestBuilder, TracedResponse};
 pub use types::{
@@ -321,6 +321,8 @@ data: [DONE]
             status_code: 401,
             message: "auth".into(),
             retry_after_ms: None,
+            should_retry: None,
+            body: None,
         };
         assert_eq!(classify_retry(&err_401, false, 0, &cfg), RetryDecision::Stop);
 
@@ -328,6 +330,8 @@ data: [DONE]
             status_code: 429,
             message: "rate limit".into(),
             retry_after_ms: Some(5000),
+            should_retry: None,
+            body: None,
         };
         match classify_retry(&err_429, false, 0, &cfg) {
             RetryDecision::Retry(d) => assert!(d >= Duration::from_millis(3500)),

@@ -1,0 +1,348 @@
+{
+  "planId": "llm-gateway-protocol-architecture-upgrade",
+  "execPlan": "docs/exec-plans/active/llm-gateway-protocol-architecture-exec-plan.md",
+  "createdAt": "2026-12-19T15:06:00+08:00",
+  "policy": "CRITICAL: Never delete, merge, or narrow items. Only flip `passes` from false to true after empirical verification with observed command output, and complete per-wave zero-context ruthless-reviewer audits before advancing waves.",
+  "denominator": 22,
+  "items": [
+    {
+      "id": "M01",
+      "wave": 1,
+      "title": "Lock immutable 22-item manifest.json upfront alongside architect & prior-art verified ExecPlan",
+      "targets": [
+        "docs/exec-plans/active/llm-gateway-protocol-architecture-exec-plan.md",
+        "docs/exec-plans/active/llm-gateway-protocol-architecture-manifest.json"
+      ],
+      "verification": "Both ExecPlan and manifest.json exist with 22 items (M01-M22), incorporating all Step 1-3 repo-explorer, architect-planner, and prior-art-auditor findings.",
+      "passes": true,
+      "evidence": "Written and locked upfront on 2026-12-19 15:06 after Step 1 (dual repo-explorer + mechanical scan), Step 2 (architect-planner 7-wave spec), and Step 3 (prior-art-auditor CLEARED_WITH_MODIFICATIONS)."
+    },
+    {
+      "id": "M02",
+      "wave": 1,
+      "title": "Fix Desktop Google/Claude template missing /v1beta & /v1 404 bug + friendly protocol labels + Vitest parity test",
+      "targets": [
+        "desktop/src/features/provider/providerTemplates.ts",
+        "desktop/src/features/provider/ProviderConfigForm.tsx",
+        "desktop/tests/providerTemplates.test.ts"
+      ],
+      "verification": "Desktop providerTemplates.ts matches Rust ProviderType::default_base_url() byte-for-byte; ProviderConfigForm renders friendly labels; `cd desktop; pnpm check` exits 0.",
+      "passes": true,
+      "evidence": "Fixed Google (/v1beta) & Claude (/v1) in desktop/src/features/provider/providerTemplates.ts and friendly labels in ProviderConfigForm.tsx; added desktop/tests/providerTemplates.test.tsx (4/4 passing vs Rust provider.rs); `cd desktop; pnpm check` (50/50 files, 355/355 tests, 21/21 gates) & `dom-a11y-gate.mjs` (0 violations across 168 TSX) exited 0; Wave 1 ruthless-reviewer PASS."
+    },
+    {
+      "id": "M03",
+      "wave": 1,
+      "title": "Fix Rust & JVM retry engines for Anthropic HTTP 529, x-should-retry veto, and 429 enforced_spend_limit_reached veto",
+      "targets": [
+        "core-rs/crates/mio-llm/src/types.rs",
+        "core-rs/crates/mio-llm/src/client.rs",
+        "core-rs/crates/mio-llm/src/retry.rs",
+        "core/model/src/main/java/com/mine/mio/core/model/ChatStream.kt",
+        "core/network/src/main/java/com/mine/mio/core/network/chat/ChatStreamRepositoryImpl.kt",
+        "core/agent/src/main/java/com/mine/mio/core/agent/runtime/LlmRetryPolicy.kt"
+      ],
+      "verification": "Both Rust and JVM retry 529 with Retry-After, execute 0 retries on x-should-retry: false or 429 enforced_spend_limit_reached, preserve contractGate regex-locked constants; `cargo test -p mio-llm` and `./gradlew :core:agent:test :core:network:test` exit 0.",
+      "passes": true,
+      "evidence": "Implemented HTTP 529 retry, multi-header & RFC 9110 comma-folded x-should-retry veto-wins, 429 enforced_spend_limit_reached hard veto, overflow-safe JVM backoff, and non-silent/cancel-safe error-body read across Rust mio-llm & JVM core/{model,network,agent}; `cargo test -p mio-llm` (71/71) + `cargo clippy -p mio-llm --all-targets -- -D warnings` (0 warnings) & `./gradlew :core:model:test :core:agent:test :core:network:test :server:compileKotlin lineGate` (BUILD SUCCESSFUL) exited 0; Wave 1 ruthless-reviewer PASS."
+    },
+    {
+      "id": "M04",
+      "wave": 1,
+      "title": "Eliminate JVM hidden drift (ClaudeSearchBlocks signature append, Gemini thoughtsTokenCount, Google embedding) and align Claude budget boost +4096",
+      "targets": [
+        "core/network/src/main/java/com/mine/mio/core/network/chat/ClaudeSearchBlocks.kt",
+        "core/network/src/main/java/com/mine/mio/core/network/chat/GeminiStreamFormat.kt",
+        "core/network/src/main/java/com/mine/mio/core/network/embedding/EmbeddingRepositoryImpl.kt",
+        "core-rs/crates/mio-llm/src/format/claude.rs"
+      ],
+      "verification": "Unit tests confirm signature concatenation, thoughtsTokenCount inclusion, Google :batchEmbedContents support on JVM, and +4096 Claude budget boost parity; Wave 1 ruthless-reviewer PASS.",
+      "passes": true,
+      "evidence": "Fixed ClaudeSearchBlocks signature append, GeminiStreamFormat thoughtsTokenCount output sum, EmbeddingRepositoryImpl Google :batchEmbedContents (+ blank modelName guard & 8 tests), and aligned Rust claude.rs budget boost +1024->+4096; `check_docs_and_contracts.py` (5/5 gates), Rust mio-llm (71/71), and Gradle JVM tests/lineGate all exited 0; Wave 1 ruthless-reviewer PASS."
+    },
+    {
+      "id": "M05",
+      "wave": 2,
+      "title": "Add ProviderType::GeminiInteractions, zero-generic total-enum DialectProfile/ProtocolDialectPatch, orthogonal include_encrypted_reasoning, ThinkingWireMode, and legacy template neutralization in Rust & JVM",
+      "targets": [
+        "core-rs/crates/mio-model/src/provider.rs",
+        "core-rs/crates/mio-model/src/dialect.rs",
+        "core-rs/crates/mio-model/src/thinking.rs",
+        "core/model/src/main/java/com/mine/mio/core/model/Provider.kt",
+        "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt",
+        "core/model/src/main/java/com/mine/mio/core/model/ThinkingConfig.kt"
+      ],
+      "verification": "Zero generic Serialize/Deserialize types in mio-model, zero <Name>Input collision, strict/stored key-parity unit test passes, Gemini keeps xhigh, legacy default ThinkingConfig selectedIndex=0 returns None; Rust & JVM model tests exit 0.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M06",
+      "wave": 2,
+      "title": "Implement idempotent mio.db v1->v2 migration (provider.protocol_config) across Room KMP & Rust mio-db + update schema_contract_gate.py & sqlite_columns_golden.json",
+      "targets": [
+        "core/database/src/commonMain/kotlin/com/mine/mio/core/database/entity/ProviderEntity.kt",
+        "core/database/src/commonMain/kotlin/com/mine/mio/core/database/db/MioDatabase.kt",
+        "core/database/schemas/com.mine.mio.core.database.db.MioDatabase/2.json",
+        "core-rs/crates/mio-db/src/schema.rs",
+        "core-rs/crates/mio-db/src/entities.rs",
+        "tools/schema_contract_gate.py",
+        "docs/specs/sqlite_columns_golden.json"
+      ],
+      "verification": "Room KSP generates 2.json with matching ROOM_IDENTITY_HASH in Rust; v1->v2 migration tests cover existing rows, idempotent reopen, crash-recovery column check, and unknown future JSON key tolerance; `check_docs_and_contracts.py`, `cargo test -p mio-db`, and `./gradlew :core:database:test` exit 0.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M07",
+      "wave": 2,
+      "title": "Sync single-source TS contracts, 100% full_surface_registry coverage, HTTP 400 strict protocol_config validation, and all ProviderType exhaustive call sites",
+      "targets": [
+        "desktop/src/api/generated/mioModel.generated.ts",
+        "docs/specs/full_surface_registry.json",
+        "docs/specs/contracts.json",
+        "docs/specs/api-and-protocol.md",
+        "core-rs/crates/mio-server/src/routes/core.rs",
+        "core-rs/crates/mio-llm/src/embeddings.rs",
+        "core-rs/crates/mio-llm/src/util.rs"
+      ],
+      "verification": "`generate_ts_contracts.py --check`, `full_contract_coverage_gate.py`, `check_docs_and_contracts.py`, Rust workspace compile/test, JVM compile/test, and Desktop `pnpm check` all exit 0; PUT provider rejects unknown keys and 0/empty positive ints with HTTP 400.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M08",
+      "wave": 2,
+      "title": "Introduce dynamic Arc<ProtocolRegistry>, StreamTransportKind, and dual-core SSE event/id plumbing (splitting mio-llm sse.rs & headers.rs)",
+      "targets": [
+        "core-rs/crates/mio-llm/src/sse.rs",
+        "core-rs/crates/mio-llm/src/headers.rs",
+        "core-rs/crates/mio-llm/src/format/registry.rs",
+        "core-rs/crates/mio-llm/src/format/transport.rs",
+        "core-rs/crates/mio-llm/src/format/mod.rs",
+        "core-rs/crates/mio-llm/src/format/gemini_interactions.rs",
+        "core/network/src/main/java/com/mine/mio/core/network/codec/stream/SseFrameDecoder.kt",
+        "core/network/src/main/java/com/mine/mio/core/network/chat/ChatProtocolRegistry.kt"
+      ],
+      "verification": "ProtocolRegistry registers all 5 protocols dynamically; StreamDriver holds Arc<dyn ChatStreamFormat> + last_event_id; WebSocket runtime dispatch returns typed UnsupportedTransport error; SSE event/id plumbed in Rust & JVM; Wave 2 ruthless-reviewer PASS.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M09",
+      "wave": 3,
+      "title": "Author dual-section offline single-source docs/specs/provider_catalog.json (templates/presets + advisory modelCapabilities & embeddingAsymmetricRules)",
+      "targets": [
+        "docs/specs/provider_catalog.json"
+      ],
+      "verification": "Valid JSON containing protocolMeta (5 protocols), dialectPresets, providerTemplates, officialVideoChannels, modelCapabilities (exact/prefix), and embeddingAsymmetricRules; verified by Rust unit test + generator.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M10",
+      "wave": 3,
+      "title": "Implement tools/codegen/generate_provider_catalog.py (--check) for Kotlin/TS + Rust compile-time include_str! loader + integrate into check_docs_and_contracts.py & test_gates.py",
+      "targets": [
+        "tools/codegen/generate_provider_catalog.py",
+        "tools/check_docs_and_contracts.py",
+        "tools/test_gates.py",
+        "core-rs/crates/mio-model/src/provider_catalog.rs",
+        "core/model/src/main/java/com/mine/mio/core/model/ProviderCatalogGenerated.kt",
+        "desktop/src/api/generated/providerCatalog.generated.ts"
+      ],
+      "verification": "`generate_provider_catalog.py --check`, `check_docs_and_contracts.py`, and `test_gates.py` exit 0; positive+negative drift tests pass; zero runtime network calls.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M11",
+      "wave": 3,
+      "title": "Refactor model_capabilities.rs, embeddings, bootstrap seeds, and Desktop/Android provider templates to consume single-source catalog (zero hardcoded host/model arrays)",
+      "targets": [
+        "core-rs/crates/mio-model/src/model_capabilities.rs",
+        "core-rs/crates/mio-llm/src/embeddings.rs",
+        "core-rs/crates/mio-kernel/src/bootstrap.rs",
+        "core/model/src/main/java/com/mine/mio/core/model/ChatVideoInput.kt",
+        "core/model/src/main/java/com/mine/mio/core/model/NativeWebSearch.kt",
+        "core/network/src/main/java/com/mine/mio/core/network/embedding/EmbeddingRepositoryImpl.kt",
+        "feature/provider/src/main/java/com/mine/mio/feature/provider/ProviderTemplate.kt",
+        "desktop/src/features/provider/providerTemplates.ts"
+      ],
+      "verification": "Zero hardcoded host/model arrays remain outside provider_catalog.json; exact -> longest-prefix -> Day-0 unknown model safe default + capability_config override verified by tests; Wave 3 ruthless-reviewer PASS.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M12",
+      "wave": 4,
+      "title": "Add collision-proof JSON-in-content ChatMessagePart::NativeState and Tool.thought_signature dual-core persistence with blob hydration & >256KB warn",
+      "targets": [
+        "core-rs/crates/mio-model/src/chat.rs",
+        "core-rs/crates/mio-db/src/messages.rs",
+        "core-rs/crates/mio-db/src/messages_write.rs",
+        "core-rs/crates/mio-db/src/message_parts_write.rs",
+        "core/model/src/main/java/com/mine/mio/core/model/ChatMessagePart.kt",
+        "core/repository/src/main/java/com/mine/mio/core/repository/Mappers.kt",
+        "desktop/src/api/generated/mioModel.generated.ts",
+        "docs/specs/full_surface_registry.json"
+      ],
+      "verification": "Zero new columns on message_part; >131KB overflow blob hydrates back losslessly; >256KB emits tracing::warn!; preview_text/FTS/export/compaction skip NativeState; Rust/JVM/TS gates exit 0.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M13",
+      "wave": 4,
+      "title": "Implement tail-append blockOrder capture, exact-origin NativeState replay/stripping, Claude unsigned tool-loop guard, DeepSeek full-turn reasoning_content, and deterministic ancestorHash",
+      "targets": [
+        "core-rs/crates/mio-agent/src/stream_applier.rs",
+        "core-rs/crates/mio-agent/src/search_report.rs",
+        "core-rs/crates/mio-prompt/src/builder.rs",
+        "core-rs/crates/mio-prompt/src/preset.rs",
+        "core-rs/crates/mio-prompt/src/history.rs",
+        "core-rs/crates/mio-prompt/src/server_state.rs",
+        "core-rs/crates/mio-kernel/src/runner/dialect_prep.rs"
+      ],
+      "verification": "Zero PartPatch index shift; Claude display=omitted empty-text signed thinking persists and replays cleanly; cross-checkpoint/prefix mutation strips foreign NativeState; Claude unsigned tool-use guard & DeepSeek all-assistant-turn reasoning_content verified; Wave 4 ruthless-reviewer PASS.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M14",
+      "wave": 5,
+      "title": "Modernize OpenAI Chat & Responses drivers across Rust & JVM (max_completion_tokens, developer, conditional stream_options, orthogonal encrypted reasoning, in_memory/24h, compact, WS frame, 5-invariant chain)",
+      "targets": [
+        "core-rs/crates/mio-llm/src/format/openai.rs",
+        "core-rs/crates/mio-llm/src/format/responses.rs",
+        "core-rs/crates/mio-llm/src/format/responses_ext.rs",
+        "core/network/src/main/java/com/mine/mio/core/network/chat/OpenAiStreamFormat.kt",
+        "core/network/src/main/java/com/mine/mio/core/network/chat/OpenAiResponsesStreamFormat.kt"
+      ],
+      "verification": "stream=false omits stream_options; both completion_tokens_details and output_tokens_details reasoning_tokens parsed; in_memory (underscore) omitted by default; /v1/responses/compact + inline compaction + WS response.create omitting stream/background + response.refusal.delta/response.cancelled + previous_response_id instructions resend verified in Rust & JVM tests.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M15",
+      "wave": 5,
+      "title": "Harden Gemini generateContent (thinkingBudget XOR thinkingLevel incl. xhigh) and implement GeminiInteractions GA (/v1/interactions steps/step.* + resume/cancel) across Rust & JVM",
+      "targets": [
+        "core-rs/crates/mio-llm/src/format/gemini.rs",
+        "core-rs/crates/mio-llm/src/format/gemini_interactions.rs",
+        "core-rs/crates/mio-llm/src/format/gemini_interactions_ops.rs",
+        "core/network/src/main/java/com/mine/mio/core/network/chat/GeminiStreamFormat.kt",
+        "core/network/src/main/java/com/mine/mio/core/network/chat/GeminiInteractionsStreamFormat.kt"
+      ],
+      "verification": "thinkingBudget & thinkingLevel never co-serialize; generateContent uses {google_search:{}} while Interactions uses {type:'google_search'}; Interactions GA parses interaction.created/status_update/step.start/step.delta/step.stop/interaction.completed, supports system_instruction+system_input, thinking_summaries, last_event_id resume & cancel; Rust & JVM tests exit 0.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M16",
+      "wave": 5,
+      "title": "Modernize Claude Messages 2026-10-21 (strip sampling/doc/citations, <=4.5 & 5+ guards, 5m/1h TTL, output_config.format, web_search_20260209/20260318, compaction, 8 stop_reasons) + narrow 1-shot stateless fallback",
+      "targets": [
+        "core-rs/crates/mio-llm/src/format/claude.rs",
+        "core-rs/crates/mio-llm/src/format/claude_request.rs",
+        "core-rs/crates/mio-kernel/src/runner/stream.rs",
+        "core-rs/crates/mio-kernel/src/runner/dialect_prep.rs",
+        "core-rs/crates/mio-kernel/src/runner/target.rs",
+        "core/network/src/main/java/com/mine/mio/core/network/chat/ClaudeStreamFormat.kt"
+      ],
+      "verification": "claude_2026_10 strips temperature/top_p/top_k + assistant document + user citations; <=4.5/5+ 400 guards verified; model_context_window_exceeded triggers compaction recovery; narrow eviction-only 1-shot stateless fallback verified; Wave 5 ruthless-reviewer PASS.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M17",
+      "wave": 6,
+      "title": "Align Desktop & Android provider/model/chat UIs (5 friendly protocol names, catalog templates, inline collapsible DialectProfile editor, zero NativeState rendering leak)",
+      "targets": [
+        "desktop/src/features/provider/ProviderConfigForm.tsx",
+        "desktop/src/features/provider/DialectProfileEditor.tsx",
+        "desktop/src/features/provider/ModelThinkingEditor.tsx",
+        "desktop/src/features/chat/",
+        "feature/provider/src/main/java/com/mine/mio/feature/provider/component/ProviderConfigContent.kt",
+        "feature/provider/src/main/java/com/mine/mio/feature/provider/component/DialectProfileSection.kt",
+        "feature/provider/src/main/res/values/strings.xml",
+        "feature/chat/src/main/java/com/mine/mio/feature/chat/message/ChatTurnPresentation.kt"
+      ],
+      "verification": "Desktop `pnpm check`, `dom-a11y-gate.mjs`, and `pnpm build` pass (Gate 11 no ModalDialog, DOM-3 aria-hidden/inert); Android `:app:compileDebugKotlin`, `lineGate`, `architectureBoundaryGate`, `popoverGate` pass; Wave 6 ruthless-reviewer PASS.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M18",
+      "wave": 7,
+      "title": "Add complete 8-group positive/negative regression matrix covering all P4 & P8 guardrails and wire counterexamples across Rust & JVM",
+      "targets": [
+        "core-rs/crates/mio-llm/tests/",
+        "core-rs/crates/mio-prompt/src/",
+        "core-rs/crates/mio-db/tests/",
+        "core-rs/crates/mio-server/tests/",
+        "core/network/src/test/",
+        "core/database/src/jvmTest/"
+      ],
+      "verification": "All 8 groups (exact-origin/cross-checkpoint, Claude unsigned tool-loop, DeepSeek all-turn reasoning_content, Claude display=omitted + blob hydration >131KB/>256KB, NativeState zero leak, ancestorHash + narrow 1-shot fallback, HTTP 400 strict vs SQLite forward-compat, wire counterexamples) pass green.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M19",
+      "wave": 7,
+      "title": "Add permanent anti-regression AST rules (hardcoded provider URLs, encoder bare host/model guessing, SQLite deny_unknown_fields) with positive & negative tests in test_gates.py",
+      "targets": [
+        "tools/ast-rules/rules/rust.yml",
+        "tools/ast-rules/rules/kotlin.yml",
+        "tools/ast-rules/rules/typescript.yml",
+        "tools/test_gates.py"
+      ],
+      "verification": "`python tools/ast_gate.py` exits 0 on live repo; `python tools/test_gates.py` passes both positive and negative counterexample tests for every newly added rule.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M20",
+      "wave": 7,
+      "title": "Pass 100% of monorepo deterministic hard gates, builds, and unit/wire test suites with zero warnings",
+      "targets": [
+        "core-rs/",
+        "core/",
+        "feature/",
+        "desktop/",
+        "tools/"
+      ],
+      "verification": "All Validation commands (catalog/ts codegen checks, check_docs_and_contracts, test_gates, ast_gate, full_contract_coverage_gate, cargo test/clippy, gradle test/compile/gates, desktop check/dom-a11y/build, entropy_gc_audit, doc_and_harness_gardener) exit 0.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M21",
+      "wave": 7,
+      "title": "Rebuild latest release mio-server-rs.exe and 16KB-aligned Release libmio_ffi.so and re-verify cross-core wire contracts & app assembleDebug",
+      "targets": [
+        "core-rs/target/release/mio-server-rs.exe",
+        "platform/android/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so"
+      ],
+      "verification": "`cargo build --release -p mio-server` and `powershell -File core-rs/scripts/build-android-so.ps1` succeed with current git commit stamp; `RustServerWireContractTest`, `sidecarWireContract.test.ts`, and `./gradlew :app:assembleDebug` pass against freshly rebuilt artifacts.",
+      "passes": false,
+      "evidence": ""
+    },
+    {
+      "id": "M22",
+      "wave": 7,
+      "title": "Complete final zero-context ruthless-reviewer & live-evaluator PASS audits, update pitfalls.md & canonical docs, and archive ExecPlan + manifest to completed/",
+      "targets": [
+        "docs/guides/pitfalls.md",
+        "docs/architecture/llm-and-multimodal.md",
+        "docs/QUALITY_SCORE.md",
+        "docs/exec-plans/completed/llm-gateway-protocol-architecture-exec-plan.md",
+        "docs/exec-plans/completed/llm-gateway-protocol-architecture-manifest.json"
+      ],
+      "verification": "Fresh-context ruthless-reviewer and live-evaluator both issue PASS (0 P0/P1); doc_and_harness_gardener.py exits 0; manifest reaches 22/22 passes=true and plan+manifest are archived to docs/exec-plans/completed/.",
+      "passes": false,
+      "evidence": ""
+    }
+  ]
+}

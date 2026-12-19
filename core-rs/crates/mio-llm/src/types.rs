@@ -254,6 +254,8 @@ pub enum LlmError {
         status_code: u16,
         message: String,
         retry_after_ms: Option<u64>,
+        should_retry: Option<bool>,
+        body: Option<String>,
     },
     #[error("Base URL 格式无效：{0}")]
     InvalidUrl(String),

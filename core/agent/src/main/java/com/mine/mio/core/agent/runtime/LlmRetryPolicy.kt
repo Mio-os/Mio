@@ -34,8 +34,14 @@ object LlmRetryPolicy {
         data class Retry(val delayMs: Long) : Decision()
     }
 
-    // streamOnce 把 ChatStreamEvent.Failed 转成这个异常抛出（携带状态码，供分类）。
-    class LlmRequestFailed(val statusCode: Int?, val retryAfterMs: Long?, message: String) : RuntimeException(message)
+    // streamOnce 把 ChatStreamEvent.Failed 转成这个异常抛出（携带状态码、重试头与有界错误体，供分类）。
+    class LlmRequestFailed(
+        val statusCode: Int?,
+        val retryAfterMs: Long?,
+        message: String,
+        val shouldRetry: Boolean? = null,
+        val errorBody: String? = null,
+    ) : RuntimeException(message)
 
     // 分类：给异常与「本轮是否已发出内容」，判停或判重试。
     fun classify(
@@ -46,7 +52,15 @@ object LlmRetryPolicy {
     ): Decision {
         if (emittedContent || retriesSoFar >= config.maxRetries) return Decision.Stop
         return when (e) {
-            is LlmRequestFailed -> classifyByStatus(e.statusCode, e.message, e.retryAfterMs, retriesSoFar, config)
+            is LlmRequestFailed -> classifyByStatus(
+                code = e.statusCode,
+                message = e.message,
+                retryAfterMs = e.retryAfterMs,
+                shouldRetry = e.shouldRetry,
+                errorBody = e.errorBody,
+                retriesSoFar = retriesSoFar,
+                config = config,
+            )
             // 网络瞬断：IOException = 瞬态
             is IOException -> Decision.Retry(backoff(retriesSoFar, null, config))
             else -> Decision.Stop // 未知异常保守停
@@ -57,18 +71,32 @@ object LlmRetryPolicy {
         code: Int?,
         message: String?,
         retryAfterMs: Long?,
+        shouldRetry: Boolean?,
+        errorBody: String?,
         retriesSoFar: Int,
         config: LlmRetryConfig,
     ): Decision = when {
+        // 429 消费额度硬顶：即便服务端携带 x-should-retry: true 也强制 0 重试
+        code == 429 && isSpendLimitError(message, errorBody) -> Decision.Stop
+        // 服务端显式指示禁止重试（优先于状态码，哪怕是 529/429/500）
+        shouldRetry == false -> Decision.Stop
+        // 服务端显式指示可重试（如 x-should-retry: true）
+        shouldRetry == true -> Decision.Retry(backoff(retriesSoFar, retryAfterMs, config))
         // 没钱/密钥错/没权限/请求体错/模型不存在——重试同样错
         code == 400 || code == 401 || code == 402 || code == 403 || code == 404 || code == 422 -> Decision.Stop
-        // 限流/网关/服务端瞬态
-        code == 408 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504 ->
+        // 限流/网关/服务端瞬态（含 Anthropic 529 Overloaded）
+        code == 408 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504 || code == 529 ->
             Decision.Retry(backoff(retriesSoFar, retryAfterMs, config))
         // 无状态码：按瞬态关键词保守判重试，其余停
         code == null && isTransientMessage(message, config.transientKeywords) ->
             Decision.Retry(backoff(retriesSoFar, null, config))
         else -> Decision.Stop
+    }
+
+    private fun isSpendLimitError(message: String?, errorBody: String?): Boolean {
+        val marker = "enforced_spend_limit_reached"
+        return message?.contains(marker, ignoreCase = true) == true ||
+            errorBody?.contains(marker, ignoreCase = true) == true
     }
 
     // 无状态码时的瞬态关键词。
@@ -83,6 +111,7 @@ object LlmRetryPolicy {
         is LlmRequestFailed -> when (e.statusCode) {
             429 -> "429 请求过频"
             408 -> "408 请求超时"
+            529 -> "529 服务过载"
             null -> "网络瞬断"
             else -> "服务端错误 ${e.statusCode}"
         }
@@ -95,11 +124,29 @@ object LlmRetryPolicy {
         else -> "请求失败"
     }
 
-    // 指数退避：base × 2^n + 70%~130% 抖动；Retry-After 在场时取 max(指数, Retry-After)；均受上限约束。
+    // 指数退避：base × 2^n + 70%~130% 抖动；Retry-After 在场时取 max(指数, Retry-After)；全路径防 Long 乘法溢出。
     private fun backoff(retriesSoFar: Int, retryAfterMs: Long?, config: LlmRetryConfig): Long {
-        val exp = min(config.backoffBaseMs shl retriesSoFar.coerceAtMost(20), config.backoffCapMs)
-        val raw = maxOf(exp, retryAfterMs ?: 0L)
-        val jitter = raw * (70 + Random.nextInt(61)) / 100
-        return min(jitter, maxOf(config.backoffCapMs, retryAfterMs ?: 0L))
+        val retryAfter = (retryAfterMs ?: 0L).coerceAtLeast(0L)
+        val shift = retriesSoFar.coerceIn(0, 20)
+        val base = config.backoffBaseMs.coerceAtLeast(0L)
+        val capBase = config.backoffCapMs.coerceAtLeast(0L)
+        val exp = if (base > capBase ushr shift) capBase else min(base shl shift, capBase)
+        val raw = maxOf(exp, retryAfter)
+        val cap = maxOf(capBase, retryAfter)
+        val pct = (70 + Random.nextInt(61)).toLong()
+        val jitter = if (raw > Long.MAX_VALUE / pct) {
+            val q = raw / 100L
+            val r = raw % 100L
+            if (q > cap / pct) {
+                cap
+            } else {
+                val scaledQ = q * pct
+                val rem = (r * pct) / 100L
+                if (scaledQ > cap - rem) cap else scaledQ + rem
+            }
+        } else {
+            min((raw * pct) / 100L, cap)
+        }
+        return jitter.coerceAtLeast(0L)
     }
 }

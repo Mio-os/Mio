@@ -157,6 +157,39 @@ class NativeWebSearchTest {
         assertEquals("-5C", fr.getValue("response").jsonObject.getValue("result").jsonPrimitive.content)
     }
 
+    @Test
+    fun `ClaudeSearchBlocks 多片 signature_delta 必须拼接且忽略空片`() {
+        val blocks = ClaudeSearchBlocks()
+        val frames = listOf(
+            """{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"第一步"}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"，第二步"}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"SIG_PART_1_"}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"SIG_PART_2_"}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":""}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"SIG_PART_3"}}""",
+            """{"type":"content_block_stop","index":0}""",
+        )
+        frames.forEach { blocks.accept(streamJson.parseToJsonElement(it).jsonObject) }
+        val completed = blocks.completed()
+        assertEquals(1, completed.size)
+        assertEquals("第一步，第二步", completed[0].getValue("thinking").jsonPrimitive.content)
+        assertEquals("SIG_PART_1_SIG_PART_2_SIG_PART_3", completed[0].getValue("signature").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `ClaudeSearchBlocks 仅收到空 signature_delta 时不伪造空字符串签名`() {
+        val blocks = ClaudeSearchBlocks()
+        val frames = listOf(
+            """{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":""}}""",
+            """{"type":"content_block_stop","index":0}""",
+        )
+        frames.forEach { blocks.accept(streamJson.parseToJsonElement(it).jsonObject) }
+        val completed = blocks.completed().single()
+        assertFalse(completed.containsKey("signature"))
+    }
+
     private fun body(request: Request) =
         streamJson.parseToJsonElement(Buffer().also { request.body!!.writeTo(it) }.readUtf8()).jsonObject
 }

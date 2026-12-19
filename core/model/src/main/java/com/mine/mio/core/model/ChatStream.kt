@@ -109,8 +109,15 @@ sealed interface ChatStreamEvent {
 
     data class SearchReport(val report: NativeSearchReport) : ChatStreamEvent
 
-    // statusCode = HTTP 非 2xx 的状态码（无码 = null）；retryAfterMs = 429 Retry-After 头
-    data class Failed(val message: String, val statusCode: Int? = null, val retryAfterMs: Long? = null) : ChatStreamEvent
+    // statusCode = HTTP 非 2xx 的状态码（无码 = null）；retryAfterMs = Retry-After 头（毫秒）；
+    // shouldRetry = 服务端 x-should-retry 头（true/false/null）；errorBody = 非 2xx 有界错误响应体（供细粒度重试判定）
+    data class Failed(
+        val message: String,
+        val statusCode: Int? = null,
+        val retryAfterMs: Long? = null,
+        val shouldRetry: Boolean? = null,
+        val errorBody: String? = null,
+    ) : ChatStreamEvent
 }
 
 // PromptMessage.blockOrder 的槽位类型（协议无关的粗分类；具体块由各 wire 格式还原）

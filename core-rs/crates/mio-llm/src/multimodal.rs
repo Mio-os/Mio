@@ -2,6 +2,7 @@
 //! 异步视频生成任务，以及语音识别（ASR `multipart/form-data`）与语音合成（TTS）。
 
 use crate::client::classify_reqwest_error;
+use crate::retry::parse_should_retry_header;
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
 use crate::util::{auth_headers, resolve_service_api_url};
@@ -150,6 +151,7 @@ pub async fn generate_image(
             .response;
             if !dl.status().is_success() {
                 let code = dl.status().as_u16();
+                let should_retry = parse_should_retry_header(dl.headers());
                 let detail = dl.read_error_body().await;
                 let msg = match extract_error_detail(&detail) {
                     Some(d) => format!("下载生图结果失败（HTTP {code}）：{d}"),
@@ -159,6 +161,8 @@ pub async fn generate_image(
                     status_code: code,
                     message: msg,
                     retry_after_ms: None,
+                    should_retry,
+                    body: (!detail.is_empty()).then_some(detail),
                 });
             }
             let bytes =
@@ -260,6 +264,7 @@ pub async fn download_media_bytes_scoped(
     .response;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let should_retry = parse_should_retry_header(resp.headers());
         let detail = resp.read_error_body().await;
         let msg = match extract_error_detail(&detail) {
             Some(d) => format!("下载媒体结果失败（HTTP {code}）：{d}"),
@@ -269,6 +274,8 @@ pub async fn download_media_bytes_scoped(
             status_code: code,
             message: msg,
             retry_after_ms: None,
+            should_retry,
+            body: (!detail.is_empty()).then_some(detail),
         });
     }
     let is_image = resp
@@ -378,11 +385,15 @@ pub async fn transcribe_audio(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let should_retry = parse_should_retry_header(resp.headers());
         let detail = resp.read_error_body().await;
+        let message = format_http_error(code, &detail);
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: format_http_error(code, &detail),
+            message,
             retry_after_ms: None,
+            should_retry,
+            body: (!detail.is_empty()).then_some(detail),
         });
     }
     let text_raw = resp
@@ -438,11 +449,15 @@ pub async fn synthesize_speech(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let should_retry = parse_should_retry_header(resp.headers());
         let detail = resp.read_error_body().await;
+        let message = format_http_error(code, &detail);
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: format_http_error(code, &detail),
+            message,
             retry_after_ms: None,
+            should_retry,
+            body: (!detail.is_empty()).then_some(detail),
         });
     }
     let mime = resp
@@ -488,11 +503,15 @@ async fn send_json_post(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let should_retry = parse_should_retry_header(resp.headers());
         let detail = resp.read_error_body().await;
+        let message = format_http_error(code, &detail);
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: format_http_error(code, &detail),
+            message,
             retry_after_ms: None,
+            should_retry,
+            body: (!detail.is_empty()).then_some(detail),
         });
     }
     resp.json::<Value>()

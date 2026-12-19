@@ -54,7 +54,9 @@ internal class ClaudeSearchBlocks {
                 "text_delta" -> delta.string("text")?.let(text::append)
                 "thinking_delta" -> delta.string("thinking")?.let(thinking::append)
                 "input_json_delta" -> delta.string("partial_json")?.let(input::append)
-                "signature_delta" -> signature = delta.string("signature")
+                "signature_delta" -> delta.string("signature")
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { chunk -> signature = (signature ?: "") + chunk }
                 "citations_delta" -> delta.obj("citation")?.let(citations::add)
             }
         }

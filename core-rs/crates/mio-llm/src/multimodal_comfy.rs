@@ -2,6 +2,7 @@
 
 use crate::client::classify_reqwest_error;
 use crate::multimodal::{read_traced_response_bounded, sniff_valid_image_mime};
+use crate::retry::parse_should_retry_header;
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
 use crate::wire_trace::extract_error_detail;
@@ -113,6 +114,7 @@ pub async fn comfy_submit_prompt_auth(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let should_retry = parse_should_retry_header(resp.headers());
         let detail = resp.read_error_body().await;
         let message = match extract_error_detail(&detail) {
             Some(d) => format!("ComfyUI 提交失败（{code}）：{d}"),
@@ -122,6 +124,8 @@ pub async fn comfy_submit_prompt_auth(
             status_code: code,
             message,
             retry_after_ms: None,
+            should_retry,
+            body: (!detail.is_empty()).then_some(detail),
         });
     }
     let val: Value = resp
@@ -182,6 +186,7 @@ async fn comfy_poll_history_with_limits(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let should_retry = parse_should_retry_header(resp.headers());
         let detail = resp.read_error_body().await;
         let message = match extract_error_detail(&detail) {
             Some(d) => format!("ComfyUI 历史查询失败（{code}）：{d}"),
@@ -191,6 +196,8 @@ async fn comfy_poll_history_with_limits(
             status_code: code,
             message,
             retry_after_ms: None,
+            should_retry,
+            body: (!detail.is_empty()).then_some(detail),
         });
     }
     let val: Value = resp

@@ -11,6 +11,13 @@ import { DEFAULT_BASE_URL_BY_TYPE, PROVIDER_TEMPLATES } from "./providerTemplate
 
 const PROVIDER_TYPES: ProviderType[] = ["OpenAI", "OpenAIResponses", "Google", "Claude"];
 
+export const PROVIDER_TYPE_LABELS: Record<ProviderType, string> = {
+  OpenAI: "OpenAI Chat Completions",
+  OpenAIResponses: "OpenAI Responses",
+  Google: "Google Gemini",
+  Claude: "Anthropic Claude",
+};
+
 interface ProviderConfigFormProps {
   draft: Provider;
   isSavedProvider: boolean;
@@ -85,7 +92,7 @@ export function ProviderConfigForm({
           >
             {PROVIDER_TYPES.map((t) => (
               <option key={t} value={t}>
-                {t}
+                {PROVIDER_TYPE_LABELS[t]}
               </option>
             ))}
           </Select>

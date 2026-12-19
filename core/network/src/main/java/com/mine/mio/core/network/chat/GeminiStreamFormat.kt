@@ -352,9 +352,18 @@ internal object GeminiStreamFormat : ChatStreamFormat {
 
     override fun parseUsage(frame: JsonObject): TokenUsage? {
         val u = frame["usageMetadata"]?.jsonObjectOrNull ?: return null
+        val candidates = u["candidatesTokenCount"]?.jsonPrimitiveOrNull?.intOrNull
+        val thoughts = u["thoughtsTokenCount"]?.jsonPrimitiveOrNull?.intOrNull
+        val output = when {
+            candidates != null && thoughts != null ->
+                (candidates.toLong() + thoughts.toLong()).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
+            candidates != null -> candidates
+            thoughts != null -> thoughts
+            else -> null
+        }
         return com.mine.mio.core.model.ReportedTokens(
             input = u["promptTokenCount"]?.jsonPrimitiveOrNull?.intOrNull,
-            output = u["candidatesTokenCount"]?.jsonPrimitiveOrNull?.intOrNull,
+            output = output,
             read = u["cachedContentTokenCount"]?.jsonPrimitiveOrNull?.intOrNull,
         ).usage()
     }

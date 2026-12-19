@@ -1,6 +1,7 @@
 //! 远端向量嵌入（`/embeddings`、Gemini `batchEmbedContents`）与精排（`/rerank`）纯异步 HTTP 适配。
 
 use crate::client::{classify_reqwest_error, read_capped_error_body};
+use crate::retry::parse_should_retry_header;
 use crate::types::LlmError;
 use crate::util::{auth_headers, resolve_service_api_url};
 use crate::wire_trace::{build_dedup_json_headers, format_http_error, HttpWireTrace, WireLogObserver};
@@ -342,6 +343,7 @@ async fn send_json_post(
     }
     if !status.is_success() {
         let code = status.as_u16();
+        let should_retry = parse_should_retry_header(resp.headers());
         let text = read_capped_error_body(resp).await;
         if let Some(ref mut wt) = trace {
             wt.append_response_chunk(&text);
@@ -354,6 +356,8 @@ async fn send_json_post(
             status_code: code,
             message: msg,
             retry_after_ms: None,
+            should_retry,
+            body: (!text.is_empty()).then_some(text),
         });
     }
     let text = resp.text().await.unwrap_or_default();
