@@ -62,3 +62,43 @@
 | **工具、扩展与工作环境** | `tools` · `skill` · `workenv` · `automation` | 本地工具目录、MCP 服务与 OAuth、插件安装/管理（`tools`）；统一技能管理页（`skill`）；工作区容器、特权档位与文件管理（`workenv`）；Cron 自动化任务（`automation`）。 |
 | **知识、记忆与个性** | `knowledge` · `memory` · `pets` · `settings` | RAG 知识库管理与检索测试（`knowledge`）；长期记忆查看与提取设置（`memory`）；桌宠包与悬浮窗配置（`pets`）；外观主题、配色/表面材质与节点管理（`settings`）。 |
 | **数据与诊断运维** | `datamanage` · `datadetails` · `logcat` · `netcapture` | ZIP 备份恢复、媒体清理与 R2 配置（`datamanage`）；用量与存储明细（`datadetails`）；应用内日志与崩溃兜底页（`logcat`）；全链路 HTTP 网络抓包与 JSON 树检查（`netcapture`）。 |
+
+---
+
+## 5. 大型业务模块内部子功能文件簇明细
+
+对文件数最多的 4 个自治业务模块（`feature/settings`、`feature/tools`、`feature/pets`、`feature/automation`；`feature/chat` 另见 [chat-render-and-turn-ui.md](chat-render-and-turn-ui.md)），按共享前缀与功能职责拆解其内部文件簇：
+
+### 5.1 `feature/settings`（外观、节点、权限与偏好，67 文件）
+| 子功能文件簇 | 成员文件 | 职责与不变量 |
+|---|---|---|
+| **设置首页与二级分组簇** | `Settings{Screen,UiState,ViewModel}.kt` · `ProviderHubScreen.kt` · `component/{SettingsGroups,SettingsServiceGroup,SettingsUserHeader,AssistantHeaderChip}.kt` | 设置主入口、模型/媒体渠道总览与用户头卡；节点切换后同步刷新本机/远端能力项。 |
+| **偏好子页簇** | `SettingsPreferencesScreen.kt` · `Preference{General,Chat,Layout,Visual,Debug}Screen.kt` · `component/{PreferenceChatGroups,PreferenceVisualGroups,PreferencePlaceholder,SidebarModeChip,SlideSelectChip,VisualStyleSection,StyleKitWireframeCard}.kt` | 聊天/布局/视觉/调试偏好分屏，所有设置页严格复用 `client:designsystem` `SettingsPage` 骨架。 |
+| **主题与配色编辑器簇** | `SettingsTheme{Config,Create,Edit}Screen.kt` · `SettingsTheme{Create,Edit}{UiState,ViewModel}.kt` · `component/{ThemeColorPickerControls,ThemeColorPickerPanel,ThemeCreateModeDialog,ThemeCreateWidgets,ThemeEditorPreview,ThemeListColors,ThemePaletteGrid,ThemePaletteGroups,ThemePresetSection,ThemeSchemeSettings,ThemeSlotColorSheet,ThemeSlotHex,ThemeVariantSelector,CustomThemeSection,PresetThemeButton,ColorModeChip,ColorModeIcon}.kt` | 三层表面体系（骨相/面料/色彩）预设切换与自定义色槽编辑；色值字面量仅允许出现在取色面板内部。 |
+| **字体与背景资源簇** | `SettingsFont{Config,Create}Screen.kt` · `FontFileStore.kt` · `component/{CustomFontList,FontGroupEditorFields,PresetFontButton}.kt` · `SettingsBackgroundScreen.kt` · `component/BackgroundGalleryComponents.kt` | 自定义字体与背景图导入，统一走 `Dispatchers.IO` + `readStreamBounded` 封顶读入，绝不主线程解码。 |
+| **节点、权限与媒体存储簇** | `ServerNodes{Screen,UiState,ViewModel}.kt` · `component/{ServerNodeCard,ServerNodeEditorDialog,LocalNodeServerCard}.kt` · `Permissions{Screen,UiState,ViewModel}.kt` · `component/PermissionSections.kt` · `MediaSettingsScreen.kt` · `R2MediaSettings.kt` · `{di/SettingsModule,navigation/SettingsRoute}.kt` | 远端节点增删改测连、本机局域网暴露开关、Android 系统权限状态页与 R2 对象存储凭据配置。 |
+
+### 5.2 `feature/tools`（本地工具、MCP、插件与会话工具绑定，56 文件）
+| 子功能文件簇 | 成员文件 | 职责与不变量 |
+|---|---|---|
+| **工具总入口与本地工具簇** | `ToolsHubScreen.kt` · `LocalTools{Content,ViewModel,DetailScreen,DetailViewModel}.kt` · `LocalToolSection.kt` · `ToolToggleSections.kt` · `component/ToolDescriptionCard.kt` | 三段式总览（本地工具 / MCP / 插件），与 `feature/skill` 严格分界；本地工具按节点能力动态显隐。 |
+| **垂直工具设置簇** | `WebSearch{List,Settings,Tools}Screen.kt` · `WebSearch{List,Settings}ViewModel.kt` · `WebSearchSettingsUiState.kt` · `VercelSettings{Screen,UiState,ViewModel}.kt` · `MobileSettings{Screen,ViewModel}.kt` · `HanimeSettings{Screen,ViewModel}.kt` | 联网搜索渠道、Vercel 部署凭据、手机无障碍操控与垂直工具设置页。 |
+| **MCP 服务与 OAuth 簇** | `McpServers{Content,ViewModel}.kt` · `McpServerDetail{Screen,UiState,ViewModel}.kt` · `component/{McpHeadersSection,McpServerConfigContent,McpServerEditorDialog,McpServerExtrasContent,McpServerToolsContent,McpStatusIcon}.kt` | MCP 服务增删、请求头与 OAuth 鉴权回调、工具清单实时探活；内置/MCP 扩展均提供标准操作入口。 |
+| **插件安装与沙箱 UI 簇** | `Plugin{Content,ViewModel,DetailScreen,DetailViewModel,ImportHost,InstallDialog,UiScreen}.kt` · `component/{PluginInfoSection,PluginRuntimeStatusSection,PluginSettingsSection,PluginUiSandboxBody,PluginUiSection}.kt` | Agent Plugins 1.0.0 导入/启停/配置/日志，插件自带前端统一承载于 `client:websandbox` 受控容器，零原位 Raw `ListItem`。 |
+| **会话/任务工具与资源绑定簇** | `SessionLocalToolsViewModel.kt` · `SessionToolBindings.kt` · `SessionToolsBodies.kt` · `TaskToolsBody.kt` · `ToolResourceBindingRows.kt` · `AdvancedProfileBinding.kt` · `VideoProfileBinding.kt` · `component/{KnowledgeBindDialog,WorkEnvBindDialog,WorkspaceSourcesDialog}.kt` · `{di/ToolsModule,navigation/ToolsRoute}.kt` | 会话草稿/自动化任务维度的工具开关与知识库/工作区/生图/视频资源挂载绑定。 |
+
+### 5.3 `feature/pets`（桌宠包、状态机、应用内层与系统悬浮窗，46 文件）
+| 子功能文件簇 | 成员文件 | 职责与不变量 |
+|---|---|---|
+| **主页与交互卡片簇** | `Pets{Route,Screen,UiState}.kt` · `Pet{Configuration,Interaction,ProcessSessions,TaskTrace,Tasks}.kt` · `component/{PetInteractionCards,PetShortcuts,PetTaskCard,PetTaskTraceCard,PetVoiceCard}.kt` · `settings/PetSettingsDestination.kt` | 桌宠任务进度、语音播报、快捷动作与过程追踪面板；依赖本机 `shellCapabilities` 而非远端节点能力。 |
+| **配置与模型包管理簇** | `config/Pet{ConfigRoute,ConfigScreen,ConfigViewModel,SpeechSection}.kt` · `models/Pet{ModelsRoute,ModelsScreen,ModelsViewModel,PackActionsSheet}.kt` · `pack/{BuiltInMioPack,BuiltInSpritePack,PetPackLoader,PetPackStore}.kt` | 桌宠语音/行为配置与 ZIP 精灵包导入导出；包加载复用 `client:pets-core` 安全上限校验。 |
+| **运行时与应用内浮层簇** | `runtime/{PetRuntime,PetHostMode,PetForegroundTracker,PetPositionStore}.kt` · `engine/PetSpriteView.kt` · `inapp/{InAppPetOverlay,InAppPetSurface,InAppPetControls}.kt` · `di/PetsModule.kt` | 单例运行时状态机、前后台宿主模式自动切换与帧精灵绘制。 |
+| **系统级悬浮窗簇** | `overlay/{PetOverlayService,PetOverlayController,PetOverlayWindow,PetOverlayCardWindow,PetOverlayBadge,PetOverlayControls,PetOverlayDisplay,PetOverlayIme,PetOverlayOwners,PetOverlayPlacement,PetPanelActivity}.kt` | `SYSTEM_ALERT_WINDOW` 跨应用悬浮窗、IME 避让、吸附定位与透明面板 Activity，释放期强制注销窗口防泄漏。 |
+
+### 5.4 `feature/automation`（自动化任务、触发器与范围绑定，31 文件）
+| 子功能文件簇 | 成员文件 | 职责与不变量 |
+|---|---|---|
+| **任务列表与详情簇** | `Automation{Screen,ViewModel,TaskDetail,TaskViewModel,Summary}.kt` · `component/{AutomationListContent,AutomationExecutionSection}.kt` | 自动化任务总览、手动立即触发、运行历史与执行状态展示。 |
+| **编辑器与配方配置簇** | `Automation{TaskEditor,EditorViewModel,EditorFields,EditorTriggerSections,ConfigSections,RecipeFields}.kt` · `Automation{CronPreview,SchedulePickers}.kt` | 任务提示词/模型/执行模式/Cron 表达式实时预览与时间选择器，禁止裸文本拼接 Cron。 |
+| **触发器管理簇** | `AutomationTrigger{Card,Dialogs,Form}.kt` | 定时（Cron/Interval）与事件触发器增删改卡片与校验表单。 |
+| **作用域与工具绑定簇** | `Automation{BindingsScreen,BindingsUiState,BindingsViewModel,ScopePickerScreen,ScopePickerUiState,ScopePickerViewModel,ScopeUiState,DraftToolsScreen,ToolsScreen}.kt` · `component/{AutomationBindingRows,AutomationScopeSection}.kt` · `{di/AutomationFeatureModule,navigation/AutomationRoute}.kt` | 任务关联会话/工作区/工具集与知识库边界配置，切节点自动清空草稿。 |

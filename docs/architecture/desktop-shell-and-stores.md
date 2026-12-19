@@ -52,6 +52,16 @@ desktop/src/designsystem/ (纯 UI 原语与令牌系统，零业务/Store 依赖
   - **多节点凭据与状态隔离不变量**：所有读写远端节点凭据/配置的面板（提供商、工具密钥、插件配置、会话记忆/自动化/绑定/快照/轨迹、工作区钩子审核条、ComfyUI 校验卡片、用户资料弹窗等）统一经 [useClientScope.ts](../../desktop/src/shared/hooks/useClientScope.ts) 守卫在飞请求，切换 `client` 时同步清空旧节点草稿与 API Key/Cookie/Token，杜绝慢响应回写或跨节点串存。
 - **记忆、知识、自动化与运维**：`knowledge/`（RAG 知识库与检索测试）、`memory/`（长期记忆文件与提取）、`automation/`（Cron 与自动化任务）、`pets/`（应用内桌宠与独立悬浮窗）、`data/`（媒体图库、备份恢复与存储清理）、`debug/`（网络抓包与日志）、`settings/`（通用/全局配置、节点管理与用户资料）。
 
+### 2.5 `desktop/src/features/chat/` 主聊天功能文件簇（58 文件）
+| 子功能文件簇 | 成员文件 | 职责与不变量 |
+|---|---|---|
+| **舞台协调与顶栏簇** | `ChatPage.tsx` · `ChatTopBarActions.tsx` · `ChatColumnResizeHandles.tsx` · `WorkspaceHooksBanner.tsx` · `useDisplayRegexScripts.ts` | 主聊天页布局装配、左右栏拖拽宽度、工作区钩子审核条与显示正则缓存；切节点自动重置在飞查询。 |
+| **侧边栏与工作区簇** | `sidebar/{ChatSidebar,SidebarUserMenu,UserProfileModal,WorkspaceSwitcherBar,sidebarTimeline}.ts(x)` | 会话时间轴分组、工作区切换与头像上传（>256 KB 非 GIF 自动 Canvas 缩放到 `256×256` JPEG 并带跨节点防串写守卫）、用户资料编辑。 |
+| **输入区与会话配置簇** | `composer/{ComposerBar,ChatInteractionDock,ChatStatusStrip,ComposerModelPopover,ConfigBoxPopover,InAppFilesModal,SessionViewPopover,composerAttachments,useAutoResizeTextarea}.ts(x)` · `composer/sessionConfig/{SessionConfigModal,SessionAutomationTab,SessionBindingTab,SessionCompressTab,SessionMemoryTab,SessionToolsTab}.tsx` | 附件上传（40 MiB `MAX_ATTACHMENT_UPLOAD_BYTES` 预检 + 图片宽高 >0 校验）、语音录制（切节点立即中止防跨节点写入）、模型/配置弹窗、文件浏览与会话级 5 域配置（全员接入 `useClientScope`）。 |
+| **时间轴、气泡与滚动引擎簇** | `timeline/{MessageTimeline,MessageBubble,UserMessageBubble,MessageAttachmentView,MessageStatsLine,ProcessFoldRow,EventTriggerCard,McpAppCard,WebSearchReportCard,ListAnchorContext,chatScrollEngine,messageBubbleHelpers,topStageAnchor,turnGrouping,useTimelineScroll}.ts(x)` | 严格按回合分组（一轮单头、每条正文独立气泡）、工具/思考过程可折叠行、A2UI / MCP App 沙箱卡片与零抖动锚定滚动引擎（受 `scrollJankLeaks=0` 保护）。 |
+| **后台任务与检查点簇** | `background/{BackgroundCenterPopover,BackgroundJobCard,SessionCheckpointsDialog}.tsx` | 子代理/后台任务中心与会话时光机检查点查看/回滚弹窗。 |
+| **可观测与实时流视图簇** | `views/{SessionObserverView,ObserverNodeInspector,SessionStatsView,SessionTraceView,LegacyObserverV1View,LiveFlowBoard,LiveFlowBottomBar,LiveFlowCard,LiveFlowHud,LiveFlowInspector,flowMeta,flowPatchbayLayout,flowPatchbayRouter,traceModel}.ts(x)` · `views/liveFlow.css` | 会话执行轨迹树、Token/延迟统计与实时 Patchbay 节点连线视图，严格消费有界 `observerStore`/`flowTapStore` 切片。 |
+
 ---
 
 ## 3. 21 项机械架构门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）
