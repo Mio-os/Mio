@@ -4,6 +4,7 @@ import com.mine.mio.core.server.api.ApiError
 import com.mine.mio.core.server.api.ApiErrorCodes
 import com.mine.mio.core.server.api.HealthResponse
 import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.ServerCapabilities
 import com.mine.mio.core.server.api.ServerInfoResponse
 import com.mine.mio.core.server.api.ServerProtocol
 import com.mine.mio.core.server.routes.installAssetRoutes
@@ -172,7 +173,11 @@ fun Application.installMioServer(
             installAssetRoutes(services, eventBus)
             installMediaRoutes(services, auth, eventBus)
             installFileRoutes(services)
-            installPlatformRoutes(services, eventBus)
+            installPlatformRoutes(
+                services,
+                eventBus,
+                linuxEnvEnabled = ServerCapabilities.WORKENV_PROOT in config.capabilities,
+            )
             installOpsAndPluginRoutes(services, eventBus)
             installFlowRoutes(services)
             installVoiceAndCreationRoutes(services, eventBus)

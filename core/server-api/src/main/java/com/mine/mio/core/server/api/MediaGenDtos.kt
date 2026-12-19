@@ -58,13 +58,13 @@ data class GeminiVoiceReplicateRequestDto(
 @Serializable
 data class AdvancedImageAccessDto(
     val profile: AdvancedImageProfile,
-    val apiKey: String,
+    val apiKey: String = "",
 )
 
 @Serializable
 data class VideoAccessDto(
     val profile: VideoProfile,
-    val apiKey: String,
+    val apiKey: String = "",
 )
 
 @Serializable
@@ -77,21 +77,21 @@ data class SimpleImageGenRequestDto(
 @Serializable
 data class AdvancedImageGenRequestDto(
     val profile: AdvancedImageProfile,
-    val apiKey: String,
+    val apiKey: String = "",
     val prompt: String,
-    val aspectRatio: String,
+    val aspectRatio: String = "",
 )
 
 @Serializable
 data class ComfyDefinitionsRequestDto(
     val base: String,
-    val key: String,
+    val key: String = "",
 )
 
 @Serializable
 data class ComfyProfileTestRequestDto(
     val base: String,
-    val key: String,
+    val key: String = "",
     val graph: ComfyWorkflow,
     val args: JsonObject = JsonObject(emptyMap()),
     val video: Boolean = false,
@@ -110,8 +110,8 @@ data class ComfyImageJobDto(
 data class ComfyImageJobSubmitDto(
     val source: ImageCreationSource,
     val args: JsonObject = JsonObject(emptyMap()),
-    val owner: String,
-    val operation: String,
+    val owner: String = "",
+    val operation: String = "",
     val offer: ComfyOffer? = null,
 )
 
@@ -122,9 +122,9 @@ data class VideoTaskDto(
     val prompt: String,
     val profileName: String,
     val phase: String,
-    val detail: String,
-    val updated: Long,
-    val durationMs: Long,
+    val detail: String = "",
+    val updated: Long = 0L,
+    val durationMs: Long = 0L,
     val width: Int = 0,
     val height: Int = 0,
 )
@@ -132,9 +132,9 @@ data class VideoTaskDto(
 @Serializable
 data class VideoSubmitDto(
     val profileId: String,
-    val prompt: String,
-    val owner: String,
-    val operation: String,
+    val prompt: String = "",
+    val owner: String = "",
+    val operation: String = "",
     val arguments: JsonObject? = null,
     val offer: ComfyOffer? = null,
 )

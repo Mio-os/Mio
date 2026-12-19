@@ -1,9 +1,11 @@
 package com.mine.mio.core.workenv.filecore
 
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.text.TextCodec
 import com.mine.mio.core.model.text.TextEncoding
 import com.mine.mio.core.workenv.env.EnvironmentRootView
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 // 容器根视图（UI 全权限视野）：把容器里看到的 `/` 映射回宿主真实文件。
@@ -93,6 +95,7 @@ internal class ContainerRootView(
         val file = resolve(relPath)
         if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
         if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
+        val cap = (maxBytes.takeIf { it > 0 } ?: WorkEnvLimits.READ_MAX_BYTES).coerceAtMost(WorkEnvLimits.READ_MAX_BYTES)
         val total = file.length()
         // 二进制文件不当文本读（ELF 乱码会撑爆排版）；命中回 binary 标记，UI 走导出缓存 + 系统打开
         if (file.looksBinary()) {
@@ -103,32 +106,24 @@ internal class ContainerRootView(
                 binary = true,
             )
         }
-        // 编码检测：先嗅头部采样再整份解码——以前直接 UTF-8 硬读会把 GBK 文件读成乱码，
+        // 编码检测：先嗅头部采样再按上限分块读取解码——以前直接 UTF-8 硬读会把 GBK 文件读成乱码，
         // 用户一保存原文件就永久损毁。检测结果随结果回传，保存时按原编码写回。
         val encoding = file.inputStream().use { TextCodec.detect(TextCodec.sniffBytes(it)) }
-        if (total <= maxBytes) {
-            // 流式解码：不落地整份 ByteArray（10MB 文件按旧写法要多占 10MB 峰值内存）
-            val text = file.inputStream().use { TextCodec.decodeStream(it, encoding) }
-            return com.mine.mio.core.model.WorkEnvFileText(
-                text = text,
-                truncated = false,
-                totalBytes = total,
-                encoding = encoding.displayName,
-            )
-        }
         val head = file.inputStream().use { stream ->
-            val buf = ByteArray(maxBytes)
-            var read = 0
-            while (read < maxBytes) {
-                val n = stream.read(buf, read, maxBytes - read)
+            val out = ByteArrayOutputStream(minOf(cap, 16 * 1024))
+            val chunk = ByteArray(16 * 1024)
+            var remaining = cap
+            while (remaining > 0) {
+                val n = stream.read(chunk, 0, minOf(chunk.size, remaining))
                 if (n <= 0) break
-                read += n
+                out.write(chunk, 0, n)
+                remaining -= n
             }
-            buf.copyOf(read)
+            out.toByteArray()
         }
         return com.mine.mio.core.model.WorkEnvFileText(
             text = TextCodec.decode(head, encoding),
-            truncated = true,
+            truncated = total > cap.toLong(),
             totalBytes = total,
             encoding = encoding.displayName,
         )
@@ -136,29 +131,33 @@ internal class ContainerRootView(
 
     // 导入落位：目标目录 = 视图路径；同名自动 ` (1)` 后缀；返回实际落位的视图相对路径
     override fun importBytes(relDir: String, name: String, bytes: ByteArray): String {
+        if (!LocalPathSecurity.isValidDirectoryEntryName(name)) {
+            throw WorkEnvFileException("名称不可用: $name")
+        }
+        val safeName = name.trim()
         if (bytes.size.toLong() > WorkEnvLimits.IMPORT_MAX_BYTES) {
             throw WorkEnvFileException("导入文件超过 ${WorkEnvLimits.IMPORT_MAX_BYTES / (1024 * 1024)}MB 上限")
         }
         val dir = resolve(relDir).apply { mkdirs() }
         if (!dir.isDirectory) throw WorkEnvFileException("目标不是目录: $relDir")
-        var target = File(dir, name)
+        var target = File(dir, safeName)
         var index = 1
         while (target.exists()) {
-            val stem = name.substringBeforeLast('.', name)
-            val ext = name.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+            val stem = safeName.substringBeforeLast('.', safeName)
+            val ext = safeName.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
             target = File(dir, "$stem (${index++})$ext")
         }
         target.writeBytes(bytes)
         return if (relDir.trim('/').isEmpty()) target.name else "${relDir.trim('/')}/${target.name}"
     }
 
-    // 新建空文件或目录：目标目录 = 视图路径；名称拒绝空白/路径分隔符/`.`/`..`，
+    // 新建空文件或目录：目标目录 = 视图路径；名称拒绝空白/路径分隔符/`.`/`..`/非法字符/保留设备名，
     // 视图根层另拒挂载点同名（会被注入的 workspace/tmp/ext 遮蔽）；同名已存在 = 可读异常
     override fun createEntry(relDir: String, name: String, isDirectory: Boolean): String {
-        val safe = name.trim()
-        if (safe.isEmpty() || safe.contains('/') || safe.contains('\\') || safe == "." || safe == "..") {
+        if (!LocalPathSecurity.isValidDirectoryEntryName(name)) {
             throw WorkEnvFileException("名称不可用: $name")
         }
+        val safe = name.trim()
         val relNorm = relDir.trim('/')
         if (relNorm.isEmpty() && safe in setOf(WORKSPACE, TMP, EXT)) {
             throw WorkEnvFileException("名称与挂载点同名: $safe")

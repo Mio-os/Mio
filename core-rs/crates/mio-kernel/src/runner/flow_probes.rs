@@ -2,10 +2,15 @@
 //! 在组装提示词时把预设/角色卡、历史消息、长期记忆、技能目录与工具声明以独立端口脉冲注入 `prompt`，
 //! 供可观测性拓扑实时呈现左侧数据源卡片 → 中央总线针脚连线。
 
-use mio_llm::ToolDefinition;
-use mio_model::{flow_modules, flow_phase, flow_ports, TavernPreset};
+use super::now_epoch_ms;
+use super::ports::DbChatPorts;
+use mio_llm::{SharedWireTrace, ToolDefinition};
+use mio_model::{
+    flow_modules, flow_phase, flow_ports, NetworkLogEntry, ServerEvent, TavernPreset,
+};
 use mio_prompt::{ChatHistoryLine, PipelineCard};
-use mio_session::{FlowMeta, FlowTelemetryHub};
+use mio_session::{FlowGuard, FlowMeta, FlowTelemetryHub};
+use serde_json::json;
 
 pub(super) struct ContextProbeInput<'a> {
     pub session_id: &'a str,
@@ -163,5 +168,141 @@ pub(super) fn emit_context_source_probes(flow: &FlowTelemetryHub, input: &Contex
                 detail: None,
             },
         );
+    }
+}
+
+pub(super) fn finish_flows_err(
+    thinking_flow: Option<FlowGuard>,
+    reply_flow: Option<FlowGuard>,
+    llm_flow: FlowGuard,
+    thinking_label: &str,
+    reply_label: &str,
+    llm_label: &str,
+    err: &str,
+) {
+    if let Some(tf) = thinking_flow {
+        tf.finish_err(Some(thinking_label), err);
+    }
+    if let Some(rf) = reply_flow {
+        rf.finish_err(Some(reply_label), err);
+    }
+    llm_flow.finish_err(Some(llm_label), err);
+}
+
+pub(super) fn step_end_status(body_status: &str, error: Option<&str>) -> &'static str {
+    if body_status == "CANCELLED" {
+        "cancelled"
+    } else if error.is_some() {
+        "failed"
+    } else {
+        "completed"
+    }
+}
+
+impl DbChatPorts {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn record_request_end(
+        &self,
+        req_id: &str,
+        step: u32,
+        started_ms: i64,
+        first_ms: Option<i64>,
+        streamed_bytes: i64,
+        wire_trace: &SharedWireTrace,
+        body_status: &str,
+        error: Option<&str>,
+    ) {
+        let now = now_epoch_ms();
+        let dur_ms = (now - started_ms).max(0);
+        let decode_ms = first_ms.map(|f| (dur_ms - f).max(0)).unwrap_or(0);
+        let usage = self.applier.lock().ok().and_then(|g| g.step_usage());
+        let input_tok = usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
+        let output_tok = usage.as_ref().map(|u| u.completion_tokens).unwrap_or(0);
+
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "request/end",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "requestId": req_id,
+                "model": self.model.wire_id,
+                "input": input_tok,
+                "output": output_tok,
+                "firstMs": first_ms.unwrap_or(0),
+                "decodeMs": decode_ms,
+                "durationMs": dur_ms,
+                "error": error,
+            }),
+        );
+        self.trace.record_event_async(
+            self.spec.session_id.clone(),
+            "step/end",
+            json!({
+                "runId": self.spec.run_id,
+                "step": step,
+                "durationMs": dur_ms,
+                "status": step_end_status(body_status, error),
+            }),
+        );
+        let wire = wire_trace.lock().map(|g| g.clone()).unwrap_or_default();
+        let url = if wire.url.is_empty() {
+            self.provider.request_endpoint()
+        } else {
+            wire.url
+        };
+        let method = if wire.method.is_empty() {
+            "POST".to_string()
+        } else {
+            wire.method
+        };
+        let resp_bytes = if wire.response_body_bytes > 0 {
+            wire.response_body_bytes
+        } else {
+            streamed_bytes
+        };
+        let resp_code = wire
+            .response_code
+            .or(if error.is_none() { Some(200) } else { None });
+        let last_byte_at = wire
+            .last_byte_at
+            .or(if resp_bytes > 0 { Some(now) } else { None });
+        self.trace.network_logs.record(
+            NetworkLogEntry {
+                id: req_id.to_string(),
+                timestamp: started_ms,
+                method,
+                url,
+                request_headers: wire.request_headers,
+                request_body_bytes: wire.request_body_bytes,
+                request_body_capture_failed: false,
+                response_code: resp_code,
+                response_headers: wire.response_headers,
+                response_body: wire.response_body,
+                response_body_truncated: wire.response_body_truncated,
+                response_body_bytes: resp_bytes,
+                response_body_done: error.is_none() && body_status == "EOF",
+                response_body_status: body_status.to_string(),
+                response_body_error: error.map(ToString::to_string),
+                last_byte_at,
+                cancel_source: if body_status == "CANCELLED" {
+                    Some("cancel_token".to_string())
+                } else {
+                    None
+                },
+                run_id: Some(self.spec.run_id.clone()),
+                session_id: Some(self.spec.session_id.clone()),
+                duration_ms: Some(dur_ms),
+                error: error.map(ToString::to_string),
+            },
+            wire.request_body,
+        );
+        let _ = self.events_tx.send(ServerEvent::Invalidate {
+            scope: mio_model::invalidate_scopes::NET_LOG.to_string(),
+            id: None,
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
     }
 }

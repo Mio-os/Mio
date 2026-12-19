@@ -98,16 +98,6 @@ impl ApiKeyCipher {
         Ok(format!("{PREFIX}{}", STANDARD.encode(combined)))
     }
 
-    pub fn encrypt(&self, plain: &str) -> String {
-        match self.try_encrypt(plain) {
-            Ok(enc) => enc,
-            Err(err) => {
-                // 严禁静默降级为明文落盘：无法获取主密钥时明确报错失败。
-                panic!("ApiKeyCipher 加密失败，拒绝明文落盘：{err}");
-            }
-        }
-    }
-
     pub fn decrypt(&self, stored: &str) -> String {
         if stored.is_empty() || !stored.starts_with(PREFIX) {
             return stored.to_string();
@@ -244,10 +234,10 @@ mod tests {
 
         // 明文旧记录透传
         assert_eq!(cipher.decrypt("sk-legacy-plain"), "sk-legacy-plain");
-        assert_eq!(cipher.encrypt(""), "");
+        assert_eq!(cipher.try_encrypt("").unwrap(), "");
 
         // 加密落盘并校验主密钥仅以保护形态存在
-        let enc = cipher.encrypt("sk-live-secret-999");
+        let enc = cipher.try_encrypt("sk-live-secret-999").unwrap();
         assert!(enc.starts_with("enc:v1:"));
         assert_ne!(enc, "sk-live-secret-999");
         assert!(dir.join(DPAPI_KEY_FILE).is_file());
@@ -286,7 +276,7 @@ mod tests {
     fn direct_field_protector_bypasses_local_key_files() {
         let dir = std::env::temp_dir().join(format!("mio-direct-cipher-{}", uuid::Uuid::new_v4()));
         let cipher = ApiKeyCipher::open(dir.clone(), Some(Arc::new(DirectFieldProtector)));
-        let enc = cipher.encrypt("sk-android-shared");
+        let enc = cipher.try_encrypt("sk-android-shared").unwrap();
         assert!(enc.starts_with(PREFIX));
         assert_eq!(cipher.decrypt(&enc), "sk-android-shared");
         assert_eq!(cipher.decrypt("sk-plain"), "sk-plain");
@@ -316,7 +306,7 @@ mod tests {
         }
         fs::write(&jvm_key_path, raw_key).unwrap();
         let jvm_cipher = ApiKeyCipher::from_raw_key(raw_key);
-        let enc = jvm_cipher.encrypt("vck_jvm_to_rust_99");
+        let enc = jvm_cipher.try_encrypt("vck_jvm_to_rust_99").unwrap();
 
         let rust_cipher = ApiKeyCipher::open(dir.clone(), Some(Arc::new(XorTestProtector)));
         assert_eq!(rust_cipher.decrypt(&enc), "vck_jvm_to_rust_99");

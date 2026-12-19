@@ -33,52 +33,103 @@ struct JniBridgeDispatcher {
 unsafe impl Send for JniBridgeDispatcher {}
 unsafe impl Sync for JniBridgeDispatcher {}
 
+const START_SERVER_PANIC_JSON: &str =
+    r#"{"ok":false,"error":"Rust nativeStartServer panicked"}"#;
+
+fn clear_pending_exception(env: &mut JNIEnv<'_>) -> bool {
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_describe();
+        let _ = env.exception_clear();
+        true
+    } else {
+        false
+    }
+}
+
 impl AndroidBridgeDispatcher for JniBridgeDispatcher {
     fn call(&self, domain: &str, op: &str, payload_json: &str) -> Result<String, String> {
         let mut env = self
             .vm
             .attach_current_thread()
             .map_err(|e| format!("JNI attach_current_thread failed: {e}"))?;
-        let j_domain = env
-            .new_string(domain)
-            .map_err(|e| format!("JNI new_string(domain) failed: {e}"))?;
-        let j_op = env
-            .new_string(op)
-            .map_err(|e| format!("JNI new_string(op) failed: {e}"))?;
-        let j_payload = env
-            .new_string(payload_json)
-            .map_err(|e| format!("JNI new_string(payload) failed: {e}"))?;
+        // 每次回调包裹独立局部引用帧并在每条错误分支清理挂起 Java 异常，避免耗尽 ART 局部引用表或污染后续 JNI 调用。
+        let frame_res =
+            env.with_local_frame(16, |env| -> jni::errors::Result<Result<String, String>> {
+                let j_domain = match env.new_string(domain) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        clear_pending_exception(env);
+                        return Ok(Err(format!("JNI new_string(domain) failed: {e}")));
+                    }
+                };
+                let j_op = match env.new_string(op) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        clear_pending_exception(env);
+                        return Ok(Err(format!("JNI new_string(op) failed: {e}")));
+                    }
+                };
+                let j_payload = match env.new_string(payload_json) {
+                    Ok(s) => s,
+                    Err(e) => {
+                        clear_pending_exception(env);
+                        return Ok(Err(format!("JNI new_string(payload) failed: {e}")));
+                    }
+                };
 
-        let result = env.call_method(
-            self.bridge.as_obj(),
-            "dispatch",
-            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
-            &[
-                JValue::Object(&j_domain),
-                JValue::Object(&j_op),
-                JValue::Object(&j_payload),
-            ],
-        );
+                let result = env.call_method(
+                    self.bridge.as_obj(),
+                    "dispatch",
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+                    &[
+                        JValue::Object(&j_domain),
+                        JValue::Object(&j_op),
+                        JValue::Object(&j_payload),
+                    ],
+                );
 
-        if env.exception_check().unwrap_or(false) {
-            let _ = env.exception_describe();
-            let _ = env.exception_clear();
-            return Err(format!("Android bridge threw Java exception in {domain}/{op}"));
+                if clear_pending_exception(env) {
+                    return Ok(Err(format!(
+                        "Android bridge threw Java exception in {domain}/{op}"
+                    )));
+                }
+
+                let val = match result {
+                    Ok(v) => v,
+                    Err(e) => {
+                        clear_pending_exception(env);
+                        return Ok(Err(format!("JNI call_method(dispatch) failed: {e}")));
+                    }
+                };
+                let obj = match val.l() {
+                    Ok(o) => o,
+                    Err(e) => {
+                        clear_pending_exception(env);
+                        return Ok(Err(format!("JNI dispatch return not object: {e}")));
+                    }
+                };
+                if obj.is_null() {
+                    return Ok(Err(format!(
+                        "Android bridge returned null for {domain}/{op}"
+                    )));
+                }
+                let jstr = JString::from(obj);
+                let text: String = match env.get_string(&jstr) {
+                    Ok(s) => s.into(),
+                    Err(e) => {
+                        clear_pending_exception(env);
+                        return Ok(Err(format!("JNI get_string failed: {e}")));
+                    }
+                };
+                Ok(Ok(text))
+            });
+        match frame_res {
+            Ok(inner) => inner,
+            Err(e) => {
+                clear_pending_exception(&mut env);
+                Err(format!("JNI with_local_frame failed ({domain}/{op}): {e}"))
+            }
         }
-
-        let val = result.map_err(|e| format!("JNI call_method(dispatch) failed: {e}"))?;
-        let obj = val
-            .l()
-            .map_err(|e| format!("JNI dispatch return not object: {e}"))?;
-        if obj.is_null() {
-            return Err(format!("Android bridge returned null for {domain}/{op}"));
-        }
-        let jstr = JString::from(obj);
-        let text: String = env
-            .get_string(&jstr)
-            .map_err(|e| format!("JNI get_string failed: {e}"))?
-            .into();
-        Ok(text)
     }
 }
 
@@ -191,7 +242,15 @@ pub extern "system" fn Java_com_mine_mio_platform_rustcore_MioRustNative_nativeS
     }));
     match result {
         Ok(ptr) => ptr,
-        Err(_) => std::ptr::null_mut(),
+        Err(_) => std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            if env.exception_check().unwrap_or(false) {
+                let _ = env.exception_clear();
+            }
+            env.new_string(START_SERVER_PANIC_JSON)
+                .map(|s| s.into_raw())
+                .unwrap_or(std::ptr::null_mut())
+        }))
+        .unwrap_or(std::ptr::null_mut()),
     }
 }
 

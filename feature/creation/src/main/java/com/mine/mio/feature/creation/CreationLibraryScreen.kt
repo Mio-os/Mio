@@ -29,23 +29,34 @@ import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.generation.VideoPhase
 import com.mine.mio.core.domain.generation.VideoTask
 import com.mine.mio.core.domain.repository.MediaImageEntry
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.creation.component.ImageSourceSheet
 import com.mine.mio.feature.creation.component.RecentCreationItem
 import com.mine.mio.feature.creation.component.RecentWorksHeader
 import com.mine.mio.feature.creation.component.SketchComposer
 import com.mine.mio.feature.creation.component.VideoWorkCard
 import com.mine.mio.feature.creation.component.groupLabel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
+private const val TAG = "CreationLibraryScreen"
 private val emptyWorksPaddingV = 36.dp
+
+internal fun safeVideoTasksFlow(raw: Flow<List<VideoTask>>): Flow<List<VideoTask>> =
+    raw.catch { e ->
+        MineLog.w(TAG, "收集视频任务列表失败", e)
+        emit(emptyList())
+    }
 
 @Composable
 fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibraryViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val media = koinInject<MioApi>().media.library
     val videos = koinViewModel<VideoCreationModel>()
-    val tasks by videos.service.tasks.collectAsStateWithLifecycle(emptyList())
+    val safeTasks = remember(videos.service) { safeVideoTasksFlow(videos.service.tasks) }
+    val tasks by safeTasks.collectAsStateWithLifecycle(emptyList())
     CreationLibraryContent(
         state = state,
         inset = inset,

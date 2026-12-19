@@ -5,11 +5,9 @@ use crate::mcp_apps::{
     parse_mcp_app_ui_meta, parse_resource_with_csp, parse_tool_access_from_annotations,
     poll_mcp_task_if_needed,
 };
-use crate::mcp_transport::{
-    build_http_headers, client_capabilities_json, extract_json_from_response, extract_rpc_result,
-    extract_www_authenticate, http_status_error, SsePool, StdioPool, EXT_TASKS,
-    PROTOCOL_STATELESS, PROTOCOL_STREAMABLE,
-};
+use crate::mcp_http::rpc_http;
+use crate::mcp_sse::SsePool;
+use crate::mcp_transport::StdioPool;
 use crate::registry::ToolResult;
 use mio_llm::{TracedHttpClient, WireLogObserver};
 use mio_model::{McpAppUiMeta, McpServer, McpTransport, ToolAccess};
@@ -99,10 +97,10 @@ impl Default for McpClient {
 
 impl McpClient {
     pub fn new() -> Self {
+        // 不设客户端全局总超时（避免 Legacy SSE 长连接在 300s 被强制切断），所有普通 HTTP/POST 请求均显式附带单次超时。
         let http = TracedHttpClient::from_client(
             reqwest::Client::builder()
                 .connect_timeout(Duration::from_secs(15))
-                .timeout(Duration::from_secs(300))
                 .build()
                 .expect("failed to build MCP HTTP client"),
         );
@@ -136,26 +134,37 @@ impl McpClient {
         self.sse_pool.invalidate(server_id);
         if let Some(sess) = old {
             if let Some(sid) = sess.session_id.filter(|s| !s.trim().is_empty()) {
-                let http = self.http.clone();
-                let url = sess.url;
-                let ver = sess.protocol_version;
-                tokio::spawn(async move {
-                    let mut headers = reqwest::header::HeaderMap::new();
-                    if let Ok(hv) = reqwest::header::HeaderValue::from_str(&sid) {
-                        headers.insert(reqwest::header::HeaderName::from_static("mcp-session-id"), hv);
-                    }
-                    if let Ok(hv) = reqwest::header::HeaderValue::from_str(&ver) {
-                        headers.insert(reqwest::header::HeaderName::from_static("mcp-protocol-version"), hv);
-                    }
-                    let _ = http
-                        .delete(&url)
-                        .headers(headers)
-                        .timeout(Duration::from_secs(5))
-                        .send()
-                        .await;
-                });
+                if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                    let http = self.http.clone();
+                    let url = sess.url;
+                    let ver = sess.protocol_version;
+                    handle.spawn(async move {
+                        let mut headers = reqwest::header::HeaderMap::new();
+                        if let Ok(hv) = reqwest::header::HeaderValue::from_str(&sid) {
+                            headers.insert(reqwest::header::HeaderName::from_static("mcp-session-id"), hv);
+                        }
+                        if let Ok(hv) = reqwest::header::HeaderValue::from_str(&ver) {
+                            headers.insert(reqwest::header::HeaderName::from_static("mcp-protocol-version"), hv);
+                        }
+                        let _ = http
+                            .delete(&url)
+                            .headers(headers)
+                            .timeout(Duration::from_secs(5))
+                            .send()
+                            .await;
+                    });
+                }
             }
         }
+    }
+
+    /// 优雅关闭 MCP 客户端：终止全部常驻 Stdio 子进程与 Legacy SSE 后台读任务，并清空会话缓存。
+    pub async fn shutdown(&self) {
+        if let Ok(mut g) = self.sessions.lock() {
+            g.clear();
+        }
+        self.stdio_pool.shutdown().await;
+        self.sse_pool.shutdown().await;
     }
 
     pub async fn list_tools(&self, server: &McpServer) -> Result<Vec<McpRemoteTool>, String> {
@@ -444,319 +453,15 @@ impl McpClient {
         opts: &McpCallOptions,
     ) -> Result<Value, McpRpcError> {
         match server.transport {
-            McpTransport::Http => self.rpc_http(server, method, tool_name, params, opts).await,
+            McpTransport::Http => {
+                rpc_http(&self.http, &self.sessions, server, method, tool_name, params, opts).await
+            }
             McpTransport::Sse => self.sse_pool.rpc(&self.http, server, method, params, opts).await,
             McpTransport::Stdio => self
                 .stdio_pool
                 .rpc(server, method, params, opts)
                 .await
                 .map_err(McpRpcError::plain),
-        }
-    }
-
-    async fn ensure_http_negotiated(
-        &self,
-        server: &McpServer,
-        opts: &McpCallOptions,
-    ) -> Result<NegotiatedHttpSession, McpRpcError> {
-        if let Some(existing) = self.negotiated_status(&server.id) {
-            if existing.url == server.url.trim() {
-                return Ok(existing);
-            }
-        }
-        let url = server.url.trim().to_string();
-        let timeout = opts.timeout.unwrap_or(Duration::from_secs(60));
-
-        // 1. 探测 `2026-07-28` 无状态 HTTP（`server/discover`）；不支持则平滑回落到 Streamable HTTP `2025-11-25`
-        let discover_body = json!({
-            "jsonrpc": "2.0",
-            "id": 0,
-            "method": "server/discover",
-            "params": {
-                "_meta": {
-                    "io.modelcontextprotocol/protocolVersion": PROTOCOL_STATELESS,
-                    "io.modelcontextprotocol/clientInfo": { "name": "mio-rs", "version": "0.1.0" },
-                    "io.modelcontextprotocol/clientCapabilities": client_capabilities_json()
-                }
-            }
-        });
-        let discover_headers = build_http_headers(
-            server,
-            opts,
-            None,
-            Some(PROTOCOL_STATELESS),
-            Some("server/discover"),
-            None,
-        );
-        if let Ok(resp) = self
-            .http
-            .post(&url)
-            .headers(discover_headers)
-            .timeout(timeout.min(Duration::from_secs(20)))
-            .json(&discover_body)
-            .send()
-            .await
-        {
-            let status = resp.status();
-            if status.as_u16() == 401 || status.as_u16() == 403 {
-                let www_auth = extract_www_authenticate(resp.headers());
-                let detail = resp.read_error_body().await;
-                return Err(http_status_error(status, www_auth, &detail));
-            }
-            if status.is_success() {
-                if let Ok(text) = resp.text().await {
-                    let payload = extract_json_from_response(&text);
-                    if let Ok(parsed) = serde_json::from_str::<Value>(payload) {
-                        if let Ok(res) = extract_rpc_result(parsed) {
-                            let valid_discover = res.is_object()
-                                && (res.get("protocolVersion").and_then(Value::as_str).is_some()
-                                    || res
-                                        .get("protocolVersions")
-                                        .and_then(Value::as_array)
-                                        .is_some_and(|a| !a.is_empty())
-                                    || (res.get("serverInfo").is_some()
-                                        && res.get("capabilities").is_some()));
-                            if valid_discover {
-                                let negotiated_ver = res
-                                    .get("protocolVersion")
-                                    .and_then(Value::as_str)
-                                    .or_else(|| {
-                                        res.get("protocolVersions")
-                                            .and_then(Value::as_array)
-                                            .and_then(|a| a.first())
-                                            .and_then(Value::as_str)
-                                    })
-                                    .unwrap_or(PROTOCOL_STATELESS)
-                                    .to_string();
-                                let server_name = res
-                                    .get("serverInfo")
-                                    .and_then(|i| i.get("name"))
-                                    .and_then(Value::as_str)
-                                    .map(ToOwned::to_owned);
-                                let caps = res.get("capabilities");
-                                let supports_tasks = caps
-                                    .and_then(|c| c.get("tasks"))
-                                    .is_some_and(|v| !v.is_null())
-                                    || caps
-                                        .and_then(|c| c.get("extensions"))
-                                        .and_then(|e| e.get(EXT_TASKS))
-                                        .is_some();
-                                let sess = NegotiatedHttpSession {
-                                    mode: "STATELESS_HTTP".to_string(),
-                                    protocol_version: negotiated_ver,
-                                    session_id: None,
-                                    server_name,
-                                    supports_tasks,
-                                    url,
-                                };
-                                if let Ok(mut g) = self.sessions.lock() {
-                                    g.insert(server.id.clone(), sess.clone());
-                                }
-                                return Ok(sess);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 2. 回落至 Streamable HTTP `2025-11-25` (`initialize` + `notifications/initialized`)
-        let init_body = json!({
-            "jsonrpc": "2.0",
-            "id": 0,
-            "method": "initialize",
-            "params": {
-                "protocolVersion": PROTOCOL_STREAMABLE,
-                "capabilities": client_capabilities_json(),
-                "clientInfo": { "name": "mio-rs", "version": "0.1.0" }
-            }
-        });
-        let headers = build_http_headers(
-            server,
-            opts,
-            None,
-            Some(PROTOCOL_STREAMABLE),
-            Some("initialize"),
-            None,
-        );
-        let resp = self
-            .http
-            .post(&url)
-            .headers(headers)
-            .timeout(timeout)
-            .json(&init_body)
-            .send()
-            .await
-            .map_err(|e| McpRpcError::plain(format!("MCP HTTP 请求失败：{e}")))?;
-        let status = resp.status();
-        if status.as_u16() == 401 || status.as_u16() == 403 {
-            let www_auth = extract_www_authenticate(resp.headers());
-            let detail = resp.read_error_body().await;
-            return Err(http_status_error(status, www_auth, &detail));
-        }
-        let sid = resp
-            .headers()
-            .get("mcp-session-id")
-            .and_then(|v| v.to_str().ok())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned);
-        let resp_text = resp.text().await.unwrap_or_default();
-        let parsed_res = serde_json::from_str::<Value>(extract_json_from_response(&resp_text))
-            .ok()
-            .and_then(|v| extract_rpc_result(v).ok());
-        let protocol_version = parsed_res
-            .as_ref()
-            .and_then(|r| r.get("protocolVersion"))
-            .and_then(Value::as_str)
-            .unwrap_or(PROTOCOL_STREAMABLE)
-            .to_string();
-        let server_name = parsed_res
-            .as_ref()
-            .and_then(|r| r.get("serverInfo"))
-            .and_then(|i| i.get("name"))
-            .and_then(Value::as_str)
-            .map(ToOwned::to_owned);
-        let caps = parsed_res.as_ref().and_then(|r| r.get("capabilities"));
-        let supports_tasks = caps
-            .and_then(|c| c.get("tasks"))
-            .is_some_and(|v| !v.is_null())
-            || caps
-                .and_then(|c| c.get("extensions"))
-                .and_then(|e| e.get(EXT_TASKS))
-                .is_some();
-
-        if let Some(ref s) = sid {
-            let notif_headers = build_http_headers(
-                server,
-                opts,
-                Some(s.as_str()),
-                Some(&protocol_version),
-                Some("notifications/initialized"),
-                None,
-            );
-            let _ = self
-                .http
-                .post(&url)
-                .headers(notif_headers)
-                .timeout(Duration::from_secs(10))
-                .json(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
-                .send()
-                .await;
-        }
-        let sess = NegotiatedHttpSession {
-            mode: "STREAMABLE_HTTP".to_string(),
-            protocol_version,
-            session_id: sid,
-            server_name,
-            supports_tasks,
-            url,
-        };
-        if status.is_success() {
-            if let Ok(mut g) = self.sessions.lock() {
-                g.insert(server.id.clone(), sess.clone());
-            }
-        }
-        Ok(sess)
-    }
-
-    async fn rpc_http(
-        &self,
-        server: &McpServer,
-        method: &str,
-        tool_name: Option<&str>,
-        params: Value,
-        opts: &McpCallOptions,
-    ) -> Result<Value, McpRpcError> {
-        mio_llm::validate_http_url(&server.url, "MCP 服务 URL").map_err(McpRpcError::plain)?;
-        let mut retried_404 = false;
-        loop {
-            let sess = if method != "initialize" {
-                Some(self.ensure_http_negotiated(server, opts).await?)
-            } else {
-                None
-            };
-            let session_id = sess.as_ref().and_then(|s| s.session_id.as_deref());
-            let proto_ver = sess
-                .as_ref()
-                .map(|s| s.protocol_version.as_str())
-                .unwrap_or(PROTOCOL_STREAMABLE);
-
-            let mut eff_params = params.clone();
-            if sess.as_ref().is_some_and(|s| s.mode == "STATELESS_HTTP") {
-                if let Some(obj) = eff_params.as_object_mut() {
-                    obj.entry("_meta".to_string()).or_insert_with(|| {
-                        json!({
-                            "io.modelcontextprotocol/protocolVersion": proto_ver,
-                            "io.modelcontextprotocol/clientInfo": { "name": "mio-rs", "version": "0.1.0" }
-                        })
-                    });
-                }
-            }
-
-            let body = json!({
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": method,
-                "params": eff_params,
-            });
-            let body_bytes = serde_json::to_vec(&body)
-                .map_err(|e| McpRpcError::plain(format!("MCP 请求序列化失败：{e}")))?;
-            let headers = build_http_headers(
-                server,
-                opts,
-                session_id,
-                Some(proto_ver),
-                Some(method),
-                tool_name,
-            );
-            let timeout = opts.timeout.unwrap_or(Duration::from_secs(60));
-            let resp = self
-                .http
-                .post(server.url.trim())
-                .headers(headers)
-                .timeout(timeout)
-                .body(body_bytes)
-                .send()
-                .await
-                .map_err(|e| McpRpcError::plain(format!("MCP HTTP 请求失败：{e}")))?;
-
-            // Streamable HTTP 404 会话过期自动重建握手并重试一次
-            if resp.status().as_u16() == 404 && session_id.is_some() && !retried_404 {
-                retried_404 = true;
-                if let Ok(mut g) = self.sessions.lock() {
-                    g.remove(&server.id);
-                }
-                continue;
-            }
-
-            if let Some(sid) = resp
-                .headers()
-                .get("mcp-session-id")
-                .and_then(|v| v.to_str().ok())
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                if let Ok(mut g) = self.sessions.lock() {
-                    if let Some(entry) = g.get_mut(&server.id) {
-                        entry.session_id = Some(sid.to_string());
-                    }
-                }
-            }
-            if !resp.status().is_success() {
-                let status = resp.status();
-                let www_auth = extract_www_authenticate(resp.headers());
-                let detail = resp.read_error_body().await;
-                return Err(http_status_error(status, www_auth, &detail));
-            }
-            let text = resp
-                .text()
-                .await
-                .map_err(|e| McpRpcError::plain(e.to_string()))?;
-            let json_payload = extract_json_from_response(&text);
-            let parsed: Value = serde_json::from_str(json_payload)
-                .map_err(|e| McpRpcError::plain(format!("MCP 响应 JSON 解析失败：{e}")))?;
-            return extract_rpc_result(parsed).map_err(McpRpcError::plain);
         }
     }
 }

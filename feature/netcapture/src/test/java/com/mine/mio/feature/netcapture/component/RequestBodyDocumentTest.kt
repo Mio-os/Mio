@@ -1,5 +1,6 @@
 package com.mine.mio.feature.netcapture.component
 
+import com.mine.mio.feature.netcapture.RAW_PREVIEW_TRUNCATED_NOTICE
 import com.mine.mio.feature.netcapture.RequestBodySession
 import com.mine.mio.feature.netcapture.RequestBodyState
 import com.mine.mio.feature.netcapture.RequestBodyTab
@@ -51,5 +52,21 @@ class RequestBodyDocumentTest {
             assertEquals(raw, shown.text)
             assertTrue(shown.lines.lineCount >= 1)
         }
+    }
+
+    @Test fun oversizedRawBodyIsBoundedWithTruncationNotice() = runBlocking {
+        val raw = "not-json:" + "A".repeat(4_096)
+        val session = RequestBodySession("big", this, maxRawPreviewBytes = 128) { raw.byteInputStream() }
+        session.select(RequestBodyTab, raw.length.toLong())
+        val shown = session.state.first { it is RequestBodyState.Raw } as RequestBodyState.Raw
+        assertTrue(shown.text.endsWith(RAW_PREVIEW_TRUNCATED_NOTICE))
+        assertEquals(128, shown.text.removeSuffix(RAW_PREVIEW_TRUNCATED_NOTICE).length)
+    }
+
+    @Test fun remoteRuntimeExceptionFallsBackToUnavailableInsteadOfCrashing() = runBlocking {
+        val session = RequestBodySession("err", this) { throw IllegalStateException("remote 502") }
+        session.select(RequestBodyTab, 64L)
+        val shown = session.state.first { it is RequestBodyState.Unavailable }
+        assertEquals(RequestBodyState.Unavailable, shown)
     }
 }

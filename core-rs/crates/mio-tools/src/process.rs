@@ -1,11 +1,11 @@
 use crate::process_os::{
     build_os_shell, prune_finished_processes, spawn_via_executor, trigger_managed_kill,
-    ForegroundKillGuard, ManagedProcess,
+    CapacitySlotGuard, ForegroundKillGuard, ManagedProcess, OutputBuffer, ProcessMapState,
+    Utf8StreamDecoder,
 };
 use crate::sandbox::{
     apply_scrubbed_env, PrivilegedExecOutcome, SandboxExecSpec, SandboxExecutor, SandboxSpawned,
 };
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -62,7 +62,7 @@ type ProcessChangeCb = Arc<dyn Fn() + Send + Sync>;
 /// 跨平台异步终端进程管理器（支持宿主机原生终端 + 统一平台沙箱插头 `SandboxExecutor`，前台限时等待 + 自动后台晋升）。
 #[derive(Default)]
 pub struct ProcessManager {
-    processes: Mutex<HashMap<String, Arc<ManagedProcess>>>,
+    state: Arc<Mutex<ProcessMapState>>,
     sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
     on_change: Option<ProcessChangeCb>,
 }
@@ -71,7 +71,11 @@ impl ProcessManager {
     pub fn new() -> Self { Self::default() }
 
     pub fn with_sandbox_executor(executor: Option<Arc<dyn SandboxExecutor>>) -> Self {
-        Self { processes: Mutex::new(HashMap::new()), sandbox_executor: executor, on_change: None }
+        Self {
+            state: Arc::new(Mutex::new(ProcessMapState::default())),
+            sandbox_executor: executor,
+            on_change: None,
+        }
     }
 
     pub fn with_on_change(mut self, cb: ProcessChangeCb) -> Self {
@@ -80,28 +84,12 @@ impl ProcessManager {
     }
 
     pub fn check_running_capacity(&self, session_id: &str) -> Result<(), String> {
-        let guard = self.processes.lock().expect("process map lock poisoned");
-        let mut global_running = 0usize;
-        let mut session_running = 0usize;
-        for proc in guard.values() {
-            if *proc.status.lock().unwrap() == ProcessStatus::Running {
-                global_running += 1;
-                if proc.session_id == session_id {
-                    session_running += 1;
-                }
-            }
-        }
-        if session_running >= MAX_RUNNING_PROCESSES_PER_SESSION {
-            return Err(format!(
-                "当前会话运行中的后台进程已达上限（{session_running}/{MAX_RUNNING_PROCESSES_PER_SESSION}），请先用 workenv_process 停止旧进程。"
-            ));
-        }
-        if global_running >= MAX_RUNNING_PROCESSES_GLOBAL {
-            return Err(format!(
-                "节点运行中的后台进程已达全局上限（{global_running}/{MAX_RUNNING_PROCESSES_GLOBAL}），请先停止不需要的进程。"
-            ));
-        }
-        Ok(())
+        let guard = self.state.lock().expect("process map lock poisoned");
+        guard.check_capacity(session_id)
+    }
+
+    fn reserve_running_slot(&self, session_id: &str) -> Result<CapacitySlotGuard, String> {
+        CapacitySlotGuard::reserve(&self.state, session_id)
     }
 
     pub fn sandbox_executor(&self) -> Option<&Arc<dyn SandboxExecutor>> {
@@ -200,7 +188,7 @@ impl ProcessManager {
         if cancel.is_some_and(CancellationToken::is_cancelled) {
             return Err("命令执行已取消。".to_string());
         }
-        self.check_running_capacity(session_id)?;
+        let slot_guard = self.reserve_running_slot(session_id)?;
         let mut cmd = build_os_shell(command);
         cmd.current_dir(&cwd)
             .stdin(Stdio::piped())
@@ -222,6 +210,7 @@ impl ProcessManager {
             session_id,
             command,
             spawned,
+            slot_guard,
             wait_seconds,
             run_in_background,
             cancel,
@@ -252,17 +241,18 @@ impl ProcessManager {
         if cancel.is_some_and(CancellationToken::is_cancelled) {
             return Err("命令执行已取消。".to_string());
         }
-        self.check_running_capacity(session_id)?;
         let Some(executor) = self.sandbox_executor.as_ref() else {
             return Err(
                 "当前节点未启用操作系统级沙箱执行器（Fail-Closed 已阻止降级原生 Shell）。".to_string(),
             );
         };
+        let slot_guard = self.reserve_running_slot(session_id)?;
         let spawned = spawn_via_executor(executor.spawn_sandboxed(spec), cancel).await?;
         self.attach_spawned(
             session_id,
             &spec.command,
             spawned,
+            slot_guard,
             wait_seconds,
             run_in_background,
             cancel,
@@ -293,17 +283,18 @@ impl ProcessManager {
         if cancel.is_some_and(CancellationToken::is_cancelled) {
             return Err("命令执行已取消。".to_string());
         }
-        self.check_running_capacity(session_id)?;
         let Some(executor) = self.sandbox_executor.as_ref() else {
             return Err(
                 "当前宿主机未启用容器执行器（container）；如需强隔离请开启会话沙箱模式或使用 target=\"sandbox\"。".to_string(),
             );
         };
+        let slot_guard = self.reserve_running_slot(session_id)?;
         let spawned = spawn_via_executor(executor.spawn_container(spec), cancel).await?;
         self.attach_spawned(
             session_id,
             &spec.command,
             spawned,
+            slot_guard,
             wait_seconds,
             run_in_background,
             cancel,
@@ -355,11 +346,13 @@ impl ProcessManager {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn attach_spawned(
         &self,
         session_id: &str,
         command: &str,
         mut spawned: SandboxSpawned,
+        slot_guard: CapacitySlotGuard,
         wait_seconds: u64,
         run_in_background: bool,
         cancel: Option<&CancellationToken>,
@@ -379,16 +372,17 @@ impl ProcessManager {
             started_at: now_ms,
             finished_at: Mutex::new(None),
             status: Mutex::new(ProcessStatus::Running),
-            output: Mutex::new(String::new()),
+            output: Mutex::new(OutputBuffer::default()),
             stdin_tx: Mutex::new(Some(stdin_tx)),
             kill_tx: Mutex::new(Some(kill_tx)),
             done_notify: Arc::new(Notify::new()),
         });
 
         {
-            let mut guard = self.processes.lock().expect("process map lock poisoned");
-            prune_finished_processes(&mut guard, session_id);
-            guard.insert(proc_id.clone(), managed.clone());
+            let mut guard = self.state.lock().expect("process map lock poisoned");
+            prune_finished_processes(&mut guard.processes, session_id);
+            guard.processes.insert(proc_id.clone(), managed.clone());
+            slot_guard.commit_under_lock(&mut guard);
         }
         if let Some(cb) = &self.on_change { cb(); }
 
@@ -407,11 +401,19 @@ impl ProcessManager {
             let m = managed.clone();
             tokio::spawn(async move {
                 let mut buf = [0u8; 4096];
+                let mut decoder = Utf8StreamDecoder::default();
                 while let Ok(n) = stdout.read(&mut buf).await {
                     if n == 0 {
                         break;
                     }
-                    m.append_output(&String::from_utf8_lossy(&buf[..n]));
+                    let text = decoder.push(&buf[..n]);
+                    if !text.is_empty() {
+                        m.append_output(&text);
+                    }
+                }
+                let tail = decoder.finish();
+                if !tail.is_empty() {
+                    m.append_output(&tail);
                 }
             })
         });
@@ -420,11 +422,19 @@ impl ProcessManager {
             let m = managed.clone();
             tokio::spawn(async move {
                 let mut buf = [0u8; 4096];
+                let mut decoder = Utf8StreamDecoder::default();
                 while let Ok(n) = stderr.read(&mut buf).await {
                     if n == 0 {
                         break;
                     }
-                    m.append_output(&String::from_utf8_lossy(&buf[..n]));
+                    let text = decoder.push(&buf[..n]);
+                    if !text.is_empty() {
+                        m.append_output(&text);
+                    }
+                }
+                let tail = decoder.finish();
+                if !tail.is_empty() {
+                    m.append_output(&tail);
                 }
             })
         });
@@ -531,8 +541,9 @@ impl ProcessManager {
     }
 
     pub fn list_for_session(&self, session_id: &str) -> Vec<(String, String, ProcessStatus)> {
-        let guard = self.processes.lock().expect("process map lock poisoned");
+        let guard = self.state.lock().expect("process map lock poisoned");
         guard
+            .processes
             .values()
             .filter(|p| p.session_id == session_id)
             .map(|p| (p.id.clone(), p.command.clone(), p.status.lock().unwrap().clone()))
@@ -551,7 +562,7 @@ impl ProcessManager {
         let status = proc.status.lock().unwrap().clone();
         if let Some(tail) = tail_chars.filter(|&v| v > 0) {
             let text = proc.snapshot_tail(tail.min(20_000));
-            let next = proc.output.lock().unwrap().len();
+            let next = proc.output_end_offset();
             return Ok((status, text, next));
         }
         let (chunk, next) = proc.read_slice(offset, limit.min(20_000));
@@ -604,8 +615,9 @@ impl ProcessManager {
     }
 
     pub fn snapshot_jobs(&self) -> Vec<mio_model::BackgroundJobSnapshotDto> {
-        let guard = self.processes.lock().expect("process map lock poisoned");
+        let guard = self.state.lock().expect("process map lock poisoned");
         let mut out: Vec<_> = guard
+            .processes
             .values()
             .map(|p| {
                 let st = p.status.lock().unwrap().clone();
@@ -641,25 +653,44 @@ impl ProcessManager {
     }
 
     pub fn read_job_output(&self, job_id: &str) -> String {
-        let guard = self.processes.lock().expect("process map lock poisoned");
+        let guard = self.state.lock().expect("process map lock poisoned");
         guard
+            .processes
             .get(job_id)
-            .map(|p| p.output.lock().unwrap().clone())
+            .map(|p| p.full_output_clone())
             .unwrap_or_default()
     }
 
     pub fn cancel_job(&self, job_id: &str) -> bool {
-        let guard = self.processes.lock().expect("process map lock poisoned");
+        let guard = self.state.lock().expect("process map lock poisoned");
         guard
+            .processes
             .get(job_id)
             .is_some_and(|proc| trigger_managed_kill(proc))
+    }
+
+    /// 终止全部运行中的受管子进程（供服务关闭/退出清理使用）。
+    pub fn stop_all(&self) {
+        let targets: Vec<Arc<ManagedProcess>> = {
+            let guard = self.state.lock().expect("process map lock poisoned");
+            guard
+                .processes
+                .values()
+                .filter(|p| matches!(*p.status.lock().unwrap(), ProcessStatus::Running))
+                .cloned()
+                .collect()
+        };
+        for proc in targets {
+            trigger_managed_kill(&proc);
+        }
     }
 
     /// 终止并等待归属指定会话的全部运行中受管 Shell 进程收口（供删除会话级联清理使用，绝不误伤其他会话）。
     pub async fn stop_all_for_session(&self, session_id: &str) -> usize {
         let targets: Vec<Arc<ManagedProcess>> = {
-            let guard = self.processes.lock().expect("process map lock poisoned");
+            let guard = self.state.lock().expect("process map lock poisoned");
             guard
+                .processes
                 .values()
                 .filter(|p| {
                     p.session_id == session_id
@@ -693,8 +724,9 @@ impl ProcessManager {
     }
 
     fn find(&self, session_id: &str, proc_id: &str) -> Result<Arc<ManagedProcess>, String> {
-        let guard = self.processes.lock().expect("process map lock poisoned");
+        let guard = self.state.lock().expect("process map lock poisoned");
         guard
+            .processes
             .get(proc_id)
             .filter(|p| p.session_id == session_id)
             .cloned()
@@ -747,6 +779,119 @@ mod tests {
         let res = tool.invoke(&args, &ctx).await;
         assert!(res.is_error, "strict sandbox without backend must fail closed");
         assert!(res.text.contains("Fail-Closed"), "got: {}", res.text);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct SlowSlotChild(Arc<Notify>);
+    #[async_trait::async_trait]
+    impl crate::sandbox::SandboxChildHandle for SlowSlotChild {
+        async fn wait(&self) -> Result<i32, String> {
+            self.0.notified().await;
+            Ok(0)
+        }
+        async fn kill(&self) -> Result<(), String> {
+            self.0.notify_waiters();
+            Ok(())
+        }
+    }
+
+    struct SlowCapacityExecutor {
+        fail_launch: bool,
+    }
+    #[async_trait::async_trait]
+    impl SandboxExecutor for SlowCapacityExecutor {
+        fn backend_name(&self) -> &str {
+            "slow-cap-mock"
+        }
+        fn is_ready(&self) -> bool {
+            true
+        }
+        async fn spawn_sandboxed(
+            &self,
+            _spec: &SandboxExecSpec,
+        ) -> Result<SandboxSpawned, crate::sandbox::SandboxError> {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            if self.fail_launch {
+                return Err(crate::sandbox::SandboxError::LaunchFailed("boom".into()));
+            }
+            Ok(SandboxSpawned {
+                stdin: None,
+                stdout: None,
+                stderr: None,
+                handle: Box::new(SlowSlotChild(Arc::new(Notify::new()))),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn capacity_slot_reservation_prevents_concurrent_toctou_and_stop_all_cleans_up() {
+        let dir = std::env::temp_dir().join(format!("mio_proc_cap_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pm = Arc::new(ProcessManager::with_sandbox_executor(Some(Arc::new(
+            SlowCapacityExecutor { fail_launch: false },
+        ))));
+
+        let spec = SandboxExecSpec {
+            sandbox_root: dir.clone(),
+            cwd: dir.clone(),
+            command: "sleep".into(),
+            workenv_id: None,
+            allow_network: false,
+            extra_env: Default::default(),
+        };
+
+        // 同时并发发起 20 次启动，受单会话上限 16 原子预占槽位约束，绝不允许并发 TOCTOU 突破 16
+        let mut handles = Vec::new();
+        for _ in 0..20 {
+            let pm_c = Arc::clone(&pm);
+            let spec_c = spec.clone();
+            handles.push(tokio::spawn(async move {
+                pm_c.spawn_sandboxed_exec("s-cap", &spec_c, 30, true).await
+            }));
+        }
+        let mut ok_count = 0usize;
+        let mut err_count = 0usize;
+        for h in handles {
+            match h.await.unwrap() {
+                Ok(_) => ok_count += 1,
+                Err(_) => err_count += 1,
+            }
+        }
+        assert_eq!(ok_count, MAX_RUNNING_PROCESSES_PER_SESSION);
+        assert_eq!(err_count, 4);
+
+        // 另一会话再启动 1 个，然后 stop_all() 应一次性终止全部会话的所有进程
+        let (other_id, _, _) = pm
+            .spawn_sandboxed_exec("s-other", &spec, 30, true)
+            .await
+            .expect("other session spawn ok");
+        pm.stop_all();
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        assert!(
+            pm.list_for_session("s-cap")
+                .iter()
+                .all(|(_, _, st)| *st == ProcessStatus::Killed),
+            "stop_all must kill all s-cap processes"
+        );
+        assert!(
+            pm.list_for_session("s-other")
+                .iter()
+                .any(|(id, _, st)| id == &other_id && *st == ProcessStatus::Killed),
+            "stop_all must kill s-other process"
+        );
+
+        // 失败启动的槽位必须由 RAII Drop 自动释放，不泄漏配额
+        let pm_fail = Arc::new(ProcessManager::with_sandbox_executor(Some(Arc::new(
+            SlowCapacityExecutor { fail_launch: true },
+        ))));
+        for _ in 0..(MAX_RUNNING_PROCESSES_PER_SESSION + 2) {
+            let err = pm_fail
+                .spawn_sandboxed_exec("s-fail", &spec, 30, true)
+                .await
+                .expect_err("expected launch failure");
+            assert!(err.contains("boom"), "slot leaked instead of launch err: {err}");
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }

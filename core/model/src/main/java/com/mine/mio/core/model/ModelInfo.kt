@@ -15,7 +15,7 @@ enum class Modality { TEXT, IMAGE, AUDIO }
 // 模型信息：所属提供商 + 类型/模态；id = 主键身份，wireId = 请求用模型名（绝不当身份），providerId = 归属提供商主键
 @Serializable
 data class ModelInfo(
-    val id: String,
+    val id: String = "",
     val wireId: String,
     val name: String,
     val providerId: String,

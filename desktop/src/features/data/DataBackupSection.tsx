@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DataBackupEstimate, OrphanScanReport, StorageStats } from "@/api/configTypes";
 import type { DataBackupInspection } from "@/api/runtimeTypes";
 import {
@@ -45,31 +45,43 @@ export function DataBackupSection() {
   const [confirmCleanKind, setConfirmCleanKind] = useState<null | "orphans" | "attachments">(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const activeClientRef = useRef(client);
+  activeClientRef.current = client;
+  const opSeqRef = useRef(0);
 
   async function reload() {
     if (!client) return;
-    const [st, est] = await Promise.all([client.getStorageStats(), client.estimateBackup()]);
+    const reqClient = client;
+    const seq = opSeqRef.current;
+    const [st, est] = await Promise.all([reqClient.getStorageStats(), reqClient.estimateBackup()]);
+    if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
     setStorage(st);
     setEstimate(est);
   }
 
   useEffect(() => {
+    opSeqRef.current += 1;
     setStorage(null);
     setEstimate(null);
     setOrphans(null);
     setPendingImport(null);
+    setConfirmCleanKind(null);
+    setBusy(false);
     setError(null);
     setNotice(null);
     if (!client) return;
     let cancelled = false;
-    Promise.all([client.getStorageStats(), client.estimateBackup()])
+    const reqClient = client;
+    Promise.all([reqClient.getStorageStats(), reqClient.estimateBackup()])
       .then(([st, est]) => {
-        if (cancelled) return;
+        if (cancelled || activeClientRef.current !== reqClient) return;
         setStorage(st);
         setEstimate(est);
       })
       .catch((e) => {
-        if (!cancelled) setError(String(e));
+        if (!cancelled && activeClientRef.current === reqClient) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
       });
     return () => {
       cancelled = true;
@@ -79,48 +91,62 @@ export function DataBackupSection() {
   if (!client) return <DisconnectedCard />;
 
   async function handleExport() {
-    if (!client) return;
+    if (!client || busy) return;
+    const reqClient = client;
+    const seq = ++opSeqRef.current;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const blob = await client.exportBackupZip();
+      const blob = await reqClient.exportBackupZip();
+      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
       a.download = `mio-backup-${new Date().toISOString().slice(0, 10)}.zip`;
       a.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setNotice(`已导出备份包（${formatBytes(blob.size)}）`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setBusy(false);
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
     }
   }
 
   async function handleInspectImport(file: File) {
-    if (!client) return;
+    if (!client || busy) return;
+    const reqClient = client;
+    const seq = ++opSeqRef.current;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const inspection = await client.inspectBackupZip(file);
+      const inspection = await reqClient.inspectBackupZip(file);
+      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
       setPendingImport({ file, inspection });
     } catch (e) {
-      setError(`备份包校验失败：${e instanceof Error ? e.message : String(e)}`);
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
+        setError(`备份包校验失败：${e instanceof Error ? e.message : String(e)}`);
+      }
     } finally {
-      setBusy(false);
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
     }
   }
 
   async function handleConfirmImport() {
-    if (!client || !pendingImport) return;
+    if (!client || !pendingImport || busy) return;
+    const reqClient = client;
+    const file = pendingImport.file;
+    const seq = ++opSeqRef.current;
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await client.importBackupZip(pendingImport.file);
+      const res = await reqClient.importBackupZip(file);
+      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
       setPendingImport(null);
       if (res.type === "failed") {
         setError(res.message || "导入失败");
@@ -130,58 +156,86 @@ export function DataBackupSection() {
         setNotice("导入完成，请重启服务端使数据生效");
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setBusy(false);
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
     }
   }
 
   async function handleCancelImport() {
     setPendingImport(null);
-    if (client) {
-      await client.cancelBackup().catch(() => {});
+    if (!client) return;
+    const reqClient = client;
+    try {
+      await reqClient.cancelBackup();
+    } catch (e) {
+      if (activeClientRef.current === reqClient) {
+        setError(`取消导入会话失败：${e instanceof Error ? e.message : String(e)}`);
+      }
     }
   }
 
   async function handleScanOrphans() {
-    if (!client) return;
+    if (!client || busy) return;
+    const reqClient = client;
+    const seq = ++opSeqRef.current;
     setBusy(true);
+    setError(null);
     try {
-      setOrphans(await client.scanStorageOrphans());
+      const report = await reqClient.scanStorageOrphans();
+      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
+      setOrphans(report);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setBusy(false);
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
     }
   }
 
   async function handleCleanOrphans() {
-    if (!client) return;
+    if (!client || busy) return;
+    const reqClient = client;
+    const seq = ++opSeqRef.current;
     setBusy(true);
+    setError(null);
     try {
-      const res = await client.cleanStorageOrphans();
+      const res = await reqClient.cleanStorageOrphans();
+      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
       setNotice(`已清理 ${res.deletedItems} 项，释放 ${formatBytes(res.freedBytes)}`);
-      setOrphans(await client.scanStorageOrphans());
+      const nextOrphans = await reqClient.scanStorageOrphans();
+      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
+      setOrphans(nextOrphans);
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setBusy(false);
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
     }
   }
 
   async function handleSweepAttachments() {
-    if (!client) return;
+    if (!client || busy) return;
+    const reqClient = client;
+    const seq = ++opSeqRef.current;
     setBusy(true);
     setError(null);
     try {
-      const res = await client.sweepAttachmentOrphans();
+      const res = await reqClient.sweepAttachmentOrphans();
+      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
       setNotice(`游离附件扫描完成：清理 ${res.deleted} 个过期未引用附件`);
       await reload();
     } catch (e) {
-      setError(`清理游离附件失败：${e instanceof Error ? e.message : String(e)}`);
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
+        setError(`清理游离附件失败：${e instanceof Error ? e.message : String(e)}`);
+      }
     } finally {
-      setBusy(false);
+      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
     }
   }
 

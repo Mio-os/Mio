@@ -1,4 +1,7 @@
+use crate::chunker::tokenize_for_fts;
+use crate::knowledge_db::KnowledgeError;
 use mio_model::{KnowledgeBase, KnowledgeDocument, KnowledgeDocumentStatus};
+use rusqlite::{params, Connection};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const KNOWLEDGE_ROOM_SCHEMA_VERSION: i32 = 1;
@@ -97,4 +100,57 @@ pub(crate) fn now_epoch_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+pub(crate) fn reconcile_fts5_locked(conn: &mut Connection) -> Result<(), KnowledgeError> {
+    let chunk_total: i64 =
+        conn.query_row("SELECT COUNT(*) FROM knowledge_chunk", [], |r| r.get(0))?;
+    let fts_total: i64 =
+        conn.query_row("SELECT COUNT(*) FROM knowledge_chunk_fts5", [], |r| r.get(0))?;
+    if chunk_total == 0 && fts_total == 0 {
+        return Ok(());
+    }
+    let has_missing: i64 = if chunk_total == fts_total {
+        conn.query_row(
+            "SELECT EXISTS(
+                 SELECT 1 FROM knowledge_chunk c
+                 LEFT JOIN knowledge_chunk_fts5 f ON f.chunk_id = c.id
+                 WHERE f.chunk_id IS NULL
+             )",
+            [],
+            |r| r.get(0),
+        )?
+    } else {
+        1
+    };
+    if has_missing == 0 {
+        return Ok(());
+    }
+    let tx = conn.transaction()?;
+    tx.execute(
+        "DELETE FROM knowledge_chunk_fts5
+         WHERE chunk_id NOT IN (SELECT id FROM knowledge_chunk)",
+        [],
+    )?;
+    let missing_rows: Vec<(String, String, String)> = {
+        let mut stmt = tx.prepare(
+            "SELECT c.id, c.kb_id, c.text
+             FROM knowledge_chunk c
+             LEFT JOIN knowledge_chunk_fts5 f ON f.chunk_id = c.id
+             WHERE f.chunk_id IS NULL",
+        )?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+    for (cid, kb_id, text) in missing_rows {
+        let tokenized = tokenize_for_fts(&text);
+        tx.execute(
+            "INSERT INTO knowledge_chunk_fts5 (chunk_id, kb_id, tokenized_text) VALUES (?1, ?2, ?3)",
+            params![cid, kb_id, tokenized],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
 }

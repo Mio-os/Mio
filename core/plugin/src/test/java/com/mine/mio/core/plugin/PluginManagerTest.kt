@@ -135,7 +135,7 @@ class PluginManagerTest {
         val m = manager()
         val staged = m.stageFromZip(zipOf("manifest.json" to manifestText(), "main.js" to "function weather_query(a) { return 'ok'; }"), File(root, "cache"))
         assertEquals("weather", staged.manifest.id)
-        val installed = m.installFrom(staged.stagingDir, existingToolNames = emptySet())
+        val installed = m.installFrom(staged.stagingDir, existingToolNames = emptySet(), removeSource = true)
         assertEquals("weather", installed.id)
         assertTrue(!staged.stagingDir.exists(), "安装后清暂存")
     }

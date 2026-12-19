@@ -1,6 +1,6 @@
 # 系统总览与运行时主线
 
-> **状态**：CANONICAL · **最后核对**：2026-12-16 · **覆盖范围**：Rust / JVM / Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-18 · **覆盖范围**：Rust / JVM / Android / Desktop
 
 本篇描述 Mio 当前已落地的端到端运行时架构、三端共集接入方式与公共无头逻辑层功能域导航；顶层依赖红线见 [ARCHITECTURE.md](../../ARCHITECTURE.md)。
 
@@ -37,7 +37,7 @@ flowchart TD
 ```
 
 ### 核心不变量
-1. **逻辑三层 × 配置二层**：组织维度 `全局 → 工作区 (Workspace) → 会话 (Session)`；配置维度 `全局配置 → 会话增量覆盖`（输出严格剥离 `null`）。
+1. **逻辑三层 × 三层 Copy-on-Create 配置**：组织维度 `全局 → 工作区 (Workspace) → 会话 (Session)`；配置维度 `全局默认 GLOBAL → 工作区默认 WORKSPACE → 建会话拷贝物化 27 键 SESSION 副本`（复用 `agent_config (scope, owner_id)` 零 schema 变更，此后改全局或工作区默认绝不反向污染历史会话；合并输出严格剥离 `null`；Class B 运行时依赖实时回查，详见 [api-and-protocol.md](../specs/api-and-protocol.md)）。
 2. **主聊天单轨时间线**：客户端维护单源权威列表（[ChatTimelineStore.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/ChatTimelineStore.kt) / [chatStore.ts](../../desktop/src/store/chatStore.ts)），在飞回复 0ms 原位升格为持久消息；永远正向列表、永远一条消息一个完整气泡。
 3. **公共核零平台分支**：`core/*` 与 `core-rs/crates/*` 禁止 OS 特例业务，宿主机私有能力统一经 `PlatformAdapters` / Koin 插槽注入。
 

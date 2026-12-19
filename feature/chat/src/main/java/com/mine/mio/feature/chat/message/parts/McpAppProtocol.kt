@@ -1,7 +1,9 @@
 package com.mine.mio.feature.chat.message.parts
 
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.log.MineLog
 import java.net.URI
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -14,6 +16,7 @@ import kotlinx.serialization.json.put
 // MCP Apps（SEP-1865 / @modelcontextprotocol/ext-apps）纯 JVM JSON-RPC 2.0 宿主协议引擎与宿主 iframe 壳生成。
 internal object McpAppProtocol {
 
+    private const val TAG = "McpAppProtocol"
     const val PROTOCOL_VERSION = "2026-01-26"
     const val HOST_NAME = "Mio"
     const val HOST_VERSION = "1.0"
@@ -147,7 +150,10 @@ internal object McpAppProtocol {
         val args = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
         return try {
             encodeResult(id, callbacks.onCallTool(name, args))
-        } catch (e: Throwable) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w(TAG, "MCP App 工具调用失败: tool=$name", e)
             encodeError(id, -32000, e.message ?: e::class.simpleName ?: "Tool call failed")
         }
     }

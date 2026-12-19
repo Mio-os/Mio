@@ -9,7 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,13 +36,13 @@ fun CrashFallbackScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current
-    // SAF 导出：三类文件复用同一 launcher，pending 记录本次导出目标，结果经 VM 回吐提示条
-    var pendingExport by remember { mutableStateOf<File?>(null) }
+    // SAF 导出：三类文件复用同一 launcher，用 rememberSaveable 存路径防止系统选择期间重建 Activity 丢目标
+    var pendingExportPath by rememberSaveable { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
-        val file = pendingExport
-        pendingExport = null
+        val path = pendingExportPath
+        pendingExportPath = null
         if (uri == null) return@rememberLauncherForActivityResult
         val echo = { ok: Boolean ->
             snackbarState.show(
@@ -52,6 +52,7 @@ fun CrashFallbackScreen(
                 if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
             )
         }
+        val file = path?.let(::File)?.takeIf { it.exists() }
         if (file != null) {
             viewModel.onExportUriReceived(uri, file, echo)
         } else {
@@ -67,7 +68,7 @@ fun CrashFallbackScreen(
         onDeleteReport = viewModel::onDeleteReport,
         onExportReportFile = { id, kind ->
             viewModel.fileFor(id, kind)?.let { file ->
-                pendingExport = file
+                pendingExportPath = file.absolutePath
                 exportLauncher.launch(file.name)
             }
         },

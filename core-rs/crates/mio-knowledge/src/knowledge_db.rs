@@ -3,7 +3,9 @@ use crate::chunker::{
 };
 use crate::docx::decode_stored_source_bytes;
 pub use crate::knowledge_schema::{KNOWLEDGE_ROOM_IDENTITY_HASH, KNOWLEDGE_ROOM_SCHEMA_VERSION};
-use crate::knowledge_schema::{now_epoch_ms, row_to_doc, row_to_kb, SCHEMA_SQL};
+use crate::knowledge_schema::{
+    now_epoch_ms, reconcile_fts5_locked, row_to_doc, row_to_kb, SCHEMA_SQL,
+};
 use mio_model::{
     KnowledgeBase, KnowledgeDocSourceDto, KnowledgeDocument, KnowledgeDocumentStatus,
     KnowledgeSearchHit, KnowledgeSearchResult,
@@ -11,6 +13,7 @@ use mio_model::{
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
 use uuid::Uuid;
@@ -37,6 +40,7 @@ pub enum KnowledgeError {
 #[derive(Clone)]
 pub struct KnowledgeStore {
     conn: Arc<Mutex<Connection>>,
+    fts_reconciled: Arc<AtomicBool>,
 }
 
 impl KnowledgeStore {
@@ -54,7 +58,7 @@ impl KnowledgeStore {
         Self::init(conn)
     }
 
-    fn init(conn: Connection) -> Result<Self, KnowledgeError> {
+    fn init(mut conn: Connection) -> Result<Self, KnowledgeError> {
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = NORMAL;
@@ -72,9 +76,25 @@ impl KnowledgeStore {
         if current_ver < KNOWLEDGE_ROOM_SCHEMA_VERSION {
             conn.pragma_update(None, "user_version", KNOWLEDGE_ROOM_SCHEMA_VERSION)?;
         }
+        // 打开数据库时一次性对账 FTS5（补齐 JVM Room 写入但未入 FTS5 的分块并清孤儿），
+        // 后续增删均随写事务增量维护，彻底消除每次检索的 COUNT(*) + LEFT JOIN 全表扫描。
+        reconcile_fts5_locked(&mut conn)?;
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
+            fts_reconciled: Arc::new(AtomicBool::new(true)),
         })
+    }
+
+    fn ensure_fts_reconciled(&self) -> Result<(), KnowledgeError> {
+        if self.fts_reconciled.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let mut conn = self.conn.lock().expect("knowledge db lock poisoned");
+        if !self.fts_reconciled.load(Ordering::Acquire) {
+            reconcile_fts5_locked(&mut conn)?;
+            self.fts_reconciled.store(true, Ordering::Release);
+        }
+        Ok(())
     }
 
     pub async fn run_blocking<T, F>(&self, f: F) -> Result<T, KnowledgeError>
@@ -156,12 +176,14 @@ impl KnowledgeStore {
     }
 
     pub fn delete_base(&self, id: &str) -> Result<(), KnowledgeError> {
-        let conn = self.conn.lock().expect("knowledge db lock poisoned");
-        conn.execute(
+        let mut conn = self.conn.lock().expect("knowledge db lock poisoned");
+        let tx = conn.transaction()?;
+        tx.execute(
             "DELETE FROM knowledge_chunk_fts5 WHERE kb_id = ?1",
             params![id],
         )?;
-        conn.execute("DELETE FROM knowledge_base WHERE id = ?1", params![id])?;
+        tx.execute("DELETE FROM knowledge_base WHERE id = ?1", params![id])?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -324,6 +346,27 @@ impl KnowledgeStore {
         Ok(())
     }
 
+    /// 仅当文档当前仍处于 `expected_status` 时条件更新为 `new_status`，防止过期 Drop/取消回写覆盖已就绪或新一轮重试的文档。
+    pub fn set_document_status_if_current(
+        &self,
+        doc_id: &str,
+        expected_status: KnowledgeDocumentStatus,
+        new_status: KnowledgeDocumentStatus,
+        fail_reason: &str,
+    ) -> Result<bool, KnowledgeError> {
+        let conn = self.conn.lock().expect("knowledge db lock poisoned");
+        let changed = conn.execute(
+            "UPDATE knowledge_document SET status = ?1, fail_reason = ?2 WHERE id = ?3 AND status = ?4",
+            params![
+                new_status.as_db_str(),
+                fail_reason,
+                doc_id,
+                expected_status.as_db_str()
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
     pub fn read_document_source(
         &self,
         doc_id: &str,
@@ -361,12 +404,14 @@ impl KnowledgeStore {
     }
 
     pub fn delete_document(&self, doc_id: &str) -> Result<(), KnowledgeError> {
-        let conn = self.conn.lock().expect("knowledge db lock poisoned");
-        conn.execute(
+        let mut conn = self.conn.lock().expect("knowledge db lock poisoned");
+        let tx = conn.transaction()?;
+        tx.execute(
             "DELETE FROM knowledge_chunk_fts5 WHERE chunk_id IN (SELECT id FROM knowledge_chunk WHERE doc_id = ?1)",
             params![doc_id],
         )?;
-        conn.execute("DELETE FROM knowledge_document WHERE id = ?1", params![doc_id])?;
+        tx.execute("DELETE FROM knowledge_document WHERE id = ?1", params![doc_id])?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -474,27 +519,6 @@ impl KnowledgeStore {
         Ok(count)
     }
 
-    pub fn retry_document(&self, doc_id: &str) -> Result<(), KnowledgeError> {
-        let conn = self.conn.lock().expect("knowledge db lock poisoned");
-        let kb_id: Option<String> = conn
-            .query_row(
-                "SELECT kb_id FROM knowledge_document WHERE id = ?1",
-                params![doc_id],
-                |r| r.get(0),
-            )
-            .optional()?;
-        drop(conn);
-        if let Some(kb) = kb_id {
-            let _ = self.rebuild_base(&kb)?;
-            let conn = self.conn.lock().expect("knowledge db lock poisoned");
-            conn.execute(
-                "UPDATE knowledge_document SET status = 'READY', fail_reason = '' WHERE id = ?1",
-                params![doc_id],
-            )?;
-        }
-        Ok(())
-    }
-
     /// 统计与当前知识库 `embedding_model_id` / `dimensions` 不一致或尚未向量化的陈旧块数。
     pub fn stale_count(&self, kb_id: &str) -> Result<i32, KnowledgeError> {
         let Some(kb) = self.get_base(kb_id)? else {
@@ -545,37 +569,7 @@ impl KnowledgeStore {
         };
         let top_k = override_top_k.unwrap_or_else(|| kb.top_k.max(1) as usize).max(1);
 
-        // 若该库曾被 JVM Room 增删/替换过文档导致 FTS5 块数或 chunk_id 集合漂移，自动惰性重建 FTS5 索引
-        let need_fts_backfill = {
-            let conn = self.conn.lock().expect("knowledge db lock poisoned");
-            let chunk_total: i64 = conn.query_row(
-                "SELECT COUNT(*) FROM knowledge_chunk WHERE kb_id = ?1",
-                params![kb_id],
-                |r| r.get(0),
-            )?;
-            let fts_total: i64 = conn.query_row(
-                "SELECT COUNT(*) FROM knowledge_chunk_fts5 WHERE kb_id = ?1",
-                params![kb_id],
-                |r| r.get(0),
-            )?;
-            if chunk_total != fts_total {
-                true
-            } else {
-                let missing: i64 = conn.query_row(
-                    "SELECT EXISTS(
-                         SELECT 1 FROM knowledge_chunk c
-                         LEFT JOIN knowledge_chunk_fts5 f ON f.chunk_id = c.id
-                         WHERE c.kb_id = ?1 AND f.chunk_id IS NULL
-                     )",
-                    params![kb_id],
-                    |r| r.get(0),
-                )?;
-                missing != 0
-            }
-        };
-        if need_fts_backfill {
-            let _ = self.rebuild_base(kb_id);
-        }
+        self.ensure_fts_reconciled()?;
 
         let conn = self.conn.lock().expect("knowledge db lock poisoned");
 
@@ -751,5 +745,64 @@ impl KnowledgeStore {
             candidate_count: total_candidates,
             best_score,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fts5_reconciles_once_at_open_and_stays_synced_without_per_query_scan() {
+        let dir = std::env::temp_dir().join(format!("mio_kb_fts_once_{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db_path = dir.join("knowledge.db");
+
+        // 模拟外部（JVM Room）写入分块而未写 FTS5
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(SCHEMA_SQL).unwrap();
+            conn.execute(
+                "INSERT INTO knowledge_base VALUES ('kb1', 'Base', '', '', 5, 0.2, NULL, 1)",
+                [],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO knowledge_document VALUES ('d1', 'kb1', 'doc.txt', 'text/plain', 10, 1, 'READY', '', 1)",
+                [],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO knowledge_chunk VALUES ('c1', 'd1', 'kb1', 'café über Привет token', NULL, NULL, NULL, 1)",
+                [],
+            )
+            .unwrap();
+        }
+
+        // open() 即完成一次性对账，无需等到 search 才扫描补齐
+        let store = KnowledgeStore::open(&db_path).unwrap();
+        assert!(store.fts_reconciled.load(Ordering::Acquire));
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            let fts_count: i64 = conn
+                .query_row("SELECT COUNT(*) FROM knowledge_chunk_fts5", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(fts_count, 1, "FTS5 must be reconciled on open() before any search");
+        }
+
+        // Unicode 关键词（café / Привет）检索命中
+        assert_eq!(store.search("kb1", "CAFÉ", None).unwrap().hits.len(), 1);
+        assert_eq!(store.search("kb1", "привет", None).unwrap().hits.len(), 1);
+
+        // 增量写入与删除后 FTS5 保持一致且不触发全表重建
+        let doc2 = store
+            .import_document("kb1", "n2.txt", "text/plain", b"incremental rocket fuel")
+            .unwrap();
+        assert_eq!(store.search("kb1", "rocket", None).unwrap().hits.len(), 1);
+        store.delete_document(&doc2.id).unwrap();
+        assert!(store.search("kb1", "rocket", None).unwrap().hits.is_empty());
+
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

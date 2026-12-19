@@ -1,18 +1,22 @@
 package com.mine.mio.core.repository
 
-import com.mine.mio.core.domain.attachment.AttachmentPaths
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.domain.attachment.filekind.FileClassifier
 import com.mine.mio.core.domain.attachment.filekind.FileKind
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.repository.NodeFileRepository
+import com.mine.mio.core.model.NODE_FILE_READ_MAX_BYTES
 import com.mine.mio.core.model.NodeFileStat
 import com.mine.mio.core.model.NodeFileText
+import com.mine.mio.core.model.log.MineLog
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -43,7 +47,7 @@ class NodeFileRepositoryImpl(
         val file = resolveAllowedFile(path) ?: return@withContext null
         val classified = FileClassifier.classify(file)
         if (classified.kind != FileKind.Text) return@withContext null
-        val cap = maxBytes.coerceAtLeast(1024)
+        val cap = (maxBytes.takeIf { it > 0 } ?: NODE_FILE_READ_MAX_BYTES).coerceAtMost(NODE_FILE_READ_MAX_BYTES)
         val totalBytes = file.length()
         val raw = readUpTo(file, cap)
         val (text, encoding) = decodeTextBytes(raw)
@@ -64,36 +68,41 @@ class NodeFileRepositoryImpl(
     private suspend fun resolveAllowedFile(rawPath: String): File? {
         val trimmed = rawPath.trim()
         if (trimmed.isEmpty()) return null
-        val candidate = when {
-            trimmed.startsWith("file:") -> runCatching { File(URI(trimmed)) }.getOrNull()
-                ?: AttachmentPaths.localPathOf(trimmed)?.let(::File)
-            else -> File(trimmed)
-        } ?: return null
-        val canonical = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
-        if (!canonical.isFile || !canonical.canRead()) return null
-        if (isInsideManagedRoots(canonical)) return canonical
-        if (registeredPathChecker(canonical.path)) return canonical
+        val candidate = LocalPathSecurity.parseSafeLocalFile(trimmed) ?: return null
+        val candidatePath = runCatching { candidate.toPath() }.getOrNull() ?: return null
+        if (LocalPathSecurity.hasUncPathRoot(candidatePath) || LocalPathSecurity.hasNtfsAdsColon(candidatePath)) {
+            return null
+        }
+        val realPath = runCatching { candidatePath.toRealPath() }.getOrNull() ?: return null
+        if (LocalPathSecurity.hasNtfsAdsColon(realPath) || LocalPathSecurity.isDeniedInternalAssetFile(realPath)) {
+            return null
+        }
+        if (!Files.isRegularFile(realPath) || !Files.isReadable(realPath)) return null
+        if (isInsideManagedRoots(realPath)) return realPath.toFile()
+        if (registeredPathChecker(realPath.toString())) return realPath.toFile()
         return null
     }
 
-    private suspend fun isInsideManagedRoots(target: File): Boolean {
+    private suspend fun isInsideManagedRoots(targetReal: Path): Boolean {
         val baseRoots = buildList {
             add(File(filesDir, AttachmentRepository.UploadDirName))
             add(File(filesDir, "workenv"))
-            addAll(runCatching { allowedRootsProvider() }.getOrDefault(emptyList()))
+            addAll(
+                runSuspendCatching { allowedRootsProvider() }
+                    .onFailure { MineLog.w("NodeFileRepository", "读取允许的文件根目录列表失败", it) }
+                    .getOrDefault(emptyList()),
+            )
         }
-        val targetPath = target.path
         return baseRoots.any { root ->
-            val rootCanonical = runCatching { root.canonicalFile }.getOrNull() ?: return@any false
-            val rootPath = rootCanonical.path
-            targetPath == rootPath ||
-                (rootPath.endsWith(File.separator) && targetPath.startsWith(rootPath)) ||
-                targetPath.startsWith(rootPath + File.separator)
+            if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(root.path)) return@any false
+            val rootReal = runCatching { root.toPath().toRealPath() }.getOrNull() ?: return@any false
+            targetReal.startsWith(rootReal) && targetReal != rootReal
         }
     }
 
     private fun readUpTo(file: File, maxBytes: Int): ByteArray {
-        val out = ByteArrayOutputStream(minOf(file.length(), maxBytes.toLong()).toInt().coerceAtLeast(0))
+        val initialCap = minOf(file.length().coerceAtLeast(0L), maxBytes.toLong(), 64L * 1024L).toInt()
+        val out = ByteArrayOutputStream(initialCap)
         file.inputStream().use { input ->
             val buf = ByteArray(16 * 1024)
             var remaining = maxBytes

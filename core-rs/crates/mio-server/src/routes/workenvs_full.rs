@@ -2,7 +2,10 @@
 
 use crate::{bad_request, internal_error, not_found, AppState};
 use axum::extract::{Path, Query, State};
-use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::header::{
+    CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
@@ -123,6 +126,9 @@ async fn rename_workenv(
     Path(id): Path<String>,
     Json(body): Json<NameDto>,
 ) -> Response {
+    if body.name.trim().is_empty() {
+        return bad_request("工作环境名称不能为空");
+    }
     match state.kernel.workenvs().rename(&id, &body.name) {
         Ok(ok) => {
             if ok {
@@ -227,7 +233,11 @@ async fn read_workenv_file_text(
     Path(id): Path<String>,
     Query(q): Query<RelPathQuery>,
 ) -> Response {
-    let cap = q.max_bytes.unwrap_or(WORKENV_READ_MAX_BYTES);
+    let cap = q
+        .max_bytes
+        .filter(|&v| v > 0)
+        .unwrap_or(WORKENV_READ_MAX_BYTES)
+        .min(WORKENV_READ_MAX_BYTES);
     match state.kernel.workenvs().read_text(&id, &q.path, cap) {
         Some(text) => Json(text).into_response(),
         None => not_found(format!("File not found: {}", q.path)),
@@ -245,15 +255,28 @@ async fn read_workenv_file_raw(
     let Some(file) = state.kernel.workenvs().resolve_file(&id, &q.path) else {
         return not_found(format!("File not found: {}", q.path));
     };
-    let mime = crate::routes::files::guess_mime(&file);
+    let raw_mime = crate::routes::files::guess_mime(&file);
+    let (served_mime, force_attachment) =
+        crate::routes::files::resolve_safe_raw_file_headers(raw_mime);
     match tokio::fs::read(&file).await {
-        Ok(bytes) => axum::response::Response::builder()
-            .status(StatusCode::OK)
-            .header(CONTENT_TYPE, mime)
-            .header(CONTENT_LENGTH, bytes.len().to_string())
-            .body(axum::body::Body::from(bytes))
-            .unwrap()
-            .into_response(),
+        Ok(bytes) => {
+            let mut builder = axum::response::Response::builder()
+                .status(StatusCode::OK)
+                .header(CONTENT_TYPE, served_mime)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(
+                    CONTENT_SECURITY_POLICY,
+                    crate::routes::files::FILE_RAW_CSP_HEADER,
+                )
+                .header(CONTENT_LENGTH, bytes.len().to_string());
+            if force_attachment {
+                builder = builder.header(CONTENT_DISPOSITION, "attachment");
+            }
+            builder
+                .body(axum::body::Body::from(bytes))
+                .unwrap()
+                .into_response()
+        }
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -356,6 +379,8 @@ async fn export_workenv_zip(
         Some(zip) => axum::response::Response::builder()
             .status(StatusCode::OK)
             .header(CONTENT_TYPE, "application/zip")
+            .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+            .header(CONTENT_DISPOSITION, "attachment")
             .body(axum::body::Body::from(zip))
             .unwrap()
             .into_response(),
@@ -390,15 +415,15 @@ async fn inspect_workspace_sources(
             .kernel
             .workspaces()
             .get(ws_id)
-            .map(|w| PathBuf::from(w.path))
+            .and_then(|w| mio_kernel::parse_safe_local_file_path(&w.path))
             .or_else(|| state.kernel.workenvs().root_dir(ws_id))
     } else if !we_id.is_empty() {
         state.kernel.workenvs().root_dir(we_id)
     } else if !cfg_cwd.is_empty() {
-        Some(PathBuf::from(cfg_cwd))
+        mio_kernel::parse_safe_local_file_path(cfg_cwd)
     } else if !body.session_id.trim().is_empty() {
         let env = state.kernel.permission_env(&body.session_id).await;
-        (!env.workspace_path.trim().is_empty()).then(|| PathBuf::from(env.workspace_path))
+        mio_kernel::parse_safe_local_file_path(&env.workspace_path)
     } else {
         Some(state.kernel.workspaces().default_dir().to_path_buf())
     };

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   AppIcons,
   FRAME_OUTER_RADIUS_PX,
@@ -20,6 +20,7 @@ import {
   type CanvasClipGeometry,
   type ClipPillRect,
 } from "./ClippedCanvasBackdrop";
+import { useDesktopWindowChrome } from "./useDesktopWindowChrome";
 
 export interface ShellFrameProps {
   activePage: AppPage;
@@ -81,8 +82,16 @@ export function DesktopFolderFrame({
   const visibleRoutes = getVisibleAppRoutes(serverInfo);
   const visibleCountRef = useRef(visibleRoutes.length);
   visibleCountRef.current = visibleRoutes.length;
-  const [maximized, setMaximized] = useState(false);
-  const hoverPrefetchTimerRef = useRef<number | null>(null);
+  const {
+    maximized,
+    schedulePrefetch,
+    cancelPrefetch,
+    handleMinimize,
+    handleToggleMaximize,
+    handleClose,
+    handleDragStart,
+    handleHeaderDoubleClick,
+  } = useDesktopWindowChrome(activePage, onPrefetchPage);
   const petRunning = usePetStore((s) => s.running);
   const togglePetRunning = usePetStore((s) => s.toggleRunning);
   const bgMode = usePreferencesStore((s) => s.bgMode);
@@ -208,99 +217,6 @@ export function DesktopFolderFrame({
     fluid.labelT,
   ]);
 
-  useEffect(() => {
-    if (!getShellCapabilities().isTauri) {
-      const onFs = () => setMaximized(Boolean(document.fullscreenElement));
-      document.addEventListener("fullscreenchange", onFs);
-      return () => document.removeEventListener("fullscreenchange", onFs);
-    }
-    let disposed = false;
-    let unlisten: (() => void) | null = null;
-    void import("@tauri-apps/api/window")
-      .then(async ({ getCurrentWindow }) => {
-        const win = getCurrentWindow();
-        const initialMax = await win.isMaximized();
-        if (disposed) return;
-        setMaximized(initialMax);
-        const fn = await win.onResized(async () => {
-          if (disposed) return;
-          setMaximized(await win.isMaximized());
-        });
-        if (disposed) {
-          fn();
-          return;
-        }
-        unlisten = fn;
-      })
-      .catch(() => {});
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (hoverPrefetchTimerRef.current !== null) {
-        window.clearTimeout(hoverPrefetchTimerRef.current);
-      }
-    };
-  }, []);
-
-  function schedulePrefetch(page: AppPage) {
-    if (!onPrefetchPage || page === activePage) return;
-    if (hoverPrefetchTimerRef.current !== null) {
-      window.clearTimeout(hoverPrefetchTimerRef.current);
-    }
-    hoverPrefetchTimerRef.current = window.setTimeout(() => {
-      hoverPrefetchTimerRef.current = null;
-      onPrefetchPage(page);
-    }, 55);
-  }
-
-  function cancelPrefetch() {
-    if (hoverPrefetchTimerRef.current !== null) {
-      window.clearTimeout(hoverPrefetchTimerRef.current);
-      hoverPrefetchTimerRef.current = null;
-    }
-  }
-
-  async function handleMinimize() {
-    if (!getShellCapabilities().isTauri) return;
-    const { getCurrentWindow } = await import("@tauri-apps/api/window");
-    await getCurrentWindow().minimize();
-  }
-
-  async function handleToggleMaximize() {
-    if (getShellCapabilities().isTauri) {
-      const { getCurrentWindow } = await import("@tauri-apps/api/window");
-      const win = getCurrentWindow();
-      await win.toggleMaximize();
-      setMaximized(await win.isMaximized());
-      return;
-    }
-    if (!document.fullscreenElement) {
-      await document.documentElement.requestFullscreen().catch(() => {});
-    } else {
-      await document.exitFullscreen().catch(() => {});
-    }
-  }
-
-  async function handleClose() {
-    if (!getShellCapabilities().isTauri) return;
-    const { getCurrentWindow } = await import("@tauri-apps/api/window");
-    await getCurrentWindow().close();
-  }
-
-  async function handleDragStart(e: React.MouseEvent) {
-    if (e.button !== 0 || !getShellCapabilities().isTauri) return;
-    // React Portal 弹窗/浮层的合成事件会沿组件树冒泡至顶栏，必须排除不在顶栏真实 DOM 内的点击
-    if (!e.currentTarget.contains(e.target as Node)) return;
-    if ((e.target as HTMLElement).closest("button, input, select, a, [data-no-drag]")) return;
-    const { getCurrentWindow } = await import("@tauri-apps/api/window");
-    await getCurrentWindow().startDragging().catch(() => {});
-  }
-
   return (
     <div
       style={{
@@ -322,10 +238,7 @@ export function DesktopFolderFrame({
         <header
           data-tauri-drag-region
           onMouseDown={(e) => void handleDragStart(e)}
-          onDoubleClick={(e) => {
-            if ((e.target as HTMLElement).closest("button, input, select, a, [data-no-drag]")) return;
-            void handleToggleMaximize();
-          }}
+          onDoubleClick={handleHeaderDoubleClick}
           style={{ height: `${chrome.topBarHeightPx}px` }}
           className={`absolute inset-x-0 top-0 ${Z_CLASS.header} flex w-full select-none items-end`}
         >

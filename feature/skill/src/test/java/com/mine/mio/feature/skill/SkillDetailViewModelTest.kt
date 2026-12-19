@@ -6,11 +6,13 @@ import com.mine.mio.core.domain.repository.ListSkillResult
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.model.SkillFileEntry
 import com.mine.mio.core.model.SkillSummary
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -146,6 +148,50 @@ class SkillDetailViewModelTest {
         assertFalse(vm.uiState.value.dirty)
         assertEquals(AppSnackbarNotice("已保存", AppSnackbarType.Success), vm.uiState.value.snackbar)
     }
+
+    @Test
+    fun fileEditorPreservesDirtyWhenEditedMidSave() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        repo.writeGate = gate
+        val vm = SkillFileEditViewModel(repo)
+        vm.load("a", "references/api.md")
+        advanceUntilIdle()
+
+        vm.onCommitBlock(0, 0, "v1")
+        assertTrue(vm.uiState.value.dirty)
+        vm.save("a")
+        runCurrent()
+        assertTrue(vm.uiState.value.saving)
+
+        // 保存尚未返回期间用户继续编辑
+        vm.onCommitBlock(0, 0, "v2")
+        gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals("v1", repo.lastWriteContent)
+        assertFalse(vm.uiState.value.saving)
+        assertTrue(vm.uiState.value.dirty, "保存期间发生的新编辑不得被旧保存回调清空 dirty")
+        assertTrue(vm.uiState.value.document?.dirty == true)
+    }
+
+    @Test
+    fun loadDirectoryCancellationDoesNotSurfaceFakeError() = runTest(dispatcher) {
+        val slowGate = CompletableDeferred<Unit>()
+        repo.treeGateForPath["references"] = slowGate
+        val vm = SkillDetailViewModel(repo)
+        vm.load("a")
+        advanceUntilIdle()
+
+        vm.navigate("references")
+        runCurrent()
+        // 立刻切到另一个目录，取消挂起的 references 读取
+        vm.navigate("")
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.error, "取消前一次目录读取绝不能被当成错误文案显示")
+        assertEquals("", vm.uiState.value.currentPath)
+        assertEquals(2, vm.uiState.value.entries.size)
+    }
 }
 
 // 根包含 SKILL.md 和 references/，新建目录起初为空。
@@ -154,6 +200,8 @@ private class FakeTreeRepo : SkillRepository {
     var lastWriteContent: String? = null
     private val folders = mutableListOf<SkillFileEntry>()
     var lastDeletedPath: String? = null
+    var writeGate: CompletableDeferred<Unit>? = null
+    val treeGateForPath = mutableMapOf<String, CompletableDeferred<Unit>>()
 
     override val errorMessage: String? = null
 
@@ -166,6 +214,7 @@ private class FakeTreeRepo : SkillRepository {
     override suspend fun delete(name: String) = true
 
     override suspend fun tree(name: String, relPath: String): List<SkillFileEntry> {
+        treeGateForPath[relPath]?.await()
         val existing = when (relPath) {
             "" -> listOf(
                 SkillFileEntry("references", "references", isDir = true, 0),
@@ -179,6 +228,7 @@ private class FakeTreeRepo : SkillRepository {
 
     override suspend fun readText(name: String, relPath: String): String? = "content"
     override suspend fun writeText(name: String, relPath: String, content: String): Boolean {
+        writeGate?.await()
         lastWritePath = relPath
         lastWriteContent = content
         return true

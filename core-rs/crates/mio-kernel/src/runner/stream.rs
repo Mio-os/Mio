@@ -1,19 +1,22 @@
 //! 单步 LLM 流式推理驱动、LiveState 推送、PartPatch 增量广播与网络/步级轨迹记录。
 
+use super::flow_probes::finish_flows_err;
 use super::now_epoch_ms;
 use super::ports::DbChatPorts;
+use crate::compressor::ChildCancelGuard;
+use crate::job_goal_tools::GoalStore;
+use crate::runner::ActiveReplyState;
 use mio_agent::{AgentLoopError, AgentStepResult, HookEvent};
 use mio_llm::{ChatStreamRequest, HttpWireTrace, PromptMessage, SharedWireTrace};
 use mio_model::{
     flow_modules, flow_phase, flow_ports, resolve_model_thinking_extra_body,
-    resolve_native_web_search, resolve_video_input, LiveViewDto, NetworkLogEntry, PartPatch,
-    RetryDto, ServerEvent,
+    resolve_native_web_search, resolve_video_input, LiveViewDto, PartPatch, RetryDto, ServerEvent,
 };
 use mio_session::{FlowGuard, FlowMeta};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use tokio::sync::mpsc;
+use tokio::sync::{broadcast, mpsc};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -47,42 +50,66 @@ impl DbChatPorts {
             }
         }
 
-        // 2. 上下文溢出响应式恢复：激进遮蔽工具输出 + 同模型 KV 复用内联压缩后重试一次
+        // 2. 上下文溢出响应式恢复：激进遮蔽工具输出（无可遮蔽时先按安全工具边界裁剪最旧历史）+ 同模型 KV 复用内联压缩后重试一次
         if super::target::is_context_overflow_error(&err_str) {
             let masked = super::target::force_mask_tool_messages(messages);
-            let candidate = masked.as_deref().unwrap_or(messages);
-            let compacted = if !self
-                .context_views
-                .is_compaction_breaker_open(&self.spec.session_id)
-            {
-                match crate::compressor::compress_inline_with_prefix(
-                    &self.llm,
-                    &self.retry_config,
-                    &self.provider,
-                    &self.model,
-                    &self.active_tool_definitions(),
-                    candidate,
-                    Some(&self.media_resolver),
-                    cancel.clone(),
-                )
-                .await
+            let fallback = masked
+                .or_else(|| super::target::trim_oldest_history_at_safe_boundary(messages));
+            let compacted = if let Some(candidate) = fallback.as_deref() {
+                if !self
+                    .context_views
+                    .is_compaction_breaker_open(&self.spec.session_id)
                 {
-                    Ok(Some(c)) => {
-                        self.context_views
-                            .record_compaction_success(&self.spec.session_id);
-                        Some(c)
+                    match crate::compressor::compress_inline_with_prefix(
+                        &self.llm,
+                        &self.retry_config,
+                        &self.provider,
+                        &self.model,
+                        &self.active_tool_definitions().await,
+                        candidate,
+                        Some(&self.media_resolver),
+                        cancel.clone(),
+                    )
+                    .await
+                    {
+                        Ok(Some(c)) => {
+                            if cancel.is_cancelled() {
+                                return Err(AgentLoopError::Cancelled);
+                            }
+                            self.context_views
+                                .record_compaction_success(&self.spec.session_id);
+                            Some(c)
+                        }
+                        Ok(None) => {
+                            if cancel.is_cancelled() {
+                                return Err(AgentLoopError::Cancelled);
+                            }
+                            None
+                        }
+                        Err(comp_err) => {
+                            if cancel.is_cancelled() {
+                                return Err(AgentLoopError::Cancelled);
+                            }
+                            tracing::warn!(
+                                session_id = %self.spec.session_id,
+                                error = %comp_err,
+                                "溢出恢复步内压缩失败，回退至遮蔽/裁剪结果重试"
+                            );
+                            self.context_views
+                                .record_compaction_failure(&self.spec.session_id);
+                            None
+                        }
                     }
-                    Ok(None) => None,
-                    Err(_) => {
-                        self.context_views
-                            .record_compaction_failure(&self.spec.session_id);
-                        None
-                    }
+                } else {
+                    None
                 }
             } else {
                 None
             };
-            if let Some(rewritten) = compacted.or(masked) {
+            if cancel.is_cancelled() {
+                return Err(AgentLoopError::Cancelled);
+            }
+            if let Some(rewritten) = compacted.or(fallback) {
                 tracing::warn!(session_id = %self.spec.session_id, error = %err_str, "检测到上下文溢出，已完成应急压缩/遮蔽并重试");
                 let mut retried = self
                     .run_llm_request_once(step, &rewritten, cancel.clone(), allow_tools)
@@ -123,7 +150,7 @@ impl DbChatPorts {
             })
             .await;
         // 每步持久落盘步级检查点（支持长程任务崩溃识别与续跑）
-        let _ = self.trace.checkpoints.save(&mio_model::RunCheckpoint {
+        if let Err(err) = self.trace.checkpoints.save(&mio_model::RunCheckpoint {
             run_id: self.spec.run_id.clone(),
             session_id: self.spec.session_id.clone(),
             step,
@@ -136,7 +163,15 @@ impl DbChatPorts {
                 .map(|a| a.text().to_string())
                 .unwrap_or_default(),
             metadata: BTreeMap::new(),
-        });
+        }) {
+            tracing::warn!(
+                session_id = %self.spec.session_id,
+                run_id = %self.spec.run_id,
+                step,
+                error = %err,
+                "保存步级检查点失败"
+            );
+        }
         let req_id = Uuid::new_v4().to_string();
         let req_started_ms = now_epoch_ms();
         self.trace.record_event_async(
@@ -200,6 +235,12 @@ impl DbChatPorts {
             .media_resolver
             .prepare_outgoing_messages(messages, &self.model.input_modalities)
             .await;
+        let wire_trace: SharedWireTrace = Arc::new(Mutex::new(HttpWireTrace::default()));
+        if cancel.is_cancelled() {
+            drop(llm_flow);
+            self.record_request_end(&req_id, step, req_started_ms, None, 0, &wire_trace, "CANCELLED", Some("cancelled"));
+            return Err(AgentLoopError::Cancelled);
+        }
         let has_videos = outgoing_messages.iter().any(|m| !m.videos.is_empty());
         let video_input_format = if has_videos {
             resolve_video_input(&self.provider, &self.model)
@@ -212,7 +253,7 @@ impl DbChatPorts {
             model_id: self.model.wire_id.clone(),
             provider: self.provider.clone(),
             max_tokens: self.model.max_output_tokens,
-            tools: self.active_tool_definitions(),
+            tools: self.active_tool_definitions().await,
             temperature: self.model.temperature,
             top_p: self.model.top_p,
             extra_body: resolve_model_thinking_extra_body(&self.model, &self.provider),
@@ -222,8 +263,10 @@ impl DbChatPorts {
             disable_tool_calls: !allow_tools,
         };
 
-        let prev_tool_count = self.applier.lock().unwrap().tool_calls().len();
-        let prev_text_len = self.applier.lock().unwrap().text().len();
+        let (prev_tool_count, prev_text_len, prev_parts_len) = {
+            let guard = self.applier.lock().expect("applier lock poisoned");
+            (guard.tool_calls().len(), guard.text().len(), guard.parts().len())
+        };
 
         let (tx, mut rx) = mpsc::channel(128);
         let llm = self.llm.clone();
@@ -239,7 +282,6 @@ impl DbChatPorts {
         let reply_id = self.active_reply_id();
         let run_id = self.spec.run_id.clone();
         let retry_flow_hub = self.trace.flow.clone();
-        let wire_trace: SharedWireTrace = Arc::new(Mutex::new(HttpWireTrace::default()));
         let wire_trace_for_task = wire_trace.clone();
 
         let stream_task = tokio::spawn(async move {
@@ -285,16 +327,14 @@ impl DbChatPorts {
                         awaiting_confirmation: false,
                         activity: None,
                     };
-                    if let Ok(mut guard) = live_state.lock() {
-                        guard.live = Some(live.clone());
-                    }
-                    goals.update_live_view(&session_id, Some(live.clone()));
-                    let _ = events_tx.send(ServerEvent::LiveState {
-                        session_id: session_id.clone(),
-                        running: true,
-                        live: Some(live),
-                        goal: goals.get(&session_id).map(|g| g.to_json()),
-                    });
+                    publish_live_view_if_running(
+                        &live_state,
+                        &goals,
+                        &events_tx,
+                        &session_id,
+                        &cancel_retry_check,
+                        live,
+                    );
                 },
             )
             .await
@@ -310,19 +350,13 @@ impl DbChatPorts {
 
         while let Some(ev) = rx.recv().await {
             if cancel.is_cancelled() {
+                drop(rx);
+                shutdown_stream_task(&stream_cancel, stream_task).await;
+                stream_guard.disarm();
                 drop(thinking_stream_flow);
                 drop(reply_stream_flow);
                 drop(llm_flow);
-                self.record_request_end(
-                    &req_id,
-                    step,
-                    req_started_ms,
-                    first_token_ms,
-                    streamed_bytes,
-                    &wire_trace,
-                    "CANCELLED",
-                    Some("cancelled"),
-                );
+                self.record_request_end(&req_id, step, req_started_ms, first_token_ms, streamed_bytes, &wire_trace, "CANCELLED", Some("cancelled"));
                 return Err(AgentLoopError::Cancelled);
             }
             let out_kind = match &ev {
@@ -443,23 +477,11 @@ impl DbChatPorts {
                     }
                 }
                 Err(msg) => {
-                    if let Some(tf) = thinking_stream_flow.take() {
-                        tf.finish_err(Some("思考流中断"), &msg);
-                    }
-                    if let Some(rf) = reply_stream_flow.take() {
-                        rf.finish_err(Some("推流中断"), &msg);
-                    }
-                    llm_flow.finish_err(Some("推理失败"), &msg);
-                    self.record_request_end(
-                        &req_id,
-                        step,
-                        req_started_ms,
-                        first_token_ms,
-                        streamed_bytes,
-                        &wire_trace,
-                        "FAILED",
-                        Some(&msg),
-                    );
+                    drop(rx);
+                    shutdown_stream_task(&stream_cancel, stream_task).await;
+                    stream_guard.disarm();
+                    finish_flows_err(thinking_stream_flow, reply_stream_flow, llm_flow, "思考流中断", "推流中断", "推理失败", &msg);
+                    self.record_request_end(&req_id, step, req_started_ms, first_token_ms, streamed_bytes, &wire_trace, "FAILED", Some(&msg));
                     return Err(AgentLoopError::Failed(msg));
                 }
             }
@@ -470,61 +492,25 @@ impl DbChatPorts {
                 stream_guard.disarm();
             }
             Ok(Err(mio_llm::LlmError::Cancelled)) => {
+                stream_guard.disarm();
                 drop(thinking_stream_flow);
                 drop(reply_stream_flow);
                 drop(llm_flow);
-                self.record_request_end(
-                    &req_id,
-                    step,
-                    req_started_ms,
-                    first_token_ms,
-                    streamed_bytes,
-                    &wire_trace,
-                    "CANCELLED",
-                    Some("cancelled"),
-                );
+                self.record_request_end(&req_id, step, req_started_ms, first_token_ms, streamed_bytes, &wire_trace, "CANCELLED", Some("cancelled"));
                 return Err(AgentLoopError::Cancelled);
             }
             Ok(Err(e)) => {
+                stream_guard.disarm();
                 let err_str = e.to_string();
-                if let Some(tf) = thinking_stream_flow.take() {
-                    tf.finish_err(Some("思考流中断"), &err_str);
-                }
-                if let Some(rf) = reply_stream_flow.take() {
-                    rf.finish_err(Some("推流中断"), &err_str);
-                }
-                llm_flow.finish_err(Some("推理失败"), &err_str);
-                self.record_request_end(
-                    &req_id,
-                    step,
-                    req_started_ms,
-                    first_token_ms,
-                    streamed_bytes,
-                    &wire_trace,
-                    "FAILED",
-                    Some(&err_str),
-                );
+                finish_flows_err(thinking_stream_flow, reply_stream_flow, llm_flow, "思考流中断", "推流中断", "推理失败", &err_str);
+                self.record_request_end(&req_id, step, req_started_ms, first_token_ms, streamed_bytes, &wire_trace, "FAILED", Some(&err_str));
                 return Err(AgentLoopError::Failed(err_str));
             }
             Err(join_err) => {
+                stream_guard.disarm();
                 let err_str = join_err.to_string();
-                if let Some(tf) = thinking_stream_flow.take() {
-                    tf.finish_err(Some("思考流异常"), &err_str);
-                }
-                if let Some(rf) = reply_stream_flow.take() {
-                    rf.finish_err(Some("推流异常"), &err_str);
-                }
-                llm_flow.finish_err(Some("推理异常"), &err_str);
-                self.record_request_end(
-                    &req_id,
-                    step,
-                    req_started_ms,
-                    first_token_ms,
-                    streamed_bytes,
-                    &wire_trace,
-                    "FAILED",
-                    Some(&err_str),
-                );
+                finish_flows_err(thinking_stream_flow, reply_stream_flow, llm_flow, "思考流异常", "推流异常", "推理异常", &err_str);
+                self.record_request_end(&req_id, step, req_started_ms, first_token_ms, streamed_bytes, &wire_trace, "FAILED", Some(&err_str));
                 return Err(AgentLoopError::Failed(err_str));
             }
         }
@@ -532,12 +518,15 @@ impl DbChatPorts {
         let (step_text, step_calls, step_usage_opt, assistant_msg, paused) = {
             let guard = self.applier.lock().expect("applier lock poisoned");
             let full_text = guard.text();
-            let step_text = if prev_text_len <= full_text.len() {
-                full_text[prev_text_len..].to_string()
-            } else {
-                full_text
-            };
-            let step_calls = guard.tool_calls()[prev_tool_count..].to_vec();
+            let step_text = full_text
+                .get(prev_text_len..)
+                .map(str::to_string)
+                .unwrap_or(full_text);
+            let step_calls = guard
+                .tool_calls()
+                .get(prev_tool_count..)
+                .map(|s| s.to_vec())
+                .unwrap_or_default();
             let assistant_msg = guard
                 .build_step_assistant_message(step_calls.clone(), self.provider.thinking_passback);
             (step_text, step_calls, guard.step_usage(), assistant_msg, guard.paused())
@@ -578,7 +567,11 @@ impl DbChatPorts {
             let artifacts = self
                 .applier
                 .lock()
-                .map(|a| super::target::extract_output_artifacts(a.parts()))
+                .map(|a| {
+                    let parts = a.parts();
+                    let start = prev_parts_len.min(parts.len());
+                    super::target::extract_output_artifacts(&parts[start..])
+                })
                 .unwrap_or_else(|_| json!([]));
             let has_artifacts = artifacts.as_array().is_some_and(|a| !a.is_empty());
             if !step_text.trim().is_empty() || has_artifacts {
@@ -617,127 +610,14 @@ impl DbChatPorts {
             awaiting_confirmation: false,
             activity: None,
         };
-        if let Ok(mut guard) = self.live_state.lock() {
-            guard.live = Some(live.clone());
-        }
-        self.goals
-            .update_live_view(&self.spec.session_id, Some(live.clone()));
-        let _ = self.events_tx.send(ServerEvent::LiveState {
-            session_id: self.spec.session_id.clone(),
-            running: true,
-            live: Some(live),
-            goal: self.goals.get(&self.spec.session_id).map(|g| g.to_json()),
-        });
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn record_request_end(
-        &self,
-        req_id: &str,
-        step: u32,
-        started_ms: i64,
-        first_ms: Option<i64>,
-        streamed_bytes: i64,
-        wire_trace: &SharedWireTrace,
-        body_status: &str,
-        error: Option<&str>,
-    ) {
-        let now = now_epoch_ms();
-        let dur_ms = (now - started_ms).max(0);
-        let decode_ms = first_ms.map(|f| (dur_ms - f).max(0)).unwrap_or(0);
-        let usage = self
-            .applier
-            .lock()
-            .ok()
-            .and_then(|g| g.step_usage());
-        let input_tok = usage.as_ref().map(|u| u.prompt_tokens).unwrap_or(0);
-        let output_tok = usage.as_ref().map(|u| u.completion_tokens).unwrap_or(0);
-
-        self.trace.record_event_async(
-            self.spec.session_id.clone(),
-            "request/end",
-            json!({
-                "runId": self.spec.run_id,
-                "step": step,
-                "requestId": req_id,
-                "model": self.model.wire_id,
-                "input": input_tok,
-                "output": output_tok,
-                "firstMs": first_ms.unwrap_or(0),
-                "decodeMs": decode_ms,
-                "durationMs": dur_ms,
-                "error": error,
-            }),
+        publish_live_view_if_running(
+            &self.live_state,
+            &self.goals,
+            &self.events_tx,
+            &self.spec.session_id,
+            &self.turn_cancel,
+            live,
         );
-        self.trace.record_event_async(
-            self.spec.session_id.clone(),
-            "step/end",
-            json!({
-                "runId": self.spec.run_id,
-                "step": step,
-                "durationMs": dur_ms,
-                "status": if error.is_some() { "failed" } else { "completed" },
-            }),
-        );
-        let wire = wire_trace.lock().map(|g| g.clone()).unwrap_or_default();
-        let url = if wire.url.is_empty() {
-            self.provider.request_endpoint()
-        } else {
-            wire.url
-        };
-        let method = if wire.method.is_empty() {
-            "POST".to_string()
-        } else {
-            wire.method
-        };
-        let resp_bytes = if wire.response_body_bytes > 0 {
-            wire.response_body_bytes
-        } else {
-            streamed_bytes
-        };
-        let resp_code = wire
-            .response_code
-            .or(if error.is_none() { Some(200) } else { None });
-        let last_byte_at = wire
-            .last_byte_at
-            .or(if resp_bytes > 0 { Some(now) } else { None });
-        self.trace.network_logs.record(
-            NetworkLogEntry {
-                id: req_id.to_string(),
-                timestamp: started_ms,
-                method,
-                url,
-                request_headers: wire.request_headers,
-                request_body_bytes: wire.request_body_bytes,
-                request_body_capture_failed: false,
-                response_code: resp_code,
-                response_headers: wire.response_headers,
-                response_body: wire.response_body,
-                response_body_truncated: wire.response_body_truncated,
-                response_body_bytes: resp_bytes,
-                response_body_done: error.is_none() && body_status == "EOF",
-                response_body_status: body_status.to_string(),
-                response_body_error: error.map(ToString::to_string),
-                last_byte_at,
-                cancel_source: if body_status == "CANCELLED" {
-                    Some("cancel_token".to_string())
-                } else {
-                    None
-                },
-                run_id: Some(self.spec.run_id.clone()),
-                session_id: Some(self.spec.session_id.clone()),
-                duration_ms: Some(dur_ms),
-                error: error.map(ToString::to_string),
-            },
-            wire.request_body,
-        );
-        let _ = self.events_tx.send(ServerEvent::Invalidate {
-            scope: mio_model::invalidate_scopes::NET_LOG.to_string(),
-            id: None,
-            reply_id: None,
-            message: None,
-            versions: None,
-        });
     }
 
     pub(super) fn emit_patches(&self, patches: Vec<PartPatch>) {
@@ -758,19 +638,49 @@ impl DbChatPorts {
     }
 }
 
-/// RAII 作用域守卫：任意早退（`Err`/`Cancelled`/panic）自动取消子流任务，不污染父回合令牌。
-struct ChildCancelGuard(Option<CancellationToken>);
-impl ChildCancelGuard {
-    fn new(token: CancellationToken) -> Self { Self(Some(token)) }
-    fn disarm(&mut self) { self.0 = None; }
+async fn shutdown_stream_task(
+    stream_cancel: &CancellationToken,
+    stream_task: tokio::task::JoinHandle<Result<(), mio_llm::LlmError>>,
+) {
+    stream_cancel.cancel();
+    stream_task.abort();
+    let _ = stream_task.await;
 }
-impl Drop for ChildCancelGuard {
-    fn drop(&mut self) { if let Some(t) = self.0.take() { t.cancel(); } }
+
+fn publish_live_view_if_running(
+    live_state: &Arc<Mutex<ActiveReplyState>>,
+    goals: &GoalStore,
+    events_tx: &broadcast::Sender<ServerEvent>,
+    session_id: &str,
+    cancel: &CancellationToken,
+    live: LiveViewDto,
+) -> bool {
+    let Ok(mut guard) = live_state.lock() else {
+        return false;
+    };
+    if !guard.running || cancel.is_cancelled() {
+        return false;
+    }
+    guard.live = Some(live.clone());
+    goals.update_live_view(session_id, Some(live.clone()));
+    let _ = events_tx.send(ServerEvent::LiveState {
+        session_id: session_id.to_string(),
+        running: true,
+        live: Some(live),
+        goal: goals.get(session_id).map(|g| g.to_json()),
+    });
+    true
 }
 
 #[cfg(test)]
 mod tests {
-    use super::ChildCancelGuard;
+    use super::super::flow_probes::step_end_status;
+    use super::{publish_live_view_if_running, ActiveReplyState};
+    use crate::compressor::ChildCancelGuard;
+    use crate::job_goal_tools::GoalStore;
+    use mio_model::{ChatMessagePart, LiveViewDto, ServerEvent};
+    use std::sync::{Arc, Mutex};
+    use tokio::sync::broadcast;
     use tokio_util::sync::CancellationToken;
 
     #[test]
@@ -796,5 +706,91 @@ mod tests {
         assert!(!child.is_cancelled(), "正常完成 disarm 后不应误取消子令牌");
         parent.cancel();
         assert!(child.is_cancelled(), "父回合取消时仍须级联取消子令牌");
+    }
+
+    #[test]
+    fn publish_live_view_blocks_post_terminal_and_cancelled_resurrection() {
+        let (tx, mut rx) = broadcast::channel(16);
+        let goals = GoalStore::new(tx.clone());
+        let live_state = Arc::new(Mutex::new(ActiveReplyState::default()));
+        let cancel = CancellationToken::new();
+        let make_live = |phase: &str| LiveViewDto {
+            reply_id: Some("r1".into()),
+            phase: phase.into(),
+            flow_node: None,
+            retry: None,
+            run_id: Some("run1".into()),
+            output: None,
+            awaiting_confirmation: false,
+            activity: None,
+        };
+
+        // 反例 1：终态已清零（running == false）时绝不可复活 running: true
+        assert!(!publish_live_view_if_running(
+            &live_state,
+            &goals,
+            &tx,
+            "s1",
+            &cancel,
+            make_live("STREAMING")
+        ));
+        assert!(rx.try_recv().is_err());
+
+        // 正例：running == true 且未取消时正常更新并广播 LiveState
+        live_state.lock().unwrap().begin_turn("run1", "r1");
+        assert!(publish_live_view_if_running(
+            &live_state,
+            &goals,
+            &tx,
+            "s1",
+            &cancel,
+            make_live("STREAMING")
+        ));
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(ServerEvent::LiveState { running: true, .. })
+        ));
+
+        // 反例 2：令牌已取消时即使锁内 running 尚未清零也不得继续广播
+        cancel.cancel();
+        assert!(!publish_live_view_if_running(
+            &live_state,
+            &goals,
+            &tx,
+            "s1",
+            &cancel,
+            make_live("AWAITING_FIRST")
+        ));
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn step_end_status_distinguishes_cancelled_failed_and_completed() {
+        assert_eq!(step_end_status("CANCELLED", Some("cancelled")), "cancelled");
+        assert_eq!(step_end_status("CANCELLED", None), "cancelled");
+        assert_eq!(step_end_status("FAILED", Some("boom")), "failed");
+        assert_eq!(step_end_status("EOF", None), "completed");
+    }
+
+    #[test]
+    fn output_ready_slicing_never_duplicates_prior_step_artifacts() {
+        let all_parts = [
+            ChatMessagePart::Image {
+                url: "mio-image://v1/step0".into(),
+            },
+            ChatMessagePart::Text {
+                content: "step 0".into(),
+            },
+            ChatMessagePart::Text {
+                content: "step 1 text only".into(),
+            },
+        ];
+        let prev_parts_len = 2usize;
+        let step1_artifacts =
+            super::super::target::extract_output_artifacts(&all_parts[prev_parts_len..]);
+        assert_eq!(step1_artifacts.as_array().unwrap().len(), 0);
+        let step0_artifacts =
+            super::super::target::extract_output_artifacts(&all_parts[..prev_parts_len]);
+        assert_eq!(step0_artifacts.as_array().unwrap().len(), 1);
     }
 }

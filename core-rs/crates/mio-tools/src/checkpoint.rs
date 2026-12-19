@@ -361,6 +361,7 @@ impl ShadowGitCheckpointManager {
         }
 
         // 1. 回滚前先强制保留当前状态作为 pre_restore 安全点
+        let short_id: String = target.id.chars().take(8).collect();
         let safety = self.capture(&CaptureCheckpointRequest {
             session_id: session_id.to_string(),
             workspace_id: target.workspace_id.clone(),
@@ -368,7 +369,7 @@ impl ShadowGitCheckpointManager {
             run_id: None,
             step: 0,
             trigger_tool: "pre_restore".to_string(),
-            label: format!("回滚至 {} 前的自动安全快照", &target.id[..target.id.len().min(8)]),
+            label: format!("回滚至 {short_id} 前的自动安全快照"),
         })?;
 
         let _guard = self.lock.lock().expect("shadow git lock poisoned");
@@ -806,6 +807,57 @@ mod tests {
         assert!(ws.join("huge.dat").exists());
         assert!(ws.join("movie.mp4").exists());
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn restore_with_non_ascii_checkpoint_id_does_not_panic() {
+        if !ShadowGitCheckpointManager::is_git_available() {
+            return;
+        }
+        let root = std::env::temp_dir().join(format!("mio_shadow_utf8_{}", Uuid::new_v4()));
+        let data_dir = root.join("data");
+        let ws = root.join("workspace");
+        fs::create_dir_all(&ws).unwrap();
+        fs::write(ws.join("note.txt"), "v1").unwrap();
+
+        let mgr = ShadowGitCheckpointManager::open(&data_dir).unwrap();
+        let cp = mgr
+            .capture(&CaptureCheckpointRequest {
+                session_id: "s-utf8".into(),
+                workspace_id: "ws-utf8".into(),
+                workspace_root: ws.clone(),
+                run_id: None,
+                step: 1,
+                trigger_tool: "write_file".into(),
+                label: "init".into(),
+            })
+            .unwrap();
+
+        // 将快照 ID 改为含多字节中文字符的 ID（长度 > 8 字节且第 8 字节落在中文字符内部）
+        let non_ascii_id = "快照中文标识-123456";
+        let conn = open_and_migrate(&mgr.db_path).unwrap();
+        conn.execute(
+            "UPDATE workspace_checkpoints SET id = ?1 WHERE id = ?2",
+            params![non_ascii_id, cp.id],
+        )
+        .unwrap();
+        drop(conn);
+
+        fs::write(ws.join("note.txt"), "v2").unwrap();
+        let restored = mgr.restore("s-utf8", non_ascii_id).unwrap();
+        assert_eq!(restored.restored_checkpoint_id, non_ascii_id);
+        assert_eq!(fs::read_to_string(ws.join("note.txt")).unwrap(), "v1");
+
+        let safety = mgr
+            .get("s-utf8", &restored.safety_checkpoint_id)
+            .unwrap()
+            .expect("safety checkpoint must exist");
+        assert!(
+            safety.label.contains("快照中文标识-1"),
+            "safety label should safely take 8 chars, got: {}",
+            safety.label
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }

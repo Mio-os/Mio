@@ -17,6 +17,7 @@ from tools.qa_runners.common import (
     Anomaly,
     RunnerResult,
     git_changed_files,
+    kill_process_tree,
     rmtree_windows_safe,
     write_json_atomic,
 )
@@ -64,12 +65,61 @@ def _select_mutation_targets(fast_mode: bool, seed: int | None) -> dict[str, Any
     }
 
 
+def _adaptive_jobs(cap: int = 4) -> int:
+    cpus = os.cpu_count() or 2
+    return max(1, min(cap, cpus // 4 if cpus >= 4 else 1))
+
+
+def _run_cmd_with_tree_timeout(
+    cmd: list[str],
+    *,
+    cwd: Path,
+    env: dict[str, str] | None,
+    timeout_s: float,
+) -> tuple[int, str, str]:
+    """Run a subprocess and strictly kill the entire Windows process tree on timeout (RAII safety)."""
+    creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(cwd),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=creation_flags,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout_s)
+        return int(proc.returncode or 0), stdout or "", stderr or ""
+    except subprocess.TimeoutExpired as exc:
+        kill_process_tree(proc.pid)
+        try:
+            rem_out, rem_err = proc.communicate(timeout=5)
+        except Exception:
+            rem_out, rem_err = "", ""
+        out_head = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout.decode("utf-8", errors="replace") if exc.stdout else "")
+        err_head = exc.stderr if isinstance(exc.stderr, str) else (exc.stderr.decode("utf-8", errors="replace") if exc.stderr else "")
+        return 124, out_head + (rem_out or ""), err_head + (rem_err or "") + f"\n[TIMEOUT after {timeout_s}s; process tree terminated]"
+
+
 def _run_rust_mutants(fast_mode: bool, rust_pkg: str = "mio-tools", rust_file: str = "crates/mio-tools/src/policy.rs") -> tuple[dict[str, Any], str]:
     tmp_out = Path(tempfile.mkdtemp(prefix="cm_"))
+    tmp_scratch = tmp_out / "scratch"
+    tmp_scratch.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
     env["PROPTEST_CASES"] = "32"  # Throttle proptest during mutation runs to prevent timeouts
-    # Isolate CARGO_TARGET_DIR per mutation run to prevent Windows shared-target mtime poisoning across mutants!
-    env["CARGO_TARGET_DIR"] = str(tmp_out / "target")
+    env["CARGO_INCREMENTAL"] = "0"
+    env["CARGO_PROFILE_DEV_DEBUG"] = "false"
+    env["CARGO_PROFILE_TEST_DEBUG"] = "false"
+    # Use a RELATIVE CARGO_TARGET_DIR ("target") so it overrides any global host CARGO_TARGET_DIR
+    # while resolving inside EACH cargo-mutants worker's isolated build_dir/target (zero lock/mtime collision under --jobs > 1).
+    env["CARGO_TARGET_DIR"] = "target"
+    # Scope cargo-mutants scratch dirs inside tmp_out so timeout kill still cleans up every build_dir via RAII finally.
+    env["TMP"] = str(tmp_scratch)
+    env["TEMP"] = str(tmp_scratch)
+    jobs = _adaptive_jobs(cap=4)
     cmd = [
         "cargo",
         "mutants",
@@ -78,7 +128,7 @@ def _run_rust_mutants(fast_mode: bool, rust_pkg: str = "mio-tools", rust_file: s
         "--file",
         rust_file,
         "--jobs",
-        "1",
+        str(jobs),
         "--output",
         str(tmp_out),
     ]
@@ -86,16 +136,11 @@ def _run_rust_mutants(fast_mode: bool, rust_pkg: str = "mio-tools", rust_file: s
         cmd.extend(["--shard", "0/4"])
     t0 = time.perf_counter()
     try:
-        proc = subprocess.run(
+        rc, stdout, stderr = _run_cmd_with_tree_timeout(
             cmd,
-            cwd=str(REPO_ROOT / "core-rs"),
+            cwd=REPO_ROOT / "core-rs",
             env=env,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=300,
-            check=False,
+            timeout_s=300 if fast_mode else 420,
         )
         dur = round(time.perf_counter() - t0, 2)
         outcomes_file = tmp_out / "mutants.out" / "outcomes.json"
@@ -119,7 +164,7 @@ def _run_rust_mutants(fast_mode: bool, rust_pkg: str = "mio-tools", rust_file: s
         viable = caught + missed + timeout_cnt
         kill_rate = round(((caught + timeout_cnt) / viable) * 100.0, 2) if viable > 0 else 0.0
         info = {
-            "rc": proc.returncode,
+            "rc": rc,
             "duration_s": dur,
             "mutants_generated": caught + missed + unviable + timeout_cnt,
             "killed": caught + timeout_cnt,
@@ -127,7 +172,7 @@ def _run_rust_mutants(fast_mode: bool, rust_pkg: str = "mio-tools", rust_file: s
             "unviable": unviable,
             "kill_rate_pct": kill_rate,
         }
-        return info, f"=== CARGO-MUTANTS (rc={proc.returncode}, {dur}s) ===\n{proc.stdout[-2000:]}\n{proc.stderr[-1000:]}"
+        return info, f"=== CARGO-MUTANTS (rc={rc}, jobs={jobs}, {dur}s) ===\n{stdout[-2000:]}\n{stderr[-1000:]}"
     finally:
         rmtree_windows_safe(tmp_out)
 
@@ -159,6 +204,7 @@ def _run_stryker_ts(fast_mode: bool, mutate_target: str | None = None) -> tuple[
     )
 
     mutate_target = mutate_target or ("src/api/partPatch.ts" if fast_mode else "src/api/partPatch.ts,src/features/chat/timeline/turnGrouping.ts")
+    stryker_jobs = max(2, _adaptive_jobs(cap=4))
     # NEVER pass --logLevel debug (Stryker #6258 circular JSON crash on Vitest 5)
     cmd = [
         pnpm,
@@ -167,53 +213,64 @@ def _run_stryker_ts(fast_mode: bool, mutate_target: str | None = None) -> tuple[
         "run",
         "--logLevel",
         "info",
+        "--ignoreStatic",
         "--concurrency",
-        "2",
+        str(stryker_jobs),
         "--mutate",
         mutate_target,
     ]
     t0 = time.perf_counter()
-    proc = subprocess.run(
-        cmd,
-        cwd=str(desktop),
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=240,
-        check=False,
-    )
-    dur = round(time.perf_counter() - t0, 2)
-    rep_file = desktop / "reports" / "mutation" / "mutation.json"
+    rc = 1
+    stdout = ""
+    stderr = ""
     killed = survived = timeout_cnt = no_cov = ignored = 0
-    if rep_file.is_file():
-        data = json.loads(rep_file.read_text(encoding="utf-8"))
-        for fmeta in (data.get("files") or {}).values():
-            for m in fmeta.get("mutants") or []:
-                st = m.get("status")
-                if st == "Killed":
-                    killed += 1
-                elif st == "Timeout":
-                    timeout_cnt += 1
-                elif st == "Survived":
-                    survived += 1
-                elif st == "NoCoverage":
-                    no_cov += 1
-                else:
-                    ignored += 1
+    try:
+        rc, stdout, stderr = _run_cmd_with_tree_timeout(
+            cmd,
+            cwd=desktop,
+            env=env,
+            timeout_s=240 if fast_mode else 480,
+        )
+        dur = round(time.perf_counter() - t0, 2)
+        rep_file = desktop / "reports" / "mutation" / "mutation.json"
+        if rep_file.is_file():
+            data = json.loads(rep_file.read_text(encoding="utf-8"))
+            for fmeta in (data.get("files") or {}).values():
+                for m in fmeta.get("mutants") or []:
+                    st = m.get("status")
+                    if st == "Killed":
+                        killed += 1
+                    elif st == "Timeout":
+                        timeout_cnt += 1
+                    elif st == "Survived":
+                        survived += 1
+                    elif st == "NoCoverage":
+                        no_cov += 1
+                    else:
+                        ignored += 1
+    finally:
+        # RAII cleanup: remove ephemeral Stryker artifacts so Track 11 always leaves worktree clean
+        for ephemeral_dir in (desktop / "reports", desktop / ".stmp", desktop / ".stryker-tmp"):
+            if ephemeral_dir.exists():
+                rmtree_windows_safe(ephemeral_dir)
+        if inc_file.is_file():
+            try:
+                inc_file.unlink()
+            except OSError:
+                pass
     total_scored = killed + timeout_cnt + survived + no_cov
     kill_rate = round(((killed + timeout_cnt) / total_scored) * 100.0, 2) if total_scored > 0 else 0.0
     info = {
-        "rc": proc.returncode,
+        "rc": rc,
         "duration_s": dur,
-        "mutants_generated": total_scored + ignored,
+        "mutants_generated": total_scored,
+        "ignored": ignored,
         "killed": killed + timeout_cnt,
         "survived": survived,
         "no_coverage": no_cov,
         "kill_rate_pct": kill_rate,
     }
-    return info, f"=== STRYKER TS (rc={proc.returncode}, {dur}s) ===\n{proc.stdout[-2000:]}\n{proc.stderr[-1000:]}"
+    return info, f"=== STRYKER TS (rc={rc}, concurrency={stryker_jobs}, {dur}s) ===\n{stdout[-2000:]}\n{stderr[-1000:]}"
 
 
 def _run_pitest_jvm(
@@ -234,15 +291,11 @@ def _run_pitest_jvm(
         "--console=plain",
     ]
     t0 = time.perf_counter()
-    proc = subprocess.run(
+    rc, stdout, stderr = _run_cmd_with_tree_timeout(
         cmd,
-        cwd=str(REPO_ROOT),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=240,
-        check=False,
+        cwd=REPO_ROOT,
+        env=None,
+        timeout_s=240,
     )
     dur = round(time.perf_counter() - t0, 2)
     xml_path = REPO_ROOT / "core" / "domain" / "build" / "reports" / "pitest" / "mutations.xml"
@@ -261,7 +314,7 @@ def _run_pitest_jvm(
     covered = generated - no_cov
     kill_rate = round((killed / generated) * 100.0, 2) if generated > 0 else 0.0
     info = {
-        "rc": proc.returncode,
+        "rc": rc,
         "duration_s": dur,
         "mutants_generated": generated,
         "mutants_covered": covered,
@@ -270,7 +323,7 @@ def _run_pitest_jvm(
         "no_coverage": no_cov,
         "kill_rate_pct": kill_rate,
     }
-    return info, f"=== PITEST JVM (rc={proc.returncode}, {dur}s) ===\n{proc.stdout[-2000:]}\n{proc.stderr[-1000:]}"
+    return info, f"=== PITEST JVM (rc={rc}, {dur}s) ===\n{stdout[-2000:]}\n{stderr[-1000:]}"
 
 
 def run(

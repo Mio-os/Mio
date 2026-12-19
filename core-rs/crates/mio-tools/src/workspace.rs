@@ -11,6 +11,7 @@ pub const DEFAULT_WORKSPACE_ID: &str = "default";
 pub struct WorkspaceStore {
     meta_file: PathBuf,
     default_dir: PathBuf,
+    data_dir: Option<PathBuf>,
     lock: Mutex<Vec<Workspace>>,
 }
 
@@ -42,8 +43,14 @@ impl WorkspaceStore {
         Self {
             meta_file,
             default_dir,
+            data_dir: None,
             lock: Mutex::new(list),
         }
+    }
+
+    pub fn with_data_dir(mut self, data_dir: impl Into<PathBuf>) -> Self {
+        self.data_dir = Some(data_dir.into());
+        self
     }
 
     pub fn default_dir(&self) -> &Path {
@@ -84,6 +91,14 @@ impl WorkspaceStore {
         if trimmed_path.is_empty() {
             return Err("工作区路径不能为空".to_string());
         }
+        let mut protected: Vec<&Path> = Vec::new();
+        if let Some(ref dd) = self.data_dir {
+            protected.push(dd.as_path());
+        }
+        if let Some(parent) = self.meta_file.parent() {
+            protected.push(parent);
+        }
+        crate::workenv_validate::validate_host_root_registration(trimmed_path, &protected, "工作区")?;
         let now = now_ms();
         let ws = Workspace {
             id: Uuid::new_v4().to_string(),

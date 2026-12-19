@@ -14,8 +14,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
@@ -57,7 +55,7 @@ internal object AndroidLinuxEnvBridge {
                 val activeStatuses = repo.status.first()
                 val failures = repo.installFailures.first()
                 val envIds = (payload["envIds"] as? JsonArray)
-                    ?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank) }
+                    ?.mapNotNull { (it as? JsonPrimitive)?.takeUnless { p -> p is JsonNull }?.content?.takeIf(String::isNotBlank) }
                     .orEmpty()
                 val merged = LinkedHashMap<String, LinuxEnvStatus>(activeStatuses)
                 for (id in envIds) {
@@ -103,7 +101,4 @@ internal object AndroidLinuxEnvBridge {
             else -> error("未知 linux_env 操作：$op")
         }
     }
-
-    private fun JsonObject.str(key: String): String =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull.orEmpty()
 }

@@ -2,11 +2,15 @@ package com.mine.mio.core.network.comfy
 
 import com.mine.mio.core.comfy.*
 import com.mine.mio.core.domain.generation.VideoHttpFailure
+import com.mine.mio.core.network.http.OutboundUrlGuard
+import com.mine.mio.core.network.http.copyToBounded
+import com.mine.mio.core.network.http.readUtf8Bounded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -37,7 +41,7 @@ class ComfyClient(base: OkHttpClient, private val imageFile: suspend (String) ->
             }.orEmpty()
             throw VideoHttpFailure(it.code,detail)
         }
-        Json.parseToJsonElement(it.body.string()).jsonObject
+        Json.parseToJsonElement(it.body.readUtf8Bounded(MAX_COMFY_JSON_BYTES, "ComfyUI")).jsonObject
     }
 
     suspend fun definitions(base: String, key: String) = withContext(Dispatchers.IO) {
@@ -111,9 +115,26 @@ class ComfyClient(base: OkHttpClient, private val imageFile: suspend (String) ->
     suspend fun download(base: String, key: String, resultUrl: String, target: File) = withContext(Dispatchers.IO) {
         val fileUrl = resultUrl.toHttpUrl()
         require(fileUrl.newBuilder().query(null).build() == url(base,"view")) { "结果地址不属于原实例" }
+        OutboundUrlGuard.checkUrl(fileUrl, allowedOrigin = base.trimEnd('/').toHttpUrlOrNull())?.let {
+            throw IllegalArgumentException(it)
+        }
         http.newCall(request(fileUrl,key).build()).execute().use {
             if (!it.isSuccessful) throw VideoHttpFailure(it.code)
-            target.outputStream().use { out -> it.body.byteStream().copyTo(out); out.fd.sync() }
+            check(it.body.contentLength() <= MAX_COMFY_MEDIA_BYTES) { "ComfyUI 作品体积超过上限" }
+            try {
+                target.outputStream().use { out ->
+                    it.body.byteStream().copyToBounded(out, MAX_COMFY_MEDIA_BYTES, "ComfyUI 作品")
+                    out.fd.sync()
+                }
+            } catch (e: Throwable) {
+                target.delete()
+                throw e
+            }
         }
+    }
+
+    private companion object {
+        const val MAX_COMFY_JSON_BYTES = 16L * 1024 * 1024
+        const val MAX_COMFY_MEDIA_BYTES = 512L * 1024 * 1024
     }
 }

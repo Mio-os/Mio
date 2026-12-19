@@ -5,6 +5,7 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,16 +17,16 @@ import kotlinx.coroutines.flow.update
 // - 发送瞬间只追用户行 + 置 PendingSend（零假助手占位气泡），首事件/首帧到达时原地建立真实助手消息。
 internal class ChatTimelineStore(
     internal val _uiState: MutableStateFlow<ChatUiState>,
-    scheduleFlushDelayed: (delayMs: Long, block: () -> Unit) -> Unit,
+    scheduleFlushDelayed: (delayMs: Long, block: () -> Unit) -> Job?,
 ) {
     constructor(
         _uiState: MutableStateFlow<ChatUiState>,
         scheduleFlush: (block: () -> Unit) -> Unit,
-    ) : this(_uiState, { _, block -> scheduleFlush(block) })
+    ) : this(_uiState, { _, block -> scheduleFlush(block); null })
 
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
-    private val sessions = HashMap<String, SessionTimeline>()
+    private val sessions = LinkedHashMap<String, SessionTimeline>(MAX_INACTIVE_TIMELINE_SESSIONS, 0.75f, true)
     private val replyToSession = HashMap<String, String>()
     private val coalescer = AdaptiveDeltaDepot(scheduleFlushDelayed = scheduleFlushDelayed, onFlush = ::applyCoalescedFrame)
 
@@ -68,7 +69,7 @@ internal class ChatTimelineStore(
         st.versions = collapseVersionsIfHasUser(st.messages, st.versions)
         if (isActiveSession(sessionId)) {
             _uiState.update { cur ->
-                applyProjection(
+                projectTimelineUiState(
                     cur.copy(
                         draft = "",
                         attachments = emptyList(),
@@ -92,28 +93,10 @@ internal class ChatTimelineStore(
         st.loadingOlder = false
         st.sessionLoading = false
         if (draftTimeline != null) {
-            st.settledReplyIds.addAll(draftTimeline.settledReplyIds)
-            val draftPending = draftTimeline.pendingSend
-            val turnAlreadyEnded = st.turn.phase == AgentLiveView.Phase.FAILED ||
-                st.turn.phase == AgentLiveView.Phase.COMPLETED
-            if (draftPending != null &&
-                st.pendingSend == null &&
-                st.activeReply == null &&
-                draftPending.requestId !in st.settledReplyIds &&
-                !turnAlreadyEnded
-            ) {
-                st.pendingSend = draftPending
-            }
-            if (st.pendingRegenerate == null) {
-                st.pendingRegenerate = draftTimeline.pendingRegenerate
-            }
-            if (st.activeReply == null && draftTimeline.activeReply != null) {
-                st.activeReply = draftTimeline.activeReply
-                replyToSession[draftTimeline.activeReply!!.replyId] = realSessionId
-            }
+            adoptDraftTimelineState(st, draftTimeline, realSessionId, replyToSession, coalescer::clear)
         }
         _uiState.update { cur ->
-            applyProjection(
+            projectTimelineUiState(
                 cur.copy(
                     sessionId = realSessionId,
                     coldSessionRestore = false,
@@ -123,6 +106,7 @@ internal class ChatTimelineStore(
                 st,
             )
         }
+        evictInactiveIfNeeded(pinnedKey = realSessionId)
         return st.messages
     }
 
@@ -141,7 +125,7 @@ internal class ChatTimelineStore(
                     draft = if (restoreDraft != null) cur.draft.ifBlank { restoreDraft } else cur.draft,
                     attachments = if (restoreAttachments.isNotEmpty()) restoreAttachments + cur.attachments else cur.attachments,
                 )
-                applyProjection(base, st)
+                projectTimelineUiState(base, st)
             }
         }
     }
@@ -240,19 +224,23 @@ internal class ChatTimelineStore(
         coalescer.clear(liveId)
         replyToSession.remove(liveId)
         if (st.activeReply?.replyId == liveId) st.activeReply = null
-        if (st.pendingSend?.requestId == liveId) st.pendingSend = null
-        if (st.pendingRegenerate?.replyId == liveId) st.pendingRegenerate = null
-        st.recordSettled(liveId)
-        if (st.turn.replyId == null || st.turn.replyId == liveId) {
-            st.turn = st.turn.copy(running = false, phase = null, replyId = null)
-        }
+        reconcileFinishedReplyTurn(st, liveId)
         val base = when {
             st.newerCount == 0 && st.messages.isNotEmpty() ->
                 SessionCache(st.messages, st.versions, st.hasOlder, st.newerCount)
             baseCache != null -> baseCache
-            else -> return null
+            else -> {
+                publishIfActive(sessionId, st)
+                evictInactiveIfNeeded(pinnedKey = sessionId)
+                return null
+            }
         }
-        if (base.newerCount > 0) return null
+        if (base.newerCount > 0) {
+            publishIfActive(sessionId, st)
+            evictInactiveIfNeeded(pinnedKey = sessionId)
+            return null
+        }
+        st.recordSettled(liveId)
         val committed = base.withCommittedMessage(message, slotVersions, replacedId)
         st.messages = committed.messages
         st.versions = committed.versions
@@ -260,6 +248,7 @@ internal class ChatTimelineStore(
         st.newerCount = committed.newerCount
         st.sessionLoading = false
         publishIfActive(sessionId, st)
+        evictInactiveIfNeeded(pinnedKey = sessionId)
         return committed
     }
 
@@ -302,17 +291,14 @@ internal class ChatTimelineStore(
             replyToSession.remove(rid)
             st.recordSettled(rid)
             if (st.activeReply?.replyId == rid) st.activeReply = null
-            if (st.pendingSend?.requestId == rid || st.activeReply == null) st.pendingSend = null
-            if (st.pendingRegenerate?.replyId == rid || st.activeReply == null) st.pendingRegenerate = null
-            if (st.turn.replyId == null || st.turn.replyId == rid) {
-                st.turn = st.turn.copy(running = false, phase = null, replyId = null)
-            }
+            reconcileFinishedReplyTurn(st, rid, clearWhenNoActive = true)
         } else if (st.activeReply == null) {
             st.pendingSend = null
             st.pendingRegenerate = null
             st.turn = ObservedTurn()
         }
         publishIfActive(sessionId, st)
+        evictInactiveIfNeeded(pinnedKey = sessionId)
     }
 
     fun clearPendingOnFailure(sessionId: String) {
@@ -320,9 +306,10 @@ internal class ChatTimelineStore(
         st.pendingSend = null
         st.pendingRegenerate = null
         if (st.activeReply == null) {
-            st.turn = st.turn.copy(running = false, phase = AgentLiveView.Phase.FAILED, replyId = null)
+            st.turn = st.turn.copy(running = false, phase = AgentLiveView.Phase.FAILED, replyId = null, retry = null)
         }
         publishIfActive(sessionId, st)
+        evictInactiveIfNeeded(pinnedKey = sessionId)
     }
 
     fun clearSessionLive(sessionId: String) {
@@ -337,62 +324,21 @@ internal class ChatTimelineStore(
         st.pendingRegenerate = null
         st.turn = ObservedTurn()
         publishIfActive(sessionId, st)
+        evictInactiveIfNeeded(pinnedKey = sessionId)
     }
 
     fun applyObservedTurn(sessionId: String, running: Boolean, live: AgentLiveView?) {
         val st = timelineOf(sessionId)
-        // 若该 replyId 刚由 commitReply 原子落定，不被晚一帧的旧 running=true 回弹。
-        val settledLive = live?.replyId != null && live.replyId in st.settledReplyIds && st.activeReply?.replyId != live.replyId
-        val next = ObservedTurn(
-            running = if (settledLive) false else running,
-            replyId = if (settledLive) null else live?.replyId,
-            runId = if (settledLive) null else live?.runId,
-            phase = if (settledLive) null else live?.phase,
-            flowNode = if (settledLive) null else live?.flowNode,
-            activityLabel = if (settledLive) null else live?.activity?.label?.takeIf(String::isNotBlank),
-            retry = if (settledLive) null else live?.retry,
-        )
-        if (st.turn == next) return
-        st.turn = next
+        if (!applyObservedTurnState(st, running, live)) return
         publishIfActive(sessionId, st)
+        if (!st.turn.running) evictInactiveIfNeeded(pinnedKey = sessionId)
     }
 
     fun applyWindow(sessionId: String, cache: SessionCache, reconcileIdle: Boolean = false) {
         val st = timelineOf(sessionId)
-        if (reconcileIdle) {
-            st.activeReply?.let {
-                coalescer.clear(it.replyId)
-                replyToSession.remove(it.replyId)
-                st.recordSettled(it.replyId)
-            }
-            st.activeReply = null
-            st.pendingSend = null
-            st.pendingRegenerate = null
-            st.turn = ObservedTurn()
-        }
-        var merged = cache.messages
-        val pendingSend = st.pendingSend
-        if (pendingSend != null && cache.newerCount == 0 && merged.none { it.id == pendingSend.userMessage.id }) {
-            merged = merged + pendingSend.userMessage
-        }
-        val active = st.activeReply
-        if (active != null && active.hasBubble && cache.newerCount == 0) {
-            val persisted = merged.firstOrNull { it.id == active.replyId }
-            if (persisted != null && persisted.finishedAt != null) {
-                coalescer.clear(active.replyId)
-                replyToSession.remove(active.replyId)
-                st.recordSettled(active.replyId)
-                st.activeReply = null
-            } else {
-                merged = upsertMessage(merged, active.toMessage(), active.replacedId)
-            }
-        }
-        st.messages = merged
-        st.versions = cache.versions
-        st.hasOlder = cache.hasOlder
-        st.newerCount = cache.newerCount
-        st.sessionLoading = false
+        mergeWindowIntoTimeline(st, cache, reconcileIdle, replyToSession, coalescer::clear)
         publishIfActive(sessionId, st)
+        evictInactiveIfNeeded(pinnedKey = sessionId)
     }
 
     fun applySessionSwitchPlaceholder(
@@ -406,22 +352,12 @@ internal class ChatTimelineStore(
         val st = timelineOf(key)
         if (placeholder != null) {
             applyWindow(key, placeholder, reconcileIdle = false)
-        } else if (sessionId != null) {
-            st.messages = emptyList()
-            st.versions = emptyMap()
-            st.hasOlder = false
-            st.newerCount = 0
-            st.sessionLoading = true
         } else {
-            st.messages = emptyList()
-            st.versions = emptyMap()
-            st.hasOlder = false
-            st.newerCount = 0
-            st.sessionLoading = false
+            resetPlaceholderTimeline(st, sessionId)
         }
         st.loadingOlder = false
         _uiState.update { cur ->
-            applyProjection(
+            projectTimelineUiState(
                 cur.copy(
                     sessionId = sessionId,
                     coldSessionRestore = coldRestore,
@@ -434,6 +370,7 @@ internal class ChatTimelineStore(
                 st,
             )
         }
+        evictInactiveIfNeeded(pinnedKey = key)
     }
 
     fun setLoadingOlder(sessionId: String?, loading: Boolean) {
@@ -461,15 +398,7 @@ internal class ChatTimelineStore(
         val sid = _uiState.value.sessionId
         val key = keyOf(sid)
         val st = timelineOf(key)
-        val restMessages = st.messages.filterNot { isVirtual(it.id) }
-        val restVersions = st.versions.filterKeys { !isVirtual(it) }
-        if (virtual == null || versionIds == null) {
-            st.messages = restMessages
-            st.versions = restVersions
-        } else {
-            st.messages = listOf(virtual) + restMessages
-            st.versions = restVersions + (virtual.id to versionIds)
-        }
+        applyVirtualGreetingState(st, isVirtual, virtual, versionIds)
         publishIfActive(key, st)
     }
 
@@ -477,29 +406,13 @@ internal class ChatTimelineStore(
         coalescer.clearAll()
         replyToSession.clear()
         sessions.clear()
-        _uiState.update {
-            it.copy(
-                sessionId = null,
-                coldSessionRestore = false,
-                sentMessageId = null,
-                draft = "",
-                attachments = emptyList(),
-                messages = emptyList(),
-                versions = emptyMap(),
-                hasOlder = false,
-                newerCount = 0,
-                loadingOlder = false,
-                sessionLoading = false,
-                generating = false,
-                liveReplyId = null,
-                activeRunId = null,
-                awaitingFirstToken = false,
-                flowNode = null,
-                activityLabel = null,
-                retrying = null,
-            )
-        }
+        _uiState.update(::buildClearedTimelineUiState)
     }
+
+    internal fun trackedSessionIdsForTest(): Set<String> = sessions.keys.toSet()
+
+    internal fun hasTrackedReplyForTest(replyId: String): Boolean =
+        replyId in replyToSession || coalescer.hasEntry(replyId)
 
     private fun ensureActiveForFrame(sessionId: String, replyId: String?): String? {
         val st = timelineOf(sessionId)
@@ -534,38 +447,18 @@ internal class ChatTimelineStore(
 
     private fun publishIfActive(sessionId: String, st: SessionTimeline) {
         if (!isActiveSession(sessionId.takeUnless { it == NULL_SESSION_KEY })) return
-        _uiState.update { cur -> applyProjection(cur, st) }
+        _uiState.update { cur -> projectTimelineUiState(cur, st) }
     }
 
-    private fun applyProjection(base: ChatUiState, st: SessionTimeline): ChatUiState {
-        val visibleReply = st.activeReply?.takeIf { st.newerCount == 0 && it.hasBubble }
-        val hasRunningHook = visibleReply?.parts?.any { it is ChatMessagePart.Hook && it.running } == true
-        val turnTerminal = st.turn.phase == AgentLiveView.Phase.COMPLETED ||
-            st.turn.phase == AgentLiveView.Phase.FAILED
-        val awaitingBeforeBubble = st.activeReply != null && !st.activeReply!!.hasBubble && !turnTerminal
-        val awaitingModel = st.pendingSend != null ||
-            st.pendingRegenerate != null ||
-            awaitingBeforeBubble ||
-            st.turn.phase == AgentLiveView.Phase.ASSEMBLING ||
-            st.turn.phase == AgentLiveView.Phase.AWAITING_FIRST
-        return base.copy(
-            messages = st.messages,
-            versions = st.versions,
-            hasOlder = st.hasOlder,
-            newerCount = st.newerCount,
-            loadingOlder = st.loadingOlder,
-            sessionLoading = st.sessionLoading,
-            liveReplyId = visibleReply?.replyId,
-            activeRunId = st.turn.runId,
-            generating = st.isGenerating(),
-            awaitingFirstToken = (awaitingModel && !hasRunningHook) || st.turn.retry != null,
-            flowNode = st.turn.flowNode,
-            activityLabel = st.turn.activityLabel,
-            retrying = st.turn.retry,
-        )
+    private fun timelineOf(key: String): SessionTimeline {
+        val st = sessions.getOrPut(key) { SessionTimeline() }
+        evictInactiveIfNeeded(pinnedKey = key)
+        return st
     }
 
-    private fun timelineOf(key: String): SessionTimeline = sessions.getOrPut(key) { SessionTimeline() }
+    private fun evictInactiveIfNeeded(pinnedKey: String) {
+        evictInactiveTimelines(sessions, activeKey = keyOf(_uiState.value.sessionId), pinnedKey = pinnedKey)
+    }
 
     private fun isActiveSession(sessionId: String?): Boolean = _uiState.value.sessionId == sessionId
 
@@ -574,14 +467,7 @@ internal class ChatTimelineStore(
     internal companion object {
         private const val NULL_SESSION_KEY = ""
 
-        fun upsertMessage(list: List<ChatMessage>, message: ChatMessage, replacedId: String? = null): List<ChatMessage> {
-            val last = list.lastIndex
-            if (last >= 0 && (list[last].id == message.id || (replacedId != null && list[last].id == replacedId))) {
-                return ArrayList(list).apply { this[last] = message }
-            }
-            var idx = list.indexOfFirst { it.id == message.id }
-            if (idx < 0 && replacedId != null) idx = list.indexOfFirst { it.id == replacedId }
-            return if (idx >= 0) ArrayList(list).apply { this[idx] = message } else list + message
-        }
+        fun upsertMessage(list: List<ChatMessage>, message: ChatMessage, replacedId: String? = null): List<ChatMessage> =
+            upsertTimelineMessage(list, message, replacedId)
     }
 }

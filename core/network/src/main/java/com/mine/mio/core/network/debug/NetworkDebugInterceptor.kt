@@ -4,6 +4,8 @@ import com.mine.mio.core.domain.debug.HttpCaptureGate
 import com.mine.mio.core.model.NetworkLogEntry
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.ResponseBodyStatus
+import com.mine.mio.core.network.http.BoundedSink
+import com.mine.mio.core.network.http.ResponseSizeLimitException
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.Request
@@ -26,6 +28,9 @@ private val SensitiveQueryParams = setOf(
 // 非 2xx 错误体的主动抄取上限：只在 Content-Length 已知（0…64KB）时抄，不为抓包阻塞请求线程
 private const val ErrorBodyPeekMaxBytes = 64L * 1024
 
+// 单条请求体抓包落盘上限（8 MiB）：防止大附件/多图 Base64 请求在抓包阶段无界写盘
+internal const val MaxSingleRequestBodyCaptureBytes = 8L * 1024 * 1024
+
 // 请求可省略正文抓包，仍记录状态码和耗时。
 internal object PrivateRequestBody
 
@@ -44,6 +49,8 @@ class NetworkDebugInterceptor(
     private val gate: HttpCaptureGate = HttpCaptureGate(),
     // 响应体采集上限（仅为可测可注入）
     private val responseBodyMaxChars: Int = NetworkLogEntry.RESPONSE_BODY_MAX_CHARS,
+    // 单条请求体抓包落盘上限（仅为可测可注入）
+    private val maxRequestBodyCaptureBytes: Long = MaxSingleRequestBodyCaptureBytes,
 ) : Interceptor {
 
     private val counter = AtomicLong()
@@ -152,12 +159,22 @@ class NetworkDebugInterceptor(
         return true
     }
 
-    // 仅抓取可重复读取的正文。OkHttp 工作线程分段写私有缓存，保留失败请求的完整发送参数。
+    // 仅抓取可重复读取的正文，并严守单条落盘上限；超限或失败不影响原始请求发送。
     private fun captureRequestBody(id: String, request: Request): Result<Long>? {
         val body = request.body ?: return null
         if (request.tag(PrivateRequestBody::class.java) != null || body.isDuplex() || body.isOneShot()) return null
+        val declared = runCatching { body.contentLength() }.getOrDefault(-1L)
+        if (declared > maxRequestBodyCaptureBytes) {
+            return Result.failure(ResponseSizeLimitException("请求体超过抓包上限（最大 $maxRequestBodyCaptureBytes 字节）"))
+        }
         return try {
-            Result.success(store.capture(id) { file -> file.sink().buffer().use { body.writeTo(it) } })
+            Result.success(
+                store.capture(id) { file ->
+                    BoundedSink(file.sink(), maxRequestBodyCaptureBytes, "请求体抓包").buffer().use { sink ->
+                        body.writeTo(sink)
+                    }
+                },
+            )
         } catch (e: Exception) {
             // 采集失败仍发送原始请求。
             Result.failure(e)

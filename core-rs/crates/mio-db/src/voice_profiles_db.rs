@@ -235,7 +235,7 @@ pub fn replace_voice_profiles(
             pid.clone()
         } else {
             let pid = Uuid::new_v4().to_string();
-            let enc = cipher.encrypt(&api_key);
+            let enc = cipher.try_encrypt(&api_key).map_err(DbError::Rejected)?;
             tx.execute(
                 "INSERT INTO provider (id, name, provider_type, base_url, api_key, path, enabled, sort_order, provider_kind, thinking_passback)
                  VALUES (?1, ?2, 'OpenAI', ?3, ?4, '', 1, ?5, 'VOICE', 0)",
@@ -429,5 +429,34 @@ mod tests {
         assert_eq!(format_of("vp-eleven"), "mp3");
         // 显式指定格式不得被协议默认值覆写
         assert_eq!(format_of("vp-explicit"), "ogg");
+    }
+
+    #[test]
+    fn replace_voice_profiles_returns_err_instead_of_panicking_when_cipher_fails() {
+        let conn = Connection::open_in_memory().unwrap();
+        ensure_core_schema(&conn).unwrap();
+        let blocker = std::env::temp_dir().join(format!("mio-vp-cipher-block-{}", Uuid::new_v4()));
+        std::fs::write(&blocker, b"file-blocks-key-dir").unwrap();
+        let broken_cipher = ApiKeyCipher::open(blocker.clone(), None);
+
+        let err = replace_voice_profiles(
+            &conn,
+            &broken_cipher,
+            &[json!({
+                "id": "vp-err",
+                "name": "Broken",
+                "kind": "TTS",
+                "protocol": "OpenAICompat",
+                "baseUrl": "https://api.example.com/v1",
+                "apiKey": "sk-secret",
+                "model": "tts-1"
+            })],
+        )
+        .expect_err("must propagate cipher error without panicking");
+        assert!(
+            matches!(err, DbError::Rejected(_)),
+            "expected DbError::Rejected, got {err:?}"
+        );
+        let _ = std::fs::remove_file(&blocker);
     }
 }

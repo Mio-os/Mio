@@ -5,13 +5,14 @@ pub(crate) mod backup_restore;
 pub mod checkpoint;
 pub mod eval;
 pub mod flow_hub;
+mod flow_redact;
 pub mod jsonl_log;
 pub mod network_log;
 pub mod snapshot_store;
 
 pub use backup::BackupEngine;
 pub use checkpoint::CheckpointStore;
-pub use flow_hub::{FlowGuard, FlowMeta, FlowSubscription, FlowTelemetryHub};
+pub use flow_hub::{FlowGuard, FlowMeta, FlowStreamItem, FlowSubscription, FlowTelemetryHub};
 pub use jsonl_log::JsonlSessionLog;
 pub use network_log::NetworkLogRing;
 pub use snapshot_store::PromptSnapshotStore;

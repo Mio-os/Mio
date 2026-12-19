@@ -10,8 +10,8 @@ use crate::event_bus::{now_epoch_ms, ServerEventBus};
 use crate::web_auth::{AuthRouterState, WebAuthManager, WebRuntimeConfig};
 use crate::web_static::{serve_web_fallback, StaticWebDir};
 use axum::extract::{Query, Request, State};
-use axum::http::header::HeaderName;
-use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::http::header::{HeaderName, HOST};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -29,7 +29,7 @@ use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::broadcast::error::RecvError;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 
 #[derive(Clone)]
@@ -116,7 +116,10 @@ pub fn build_router_with_web(state: Arc<AppState>, web_cfg: WebRuntimeConfig) ->
         ));
 
     let api = Router::new()
-        .merge(web_auth::auth_routes(auth_state))
+        .merge(
+            web_auth::auth_routes(auth_state)
+                .layer(middleware::from_fn(normalize_extractor_error_middleware)),
+        )
         .merge(protected_api);
 
     let mut root = Router::new().nest(API_PREFIX, api);
@@ -125,13 +128,107 @@ pub fn build_router_with_web(state: Arc<AppState>, web_cfg: WebRuntimeConfig) ->
         root = root.fallback_service(static_router);
     }
 
-    root.layer(
-        CorsLayer::new()
-            .allow_origin(Any)
-            .allow_methods(Any)
-            .allow_headers(Any),
-    )
-    .layer(TraceLayer::new_for_http())
+    root.layer(build_cors_layer())
+        .layer(TraceLayer::new_for_http())
+}
+
+/// 构造收窄的本机/Tauri/同 Host/白名单 CORS 策略：
+/// - 放行本机回环（`localhost` / `127.0.0.1` / `[::1]`）与 Tauri 桌面壳（`tauri://localhost` / `http(s)://tauri.localhost`）；
+/// - 放行与请求 `Host` 头精确同源的局域网或反代 Web UI；
+/// - 放行 `MIO_CORS_ALLOWED_ORIGINS`（逗号分隔）显式配置的额外来源；
+/// - 拒绝未知第三方网页来源（如 `https://evil.attacker.com`），防止开放模式下被陌生网页跨域探测。
+fn build_cors_layer() -> CorsLayer {
+    let extra_allowed: Arc<Vec<String>> = Arc::new(parse_cors_allowed_origins_env());
+    CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(move |origin, req_parts| {
+            let Ok(origin_str) = origin.to_str() else {
+                return false;
+            };
+            let req_host = req_parts.headers.get(HOST).and_then(|v| v.to_str().ok());
+            let req_is_secure = web_auth::is_secure_request(&req_parts.headers);
+            is_cors_origin_allowed(origin_str, req_host, req_is_secure, &extra_allowed)
+        }))
+        .allow_methods(Any)
+        .allow_headers(Any)
+}
+
+pub fn parse_cors_allowed_origins(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(|s| s.trim().trim_end_matches('/').to_ascii_lowercase())
+        .filter(|s| !s.is_empty() && s != "*")
+        .collect()
+}
+
+fn parse_cors_allowed_origins_env() -> Vec<String> {
+    std::env::var("MIO_CORS_ALLOWED_ORIGINS")
+        .ok()
+        .map(|raw| parse_cors_allowed_origins(&raw))
+        .unwrap_or_default()
+}
+
+pub fn is_cors_origin_allowed(
+    origin: &str,
+    request_host: Option<&str>,
+    req_is_secure: bool,
+    extra_allowed: &[String],
+) -> bool {
+    let trimmed = origin.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("null")
+        || trimmed.chars().any(char::is_whitespace)
+        || trimmed.contains('@')
+        || trimmed.contains('?')
+        || trimmed.contains('#')
+    {
+        return false;
+    }
+    let Some(scheme_end) = trimmed.find("://") else {
+        return false;
+    };
+    let after_scheme = &trimmed[scheme_end + 3..];
+    if after_scheme.is_empty() || after_scheme.contains('/') {
+        return false;
+    }
+    let Ok(uri) = trimmed.parse::<Uri>() else {
+        return false;
+    };
+    let Some(scheme) = uri.scheme_str().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    let Some(host) = uri.host().map(str::to_ascii_lowercase) else {
+        return false;
+    };
+    let Some(authority) = uri.authority().map(|a| a.as_str().to_ascii_lowercase()) else {
+        return false;
+    };
+    if scheme == "tauri" && host == "localhost" && uri.port_u16().is_none() {
+        return true;
+    }
+    if scheme != "http" && scheme != "https" {
+        return false;
+    }
+    if matches!(
+        host.as_str(),
+        "localhost" | "127.0.0.1" | "[::1]" | "tauri.localhost"
+    ) {
+        return true;
+    }
+    if let Some(req_host_raw) = request_host.map(str::trim).filter(|s| !s.is_empty()) {
+        if !(req_is_secure && scheme == "http") {
+            let req_host = req_host_raw.to_ascii_lowercase();
+            if authority == req_host {
+                return true;
+            }
+            let default_port = if scheme == "https" { 443 } else { 80 };
+            if (uri.port_u16() == Some(default_port) && host == req_host)
+                || (uri.port_u16().is_none() && req_host == format!("{host}:{default_port}"))
+            {
+                return true;
+            }
+        }
+    }
+    let normalized = trimmed.to_ascii_lowercase();
+    extra_allowed.iter().any(|allowed| allowed == &normalized)
 }
 
 /// 将 `AgentKernel` 发出的所有实时流式事件桥接到统一的 `ServerEventBus`（`/api/v1/events`）。
@@ -188,6 +285,13 @@ async fn bearer_auth_middleware(
         return resp;
     }
 
+    let resp = next.run(req).await;
+    let mut resp = normalize_extractor_error(resp).await;
+    attach_protocol_header(&mut resp);
+    resp
+}
+
+async fn normalize_extractor_error_middleware(req: Request, next: Next) -> Response {
     let resp = next.run(req).await;
     let mut resp = normalize_extractor_error(resp).await;
     attach_protocol_header(&mut resp);
@@ -386,30 +490,42 @@ async fn events_handler(
     let mut ticker = tokio::time::interval_at(first_tick, Duration::from_secs(15));
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let bus_for_lag = state.event_bus.clone();
+    let initial_last_seq = sub.latest_seq;
     let live = stream::unfold(
-        (sub.rx, ticker, bus_for_lag),
-        |(mut rx, mut ticker, bus)| async move {
-            tokio::select! {
-                res = rx.recv() => match res {
-                    Ok(env) => Some((Ok::<_, Infallible>(make_envelope_event(&env)), (rx, ticker, bus))),
-                    Err(RecvError::Lagged(_)) => {
-                        let inv = ServerEventEnvelope {
-                            seq: bus.latest_seq(),
-                            timestamp_ms: now_epoch_ms(),
-                            event: ServerEvent::Invalidate {
-                                scope: mio_model::invalidate_scopes::ALL.to_string(),
-                                id: None,
-                                reply_id: None,
-                                message: None,
-                                versions: None,
-                            },
-                        };
-                        Some((Ok::<_, Infallible>(make_envelope_event(&inv)), (rx, ticker, bus)))
+        (sub.rx, ticker, bus_for_lag, initial_last_seq),
+        |(mut rx, mut ticker, bus, mut last_seq)| async move {
+            loop {
+                tokio::select! {
+                    res = rx.recv() => match res {
+                        Ok(env) => {
+                            if env.seq <= last_seq {
+                                continue;
+                            }
+                            last_seq = env.seq;
+                            return Some((Ok::<_, Infallible>(make_envelope_event(&env)), (rx, ticker, bus, last_seq)));
+                        }
+                        Err(RecvError::Lagged(_)) => {
+                            let resync = bus.subscribe_resync(None);
+                            rx = resync.rx;
+                            last_seq = last_seq.max(resync.latest_seq);
+                            let inv = ServerEventEnvelope {
+                                seq: last_seq,
+                                timestamp_ms: now_epoch_ms(),
+                                event: ServerEvent::Invalidate {
+                                    scope: mio_model::invalidate_scopes::ALL.to_string(),
+                                    id: None,
+                                    reply_id: None,
+                                    message: None,
+                                    versions: None,
+                                },
+                            };
+                            return Some((Ok::<_, Infallible>(make_envelope_event(&inv)), (rx, ticker, bus, last_seq)));
+                        }
+                        Err(RecvError::Closed) => return None,
+                    },
+                    _ = ticker.tick() => {
+                        return Some((Ok::<_, Infallible>(make_heartbeat_event(false)), (rx, ticker, bus, last_seq)));
                     }
-                    Err(RecvError::Closed) => None,
-                },
-                _ = ticker.tick() => {
-                    Some((Ok::<_, Infallible>(make_heartbeat_event(false)), (rx, ticker, bus)))
                 }
             }
         },

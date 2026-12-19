@@ -6,11 +6,16 @@
 
 use crate::media::MediaStore;
 use crate::r2_media::R2MediaStore;
+use mio_db::MioDb;
 use mio_llm::{PromptImage, PromptMessage};
 use mio_model::Modality;
 use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 const UNAVAILABLE_IMAGE_PLACEHOLDER: &str = "[图片附件不可用或已删除]";
+/// 本地图片读取硬上限（20 MiB，防超大文件或设备节点耗尽内存）。
+pub const MAX_LOCAL_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 
 /// 内部媒体引用识别结果：区分「非内部引用（交由下游透传）」「合法内部键」与「非法/越权内部引用（必须拦截）」。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -154,11 +159,27 @@ fn log_preview(raw: &str) -> String {
 pub struct MediaResolver {
     media: MediaStore,
     r2_media: R2MediaStore,
+    allowed_roots: Vec<PathBuf>,
 }
 
 impl MediaResolver {
     pub fn new(media: MediaStore, r2_media: R2MediaStore) -> Self {
-        Self { media, r2_media }
+        let mut allowed_roots = vec![media.root().to_path_buf()];
+        if media.root().file_name().and_then(|s| s.to_str()) == Some("media") {
+            if let Some(parent) = media.root().parent() {
+                allowed_roots.push(parent.join("attachments"));
+            }
+        }
+        Self {
+            media,
+            r2_media,
+            allowed_roots,
+        }
+    }
+
+    pub fn with_allowed_roots(mut self, roots: Vec<PathBuf>) -> Self {
+        self.allowed_roots = roots;
+        self
     }
 
     /// 发往 LLM 前的唯一多模态图片预备流水线（主推理流与步内 KV 复用压缩共用）：
@@ -185,14 +206,17 @@ impl MediaResolver {
     /// - 非法/越权或缺失的内部引用一律记录 `tracing::warn!` 并从 `images` 移除，严禁穿透到磁盘读取；
     /// - 若某消息原本仅有图片且全部不可用，回落中文占位文本避免发给模型空 `content: []`。
     pub async fn resolve_prompt_messages(&self, messages: &[PromptMessage]) -> Vec<PromptMessage> {
-        if !messages.iter().any(|m| !m.images.is_empty()) {
+        if !messages
+            .iter()
+            .any(|m| !m.images.is_empty() || !m.videos.is_empty())
+        {
             return messages.to_vec();
         }
         let mut cache: HashMap<String, Option<(String, String)>> = HashMap::new();
         let mut out = Vec::with_capacity(messages.len());
 
         for msg in messages {
-            if msg.images.is_empty() {
+            if msg.images.is_empty() && msg.videos.is_empty() {
                 out.push(msg.clone());
                 continue;
             }
@@ -211,7 +235,36 @@ impl MediaResolver {
                 }
                 match parse_internal_media_ref(&img.url) {
                     InternalMediaRef::NotInternal => {
-                        resolved_images.push(img.clone());
+                        if is_passthrough_non_local_image_url(&img.url) {
+                            resolved_images.push(img.clone());
+                        } else if let Some(safe_path) =
+                            validate_authorized_local_media_path(&img.url, &self.allowed_roots)
+                        {
+                            let mime_hint = img.mime_type.clone();
+                            let encoded = tokio::task::spawn_blocking(move || {
+                                mio_llm::util::encode_image_file(&safe_path, mime_hint.as_deref())
+                            })
+                            .await
+                            .ok()
+                            .flatten();
+                            if let Some((mime, b64)) = encoded {
+                                resolved_images.push(PromptImage {
+                                    url: img.url.clone(),
+                                    mime_type: Some(mime),
+                                    base64_data: Some(b64),
+                                });
+                            } else {
+                                tracing::warn!(
+                                    raw_url = %log_preview(&img.url),
+                                    "编码受控本地图片附件失败，发往模型前已跳过"
+                                );
+                            }
+                        } else {
+                            tracing::warn!(
+                                raw_url = %log_preview(&img.url),
+                                "拒绝读取未授权本地路径、元数据文件或超限图片，发往模型前已跳过"
+                            );
+                        }
                     }
                     InternalMediaRef::Invalid => {
                         tracing::warn!(
@@ -239,6 +292,29 @@ impl MediaResolver {
             }
 
             next.images = resolved_images;
+            if !msg.videos.is_empty() {
+                let mut resolved_videos = Vec::with_capacity(msg.videos.len());
+                for video in &msg.videos {
+                    if is_passthrough_non_local_image_url(&video.url) {
+                        resolved_videos.push(video.clone());
+                    } else if let Some(safe_path) = validate_authorized_local_media_path_with_cap(
+                        &video.url,
+                        &self.allowed_roots,
+                        mio_llm::util::MAX_INLINE_VIDEO_BYTES as u64,
+                    ) {
+                        resolved_videos.push(mio_llm::PromptVideo {
+                            url: safe_path.to_string_lossy().to_string(),
+                            mime: video.mime.clone(),
+                        });
+                    } else {
+                        tracing::warn!(
+                            raw_url = %log_preview(&video.url),
+                            "拒绝读取未授权本地视频路径、元数据文件或超限视频，发往模型前已跳过"
+                        );
+                    }
+                }
+                next.videos = resolved_videos;
+            }
             if had_images
                 && next.images.is_empty()
                 && next.texts.is_empty()
@@ -326,6 +402,185 @@ impl MediaResolver {
             }
         }
     }
+}
+
+/// 仅放行显式远端 URL (`http://` / `https://`) 与内联 `data:` URI；
+/// 任何裸本地路径或 `file://` URI 都不得绕过内核根目录围栏直通 `mio-llm` 读盘。
+fn is_passthrough_non_local_image_url(raw: &str) -> bool {
+    let lower = raw.trim().to_ascii_lowercase();
+    lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("data:")
+}
+
+/// 校验本地图片路径是否严格落在受控媒体/附件根目录内（`fs::canonicalize` 包含校验 + 拒绝元数据 JSON/密钥 + 20 MiB 上限）。
+pub(crate) fn validate_authorized_local_media_path(
+    raw: &str,
+    allowed_roots: &[PathBuf],
+) -> Option<PathBuf> {
+    validate_authorized_local_media_path_with_cap(raw, allowed_roots, MAX_LOCAL_IMAGE_BYTES)
+}
+
+fn validate_authorized_local_media_path_with_cap(
+    raw: &str,
+    allowed_roots: &[PathBuf],
+    max_bytes: u64,
+) -> Option<PathBuf> {
+    let candidate = crate::parse_safe_local_file_path(raw)?;
+    if !candidate.is_absolute() {
+        return None;
+    }
+    let canonical = std::fs::canonicalize(&candidate).ok()?;
+    let meta = std::fs::metadata(&canonical).ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > max_bytes {
+        return None;
+    }
+    if is_denied_local_media_file(&canonical) {
+        return None;
+    }
+    let in_allowed = allowed_roots.iter().any(|root| {
+        std::fs::canonicalize(root)
+            .map(|cr| canonical.starts_with(&cr) && canonical != cr)
+            .unwrap_or(false)
+    });
+    in_allowed.then_some(canonical)
+}
+
+fn has_ntfs_ads_colon(path: &Path) -> bool {
+    path.components().any(|c| match c {
+        std::path::Component::Normal(seg) => seg.to_string_lossy().contains(':'),
+        _ => false,
+    })
+}
+
+/// 单源内部敏感文件黑名单：严禁通过 `/api/v1/files/*`、`/assistants/{id}/asset` 或本地媒体解析读取
+/// 任何位于资产/工作区子目录内的凭据、密钥、SQLite 数据库、临时文件、NTFS ADS 或内部索引元数据文件
+/// （1:1 对齐 JVM `LocalPathSecurity.kt::isDeniedInternalAssetFile`）。
+pub fn is_denied_internal_file(path: &Path) -> bool {
+    if has_ntfs_ads_colon(path) {
+        return true;
+    }
+    let Some(raw_name) = path.file_name().and_then(|s| s.to_str()) else {
+        return true;
+    };
+    let clean = raw_name
+        .trim()
+        .trim_end_matches(['.', ' '])
+        .to_ascii_lowercase();
+    if clean.is_empty() {
+        return true;
+    }
+    if matches!(
+        clean.as_str(),
+        "r2_settings.json"
+            | "media-credentials.json"
+            | "index.json"
+            | "web_auth.json"
+            | "state.json"
+            | "enabled.json"
+            | "ui_enabled.json"
+            | "server_settings.json"
+            | "comfy_jobs.json"
+            | "comfy_jobs_meta.json"
+            | "video_tasks.json"
+            | "server.json"
+            | "trusted_workspace_hooks.json"
+            | "creation_tasks.json"
+            | "voice_profiles.json"
+            | "image_profiles.json"
+            | "video_profiles.json"
+    ) || clean.starts_with(".env.")
+    {
+        return true;
+    }
+    const DENIED_SUFFIXES: &[&str] = &[
+        ".db",
+        ".db-wal",
+        ".db-shm",
+        ".db-journal",
+        ".sqlite",
+        ".sqlite3",
+        ".key",
+        ".pem",
+        ".p12",
+        ".jks",
+        ".keystore",
+        ".dpapi",
+        ".tmp",
+        ".env",
+    ];
+    DENIED_SUFFIXES.iter().any(|sfx| clean.ends_with(sfx))
+}
+
+fn is_denied_local_media_file(path: &Path) -> bool {
+    if is_denied_internal_file(path) {
+        return true;
+    }
+    let Some(raw_name) = path.file_name().and_then(|s| s.to_str()) else {
+        return true;
+    };
+    raw_name
+        .trim()
+        .trim_end_matches(['.', ' '])
+        .to_ascii_lowercase()
+        .ends_with(".json")
+}
+
+/// 构造受根目录围栏保护的 Google Lens 本地图片解析器（禁止任意宿主机绝对路径读盘）。
+pub(crate) fn build_lens_image_resolver(
+    db: MioDb,
+    media: MediaStore,
+    allowed_roots: Vec<PathBuf>,
+) -> mio_tools::LensImageResolver {
+    Arc::new(move |session_id, src| {
+        let resolve_media = |raw: &str| -> Option<Vec<u8>> {
+            let key = extract_safe_media_key(raw);
+            let lookup = key.as_deref().unwrap_or(raw);
+            let (_, path) = media.get(lookup)?;
+            let meta = std::fs::metadata(&path).ok()?;
+            if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_LOCAL_IMAGE_BYTES {
+                return None;
+            }
+            let bytes = std::fs::read(&path).ok()?;
+            if mio_llm::multimodal::sniff_valid_image_mime(&bytes).is_none() {
+                tracing::warn!(
+                    path = %path.display(),
+                    "Google Lens 拒绝读取非有效图片魔数的媒体文件"
+                );
+                return None;
+            }
+            Some(bytes)
+        };
+        let resolve_authorized_local = |raw: &str| -> Option<Vec<u8>> {
+            let safe_path = validate_authorized_local_media_path(raw, &allowed_roots)?;
+            let bytes = std::fs::read(&safe_path).ok()?;
+            if mio_llm::multimodal::sniff_valid_image_mime(&bytes).is_none() {
+                tracing::warn!(
+                    path = %safe_path.display(),
+                    "Google Lens 拒绝读取非有效图片魔数的本地文件"
+                );
+                return None;
+            }
+            Some(bytes)
+        };
+        if let Some(bytes) = resolve_media(src).or_else(|| resolve_authorized_local(src)) {
+            return Some(bytes);
+        }
+        if src.eq_ignore_ascii_case("latest") {
+            if let Ok(tl) = db.get_timeline(session_id) {
+                for msg in tl.messages.iter().rev() {
+                    for part in msg.parts.iter().rev() {
+                        if let mio_model::ChatMessagePart::Image { url, .. } = part {
+                            if let Some(bytes) =
+                                resolve_media(url).or_else(|| resolve_authorized_local(url))
+                            {
+                                return Some(bytes);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        None
+    })
 }
 
 /// 当模型未开启 `IMAGE` 输入模态时，剥离原始图片载荷并替换为中文文本占位，防止纯文本模型 400 报错。
@@ -422,5 +677,198 @@ mod tests {
                 "expected Invalid for attack payload: {attack}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn media_resolver_and_lens_resolver_block_outside_roots_metadata_json_and_oversized() {
+        let root = std::env::temp_dir().join(format!("mio-mres-sec-{}", uuid::Uuid::new_v4()));
+        let data_dir = root.join("data");
+        let media_dir = data_dir.join("media");
+        let attach_dir = data_dir.join("attachments");
+        let outside_dir = root.join("outside_secret");
+        std::fs::create_dir_all(&media_dir).unwrap();
+        std::fs::create_dir_all(&attach_dir).unwrap();
+        std::fs::create_dir_all(&outside_dir).unwrap();
+
+        const PNG_HDR: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, b'I', b'H',
+            b'D', b'R', 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        ];
+        let outside_secret = outside_dir.join("secret.png");
+        std::fs::write(&outside_secret, PNG_HDR).unwrap();
+        let meta_json = media_dir.join("r2_settings.json");
+        std::fs::write(&meta_json, br#"{"secretEnc":"enc:v1:abc"}"#).unwrap();
+        let index_json = media_dir.join("index.json");
+        std::fs::write(&index_json, br#"{}"#).unwrap();
+        let ok_attach = attach_dir.join("pic.png");
+        std::fs::write(&ok_attach, PNG_HDR).unwrap();
+
+        let db = MioDb::open_in_memory().unwrap();
+        let media = MediaStore::open(&media_dir);
+        let r2 = R2MediaStore::open(media.root(), db.cipher().clone());
+        let allowed_roots = vec![media_dir.clone(), attach_dir.clone()];
+        let resolver = MediaResolver::new(media.clone(), r2).with_allowed_roots(allowed_roots.clone());
+
+        // 1. 反例：越权宿主机路径、媒体根目录下的元数据 JSON、超过字节上限的文件一律拒读
+        let outside_uri = format!("file:///{}", outside_secret.to_string_lossy().replace('\\', "/"));
+        let meta_uri = format!("file:///{}", meta_json.to_string_lossy().replace('\\', "/"));
+        let ok_uri = format!("file:///{}", ok_attach.to_string_lossy().replace('\\', "/"));
+
+        assert!(validate_authorized_local_media_path(&outside_uri, &allowed_roots).is_none());
+        assert!(validate_authorized_local_media_path(&meta_uri, &allowed_roots).is_none());
+        assert!(
+            validate_authorized_local_media_path(&index_json.to_string_lossy(), &allowed_roots)
+                .is_none()
+        );
+        assert!(
+            validate_authorized_local_media_path_with_cap(&ok_uri, &allowed_roots, 8).is_none(),
+            "file exceeding byte cap must be rejected"
+        );
+        assert!(validate_authorized_local_media_path(&ok_uri, &allowed_roots).is_some());
+
+        // 2. MediaResolver 必须剥离越权 file:// 与元数据 JSON，仅放行/内联受控目录内合法图片与 https://
+        let msg = PromptMessage {
+            role: "user".into(),
+            images: vec![
+                PromptImage { url: outside_uri.clone(), mime_type: None, base64_data: None },
+                PromptImage { url: meta_uri.clone(), mime_type: None, base64_data: None },
+                PromptImage { url: ok_uri.clone(), mime_type: Some("image/png".into()), base64_data: None },
+                PromptImage { url: "https://example.com/ok.png".into(), mime_type: None, base64_data: None },
+            ],
+            ..PromptMessage::default()
+        };
+        let resolved = resolver.resolve_prompt_messages(&[msg]).await;
+        assert_eq!(resolved[0].images.len(), 2);
+        assert!(resolved[0].images[0].base64_data.as_deref().is_some_and(|s| !s.is_empty()));
+        assert_eq!(resolved[0].images[1].url, "https://example.com/ok.png");
+
+        // 3. lens_resolver 对时间线中指向越权路径或 r2_settings.json 的 Image part 绝不读盘，仅读受控目录内合法图片
+        db.upsert_session(&mio_model::ChatSession {
+            id: "s-lens".into(),
+            title: "t".into(),
+            assistant_id: String::new(),
+            model_id: None,
+            created_at: 1,
+            updated_at: 1,
+            pinned: false,
+            parent_session_id: None,
+            origin_message_id: None,
+            config: None,
+            session_type: mio_model::SessionType::Main,
+            depth: 0,
+            dispatched_by_automation: false,
+        })
+        .unwrap();
+        db.append_user(
+            "s-lens",
+            "m-evil",
+            &[
+                mio_model::ChatMessagePart::Image { url: outside_uri.clone() },
+                mio_model::ChatMessagePart::Image { url: meta_uri.clone() },
+            ],
+            "user",
+        )
+        .unwrap();
+
+        let lens = build_lens_image_resolver(db.clone(), media, allowed_roots.clone());
+        assert!(
+            lens("s-lens", "latest").is_none(),
+            "lens_resolver must refuse reading outside host path or metadata JSON"
+        );
+        assert!(lens("s-lens", &outside_uri).is_none());
+
+        db.append_user(
+            "s-lens",
+            "m-ok",
+            &[mio_model::ChatMessagePart::Image { url: ok_uri }],
+            "user",
+        )
+        .unwrap();
+        assert_eq!(lens("s-lens", "latest").as_deref(), Some(PNG_HDR));
+
+        // 4. 反例：attachments 目录内非图片文本文件（.txt/.env/.pdf）必须被魔数校验拒读
+        let secret_txt = attach_dir.join("secret.txt");
+        std::fs::write(&secret_txt, b"TOP_SECRET_API_TOKEN=12345").unwrap();
+        let secret_txt_uri = format!("file:///{}", secret_txt.to_string_lossy().replace('\\', "/"));
+        assert!(
+            lens("s-lens", &secret_txt_uri).is_none(),
+            "lens_resolver must reject non-image secret.txt inside attachments/"
+        );
+
+        // 5. 反例：仅有 videos（images 为空）时不得提前返回，越权视频必须剥离，受控视频规范化保留
+        const MP4_HDR: &[u8] = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom";
+        let outside_mp4 = outside_dir.join("stolen.mp4");
+        let ok_mp4 = attach_dir.join("clip.mp4");
+        std::fs::write(&outside_mp4, MP4_HDR).unwrap();
+        std::fs::write(&ok_mp4, MP4_HDR).unwrap();
+        let outside_mp4_uri = format!("file:///{}", outside_mp4.to_string_lossy().replace('\\', "/"));
+        let ok_mp4_uri = format!("file:///{}", ok_mp4.to_string_lossy().replace('\\', "/"));
+
+        let vid_msg = PromptMessage {
+            role: "user".into(),
+            texts: vec!["watch".into()],
+            images: Vec::new(),
+            videos: vec![
+                mio_llm::PromptVideo { url: outside_mp4_uri, mime: "video/mp4".into() },
+                mio_llm::PromptVideo { url: ok_mp4_uri, mime: "video/mp4".into() },
+            ],
+            ..PromptMessage::default()
+        };
+        let resolved_v = resolver.resolve_prompt_messages(&[vid_msg]).await;
+        assert_eq!(
+            resolved_v[0].videos.len(),
+            1,
+            "outside_roots PromptVideo must be stripped even when images is empty"
+        );
+        let expected_canon = std::fs::canonicalize(&ok_mp4).unwrap();
+        assert_eq!(resolved_v[0].videos[0].url, expected_canon.to_string_lossy());
+
+        // 6. 反例：UNC / file:// authority / NTFS ADS 与全量内部敏感后缀（.pem/.p12/.jks/.keystore/.tmp/.env/.env.* 及内部 JSON）一律拦截
+        for unc_or_ads in [
+            r"\\attacker\share\pic.png",
+            "//attacker/share/pic.png",
+            r"\/attacker\share\pic.png",
+            r"/\attacker/share/pic.png",
+            "file://attacker/share/pic.png",
+            "file:////attacker/share/pic.png",
+            &format!("{}:Zone.Identifier", ok_attach.to_string_lossy()),
+        ] {
+            assert!(
+                validate_authorized_local_media_path(unc_or_ads, &allowed_roots).is_none(),
+                "must reject UNC/ADS before canonicalize: {unc_or_ads}"
+            );
+        }
+        for denied_name in [
+            "cert.pem",
+            "client.p12",
+            "trust.jks",
+            "release.keystore",
+            "staging.tmp",
+            ".env",
+            ".env.local",
+            "web_auth.json",
+            "media-credentials.json",
+            "state.json",
+            "enabled.json",
+            "ui_enabled.json",
+            "server_settings.json",
+        ] {
+            let p = attach_dir.join(denied_name);
+            std::fs::write(&p, PNG_HDR).unwrap();
+            assert!(
+                validate_authorized_local_media_path(&p.to_string_lossy(), &allowed_roots)
+                    .is_none(),
+                "denied internal file must be rejected even with PNG magic header: {denied_name}"
+            );
+        }
+
+        // 7. 单源内部文件黑名单边界：普通工作区 JSON 由 files 路由放行，但本地媒体解析仍严拒全部 .json
+        assert!(!is_denied_internal_file(Path::new("/ws/package.json")));
+        assert!(is_denied_local_media_file(Path::new("/ws/package.json")));
+        assert!(is_denied_internal_file(Path::new("/ws/web_auth.json")));
+        assert!(is_denied_internal_file(Path::new("/ws/.env.production")));
+        assert!(is_denied_internal_file(Path::new("/ws/data.sqlite3")));
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

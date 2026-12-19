@@ -140,7 +140,7 @@ internal fun buildRenderedParagraph(
     textStyle: TextStyle,
     htmlEnabled: Boolean,
     backgroundLuminance: Float,
-    latexMeasurer: LatexInlineMeasurer,
+    latexMeasurer: LatexInlineMeasurer?,
     contentColor: Color,
 ): RenderedParagraph {
     val probeOn = com.mine.mio.core.model.log.ProbeGate.uiPerfOn
@@ -174,7 +174,7 @@ private fun appendInlineNode(
     textStyle: TextStyle,
     htmlEnabled: Boolean,
     backgroundLuminance: Float,
-    latexMeasurer: LatexInlineMeasurer,
+    latexMeasurer: LatexInlineMeasurer?,
     contentColor: Color,
 ) {
     fun appendAll(children: List<InlineNode>) {
@@ -197,8 +197,9 @@ private fun appendInlineNode(
             ),
         ) { builder.append(node.code) }
         is InlineNode.Link -> {
-            if (node.href.isNotEmpty()) {
-                builder.withLink(LinkAnnotation.Url(node.href)) {
+            val safeHref = sanitizeMarkdownLinkHref(node.href)
+            if (safeHref != null) {
+                builder.withLink(LinkAnnotation.Url(safeHref)) {
                     builder.withStyle(
                         SpanStyle(color = colorScheme.primary, textDecoration = TextDecoration.Underline),
                     ) { appendAll(node.children) }
@@ -207,7 +208,9 @@ private fun appendInlineNode(
                 appendAll(node.children)
             }
         }
-        is InlineNode.InlineMath -> builder.appendMathInline(node.latex, inlineContents, latexMeasurer, textStyle, contentColor)
+        is InlineNode.InlineMath -> latexMeasurer?.let {
+            builder.appendMathInline(node.latex, inlineContents, it, textStyle, contentColor)
+        } ?: builder.append(node.latex)
         // 嵌套 img（如链接内徽章图）到不了块级拆分：保 alt 文本兜底，绝不静默吞节点
         is InlineNode.InlineImage -> if (node.alt.isNotBlank()) builder.append(node.alt)
         is InlineNode.StyledSpan -> {
@@ -219,5 +222,38 @@ private fun appendInlineNode(
                 appendAll(node.children)
             }
         }
+    }
+}
+
+private val ALLOWED_MARKDOWN_LINK_SCHEMES = setOf("http", "https", "mailto")
+
+// 仅放行安全外部协议（http/https/mailto）；相对路径（如 README.md）与危险协议（javascript:/file:/data:）降级为纯文本，防止点击崩溃或注入。
+internal fun sanitizeMarkdownLinkHref(rawHref: String): String? {
+    val trimmed = rawHref.trim()
+    if (trimmed.isEmpty()) return null
+    if (trimmed.any { it.code < 0x20 || it.code == 0x7F }) return null
+    val colon = trimmed.indexOf(':')
+    if (colon <= 0) return null
+    val scheme = trimmed.substring(0, colon).lowercase()
+    if (scheme !in ALLOWED_MARKDOWN_LINK_SCHEMES) return null
+    return when (scheme) {
+        "http", "https" -> {
+            if (!trimmed.regionMatches(colon, "://", 0, 3)) return null
+            val afterScheme = trimmed.substring(colon + 3)
+            val authorityEnd = afterScheme.indexOfAny(charArrayOf('/', '?', '#')).let {
+                if (it < 0) afterScheme.length else it
+            }
+            val authority = afterScheme.substring(0, authorityEnd)
+            if (authority.isEmpty() || authority.any(Char::isWhitespace)) return null
+            val host = authority.substringAfterLast('@').let { hp ->
+                if (hp.startsWith("[")) hp.substringBefore(']') + "]" else hp.substringBefore(':')
+            }
+            if (host.isBlank() || host == "[]") null else trimmed
+        }
+        "mailto" -> {
+            val rest = trimmed.substring(colon + 1).trim()
+            if (rest.isEmpty() || rest.startsWith("//")) null else trimmed
+        }
+        else -> null
     }
 }

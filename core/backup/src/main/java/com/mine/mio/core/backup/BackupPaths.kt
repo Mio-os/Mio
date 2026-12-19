@@ -39,6 +39,8 @@ class BackupPaths(
         const val USAGE_DB = "usage.db"
         // 四大核心业务真相库（原 video.db 已并入 mio.db；runtime.db 为可裁剪运行轨迹日志，默认不进备份包）
         val DB_NAMES = listOf(MAIN_DB, MEMORY_DB, KNOWLEDGE_DB, USAGE_DB)
+        // 跨核必需核心业务库（Rust 真核备份含此 3 库，不含 JVM 专用 usage.db）
+        val CORE_DB_NAMES = listOf(MAIN_DB, MEMORY_DB, KNOWLEDGE_DB)
 
         const val DATASTORE_DIR = "datastore"
         const val BACKUP_DIR = ".backup"

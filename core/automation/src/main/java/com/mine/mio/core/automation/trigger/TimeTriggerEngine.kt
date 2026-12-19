@@ -1,6 +1,7 @@
 package com.mine.mio.core.automation.trigger
 
 import com.mine.mio.core.automation.engine.AutomationExecutionConfig
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.AutomationTrigger
@@ -50,7 +51,8 @@ class TimeTriggerEngine(
         started = true
         scope.launch {
             while (isActive) {
-                runCatching { tickNow() }
+                runSuspendCatching { tickNow() }
+                    .onFailure { MineLog.w("TimeTriggerEngine", "定时轮询 tickNow 异常", it) }
                 delay(executionConfig.tickIntervalMs)
             }
         }

@@ -47,6 +47,7 @@ import com.mine.mio.core.server.api.AutomationManualRunDto
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.BundledSkillDto
 import com.mine.mio.core.server.api.CreateHostWorkEnvDto
+import com.mine.mio.core.server.api.CreateRegexGroupDto
 import com.mine.mio.core.server.api.CreateWorkspaceDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.NameDto
@@ -257,9 +258,12 @@ internal class RemoteRegexGroupRepository(
     override val groupsWithCount: Flow<List<RegexGroup>> = groupsFlow
     override suspend fun getById(id: String): RegexGroup? =
         client.get<List<RegexGroup>>("/regex-groups").firstOrNull { it.id == id }
-    override suspend fun create(name: String): String =
-        client.post<NameDto, StringValueDto>("/regex-groups", NameDto(name)).value.orEmpty()
-            .also { groupsFlow.refreshNow() }
+    override suspend fun create(name: String): String = create(name, null)
+    override suspend fun create(name: String, ownerAssistantId: String?): String =
+        client.post<CreateRegexGroupDto, StringValueDto>(
+            "/regex-groups",
+            CreateRegexGroupDto(name = name, ownerAssistantId = ownerAssistantId),
+        ).value.orEmpty().also { groupsFlow.refreshNow() }
     override suspend fun rename(id: String, name: String) {
         client.patch<NameDto, BoolResponseDto>("/regex-groups/${enc(id)}/name", NameDto(name))
         groupsFlow.refreshNow()

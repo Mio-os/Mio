@@ -8,6 +8,7 @@ import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.model.WebSearchConnection
 import com.mine.mio.core.model.WebSearchEngine
 import com.mine.mio.core.model.WebSearchService
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.validateWebSearchInstanceUrl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -37,9 +38,31 @@ class WebSearchSettingsViewModel(
     fun load(id: String?, engine: WebSearchEngine?) {
         if (!mutableState.value.loading) return
         viewModelScope.launch {
-            val services = runCatching {
+            val services = try {
                 kotlinx.coroutines.withTimeoutOrNull(5_000L) { repository.settings.first().services }
-            }.getOrNull().orEmpty()
+                    ?: run {
+                        MineLog.w(TAG, "读取搜索服务配置超时: id=$id")
+                        mutableState.value = WebSearchSettingsUiState(
+                            draft = null,
+                            creating = id == null,
+                            loading = false,
+                            status = "加载搜索服务配置超时，请重试",
+                        )
+                        return@launch
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "读取搜索服务配置失败: id=$id", e)
+                val detail = e.message?.trim().orEmpty()
+                mutableState.value = WebSearchSettingsUiState(
+                    draft = null,
+                    creating = id == null,
+                    loading = false,
+                    status = if (detail.isNotEmpty()) "加载失败：$detail" else "加载搜索服务配置失败，请重试",
+                )
+                return@launch
+            }
             val draft = if (id != null) services.firstOrNull { it.id == id } else engine?.let {
                 val prefix = "${it.name.lowercase()}_search"
                 val used = services.mapTo(hashSetOf()) { service -> service.toolName }
@@ -100,7 +123,8 @@ class WebSearchSettingsViewModel(
                 persisted = desired
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                MineLog.w(TAG, "切换搜索服务启用状态失败: id=$id, desired=$desired", e)
                 if (mutableState.value.draft?.enabled == desired) {
                     setDraftEnabled(persisted)
                     enableFailures.trySend(Unit)
@@ -131,9 +155,14 @@ class WebSearchSettingsViewModel(
             } catch (e: IllegalArgumentException) {
                 e.message ?: "请检查搜索服务配置"
             } catch (e: Exception) {
+                MineLog.w(TAG, "搜索服务操作失败", e)
                 e.message?.takeIf { it.isNotBlank() } ?: "操作失败，请检查搜索服务配置"
             }
             mutableState.update { it.copy(busy = false, status = status) }
         }
+    }
+
+    private companion object {
+        const val TAG = "WebSearchSettingsVM"
     }
 }

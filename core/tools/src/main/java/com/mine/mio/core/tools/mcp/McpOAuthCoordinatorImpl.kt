@@ -1,10 +1,12 @@
 package com.mine.mio.core.tools.mcp
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
 import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.domain.tool.McpOAuthResult
 import com.mine.mio.core.domain.tool.McpOAuthToken
 import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,17 +25,18 @@ import okhttp3.OkHttpClient
 import java.net.URI
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
-import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // MCP OAuth 2.1 协调器实现：管理 PKCE 待回跳表、令牌持久化（经 ToolSettingsRepository 加密落盘）与过期刷新。
 class McpOAuthCoordinatorImpl(
     private val http: OkHttpClient,
     private val settings: ToolSettingsRepository,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val serverUrlForId: suspend (String) -> String? = { null },
 ) : McpOAuthCoordinator {
 
     private data class PendingAuth(
         val serverId: String,
+        val serverUrl: String,
         val tokenEndpoint: String,
         val clientId: String,
         val codeVerifier: String,
@@ -43,6 +46,7 @@ class McpOAuthCoordinatorImpl(
 
     private val json = Json { ignoreUnknownKeys = true }
     private val pendingByState = ConcurrentHashMap<String, PendingAuth>()
+    private val configuredServerUrls = ConcurrentHashMap<String, String>()
     private val _authorizedServerIds = MutableStateFlow<Set<String>>(emptySet())
     override val authorizedServerIds: StateFlow<Set<String>> = _authorizedServerIds.asStateFlow()
 
@@ -60,14 +64,16 @@ class McpOAuthCoordinatorImpl(
     override suspend fun startAuthorization(server: McpServer, wwwAuthenticate: String?): String {
         val url = server.url.trim()
         require(url.toHttpUrlOrNull() != null) { "请先填写合法的服务器地址" }
+        configuredServerUrls[server.id] = url
         val meta = McpOAuthFlow.discoverMetadata(http, json, url, wwwAuthenticate)
         val regEndpoint = meta.registrationEndpoint
             ?: error("该服务器未开放动态注册端点，请在请求头手动填写 Authorization")
-        val clientId = McpOAuthFlow.registerClient(http, json, regEndpoint)
+        val clientId = McpOAuthFlow.registerClient(http, json, regEndpoint, serverUrl = url)
         val pkce = McpOAuthFlow.generatePkce()
         pruneExpiredPending()
         pendingByState[pkce.state] = PendingAuth(
             serverId = server.id,
+            serverUrl = url,
             tokenEndpoint = meta.tokenEndpoint,
             clientId = clientId,
             codeVerifier = pkce.verifier,
@@ -106,6 +112,7 @@ class McpOAuthCoordinatorImpl(
                 code = code,
                 codeVerifier = pending.codeVerifier,
                 resource = pending.resource,
+                serverUrl = pending.serverUrl,
             )
             saveToken(pending.serverId, token)
         }.onSuccess {
@@ -128,14 +135,23 @@ class McpOAuthCoordinatorImpl(
     override suspend fun refreshAccessToken(serverId: String): String? {
         val token = loadToken(serverId) ?: return null
         if (token.refreshToken.isNullOrBlank() || token.tokenEndpoint.isBlank()) return null
+        val configuredUrl = runSuspendCatching { serverUrlForId(serverId) }
+            .onFailure { MineLog.w(TAG, "解析 MCP 服务器地址失败：serverId=$serverId", it) }
+            .getOrNull()
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: configuredServerUrls[serverId]
         return runSuspendCatching {
-            val fresh = McpOAuthFlow.refreshToken(http, json, token)
+            val fresh = McpOAuthFlow.refreshToken(http, json, token, serverUrl = configuredUrl)
             saveToken(serverId, fresh)
             fresh.accessToken
+        }.onFailure { err ->
+            MineLog.w(TAG, "刷新 MCP OAuth 令牌失败：serverId=$serverId", err)
         }.getOrNull()
     }
 
     override suspend fun clearToken(serverId: String) {
+        configuredServerUrls.remove(serverId)
         settings.setMcpOAuthToken(serverId, null)
     }
 
@@ -166,6 +182,7 @@ class McpOAuthCoordinatorImpl(
             .toMap()
 
     private companion object {
+        const val TAG = "McpOAuthCoordinator"
         const val REFRESH_MARGIN_MS = 60_000L
         const val PENDING_TTL_MS = 10 * 60_000L
     }

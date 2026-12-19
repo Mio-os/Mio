@@ -1,7 +1,11 @@
 package com.mine.mio.feature.provider
 
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -12,8 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
@@ -87,20 +93,29 @@ fun ModelEditScreen(
             }
         },
     ) { tab ->
-        when (tab) {
-            0 -> ModelEditContent(
-                state = state,
-                onWireIdChange = viewModel::onWireIdChange,
-                onNameChange = viewModel::onNameChange,
-                onDraftChange = viewModel::onDraftChange,
-                modifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset),
-                onImageUrlsChange = viewModel::onImageUrlsChange,
-            )
-            else -> ModelThinkingContent(
-                state = state,
-                onThinkingChange = viewModel::onThinkingChange,
+        val loadError = state.loadError
+        if (loadError != null) {
+            ModelEditLoadError(
+                message = loadError,
+                onRetry = { viewModel.load(providerId, modelId) },
                 modifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset),
             )
+        } else {
+            when (tab) {
+                0 -> ModelEditContent(
+                    state = state,
+                    onWireIdChange = viewModel::onWireIdChange,
+                    onNameChange = viewModel::onNameChange,
+                    onDraftChange = viewModel::onDraftChange,
+                    modifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset),
+                    onImageUrlsChange = viewModel::onImageUrlsChange,
+                )
+                else -> ModelThinkingContent(
+                    state = state,
+                    onThinkingChange = viewModel::onThinkingChange,
+                    modifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset),
+                )
+            }
         }
     }
 
@@ -112,6 +127,29 @@ fun ModelEditScreen(
                 leave()
             },
         )
+    }
+}
+
+@Composable
+private fun ModelEditLoadError(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingM, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+        )
+        TextButton(onClick = onRetry) {
+            Text(stringResource(R.string.model_picker_retry))
+        }
     }
 }
 

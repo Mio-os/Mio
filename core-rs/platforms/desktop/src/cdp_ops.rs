@@ -13,6 +13,19 @@ pub type CdpWsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 pub const MOBILE_UA: &str = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36";
 
+/// 严格校验 CDP 标签页 ID，防止 `/json/close/{id}` 等路径穿越与查询串注入（如 `../new?file:///...`）。
+pub fn validate_cdp_tab_id(tab_id: &str) -> Result<&str, String> {
+    if tab_id.is_empty()
+        || tab_id.len() > 128
+        || !tab_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(format!("非法的 CDP 标签页 ID：{tab_id:?}"));
+    }
+    Ok(tab_id)
+}
+
 /// 校验 CDP `open`/`new_tab` 网址：空白或 `about:blank` 返回 `Ok(None)`，非空网址强制走 `validate_http_url`。
 pub fn validate_cdp_open_url(url: &str) -> Result<Option<String>, String> {
     let trimmed = url.trim();
@@ -171,4 +184,34 @@ pub fn filter_cookies_for_delete(
         out.push((name.to_string(), domain.to_string(), path.to_string()));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_cdp_tab_id_blocks_path_traversal_and_accepts_hex_ids() {
+        for bad in [
+            "",
+            "../new?file:///etc/passwd",
+            "../new?file:///C:/Windows/win.ini",
+            "abc/def",
+            "abc?x=1",
+            "abc#frag",
+            "abc def",
+            "tab\0id",
+            &"A".repeat(129),
+        ] {
+            assert!(
+                validate_cdp_tab_id(bad).is_err(),
+                "validate_cdp_tab_id must reject {bad:?}"
+            );
+        }
+        assert_eq!(
+            validate_cdp_tab_id("9A3F12B4_C5-D6").unwrap(),
+            "9A3F12B4_C5-D6"
+        );
+        assert_eq!(validate_cdp_tab_id(&"F".repeat(128)).unwrap().len(), 128);
+    }
 }

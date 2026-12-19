@@ -110,7 +110,7 @@ impl AgentKernel {
             let sid = all_ids[idx].clone();
             idx += 1;
             let _ = self.subagents.cancel_one(&sid);
-            for child_sid in self.subagents.cancel_children(&sid) {
+            for child_sid in self.subagents.cancel_subtree(&sid) {
                 if deleted_set.insert(child_sid.clone()) {
                     deleting_guard.insert(&child_sid);
                     all_ids.push(child_sid);
@@ -205,7 +205,7 @@ impl AgentKernel {
     pub(crate) async fn teardown_session_runtime(&self, session_id: &str) {
         let _ = self.subagents.cancel_one(session_id);
         let mut targets = vec![session_id.to_string()];
-        targets.extend(self.subagents.cancel_children(session_id));
+        targets.extend(self.subagents.cancel_subtree(session_id));
         let mut handles = Vec::new();
         for sid in &targets {
             if let Some(handle) = self.shutdown_session_actor(sid, true).await {
@@ -231,7 +231,7 @@ impl AgentKernel {
     }
 
     pub async fn stop_session(&self, session_id: &str) -> Option<String> {
-        for child_sid in self.subagents.cancel_children(session_id) {
+        for child_sid in self.subagents.cancel_subtree(session_id) {
             if let Some(actor) = self.existing_session_actor(&child_sid).await {
                 let (tx, _rx) = oneshot::channel();
                 let _ = actor.send(SessionCommand::Stop { reply: tx }).await;
@@ -244,7 +244,7 @@ impl AgentKernel {
     }
 
     pub async fn cancel_session(&self, session_id: &str) -> bool {
-        for child_sid in self.subagents.cancel_children(session_id) {
+        for child_sid in self.subagents.cancel_subtree(session_id) {
             if let Some(actor) = self.existing_session_actor(&child_sid).await {
                 let (tx, _rx) = oneshot::channel();
                 let _ = actor.send(SessionCommand::Cancel { reply: tx }).await;

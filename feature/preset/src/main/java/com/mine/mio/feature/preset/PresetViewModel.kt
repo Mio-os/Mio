@@ -13,6 +13,7 @@ import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.model.BUILTIN_PRESET_IDS
 import com.mine.mio.core.model.log.MineLog
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -88,7 +89,7 @@ class PresetViewModel(
         }
     }
 
-    private var pendingExportJson: String? = null
+    private val pendingExportJson = AtomicReference<String?>(null)
 
     fun onExport(id: String, onReady: (fileName: String) -> Unit) = viewModelScope.launch {
         val fileName = guardedPresetCall(TAG, "onExport preset(id=$id)", { e ->
@@ -96,15 +97,14 @@ class PresetViewModel(
             null
         }) {
             val full = repository.getById(id) ?: return@guardedPresetCall null
-            pendingExportJson = StPresetExporter.toPrettyJson(full)
+            pendingExportJson.set(StPresetExporter.toPrettyJson(full))
             "${full.name}.json"
         } ?: return@launch
         onReady(fileName)
     }
 
     fun writePendingExport(resolver: ContentResolver, uri: Uri): Boolean {
-        val json = pendingExportJson ?: return false
-        pendingExportJson = null
+        val json = pendingExportJson.getAndSet(null) ?: return false
         resolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } ?: return false
         return true
     }

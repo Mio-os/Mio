@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.ConfirmDialog
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
@@ -76,8 +77,8 @@ fun AdvancedEditorPage(
     var confirmDiscard by remember { mutableStateOf(false) }
     val requestBack = { if (state.dirty) confirmDiscard = true else onBack() }
 
-    // 系统返回键/手势返回：dirty 时先弹确认，不再直接 pop 丢掉改动
-    BackHandler(enabled = state.dirty) { confirmDiscard = true }
+    // 系统返回键/手势返回：仅栈顶页激活拦截，dirty 时先弹确认，避免转场期旧页抢拦手势
+    BackHandler(enabled = state.dirty && LocalNavForeground.current) { confirmDiscard = true }
 
     SettingsPage(
         title = state.title,
@@ -160,7 +161,7 @@ private fun RowScope.EditorTopBarActions(
     }
 }
 
-// 分块虚拟列表：只有可见块被组合与排版；点击末块下方空白区自动聚焦末块并将光标置于文末。
+// 分块虚拟列表：只有可见块被组合与排版；点击末块下方空白区自动聚焦末块并将光标置于文末，满块跨行平滑移交焦点。
 @Composable
 private fun EditorBlocks(
     state: AdvancedEditorUiState,
@@ -168,12 +169,26 @@ private fun EditorBlocks(
     onCommitBlock: (Int, Int, String) -> Unit,
 ) {
     val doc = state.document ?: return
+    // 订阅 Snapshot 修订号：跨 40 行新增块时立即触发 LazyColumn 增项，避免新块迟迟不渲染。
+    @Suppress("UNUSED_VARIABLE")
+    val revision = doc.revision
+    val blockCount = doc.blockCount
     val textStyle = editorTextStyle(
         monospace = state.kind.monospace,
         fontSizeSp = if (state.kind.monospace) 13f else 15f,
     )
-    var focusEndRequestId by remember(doc) { mutableIntStateOf(0) }
-    val lastBlock = doc.blockCount - 1
+    var focusRequest by remember(doc) { mutableStateOf<BlockFocusRequest?>(null) }
+    var focusSeq by remember(doc) { mutableIntStateOf(0) }
+    LaunchedEffect(focusRequest?.id) {
+        val req = focusRequest ?: return@LaunchedEffect
+        val count = doc.blockCount
+        if (count <= 0) return@LaunchedEffect
+        val target = req.block.coerceIn(0, count - 1)
+        val visible = listState.layoutInfo.visibleItemsInfo.any { it.index == target }
+        if (!visible) {
+            listState.scrollToItem(target)
+        }
+    }
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current),
@@ -181,17 +196,33 @@ private fun EditorBlocks(
             .fillMaxSize()
             .pointerInput(doc, state.readOnly) {
                 detectTapGestures {
-                    if (!state.readOnly && doc.blockCount > 0) focusEndRequestId++
+                    if (!state.readOnly && doc.blockCount > 0) {
+                        focusRequest = BlockFocusRequest(
+                            block = doc.blockCount - 1,
+                            offset = Int.MAX_VALUE,
+                            id = ++focusSeq,
+                        )
+                    }
                 }
             },
     ) {
-        items(count = doc.blockCount, key = { it }) { block ->
+        items(count = blockCount, key = { it }) { block ->
             EditableBlock(
                 document = doc,
                 block = block,
                 textStyle = textStyle,
                 readOnly = state.readOnly,
-                focusEndRequestId = if (block == lastBlock) focusEndRequestId else 0,
+                focusRequest = focusRequest?.takeIf { it.block == block },
+                onFocusConsumed = { consumedId ->
+                    if (focusRequest?.id == consumedId) focusRequest = null
+                },
+                onHandoffFocus = { targetBlock, localOffset ->
+                    focusRequest = BlockFocusRequest(
+                        block = targetBlock,
+                        offset = localOffset,
+                        id = ++focusSeq,
+                    )
+                },
                 onCommit = onCommitBlock,
             )
         }

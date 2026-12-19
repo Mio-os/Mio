@@ -83,17 +83,22 @@ internal class FakeWorkEnvFileRepository : WorkEnvFileRepository {
     // 新建条目记账（envId + relDir + name + isDirectory 四元）
     data class CreateCall(val envId: String, val relDir: String, val name: String, val isDirectory: Boolean)
     val listDirCalls = mutableListOf<Pair<String, String>>()
+    var onListDir: (suspend (String, String) -> List<WorkEnvFileEntry>?)? = null
     val readTextCalls = mutableListOf<Pair<String, String>>()
     val importCalls = mutableListOf<Triple<String, String, String>>()
     val importFail = mutableSetOf<String>()
+    var importError: Throwable? = null
     val createCalls = mutableListOf<CreateCall>()
     val createFail = mutableSetOf<String>()
+    var createError: Throwable? = null
+    var deleteError: Throwable? = null
     val exportZipCalls = mutableListOf<String>()
     var exportZipBytes: ByteArray? = null
     var readTextResult: WorkEnvFileText? = null
     val cap = WorkEnvCapability(abi = "arm64-v8a", ripgrep = true, toybox = true)
     override suspend fun listDir(envId: String, relPath: String): List<WorkEnvFileEntry>? {
         listDirCalls += envId to relPath
+        onListDir?.let { return it(envId, relPath) }
         return emptyList()
     }
     override suspend fun exportTo(envId: String, relPath: String, dest: java.io.File): Boolean = true
@@ -103,13 +108,18 @@ internal class FakeWorkEnvFileRepository : WorkEnvFileRepository {
     }
     override suspend fun importFile(envId: String, relDir: String, name: String, bytes: ByteArray): String? {
         importCalls += Triple(envId, relDir, name)
+        importError?.let { throw it }
         return if (name in importFail) null else "files/$name"
     }
     override suspend fun createEntry(envId: String, relDir: String, name: String, isDirectory: Boolean): Boolean {
         createCalls += CreateCall(envId, relDir, name, isDirectory)
+        createError?.let { throw it }
         return name !in createFail
     }
-    override suspend fun delete(envId: String, relPath: String): Boolean = TODO()
+    override suspend fun delete(envId: String, relPath: String): Boolean {
+        deleteError?.let { throw it }
+        return true
+    }
     // 编辑器保存通道记账（envId + relPath + content + 写回编码）
     val writeCalls = mutableListOf<WriteCall>()
     data class WriteCall(val envId: String, val relPath: String, val content: String, val encodingName: String)

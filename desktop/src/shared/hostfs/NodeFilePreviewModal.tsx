@@ -99,8 +99,10 @@ function NodeFilePreviewModalContent({
       const a = document.createElement("a");
       a.href = url;
       a.download = stat?.name || path.split(/[\\/]/).pop() || "deliverable";
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
       showToast("已触发文件下载", "success");
     } catch (e) {
       showToast(`下载失败：${e instanceof Error ? e.message : String(e)}`, "error");
@@ -129,8 +131,17 @@ function NodeFilePreviewModalContent({
           {textData && (
             <Button
               onClick={() => {
-                void navigator.clipboard.writeText(textData.text).catch(() => {});
-                showToast("已复制文件内容", "success");
+                void navigator.clipboard
+                  .writeText(textData.text)
+                  .then(() => {
+                    showToast("已复制文件内容", "success");
+                  })
+                  .catch((err) => {
+                    showToast(
+                      `复制文件内容失败：${err instanceof Error ? err.message : String(err)}`,
+                      "error",
+                    );
+                  });
               }}
               variant="secondary"
             >

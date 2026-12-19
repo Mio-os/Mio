@@ -1,9 +1,9 @@
 package com.mine.mio.core.server.routes
 
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.model.NODE_FILE_READ_MAX_BYTES
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.api.ApiErrorCodes
-import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.header
@@ -26,6 +26,9 @@ internal fun Route.installFileRoutes(services: MioServerServices) {
             val repo = services.nodeFiles ?: return@get call.respondNotImplemented("nodeFiles")
             val path = call.request.queryParameters["path"]?.takeIf { it.isNotBlank() }
                 ?: return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Missing query param 'path'")
+            if (isUnsafeNodeFileParam(path)) {
+                return@get call.respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Unsafe file path")
+            }
             val stat = repo.stat(path) ?: return@get call.respondNotFound("File not accessible: $path")
             call.respond(stat)
         }
@@ -33,7 +36,11 @@ internal fun Route.installFileRoutes(services: MioServerServices) {
             val repo = services.nodeFiles ?: return@get call.respondNotImplemented("nodeFiles")
             val path = call.request.queryParameters["path"]?.takeIf { it.isNotBlank() }
                 ?: return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Missing query param 'path'")
-            val maxBytes = call.request.queryParameters["maxBytes"]?.toIntOrNull() ?: NODE_FILE_READ_MAX_BYTES
+            if (isUnsafeNodeFileParam(path)) {
+                return@get call.respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Unsafe file path")
+            }
+            val maxBytes = (call.request.queryParameters["maxBytes"]?.toIntOrNull()?.takeIf { it > 0 } ?: NODE_FILE_READ_MAX_BYTES)
+                .coerceAtMost(NODE_FILE_READ_MAX_BYTES)
             val text = repo.readText(path, maxBytes) ?: return@get call.respondNotFound("Text file not accessible: $path")
             call.respond(text)
         }
@@ -41,13 +48,18 @@ internal fun Route.installFileRoutes(services: MioServerServices) {
             val repo = services.nodeFiles ?: return@get call.respondNotImplemented("nodeFiles")
             val path = call.request.queryParameters["path"]?.takeIf { it.isNotBlank() }
                 ?: return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Missing query param 'path'")
+            if (isUnsafeNodeFileParam(path)) {
+                return@get call.respondError(HttpStatusCode.Forbidden, ERROR_CODE_FORBIDDEN, "Unsafe file path")
+            }
             val file = repo.openLocalCopy(path)?.takeIf { it.isFile }
                 ?: return@get call.respondNotFound("File not accessible: $path")
             val stat = repo.stat(path)
-            val contentType = stat?.mimeType?.let { runCatching { ContentType.parse(it) }.getOrNull() }
-                ?: ContentType.Application.OctetStream
+            val safe = resolveSafeRawFileHeaders(stat?.mimeType, stat?.name?.takeIf { it.isNotBlank() } ?: file.name)
+            val contentType = safe.contentType
             val totalLen = file.length()
             val etag = stat?.etag?.takeIf { it.isNotBlank() } ?: "\"${file.lastModified()}-$totalLen\""
+            call.response.header("X-Content-Type-Options", "nosniff")
+            call.response.header("Content-Security-Policy", FILE_RAW_CSP_HEADER)
             call.response.header(HttpHeaders.AcceptRanges, "bytes")
             call.response.header(HttpHeaders.ETag, etag)
             if (call.request.headers[HttpHeaders.IfNoneMatch] == etag) {
@@ -64,6 +76,9 @@ internal fun Route.installFileRoutes(services: MioServerServices) {
                 }
                 val (start, end) = range
                 val length = end - start + 1
+                if (safe.forceAttachment) {
+                    call.response.header(HttpHeaders.ContentDisposition, "attachment")
+                }
                 call.response.header(HttpHeaders.ContentRange, "bytes $start-$end/$totalLen")
                 call.response.header(HttpHeaders.ContentLength, length.toString())
                 call.respondOutputStream(contentType, HttpStatusCode.PartialContent) {
@@ -83,6 +98,9 @@ internal fun Route.installFileRoutes(services: MioServerServices) {
                     }
                 }
             } else {
+                if (safe.forceAttachment) {
+                    call.response.header(HttpHeaders.ContentDisposition, "attachment")
+                }
                 call.response.header(HttpHeaders.ContentLength, totalLen.toString())
                 call.respondOutputStream(contentType, HttpStatusCode.OK) {
                     withContext(Dispatchers.IO) {
@@ -100,4 +118,11 @@ internal fun Route.installFileRoutes(services: MioServerServices) {
             }
         }
     }
+}
+
+private fun isUnsafeNodeFileParam(path: String): Boolean {
+    val trimmed = path.trim()
+    if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(trimmed)) return true
+    if (!trimmed.startsWith("file:", ignoreCase = true) && LocalPathSecurity.hasNtfsAdsColon(trimmed)) return true
+    return false
 }

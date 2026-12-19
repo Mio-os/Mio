@@ -1,23 +1,38 @@
 //! 语音（Gemini 音色管理/复刻）、高级生图 HTTP 与 ComfyUI 工作流节点校验辅助。
 
 use mio_llm::multimodal::ImageProtocolKind;
-use mio_llm::TracedHttpClient;
+use mio_llm::{validate_http_url, TracedHttpClient};
 use mio_model::{GeminiVoiceDto, Provider, ProviderKind};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+/// Gemini 音色列表最大翻页上限（防恶意或异常上游返回无限 `next_page_token` 耗尽资源）。
+const MAX_GEMINI_VOICE_PAGES: usize = 50;
+
 /// 校验 ComfyUI 工作流里每一个节点的 `class_type` 是否都存在于 `/object_info` 定义表中。
+/// 自动识别 ComfyUI 画布 JSON（`nodes[]`）与 `ComfyWorkflow` 结构并经 `import_workflow` 规范化。
 pub fn verify_comfy_node_classes(
     defs: &Map<String, Value>,
     graph: &Value,
 ) -> Result<usize, String> {
-    let nodes = graph
-        .get("nodes")
-        .and_then(Value::as_object)
-        .or_else(|| graph.as_object());
-    let Some(map) = nodes else {
-        return Err("ComfyUI 工作流必须是有效的 JSON 对象".to_string());
+    let normalized_nodes = if graph.as_object().is_some_and(|o| {
+        o.get("nodes").is_some_and(Value::is_array)
+            || (o.contains_key("positions") && o.get("nodes").is_some_and(Value::is_object))
+    }) {
+        Some(mio_llm::comfy_graph::import_workflow(graph, defs)?.nodes)
+    } else {
+        None
+    };
+    let map = if let Some(ref norm) = normalized_nodes {
+        norm
+    } else {
+        graph
+            .get("prompt")
+            .and_then(Value::as_object)
+            .or_else(|| graph.get("nodes").and_then(Value::as_object))
+            .or_else(|| graph.as_object())
+            .ok_or_else(|| "ComfyUI 工作流必须是有效的 JSON 对象".to_string())?
     };
     let mut missing = BTreeSet::new();
     let mut node_count = 0usize;
@@ -135,6 +150,7 @@ pub async fn fetch_gemini_voices(
     profile: &Value,
 ) -> Result<Vec<GeminiVoiceDto>, String> {
     let base = gemini_effective_base(profile);
+    validate_http_url(&base, "Gemini Base URL")?;
     let key = profile.get("apiKey").and_then(Value::as_str).unwrap_or("").trim();
     if key.is_empty() {
         return Err("请填写 API Key".to_string());
@@ -144,8 +160,15 @@ pub async fn fetch_gemini_voices(
         std::collections::HashMap::new();
     let mut seen_tokens: BTreeSet<String> = BTreeSet::new();
     let mut page_token = String::new();
+    let mut page_count = 0usize;
 
     loop {
+        page_count += 1;
+        if page_count > MAX_GEMINI_VOICE_PAGES {
+            return Err(format!(
+                "Gemini 音色列表分页过多（超过上限 {MAX_GEMINI_VOICE_PAGES} 页）"
+            ));
+        }
         let mut parsed = reqwest::Url::parse(&format!("{base}/v1beta/voices"))
             .map_err(|e| format!("无效的 Gemini 音色地址：{e}"))?;
         {
@@ -222,6 +245,7 @@ pub async fn replicate_gemini_voice_http(
         ));
     }
     let base = gemini_effective_base(profile);
+    validate_http_url(&base, "Gemini Base URL").map_err(GeminiReplicateError::Failed)?;
     let key = profile.get("apiKey").and_then(Value::as_str).unwrap_or("").trim();
     if key.is_empty() {
         return Err(GeminiReplicateError::Failed("请填写 API Key".to_string()));
@@ -359,5 +383,73 @@ mod tests {
         });
         let err = verify_comfy_node_classes(&defs, &bad_graph).unwrap_err();
         assert!(err.contains("NonExistentCustomNode"), "unexpected err: {err}");
+
+        // Canvas JSON（nodes 数组格式）必须先经 import_workflow 规范化后再逐一校验节点类型
+        let canvas_ok = json!({
+            "nodes": [
+                { "id": 1, "type": "KSampler", "pos": [0, 0], "widgets_values": [] },
+                { "id": 2, "type": "SaveImage", "pos": [100, 0], "widgets_values": [] }
+            ],
+            "links": []
+        });
+        assert_eq!(verify_comfy_node_classes(&defs, &canvas_ok).unwrap(), 2);
+
+        let canvas_bad = json!({
+            "nodes": [
+                { "id": 1, "type": "KSampler", "pos": [0, 0], "widgets_values": [] },
+                { "id": 2, "type": "MissingCanvasCustomNode", "pos": [100, 0], "widgets_values": [] }
+            ],
+            "links": []
+        });
+        let canvas_err = verify_comfy_node_classes(&defs, &canvas_bad).unwrap_err();
+        assert!(
+            canvas_err.contains("MissingCanvasCustomNode"),
+            "canvas missing node must be detected: {canvas_err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_gemini_voices_validates_base_url_and_caps_pagination() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let http = TracedHttpClient::from_client(reqwest::Client::new());
+        let bad_url_err = fetch_gemini_voices(
+            &http,
+            &json!({ "baseUrl": "file:///etc/passwd", "apiKey": "sk-test" }),
+        )
+        .await
+        .expect_err("non-http Gemini baseUrl must be rejected");
+        assert!(bad_url_err.contains("Gemini Base URL"), "got: {bad_url_err}");
+
+        // 模拟无限翻页上游：第 51 页触发硬上限中止
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let mut page = 0usize;
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0u8; 2048];
+                let _ = sock.read(&mut buf).await;
+                page += 1;
+                let body = format!(
+                    r#"{{"voices":[{{"id":"voice_{page}","type":"replicated","display_name":"V{page}"}}],"next_page_token":"tok_{page}"}}"#
+                );
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let page_err = fetch_gemini_voices(
+            &http,
+            &json!({ "baseUrl": format!("http://{addr}"), "apiKey": "sk-test" }),
+        )
+        .await
+        .expect_err("infinite pagination must stop at MAX_GEMINI_VOICE_PAGES");
+        assert!(page_err.contains("分页过多"), "got: {page_err}");
+        server.abort();
     }
 }

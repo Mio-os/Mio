@@ -65,13 +65,28 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
   const deletingIdRef = useRef<string | null>(null);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const loadSeqRef = useRef(0);
 
   async function reload(preferId?: string | null) {
     if (!client) return;
-    const [envs, cap] = await Promise.all([
-      client.listWorkEnvs(),
-      client.getWorkEnvCapabilities().catch(() => null),
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
+    const [envsRes, capRes] = await Promise.allSettled([
+      reqClient.listWorkEnvs(),
+      reqClient.getWorkEnvCapabilities(),
     ]);
+    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    if (envsRes.status === "rejected") throw envsRes.reason;
+    const envs = envsRes.value;
+    const errs: string[] = [];
+    const cap = capRes.status === "fulfilled" ? capRes.value : null;
+    if (capRes.status === "rejected") {
+      errs.push(
+        `读取环境能力失败：${capRes.reason instanceof Error ? capRes.reason.message : String(capRes.reason)}`,
+      );
+    }
     const activeDeletingId = deletingIdRef.current;
     const filtered = envs.filter(
       (e) => e.kind !== "HOST_DIRECT" && e.id !== activeDeletingId,
@@ -79,8 +94,15 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
     setList(filtered);
     setCapability(cap);
     if (cap?.supportsContainer) {
-      const snap = await client.getLinuxEnvSnapshot().catch(() => null);
-      setLinuxEnvSnapshot(snap);
+      try {
+        const snap = await reqClient.getLinuxEnvSnapshot();
+        if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+        setLinuxEnvSnapshot(snap);
+      } catch (e) {
+        if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+        setLinuxEnvSnapshot(null);
+        errs.push(`读取容器状态失败：${e instanceof Error ? e.message : String(e)}`);
+      }
     } else {
       setLinuxEnvSnapshot(null);
     }
@@ -89,11 +111,41 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
       if (target && filtered.some((w) => w.id === target)) return target;
       return filtered[0]?.id ?? null;
     });
+    if (errs.length > 0) setError(errs.join("；"));
   }
 
   useEffect(() => {
+    loadSeqRef.current += 1;
+    deletingIdRef.current = null;
+    setList([]);
+    setCapability(null);
+    setLinuxEnvSnapshot(null);
+    setContainerPath("");
+    setSelectedId(null);
+    setDetailTab("config");
+    setCreatingMode(false);
+    setNewName("");
+    setCreating(false);
+    setEditName("");
+    setSavingName(false);
+    setDeletingId(null);
+    setDeleteTarget(null);
+    setNotice(null);
+    setError(null);
+  }, [client]);
+
+  useEffect(() => {
     if (!client) return;
-    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    let cancelled = false;
+    const reqClient = client;
+    reload().catch((e) => {
+      if (!cancelled && clientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [client, scopeRev]);
 
   useEffect(() => {
@@ -122,13 +174,17 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
       return;
     }
     let cancelled = false;
-    void client
+    const reqClient = client;
+    void reqClient
       .getLinuxEnvPath(selected.id)
       .then((path) => {
-        if (!cancelled) setContainerPath(path);
+        if (!cancelled && clientRef.current === reqClient) setContainerPath(path);
       })
-      .catch(() => {
-        if (!cancelled) setContainerPath("");
+      .catch((e) => {
+        if (!cancelled && clientRef.current === reqClient) {
+          setContainerPath("");
+          setError(`读取容器路径失败：${e instanceof Error ? e.message : String(e)}`);
+        }
       });
     return () => {
       cancelled = true;
@@ -145,39 +201,48 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
     ) : undefined;
 
   async function handleCreate() {
-    if (!client || !newName.trim()) return;
+    if (!client || !newName.trim() || creating) return;
+    const reqClient = client;
     setCreating(true);
     setError(null);
     setNotice(null);
     try {
-      const created = await client.createWorkEnv(newName.trim());
+      const created = await reqClient.createWorkEnv(newName.trim());
+      if (clientRef.current !== reqClient) return;
       setCreatingMode(false);
       setNewName("");
       await reload(created?.id ?? null);
-      setDetailTab("config");
-      setNotice("已新建工作环境");
+      if (clientRef.current === reqClient) {
+        setDetailTab("config");
+        setNotice("已新建工作环境");
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setCreating(false);
+      if (clientRef.current === reqClient) setCreating(false);
     }
   }
 
   async function handleSaveName() {
-    if (!client || !selected || !editName.trim()) return;
+    if (!client || !selected || !editName.trim() || savingName) return;
+    const reqClient = client;
+    const trimmed = editName.trim();
+    const targetId = selected.id;
+    const prevName = selected.name;
     setSavingName(true);
     setError(null);
     setNotice(null);
     try {
-      if (editName.trim() !== selected.name) {
-        await client.renameWorkEnv(selected.id, editName.trim());
-        await reload(selected.id);
+      if (trimmed !== prevName) {
+        await reqClient.renameWorkEnv(targetId, trimmed);
+        if (clientRef.current !== reqClient) return;
+        await reload(targetId);
       }
-      setNotice(`已保存工作环境「${editName.trim()}」`);
+      if (clientRef.current === reqClient) setNotice(`已保存工作环境「${trimmed}」`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setSavingName(false);
+      if (clientRef.current === reqClient) setSavingName(false);
     }
   }
 
@@ -331,6 +396,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
           const target = deleteTarget;
           const wasSelected = selectedId === target.id;
           const remaining = list.filter((w) => w.id !== target.id);
@@ -347,19 +413,28 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
             setSelectedId(nextSelectedId);
           }
           try {
-            await client.deleteWorkEnv(target.id);
-            deletingIdRef.current = null;
-            setDeletingId(null);
-            await reload(nextSelectedId);
-            setNotice(`已删除工作环境：${target.name}`);
+            await reqClient.deleteWorkEnv(target.id);
           } catch (e) {
+            if (clientRef.current !== reqClient) return;
             deletingIdRef.current = null;
             setDeletingId(null);
             setError(e instanceof Error ? e.message : String(e));
-            await reload(target.id).catch((err) =>
-              setError(err instanceof Error ? err.message : String(err)),
-            );
+            await reload(target.id).catch((err) => {
+              if (clientRef.current === reqClient) {
+                setError(err instanceof Error ? err.message : String(err));
+              }
+            });
+            return;
           }
+          if (clientRef.current !== reqClient) return;
+          deletingIdRef.current = null;
+          setDeletingId(null);
+          setNotice(`已删除工作环境：${target.name}`);
+          await reload(nextSelectedId).catch((err) => {
+            if (clientRef.current === reqClient) {
+              setError(err instanceof Error ? err.message : String(err));
+            }
+          });
         }}
       />
     </div>

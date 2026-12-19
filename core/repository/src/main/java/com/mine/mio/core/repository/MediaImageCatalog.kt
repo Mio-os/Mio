@@ -1,6 +1,7 @@
 package com.mine.mio.core.repository
 
 import com.mine.mio.core.domain.attachment.AttachmentPaths
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.model.generation.ImageCreationSource
@@ -117,8 +118,17 @@ internal class MediaImageCatalog(private val upload: File) {
         File(upload, path).takeIf { relative(it) == path }
     }
 
-    fun relative(file: File): String? = file.canonicalFile.relativeToOrNull(upload.canonicalFile)
-        ?.invariantSeparatorsPath?.takeIf { !it.startsWith("../") && it != ".." && it.isNotBlank() }
+    fun relative(file: File): String? {
+        if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(file.path) || LocalPathSecurity.hasNtfsAdsColon(file.path)) {
+            return null
+        }
+        val uploadResolved = runCatching { upload.toPath().toRealPath().toFile() }
+            .getOrElse { upload.canonicalFile }
+        val fileResolved = runCatching { file.toPath().toRealPath().toFile() }
+            .getOrElse { file.canonicalFile }
+        return fileResolved.relativeToOrNull(uploadResolved)
+            ?.invariantSeparatorsPath?.takeIf { !it.startsWith("../") && it != ".." && it.isNotBlank() }
+    }
 
     fun alias(reference: String): String {
         if (reference.startsWith("data:image/"))

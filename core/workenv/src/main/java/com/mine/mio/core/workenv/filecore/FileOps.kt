@@ -6,6 +6,7 @@ import com.mine.mio.core.domain.attachment.filekind.FileKind
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
 import com.mine.mio.core.model.WorkEnvStats
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -33,11 +34,13 @@ object FileOps {
         if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
         if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
         requireTextual(file, relPath)
+        val cap = (maxBytes.takeIf { it > 0 } ?: WorkEnvLimits.READ_MAX_BYTES).coerceAtMost(WorkEnvLimits.READ_MAX_BYTES)
         val total = file.length()
-        if (total <= maxBytes) {
-            return WorkEnvFileText(text = file.readText(), truncated = false, totalBytes = total)
+        if (total <= cap.toLong()) {
+            val bytes = file.inputStream().use { readUpTo(it, cap) }
+            return WorkEnvFileText(text = String(bytes, Charsets.UTF_8), truncated = false, totalBytes = total)
         }
-        val head = file.inputStream().use { readUpTo(it, maxBytes) }
+        val head = file.inputStream().use { readUpTo(it, cap) }
         return WorkEnvFileText(text = decodeUtf8TrimmingIncompleteTail(head), truncated = true, totalBytes = total)
     }
 
@@ -285,13 +288,17 @@ object FileOps {
     )
 
     private fun readUpTo(stream: java.io.InputStream, maxBytes: Int): ByteArray {
-        val buffer = ByteArray(maxBytes)
-        var offset = 0
-        while (offset < buffer.size) {
-            val read = stream.read(buffer, offset, buffer.size - offset)
-            if (read < 0) break
-            offset += read
+        val cap = maxBytes.coerceAtLeast(0)
+        if (cap == 0) return ByteArray(0)
+        val out = ByteArrayOutputStream(minOf(cap, 16 * 1024))
+        val chunk = ByteArray(16 * 1024)
+        var remaining = cap
+        while (remaining > 0) {
+            val read = stream.read(chunk, 0, minOf(chunk.size, remaining))
+            if (read <= 0) break
+            out.write(chunk, 0, read)
+            remaining -= read
         }
-        return if (offset == buffer.size) buffer else buffer.copyOf(offset)
+        return out.toByteArray()
     }
 }

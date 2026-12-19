@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 const MAX_DIR_ENTRIES: usize = 500;
+const MAX_DIR_SCAN_ENTRIES: usize = 2000;
 const PROJECT_INSTRUCTION_FILES: &[&str] = &["AGENTS.md", "CLAUDE.md", "GEMINI.md"];
 
 /// 宿主机目录浏览与建目录路由（1:1 对齐 JVM `WorkEnvRoutes.kt` `/api/v1/workenvs/fs/*`）：
@@ -79,6 +80,16 @@ async fn list_directories(
     State(state): State<Arc<AppState>>,
     Query(query): Query<DirsQuery>,
 ) -> Response {
+    if !query.path.trim().is_empty() && parse_safe_host_fs_path(&query.path).is_none() {
+        return Json(HostDirectoryListing {
+            current_path: query.path,
+            parent_path: None,
+            entries: Vec::new(),
+            can_create: false,
+            error: Some("非法路径：禁止访问网络共享、设备或备用数据流路径".to_string()),
+        })
+        .into_response();
+    }
     if let Some(host_fs) = state.kernel.platform().host_fs.clone() {
         return match host_fs
             .list_directories(&query.workenv_id, &query.path, query.include_files)
@@ -116,6 +127,12 @@ async fn create_directory(
     State(state): State<Arc<AppState>>,
     Json(body): Json<HostDirectoryCreateDto>,
 ) -> Response {
+    if is_safe_host_dir_name(&body.name).is_none() {
+        return Json(StringValueDto::none()).into_response();
+    }
+    if !body.parent_path.trim().is_empty() && parse_safe_host_fs_path(&body.parent_path).is_none() {
+        return Json(StringValueDto::none()).into_response();
+    }
     if let Some(host_fs) = state.kernel.platform().host_fs.clone() {
         return match host_fs
             .create_directory(&body.workenv_id, &body.parent_path, &body.name)
@@ -142,6 +159,15 @@ async fn resolve_default_dir(
     State(state): State<Arc<AppState>>,
     Query(query): Query<ResolveDirQuery>,
 ) -> Response {
+    let trimmed = query.path.trim();
+    let parsed_path = if trimmed.is_empty() {
+        None
+    } else {
+        let Some(safe) = parse_safe_host_fs_path(trimmed) else {
+            return Json(StringValueDto::none()).into_response();
+        };
+        Some(safe)
+    };
     if let Some(host_fs) = state.kernel.platform().host_fs.clone() {
         return match host_fs.resolve_default_dir(&query.path).await {
             Ok(Some(display)) => Json(StringValueDto::some(display)).into_response(),
@@ -150,15 +176,14 @@ async fn resolve_default_dir(
         };
     }
     let base = state.kernel.workspaces().default_dir().to_path_buf();
-    let trimmed = query.path.trim();
-    let target = if trimmed.is_empty() {
-        base
-    } else {
-        let p = normalize_input_path(trimmed);
-        if p.is_absolute() {
-            p
-        } else {
-            base.join(p)
+    let target = match parsed_path {
+        None => base,
+        Some(p) => {
+            if p.is_absolute() {
+                p
+            } else {
+                base.join(p)
+            }
         }
     };
     let display = canonical_or_normalized(&target);
@@ -265,9 +290,11 @@ fn build_host_roots(
     // 已建工作区快捷入口
     if workenv_id.trim().is_empty() {
         for ws in workspaces {
-            let p = Path::new(&ws.path);
+            let Some(p) = parse_safe_host_fs_path(&ws.path) else {
+                continue;
+            };
             if p.is_dir() {
-                let display = canonical_or_normalized(p);
+                let display = canonical_or_normalized(&p);
                 push_unique_root(
                     &mut roots,
                     HostDirectoryRoot {
@@ -292,6 +319,14 @@ fn build_host_roots(
     }
 }
 
+struct RawDirCandidate {
+    name: String,
+    path: PathBuf,
+    is_dir: bool,
+    size_bytes: i64,
+    writable: bool,
+}
+
 fn build_directory_listing(
     default_dir: &Path,
     raw_path: &str,
@@ -301,7 +336,15 @@ fn build_directory_listing(
     let target = if trimmed.is_empty() {
         default_dir.to_path_buf()
     } else {
-        let p = normalize_input_path(trimmed);
+        let Some(p) = parse_safe_host_fs_path(trimmed) else {
+            return HostDirectoryListing {
+                current_path: trimmed.to_string(),
+                parent_path: None,
+                entries: Vec::new(),
+                can_create: false,
+                error: Some("非法路径：禁止访问网络共享、设备或备用数据流路径".to_string()),
+            };
+        };
         if p.is_absolute() {
             p
         } else {
@@ -311,7 +354,6 @@ fn build_directory_listing(
 
     let canon = match fs::canonicalize(&target) {
         Ok(p) if p.is_dir() => p,
-        _ if target.is_dir() => target.clone(),
         _ => {
             return HostDirectoryListing {
                 current_path: if trimmed.is_empty() {
@@ -353,44 +395,80 @@ fn build_directory_listing(
         }
     };
 
-    let mut collected: Vec<HostDirectoryEntry> = Vec::new();
-    for entry in rd.flatten() {
-        let path = entry.path();
-        let Ok(meta) = fs::metadata(&path) else {
-            continue;
-        };
-        let is_dir = meta.is_dir();
-        if !is_dir && !(include_files && meta.is_file()) {
-            continue;
-        }
+    let mut candidates: Vec<RawDirCandidate> = Vec::new();
+    for entry in rd.take(MAX_DIR_SCAN_ENTRIES).flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         if name.is_empty() {
             continue;
         }
-        let has_project_instructions = is_dir
-            && PROJECT_INSTRUCTION_FILES
-                .iter()
-                .any(|f| path.join(f).is_file());
-        let display = canonical_or_normalized(&path);
-        collected.push(HostDirectoryEntry {
+        let path = entry.path();
+        let (is_dir, size_bytes, writable) = match entry.file_type() {
+            Ok(ft) if !ft.is_symlink() => {
+                let is_dir = ft.is_dir();
+                if !is_dir && !(include_files && ft.is_file()) {
+                    continue;
+                }
+                let Ok(meta) = entry.metadata() else {
+                    continue;
+                };
+                (
+                    is_dir,
+                    if is_dir { 0 } else { meta.len() as i64 },
+                    !meta.permissions().readonly(),
+                )
+            }
+            _ => {
+                let Ok(meta) = fs::metadata(&path) else {
+                    continue;
+                };
+                let is_dir = meta.is_dir();
+                if !is_dir && !(include_files && meta.is_file()) {
+                    continue;
+                }
+                (
+                    is_dir,
+                    if is_dir { 0 } else { meta.len() as i64 },
+                    !meta.permissions().readonly(),
+                )
+            }
+        };
+        candidates.push(RawDirCandidate {
             name,
-            path: display,
-            is_directory: is_dir,
-            size_bytes: if is_dir { 0 } else { meta.len() as i64 },
-            has_project_instructions,
-            writable: !meta.permissions().readonly(),
+            path,
+            is_dir,
+            size_bytes,
+            writable,
         });
     }
 
-    collected.sort_by(|a, b| {
-        (!a.is_directory)
-            .cmp(&(!b.is_directory))
+    candidates.sort_by(|a, b| {
+        (!a.is_dir)
+            .cmp(&(!b.is_dir))
             .then_with(|| a.name.starts_with('.').cmp(&b.name.starts_with('.')))
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
-    if collected.len() > MAX_DIR_ENTRIES {
-        collected.truncate(MAX_DIR_ENTRIES);
+    if candidates.len() > MAX_DIR_ENTRIES {
+        candidates.truncate(MAX_DIR_ENTRIES);
     }
+
+    let collected = candidates
+        .into_iter()
+        .map(|c| {
+            let has_project_instructions = c.is_dir
+                && PROJECT_INSTRUCTION_FILES
+                    .iter()
+                    .any(|f| c.path.join(f).is_file());
+            let display = normalize_display_path(&c.path);
+            HostDirectoryEntry {
+                name: c.name,
+                path: display,
+                is_directory: c.is_dir,
+                size_bytes: c.size_bytes,
+                has_project_instructions,
+                writable: c.writable,
+            }
+        })
+        .collect();
 
     HostDirectoryListing {
         current_path,
@@ -402,24 +480,13 @@ fn build_directory_listing(
 }
 
 fn create_host_directory(default_dir: &Path, parent_path: &str, name: &str) -> Option<String> {
-    let trimmed_name = name.trim();
-    if trimmed_name.is_empty()
-        || trimmed_name == "."
-        || trimmed_name == ".."
-        || trimmed_name.contains(['/', '\\', '\0'])
-    {
-        return None;
-    }
-    #[cfg(target_os = "windows")]
-    if trimmed_name.contains([':', '*', '?', '"', '<', '>', '|']) {
-        return None;
-    }
+    let trimmed_name = is_safe_host_dir_name(name)?;
 
     let parent_trimmed = parent_path.trim();
     let parent = if parent_trimmed.is_empty() {
         default_dir.to_path_buf()
     } else {
-        let p = normalize_input_path(parent_trimmed);
+        let p = parse_safe_host_fs_path(parent_trimmed)?;
         if p.is_absolute() {
             p
         } else {
@@ -438,6 +505,84 @@ fn create_host_directory(default_dir: &Path, parent_path: &str, name: &str) -> O
         return None;
     }
     Some(canonical_or_normalized(&new_dir))
+}
+
+fn parse_safe_host_fs_path(raw: &str) -> Option<PathBuf> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+        return None;
+    }
+    // 拦截 Windows 盘符相对路径（如 "C:foo"），仅允许裸盘符 "C:" 或带分隔符 "C:/..." / "C:\..."
+    let b = trimmed.as_bytes();
+    if b.len() > 2
+        && b[0].is_ascii_alphabetic()
+        && b[1] == b':'
+        && !matches!(b[2], b'\\' | b'/')
+    {
+        return None;
+    }
+    let safe = mio_kernel::parse_safe_local_file_path(trimmed)?;
+    #[cfg(target_os = "windows")]
+    if b.len() == 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+        return Some(PathBuf::from(format!("{trimmed}\\")));
+    }
+    Some(safe)
+}
+
+fn is_safe_host_dir_name(raw_name: &str) -> Option<&str> {
+    if raw_name.ends_with('.')
+        || raw_name.ends_with(' ')
+        || raw_name.chars().any(char::is_control)
+    {
+        return None;
+    }
+    let trimmed = raw_name.trim();
+    if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.ends_with('.')
+        || trimmed.ends_with(' ')
+        || trimmed.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        || is_windows_reserved_device_name(trimmed)
+    {
+        return None;
+    }
+    Some(trimmed)
+}
+
+fn is_windows_reserved_device_name(name: &str) -> bool {
+    let base = name
+        .trim_end_matches(['.', ' '])
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ');
+    let upper = base.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
 }
 
 fn push_unique_root(list: &mut Vec<HostDirectoryRoot>, candidate: HostDirectoryRoot) {
@@ -477,16 +622,6 @@ fn host_os_display_name() -> &'static str {
         "android" => "Android",
         other => other,
     }
-}
-
-fn normalize_input_path(raw: &str) -> PathBuf {
-    let trimmed = raw.trim();
-    // 兼容 Windows 裸盘符输入（如 "C:" → "C:\"）
-    #[cfg(target_os = "windows")]
-    if trimmed.len() == 2 && trimmed.as_bytes()[1] == b':' && trimmed.as_bytes()[0].is_ascii_alphabetic() {
-        return PathBuf::from(format!("{trimmed}\\"));
-    }
-    PathBuf::from(trimmed)
 }
 
 fn canonical_or_normalized(path: &Path) -> String {
@@ -710,6 +845,160 @@ mod tests {
         )
         .unwrap();
         assert!(bad_json["value"].is_null());
+
+        let _ = fs::remove_dir_all(&temp_root);
+    }
+
+    #[tokio::test]
+    async fn host_fs_rejects_unc_ads_and_windows_reserved_device_names() {
+        let temp_root =
+            std::env::temp_dir().join(format!("mio-host-fs-sec-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&temp_root).unwrap();
+
+        let state = Arc::new(AppState {
+            node_id: "node-fs-sec".to_string(),
+            node_name: "FS Sec".to_string(),
+            auth: ServerAuth::new("fs-sec-tok"),
+            kernel: AgentKernel::with_data_dir(
+                MioDb::open_in_memory().unwrap(),
+                temp_root.join("data"),
+            ),
+            event_bus: ServerEventBus::new(),
+        });
+        let app = build_router(state);
+        let dir_str = normalize_display_path(&temp_root);
+
+        // 1. UNC / 混合斜杠 / 设备前缀 / NTFS ADS 在 canonicalize 前一律拦截
+        for bad_path in [
+            r"\\attacker\share\secret",
+            "//attacker/share/secret",
+            r"\/attacker\share",
+            r"/\attacker/share",
+            r"\\.\pipe\mio",
+            r"\\?\UNC\attacker\share",
+            "file://attacker/share/x",
+            "file:////attacker/share/x",
+            &format!("{dir_str}:Zone.Identifier"),
+        ] {
+            assert!(
+                parse_safe_host_fs_path(bad_path).is_none(),
+                "expected pre-canonicalization reject for {bad_path}"
+            );
+            let enc = crate::percent_encode_query(bad_path);
+            let dirs_resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/v1/workenvs/fs/dirs?path={enc}"))
+                        .header(AUTHORIZATION, "Bearer fs-sec-tok")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(dirs_resp.status(), StatusCode::OK);
+            let listing: HostDirectoryListing = serde_json::from_slice(
+                &dirs_resp.into_body().collect().await.unwrap().to_bytes(),
+            )
+            .unwrap();
+            assert!(listing.error.is_some(), "dirs must reject {bad_path}");
+            assert!(listing.entries.is_empty());
+
+            let resolve_resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/api/v1/workenvs/default/resolve-dir?path={enc}"))
+                        .header(AUTHORIZATION, "Bearer fs-sec-tok")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(resolve_resp.status(), StatusCode::OK);
+            let resolved: serde_json::Value = serde_json::from_slice(
+                &resolve_resp.into_body().collect().await.unwrap().to_bytes(),
+            )
+            .unwrap();
+            assert!(
+                resolved["value"].is_null(),
+                "resolve-dir must return null for {bad_path}: {resolved}"
+            );
+
+            let mk_resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/api/v1/workenvs/fs/mkdir")
+                        .header(AUTHORIZATION, "Bearer fs-sec-tok")
+                        .header(CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            serde_json::to_string(&HostDirectoryCreateDto {
+                                workenv_id: String::new(),
+                                parent_path: bad_path.to_string(),
+                                name: "ok_dir".to_string(),
+                            })
+                            .unwrap(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let mk_json: serde_json::Value = serde_json::from_slice(
+                &mk_resp.into_body().collect().await.unwrap().to_bytes(),
+            )
+            .unwrap();
+            assert!(mk_json["value"].is_null(), "mkdir parent must reject {bad_path}");
+        }
+
+        // 2. mkdir 拒绝 Windows 保留设备名（大小写/带扩展名）、尾点/尾空格与控制字符
+        for bad_name in [
+            "CON",
+            "con",
+            "Con.txt",
+            "PRN",
+            "AUX.log",
+            "NUL",
+            "NUL.",
+            "nul.tar.gz",
+            "COM1",
+            "com9.bin",
+            "LPT1",
+            "lpt9.dat",
+            "trailing.",
+            "trailing ",
+            "bad\nname",
+            "bad:ads",
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/api/v1/workenvs/fs/mkdir")
+                        .header(AUTHORIZATION, "Bearer fs-sec-tok")
+                        .header(CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            serde_json::to_string(&HostDirectoryCreateDto {
+                                workenv_id: String::new(),
+                                parent_path: dir_str.clone(),
+                                name: bad_name.to_string(),
+                            })
+                            .unwrap(),
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let json: serde_json::Value =
+                serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes())
+                    .unwrap();
+            assert!(
+                json["value"].is_null(),
+                "mkdir must reject reserved/invalid name {bad_name:?}: {json}"
+            );
+        }
 
         let _ = fs::remove_dir_all(&temp_root);
     }

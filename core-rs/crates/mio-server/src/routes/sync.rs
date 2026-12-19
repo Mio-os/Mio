@@ -2,8 +2,10 @@
 
 use crate::{bad_request, internal_error, not_found, not_implemented, AppState};
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
-use axum::http::header::CONTENT_TYPE;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::header::{
+    CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
@@ -31,7 +33,10 @@ pub fn sync_routes() -> Router<Arc<AppState>> {
         .route("/user-profile", get(get_user_profile).put(update_user_profile))
         .route(
             "/user-profile/avatar",
-            get(get_user_avatar).post(upload_user_avatar),
+            get(get_user_avatar).merge(
+                post(upload_user_avatar)
+                    .layer(DefaultBodyLimit::max(mio_kernel::MAX_AVATAR_BYTES)),
+            ),
         )
         // Stats
         .route("/stats/usage", get(get_usage_stats))
@@ -153,18 +158,20 @@ async fn update_user_profile(
 async fn get_user_avatar(State(state): State<Arc<AppState>>) -> Response {
     match state.kernel.user_profile().read_avatar_bytes() {
         Some(bytes) => {
-            let mime = if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
-                "image/png"
-            } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-                "image/webp"
-            } else if bytes.starts_with(b"GIF8") {
-                "image/gif"
-            } else {
-                "image/jpeg"
-            };
-            axum::response::Response::builder()
+            let (mime, force_attachment) =
+                crate::routes::files::detect_safe_image_headers(&bytes);
+            let mut builder = axum::response::Response::builder()
                 .status(StatusCode::OK)
                 .header(CONTENT_TYPE, mime)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(
+                    CONTENT_SECURITY_POLICY,
+                    crate::routes::files::FILE_RAW_CSP_HEADER,
+                );
+            if force_attachment {
+                builder = builder.header(CONTENT_DISPOSITION, "attachment");
+            }
+            builder
                 .body(axum::body::Body::from(bytes))
                 .unwrap()
                 .into_response()
@@ -176,6 +183,16 @@ async fn get_user_avatar(State(state): State<Arc<AppState>>) -> Response {
 async fn upload_user_avatar(State(state): State<Arc<AppState>>, body: Bytes) -> Response {
     if body.is_empty() {
         return bad_request("Empty avatar bytes");
+    }
+    if body.len() > mio_kernel::MAX_AVATAR_BYTES {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            Json(ApiError::new(
+                "PAYLOAD_TOO_LARGE",
+                "Avatar payload exceeds 10 MiB limit",
+            )),
+        )
+            .into_response();
     }
     match state.kernel.user_profile().save_avatar_bytes(&body) {
         Ok(profile) => {
@@ -652,8 +669,22 @@ fn spawn_linux_env_install_watcher(
         let mut seen_in_progress = false;
         for tick in 0..1_200u32 {
             tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            let Ok(snap) = backend.snapshot(&ids).await else {
-                break;
+            let snap = match backend.snapshot(&ids).await {
+                Ok(s) => s,
+                Err(err) => {
+                    tracing::warn!(
+                        env_id = %env_id,
+                        error = %err,
+                        "Linux 环境安装看护轮询失败，发送最终失效通知后退出"
+                    );
+                    state
+                        .event_bus
+                        .invalidate(invalidate_scopes::LINUX_ENV, Some(env_id.clone()));
+                    state
+                        .event_bus
+                        .invalidate(invalidate_scopes::WORKENV, Some(env_id.clone()));
+                    break;
+                }
             };
             let st_val = snap.statuses.get(&env_id);
             let fail_val = snap.install_failures.get(&env_id);
@@ -680,4 +711,78 @@ fn spawn_linux_env_install_watcher(
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{ServerAuth, ServerEventBus};
+    use async_trait::async_trait;
+    use mio_db::MioDb;
+    use mio_kernel::AgentKernel;
+    use mio_model::{LinuxEnvSnapshotDto, ServerEvent};
+
+    struct FailingLinuxEnvBackend;
+
+    #[async_trait]
+    impl mio_tools::LinuxEnvBackend for FailingLinuxEnvBackend {
+        async fn snapshot(&self, _env_ids: &[String]) -> Result<LinuxEnvSnapshotDto, String> {
+            Err("simulated bridge failure".to_string())
+        }
+        async fn install(&self, _env_id: &str, _url: &str) -> Result<Option<String>, String> {
+            Err("unsupported".to_string())
+        }
+        async fn start_install(&self, _env_id: &str, _url: &str) -> Result<bool, String> {
+            Err("unsupported".to_string())
+        }
+        async fn reinstall(&self, _env_id: &str, _url: &str) -> Result<Option<String>, String> {
+            Err("unsupported".to_string())
+        }
+        async fn uninstall(&self, _env_id: &str) -> Result<Option<String>, String> {
+            Err("unsupported".to_string())
+        }
+        async fn image_info(&self, _env_id: &str) -> Result<Option<serde_json::Value>, String> {
+            Err("unsupported".to_string())
+        }
+        async fn container_path(&self, _env_id: &str) -> Result<String, String> {
+            Err("unsupported".to_string())
+        }
+        async fn clear_install_failure(&self, _env_id: &str) -> Result<(), String> {
+            Err("unsupported".to_string())
+        }
+    }
+
+    #[tokio::test]
+    async fn linux_env_install_watcher_emits_final_invalidations_on_snapshot_error() {
+        let bus = ServerEventBus::new();
+        let mut rx = bus.subscribe(None).2;
+        let state = Arc::new(AppState {
+            node_id: "node-sync-test".to_string(),
+            node_name: "Sync Test".to_string(),
+            auth: ServerAuth::new("tok"),
+            kernel: AgentKernel::new(MioDb::open_in_memory().unwrap()),
+            event_bus: bus,
+        });
+        let backend: Arc<dyn mio_tools::LinuxEnvBackend> = Arc::new(FailingLinuxEnvBackend);
+        spawn_linux_env_install_watcher(state, backend, "env-fail-1".to_string());
+
+        let first = tokio::time::timeout(std::time::Duration::from_secs(3), rx.recv())
+            .await
+            .expect("watcher should emit LINUX_ENV invalidation")
+            .unwrap();
+        let second = tokio::time::timeout(std::time::Duration::from_secs(3), rx.recv())
+            .await
+            .expect("watcher should emit WORKENV invalidation")
+            .unwrap();
+        assert!(matches!(
+            first.event,
+            ServerEvent::Invalidate { ref scope, ref id, .. }
+                if scope == invalidate_scopes::LINUX_ENV && id.as_deref() == Some("env-fail-1")
+        ));
+        assert!(matches!(
+            second.event,
+            ServerEvent::Invalidate { ref scope, ref id, .. }
+                if scope == invalidate_scopes::WORKENV && id.as_deref() == Some("env-fail-1")
+        ));
+    }
 }

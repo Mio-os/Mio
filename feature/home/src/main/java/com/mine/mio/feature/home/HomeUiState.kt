@@ -29,6 +29,7 @@ data class HomeUiState(
     val activeNodeName: String = "本机",
     val isRemoteNode: Boolean = false,
     val remoteOsName: String = "",
+    val errorMessage: String? = null,
 ) {
     val activeMetrics: UsageMetrics
         get() = when (range) {

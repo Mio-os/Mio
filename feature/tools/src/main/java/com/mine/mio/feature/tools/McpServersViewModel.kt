@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,6 +34,10 @@ class McpServersViewModel(
 ) : ViewModel() {
 
     private val rawServers: StateFlow<List<McpServer>?> = mcpServerRepo.servers
+        .catch { e ->
+            MineLog.w(TAG, "observe mcp servers failed", e)
+            emit(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val servers: StateFlow<List<McpServer>> = rawServers

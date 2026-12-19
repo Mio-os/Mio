@@ -2,7 +2,10 @@ use crate::auth::ServerAuth;
 use crate::event_bus::now_epoch_ms;
 use crate::{attach_protocol_header, not_found, AppState};
 use axum::extract::{Query, State};
-use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
+use axum::http::header::{
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    COOKIE, SET_COOKIE, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -15,7 +18,6 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use subtle::ConstantTimeEq;
 
 /// 浏览器 Web 会话 Cookie 名称（HttpOnly + SameSite=Lax）。
 pub const SESSION_COOKIE_NAME: &str = "mio_session";
@@ -31,6 +33,7 @@ const MAX_FAILED_ATTEMPTS: u32 = 5;
 const BASE_LOCKOUT_SECS: u64 = 60;
 const MAX_LOCKOUT_SECS: u64 = 900;
 const MAX_SESSIONS: usize = 256;
+const MAX_SESSIONS_PER_CLIENT: usize = 16;
 
 /// 服务端外置 Web UI 与锁屏会话运行时配置。
 #[derive(Debug, Clone, Default)]
@@ -46,6 +49,8 @@ pub struct WebRuntimeConfig {
 #[derive(Debug, Clone)]
 struct SessionRecord {
     expires_at_ms: i64,
+    created_at_ms: i64,
+    client_key: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -121,7 +126,7 @@ impl WebAuthManager {
             return false;
         }
         if let Some(pwd) = &self.web_password {
-            if constant_time_str_eq(pwd, candidate) {
+            if crate::auth::constant_time_digest_eq(pwd, candidate) {
                 return true;
             }
         }
@@ -129,6 +134,14 @@ impl WebAuthManager {
     }
 
     pub fn create_session(&self, remember: bool) -> (String, Option<u64>) {
+        self.create_session_for_client("local", remember)
+    }
+
+    pub fn create_session_for_client(
+        &self,
+        client_key: &str,
+        remember: bool,
+    ) -> (String, Option<u64>) {
         let mut bytes = [0u8; 32];
         rand::rng().fill_bytes(&mut bytes);
         let session_id = URL_SAFE_NO_PAD.encode(bytes);
@@ -139,19 +152,51 @@ impl WebAuthManager {
         };
         let now_ms = now_epoch_ms();
         let expires_at_ms = now_ms + (ttl_secs as i64) * 1000;
+        let owner = if client_key.trim().is_empty() {
+            "local"
+        } else {
+            client_key.trim()
+        };
 
         if let Ok(mut map) = self.sessions.lock() {
             map.retain(|_, rec| rec.expires_at_ms > now_ms);
-            if map.len() >= MAX_SESSIONS {
-                if let Some(oldest_key) = map
+            // 单客户端 IP 封顶 MAX_SESSIONS_PER_CLIENT（16），防止单一来源刷爆全局 256 会话池踢掉其他合法用户
+            while map.values().filter(|rec| rec.client_key == owner).count()
+                >= MAX_SESSIONS_PER_CLIENT
+            {
+                let Some(oldest_own) = map
                     .iter()
-                    .min_by_key(|(_, rec)| rec.expires_at_ms)
+                    .filter(|(_, rec)| rec.client_key == owner)
+                    .min_by_key(|(_, rec)| (rec.created_at_ms, rec.expires_at_ms))
                     .map(|(k, _)| k.clone())
-                {
+                else {
+                    break;
+                };
+                map.remove(&oldest_own);
+            }
+            if map.len() >= MAX_SESSIONS {
+                let mut counts: HashMap<&str, usize> = HashMap::new();
+                for rec in map.values() {
+                    *counts.entry(rec.client_key.as_str()).or_insert(0) += 1;
+                }
+                let max_count = counts.values().copied().max().unwrap_or(0);
+                let victim = map
+                    .iter()
+                    .filter(|(_, rec)| counts.get(rec.client_key.as_str()).copied() == Some(max_count))
+                    .min_by_key(|(_, rec)| (rec.created_at_ms, rec.expires_at_ms))
+                    .map(|(k, _)| k.clone());
+                if let Some(oldest_key) = victim {
                     map.remove(&oldest_key);
                 }
             }
-            map.insert(session_id.clone(), SessionRecord { expires_at_ms });
+            map.insert(
+                session_id.clone(),
+                SessionRecord {
+                    expires_at_ms,
+                    created_at_ms: now_ms,
+                    client_key: owner.to_string(),
+                },
+            );
         }
 
         let cookie_max_age = if remember { Some(ttl_secs) } else { None };
@@ -357,7 +402,7 @@ async fn auth_status_handler(
         } else {
             profile.name.trim().to_string()
         };
-        let has_av = profile.has_avatar && st.app.kernel.user_profile().read_avatar_bytes().is_some();
+        let has_av = profile.has_avatar && st.app.kernel.user_profile().has_valid_avatar();
         let av_url = if has_av {
             Some(format!(
                 "/api/v1/auth/lock-avatar?v={}",
@@ -397,11 +442,21 @@ async fn auth_lock_avatar_handler(State(st): State<AuthRouterState>) -> Response
     }
     match st.app.kernel.user_profile().read_avatar_bytes() {
         Some(bytes) => {
-            let mime = detect_image_mime(&bytes);
-            let mut resp = axum::response::Response::builder()
+            let (mime, force_attachment) =
+                crate::routes::files::detect_safe_image_headers(&bytes);
+            let mut builder = axum::response::Response::builder()
                 .status(StatusCode::OK)
                 .header(CONTENT_TYPE, mime)
-                .header(CACHE_CONTROL, "no-cache")
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(
+                    CONTENT_SECURITY_POLICY,
+                    crate::routes::files::FILE_RAW_CSP_HEADER,
+                )
+                .header(CACHE_CONTROL, "no-cache");
+            if force_attachment {
+                builder = builder.header(CONTENT_DISPOSITION, "attachment");
+            }
+            let mut resp = builder
                 .body(axum::body::Body::from(bytes))
                 .unwrap()
                 .into_response();
@@ -468,7 +523,9 @@ async fn auth_unlock_handler(
     }
 
     st.web_auth.clear_failures(&client_key);
-    let (session_id, max_age) = st.web_auth.create_session(body.remember);
+    let (session_id, max_age) = st
+        .web_auth
+        .create_session_for_client(&client_key, body.remember);
     let secure = is_secure_request(&headers);
     let cookie_val = build_set_cookie(&session_id, max_age, secure);
 
@@ -554,22 +611,27 @@ pub fn is_secure_request_with_trust(headers: &HeaderMap, trust_proxy: bool) -> b
     if !trust_proxy {
         return false;
     }
-    if let Some(proto) = headers
-        .get("x-forwarded-proto")
-        .and_then(|v| v.to_str().ok())
-    {
-        if proto
-            .split(',')
-            .next()
-            .map(str::trim)
-            .is_some_and(|p| p.eq_ignore_ascii_case("https"))
-        {
-            return true;
+    // 与 `resolve_rate_limit_key_with_trust` 一致：逆序取最后一个头中最右侧（最靠近本机受信任反代）的非空跳
+    for proto in headers.get_all("x-forwarded-proto").iter().rev() {
+        if let Ok(raw) = proto.to_str() {
+            if let Some(rightmost) = raw.rsplit(',').map(str::trim).find(|s| !s.is_empty()) {
+                return rightmost.eq_ignore_ascii_case("https");
+            }
         }
     }
-    if let Some(fwd) = headers.get("forwarded").and_then(|v| v.to_str().ok()) {
-        if fwd.to_ascii_lowercase().contains("proto=https") {
-            return true;
+    for fwd in headers.get_all("forwarded").iter().rev() {
+        if let Ok(raw) = fwd.to_str() {
+            if let Some(rightmost_hop) = raw.rsplit(',').map(str::trim).find(|s| !s.is_empty()) {
+                for directive in rightmost_hop.split(';') {
+                    if let Some((k, v)) = directive.trim().split_once('=') {
+                        if k.trim().eq_ignore_ascii_case("proto") {
+                            let val = v.trim().trim_matches('"');
+                            return val.eq_ignore_ascii_case("https");
+                        }
+                    }
+                }
+                return false;
+            }
         }
     }
     false
@@ -606,38 +668,36 @@ pub fn build_clear_cookie(secure: bool) -> String {
 }
 
 fn resolve_rate_limit_key(headers: &HeaderMap, peer_ip: Option<&str>) -> String {
-    if is_trust_proxy_enabled() {
-        if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
-            if let Some(first) = xff.split(',').next().map(str::trim).filter(|s| !s.is_empty()) {
-                return first.to_string();
+    resolve_rate_limit_key_with_trust(headers, peer_ip, is_trust_proxy_enabled())
+}
+
+/// 反向代理限流键解析：当开启 `trust_proxy` 时，优先逆序遍历全部 `X-Forwarded-For` 头并取最右侧（最靠近本机反代追加）的非空跳；
+/// 仅当不存在有效 `X-Forwarded-For` 项时回落到最后一个非空 `X-Real-IP` 头；其余情况回退底层 TCP `peer_ip`。
+pub(crate) fn resolve_rate_limit_key_with_trust(
+    headers: &HeaderMap,
+    peer_ip: Option<&str>,
+    trust_proxy: bool,
+) -> String {
+    if trust_proxy {
+        for xff in headers.get_all("x-forwarded-for").iter().rev() {
+            if let Ok(raw) = xff.to_str() {
+                if let Some(rightmost) = raw.rsplit(',').map(str::trim).find(|s| !s.is_empty()) {
+                    return rightmost.to_string();
+                }
             }
         }
-        if let Some(real_ip) = headers.get("x-real-ip").and_then(|v| v.to_str().ok()) {
-            let trimmed = real_ip.trim();
-            if !trimmed.is_empty() {
-                return trimmed.to_string();
-            }
+        if let Some(real_ip) = headers
+            .get_all("x-real-ip")
+            .iter()
+            .rev()
+            .filter_map(|v| v.to_str().ok())
+            .map(str::trim)
+            .find(|s| !s.is_empty())
+        {
+            return real_ip.to_string();
         }
     }
     peer_ip.unwrap_or("local").to_string()
-}
-
-fn constant_time_str_eq(expected: &str, actual: &str) -> bool {
-    let a = expected.as_bytes();
-    let b = actual.as_bytes();
-    a.len() == b.len() && bool::from(a.ct_eq(b))
-}
-
-fn detect_image_mime(bytes: &[u8]) -> &'static str {
-    if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
-        "image/png"
-    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        "image/webp"
-    } else if bytes.starts_with(b"GIF8") {
-        "image/gif"
-    } else {
-        "image/jpeg"
-    }
 }
 
 #[cfg(test)]
@@ -707,5 +767,119 @@ mod tests {
             mgr.check_rate_limit("203.0.113.50").is_err(),
             "active lockout must survive high-cardinality flood"
         );
+    }
+
+    #[test]
+    fn rate_limit_key_uses_real_ip_or_rightmost_xff_and_blocks_spoofed_leftmost_bypass() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("spoofed-1.2.3.4, 203.0.113.5"),
+        );
+        // 负例：受信任代理下不能使用最左侧可伪造跳
+        assert_eq!(
+            resolve_rate_limit_key_with_trust(&headers, Some("127.0.0.1"), true),
+            "203.0.113.5"
+        );
+        // 未开启 trust_proxy 时必须忽略代理头，回退 peer_ip
+        assert_eq!(
+            resolve_rate_limit_key_with_trust(&headers, Some("10.1.2.3"), false),
+            "10.1.2.3"
+        );
+
+        // 轮换最左侧伪造 IP 连续失败，必须命中真实右端 IP 锁定
+        let mgr = WebAuthManager::from_config(&WebRuntimeConfig::default());
+        for i in 0..MAX_FAILED_ATTEMPTS {
+            let mut h = HeaderMap::new();
+            h.insert(
+                "x-forwarded-for",
+                HeaderValue::from_str(&format!("spoof-{i}, 203.0.113.5")).unwrap(),
+            );
+            let key = resolve_rate_limit_key_with_trust(&h, Some("127.0.0.1"), true);
+            assert_eq!(key, "203.0.113.5");
+            mgr.record_failure(&key);
+        }
+        assert!(mgr.check_rate_limit("203.0.113.5").is_err());
+
+        // 反例 A：多个独立 X-Forwarded-For 头（先客户端伪造头、后反代追加头）必须取最后一个头的最右端 IP
+        let mut multi_xff = HeaderMap::new();
+        multi_xff.append("x-forwarded-for", HeaderValue::from_static("198.51.100.1"));
+        multi_xff.append("x-forwarded-for", HeaderValue::from_static("203.0.113.9"));
+        assert_eq!(
+            resolve_rate_limit_key_with_trust(&multi_xff, Some("127.0.0.1"), true),
+            "203.0.113.9"
+        );
+
+        // 反例 B：客户端伪造 X-Real-IP + 反代追加 X-Forwarded-For 时，必须优先 X-Forwarded-For 最右端而非伪造 X-Real-IP
+        let mut spoofed_real_ip = HeaderMap::new();
+        spoofed_real_ip.insert("x-real-ip", HeaderValue::from_static("10.0.0.99"));
+        spoofed_real_ip.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("198.51.100.1, 203.0.113.9"),
+        );
+        assert_eq!(
+            resolve_rate_limit_key_with_trust(&spoofed_real_ip, Some("127.0.0.1"), true),
+            "203.0.113.9"
+        );
+
+        // 正例：仅存在 X-Real-IP（无 X-Forwarded-For）时回落到最后一个 X-Real-IP
+        let mut only_real_ip = HeaderMap::new();
+        only_real_ip.append("x-real-ip", HeaderValue::from_static("198.51.100.1"));
+        only_real_ip.append("x-real-ip", HeaderValue::from_static("198.51.100.77"));
+        assert_eq!(
+            resolve_rate_limit_key_with_trust(&only_real_ip, Some("127.0.0.1"), true),
+            "198.51.100.77"
+        );
+    }
+
+    #[test]
+    fn secure_request_uses_rightmost_proxy_hop_and_per_ip_cap_prevents_session_eviction() {
+        // 1. 反例：客户端伪造左侧 https，受信任反代在最右端追加 http -> 必须判为非安全
+        let mut spoofed_xfp = HeaderMap::new();
+        spoofed_xfp.insert("x-forwarded-proto", HeaderValue::from_static("https, http"));
+        assert!(!is_secure_request_with_trust(&spoofed_xfp, true));
+
+        let mut multi_xfp = HeaderMap::new();
+        multi_xfp.append("x-forwarded-proto", HeaderValue::from_static("https"));
+        multi_xfp.append("x-forwarded-proto", HeaderValue::from_static("http"));
+        assert!(!is_secure_request_with_trust(&multi_xfp, true));
+
+        let mut spoofed_fwd = HeaderMap::new();
+        spoofed_fwd.insert(
+            "forwarded",
+            HeaderValue::from_static("for=1.2.3.4;proto=https, for=5.6.7.8;proto=http"),
+        );
+        assert!(!is_secure_request_with_trust(&spoofed_fwd, true));
+
+        // 正例：最右端受信任跳为 https
+        let mut ok_xfp = HeaderMap::new();
+        ok_xfp.insert("x-forwarded-proto", HeaderValue::from_static("http, https"));
+        assert!(is_secure_request_with_trust(&ok_xfp, true));
+        assert!(!is_secure_request_with_trust(&ok_xfp, false));
+
+        let mut ok_fwd = HeaderMap::new();
+        ok_fwd.insert(
+            "forwarded",
+            HeaderValue::from_static("for=1.2.3.4;proto=http, for=5.6.7.8;proto=\"https\""),
+        );
+        assert!(is_secure_request_with_trust(&ok_fwd, true));
+
+        // 2. 单一客户端疯狂创建 300 个会话不得逐出其他合法 IP 的会话，且自身最多保有 MAX_SESSIONS_PER_CLIENT
+        let mgr = WebAuthManager::from_config(&WebRuntimeConfig::default());
+        let (victim_sid, _) = mgr.create_session_for_client("198.51.100.10", true);
+        let mut flood_sids = Vec::new();
+        for _ in 0..300 {
+            let (sid, _) = mgr.create_session_for_client("203.0.113.99", false);
+            flood_sids.push(sid);
+        }
+        assert!(
+            mgr.validate_session(&victim_sid),
+            "single-IP session flood must never evict another client's session"
+        );
+        let active_flood = flood_sids
+            .iter()
+            .filter(|sid| mgr.validate_session(sid))
+            .count();
+        assert_eq!(active_flood, MAX_SESSIONS_PER_CLIENT);
     }
 }

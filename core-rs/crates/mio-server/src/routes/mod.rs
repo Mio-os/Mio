@@ -9,6 +9,7 @@ pub mod knowledge_memory;
 pub mod mcp_runtime;
 pub mod observability;
 pub mod ops;
+pub mod ops_backup;
 pub mod plugins;
 pub mod runtime;
 pub mod sessions;

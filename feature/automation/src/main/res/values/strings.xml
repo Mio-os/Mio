@@ -105,4 +105,6 @@
     <string name="automation_binding_unavailable">绑定资源已失效</string>
     <string name="automation_run_once">运行一次</string>
     <string name="automation_dispatch_failed">派发失败</string>
+    <string name="automation_save_failed">保存失败，请稍后重试</string>
+    <string name="automation_scope_update_failed">更新范围失败，请稍后重试</string>
 </resources>

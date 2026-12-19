@@ -1,3 +1,5 @@
+pub use crate::automation_runs::AutomationRunGuard;
+use crate::automation_runs::ActiveAutomationRun;
 pub use crate::automation_schedule::CronExpr;
 use crate::automation_schedule::{
     compute_next_fire, normalize_binding_overrides, sync_overrides_to_task_fields,
@@ -15,54 +17,14 @@ pub const MAX_CONCURRENT_AUTOMATIONS: usize = 4;
 /// 每任务/运行错误历史留存上限。
 pub const MAX_AUTOMATION_HISTORY_RECORDS: usize = 200;
 
-/// RAII 自动化并发占位守卫：提交对话前中途出错或提前返回时由 `Drop` 自动归还活跃槽位，
-/// 仅在成功移交至会话运行后调用 `disarm()`。
-pub struct AutomationRunGuard {
-    store: AutomationStore,
-    session_id: Option<String>,
-}
-
-impl AutomationRunGuard {
-    pub fn rebind_session(&mut self, new_session_id: &str) {
-        let Some(old_sid) = self.session_id.as_deref() else {
-            return;
-        };
-        if old_sid == new_session_id {
-            return;
-        }
-        if let Ok(mut g) = self.store.active_runs.lock() {
-            if let Some(entry) = g.remove(old_sid) {
-                g.insert(new_session_id.to_string(), entry);
-            }
-        }
-        self.session_id = Some(new_session_id.to_string());
-        self.store.emit_invalidate(
-            mio_model::invalidate_scopes::ACTIVE_AUTOMATIONS,
-            Some(new_session_id.to_string()),
-        );
-    }
-
-    pub fn disarm(&mut self) {
-        self.session_id = None;
-    }
-}
-
-impl Drop for AutomationRunGuard {
-    fn drop(&mut self) {
-        if let Some(sid) = self.session_id.take() {
-            self.store.clear_active_run(&sid);
-        }
-    }
-}
-
 /// 自动化任务持久化仓库（直写 `mio.db` `automation_tasks` + `agent_config`，1:1 对齐 JVM Room）。
 #[derive(Clone)]
 pub struct AutomationStore {
-    db: MioDb,
-    tasks: Arc<Mutex<Vec<AutomationTask>>>,
+    pub(crate) db: MioDb,
+    pub(crate) tasks: Arc<Mutex<Vec<AutomationTask>>>,
     execution_errors: Arc<Mutex<HashMap<String, (String, i64)>>>,
-    /// `session_id -> (task_id, title)`，支撑同任务单飞互斥与全局最大并发上限。
-    active_runs: Arc<Mutex<HashMap<String, (String, String)>>>,
+    /// `task_id -> ActiveAutomationRun`，支撑同任务单飞互斥与全局最大并发上限，不因共享目标会话互相覆盖。
+    pub(crate) active_runs: Arc<Mutex<HashMap<String, ActiveAutomationRun>>>,
     events_tx: Option<tokio::sync::broadcast::Sender<mio_model::ServerEvent>>,
     wakeup_scheduler: Option<Arc<dyn mio_tools::WakeupSchedulerBackend>>,
 }
@@ -109,7 +71,7 @@ impl AutomationStore {
         sched.schedule_wakeup(earliest);
     }
 
-    fn emit_invalidate(&self, scope: &str, id: Option<String>) {
+    pub(crate) fn emit_invalidate(&self, scope: &str, id: Option<String>) {
         if let Some(tx) = &self.events_tx {
             let _ = tx.send(mio_model::ServerEvent::Invalidate {
                 scope: scope.to_string(),
@@ -119,85 +81,6 @@ impl AutomationStore {
                 versions: None,
             });
         }
-    }
-
-    pub fn check_dispatch_slot(&self, task_id: &str) -> Result<(), String> {
-        let g = self.active_runs.lock().expect("active runs lock poisoned");
-        if g.values().any(|(tid, _)| tid == task_id) {
-            return Err(format!("自动化任务 '{task_id}' 正在运行中（单飞互斥），已跳过重叠触发。"));
-        }
-        if g.len() >= MAX_CONCURRENT_AUTOMATIONS {
-            return Err(format!(
-                "自动化任务全局并发已达上限（{}/{MAX_CONCURRENT_AUTOMATIONS}），请等待空闲后顺延执行。",
-                g.len()
-            ));
-        }
-        Ok(())
-    }
-
-    /// 单锁原子占位（检查单飞互斥 + 全局并发上限 + 立即插入活跃表），彻底消除并发触发 TOCTOU 竞态。
-    pub fn try_claim_slot(
-        &self,
-        task_id: &str,
-        session_key: &str,
-        title: &str,
-    ) -> Result<AutomationRunGuard, String> {
-        {
-            let mut g = self.active_runs.lock().expect("active runs lock poisoned");
-            if g.values().any(|(tid, _)| tid == task_id) {
-                return Err(format!("自动化任务 '{task_id}' 正在运行中（单飞互斥），已跳过重叠触发。"));
-            }
-            if g.len() >= MAX_CONCURRENT_AUTOMATIONS {
-                return Err(format!(
-                    "自动化任务全局并发已达上限（{}/{MAX_CONCURRENT_AUTOMATIONS}），请等待空闲后顺延执行。",
-                    g.len()
-                ));
-            }
-            g.insert(session_key.to_string(), (task_id.to_string(), title.to_string()));
-        }
-        self.emit_invalidate(
-            mio_model::invalidate_scopes::ACTIVE_AUTOMATIONS,
-            Some(session_key.to_string()),
-        );
-        Ok(AutomationRunGuard {
-            store: self.clone(),
-            session_id: Some(session_key.to_string()),
-        })
-    }
-
-    pub fn register_active_run(&self, session_id: &str, title: &str) {
-        self.register_active_task_run("", session_id, title);
-    }
-
-    pub fn register_active_task_run_guarded(
-        &self,
-        task_id: &str,
-        session_id: &str,
-        title: &str,
-    ) -> AutomationRunGuard {
-        self.register_active_task_run(task_id, session_id, title);
-        AutomationRunGuard {
-            store: self.clone(),
-            session_id: Some(session_id.to_string()),
-        }
-    }
-
-    pub fn register_active_task_run(&self, task_id: &str, session_id: &str, title: &str) {
-        if let Ok(mut g) = self.active_runs.lock() {
-            g.insert(session_id.to_string(), (task_id.to_string(), title.to_string()));
-        }
-        self.emit_invalidate(mio_model::invalidate_scopes::ACTIVE_AUTOMATIONS, Some(session_id.to_string()));
-    }
-
-    pub fn clear_active_run(&self, session_id: &str) {
-        let removed = self.active_runs.lock().ok().and_then(|mut g| g.remove(session_id)).is_some();
-        if removed {
-            self.emit_invalidate(mio_model::invalidate_scopes::ACTIVE_AUTOMATIONS, Some(session_id.to_string()));
-        }
-    }
-
-    pub fn active_title_for(&self, session_id: &str) -> Option<String> {
-        self.active_runs.lock().ok().and_then(|g| g.get(session_id).map(|(_, t)| t.clone()))
     }
 
     /// 会话完成一轮对话后推进所有匹配的 `Rounds` 触发器游标，返回本轮到期应触发的任务列表。
@@ -216,7 +99,9 @@ impl AutomationStore {
             if let Some(max) = task.max_runs {
                 if max > 0 && task.run_count >= max {
                     task.enabled = false;
-                    let _ = self.db.upsert_automation_task(task);
+                    if let Err(err) = self.db.upsert_automation_task(task) {
+                        tracing::warn!(task_id = %task.id, error = %err, "持久化已达上限轮次任务失败");
+                    }
                     continue;
                 }
             }
@@ -251,7 +136,9 @@ impl AutomationStore {
                 {
                     task.enabled = false;
                 }
-                let _ = self.db.upsert_automation_task(task);
+                if let Err(err) = self.db.upsert_automation_task(task) {
+                    tracing::warn!(task_id = %task.id, error = %err, "持久化轮次自动化任务失败");
+                }
                 due.push(task.clone());
             }
         }
@@ -466,7 +353,9 @@ impl AutomationStore {
                 task.enabled = false;
                 task.next_fire_at = None;
             }
-            let _ = self.db.upsert_automation_task(task);
+            if let Err(err) = self.db.upsert_automation_task(task) {
+                tracing::warn!(task_id = %id, error = %err, "持久化自动化执行结果失败");
+            }
         }
     }
 
@@ -498,62 +387,6 @@ impl AutomationStore {
         Ok(false)
     }
 
-    pub fn claim_due(&self, now_ms: i64) -> Vec<AutomationTask> {
-        let mut guard = self.tasks.lock().expect("automation lock poisoned");
-        let mut due = Vec::new();
-        let mut dirty = false;
-
-        let active_snapshot: Vec<String> = self
-            .active_runs
-            .lock()
-            .map(|g| g.values().map(|(tid, _)| tid.clone()).collect())
-            .unwrap_or_default();
-        let active_total = active_snapshot.len();
-        for task in guard.iter_mut() {
-            if !task.enabled {
-                continue;
-            }
-            if let Some(max) = task.max_runs {
-                if max > 0 && task.run_count >= max {
-                    task.enabled = false;
-                    task.next_fire_at = None;
-                    dirty = true;
-                    continue;
-                }
-            }
-            let Some(next) = task.next_fire_at else {
-                continue;
-            };
-            if next <= now_ms {
-                if active_snapshot.iter().any(|tid| tid == &task.id)
-                    || active_total + due.len() >= MAX_CONCURRENT_AUTOMATIONS
-                {
-                    continue;
-                }
-                task.last_run_at = Some(now_ms);
-                task.run_count += 1;
-                let reached_limit = !task.recurring
-                    || task.max_runs.is_some_and(|m| m > 0 && task.run_count >= m);
-                if reached_limit {
-                    task.enabled = false;
-                    task.next_fire_at = None;
-                } else {
-                    task.next_fire_at = compute_next_fire(task, now_ms).ok().flatten();
-                }
-                due.push(task.clone());
-                dirty = true;
-            }
-        }
-        if dirty {
-            for t in guard.iter() {
-                let _ = self.db.upsert_automation_task(t);
-            }
-            drop(guard);
-            self.sync_next_wakeup();
-        }
-        due
-    }
-
     pub fn record_outcome(&self, id: &str, session_id: Option<&str>, error: Option<String>) {
         let mut guard = self.tasks.lock().expect("automation lock poisoned");
         if let Some(task) = guard.iter_mut().find(|t| t.id == id) {
@@ -563,7 +396,9 @@ impl AutomationStore {
             } else {
                 task.consecutive_misses = 0;
             }
-            let _ = self.db.upsert_automation_task(task);
+            if let Err(err) = self.db.upsert_automation_task(task) {
+                tracing::warn!(task_id = %id, error = %err, "持久化自动化执行结果失败");
+            }
         }
         if let Some(sid) = session_id {
             let mut errs = self.execution_errors.lock().expect("auto err lock poisoned");
@@ -821,5 +656,64 @@ mod tests {
         assert!(store.get("sys-1").is_none());
         assert!(store.delete("sys-1").is_err());
         assert!(store.copy_task("sys-1", "clone").is_err());
+    }
+
+    #[test]
+    fn claim_due_with_guards_reserves_slots_atomically_and_never_disables_one_shot_when_full() {
+        let db = MioDb::open_in_memory().unwrap();
+        let store = AutomationStore::open(db);
+        let now = now_epoch_ms();
+        let mk_oneshot = |id: &str| AutomationTask {
+            id: id.into(),
+            title: id.into(),
+            kind: AutomationKind::User,
+            enabled: true,
+            triggers: vec![AutomationTrigger::After { delay_seconds: 1 }],
+            anchor_type: "GLOBAL".into(),
+            anchor_id: String::new(),
+            execution: ExecutionKind::Child,
+            model_id: String::new(),
+            preset_id: String::new(),
+            tool_groups: Vec::new(),
+            recurring: false,
+            max_runs: None,
+            created_at: now - 10_000,
+            updated_at: now - 10_000,
+            next_fire_at: None,
+            last_run_at: None,
+            run_count: 0,
+            consecutive_misses: 0,
+            action: AutomationAction::Prompt,
+            position: AutomationPosition::AfterReply,
+            return_result: false,
+            preset_binding_required: false,
+            binding_overrides: serde_json::json!({ "fields": {} }),
+            resolved_config: None,
+            scope_available: true,
+            recipe: None,
+            prompt: "ping".into(),
+            cancel_on_job_id: None,
+        };
+        for i in 0..5 {
+            store.upsert(mk_oneshot(&format!("one-{i}"))).unwrap();
+        }
+        // 在未来时间一次性领取：最多只能领走 MAX_CONCURRENT_AUTOMATIONS (4) 个，第 5 个一次性任务绝不能被提前停用
+        let due_at = now + 60_000;
+        let guards = store.claim_due_with_guards(due_at);
+        assert_eq!(guards.len(), MAX_CONCURRENT_AUTOMATIONS);
+        // 已被原子预占槽位，此时立刻尝试再领或外部 try_claim_slot 必须全部受控
+        assert!(store.claim_due_with_guards(due_at).is_empty());
+        assert!(store.check_dispatch_slot("one-4").is_err());
+        let fifth = store.get("one-4").unwrap();
+        assert!(
+            fifth.enabled && fifth.run_count == 0,
+            "one-shot task skipped due to full slots must stay enabled with run_count=0"
+        );
+
+        // 释放全部守卫后，第 5 个一次性任务立即可被领取
+        drop(guards);
+        let next = store.claim_due_with_guards(due_at);
+        assert_eq!(next.len(), 1);
+        assert_eq!(next[0].0.id, "one-4");
     }
 }

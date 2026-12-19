@@ -7,6 +7,8 @@ import json
 import random
 import re
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +51,48 @@ DIRTY_PAYLOADS: list[tuple[str, dict[str, Any]]] = [
     ("case3_zero_and_empty_str", {"limit": 0, "maxTokens": 0, "timeoutMs": 0, "name": "", "workspaceId": "", "path": ""}),
     ("case4_hallucinated_unknown", {"__qa_hallucinated_field__": "boom", "unknownPositiveInt": 0}),
 ]
+
+
+# Intentionally infinite SSE broadcast streams: verify HTTP 200 + text/event-stream headers & close promptly
+SSE_STREAM_ROUTES = {
+    "/events",
+    "/flow/stream",
+    "/sessions/{id}/stream",
+}
+
+
+def _is_sse_stream_route(raw_path: str) -> bool:
+    norm = raw_path.removeprefix("/api/v1")
+    return norm in SSE_STREAM_ROUTES
+
+
+def _probe_sse_stream(url: str, *, token: str | None, timeout_s: float = 5.0) -> tuple[int, Any]:
+    """Open an SSE stream, validate HTTP status and Content-Type: text/event-stream headers without reading until EOF, then close."""
+    headers = {"Accept": "text/event-stream"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=timeout_s) as resp:
+            status = int(resp.status)
+            ct = (resp.headers.get("Content-Type") or "").lower()
+            if status == 200 and "text/event-stream" in ct:
+                return status, {"sse": True, "contentType": ct}
+            snippet = resp.read(256).decode("utf-8", errors="replace")
+            return status, {"sse": False, "contentType": ct, "snippet": snippet}
+    except urllib.error.HTTPError as e:
+        try:
+            raw = e.read(512).decode("utf-8", errors="replace") if e.fp else ""
+        finally:
+            e.close()
+        try:
+            parsed = json.loads(raw) if raw else {}
+        except Exception:
+            parsed = raw
+        return int(e.code), parsed
+    except Exception as exc:
+        return 0, f"CONNECTION_ERROR: {exc}"
 
 
 def _normalize_route_path(raw_path: str) -> str:
@@ -108,7 +152,10 @@ def run(
             first_method = methods[0]
             if not _is_public_route(raw_path) and not any(s in raw_path for s in SKIP_MUTATION_SUBSTRINGS):
                 t_req = time.perf_counter()
-                code, body = http_json(url, method=first_method, body={} if first_method in {"POST", "PUT", "PATCH"} else None, token=None, timeout_s=5.0)
+                if first_method == "GET" and _is_sse_stream_route(raw_path):
+                    code, body = _probe_sse_stream(url, token=None, timeout_s=5.0)
+                else:
+                    code, body = http_json(url, method=first_method, body={} if first_method in {"POST", "PUT", "PATCH"} else None, token=None, timeout_s=5.0)
                 lat = round((time.perf_counter() - t_req) * 1000.0, 2)
                 probes_executed += 1
                 ok = code in {401, 403, 404, 405}
@@ -137,6 +184,32 @@ def run(
                     # Still record safe GET check or skip destructive mutation
                     if method != "GET":
                         continue
+                if method == "GET" and _is_sse_stream_route(raw_path):
+                    t_req = time.perf_counter()
+                    code, body = _probe_sse_stream(url, token=srv.token, timeout_s=5.0)
+                    lat = round((time.perf_counter() - t_req) * 1000.0, 2)
+                    probes_executed += 1
+                    is_param_sse = ("{" in raw_path) or (":" in raw_path)
+                    ok = (code == 200 and isinstance(body, dict) and body.get("sse") is True) or (is_param_sse and code == 404)
+                    append_jsonl(
+                        probe_log,
+                        {"route": raw_path, "method": method, "case": "sse_header_probe", "status_code": code, "ok": ok, "latency_ms": lat},
+                    )
+                    if ok:
+                        probes_passed += 1
+                    else:
+                        server_5xx_hits += 1
+                        anomalies.append(
+                            Anomaly(
+                                id=f"T04_SSE_{raw_path.strip('/').replace('/', '_')[:36]}",
+                                severity="high",
+                                summary=f"GET {raw_path} [sse_header_probe] returned HTTP {code}: {str(body)[:120]}",
+                                repro_command=f"python tools/qa_runners/run_track.py --track 4 --seed {rng_seed} --force",
+                                remediation_hint="Ensure SSE route responds immediately with HTTP 200 and Content-Type: text/event-stream.",
+                                file_hint=str(meta.get("rustFile") or "core-rs/crates/mio-server/"),
+                            )
+                        )
+                    continue
                 cases = DIRTY_PAYLOADS if method in {"POST", "PUT", "PATCH"} else [("get_probe", None)]
                 if fast_mode and len(cases) > 2:
                     cases = [cases[0], cases[2], cases[3]]

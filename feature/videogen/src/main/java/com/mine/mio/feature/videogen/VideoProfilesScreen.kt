@@ -18,6 +18,7 @@ import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.SheetAction
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.component.resolveProviderIconName
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -28,8 +29,10 @@ import org.koin.androidx.compose.koinViewModel
 
 @Composable
 fun VideoProfilesScreen(onEdit: (String) -> Unit, vm: VideoProfilesViewModel = koinViewModel()) {
-    val profiles by vm.profiles.collectAsStateWithLifecycle(null)
+    val profiles by vm.profiles.collectAsStateWithLifecycle()
     val status by vm.status.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(vm) { vm.events.collect { snackbar.show(it) } }
     var menuFor by remember { mutableStateOf<VideoProfile?>(null) }
     var deleteFor by remember { mutableStateOf<VideoProfile?>(null) }
     ProfileList(profiles, status, onEdit, onMore = { menuFor = it })

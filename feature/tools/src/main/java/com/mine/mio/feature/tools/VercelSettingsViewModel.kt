@@ -6,12 +6,13 @@ import com.mine.mio.core.domain.repository.ToolSettingsRepository
 import com.mine.mio.core.domain.tool.VercelGateway
 import com.mine.mio.core.domain.tool.VercelGatewayResult
 import com.mine.mio.core.domain.tool.VercelGatewayResult.Failure
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 class VercelSettingsViewModel(
     private val settings: ToolSettingsRepository,
@@ -29,7 +30,10 @@ class VercelSettingsViewModel(
                 } else {
                     VercelSettingsUiState(draft = key, savedKey = key, loading = false)
                 }
-            } catch (_: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "读取 Vercel Gateway Key 失败", e)
                 VercelSettingsUiState(loading = false, status = R.string.tools_vercel_read_failed)
             }
         }
@@ -52,7 +56,10 @@ class VercelSettingsViewModel(
                     savedKey = key,
                     status = if (key.isEmpty()) R.string.tools_vercel_cleared else R.string.tools_vercel_saved,
                 )
-            } catch (_: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "保存 Vercel Gateway Key 失败", e)
                 draft.copy(status = R.string.tools_vercel_save_failed)
             }
         }
@@ -68,11 +75,18 @@ class VercelSettingsViewModel(
                     is VercelGatewayResult.Success -> R.string.tools_vercel_test_success
                     is Failure -> result.statusMessage()
                 }
-            } catch (_: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "测试 Vercel Gateway 连接失败", e)
                 R.string.tools_vercel_read_failed
             }
             mutableState.value = saved.copy(status = status)
         }
+    }
+
+    private companion object {
+        const val TAG = "VercelSettingsViewModel"
     }
 }
 

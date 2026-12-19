@@ -7,9 +7,11 @@ import com.mine.mio.core.domain.generation.VideoGenerationService
 import com.mine.mio.core.domain.generation.VideoPhase
 import com.mine.mio.core.domain.generation.VideoTask
 import com.mine.mio.core.domain.repository.VideoProfileRepository
+import com.mine.mio.core.model.log.MineLog
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 private const val ActiveVideoTaskKey = "video.activeTask"
@@ -33,7 +35,10 @@ class VideoCreationModel(
     profiles: VideoProfileRepository,
     private val saved: SavedStateHandle,
 ) : ViewModel() {
-    val sources = profiles.profiles
+    val sources = profiles.profiles.catch { e ->
+        MineLog.w(TAG, "加载视频配置列表失败", e)
+        emit(emptyList())
+    }
     val prompt = saved.getStateFlow("video.prompt", "")
     val source = saved.getStateFlow("video.profile", "")
     val fields = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -42,12 +47,22 @@ class VideoCreationModel(
 
     private var submitting = false
     private var activeRunning = false
-    private var trackedTaskId: String? = saved[ActiveVideoTaskKey]
+    private var trackedTaskId: String? = (saved.get<Any?>(ActiveVideoTaskKey) as? String)?.takeIf { it.isNotBlank() }
     private val cleaning = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
-            service.tasks.collect(::onTasksChanged)
+            service.tasks
+                .catch { e ->
+                    MineLog.w(TAG, "监听视频任务流失败", e)
+                    activeRunning = false
+                    refreshBusy()
+                    if (trackedTaskId != null) {
+                        clearTracked()
+                        feedback.value = CreationFeedback.Failure("视频任务状态监听中断")
+                    }
+                }
+                .collect(::onTasksChanged)
         }
     }
 
@@ -75,7 +90,8 @@ class VideoCreationModel(
                 throw cancel
             } catch (e: IllegalArgumentException) {
                 feedback.value = CreationFeedback.Failure(e.message.orEmpty())
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                MineLog.w(TAG, "提交视频任务失败: $id", e)
                 feedback.value = CreationFeedback.Failure("无法提交视频任务")
             } finally {
                 submitting = false
@@ -97,7 +113,8 @@ class VideoCreationModel(
         } else {
             activeRunning = false
             refreshBusy()
-            val tracked = trackedTaskId?.let { id -> libraryTasks.firstOrNull { it.id == id } }
+            val id = trackedTaskId
+            val tracked = id?.let { target -> libraryTasks.firstOrNull { it.id == target } }
             if (tracked != null) {
                 when {
                     tracked.phase == VideoPhase.DONE -> {
@@ -108,6 +125,11 @@ class VideoCreationModel(
                         feedback.value = CreationFeedback.Failure(tracked.failureMessage())
                         clearTracked()
                     }
+                }
+            } else if (id != null && !submitting) {
+                clearTracked()
+                if (feedback.value is CreationFeedback.Progress) {
+                    feedback.value = null
                 }
             }
         }
@@ -121,7 +143,15 @@ class VideoCreationModel(
             for (task in dead) {
                 if (cleaning.add(task.id)) {
                     viewModelScope.launch {
-                        try { service.removeWork(task.id) } finally { cleaning.remove(task.id) }
+                        try {
+                            service.removeWork(task.id)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (e: Exception) {
+                            MineLog.w(TAG, "自动清理失败视频任务失败: ${task.id}", e)
+                        } finally {
+                            cleaning.remove(task.id)
+                        }
                     }
                 }
             }
@@ -138,4 +168,8 @@ class VideoCreationModel(
     }
 
     private fun VideoTask.failureMessage(): String = detail.ifBlank { phase.label }
+
+    private companion object {
+        const val TAG = "VideoCreationModel"
+    }
 }

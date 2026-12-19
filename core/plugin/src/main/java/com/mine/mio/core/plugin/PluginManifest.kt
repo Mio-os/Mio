@@ -1,5 +1,6 @@
 package com.mine.mio.core.plugin
 
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginSignalEvents
 import kotlinx.serialization.Serializable
@@ -10,6 +11,39 @@ import java.io.File
 
 // 插件安装/管理失败：可读中文失败态（manifest 校验 / 安装门 / 卸载的统一出口）。
 class PluginException(message: String) : IllegalStateException(message)
+
+private val SAFE_PLUGIN_ID_REGEX = Regex("^[A-Za-z0-9._-]{1,128}$")
+private val RESERVED_PLUGIN_ROOT_FILES = setOf("state.json", "enabled.json", "ui_enabled.json")
+
+// 对齐 Rust `mio-plugin/src/store_fs.rs:validate_plugin_id`：
+// 严格拦截空白、超长、首尾点/空格、`.`/`..`、路径分隔符、冒号、NUL/控制字符、`.data`/`.staging`、
+// 插件根目录保留元数据文件（state.json / enabled.json / ui_enabled.json / *.installing）、Windows 保留设备名与非法字符集。
+fun validatePluginId(id: String): String {
+    val lower = id.lowercase()
+    if (id.isBlank() ||
+        id.length > 128 ||
+        id != id.trim() ||
+        id == "." ||
+        id == ".." ||
+        id.startsWith('.') ||
+        id.endsWith('.') ||
+        id.contains("..") ||
+        id.contains('/') ||
+        id.contains('\\') ||
+        id.contains(':') ||
+        id.contains('\u0000') ||
+        id.any { it.code < 0x20 || it.code == 0x7F } ||
+        id.equals(PluginManager.DATA_DIR, ignoreCase = true) ||
+        id.equals(".staging", ignoreCase = true) ||
+        lower in RESERVED_PLUGIN_ROOT_FILES ||
+        lower.endsWith(".installing") ||
+        !SAFE_PLUGIN_ID_REGEX.matches(id) ||
+        !LocalPathSecurity.isValidDirectoryEntryName(id)
+    ) {
+        throw PluginException("非法插件 ID：$id")
+    }
+    return id
+}
 
 // 已装插件运行时视图（扫描产物）。
 data class InstalledPlugin(

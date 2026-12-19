@@ -1,6 +1,7 @@
-//! MCP 传输层：协议常量、HTTP Header 拼装、常驻复用的 Stdio 子进程池与 Legacy SSE 长连接池。
+//! MCP 传输层：协议常量、HTTP Header 拼装、常驻复用的 Stdio 子进程池（有界读取 + 取消回收）与 `McpToolAdapter`。
 
 use crate::mcp::{McpCallOptions, McpClient, McpRemoteTool, McpRpcError};
+use crate::process_os::Utf8StreamDecoder;
 use crate::registry::{Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
@@ -9,18 +10,19 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
-use tokio::sync::{oneshot, Mutex as AsyncMutex};
+use tokio::sync::Mutex as AsyncMutex;
+use tokio_util::sync::CancellationToken;
 
 pub const PROTOCOL_STATELESS: &str = "2026-07-28";
 pub const PROTOCOL_STREAMABLE: &str = "2025-11-25";
 pub const PROTOCOL_LEGACY_SSE: &str = "2024-11-05";
 pub const EXT_TASKS: &str = "io.modelcontextprotocol/tasks";
 pub const EXT_UI: &str = "io.modelcontextprotocol/ui";
+pub const MAX_MCP_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 
 pub(crate) fn client_capabilities_json() -> Value {
     json!({
@@ -175,7 +177,7 @@ struct StdioConn {
     command_sig: (String, Vec<String>),
     child: Child,
     stdin: ChildStdin,
-    reader: tokio::io::Lines<BufReader<ChildStdout>>,
+    reader: BufReader<ChildStdout>,
     stderr_tail: Arc<Mutex<String>>,
     next_id: i64,
 }
@@ -194,7 +196,7 @@ impl std::fmt::Debug for StdioPool {
 }
 
 impl StdioPool {
-    fn slot(&self, server_id: &str) -> Arc<AsyncMutex<Option<StdioConn>>> {
+    fn slot(&self, server_id: &str) -> StdioConnSlot {
         let mut g = self.conns.lock().expect("stdio pool lock poisoned");
         g.entry(server_id.to_string())
             .or_insert_with(|| Arc::new(AsyncMutex::new(None)))
@@ -208,11 +210,31 @@ impl StdioPool {
             .ok()
             .and_then(|mut g| g.remove(server_id));
         if let Some(slot) = removed {
-            tokio::spawn(async move {
-                if let Some(mut c) = slot.lock().await.take() {
-                    let _ = c.child.kill().await;
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn(async move {
+                    if let Some(mut c) = slot.lock().await.take() {
+                        let _ = c.child.kill().await;
+                    }
+                });
+            } else if let Ok(mut guard) = slot.try_lock() {
+                if let Some(mut c) = guard.take() {
+                    let _ = c.child.start_kill();
                 }
-            });
+            }
+        }
+    }
+
+    pub async fn shutdown(&self) {
+        let slots: Vec<StdioConnSlot> = self
+            .conns
+            .lock()
+            .ok()
+            .map(|mut g| g.drain().map(|(_, s)| s).collect())
+            .unwrap_or_default();
+        for slot in slots {
+            if let Some(mut conn) = slot.lock().await.take() {
+                let _ = conn.child.kill().await;
+            }
         }
     }
 
@@ -223,11 +245,21 @@ impl StdioPool {
         params: Value,
         opts: &McpCallOptions,
     ) -> Result<Value, String> {
+        if opts.cancel.as_ref().is_some_and(CancellationToken::is_cancelled) {
+            return Err("MCP Stdio 请求已取消。".to_string());
+        }
         if server.command.trim().is_empty() {
             return Err(format!("MCP Stdio 服务器「{}」未配置命令。", server.name));
         }
         let slot = self.slot(&server.id);
-        let mut guard = slot.lock().await;
+        let mut guard = match opts.cancel.as_ref() {
+            Some(tok) => tokio::select! {
+                biased;
+                _ = tok.cancelled() => return Err("MCP Stdio 请求已取消。".to_string()),
+                g = slot.lock() => g,
+            },
+            None => slot.lock().await,
+        };
         let sig = (server.command.trim().to_string(), server.args.clone());
 
         // 若复用连接已存在但命令变更或已退出，则销毁重建
@@ -240,14 +272,18 @@ impl StdioPool {
             }
         }
 
-        // 首次连接或断线重连时执行 initialize + initialized 握手；出错时携带 stderr 诊断
+        // 首次连接或断线重连时执行 initialize + initialized 握手；出错/取消/超时立即摘除并强杀失步连接
         let mut attempt = 0u8;
         loop {
             attempt += 1;
-            if guard.is_none() {
-                *guard = Some(spawn_and_init_stdio(server, sig.clone()).await?);
+            if opts.cancel.as_ref().is_some_and(CancellationToken::is_cancelled) {
+                return Err("MCP Stdio 请求已取消。".to_string());
             }
-            let conn = guard.as_mut().expect("stdio conn initialized");
+            // 先取出连接所有权，确保 Future 被外层 Drop 或取消时绝不把失步连接留回连接池
+            let mut conn = match guard.take() {
+                Some(existing) => existing,
+                None => spawn_and_init_stdio(server, sig.clone(), opts.cancel.as_ref()).await?,
+            };
             let req_id = conn.next_id;
             conn.next_id += 1;
             let call_req = json!({
@@ -256,33 +292,37 @@ impl StdioPool {
                 "method": method,
                 "params": params,
             });
-            let write_res = async {
+            let timeout = opts.timeout.unwrap_or(Duration::from_secs(30));
+            let io_fut = async {
                 conn.stdin
                     .write_all(format!("{call_req}\n").as_bytes())
                     .await
                     .map_err(|e| e.to_string())?;
                 conn.stdin.flush().await.map_err(|e| e.to_string())?;
-                read_jsonrpc_id(
-                    &mut conn.reader,
-                    req_id,
-                    opts.timeout.unwrap_or(Duration::from_secs(30)),
-                )
-                .await
-            }
-            .await;
+                read_jsonrpc_id(&mut conn.reader, req_id, timeout, opts.cancel.as_ref()).await
+            };
+            let write_res = match opts.cancel.as_ref() {
+                Some(tok) => tokio::select! {
+                    biased;
+                    _ = tok.cancelled() => Err("MCP Stdio 请求已取消。".to_string()),
+                    r = io_fut => r,
+                },
+                None => io_fut.await,
+            };
 
             match write_res {
                 Ok(resp) => {
                     let tail = Arc::clone(&conn.stderr_tail);
+                    *guard = Some(conn);
                     return extract_rpc_result(resp).map_err(|e| attach_stderr(e, &tail));
                 }
                 Err(err) => {
                     let tail = Arc::clone(&conn.stderr_tail);
-                    if let Some(mut broken) = guard.take() {
-                        let _ = broken.child.kill().await;
-                    }
-                    // 仅对复用旧连接首次遇到断管重试一次；新起进程失败直接返回带 stderr 错误
-                    if attempt == 1 && req_id > 2 {
+                    let _ = conn.child.kill().await;
+                    let was_cancelled =
+                        opts.cancel.as_ref().is_some_and(CancellationToken::is_cancelled);
+                    // 取消或超时不盲目重试；仅对复用旧连接首次遇到断管重试一次
+                    if !was_cancelled && attempt == 1 && req_id > 2 && !err.contains("超时") {
                         continue;
                     }
                     return Err(attach_stderr(err, &tail));
@@ -295,13 +335,23 @@ impl StdioPool {
 async fn spawn_and_init_stdio(
     _server: &McpServer,
     sig: (String, Vec<String>),
+    cancel: Option<&CancellationToken>,
 ) -> Result<StdioConn, String> {
-    let mut child = Command::new(&sig.0)
-        .args(&sig.1)
+    if cancel.is_some_and(CancellationToken::is_cancelled) {
+        return Err("MCP Stdio 请求已取消。".to_string());
+    }
+    let mut cmd = Command::new(&sig.0);
+    cmd.args(&sig.1)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
+        .kill_on_drop(true);
+    #[cfg(target_os = "windows")]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd
         .spawn()
         .map_err(|e| format!("启动 MCP Stdio 进程失败：{e}"))?;
 
@@ -310,23 +360,19 @@ async fn spawn_and_init_stdio(
         let tail = Arc::clone(&stderr_tail);
         tokio::spawn(async move {
             let mut buf = [0u8; 1024];
+            let mut decoder = Utf8StreamDecoder::default();
             while let Ok(n) = err_pipe.read(&mut buf).await {
                 if n == 0 {
                     break;
                 }
-                let chunk = String::from_utf8_lossy(&buf[..n]);
-                if let Ok(mut guard) = tail.lock() {
-                    guard.push_str(&chunk);
-                    if guard.len() > 4096 {
-                        let cut = guard.len() - 4096;
-                        let safe = guard
-                            .char_indices()
-                            .find(|(i, _)| *i >= cut)
-                            .map(|(i, _)| i)
-                            .unwrap_or(guard.len());
-                        guard.drain(..safe);
-                    }
+                let chunk = decoder.push(&buf[..n]);
+                if !chunk.is_empty() {
+                    append_bounded_tail(&tail, &chunk, 4096);
                 }
+            }
+            let rem = decoder.finish();
+            if !rem.is_empty() {
+                append_bounded_tail(&tail, &rem, 4096);
             }
         })
     });
@@ -339,7 +385,7 @@ async fn spawn_and_init_stdio(
         .stdout
         .take()
         .ok_or_else(|| "无法获取 MCP Stdio stdout".to_string())?;
-    let mut reader = BufReader::new(stdout).lines();
+    let mut reader = BufReader::new(stdout);
 
     let init_res: Result<(), String> = async {
         let init_req = json!({
@@ -357,7 +403,7 @@ async fn spawn_and_init_stdio(
             .await
             .map_err(|e| e.to_string())?;
         stdin.flush().await.map_err(|e| e.to_string())?;
-        let _ = read_jsonrpc_id(&mut reader, 1, Duration::from_secs(30)).await?;
+        let _ = read_jsonrpc_id(&mut reader, 1, Duration::from_secs(30), cancel).await?;
         let notif = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
         stdin
             .write_all(format!("{notif}\n").as_bytes())
@@ -386,6 +432,21 @@ async fn spawn_and_init_stdio(
     })
 }
 
+fn append_bounded_tail(tail: &Arc<Mutex<String>>, chunk: &str, max_bytes: usize) {
+    if let Ok(mut guard) = tail.lock() {
+        guard.push_str(chunk);
+        if guard.len() > max_bytes {
+            let cut = guard.len() - max_bytes;
+            let safe = guard
+                .char_indices()
+                .find(|(i, _)| *i >= cut)
+                .map(|(i, _)| i)
+                .unwrap_or(guard.len());
+            guard.drain(..safe);
+        }
+    }
+}
+
 fn attach_stderr(msg: String, tail: &Arc<Mutex<String>>) -> String {
     let diag = tail
         .lock()
@@ -399,13 +460,53 @@ fn attach_stderr(msg: String, tail: &Arc<Mutex<String>>) -> String {
     }
 }
 
+/// 读取单行 Stdio 输出，严格封顶 `max_bytes`（16 MiB），防止恶意无换行长输出 OOM。
+async fn read_bounded_line(
+    reader: &mut BufReader<ChildStdout>,
+    max_bytes: usize,
+) -> Result<Option<String>, String> {
+    let mut buf = Vec::new();
+    loop {
+        let available = reader
+            .fill_buf()
+            .await
+            .map_err(|e| format!("读取 MCP Stdio 输出失败：{e}"))?;
+        if available.is_empty() {
+            if buf.is_empty() {
+                return Ok(None);
+            }
+            return Ok(Some(String::from_utf8_lossy(&buf).into_owned()));
+        }
+        if let Some(nl) = available.iter().position(|&b| b == b'\n') {
+            let take = nl + 1;
+            if buf.len().saturating_add(take) > max_bytes {
+                return Err(format!(
+                    "MCP Stdio 单行响应超过上限（{max_bytes} 字节），已拒绝读取。"
+                ));
+            }
+            buf.extend_from_slice(&available[..take]);
+            reader.consume(take);
+            return Ok(Some(String::from_utf8_lossy(&buf).into_owned()));
+        }
+        let len = available.len();
+        if buf.len().saturating_add(len) > max_bytes {
+            return Err(format!(
+                "MCP Stdio 单行响应超过上限（{max_bytes} 字节），已拒绝读取。"
+            ));
+        }
+        buf.extend_from_slice(available);
+        reader.consume(len);
+    }
+}
+
 async fn read_jsonrpc_id(
-    reader: &mut tokio::io::Lines<BufReader<ChildStdout>>,
+    reader: &mut BufReader<ChildStdout>,
     expected_id: i64,
     timeout: Duration,
+    cancel: Option<&CancellationToken>,
 ) -> Result<Value, String> {
-    tokio::time::timeout(timeout, async {
-        while let Ok(Some(line)) = reader.next_line().await {
+    let read_loop = async {
+        while let Some(line) = read_bounded_line(reader, MAX_MCP_MESSAGE_BYTES).await? {
             let trimmed = line.trim();
             if trimmed.is_empty() {
                 continue;
@@ -417,277 +518,20 @@ async fn read_jsonrpc_id(
             }
         }
         Err("MCP Stdio 连接提前结束，未收到响应。".to_string())
-    })
-    .await
-    .map_err(|_| "MCP Stdio 响应超时。".to_string())?
-}
-
-// ── 常驻复用 Legacy SSE 长连接池 ──────────────────────────────────────────────
-
-struct SseConn {
-    url: String,
-    post_url: String,
-    next_id: AtomicI64,
-    pending: Arc<Mutex<HashMap<i64, oneshot::Sender<Value>>>>,
-    alive: Arc<std::sync::atomic::AtomicBool>,
-    reader_task: tokio::task::JoinHandle<()>,
-}
-
-impl Drop for SseConn {
-    fn drop(&mut self) {
-        self.reader_task.abort();
-    }
-}
-
-type SseConnSlot = Arc<AsyncMutex<Option<SseConn>>>;
-
-#[derive(Default, Clone)]
-pub(crate) struct SsePool {
-    conns: Arc<Mutex<HashMap<String, SseConnSlot>>>,
-}
-
-impl std::fmt::Debug for SsePool {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SsePool").finish()
-    }
-}
-
-impl SsePool {
-    fn slot(&self, server_id: &str) -> Arc<AsyncMutex<Option<SseConn>>> {
-        let mut g = self.conns.lock().expect("sse pool lock poisoned");
-        g.entry(server_id.to_string())
-            .or_insert_with(|| Arc::new(AsyncMutex::new(None)))
-            .clone()
-    }
-
-    pub fn invalidate(&self, server_id: &str) {
-        if let Ok(mut g) = self.conns.lock() {
-            g.remove(server_id);
-        }
-    }
-
-    pub async fn rpc(
-        &self,
-        http: &mio_llm::TracedHttpClient,
-        server: &McpServer,
-        method: &str,
-        params: Value,
-        opts: &McpCallOptions,
-    ) -> Result<Value, McpRpcError> {
-        let validated_url =
-            mio_llm::validate_http_url(&server.url, "MCP 服务 URL").map_err(McpRpcError::plain)?;
-        let base_url = validated_url.as_str();
-        let slot = self.slot(&server.id);
-        let timeout = opts.timeout.unwrap_or(Duration::from_secs(60));
-        let (post_url, req_id, rx, pending_ref) = {
-            let mut guard = slot.lock().await;
-            let stale = guard.as_ref().is_some_and(|c| {
-                c.url != base_url || !c.alive.load(Ordering::Relaxed) || c.reader_task.is_finished()
-            });
-            if stale {
-                guard.take();
-            }
-            if guard.is_none() {
-                *guard = Some(connect_and_init_sse(http, server, opts).await?);
-            }
-            let conn = guard.as_ref().expect("sse conn ready");
-            let id = conn.next_id.fetch_add(1, Ordering::Relaxed);
-            let (tx, rx) = oneshot::channel();
-            conn.pending.lock().unwrap().insert(id, tx);
-            (conn.post_url.clone(), id, rx, Arc::clone(&conn.pending))
-        };
-
-        let post_headers = build_http_headers(
-            server,
-            opts,
-            None,
-            Some(PROTOCOL_LEGACY_SSE),
-            Some(method),
-            None,
-        );
-        let call_resp = http
-            .post(&post_url)
-            .headers(post_headers)
-            .timeout(timeout)
-            .json(&json!({
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "method": method,
-                "params": params,
-            }))
-            .send()
-            .await
-            .map_err(|e| {
-                pending_ref.lock().unwrap().remove(&req_id);
-                McpRpcError::plain(format!("MCP SSE POST 请求失败：{e}"))
-            })?;
-        if !call_resp.status().is_success() {
-            pending_ref.lock().unwrap().remove(&req_id);
-            let status = call_resp.status();
-            let www_auth = extract_www_authenticate(call_resp.headers());
-            let detail = call_resp.read_error_body().await;
-            return Err(http_status_error(status, www_auth, &detail));
-        }
-        if let Ok(direct_text) = call_resp.text().await {
-            if let Ok(v) = serde_json::from_str::<Value>(direct_text.trim()) {
-                if v.get("result").is_some() || v.get("error").is_some() {
-                    pending_ref.lock().unwrap().remove(&req_id);
-                    return extract_rpc_result(v).map_err(McpRpcError::plain);
-                }
-            }
-        }
-        let parsed = tokio::time::timeout(timeout, rx)
-            .await
-            .map_err(|_| {
-                pending_ref.lock().unwrap().remove(&req_id);
-                McpRpcError::plain("等待 MCP SSE 响应超时。")
-            })?
-            .map_err(|_| McpRpcError::plain("MCP SSE 流提前关闭，未收到目标响应。"))?;
-        extract_rpc_result(parsed).map_err(McpRpcError::plain)
-    }
-}
-
-async fn connect_and_init_sse(
-    http: &mio_llm::TracedHttpClient,
-    server: &McpServer,
-    opts: &McpCallOptions,
-) -> Result<SseConn, McpRpcError> {
-    let base_url = server.url.trim().to_string();
-    let timeout = opts.timeout.unwrap_or(Duration::from_secs(60));
-    let mut get_headers = build_http_headers(server, opts, None, Some(PROTOCOL_LEGACY_SSE), None, None);
-    get_headers.insert(
-        reqwest::header::ACCEPT,
-        HeaderValue::from_static("text/event-stream"),
-    );
-    let mut sse_resp = http
-        .get(&base_url)
-        .headers(get_headers)
-        .timeout(timeout)
-        .send()
-        .await
-        .map_err(|e| McpRpcError::plain(format!("MCP SSE 连接失败：{e}")))?;
-    if !sse_resp.status().is_success() {
-        let status = sse_resp.status();
-        let www_auth = extract_www_authenticate(sse_resp.headers());
-        let detail = sse_resp.read_error_body().await;
-        return Err(http_status_error(status, www_auth, &detail));
-    }
-
-    let mut sse_buf = String::new();
-    let mut current_event = String::new();
-    let endpoint_raw = tokio::time::timeout(Duration::from_secs(15), async {
-        loop {
-            if let Some(ep) = take_sse_endpoint(&mut sse_buf, &mut current_event) {
-                return Ok(ep);
-            }
-            match sse_resp.chunk().await {
-                Ok(Some(chunk)) => sse_buf.push_str(&String::from_utf8_lossy(&chunk)),
-                Ok(None) => return Err("MCP SSE 流在返回 endpoint 前已关闭。".to_string()),
-                Err(e) => return Err(format!("读取 MCP SSE endpoint 失败：{e}")),
-            }
-        }
-    })
-    .await
-    .map_err(|_| McpRpcError::plain("等待 MCP SSE endpoint 超时。"))?
-    .map_err(McpRpcError::plain)?;
-
-    let post_url = reqwest::Url::parse(&base_url)
-        .and_then(|u| u.join(endpoint_raw.trim()))
-        .map(|u| u.to_string())
-        .unwrap_or(endpoint_raw);
-
-    let pending: Arc<Mutex<HashMap<i64, oneshot::Sender<Value>>>> = Arc::new(Mutex::new(HashMap::new()));
-    let alive = Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let pending_bg = Arc::clone(&pending);
-    let alive_bg = Arc::clone(&alive);
-    let reader_task = tokio::spawn(async move {
-        let mut buf = sse_buf;
-        drain_sse_messages(&mut buf, &pending_bg);
-        while let Ok(Some(chunk)) = sse_resp.chunk().await {
-            buf.push_str(&String::from_utf8_lossy(&chunk));
-            drain_sse_messages(&mut buf, &pending_bg);
-        }
-        alive_bg.store(false, Ordering::Relaxed);
-        pending_bg.lock().unwrap().clear();
-    });
-
-    let post_headers = build_http_headers(
-        server,
-        opts,
-        None,
-        Some(PROTOCOL_LEGACY_SSE),
-        Some("initialize"),
-        None,
-    );
-    let init_req = json!({
-        "jsonrpc": "2.0",
-        "id": 1,
-        "method": "initialize",
-        "params": {
-            "protocolVersion": PROTOCOL_LEGACY_SSE,
-            "capabilities": client_capabilities_json(),
-            "clientInfo": { "name": "mio-rs", "version": "0.1.0" }
-        }
-    });
-    let _ = http
-        .post(&post_url)
-        .headers(post_headers.clone())
-        .timeout(Duration::from_secs(15))
-        .json(&init_req)
-        .send()
-        .await;
-    let _ = http
-        .post(&post_url)
-        .headers(post_headers)
-        .timeout(Duration::from_secs(10))
-        .json(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
-        .send()
-        .await;
-
-    Ok(SseConn {
-        url: base_url,
-        post_url,
-        next_id: AtomicI64::new(2),
-        pending,
-        alive,
-        reader_task,
-    })
-}
-
-fn take_sse_endpoint(buf: &mut String, current_event: &mut String) -> Option<String> {
-    while let Some(pos) = buf.find('\n') {
-        let line = buf.drain(..=pos).collect::<String>();
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            current_event.clear();
-            continue;
-        }
-        if let Some(ev) = trimmed.strip_prefix("event:") {
-            *current_event = ev.trim().to_string();
-        } else if let Some(data) = trimmed.strip_prefix("data:") {
-            let payload = data.trim();
-            if current_event.eq_ignore_ascii_case("endpoint") && !payload.is_empty() {
-                return Some(payload.to_string());
-            }
-        }
-    }
-    None
-}
-
-fn drain_sse_messages(buf: &mut String, pending: &Mutex<HashMap<i64, oneshot::Sender<Value>>>) {
-    while let Some(pos) = buf.find('\n') {
-        let line = buf.drain(..=pos).collect::<String>();
-        let trimmed = line.trim();
-        if let Some(data) = trimmed.strip_prefix("data:") {
-            let payload = data.trim();
-            if let Ok(val) = serde_json::from_str::<Value>(payload) {
-                if let Some(id) = val.get("id").and_then(Value::as_i64) {
-                    if let Some(tx) = pending.lock().unwrap().remove(&id) {
-                        let _ = tx.send(val);
-                    }
-                }
-            }
-        }
+    };
+    let sleep = tokio::time::sleep(timeout);
+    tokio::pin!(sleep);
+    match cancel {
+        Some(tok) => tokio::select! {
+            biased;
+            _ = tok.cancelled() => Err("MCP Stdio 请求已取消。".to_string()),
+            r = read_loop => r,
+            _ = &mut sleep => Err("MCP Stdio 响应超时。".to_string()),
+        },
+        None => tokio::select! {
+            r = read_loop => r,
+            _ = &mut sleep => Err("MCP Stdio 响应超时。".to_string()),
+        },
     }
 }
 
@@ -717,14 +561,18 @@ impl Tool for McpToolAdapter {
         }
     }
 
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        let opts = McpCallOptions {
+            cancel: Some(ctx.cancel.clone()),
+            ..McpCallOptions::default()
+        };
         match self
             .client
-            .call_tool(&self.server, &self.remote.name, args)
+            .call_tool_with_options(&self.server, &self.remote.name, args, &opts)
             .await
         {
             Ok(res) => res,
-            Err(e) => ToolResult::err(e),
+            Err(e) => ToolResult::err(e.message),
         }
     }
 }

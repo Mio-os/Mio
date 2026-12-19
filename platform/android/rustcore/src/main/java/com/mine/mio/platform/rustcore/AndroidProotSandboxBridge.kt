@@ -1,14 +1,10 @@
 package com.mine.mio.platform.rustcore
 
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -45,21 +41,22 @@ data class PrivilegedExecResult(
 )
 
 internal object AndroidProotSandboxBridge {
+    internal const val MAX_PRIVILEGED_OUTPUT_BYTES: Int = 256 * 1024
+    internal const val OUTPUT_TRUNCATION_MARKER: String =
+        "\n... [truncated: output exceeded 256 KiB JNI limit]"
+
     fun handleProotLaunchSpec(
         payload: JsonObject,
         provider: ((ProotLaunchRequest) -> ProotLaunchSpecResult)?,
     ): JsonElement {
         val fn = provider ?: error("手机端未注入 PRoot 容器启动器，请先到「设置 → 工作环境」安装 Linux 容器。")
         val req = ProotLaunchRequest(
-            workenvId = payload["workenvId"]
-                ?.takeIf { it !is JsonNull }
-                ?.jsonPrimitive?.content
-                ?.takeIf { it.isNotBlank() },
-            sandboxRoot = payload.safeStr("sandboxRoot"),
-            cwd = payload.safeStr("cwd"),
-            command = payload.safeStr("command"),
-            sandboxStrict = payload["sandboxStrict"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull ?: true,
-            allowNetwork = payload["allowNetwork"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull ?: true,
+            workenvId = payload.optStr("workenvId"),
+            sandboxRoot = payload.str("sandboxRoot"),
+            cwd = payload.str("cwd"),
+            command = payload.str("command"),
+            sandboxStrict = payload.optBool("sandboxStrict") ?: true,
+            allowNetwork = payload.optBool("allowNetwork") ?: true,
         )
         val spec = fn(req)
         return buildJsonObject {
@@ -77,24 +74,61 @@ internal object AndroidProotSandboxBridge {
     ): JsonElement {
         val fn = provider ?: error("当前节点未注入 Android 特权 Shell 执行器（ADB / Root）。")
         val req = PrivilegedExecRequest(
-            target = payload.safeStr("target"),
-            workenvId = payload["workenvId"]
-                ?.takeIf { it !is JsonNull }
-                ?.jsonPrimitive?.content
-                ?.takeIf { it.isNotBlank() },
-            sandboxRoot = payload.safeStr("sandboxRoot"),
-            cwd = payload.safeStr("cwd"),
-            command = payload.safeStr("command"),
-            timeoutMs = payload["timeoutMs"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull ?: 15_000L,
+            target = payload.str("target"),
+            workenvId = payload.optStr("workenvId"),
+            sandboxRoot = payload.str("sandboxRoot"),
+            cwd = payload.str("cwd"),
+            command = payload.str("command"),
+            timeoutMs = payload.optLong("timeoutMs") ?: 15_000L,
         )
         val out = fn(req)
         return buildJsonObject {
             put("exitCode", out.exitCode)
-            put("output", out.output)
+            put("output", capBridgeOutput(out.output))
             put("timedOut", out.timedOut)
         }
     }
 
-    private fun JsonObject.safeStr(key: String): String =
-        (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content.orEmpty()
+    /**
+     * 按 UTF-8 字节上限截断经 JNI 回传的 Shell 输出（默认 256 KiB），避免大输出导致 ART OOM。
+     * 在完整 Unicode 码点边界截断，绝不拆裂 UTF-16 代理对或多字节 UTF-8 字符。
+     */
+    internal fun capBridgeOutput(
+        raw: String,
+        maxBytes: Int = MAX_PRIVILEGED_OUTPUT_BYTES,
+    ): String {
+        if (maxBytes <= 0 || raw.isEmpty()) return ""
+        if (raw.length <= maxBytes / 3) return raw
+
+        val markerBytes = OUTPUT_TRUNCATION_MARKER.toByteArray(Charsets.UTF_8).size
+        val contentBudget = (maxBytes - markerBytes).coerceAtLeast(0)
+        var totalBytes = 0
+        var cutIndex = 0
+        var i = 0
+        while (i < raw.length) {
+            val cp = Character.codePointAt(raw, i)
+            val charCount = Character.charCount(cp)
+            val cpBytes = utf8ByteLength(cp)
+            if (totalBytes + cpBytes > maxBytes) {
+                return if (maxBytes < markerBytes) {
+                    OUTPUT_TRUNCATION_MARKER.take(maxBytes)
+                } else {
+                    raw.substring(0, cutIndex) + OUTPUT_TRUNCATION_MARKER
+                }
+            }
+            totalBytes += cpBytes
+            i += charCount
+            if (totalBytes <= contentBudget) {
+                cutIndex = i
+            }
+        }
+        return raw
+    }
+
+    private fun utf8ByteLength(codePoint: Int): Int = when {
+        codePoint <= 0x7F -> 1
+        codePoint <= 0x7FF -> 2
+        codePoint <= 0xFFFF -> 3
+        else -> 4
+    }
 }

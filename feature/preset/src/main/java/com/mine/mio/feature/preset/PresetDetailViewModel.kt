@@ -29,6 +29,7 @@ class PresetDetailViewModel(
     val events: SharedFlow<AppSnackbarNotice> = _events.asSharedFlow()
 
     private var seeded = false
+    private var editRevision = 0L
 
     private fun notifyError(message: String) {
         _events.tryEmit(AppSnackbarNotice(message, AppSnackbarType.Error))
@@ -50,7 +51,11 @@ class PresetDetailViewModel(
         _uiState.value.entries.firstOrNull { it.entryIndex == entryIndex }
 
     fun load(presetId: String) = viewModelScope.launch {
-        if (_uiState.value.presetId != presetId) {
+        val current = _uiState.value
+        if (current.presetId == presetId && current.dirty) return@launch
+        if (current.presetId != presetId) {
+            seeded = false
+            editRevision = 0L
             _uiState.value = PresetDetailUiState(presetId = presetId)
         }
         val full = guardedPresetCall(TAG, "load(presetId=$presetId)", { e ->
@@ -61,6 +66,8 @@ class PresetDetailViewModel(
         }) {
             repository.getById(presetId)
         } ?: return@launch
+        val latest = _uiState.value
+        if (latest.presetId != presetId || latest.dirty) return@launch
         _uiState.value = PresetDetailUiState(
             presetId = full.id,
             name = full.name,
@@ -72,26 +79,36 @@ class PresetDetailViewModel(
         )
     }
 
-    fun onSquashChange(enabled: Boolean) = _uiState.update {
-        it.copy(squashSystemMessages = enabled, dirty = true, errorMessage = null)
+    fun onSquashChange(enabled: Boolean) {
+        editRevision += 1
+        _uiState.update {
+            it.copy(squashSystemMessages = enabled, dirty = true, errorMessage = null)
+        }
     }
 
-    fun onNameChange(name: String) = _uiState.update {
-        it.copy(name = name, dirty = true, errorMessage = null)
+    fun onNameChange(name: String) {
+        editRevision += 1
+        _uiState.update {
+            it.copy(name = name, dirty = true, errorMessage = null)
+        }
     }
 
-    fun onToggleEntry(identifier: String, enabled: Boolean) = _uiState.update { state ->
-        state.copy(
-            entries = state.entries.map { if (it.identifier == identifier) it.copy(enabled = enabled) else it },
-            dirty = true,
-            errorMessage = null,
-        )
+    fun onToggleEntry(identifier: String, enabled: Boolean) {
+        editRevision += 1
+        _uiState.update { state ->
+            state.copy(
+                entries = state.entries.map { if (it.identifier == identifier) it.copy(enabled = enabled) else it },
+                dirty = true,
+                errorMessage = null,
+            )
+        }
     }
 
     fun onMountEntry(identifier: String) = _uiState.update { state ->
         val entries = state.entries.toMutableList()
         val index = entries.indexOfFirst { it.identifier == identifier }
         if (index == -1) return@update state
+        editRevision += 1
         val entry = entries.removeAt(index).copy(mounted = true, enabled = false)
         entries.add(0, entry)
         state.copy(entries = normalizeEntryOrder(entries), dirty = true, errorMessage = null)
@@ -100,6 +117,7 @@ class PresetDetailViewModel(
     fun onUnmountEntry(identifier: String) = _uiState.update { state ->
         val target = state.entries.firstOrNull { it.identifier == identifier } ?: return@update state
         if (target.systemPrompt) return@update state
+        editRevision += 1
         state.copy(
             entries = normalizeEntryOrder(
                 state.entries.map { if (it.identifier == identifier) it.copy(mounted = false, enabled = false) else it },
@@ -112,6 +130,7 @@ class PresetDetailViewModel(
     fun onDeleteEntry(identifier: String) = _uiState.update { state ->
         val target = state.entries.firstOrNull { it.identifier == identifier } ?: return@update state
         if (target.systemPrompt) return@update state
+        editRevision += 1
         state.copy(
             entries = normalizeEntryOrder(state.entries.filterNot { it.identifier == identifier }),
             dirty = true,
@@ -124,26 +143,38 @@ class PresetDetailViewModel(
         if (fromIndex !in mounted.indices || toIndex !in mounted.indices || fromIndex == toIndex) {
             return@update state
         }
+        editRevision += 1
         mounted.add(toIndex, mounted.removeAt(fromIndex))
         state.copy(entries = normalizeEntryOrder(mounted + state.unmounted), dirty = true, errorMessage = null)
     }
 
-    fun onCreateEntry() = _uiState.update { state ->
-        val identifier = UUID.randomUUID().toString()
-        val entry = PresetEntry(
-            entryIndex = state.entries.size,
-            identifier = identifier,
-            name = "新建条目",
-            enabled = false,
-            mounted = true,
-        )
-        state.copy(entries = normalizeEntryOrder(state.entries + entry), dirty = true, errorMessage = null)
+    fun onCreateEntry() {
+        editRevision += 1
+        _uiState.update { state ->
+            val identifier = UUID.randomUUID().toString()
+            val entry = PresetEntry(
+                entryIndex = state.entries.size,
+                identifier = identifier,
+                name = "新建条目",
+                enabled = false,
+                mounted = true,
+            )
+            state.copy(entries = normalizeEntryOrder(state.entries + entry), dirty = true, errorMessage = null)
+        }
     }
 
-    // 脏草稿整组落库：true = 已落库或无需保存；false = 写库失败（保留脏态与错误提示，不崩退）。
+    // 脏草稿整组落库：true = 已落库或无需保存；false = 校验不通过或写库失败（保留脏态与错误提示，不崩退）。
     suspend fun saveIfDirty(): Boolean {
         val state = _uiState.value
         if (!state.loaded || !state.dirty) return true
+        val trimmedName = state.name.trim()
+        if (trimmedName.isEmpty()) {
+            val msg = ERR_PRESET_NAME_REQUIRED
+            _uiState.update { it.copy(errorMessage = msg) }
+            notifyError(msg)
+            return false
+        }
+        val savedRevision = editRevision
         return guardedPresetCall(TAG, "saveIfDirty(presetId=${state.presetId})", { e ->
             val msg = formatPresetError(e, "保存预设失败")
             _uiState.update { it.copy(errorMessage = msg) }
@@ -153,13 +184,19 @@ class PresetDetailViewModel(
             repository.upsert(
                 TavernPreset(
                     id = state.presetId,
-                    name = state.name.trim(),
+                    name = trimmedName,
                     squashSystemMessages = state.squashSystemMessages,
                     entries = state.entries,
                 ),
             )
-            _uiState.update { it.copy(dirty = false, errorMessage = null) }
-            true
+            val stillDirty = editRevision != savedRevision
+            _uiState.update {
+                it.copy(
+                    dirty = stillDirty,
+                    errorMessage = null,
+                )
+            }
+            !stillDirty
         }
     }
 
@@ -169,5 +206,6 @@ class PresetDetailViewModel(
 
     private companion object {
         const val TAG = "PresetDetailViewModel"
+        const val ERR_PRESET_NAME_REQUIRED = "请填写预设名称"
     }
 }

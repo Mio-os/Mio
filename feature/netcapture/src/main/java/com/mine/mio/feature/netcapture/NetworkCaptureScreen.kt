@@ -8,14 +8,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.R as DesignR
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -32,6 +35,12 @@ fun NetworkCaptureScreen(
     onEntryClick: (NetworkLogEntry) -> Unit = {},
 ) {
     val entries by viewModel.entries.collectAsStateWithLifecycle()
+    val snackbarState = rememberAppSnackbarState()
+    LaunchedEffect(viewModel) {
+        viewModel.errors.collect { message ->
+            snackbarState.show(message, AppSnackbarType.Error)
+        }
+    }
 
     NetworkCaptureContent(
         entries = entries,

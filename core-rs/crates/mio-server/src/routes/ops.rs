@@ -1,33 +1,32 @@
 //! 媒体签名直链、纯标准 ZIP 备份、工具目录与联网搜索路由（1:1 对齐 JVM 契约）。
 
+use crate::routes::ops_backup::backup_routes;
 use crate::web_auth::WebAuthManager;
 use crate::{bad_request, internal_error, not_found, percent_encode_query, AppState};
-use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, Extension, Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::header::{
-    ACCEPT_RANGES, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, IF_NONE_MATCH, RANGE,
+    ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_SECURITY_POLICY,
+    CONTENT_TYPE, ETAG, IF_NONE_MATCH, RANGE, X_CONTENT_TYPE_OPTIONS,
 };
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use base64::Engine;
-use futures_util::StreamExt;
 use mio_kernel::{parse_single_byte_range, MediaStore};
 use mio_model::{
-    invalidate_scopes, ApiError, BoolResponseDto, CloudOutputDto, ConnectR2Dto, IdListDto,
-    IntValueDto, MediaPublishCreationDto, MediaUploadDto, MediaUploadResponseDto,
-    SignedMediaUrlDto, ToolDescriptionOverrideDto, WebSearchExecuteDto, WebSearchSaveDto,
-    WebSearchToggleDto, API_PREFIX,
+    invalidate_scopes, BoolResponseDto, CloudOutputDto, ConnectR2Dto, IdListDto, IntValueDto,
+    MediaPublishCreationDto, MediaUploadDto, MediaUploadResponseDto, SignedMediaUrlDto,
+    ToolDescriptionOverrideDto, WebSearchExecuteDto, WebSearchSaveDto, WebSearchToggleDto,
+    API_PREFIX,
 };
-use mio_session::BackupEngine;
 use serde::Deserialize;
 use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const MEDIA_SIGN_TTL_SEC: i64 = 300;
-const MAX_BACKUP_UPLOAD_BYTES: usize = 1024 * 1024 * 1024;
+const MEDIA_CSP_HEADER: &str = "default-src 'none'; sandbox";
 
 pub fn ops_routes() -> Router<Arc<AppState>> {
     Router::new()
@@ -43,17 +42,7 @@ pub fn ops_routes() -> Router<Arc<AppState>> {
         .route("/media/content", get(serve_media_content))
         .route("/media/images/delete", post(delete_media))
         // Pure Standard Unencrypted ZIP v3 Backup (all 5 JVM routes; 流式收发并放宽至 1 GiB)
-        .route("/backup/estimate", get(estimate_backup))
-        .route(
-            "/backup/inspect",
-            post(inspect_backup).layer(DefaultBodyLimit::max(MAX_BACKUP_UPLOAD_BYTES)),
-        )
-        .route("/backup/export", post(export_backup))
-        .route(
-            "/backup/import",
-            post(import_backup).layer(DefaultBodyLimit::max(MAX_BACKUP_UPLOAD_BYTES)),
-        )
-        .route("/backup/cancel", post(cancel_backup))
+        .merge(backup_routes())
         // Dynamic Tool Catalog & Description Overrides
         .route("/tools/catalog", get(get_tool_catalog))
         .route(
@@ -85,9 +74,15 @@ async fn upload_media(
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
         return bad_request("Invalid base64 payload");
     };
+    if bytes.is_empty() {
+        return bad_request("Empty media payload");
+    }
+    let Some(detected_mime) = detect_safe_media_mime(&bytes) else {
+        return bad_request("Unsupported or invalid media payload");
+    };
     let store = state.kernel.media().clone();
     let name = body.name;
-    let mime = body.mime;
+    let mime = sanitize_uploaded_media_mime(&body.mime, detected_mime);
     match tokio::task::spawn_blocking(move || store.upload(&name, &mime, &bytes)).await {
         Ok(Ok(entry)) => {
             state
@@ -117,16 +112,28 @@ async fn publish_creation_media(
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
         return bad_request("Invalid base64 payload");
     };
-    let mime = body.mime.clone();
+    if bytes.is_empty() {
+        return bad_request("Empty media payload");
+    }
+    let Some(detected_mime) = detect_safe_media_mime(&bytes) else {
+        return bad_request("Unsupported or invalid media payload");
+    };
+    let mime = sanitize_uploaded_media_mime(&body.mime, detected_mime);
     let source = body.source;
     let store = state.kernel.media().clone();
     let r2 = state.kernel.r2_media().clone();
     let bytes_for_r2 = bytes.clone();
     let r2_key = format!("creations/{}", uuid::Uuid::new_v4());
-    let uploaded = r2
+    let uploaded = match r2
         .put_if_absent_when_enabled(&r2_key, &bytes_for_r2, &mime)
         .await
-        .unwrap_or(false);
+    {
+        Ok(v) => v,
+        Err(err) => {
+            tracing::warn!(r2_key = %r2_key, error = %err, "发布创作媒体同步上传 R2 失败，已回退仅本地存储");
+            false
+        }
+    };
     let stored_r2_key = uploaded.then_some(r2_key);
     match tokio::task::spawn_blocking(move || {
         store.publish_creation_with_r2_key(&mime, &bytes, source, stored_r2_key)
@@ -242,7 +249,7 @@ async fn serve_media_content(
             }
         }
     };
-    let Ok(file_meta) = std::fs::metadata(&path) else {
+    let Ok(file_meta) = tokio::fs::metadata(&path).await else {
         return not_found(format!("Media '{reference}' file missing"));
     };
     let total_len = file_meta.len();
@@ -262,15 +269,14 @@ async fn serve_media_content(
     {
         return axum::response::Response::builder()
             .status(StatusCode::NOT_MODIFIED)
+            .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+            .header(CONTENT_SECURITY_POLICY, MEDIA_CSP_HEADER)
             .header(ACCEPT_RANGES, "bytes")
             .header(ETAG, &etag)
             .body(axum::body::Body::empty())
             .unwrap()
             .into_response();
     }
-
-    let content_type_val = axum::http::HeaderValue::from_str(&meta.mime)
-        .unwrap_or_else(|_| axum::http::HeaderValue::from_static("application/octet-stream"));
 
     if let Some(range_header) = headers
         .get(RANGE)
@@ -280,6 +286,8 @@ async fn serve_media_content(
         let Some((start, end)) = parse_single_byte_range(range_header, total_len) else {
             return axum::response::Response::builder()
                 .status(StatusCode::RANGE_NOT_SATISFIABLE)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(CONTENT_SECURITY_POLICY, MEDIA_CSP_HEADER)
                 .header(ACCEPT_RANGES, "bytes")
                 .header(ETAG, &etag)
                 .header(CONTENT_RANGE, format!("bytes */{total_len}"))
@@ -289,42 +297,193 @@ async fn serve_media_content(
         };
         let len = (end - start + 1) as usize;
         let path_clone = path.clone();
-        match tokio::task::spawn_blocking(move || -> std::io::Result<Vec<u8>> {
+        match tokio::task::spawn_blocking(move || -> std::io::Result<(Vec<u8>, Vec<u8>)> {
             let mut f = std::fs::File::open(path_clone)?;
+            let mut head = vec![0u8; 32];
+            let head_n = f.read(&mut head)?;
+            head.truncate(head_n);
             f.seek(SeekFrom::Start(start))?;
             let mut buf = vec![0u8; len];
             f.read_exact(&mut buf)?;
-            Ok(buf)
+            Ok((head, buf))
         })
         .await
         {
-            Ok(Ok(buf)) => axum::response::Response::builder()
-                .status(StatusCode::PARTIAL_CONTENT)
-                .header(CONTENT_TYPE, content_type_val)
-                .header(ACCEPT_RANGES, "bytes")
-                .header(ETAG, &etag)
-                .header(CONTENT_RANGE, format!("bytes {start}-{end}/{total_len}"))
-                .header(CONTENT_LENGTH, buf.len().to_string())
-                .body(axum::body::Body::from(buf))
-                .unwrap()
-                .into_response(),
+            Ok(Ok((head, buf))) => {
+                let (content_type_val, force_attachment) =
+                    resolve_safe_media_headers_with_magic(&meta.mime, &head);
+                let mut builder = axum::response::Response::builder()
+                    .status(StatusCode::PARTIAL_CONTENT)
+                    .header(CONTENT_TYPE, content_type_val)
+                    .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                    .header(CONTENT_SECURITY_POLICY, MEDIA_CSP_HEADER)
+                    .header(ACCEPT_RANGES, "bytes")
+                    .header(ETAG, &etag)
+                    .header(CONTENT_RANGE, format!("bytes {start}-{end}/{total_len}"))
+                    .header(CONTENT_LENGTH, buf.len().to_string());
+                if force_attachment {
+                    builder = builder.header(CONTENT_DISPOSITION, "attachment");
+                }
+                builder.body(axum::body::Body::from(buf)).unwrap().into_response()
+            }
             Ok(Err(e)) => internal_error(e.to_string()),
             Err(e) => internal_error(e.to_string()),
         }
     } else {
         match tokio::fs::read(&path).await {
-            Ok(bytes) => axum::response::Response::builder()
-                .status(StatusCode::OK)
-                .header(CONTENT_TYPE, content_type_val)
-                .header(ACCEPT_RANGES, "bytes")
-                .header(ETAG, &etag)
-                .header(CONTENT_LENGTH, bytes.len().to_string())
-                .body(axum::body::Body::from(bytes))
-                .unwrap()
-                .into_response(),
+            Ok(bytes) => {
+                let (content_type_val, force_attachment) =
+                    resolve_safe_media_headers_with_magic(&meta.mime, &bytes);
+                let mut builder = axum::response::Response::builder()
+                    .status(StatusCode::OK)
+                    .header(CONTENT_TYPE, content_type_val)
+                    .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                    .header(CONTENT_SECURITY_POLICY, MEDIA_CSP_HEADER)
+                    .header(ACCEPT_RANGES, "bytes")
+                    .header(ETAG, &etag)
+                    .header(CONTENT_LENGTH, bytes.len().to_string());
+                if force_attachment {
+                    builder = builder.header(CONTENT_DISPOSITION, "attachment");
+                }
+                builder
+                    .body(axum::body::Body::from(bytes))
+                    .unwrap()
+                    .into_response()
+            }
             Err(e) => internal_error(e.to_string()),
         }
     }
+}
+
+/// 基于文件头魔数嗅探安全图像/音视频格式（复用位图魔数检测，并覆盖 BMP/AVIF/HEIC/MP4/MOV/WebM/WAV/Ogg/FLAC/MP3）；
+/// 任何 HTML / SVG / 脚本 / 截断魔数 / 未知字节均返回 `None`。
+fn detect_safe_media_mime(bytes: &[u8]) -> Option<&'static str> {
+    let (img_mime, img_attachment) = crate::routes::files::detect_safe_image_headers(bytes);
+    if !img_attachment {
+        return Some(img_mime);
+    }
+    if bytes.len() >= 26 && &bytes[0..2] == b"BM" {
+        let declared_size = u32::from_le_bytes([bytes[2], bytes[3], bytes[4], bytes[5]]);
+        let pixel_offset = u32::from_le_bytes([bytes[10], bytes[11], bytes[12], bytes[13]]);
+        let dib_size = u32::from_le_bytes([bytes[14], bytes[15], bytes[16], bytes[17]]);
+        if declared_size >= 26
+            && pixel_offset >= 26
+            && matches!(dib_size, 12 | 40 | 52 | 56 | 108 | 124)
+        {
+            return Some("image/bmp");
+        }
+    }
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        let box_size = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+        if box_size >= 12 {
+            return match &bytes[8..12] {
+                b"avif" | b"avis" => Some("image/avif"),
+                b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" | b"hevm" | b"hevs"
+                | b"mif1" | b"msf1" => Some("image/heic"),
+                b"qt  " => Some("video/quicktime"),
+                b"M4A " | b"m4a " => Some("audio/mp4"),
+                b"isom" | b"iso2" | b"iso3" | b"iso4" | b"iso5" | b"iso6" | b"mp41" | b"mp42"
+                | b"M4V " | b"m4v " | b"avc1" | b"av01" | b"hev1" | b"hvc1" | b"mp71" | b"dash"
+                | b"msdh" | b"msix" | b"f4v " | b"MSNV" | b"3gp4" | b"3gp5" | b"3gp6" | b"3gp7"
+                | b"3g2a" => Some("video/mp4"),
+                _ => None,
+            };
+        }
+    }
+    if bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        return Some("video/webm");
+    }
+    if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WAVE" {
+        return Some("audio/wav");
+    }
+    if bytes.starts_with(b"OggS") {
+        return Some("audio/ogg");
+    }
+    if bytes.starts_with(b"fLaC") {
+        return Some("audio/flac");
+    }
+    if bytes.starts_with(b"ID3")
+        || (bytes.len() >= 2 && bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0 && (bytes[1] & 0x06) != 0)
+    {
+        return Some("audio/mpeg");
+    }
+    None
+}
+
+fn sanitize_uploaded_media_mime(claimed: &str, detected: &'static str) -> String {
+    let (val, force_attachment) = resolve_safe_media_headers(claimed);
+    if force_attachment {
+        return detected.to_string();
+    }
+    let claimed_str = val.to_str().unwrap_or("");
+    let claimed_family = claimed_str.split('/').next().unwrap_or("");
+    let detected_family = detected.split('/').next().unwrap_or("");
+    if !claimed_family.is_empty() && claimed_family == detected_family {
+        claimed_str.to_string()
+    } else {
+        detected.to_string()
+    }
+}
+
+/// 出站提供媒体内容前对 `meta.mime` 与文件魔数头做双重校验：
+/// 即使历史元数据伪造了 `mime: "image/png"` 但磁盘实为 `<html><script>`，也一律降级为 `application/octet-stream` + `attachment`。
+fn resolve_safe_media_headers_with_magic(raw_mime: &str, head: &[u8]) -> (HeaderValue, bool) {
+    let (claimed_val, claimed_attachment) = resolve_safe_media_headers(raw_mime);
+    if claimed_attachment {
+        return (HeaderValue::from_static("application/octet-stream"), true);
+    }
+    let Some(sniffed) = detect_safe_media_mime(head) else {
+        return (HeaderValue::from_static("application/octet-stream"), true);
+    };
+    let claimed = claimed_val.to_str().unwrap_or("");
+    if claimed.starts_with("image/") {
+        if sniffed.starts_with("image/") {
+            return (HeaderValue::from_static(sniffed), false);
+        }
+        return (HeaderValue::from_static("application/octet-stream"), true);
+    }
+    if (claimed.starts_with("video/") || claimed.starts_with("audio/"))
+        && (sniffed.starts_with("video/") || sniffed.starts_with("audio/"))
+    {
+        return (claimed_val, false);
+    }
+    (HeaderValue::from_static("application/octet-stream"), true)
+}
+
+/// 仅对不可执行脚本的静态图像/音视频 MIME 允许内联渲染；其余全部降级为 `application/octet-stream` + `attachment`。
+fn resolve_safe_media_headers(raw_mime: &str) -> (HeaderValue, bool) {
+    let base = raw_mime
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let safe_inline = matches!(
+        base.as_str(),
+        "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/avif" | "image/bmp"
+    ) || is_safe_av_mime(&base);
+    if safe_inline {
+        if let Ok(val) = HeaderValue::from_str(&base) {
+            return (val, false);
+        }
+    }
+    (HeaderValue::from_static("application/octet-stream"), true)
+}
+
+fn is_safe_av_mime(base: &str) -> bool {
+    let Some(sub) = base
+        .strip_prefix("video/")
+        .or_else(|| base.strip_prefix("audio/"))
+    else {
+        return false;
+    };
+    !sub.is_empty()
+        && !sub.contains("xml")
+        && !sub.contains("html")
+        && !sub.contains("script")
+        && sub
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'.' | b'+'))
 }
 
 async fn delete_media(
@@ -357,197 +516,6 @@ fn build_signed_media(secret: &str, reference: &str) -> SignedMediaUrlDto {
         path: format!("{API_PREFIX}/media/content?ref={enc_ref}&sig={enc_sig}"),
         expires_at_epoch_sec: exp,
     }
-}
-
-// ── Pure Standard Unencrypted ZIP v3 Backup ───────────────────────────────────
-
-async fn estimate_backup(State(state): State<Arc<AppState>>) -> Response {
-    let data_dir = state.kernel.data_dir().to_path_buf();
-    let databases_dir = state.kernel.databases_dir().to_path_buf();
-    match tokio::task::spawn_blocking(move || {
-        BackupEngine::estimate_with_db_dir(&data_dir, &databases_dir)
-    })
-    .await
-    {
-        Ok(est) => Json(est).into_response(),
-        Err(e) => internal_error(e.to_string()),
-    }
-}
-
-struct TempBackupFileGuard(std::path::PathBuf);
-impl Drop for TempBackupFileGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
-async fn stream_body_to_temp_file(
-    data_dir: &std::path::Path,
-    prefix: &str,
-    body: Body,
-    max_bytes: usize,
-) -> Result<(std::path::PathBuf, TempBackupFileGuard), String> {
-    let _ = tokio::fs::create_dir_all(data_dir).await;
-    let tmp_path = data_dir.join(format!("{prefix}-{}.zip", uuid::Uuid::new_v4()));
-    let guard = TempBackupFileGuard(tmp_path.clone());
-    let mut file = tokio::fs::File::create(&tmp_path)
-        .await
-        .map_err(|e| format!("创建临时备份上传文件失败：{e}"))?;
-    let mut stream = body.into_data_stream();
-    let mut total: usize = 0;
-    while let Some(chunk) = stream.next().await {
-        let bytes = chunk.map_err(|e| format!("读取上传备份流失败：{e}"))?;
-        total = total.saturating_add(bytes.len());
-        if total > max_bytes {
-            return Err(format!(
-                "上传备份文件超出安全上限（最大 {} MiB）",
-                max_bytes / (1024 * 1024)
-            ));
-        }
-        tokio::io::AsyncWriteExt::write_all(&mut file, &bytes)
-            .await
-            .map_err(|e| format!("写入临时备份文件失败：{e}"))?;
-    }
-    tokio::io::AsyncWriteExt::flush(&mut file)
-        .await
-        .map_err(|e| format!("刷盘临时备份文件失败：{e}"))?;
-    Ok((tmp_path, guard))
-}
-
-async fn inspect_backup(State(state): State<Arc<AppState>>, body: Body) -> Response {
-    let data_dir = state.kernel.data_dir().to_path_buf();
-    let (tmp_path, _guard) =
-        match stream_body_to_temp_file(&data_dir, ".mio-backup-inspect", body, MAX_BACKUP_UPLOAD_BYTES).await {
-            Ok(v) => v,
-            Err(e) => {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(ApiError::new("BACKUP_ERROR", e)),
-                )
-                    .into_response();
-            }
-        };
-    match tokio::task::spawn_blocking(move || BackupEngine::inspect_file(&tmp_path)).await {
-        Ok(Ok(inspection)) => Json(inspection).into_response(),
-        Ok(Err(e)) => (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError::new("BACKUP_ERROR", e)),
-        )
-            .into_response(),
-        Err(e) => internal_error(e.to_string()),
-    }
-}
-
-async fn export_backup(State(state): State<Arc<AppState>>) -> Response {
-    state.kernel.reset_backup_cancel();
-    let cancel = state.kernel.backup_cancel_flag();
-    let data_dir = state.kernel.data_dir().to_path_buf();
-    let databases_dir = state.kernel.databases_dir().to_path_buf();
-    let device = state.node_name.clone();
-    let out_path = data_dir.join(format!(".mio-backup-export-{}.zip", uuid::Uuid::new_v4()));
-    let out_for_task = out_path.clone();
-    match tokio::task::spawn_blocking(move || {
-        BackupEngine::export_to_file_with_db_dir(
-            &data_dir,
-            &databases_dir,
-            &device,
-            &cancel,
-            &out_for_task,
-        )
-    })
-    .await
-    {
-        Ok(Ok(_manifest)) => {
-            let guard = TempBackupFileGuard(out_path.clone());
-            let file_len = tokio::fs::metadata(&out_path)
-                .await
-                .map(|m| m.len())
-                .unwrap_or(0);
-            match tokio::fs::File::open(&out_path).await {
-                Ok(file) => {
-                    let stream = futures_util::stream::unfold(
-                        (file, guard),
-                        |(mut file, guard)| async move {
-                            let mut buf = vec![0u8; 64 * 1024];
-                            match tokio::io::AsyncReadExt::read(&mut file, &mut buf).await {
-                                Ok(0) => None,
-                                Ok(n) => {
-                                    buf.truncate(n);
-                                    Some((Ok::<_, std::io::Error>(axum::body::Bytes::from(buf)), (file, guard)))
-                                }
-                                Err(err) => Some((Err(err), (file, guard))),
-                            }
-                        },
-                    );
-                    axum::response::Response::builder()
-                        .status(StatusCode::OK)
-                        .header(CONTENT_TYPE, "application/zip")
-                        .header(CONTENT_LENGTH, file_len.to_string())
-                        .body(Body::from_stream(stream))
-                        .unwrap()
-                        .into_response()
-                }
-                Err(e) => internal_error(format!("打开导出备份文件失败：{e}")),
-            }
-        }
-        Ok(Err(e)) if e.contains("已取消") => {
-            let _ = std::fs::remove_file(&out_path);
-            (
-                StatusCode::BAD_REQUEST,
-                Json(ApiError::new("BACKUP_ERROR", e)),
-            )
-                .into_response()
-        }
-        Ok(Err(e)) => {
-            let _ = std::fs::remove_file(&out_path);
-            internal_error(e)
-        }
-        Err(e) => {
-            let _ = std::fs::remove_file(&out_path);
-            internal_error(e.to_string())
-        }
-    }
-}
-
-async fn import_backup(State(state): State<Arc<AppState>>, body: Body) -> Response {
-    state.kernel.reset_backup_cancel();
-    let cancel = state.kernel.backup_cancel_flag();
-    let target_dir = state.kernel.data_dir().to_path_buf();
-    let databases_dir = state.kernel.databases_dir().to_path_buf();
-    let (tmp_path, _guard) =
-        match stream_body_to_temp_file(&target_dir, ".mio-backup-import", body, MAX_BACKUP_UPLOAD_BYTES).await {
-            Ok(v) => v,
-            Err(e) => {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(ApiError::new("BACKUP_ERROR", e)),
-                )
-                    .into_response();
-            }
-        };
-    match tokio::task::spawn_blocking(move || {
-        BackupEngine::stage_pending_import_file_with_db_dir(
-            &tmp_path,
-            &target_dir,
-            &databases_dir,
-            &cancel,
-        )
-    })
-    .await
-    {
-        Ok(Ok(result)) => Json(result).into_response(),
-        Ok(Err(e)) => (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError::new("BACKUP_ERROR", e)),
-        )
-            .into_response(),
-        Err(e) => internal_error(e.to_string()),
-    }
-}
-
-async fn cancel_backup(State(state): State<Arc<AppState>>) -> Response {
-    state.kernel.cancel_backup();
-    Json(BoolResponseDto { ok: true }).into_response()
 }
 
 // ── Dynamic Tool Catalog & Descriptions ───────────────────────────────────────

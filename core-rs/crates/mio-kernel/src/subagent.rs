@@ -1,5 +1,5 @@
 use mio_model::{SubagentSnapshot, SubagentStatus};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -51,14 +51,20 @@ impl Drop for SubagentSlotGuard {
 /// 子代理内存中保留的终态快照上限（活跃 `Running` 永不淘汰；更早终态保留在磁盘，按需经 `get()` 回查）。
 pub const MAX_TERMINAL_SNAPSHOTS_IN_MEMORY: usize = 200;
 
+#[derive(Default)]
+struct SubagentState {
+    snapshots: HashMap<String, SubagentSnapshot>,
+    active_by_parent: ActiveSubagentMap,
+}
+
 /// 子代理生命周期监督器：
-/// 1. 维护父子会话取消树（父停止/取消时一键级联中断所有存活子代理）；
-/// 2. 持久化每条 `SubagentSnapshot`（冷启动自动对账未终态任务为 `LOST`，终态内存受上限约束）。
+/// 1. 维护父子会话取消树（父停止/取消时一键 BFS 级联中断整棵子代理子树）；
+/// 2. 统一单锁维护 `snapshots` 与 `active_by_parent`，彻底消除双锁间隙竞态与空父键内存泄漏；
+/// 3. 持久化每条 `SubagentSnapshot`（冷启动自动对账未终态任务为 `LOST`，终态内存受上限约束）。
 #[derive(Clone)]
 pub struct SubagentManager {
     dir: PathBuf,
-    snapshots: Arc<Mutex<HashMap<String, SubagentSnapshot>>>,
-    active_by_parent: Arc<Mutex<ActiveSubagentMap>>,
+    state: Arc<Mutex<SubagentState>>,
     max_terminal_snapshots: usize,
 }
 
@@ -74,8 +80,10 @@ impl SubagentManager {
         prune_terminal_snapshots(&mut loaded, max_terminal_snapshots);
         Self {
             dir,
-            snapshots: Arc::new(Mutex::new(loaded)),
-            active_by_parent: Arc::new(Mutex::new(HashMap::new())),
+            state: Arc::new(Mutex::new(SubagentState {
+                snapshots: loaded,
+                active_by_parent: HashMap::new(),
+            })),
             max_terminal_snapshots,
         }
     }
@@ -84,8 +92,8 @@ impl SubagentManager {
     pub fn reconcile_lost_on_startup(&self) -> Vec<SubagentSnapshot> {
         let now = now_epoch_ms();
         let mut lost = Vec::new();
-        let mut guard = self.snapshots.lock().expect("subagent lock poisoned");
-        for snap in guard.values_mut() {
+        let mut state = self.state.lock().expect("subagent state lock poisoned");
+        for snap in state.snapshots.values_mut() {
             if snap.status == SubagentStatus::Running {
                 snap.status = SubagentStatus::Lost;
                 snap.finished_at = Some(now);
@@ -97,19 +105,20 @@ impl SubagentManager {
     }
 
     pub fn active_count_for_parent(&self, parent_session_id: &str) -> usize {
-        self.active_by_parent
+        self.state
             .lock()
             .ok()
-            .and_then(|m| m.get(parent_session_id).map(Vec::len))
+            .and_then(|st| st.active_by_parent.get(parent_session_id).map(Vec::len))
             .unwrap_or(0)
     }
 
     pub fn active_count_for_tree(&self, root_session_id: &str) -> usize {
-        self.active_by_parent
+        self.state
             .lock()
             .ok()
-            .map(|m| {
-                m.values()
+            .map(|st| {
+                st.active_by_parent
+                    .values()
                     .flat_map(|v| v.iter())
                     .filter(|(_, a)| a.root_session_id == root_session_id)
                     .count()
@@ -127,7 +136,8 @@ impl SubagentManager {
         Ok(())
     }
 
-    /// 单锁原子占位：同时校验单父上限（12）与整棵会话树上限（24）并立即插入活跃表，彻底消除并发派发 TOCTOU 竞态。
+    /// 单锁原子占位：同时校验单父上限（12）与整棵会话树上限（24）并原子写入活跃表与快照表，
+    /// 彻底消除双锁间隙竞态与并发派发 TOCTOU。
     #[allow(clippy::too_many_arguments)]
     pub fn try_register_running_guarded(
         &self,
@@ -139,18 +149,30 @@ impl SubagentManager {
         require_result: bool,
         cancel: CancellationToken,
     ) -> Result<(SubagentSnapshot, SubagentSlotGuard), String> {
+        let snap = SubagentSnapshot {
+            agent_id: agent_id.clone(),
+            parent_session_id: parent_session_id.clone(),
+            child_session_id: child_session_id.clone(),
+            title,
+            status: SubagentStatus::Running,
+            require_result,
+            started_at: now_epoch_ms(),
+            finished_at: None,
+            result_summary: None,
+        };
         {
-            let mut active = self
+            let mut state = self.state.lock().expect("subagent state lock poisoned");
+            let parent_active = state
                 .active_by_parent
-                .lock()
-                .expect("subagent active lock poisoned");
-            let parent_active = active.get(&parent_session_id).map_or(0, Vec::len);
+                .get(&parent_session_id)
+                .map_or(0, Vec::len);
             if parent_active >= MAX_CONCURRENT_SUBAGENTS_PER_PARENT {
                 return Err(format!(
                     "当前父会话活跃子代理已达并发上限（{parent_active}/{MAX_CONCURRENT_SUBAGENTS_PER_PARENT}），请等待已有子代理完成或取消后再派发。"
                 ));
             }
-            let tree_active: usize = active
+            let tree_active: usize = state
+                .active_by_parent
                 .values()
                 .flat_map(|v| v.iter())
                 .filter(|(_, a)| a.root_session_id == root_session_id)
@@ -160,29 +182,19 @@ impl SubagentManager {
                     "当前会话树活跃子代理已达总并发上限（{tree_active}/{MAX_CONCURRENT_SUBAGENTS_PER_TREE}），请等待已有子代理完成或取消后再派发。"
                 ));
             }
-            active.entry(parent_session_id.clone()).or_default().push((
-                agent_id.clone(),
-                ActiveSubagent {
-                    root_session_id,
-                    child_session_id: child_session_id.clone(),
-                    cancel,
-                },
-            ));
-        }
-        let snap = SubagentSnapshot {
-            agent_id: agent_id.clone(),
-            parent_session_id,
-            child_session_id,
-            title,
-            status: SubagentStatus::Running,
-            require_result,
-            started_at: now_epoch_ms(),
-            finished_at: None,
-            result_summary: None,
-        };
-        {
-            let mut guard = self.snapshots.lock().expect("subagent lock poisoned");
-            guard.insert(agent_id.clone(), snap.clone());
+            state
+                .active_by_parent
+                .entry(parent_session_id)
+                .or_default()
+                .push((
+                    agent_id.clone(),
+                    ActiveSubagent {
+                        root_session_id,
+                        child_session_id,
+                        cancel,
+                    },
+                ));
+            state.snapshots.insert(agent_id.clone(), snap.clone());
             self.persist_snapshot(&snap);
         }
         let guard = SubagentSlotGuard {
@@ -239,23 +251,21 @@ impl SubagentManager {
             result_summary: None,
         };
         {
-            let mut guard = self.snapshots.lock().expect("subagent lock poisoned");
-            guard.insert(agent_id.clone(), snap.clone());
+            let mut state = self.state.lock().expect("subagent state lock poisoned");
+            state.snapshots.insert(agent_id.clone(), snap.clone());
             self.persist_snapshot(&snap);
-        }
-        {
-            let mut active = self
+            state
                 .active_by_parent
-                .lock()
-                .expect("subagent active lock poisoned");
-            active.entry(parent_session_id.clone()).or_default().push((
-                agent_id,
-                ActiveSubagent {
-                    root_session_id: parent_session_id,
-                    child_session_id,
-                    cancel,
-                },
-            ));
+                .entry(parent_session_id.clone())
+                .or_default()
+                .push((
+                    agent_id,
+                    ActiveSubagent {
+                        root_session_id: parent_session_id,
+                        child_session_id,
+                        cancel,
+                    },
+                ));
         }
         snap
     }
@@ -266,62 +276,115 @@ impl SubagentManager {
         status: SubagentStatus,
         result_summary: Option<String>,
     ) {
-        let parent_id = {
-            let mut guard = self.snapshots.lock().expect("subagent lock poisoned");
-            let Some(snap) = guard.get_mut(agent_id) else {
-                return;
-            };
-            snap.status = status;
-            snap.finished_at = Some(now_epoch_ms());
-            snap.result_summary = result_summary;
-            self.persist_snapshot(snap);
-            let parent = snap.parent_session_id.clone();
-            prune_terminal_snapshots(&mut guard, self.max_terminal_snapshots);
-            parent
+        let mut state = self.state.lock().expect("subagent state lock poisoned");
+        let Some(snap) = state.snapshots.get_mut(agent_id) else {
+            return;
         };
-        if let Ok(mut active) = self.active_by_parent.lock() {
-            if let Some(children) = active.get_mut(&parent_id) {
-                children.retain(|(id, _)| id != agent_id);
+        snap.status = status;
+        snap.finished_at = Some(now_epoch_ms());
+        snap.result_summary = result_summary;
+        self.persist_snapshot(snap);
+        let parent_id = snap.parent_session_id.clone();
+        prune_terminal_snapshots(&mut state.snapshots, self.max_terminal_snapshots);
+        if let Some(children) = state.active_by_parent.get_mut(&parent_id) {
+            children.retain(|(id, _)| id != agent_id);
+            if children.is_empty() {
+                state.active_by_parent.remove(&parent_id);
             }
         }
     }
 
-    /// 父会话停止/取消时级联中断全部存活子代理，返回被通知取消的子会话 ID 列表。
+    /// 取消指定父会话的直接子代理（1 层），返回被通知取消的子会话 ID 列表。
     pub fn cancel_children(&self, parent_session_id: &str) -> Vec<String> {
-        let entries = {
-            let mut active = self
-                .active_by_parent
-                .lock()
-                .expect("subagent active lock poisoned");
-            active.remove(parent_session_id).unwrap_or_default()
-        };
+        let mut state = self.state.lock().expect("subagent state lock poisoned");
+        let entries = state
+            .active_by_parent
+            .remove(parent_session_id)
+            .unwrap_or_default();
+        let now = now_epoch_ms();
         let mut child_sessions = Vec::with_capacity(entries.len());
         for (agent_id, item) in entries {
             item.cancel.cancel();
             child_sessions.push(item.child_session_id);
-            self.mark_terminal(&agent_id, SubagentStatus::Aborted, Some("父会话已停止，级联取消子代理。".into()));
+            if let Some(snap) = state.snapshots.get_mut(&agent_id) {
+                snap.status = SubagentStatus::Aborted;
+                snap.finished_at = Some(now);
+                snap.result_summary = Some("父会话已停止，级联取消子代理。".into());
+                self.persist_snapshot(snap);
+            }
         }
+        prune_terminal_snapshots(&mut state.snapshots, self.max_terminal_snapshots);
+        child_sessions
+    }
+
+    /// BFS 递归级联取消以 `root_session_id` 为根的整棵子代理子树（覆盖深度 2+ 孙代与更深后代），
+    /// 返回所有被取消的后代子会话 ID 列表。
+    pub fn cancel_subtree(&self, root_session_id: &str) -> Vec<String> {
+        let mut queue = VecDeque::new();
+        let mut visited = HashSet::new();
+        queue.push_back(root_session_id.to_string());
+        visited.insert(root_session_id.to_string());
+
+        let mut state = self.state.lock().expect("subagent state lock poisoned");
+        let mut cancelled = Vec::new();
+        while let Some(parent_sid) = queue.pop_front() {
+            let entries = state
+                .active_by_parent
+                .remove(&parent_sid)
+                .unwrap_or_default();
+            for (agent_id, item) in entries {
+                if visited.insert(item.child_session_id.clone()) {
+                    queue.push_back(item.child_session_id.clone());
+                }
+                cancelled.push((agent_id, item));
+            }
+        }
+        let now = now_epoch_ms();
+        let mut child_sessions = Vec::with_capacity(cancelled.len());
+        for (agent_id, item) in cancelled {
+            item.cancel.cancel();
+            child_sessions.push(item.child_session_id);
+            if let Some(snap) = state.snapshots.get_mut(&agent_id) {
+                snap.status = SubagentStatus::Aborted;
+                snap.finished_at = Some(now);
+                snap.result_summary = Some("父会话已停止，级联取消子代理。".into());
+                self.persist_snapshot(snap);
+            }
+        }
+        prune_terminal_snapshots(&mut state.snapshots, self.max_terminal_snapshots);
         child_sessions
     }
 
     /// 按 `agent_id` 或 `child_session_id` 取消单个子代理，返回对应子会话 ID。
     pub fn cancel_one(&self, target: &str) -> Option<String> {
+        let mut state = self.state.lock().expect("subagent state lock poisoned");
         let mut found: Option<(String, String)> = None;
-        if let Ok(mut active) = self.active_by_parent.lock() {
-            for children in active.values_mut() {
-                if let Some(pos) = children
-                    .iter()
-                    .position(|(id, item)| id == target || item.child_session_id == target)
-                {
-                    let (matched_id, item) = children.remove(pos);
-                    item.cancel.cancel();
-                    found = Some((matched_id, item.child_session_id));
-                    break;
+        let mut empty_parent: Option<String> = None;
+        for (parent_key, children) in state.active_by_parent.iter_mut() {
+            if let Some(pos) = children
+                .iter()
+                .position(|(id, item)| id == target || item.child_session_id == target)
+            {
+                let (matched_id, item) = children.remove(pos);
+                item.cancel.cancel();
+                found = Some((matched_id, item.child_session_id));
+                if children.is_empty() {
+                    empty_parent = Some(parent_key.clone());
                 }
+                break;
             }
         }
+        if let Some(k) = empty_parent {
+            state.active_by_parent.remove(&k);
+        }
         if let Some((matched_id, child_sid)) = found {
-            self.mark_terminal(&matched_id, SubagentStatus::Aborted, Some("用户手动取消。".into()));
+            if let Some(snap) = state.snapshots.get_mut(&matched_id) {
+                snap.status = SubagentStatus::Aborted;
+                snap.finished_at = Some(now_epoch_ms());
+                snap.result_summary = Some("用户手动取消。".into());
+                self.persist_snapshot(snap);
+            }
+            prune_terminal_snapshots(&mut state.snapshots, self.max_terminal_snapshots);
             return Some(child_sid);
         }
         None
@@ -329,9 +392,10 @@ impl SubagentManager {
 
     pub fn list(&self) -> Vec<SubagentSnapshot> {
         let mut list: Vec<SubagentSnapshot> = self
-            .snapshots
+            .state
             .lock()
-            .expect("subagent lock poisoned")
+            .expect("subagent state lock poisoned")
+            .snapshots
             .values()
             .cloned()
             .collect();
@@ -341,9 +405,10 @@ impl SubagentManager {
 
     pub fn get(&self, agent_id: &str) -> Option<SubagentSnapshot> {
         if let Some(hit) = self
-            .snapshots
+            .state
             .lock()
-            .expect("subagent lock poisoned")
+            .expect("subagent state lock poisoned")
+            .snapshots
             .get(agent_id)
             .cloned()
         {
@@ -360,21 +425,38 @@ impl SubagentManager {
         None
     }
 
-    /// 删除与指定会话集合关联的子代理内存快照与磁盘 `<agent_id>.json` 文件。
+    /// 删除与指定会话集合关联的子代理内存快照、活跃表项与磁盘 `<agent_id>.json` 文件。
     pub fn delete_for_sessions(&self, session_ids: &std::collections::HashSet<String>) -> usize {
         if session_ids.is_empty() {
             return 0;
         }
         let mut removed_ids = std::collections::HashSet::new();
         {
-            let mut guard = self.snapshots.lock().expect("subagent lock poisoned");
-            guard.retain(|id, snap| {
+            let mut state = self.state.lock().expect("subagent state lock poisoned");
+            state.snapshots.retain(|id, snap| {
                 let drop_it = session_ids.contains(&snap.parent_session_id)
                     || session_ids.contains(&snap.child_session_id);
                 if drop_it {
                     removed_ids.insert(id.clone());
                 }
                 !drop_it
+            });
+            state.active_by_parent.retain(|parent_sid, children| {
+                if session_ids.contains(parent_sid) {
+                    for (_, item) in children.iter() {
+                        item.cancel.cancel();
+                    }
+                    return false;
+                }
+                children.retain(|(id, item)| {
+                    let drop_it =
+                        removed_ids.contains(id) || session_ids.contains(&item.child_session_id);
+                    if drop_it {
+                        item.cancel.cancel();
+                    }
+                    !drop_it
+                });
+                !children.is_empty()
             });
         }
         if let Ok(rd) = fs::read_dir(&self.dir) {
@@ -406,9 +488,10 @@ impl SubagentManager {
     }
 
     pub fn in_memory_snapshot_count(&self) -> usize {
-        self.snapshots
+        self.state
             .lock()
-            .expect("subagent lock poisoned")
+            .expect("subagent state lock poisoned")
+            .snapshots
             .len()
     }
 
@@ -561,6 +644,114 @@ mod tests {
         assert_eq!(evicted.result_summary.as_deref(), Some("ok-0"));
         // 反例：非法路径穿越 agent_id 必须拒收
         assert!(mgr.get("../evil").is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cancel_subtree_recursively_cancels_depth_2_and_3_descendants_without_affecting_siblings() {
+        let dir = std::env::temp_dir().join(format!("mio-subagent-tree-{}", uuid::Uuid::new_v4()));
+        let mgr = SubagentManager::open(&dir);
+
+        let tok_d1 = CancellationToken::new();
+        let tok_d2 = CancellationToken::new();
+        let tok_d3 = CancellationToken::new();
+        let tok_other = CancellationToken::new();
+
+        mgr.register_running("ag-d1".into(), "root".into(), "child-1".into(), "d1".into(), false, tok_d1.clone());
+        mgr.register_running("ag-d2".into(), "child-1".into(), "grandchild-2".into(), "d2".into(), false, tok_d2.clone());
+        mgr.register_running("ag-d3".into(), "grandchild-2".into(), "greatgrandchild-3".into(), "d3".into(), false, tok_d3.clone());
+        mgr.register_running("ag-other".into(), "other-root".into(), "other-child".into(), "other".into(), false, tok_other.clone());
+
+        let cancelled = mgr.cancel_subtree("root");
+        assert_eq!(cancelled.len(), 3);
+        assert!(cancelled.contains(&"child-1".to_string()));
+        assert!(cancelled.contains(&"grandchild-2".to_string()));
+        assert!(cancelled.contains(&"greatgrandchild-3".to_string()));
+        assert!(tok_d1.is_cancelled());
+        assert!(tok_d2.is_cancelled());
+        assert!(tok_d3.is_cancelled());
+        assert_eq!(mgr.get("ag-d1").unwrap().status, SubagentStatus::Aborted);
+        assert_eq!(mgr.get("ag-d2").unwrap().status, SubagentStatus::Aborted);
+        assert_eq!(mgr.get("ag-d3").unwrap().status, SubagentStatus::Aborted);
+
+        // 正例边界：无关会话树不受影响
+        assert!(!tok_other.is_cancelled());
+        assert_eq!(mgr.get("ag-other").unwrap().status, SubagentStatus::Running);
+        assert_eq!(mgr.active_count_for_parent("other-root"), 1);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mark_terminal_and_cancel_one_prune_empty_parent_keys_under_unified_lock() {
+        let dir = std::env::temp_dir().join(format!("mio-subagent-keys-{}", uuid::Uuid::new_v4()));
+        let mgr = SubagentManager::open(&dir);
+
+        for i in 0..15 {
+            let (_snap, mut guard) = mgr
+                .try_register_running_guarded(
+                    format!("ag-m-{i}"),
+                    format!("parent-{i}"),
+                    format!("parent-{i}"),
+                    format!("child-{i}"),
+                    format!("t-{i}"),
+                    false,
+                    CancellationToken::new(),
+                )
+                .unwrap();
+            guard.disarm();
+        }
+        assert_eq!(mgr.state.lock().unwrap().active_by_parent.len(), 15);
+
+        for i in 0..10 {
+            mgr.mark_terminal(&format!("ag-m-{i}"), SubagentStatus::Completed, None);
+        }
+        for i in 10..15 {
+            assert!(mgr.cancel_one(&format!("ag-m-{i}")).is_some());
+        }
+        assert_eq!(
+            mgr.state.lock().unwrap().active_by_parent.len(),
+            0,
+            "empty parent keys must be pruned from active_by_parent on terminal/cancel"
+        );
+
+        // 并发注册与级联取消交叉执行：统一单锁保证绝无“已取消却残留 Running 快照”间隙
+        let mgr_a = mgr.clone();
+        let mgr_b = mgr.clone();
+        let t1 = std::thread::spawn(move || {
+            for i in 0..50 {
+                if let Ok((_, mut g)) = mgr_a.try_register_running_guarded(
+                    format!("race-ag-{i}"),
+                    "race-root".into(),
+                    "race-root".into(),
+                    format!("race-child-{i}"),
+                    "race".into(),
+                    false,
+                    CancellationToken::new(),
+                ) {
+                    g.disarm();
+                }
+            }
+        });
+        let t2 = std::thread::spawn(move || {
+            for _ in 0..50 {
+                let _ = mgr_b.cancel_subtree("race-root");
+            }
+        });
+        t1.join().unwrap();
+        t2.join().unwrap();
+        let _ = mgr.cancel_subtree("race-root");
+        assert_eq!(mgr.active_count_for_parent("race-root"), 0);
+        for snap in mgr.list() {
+            if snap.parent_session_id == "race-root" {
+                assert_ne!(
+                    snap.status,
+                    SubagentStatus::Running,
+                    "snapshot {} must not remain Running after active_by_parent is empty",
+                    snap.agent_id
+                );
+            }
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -3,6 +3,7 @@ package com.mine.mio.core.comfyeditor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.mine.mio.core.comfy.*
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.serialization.json.*
 
 internal class ComfyGraphLayout(
@@ -14,12 +15,39 @@ internal class ComfyGraphLayout(
     },
 ) {
     private val labelWidths = mutableMapOf<String, Float>()
+    private val validNodeIds = doc.nodes.entries.mapNotNull { (id, raw) ->
+        if (raw is JsonObject) {
+            id
+        } else {
+            MineLog.w(TAG, "跳过非对象节点（id=$id）")
+            null
+        }
+    }
     private val originals = (doc.original?.get("nodes") as? JsonArray).orEmpty()
-        .map { it.jsonObject }.associateBy { it.text("id") }
-    private val links = doc.nodes.keys.flatMap { id ->
-        doc.inputs(id).mapNotNull { (field, value) ->
+        .mapNotNull { elem ->
+            val obj = elem as? JsonObject
+            if (obj == null) {
+                MineLog.w(TAG, "跳过非对象的 original.nodes 元素")
+                null
+            } else {
+                val id = obj.text("id")
+                if (id == null) {
+                    MineLog.w(TAG, "跳过缺少 id 的 original.nodes 元素")
+                    null
+                } else {
+                    id to obj
+                }
+            }
+        }.toMap()
+    private val links = validNodeIds.flatMap { id ->
+        safeInputs(doc, id).mapNotNull { (field, value) ->
             val src = value.linkSource() ?: return@mapNotNull null
-            Link(src, value.jsonArray[1].jsonPrimitive.int, id, field)
+            val slot = (value as? JsonArray)?.getOrNull(1)?.let { (it as? JsonPrimitive)?.intOrNull }
+            if (slot == null || slot < 0 || slot > MAX_OUTPUT_SLOT_INDEX) {
+                MineLog.w(TAG, "跳过非法连线槽位（node=$id field=$field slot=$slot）")
+                return@mapNotNull null
+            }
+            Link(src, slot, id, field)
         }
     }
 
@@ -30,7 +58,7 @@ internal class ComfyGraphLayout(
         for (p in doc.parameters) for (t in p.targets) put(t, p.key)
     }
 
-    val cards = doc.nodes.keys.associateWith { id -> buildCard(doc, definitions, id) }
+    val cards = validNodeIds.associateWith { id -> buildCard(doc, definitions, id) }
 
     val wires = links.mapNotNull {
         val from = cards[it.src]?.outputs?.getOrNull(it.slot) ?: return@mapNotNull null
@@ -45,8 +73,20 @@ internal class ComfyGraphLayout(
     }
     private val hitOrder = cards.values.reversed()
 
+    private fun safeNode(doc: ComfyWorkflow, id: String): JsonObject? = doc.nodes[id] as? JsonObject
+
+    private fun safeInputs(doc: ComfyWorkflow, id: String): JsonObject {
+        val node = safeNode(doc, id) ?: return JsonObject(emptyMap())
+        val inputs = node["inputs"] as? JsonObject
+        if (inputs == null && "inputs" in node) {
+            MineLog.w(TAG, "节点 inputs 非对象，已忽略（id=$id）")
+        }
+        return inputs ?: JsonObject(emptyMap())
+    }
+
     private fun buildCard(doc: ComfyWorkflow, definitions: JsonObject, id: String): GraphCard {
-        val type = doc.type(id)
+        val nodeObj = safeNode(doc, id)
+        val type = nodeObj?.text("class_type").orEmpty()
         val original = originals[id]
         val definition = definitions[type] as? JsonObject
         val spec = ComfyNodes.catalog[type]
@@ -81,7 +121,7 @@ internal class ComfyGraphLayout(
         } else {
             naturalHeight
         }
-        val title = (doc.node(id)["_meta"] as? JsonObject)?.text("title")
+        val title = (nodeObj?.get("_meta") as? JsonObject)?.text("title")
             ?: original?.text("title")
             ?: ComfyCatalogMeta.nodeTitle(type, definition)
         return GraphCard(id, type, title, inputs, outputs, placedWidgets, width, height, textScale)
@@ -106,12 +146,16 @@ internal class ComfyGraphLayout(
             }
         }
         for (entry in (original?.get("inputs") as? JsonArray).orEmpty()) {
-            val slot = entry.jsonObject
+            val slot = entry as? JsonObject
+            if (slot == null) {
+                MineLog.w(TAG, "跳过非对象的 original.inputs 槽位（node=$id）")
+                continue
+            }
             slot.text("name")?.let {
                 sockets[it] = slot.text("type")?.takeUnless { t -> t == "*" } ?: sockets[it] ?: "*"
             }
         }
-        for ((name, value) in doc.inputs(id)) if (value.linkSource() != null) sockets.putIfAbsent(name, "*")
+        for ((name, value) in safeInputs(doc, id)) if (value.linkSource() != null) sockets.putIfAbsent(name, "*")
         return sockets.entries.mapIndexed { i, (name, kind) -> Socket(id, name, kind, i, false) }
     }
 
@@ -122,7 +166,11 @@ internal class ComfyGraphLayout(
         definition: JsonObject?,
         spec: NodeSpec?,
     ): List<Socket> {
-        val stored = (original?.get("outputs") as? JsonArray).orEmpty().map { it.jsonObject }
+        val stored = (original?.get("outputs") as? JsonArray).orEmpty().mapNotNull { entry ->
+            (entry as? JsonObject).also {
+                if (it == null) MineLog.w(TAG, "跳过非对象的 original.outputs 槽位（node=$id）")
+            }
+        }
         val remote = (definition?.get("output") as? JsonArray).orEmpty()
         val names = (definition?.get("output_name") as? JsonArray).orEmpty()
         val count = maxOf(
@@ -152,7 +200,7 @@ internal class ComfyGraphLayout(
         definition: JsonObject?,
         spec: NodeSpec?,
     ): List<CardWidget> {
-        val inputs = doc.inputs(id)
+        val inputs = safeInputs(doc, id)
         val orderedKeys = buildList {
             spec?.widgetOrder?.filter { it != "-" && it in inputs }?.forEach { add(it) }
             for (k in inputs.keys) if (k !in this) add(k)
@@ -233,7 +281,7 @@ internal class ComfyGraphLayout(
                 card.forEachPort { p ->
                     val anchor = card.anchor(p)
                     val inward = (local.x - anchor.x) * if (p.output) -1f else 1f
-                    val width = labelWidths.getValue(p.name) + 12f
+                    val width = (labelWidths[p.name] ?: 0f) + 12f
                     if (inward in 0f..width && kotlin.math.abs(local.y - anchor.y) < card.rowHeight / 2) return p
                 }
                 break
@@ -243,8 +291,11 @@ internal class ComfyGraphLayout(
     }
 
     companion object {
+        private const val TAG = "ComfyGraphLayout"
+
         fun importDocument(source: String, definitions: JsonObject): ComfyWorkflow {
-            val raw = Json.parseToJsonElement(source).jsonObject
+            val parsed = Json.parseToJsonElement(source)
+            val raw = parsed as? JsonObject ?: throw IllegalArgumentException("请选择画布或 API 工作流 JSON")
             val doc = WorkflowImport.read(raw, definitions)
             if (doc.original != null || ("positions" in raw && raw["nodes"] is JsonObject)) return doc
             val cards = ComfyGraphLayout(doc, definitions).cards
@@ -252,15 +303,19 @@ internal class ComfyGraphLayout(
             var x = 0f
             for (column in doc.positions.entries.groupBy { it.value.x }.toSortedMap().values) {
                 var y = 0f
+                var maxWidth = 0f
                 for ((id, _) in column.sortedBy { it.value.y }) {
+                    val card = cards[id] ?: continue
                     positions[id] = NodePoint(x, y)
-                    y += cards.getValue(id).height + 48f
+                    y += card.height + 48f
+                    if (card.width > maxWidth) maxWidth = card.width
                 }
-                x += column.maxOf { cards.getValue(it.key).width } + 80f
+                if (maxWidth > 0f) x += maxWidth + 80f
             }
             return doc.copy(positions = positions)
         }
 
+        private const val MAX_OUTPUT_SLOT_INDEX = 1024
         private val widgetTypes = setOf("INT", "FLOAT", "STRING", "BOOLEAN", "COMBO", "DYNAMICCOMBO", "DYNAMIC_COMBO")
     }
 }

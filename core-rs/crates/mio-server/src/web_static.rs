@@ -1,10 +1,14 @@
 use axum::body::Body;
 use axum::extract::State;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::{HeaderValue, Method, Request, StatusCode};
 use axum::response::{IntoResponse, Response};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
+
+const SVG_STATIC_CSP_HEADER: &str = "default-src 'none'; sandbox";
 
 /// 外置 Web UI 静态资源根目录（启动时完成规范化，运行时零路径穿越风险）。
 #[derive(Clone)]
@@ -15,7 +19,8 @@ pub struct StaticWebDir {
 impl StaticWebDir {
     pub fn new(dir: &Path) -> Option<Self> {
         let canonical = std::fs::canonicalize(dir).ok()?;
-        if !canonical.is_dir() || !canonical.join("index.html").is_file() {
+        let index_canon = std::fs::canonicalize(canonical.join("index.html")).ok()?;
+        if !canonical.is_dir() || !index_canon.starts_with(&canonical) || !index_canon.is_file() {
             return None;
         }
         Some(Self {
@@ -47,8 +52,13 @@ pub async fn serve_web_fallback(State(web_dir): State<StaticWebDir>, req: Reques
     if !trimmed.is_empty() {
         if let Some(rel) = sanitize_relative_path(trimmed) {
             let candidate = web_dir.root().join(&rel);
-            if let Ok(canonical) = std::fs::canonicalize(&candidate) {
-                if canonical.starts_with(web_dir.root()) && canonical.is_file() {
+            if let Ok(canonical) = tokio::fs::canonicalize(&candidate).await {
+                if canonical.starts_with(web_dir.root())
+                    && tokio::fs::metadata(&canonical)
+                        .await
+                        .map(|m| m.is_file())
+                        .unwrap_or(false)
+                {
                     let is_immutable_asset = trimmed.starts_with("assets/");
                     return respond_file(&canonical, method == Method::HEAD, is_immutable_asset)
                         .await;
@@ -63,12 +73,23 @@ pub async fn serve_web_fallback(State(web_dir): State<StaticWebDir>, req: Reques
         }
     }
 
-    let index_path = web_dir.root().join("index.html");
-    respond_file(&index_path, method == Method::HEAD, false).await
+    let index_candidate = web_dir.root().join("index.html");
+    let Ok(canon_index) = tokio::fs::canonicalize(&index_candidate).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !canon_index.starts_with(web_dir.root())
+        || !tokio::fs::metadata(&canon_index)
+            .await
+            .map(|m| m.is_file())
+            .unwrap_or(false)
+    {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    respond_file(&canon_index, method == Method::HEAD, false).await
 }
 
 fn sanitize_relative_path(raw: &str) -> Option<PathBuf> {
-    if raw.contains('\\') || raw.contains('\0') {
+    if raw.contains('\\') || raw.contains('\0') || raw.contains(':') {
         return None;
     }
     let mut out = PathBuf::new();
@@ -77,7 +98,14 @@ fn sanitize_relative_path(raw: &str) -> Option<PathBuf> {
             continue;
         }
         let decoded = percent_decode(segment)?;
-        if decoded.contains('/') || decoded.contains('\\') || decoded.contains('\0') {
+        if decoded.contains('/')
+            || decoded.contains('\\')
+            || decoded.contains('\0')
+            || decoded.contains(':')
+            || decoded.ends_with('.')
+            || decoded.ends_with(' ')
+            || decoded.chars().any(char::is_control)
+        {
             return None;
         }
         let p = Path::new(&decoded);
@@ -112,9 +140,20 @@ fn percent_decode(input: &str) -> Option<String> {
 }
 
 async fn respond_file(path: &Path, head_only: bool, immutable: bool) -> Response {
-    let bytes = match tokio::fs::read(path).await {
-        Ok(b) => b,
-        Err(_) => return StatusCode::NOT_FOUND.into_response(),
+    let (content_len, body) = if head_only {
+        let Ok(meta) = tokio::fs::metadata(path).await else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        if !meta.is_file() {
+            return StatusCode::NOT_FOUND.into_response();
+        }
+        (meta.len(), Body::empty())
+    } else {
+        let bytes = match tokio::fs::read(path).await {
+            Ok(b) => b,
+            Err(_) => return StatusCode::NOT_FOUND.into_response(),
+        };
+        (bytes.len() as u64, Body::from(bytes))
     };
     let mime = mime_for_path(path);
     let cache = if immutable {
@@ -122,22 +161,22 @@ async fn respond_file(path: &Path, head_only: bool, immutable: bool) -> Response
     } else {
         "no-cache"
     };
-    let body = if head_only {
-        Body::empty()
-    } else {
-        Body::from(bytes)
-    };
     let mut resp = Response::builder()
         .status(StatusCode::OK)
         .header(CONTENT_TYPE, HeaderValue::from_static(mime))
         .header(CACHE_CONTROL, HeaderValue::from_static(cache))
+        .header(CONTENT_LENGTH, content_len.to_string())
         .body(body)
         .unwrap();
-    // 禁止浏览器 MIME 嗅探
-    resp.headers_mut().insert(
-        axum::http::header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
+    // 禁止浏览器 MIME 嗅探；独立 .svg 强制沙箱 CSP 防脚本执行
+    resp.headers_mut()
+        .insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    if mime == "image/svg+xml" {
+        resp.headers_mut().insert(
+            CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(SVG_STATIC_CSP_HEADER),
+        );
+    }
     resp
 }
 
@@ -238,17 +277,61 @@ mod tests {
             .unwrap();
         assert_eq!(missing_js.status(), StatusCode::NOT_FOUND);
 
-        // 4. Path traversal rejected
-        let traversal = app
+        // 4. Path traversal, ADS `:`, and trailing dot/space rejected
+        for bad_uri in [
+            "/%2e%2e/secret.txt",
+            "/index.html:Zone.Identifier",
+            "/index.html%3AZone.Identifier",
+            "/index.html.",
+            "/index.html%20",
+        ] {
+            let bad_resp = app
+                .clone()
+                .oneshot(Request::builder().uri(bad_uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                bad_resp.status(),
+                StatusCode::BAD_REQUEST,
+                "expected 400 for unsafe static path {bad_uri}"
+            );
+        }
+
+        // 5. Standalone .svg emits sandbox CSP; HEAD returns exact Content-Length with empty body
+        std::fs::write(
+            dir.join("logo.svg"),
+            "<svg xmlns='http://www.w3.org/2000/svg'/>",
+        )
+        .unwrap();
+        let svg_resp = app
+            .clone()
+            .oneshot(Request::builder().uri("/logo.svg").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(svg_resp.status(), StatusCode::OK);
+        assert_eq!(
+            svg_resp.headers().get(CONTENT_SECURITY_POLICY).unwrap(),
+            "default-src 'none'; sandbox"
+        );
+        assert_eq!(svg_resp.headers().get(X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff");
+
+        let head_resp = app
             .oneshot(
                 Request::builder()
-                    .uri("/%2e%2e/secret.txt")
+                    .method(Method::HEAD)
+                    .uri("/assets/app-123.js")
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(traversal.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(head_resp.status(), StatusCode::OK);
+        assert_eq!(
+            head_resp.headers().get(CONTENT_LENGTH).unwrap(),
+            "19"
+        );
+        let head_body = head_resp.into_body().collect().await.unwrap().to_bytes();
+        assert!(head_body.is_empty());
 
         let _ = std::fs::remove_dir_all(dir);
     }

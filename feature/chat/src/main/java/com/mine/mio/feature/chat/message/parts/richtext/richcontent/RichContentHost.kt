@@ -15,8 +15,10 @@ import com.mine.mio.core.websandbox.ensureViewportMeta
 import com.mine.mio.core.websandbox.evalWebViewJs
 import com.mine.mio.core.websandbox.pinBodyHeightAtSource
 import com.mine.mio.core.websandbox.releaseSandboxWebView
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +37,7 @@ internal class RichContentHost(
     private val wiring = RichContentWebViewWiring(appContext)
     private var themeColors: Pair<String, Map<String, String>> = "default" to emptyMap()
     private var webView: WebView? = null
+    private var repairJob: Job? = null
 
     private val activationSession = RichActivationSession(
         scope = scope,
@@ -85,6 +88,7 @@ internal class RichContentHost(
 
     fun dismiss() {
         _activation.value = null
+        cancelRepairJob()
         activationSession.endActivation()
         wiring.panelSource = null
         bridgeMount.detach()
@@ -92,8 +96,14 @@ internal class RichContentHost(
     }
 
     private fun destroySharedWebView() {
+        cancelRepairJob()
         webView?.let(::releaseSandboxWebView)
         webView = null
+    }
+
+    private fun cancelRepairJob() {
+        repairJob?.cancel()
+        repairJob = null
     }
 
     internal fun isWebViewCreated(): Boolean = webView != null
@@ -111,6 +121,7 @@ internal class RichContentHost(
 
     // 装载本体：供源契约补齐（meta + 坏设备钉高）→ 装载 → 探针/兜底。
     private suspend fun loadActivationContent(activation: RichActivation) {
+        cancelRepairJob()
         val view = currentWebView()
         // 装载前复校：Compose 组合期可能覆写子 View 的 LP ⇒ 创建期断言之外的第二现场。
         assertNotWrapContentHeight(view, owner = "loadActivationContent")
@@ -136,21 +147,32 @@ internal class RichContentHost(
         }
         activationSession.markLoadStarted(activation.gen) // 装载已发：此后本次代次 pageFinished 才配 arm 就绪链
         // 兜底修复先行（400ms 少露破相帧），几何探针随后复核；修复 = 功能不随闸，B 系列读数随全局 ProbeGate
-        scope.launch {
-            delay(400)
-            val repair = evalWebViewJs(view, REPAIR_VH_JS)
-            if (ProbeGate.uiPerfOn) {
-                MineLog.w(TAG, "B修复: $repair")
-                delay(1_100)
-                val js = "JSON.stringify({iw:innerWidth,ih:innerHeight,sx:scrollX,sy:scrollY," +
-                    "dh:document.documentElement.scrollHeight,bh:document.body.scrollHeight," +
-                    "bhr:Math.round(document.body.getBoundingClientRect().height)," +
-                    "hhr:Math.round(document.documentElement.getBoundingClientRect().height)," +
-                    "ch:document.documentElement.clientHeight,vv:visualViewport&&visualViewport.height," +
-                    "vs:visualViewport&&visualViewport.scale,sh:screen.height,dpr:devicePixelRatio," +
-                    "cbh:getComputedStyle(document.body).height})"
-                MineLog.w(TAG, "B几何: ${evalWebViewJs(view, js)}")
-                MineLog.w(TAG, "B隔离: ${evalWebViewJs(view, VIEWPORT_CHANNEL_BATTERY_JS)}")
+        cancelRepairJob()
+        repairJob = scope.launch {
+            try {
+                delay(400)
+                if (view !== webView) return@launch
+                val repair = evalWebViewJs(view, REPAIR_VH_JS)
+                if (ProbeGate.uiPerfOn) {
+                    MineLog.w(TAG, "B修复: $repair")
+                    delay(1_100)
+                    if (view !== webView) return@launch
+                    val js = "JSON.stringify({iw:innerWidth,ih:innerHeight,sx:scrollX,sy:scrollY," +
+                        "dh:document.documentElement.scrollHeight,bh:document.body.scrollHeight," +
+                        "bhr:Math.round(document.body.getBoundingClientRect().height)," +
+                        "hhr:Math.round(document.documentElement.getBoundingClientRect().height)," +
+                        "ch:document.documentElement.clientHeight,vv:visualViewport&&visualViewport.height," +
+                        "vs:visualViewport&&visualViewport.scale,sh:screen.height,dpr:devicePixelRatio," +
+                        "cbh:getComputedStyle(document.body).height})"
+                    val geom = evalWebViewJs(view, js)
+                    if (view !== webView) return@launch
+                    MineLog.w(TAG, "B几何: $geom")
+                    MineLog.w(TAG, "B隔离: ${evalWebViewJs(view, VIEWPORT_CHANNEL_BATTERY_JS)}")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "富内容视口修复探针失败", e)
             }
         }
     }
@@ -174,6 +196,7 @@ internal class RichContentHost(
     private fun handleRenderProcessGone(view: WebView): Boolean {
         if (view === webView) {
             MineLog.w(TAG, "WebView 渲染进程崩溃：销毁重建（在飞任务转失败，D5）")
+            cancelRepairJob()
             _activation.value = null
             activationSession.endActivation()
             view.destroy()

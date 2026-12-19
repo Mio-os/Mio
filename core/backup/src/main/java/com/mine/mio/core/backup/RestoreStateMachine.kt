@@ -14,20 +14,34 @@ class RestoreStateMachine(private val paths: BackupPaths) {
         val report: RestoreReport,
     )
 
-    fun apply(stagingRoot: File): Result {
+    fun validateStaging(
+        stagingRoot: File,
+        requiredDatabases: Set<String> = BackupPaths.DB_NAMES.toSet(),
+    ) {
         if (RestoreFiles.readState(paths) != null) {
             throw DataBackupException("存在未完成的恢复，请先重启应用")
         }
+        if (requiredDatabases.isEmpty() || !requiredDatabases.all { it in BackupPaths.DB_NAMES }) {
+            throw DataBackupException("恢复数据库清单不合法：$requiredDatabases")
+        }
+        requiredDatabases.forEach { name ->
+            val staged = File(stagingRoot, "db/$name")
+            if (!staged.isFile) {
+                throw DataBackupException("暂存缺少必需文件：$name")
+            }
+        }
+    }
+
+    fun apply(
+        stagingRoot: File,
+        requiredDatabases: Set<String> = BackupPaths.DB_NAMES.toSet(),
+    ): Result {
+        validateStaging(stagingRoot, requiredDatabases)
         // 新恢复不应继承上一次失败留下的日志。
         paths.journalFile.delete()
         val ts = System.currentTimeMillis()
         val rollbackRoot = File(paths.rollbackRoot, ts.toString()).also { it.mkdirs() }
-        val targets = buildTargets(stagingRoot, rollbackRoot)
-        targets.filter { it.required }.forEach { target ->
-            if (!target.staged.exists()) {
-                throw DataBackupException("暂存缺少必需文件：${target.staged.name}")
-            }
-        }
+        val targets = buildTargets(stagingRoot, rollbackRoot, requiredDatabases)
 
         var state = RestoreState(
             phase = RestorePhase.PREPARED,
@@ -137,9 +151,14 @@ class RestoreStateMachine(private val paths: BackupPaths) {
         val required: Boolean,
     )
 
-    private fun buildTargets(stagingRoot: File, rollbackRoot: File): List<Target> {
+    private fun buildTargets(
+        stagingRoot: File,
+        rollbackRoot: File,
+        requiredDatabases: Set<String>,
+    ): List<Target> {
         val targets = mutableListOf<Target>()
         BackupPaths.DB_NAMES.forEach { name ->
+            if (name !in requiredDatabases) return@forEach
             targets += Target(
                 target = paths.database(name),
                 staged = File(stagingRoot, "db/$name"),

@@ -14,6 +14,12 @@ import kotlinx.serialization.Serializable
 data class NameDto(val name: String)
 
 @Serializable
+data class CreateRegexGroupDto(
+    val name: String,
+    val ownerAssistantId: String? = null,
+)
+
+@Serializable
 data class CreateHostWorkEnvDto(
     val name: String,
     val hostPath: String,
@@ -48,12 +54,12 @@ data class WorkEnvImportDto(
 )
 
 @Serializable
-data class StringValueDto(val value: String?)
+data class StringValueDto(val value: String? = null)
 
 @Serializable
 data class HostDirectoryCreateDto(
     val workenvId: String = "",
-    val parentPath: String,
+    val parentPath: String = "",
     val name: String,
 )
 
@@ -256,7 +262,7 @@ data class AutomationCreateDto(
 @Serializable
 data class AutomationScopeDto(
     val anchorType: String,
-    val anchorId: String,
+    val anchorId: String = "",
     val assistantId: String? = null,
 )
 
@@ -268,5 +274,5 @@ data class AutomationBindingPatchDto(
 
 @Serializable
 data class AutomationManualRunDto(
-    val sessionId: String,
+    val sessionId: String = "",
 )

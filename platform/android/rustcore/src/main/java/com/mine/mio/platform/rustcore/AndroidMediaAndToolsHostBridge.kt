@@ -2,16 +2,15 @@ package com.mine.mio.platform.rustcore
 
 import android.media.MediaMetadataRetriever
 import com.mine.mio.core.domain.media.PlatformMediaCodec
+import com.mine.mio.core.model.log.MineLog
 import java.io.File
 import java.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -99,7 +98,7 @@ internal object AndroidMediaAndToolsHostBridge {
         "wakeup_available" -> JsonPrimitive(wakeupScheduler != null)
         "schedule_wakeup" -> {
             val fn = wakeupScheduler ?: return JsonPrimitive(false)
-            val nextMs = payload["nextFireAtMs"]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull
+            val nextMs = payload.optLong("nextFireAtMs")
             fn(nextMs)
             JsonPrimitive(true)
         }
@@ -116,17 +115,14 @@ internal object AndroidMediaAndToolsHostBridge {
             val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
             val (w, h) = if (rot == 90 || rot == 270) rawH to rawW else rawW to rawH
             Triple(duration, w, h)
-        } catch (_: Throwable) {
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            MineLog.w("AndroidMediaHostBridge", "探测视频元数据失败（file=${file.name}）：${e.message}")
             Triple(0L, 0, 0)
         } finally {
             runCatching { retriever.release() }
+                .onFailure { e -> MineLog.w("AndroidMediaHostBridge", "释放 MediaMetadataRetriever 失败：${e.message}") }
         }
     }
-
-    private fun JsonObject.str(key: String): String =
-        (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content.orEmpty()
-    private fun JsonObject.optInt(key: String): Int? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull
-    private fun JsonObject.optLong(key: String): Long? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull
 }

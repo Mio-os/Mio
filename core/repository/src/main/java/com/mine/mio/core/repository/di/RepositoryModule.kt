@@ -32,6 +32,7 @@ import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.domain.attachment.AttachmentPaths
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.database.dao.MessagePartDao
 import com.mine.mio.core.repository.MessagePartType
 import com.mine.mio.core.repository.NodeFileRepositoryImpl
@@ -197,10 +198,10 @@ fun repositoryCoreModule(
                     }
                 }
             },
-            registeredPathChecker = { canonical ->
+            registeredPathChecker = { realTarget ->
                 partDao.loadAllAttachmentPaths(listOf(MessagePartType.DELIVERABLE, MessagePartType.DOCUMENT)).any { raw ->
-                    val resolved = AttachmentPaths.localPathOf(raw) ?: raw.takeIf { it.startsWith("/") }
-                    resolved != null && runCatching { File(resolved).canonicalPath == canonical }.getOrDefault(false)
+                    val file = LocalPathSecurity.parseSafeLocalFile(raw)
+                    file != null && runCatching { file.toPath().toRealPath().toString() == realTarget }.getOrDefault(false)
                 }
             },
         )

@@ -1,19 +1,25 @@
 //! 无头运行内核门面：每会话独立 Tokio Actor 调度、`CancellationToken` 协作取消与非中断半成品落盘。
 
 pub mod actor;
+mod actor_guards;
 pub mod agent_tools;
 pub mod appconfig_tools;
 mod appconfig_validate;
 pub mod automation;
+mod automation_runs;
 mod automation_schedule;
 pub mod bootstrap;
 pub mod code_mode_tool;
 pub mod compressor;
+mod compressor_helpers;
 pub mod context_view_tools;
 pub mod creation;
 pub mod creation_http;
+mod creation_profile_comfy;
 mod creation_profile_io;
+mod creation_profile_video;
 pub mod creation_profiles;
+mod creation_tools;
 mod creation_video_worker;
 pub mod creation_workers;
 pub mod debug_tool_harness;
@@ -31,11 +37,14 @@ pub mod media_resolve;
 pub mod memory_extractor;
 pub mod node_helpers;
 pub mod node_stores;
+mod user_profile_store;
 pub mod plugin_bridge;
 pub mod plugin_host;
 mod plugin_host_domain;
 mod plugin_host_extra;
 pub mod plugin_host_helpers;
+mod plugin_host_messages;
+mod plugin_host_tools;
 pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
@@ -63,15 +72,17 @@ pub use kernel_sessions::{derive_session_title_from_parts, is_default_session_ti
 pub use knowledge_ops::{KnowledgeImportError, KnowledgePipeline};
 pub use mcp_runtime::McpRuntimeManager;
 pub use media::{parse_single_byte_range, MediaStore};
-pub use media_resolve::MediaResolver;
+pub use media_resolve::{is_denied_internal_file, MediaResolver};
 pub use r2_media::{parse_r2_endpoint_host, R2MediaStore, R2Signer};
 pub use memory_extractor::MemoryAutoExtractor;
 pub use node_stores::{
     list_bundled_skills, read_bundled_skill, AttachmentDocumentStore, ToolSettingsStore,
-    UserProfileStore,
+    UserProfileStore, MAX_AVATAR_BYTES,
 };
+pub use user_profile_store::parse_safe_local_file_path;
 pub use mio_knowledge::{validate_knowledge_base, validate_memory_file_name, KnowledgeError};
 pub use mio_llm::{validate_http_url, validate_optional_http_url};
+pub use mio_plugin::PLUGIN_UI_DISABLED_PREFIX;
 pub use mio_prompt::validate_regex_pattern;
 pub use runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 pub use subagent::{SubagentManager, MAX_SUBAGENT_DEPTH};
@@ -145,6 +156,7 @@ pub struct AgentKernel {
     tool_settings: ToolSettingsStore,
     attachments: AttachmentDocumentStore,
     backup_cancel: Arc<std::sync::atomic::AtomicBool>,
+    backup_lock: Arc<AsyncMutex<()>>,
     round_auto_tx: mpsc::UnboundedSender<(String, String)>,
     round_auto_rx: RoundAutoRx,
 }
@@ -336,10 +348,13 @@ impl AgentKernel {
             .as_ref()
             .and_then(|h| h.default_workspace_dir())
             .unwrap_or_else(|| data_dir.join("workenv").join("default"));
-        let workspaces = Arc::new(WorkspaceStore::open(
-            data_dir.join("workenv").join("workspaces").join("workspaces.json"),
-            default_ws_dir,
-        ));
+        let workspaces = Arc::new(
+            WorkspaceStore::open(
+                data_dir.join("workenv").join("workspaces").join("workspaces.json"),
+                default_ws_dir,
+            )
+            .with_data_dir(&data_dir),
+        );
         let skills = Arc::new(SkillStore::new(data_dir.join("skills")));
         let mcp = Arc::new(McpClient::new().with_wire_observer(Some(wire_observer.clone())));
         let subagents = SubagentManager::open(&data_dir);
@@ -354,6 +369,7 @@ impl AgentKernel {
         let tool_settings = ToolSettingsStore::open_with_db(&data_dir, db.clone());
         let attachments = AttachmentDocumentStore::open(&data_dir);
         let backup_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let backup_lock = Arc::new(AsyncMutex::new(()));
         let (round_auto_tx, round_auto_rx_raw) = mpsc::unbounded_channel();
         let round_auto_rx = Arc::new(Mutex::new(Some(round_auto_rx_raw)));
         if let Some(ref codec) = platform.media_codec {
@@ -448,45 +464,11 @@ impl AgentKernel {
             Arc::new(move || settings_for_hanime.get().hanime_cookie),
             Some(wire_observer.clone()),
         );
-        let lens_db = db.clone();
-        let lens_media = media.clone();
-        let lens_resolver: mio_tools::LensImageResolver = Arc::new(move |session_id, src| {
-            let resolve_media = |raw: &str| {
-                let key = media_resolve::extract_safe_media_key(raw);
-                let lookup = key.as_deref().unwrap_or(raw);
-                lens_media
-                    .get(lookup)
-                    .and_then(|(_, path)| std::fs::read(path).ok())
-            };
-            if let Some(bytes) = resolve_media(src) {
-                return Some(bytes);
-            }
-            if src.eq_ignore_ascii_case("latest") {
-                if let Ok(tl) = lens_db.get_timeline(session_id) {
-                    for msg in tl.messages.iter().rev() {
-                        for part in msg.parts.iter().rev() {
-                            if let mio_model::ChatMessagePart::Image { url, .. } = part {
-                                if let Some(bytes) = resolve_media(url) {
-                                    return Some(bytes);
-                                }
-                                let clean = mio_llm::util::strip_file_uri(url);
-                                let path = std::path::Path::new(&clean);
-                                if path.is_absolute()
-                                    && !path
-                                        .components()
-                                        .any(|c| matches!(c, std::path::Component::ParentDir))
-                                {
-                                    if let Ok(bytes) = std::fs::read(path) {
-                                        return Some(bytes);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            None
-        });
+        let lens_resolver = media_resolve::build_lens_image_resolver(
+            db.clone(),
+            media.clone(),
+            vec![data_dir.join("media"), data_dir.join("attachments")],
+        );
         mio_tools::register_google_tools_with_backends(
             &mut registry,
             platform.browser.clone(),
@@ -523,6 +505,7 @@ impl AgentKernel {
         let desc_for_search = tool_descriptions.clone();
         let mcp_for_search = mcp_runtime.clone();
         let plug_for_search = plugins.clone();
+        let db_for_search = db.clone();
         registry.register(Arc::new(SearchToolsTool::new(
             Arc::new(move || {
                 let Some(strong) = reg_weak_for_search.get().and_then(Weak::upgrade) else {
@@ -542,7 +525,14 @@ impl AgentKernel {
                     };
                     pairs.push((dto, def));
                 }
-                for dto in mcp_for_search.snapshot().cached_tools {
+                let allowed_mcp = runner::enabled_mcp_server_allowlist(
+                    db_for_search.list_mcp_servers(),
+                    plug_for_search.enabled_plugin_mcp_servers(),
+                );
+                for dto in runner::filter_enabled_mcp_dtos(
+                    mcp_for_search.snapshot().cached_tools,
+                    &allowed_mcp,
+                ) {
                     let def = mio_llm::ToolDefinition {
                         name: dto.name.clone(),
                         description: dto.description.clone(),
@@ -569,6 +559,8 @@ impl AgentKernel {
             &mut registry,
             db.clone(),
             interactions.clone(),
+            events_tx.clone(),
+            runs.clone(),
             plugins.clone(),
             plugin_runtime.quickjs.clone(),
             mcp_runtime.clone(),
@@ -621,6 +613,7 @@ impl AgentKernel {
             let u_tset = tool_settings.clone();
             let u_att = attachments.clone();
             let u_bcancel = backup_cancel.clone();
+            let u_block = backup_lock.clone();
             let u_rtx = round_auto_tx.clone();
             let u_rrx = round_auto_rx.clone();
             Arc::new(move || {
@@ -669,6 +662,7 @@ impl AgentKernel {
                     tool_settings: u_tset.clone(),
                     attachments: u_att.clone(),
                     backup_cancel: u_bcancel.clone(),
+                    backup_lock: u_block.clone(),
                     round_auto_tx: u_rtx.clone(),
                     round_auto_rx: u_rrx.clone(),
                 })
@@ -731,6 +725,7 @@ impl AgentKernel {
             tool_settings,
             attachments,
             backup_cancel,
+            backup_lock,
             round_auto_tx,
             round_auto_rx,
         })
@@ -757,5 +752,67 @@ mod tests {
                 reply: None,
             })
             .await;
+    }
+
+    #[tokio::test]
+    async fn search_tools_hides_disabled_and_deleted_mcp_servers_while_showing_enabled() {
+        let dir = std::env::temp_dir().join(format!("mio-search-mcp-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db.clone(), dir.clone());
+
+        let mk_srv = |id: &str, enabled: bool| mio_model::McpServer {
+            id: id.into(),
+            name: id.into(),
+            transport: mio_model::McpTransport::Http,
+            url: "http://127.0.0.1:9".into(),
+            command: String::new(),
+            args: Vec::new(),
+            headers_json: String::new(),
+            enabled,
+        };
+        let mk_dto = |name: &str, group: &str| mio_model::ToolDefinitionDto {
+            name: name.into(),
+            group: group.into(),
+            description: "alpha_needle tool".into(),
+            input_schema: serde_json::Map::new(),
+            source: "MCP".into(),
+            approval: "ASK".into(),
+            access: mio_model::ToolAccess::Read,
+            execution_mode: "AUTO".into(),
+            timeout_ms: None,
+            mcp_ui: None,
+            requires_interaction_host: false,
+            hidden_from_model_catalog: false,
+        };
+
+        let srv_on = mk_srv("srv-on", true);
+        let srv_off = mk_srv("srv-off", false);
+        db.upsert_mcp_server(&srv_on).unwrap();
+        db.upsert_mcp_server(&srv_off).unwrap();
+        kernel
+            .mcp_runtime()
+            .insert_cached_for_test(srv_on, vec![mk_dto("mcp_alpha_on", "mcp:srv-on")]);
+        kernel
+            .mcp_runtime()
+            .insert_cached_for_test(srv_off, vec![mk_dto("mcp_alpha_off", "mcp:srv-off")]);
+        kernel.mcp_runtime().insert_cached_for_test(
+            mk_srv("srv-del", true),
+            vec![mk_dto("mcp_alpha_deleted", "srv-del")],
+        );
+
+        let search_tool = kernel.tools().get("search_tools").expect("search_tools registered");
+        let args = serde_json::json!({ "query": "alpha_needle" });
+        let ctx = mio_tools::ToolCallContext {
+            session_id: "sess-search-mcp".into(),
+            ..mio_tools::ToolCallContext::default()
+        };
+        let out = search_tool.invoke(args.as_object().unwrap(), &ctx).await;
+        assert!(!out.is_error, "got: {}", out.text);
+        assert!(out.text.contains("mcp_alpha_on"), "enabled MCP tool must appear: {}", out.text);
+        assert!(!out.text.contains("mcp_alpha_off"), "disabled MCP tool must be hidden: {}", out.text);
+        assert!(!out.text.contains("mcp_alpha_deleted"), "deleted MCP tool must be hidden: {}", out.text);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

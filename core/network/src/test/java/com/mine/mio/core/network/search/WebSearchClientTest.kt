@@ -10,7 +10,16 @@ import com.mine.mio.core.model.WebSearchEngine.ZHIPU
 import com.mine.mio.core.network.debug.NetworkDebugInterceptor
 import com.mine.mio.core.network.debug.NetworkLogStore
 import com.mine.mio.core.network.http.HttpClients
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import java.net.ServerSocket
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -89,6 +98,57 @@ class WebSearchClientTest {
             assertTrue(res.results.isEmpty())
             assertEquals(expected, res.error)
             assertFalse(res.error!!.contains("builder error"))
+        }
+    }
+
+    @Test
+    fun `协程取消时不得被 IOException 吞成假网络错误，必须传播 CancellationException`() = runBlocking {
+        val accepted = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        ServerSocket(0).use { server ->
+            val worker = thread(isDaemon = true) {
+                runCatching {
+                    server.accept().use {
+                        accepted.complete(Unit)
+                        release.await(10, TimeUnit.SECONDS)
+                    }
+                }
+            }
+            val client = WebSearchClient(HttpClients(NetworkDebugInterceptor(NetworkLogStore())))
+            val conn = WebSearchConnection(SEARXNG, instanceUrl = "http://127.0.0.1:${server.localPort}")
+            var caught: Throwable? = null
+            val job = launch(Dispatchers.IO) {
+                try {
+                    client.search(conn, "cancel-probe", 3)
+                } catch (t: Throwable) {
+                    caught = t
+                    throw t
+                }
+            }
+            try {
+                withTimeout(5_000) { accepted.await() }
+                job.cancel()
+                withTimeout(5_000) { job.join() }
+                assertTrue(caught is CancellationException, "取消必须抛出 CancellationException，实际：$caught")
+            } finally {
+                release.countDown()
+                worker.join(2_000)
+            }
+        }
+    }
+
+    @Test
+    fun `真实网络断开仍映射为友好中文网络错误`() = runBlocking {
+        ServerSocket(0).use { server ->
+            val worker = thread(isDaemon = true) {
+                runCatching { server.accept().close() }
+            }
+            val client = WebSearchClient(HttpClients(NetworkDebugInterceptor(NetworkLogStore())))
+            val conn = WebSearchConnection(SEARXNG, instanceUrl = "http://127.0.0.1:${server.localPort}")
+            val res = client.search(conn, "io-fail", 3)
+            worker.join(2_000)
+            assertTrue(res.results.isEmpty())
+            assertEquals("搜索网络连接失败或超时", res.error)
         }
     }
 

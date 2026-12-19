@@ -1,14 +1,10 @@
 package com.mine.mio.feature.datamanage
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
@@ -33,7 +29,6 @@ fun DataManageScreen(
     val context = LocalContext.current
     // 提示条取全局态（宿主在 app 根层渲染），层内私有态没人渲染会静默消失。
     val snackbarState = rememberAppSnackbarState()
-    var pickedImportUri by remember { mutableStateOf<Uri?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
@@ -46,7 +41,6 @@ fun DataManageScreen(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            pickedImportUri = uri
             viewModel.onImportPicked(uri, context.contentResolver)
         }
     }
@@ -71,8 +65,10 @@ fun DataManageScreen(
         onBack = onBack,
         onExportClick = viewModel::onExportClick,
         onImportClick = {
-            viewModel.onImportClick()
-            importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+            if (state.mode != DataManageMode.Progress) {
+                viewModel.onImportClick()
+                importLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+            }
         },
     )
 
@@ -90,9 +86,7 @@ fun DataManageScreen(
             ImportPreviewDialog(
                 inspection = inspection,
                 onDismiss = viewModel::dismissDialog,
-                onConfirm = {
-                    pickedImportUri?.let { viewModel.confirmImport(it, context.contentResolver) }
-                },
+                onConfirm = { viewModel.confirmImport(context.contentResolver) },
             )
         }
 

@@ -306,7 +306,8 @@ async fn step7_subagent_automation_plugin_media_range_and_standard_zip_backup_e2
     assert_eq!(inv_json["result"], "Hello, Mio-Rust");
 
     // 5. 媒体上传 + JVM 两参签名直链免 Bearer + HTTP 206 Partial Content Range + ETag/304
-    let media_b64 = base64::engine::general_purpose::STANDARD.encode(b"0123456789ABCDEF");
+    let media_b64 = base64::engine::general_purpose::STANDARD
+        .encode(b"\x89PNG\r\n\x1a\n0123456789ABCDEF");
     let up = app
         .clone()
         .oneshot(
@@ -316,7 +317,7 @@ async fn step7_subagent_automation_plugin_media_range_and_standard_zip_backup_e2
                 .header(AUTHORIZATION, "Bearer tok-s7")
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(format!(
-                    r#"{{"name":"clip.bin","mime":"application/octet-stream","base64":"{media_b64}"}}"#
+                    r#"{{"name":"clip.png","mime":"image/png","base64":"{media_b64}"}}"#
                 )))
                 .unwrap(),
         )
@@ -328,13 +329,13 @@ async fn step7_subagent_automation_plugin_media_range_and_standard_zip_backup_e2
     let signed_path = up_json["signedPath"].as_str().unwrap();
     assert!(signed_path.contains("ref=") && signed_path.contains("sig=") && !signed_path.contains("exp="));
 
-    // 不带 Authorization 头，仅凭两参 HMAC 签名 URL 请求 Range: bytes=2-6
+    // 不带 Authorization 头，仅凭两参 HMAC 签名 URL 请求 Range: bytes=10-14
     let partial = app
         .clone()
         .oneshot(
             Request::builder()
                 .uri(signed_path)
-                .header(RANGE, "bytes=2-6")
+                .header(RANGE, "bytes=10-14")
                 .body(Body::empty())
                 .unwrap(),
         )

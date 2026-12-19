@@ -134,4 +134,34 @@ class PetTasksTest {
         assertNull(tasks.reply("user"))
         assertNull(tasks.reply("empty"))
     }
+
+    @Test
+    fun `observe survives failing queries and reply reads without killing stream`() = runTest {
+        val failingQueries = object : AgentQueries {
+            override suspend fun run(runId: String): AgentRunView? = throw IllegalStateException("run 500")
+            override suspend fun awaitRun(runId: String): AgentRunView? = null
+            override suspend fun timeline(sessionId: String) = emptyList<ChatMessage>()
+        }
+        val failingHistory = HistoryRuns {
+            flowOf(
+                listOf(
+                    HistoryRun("r-fail", 10L, "failed", "USER", "reply"),
+                    HistoryRun("r-done", 9L, "completed", "USER", "reply"),
+                ),
+            )
+        }
+        val resilientTasks = PetTasks(
+            sends = sends,
+            presentation = presentation,
+            history = failingHistory,
+            queries = failingQueries,
+            readMessage = { throw IllegalStateException("msg 500") },
+            resolveGreetings = { emptyList() },
+        )
+        val snapshot = resilientTasks.observe("bound").first()
+        assertEquals(2, snapshot.recent.size)
+        assertNull(snapshot.recent[0].failure)
+        assertNull(snapshot.recent[0].reply)
+        assertEquals("r-fail", snapshot.recent[0].id)
+    }
 }

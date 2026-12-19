@@ -3,6 +3,10 @@
 use crate::patch_git::export_workspace_zip;
 use crate::platform::LinuxEnvBackend;
 use crate::registry::resolve_safe_path;
+use crate::workenv_validate::{
+    encode_text_bytes, is_safe_local_host_path, looks_binary, trim_incomplete_utf8_tail,
+    validate_host_root_registration,
+};
 use mio_model::{
     WorkEnv, WorkEnvCapability, WorkEnvExtension, WorkEnvFileEntry, WorkEnvFileText, WorkEnvKind,
     WorkEnvStats, WorkspaceInstructionEntryDto, WorkspaceNoticeDto, WorkspaceSourcesResponseDto,
@@ -72,6 +76,7 @@ impl WorkEnvMetaFile {
 /// 节点级 WorkEnv 元数据与文件引擎（容器节点文件视野严格限定为已安装容器的 `envs/<id>/rootfs/`）。
 #[derive(Clone)]
 pub struct WorkEnvStore {
+    data_dir: PathBuf,
     root: PathBuf,
     default_dir: PathBuf,
     state: Arc<Mutex<HashMap<String, WorkEnvMetaFile>>>,
@@ -111,6 +116,7 @@ impl WorkEnvStore {
             }
         }
         Self {
+            data_dir: data_dir.to_path_buf(),
             root,
             default_dir,
             state: Arc::new(Mutex::new(loaded)),
@@ -188,7 +194,11 @@ impl WorkEnvStore {
         if trimmed_path.is_empty() {
             return Err("宿主机目录路径不能为空".to_string());
         }
-        let path_buf = PathBuf::from(trimmed_path);
+        let path_buf = validate_host_root_registration(
+            trimmed_path,
+            &[self.data_dir.as_path(), self.root.as_path()],
+            "宿主机工作环境",
+        )?;
         if !path_buf.is_dir() {
             return Err(format!("宿主机目录不存在：{trimmed_path}"));
         }
@@ -308,6 +318,9 @@ impl WorkEnvStore {
         let trimmed = raw_path.trim();
         if trimmed.is_empty() {
             return Some(base.to_string_lossy().to_string());
+        }
+        if !is_safe_local_host_path(trimmed) {
+            return None;
         }
         let is_direct = self
             .get(id)
@@ -450,7 +463,11 @@ impl WorkEnvStore {
             return None;
         }
         let total_bytes = meta.len() as i64;
-        let cap = max_bytes.max(1);
+        let cap = if max_bytes == 0 {
+            mio_model::WORKENV_READ_MAX_BYTES
+        } else {
+            max_bytes.min(mio_model::WORKENV_READ_MAX_BYTES)
+        };
         let file = fs::File::open(&target).ok()?;
         let mut buf = Vec::new();
         file.take((cap as u64).saturating_add(1))
@@ -704,19 +721,6 @@ fn write_meta_atomic(path: &Path, meta: &WorkEnvMetaFile) -> Result<(), String> 
     }).map_err(|e| e.to_string())
 }
 
-fn looks_binary(bytes: &[u8]) -> bool {
-    let sample = &bytes[..bytes.len().min(4096)];
-    sample.contains(&0)
-}
-
-fn trim_incomplete_utf8_tail(bytes: &[u8]) -> &[u8] {
-    match std::str::from_utf8(bytes) {
-        Ok(_) => bytes,
-        Err(e) if e.error_len().is_none() => &bytes[..e.valid_up_to()],
-        Err(_) => bytes,
-    }
-}
-
 fn which_exists(cmd: &str) -> bool {
     let Some(paths) = std::env::var_os("PATH") else {
         return false;
@@ -731,39 +735,6 @@ fn which_exists(cmd: &str) -> bool {
         }
     }
     false
-}
-
-fn encode_text_bytes(content: &str, encoding_name: &str) -> Vec<u8> {
-    let norm = encoding_name.trim().to_ascii_uppercase().replace('_', "-");
-    match norm.as_str() {
-        "UTF-8-BOM" | "UTF8-BOM" => {
-            let mut out = Vec::with_capacity(3 + content.len());
-            out.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
-            out.extend_from_slice(content.as_bytes());
-            out
-        }
-        "UTF-16LE" | "UTF-16" => {
-            let mut out = Vec::with_capacity(2 + content.len() * 2);
-            out.extend_from_slice(&[0xFF, 0xFE]);
-            for u in content.encode_utf16() {
-                out.extend_from_slice(&u.to_le_bytes());
-            }
-            out
-        }
-        "UTF-16BE" => {
-            let mut out = Vec::with_capacity(2 + content.len() * 2);
-            out.extend_from_slice(&[0xFE, 0xFF]);
-            for u in content.encode_utf16() {
-                out.extend_from_slice(&u.to_be_bytes());
-            }
-            out
-        }
-        "ISO-8859-1" | "LATIN1" | "LATIN-1" => content
-            .chars()
-            .map(|c| if (c as u32) <= 0xFF { c as u8 } else { b'?' })
-            .collect(),
-        _ => content.as_bytes().to_vec(),
-    }
 }
 
 fn now_ms() -> i64 {

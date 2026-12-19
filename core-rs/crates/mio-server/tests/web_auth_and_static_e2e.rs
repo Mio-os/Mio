@@ -283,6 +283,7 @@ async fn hide_lock_profile_masks_name_and_avatar() {
     assert!(json["avatarUrl"].is_null());
 
     let avatar_resp = app
+        .clone()
         .oneshot(
             Request::builder()
                 .uri("/api/v1/auth/lock-avatar")
@@ -292,4 +293,208 @@ async fn hide_lock_profile_masks_name_and_avatar() {
         .await
         .unwrap();
     assert_eq!(avatar_resp.status(), StatusCode::NOT_FOUND);
+
+    // Malformed JSON / missing fields to /api/v1/auth/unlock must return normalized ApiError JSON + x-mio-protocol
+    for bad_payload in ["{not-valid-json", "{}"] {
+        let bad_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/auth/unlock")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(bad_payload))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_resp.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(bad_resp.headers().get("x-mio-protocol").unwrap(), "1");
+        let ct = bad_resp
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(ct.starts_with("application/json"), "got ct={ct}");
+        let body_json: serde_json::Value = serde_json::from_slice(
+            &bad_resp.into_body().collect().await.unwrap().to_bytes(),
+        )
+        .unwrap();
+        assert_eq!(body_json["code"], "BAD_REQUEST");
+        assert!(body_json["message"].is_string());
+    }
+}
+
+#[tokio::test]
+async fn narrowed_cors_allowlist_and_preflight_rules() {
+    let db = MioDb::open_in_memory().unwrap();
+    let kernel = AgentKernel::new(db);
+    let state = Arc::new(AppState {
+        node_id: "node-cors".to_string(),
+        node_name: "CORS Node".to_string(),
+        auth: ServerAuth::new("tok-cors"),
+        kernel,
+        event_bus: ServerEventBus::new(),
+    });
+    let app = build_router_with_web(
+        state,
+        WebRuntimeConfig {
+            web_dir: None,
+            web_password: None,
+            hide_lock_profile: false,
+        },
+    );
+
+    // 1. Env parser ignores wildcards, trims whitespace/trailing slashes, and lowercases
+    assert_eq!(
+        mio_server::parse_cors_allowed_origins(" * , https://App.Example.com/ , , http://10.0.0.5:5173/ "),
+        vec![
+            "https://app.example.com".to_string(),
+            "http://10.0.0.5:5173".to_string(),
+        ]
+    );
+
+    // 2. Reject untrusted / malformed / scheme-smuggled / port-mismatched / path-or-query origins
+    for (evil_origin, host_hdr) in [
+        ("https://evil.attacker.com", "127.0.0.1:8765"),
+        ("https://localhost.evil.com", "127.0.0.1:8765"),
+        ("http://127.0.0.1.evil.com", "127.0.0.1:8765"),
+        ("http://localhost@evil.com", "127.0.0.1:8765"),
+        ("null", "127.0.0.1:8765"),
+        ("file:///etc/passwd", "127.0.0.1:8765"),
+        ("tauri://localhost:1234", "127.0.0.1:8765"),
+        ("https://mio.lan.example/path", "mio.lan.example"),
+        ("https://mio.lan.example?a=1", "mio.lan.example"),
+        ("https://mio.lan.example#frag", "mio.lan.example"),
+        ("https://mio.lan.example:9999", "mio.lan.example:8765"),
+        ("http://mio.lan.example:443", "mio.lan.example"),
+        ("http://mio.lan.example", "mio.lan.example:443"),
+        ("https://mio.lan.example", "mio.lan.example:80"),
+    ] {
+        let cors_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/health")
+                    .header("Origin", evil_origin)
+                    .header("Host", host_hdr)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(cors_resp.status(), StatusCode::OK);
+        assert!(
+            cors_resp.headers().get("access-control-allow-origin").is_none(),
+            "untrusted origin must NOT get Access-Control-Allow-Origin: {evil_origin} (Host={host_hdr})"
+        );
+    }
+
+    // 3. Allow loopback, Tauri shell, exact same-Host, and symmetric default-port same-Host
+    for (allowed_origin, host_hdr) in [
+        ("http://localhost:5173", "127.0.0.1:8765"),
+        ("http://127.0.0.1:8765", "127.0.0.1:8765"),
+        ("http://[::1]:8765", "127.0.0.1:8765"),
+        ("tauri://localhost", "127.0.0.1:8765"),
+        ("http://tauri.localhost", "127.0.0.1:8765"),
+        ("https://mio.lan.example:8765", "mio.lan.example:8765"),
+        ("https://mio.lan.example:443", "mio.lan.example"),
+        ("https://mio.lan.example", "mio.lan.example:443"),
+        ("http://mio.lan.example", "mio.lan.example:80"),
+    ] {
+        let cors_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/health")
+                    .header("Origin", allowed_origin)
+                    .header("Host", host_hdr)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(cors_resp.status(), StatusCode::OK);
+        assert_eq!(
+            cors_resp
+                .headers()
+                .get("access-control-allow-origin")
+                .and_then(|v| v.to_str().ok()),
+            Some(allowed_origin),
+            "trusted origin must be echoed in Access-Control-Allow-Origin: {allowed_origin}"
+        );
+    }
+
+    // 4. OPTIONS preflight: allowed origin receives ACAO + ACAM; evil origin receives neither
+    let ok_preflight = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/api/v1/health")
+                .header("Origin", "http://localhost:5173")
+                .header("Host", "127.0.0.1:8765")
+                .header("Access-Control-Request-Method", "POST")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        ok_preflight
+            .headers()
+            .get("access-control-allow-origin")
+            .and_then(|v| v.to_str().ok()),
+        Some("http://localhost:5173")
+    );
+    assert!(ok_preflight
+        .headers()
+        .get("access-control-allow-methods")
+        .is_some());
+
+    let bad_preflight = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("OPTIONS")
+                .uri("/api/v1/health")
+                .header("Origin", "https://evil.attacker.com")
+                .header("Host", "127.0.0.1:8765")
+                .header("Access-Control-Request-Method", "POST")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(bad_preflight
+        .headers()
+        .get("access-control-allow-origin")
+        .is_none());
+
+    // 5. Explicit allowlist + HTTPS reverse-proxy downgrade rejection
+    let extra = mio_server::parse_cors_allowed_origins("https://trusted.example.com/, *");
+    assert!(mio_server::is_cors_origin_allowed(
+        "https://trusted.example.com",
+        Some("127.0.0.1:8765"),
+        false,
+        &extra,
+    ));
+    assert!(!mio_server::is_cors_origin_allowed(
+        "https://evil.example.com",
+        Some("127.0.0.1:8765"),
+        false,
+        &extra,
+    ));
+    assert!(!mio_server::is_cors_origin_allowed(
+        "http://mio.lan.example",
+        Some("mio.lan.example"),
+        true,
+        &[],
+    ));
+    assert!(mio_server::is_cors_origin_allowed(
+        "https://mio.lan.example",
+        Some("mio.lan.example"),
+        true,
+        &[],
+    ));
 }

@@ -1,6 +1,5 @@
 package com.mine.mio.core.server.routes
 
-import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TavernPreset
@@ -8,6 +7,7 @@ import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.BundledSkillDto
+import com.mine.mio.core.server.api.CreateRegexGroupDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.NameDto
 import com.mine.mio.core.server.api.SkillListDto
@@ -39,7 +39,8 @@ private fun Route.installPromptAssetRoutes(services: MioServerServices, eventBus
     route("/presets") {
         get {
             val repo = services.presets ?: return@get call.respondNotImplemented("presets")
-            call.respond(repo.presets.first())
+            val full = repo.presets.first().map { header -> repo.getById(header.id) ?: header }
+            call.respond(full)
         }
         get("/{id}") {
             val repo = services.presets ?: return@get call.respondNotImplemented("presets")
@@ -106,7 +107,9 @@ private fun Route.installPromptAssetRoutes(services: MioServerServices, eventBus
         }
         post {
             val repo = services.regexGroups ?: return@post call.respondNotImplemented("regexGroups")
-            val id = repo.create(call.receive<NameDto>().name)
+            val body = call.receive<CreateRegexGroupDto>()
+            val owner = body.ownerAssistantId?.trim()?.takeIf { it.isNotEmpty() }
+            val id = if (owner != null) repo.create(body.name, owner) else repo.create(body.name)
             eventBus.invalidate(InvalidateScopes.REGEX, id)
             call.respond(HttpStatusCode.Created, StringValueDto(id))
         }

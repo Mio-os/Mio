@@ -21,15 +21,18 @@ use tokio_util::sync::CancellationToken;
 
 impl DbChatPorts {
     /// 单一真相源计算当前步对模型暴露的 `tools[]` 定义列表与自动延迟计划（覆盖内置 + 插件 + MCP）。
-    pub(super) fn resolve_active_tools_and_plan(&self) -> (Vec<ToolDefinition>, ToolVisibilityPlan) {
+    pub(super) async fn resolve_active_tools_and_plan(
+        &self,
+    ) -> (Vec<ToolDefinition>, ToolVisibilityPlan) {
         let overrides = self.tool_descriptions.all();
         let revealed = self.tool_reveal.revealed(&self.spec.session_id);
         let policy = ToolAccessPolicy::for_session(self.local_tools.clone(), revealed);
 
         let local_metas = self.tools.catalog_metas();
         let plugin_dtos = plugin_tool_catalog(&self.plugins);
+        let db_servers = self.db.run_blocking(|d| d.list_mcp_servers()).await;
         let enabled_mcp_servers = enabled_mcp_server_allowlist(
-            self.db.list_mcp_servers(),
+            db_servers,
             self.plugins.enabled_plugin_mcp_servers(),
         );
         let mcp_dtos = filter_enabled_mcp_dtos(
@@ -94,8 +97,8 @@ impl DbChatPorts {
         (defs, plan)
     }
 
-    pub(super) fn active_tool_definitions(&self) -> Vec<ToolDefinition> {
-        self.resolve_active_tools_and_plan().0
+    pub(super) async fn active_tool_definitions(&self) -> Vec<ToolDefinition> {
+        self.resolve_active_tools_and_plan().await.0
     }
 
     /// 当本地内置 `ToolRegistry` 未命中时，按顺序解析并执行「插件工具」或「MCP 工具」。
@@ -148,20 +151,24 @@ impl DbChatPorts {
                 ..FlowMeta::default()
             },
         );
-        if access != ToolAccess::Read {
-            guard_flow.mark_waiting(&format!("等待权限裁决 · {}", spec.name), None);
-        }
-        let approval = self
-            .interactions
-            .check_and_approve(
-                &self.spec.session_id,
-                &spec.name,
-                access,
-                display,
-                None,
-                cancel.clone(),
-            )
-            .await;
+        let approval = match self.check_headless_approval_block(&spec.name, access, None) {
+            Err(denied) => Err(denied),
+            Ok(()) => {
+                if access != ToolAccess::Read {
+                    guard_flow.mark_waiting(&format!("等待权限裁决 · {}", spec.name), None);
+                }
+                self.interactions
+                    .check_and_approve(
+                        &self.spec.session_id,
+                        &spec.name,
+                        access,
+                        display,
+                        None,
+                        cancel.clone(),
+                    )
+                    .await
+            }
+        };
         if cancel.is_cancelled() {
             return Err(AgentLoopError::Cancelled);
         }
@@ -232,48 +239,28 @@ impl DbChatPorts {
         args: &Map<String, Value>,
         cancel: CancellationToken,
     ) -> Result<ToolResult, AgentLoopError> {
-        let Some(dto) = self
+        let candidates: Vec<_> = self
             .mcp_runtime
             .snapshot()
             .cached_tools
             .into_iter()
-            .find(|t| t.name == tool_name)
-        else {
-            return Ok(ToolResult::err(format!("未找到工具：{tool_name}")));
-        };
-        let server_id = normalize_mcp_server_id(&dto.group).to_string();
-        let sid_lookup = server_id.clone();
-        let db_server = match self
-            .db
-            .run_blocking(move |d| d.get_mcp_server(&sid_lookup))
-            .await
-        {
-            Ok(opt) => opt,
-            Err(err) => {
-                tracing::warn!("执行 MCP 工具前读取服务 '{server_id}' 失败（安全闭口拒执行）: {err}");
-                return Ok(ToolResult::err(format!(
-                    "MCP 服务 '{server_id}' 状态读取失败，已拒绝执行。"
-                )));
-            }
-        };
+            .filter(|t| t.name == tool_name)
+            .collect();
+        let (dto, server) =
+            match resolve_enabled_mcp_tool_candidate(&self.db, &self.plugins, candidates).await {
+                Ok(Some(pair)) => pair,
+                Ok(None) => return Ok(ToolResult::err(format!("未找到工具：{tool_name}"))),
+                Err(err) => {
+                    if cancel.is_cancelled() {
+                        return Err(AgentLoopError::Cancelled);
+                    }
+                    return Ok(ToolResult::err(err));
+                }
+            };
         if cancel.is_cancelled() {
             return Err(AgentLoopError::Cancelled);
         }
-        let server_opt = db_server.or_else(|| {
-            self.plugins
-                .enabled_plugin_mcp_servers()
-                .into_iter()
-                .find(|s| s.id == server_id)
-        });
-        let Some(server) = server_opt else {
-            return Ok(ToolResult::err(format!("MCP 服务 '{server_id}' 不存在。")));
-        };
-        if !server.enabled {
-            return Ok(ToolResult::err(format!(
-                "MCP 服务 '{}' 已在全局禁用。",
-                server.name
-            )));
-        }
+        let server_id = server.id.clone();
         let mcp_port = classify_tool_port(&format!("mcp__{server_id}__{tool_name}"));
         let mcp_sub = format!("mcp.{server_id}");
         let display = format!(
@@ -299,18 +286,22 @@ impl DbChatPorts {
         } else {
             dto.access
         };
-        guard_flow.mark_waiting(&format!("等待权限裁决 · {tool_name}"), None);
-        let approval = self
-            .interactions
-            .check_and_approve(
-                &self.spec.session_id,
-                tool_name,
-                access,
-                display,
-                None,
-                cancel.clone(),
-            )
-            .await;
+        let approval = match self.check_headless_approval_block(tool_name, access, None) {
+            Err(denied) => Err(denied),
+            Ok(()) => {
+                guard_flow.mark_waiting(&format!("等待权限裁决 · {tool_name}"), None);
+                self.interactions
+                    .check_and_approve(
+                        &self.spec.session_id,
+                        tool_name,
+                        access,
+                        display,
+                        None,
+                        cancel.clone(),
+                    )
+                    .await
+            }
+        };
         if cancel.is_cancelled() {
             return Err(AgentLoopError::Cancelled);
         }
@@ -452,11 +443,63 @@ impl DbChatPorts {
     }
 }
 
-pub(super) fn normalize_mcp_server_id(group: &str) -> &str {
+pub(crate) fn normalize_mcp_server_id(group: &str) -> &str {
     group.strip_prefix("mcp:").unwrap_or(group)
 }
 
-pub(super) fn enabled_mcp_server_allowlist(
+/// 单一真相源解析并校验已启用 MCP 服务（严格 fail-closed：DB 异常/不存在/已禁用一律拒执行，绝不回落陈旧运行时缓存）。
+pub(crate) async fn resolve_enabled_mcp_server(
+    db: &mio_db::MioDb,
+    plugins: &mio_plugin::PluginStore,
+    group_or_id: &str,
+) -> Result<mio_model::McpServer, String> {
+    let server_id = normalize_mcp_server_id(group_or_id).to_string();
+    let sid_lookup = server_id.clone();
+    let db_server = db
+        .run_blocking(move |d| d.get_mcp_server(&sid_lookup))
+        .await
+        .map_err(|err| {
+            tracing::warn!(
+                "执行 MCP 工具前读取服务 '{server_id}' 失败（安全闭口拒执行）: {err}"
+            );
+            format!("MCP 服务 '{server_id}' 状态读取失败，已拒绝执行。")
+        })?;
+    let server_opt = db_server.or_else(|| {
+        plugins
+            .enabled_plugin_mcp_servers()
+            .into_iter()
+            .find(|s| s.id == server_id)
+    });
+    let Some(server) = server_opt else {
+        return Err(format!("MCP 服务 '{server_id}' 不存在。"));
+    };
+    if !server.enabled {
+        return Err(format!("MCP 服务 '{}' 已在全局禁用。", server.name));
+    }
+    Ok(server)
+}
+
+/// 从所有同名已缓存 MCP 工具候选中挑选首个所属服务处于启用状态的目标，
+/// 避免已禁用服务的残留缓存遮蔽后续同名已启用服务。
+pub(crate) async fn resolve_enabled_mcp_tool_candidate(
+    db: &mio_db::MioDb,
+    plugins: &mio_plugin::PluginStore,
+    candidates: Vec<mio_model::ToolDefinitionDto>,
+) -> Result<Option<(mio_model::ToolDefinitionDto, mio_model::McpServer)>, String> {
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+    let mut last_err: Option<String> = None;
+    for dto in candidates {
+        match resolve_enabled_mcp_server(db, plugins, &dto.group).await {
+            Ok(server) => return Ok(Some((dto, server))),
+            Err(err) => last_err = Some(err),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| "MCP 服务不存在或已禁用。".to_string()))
+}
+
+pub(crate) fn enabled_mcp_server_allowlist(
     db_servers: Result<Vec<mio_model::McpServer>, mio_db::DbError>,
     plugin_servers: Vec<mio_model::McpServer>,
 ) -> std::collections::HashSet<String> {
@@ -479,7 +522,7 @@ pub(super) fn enabled_mcp_server_allowlist(
     allowed
 }
 
-pub(super) fn filter_enabled_mcp_dtos(
+pub(crate) fn filter_enabled_mcp_dtos(
     cached: Vec<mio_model::ToolDefinitionDto>,
     allowed: &std::collections::HashSet<String>,
 ) -> Vec<mio_model::ToolDefinitionDto> {
@@ -549,5 +592,205 @@ mod mcp_kill_switch_tests {
             vec![],
         );
         assert!(filter_enabled_mcp_dtos(cached, &fail_closed).is_empty());
+    }
+
+    #[tokio::test]
+    async fn headless_schedule_guarded_fails_fast_on_plugin_and_mcp_tools() {
+        use std::sync::{Arc, Mutex};
+        use std::time::Duration;
+
+        let dir = std::env::temp_dir().join(format!("mio-ext-headless-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = mio_db::MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = crate::AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let sid = "sess-sched-ext";
+        kernel
+            .interactions()
+            .set_permission_direct(sid, mio_model::SessionPermission::Guarded);
+
+        let srv = fake_server("srv-live", true);
+        db.upsert_mcp_server(&srv).unwrap();
+        kernel
+            .mcp_runtime()
+            .insert_cached_for_test(srv, vec![fake_dto("mcp_write_op", "mcp:srv-live")]);
+
+        let ports = DbChatPorts {
+            db: db.clone(),
+            llm: kernel.llm().clone(),
+            retry_config: mio_llm::LlmRetryConfig::default(),
+            events_tx: kernel.events_sender().clone(),
+            live_state: Arc::new(Mutex::new(crate::ActiveReplyState::default())),
+            spec: crate::TurnSpec {
+                session_id: sid.into(),
+                run_id: "run-sched-ext".into(),
+                reply_id: "rep-sched-ext".into(),
+                user_message_id: None,
+                user_parts: None,
+                user_source: mio_model::message_source::SCHEDULE.into(),
+                target_slot_id: None,
+                truncate_after_message_id: None,
+                max_steps: None,
+                turn_config_override: None,
+                automation_task_id: None,
+            },
+            parent_session_id: None,
+            model: mio_model::ModelInfo {
+                id: "m-test".into(),
+                wire_id: "m-test".into(),
+                name: "Test".into(),
+                provider_id: "p-test".into(),
+                provider_name: "Test".into(),
+                model_type: mio_model::ModelType::Chat,
+                input_modalities: std::collections::BTreeSet::new(),
+                output_modalities: std::collections::BTreeSet::new(),
+                context_tokens: 8192,
+                temperature: None,
+                top_p: None,
+                thinking: None,
+                capability_config: String::new(),
+                max_output_tokens: None,
+            },
+            provider: mio_model::Provider {
+                id: "p-test".into(),
+                name: "Test".into(),
+                provider_type: mio_model::ProviderType::OpenAI,
+                base_url: "http://127.0.0.1:9".into(),
+                api_key: String::new(),
+                path: String::new(),
+                enabled: true,
+                kind: mio_model::ProviderKind::Model,
+                thinking_passback: false,
+            },
+            card: mio_prompt::PipelineCard::default(),
+            preset: None,
+            tools: kernel.tools().clone(),
+            tool_reveal: kernel.tool_reveal().clone(),
+            context_views: kernel.context_views().clone(),
+            tool_spills: kernel.tool_spills().clone(),
+            goals: kernel.goals().clone(),
+            tool_descriptions: kernel.tool_descriptions().clone(),
+            interactions: kernel.interactions().clone(),
+            skills: kernel.skills().clone(),
+            knowledge_pipeline: kernel.knowledge_pipeline().clone(),
+            memory: kernel.memory().clone(),
+            trace: kernel.trace().clone(),
+            hooks: kernel.hooks().clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            plugins: kernel.plugins().clone(),
+            plugin_runtime: kernel.plugin_runtime().clone(),
+            turn_checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
+            user_profile: kernel.user_profile().clone(),
+            media_resolver: kernel.media_resolver(),
+            local_tools: Vec::new(),
+            knowledge_base_id: None,
+            effective_config: serde_json::json!({}),
+            workspace_id: None,
+            workenv_id: None,
+            workspace_root: dir.clone(),
+            sandbox_mode: mio_model::SandboxMode::Off,
+            sandbox_allow_network: true,
+            applier: Arc::new(Mutex::new(mio_agent::RoundStreamApplier::new(Vec::new()))),
+            committed_message_id: Arc::new(Mutex::new(None)),
+            turn_cancel: CancellationToken::new(),
+            hook_prompt_additions: Vec::new(),
+            current_reply_id: Arc::new(Mutex::new("rep-sched-ext".into())),
+        };
+
+        // 反例 1：无在线客户端的定时任务在 GUARDED 模式下调用 MCP 工具必须快速失败（<500ms），绝不死等
+        let mcp_res = tokio::time::timeout(
+            Duration::from_millis(500),
+            ports.invoke_mcp_tool_if_present("mcp_write_op", &Map::new(), CancellationToken::new()),
+        )
+        .await
+        .expect("headless schedule MCP tool must not hang")
+        .expect("returns ToolResult");
+        assert!(mcp_res.is_error, "got: {}", mcp_res.text);
+        assert!(mcp_res.text.contains("后台无人值守"), "got: {}", mcp_res.text);
+
+        // 反例 2：无在线客户端的定时任务在 GUARDED 模式下调用非只读插件工具必须快速失败（<500ms）
+        let fake_plugin = mio_model::InstalledPluginDto {
+            manifest_json: "{}".into(),
+            script: String::new(),
+            enabled: true,
+            dir_path: dir.to_string_lossy().to_string(),
+            skill_names: Vec::new(),
+            ui_enabled: false,
+            manifest: Some(mio_model::PluginManifest {
+                id: "plg-demo".into(),
+                name: "Demo".into(),
+                version: "1.0.0".into(),
+                entry: "index.js".into(),
+                ..mio_model::PluginManifest::default()
+            }),
+            risk: None,
+        };
+        let fake_spec = mio_model::PluginToolSpec {
+            name: "demo_mutate".into(),
+            description: "mutating plugin tool".into(),
+            input_schema: serde_json::json!({ "type": "object", "properties": {} }),
+            handler: "handle".into(),
+            access: Some("CHANGE".into()),
+            execution_mode: None,
+            timeout_ms: None,
+            extra: serde_json::Map::new(),
+        };
+        let plug_res = tokio::time::timeout(
+            Duration::from_millis(500),
+            ports.invoke_plugin_tool(&fake_plugin, &fake_spec, &Map::new(), CancellationToken::new()),
+        )
+        .await
+        .expect("headless schedule plugin tool must not hang")
+        .expect("returns ToolResult");
+        assert!(plug_res.is_error, "got: {}", plug_res.text);
+        assert!(plug_res.text.contains("后台无人值守"), "got: {}", plug_res.text);
+
+        // 正例：有客户端在线订阅时，headless 阻塞门不触发
+        let _rx = kernel.subscribe_events();
+        assert!(ports
+            .check_headless_approval_block("demo_mutate", ToolAccess::Change, None)
+            .is_ok());
+
+        // 同步验证共享 resolve_enabled_mcp_server 对 mcp: 前缀、启用/禁用/不存在的解析
+        assert_eq!(
+            resolve_enabled_mcp_server(&db, kernel.plugins(), "mcp:srv-live")
+                .await
+                .unwrap()
+                .id,
+            "srv-live"
+        );
+        db.upsert_mcp_server(&fake_server("srv-live", false)).unwrap();
+        assert!(resolve_enabled_mcp_server(&db, kernel.plugins(), "mcp:srv-live")
+            .await
+            .is_err());
+
+        // 同名 MCP 工具候选去遮蔽：aaa-off 禁用不得遮蔽 zzz-on 启用
+        db.upsert_mcp_server(&fake_server("aaa-off", false)).unwrap();
+        db.upsert_mcp_server(&fake_server("zzz-on", true)).unwrap();
+        let resolved = resolve_enabled_mcp_tool_candidate(
+            &db,
+            kernel.plugins(),
+            vec![
+                fake_dto("shared_op", "mcp:aaa-off"),
+                fake_dto("shared_op", "mcp:zzz-on"),
+            ],
+        )
+        .await
+        .unwrap()
+        .expect("enabled zzz-on must win over disabled aaa-off shadow");
+        assert_eq!(resolved.1.id, "zzz-on");
+
+        db.upsert_mcp_server(&fake_server("zzz-on", false)).unwrap();
+        let all_off = resolve_enabled_mcp_tool_candidate(
+            &db,
+            kernel.plugins(),
+            vec![
+                fake_dto("shared_op", "mcp:aaa-off"),
+                fake_dto("shared_op", "mcp:zzz-on"),
+            ],
+        )
+        .await;
+        assert!(all_off.is_err(), "when all candidates are disabled must return Err");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

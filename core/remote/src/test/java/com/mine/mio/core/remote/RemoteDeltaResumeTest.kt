@@ -185,4 +185,62 @@ class RemoteDeltaResumeTest {
             stream.close()
         }
     }
+
+    @Test
+    fun networkInvalidateAllUnconditionallyResetsLastSeqIncludingZeroAndLiveEventsRemainMonotonic() = runBlocking {
+        val http = RemoteHttpClient(ServerNodeProfile(id = "n1", name = "test", baseUrl = "http://127.0.0.1:1"), OkHttpClient())
+        val stream = ServerEventStream(http, autoStart = false)
+        try {
+            // 正常推进到 seq=500
+            stream.dispatchFromNetwork(
+                ServerEventEnvelope(500L, 1L, ServerEvent.DisplayStarted("s1", "r1")),
+                resumedFromSeq = null,
+            )
+            assertEquals(500L, stream.currentLastSeq())
+
+            // 反例：乱序/过期低 seq 绝不能回卷 lastSeq
+            stream.dispatchFromNetwork(
+                ServerEventEnvelope(42L, 2L, ServerEvent.DisplayEnded("s1", "r1")),
+                resumedFromSeq = null,
+            )
+            assertEquals(500L, stream.currentLastSeq(), "普通事件低 seq 必须保持单调递增不回卷")
+
+            // 心跳 seq=0 不影响 lastSeq
+            stream.dispatchFromNetwork(
+                ServerEventEnvelope(0L, 3L, ServerEvent.Heartbeat(3L, resumed = true)),
+                resumedFromSeq = 500L,
+            )
+            assertEquals(500L, stream.currentLastSeq())
+
+            // 正例：服务端重启后下发 seq=0 的 Invalidate(ALL)，必须无条件归零 lastSeq（杜绝死循环重连风暴）
+            val afterZeroReset = stream.dispatchFromNetwork(
+                ServerEventEnvelope(0L, 4L, ServerEvent.Invalidate(InvalidateScopes.ALL)),
+                resumedFromSeq = null,
+            )
+            assertNull(afterZeroReset)
+            assertEquals(0L, stream.currentLastSeq(), "网络 Invalidate(ALL, seq=0) 必须无条件归零 lastSeq")
+
+            // 归零后的新事件 seq=1 正常推进
+            stream.dispatchFromNetwork(
+                ServerEventEnvelope(1L, 5L, ServerEvent.DisplayStarted("s1", "r2")),
+                resumedFromSeq = null,
+            )
+            assertEquals(1L, stream.currentLastSeq())
+
+            // 正例：服务端重启且已有若干事件，重连首帧直接收到 Invalidate(ALL, seq=5)（无 Heartbeat）也要清空 pendingResume 并重置到 5
+            stream.dispatchFromNetwork(
+                ServerEventEnvelope(200L, 6L, ServerEvent.DisplayEnded("s1", "r2")),
+                resumedFromSeq = null,
+            )
+            assertEquals(200L, stream.currentLastSeq())
+            val afterLowerReset = stream.dispatchFromNetwork(
+                ServerEventEnvelope(5L, 7L, ServerEvent.Invalidate(InvalidateScopes.ALL)),
+                resumedFromSeq = 200L,
+            )
+            assertNull(afterLowerReset)
+            assertEquals(5L, stream.currentLastSeq(), "网络 Invalidate(ALL, seq=5) 必须无条件重置为 5")
+        } finally {
+            stream.close()
+        }
+    }
 }

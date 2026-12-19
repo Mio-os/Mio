@@ -31,7 +31,7 @@ data class WorkspaceConfigDto(
 
 @Serializable
 data class NewChatDto(
-    val assistantId: String,
+    val assistantId: String = "",
     val modelId: String = "",
     val workspaceId: String? = null,
     val draftConfig: JsonObject? = null,
@@ -47,9 +47,9 @@ data class GreetingPreviewDto(
 @Serializable
 data class SendChatDto(
     val sessionId: String? = null,
-    val newChat: NewChatDto,
+    val newChat: NewChatDto = NewChatDto(),
     val parts: List<ChatMessagePart>,
-    val requestId: String,
+    val requestId: String = "",
     val greeting: GreetingPreviewDto? = null,
 )
 
@@ -75,7 +75,7 @@ data class RunIdResponseDto(val runId: String)
 data class BoolResponseDto(val ok: Boolean)
 
 @Serializable
-data class RegenerateDto(val messageId: String, val replyId: String)
+data class RegenerateDto(val messageId: String, val replyId: String = "")
 
 @Serializable
 data class RegenerateResponseDto(val runId: String? = null)
@@ -92,7 +92,7 @@ data class SelectVersionDto(val versionId: String)
 @Serializable
 data class ChooseModelDto(
     val sessionId: String? = null,
-    val assistantId: String,
+    val assistantId: String = "",
     val modelId: String,
 )
 

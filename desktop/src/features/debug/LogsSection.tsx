@@ -1,12 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SessionLogRecord } from "@/api/configTypes";
-import {
-  CardGroup,
-  EmptyState,
-  StatusBanner,
-  Select,
-  Button,
-} from "@/designsystem";
+import { Button, CardGroup, EmptyState, Select, StatusBanner } from "@/designsystem";
 import { DisconnectedCard } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -20,7 +14,20 @@ export function LogsSection() {
   const activeSessionId = useChatStore((s) => s.activeSessionId);
   const [targetSid, setTargetSid] = useState(activeSessionId ?? sessions[0]?.id ?? "");
   const [records, setRecords] = useState<SessionLogRecord[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const targetSidRef = useRef(targetSid);
+  targetSidRef.current = targetSid;
+  const loadSeqRef = useRef(0);
+
+  useEffect(() => {
+    loadSeqRef.current += 1;
+    setRecords([]);
+    setRefreshing(false);
+    setError(null);
+  }, [client]);
 
   useEffect(() => {
     const valid = targetSid && sessions.some((s) => s.id === targetSid);
@@ -37,26 +44,63 @@ export function LogsSection() {
 
   async function reload(sid: string) {
     if (!client || !sid) return;
-    setRecords(await client.readSessionLogs(sid));
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
+    setRefreshing(true);
+    setError(null);
+    try {
+      const list = await reqClient.readSessionLogs(sid);
+      if (
+        seq !== loadSeqRef.current ||
+        clientRef.current !== reqClient ||
+        targetSidRef.current !== sid
+      ) {
+        return;
+      }
+      setRecords(list);
+    } catch (e) {
+      if (
+        seq === loadSeqRef.current &&
+        clientRef.current === reqClient &&
+        targetSidRef.current === sid
+      ) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      if (
+        seq === loadSeqRef.current &&
+        clientRef.current === reqClient &&
+        targetSidRef.current === sid
+      ) {
+        setRefreshing(false);
+      }
+    }
   }
 
   useEffect(() => {
     if (!client || !targetSid) {
+      loadSeqRef.current += 1;
       setRecords([]);
+      setRefreshing(false);
       setError(null);
       return;
     }
     let cancelled = false;
-    client
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
+    setError(null);
+    reqClient
       .readSessionLogs(targetSid)
       .then((list) => {
-        if (!cancelled) {
+        if (!cancelled && seq === loadSeqRef.current && clientRef.current === reqClient) {
           setRecords(list);
           setError(null);
         }
       })
       .catch((e) => {
-        if (!cancelled) setError(String(e));
+        if (!cancelled && seq === loadSeqRef.current && clientRef.current === reqClient) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
       });
     return () => {
       cancelled = true;
@@ -76,7 +120,7 @@ export function LogsSection() {
         <DisconnectedCard />
       ) : (
         <>
-          <StatusBanner error={error} />
+          <StatusBanner error={error} onDismiss={() => setError(null)} />
           <CardGroup
             title="会话运行日志"
             titleAction={
@@ -94,11 +138,11 @@ export function LogsSection() {
                   ))}
                 </Select>
                 <Button
-                  disabled={!targetSid}
+                  disabled={!targetSid || refreshing}
                   onClick={() => void reload(targetSid)}
                   variant="secondary"
                 >
-                  刷新
+                  {refreshing ? "刷新中…" : "刷新"}
                 </Button>
               </>
             }

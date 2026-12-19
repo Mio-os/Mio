@@ -40,6 +40,8 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       activeSessionId: s.activeSessionId,
       activeWorkspaceId: s.activeWorkspaceId,
       sessions: s.sessions,
+      activeSubagents: s.activeSubagents,
+      viewedSubagent: s.viewedSubagent,
       globalConfig: s.globalConfig,
       workspaceConfigs: s.workspaceConfigs,
       draftConfigByWorkspace: s.draftConfigByWorkspace,

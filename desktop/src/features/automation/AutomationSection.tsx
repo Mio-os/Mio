@@ -100,32 +100,77 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creatingTask, setCreatingTask] = useState<AutomationTask | null>(null);
   const [execError, setExecError] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AutomationTask | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const loadSeqRef = useRef(0);
 
   async function reload(preferId?: string | null) {
     if (!client) return;
-    const [tList, mList, pList] = await Promise.all([
-      client.listAutomations(),
-      client.listModels().catch(() => [] as ModelInfo[]),
-      client.listPresets().catch(() => [] as TavernPreset[]),
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
+    const [tRes, mRes, pRes] = await Promise.allSettled([
+      reqClient.listAutomations(),
+      reqClient.listModels(),
+      reqClient.listPresets(),
     ]);
+    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    if (tRes.status === "rejected") {
+      throw tRes.reason;
+    }
+    const tList = tRes.value;
+    const errs: string[] = [];
+    if (mRes.status === "fulfilled") setModels(mRes.value);
+    else {
+      errs.push(
+        `加载模型列表失败：${mRes.reason instanceof Error ? mRes.reason.message : String(mRes.reason)}`,
+      );
+    }
+    if (pRes.status === "fulfilled") setPresets(pRes.value);
+    else {
+      errs.push(
+        `加载预设列表失败：${pRes.reason instanceof Error ? pRes.reason.message : String(pRes.reason)}`,
+      );
+    }
     setTasks(tList);
-    setModels(mList);
-    setPresets(pList);
     setSelectedId((prev) => {
       const target = preferId !== undefined ? preferId : prev;
       if (target && tList.some((t) => t.id === target)) return target;
       return tList[0]?.id ?? null;
     });
+    if (errs.length > 0) setError(errs.join("；"));
   }
 
   useEffect(() => {
+    loadSeqRef.current += 1;
+    setTasks([]);
+    setModels([]);
+    setPresets([]);
+    setSelectedId(null);
+    setCreatingTask(null);
+    setExecError(null);
+    setActionBusy(false);
+    setDeleteTarget(null);
+    setNotice(null);
+    setError(null);
     if (!client) return;
-    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
-  }, [client, scopeRev]);
+    const reqClient = client;
+    reload(null).catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
+  }, [client]);
+
+  useEffect(() => {
+    if (!client || scopeRev === 0) return;
+    const reqClient = client;
+    reload().catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
+  }, [scopeRev]);
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
@@ -145,65 +190,124 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
       return;
     }
     if (selected.anchorType === "SESSION" && selected.anchorId) {
-      void client
+      let cancelled = false;
+      const reqClient = client;
+      void reqClient
         .getAutomationExecutionError(selected.anchorId)
-        .then((msg) => setExecError(msg))
-        .catch(() => setExecError(null));
-    } else {
-      setExecError(null);
+        .then((msg) => {
+          if (!cancelled && clientRef.current === reqClient) setExecError(msg);
+        })
+        .catch((e) => {
+          if (!cancelled && clientRef.current === reqClient) {
+            setExecError(null);
+            setError(`加载最近执行异常失败：${e instanceof Error ? e.message : String(e)}`);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
     }
+    setExecError(null);
+    return undefined;
   }, [client, creatingTask, selected?.id, selected?.anchorType, selected?.anchorId]);
 
   if (!client) return <DisconnectedCard />;
 
   async function handleSave(next: AutomationTask) {
     if (!client) return;
+    const reqClient = client;
     setError(null);
     setNotice(null);
     try {
-      await client.upsertAutomation(next);
+      await reqClient.upsertAutomation(next);
+      if (clientRef.current !== reqClient) return;
       setCreatingTask(null);
       await reload(next.id);
-      setNotice("自动化任务已保存");
+      if (clientRef.current === reqClient) setNotice("自动化任务已保存");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
     }
   }
 
   async function handleCopy(t: AutomationTask) {
-    if (!client) return;
+    if (!client || actionBusy) return;
+    const reqClient = client;
+    setActionBusy(true);
     setError(null);
     try {
-      await client.copyAutomation(t.id, `${t.title}（副本）`);
+      await reqClient.copyAutomation(t.id, `${t.title}（副本）`);
+      if (clientRef.current !== reqClient) return;
       await reload();
-      setNotice(`已复制任务：${t.title}`);
+      if (clientRef.current === reqClient) setNotice(`已复制任务：${t.title}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (clientRef.current === reqClient) setActionBusy(false);
+    }
+  }
+
+  async function handleRun(t: AutomationTask) {
+    if (!client || actionBusy) return;
+    const reqClient = client;
+    setActionBusy(true);
+    setError(null);
+    try {
+      await reqClient.runAutomation(t.id, activeSessionId ?? undefined);
+      if (clientRef.current !== reqClient) return;
+      setNotice(`已触发：${t.title}`);
+      await reload(t.id);
+    } catch (e) {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (clientRef.current === reqClient) setActionBusy(false);
+    }
+  }
+
+  async function handleToggleEnabled(t: AutomationTask, enabled: boolean) {
+    if (!client || actionBusy) return;
+    const reqClient = client;
+    setActionBusy(true);
+    setError(null);
+    try {
+      await reqClient.upsertAutomation({ ...t, enabled });
+      if (clientRef.current !== reqClient) return;
+      await reload(t.id);
+    } catch (e) {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (clientRef.current === reqClient) setActionBusy(false);
     }
   }
 
   async function handleToggleScope(t: AutomationTask) {
-    if (!client) return;
+    if (!client || actionBusy) return;
     setError(null);
     const nextType = t.anchorType === "GLOBAL" ? "SESSION" : "GLOBAL";
     if (nextType === "SESSION" && !activeSessionId) {
       setError("请先在工作页打开一个会话后再绑定到会话作用域");
       return;
     }
+    const reqClient = client;
+    setActionBusy(true);
     try {
-      const res = await client.setAutomationScope(
+      const res = await reqClient.setAutomationScope(
         t.id,
         nextType,
         nextType === "SESSION" ? (activeSessionId ?? "") : "",
       );
+      if (clientRef.current !== reqClient) return;
       await reload(t.id);
-      setNotice(
-        res === "APPLIED"
-          ? `作用域已切换为${nextType === "GLOBAL" ? "全局" : "当前会话"}`
-          : `作用域切换返回：${res}`,
-      );
+      if (clientRef.current === reqClient) {
+        setNotice(
+          res === "APPLIED"
+            ? `作用域已切换为${nextType === "GLOBAL" ? "全局" : "当前会话"}`
+            : `作用域切换返回：${res}`,
+        );
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (clientRef.current === reqClient) setActionBusy(false);
     }
   }
 
@@ -280,15 +384,8 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                     actions={
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Button
-                          onClick={() =>
-                            void client
-                              .runAutomation(selected.id, activeSessionId ?? undefined)
-                              .then(() => {
-                                setNotice(`已触发：${selected.title}`);
-                                return reload(selected.id);
-                              })
-                              .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-                          }
+                          disabled={actionBusy}
+                          onClick={() => void handleRun(selected)}
                           variant="secondary"
                         >
                           运行
@@ -296,6 +393,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                         {!isSystem && (
                           <>
                             <Button
+                              disabled={actionBusy}
                               onClick={() => void handleToggleScope(selected)}
                               variant="secondary"
                             >
@@ -304,20 +402,15 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
                             <IconButton
                               label="复制任务"
                               size="sm"
+                              disabled={actionBusy}
                               onClick={() => void handleCopy(selected)}
                             >
                               <AppIcons.Copy className="h-3.5 w-3.5" />
                             </IconButton>
                             <TactileSwitch
                               checked={selected.enabled}
-                              onChange={(enabled) =>
-                                void client
-                                  .upsertAutomation({ ...selected, enabled })
-                                  .then(() => reload(selected.id))
-                                  .catch((e) =>
-                                    setError(e instanceof Error ? e.message : String(e)),
-                                  )
-                              }
+                              disabled={actionBusy}
+                              onChange={(enabled) => void handleToggleEnabled(selected, enabled)}
                               label={selected.title}
                             />
                             <IconButton
@@ -365,15 +458,24 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
           const target = deleteTarget;
-          setDeleteTarget(null);
+          const nextSelectedId = selectedId === target.id ? null : selectedId;
           try {
-            await client.deleteAutomation(target.id);
-            await reload(selectedId === target.id ? null : selectedId);
-            setNotice(`已删除任务：${target.title}`);
+            await reqClient.deleteAutomation(target.id);
           } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
+            if (clientRef.current !== reqClient) return;
+            throw e;
           }
+          if (clientRef.current !== reqClient) return;
+          setDeleteTarget(null);
+          setError(null);
+          setNotice(`已删除任务：${target.title}`);
+          await reload(nextSelectedId).catch((e) => {
+            if (clientRef.current === reqClient) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
+          });
         }}
       />
     </div>

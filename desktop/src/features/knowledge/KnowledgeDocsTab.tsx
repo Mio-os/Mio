@@ -17,6 +17,10 @@ interface KnowledgeDocsTabProps {
   hits: KnowledgeSearchHit[];
   searching: boolean;
   searchedQuery: string | null;
+  uploading?: boolean;
+  rebuilding?: boolean;
+  renamingBusy?: boolean;
+  retryingDocId?: string | null;
   onUploadFile: (file: File) => void;
   onRebuild: () => void;
   onStartRename: (doc: KnowledgeDocument) => void;
@@ -37,6 +41,10 @@ export function KnowledgeDocsTab({
   hits,
   searching,
   searchedQuery,
+  uploading = false,
+  rebuilding = false,
+  renamingBusy = false,
+  retryingDocId = null,
   onUploadFile,
   onRebuild,
   onStartRename,
@@ -62,19 +70,20 @@ export function KnowledgeDocsTab({
         </div>
         <div className="flex items-center gap-2">
           <ButtonLabel variant="secondary">
-            <span>导入文档</span>
+            <span>{uploading ? "导入中…" : "导入文档"}</span>
             <input
               type="file"
+              disabled={uploading}
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) onUploadFile(f);
+                if (f && !uploading) onUploadFile(f);
                 e.target.value = "";
               }}
             />
           </ButtonLabel>
-          <Button onClick={onRebuild} variant="secondary">
-            重建索引
+          <Button disabled={rebuilding} onClick={onRebuild} variant="secondary">
+            {rebuilding ? "重建中…" : "重建索引"}
           </Button>
         </div>
       </div>
@@ -121,10 +130,20 @@ export function KnowledgeDocsTab({
                           ? "失败"
                           : d.status}
                 </span>
-                <IconButton label="重试索引" size="sm" onClick={() => onRetryDoc(d)}>
+                <IconButton
+                  label="重试索引"
+                  size="sm"
+                  disabled={retryingDocId === d.id}
+                  onClick={() => onRetryDoc(d)}
+                >
                   <AppIcons.Refresh className="h-3.5 w-3.5" />
                 </IconButton>
-                <IconButton label="重命名文档" size="sm" onClick={() => onStartRename(d)}>
+                <IconButton
+                  label="重命名文档"
+                  size="sm"
+                  disabled={renamingBusy}
+                  onClick={() => onStartRename(d)}
+                >
                   <AppIcons.Edit className="h-3.5 w-3.5" />
                 </IconButton>
                 <IconButton

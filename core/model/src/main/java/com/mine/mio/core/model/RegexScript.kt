@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 // 纯显示正则脚本：仅在 UI 渲染气泡/推理块前做文本换肤，绝不修改发给模型的提示词与落库原文。
 @Serializable
 data class RegexScript(
-    val id: String,
+    val id: String = "",
     val name: String,
     // null = 全局正则组；非 null = 助手私有正则组（owner_assistant_id）
     val ownerAssistantId: String? = null,

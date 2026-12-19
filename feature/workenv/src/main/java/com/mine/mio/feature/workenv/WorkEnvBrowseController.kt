@@ -2,7 +2,9 @@ package com.mine.mio.feature.workenv
 
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.model.WorkEnvFileEntry
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.workenv.component.WorkEnvImportFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -23,7 +25,16 @@ internal class WorkEnvBrowseController(
             navigateTo(entry.relPath)
         } else {
             scope.launch {
-                val text = fileRepo.readText(state().envId, entry.relPath)
+                val envId = state().envId
+                val text = try {
+                    fileRepo.readText(envId, entry.relPath)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "读取工作环境文件失败: envId=$envId, path=${entry.relPath}", e)
+                    null
+                }
+                if (state().envId != envId) return@launch
                 if (text == null) {
                     update { it.copy(errorText = R.string.workenv_read_failed) }
                     return@launch
@@ -66,7 +77,15 @@ internal class WorkEnvBrowseController(
         navJob?.cancel()
         val envId = state().envId
         navJob = scope.launch {
-            val entries = runCatching { fileRepo.listDir(envId, targetPath) }.getOrNull()
+            val entries = try {
+                fileRepo.listDir(envId, targetPath)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "列目录失败: envId=$envId, path=$targetPath", e)
+                null
+            }
+            if (state().envId != envId) return@launch
             update {
                 if (entries == null) {
                     it.copy(currentPath = targetPath, entries = emptyList(), entriesLoaded = true, errorText = R.string.workenv_list_failed)
@@ -81,7 +100,14 @@ internal class WorkEnvBrowseController(
     fun onCreateEntry(name: String, isDirectory: Boolean) {
         scope.launch {
             val current = state()
-            val ok = fileRepo.createEntry(current.envId, current.currentPath, name, isDirectory)
+            val ok = try {
+                fileRepo.createEntry(current.envId, current.currentPath, name, isDirectory)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "新建工作环境条目失败: envId=${current.envId}, path=${current.currentPath}, name=$name", e)
+                false
+            }
             if (!ok) {
                 update { it.copy(errorText = R.string.workenv_create_failed) }
             }
@@ -98,7 +124,15 @@ internal class WorkEnvBrowseController(
         val target = state().deleteFileTarget ?: return
         update { it.copy(deleteFileTarget = null) }
         scope.launch {
-            val deleted = fileRepo.delete(state().envId, target.relPath)
+            val envId = state().envId
+            val deleted = try {
+                fileRepo.delete(envId, target.relPath)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "删除工作环境条目失败: envId=$envId, path=${target.relPath}", e)
+                false
+            }
             if (!deleted) update { it.copy(errorText = R.string.workenv_delete_failed) }
             refreshDir()
             refreshStats()
@@ -111,7 +145,14 @@ internal class WorkEnvBrowseController(
             val current = state()
             var ok = 0
             files.forEach { file ->
-                val landed = fileRepo.importFile(current.envId, current.currentPath, file.name, file.bytes)
+                val landed = try {
+                    fileRepo.importFile(current.envId, current.currentPath, file.name, file.bytes)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "导入文件失败: envId=${current.envId}, name=${file.name}", e)
+                    null
+                }
                 if (landed != null) ok++
             }
             refreshDir()
@@ -129,13 +170,27 @@ internal class WorkEnvBrowseController(
     fun onOpenExternallyConsumed() = update { it.copy(pendingOpenFile = null) }
 
     // 把待打开文件原样字节导出到 dest（Screen 侧 cacheDir 副本）。
-    suspend fun exportForExternalOpen(relPath: String, dest: java.io.File): Boolean =
+    suspend fun exportForExternalOpen(relPath: String, dest: java.io.File): Boolean = try {
         fileRepo.exportTo(state().envId, relPath, dest)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        MineLog.w(TAG, "导出外部打开文件失败: path=$relPath", e)
+        false
+    }
 
     // 刷新当前目录：容器未安装时直接落空列表不误报错误；其他失败落空列表 + 一次性提示。
     suspend fun refreshDir() {
         val current = state()
-        val entries = runCatching { fileRepo.listDir(current.envId, current.currentPath) }.getOrNull()
+        val entries = try {
+            fileRepo.listDir(current.envId, current.currentPath)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w(TAG, "刷新工作环境目录失败: envId=${current.envId}, path=${current.currentPath}", e)
+            null
+        }
+        if (state().envId != current.envId || state().currentPath != current.currentPath) return
         update {
             if (entries == null) {
                 val awaitingContainer = it.capability?.supportsContainer == true && !it.containerReady
@@ -151,7 +206,20 @@ internal class WorkEnvBrowseController(
     }
 
     suspend fun refreshStats() {
-        val stats = runCatching { fileRepo.stats(state().envId) }.getOrNull() ?: return
+        val envId = state().envId
+        val stats = try {
+            fileRepo.stats(envId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w(TAG, "刷新工作环境统计失败: envId=$envId", e)
+            null
+        } ?: return
+        if (state().envId != envId) return
         update { it.copy(stats = stats) }
+    }
+
+    private companion object {
+        const val TAG = "WorkEnvBrowse"
     }
 }

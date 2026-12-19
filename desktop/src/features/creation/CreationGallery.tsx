@@ -188,11 +188,22 @@ export function CreationGallery({
   onDeleteVideo,
 }: CreationGalleryProps) {
   const ensureVideoBlobUrl = useCreationStore((s) => s.ensureVideoBlobUrl);
-  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [previewState, setPreviewState] = useState<{
+    ownerClient: MioBackendClient;
+    target: PreviewTarget;
+  } | null>(null);
   const [imageInfo, setImageInfo] = useState<MediaImageInfo | null>(null);
   const [lightboxImgError, setLightboxImgError] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<PreviewTarget | null>(null);
+  const preview = previewState && previewState.ownerClient === client ? previewState.target : null;
+  const activeConfirmDelete = preview ? confirmDelete : null;
   const count = mode === "image" ? images.length : completedVideos.length;
+
+  useEffect(() => {
+    setPreviewState(null);
+    setConfirmDelete(null);
+    setImageInfo(null);
+  }, [client]);
 
   useEffect(() => {
     setLightboxImgError(false);
@@ -217,18 +228,25 @@ export function CreationGallery({
   }, [client, preview?.kind === "image" ? preview.ref : null]);
 
   async function openVideoPreview(task: VideoTask) {
-    setPreview({
-      kind: "video",
-      id: task.id,
-      url: null,
-      label: task.prompt || task.profileName || "视频作品",
-      prompt: task.prompt,
-      loading: true,
+    const reqClient = client;
+    setPreviewState({
+      ownerClient: reqClient,
+      target: {
+        kind: "video",
+        id: task.id,
+        url: null,
+        label: task.prompt || task.profileName || "视频作品",
+        prompt: task.prompt,
+        loading: true,
+      },
     });
-    const url = await ensureVideoBlobUrl(client, task.id);
-    setPreview((cur) =>
-      cur && cur.kind === "video" && cur.id === task.id
-        ? { ...cur, url, loading: false }
+    const url = await ensureVideoBlobUrl(reqClient, task.id);
+    setPreviewState((cur) =>
+      cur &&
+      cur.ownerClient === reqClient &&
+      cur.target.kind === "video" &&
+      cur.target.id === task.id
+        ? { ownerClient: reqClient, target: { ...cur.target, url, loading: false } }
         : cur,
     );
   }
@@ -257,12 +275,15 @@ export function CreationGallery({
               entry={entry}
               client={client}
               onOpen={(url) =>
-                setPreview({
-                  kind: "image",
-                  ref: entry.reference,
-                  url,
-                  label: entry.creation?.prompt || formatTime(entry.time) || "图片作品",
-                  prompt: entry.creation?.prompt,
+                setPreviewState({
+                  ownerClient: client,
+                  target: {
+                    kind: "image",
+                    ref: entry.reference,
+                    url,
+                    label: entry.creation?.prompt || formatTime(entry.time) || "图片作品",
+                    prompt: entry.creation?.prompt,
+                  },
                 })
               }
             />
@@ -283,7 +304,7 @@ export function CreationGallery({
       {/* 居中作品灯箱 + 元数据详情 */}
       <ModalDialog
         open={preview !== null}
-        onClose={() => setPreview(null)}
+        onClose={() => setPreviewState(null)}
         maxWidthClass="max-w-[780px]"
       >
         {preview && (
@@ -296,8 +317,17 @@ export function CreationGallery({
                 {effectivePrompt && (
                   <Button
                     onClick={() => {
-                      void navigator.clipboard.writeText(effectivePrompt).catch(() => {});
-                      showToast("已复制提示词", "success");
+                      void navigator.clipboard
+                        .writeText(effectivePrompt)
+                        .then(() => {
+                          showToast("已复制提示词", "success");
+                        })
+                        .catch((err) => {
+                          showToast(
+                            `复制提示词失败：${err instanceof Error ? err.message : String(err)}`,
+                            "error",
+                          );
+                        });
                     }}
                     variant="secondary"
                   >
@@ -328,7 +358,7 @@ export function CreationGallery({
                 >
                   <AppIcons.Delete className="h-4 w-4" />
                 </IconButton>
-                <IconButton label="关闭" size="sm" onClick={() => setPreview(null)}>
+                <IconButton label="关闭" size="sm" onClick={() => setPreviewState(null)}>
                   <AppIcons.Close className="h-4 w-4" />
                 </IconButton>
               </div>
@@ -390,17 +420,17 @@ export function CreationGallery({
       </ModalDialog>
 
       <ConfirmDialog
-        open={confirmDelete !== null}
-        title={confirmDelete?.kind === "video" ? "删除视频作品？" : "删除图片作品？"}
+        open={activeConfirmDelete !== null}
+        title={activeConfirmDelete?.kind === "video" ? "删除视频作品？" : "删除图片作品？"}
         description="确定永久删除此作品？此操作不可撤销。"
         confirmLabel="删除"
         danger
         onClose={() => setConfirmDelete(null)}
         onConfirm={() => {
-          if (!confirmDelete) return;
-          const target = confirmDelete;
+          if (!activeConfirmDelete) return;
+          const target = activeConfirmDelete;
           setConfirmDelete(null);
-          setPreview(null);
+          setPreviewState(null);
           if (target.kind === "image") void onDeleteImage(target.ref);
           else void onDeleteVideo(target.id);
         }}

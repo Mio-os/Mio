@@ -1,5 +1,6 @@
 package com.mine.mio.core.workenv.env
 
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.model.DEFAULT_WORKSPACE_CWD
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.workenv.filecore.PathGuard
@@ -34,7 +35,9 @@ class HostDirectoryPathPolicy(
 
     override fun isExplicit(raw: String): Boolean {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return false
+        if (trimmed.isEmpty() || LocalPathSecurity.hasUnsafeUncOrDevicePrefix(trimmed) || LocalPathSecurity.hasNtfsAdsColon(trimmed)) {
+            return false
+        }
         val slash = trimmed.replace('\\', '/')
         return isAbsoluteHostPath(trimmed) ||
             slash == WORKSPACE_MOUNT || slash.startsWith("$WORKSPACE_MOUNT/") ||
@@ -47,7 +50,9 @@ class HostDirectoryPathPolicy(
     }
 
     override fun resolve(cwd: String, raw: String): ResolvedPath {
-        if ('\u0000' in raw) throw WorkEnvFileException("路径非法或越界: $raw")
+        if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(raw) || LocalPathSecurity.hasNtfsAdsColon(raw)) {
+            throw WorkEnvFileException("路径非法或越界: $raw")
+        }
         val trimmed = raw.trim()
         val slash = trimmed.replace('\\', '/')
 
@@ -138,7 +143,9 @@ class HostDirectoryPathPolicy(
         if (trimmed.isEmpty() || trimmed == DEFAULT_WORKSPACE_CWD || trimmed == WORKSPACE_MOUNT) {
             return if (isReadableDirectory(rootCanon)) defaultCwd to rootCanon else null
         }
-        if ('\u0000' in trimmed) return null
+        if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(trimmed) || LocalPathSecurity.hasNtfsAdsColon(trimmed)) {
+            return null
+        }
         val file = runCatching {
             val resolved = resolve(defaultCwd, trimmed)
             target(resolved)
@@ -173,6 +180,9 @@ class HostDirectoryPathPolicy(
         if (trimmed.isEmpty() || trimmed == DEFAULT_WORKSPACE_CWD || trimmed == WORKSPACE_MOUNT) {
             return rootCanon.takeIf { isReadableDirectory(it) }
         }
+        if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(trimmed) || LocalPathSecurity.hasNtfsAdsColon(trimmed)) {
+            return null
+        }
         val candidate = if (isAbsoluteHostPath(trimmed)) File(trimmed) else File(rootCanon, trimmed)
         val canon = runCatching { PrivilegedFileOps.safeCanonical(candidate) }.getOrNull() ?: return null
         if (!allowHostDirect && !isInsideAnyAllowedRoot(canon)) return null
@@ -192,20 +202,14 @@ class HostDirectoryPathPolicy(
         private const val EXT_MOUNT = "ext"
         private const val SKILLS_MOUNT = "skills"
 
-        fun isWindowsDrivePath(raw: String): Boolean {
-            val s = raw.trim()
-            return s.length >= 2 && s[0].isLetter() && s[1] == ':' &&
-                (s.length == 2 || s[2] == '/' || s[2] == '\\')
-        }
+        fun isWindowsDrivePath(raw: String): Boolean = LocalPathSecurity.isWindowsDrivePath(raw)
 
-        fun isUncPath(raw: String): Boolean {
-            val s = raw.trim()
-            return s.startsWith("\\\\") || s.startsWith("//")
-        }
+        fun isUncPath(raw: String): Boolean = LocalPathSecurity.hasUncOrDevicePrefix(raw)
 
         fun isAbsoluteHostPath(raw: String): Boolean {
             val s = raw.trim()
-            return s.startsWith("/") || isWindowsDrivePath(s) || isUncPath(s)
+            if (LocalPathSecurity.hasUncOrDevicePrefix(s)) return false
+            return s.startsWith("/") || isWindowsDrivePath(s)
         }
 
         fun normalizeDisplay(file: File): String =

@@ -1,5 +1,6 @@
 //! 插件宿主桥公共协议、细粒度域名白名单、私有 KV 仓库、HTTP 执行器与单源 `mio.*` JS 异步代理代码。
 
+pub use crate::kv_store::{PluginKvStore, MAX_KV_TOTAL_BYTES};
 use crate::ssrf::{check_literal_host_ssrf, validate_resolved_dns_ssrf};
 use async_trait::async_trait;
 use base64::Engine;
@@ -8,11 +9,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-pub const MAX_KV_TOTAL_BYTES: usize = 512 * 1024;
 pub const MAX_HTTP_BODY_BYTES: usize = 2 * 1024 * 1024;
 pub const DEFAULT_HTTP_TIMEOUT_MS: u64 = 20_000;
 pub const MIN_HTTP_TIMEOUT_MS: u64 = 1_000;
@@ -393,79 +393,6 @@ impl PluginHostDispatcher for StandalonePluginDispatcher {
     }
 }
 
-/// 按 `pluginId` 严格隔离的持久化 KV 存储（单插件 512 KiB 总限额，原子落盘）。
-pub struct PluginKvStore {
-    data_root: PathBuf,
-    lock: Mutex<()>,
-}
-
-impl PluginKvStore {
-    pub fn open(data_root: impl Into<PathBuf>) -> Self {
-        let data_root = data_root.into();
-        let _ = fs::create_dir_all(&data_root);
-        Self {
-            data_root,
-            lock: Mutex::new(()),
-        }
-    }
-
-    fn kv_path(&self, plugin_id: &str) -> PathBuf {
-        self.data_root.join(plugin_id).join("kv.json")
-    }
-
-    fn load_map(&self, plugin_id: &str) -> BTreeMap<String, String> {
-        let p = self.kv_path(plugin_id);
-        fs::read_to_string(&p)
-            .ok()
-            .and_then(|raw| serde_json::from_str(&raw).ok())
-            .unwrap_or_default()
-    }
-
-    fn save_map(&self, plugin_id: &str, map: &BTreeMap<String, String>) -> Result<(), String> {
-        let encoded = serde_json::to_string(map).map_err(|e| e.to_string())?;
-        if encoded.len() > MAX_KV_TOTAL_BYTES {
-            return Err(format!(
-                "插件 KV 存储超出上限（{} > {} 字节）",
-                encoded.len(),
-                MAX_KV_TOTAL_BYTES
-            ));
-        }
-        let p = self.kv_path(plugin_id);
-        if let Some(parent) = p.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        let tmp = p.with_extension("json.tmp");
-        fs::write(&tmp, encoded.as_bytes()).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &p).map_err(|e| e.to_string())
-    }
-
-    pub fn get(&self, plugin_id: &str, key: &str) -> Option<String> {
-        let _g = self.lock.lock().ok()?;
-        self.load_map(plugin_id).get(key).cloned()
-    }
-
-    pub fn set(&self, plugin_id: &str, key: &str, value: &str) -> Result<(), String> {
-        let _g = self.lock.lock().map_err(|_| "kv lock poisoned".to_string())?;
-        let mut map = self.load_map(plugin_id);
-        map.insert(key.to_string(), value.to_string());
-        self.save_map(plugin_id, &map)
-    }
-
-    pub fn remove(&self, plugin_id: &str, key: &str) -> Result<(), String> {
-        let _g = self.lock.lock().map_err(|_| "kv lock poisoned".to_string())?;
-        let mut map = self.load_map(plugin_id);
-        map.remove(key);
-        self.save_map(plugin_id, &map)
-    }
-
-    pub fn keys(&self, plugin_id: &str) -> Vec<String> {
-        let Ok(_g) = self.lock.lock() else {
-            return Vec::new();
-        };
-        self.load_map(plugin_id).keys().cloned().collect()
-    }
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginHttpBodyMedia {
@@ -475,7 +402,7 @@ pub struct PluginHttpBodyMedia {
     pub length: Option<u64>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginHttpMultipartPart {
     pub name: String,
@@ -586,33 +513,33 @@ impl PluginHttpClient {
                 .request(method.clone(), current_url.clone())
                 .headers(hmap.clone())
                 .timeout(timeout);
-            if let Some((bytes, mime)) = pending_media.take() {
+            if let Some((bytes, mime)) = pending_media.as_ref() {
                 if let Some(ct) = mime {
-                    builder = builder.header(reqwest::header::CONTENT_TYPE, ct);
+                    builder = builder.header(reqwest::header::CONTENT_TYPE, ct.clone());
                 }
-                builder = builder.body(bytes);
-            } else if let Some(parts) = pending_multipart.take() {
+                builder = builder.body(bytes.clone());
+            } else if let Some(parts) = pending_multipart.as_ref() {
                 let mut form = reqwest::multipart::Form::new();
                 for p in parts {
-                    if let Some(b64) = p.base64 {
+                    if let Some(b64) = &p.base64 {
                         let data = base64::engine::general_purpose::STANDARD
                             .decode(b64.trim())
                             .map_err(|e| format!("multipart base64 解码失败：{e}"))?;
                         let mut part = reqwest::multipart::Part::bytes(data)
-                            .file_name(p.file_name.unwrap_or_else(|| "file.bin".to_string()));
-                        if let Some(ct) = p.content_type {
+                            .file_name(p.file_name.clone().unwrap_or_else(|| "file.bin".to_string()));
+                        if let Some(ct) = &p.content_type {
                             part = part
-                                .mime_str(&ct)
+                                .mime_str(ct)
                                 .map_err(|e| format!("multipart MIME 非法：{e}"))?;
                         }
-                        form = form.part(p.name, part);
+                        form = form.part(p.name.clone(), part);
                     } else {
-                        form = form.text(p.name, p.value.unwrap_or_default());
+                        form = form.text(p.name.clone(), p.value.clone().unwrap_or_default());
                     }
                 }
                 builder = builder.multipart(form);
-            } else if let Some(body) = pending_body.take() {
-                builder = builder.body(body);
+            } else if let Some(body) = pending_body.as_ref() {
+                builder = builder.body(body.clone());
             }
 
             let r = builder
@@ -634,8 +561,15 @@ impl PluginHttpClient {
                 let validated =
                     validate_url_permission(permissions, "http", next_url.as_str(), &["http", "https"])?;
                 validate_resolved_dns_ssrf(&validated, permissions, "http").await?;
-                if matches!(r.status().as_u16(), 301..=303) && method != reqwest::Method::HEAD {
-                    method = reqwest::Method::GET;
+                if matches!(r.status().as_u16(), 301..=303) {
+                    if method != reqwest::Method::HEAD {
+                        method = reqwest::Method::GET;
+                    }
+                    pending_media = None;
+                    pending_multipart = None;
+                    pending_body = None;
+                    hmap.remove(reqwest::header::CONTENT_LENGTH);
+                    hmap.remove(reqwest::header::CONTENT_TYPE);
                 }
                 // 跨源重定向自动剥离 Authorization / Cookie 防凭据泄漏
                 if validated.origin() != current_url.origin() {
@@ -720,20 +654,170 @@ impl PluginHttpClient {
 pub fn safe_plugin_entry(plugin_dir: &Path, entry_rel: &str) -> Result<PathBuf, String> {
     let trimmed = entry_rel.trim();
     if trimmed.is_empty()
+        || trimmed.contains('\0')
         || trimmed.starts_with('/')
         || trimmed.contains('\\')
         || trimmed.contains("..")
+        || trimmed.contains(':')
     {
         return Err(format!("非法的插件入口路径：{entry_rel}"));
     }
-    let full = plugin_dir.join(trimmed);
-    if !full.is_file() {
-        return Err(format!("插件入口脚本不存在：{}", full.display()));
+    let rel_path = Path::new(trimmed);
+    if rel_path.is_absolute()
+        || !rel_path
+            .components()
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        || has_forbidden_entry_segment(rel_path, true)
+    {
+        return Err(format!("非法的插件入口路径：{entry_rel}"));
     }
-    Ok(full)
+    let canon_dir = fs::canonicalize(plugin_dir)
+        .map_err(|e| format!("插件目录不可访问（{}）：{e}", plugin_dir.display()))?;
+    if !canon_dir.is_dir() {
+        return Err(format!("插件目录无效：{}", plugin_dir.display()));
+    }
+    let candidate = canon_dir.join(rel_path);
+    let canon_entry = fs::canonicalize(&candidate).map_err(|_| {
+        if fs::symlink_metadata(&candidate).is_ok() {
+            format!("安全拦截：插件入口包含失效或不可访问的符号链接：{entry_rel}")
+        } else {
+            format!("插件入口脚本不存在：{}", candidate.display())
+        }
+    })?;
+    if !canon_entry.starts_with(&canon_dir) || canon_entry == canon_dir {
+        return Err(format!("安全拦截：插件入口脚本越界逃逸：{entry_rel}"));
+    }
+    if canon_entry
+        .strip_prefix(&canon_dir)
+        .map(|rel| has_forbidden_entry_segment(rel, false))
+        .unwrap_or(true)
+    {
+        return Err(format!("安全拦截：禁止加载插件私有数据目录入口：{entry_rel}"));
+    }
+    if !canon_entry.is_file() {
+        return Err(format!("插件入口脚本不存在：{}", canon_entry.display()));
+    }
+    Ok(canon_entry)
+}
+
+fn has_forbidden_entry_segment(path: &Path, reject_trailing: bool) -> bool {
+    path.components().any(|c| match c {
+        Component::Normal(seg) => {
+            let s = seg.to_string_lossy();
+            (reject_trailing && (s.ends_with('.') || s.ends_with(' ')))
+                || s.trim_end_matches(['.', ' ']).eq_ignore_ascii_case(".data")
+        }
+        _ => false,
+    })
 }
 
 #[allow(dead_code)]
 pub fn error_json(msg: &str) -> Value {
     json!({ "error": msg })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    enum TestEntryLink {
+        File(PathBuf),
+        Dir(PathBuf),
+    }
+
+    impl Drop for TestEntryLink {
+        fn drop(&mut self) {
+            match self {
+                TestEntryLink::File(p) => {
+                    let _ = fs::remove_file(p);
+                }
+                TestEntryLink::Dir(p) => {
+                    let _ = fs::remove_dir(p);
+                }
+            }
+        }
+    }
+
+    fn create_escape_entry_link(
+        plugin_dir: &Path,
+        outside_dir: &Path,
+        outside_file: &Path,
+    ) -> (TestEntryLink, String) {
+        #[cfg(unix)]
+        {
+            let link = plugin_dir.join("escape.js");
+            std::os::unix::fs::symlink(outside_file, &link).expect("create unix symlink");
+            (TestEntryLink::File(link), "escape.js".to_string())
+        }
+        #[cfg(windows)]
+        {
+            let link = plugin_dir.join("escape.js");
+            if std::os::windows::fs::symlink_file(outside_file, &link).is_ok() {
+                return (TestEntryLink::File(link), "escape.js".to_string());
+            }
+            let junc = plugin_dir.join("escape_dir");
+            let out = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&junc)
+                .arg(outside_dir)
+                .output()
+                .expect("spawn mklink /J");
+            assert!(out.status.success(), "mklink /J must succeed on Windows");
+            (TestEntryLink::Dir(junc), "escape_dir/evil.js".to_string())
+        }
+    }
+
+    #[test]
+    fn safe_plugin_entry_accepts_valid_in_dir_script_and_blocks_symlink_or_traversal_escape() {
+        let base =
+            std::env::temp_dir().join(format!("mio_safe_entry_{}", uuid::Uuid::new_v4()));
+        let plugin_dir = base.join("plugin");
+        let outside_dir = base.join("outside");
+        fs::create_dir_all(plugin_dir.join("com.mine.mio")).unwrap();
+        fs::create_dir_all(&outside_dir).unwrap();
+
+        let main_js = plugin_dir.join("main.js");
+        let ns_main_js = plugin_dir.join("com.mine.mio").join("main.js");
+        let evil_js = outside_dir.join("evil.js");
+        fs::write(&main_js, "module.exports = { ok: () => 'in-dir' };").unwrap();
+        fs::write(&ns_main_js, "module.exports = { ok: () => 'ns-dir' };").unwrap();
+        fs::write(&evil_js, "module.exports = { ok: () => 'escaped' };").unwrap();
+
+        // 正例：合法的目录内 main.js 与子目录入口必须放行并返回规范化路径
+        let ok_root = safe_plugin_entry(&plugin_dir, "main.js").expect("valid main.js must pass");
+        assert_eq!(ok_root, fs::canonicalize(&main_js).unwrap());
+        let ok_ns = safe_plugin_entry(&plugin_dir, "com.mine.mio/main.js")
+            .expect("valid nested main.js must pass");
+        assert_eq!(ok_ns, fs::canonicalize(&ns_main_js).unwrap());
+
+        // 反例 1：符号链接 / NTFS Junction 越界逃逸必须被拦截
+        let (link_guard, escape_rel) =
+            create_escape_entry_link(&plugin_dir, &outside_dir, &evil_js);
+        let escape_err = safe_plugin_entry(&plugin_dir, &escape_rel)
+            .expect_err("symlink/junction escaping plugin_dir must be rejected");
+        assert!(
+            escape_err.contains("越界") || escape_err.contains("安全拦截"),
+            "got: {escape_err}"
+        );
+        drop(link_guard);
+
+        // 反例 2：路径穿越、绝对路径、反斜杠、空串、NUL 字节与目录本身必须拒绝
+        for bad in [
+            "",
+            "   ",
+            "../outside/evil.js",
+            "/etc/passwd",
+            r"com.mine.mio\main.js",
+            "main.js\0.txt",
+            ".",
+            "missing.js",
+        ] {
+            assert!(
+                safe_plugin_entry(&plugin_dir, bad).is_err(),
+                "invalid entry '{bad:?}' must be rejected"
+            );
+        }
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }

@@ -6,8 +6,11 @@ import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.TavernPreset
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -40,9 +43,11 @@ class PresetDetailViewModelTest {
         private val byId = mutableMapOf<String, TavernPreset>()
         val upserts = mutableListOf<TavernPreset>()
         var upsertError: Throwable? = null
+        var upsertGate: CompletableDeferred<Unit>? = null
         override val presets: Flow<List<TavernPreset>> get() = TODO()
         override suspend fun getById(id: String): TavernPreset? = byId[id]
         override suspend fun upsert(preset: TavernPreset) {
+            upsertGate?.await()
             upsertError?.let { throw it }
             upserts += preset
             byId[preset.id] = preset
@@ -256,6 +261,65 @@ class PresetDetailViewModelTest {
         assertTrue(vm.uiState.value.dirty)
         assertEquals("保存超时", vm.uiState.value.errorMessage)
         assertEquals(AppSnackbarNotice("保存超时", AppSnackbarType.Error), notices.last())
+    }
+
+    @Test
+    fun `同id存在脏编辑时再次load不得覆盖本地改动`() = runTest {
+        val repo = FakePresetRepository().apply {
+            seed(preset("p1", "远端旧名", listOf(e(0, "a"))))
+        }
+        val vm = PresetDetailViewModel(repo)
+        vm.load("p1")
+        vm.onNameChange("本地未保存新名")
+
+        vm.load("p1")
+
+        assertEquals("本地未保存新名", vm.uiState.value.name)
+        assertTrue(vm.uiState.value.dirty)
+    }
+
+    @Test
+    fun `saveIfDirty拒绝空白名称不落库并提示错误`() = runTest {
+        val repo = FakePresetRepository().apply {
+            seed(preset("p1", "甲", listOf(e(0, "a"))))
+        }
+        val vm = PresetDetailViewModel(repo)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        vm.load("p1")
+        vm.onNameChange("   ")
+        assertFalse(vm.saveIfDirty(), "空白预设名必须拦截保存")
+        assertTrue(repo.upserts.isEmpty())
+        assertTrue(vm.uiState.value.dirty)
+        assertEquals("请填写预设名称", vm.uiState.value.errorMessage)
+        assertEquals(AppSnackbarNotice("请填写预设名称", AppSnackbarType.Error), notices.last())
+    }
+
+    @Test
+    fun `saveIfDirty期间继续编辑不得清空dirty标记`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakePresetRepository().apply {
+            seed(preset("p1", "甲", listOf(e(0, "a"))))
+            upsertGate = gate
+        }
+        val vm = PresetDetailViewModel(repo)
+        vm.load("p1")
+        vm.onNameChange("版本一")
+
+        val saveJob = async(start = CoroutineStart.UNDISPATCHED) { vm.saveIfDirty() }
+        vm.onNameChange("版本二")
+        gate.complete(Unit)
+
+        assertFalse(saveJob.await(), "保存途中发生新编辑时返回 false 阻止直接出栈丢失新改动")
+        assertEquals("版本一", repo.upserts.single().name)
+        assertTrue(vm.uiState.value.dirty, "保存途中发生的新编辑必须保留 dirty=true")
+
+        // 再次保存后把最新修订落库并清零 dirty
+        repo.upsertGate = null
+        assertTrue(vm.saveIfDirty())
+        assertEquals("版本二", repo.upserts.last().name)
+        assertFalse(vm.uiState.value.dirty)
     }
 
     private companion object {

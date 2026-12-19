@@ -19,6 +19,8 @@ import com.mine.mio.core.domain.workspace.WorkspaceSource
 import com.mine.mio.core.domain.workspace.WorkspaceSkillSource
 import com.mine.mio.core.domain.workspace.WorkspaceSourcesInspector
 import com.mine.mio.core.domain.workspace.WorkspaceRebinder
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.model.HostDirectoryListing
 import com.mine.mio.core.model.HostDirectoryRoots
 import com.mine.mio.core.model.KnowledgeBase
@@ -26,14 +28,23 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.WorkEnv
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 // 会话工具开关与资源绑定共用三层配置入口（SessionConfigAccess）：
@@ -55,24 +66,48 @@ class SessionLocalToolsViewModel(
 ) : ViewModel() {
 
     val config: StateFlow<SessionConfig?> = configs.observe(owner)
+        .catch { e ->
+            MineLog.w(TAG, "观察会话工具配置失败", e)
+            emit(null)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    internal val workspaceEnvironment = owner.sessionId?.let(permissionEnvironments::observe)
-        ?: flowOf(PermissionEnvironment())
+    internal val workspaceEnvironment = (owner.sessionId?.let(permissionEnvironments::observe)
+        ?: flowOf(PermissionEnvironment()))
+        .catch { e ->
+            MineLog.w(TAG, "观察工作区权限环境失败", e)
+            emit(PermissionEnvironment())
+        }
 
     // 知识库清单（绑定弹窗选项）
     val knowledgeBases: StateFlow<List<KnowledgeBase>> = knowledgeBaseRepo.knowledgeBases
+        .catch { e ->
+            MineLog.w(TAG, "观察知识库列表失败", e)
+            emit(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // 工作环境清单（绑定弹窗选项），惰性：首次读取才拉 WorkEnvEngine
     val workEnvs: StateFlow<List<WorkEnv>> by lazy {
-        workEnvRepo.workEnvs.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        workEnvRepo.workEnvs
+            .catch { e ->
+                MineLog.w(TAG, "观察工作环境列表失败", e)
+                emit(emptyList())
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     }
 
     // 生图模型清单（绑定弹窗选项，只列 IMAGE 类型）
     val imageModels: StateFlow<List<ModelInfo>> = modelRepo.models
         .map { models -> models.filter { it.type == ModelType.IMAGE } }
+        .catch { e ->
+            MineLog.w(TAG, "观察生图模型列表失败", e)
+            emit(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _events = Channel<AppSnackbarNotice>(Channel.BUFFERED)
+    val events: Flow<AppSnackbarNotice> = _events.receiveAsFlow()
 
     private val _showBindDialog = MutableStateFlow(false)
     val showBindDialog: StateFlow<Boolean> = _showBindDialog.asStateFlow()
@@ -96,20 +131,29 @@ class SessionLocalToolsViewModel(
         val current = config.value ?: return
         val sid = owner.sessionId.orEmpty()
         viewModelScope.launch {
-            val sources = if (workspaceSourcesInspector != null) {
-                val snap = workspaceSourcesInspector.inspect(sid, current) ?: return@launch
-                WorkspaceSources(snap.instructions, snap.skills, snap.notices)
-            } else {
-                val run = workspaceSource?.open(sid, current) ?: return@launch
-                val preset = current.presetId.takeIf { it.isNotBlank() }?.let { presets?.getById(it) }
-                val families = preset?.let(WorkspacePrompt::instructionFamilies).orEmpty()
-                val inspection = run.inspectRoot()
-                val instructions = inspection.documents
-                    .groupBy { it.file.path }.map { (path, docs) -> path to docs.any { it.family in families } }
-                WorkspaceSources(instructions, workspaceSkills?.list(run).orEmpty().map { it.id }, inspection.notices)
-            }
-            if (config.value == current) {
-                _workspaceSources.value = sources
+            try {
+                val sources = if (workspaceSourcesInspector != null) {
+                    val snap = workspaceSourcesInspector.inspect(sid, current) ?: return@launch
+                    WorkspaceSources(snap.instructions, snap.skills, snap.notices)
+                } else {
+                    val run = workspaceSource?.open(sid, current) ?: return@launch
+                    val preset = current.presetId.takeIf { it.isNotBlank() }?.let { presets?.getById(it) }
+                    val families = preset?.let(WorkspacePrompt::instructionFamilies).orEmpty()
+                    val inspection = run.inspectRoot()
+                    val instructions = inspection.documents
+                        .groupBy { it.file.path }.map { (path, docs) -> path to docs.any { it.family in families } }
+                    WorkspaceSources(instructions, workspaceSkills?.list(run).orEmpty().map { it.id }, inspection.notices)
+                }
+                if (config.value == current) {
+                    _workspaceSources.value = sources
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "读取工作区来源失败: sid=$sid", e)
+                val msg = e.message?.takeIf { it.isNotBlank() } ?: "读取工作区来源失败"
+                _workspaceError.value = msg
+                _events.trySend(AppSnackbarNotice(msg, AppSnackbarType.Error))
             }
         }
     }
@@ -129,7 +173,7 @@ class SessionLocalToolsViewModel(
 
     private val _directoryPicker = MutableStateFlow(DirectoryPickerState())
     val directoryPicker: StateFlow<DirectoryPickerState> = _directoryPicker.asStateFlow()
-    private var directoryJob: kotlinx.coroutines.Job? = null
+    private var directoryJob: Job? = null
 
     private val _workDirectoryRejected = MutableStateFlow(false)
     val workDirectoryRejected = _workDirectoryRejected.asStateFlow()
@@ -137,8 +181,9 @@ class SessionLocalToolsViewModel(
     fun openWorkDirectory() {
         _workDirectoryRejected.value = false
         directoryJob?.cancel()
-        directoryJob = viewModelScope.launch {
-            _directoryPicker.value = _directoryPicker.value.copy(loading = true)
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
+            _directoryPicker.update { it.copy(loading = true) }
             try {
                 val current = config.value ?: configs.observe(owner).first()
                 val wsId = current?.workspaceId?.takeIf { it.isNotBlank() }
@@ -148,6 +193,7 @@ class SessionLocalToolsViewModel(
                 val roots = workEnvRepo.browseRoots("")
                 val targetPath = initialPath.ifBlank { roots.defaultPath }
                 val listing = workEnvRepo.listDirectories("", targetPath, includeFiles = true)
+                if (directoryJob !== self) return@launch
                 _directoryPicker.value = DirectoryPickerState(
                     loaded = true,
                     loading = false,
@@ -155,40 +201,64 @@ class SessionLocalToolsViewModel(
                     listing = listing,
                     error = listing.error,
                 )
-            } catch (error: kotlinx.coroutines.CancellationException) {
+            } catch (error: CancellationException) {
+                if (directoryJob === self) {
+                    _directoryPicker.update { it.copy(loading = false) }
+                }
                 throw error
             } catch (error: Exception) {
-                _directoryPicker.value = _directoryPicker.value.copy(
-                    loaded = true,
-                    loading = false,
-                    error = error.message ?: "读取目录失败",
-                )
+                MineLog.w(TAG, "打开工作目录失败", error)
+                if (directoryJob === self) {
+                    _directoryPicker.update {
+                        it.copy(
+                            loaded = true,
+                            loading = false,
+                            error = error.message ?: "读取目录失败",
+                        )
+                    }
+                }
             }
         }
+        directoryJob = job
+        job.start()
     }
 
     fun onBrowseDirectory(path: String) {
         directoryJob?.cancel()
-        directoryJob = viewModelScope.launch {
-            _directoryPicker.value = _directoryPicker.value.copy(loading = true)
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
+            _directoryPicker.update { it.copy(loading = true) }
             try {
                 val listing = workEnvRepo.listDirectories("", path, includeFiles = true)
-                _directoryPicker.value = _directoryPicker.value.copy(
-                    loaded = true,
-                    loading = false,
-                    listing = listing,
-                    error = listing.error,
-                )
-            } catch (error: kotlinx.coroutines.CancellationException) {
+                if (directoryJob !== self) return@launch
+                _directoryPicker.update {
+                    it.copy(
+                        loaded = true,
+                        loading = false,
+                        listing = listing,
+                        error = listing.error,
+                    )
+                }
+            } catch (error: CancellationException) {
+                if (directoryJob === self) {
+                    _directoryPicker.update { it.copy(loading = false) }
+                }
                 throw error
             } catch (error: Exception) {
-                _directoryPicker.value = _directoryPicker.value.copy(
-                    loaded = true,
-                    loading = false,
-                    error = error.message ?: "读取目录失败",
-                )
+                MineLog.w(TAG, "浏览目录失败: path=$path", error)
+                if (directoryJob === self) {
+                    _directoryPicker.update {
+                        it.copy(
+                            loaded = true,
+                            loading = false,
+                            error = error.message ?: "读取目录失败",
+                        )
+                    }
+                }
             }
         }
+        directoryJob = job
+        job.start()
     }
 
     fun onBrowseParent() {
@@ -199,12 +269,14 @@ class SessionLocalToolsViewModel(
     fun onRefreshDirectoryPicker() {
         val activePath = _directoryPicker.value.listing.currentPath
         directoryJob?.cancel()
-        directoryJob = viewModelScope.launch {
-            _directoryPicker.value = _directoryPicker.value.copy(loading = true)
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
+            _directoryPicker.update { it.copy(loading = true) }
             try {
                 val roots = workEnvRepo.browseRoots("")
                 val targetPath = activePath.ifBlank { roots.defaultPath }
                 val listing = workEnvRepo.listDirectories("", targetPath, includeFiles = true)
+                if (directoryJob !== self) return@launch
                 _directoryPicker.value = DirectoryPickerState(
                     loaded = true,
                     loading = false,
@@ -212,48 +284,78 @@ class SessionLocalToolsViewModel(
                     listing = listing,
                     error = listing.error,
                 )
-            } catch (error: kotlinx.coroutines.CancellationException) {
+            } catch (error: CancellationException) {
+                if (directoryJob === self) {
+                    _directoryPicker.update { it.copy(loading = false) }
+                }
                 throw error
             } catch (error: Exception) {
-                _directoryPicker.value = _directoryPicker.value.copy(
-                    loaded = true,
-                    loading = false,
-                    error = error.message ?: "刷新目录失败",
-                )
+                MineLog.w(TAG, "刷新目录选择器失败: path=$activePath", error)
+                if (directoryJob === self) {
+                    _directoryPicker.update {
+                        it.copy(
+                            loaded = true,
+                            loading = false,
+                            error = error.message ?: "刷新目录失败",
+                        )
+                    }
+                }
             }
         }
+        directoryJob = job
+        job.start()
     }
 
     fun onCreateDirectory(name: String, onCreated: () -> Unit = {}) {
-        val parentPath = _directoryPicker.value.listing.currentPath
-        if (name.isBlank() || _directoryPicker.value.creating) return
-        viewModelScope.launch {
-            _directoryPicker.value = _directoryPicker.value.copy(creating = true)
+        val current = _directoryPicker.value
+        val parentPath = current.listing.currentPath
+        if (name.isBlank() || current.creating) return
+        directoryJob?.cancel()
+        _directoryPicker.update { it.copy(loading = false, creating = true, error = null) }
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
             try {
                 val created = workEnvRepo.createDirectory("", parentPath, name)
                 if (created != null) {
                     val listing = workEnvRepo.listDirectories("", created, includeFiles = true)
-                    _directoryPicker.value = _directoryPicker.value.copy(
-                        creating = false,
-                        listing = listing,
-                        error = listing.error,
-                    )
+                    if (directoryJob === self) {
+                        _directoryPicker.update {
+                            it.copy(
+                                loading = false,
+                                creating = false,
+                                listing = listing,
+                                error = listing.error,
+                            )
+                        }
+                    } else {
+                        _directoryPicker.update { it.copy(creating = false) }
+                    }
                     onCreated()
                 } else {
-                    _directoryPicker.value = _directoryPicker.value.copy(
-                        creating = false,
-                        error = "新建文件夹失败",
-                    )
+                    _directoryPicker.update {
+                        it.copy(
+                            loading = false,
+                            creating = false,
+                            error = "新建文件夹失败",
+                        )
+                    }
                 }
-            } catch (error: kotlinx.coroutines.CancellationException) {
+            } catch (error: CancellationException) {
+                _directoryPicker.update { it.copy(creating = false) }
                 throw error
             } catch (error: Exception) {
-                _directoryPicker.value = _directoryPicker.value.copy(
-                    creating = false,
-                    error = error.message ?: "新建文件夹失败",
-                )
+                MineLog.w(TAG, "新建目录失败: parent=$parentPath, name=$name", error)
+                _directoryPicker.update {
+                    it.copy(
+                        loading = false,
+                        creating = false,
+                        error = error.message ?: "新建文件夹失败",
+                    )
+                }
             }
         }
+        directoryJob = job
+        job.start()
     }
 
     fun changeWorkDirectory(path: String, onChanged: () -> Unit = {}) {
@@ -279,9 +381,10 @@ class SessionLocalToolsViewModel(
                 }
                 _workDirectoryRejected.value = !changed
                 if (changed) onChanged()
-            } catch (error: kotlinx.coroutines.CancellationException) {
+            } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                MineLog.w(TAG, "切换工作目录失败: path=$path", error)
                 _workDirectoryRejected.value = true
             } finally {
                 _workspaceChanging.value = false
@@ -294,10 +397,14 @@ class SessionLocalToolsViewModel(
         viewModelScope.launch {
             try {
                 configs.update(owner, transform)
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                com.mine.mio.core.model.log.MineLog.w("SessionLocalToolsViewModel", "写入会话工具配置失败", e)
+                MineLog.w(TAG, "写入会话工具配置失败", e)
+                val detail = e.message?.trim().orEmpty()
+                val msg = if (detail.isNotEmpty()) "保存配置失败：$detail" else "保存会话工具配置失败，请重试"
+                _workspaceError.value = msg
+                _events.trySend(AppSnackbarNotice(msg, AppSnackbarType.Error))
             }
         }
     }
@@ -341,5 +448,9 @@ class SessionLocalToolsViewModel(
 
     fun onImageModelSelect(modelId: String) {
         writeConfig { it.copy(imageModelId = modelId) }
+    }
+
+    private companion object {
+        const val TAG = "SessionLocalToolsViewModel"
     }
 }

@@ -18,9 +18,20 @@ interface PresetEditorPanelProps {
   preset: TavernPreset;
   isBuiltin: boolean;
   isSaved: boolean;
+  saving?: boolean;
   onChange: (next: TavernPreset) => void;
-  onSave: () => void;
+  onSave: () => void | Promise<void>;
   onRequestDelete?: () => void;
+}
+
+let fallbackEntrySeq = 0;
+
+function createUniqueEntryId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `entry_${crypto.randomUUID()}`;
+  }
+  fallbackEntrySeq += 1;
+  return `entry_${Date.now()}_${fallbackEntrySeq}`;
 }
 
 const ROLE_BADGE_CLS: Record<string, string> = {
@@ -80,16 +91,33 @@ export function PresetEditorPanel({
   preset,
   isBuiltin,
   isSaved,
+  saving = false,
   onChange,
   onSave,
   onRequestDelete,
 }: PresetEditorPanelProps) {
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const [prevPresetId, setPrevPresetId] = useState(preset.id);
   if (prevPresetId !== preset.id) {
     setPrevPresetId(preset.id);
     setExpandedKey(null);
+  }
+
+  const effectiveSaving = saving || submitting;
+
+  async function handleSaveClick() {
+    if (effectiveSaving || !preset.name.trim()) return;
+    const ret = onSave();
+    if (ret && typeof (ret as Promise<void>).then === "function") {
+      setSubmitting(true);
+      try {
+        await ret;
+      } finally {
+        setSubmitting(false);
+      }
+    }
   }
 
   const hasChatHistory = preset.entries.some((e) => e.identifier === "chatHistory");
@@ -107,7 +135,7 @@ export function PresetEditorPanel({
   }
 
   function addEntry() {
-    const id = `entry_${Date.now()}`;
+    const id = createUniqueEntryId();
     updateEntries([
       ...preset.entries,
       {
@@ -157,11 +185,11 @@ export function PresetEditorPanel({
               </Button>
             )}
             <Button
-              disabled={!preset.name.trim()}
-              onClick={onSave}
+              disabled={effectiveSaving || !preset.name.trim()}
+              onClick={() => void handleSaveClick()}
               variant="primary"
             >
-              保存预设
+              {effectiveSaving ? "保存中…" : "保存预设"}
             </Button>
           </div>
         }

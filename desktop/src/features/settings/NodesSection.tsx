@@ -64,19 +64,38 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
   });
   const [deleteTarget, setDeleteTarget] = useState<SavedNodeProfile | null>(null);
   const [sidecarStatus, setSidecarStatus] = useState<SidecarStatus | null>(null);
+  const [stoppingSidecar, setStoppingSidecar] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [urlError, setUrlError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
   const prevSavedNodeIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
   const shellCaps = useMemo(() => getShellCapabilities(), []);
   const nodeCaps = useMemo(() => splitDeclaredCapabilities(node.serverInfo), [node.serverInfo]);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (!shellCaps.sidecarSupported) return;
+    let cancelled = false;
     void getLocalSidecarStatus()
-      .then(setSidecarStatus)
-      .catch(() => {});
+      .then((st) => {
+        if (!cancelled) setSidecarStatus(st);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.warn("[NodesSection] getLocalSidecarStatus failed:", err);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [shellCaps.sidecarSupported, node.status, node.sidecarInfo]);
 
   useEffect(() => {
@@ -148,6 +167,27 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
     if (andConnect) onConnect();
   }
 
+  async function handleStopLocalSidecar() {
+    if (stoppingSidecar) return;
+    setStoppingSidecar(true);
+    setFormError(null);
+    setNotice(null);
+    try {
+      await node.stopLocalSidecar();
+      const st = await getLocalSidecarStatus();
+      if (mountedRef.current) {
+        setSidecarStatus(st);
+        setNotice("内置内核已停止");
+      }
+    } catch (e) {
+      if (mountedRef.current) {
+        setFormError(`停止内置内核失败：${e instanceof Error ? e.message : String(e)}`);
+      }
+    } finally {
+      if (mountedRef.current) setStoppingSidecar(false);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <EntityCard className="flex flex-col gap-3">
@@ -185,14 +225,11 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
           <div className="flex flex-wrap items-center gap-2">
             {shellCaps.sidecarSupported && sidecarStatus?.running && (
               <Button
-                onClick={() =>
-                  void node
-                    .stopLocalSidecar()
-                    .then(() => getLocalSidecarStatus().then(setSidecarStatus))
-                }
+                disabled={stoppingSidecar}
+                onClick={() => void handleStopLocalSidecar()}
                 variant="secondary"
               >
-                停止内置内核
+                {stoppingSidecar ? "停止中…" : "停止内置内核"}
               </Button>
             )}
             {shellCaps.sidecarSupported && (

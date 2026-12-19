@@ -14,27 +14,14 @@ import {
   validateCronExpression,
 } from "@/shared";
 
-type TriggerKind = AutomationTrigger["type"];
+import {
+  AutomationTriggerFields,
+  TRIGGER_LABELS,
+  type TriggerFormState,
+  type TriggerKind,
+} from "./AutomationTriggerFields";
 
-const TRIGGER_LABELS: { value: TriggerKind; label: string }[] = [
-  { value: "daily", label: "每日定时" },
-  { value: "weekly", label: "每周定时" },
-  { value: "every", label: "固定间隔" },
-  { value: "cron", label: "Cron 表达式" },
-  { value: "rounds", label: "对话轮次" },
-  { value: "at", label: "指定时刻（单次）" },
-  { value: "after", label: "延迟执行（单次）" },
-];
-
-const WEEKDAYS = [
-  { day: 1, label: "一" },
-  { day: 2, label: "二" },
-  { day: 3, label: "三" },
-  { day: 4, label: "四" },
-  { day: 5, label: "五" },
-  { day: 6, label: "六" },
-  { day: 7, label: "日" },
-];
+export type { TriggerFormState };
 
 const EXECUTION_OPTIONS: { value: AutomationTask["execution"]; label: string }[] = [
   { value: "CHILD", label: "独立子会话运行" },
@@ -54,18 +41,6 @@ function toDatetimeLocal(ms: number): string {
   const d = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-export interface TriggerFormState {
-  kind: TriggerKind;
-  time: string;
-  zone: string;
-  weekdays: number[];
-  intervalSeconds: number;
-  cronExpr: string;
-  everyNTurns: number;
-  atDatetime: string;
-  delaySeconds: number;
 }
 
 export function buildTriggerFromForm(state: TriggerFormState): AutomationTrigger {
@@ -171,15 +146,65 @@ export function AutomationEditorPanel({
     toolGroups: [...(task.toolGroups ?? [])],
   }));
   const [trig, setTrig] = useState<TriggerFormState>(() => initTriggerForm(task.triggers[0]));
+  const [intervalText, setIntervalText] = useState(() =>
+    String(initTriggerForm(task.triggers[0]).intervalSeconds),
+  );
+  const [roundsText, setRoundsText] = useState(() =>
+    String(initTriggerForm(task.triggers[0]).everyNTurns),
+  );
+  const [delayText, setDelayText] = useState(() =>
+    String(initTriggerForm(task.triggers[0]).delaySeconds),
+  );
   const [cronError, setCronError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const lastTaskIdRef = useRef(task.id);
+  const prevServerHeaderRef = useRef({
+    enabled: task.enabled,
+    anchorType: task.anchorType,
+    anchorId: task.anchorId,
+    runCount: task.runCount,
+    scopeAvailable: task.scopeAvailable,
+  });
 
   useEffect(() => {
-    if (lastTaskIdRef.current === task.id) return;
+    if (lastTaskIdRef.current === task.id) {
+      const prevHeader = prevServerHeaderRef.current;
+      const patch: Partial<AutomationTask> = {};
+      if (task.enabled !== prevHeader.enabled) patch.enabled = task.enabled;
+      if (task.anchorType !== prevHeader.anchorType || task.anchorId !== prevHeader.anchorId) {
+        patch.anchorType = task.anchorType;
+        patch.anchorId = task.anchorId;
+      }
+      if (task.runCount !== prevHeader.runCount) patch.runCount = task.runCount;
+      if (task.scopeAvailable !== prevHeader.scopeAvailable) {
+        patch.scopeAvailable = task.scopeAvailable;
+      }
+      prevServerHeaderRef.current = {
+        enabled: task.enabled,
+        anchorType: task.anchorType,
+        anchorId: task.anchorId,
+        runCount: task.runCount,
+        scopeAvailable: task.scopeAvailable,
+      };
+      if (Object.keys(patch).length > 0) {
+        setDraft((cur) => ({ ...cur, ...patch }));
+      }
+      return;
+    }
     lastTaskIdRef.current = task.id;
+    prevServerHeaderRef.current = {
+      enabled: task.enabled,
+      anchorType: task.anchorType,
+      anchorId: task.anchorId,
+      runCount: task.runCount,
+      scopeAvailable: task.scopeAvailable,
+    };
+    const nextTrig = initTriggerForm(task.triggers[0]);
     setDraft({ ...task, toolGroups: [...(task.toolGroups ?? [])] });
-    setTrig(initTriggerForm(task.triggers[0]));
+    setTrig(nextTrig);
+    setIntervalText(String(nextTrig.intervalSeconds));
+    setRoundsText(String(nextTrig.everyNTurns));
+    setDelayText(String(nextTrig.delaySeconds));
     setCronError(null);
   }, [task]);
 
@@ -187,6 +212,7 @@ export function AutomationEditorPanel({
   const mainSessions = sessions.filter((s) => s.sessionType !== "SUBAGENT");
 
   function toggleWeekday(day: number) {
+    if (readOnly) return;
     setTrig((prev) => {
       const has = prev.weekdays.includes(day);
       const next = has ? prev.weekdays.filter((d) => d !== day) : [...prev.weekdays, day];
@@ -195,6 +221,7 @@ export function AutomationEditorPanel({
   }
 
   function toggleToolGroup(groupId: string) {
+    if (readOnly) return;
     const has = draft.toolGroups.includes(groupId);
     setDraft({
       ...draft,
@@ -205,7 +232,7 @@ export function AutomationEditorPanel({
   }
 
   async function handleSubmit() {
-    if (!draft.title.trim()) return;
+    if (readOnly || saving || !draft.title.trim()) return;
     if (trig.kind === "cron") {
       const err = validateCronExpression(trig.cronExpr);
       if (err) {
@@ -214,11 +241,37 @@ export function AutomationEditorPanel({
         return;
       }
     }
+    let effectiveTrig = trig;
+    if (trig.kind === "every") {
+      const raw = intervalText.trim();
+      const val = Number(raw);
+      if (!raw || !Number.isInteger(val) || val < 60) {
+        onValidationError?.("重复间隔须为不小于 60 的整数（秒）");
+        return;
+      }
+      effectiveTrig = { ...trig, intervalSeconds: val };
+    } else if (trig.kind === "rounds") {
+      const raw = roundsText.trim();
+      const val = Number(raw);
+      if (!raw || !Number.isInteger(val) || val < 1) {
+        onValidationError?.("对话轮次须为不小于 1 的整数");
+        return;
+      }
+      effectiveTrig = { ...trig, everyNTurns: val };
+    } else if (trig.kind === "after") {
+      const raw = delayText.trim();
+      const val = Number(raw);
+      if (!raw || !Number.isInteger(val) || val < 10) {
+        onValidationError?.("延迟秒数须为不小于 10 的整数");
+        return;
+      }
+      effectiveTrig = { ...trig, delaySeconds: val };
+    }
     setCronError(null);
     onValidationError?.(null);
     setSaving(true);
     try {
-      const built = buildTriggerFromForm(trig);
+      const built = buildTriggerFromForm(effectiveTrig);
       const nextTriggers = [built, ...draft.triggers.slice(1)];
       const isOneShot = nextTriggers.every((t) => t.type === "at" || t.type === "after");
       await onSave({
@@ -246,12 +299,14 @@ export function AutomationEditorPanel({
         <FieldLabel label="任务标题">
           <TextInput
             autoFocus={isNew}
+            disabled={readOnly}
             value={draft.title}
             onChange={(e) => setDraft({ ...draft, title: e.target.value })}
           />
         </FieldLabel>
         <FieldLabel label="触发器类型">
           <Select
+            disabled={readOnly}
             value={trig.kind}
             onChange={(e) => {
               setTrig((prev) => ({ ...prev, kind: e.target.value as TriggerKind }));
@@ -270,128 +325,25 @@ export function AutomationEditorPanel({
         </FieldLabel>
       </div>
 
-      {(trig.kind === "daily" || trig.kind === "weekly") && (
-        <div className="flex flex-col gap-2.5 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
-          <div className="grid grid-cols-2 gap-3">
-            <FieldLabel label="触发时刻 (HH:mm)">
-              <TextInput
-                type="time"
-                value={trig.time}
-                onChange={(e) => setTrig((p) => ({ ...p, time: e.target.value }))}
-                mono
-              />
-            </FieldLabel>
-            <FieldLabel label="时区">
-              <TextInput
-                value={trig.zone}
-                onChange={(e) => setTrig((p) => ({ ...p, zone: e.target.value }))}
-                mono
-              />
-            </FieldLabel>
-          </div>
-          {trig.kind === "weekly" && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-[11.5px] text-[var(--mio-text-muted)]">周几：</span>
-              {WEEKDAYS.map((w) => {
-                const active = trig.weekdays.includes(w.day);
-                return (
-                  <button
-                    key={w.day}
-                    type="button"
-                    onClick={() => toggleWeekday(w.day)}
-                    className={`mio-tactile h-7 w-7 cursor-pointer rounded-full border text-[12px] ${
-                      active
-                        ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/75 font-medium text-[var(--mio-accent-soft-fg)]"
-                        : "border-[var(--mio-border)] text-[var(--mio-text-muted)]"
-                    }`}
-                  >
-                    {w.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {trig.kind === "every" && (
-        <FieldLabel label="重复间隔（秒，最少 60 秒）">
-          <TextInput
-            type="number"
-            min={60}
-            step={60}
-            value={trig.intervalSeconds}
-            onChange={(e) =>
-              setTrig((p) => ({ ...p, intervalSeconds: Number(e.target.value) || 60 }))
-            }
-            mono
-          />
-        </FieldLabel>
-      )}
-
-      {trig.kind === "cron" && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.4fr_1fr]">
-          <FieldLabel label="Cron 表达式（5 段）" error={cronError}>
-            <TextInput
-              value={trig.cronExpr}
-              invalid={Boolean(cronError)}
-              onChange={(e) => {
-                setTrig((p) => ({ ...p, cronExpr: e.target.value }));
-                if (cronError) setCronError(null);
-              }}
-              placeholder="0 9 * * 1-5"
-              mono
-            />
-          </FieldLabel>
-          <FieldLabel label="时区">
-            <TextInput
-              value={trig.zone}
-              onChange={(e) => setTrig((p) => ({ ...p, zone: e.target.value }))}
-              mono
-            />
-          </FieldLabel>
-        </div>
-      )}
-
-      {trig.kind === "rounds" && (
-        <FieldLabel label="每隔多少轮对话触发">
-          <TextInput
-            type="number"
-            min={1}
-            value={trig.everyNTurns}
-            onChange={(e) => setTrig((p) => ({ ...p, everyNTurns: Number(e.target.value) || 1 }))}
-            mono
-          />
-        </FieldLabel>
-      )}
-
-      {trig.kind === "at" && (
-        <FieldLabel label="指定触发时间">
-          <TextInput
-            type="datetime-local"
-            value={trig.atDatetime}
-            onChange={(e) => setTrig((p) => ({ ...p, atDatetime: e.target.value }))}
-            mono
-          />
-        </FieldLabel>
-      )}
-
-      {trig.kind === "after" && (
-        <FieldLabel label="延迟秒数后单次执行">
-          <TextInput
-            type="number"
-            min={10}
-            step={30}
-            value={trig.delaySeconds}
-            onChange={(e) => setTrig((p) => ({ ...p, delaySeconds: Number(e.target.value) || 60 }))}
-            mono
-          />
-        </FieldLabel>
-      )}
+      <AutomationTriggerFields
+        trig={trig}
+        readOnly={readOnly}
+        intervalText={intervalText}
+        roundsText={roundsText}
+        delayText={delayText}
+        cronError={cronError}
+        setTrig={setTrig}
+        onChangeIntervalText={setIntervalText}
+        onChangeRoundsText={setRoundsText}
+        onChangeDelayText={setDelayText}
+        onClearCronError={() => setCronError(null)}
+        onToggleWeekday={toggleWeekday}
+      />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FieldLabel label="执行方式">
           <Select
+            disabled={readOnly}
             value={draft.execution}
             onChange={(e) =>
               setDraft({ ...draft, execution: e.target.value as AutomationTask["execution"] })
@@ -406,6 +358,7 @@ export function AutomationEditorPanel({
         </FieldLabel>
         <FieldLabel label="作用域绑定">
           <Select
+            disabled={readOnly}
             value={draft.anchorType === "SESSION" ? draft.anchorId : "__GLOBAL__"}
             onChange={(e) => {
               const v = e.target.value;
@@ -426,6 +379,7 @@ export function AutomationEditorPanel({
         </FieldLabel>
         <FieldLabel label="覆盖模型（可选）">
           <Select
+            disabled={readOnly}
             value={draft.modelId}
             onChange={(e) => setDraft({ ...draft, modelId: e.target.value })}
           >
@@ -439,6 +393,7 @@ export function AutomationEditorPanel({
         </FieldLabel>
         <FieldLabel label="覆盖预设（可选）">
           <Select
+            disabled={readOnly}
             value={draft.presetId}
             onChange={(e) => setDraft({ ...draft, presetId: e.target.value })}
           >
@@ -464,8 +419,9 @@ export function AutomationEditorPanel({
               <button
                 key={g.id}
                 type="button"
+                disabled={readOnly}
                 onClick={() => toggleToolGroup(g.id)}
-                className={`mio-tactile mio-pressable cursor-pointer rounded-[8px] border px-2.5 py-0.5 text-[11.5px] ${
+                className={`mio-tactile mio-pressable cursor-pointer rounded-[8px] border px-2.5 py-0.5 text-[11.5px] disabled:cursor-default disabled:opacity-55 ${
                   active
                     ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
                     : "border-[var(--mio-hairline)] text-[var(--mio-text-muted)]"
@@ -481,6 +437,7 @@ export function AutomationEditorPanel({
       <FieldLabel label="执行提示词">
         <TextArea
           rows={4}
+          disabled={readOnly}
           value={draft.prompt}
           onChange={(e) => setDraft({ ...draft, prompt: e.target.value })}
         />

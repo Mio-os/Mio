@@ -1,7 +1,7 @@
 //! ComfyUI 工作流占位符注入、任务提交（支持可选 Bearer 鉴权）与历史结果拉取。
 
 use crate::client::classify_reqwest_error;
-use crate::multimodal::sniff_valid_image_mime;
+use crate::multimodal::{read_traced_response_bounded, sniff_valid_image_mime};
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
 use crate::wire_trace::extract_error_detail;
@@ -11,6 +11,10 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 const COMFY_HTTP_TIMEOUT: Duration = Duration::from_secs(120);
+/// 单张 ComfyUI `/view` 输出媒体下载上限（20 MiB，防超大响应 OOM）。
+pub const MAX_COMFY_IMAGE_BYTES: usize = 20 * 1024 * 1024;
+/// 单次 ComfyUI 历史任务最多拉取的输出媒体张数上限（防输出数组爆炸 DoS）。
+pub const MAX_COMFY_OUTPUT_IMAGES: usize = 16;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -146,6 +150,25 @@ pub async fn comfy_poll_history_auth(
     api_key: Option<&str>,
     prompt_id: &str,
 ) -> Result<ComfyPollResult, LlmError> {
+    comfy_poll_history_with_limits(
+        http,
+        base_url,
+        api_key,
+        prompt_id,
+        MAX_COMFY_IMAGE_BYTES,
+        MAX_COMFY_OUTPUT_IMAGES,
+    )
+    .await
+}
+
+async fn comfy_poll_history_with_limits(
+    http: &TracedHttpClient,
+    base_url: &str,
+    api_key: Option<&str>,
+    prompt_id: &str,
+    max_image_bytes: usize,
+    max_output_images: usize,
+) -> Result<ComfyPollResult, LlmError> {
     let base = base_url.trim().trim_end_matches('/');
     let key_clean = api_key.map(str::trim).filter(|s| !s.is_empty());
     let url = format!("{base}/history/{prompt_id}");
@@ -232,12 +255,15 @@ pub async fn comfy_poll_history_auth(
     let mut last_dl_error: Option<String> = None;
     let mut last_protocol_error: Option<String> = None;
     if let Some(outputs) = entry.get("outputs").and_then(Value::as_object) {
-        for node_out in outputs.values() {
+        'outputs: for node_out in outputs.values() {
             for media_key in ["images", "gifs", "videos"] {
                 let Some(arr) = node_out.get(media_key).and_then(Value::as_array) else {
                     continue;
                 };
                 for img in arr {
+                    if expected_images >= max_output_images {
+                        break 'outputs;
+                    }
                     let Some(filename) = img.get("filename").and_then(Value::as_str) else {
                         continue;
                     };
@@ -264,24 +290,35 @@ pub async fn comfy_poll_history_auth(
                         dl_req = dl_req.bearer_auth(k);
                     }
                     match dl_req.send().await {
-                        Ok(dl) if dl.status().is_success() => match dl.bytes().await {
-                            Ok(bytes) => {
-                                if let Some(mime) = detect_comfy_media_mime(&bytes) {
-                                    images.push(ComfyOutputImage {
-                                        filename: filename.to_string(),
-                                        subfolder: subfolder.to_string(),
-                                        kind: kind.to_string(),
-                                        bytes,
-                                        mime: mime.to_string(),
-                                    });
-                                } else {
-                                    last_protocol_error = Some(format!(
-                                        "上游返回的图片数据损坏或格式不受支持（{filename}）"
-                                    ));
+                        Ok(mut dl) if dl.status().is_success() => {
+                            match read_traced_response_bounded(
+                                &mut dl,
+                                max_image_bytes,
+                                &format!("下载 {filename}"),
+                            )
+                            .await
+                            {
+                                Ok(bytes) => {
+                                    if let Some(mime) = detect_comfy_media_mime(&bytes) {
+                                        images.push(ComfyOutputImage {
+                                            filename: filename.to_string(),
+                                            subfolder: subfolder.to_string(),
+                                            kind: kind.to_string(),
+                                            bytes,
+                                            mime: mime.to_string(),
+                                        });
+                                    } else {
+                                        last_protocol_error = Some(format!(
+                                            "上游返回的图片数据损坏或格式不受支持（{filename}）"
+                                        ));
+                                    }
+                                }
+                                Err(LlmError::Protocol(msg)) => last_protocol_error = Some(msg),
+                                Err(e) => {
+                                    last_dl_error = Some(format!("读取 {filename} 字节失败：{e}"))
                                 }
                             }
-                            Err(e) => last_dl_error = Some(format!("读取 {filename} 字节失败：{e}")),
-                        },
+                        }
                         Ok(dl) => {
                             last_dl_error =
                                 Some(format!("下载 {filename} 返回 HTTP {}", dl.status().as_u16()));
@@ -319,4 +356,92 @@ fn detect_comfy_media_mime(bytes: &[u8]) -> Option<&'static str> {
         return Some("video/webm");
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::extract::Query;
+    use axum::routing::get;
+    use axum::{Json, Router};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    use tokio::net::TcpListener;
+
+    const MINIMAL_PNG: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR";
+
+    #[tokio::test]
+    async fn comfy_poll_caps_output_image_count_and_rejects_oversized_view_payload() {
+        let view_hits = Arc::new(AtomicUsize::new(0));
+        let hits_clone = view_hits.clone();
+
+        let app = Router::new()
+            .route(
+                "/history/many",
+                get(|| async {
+                    let imgs: Vec<Value> = (0..24)
+                        .map(|i| json!({ "filename": format!("img_{i}.png"), "subfolder": "", "type": "output" }))
+                        .collect();
+                    Json(json!({
+                        "many": {
+                            "status": { "completed": true, "status_str": "success" },
+                            "outputs": { "9": { "images": imgs } }
+                        }
+                    }))
+                }),
+            )
+            .route(
+                "/history/huge",
+                get(|| async {
+                    Json(json!({
+                        "huge": {
+                            "status": { "completed": true, "status_str": "success" },
+                            "outputs": { "9": { "images": [{ "filename": "bomb.png", "subfolder": "", "type": "output" }] } }
+                        }
+                    }))
+                }),
+            )
+            .route(
+                "/view",
+                get(move |Query(params): Query<HashMap<String, String>>| {
+                    let hits = hits_clone.clone();
+                    async move {
+                        hits.fetch_add(1, Ordering::SeqCst);
+                        if params.get("filename").map(String::as_str) == Some("bomb.png") {
+                            let mut big = vec![0u8; 4096];
+                            big[..MINIMAL_PNG.len()].copy_from_slice(MINIMAL_PNG);
+                            big
+                        } else {
+                            MINIMAL_PNG.to_vec()
+                        }
+                    }
+                }),
+            );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder().no_proxy().build().unwrap(),
+        );
+        let base = format!("http://{addr}");
+
+        // 正例 + 数量封顶：24 张输出图最多只拉取 MAX_COMFY_OUTPUT_IMAGES (16) 张
+        let many = comfy_poll_history(&http, &base, "many").await.unwrap();
+        assert!(many.done && !many.failed);
+        assert_eq!(many.images.len(), MAX_COMFY_OUTPUT_IMAGES);
+        assert_eq!(view_hits.load(Ordering::SeqCst), MAX_COMFY_OUTPUT_IMAGES);
+
+        // 反例：单张 `/view` 超出字节上限时返回协议错误
+        let err = comfy_poll_history_with_limits(&http, &base, None, "huge", 512, 16)
+            .await
+            .expect_err("oversized ComfyUI /view image must be rejected");
+        assert!(
+            err.to_string().contains("安全上限"),
+            "unexpected ComfyUI cap error: {err}"
+        );
+    }
 }

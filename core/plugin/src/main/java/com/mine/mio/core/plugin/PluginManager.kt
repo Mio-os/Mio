@@ -1,5 +1,6 @@
 package com.mine.mio.core.plugin
 
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.domain.tool.PluginHostApi
 import com.mine.mio.core.domain.tool.Tool
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +12,17 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitOption
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.util.EnumSet
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
 
 // 插件管理器：目录扫描 / staging 安装门 / 启停卸载 / zip 暂存 / 生成区扫描 / 私有配置与 KV。
@@ -29,6 +41,8 @@ class PluginManager(
     private val json = Json { ignoreUnknownKeys = true }
     val storage: PluginStorage = PluginStorage(File(pluginsDir, DATA_DIR))
     internal val webSocketHub: PluginWebSocketHub = PluginWebSocketHub(webSocketClient)
+    private val defaultStagingRoot: File get() = File(pluginsDir.parentFile, "plugin-staging")
+    private val trackedStagedDirs: MutableSet<Path> = ConcurrentHashMap.newKeySet()
 
     @Serializable
     private data class PluginState(
@@ -98,11 +112,13 @@ class PluginManager(
             if (skillsDir.isDirectory) PluginSkillDir(p.manifest.id, p.manifest.name, skillsDir) else null
         }
 
-    override suspend fun configValues(pluginId: String): Map<String, String> = storage.configValues(pluginId)
+    override suspend fun configValues(pluginId: String): Map<String, String> =
+        storage.configValues(validatePluginId(pluginId))
 
     override suspend fun setConfigValue(pluginId: String, key: String, value: String) {
-        storage.setConfigValue(pluginId, key, value)
-        jsEngine?.evict(pluginId)
+        val safeId = validatePluginId(pluginId)
+        storage.setConfigValue(safeId, key, value)
+        jsEngine?.evict(safeId)
         _configVersion.value = _configVersion.value + 1L
     }
 
@@ -110,10 +126,13 @@ class PluginManager(
         PluginBridges.forPlugin(manifest, storage, httpClient, hostApiProvider(), webSocketHub, harnessEventsProvider())
 
     override suspend fun stageFromZip(zipBytes: ByteArray): StagedPlugin =
-        stageFromZip(zipBytes, File(pluginsDir.parentFile, "plugin-staging"))
+        stageFromZip(zipBytes, defaultStagingRoot)
 
     // zip → 暂存目录（.zip/.minepkg 导入第一步）：解压 + zip-slip/zip-bomb/软链守卫 + 顶层平铺 + manifest 预检；授权安装走 installFrom。
     suspend fun stageFromZip(zipBytes: ByteArray, stagingRoot: File): StagedPlugin {
+        if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(stagingRoot.path) || LocalPathSecurity.hasNtfsAdsColon(stagingRoot.path)) {
+            throw PluginException("非法的插件暂存根目录：${stagingRoot.path}")
+        }
         if (zipBytes.size > MAX_ZIP_BYTES) {
             throw PluginException("插件 ZIP 压缩包超过上限（最大 ${MAX_ZIP_BYTES / (1024 * 1024)} MiB）")
         }
@@ -181,6 +200,7 @@ class PluginManager(
             stagingDir.deleteRecursively()
             throw e
         }
+        runCatching { stagingDir.toPath().toRealPath() }.getOrNull()?.let { trackedStagedDirs.add(it) }
         return StagedPlugin(
             manifest = manifest,
             stagingDir = stagingDir,
@@ -189,7 +209,18 @@ class PluginManager(
         )
     }
 
-    // 授权安装（D6 安装门后的落地）：预检 → 高危权限二次确认门 → 原子换位 → 重扫。
+    override fun cancelStaged(staged: StagedPlugin) {
+        if (staged.keepSource) return
+        val rawPath = staged.stagingDir.path
+        if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(rawPath) || LocalPathSecurity.hasNtfsAdsColon(rawPath)) return
+        val real = runCatching { staged.stagingDir.toPath().toRealPath() }.getOrNull() ?: return
+        if (isControlledStagingDir(real)) {
+            real.toFile().deleteRecursively()
+            trackedStagedDirs.remove(real)
+        }
+    }
+
+    // 授权安装（D6 安装门后的落地）：路径安全门 → 预检 → 高危权限二次确认门 → 原子换位 → 重扫。
     // existingToolNames = 现役工具名；同名插件覆盖升级时自动排除旧版本自身的工具名，但仍拦截与其他工具撞名。
     override suspend fun installFrom(
         stagingDir: File,
@@ -197,32 +228,79 @@ class PluginManager(
         removeSource: Boolean,
         confirmHighRisk: Boolean,
     ): PluginManifest {
-        val manifest = precheck(stagingDir)
+        val stagingReal = validateStagingSourceDir(stagingDir, removeSource)
+        val manifest = precheck(stagingReal.toFile())
+        validatePluginId(manifest.id)
         enforceHighRiskGate(manifest, confirmHighRisk)
         val ownOldTools = _plugins.value.firstOrNull { it.manifest.id == manifest.id }
             ?.manifest?.tools?.map { it.name }?.toSet().orEmpty()
         val incoming = manifest.tools.map { it.name }.toSet()
         val clash = incoming.intersect(existingToolNames - ownOldTools)
         if (clash.isNotEmpty()) throw PluginException("工具名与现役工具撞名，拒装：${clash.joinToString()}")
-        val rootCanon = pluginsDir.canonicalFile
-        val target = File(rootCanon, manifest.id)
-        val tmp = File(rootCanon, "${manifest.id}.installing")
-        if (!target.canonicalFile.path.startsWith(rootCanon.path + File.separator) ||
-            !tmp.canonicalFile.path.startsWith(rootCanon.path + File.separator)
-        ) {
+        val rootReal = pluginsDir.toPath().toRealPath()
+        val targetPath = rootReal.resolve(manifest.id).normalize()
+        val tmpPath = rootReal.resolve("${manifest.id}.installing").normalize()
+        if (targetPath.parent != rootReal || tmpPath.parent != rootReal) {
             throw PluginException("插件安装目录越界：${manifest.id}")
         }
+        val target = targetPath.toFile()
+        val tmp = tmpPath.toFile()
         tmp.deleteRecursively()
-        stagingDir.copyRecursively(tmp)
+        try {
+            copyDirRejectingSymlinks(stagingReal.toFile(), tmp)
+        } catch (e: Throwable) {
+            tmp.deleteRecursively()
+            throw e
+        }
         target.deleteRecursively()
         if (!tmp.renameTo(target)) {
             tmp.deleteRecursively()
             throw PluginException("安装落地失败（无法写入 ${target.name}）")
         }
-        if (removeSource) stagingDir.deleteRecursively()
+        if (removeSource && isControlledStagingDir(stagingReal)) {
+            stagingReal.toFile().deleteRecursively()
+            trackedStagedDirs.remove(stagingReal)
+        }
         jsEngine?.evict(manifest.id)
         refresh()
         return manifest
+    }
+
+    private fun validateStagingSourceDir(stagingDir: File, removeSource: Boolean): Path {
+        val rawPath = stagingDir.path
+        if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(rawPath) || LocalPathSecurity.hasNtfsAdsColon(rawPath)) {
+            throw PluginException("非法的插件源目录路径：$rawPath")
+        }
+        val stagingPath = runCatching { stagingDir.toPath() }.getOrElse {
+            throw PluginException("非法的插件源目录路径：$rawPath")
+        }
+        if (LocalPathSecurity.hasUncPathRoot(stagingPath) || LocalPathSecurity.hasNtfsAdsColon(stagingPath)) {
+            throw PluginException("非法的插件源目录路径：$rawPath")
+        }
+        val sourceAttrs = runCatching {
+            Files.readAttributes(stagingPath, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        }.getOrElse {
+            throw PluginException("插件源目录不存在或不可访问：${stagingDir.name}")
+        }
+        if (sourceAttrs.isSymbolicLink || sourceAttrs.isOther || Files.isSymbolicLink(stagingPath)) {
+            throw PluginException("插件源目录禁止为符号链接或挂载点：${stagingDir.name}")
+        }
+        val stagingReal = runCatching { stagingPath.toRealPath() }.getOrElse {
+            throw PluginException("插件源目录不存在或不可访问：${stagingDir.name}")
+        }
+        if (LocalPathSecurity.hasNtfsAdsColon(stagingReal)) {
+            throw PluginException("非法的插件源目录路径：$rawPath")
+        }
+        if (removeSource && !isControlledStagingDir(stagingReal)) {
+            throw PluginException("安全拦截：禁止删除受控暂存目录之外的源目录（removeSource=true）")
+        }
+        return stagingReal
+    }
+
+    private fun isControlledStagingDir(realDir: Path): Boolean {
+        if (realDir in trackedStagedDirs) return true
+        val rootReal = runCatching { defaultStagingRoot.toPath().toRealPath() }.getOrNull() ?: return false
+        return realDir.startsWith(rootReal) && realDir != rootReal
     }
 
     // 生成区扫描：各工作环境 /workspace（= envs/<id>/files）根与其一级子目录里符合插件规范的目录。
@@ -301,20 +379,37 @@ class PluginManager(
     }
 
     override suspend fun uninstall(id: String) {
-        jsEngine?.evict(id)
-        webSocketHub.closeAllForPlugin(id)
-        File(pluginsDir, id).deleteRecursively()
-        storage.deletePluginData(id)
-        mutateState { it.copy(enabled = it.enabled - id, uiEnabled = it.uiEnabled - id) }
+        val safeId = validatePluginId(id)
+        jsEngine?.evict(safeId)
+        webSocketHub.closeAllForPlugin(safeId)
+        val rootReal = pluginsDir.toPath().toRealPath()
+        val targetPath = rootReal.resolve(safeId).normalize()
+        if (targetPath.parent != rootReal) throw PluginException("非法插件目录：$id")
+        if (Files.exists(targetPath, LinkOption.NOFOLLOW_LINKS)) {
+            val attrs = runCatching {
+                Files.readAttributes(targetPath, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            }.getOrNull()
+            if (attrs != null && (attrs.isSymbolicLink || attrs.isOther)) {
+                Files.deleteIfExists(targetPath)
+            } else if (attrs != null && attrs.isDirectory) {
+                val targetReal = runCatching { targetPath.toRealPath() }.getOrNull()
+                if (targetReal != null && targetReal.startsWith(rootReal) && targetReal != rootReal) {
+                    targetReal.toFile().deleteRecursively()
+                }
+            }
+        }
+        storage.deletePluginData(safeId)
+        mutateState { it.copy(enabled = it.enabled - safeId, uiEnabled = it.uiEnabled - safeId) }
         refresh()
     }
 
     override suspend fun setEnabled(id: String, enabled: Boolean) {
+        val safeId = validatePluginId(id)
         if (!enabled) {
-            jsEngine?.evict(id)
-            webSocketHub.closeAllForPlugin(id)
+            jsEngine?.evict(safeId)
+            webSocketHub.closeAllForPlugin(safeId)
         }
-        mutateState { it.copy(enabled = it.enabled + (id to enabled)) }
+        mutateState { it.copy(enabled = it.enabled + (safeId to enabled)) }
         refresh()
     }
 
@@ -361,15 +456,65 @@ class PluginManager(
     }
 
     override suspend fun setUiEnabled(id: String, enabled: Boolean) {
-        mutateState { it.copy(uiEnabled = it.uiEnabled + (id to enabled)) }
+        val safeId = validatePluginId(id)
+        mutateState { it.copy(uiEnabled = it.uiEnabled + (safeId to enabled)) }
         refresh()
     }
 
-    override fun resolveUiAsset(pluginId: String, relativePath: String): File? =
-        resolvePluginUiAsset(_plugins.value.firstOrNull { it.manifest.id == pluginId }, relativePath)
+    override fun resolveUiAsset(pluginId: String, relativePath: String): File? {
+        if (runCatching { validatePluginId(pluginId) }.isFailure) return null
+        return resolvePluginUiAsset(_plugins.value.firstOrNull { it.manifest.id == pluginId }, relativePath)
+    }
 
-    override suspend fun invokeUiAction(pluginId: String, fn: String, args: JsonObject): kotlinx.serialization.json.JsonElement =
-        invokePluginUiAction(this, _plugins.value.firstOrNull { it.manifest.id == pluginId }, fn, args)
+    override suspend fun invokeUiAction(pluginId: String, fn: String, args: JsonObject): kotlinx.serialization.json.JsonElement {
+        val safeId = validatePluginId(pluginId)
+        return invokePluginUiAction(this, _plugins.value.firstOrNull { it.manifest.id == safeId }, fn, args)
+    }
+
+    private fun copyDirRejectingSymlinks(source: File, dest: File) {
+        val sourcePath = source.toPath()
+        val sourceAttrs = Files.readAttributes(sourcePath, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        if (sourceAttrs.isSymbolicLink || sourceAttrs.isOther || Files.isSymbolicLink(sourcePath)) {
+            throw PluginException("插件源目录禁止为符号链接或挂载点：${source.name}")
+        }
+        val sourceReal = sourcePath.toRealPath()
+        val destPath = dest.toPath()
+        Files.walkFileTree(
+            sourcePath,
+            EnumSet.noneOf(FileVisitOption::class.java),
+            Int.MAX_VALUE,
+            object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (attrs.isSymbolicLink || attrs.isOther || Files.isSymbolicLink(dir) ||
+                        !dir.toRealPath().startsWith(sourceReal)
+                    ) {
+                        throw PluginException("插件目录禁止包含符号链接或挂载点：${sourcePath.relativize(dir)}")
+                    }
+                    Files.createDirectories(destPath.resolve(sourcePath.relativize(dir)))
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (attrs.isSymbolicLink || attrs.isOther || Files.isSymbolicLink(file) ||
+                        !file.toRealPath().startsWith(sourceReal)
+                    ) {
+                        throw PluginException("插件目录禁止包含符号链接或挂载点：${sourcePath.relativize(file)}")
+                    }
+                    if (!attrs.isRegularFile) {
+                        throw PluginException("插件目录包含不支持的特殊文件：${sourcePath.relativize(file)}")
+                    }
+                    val targetFile = destPath.resolve(sourcePath.relativize(file))
+                    targetFile.parent?.let(Files::createDirectories)
+                    Files.copy(file, targetFile, StandardCopyOption.REPLACE_EXISTING)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                    throw PluginException("复制插件文件失败（${sourcePath.relativize(file)}）：${exc.message ?: exc.javaClass.simpleName}")
+                }
+            },
+        )
+    }
 
     private fun readState(): PluginState = try {
         val f = File(pluginsDir, STATE_FILE)

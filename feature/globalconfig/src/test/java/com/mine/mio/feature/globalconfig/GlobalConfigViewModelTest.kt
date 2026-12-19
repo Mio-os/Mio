@@ -18,13 +18,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -35,9 +40,11 @@ class GlobalConfigViewModelTest {
     private class FakeConfigRepository(initial: SessionConfig = SessionConfig()) : ConfigRepository {
         val stored = MutableStateFlow(initial)
         var writes = 0
+        var writeFailure: Exception? = null
         override fun observeGlobal(): Flow<SessionConfig> = stored
         override suspend fun global(): SessionConfig = stored.value
         override suspend fun updateGlobal(transform: (SessionConfig) -> SessionConfig) {
+            writeFailure?.let { throw it }
             val current = stored.value
             val next = transform(current)
             if (next == current) return
@@ -199,5 +206,62 @@ class GlobalConfigViewModelTest {
             viewModel.onCompressKeepSelect(SessionConfig().compressKeepPercent)
         }
         assertEquals(before, config.writes)
+    }
+
+    @Test
+    fun `单条上游仓库流异常不崩整页其余上游照常渲染`() = runTest {
+        val failingPresets = object : PresetRepository {
+            override val presets: Flow<List<TavernPreset>> = flow { throw IllegalStateException("preset 500") }
+            override suspend fun getById(id: String): TavernPreset? = null
+            override suspend fun upsert(preset: TavernPreset) = Unit
+            override suspend fun delete(id: String) = Unit
+        }
+        val goodModels = object : ModelRepository {
+            override val models: Flow<List<ModelInfo>> = flowOf(
+                listOf(ModelInfo(id = "m1", wireId = "m1", name = "Claude", providerId = "p1")),
+            )
+            override fun modelsSnapshot(): List<ModelInfo> = emptyList()
+            override suspend fun getById(id: String): ModelInfo? = null
+            override suspend fun getByProvider(providerId: String): List<ModelInfo> = emptyList()
+            override suspend fun upsert(model: ModelInfo) = Unit
+            override suspend fun delete(id: String) = Unit
+        }
+        val vm = GlobalConfigViewModel(
+            configRepository = config,
+            assistantRepository = noAssistants,
+            presetRepository = failingPresets,
+            regexRepository = noRegex,
+            knowledgeBaseRepository = noKnowledge,
+            workEnvRepository = noWorkEnvs,
+            modelRepository = goodModels,
+            videos = object : com.mine.mio.core.domain.repository.VideoProfileRepository {
+                override val profiles = flowOf(emptyList<com.mine.mio.core.model.generation.VideoProfile>())
+                override suspend fun access(id: String) = null
+                override suspend fun save(profile: com.mine.mio.core.model.generation.VideoProfile, apiKey: String) = Unit
+                override suspend fun delete(id: String) = Unit
+            },
+            advanced = object : com.mine.mio.core.domain.repository.AdvancedImageProfileRepository {
+                override val profiles = flowOf(emptyList<com.mine.mio.core.model.generation.AdvancedImageProfile>())
+                override suspend fun access(id: String) = null
+                override suspend fun save(profile: com.mine.mio.core.model.generation.AdvancedImageProfile, apiKey: String) = Unit
+                override suspend fun delete(id: String) = Unit
+            },
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
+
+        assertTrue(vm.uiState.value.loaded)
+        assertEquals(emptyList<TavernPreset>(), vm.uiState.value.presets)
+        assertEquals(listOf("m1"), vm.uiState.value.models.map { it.id })
+    }
+
+    @Test
+    fun `write失败捕获异常并发射错误事件不崩溃`() = runTest {
+        config.writeFailure = IllegalStateException("remote 500")
+        val errors = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.errors.toList(errors) }
+
+        viewModel.onChatModelSelect("m-bad")
+
+        assertEquals(listOf("remote 500"), errors)
     }
 }

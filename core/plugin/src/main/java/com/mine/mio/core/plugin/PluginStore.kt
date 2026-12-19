@@ -18,7 +18,7 @@ interface PluginStore {
     suspend fun installFrom(
         stagingDir: File,
         existingToolNames: Set<String>,
-        removeSource: Boolean = true,
+        removeSource: Boolean = false,
         confirmHighRisk: Boolean = false,
     ): PluginManifest
     fun cancelStaged(staged: StagedPlugin) {

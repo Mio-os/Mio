@@ -1,3 +1,4 @@
+use crate::flow_redact::sanitize_detail;
 use mio_model::{flow_phase, FlowSignal, FlowSnapshot};
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
@@ -8,7 +9,6 @@ use tokio::sync::broadcast;
 pub const DEFAULT_THROTTLE_MS: i64 = 150;
 pub const DEFAULT_RECENT_CAPACITY: usize = 256;
 pub const DEFAULT_STALE_TTL_MS: i64 = 300_000;
-const MAX_DETAIL_CHARS: usize = 256;
 
 /// 可选数据流扩展元数据（端口针脚、父会话谱系与负载统计）。
 #[derive(Debug, Default, Clone)]
@@ -26,8 +26,16 @@ pub struct FlowMeta<'a> {
 }
 
 struct HubState {
+    last_seq: i64,
     active: BTreeMap<String, FlowSignal>,
     recent: VecDeque<FlowSignal>,
+}
+
+/// 实时流订阅输出项：正常单条信号或在通道滞后（`Lagged`）时强制重同步的完整快照。
+#[derive(Debug, Clone)]
+pub enum FlowStreamItem {
+    Signal(Box<FlowSignal>),
+    Snapshot(FlowSnapshot),
 }
 
 /// 内核外挂式流量探针中心（与 JVM `FlowTelemetryHub` 1:1 对称）：
@@ -36,7 +44,6 @@ struct HubState {
 /// - `FlowGuard` 实现 `Drop` 自动收口，杜绝任何异常/取消遗留僵尸连线。
 #[derive(Clone)]
 pub struct FlowTelemetryHub {
-    seq_gen: Arc<AtomicI64>,
     flow_id_gen: Arc<AtomicI64>,
     subscribers: Arc<AtomicUsize>,
     throttle_ms: i64,
@@ -60,13 +67,13 @@ impl FlowTelemetryHub {
     pub fn with_config(throttle_ms: i64, recent_capacity: usize, stale_ttl_ms: i64) -> Self {
         let (tx, _) = broadcast::channel(512);
         Self {
-            seq_gen: Arc::new(AtomicI64::new(0)),
             flow_id_gen: Arc::new(AtomicI64::new(0)),
             subscribers: Arc::new(AtomicUsize::new(0)),
             throttle_ms: throttle_ms.max(0),
             recent_capacity: recent_capacity.max(1),
             stale_ttl_ms: stale_ttl_ms.max(1_000),
             state: Arc::new(Mutex::new(HubState {
+                last_seq: 0,
                 active: BTreeMap::new(),
                 recent: VecDeque::with_capacity(recent_capacity.max(1)),
             })),
@@ -157,7 +164,6 @@ impl FlowTelemetryHub {
         let now = now_epoch_ms();
         let fid_num = self.flow_id_gen.fetch_add(1, Ordering::Relaxed) + 1;
         let flow_id = format!("fl-{fid_num:x}");
-        let seq = self.seq_gen.fetch_add(1, Ordering::Relaxed) + 1;
         let label = label.into();
         let sess = normalize_opt(meta.session_id);
         let parent_sess = normalize_opt(meta.parent_session_id);
@@ -174,9 +180,9 @@ impl FlowTelemetryHub {
             None
         };
 
-        let signal = FlowSignal {
+        let mut signal = FlowSignal {
             flow_id: flow_id.clone(),
-            seq,
+            seq: 0,
             ts: now,
             session_id: sess.clone(),
             parent_session_id: parent_sess.clone(),
@@ -195,11 +201,13 @@ impl FlowTelemetryHub {
         };
 
         if let Ok(mut guard) = self.state.lock() {
+            guard.last_seq += 1;
+            signal.seq = guard.last_seq;
             prune_stale(&mut guard.active, now, self.stale_ttl_ms);
             guard.active.insert(flow_id.clone(), signal.clone());
-        }
-        if self.has_subscribers() {
-            let _ = self.tx.send(signal);
+            if self.has_subscribers() {
+                let _ = self.tx.send(signal);
+            }
         }
 
         FlowGuard {
@@ -231,15 +239,14 @@ impl FlowTelemetryHub {
         let now = now_epoch_ms();
         let fid_num = self.flow_id_gen.fetch_add(1, Ordering::Relaxed) + 1;
         let flow_id = format!("fl-{fid_num:x}");
-        let seq = self.seq_gen.fetch_add(1, Ordering::Relaxed) + 1;
         let safe_detail = if self.has_subscribers() {
             meta.detail.and_then(sanitize_detail)
         } else {
             None
         };
-        let signal = FlowSignal {
+        let mut signal = FlowSignal {
             flow_id,
-            seq,
+            seq: 0,
             ts: now,
             session_id: normalize_opt(meta.session_id),
             parent_session_id: normalize_opt(meta.parent_session_id),
@@ -257,10 +264,12 @@ impl FlowTelemetryHub {
             detail: safe_detail,
         };
         if let Ok(mut guard) = self.state.lock() {
+            guard.last_seq += 1;
+            signal.seq = guard.last_seq;
             push_recent(&mut guard.recent, signal.clone(), self.recent_capacity);
-        }
-        if self.has_subscribers() {
-            let _ = self.tx.send(signal);
+            if self.has_subscribers() {
+                let _ = self.tx.send(signal);
+            }
         }
     }
 
@@ -298,9 +307,13 @@ impl FlowTelemetryHub {
     }
 
     pub fn snapshot(&self, session_id: Option<&str>) -> FlowSnapshot {
+        self.snapshot_with_seq(session_id).0
+    }
+
+    fn snapshot_with_seq(&self, session_id: Option<&str>) -> (FlowSnapshot, i64) {
         let now = now_epoch_ms();
         let scope = normalize_opt(session_id);
-        let (active_flows, recent_flows) = match self.state.lock() {
+        let (active_flows, recent_flows, last_seq) = match self.state.lock() {
             Ok(mut guard) => {
                 prune_stale(&mut guard.active, now, self.stale_ttl_ms);
                 let active = guard
@@ -315,36 +328,74 @@ impl FlowTelemetryHub {
                     .filter(|s| matches_session(s, scope.as_deref()))
                     .cloned()
                     .collect();
-                (active, recent)
+                (active, recent, guard.last_seq)
             }
-            Err(_) => (Vec::new(), Vec::new()),
+            Err(_) => (Vec::new(), Vec::new(), 0),
         };
-        FlowSnapshot {
-            topology_version: 1,
-            server_time_ms: now,
-            active_flows,
-            recent_flows,
-        }
+        (
+            FlowSnapshot {
+                topology_version: 1,
+                server_time_ms: now,
+                active_flows,
+                recent_flows,
+            },
+            last_seq,
+        )
     }
 
-    /// 订阅实时流：先挂接收器再拍快照，返回 `(首帧快照, RAII 订阅句柄)`；断开即自动递减订阅数。
+    /// 订阅实时流：在同一状态锁内挂接接收器并原子抓取快照与 `cutoff_seq`，确保绝不丢终态信号；断开即自动递减订阅数。
     pub fn subscribe(&self, session_id: Option<String>) -> (FlowSnapshot, FlowSubscription) {
         let scope = session_id.and_then(|s| normalize_opt(Some(&s)));
-        self.subscribers.fetch_add(1, Ordering::Relaxed);
-        let rx = self.tx.subscribe();
-        let snap = self.snapshot(scope.as_deref());
-        let max_seq = snap
+        let now = now_epoch_ms();
+        self.subscribers.fetch_add(1, Ordering::AcqRel);
+        let (rx, snap, cutoff_seq) = match self.state.lock() {
+            Ok(mut guard) => {
+                let rx = self.tx.subscribe();
+                prune_stale(&mut guard.active, now, self.stale_ttl_ms);
+                let active_flows = guard
+                    .active
+                    .values()
+                    .filter(|s| matches_session(s, scope.as_deref()))
+                    .cloned()
+                    .collect();
+                let recent_flows = guard
+                    .recent
+                    .iter()
+                    .filter(|s| matches_session(s, scope.as_deref()))
+                    .cloned()
+                    .collect();
+                let snap = FlowSnapshot {
+                    topology_version: 1,
+                    server_time_ms: now,
+                    active_flows,
+                    recent_flows,
+                };
+                (rx, snap, guard.last_seq)
+            }
+            Err(_) => (
+                self.tx.subscribe(),
+                FlowSnapshot {
+                    topology_version: 1,
+                    server_time_ms: now,
+                    active_flows: Vec::new(),
+                    recent_flows: Vec::new(),
+                },
+                0,
+            ),
+        };
+        let known_active = snap
             .active_flows
             .iter()
-            .chain(snap.recent_flows.iter())
-            .map(|s| s.seq)
-            .max()
-            .unwrap_or(0);
+            .map(|s| (s.flow_id.clone(), s.clone()))
+            .collect();
         let sub = FlowSubscription {
+            hub: self.clone(),
             subscribers: self.subscribers.clone(),
             rx,
-            cutoff_seq: max_seq,
+            cutoff_seq,
             session_filter: scope,
+            known_active,
+            pending_resync: VecDeque::new(),
         };
         (snap, sub)
     }
@@ -361,15 +412,14 @@ impl FlowTelemetryHub {
         terminal: bool,
     ) {
         let now = now_epoch_ms();
-        let seq = self.seq_gen.fetch_add(1, Ordering::Relaxed) + 1;
         let safe_detail = if self.has_subscribers() {
             detail.and_then(sanitize_detail)
         } else {
             None
         };
-        let signal = FlowSignal {
+        let mut signal = FlowSignal {
             flow_id: guard.flow_id.clone(),
-            seq,
+            seq: 0,
             ts: now,
             session_id: guard.session_id.clone(),
             parent_session_id: guard.parent_session_id.clone(),
@@ -387,15 +437,17 @@ impl FlowTelemetryHub {
             detail: safe_detail,
         };
         if let Ok(mut state) = self.state.lock() {
+            state.last_seq += 1;
+            signal.seq = state.last_seq;
             if terminal {
                 state.active.remove(&guard.flow_id);
                 push_recent(&mut state.recent, signal.clone(), self.recent_capacity);
             } else if state.active.contains_key(&guard.flow_id) {
                 state.active.insert(guard.flow_id.clone(), signal.clone());
             }
-        }
-        if self.has_subscribers() {
-            let _ = self.tx.send(signal);
+            if self.has_subscribers() {
+                let _ = self.tx.send(signal);
+            }
         }
     }
 }
@@ -492,16 +544,23 @@ impl Drop for FlowGuard {
     }
 }
 
-/// 实时流订阅句柄：按 `cutoff_seq` 去重、按 `session_filter` 过滤，断开即自动归还订阅计数。
+/// 实时流订阅句柄：按 `cutoff_seq` 去重、按 `session_filter` 过滤、支持滞后重同步（防僵尸连线），断开即自动归还订阅计数。
 pub struct FlowSubscription {
+    hub: FlowTelemetryHub,
     subscribers: Arc<AtomicUsize>,
     rx: broadcast::Receiver<FlowSignal>,
     cutoff_seq: i64,
     session_filter: Option<String>,
+    known_active: BTreeMap<String, FlowSignal>,
+    pending_resync: VecDeque<FlowSignal>,
 }
 
 impl FlowSubscription {
-    pub async fn recv(&mut self) -> Option<FlowSignal> {
+    /// 拉取下一条流事件：遇到通道滞后（`RecvError::Lagged`）时直接发出全新 `FlowSnapshot` 重同步，防止遗留僵尸活跃连线。
+    pub async fn recv_event(&mut self) -> Option<FlowStreamItem> {
+        if let Some(sig) = self.pending_resync.pop_front() {
+            return Some(FlowStreamItem::Signal(Box::new(sig)));
+        }
         loop {
             match self.rx.recv().await {
                 Ok(sig) => {
@@ -509,14 +568,104 @@ impl FlowSubscription {
                         continue;
                     }
                     if matches_session(&sig, self.session_filter.as_deref()) {
-                        return Some(sig);
+                        self.cutoff_seq = sig.seq;
+                        self.track_emitted(&sig);
+                        return Some(FlowStreamItem::Signal(Box::new(sig)));
                     }
                 }
-                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    let (snap, new_cutoff) =
+                        self.hub.snapshot_with_seq(self.session_filter.as_deref());
+                    self.cutoff_seq = new_cutoff;
+                    self.known_active = snap
+                        .active_flows
+                        .iter()
+                        .map(|s| (s.flow_id.clone(), s.clone()))
+                        .collect();
+                    return Some(FlowStreamItem::Snapshot(snap));
+                }
                 Err(broadcast::error::RecvError::Closed) => return None,
             }
         }
     }
+
+    /// 兼容旧 SSE 调用方的信号拉取入口：滞后时自动与当前快照差量对账，为已结束的旧活跃边补发终态信号以清除僵尸边。
+    pub async fn recv(&mut self) -> Option<FlowSignal> {
+        if let Some(sig) = self.pending_resync.pop_front() {
+            return Some(sig);
+        }
+        loop {
+            match self.rx.recv().await {
+                Ok(sig) => {
+                    if sig.seq <= self.cutoff_seq {
+                        continue;
+                    }
+                    if matches_session(&sig, self.session_filter.as_deref()) {
+                        self.cutoff_seq = sig.seq;
+                        self.track_emitted(&sig);
+                        return Some(sig);
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    self.enqueue_lagged_resync_signals();
+                    if let Some(sig) = self.pending_resync.pop_front() {
+                        return Some(sig);
+                    }
+                }
+                Err(broadcast::error::RecvError::Closed) => return None,
+            }
+        }
+    }
+
+    fn track_emitted(&mut self, sig: &FlowSignal) {
+        if is_terminal_phase(&sig.phase) {
+            self.known_active.remove(&sig.flow_id);
+        } else {
+            self.known_active.insert(sig.flow_id.clone(), sig.clone());
+        }
+    }
+
+    fn enqueue_lagged_resync_signals(&mut self) {
+        let (snap, new_cutoff) = self.hub.snapshot_with_seq(self.session_filter.as_deref());
+        let next_active: BTreeMap<String, FlowSignal> = snap
+            .active_flows
+            .iter()
+            .map(|s| (s.flow_id.clone(), s.clone()))
+            .collect();
+        for (fid, prev) in &self.known_active {
+            if !next_active.contains_key(fid) {
+                let terminal = snap
+                    .recent_flows
+                    .iter()
+                    .rev()
+                    .find(|s| s.flow_id == *fid)
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        let mut synth = prev.clone();
+                        synth.seq = new_cutoff;
+                        synth.ts = snap.server_time_ms;
+                        synth.phase = flow_phase::CANCELLED.to_string();
+                        synth.detail = Some("订阅滞后已重同步".to_string());
+                        synth
+                    });
+                self.pending_resync.push_back(terminal);
+            }
+        }
+        for (fid, active_sig) in &next_active {
+            if !self.known_active.contains_key(fid) {
+                self.pending_resync.push_back(active_sig.clone());
+            }
+        }
+        self.cutoff_seq = new_cutoff;
+        self.known_active = next_active;
+    }
+}
+
+fn is_terminal_phase(phase: &str) -> bool {
+    matches!(
+        phase,
+        flow_phase::OK | flow_phase::ERROR | flow_phase::DENY | flow_phase::CANCELLED
+    )
 }
 
 impl Drop for FlowSubscription {
@@ -552,49 +701,6 @@ fn normalize_opt(raw: Option<&str>) -> Option<String> {
         .map(ToString::to_string)
 }
 
-fn sanitize_detail(raw: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    let single_line: String = trimmed
-        .chars()
-        .map(|c| if c == '\r' || c == '\n' { ' ' } else { c })
-        .collect();
-    let redacted = redact_secrets(&single_line);
-    if redacted.chars().count() > MAX_DETAIL_CHARS {
-        let mut s: String = redacted.chars().take(MAX_DETAIL_CHARS).collect();
-        s.push('…');
-        Some(s)
-    } else {
-        Some(redacted)
-    }
-}
-
-fn redact_secrets(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    let mut words = input.split_whitespace().peekable();
-    while let Some(word) = words.next() {
-        if !out.is_empty() {
-            out.push(' ');
-        }
-        if word.eq_ignore_ascii_case("bearer") && words.peek().is_some() {
-            let _ = words.next();
-            out.push_str("[REDACTED]");
-        } else if word.len() >= 11
-            && (word.starts_with("sk-") || word.starts_with("SK-"))
-            && word[3..]
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        {
-            out.push_str("[REDACTED]");
-        } else {
-            out.push_str(word);
-        }
-    }
-    out
-}
-
 fn now_epoch_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -605,6 +711,7 @@ fn now_epoch_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::flow_redact::redact_secrets;
     use mio_model::flow_modules;
     use std::sync::atomic::AtomicBool;
 
@@ -739,5 +846,139 @@ mod tests {
         let s2 = sub.recv().await.unwrap();
         assert_eq!(s2.phase, flow_phase::OK);
         assert_eq!(s2.to_port.as_deref(), Some("llm.request"));
+    }
+
+    #[tokio::test]
+    async fn lagged_subscription_resyncs_snapshot_and_clears_zombie_active_edges() {
+        let hub = FlowTelemetryHub::with_config(0, 64, 60_000);
+        let (_snap1, mut sub_events) = hub.subscribe(Some("s-lag".to_string()));
+        let (_snap2, mut sub_legacy) = hub.subscribe(Some("s-lag".to_string()));
+
+        // 先启动一条活跃流，使两个订阅端均记录它处于活跃态
+        let zombie_guard = hub.begin(
+            flow_modules::LLM,
+            flow_modules::CLIENT,
+            "可能滞后的流",
+            Some("s-lag"),
+            None,
+            None,
+        );
+        let fid = zombie_guard.flow_id().to_string();
+        assert_eq!(sub_legacy.recv().await.unwrap().flow_id, fid);
+        match sub_events.recv_event().await.unwrap() {
+            FlowStreamItem::Signal(s) => assert_eq!(s.flow_id, fid),
+            other => panic!("expected initial Signal, got {other:?}"),
+        }
+
+        // 结束该流，再连续发送 600 条信号使 512 容量的广播通道溢出触发 RecvError::Lagged
+        zombie_guard.finish_ok(Some("done"), None, None);
+        for i in 0..600 {
+            hub.emit_instant(
+                flow_modules::TOOLS,
+                flow_modules::RUNTIME,
+                format!("burst-{i}"),
+                flow_phase::OK,
+                Some("s-lag"),
+                None,
+                None,
+                None,
+                None,
+                Some(1),
+                None,
+            );
+        }
+
+        // 1. 新接口 recv_event() 必须发出完整 FlowSnapshot，其中 active_flows 为空（无僵尸边）
+        match sub_events.recv_event().await.unwrap() {
+            FlowStreamItem::Snapshot(snap) => {
+                assert!(
+                    snap.active_flows.is_empty(),
+                    "resynced snapshot must contain zero zombie active edges: {:?}",
+                    snap.active_flows
+                );
+            }
+            other => panic!("expected FlowStreamItem::Snapshot on lag, got {other:?}"),
+        }
+
+        // 2. 兼容旧接口 recv() 必须为已结束的旧活跃边补发终态信号，清除客户端僵尸边
+        let resync_sig = sub_legacy.recv().await.unwrap();
+        assert_eq!(resync_sig.flow_id, fid);
+        assert!(
+            is_terminal_phase(&resync_sig.phase),
+            "legacy recv() must emit terminal signal to clear zombie edge, got: {}",
+            resync_sig.phase
+        );
+    }
+
+    #[tokio::test]
+    async fn concurrent_emit_and_subscribe_never_drops_terminal_signals() {
+        let hub = FlowTelemetryHub::with_config(0, 512, 60_000);
+        let mut handles = Vec::new();
+        for worker in 0..4 {
+            let h = hub.clone();
+            handles.push(tokio::spawn(async move {
+                for i in 0..40 {
+                    let mut g = h.begin(
+                        flow_modules::LLM,
+                        flow_modules::CLIENT,
+                        format!("w{worker}-{i}"),
+                        Some("s-conc"),
+                        None,
+                        None,
+                    );
+                    g.pulse(Some("tick"), Some(1), Some(1));
+                    g.finish_ok(Some("ok"), Some(2), Some(2));
+                }
+            }));
+        }
+        // 并发期间中途订阅，验证拍到的每条 active_flow 都能从后续流收到终态（绝不因乱序 seq 丢失）
+        let (snap, mut sub) = hub.subscribe(Some("s-conc".to_string()));
+        let mut pending: std::collections::HashSet<String> =
+            snap.active_flows.into_iter().map(|s| s.flow_id).collect();
+        for handle in handles {
+            handle.await.unwrap();
+        }
+        while !pending.is_empty() {
+            let sig = tokio::time::timeout(std::time::Duration::from_secs(2), sub.recv())
+                .await
+                .expect("terminal signal for active flow was dropped (timeout)")
+                .expect("channel closed unexpectedly");
+            if is_terminal_phase(&sig.phase) {
+                pending.remove(&sig.flow_id);
+            }
+        }
+        assert!(hub.snapshot(Some("s-conc")).active_flows.is_empty());
+    }
+
+    #[test]
+    fn redact_secrets_scrubs_json_quoted_query_params_bearer_and_google_keys() {
+        // 正例：JSON 引号包裹、URL 查询串、Bearer、AIza 均必须彻底脱敏
+        assert_eq!(
+            redact_secrets(r#"{"api_key":"sk-proj-1234567890"}"#),
+            r#"{"api_key":"[REDACTED]"}"#
+        );
+        assert_eq!(
+            redact_secrets("https://api.example.com/v1?key=sk-1234567890&limit=5"),
+            "https://api.example.com/v1?key=[REDACTED]&limit=5"
+        );
+        assert_eq!(
+            redact_secrets(r#"Authorization: "Bearer eyJhbGci.payload.sig""#),
+            r#"Authorization: "[REDACTED]""#
+        );
+        assert_eq!(
+            redact_secrets("https://generativelanguage.googleapis.com/v1?foo=AIzaSySecret1234567890"),
+            "https://generativelanguage.googleapis.com/v1?foo=[REDACTED]"
+        );
+        assert_eq!(
+            redact_secrets("请求失败：密钥 \"AIzaSySecret1234567890\" 无效"),
+            "请求失败：密钥 \"[REDACTED]\" 无效"
+        );
+        assert_eq!(redact_secrets("Bearer supersecret123456"), "[REDACTED]");
+
+        // 反例：普通词内含 sk- 或短词不得误伤
+        assert_eq!(
+            redact_secrets("ask-me-anything-long-word disk-usage-12345678 sk-tiny"),
+            "ask-me-anything-long-word disk-usage-12345678 sk-tiny"
+        );
     }
 }

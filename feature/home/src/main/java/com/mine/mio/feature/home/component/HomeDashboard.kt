@@ -83,6 +83,13 @@ internal fun HomeDashboard(
             loaded = !state.isLoading,
             placeholder = { HomeLoadingSkeleton() },
         ) {
+            state.errorMessage?.let { error ->
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.textColors.danger,
+                )
+            }
             HomeStatsPanel(
                 metrics = state.activeMetrics,
                 range = state.range,

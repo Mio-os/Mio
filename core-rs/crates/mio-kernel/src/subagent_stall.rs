@@ -82,6 +82,14 @@ impl SubagentStallMonitor {
         }
     }
 
+    #[cfg(test)]
+    pub fn is_registered(&self, child_session_id: &str) -> bool {
+        self.entries
+            .lock()
+            .ok()
+            .is_some_and(|g| g.contains_key(child_session_id))
+    }
+
     /// 扫描所有在飞子代理：对处于人工审批/问答阻塞中的子代理暂停计时，其余按退避表输出卡顿提醒。
     pub fn poll_stalled<F>(&self, now_ms: i64, is_waiting_for_human: F) -> Vec<StallNotice>
     where

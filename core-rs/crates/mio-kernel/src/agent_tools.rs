@@ -136,8 +136,20 @@ impl Tool for AgentRunTool {
         let title = non_empty(parsed.title).unwrap_or_else(|| task.chars().take(24).collect());
         let model_id = non_empty(parsed.model_id);
         let require_result = parsed.require_result.unwrap_or(false);
-        let permission_mode = non_empty(parsed.permission_mode);
-        let isolation = non_empty(parsed.isolation);
+        let validated_perm = match parse_permission_mode_strict(parsed.permission_mode.as_deref()) {
+            Ok(v) => v,
+            Err(e) => return ToolResult::err(format!("❌ {e}")),
+        };
+        let validated_iso = match parse_isolation_strict(parsed.isolation.as_deref()) {
+            Ok(v) => v,
+            Err(e) => return ToolResult::err(format!("❌ {e}")),
+        };
+        let permission_mode = validated_perm.map(|p| match p {
+            mio_model::SessionPermission::Plan => "plan".to_string(),
+            mio_model::SessionPermission::Guarded => "guarded".to_string(),
+            mio_model::SessionPermission::Full => "full".to_string(),
+        });
+        let isolation = validated_iso.map(ToString::to_string);
         let max_steps = match parsed.max_steps {
             None | Some(Value::Null) => None,
             Some(v) => match v.as_u64() {
@@ -579,6 +591,39 @@ impl Tool for SessionSearchTool {
     }
 }
 
+/// 严格校验 `agent_run.permission_mode`：仅允许 `None`（继承）或 `"plan" | "guarded" | "full"`，
+/// 杜绝未知/拼写错误值静默放宽并继承父会话权限。
+pub(crate) fn parse_permission_mode_strict(
+    raw: Option<&str>,
+) -> Result<Option<mio_model::SessionPermission>, String> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "plan" => Ok(Some(mio_model::SessionPermission::Plan)),
+        "guarded" => Ok(Some(mio_model::SessionPermission::Guarded)),
+        "full" => Ok(Some(mio_model::SessionPermission::Full)),
+        _ => Err(format!(
+            "无效的 permission_mode 参数 '{raw}'（仅支持 \"plan\"、\"guarded\" 或 \"full\"）。"
+        )),
+    }
+}
+
+/// 严格校验 `agent_run.isolation`：仅允许 `None`（继承）或 `"inherit" | "worktree"`，
+/// 杜绝拼写错误（如 `"work_tree"`）静默退化为共享工作区。
+pub(crate) fn parse_isolation_strict(raw: Option<&str>) -> Result<Option<&'static str>, String> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "inherit" => Ok(Some("inherit")),
+        "worktree" => Ok(Some("worktree")),
+        _ => Err(format!(
+            "无效的 isolation 参数 '{raw}'（仅支持 \"inherit\" 或 \"worktree\"）。"
+        )),
+    }
+}
+
 /// 根据 `isolation="worktree"` 为子代理创建独立 Git Worktree 并覆写子会话工作区配置。
 pub(crate) async fn prepare_subagent_worktree(
     kernel: &AgentKernel,
@@ -586,9 +631,7 @@ pub(crate) async fn prepare_subagent_worktree(
     parent_config: Option<&Value>,
     agent_id: &str,
 ) -> Result<(Option<mio_tools::WorktreeLease>, Option<Value>), String> {
-    let want_wt = isolation
-        .map(str::trim)
-        .is_some_and(|s| s.eq_ignore_ascii_case("worktree"));
+    let want_wt = parse_isolation_strict(isolation)? == Some("worktree");
     if !want_wt {
         return Ok((None, parent_config.cloned()));
     }
@@ -707,5 +750,71 @@ mod tests {
         }))
         .expect_err("unknown field must be rejected");
         assert!(err.to_string().contains("unknown field `timeout`"), "got: {err}");
+    }
+
+    #[tokio::test]
+    async fn agent_run_rejects_invalid_permission_mode_and_isolation_strictly() {
+        let tool = AgentRunTool {
+            upgrade_kernel: Arc::new(|| None),
+        };
+        let ctx = ToolCallContext {
+            session_id: "sess-parent-1".into(),
+            call_id: "c-1".into(),
+            ..ToolCallContext::default()
+        };
+
+        // 反例：拼写错误或未知 permission_mode 必须返回 ToolResult::err，绝不静默放宽继承 Full
+        for bad_perm in ["readonly", "read_only", "admin", "auto", ""] {
+            let res = tool
+                .invoke(
+                    json!({ "task": "check", "permission_mode": bad_perm })
+                        .as_object()
+                        .unwrap(),
+                    &ctx,
+                )
+                .await;
+            assert!(res.is_error, "bad permission_mode '{bad_perm}' must fail");
+            assert!(
+                res.text.contains("permission_mode"),
+                "expected permission_mode error for '{bad_perm}', got: {}",
+                res.text
+            );
+        }
+
+        // 反例：拼写错误或未知 isolation 必须返回 ToolResult::err，绝不静默降级为 inherit
+        for bad_iso in ["work_tree", "docker", "sandbox", ""] {
+            let res = tool
+                .invoke(
+                    json!({ "task": "check", "isolation": bad_iso })
+                        .as_object()
+                        .unwrap(),
+                    &ctx,
+                )
+                .await;
+            assert!(res.is_error, "bad isolation '{bad_iso}' must fail");
+            assert!(
+                res.text.contains("isolation"),
+                "expected isolation error for '{bad_iso}', got: {}",
+                res.text
+            );
+        }
+
+        // 正例：合法值与 None 全部解析成功
+        assert_eq!(parse_permission_mode_strict(None).unwrap(), None);
+        assert_eq!(
+            parse_permission_mode_strict(Some("Plan")).unwrap(),
+            Some(mio_model::SessionPermission::Plan)
+        );
+        assert_eq!(
+            parse_permission_mode_strict(Some(" guarded ")).unwrap(),
+            Some(mio_model::SessionPermission::Guarded)
+        );
+        assert_eq!(
+            parse_permission_mode_strict(Some("FULL")).unwrap(),
+            Some(mio_model::SessionPermission::Full)
+        );
+        assert_eq!(parse_isolation_strict(None).unwrap(), None);
+        assert_eq!(parse_isolation_strict(Some("inherit")).unwrap(), Some("inherit"));
+        assert_eq!(parse_isolation_strict(Some(" WORKTREE ")).unwrap(), Some("worktree"));
     }
 }

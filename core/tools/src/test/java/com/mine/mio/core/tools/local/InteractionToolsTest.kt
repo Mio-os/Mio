@@ -271,4 +271,97 @@ class InteractionToolsTest {
         )
         assertNotNull(byUri.deliverables.singleOrNull())
     }
+
+    @Test
+    fun `present 无 permissionEnvironment 时也强制 canonical 沙箱边界，拒绝越界绝对路径、file URI 与遍历`(@TempDir root: File) = runBlocking {
+        val sandbox = File(root, "sandbox").apply { mkdirs() }
+        val outside = File(root, "outside").apply { mkdirs() }
+        val secret = File(outside, "secret.txt").also { Files.write(it.toPath(), "secret".toByteArray()) }
+        val inside = File(sandbox, "ok.txt").also { Files.write(it.toPath(), "ok".toByteArray()) }
+
+        val tool = PresentTool(basesFor = { listOf(sandbox) })
+
+        val byOutsideAbs = tool.invoke(
+            buildJsonObject { put("path", secret.absolutePath); put("description", "leak") },
+            ctx(tool),
+        )
+        assertTrue(byOutsideAbs.isError, "必须拒绝沙箱外绝对路径")
+        assertTrue(byOutsideAbs.deliverables.isEmpty())
+
+        val byOutsideUri = tool.invoke(
+            buildJsonObject { put("path", "file://" + secret.absolutePath); put("description", "leak") },
+            ctx(tool),
+        )
+        assertTrue(byOutsideUri.isError, "必须拒绝沙箱外 file:// URI")
+        assertTrue(byOutsideUri.deliverables.isEmpty())
+
+        val byTraversal = tool.invoke(
+            buildJsonObject { put("path", "../outside/secret.txt"); put("description", "leak") },
+            ctx(tool),
+        )
+        assertTrue(byTraversal.isError, "必须拒绝 .. 穿越到沙箱外")
+        assertTrue(byTraversal.deliverables.isEmpty())
+
+        val emptyBasesTool = PresentTool(basesFor = { emptyList() })
+        val byEmptyBases = emptyBasesTool.invoke(
+            buildJsonObject { put("path", inside.absolutePath); put("description", "no-root") },
+            ctx(emptyBasesTool),
+        )
+        assertTrue(byEmptyBases.isError, "无授权根目录时必须默认拒绝")
+
+        // Positive: canonical in-sandbox file still succeeds
+        val ok = tool.invoke(
+            buildJsonObject { put("path", inside.name); put("description", "safe") },
+            ctx(tool),
+        )
+        assertTrue(!ok.isError, ok.text)
+        assertEquals(1, ok.deliverables.size)
+    }
+
+    @Test
+    fun `present 拒绝 UNC SMB 路径、file authority 逃逸、NUL 字节与指向沙箱外的符号链接或目录联接`(@TempDir root: File) = runBlocking {
+        val sandbox = File(root, "sandbox").apply { mkdirs() }
+        val outside = File(root, "outside").apply { mkdirs() }
+        File(outside, "leak.png").writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+
+        val tool = PresentTool(basesFor = { listOf(sandbox) })
+        val dangerousPaths = listOf(
+            "\\\\attacker\\share\\x.png",
+            "//attacker/share/x.png",
+            "\\\\?\\C:\\Windows\\win.ini",
+            "\\\\.\\pipe\\secret",
+            "file://attacker/share/x.png",
+            "file:////attacker/share/x.png",
+            "ok.png\u0000.txt",
+        )
+        for (bad in dangerousPaths) {
+            val res = tool.invoke(buildJsonObject { put("path", bad); put("description", "bad") }, ctx(tool))
+            assertTrue(res.isError, "必须拒绝危险路径：$bad")
+            assertTrue(res.deliverables.isEmpty(), "危险路径不得产卡：$bad")
+        }
+
+        // Symlink (or Windows NTFS junction) inside sandbox pointing to outside dir
+        val linkDir = File(sandbox, "escape_link")
+        var linked = runCatching {
+            Files.createSymbolicLink(linkDir.toPath(), outside.toPath())
+            true
+        }.getOrDefault(false)
+        if (!linked && System.getProperty("os.name").orEmpty().lowercase().contains("win")) {
+            val proc = ProcessBuilder("cmd.exe", "/c", "mklink", "/J", linkDir.absolutePath, outside.absolutePath)
+                .redirectErrorStream(true).start()
+            proc.inputStream.use { it.readBytes() }
+            linked = proc.waitFor() == 0 && linkDir.exists()
+        }
+        assertTrue(linked, "测试环境必须能创建符号链接或 Windows 目录联接点以验证拦截")
+        try {
+            val viaLink = tool.invoke(
+                buildJsonObject { put("path", "escape_link/leak.png"); put("description", "symlink-escape") },
+                ctx(tool),
+            )
+            assertTrue(viaLink.isError, "沙箱内指向外部的符号链接/联接点必须被 canonical 校验拒绝")
+            assertTrue(viaLink.deliverables.isEmpty())
+        } finally {
+            runCatching { Files.deleteIfExists(linkDir.toPath()) }
+        }
+    }
 }

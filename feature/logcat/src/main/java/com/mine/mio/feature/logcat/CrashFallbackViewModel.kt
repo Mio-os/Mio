@@ -4,13 +4,16 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.model.log.MineLog
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
 
 // 崩溃兜底调试页 VM：读留档列表/堆栈、常开日志开关（SettingsRepository 落盘）、删除留档、SAF 导出
 class CrashFallbackViewModel(
@@ -24,20 +27,38 @@ class CrashFallbackViewModel(
     init {
         reload()
         viewModelScope.launch {
-            settings.crashAutoLogEnabled.collect { enabled ->
-                _uiState.update { it.copy(autoLogEnabled = enabled) }
-            }
+            settings.crashAutoLogEnabled
+                .catch { e ->
+                    MineLog.w(TAG, "observe crashAutoLogEnabled failed", e)
+                }
+                .collect { enabled ->
+                    _uiState.update { it.copy(autoLogEnabled = enabled) }
+                }
         }
     }
 
     fun onAutoLogToggle(enabled: Boolean) {
-        viewModelScope.launch { settings.setCrashAutoLogEnabled(enabled) }
+        viewModelScope.launch {
+            try {
+                settings.setCrashAutoLogEnabled(enabled)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "setCrashAutoLogEnabled failed: enabled=$enabled", e)
+            }
+        }
     }
 
     fun onDeleteReport(id: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            store.deleteReport(id)
-            reloadInternal()
+            try {
+                store.deleteReport(id)
+                reloadInternal()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "delete crash report failed: id=$id", e)
+            }
         }
     }
 
@@ -53,12 +74,24 @@ class CrashFallbackViewModel(
         store.exportTo(file, uri, onResult)
 
     private fun reload() {
-        viewModelScope.launch(Dispatchers.IO) { reloadInternal() }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                reloadInternal()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "reload crash reports failed", e)
+            }
+        }
     }
 
     private fun reloadInternal() {
         val reports = store.listReports()
         val latest = reports.firstOrNull()?.let { store.readStack(it.id) }
         _uiState.update { it.copy(reports = reports, latestStack = latest) }
+    }
+
+    private companion object {
+        const val TAG = "CrashFallbackViewModel"
     }
 }

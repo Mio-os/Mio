@@ -145,15 +145,25 @@ async fn full_api_ops_plugins_and_sync_on_fresh_db() {
         .await;
     assert_eq!(st, StatusCode::PARTIAL_CONTENT);
 
-    // 回归校验：异常含换行 MIME 不能导致 /media/content panic
-    let (st, bad_m) = srv
+    // 回归校验：非合法魔数上传必返 400；历史异常含换行 MIME 不能导致 /media/content panic
+    let (st, _) = srv
         .post(
             "/api/v1/media/upload",
             json!({ "name": "weird.bin", "mime": "bad\r\nmime", "base64": "YWJj" }),
         )
         .await;
-    assert_eq!(st, StatusCode::CREATED);
-    let bad_signed = bad_m["signedPath"].as_str().unwrap().to_string();
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let bad_entry = srv
+        .state
+        .kernel
+        .media()
+        .upload("weird.bin", "bad\r\nmime", b"abc")
+        .unwrap();
+    let (st, bad_signed_dto) = srv
+        .get(&format!("/api/v1/media/sign?ref={}", bad_entry.reference))
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let bad_signed = bad_signed_dto["path"].as_str().unwrap().to_string();
     let (st, _) = srv.send_raw(Method::GET, &bad_signed, None, &[]).await;
     assert_eq!(st, StatusCode::OK);
 

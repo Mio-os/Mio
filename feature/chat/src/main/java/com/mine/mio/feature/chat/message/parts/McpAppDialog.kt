@@ -46,6 +46,7 @@ import com.mine.mio.core.domain.tool.McpAppResource
 import com.mine.mio.core.domain.tool.McpToolRegistry
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.websandbox.SandboxMessageMount
 import com.mine.mio.core.websandbox.SandboxNetworkPolicy
 import com.mine.mio.core.websandbox.SandboxThemeCss
@@ -57,6 +58,7 @@ import com.mine.mio.core.websandbox.injectIntoHead
 import com.mine.mio.core.websandbox.memoryHtmlResponse
 import com.mine.mio.core.websandbox.releaseSandboxWebView
 import com.mine.mio.feature.chat.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -64,6 +66,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.koin.compose.koinInject
 
+private const val MCP_APP_DIALOG_TAG = "McpAppDialog"
 private val DialogIconSize = 20.dp
 
 private sealed interface McpAppLoadState {
@@ -87,16 +90,20 @@ internal fun McpAppFullscreenDialog(
 
     LaunchedEffect(part.serverId, part.resourceUri, reloadNonce) {
         loadState = McpAppLoadState.Loading
-        loadState = withContext(Dispatchers.IO) {
-            val server = serverRepo.getById(part.serverId)
-            when {
-                server == null -> McpAppLoadState.Error("未找到对应的 MCP 服务器")
-                !server.enabled -> McpAppLoadState.Error("对应的 MCP 服务器已禁用")
-                else -> runCatching { registry.readResource(server, part.resourceUri) }.fold(
-                    onSuccess = { McpAppLoadState.Ready(server, it) },
-                    onFailure = { McpAppLoadState.Error(it.message ?: "加载应用资源失败") },
-                )
+        loadState = try {
+            withContext(Dispatchers.IO) {
+                val server = serverRepo.getById(part.serverId)
+                when {
+                    server == null -> McpAppLoadState.Error("未找到对应的 MCP 服务器")
+                    !server.enabled -> McpAppLoadState.Error("对应的 MCP 服务器已禁用")
+                    else -> McpAppLoadState.Ready(server, registry.readResource(server, part.resourceUri))
+                }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w(MCP_APP_DIALOG_TAG, "加载 MCP App 资源失败: serverId=${part.serverId}, uri=${part.resourceUri}", e)
+            McpAppLoadState.Error(e.message?.takeIf(String::isNotBlank) ?: "加载应用资源失败")
         }
     }
 
@@ -183,8 +190,10 @@ private fun McpAppSandboxSurface(
 
     val openUrl: (String) -> Unit = remember(context) {
         { url ->
-            runCatching {
+            try {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {
+                MineLog.w(MCP_APP_DIALOG_TAG, "打开 MCP App 外链失败: $url", e)
             }
         }
     }
@@ -201,10 +210,20 @@ private fun McpAppSandboxSurface(
             objectName = McpAppProtocol.BRIDGE_OBJECT,
             allowedOriginRules = setOf(McpAppProtocol.HOST_ORIGIN),
             logTag = "McpAppBridge",
-            onMessage = { text, _, _, reply ->
+            onMessage = { text, _, isMainFrame, reply ->
+                if (!isMainFrame) {
+                    MineLog.w(MCP_APP_DIALOG_TAG, "拦截来自非主帧的 MCP App 桥接消息")
+                    return@SandboxMessageMount
+                }
                 scope.launch {
-                    val replies = McpAppProtocol.handleMessage(text, part, hostContext, callbacks)
-                    replies.forEach(reply)
+                    try {
+                        val replies = McpAppProtocol.handleMessage(text, part, hostContext, callbacks)
+                        replies.forEach(reply)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w(MCP_APP_DIALOG_TAG, "处理 MCP App 桥接消息失败", e)
+                    }
                 }
             },
         )
@@ -231,7 +250,7 @@ private fun McpAppSandboxSurface(
             view.loadUrl(McpAppProtocol.HOST_URL)
         },
         onDispose = { view ->
-            mount.detach()
+            mount.detach(view)
             releaseSandboxWebView(view)
         },
     )

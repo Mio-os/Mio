@@ -137,11 +137,15 @@ val chatModule = module {
     single {
         val registry = get<com.mine.mio.core.domain.remote.NodeCacheRegistry>()
         val cache = FinalMarkdownCache(get())
-        // 切节点统一清场：会话显示参数映射、显示正则换肤缓存、公共渲染 L0 节点态缓存归口在此（不再搭车 A2UI 工厂）。
-        registry.registerOnSwitch { _, _ ->
+        com.mine.mio.core.mediaview.MediaImageNodeCaches.onNodeSwitched(
+            get<com.mine.mio.core.domain.ChatSelection>().activeNodeId.value,
+        )
+        // 切节点统一清场：会话显示参数映射、显示正则换肤缓存、公共渲染 L0 及媒体图缓存归口在此（不再搭车 A2UI 工厂）。
+        registry.registerOnSwitch { _, next ->
             cache.clearOnNodeSwitch()
             com.mine.mio.feature.chat.pipeline.DisplayRegexPartCache.clear()
             com.mine.mio.core.contentui.ContentUiNodeCaches.clearOnNodeSwitch()
+            com.mine.mio.core.mediaview.MediaImageNodeCaches.onNodeSwitched(next)
         }
         cache
     }

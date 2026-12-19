@@ -38,8 +38,9 @@ internal fun ServerNodeEditorDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val busy = state.testing || state.saving
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!state.saving) onDismiss() },
         title = {
             Text(
                 stringResource(
@@ -56,20 +57,20 @@ internal fun ServerNodeEditorDialog(
                     label = stringResource(R.string.settings_server_node_name),
                     value = state.name,
                     onValueChange = onNameChange,
-                    enabled = !state.testing,
+                    enabled = !busy,
                 )
                 EditorTextField(
                     label = stringResource(R.string.settings_server_node_url),
                     value = state.baseUrl,
                     onValueChange = onUrlChange,
-                    enabled = !state.testing,
+                    enabled = !busy,
                 )
                 EditorTextField(
                     label = stringResource(R.string.settings_server_node_token),
                     value = state.token,
                     onValueChange = onTokenChange,
                     placeholder = if (state.hasExistingToken) stringResource(R.string.settings_server_node_token_saved) else null,
-                    enabled = !state.testing,
+                    enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
                 )
                 Row(
@@ -78,7 +79,7 @@ internal fun ServerNodeEditorDialog(
                 ) {
                     TextButton(
                         onClick = onTestConnection,
-                        enabled = !state.testing && state.baseUrl.isNotBlank(),
+                        enabled = !busy && state.baseUrl.isNotBlank(),
                     ) {
                         if (state.testing) {
                             CircularProgressIndicator(
@@ -101,13 +102,13 @@ internal fun ServerNodeEditorDialog(
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
-                enabled = !state.testing && state.baseUrl.isNotBlank(),
+                enabled = !busy && state.baseUrl.isNotBlank(),
             ) {
                 Text(stringResource(R.string.settings_theme_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !state.saving) {
                 Text(stringResource(R.string.settings_server_node_cancel))
             }
         },

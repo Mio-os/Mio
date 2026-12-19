@@ -679,6 +679,7 @@ impl BrowserBackend for CdpBrowserBackend {
     async fn activate_tab(&self, tab_id: &str) -> Result<String, String> {
         let base = self.ensure_debug_url(None).await?;
         let (id, _) = self.resolve_ws_url(Some(tab_id)).await?;
+        crate::cdp_ops::validate_cdp_tab_id(&id)?;
         let resp = self
             .http
             .get(format!("{base}/json/activate/{id}"))
@@ -743,17 +744,21 @@ impl BrowserBackend for CdpBrowserBackend {
     }
 
     async fn close(&self, tab_id: Option<&str>) -> Result<String, String> {
-        let base = self.ensure_debug_url(None).await?;
         let target_id = match tab_id {
-            Some(id) => id.to_string(),
-            None => self
-                .state
-                .lock()
-                .await
-                .active_tab_id
-                .clone()
-                .ok_or_else(|| "当前无活跃标签页可关闭。".to_string())?,
+            Some(id) => crate::cdp_ops::validate_cdp_tab_id(id)?.to_string(),
+            None => {
+                let active = self
+                    .state
+                    .lock()
+                    .await
+                    .active_tab_id
+                    .clone()
+                    .ok_or_else(|| "当前无活跃标签页可关闭。".to_string())?;
+                crate::cdp_ops::validate_cdp_tab_id(&active)?;
+                active
+            }
         };
+        let base = self.ensure_debug_url(None).await?;
         let resp = self
             .http
             .get(format!("{base}/json/close/{target_id}"))
@@ -782,5 +787,20 @@ impl BrowserBackend for CdpBrowserBackend {
         let clamped = ms.min(15_000);
         tokio::time::sleep(Duration::from_millis(clamped)).await;
         Ok(format!("已等待 {clamped}ms。"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn close_rejects_traversal_tab_id_before_http_request() {
+        let backend = CdpBrowserBackend::with_debug_url("http://127.0.0.1:9");
+        let err = backend
+            .close(Some("../new?file:///etc/passwd"))
+            .await
+            .expect_err("path traversal tab_id must be rejected");
+        assert!(err.contains("非法的 CDP 标签页 ID"), "err={err}");
     }
 }

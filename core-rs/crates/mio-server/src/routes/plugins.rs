@@ -3,7 +3,9 @@
 use crate::{bad_request, internal_error, not_found, AppState};
 use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
-use axum::http::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use axum::http::header::{
+    CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
+};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
@@ -259,6 +261,8 @@ struct PluginAssetQuery {
     path: String,
 }
 
+const PLUGIN_UI_ASSET_CSP_HEADER: &str = "sandbox allow-scripts allow-forms";
+
 async fn get_plugin_ui_asset(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
@@ -270,11 +274,23 @@ async fn get_plugin_ui_asset(
         Ok(Ok((bytes, mime))) => axum::response::Response::builder()
             .status(StatusCode::OK)
             .header(CONTENT_TYPE, mime)
+            .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+            .header(CONTENT_SECURITY_POLICY, PLUGIN_UI_ASSET_CSP_HEADER)
             .header(CONTENT_LENGTH, bytes.len().to_string())
             .body(axum::body::Body::from(bytes))
             .unwrap()
             .into_response(),
-        Ok(Err(e)) => not_found(e),
+        Ok(Err(e)) => {
+            if let Some(msg) = e.strip_prefix(mio_kernel::PLUGIN_UI_DISABLED_PREFIX) {
+                (
+                    StatusCode::FORBIDDEN,
+                    Json(ApiError::new("PLUGIN_UI_DISABLED", msg)),
+                )
+                    .into_response()
+            } else {
+                not_found(e)
+            }
+        }
         Err(e) => internal_error(e.to_string()),
     }
 }

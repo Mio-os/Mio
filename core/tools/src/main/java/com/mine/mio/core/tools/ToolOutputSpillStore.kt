@@ -1,6 +1,7 @@
 package com.mine.mio.core.tools
 
 import com.mine.mio.core.model.log.MineLog
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -79,7 +80,7 @@ class ToolOutputSpillStore(
             val dirCanon = runCatching { sessionDir.canonicalFile }.getOrNull() ?: return@synchronized null
             val fileCanon = runCatching { target.canonicalFile }.getOrNull() ?: return@synchronized null
             if (fileCanon.parentFile != dirCanon || !fileCanon.isFile) return@synchronized null
-            val text = runCatching { fileCanon.readText(Charsets.UTF_8) }.getOrNull() ?: return@synchronized null
+            val text = readSpillTextBounded(fileCanon, MAX_READ_FILE_BYTES) ?: return@synchronized null
             val totalChars = text.length
             val totalLines = countLines(text)
             if (tailChars != null && tailChars > 0) {
@@ -144,9 +145,38 @@ class ToolOutputSpillStore(
         }
     }
 
+    private fun readSpillTextBounded(file: File, maxBytes: Int): String? {
+        if (file.length() > maxBytes.toLong()) {
+            MineLog.w("ToolSpill", "溢出文件超过单文件读取上限（${maxBytes / (1024 * 1024)} MiB）：${file.name}")
+            return null
+        }
+        return runCatching {
+            val out = ByteArrayOutputStream(minOf(file.length().coerceAtLeast(0L), maxBytes.toLong()).toInt())
+            val buf = ByteArray(16 * 1024)
+            var total = 0
+            file.inputStream().use { input ->
+                while (true) {
+                    val want = minOf(buf.size, maxBytes + 1 - total)
+                    val n = input.read(buf, 0, want)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) {
+                        MineLog.w("ToolSpill", "溢出文件读取超过安全上限（${maxBytes / (1024 * 1024)} MiB）：${file.name}")
+                        return@runCatching null
+                    }
+                    out.write(buf, 0, n)
+                }
+            }
+            String(out.toByteArray(), Charsets.UTF_8)
+        }.onFailure {
+            MineLog.w("ToolSpill", "读取溢出文件失败：${file.name}", it)
+        }.getOrNull()
+    }
+
     companion object {
         const val DEFAULT_MAX_FILES_PER_SESSION = 32
         const val DEFAULT_MAX_TOTAL_BYTES = 32L * 1024L * 1024L
+        const val MAX_READ_FILE_BYTES = 16 * 1024 * 1024
         const val DEFAULT_READ_LIMIT = 8_000
         const val MAX_READ_LIMIT = 20_000
         private const val DEFAULT_SEGMENT = "_default"

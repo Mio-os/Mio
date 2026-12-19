@@ -22,11 +22,15 @@ import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.AutomationTarget
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.chatSelectable
+import com.mine.mio.core.model.log.MineLog
 import kotlin.reflect.KProperty1
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -58,15 +62,43 @@ class AutomationEditorViewModel(
     }
 
     val models = modelRepo.models.map { it.chatSelectable() }
+        .catch { e ->
+            MineLog.w(TAG, "加载自动化草稿模型候选失败", e)
+            emit(modelRepo.modelsSnapshot().chatSelectable())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), modelRepo.modelsSnapshot().chatSelectable())
-    val presets = presetRepo.presets.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val presets = presetRepo.presets
+        .catch { e ->
+            MineLog.w(TAG, "加载自动化草稿预设候选失败", e)
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val assistants = assistantRepo.assistants
+        .catch { e ->
+            MineLog.w(TAG, "加载自动化草稿助手候选失败", e)
+            emit(assistantRepo.assistantsSnapshot())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), assistantRepo.assistantsSnapshot())
 
     init {
         viewModelScope.launch {
             selectedScope
-                .flatMapLatest { scope -> repo.observeConfigBase(scope.first, scope.second).map { scope to it } }
+                .flatMapLatest { scope ->
+                    try {
+                        repo.observeConfigBase(scope.first, scope.second)
+                            .map { scope to it }
+                            .catch { e ->
+                                MineLog.w(TAG, "加载自动化草稿基线配置失败: ${scope.first}/${scope.second}", e)
+                                emit(scope to null)
+                            }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w(TAG, "订阅自动化草稿基线配置失败: ${scope.first}/${scope.second}", e)
+                        flowOf(scope to null)
+                    }
+                }
+                .catch { e -> MineLog.w(TAG, "自动化草稿基线流异常", e) }
                 .collect { scopeBase = it }
         }
     }
@@ -77,7 +109,10 @@ class AutomationEditorViewModel(
         if (anchorSessionId != null) setDraftScope("SESSION", anchorSessionId)
     }
 
-    internal fun observeSession(id: String) = sessions.observeById(id)
+    internal fun observeSession(id: String) = sessions.observeById(id).catch { e ->
+        MineLog.w(TAG, "读取自动化草稿会话失败: $id", e)
+        emit(null)
+    }
 
     internal fun setScope(target: AutomationTarget): AutomationScopeResult {
         sessionAssistantId = (target as? AutomationTarget.Session)?.assistantId
@@ -127,9 +162,18 @@ class AutomationEditorViewModel(
                     AutomationCreateResult.PRESET_REQUIRED -> onError(R.string.automation_preset_required)
                     AutomationCreateResult.MISSING_SESSION -> onError(R.string.automation_scope_reselect_session)
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "创建自动化任务失败: ${task.title}", e)
+                onError(R.string.automation_save_failed)
             } finally {
                 saving = false
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "AutomationEditorVM"
     }
 }

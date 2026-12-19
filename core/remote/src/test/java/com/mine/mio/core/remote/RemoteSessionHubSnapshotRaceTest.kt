@@ -327,4 +327,238 @@ class RemoteSessionHubSnapshotRaceTest {
             stream.close()
         }
     }
+
+    @Test
+    fun rapidWatchUnwatchRecompositionSerializesTransitionsAndNeverLeavesStaleUnwatchLast() = runBlocking {
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val activeOps = java.util.concurrent.atomic.AtomicInteger(0)
+        val maxConcurrentOps = java.util.concurrent.atomic.AtomicInteger(0)
+        val unwatchEntered = CountDownLatch(1)
+        val releaseUnwatch = CountDownLatch(1)
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val path = chain.request().url.encodedPath
+                val cur = activeOps.incrementAndGet()
+                maxConcurrentOps.accumulateAndGet(cur, ::maxOf)
+                try {
+                    val bodyJson = if (path.endsWith("/unwatch")) {
+                        events += "unwatch:start"
+                        unwatchEntered.countDown()
+                        assertTrue(releaseUnwatch.await(5, TimeUnit.SECONDS))
+                        events += "unwatch:end"
+                        """{"ok":true}"""
+                    } else {
+                        events += "watch"
+                        ServerProtocol.json.encodeToString(
+                            SessionSnapshotDto.serializer(),
+                            SessionSnapshotDto(sessionId = "s-rapid", running = false),
+                        )
+                    }
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(bodyJson.toResponseBody("application/json".toMediaType()))
+                        .build()
+                } finally {
+                    activeOps.decrementAndGet()
+                }
+            })
+            .build()
+        val http = RemoteHttpClient(ServerNodeProfile("n1", "test", "http://127.0.0.1:1"), okHttp)
+        val stream = ServerEventStream(http, autoStart = false)
+        val hub = RemoteSessionHub(http, stream, retryBaseDelayMs = 15L)
+        try {
+            // 0 -> 1：完成首次 /watch
+            val lease1 = hub.acquireWatch("s-rapid")
+            repeat(50) {
+                if (events.contains("watch")) return@repeat
+                delay(10)
+            }
+            assertEquals(listOf("watch"), events.toList())
+
+            // 1 -> 0：触发慢 /unwatch，并在 /unwatch 在途期间立即再次 0 -> 1
+            lease1.close()
+            assertTrue(unwatchEntered.await(3, TimeUnit.SECONDS))
+            val lease2 = hub.acquireWatch("s-rapid")
+            try {
+                // 放行慢 /unwatch 后，状态机必须严格在 /unwatch 之后再补发 /watch，绝不可乱序并发
+                releaseUnwatch.countDown()
+                repeat(80) {
+                    if (events.size >= 4) return@repeat
+                    delay(10)
+                }
+                assertEquals(1, maxConcurrentOps.get(), "单会话 watch/unwatch 必须经每会话 Mutex 严格串行")
+                assertEquals(
+                    listOf("watch", "unwatch:start", "unwatch:end", "watch"),
+                    events.toList(),
+                    "快速 0->1->0->1 绝不可让旧 /unwatch 落在最新 /watch 之后",
+                )
+                assertTrue(hub.ensureHydrated("s-rapid"))
+            } finally {
+                lease2.close()
+            }
+        } finally {
+            stream.close()
+        }
+    }
+
+    @Test
+    fun transientWatchFailureRetriesWithBoundedBackoffAndRecoversHydrated() = runBlocking {
+        val watchCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val http = stubHttpClient { path ->
+            if (!path.endsWith("/watch")) return@stubHttpClient null
+            val attempt = watchCalls.incrementAndGet()
+            if (attempt <= 2) return@stubHttpClient null // 前 2 次返回 503 模拟瞬态失败
+            SessionSnapshotDto(
+                sessionId = "s-retry",
+                running = true,
+                permission = SessionPermissionState(mode = SessionPermission.FULL),
+            )
+        }
+        val stream = ServerEventStream(http, autoStart = false)
+        val hub = RemoteSessionHub(http, stream, retryBaseDelayMs = 15L, maxWatchRetryAttempts = 4)
+        try {
+            val lease = hub.acquireWatch("s-retry")
+            try {
+                repeat(100) {
+                    if (hub.isRunning("s-retry")) return@repeat
+                    delay(15)
+                }
+                assertEquals(3, watchCalls.get(), "瞬态失败后必须自动退避重试直至水合成功")
+                assertTrue(hub.isRunning("s-retry"))
+                assertEquals(SessionPermission.FULL, hub.observePermission("s-retry").first().mode)
+            } finally {
+                lease.close()
+            }
+        } finally {
+            stream.close()
+        }
+    }
+
+    @Test
+    fun persistentWatchFailureStopsAtBoundedRetryCeilingAndRefreshSnapshotPropagatesCancellation() = runBlocking {
+        val persistentCalls = java.util.concurrent.atomic.AtomicInteger(0)
+        val http = stubHttpClient { path ->
+            if (path.endsWith("/watch")) {
+                persistentCalls.incrementAndGet()
+                null // 永远 503
+            } else {
+                Thread.sleep(5_000)
+                SessionSnapshotDto(sessionId = "s-cancel")
+            }
+        }
+        val stream = ServerEventStream(http, autoStart = false)
+        val hub = RemoteSessionHub(http, stream, retryBaseDelayMs = 10L, maxWatchRetryAttempts = 2)
+        try {
+            val lease = hub.acquireWatch("s-perm-fail")
+            delay(250)
+            // 首次 + 最多 2 次退避重试 = 3 次（有界停止，不死循环）
+            assertEquals(3, persistentCalls.get(), "持续失败必须在 maxWatchRetryAttempts 后停止退避")
+            lease.close()
+
+            // refreshSnapshot 被取消必须向上抛出 CancellationException，不可静默吞成 false
+            val job = async(Dispatchers.IO) { hub.refreshSnapshot("s-cancel") }
+            delay(40)
+            job.cancel()
+            var cancelled = false
+            try {
+                job.await()
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                cancelled = true
+            }
+            assertTrue(cancelled, "refreshSnapshot 取消必须向上抛出 CancellationException")
+        } finally {
+            stream.close()
+        }
+    }
+
+    @Test
+    fun invalidateSessionsNeverEvictsSessionBoxMidUnwatch() = runBlocking {
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val activeOps = java.util.concurrent.atomic.AtomicInteger(0)
+        val maxConcurrentOps = java.util.concurrent.atomic.AtomicInteger(0)
+        val unwatchEntered = CountDownLatch(1)
+        val releaseUnwatch = CountDownLatch(1)
+        val okHttp = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val path = chain.request().url.encodedPath
+                val cur = activeOps.incrementAndGet()
+                maxConcurrentOps.accumulateAndGet(cur, ::maxOf)
+                try {
+                    val bodyJson = if (path.endsWith("/unwatch")) {
+                        events += "unwatch:start"
+                        unwatchEntered.countDown()
+                        assertTrue(releaseUnwatch.await(5, TimeUnit.SECONDS))
+                        events += "unwatch:end"
+                        """{"ok":true}"""
+                    } else {
+                        events += "watch"
+                        ServerProtocol.json.encodeToString(
+                            SessionSnapshotDto.serializer(),
+                            SessionSnapshotDto(sessionId = "s-evict", running = false),
+                        )
+                    }
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(bodyJson.toResponseBody("application/json".toMediaType()))
+                        .build()
+                } finally {
+                    activeOps.decrementAndGet()
+                }
+            })
+            .build()
+        val http = RemoteHttpClient(ServerNodeProfile("n1", "test", "http://127.0.0.1:1"), okHttp)
+        val stream = ServerEventStream(http, autoStart = false)
+        val hub = RemoteSessionHub(http, stream, retryBaseDelayMs = 15L)
+        try {
+            val lease1 = hub.acquireWatch("s-evict")
+            repeat(50) {
+                if (events.contains("watch")) return@repeat
+                delay(10)
+            }
+            assertEquals(listOf("watch"), events.toList())
+
+            // 释放 lease -> 触发慢 /unwatch
+            lease1.close()
+            assertTrue(unwatchEntered.await(3, TimeUnit.SECONDS))
+
+            // /unwatch 在途期间收到 Invalidate(SESSIONS, id="s-evict")，绝不可把正在执行 /unwatch 的 SessionBox 驱逐出表
+            stream.dispatch(
+                ServerEventEnvelope(
+                    seq = 10L,
+                    timestampMs = 10L,
+                    event = ServerEvent.Invalidate(scope = InvalidateScopes.SESSIONS, id = "s-evict"),
+                ),
+            )
+            delay(40)
+
+            // 紧接着重新 acquireWatch("s-evict") 必须命中同一 SessionBox 与同一 watchMutex，严格排在 /unwatch 之后
+            val lease2 = hub.acquireWatch("s-evict")
+            try {
+                delay(30)
+                assertEquals(
+                    listOf("watch", "unwatch:start"),
+                    events.toList(),
+                    "/unwatch 未结束前新 /watch 绝不可绕过互斥锁抢先发出",
+                )
+                releaseUnwatch.countDown()
+                repeat(80) {
+                    if (events.size >= 4) return@repeat
+                    delay(10)
+                }
+                assertEquals(1, maxConcurrentOps.get(), "即使中途收到 Invalidate(SESSIONS)，单会话 watch/unwatch 仍必须严格串行")
+                assertEquals(listOf("watch", "unwatch:start", "unwatch:end", "watch"), events.toList())
+            } finally {
+                lease2.close()
+            }
+        } finally {
+            releaseUnwatch.countDown()
+            stream.close()
+        }
+    }
 }

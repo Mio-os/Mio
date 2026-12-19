@@ -16,13 +16,13 @@ fun ensureViewportMeta(html: String): String =
         injectIntoHead(html, "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
     }
 
+private val HEAD_OPEN_TAG_REGEX = Regex("<head(?:\\s[^>]*)?>", RegexOption.IGNORE_CASE)
+
 // 注入片段插到 <head> 开标签后（无 head 则前置）；供 viewport meta / 主题 CSS / 桥垫片共用。
 fun injectIntoHead(html: String, inject: String): String {
-    val headIdx = html.indexOf("<head", ignoreCase = true)
-    if (headIdx < 0) return inject + html
-    val close = html.indexOf('>', headIdx)
-    if (close < 0) return inject + html
-    return html.substring(0, close + 1) + inject + html.substring(close + 1)
+    val match = HEAD_OPEN_TAG_REGEX.find(html) ?: return inject + html
+    val insertAt = match.range.last + 1
+    return html.substring(0, insertAt) + inject + html.substring(insertAt)
 }
 
 // 供源侧钉高兜底：仅在异常设备实测 vh 通道坏时将 body 高度以 CSS px 钉进 <head>。
@@ -62,7 +62,7 @@ const val VIEWPORT_CHANNEL_BATTERY_JS = "(function(){var o={};function el(css){v
 
 suspend fun evalWebViewJs(view: WebView, script: String): String? =
     suspendCancellableCoroutine { cont ->
-        view.evaluateJavascript(script) { cont.resume(it) }
+        view.evaluateJavascript(script) { if (cont.isActive) cont.resume(it) }
     }
 
 suspend fun calibrateVhChannel(view: WebView): Boolean {

@@ -231,7 +231,7 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
     persona?: string;
     clearAvatar?: boolean;
   }): Promise<UserProfile> => this.http.requestJson("PUT", "/user-profile", patch);
-  getGlobalConfig = (): Promise<SessionConfig> => this.http.getOptionalJson("/config", {});
+  getGlobalConfig = (): Promise<SessionConfig> => this.http.requestJson("GET", "/config");
   updateGlobalConfig = (next: SessionConfig): Promise<SessionConfig> =>
     this.http.requestJson("PUT", "/config", next);
 

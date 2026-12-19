@@ -6,7 +6,11 @@ import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.tools.util.executeCancellable
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -43,6 +47,8 @@ private sealed interface Fetch {
     data class Fail(val message: String) : Fetch
 }
 
+private const val MAX_HANIME_BODY_BYTES = 4 * 1024 * 1024
+
 // 可取消阻塞 HTTP（协程取消 → call.cancel 掐 socket）——工具在生成里跑，用户按停要能立刻醒
 private suspend fun hanimeGet(url: String, cookie: String, http: OkHttpClient): Fetch = try {
     val request = Request.Builder()
@@ -54,7 +60,13 @@ private suspend fun hanimeGet(url: String, cookie: String, http: OkHttpClient): 
         .apply { if (cookie.isNotBlank()) header("Cookie", cookie) }
         .build()
     http.newCall(request).executeCancellable().use { response ->
-        val body = response.body?.string() ?: ""
+        val rawBody = response.body
+        if (rawBody.contentLength() > MAX_HANIME_BODY_BYTES.toLong()) {
+            return@use Fetch.Fail("页面响应体超过 4 MiB 安全上限")
+        }
+        val bodyBytes = rawBody.byteStream().use { readHanimeBodyCapped(it, MAX_HANIME_BODY_BYTES) }
+            ?: return@use Fetch.Fail("页面响应体超过 4 MiB 安全上限")
+        val body = String(bodyBytes, Charsets.UTF_8)
         when {
             response.code == 403 || response.code == 503 ||
                 body.contains("Just a moment") || body.contains("cf-chl") ->
@@ -63,8 +75,26 @@ private suspend fun hanimeGet(url: String, cookie: String, http: OkHttpClient): 
             else -> Fetch.Ok(body)
         }
     }
+} catch (e: CancellationException) {
+    throw e
 } catch (e: Exception) {
+    MineLog.w("HanimeTools", "Hanime 请求失败：$url", e)
     Fetch.Fail(e.message ?: e.javaClass.simpleName)
+}
+
+private fun readHanimeBodyCapped(stream: InputStream, limit: Int): ByteArray? {
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(16 * 1024)
+    var total = 0
+    while (true) {
+        val want = minOf(buf.size, limit + 1 - total)
+        val n = stream.read(buf, 0, want)
+        if (n < 0) break
+        total += n
+        if (total > limit) return null
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
 }
 
 private fun jsonStr(json: JsonElement?, default: String = ""): String = json?.jsonPrimitive?.contentOrNull ?: default

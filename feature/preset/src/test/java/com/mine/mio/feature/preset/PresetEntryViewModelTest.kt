@@ -6,8 +6,11 @@ import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.TavernPreset
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -41,9 +44,11 @@ class PresetEntryViewModelTest {
         private val byId = mutableMapOf<String, TavernPreset>()
         val upserts = mutableListOf<TavernPreset>()
         var upsertError: Throwable? = null
+        var upsertGate: CompletableDeferred<Unit>? = null
         override val presets: Flow<List<TavernPreset>> get() = TODO()
         override suspend fun getById(id: String): TavernPreset? = byId[id]
         override suspend fun upsert(preset: TavernPreset) {
+            upsertGate?.await()
             upsertError?.let { throw it }
             upserts += preset
             byId[preset.id] = preset
@@ -229,5 +234,43 @@ class PresetEntryViewModelTest {
         assertFalse(vm.save(), "保存失败返回 false，留在编辑页展示错误不崩溃")
         assertEquals("写库失败", vm.uiState.value.errorMessage)
         assertEquals(AppSnackbarNotice("写库失败", AppSnackbarType.Error), notices.last())
+    }
+
+    @Test
+    fun `同目标seed后脏编辑不被load覆盖`() = runTest {
+        val repo = FakePresetRepository().apply {
+            seed(TavernPreset(id = "p1", name = "甲", entries = listOf(entry(0, "e0", name = "库中旧名", content = "库中旧内容"))))
+        }
+        val vm = PresetEntryViewModel(repo)
+        vm.seed("p1", 0, entry(0, "e0", name = "快照名", content = "快照内容"))
+        vm.onContentChange("用户新写内容")
+
+        vm.load("p1", 0)
+
+        assertEquals("用户新写内容", vm.uiState.value.content)
+        assertEquals("快照名", vm.uiState.value.name)
+    }
+
+    @Test
+    fun `save途中继续编辑返回false阻止直接退出并允许重存最新内容`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakePresetRepository().apply {
+            seed(TavernPreset(id = "p1", name = "甲", entries = listOf(entry(0, "e0", name = "名", content = "初始"))))
+            upsertGate = gate
+        }
+        val vm = PresetEntryViewModel(repo)
+        vm.load("p1", 0)
+        vm.onContentChange("内容一")
+
+        val saveJob = async(start = CoroutineStart.UNDISPATCHED) { vm.save() }
+        vm.onContentChange("内容二")
+        gate.complete(Unit)
+
+        assertFalse(saveJob.await(), "保存途中产生新编辑应返回 false，防止页面直接 onBack 丢改动")
+        assertEquals("内容一", repo.upserts.single().entries.single().content)
+
+        repo.upsertGate = null
+        assertTrue(vm.save())
+        assertEquals("内容二", repo.upserts.last().entries.single().content)
     }
 }
