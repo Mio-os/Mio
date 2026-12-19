@@ -1,5 +1,7 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
+
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.repository.AttachmentRepository
@@ -178,13 +180,13 @@ internal class RemoteAgentCommands(
         client.postEmpty<BoolResponseDto>("/sessions/${enc(sessionId)}/cancel").ok
 
     override fun stopSession(sessionId: String) {
-        scope.launch { runCatching { client.postEmpty<BoolResponseDto>("/sessions/${enc(sessionId)}/stop") } }
+        scope.launch { runSuspendCatching { client.postEmpty<BoolResponseDto>("/sessions/${enc(sessionId)}/stop") } }
     }
 
     override fun stopAndSendPending(sessionId: String, expectedRunId: String, pendingId: String): Boolean {
         if (hub.currentPending(sessionId).none { it.id == pendingId }) return false
         scope.launch {
-            runCatching {
+            runSuspendCatching {
                 client.post<StopAndSendPendingDto, BoolResponseDto>(
                     "/sessions/${enc(sessionId)}/pending/stop-and-send",
                     StopAndSendPendingDto(expectedRunId, pendingId),
@@ -253,7 +255,7 @@ internal class RemoteAgentCommands(
     override fun promote(sessionId: String, id: String): Boolean {
         if (hub.currentPending(sessionId).none { it.id == id }) return false
         scope.launch {
-            runCatching {
+            runSuspendCatching {
                 client.postEmpty<BoolResponseDto>("/sessions/${enc(sessionId)}/pending/${enc(id)}/promote")
             }
             hub.refreshSnapshot(sessionId)
@@ -265,7 +267,7 @@ internal class RemoteAgentCommands(
         if (hub.currentPending(sessionId).none { it.id == id }) return false
         hub.optimisticRemovePending(sessionId, id)
         scope.launch {
-            runCatching {
+            runSuspendCatching {
                 client.delete<BoolResponseDto>("/sessions/${enc(sessionId)}/pending/${enc(id)}")
             }
             hub.refreshSnapshot(sessionId)
@@ -278,7 +280,7 @@ internal class RemoteAgentCommands(
         val parts = item.parts ?: item.message.texts.map { ChatMessagePart.Text(it) }
         hub.optimisticRemovePending(sessionId, id)
         scope.launch {
-            runCatching {
+            runSuspendCatching {
                 client.postEmpty<TakePendingResponseDto>("/sessions/${enc(sessionId)}/pending/${enc(id)}/take")
             }
             hub.refreshSnapshot(sessionId)
@@ -406,7 +408,7 @@ internal class RemoteAgentInteractions(
 
             override fun answer(questionId: String, value: String) {
                 localScope.launch {
-                    runCatching {
+                    runSuspendCatching {
                         client.post<QuestionAnswerDto, BoolResponseDto>(
                             "/questions/${enc(questionId)}",
                             QuestionAnswerDto(sessionId, value),
@@ -418,7 +420,7 @@ internal class RemoteAgentInteractions(
 
             override fun resolveApproval(requestId: String, allow: Boolean, rememberPattern: String?) {
                 localScope.launch {
-                    runCatching {
+                    runSuspendCatching {
                         client.post<ApprovalResolveDto, BoolResponseDto>(
                             "/approvals/${enc(requestId)}",
                             ApprovalResolveDto(sessionId, allow, rememberPattern),
@@ -475,7 +477,7 @@ internal class RemoteSessionPermissions(
 
     override fun resolve(sessionId: String, requestId: String, allow: Boolean, rememberPattern: String?) {
         scope.launch {
-            runCatching {
+            runSuspendCatching {
                 client.post<ApprovalResolveDto, BoolResponseDto>(
                     "/approvals/${enc(requestId)}",
                     ApprovalResolveDto(sessionId, allow, rememberPattern),

@@ -1,5 +1,7 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
+
 import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.domain.repository.DataBackupException
@@ -131,7 +133,7 @@ internal class RemoteLinuxEnvRepository(
     override fun startInstall(envId: String, url: String): Boolean {
         containerPaths.remove(envId)
         return runBlocking(Dispatchers.IO) {
-            runCatching {
+            runSuspendCatching {
                 client.post<LinuxEnvActionRequestDto, LinuxEnvActionResponseDto>(
                     "/linux-env/${enc(envId)}/start-install",
                     LinuxEnvActionRequestDto(url),
@@ -144,7 +146,7 @@ internal class RemoteLinuxEnvRepository(
 
     override fun clearInstallFailure(envId: String) {
         scope.launch {
-            runCatching { client.delete<BoolResponseDto>("/linux-env/${enc(envId)}/failure") }
+            runSuspendCatching { client.delete<BoolResponseDto>("/linux-env/${enc(envId)}/failure") }
             snapshotFlow.refreshNow()
         }
     }
@@ -249,7 +251,7 @@ internal class RemoteDataBackupRepository(
 
     override fun cancel() {
         scope.launch {
-            runCatching { client.postEmpty<BoolResponseDto>("/backup/cancel") }
+            runSuspendCatching { client.postEmpty<BoolResponseDto>("/backup/cancel") }
         }
     }
 }

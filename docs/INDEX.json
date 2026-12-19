@@ -185,7 +185,7 @@
     },
     {
       "path": "docs/architecture/desktop-shell-and-stores.md",
-      "domain": "桌面端外壳、Zustand 状态簇与 19 项架构门禁（按功能文件簇映射）",
+      "domain": "桌面端外壳、Zustand 状态簇与 20 项架构门禁（按功能文件簇映射）",
       "codePrefixes": [
         "desktop/src-tauri/src",
         "desktop/src/shell",
@@ -202,6 +202,20 @@
         "client",
         "feature",
         "platform/android"
+      ]
+    },
+    {
+      "path": "docs/architecture/browser-device-and-pets.md",
+      "domain": "宿主机浏览器、设备自动化与双宿主桌宠运行时（按功能文件簇映射）",
+      "codePrefixes": [
+        "core-rs/platforms/desktop",
+        "core-rs/platforms/windows",
+        "core-rs/platforms/android",
+        "platform/android/browser",
+        "platform/android/mobile",
+        "client/pets-core",
+        "feature/pets",
+        "desktop/src/features/pets"
       ]
     },
     {

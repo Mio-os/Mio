@@ -1,5 +1,7 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
+
 import com.mine.mio.core.domain.tool.McpAppResource
 import com.mine.mio.core.domain.tool.McpConnectionState
 import com.mine.mio.core.domain.tool.McpOAuthCoordinator
@@ -91,7 +93,7 @@ internal class RemoteMcpToolRegistry(
     override fun cachedToolCounts(): Map<String, Int> = latestCounts.get()
 
     override suspend fun check(server: McpServer) {
-        runCatching {
+        runSuspendCatching {
             val snap = client.post<McpServerActionDto, McpRuntimeSnapshotDto>(
                 "/mcp-runtime/check",
                 McpServerActionDto(server),
@@ -103,7 +105,7 @@ internal class RemoteMcpToolRegistry(
 
     override fun invalidate(serverId: String) {
         scope.launch {
-            runCatching { client.postEmpty<BoolResponseDto>("/mcp-runtime/invalidate/${enc(serverId)}") }
+            runSuspendCatching { client.postEmpty<BoolResponseDto>("/mcp-runtime/invalidate/${enc(serverId)}") }
             snapshotFlow.refreshNow()
         }
     }

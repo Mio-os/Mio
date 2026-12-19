@@ -232,6 +232,32 @@ class HygieneGateTests(unittest.TestCase):
         self.assertIn("H7", errors[0])
         self.assertIn("BadDialog.kt", errors[0])
 
+    def test_h8_and_h9_block_bare_reqwest_client_new_and_remote_runcatching(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_rs = root / "core-rs/crates/demo/src/http.rs"
+            good_rs = root / "core-rs/platforms/desktop/src/http_ok.rs"
+            bad_rs.parent.mkdir(parents=True)
+            good_rs.parent.mkdir(parents=True)
+            bad_rs.write_text("fn c() { let _ = reqwest::Client::new(); }\n", encoding="utf-8")
+            good_rs.write_text(
+                "fn ok() { let _ = reqwest::Client::builder().build(); }\n"
+                "#[cfg(test)]\nmod tests { fn t() { let _ = reqwest::Client::new(); } }\n",
+                encoding="utf-8",
+            )
+            h8_errs: list[str] = []
+            hg._check_rust_reqwest_client_new(root, h8_errs)
+            self.assertEqual(len(h8_errs), 1, f"expected 1 H8 error, got: {h8_errs}")
+            self.assertIn("H8", h8_errs[0])
+
+        bad_kt = 'suspend fun f() = runCatching { client.get<String>("/x") }.getOrNull()\n'
+        good_kt = 'suspend fun g() = runSuspendCatching { client.get<String>("/x") }.getOrNull()\n'
+        h9_errs: list[str] = []
+        hg._check_remote_suspend_run_catching("core/remote/src/main/java/Bad.kt", bad_kt, h9_errs)
+        hg._check_remote_suspend_run_catching("core/remote/src/main/java/Good.kt", good_kt, h9_errs)
+        self.assertEqual(len(h9_errs), 1, f"expected 1 H9 error, got: {h9_errs}")
+        self.assertIn("H9", h9_errs[0])
+
 
 class LiveSchemaContractWiringTests(unittest.TestCase):
     def test_live_repo_schema_and_dto_contracts_green_and_catches_column_drift(self) -> None:

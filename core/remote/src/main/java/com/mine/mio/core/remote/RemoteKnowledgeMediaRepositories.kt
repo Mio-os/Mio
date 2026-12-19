@@ -1,5 +1,7 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
+
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.repository.GalleryImageStorage
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
@@ -316,7 +318,7 @@ internal class RemoteMediaRepository(
     }
 
     override fun imageLink(reference: String): Flow<MediaLink?> = flow {
-        emit(runCatching { refreshImageLink(reference) }.getOrNull())
+        emit(runSuspendCatching { refreshImageLink(reference) }.getOrNull())
     }
 
     override suspend fun refreshImageLink(reference: String): MediaLink {
@@ -331,7 +333,17 @@ internal class RemoteMediaRepository(
         if (target.isFile && target.length() > 0L) return target
         val bytes = client.getBytesOrNull("/media/content?ref=${enc(reference)}") ?: return null
         target.parentFile?.mkdirs()
-        target.writeBytes(bytes)
+        val tmp = File(target.parentFile, "${target.name}.${System.nanoTime()}.tmp")
+        try {
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw t
+        }
         return target
     }
 

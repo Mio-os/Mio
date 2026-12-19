@@ -1,5 +1,7 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
+
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.MessageRepository
@@ -161,7 +163,7 @@ internal class RemoteAssistantRepository(
         client.delete<BoolResponseDto>("/assistants/${enc(id)}")
         prewarm()
     }
-    override suspend fun copy(id: String): Assistant? = runCatching {
+    override suspend fun copy(id: String): Assistant? = runSuspendCatching {
         client.postEmpty<Assistant>("/assistants/${enc(id)}/copy")
             .let { resolveAssetsForDisplay(it) }
             .also { prewarm() }
@@ -179,12 +181,12 @@ internal class RemoteAssistantRepository(
         val file = java.io.File(value.removePrefix("file://"))
         if (!file.isFile || file.length() <= 0L) return value
         val ext = file.extension.lowercase().ifBlank { "jpg" }
-        val bytes = runCatching {
+        val bytes = runSuspendCatching {
             withContext(Dispatchers.IO) {
                 file.inputStream().use { readStreamBounded(it, maxBytes = 10 * 1024 * 1024, label = "助手头像") }
             }
         }.getOrNull() ?: return value
-        val uploaded = runCatching {
+        val uploaded = runSuspendCatching {
             client.postBytesForJson<NameDto>(
                 "/assistants/${enc(assistantId)}/asset/$kind?ext=${enc(ext)}",
                 bytes,
@@ -213,7 +215,7 @@ internal class RemoteAssistantRepository(
             cachedToServerPath[target.absolutePath] = serverPath
             return target.absolutePath
         }
-        val bytes = runCatching {
+        val bytes = runSuspendCatching {
             client.getBytesOrNull("/assistants/${enc(assistantId)}/asset/$kind")
         }.getOrNull() ?: return serverPath
         if (bytes.isEmpty()) return serverPath
@@ -333,7 +335,7 @@ internal class RemoteSessionRepository(
     override suspend fun sweepDerivedSessions(cutoff: Long): Int = 0
     override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) = Unit
     override suspend fun listCheckpoints(sessionId: String, limit: Int): List<WorkspaceCheckpoint> =
-        runCatching {
+        runSuspendCatching {
             client.get<List<WorkspaceCheckpoint>>("/sessions/${enc(sessionId)}/checkpoints?limit=$limit")
         }.getOrDefault(emptyList())
     override suspend fun restoreCheckpoint(sessionId: String, checkpointId: String): RestoreCheckpointResult =

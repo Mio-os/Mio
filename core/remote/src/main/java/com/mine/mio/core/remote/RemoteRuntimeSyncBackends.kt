@@ -1,5 +1,7 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
+
 import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.tool.BackgroundJobCenter
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
@@ -65,12 +67,12 @@ internal class RemoteBackgroundJobCenter(
         jobsFlow.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     override suspend fun readOutput(id: String): String =
-        runCatching { client.get<JobOutputResponseDto>("/background-jobs/${enc(id)}/output").output }
+        runSuspendCatching { client.get<JobOutputResponseDto>("/background-jobs/${enc(id)}/output").output }
             .getOrDefault("")
 
     override fun cancel(id: String) {
         scope.launch {
-            runCatching { client.postEmpty<BoolResponseDto>("/background-jobs/${enc(id)}/cancel") }
+            runSuspendCatching { client.postEmpty<BoolResponseDto>("/background-jobs/${enc(id)}/cancel") }
             jobsFlow.refreshNow()
         }
     }
@@ -144,7 +146,7 @@ internal class RemoteUserProfileRepository(
         if (cachedAvatarVersion.get() == dto.avatarVersion && prevPath.isNotBlank() && File(prevPath).isFile) {
             return prevPath
         }
-        val bytes = runCatching { client.getBytesOrNull("/user-profile/avatar") }.getOrNull() ?: return ""
+        val bytes = runSuspendCatching { client.getBytesOrNull("/user-profile/avatar") }.getOrNull() ?: return ""
         val out = withContext(Dispatchers.IO) {
             avatarCacheDir.mkdirs()
             val safeVer = dto.avatarVersion.replace(Regex("[^a-zA-Z0-9._-]"), "_")
@@ -194,7 +196,7 @@ internal class RemoteToolCatalog(
     override fun findByName(name: String): Tool? = state.value.firstOrNull { it.definition.name == name }
 
     override suspend fun currentTools(): List<Tool> {
-        val loaded = runCatching {
+        val loaded = runSuspendCatching {
             client.get<List<ToolDefinitionDto>>("/tools/catalog").map { RemoteMetadataTool(it.toDomain()) }
         }.getOrNull()
         if (loaded != null) {
@@ -209,7 +211,7 @@ internal class RemoteToolCatalog(
 
     override suspend fun refreshMCP(serverIds: List<String>) {
         if (serverIds.isEmpty()) return
-        runCatching {
+        runSuspendCatching {
             client.post<IdListDto, List<ToolDefinitionDto>>("/tools/catalog/refresh-mcp", IdListDto(serverIds))
             toolsFlow.refreshNow()
         }
@@ -248,7 +250,7 @@ internal class RemotePermissionEnvironmentSource(
         }
 
     override suspend fun get(sessionId: String): PermissionEnvironment =
-        runCatching {
+        runSuspendCatching {
             client.get<PermissionEnvironmentDto>("/sessions/${enc(sessionId)}/permission-env").toDomain()
         }.getOrDefault(PermissionEnvironment())
 }
