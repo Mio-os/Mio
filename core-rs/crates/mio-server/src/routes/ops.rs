@@ -249,10 +249,20 @@ async fn serve_media_content(
                     .await
                     {
                         Ok(Ok(restored)) => (rec, restored),
-                        _ => return not_found(format!("Media '{reference}' restore failed")),
+                        Ok(Err(err)) => {
+                            tracing::warn!(media_ref = %reference, error = %err, "从 R2 拉回媒体后写入本地缓存失败");
+                            return not_found(format!("Media '{reference}' restore failed"));
+                        }
+                        Err(err) => {
+                            tracing::warn!(media_ref = %reference, error = %err, "从 R2 恢复本地媒体阻塞任务异常");
+                            return not_found(format!("Media '{reference}' restore failed"));
+                        }
                     }
                 }
-                Err(_) => return not_found(format!("Media '{reference}' not found in R2")),
+                Err(err) => {
+                    tracing::warn!(media_ref = %reference, r2_key = %key, error = %err, "从 R2 回源读取媒体失败");
+                    return not_found(format!("Media '{reference}' not found in R2"));
+                }
             }
         }
     };
