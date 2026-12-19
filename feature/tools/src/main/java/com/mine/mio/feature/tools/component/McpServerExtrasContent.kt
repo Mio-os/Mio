@@ -40,6 +40,7 @@ import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.McpPromptArgument
 import com.mine.mio.core.model.McpPromptInfo
 import com.mine.mio.core.model.McpPromptResult
@@ -47,6 +48,7 @@ import com.mine.mio.core.model.McpReadSkillFileResult
 import com.mine.mio.core.model.McpResourceInfo
 import com.mine.mio.core.model.McpSkillFileInfo
 import com.mine.mio.core.model.McpSkillInfo
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -128,13 +130,18 @@ internal fun McpServerExtrasContent(
                     resources = resources,
                     busy = busyPreview,
                     onOpen = { res ->
+                        if (busyPreview) return@ResourcesSection
                         scope.launch {
                             busyPreview = true
                             try {
-                                val result = onReadResource(res.uri)
+                                val result = runSuspendCatching { onReadResource(res.uri) }
+                                    .fold(onSuccess = { it }, onFailure = { Result.failure(it) })
                                 previewTitle = res.name
                                 previewBadge = res.mimeType
-                                previewText = result.getOrElse { "读取失败：${it.message}" }.ifBlank { "（空内容）" }
+                                previewText = result.getOrElse { err ->
+                                    MineLog.w("McpExtras", "读取 MCP 资源失败：${res.uri}", err)
+                                    "读取失败：${err.message ?: "未知错误"}"
+                                }.ifBlank { "（空内容）" }
                             } finally {
                                 busyPreview = false
                             }
@@ -145,16 +152,19 @@ internal fun McpServerExtrasContent(
                     skills = skills,
                     busy = busyPreview,
                     onReadFile = { skill, file ->
+                        if (busyPreview) return@SkillsSection
                         scope.launch {
                             busyPreview = true
                             try {
                                 val uri = resolveSkillFileUri(skill.uri, file.path)
-                                val result = onReadSkillFile(uri, file.sha256)
+                                val result = runSuspendCatching { onReadSkillFile(uri, file.sha256) }
+                                    .fold(onSuccess = { it }, onFailure = { Result.failure(it) })
                                 previewTitle = "${skill.name} / ${file.path}"
                                 result.onSuccess { ok ->
                                     previewBadge = if (ok.verified) "SHA-256 校验通过 · ${ok.sha256.take(12)}" else "已读取（无预期哈希）"
                                     previewText = ok.text.ifBlank { "（空文件）" }
                                 }.onFailure { err ->
+                                    MineLog.w("McpExtras", "读取 MCP 技能文件失败：$uri", err)
                                     previewBadge = "校验或读取失败"
                                     previewText = err.message ?: "未知错误"
                                 }
@@ -337,18 +347,21 @@ private fun McpPromptRenderDialog(
                         rendering = true
                         errText = null
                         try {
-                            onRender(argMap.toMap()).onSuccess { res ->
-                                renderedText = res.messages.joinToString("\n\n") { m ->
-                                    val body = when (val c = m.content) {
-                                        is JsonPrimitive -> c.contentOrNull ?: c.toString()
-                                        is JsonObject -> (c["text"] as? JsonPrimitive)?.contentOrNull ?: c.toString()
-                                        else -> c.toString()
-                                    }
-                                    "[${m.role}]\n$body"
-                                }.ifBlank { "（无消息内容）" }
-                            }.onFailure { err ->
-                                errText = err.message ?: "渲染失败"
-                            }
+                            runSuspendCatching { onRender(argMap.toMap()) }
+                                .fold(onSuccess = { it }, onFailure = { Result.failure(it) })
+                                .onSuccess { res ->
+                                    renderedText = res.messages.joinToString("\n\n") { m ->
+                                        val body = when (val c = m.content) {
+                                            is JsonPrimitive -> c.contentOrNull ?: c.toString()
+                                            is JsonObject -> (c["text"] as? JsonPrimitive)?.contentOrNull ?: c.toString()
+                                            else -> c.toString()
+                                        }
+                                        "[${m.role}]\n$body"
+                                    }.ifBlank { "（无消息内容）" }
+                                }.onFailure { err ->
+                                    MineLog.w("McpExtras", "渲染 MCP 提示模板失败：${prompt.name}", err)
+                                    errText = err.message ?: "渲染失败"
+                                }
                         } finally {
                             rendering = false
                         }

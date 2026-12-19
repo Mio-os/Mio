@@ -16,10 +16,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.editor.doc.EditorDocument
 import com.mine.mio.core.editor.format.FileKind
 import com.mine.mio.core.editor.ui.AdvancedEditorPage
 import com.mine.mio.core.editor.ui.AdvancedEditorUiState
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.R
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -55,7 +57,9 @@ fun ChatFileViewerScreen(
             openingExternal = true
             scope.launch {
                 try {
-                    val file = viewModel.openLocalCopy(path)
+                    val file = runSuspendCatching { viewModel.openLocalCopy(path) }
+                        .onFailure { MineLog.w("ChatFileViewer", "下载外部打开副本失败：$path", it) }
+                        .getOrNull()
                     if (file == null) {
                         Toast.makeText(context, openFailedText, Toast.LENGTH_SHORT).show()
                     } else if (!launchExternalFileViewer(context, file)) {
