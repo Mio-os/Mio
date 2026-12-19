@@ -37,6 +37,33 @@ mod imp {
             Self::attach_pid_with_flags(pid, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
         }
 
+        /// 使用已持有的进程句柄进行严格作业对象绑定（不含 `BREAKAWAY_OK`），零 PID 竞态，失败时返回明确错误。
+        pub fn attach_handle_strict(process_handle: HANDLE) -> Result<Self, String> {
+            if process_handle.is_invalid() || process_handle.0.is_null() {
+                return Err("无效的进程句柄，无法绑定作业对象".to_string());
+            }
+            unsafe {
+                let job = CreateJobObjectW(None, None)
+                    .map_err(|e| format!("CreateJobObjectW 失败：{e}"))?;
+                let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+                info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                if let Err(e) = SetInformationJobObject(
+                    job,
+                    JobObjectExtendedLimitInformation,
+                    (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast::<c_void>(),
+                    std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                ) {
+                    let _ = CloseHandle(job);
+                    return Err(format!("SetInformationJobObject 失败：{e}"));
+                }
+                if let Err(e) = AssignProcessToJobObject(job, process_handle) {
+                    let _ = CloseHandle(job);
+                    return Err(format!("AssignProcessToJobObject 失败：{e}"));
+                }
+                Ok(Self { handle: job })
+            }
+        }
+
         fn attach_pid_with_flags(pid: u32, flags: JOB_OBJECT_LIMIT) -> Option<Self> {
             unsafe {
                 let job = CreateJobObjectW(None, None).ok()?;
@@ -118,5 +145,34 @@ mod tests {
             let _ = child.wait();
         }
         assert!(exited, "ChildJobGuard drop must terminate bound child");
+    }
+
+    #[test]
+    fn attach_handle_strict_binds_valid_handle_and_rejects_null_handle() {
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::HANDLE;
+
+        assert!(
+            ChildJobGuard::attach_handle_strict(HANDLE::default()).is_err(),
+            "null handle must fail closed"
+        );
+
+        let mut child = Command::new("cmd.exe")
+            .args(["/C", "ping -n 30 127.0.0.1 >nul"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn cmd");
+        let handle = HANDLE(child.as_raw_handle());
+        let guard = ChildJobGuard::attach_handle_strict(handle).expect("attach handle strict");
+        drop(guard);
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let exited = child.try_wait().expect("try_wait").is_some();
+        if !exited {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        assert!(exited, "strict handle-bound ChildJobGuard drop must terminate child");
     }
 }

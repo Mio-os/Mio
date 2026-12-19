@@ -76,9 +76,30 @@ fn desktop_runtime_info() -> serde_json::Value {
     })
 }
 
-/// 启动或复用本机 Rust 内核 Sidecar（`mio-server-rs --port 0 --ready-json`），在后台阻塞线程池执行以免卡死 IPC 线程。
+fn require_main_window_label(label: &str) -> Result<(), String> {
+    if label != "main" {
+        return Err("forbidden window".to_string());
+    }
+    Ok(())
+}
+
+fn require_known_window_label(label: &str) -> Result<(), String> {
+    if label != "main" && label != PET_OVERLAY_LABEL {
+        return Err("forbidden window".to_string());
+    }
+    Ok(())
+}
+
+/// 启动或复用本机 Rust 内核 Sidecar（`mio-server-rs --port 0 --ready-json`），仅允许主窗口调用，在后台阻塞线程池执行以免卡死 IPC 线程。
 #[tauri::command]
-async fn sidecar_start(app: AppHandle) -> Result<SidecarSessionInfo, String> {
+async fn sidecar_start(
+    window: tauri::Window,
+    app: AppHandle,
+) -> Result<SidecarSessionInfo, String> {
+    require_main_window_label(window.label())?;
+    if app.state::<AppExitFlag>().0.load(Ordering::SeqCst) {
+        return Err("应用正在退出，已拒绝启动 Sidecar".to_string());
+    }
     let app_cloned = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         app_cloned.state::<SidecarManager>().start(&app_cloned)
@@ -87,22 +108,36 @@ async fn sidecar_start(app: AppHandle) -> Result<SidecarSessionInfo, String> {
     .map_err(|e| format!("Sidecar 启动线程异常: {e}"))?
 }
 
-/// 优雅关闭本机 Rust 内核 Sidecar 进程。
+/// 优雅关闭本机 Rust 内核 Sidecar 进程（仅允许主窗口调用）。
 #[tauri::command]
-fn sidecar_stop(manager: State<'_, SidecarManager>) -> Result<(), String> {
+fn sidecar_stop(
+    window: tauri::Window,
+    manager: State<'_, SidecarManager>,
+) -> Result<(), String> {
+    require_main_window_label(window.label())?;
     manager.stop();
     Ok(())
 }
 
-/// 查询本机 Sidecar 运行态与可执行文件探测结果。
+/// 查询本机 Sidecar 运行态与可执行文件探测结果（仅允许主窗口调用，防止悬浮窗窃取 Bearer Token）。
 #[tauri::command]
-fn sidecar_status(app: AppHandle, manager: State<'_, SidecarManager>) -> SidecarStatus {
-    manager.status(&app)
+fn sidecar_status(
+    window: tauri::Window,
+    app: AppHandle,
+    manager: State<'_, SidecarManager>,
+) -> Result<SidecarStatus, String> {
+    require_main_window_label(window.label())?;
+    Ok(manager.status(&app))
 }
 
-/// 打开或复用无边框透明置顶 Windows 桌宠小窗（紧贴小宠与紧凑气泡尺寸，减少透明死区）。
+/// 打开或复用无边框透明置顶 Windows 桌宠小窗（仅允许主窗口调用）。
 #[tauri::command]
-fn pet_open_overlay(app: AppHandle, size_px: Option<f64>) -> Result<(), String> {
+fn pet_open_overlay(
+    window: tauri::Window,
+    app: AppHandle,
+    size_px: Option<f64>,
+) -> Result<(), String> {
+    require_main_window_label(window.label())?;
     let pet_size = size_px.unwrap_or(148.0).clamp(96.0, 220.0);
     let win_w = pet_size + 76.0;
     let win_h = pet_size + 96.0;
@@ -151,18 +186,20 @@ fn pet_open_overlay(app: AppHandle, size_px: Option<f64>) -> Result<(), String> 
     Ok(())
 }
 
-/// 前后台单宿主交接用：仅临时隐藏桌面悬浮窗（保留位置，不触发用户主动关闭回写）。
+/// 前后台单宿主交接用：仅临时隐藏桌面悬浮窗（仅允许主窗口调用）。
 #[tauri::command]
-fn pet_hide_overlay(app: AppHandle) -> Result<(), String> {
+fn pet_hide_overlay(window: tauri::Window, app: AppHandle) -> Result<(), String> {
+    require_main_window_label(window.label())?;
     if let Some(win) = app.get_webview_window(PET_OVERLAY_LABEL) {
         win.hide().map_err(|e| e.to_string())?;
     }
     Ok(())
 }
 
-/// 关闭系统桌面桌宠悬浮窗（由用户主动关停或卸载调用）。
+/// 关闭系统桌面桌宠悬浮窗（允许主窗口或悬浮窗自身调用）。
 #[tauri::command]
-fn pet_close_overlay(app: AppHandle) -> Result<(), String> {
+fn pet_close_overlay(window: tauri::Window, app: AppHandle) -> Result<(), String> {
+    require_known_window_label(window.label())?;
     if let Some(win) = app.get_webview_window(PET_OVERLAY_LABEL) {
         win.close().map_err(|e| e.to_string())?;
     }
@@ -171,7 +208,8 @@ fn pet_close_overlay(app: AppHandle) -> Result<(), String> {
 
 /// 从桌面悬浮窗点击唤醒并聚焦主窗口。
 #[tauri::command]
-fn pet_focus_main(app: AppHandle) -> Result<(), String> {
+fn pet_focus_main(window: tauri::Window, app: AppHandle) -> Result<(), String> {
+    require_known_window_label(window.label())?;
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.unminimize();
         let _ = win.show();
@@ -180,9 +218,14 @@ fn pet_focus_main(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// 主窗 → 桌宠悬浮窗单向状态广播（Rust 作单真源中介）。
+/// 主窗 → 桌宠悬浮窗单向状态广播（仅允许主窗口调用，Rust 作单真源中介）。
 #[tauri::command]
-fn pet_sync_state(app: AppHandle, payload: serde_json::Value) -> Result<(), String> {
+fn pet_sync_state(
+    window: tauri::Window,
+    app: AppHandle,
+    payload: serde_json::Value,
+) -> Result<(), String> {
+    require_main_window_label(window.label())?;
     app.emit("mio-pet-state", payload).map_err(|e| e.to_string())
 }
 
@@ -257,7 +300,29 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if matches!(event, RunEvent::Exit) {
-            app_handle.state::<SidecarManager>().stop();
+            app_handle.state::<AppExitFlag>().0.store(true, Ordering::SeqCst);
+            app_handle.state::<SidecarManager>().shutdown();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn main_window_acl_blocks_pet_overlay_and_unknown_windows() {
+        assert!(require_main_window_label("main").is_ok());
+        assert_eq!(
+            require_main_window_label(PET_OVERLAY_LABEL).unwrap_err(),
+            "forbidden window"
+        );
+        assert_eq!(
+            require_main_window_label("evil_win").unwrap_err(),
+            "forbidden window"
+        );
+        assert!(require_known_window_label("main").is_ok());
+        assert!(require_known_window_label(PET_OVERLAY_LABEL).is_ok());
+        assert!(require_known_window_label("evil_win").is_err());
+    }
 }

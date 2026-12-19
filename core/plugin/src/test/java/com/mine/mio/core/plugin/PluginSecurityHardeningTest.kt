@@ -331,6 +331,124 @@ class PluginSecurityHardeningTest {
         }
     }
 
+    @Test
+    fun `validatePluginId, uninstall, PluginStorage, and installFrom block path traversal, dot data deletion, UNC, and external removeSource`() = runBlocking {
+        val pluginsDir = File(root, "plugins-sec").apply { mkdirs() }
+        val dataMarker = File(pluginsDir, ".data/keep_plugin/config.json").apply {
+            parentFile?.mkdirs()
+            writeText("""{"token":"keep-me"}""")
+        }
+        val parentMarker = File(root, "precious-sibling.txt").apply { writeText("DO_NOT_DELETE") }
+        val manager = PluginManager(pluginsDir, jsEngine = NodeTestJsEngine())
+
+        val badIds = listOf(
+            "",
+            "   ",
+            ".",
+            "..",
+            ".data",
+            ".DATA",
+            ".staging",
+            ".hidden",
+            "state.json",
+            "STATE.JSON",
+            "enabled.json",
+            "ui_enabled.json",
+            "demo.installing",
+            "CON",
+            "NUL",
+            "COM1",
+            "LPT9",
+            "CON.txt",
+            "trailing.",
+            " leading",
+            "trailing ",
+            "a..b",
+            "a/b",
+            """a\b""",
+            "a:b",
+            "a\u0000b",
+            "a\u0007b",
+            "bad!id",
+            "a".repeat(129),
+        )
+        for (badId in badIds) {
+            assertFailsWith<PluginException>("validatePluginId must reject '$badId'") {
+                validatePluginId(badId)
+            }
+            assertFailsWith<PluginException>("PluginStorage.pluginDir must reject '$badId'") {
+                manager.storage.pluginDir(badId)
+            }
+            assertFailsWith<PluginException>("uninstall must reject '$badId'") {
+                manager.uninstall(badId)
+            }
+            assertFailsWith<PluginException>("setEnabled must reject '$badId'") {
+                manager.setEnabled(badId, false)
+            }
+            assertFailsWith<PluginException>("setUiEnabled must reject '$badId'") {
+                manager.setUiEnabled(badId, false)
+            }
+        }
+        assertTrue(dataMarker.isFile, "uninstall('.data') must never delete pluginsDir/.data")
+        assertTrue(parentMarker.isFile, "uninstall('..') must never delete parent directory files")
+
+        // Negative: installFrom(externalDir, removeSource=true) must be rejected WITHOUT deleting externalDir
+        val externalDir = File(root, "victim-project").apply { mkdirs() }
+        File(externalDir, "manifest.json").writeText(
+            """{"id":"ext_demo","name":"Ext","version":"1.0.0","tools":[{"name":"ext_ping","description":"ping"}]}""",
+        )
+        File(externalDir, "main.js").writeText("function ext_ping() { return 'ok'; }")
+        val victimData = File(externalDir, "important.txt").apply { writeText("MUST_SURVIVE") }
+
+        assertFailsWith<PluginException>("external dir with removeSource=true must be rejected") {
+            manager.installFrom(externalDir, existingToolNames = emptySet(), removeSource = true)
+        }
+        assertTrue(externalDir.isDirectory && victimData.isFile, "External dir must survive rejected installFrom(removeSource=true)")
+        assertFalse(File(pluginsDir, "ext_demo").exists(), "Rejected install must not land plugin")
+
+        // Negative: UNC / mixed-slash / device / ADS paths rejected before touching disk
+        for (badSource in listOf(
+            """\\attacker\share\plugin""",
+            "//attacker/share/plugin",
+            """\/attacker\share\plugin""",
+            """/\attacker\share\plugin""",
+            "${externalDir.absolutePath}:ads",
+        )) {
+            assertFailsWith<PluginException>("installFrom must reject unsafe path $badSource") {
+                manager.installFrom(File(badSource), existingToolNames = emptySet(), removeSource = false)
+            }
+        }
+
+        // Positive: valid staged zip installed with removeSource=true succeeds and cleans only staged dir
+        val zipOut = ByteArrayOutputStream()
+        ZipOutputStream(zipOut).use { zos ->
+            zos.putNextEntry(ZipEntry("manifest.json"))
+            zos.write("""{"id":"safe_zip","name":"SafeZip","version":"1.0.0","tools":[{"name":"safe_ping","description":"ping"}]}""".toByteArray())
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("main.js"))
+            zos.write("function safe_ping() { return 'ok'; }".toByteArray())
+            zos.closeEntry()
+        }
+        val staged = manager.stageFromZip(zipOut.toByteArray())
+        val installed = manager.installFrom(staged.stagingDir, existingToolNames = emptySet(), removeSource = true)
+        assertEquals("safe_zip", installed.id)
+        assertFalse(staged.stagingDir.exists(), "Controlled staging dir should be removed after removeSource=true")
+        assertTrue(File(pluginsDir, "safe_zip").isDirectory)
+        assertEquals("safe_zip", validatePluginId("safe_zip"))
+
+        // Negative: uninstall("state.json") must be rejected and preserve disabled state in state.json;
+        // uninstall must also never delete regular files directly under pluginsDir
+        manager.setEnabled("safe_zip", false)
+        val stateFile = File(pluginsDir, PluginManager.STATE_FILE)
+        assertTrue(stateFile.isFile)
+        assertFailsWith<PluginException> { manager.uninstall("state.json") }
+        assertTrue(stateFile.isFile, "state.json must survive rejected uninstall")
+        assertFalse(manager.plugins.value.first { it.manifest.id == "safe_zip" }.enabled, "disabled plugin must stay disabled")
+        val strayFile = File(pluginsDir, "stray_note.txt").apply { writeText("KEEP_FILE") }
+        manager.uninstall("stray_note.txt")
+        assertTrue(strayFile.isFile, "uninstall must never delete regular files directly under pluginsDir")
+    }
+
     private fun buildTarHeader(name: String, type: Char, rawSizeField: String): ByteArray {
         val header = ByteArray(512)
         name.toByteArray(Charsets.UTF_8).copyInto(header, 0)

@@ -260,9 +260,11 @@ async fn workenv_rootfs_hostfs_and_privileged_tracks_alignment_e2e() {
         ..PlatformAdapters::default()
     };
 
+    let data_dir = base.join("data");
+    std::fs::create_dir_all(&data_dir).unwrap();
     let kernel = AgentKernel::with_adapters(
         mio_db::MioDb::open_in_memory().unwrap(),
-        base.clone(),
+        data_dir.clone(),
         adapters,
     );
     assert_eq!(kernel.workspaces().default_dir(), custom_default_dir.as_path());
@@ -281,7 +283,7 @@ async fn workenv_rootfs_hostfs_and_privileged_tracks_alignment_e2e() {
     assert_eq!(st, StatusCode::CREATED);
     let env_id = created["id"].as_str().unwrap().to_string();
     assert_eq!(created["kind"], "ANDROID_PROOT");
-    assert!(!base.join("workenv/envs").join(&env_id).join("files").exists());
+    assert!(!data_dir.join("workenv/envs").join(&env_id).join("files").exists());
 
     let (st, _) = send_req(&app, "GET", &format!("/api/v1/workenvs/{env_id}/files"), None).await;
     assert_eq!(st, StatusCode::NOT_FOUND);
@@ -290,7 +292,7 @@ async fn workenv_rootfs_hostfs_and_privileged_tracks_alignment_e2e() {
     assert_eq!(stats["fileCount"], 0);
 
     // 模拟安装容器落盘到 envs/<id>/rootfs/，验证文件列表、读取、统计均指向 rootfs/
-    let rootfs_dir = base.join("workenv/envs").join(&env_id).join("rootfs");
+    let rootfs_dir = data_dir.join("workenv/envs").join(&env_id).join("rootfs");
     std::fs::create_dir_all(rootfs_dir.join("etc")).unwrap();
     std::fs::write(rootfs_dir.join("etc/os-release"), "NAME=\"Alpine Linux\"\n").unwrap();
     installed_rootfs
@@ -572,11 +574,13 @@ async fn workenv_rootfs_hostfs_and_privileged_tracks_alignment_e2e() {
 #[tokio::test]
 async fn rename_workenv_and_workspace_blank_name_returns_400_instead_of_500() {
     let base = std::env::temp_dir().join(format!("mio_rename_400_{}", uuid::Uuid::new_v4()));
+    let data_dir = base.join("data");
     let ws_dir = base.join("ws_dir");
+    std::fs::create_dir_all(&data_dir).unwrap();
     std::fs::create_dir_all(&ws_dir).unwrap();
 
     let db = mio_db::MioDb::open_in_memory().unwrap();
-    let kernel = AgentKernel::with_data_dir(db, base.clone());
+    let kernel = AgentKernel::with_data_dir(db, data_dir);
     let state = Arc::new(AppState {
         node_id: "node-rename".into(),
         node_name: "RenameTest".into(),

@@ -468,7 +468,7 @@ async fn batch5_desktop_cdp_browser_hooks_and_plugin_ui_ws_e2e() {
         )
         .unwrap();
         zw.start_file("com.mine.mio/extension.json", opts).unwrap();
-        zw.write_all(br#"{"id":"ui-demo","entry":"index.js","permissions":[]}"#)
+        zw.write_all(br#"{"id":"ui-demo","entry":"index.js","ui":{"entry":"ui/index.html"},"permissions":[]}"#)
             .unwrap();
         zw.start_file("com.mine.mio/index.js", opts).unwrap();
         zw.write_all(b"module.exports = { greet: async (a) => 'hi ' + (a.who || 'mio') };")

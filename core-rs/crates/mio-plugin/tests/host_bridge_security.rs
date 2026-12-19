@@ -124,6 +124,34 @@ fn plugin_kv_store_crud_isolation_and_size_cap_enforcement() {
     assert_eq!(kv.keys("plugin-a"), vec!["k2".to_string()]);
     assert_eq!(kv.get("plugin-b", "k1").as_deref(), Some("other"));
 
+    // Path traversal / reserved metadata & Windows device plugin_id must be rejected cleanly
+    for bad_id in [
+        "",
+        "../escape",
+        "..\\escape",
+        "a/b",
+        ".hidden",
+        "foo:ads",
+        "id.",
+        "state.json",
+        "enabled.json",
+        "ui_enabled.json",
+        "pkg.installing",
+        "CON",
+        "NUL",
+    ] {
+        assert!(
+            kv.set(bad_id, "k", "v").is_err(),
+            "kv.set must reject invalid plugin_id {bad_id:?}"
+        );
+        assert!(
+            kv.remove(bad_id, "k").is_err(),
+            "kv.remove must reject invalid plugin_id {bad_id:?}"
+        );
+        assert_eq!(kv.get(bad_id, "k"), None);
+        assert!(kv.keys(bad_id).is_empty());
+    }
+
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -419,6 +447,94 @@ async fn plugin_http_client_enforces_text_and_binary_response_caps() {
     .to_string();
     let small_resp = client.execute_json(&perms, &small_bin_req, None).await.unwrap();
     assert_eq!(small_resp.body, "AQIDBA==");
+
+    let _ = srv.await;
+}
+
+#[tokio::test]
+async fn plugin_http_client_preserves_body_on_307_308_and_clears_on_302() {
+    let client = PluginHttpClient::new();
+    let perms = vec!["http:127.0.0.1".to_string()];
+    let captured = Arc::new(Mutex::new(Vec::<String>::new()));
+    let cap_c = captured.clone();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let srv = tokio::spawn(async move {
+        for _ in 0..8 {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let mut buf = vec![0u8; 4096];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let raw = String::from_utf8_lossy(&buf[..n]).to_string();
+            let first = raw.lines().next().unwrap_or("");
+            let resp = if first.contains(" /r307 ") {
+                "HTTP/1.1 307 Temporary Redirect\r\nLocation: /dest307\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            } else if first.contains(" /r308 ") {
+                "HTTP/1.1 308 Permanent Redirect\r\nLocation: /dest308\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            } else if first.contains(" /r302 ") {
+                "HTTP/1.1 302 Found\r\nLocation: /dest302\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            } else if first.contains(" /r303 ") {
+                "HTTP/1.1 303 See Other\r\nLocation: /dest303\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            } else {
+                cap_c.lock().unwrap().push(raw);
+                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+            };
+            let _ = sock.write_all(resp.as_bytes()).await;
+        }
+    });
+
+    for (path, expected_dest) in [("/r307", "POST /dest307 "), ("/r308", "POST /dest308 ")] {
+        let req = json!({
+            "url": format!("http://127.0.0.1:{port}{path}"),
+            "method": "POST",
+            "body": "preserve-me-body"
+        })
+        .to_string();
+        let resp = client.execute_json(&perms, &req, None).await.unwrap();
+        assert_eq!(resp.status, 200);
+        assert_eq!(resp.body, "ok");
+        let last = captured.lock().unwrap().last().cloned().unwrap_or_default();
+        assert!(
+            last.starts_with(expected_dest) && last.ends_with("preserve-me-body"),
+            "307/308 redirect must keep POST and body, got: {last:?}"
+        );
+    }
+
+    for (path, expected_dest) in [("/r302", "GET /dest302 "), ("/r303", "GET /dest303 ")] {
+        let req = json!({
+            "url": format!("http://127.0.0.1:{port}{path}"),
+            "method": "POST",
+            "headers": {
+                "Content-Type": "application/json"
+            },
+            "body": "secret-body"
+        })
+        .to_string();
+        let resp = client.execute_json(&perms, &req, None).await.unwrap();
+        assert_eq!(resp.status, 200);
+        assert_eq!(resp.body, "ok");
+        let last = captured.lock().unwrap().last().cloned().unwrap_or_default();
+        let (head, body_part) = last.split_once("\r\n\r\n").unwrap_or((&last, ""));
+        let head_lc = head.to_ascii_lowercase();
+        assert!(
+            last.starts_with(expected_dest),
+            "302/303 redirect must switch POST to GET, got: {last:?}"
+        );
+        assert!(
+            !head_lc.contains("content-type:"),
+            "302/303 redirect must drop Content-Type, got: {head:?}"
+        );
+        assert!(
+            !head_lc.contains("content-length:"),
+            "302/303 redirect must drop Content-Length, got: {head:?}"
+        );
+        assert!(
+            body_part.is_empty() && !last.contains("secret-body"),
+            "302/303 redirect must drop request body, got: {last:?}"
+        );
+    }
 
     let _ = srv.await;
 }

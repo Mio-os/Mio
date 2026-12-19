@@ -30,7 +30,6 @@ import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
-import java.util.Base64
 import kotlinx.coroutines.flow.first
 
 internal fun Route.installKnowledgeAndMemoryRoutes(services: MioServerServices, eventBus: ServerEventBus) {
@@ -69,7 +68,7 @@ internal fun Route.installKnowledgeAndMemoryRoutes(services: MioServerServices, 
             val idx = services.knowledgeIndex ?: return@post call.respondNotImplemented("knowledgeIndex")
             val id = call.requirePathParam("id") ?: return@post
             val body = call.receive<KnowledgeUploadDto>()
-            val bytes = Base64.getDecoder().decode(body.base64)
+            val bytes = call.decodeBase64OrBadRequest(body.base64, "base64") ?: return@post
             idx.importFile(id, body.fileName, body.mime, bytes)
             eventBus.invalidate(InvalidateScopes.KNOWLEDGE, id)
             call.respond(HttpStatusCode.Created, BoolResponseDto(true))

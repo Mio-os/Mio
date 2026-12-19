@@ -23,6 +23,7 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.request.receiveText
 import io.ktor.server.response.respond
+import java.util.Base64
 import kotlinx.serialization.SerializationException
 
 internal suspend fun ApplicationCall.respondError(
@@ -49,6 +50,18 @@ internal suspend fun ApplicationCall.requirePathParam(name: String): String? {
     }
     return value
 }
+
+internal suspend fun ApplicationCall.decodeBase64OrBadRequest(encoded: String, fieldName: String): ByteArray? =
+    try {
+        Base64.getDecoder().decode(encoded)
+    } catch (e: IllegalArgumentException) {
+        respondError(
+            HttpStatusCode.BadRequest,
+            ApiErrorCodes.BAD_REQUEST,
+            "Invalid base64 in '$fieldName': ${e.message ?: "malformed encoding"}",
+        )
+        null
+    }
 
 // 对齐 Rust `parse_optional_json`：仅空/空白请求体回落默认对象；畸形 JSON 严格抛 400（绝不静默吞错）。
 internal suspend inline fun <reified T> ApplicationCall.receiveOptionalJson(defaultValue: () -> T): T {

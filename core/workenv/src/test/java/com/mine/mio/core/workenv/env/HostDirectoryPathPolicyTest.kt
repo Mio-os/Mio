@@ -1,6 +1,8 @@
 package com.mine.mio.core.workenv.env
 
+import com.mine.mio.core.model.WORKENV_READ_MAX_BYTES
 import com.mine.mio.core.model.WorkEnvKind
+import com.mine.mio.core.workenv.filecore.ContainerRootView
 import com.mine.mio.core.workenv.filecore.FileOps
 import com.mine.mio.core.workenv.filecore.WorkEnvFileException
 import com.mine.mio.core.workenv.store.WorkEnvMetaIo
@@ -117,5 +119,90 @@ class HostDirectoryPathPolicyTest {
         assertNull(store.getById(created.id))
         assertTrue(importantFile.isFile)
         assertEquals("precious", importantFile.readText())
+    }
+
+    @Test
+    fun `HostDirectoryPathPolicy blocks UNC, mixed-slash, device, and NTFS ADS paths before canonicalization even in HOST_DIRECT`() {
+        val project = File(tempDir, "proj-unc").apply { mkdirs() }
+        val policy = HostDirectoryPathPolicy(project, allowHostDirect = true)
+        val unsafePaths = listOf(
+            """\\attacker\share\secret.txt""",
+            "//attacker/share/secret.txt",
+            """\/attacker\share\secret.txt""",
+            """/\attacker\share\secret.txt""",
+            """\\?\C:\Windows\win.ini""",
+            """\\.\PhysicalDrive0""",
+            "note.txt:Zone.Identifier",
+            """C:\dir\note.txt:ads""",
+        )
+        for (bad in unsafePaths) {
+            assertFalse(policy.isExplicit(bad), "isExplicit must reject $bad")
+            assertNull(policy.directory(bad), "directory must reject $bad")
+            assertThrows(WorkEnvFileException::class.java, { policy.resolve(policy.defaultCwd, bad) }, "resolve must reject $bad")
+        }
+    }
+
+    @Test
+    fun `HostDirectoryRootView and ContainerRootView clamp maxBytes to WORKENV_READ_MAX_BYTES and read incrementally without huge allocation`() {
+        val hostRoot = File(tempDir, "bounded-host").apply { mkdirs() }
+        val envDir = File(tempDir, "bounded-container").apply { mkdirs() }
+        val containerWorkspace = File(envDir, "files").apply { mkdirs() }
+        val bigPayload = "X".repeat(WORKENV_READ_MAX_BYTES + 2048)
+        File(hostRoot, "big.txt").writeText(bigPayload)
+        File(hostRoot, "small.txt").writeText("hello")
+        File(containerWorkspace, "big.txt").writeText(bigPayload)
+        File(containerWorkspace, "small.txt").writeText("hello")
+
+        val hostView = HostDirectoryRootView(hostRoot)
+        val containerView = ContainerRootView(envDir)
+
+        // Huge maxBytes (Int.MAX_VALUE) must NOT OOM and must clamp to WORKENV_READ_MAX_BYTES
+        val hostSmall = hostView.readText("small.txt", Int.MAX_VALUE)
+        assertEquals("hello", hostSmall.text)
+        assertFalse(hostSmall.truncated)
+
+        val hostBig = hostView.readText("big.txt", Int.MAX_VALUE)
+        assertEquals(WORKENV_READ_MAX_BYTES, hostBig.text.length)
+        assertTrue(hostBig.truncated)
+
+        val hostZero = hostView.readText("small.txt", 0)
+        assertEquals("hello", hostZero.text)
+        assertFalse(hostZero.truncated)
+
+        val hostNeg = hostView.readText("big.txt", -5)
+        assertEquals(WORKENV_READ_MAX_BYTES, hostNeg.text.length)
+        assertTrue(hostNeg.truncated)
+
+        val hostPos = hostView.readText("small.txt", 4)
+        assertEquals("hell", hostPos.text)
+        assertTrue(hostPos.truncated)
+
+        val contSmall = containerView.readText("workspace/small.txt", Int.MAX_VALUE)
+        assertEquals("hello", contSmall.text)
+        assertFalse(contSmall.truncated)
+
+        val contBig = containerView.readText("workspace/big.txt", Int.MAX_VALUE)
+        assertEquals(WORKENV_READ_MAX_BYTES, contBig.text.length)
+        assertTrue(contBig.truncated)
+
+        val contZero = containerView.readText("workspace/small.txt", 0)
+        assertEquals("hello", contZero.text)
+        assertFalse(contZero.truncated)
+
+        val contNeg = containerView.readText("workspace/big.txt", -5)
+        assertEquals(WORKENV_READ_MAX_BYTES, contNeg.text.length)
+        assertTrue(contNeg.truncated)
+
+        val contPos = containerView.readText("workspace/small.txt", 4)
+        assertEquals("hell", contPos.text)
+        assertTrue(contPos.truncated)
+
+        // Entry-name validation blocks traversal, reserved Windows device names, ADS colons, and trailing dots/spaces
+        for (badName in listOf("../evil.txt", "CON", "NUL.txt", "foo:ads", "trail.", "trail ")) {
+            assertThrows(WorkEnvFileException::class.java, { hostView.createEntry("", badName, isDirectory = false) }, "host createEntry $badName")
+            assertThrows(WorkEnvFileException::class.java, { hostView.importBytes("", badName, "x".toByteArray()) }, "host importBytes $badName")
+            assertThrows(WorkEnvFileException::class.java, { containerView.createEntry("workspace", badName, isDirectory = false) }, "container createEntry $badName")
+            assertThrows(WorkEnvFileException::class.java, { containerView.importBytes("workspace", badName, "x".toByteArray()) }, "container importBytes $badName")
+        }
     }
 }

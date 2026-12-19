@@ -74,9 +74,15 @@ async fn upload_media(
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
         return bad_request("Invalid base64 payload");
     };
+    if bytes.is_empty() {
+        return bad_request("Empty media payload");
+    }
+    let Some(detected_mime) = detect_safe_media_mime(&bytes) else {
+        return bad_request("Unsupported or invalid media payload");
+    };
     let store = state.kernel.media().clone();
     let name = body.name;
-    let mime = body.mime;
+    let mime = sanitize_uploaded_media_mime(&body.mime, detected_mime);
     match tokio::task::spawn_blocking(move || store.upload(&name, &mime, &bytes)).await {
         Ok(Ok(entry)) => {
             state
@@ -106,7 +112,13 @@ async fn publish_creation_media(
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
         return bad_request("Invalid base64 payload");
     };
-    let mime = body.mime.clone();
+    if bytes.is_empty() {
+        return bad_request("Empty media payload");
+    }
+    let Some(detected_mime) = detect_safe_media_mime(&bytes) else {
+        return bad_request("Unsupported or invalid media payload");
+    };
+    let mime = sanitize_uploaded_media_mime(&body.mime, detected_mime);
     let source = body.source;
     let store = state.kernel.media().clone();
     let r2 = state.kernel.r2_media().clone();
@@ -266,8 +278,6 @@ async fn serve_media_content(
             .into_response();
     }
 
-    let (content_type_val, force_attachment) = resolve_safe_media_headers(&meta.mime);
-
     if let Some(range_header) = headers
         .get(RANGE)
         .and_then(|v| v.to_str().ok())
@@ -287,16 +297,21 @@ async fn serve_media_content(
         };
         let len = (end - start + 1) as usize;
         let path_clone = path.clone();
-        match tokio::task::spawn_blocking(move || -> std::io::Result<Vec<u8>> {
+        match tokio::task::spawn_blocking(move || -> std::io::Result<(Vec<u8>, Vec<u8>)> {
             let mut f = std::fs::File::open(path_clone)?;
+            let mut head = vec![0u8; 32];
+            let head_n = f.read(&mut head)?;
+            head.truncate(head_n);
             f.seek(SeekFrom::Start(start))?;
             let mut buf = vec![0u8; len];
             f.read_exact(&mut buf)?;
-            Ok(buf)
+            Ok((head, buf))
         })
         .await
         {
-            Ok(Ok(buf)) => {
+            Ok(Ok((head, buf))) => {
+                let (content_type_val, force_attachment) =
+                    resolve_safe_media_headers_with_magic(&meta.mime, &head);
                 let mut builder = axum::response::Response::builder()
                     .status(StatusCode::PARTIAL_CONTENT)
                     .header(CONTENT_TYPE, content_type_val)
@@ -317,6 +332,8 @@ async fn serve_media_content(
     } else {
         match tokio::fs::read(&path).await {
             Ok(bytes) => {
+                let (content_type_val, force_attachment) =
+                    resolve_safe_media_headers_with_magic(&meta.mime, &bytes);
                 let mut builder = axum::response::Response::builder()
                     .status(StatusCode::OK)
                     .header(CONTENT_TYPE, content_type_val)
@@ -336,6 +353,101 @@ async fn serve_media_content(
             Err(e) => internal_error(e.to_string()),
         }
     }
+}
+
+/// 基于文件头魔数嗅探安全图像/音视频格式（复用位图魔数检测，并覆盖 BMP/AVIF/HEIC/MP4/MOV/WebM/WAV/Ogg/FLAC/MP3）；
+/// 任何 HTML / SVG / 脚本 / 截断魔数 / 未知字节均返回 `None`。
+fn detect_safe_media_mime(bytes: &[u8]) -> Option<&'static str> {
+    let (img_mime, img_attachment) = crate::routes::files::detect_safe_image_headers(bytes);
+    if !img_attachment {
+        return Some(img_mime);
+    }
+    if bytes.len() >= 26 && &bytes[0..2] == b"BM" {
+        let declared_size = u32::from_le_bytes([bytes[2], bytes[3], bytes[4], bytes[5]]);
+        let pixel_offset = u32::from_le_bytes([bytes[10], bytes[11], bytes[12], bytes[13]]);
+        let dib_size = u32::from_le_bytes([bytes[14], bytes[15], bytes[16], bytes[17]]);
+        if declared_size >= 26
+            && pixel_offset >= 26
+            && matches!(dib_size, 12 | 40 | 52 | 56 | 108 | 124)
+        {
+            return Some("image/bmp");
+        }
+    }
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        let box_size = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+        if box_size >= 12 {
+            return match &bytes[8..12] {
+                b"avif" | b"avis" => Some("image/avif"),
+                b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" | b"hevm" | b"hevs"
+                | b"mif1" | b"msf1" => Some("image/heic"),
+                b"qt  " => Some("video/quicktime"),
+                b"M4A " | b"m4a " => Some("audio/mp4"),
+                b"isom" | b"iso2" | b"iso3" | b"iso4" | b"iso5" | b"iso6" | b"mp41" | b"mp42"
+                | b"M4V " | b"m4v " | b"avc1" | b"av01" | b"hev1" | b"hvc1" | b"mp71" | b"dash"
+                | b"msdh" | b"msix" | b"f4v " | b"MSNV" | b"3gp4" | b"3gp5" | b"3gp6" | b"3gp7"
+                | b"3g2a" => Some("video/mp4"),
+                _ => None,
+            };
+        }
+    }
+    if bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        return Some("video/webm");
+    }
+    if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WAVE" {
+        return Some("audio/wav");
+    }
+    if bytes.starts_with(b"OggS") {
+        return Some("audio/ogg");
+    }
+    if bytes.starts_with(b"fLaC") {
+        return Some("audio/flac");
+    }
+    if bytes.starts_with(b"ID3")
+        || (bytes.len() >= 2 && bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0 && (bytes[1] & 0x06) != 0)
+    {
+        return Some("audio/mpeg");
+    }
+    None
+}
+
+fn sanitize_uploaded_media_mime(claimed: &str, detected: &'static str) -> String {
+    let (val, force_attachment) = resolve_safe_media_headers(claimed);
+    if force_attachment {
+        return detected.to_string();
+    }
+    let claimed_str = val.to_str().unwrap_or("");
+    let claimed_family = claimed_str.split('/').next().unwrap_or("");
+    let detected_family = detected.split('/').next().unwrap_or("");
+    if !claimed_family.is_empty() && claimed_family == detected_family {
+        claimed_str.to_string()
+    } else {
+        detected.to_string()
+    }
+}
+
+/// 出站提供媒体内容前对 `meta.mime` 与文件魔数头做双重校验：
+/// 即使历史元数据伪造了 `mime: "image/png"` 但磁盘实为 `<html><script>`，也一律降级为 `application/octet-stream` + `attachment`。
+fn resolve_safe_media_headers_with_magic(raw_mime: &str, head: &[u8]) -> (HeaderValue, bool) {
+    let (claimed_val, claimed_attachment) = resolve_safe_media_headers(raw_mime);
+    if claimed_attachment {
+        return (HeaderValue::from_static("application/octet-stream"), true);
+    }
+    let Some(sniffed) = detect_safe_media_mime(head) else {
+        return (HeaderValue::from_static("application/octet-stream"), true);
+    };
+    let claimed = claimed_val.to_str().unwrap_or("");
+    if claimed.starts_with("image/") {
+        if sniffed.starts_with("image/") {
+            return (HeaderValue::from_static(sniffed), false);
+        }
+        return (HeaderValue::from_static("application/octet-stream"), true);
+    }
+    if (claimed.starts_with("video/") || claimed.starts_with("audio/"))
+        && (sniffed.starts_with("video/") || sniffed.starts_with("audio/"))
+    {
+        return (claimed_val, false);
+    }
+    (HeaderValue::from_static("application/octet-stream"), true)
 }
 
 /// 仅对不可执行脚本的静态图像/音视频 MIME 允许内联渲染；其余全部降级为 `application/octet-stream` + `attachment`。

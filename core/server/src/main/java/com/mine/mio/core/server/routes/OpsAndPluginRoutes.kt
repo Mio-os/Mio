@@ -1,13 +1,16 @@
 package com.mine.mio.core.server.routes
 
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.domain.session.IndexedSessionEvent
 import com.mine.mio.core.model.WebSearchQueryResult
 import com.mine.mio.core.model.validateWebSearchInstanceUrl
 import com.mine.mio.core.plugin.PluginException
+import com.mine.mio.core.plugin.PluginManager
 import com.mine.mio.core.plugin.PluginManifest
 import com.mine.mio.core.plugin.PluginRiskClassifier
 import com.mine.mio.core.plugin.PluginRiskReport
 import com.mine.mio.core.plugin.StagedPlugin
+import com.mine.mio.core.plugin.validatePluginId
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.api.ApiError
@@ -40,7 +43,6 @@ import com.mine.mio.core.server.api.WebSearchToggleDto
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
-import io.ktor.server.request.receiveStream
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondOutputStream
@@ -271,7 +273,14 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
         post("/stage-zip") {
             val store = services.plugins ?: return@post call.respondNotImplemented("plugins")
             try {
-                val bytes = withContext(Dispatchers.IO) { call.receiveStream().use { it.readBytes() } }
+                val bytes = when (val read = call.readBoundedBytes(PluginManager.MAX_ZIP_BYTES)) {
+                    is BoundedReadResult.Ok -> read.bytes
+                    BoundedReadResult.TooLarge -> return@post call.respondError(
+                        HttpStatusCode.PayloadTooLarge,
+                        ERROR_CODE_PAYLOAD_TOO_LARGE,
+                        "插件 ZIP 压缩包超过上限（最大 ${PluginManager.MAX_ZIP_BYTES / (1024 * 1024)} MiB）",
+                    )
+                }
                 val staged = withContext(Dispatchers.IO) { store.stageFromZip(bytes) }
                 val path = staged.stagingDir.absolutePath
                 trackedStagedDirs[path] = staged
@@ -291,18 +300,30 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
         post("/install") {
             val store = services.plugins ?: return@post call.respondNotImplemented("plugins")
             val body = call.receive<PluginInstallRequestDto>()
+            val rawStaging = body.stagingPath.trim()
+            if (rawStaging.isEmpty() ||
+                LocalPathSecurity.hasUnsafeUncOrDevicePrefix(rawStaging) ||
+                LocalPathSecurity.hasNtfsAdsColon(rawStaging)
+            ) {
+                return@post call.respond(
+                    HttpStatusCode.BadRequest,
+                    ApiError(code = "PLUGIN_ERROR", message = "非法的插件源目录路径"),
+                )
+            }
             try {
                 // 优先以服务端真实 ToolCatalog 现役工具名表做撞名校验，避免跨端拿手机本地目录误判。
                 val serverToolNames = services.existingToolNames?.invoke() ?: body.existingToolNames
+                val tracked = trackedStagedDirs[rawStaging]
+                val effectiveRemoveSource = body.removeSource && (tracked != null || store is PluginManager)
                 val manifest = withContext(Dispatchers.IO) {
                     store.installFrom(
-                        File(body.stagingPath),
+                        File(rawStaging),
                         serverToolNames,
-                        body.removeSource,
+                        effectiveRemoveSource,
                         body.confirmHighRisk == true,
                     )
                 }
-                trackedStagedDirs.remove(body.stagingPath)
+                trackedStagedDirs.remove(rawStaging)
                 eventBus.invalidate(InvalidateScopes.PLUGINS, manifest.id)
                 call.respond(StringValueDto(ServerProtocol.json.encodeToString(PluginManifest.serializer(), manifest)))
             } catch (e: PluginException) {
@@ -312,49 +333,75 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
         post("/stage/cancel") {
             val store = services.plugins ?: return@post call.respondNotImplemented("plugins")
             val body = call.receive<PluginStageCleanupDto>()
-            trackedStagedDirs.remove(body.stagingPath)?.let { store.cancelStaged(it) }
+            val rawStaging = body.stagingPath.trim()
+            if (rawStaging.isNotEmpty() &&
+                !LocalPathSecurity.hasUnsafeUncOrDevicePrefix(rawStaging) &&
+                !LocalPathSecurity.hasNtfsAdsColon(rawStaging)
+            ) {
+                trackedStagedDirs.remove(rawStaging)?.let { store.cancelStaged(it) }
+            }
             call.respond(BoolResponseDto(true))
         }
         patch("/{id}/enabled") {
             val store = services.plugins ?: return@patch call.respondNotImplemented("plugins")
-            val id = call.requirePathParam("id") ?: return@patch
+            val id = call.requireValidPluginId() ?: return@patch
             val body = call.receive<PluginToggleDto>()
-            store.setEnabled(id, body.enabled)
-            eventBus.invalidate(InvalidateScopes.PLUGINS, id)
-            call.respond(BoolResponseDto(true))
+            try {
+                store.setEnabled(id, body.enabled)
+                eventBus.invalidate(InvalidateScopes.PLUGINS, id)
+                call.respond(BoolResponseDto(true))
+            } catch (e: PluginException) {
+                call.respond(HttpStatusCode.BadRequest, ApiError(code = "PLUGIN_ERROR", message = e.message ?: "非法插件 ID"))
+            }
         }
         patch("/{id}/ui-enabled") {
             val store = services.plugins ?: return@patch call.respondNotImplemented("plugins")
-            val id = call.requirePathParam("id") ?: return@patch
+            val id = call.requireValidPluginId() ?: return@patch
             val body = call.receive<PluginToggleDto>()
-            store.setUiEnabled(id, body.enabled)
-            eventBus.invalidate(InvalidateScopes.PLUGINS, id)
-            call.respond(BoolResponseDto(true))
+            try {
+                store.setUiEnabled(id, body.enabled)
+                eventBus.invalidate(InvalidateScopes.PLUGINS, id)
+                call.respond(BoolResponseDto(true))
+            } catch (e: PluginException) {
+                call.respond(HttpStatusCode.BadRequest, ApiError(code = "PLUGIN_ERROR", message = e.message ?: "非法插件 ID"))
+            }
         }
         delete("/{id}") {
             val store = services.plugins ?: return@delete call.respondNotImplemented("plugins")
-            val id = call.requirePathParam("id") ?: return@delete
-            store.uninstall(id)
-            eventBus.invalidate(InvalidateScopes.PLUGINS, id)
-            call.respond(BoolResponseDto(true))
+            val id = call.requireValidPluginId() ?: return@delete
+            try {
+                store.uninstall(id)
+                eventBus.invalidate(InvalidateScopes.PLUGINS, id)
+                call.respond(BoolResponseDto(true))
+            } catch (e: PluginException) {
+                call.respond(HttpStatusCode.BadRequest, ApiError(code = "PLUGIN_ERROR", message = e.message ?: "卸载插件失败"))
+            }
         }
         get("/{id}/config") {
             val store = services.plugins ?: return@get call.respondNotImplemented("plugins")
-            val id = call.requirePathParam("id") ?: return@get
-            call.respond(store.configValues(id))
+            val id = call.requireValidPluginId() ?: return@get
+            try {
+                call.respond(store.configValues(id))
+            } catch (e: PluginException) {
+                call.respond(HttpStatusCode.BadRequest, ApiError(code = "PLUGIN_ERROR", message = e.message ?: "读取插件配置失败"))
+            }
         }
         put("/{id}/config/{key}") {
             val store = services.plugins ?: return@put call.respondNotImplemented("plugins")
-            val id = call.requirePathParam("id") ?: return@put
+            val id = call.requireValidPluginId() ?: return@put
             val key = call.requirePathParam("key") ?: return@put
             val body = call.receive<PluginConfigValueDto>()
-            store.setConfigValue(id, key, body.value)
-            eventBus.invalidate(InvalidateScopes.PLUGINS, id)
-            call.respond(BoolResponseDto(true))
+            try {
+                store.setConfigValue(id, key, body.value)
+                eventBus.invalidate(InvalidateScopes.PLUGINS, id)
+                call.respond(BoolResponseDto(true))
+            } catch (e: PluginException) {
+                call.respond(HttpStatusCode.BadRequest, ApiError(code = "PLUGIN_ERROR", message = e.message ?: "写入插件配置失败"))
+            }
         }
         get("/{id}/ui-asset") {
             val store = services.plugins ?: return@get call.respondNotImplemented("plugins")
-            val id = call.requirePathParam("id") ?: return@get
+            val id = call.requireValidPluginId() ?: return@get
             val relPath = call.request.queryParameters["path"].orEmpty()
             val plugin = store.plugins.value.firstOrNull { it.manifest.id == id }
             if (plugin != null && (!plugin.enabled || !plugin.uiEnabled || plugin.manifest.ui == null)) {
@@ -365,14 +412,19 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
                 )
             }
             val file = store.resolveUiAsset(id, relPath) ?: return@get call.respondNotFound("Plugin UI asset not found")
-            val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+            val bytes = withContext(Dispatchers.IO) { readFileBytesBounded(file, MAX_UI_ASSET_BYTES) }
+                ?: return@get call.respondError(
+                    HttpStatusCode.PayloadTooLarge,
+                    ERROR_CODE_PAYLOAD_TOO_LARGE,
+                    "Plugin UI asset exceeds maximum size (${MAX_UI_ASSET_BYTES / (1024 * 1024)} MiB)",
+                )
             val contentType = resolvePluginUiAssetContentType(file.name)
             call.applyPluginUiAssetSecurityHeaders()
             call.respondBytes(bytes, contentType)
         }
         post("/{id}/ui-action/{fn}") {
             val store = services.plugins ?: return@post call.respondNotImplemented("plugins")
-            val id = call.requirePathParam("id") ?: return@post
+            val id = call.requireValidPluginId() ?: return@post
             val fn = call.requirePathParam("fn") ?: return@post
             val body = call.receive<PluginUiInvokeRequestDto>()
             try {
@@ -396,3 +448,13 @@ private fun PluginRiskReport.toWireDto(): PluginRiskReportDto = PluginRiskReport
     requiresSecondConfirm = requiresSecondConfirm,
     warnings = warnings,
 )
+
+private suspend fun io.ktor.server.application.ApplicationCall.requireValidPluginId(): String? {
+    val raw = requirePathParam("id") ?: return null
+    return try {
+        validatePluginId(raw)
+    } catch (e: PluginException) {
+        respond(HttpStatusCode.BadRequest, ApiError(code = "PLUGIN_ERROR", message = e.message ?: "非法插件 ID"))
+        null
+    }
+}

@@ -283,6 +283,7 @@ async fn hide_lock_profile_masks_name_and_avatar() {
     assert!(json["avatarUrl"].is_null());
 
     let avatar_resp = app
+        .clone()
         .oneshot(
             Request::builder()
                 .uri("/api/v1/auth/lock-avatar")
@@ -292,4 +293,34 @@ async fn hide_lock_profile_masks_name_and_avatar() {
         .await
         .unwrap();
     assert_eq!(avatar_resp.status(), StatusCode::NOT_FOUND);
+
+    // Malformed JSON / missing fields to /api/v1/auth/unlock must return normalized ApiError JSON + x-mio-protocol
+    for bad_payload in ["{not-valid-json", "{}"] {
+        let bad_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/auth/unlock")
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(bad_payload))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad_resp.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(bad_resp.headers().get("x-mio-protocol").unwrap(), "1");
+        let ct = bad_resp
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("");
+        assert!(ct.starts_with("application/json"), "got ct={ct}");
+        let body_json: serde_json::Value = serde_json::from_slice(
+            &bad_resp.into_body().collect().await.unwrap().to_bytes(),
+        )
+        .unwrap();
+        assert_eq!(body_json["code"], "BAD_REQUEST");
+        assert!(body_json["message"].is_string());
+    }
 }

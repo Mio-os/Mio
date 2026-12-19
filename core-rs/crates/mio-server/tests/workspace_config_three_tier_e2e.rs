@@ -25,18 +25,20 @@ const TOKEN: &str = "tok-three-tier";
 struct TestEnv {
     app: Router,
     db: MioDb,
+    root_dir: PathBuf,
     data_dir: PathBuf,
 }
 
 impl Drop for TestEnv {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.data_dir);
+        let _ = std::fs::remove_dir_all(&self.root_dir);
     }
 }
 
 fn make_env() -> TestEnv {
-    let data_dir =
+    let root_dir =
         std::env::temp_dir().join(format!("mio-three-tier-e2e-{}", uuid::Uuid::new_v4()));
+    let data_dir = root_dir.join("data");
     std::fs::create_dir_all(&data_dir).unwrap();
     let db = MioDb::open_with_paths(
         data_dir.join("databases").join("mio.db"),
@@ -57,6 +59,7 @@ fn make_env() -> TestEnv {
     TestEnv {
         app: build_router(state),
         db,
+        root_dir,
         data_dir,
     }
 }
@@ -86,7 +89,8 @@ async fn req_json(app: &Router, method: &str, path: &str, body: Option<Value>) -
 #[tokio::test]
 async fn workspace_three_tier_config_isolation_snapshot_and_dirty_input_guards() {
     let env = make_env();
-    let ws2_dir = env.data_dir.join("ws2");
+    let _ = &env.data_dir;
+    let ws2_dir = env.root_dir.join("ws2");
     std::fs::create_dir_all(&ws2_dir).unwrap();
 
     // 1. WS1（默认工作区）下创建带 4 个草稿工具的会话 S3，绝不污染 GLOBAL 或 WS1 默认

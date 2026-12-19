@@ -138,6 +138,62 @@ async fn files_routes_block_internal_credential_and_metadata_files() {
         }
     }
 
+    // 1:1 对齐 JVM RawAssetHeaders.kt：补齐密钥证书 / .env / 内部配置 JSON 与数据库后缀拒绝列表
+    for extra_name in [
+        "web_auth.json",
+        "media-credentials.json",
+        "state.json",
+        "enabled.json",
+        "ui_enabled.json",
+        "server_settings.json",
+        "mio.db-journal",
+        "legacy.sqlite",
+        "legacy.sqlite3",
+        "server.pem",
+        "cert.p12",
+        "trust.jks",
+        "app.keystore",
+        ".env",
+        ".env.production",
+    ] {
+        let p = attach_dir.join(extra_name);
+        std::fs::write(&p, "sensitive-secret").unwrap();
+        let enc = encode_query_val(&p.to_string_lossy());
+        let (st, _) = srv.get(&format!("/api/v1/files/raw?path={enc}")).await;
+        assert_eq!(
+            st,
+            StatusCode::NOT_FOUND,
+            "denied internal file {extra_name} must be blocked"
+        );
+    }
+
+    // 反例：禁止将 data_dir、其上级目录、内部敏感子目录（databases/、plugins/、plugins/.data/）或 UNC 路径注册为 Workspace / Host WorkEnv
+    let parent_dir = srv.dir.parent().unwrap();
+    let db_dir = srv.dir.join("databases");
+    let plugins_dir = srv.dir.join("plugins");
+    let plugins_data = plugins_dir.join(".data");
+    std::fs::create_dir_all(&plugins_data).unwrap();
+    for bad_reg in [
+        srv.dir.to_string_lossy().to_string(),
+        parent_dir.to_string_lossy().to_string(),
+        db_dir.to_string_lossy().to_string(),
+        plugins_dir.to_string_lossy().to_string(),
+        plugins_data.to_string_lossy().to_string(),
+        r"\\attacker\share\ws".to_string(),
+    ] {
+        let (ws_st, _) = srv
+            .post("/api/v1/workspaces", json!({ "name": "EvilWS", "path": bad_reg }))
+            .await;
+        assert_eq!(ws_st, StatusCode::BAD_REQUEST, "workspace must reject {bad_reg}");
+        let (we_st, _) = srv
+            .post(
+                "/api/v1/workenvs/host",
+                json!({ "name": "EvilWE", "hostPath": bad_reg, "directAccess": true }),
+            )
+            .await;
+        assert_eq!(we_st, StatusCode::BAD_REQUEST, "host workenv must reject {bad_reg}");
+    }
+
     // 反例：NTFS Alternate Data Stream (`:`) 必须拒收
     let ads_path = format!("{}:Zone.Identifier", ok_note.to_string_lossy());
     let enc_ads = encode_query_val(&ads_path);
@@ -194,26 +250,61 @@ async fn files_routes_block_internal_credential_and_metadata_files() {
 #[tokio::test]
 async fn media_content_neutralizes_html_and_svg_xss_while_serving_safe_png_inline() {
     let srv = FreshServer::open("media_xss");
-    let html_b64 = base64::engine::general_purpose::STANDARD
-        .encode(b"<html><body><script>alert(1)</script></body></html>");
-    let svg_b64 = base64::engine::general_purpose::STANDARD
-        .encode(b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>");
+    let html_bytes = b"<html><body><script>alert(1)</script></body></html>";
+    let svg_bytes = b"<svg xmlns='http://www.w3.org/2000/svg' onload='alert(1)'/>";
+    let html_b64 = base64::engine::general_purpose::STANDARD.encode(html_bytes);
+    let svg_b64 = base64::engine::general_purpose::STANDARD.encode(svg_bytes);
     let png_b64 = base64::engine::general_purpose::STANDARD
         .encode(b"\x89PNG\r\n\x1a\n0123456789");
 
+    // 1. 上传入口拒绝空载荷与 HTML/SVG/伪装 image/png 载荷
     for (name, mime, b64) in [
-        ("evil.html", "text/html; charset=utf-8", html_b64),
+        ("empty.png", "image/png", String::new()),
+        ("evil.html", "text/html; charset=utf-8", html_b64.clone()),
+        ("spoof.png", "image/png", html_b64.clone()),
         ("evil.svg", "image/svg+xml", svg_b64.clone()),
-        ("evil_vid.svg", "video/svg+xml", svg_b64),
     ] {
-        let (st, up) = srv
+        let (st, _) = srv
             .post(
                 "/api/v1/media/upload",
                 json!({ "name": name, "mime": mime, "base64": b64 }),
             )
             .await;
-        assert_eq!(st, StatusCode::CREATED);
-        let signed = up["signedPath"].as_str().unwrap().to_string();
+        assert_eq!(
+            st,
+            StatusCode::BAD_REQUEST,
+            "/media/upload must reject {name} ({mime})"
+        );
+        let (cst, _) = srv
+            .post(
+                "/api/v1/media/creations",
+                json!({
+                    "mime": mime,
+                    "base64": b64,
+                    "source": { "mode": "SIMPLE", "bindingId": "b1", "origin": "LIBRARY", "prompt": "x" }
+                }),
+            )
+            .await;
+        assert_eq!(
+            cst,
+            StatusCode::BAD_REQUEST,
+            "/media/creations must reject {name} ({mime})"
+        );
+    }
+
+    // 2. 即使磁盘已有历史/伪造 mime: "image/png" 的 HTML/SVG 记录，/media/content 在 200 与 206 下均须嗅探魔数强制降级
+    for (name, mime, raw_bytes) in [
+        ("evil.html", "text/html; charset=utf-8", html_bytes.as_slice()),
+        ("spoof.png", "image/png", html_bytes.as_slice()),
+        ("evil.svg", "image/svg+xml", svg_bytes.as_slice()),
+        ("evil_vid.svg", "video/svg+xml", svg_bytes.as_slice()),
+    ] {
+        let entry = srv.state.kernel.media().upload(name, mime, raw_bytes).unwrap();
+        let (sst, signed_dto) = srv
+            .get(&format!("/api/v1/media/sign?ref={}", entry.reference))
+            .await;
+        assert_eq!(sst, StatusCode::OK);
+        let signed = signed_dto["path"].as_str().unwrap().to_string();
 
         // 200 OK
         let req = Request::builder()
@@ -295,6 +386,21 @@ async fn media_content_neutralizes_html_and_svg_xss_while_serving_safe_png_inlin
         )
         .await;
     assert_eq!(st, StatusCode::CREATED);
+
+    // 跨族 MIME 纠偏：上传合法 PNG 却伪报 video/mp4 时，落盘 MIME 必须回落为实测 image/png
+    let (st_x, up_cross) = srv
+        .post(
+            "/api/v1/media/upload",
+            json!({ "name": "cross.png", "mime": "video/mp4", "base64": png_b64 }),
+        )
+        .await;
+    assert_eq!(st_x, StatusCode::CREATED);
+    let cross_ref = up_cross["reference"].as_str().unwrap();
+    let (st_info, cross_info) = srv
+        .get(&format!("/api/v1/media/images/info?ref={cross_ref}"))
+        .await;
+    assert_eq!(st_info, StatusCode::OK);
+    assert_eq!(cross_info["mime"], "image/png");
     let png_signed = up_png["signedPath"].as_str().unwrap().to_string();
     let resp = srv
         .app
@@ -362,6 +468,24 @@ async fn backup_returns_409_on_concurrency_and_cleans_temp_zip_on_client_abort()
     assert_eq!(resp.status(), StatusCode::OK);
     let mut stream = resp.into_body().into_data_stream();
     let _first_chunk = stream.next().await;
+
+    // 导出流未结束期间，GuardedBackupFile 必须继续持有 backup_lock（并发导出/导入返回 409 Conflict）
+    let (st_busy_exp, _) = srv.post_empty("/api/v1/backup/export").await;
+    assert_eq!(
+        st_busy_exp,
+        StatusCode::CONFLICT,
+        "backup lock must stay held while export response stream is open"
+    );
+    let (st_busy_imp, _) = srv
+        .send_bytes(
+            Method::POST,
+            "/api/v1/backup/import",
+            "application/zip",
+            b"ignored".to_vec(),
+        )
+        .await;
+    assert_eq!(st_busy_imp, StatusCode::CONFLICT);
+
     drop(stream);
 
     // 留出极短窗口等待任何在途 spawn_blocking 读线程完成并触发 GuardedBackupFile drop
@@ -382,6 +506,9 @@ async fn backup_returns_409_on_concurrency_and_cleans_temp_zip_on_client_abort()
         leaked.is_empty(),
         "aborted backup export leaked temp files on disk: {leaked:?}"
     );
+    // 流关闭且临时文件清理后，backup_lock 立即释放
+    let (st_after, _) = srv.post_empty("/api/v1/backup/export").await;
+    assert_eq!(st_after, StatusCode::OK);
 }
 
 #[tokio::test]

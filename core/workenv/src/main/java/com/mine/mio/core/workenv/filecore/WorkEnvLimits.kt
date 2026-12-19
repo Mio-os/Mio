@@ -1,5 +1,6 @@
 package com.mine.mio.core.workenv.filecore
 
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.model.WORKENV_READ_MAX_BYTES
 import java.io.File
 
@@ -17,8 +18,11 @@ object PathGuard {
 
     // 相对路径 → 根内真实文件；非法/越界 = null
     fun resolve(root: File, relPath: String): File? {
-        val normalized = relPath.trim().replace('\\', '/')
-        if (normalized.isEmpty()) return null
+        val trimmed = relPath.trim()
+        if (trimmed.isEmpty() || LocalPathSecurity.hasUnsafeUncOrDevicePrefix(trimmed) || LocalPathSecurity.hasNtfsAdsColon(trimmed)) {
+            return null
+        }
+        val normalized = trimmed.replace('\\', '/')
         if (normalized.startsWith("/")) return null
         val rootCanon = root.canonicalFile
         val target = File(rootCanon, normalized).canonicalFile

@@ -2,9 +2,11 @@ package com.mine.mio.core.repository
 
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.attachment.ImageBytes
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.domain.attachment.filekind.FileClassifier
 import com.mine.mio.core.domain.attachment.filekind.FileKind
 import com.mine.mio.core.domain.attachment.filekind.FileMagic
+import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.repository.MediaImageEntry
 import com.mine.mio.core.domain.repository.MediaImageInfo
 import com.mine.mio.core.domain.repository.MediaImageSize
@@ -28,6 +30,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.io.File
 import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 
@@ -40,13 +44,57 @@ internal class MediaOriginalFiles(
     private val metadata = SynchronizedLruCache<FileStamp, MediaImageInfo>(256)
 
     fun local(reference: String): File? {
-        val path = AttachmentPaths.localPathOf(reference)
-        path?.let(::File)?.takeIf(File::isFile)?.let { return it }
+        val trimmed = reference.trim()
+        if (trimmed.isEmpty() || LocalPathSecurity.hasUnsafeUncOrDevicePrefix(trimmed)) return null
+        if (trimmed.startsWith("file:", ignoreCase = true)) {
+            val candidate = LocalPathSecurity.parseSafeLocalFile(trimmed) ?: return null
+            resolveContainedMediaFile(candidate)?.let { return it }
+            if (LocalPathSecurity.isDeniedInternalAssetName(candidate.name)) return null
+        } else if (LocalPathSecurity.hasNtfsAdsColon(trimmed) &&
+            !trimmed.startsWith(MediaReferencePrefix) &&
+            !trimmed.startsWith("http://") &&
+            !trimmed.startsWith("https://") &&
+            !trimmed.startsWith("data:") &&
+            !trimmed.startsWith("content://")
+        ) {
+            return null
+        }
         val name = if (reference.startsWith(MediaReferencePrefix)) {
             val id = reference.removePrefix(MediaReferencePrefix).replace('/', '-')
             if (id.matches(StoredId)) readAtomic(File(directory, ".$id")) else null
         } else record(reference)?.optString("file")
-        return name?.takeIf { it.matches(OriginalName) }?.let { File(directory, it) }?.takeIf(File::isFile)
+        return name?.takeIf { it.matches(OriginalName) }
+            ?.let { resolveContainedMediaFile(File(directory, it)) }
+    }
+
+    private fun resolveContainedMediaFile(candidate: File): File? {
+        val candidatePath = runCatching { candidate.toPath() }.getOrNull() ?: return null
+        if (LocalPathSecurity.hasUncPathRoot(candidatePath) || LocalPathSecurity.hasNtfsAdsColon(candidatePath)) {
+            return null
+        }
+        val realPath = runCatching { candidatePath.toRealPath() }.getOrNull() ?: return null
+        if (LocalPathSecurity.hasNtfsAdsColon(realPath) || LocalPathSecurity.isDeniedInternalAssetFile(realPath)) {
+            return null
+        }
+        if (!Files.isRegularFile(realPath)) return null
+        val allowedRoots = listOf(upload, directory).mapNotNull { root ->
+            runCatching { root.toPath().toRealPath() }.getOrNull()
+        }
+        val matchedRoot = allowedRoots.firstOrNull { root -> realPath.startsWith(root) && realPath != root }
+            ?: return null
+        if (hasHiddenInternalSegment(matchedRoot, realPath)) return null
+        return realPath.toFile()
+    }
+
+    private fun hasHiddenInternalSegment(root: Path, target: Path): Boolean {
+        val rel = root.relativize(target)
+        for (i in 0 until rel.nameCount) {
+            val seg = rel.getName(i).toString()
+            val isDirSegment = i < rel.nameCount - 1
+            if (isDirSegment && seg == AttachmentRepository.ImageDraftDirName) continue
+            if (seg.startsWith(".")) return true
+        }
+        return false
     }
 
     fun remote(reference: String): String? {

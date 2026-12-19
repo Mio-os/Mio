@@ -257,11 +257,13 @@ mod tests {
         for d in [&default_dir, &explicit_cwd, &named_ws_dir, &fallback_dir] {
             fs::create_dir_all(d).unwrap();
         }
-        let ws_store = WorkspaceStore::open(root.join("workspaces.json"), &default_dir);
+        let data_dir = root.join("data");
+        let ws_store = WorkspaceStore::open(data_dir.join("workspaces.json"), &default_dir)
+            .with_data_dir(&data_dir);
         let ws = ws_store
             .create("Project", &named_ws_dir.to_string_lossy())
             .unwrap();
-        let we_store = WorkEnvStore::open(&root, default_dir.clone());
+        let we_store = WorkEnvStore::open(&data_dir, default_dir.clone());
 
         // 1. 合法 workspaceCwd 优先于 workspaceId
         let cfg1 = EffectiveSessionConfig::merge(

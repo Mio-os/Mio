@@ -1,4 +1,12 @@
+use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
+
+/// 对两个口令/令牌先计算定长 SHA-256 摘要再用 `subtle::ConstantTimeEq` 恒定时间比对，彻底消除长度侧信道泄漏。
+pub(crate) fn constant_time_digest_eq(expected: &str, actual: &str) -> bool {
+    let expected_digest = Sha256::digest(expected.as_bytes());
+    let actual_digest = Sha256::digest(actual.as_bytes());
+    bool::from(expected_digest.as_slice().ct_eq(actual_digest.as_slice()))
+}
 
 #[derive(Clone)]
 pub struct ServerAuth {
@@ -47,9 +55,7 @@ impl ServerAuth {
         if provided.is_empty() {
             return false;
         }
-        let expected = self.expected_token.as_bytes();
-        let actual = provided.as_bytes();
-        expected.len() == actual.len() && bool::from(expected.ct_eq(actual))
+        constant_time_digest_eq(&self.expected_token, provided)
     }
 }
 

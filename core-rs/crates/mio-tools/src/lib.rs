@@ -388,13 +388,27 @@ mod tests {
         assert_eq!(list[0].description, "Helps with Rust");
         assert!(skills.prompt_catalog().contains("rust-helper"));
 
-        let ws_store = WorkspaceStore::open(dir.join("workspaces.json"), dir.join("default_ws"));
+        let data_dir = dir.join("data");
+        std::fs::create_dir_all(data_dir.join("databases")).unwrap();
+        let ws_store = WorkspaceStore::open(
+            data_dir.join("workspaces.json"),
+            data_dir.join("default_ws"),
+        )
+        .with_data_dir(&data_dir);
         assert_eq!(ws_store.list().len(), 1);
-        let created = ws_store.create("ProjectA", &dir.to_string_lossy()).unwrap();
+        let project_a = dir.join("project_a");
+        std::fs::create_dir_all(&project_a).unwrap();
+        assert!(ws_store.create("BadDataDir", &data_dir.to_string_lossy()).is_err());
+        assert!(ws_store.create("BadAncestor", &dir.to_string_lossy()).is_err());
+        assert!(ws_store
+            .create("BadSubDir", &data_dir.join("databases").to_string_lossy())
+            .is_err());
+        assert!(ws_store.create("BadUnc", r"\\attacker\share\ws").is_err());
+        let created = ws_store.create("ProjectA", &project_a.to_string_lossy()).unwrap();
         assert_eq!(ws_store.list().len(), 2);
         assert!(ws_store.delete(&created.id).unwrap());
         // 删记录绝不删磁盘目录
-        assert!(dir.exists());
+        assert!(project_a.exists());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -116,7 +116,10 @@ pub fn build_router_with_web(state: Arc<AppState>, web_cfg: WebRuntimeConfig) ->
         ));
 
     let api = Router::new()
-        .merge(web_auth::auth_routes(auth_state))
+        .merge(
+            web_auth::auth_routes(auth_state)
+                .layer(middleware::from_fn(normalize_extractor_error_middleware)),
+        )
         .merge(protected_api);
 
     let mut root = Router::new().nest(API_PREFIX, api);
@@ -188,6 +191,13 @@ async fn bearer_auth_middleware(
         return resp;
     }
 
+    let resp = next.run(req).await;
+    let mut resp = normalize_extractor_error(resp).await;
+    attach_protocol_header(&mut resp);
+    resp
+}
+
+async fn normalize_extractor_error_middleware(req: Request, next: Next) -> Response {
     let resp = next.run(req).await;
     let mut resp = normalize_extractor_error(resp).await;
     attach_protocol_header(&mut resp);

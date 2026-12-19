@@ -228,7 +228,7 @@ class RawAssetSecurityTest {
         }
 
         val manager = PluginManager(pluginsRoot)
-        manager.installFrom(staging, existingToolNames = emptySet(), removeSource = true)
+        manager.installFrom(staging, existingToolNames = emptySet(), removeSource = false)
         File(pluginsRoot, "csp_demo/.data/secret.json").apply {
             parentFile?.mkdirs()
             writeText("""{"secret":true}""")

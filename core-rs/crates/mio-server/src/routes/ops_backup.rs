@@ -53,10 +53,34 @@ impl Drop for TempBackupFileGuard {
     }
 }
 
-/// Rust 按字段声明顺序 drop：`file` 必定先同步关闭 Windows 文件句柄，`guard` 才调用 `remove_file`。
+/// Rust 按字段声明顺序 drop：`file` 必定先同步关闭 Windows 文件句柄，`guard` 删除临时文件，最后 `_lock` 释放并发备份锁。
 struct GuardedBackupFile {
     file: std::sync::Mutex<Option<std::fs::File>>,
     guard: std::sync::Mutex<Option<TempBackupFileGuard>>,
+    _lock: Option<tokio::sync::OwnedMutexGuard<()>>,
+}
+
+#[derive(Debug)]
+enum BackupUploadError {
+    TooLarge(String),
+    Other(String),
+}
+
+impl BackupUploadError {
+    fn into_response(self) -> Response {
+        match self {
+            Self::TooLarge(msg) => (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                Json(ApiError::new("PAYLOAD_TOO_LARGE", msg)),
+            )
+                .into_response(),
+            Self::Other(msg) => (
+                StatusCode::BAD_REQUEST,
+                Json(ApiError::new("BACKUP_ERROR", msg)),
+            )
+                .into_response(),
+        }
+    }
 }
 
 fn backup_conflict_response() -> Response {
@@ -75,7 +99,7 @@ async fn stream_body_to_temp_file(
     prefix: &str,
     body: Body,
     max_bytes: usize,
-) -> Result<(std::path::PathBuf, TempBackupFileGuard), String> {
+) -> Result<(std::path::PathBuf, TempBackupFileGuard), BackupUploadError> {
     let dir = data_dir.to_path_buf();
     let tmp_path = dir.join(format!("{prefix}-{}.zip", uuid::Uuid::new_v4()));
     let path_for_create = tmp_path.clone();
@@ -87,21 +111,28 @@ async fn stream_body_to_temp_file(
         Ok(Arc::new(GuardedBackupFile {
             file: std::sync::Mutex::new(Some(file)),
             guard: std::sync::Mutex::new(Some(guard)),
+            _lock: None,
         }))
     })
     .await
-    .map_err(|e| format!("创建临时备份上传文件任务异常：{e}"))??;
+    .map_err(|e| BackupUploadError::Other(format!("创建临时备份上传文件任务异常：{e}")))?
+    .map_err(BackupUploadError::Other)?;
 
     let mut stream = body.into_data_stream();
     let mut total: usize = 0;
     while let Some(chunk) = stream.next().await {
-        let bytes = chunk.map_err(|e| format!("读取上传备份流失败：{e}"))?;
+        let bytes = chunk.map_err(|e| BackupUploadError::Other(format!("读取上传备份流失败：{e}")))?;
         total = total.saturating_add(bytes.len());
         if total > max_bytes {
-            return Err(format!(
-                "上传备份文件超出安全上限（最大 {} MiB）",
-                max_bytes / (1024 * 1024)
-            ));
+            let msg = if max_bytes >= 1024 * 1024 {
+                format!(
+                    "上传备份文件超出安全上限（最大 {} MiB）",
+                    max_bytes / (1024 * 1024)
+                )
+            } else {
+                format!("上传备份文件超出安全上限（最大 {max_bytes} 字节）")
+            };
+            return Err(BackupUploadError::TooLarge(msg));
         }
         let writer_ref = writer.clone();
         tokio::task::spawn_blocking(move || -> Result<(), String> {
@@ -116,7 +147,8 @@ async fn stream_body_to_temp_file(
                 .map_err(|e| format!("写入临时备份文件失败：{e}"))
         })
         .await
-        .map_err(|e| format!("写入临时备份文件任务异常：{e}"))??;
+        .map_err(|e| BackupUploadError::Other(format!("写入临时备份文件任务异常：{e}")))?
+        .map_err(BackupUploadError::Other)?;
     }
 
     let writer_close = writer.clone();
@@ -139,7 +171,8 @@ async fn stream_body_to_temp_file(
             .ok_or_else(|| "临时备份文件守卫缺失".to_string())
     })
     .await
-    .map_err(|e| format!("关闭临时备份文件任务异常：{e}"))??;
+    .map_err(|e| BackupUploadError::Other(format!("关闭临时备份文件任务异常：{e}")))?
+    .map_err(BackupUploadError::Other)?;
     Ok((tmp_path, guard))
 }
 
@@ -154,13 +187,7 @@ async fn inspect_backup(State(state): State<Arc<AppState>>, body: Body) -> Respo
     .await
     {
         Ok(v) => v,
-        Err(e) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(ApiError::new("BACKUP_ERROR", e)),
-            )
-                .into_response();
-        }
+        Err(err) => return err.into_response(),
     };
     match tokio::task::spawn_blocking(move || {
         let _guard = guard;
@@ -191,7 +218,6 @@ async fn export_backup(State(state): State<Arc<AppState>>) -> Response {
     let out_for_task = out_path.clone();
     let export_guard = TempBackupFileGuard(out_path.clone());
     match tokio::task::spawn_blocking(move || {
-        let _lock = lock_guard;
         match BackupEngine::export_to_file_with_db_dir(
             &data_dir,
             &databases_dir,
@@ -199,16 +225,17 @@ async fn export_backup(State(state): State<Arc<AppState>>) -> Response {
             &cancel,
             &out_for_task,
         ) {
-            Ok(manifest) => Ok((manifest, export_guard)),
+            Ok(manifest) => Ok((manifest, export_guard, lock_guard)),
             Err(e) => {
                 drop(export_guard);
+                drop(lock_guard);
                 Err(e)
             }
         }
     })
     .await
     {
-        Ok(Ok((_manifest, guard))) => {
+        Ok(Ok((_manifest, guard, lock_guard))) => {
             let open_path = out_path.clone();
             let opened =
                 tokio::task::spawn_blocking(move || -> std::io::Result<(u64, Arc<GuardedBackupFile>)> {
@@ -219,6 +246,7 @@ async fn export_backup(State(state): State<Arc<AppState>>) -> Response {
                         Arc::new(GuardedBackupFile {
                             file: std::sync::Mutex::new(Some(file)),
                             guard: std::sync::Mutex::new(Some(guard)),
+                            _lock: Some(lock_guard),
                         }),
                     ))
                 })
@@ -293,13 +321,7 @@ async fn import_backup(State(state): State<Arc<AppState>>, body: Body) -> Respon
     .await
     {
         Ok(v) => v,
-        Err(e) => {
-            return (
-                StatusCode::BAD_REQUEST,
-                Json(ApiError::new("BACKUP_ERROR", e)),
-            )
-                .into_response();
-        }
+        Err(err) => return err.into_response(),
     };
     match tokio::task::spawn_blocking(move || {
         let _lock = lock_guard;
@@ -326,4 +348,33 @@ async fn import_backup(State(state): State<Arc<AppState>>, body: Body) -> Respon
 async fn cancel_backup(State(state): State<Arc<AppState>>) -> Response {
     state.kernel.cancel_backup();
     Json(BoolResponseDto { ok: true }).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn backup_upload_exceeding_max_bytes_returns_413_and_cleans_temp_file() {
+        let dir = std::env::temp_dir().join(format!("mio-backup-413-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let err = stream_body_to_temp_file(&dir, ".mio-backup-cap", Body::from(vec![b'Z'; 64]), 16)
+            .await
+            .err()
+            .expect("upload > max_bytes must fail");
+        let resp = err.into_response();
+        assert_eq!(resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+        let leftover: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().to_string())
+            .collect();
+        assert!(
+            leftover.is_empty(),
+            "oversized upload must not leak temp zip: {leftover:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

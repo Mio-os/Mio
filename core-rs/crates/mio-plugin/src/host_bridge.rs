@@ -1,5 +1,6 @@
 //! 插件宿主桥公共协议、细粒度域名白名单、私有 KV 仓库、HTTP 执行器与单源 `mio.*` JS 异步代理代码。
 
+pub use crate::kv_store::{PluginKvStore, MAX_KV_TOTAL_BYTES};
 use crate::ssrf::{check_literal_host_ssrf, validate_resolved_dns_ssrf};
 use async_trait::async_trait;
 use base64::Engine;
@@ -12,7 +13,6 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-pub const MAX_KV_TOTAL_BYTES: usize = 512 * 1024;
 pub const MAX_HTTP_BODY_BYTES: usize = 2 * 1024 * 1024;
 pub const DEFAULT_HTTP_TIMEOUT_MS: u64 = 20_000;
 pub const MIN_HTTP_TIMEOUT_MS: u64 = 1_000;
@@ -393,79 +393,6 @@ impl PluginHostDispatcher for StandalonePluginDispatcher {
     }
 }
 
-/// 按 `pluginId` 严格隔离的持久化 KV 存储（单插件 512 KiB 总限额，原子落盘）。
-pub struct PluginKvStore {
-    data_root: PathBuf,
-    lock: Mutex<()>,
-}
-
-impl PluginKvStore {
-    pub fn open(data_root: impl Into<PathBuf>) -> Self {
-        let data_root = data_root.into();
-        let _ = fs::create_dir_all(&data_root);
-        Self {
-            data_root,
-            lock: Mutex::new(()),
-        }
-    }
-
-    fn kv_path(&self, plugin_id: &str) -> PathBuf {
-        self.data_root.join(plugin_id).join("kv.json")
-    }
-
-    fn load_map(&self, plugin_id: &str) -> BTreeMap<String, String> {
-        let p = self.kv_path(plugin_id);
-        fs::read_to_string(&p)
-            .ok()
-            .and_then(|raw| serde_json::from_str(&raw).ok())
-            .unwrap_or_default()
-    }
-
-    fn save_map(&self, plugin_id: &str, map: &BTreeMap<String, String>) -> Result<(), String> {
-        let encoded = serde_json::to_string(map).map_err(|e| e.to_string())?;
-        if encoded.len() > MAX_KV_TOTAL_BYTES {
-            return Err(format!(
-                "插件 KV 存储超出上限（{} > {} 字节）",
-                encoded.len(),
-                MAX_KV_TOTAL_BYTES
-            ));
-        }
-        let p = self.kv_path(plugin_id);
-        if let Some(parent) = p.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        let tmp = p.with_extension("json.tmp");
-        fs::write(&tmp, encoded.as_bytes()).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &p).map_err(|e| e.to_string())
-    }
-
-    pub fn get(&self, plugin_id: &str, key: &str) -> Option<String> {
-        let _g = self.lock.lock().ok()?;
-        self.load_map(plugin_id).get(key).cloned()
-    }
-
-    pub fn set(&self, plugin_id: &str, key: &str, value: &str) -> Result<(), String> {
-        let _g = self.lock.lock().map_err(|_| "kv lock poisoned".to_string())?;
-        let mut map = self.load_map(plugin_id);
-        map.insert(key.to_string(), value.to_string());
-        self.save_map(plugin_id, &map)
-    }
-
-    pub fn remove(&self, plugin_id: &str, key: &str) -> Result<(), String> {
-        let _g = self.lock.lock().map_err(|_| "kv lock poisoned".to_string())?;
-        let mut map = self.load_map(plugin_id);
-        map.remove(key);
-        self.save_map(plugin_id, &map)
-    }
-
-    pub fn keys(&self, plugin_id: &str) -> Vec<String> {
-        let Ok(_g) = self.lock.lock() else {
-            return Vec::new();
-        };
-        self.load_map(plugin_id).keys().cloned().collect()
-    }
-}
-
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginHttpBodyMedia {
@@ -475,7 +402,7 @@ pub struct PluginHttpBodyMedia {
     pub length: Option<u64>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PluginHttpMultipartPart {
     pub name: String,
@@ -586,33 +513,33 @@ impl PluginHttpClient {
                 .request(method.clone(), current_url.clone())
                 .headers(hmap.clone())
                 .timeout(timeout);
-            if let Some((bytes, mime)) = pending_media.take() {
+            if let Some((bytes, mime)) = pending_media.as_ref() {
                 if let Some(ct) = mime {
-                    builder = builder.header(reqwest::header::CONTENT_TYPE, ct);
+                    builder = builder.header(reqwest::header::CONTENT_TYPE, ct.clone());
                 }
-                builder = builder.body(bytes);
-            } else if let Some(parts) = pending_multipart.take() {
+                builder = builder.body(bytes.clone());
+            } else if let Some(parts) = pending_multipart.as_ref() {
                 let mut form = reqwest::multipart::Form::new();
                 for p in parts {
-                    if let Some(b64) = p.base64 {
+                    if let Some(b64) = &p.base64 {
                         let data = base64::engine::general_purpose::STANDARD
                             .decode(b64.trim())
                             .map_err(|e| format!("multipart base64 解码失败：{e}"))?;
                         let mut part = reqwest::multipart::Part::bytes(data)
-                            .file_name(p.file_name.unwrap_or_else(|| "file.bin".to_string()));
-                        if let Some(ct) = p.content_type {
+                            .file_name(p.file_name.clone().unwrap_or_else(|| "file.bin".to_string()));
+                        if let Some(ct) = &p.content_type {
                             part = part
-                                .mime_str(&ct)
+                                .mime_str(ct)
                                 .map_err(|e| format!("multipart MIME 非法：{e}"))?;
                         }
-                        form = form.part(p.name, part);
+                        form = form.part(p.name.clone(), part);
                     } else {
-                        form = form.text(p.name, p.value.unwrap_or_default());
+                        form = form.text(p.name.clone(), p.value.clone().unwrap_or_default());
                     }
                 }
                 builder = builder.multipart(form);
-            } else if let Some(body) = pending_body.take() {
-                builder = builder.body(body);
+            } else if let Some(body) = pending_body.as_ref() {
+                builder = builder.body(body.clone());
             }
 
             let r = builder
@@ -634,8 +561,15 @@ impl PluginHttpClient {
                 let validated =
                     validate_url_permission(permissions, "http", next_url.as_str(), &["http", "https"])?;
                 validate_resolved_dns_ssrf(&validated, permissions, "http").await?;
-                if matches!(r.status().as_u16(), 301..=303) && method != reqwest::Method::HEAD {
-                    method = reqwest::Method::GET;
+                if matches!(r.status().as_u16(), 301..=303) {
+                    if method != reqwest::Method::HEAD {
+                        method = reqwest::Method::GET;
+                    }
+                    pending_media = None;
+                    pending_multipart = None;
+                    pending_body = None;
+                    hmap.remove(reqwest::header::CONTENT_LENGTH);
+                    hmap.remove(reqwest::header::CONTENT_TYPE);
                 }
                 // 跨源重定向自动剥离 Authorization / Cookie 防凭据泄漏
                 if validated.origin() != current_url.origin() {

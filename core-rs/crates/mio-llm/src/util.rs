@@ -3,7 +3,7 @@ use base64::Engine;
 use mio_model::{Provider, ProviderType, VideoInputFormat};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
-use std::path::Path;
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::{Arc, RwLock};
 
 /// 可选宿主机图片编解码回调（如 Android `AndroidMediaCodec`：EXIF 纠偏 + 1568px/2MP 缩放 + HEIC→JPEG）。
@@ -268,11 +268,50 @@ pub fn encode_image_bytes(
     Some((mime, b64))
 }
 
+fn is_verbatim_local_drive_str(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix(r"\\?\") else {
+        return false;
+    };
+    let b = rest.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/')
+}
+
+fn has_unsafe_local_media_components(path: &Path) -> bool {
+    let raw = path.to_string_lossy();
+    if raw.contains('\0')
+        || raw.starts_with("//")
+        || raw.starts_with(r"\/")
+        || raw.starts_with(r"/\")
+        || (raw.starts_with(r"\\") && !is_verbatim_local_drive_str(&raw))
+    {
+        return true;
+    }
+    path.components().any(|c| match c {
+        Component::ParentDir => true,
+        Component::Prefix(p) => matches!(
+            p.kind(),
+            Prefix::UNC(_, _)
+                | Prefix::VerbatimUNC(_, _)
+                | Prefix::DeviceNS(_)
+                | Prefix::Verbatim(_)
+        ),
+        Component::Normal(seg) => seg.to_string_lossy().contains(':'),
+        _ => false,
+    })
+}
+
 fn is_safe_local_media_path(path: &Path) -> bool {
-    path.is_absolute()
-        && !path
-            .components()
-            .any(|c| matches!(c, std::path::Component::ParentDir))
+    path.is_absolute() && !has_unsafe_local_media_components(path)
+}
+
+/// 在任何 `std::fs::metadata` 之前，拦截 UNC、混合斜杠、设备命名空间、非空 authority `file://` 与 NTFS ADS `:`。
+pub fn parse_safe_local_media_path(raw: &str) -> Option<PathBuf> {
+    let stripped = strip_file_uri(raw);
+    if stripped.is_empty() {
+        return None;
+    }
+    let path = PathBuf::from(stripped);
+    is_safe_local_media_path(&path).then_some(path)
 }
 
 fn read_file_header(path: &Path, max_bytes: usize) -> Option<Vec<u8>> {
@@ -325,10 +364,7 @@ pub fn sniff_valid_video_mime(bytes: &[u8]) -> Option<&'static str> {
 /// 先执行 `..` 路径防穿越、20 MiB 体积硬上限与文件头魔数白名单校验，
 /// 再优先走宿主机编解码器（EXIF 纠偏 + 缩放 + HEIC→JPEG），回落有界读取 + 魔数嗅探。
 pub fn encode_image_file(path: &Path, mime_hint: Option<&str>) -> Option<(String, String)> {
-    if path
-        .components()
-        .any(|c| matches!(c, std::path::Component::ParentDir))
-    {
+    if has_unsafe_local_media_components(path) {
         return None;
     }
     let meta = std::fs::metadata(path).ok()?;
@@ -375,11 +411,9 @@ pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
         );
         return None;
     }
-    // 仅允许规范绝对路径（支持 `file:///` 与绝对裸路径），严格拒收相对路径与含 `..` 的路径穿越样本
-    let local_str = strip_file_uri(&img.url);
-    let path = std::path::Path::new(&local_str);
-    if is_safe_local_media_path(path) {
-        if let Some(encoded) = encode_image_file(path, img.mime_type.as_deref()) {
+    // 仅允许规范绝对本地路径（拒绝 UNC / 非空 authority `file://` / 设备路径 / NTFS ADS / `..`）
+    if let Some(path) = parse_safe_local_media_path(&img.url) {
+        if let Some(encoded) = encode_image_file(&path, img.mime_type.as_deref()) {
             return Some(encoded);
         }
     }
@@ -452,17 +486,15 @@ fn read_inline_video(video: &PromptVideo, remaining: usize) -> Option<Vec<u8>> {
     if !video.mime.eq_ignore_ascii_case("video/mp4") || remaining == 0 {
         return None;
     }
-    let local_path = strip_file_uri(&video.url);
-    let path = std::path::Path::new(&local_path);
-    if !is_safe_local_media_path(path) {
+    let Some(path) = parse_safe_local_media_path(&video.url) else {
         tracing::warn!(
             url = %image_url_log_preview(&video.url),
-            "视频附件路径非规范绝对路径或包含路径穿越，发往模型前已跳过"
+            "视频附件路径非安全本地绝对路径（拦截 UNC/设备/ADS/路径穿越），发往模型前已跳过"
         );
         return None;
-    }
+    };
     let cap = remaining.min(MAX_INLINE_VIDEO_BYTES);
-    let bytes = read_bounded_file(path, cap)?;
+    let bytes = read_bounded_file(&path, cap)?;
     if sniff_valid_video_mime(&bytes).is_none() {
         tracing::warn!(
             url = %image_url_log_preview(&video.url),
@@ -473,21 +505,51 @@ fn read_inline_video(video: &PromptVideo, remaining: usize) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// 跨平台剥离 `file://` URI 并解码 `%XX` 百分号转义（Windows `file:///D:/My%20File` -> `D:/My File`）。
+/// 跨平台剥离 `file://` URI 并解码 `%XX` 百分号转义（Windows `file:///D:/My%20File` -> `D:/My File`）；
+/// 对 UNC、混合斜杠、设备路径、非空 authority `file://host/...` 与 NTFS ADS `:` 返回空串，避免后续触发 SMB 出站。
 pub fn strip_file_uri(raw: &str) -> String {
     let trimmed = raw.trim();
-    if let Some(rest) = trimmed.strip_prefix("file:///") {
-        let decoded = percent_decode_path(rest);
-        let b = decoded.as_bytes();
-        if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
-            return decoded;
+    if trimmed.is_empty()
+        || trimmed.contains('\0')
+        || trimmed.starts_with("//")
+        || trimmed.starts_with(r"\/")
+        || trimmed.starts_with(r"/\")
+        || (trimmed.starts_with(r"\\") && !is_verbatim_local_drive_str(trimmed))
+    {
+        return String::new();
+    }
+    let candidate = if trimmed
+        .as_bytes()
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"file://"))
+    {
+        let after_scheme = &trimmed[7..];
+        if !after_scheme.starts_with('/') {
+            return String::new();
         }
-        return format!("/{decoded}");
+        let decoded = percent_decode_path(after_scheme);
+        if decoded.contains('\0') {
+            return String::new();
+        }
+        let Some(rest) = decoded.strip_prefix('/') else {
+            return String::new();
+        };
+        if rest.is_empty() || rest.starts_with('/') || rest.starts_with('\\') {
+            return String::new();
+        }
+        let b = rest.as_bytes();
+        if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+            rest.to_string()
+        } else {
+            format!("/{rest}")
+        }
+    } else {
+        trimmed.to_string()
+    };
+    if has_unsafe_local_media_components(Path::new(&candidate)) {
+        return String::new();
     }
-    if let Some(rest) = trimmed.strip_prefix("file://") {
-        return percent_decode_path(rest);
-    }
-    trimmed.to_string()
+    candidate
 }
 
 fn percent_decode_path(s: &str) -> String {
@@ -832,5 +894,52 @@ mod tests {
         assert!(read_inline_video(&big_vid, MAX_INLINE_VIDEO_BYTES * 2).is_none());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn strip_file_uri_and_media_loaders_reject_unc_authority_device_and_ads_paths() {
+        for unsafe_uri in [
+            r"\\attacker\share\x.png",
+            "//attacker/share/x.png",
+            r"\/attacker\share\x.png",
+            r"/\attacker/share/x.png",
+            r"\\.\pipe\x.png",
+            r"\\?\UNC\attacker\share\x.png",
+            "file://attacker/share/x.png",
+            "FILE://attacker/share/x.png",
+            "file:////attacker/share/x.png",
+            "file:///%5cattacker/share/x.png",
+            r"D:\tmp\x.png:Zone.Identifier",
+        ] {
+            assert!(
+                strip_file_uri(unsafe_uri).is_empty(),
+                "strip_file_uri must reject {unsafe_uri}"
+            );
+            assert!(
+                parse_safe_local_media_path(unsafe_uri).is_none(),
+                "parse_safe_local_media_path must reject {unsafe_uri}"
+            );
+            let img = PromptImage {
+                url: unsafe_uri.to_string(),
+                mime_type: Some("image/png".into()),
+                base64_data: None,
+            };
+            assert!(
+                encode_image_inline(&img).is_none(),
+                "encode_image_inline must reject {unsafe_uri}"
+            );
+            let vid = PromptVideo {
+                url: unsafe_uri.to_string(),
+                mime: "video/mp4".into(),
+            };
+            assert!(
+                read_inline_video(&vid, MAX_INLINE_VIDEO_BYTES).is_none(),
+                "read_inline_video must reject {unsafe_uri}"
+            );
+        }
+
+        // 正例：标准本地 file:/// 与 canonicalize 产出的本地盘符路径仍正常放行
+        assert_eq!(strip_file_uri("file:///D:/My%20File/a.png"), "D:/My File/a.png");
+        assert_eq!(strip_file_uri("file:///tmp/a.png"), "/tmp/a.png");
     }
 }

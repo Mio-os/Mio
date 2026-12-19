@@ -36,6 +36,21 @@ struct PrivilegedExecOutcomeDto {
     timed_out: bool,
 }
 
+/// 过滤不可信 `extra_env`：阻断敏感凭据、`LD_*`/`DYLD_*`/`PROOT_*` 劫持变量及含 `\0`/`=` 的非法键值。
+pub(crate) fn is_allowed_android_extra_env(key: &str, value: &str) -> bool {
+    if key.is_empty() || key.contains('\0') || key.contains('=') || value.contains('\0') {
+        return false;
+    }
+    if SENSITIVE_ENV_VARS
+        .iter()
+        .any(|s| s.eq_ignore_ascii_case(key))
+    {
+        return false;
+    }
+    let upper = key.to_ascii_uppercase();
+    !(upper.starts_with("LD_") || upper.starts_with("DYLD_") || upper.starts_with("PROOT_"))
+}
+
 pub struct AndroidProotSandboxExecutor {
     dispatcher: Arc<dyn AndroidBridgeDispatcher>,
 }
@@ -97,7 +112,7 @@ impl AndroidProotSandboxExecutor {
             cmd.env(k, v);
         }
         for (k, v) in &spec.extra_env {
-            if !SENSITIVE_ENV_VARS.iter().any(|s| s.eq_ignore_ascii_case(k)) {
+            if is_allowed_android_extra_env(k, v) {
                 cmd.env(k, v);
             }
         }
@@ -200,5 +215,36 @@ impl SandboxExecutor for AndroidProotSandboxExecutor {
             output: dto.output,
             timed_out: dto.timed_out,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn android_extra_env_blocks_linker_proot_and_malformed_vars() {
+        for (k, v) in [
+            ("LD_PRELOAD", "/data/local/tmp/evil.so"),
+            ("LD_LIBRARY_PATH", "/tmp"),
+            ("ld_audit", "evil.so"),
+            ("DYLD_INSERT_LIBRARIES", "/tmp/evil.dylib"),
+            ("PROOT_LOADER", "/tmp/evil_loader"),
+            ("PROOT_NO_SECCOMP", "1"),
+            ("proot_tmp_dir", "/tmp"),
+            ("OPENAI_API_KEY", "sk-secret"),
+            ("MIO_SERVER_TOKEN", "tok"),
+            ("", "x"),
+            ("FOO=BAR", "1"),
+            ("FOO\0BAR", "1"),
+            ("SAFE_KEY", "val\0evil"),
+        ] {
+            assert!(
+                !is_allowed_android_extra_env(k, v),
+                "must block extra_env {k:?}={v:?}"
+            );
+        }
+        assert!(is_allowed_android_extra_env("APP_ENV", "production"));
+        assert!(is_allowed_android_extra_env("CUSTOM_OPT", "a=b"));
     }
 }
