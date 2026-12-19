@@ -7,9 +7,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use mio_model::{
-    invalidate_scopes, AppendUserDto, AttachmentRefQueryDto, BatchPinnedDto, BoolResponseDto,
-    ChatSession, EditPartsDto, IdListDto, NameDto, RenameDto, SessionBranchResponseDto,
-    SetPinnedDto, TimelineWindowRequest, UnfoldSummaryDto,
+    error_codes, invalidate_scopes, ApiError, AppendUserDto, AttachmentRefQueryDto,
+    BatchPinnedDto, BoolResponseDto, ChatSession, EditPartsDto, IdListDto, NameDto, RenameDto,
+    SessionBranchResponseDto, SetPinnedDto, TimelineWindowRequest, UnfoldSummaryDto,
 };
 use serde::Deserialize;
 use std::sync::Arc;
@@ -395,7 +395,39 @@ async fn versions_of(State(state): State<Arc<AppState>>, Path(id): Path<String>)
     }
 }
 
+async fn reject_if_message_session_running(
+    state: &AppState,
+    msg_id: &str,
+    action: &str,
+) -> Option<Response> {
+    let mid = msg_id.to_string();
+    let sid = state
+        .kernel
+        .db()
+        .run_blocking(move |db| db.get_message_session_id(&mid))
+        .await
+        .ok()
+        .flatten()?;
+    if state.kernel.is_session_running(&sid).await {
+        Some(
+            (
+                StatusCode::CONFLICT,
+                Json(ApiError::new(
+                    error_codes::CONFLICT,
+                    format!("会话正在运行中，无法{action}"),
+                )),
+            )
+                .into_response(),
+        )
+    } else {
+        None
+    }
+}
+
 async fn select_version(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    if let Some(resp) = reject_if_message_session_running(&state, &id, "切换版本").await {
+        return resp;
+    }
     match state
         .kernel
         .db()
@@ -421,6 +453,9 @@ async fn edit_message(
     Path(id): Path<String>,
     Json(body): Json<EditPartsDto>,
 ) -> Response {
+    if let Some(resp) = reject_if_message_session_running(&state, &id, "编辑消息").await {
+        return resp;
+    }
     match state
         .kernel
         .db()
@@ -441,6 +476,9 @@ async fn edit_message(
 }
 
 async fn delete_message(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    if let Some(resp) = reject_if_message_session_running(&state, &id, "删除消息").await {
+        return resp;
+    }
     match state
         .kernel
         .db()
@@ -461,6 +499,9 @@ async fn delete_message(State(state): State<Arc<AppState>>, Path(id): Path<Strin
 }
 
 async fn reset_after(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    if let Some(resp) = reject_if_message_session_running(&state, &id, "重置后续消息").await {
+        return resp;
+    }
     match state
         .kernel
         .db()
@@ -484,6 +525,11 @@ async fn unfold_summary(
     State(state): State<Arc<AppState>>,
     Json(body): Json<UnfoldSummaryDto>,
 ) -> Response {
+    if let Some(resp) =
+        reject_if_message_session_running(&state, &body.summary_id, "展开摘要").await
+    {
+        return resp;
+    }
     match state
         .kernel
         .db()
