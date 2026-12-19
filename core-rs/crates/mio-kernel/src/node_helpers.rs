@@ -731,15 +731,22 @@ fn count_dir_files(dir: &Path) -> (i32, i64) {
     if !dir.is_dir() {
         return (0, 0);
     }
+    const MAX_ORPHAN_SCAN_ENTRIES: usize = 50_000;
     let mut count = 0i32;
     let mut bytes = 0i64;
+    let mut visited = 0usize;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(cur) = stack.pop() {
         let Ok(rd) = fs::read_dir(&cur) else { continue };
         for item in rd.flatten() {
+            visited += 1;
+            if visited > MAX_ORPHAN_SCAN_ENTRIES {
+                return (count, bytes);
+            }
             let p = item.path();
-            if let Ok(m) = item.metadata() {
-                if m.is_dir() {
+            if let Ok(m) = fs::symlink_metadata(&p) {
+                let ft = m.file_type();
+                if !ft.is_symlink() && ft.is_dir() {
                     stack.push(p);
                 } else {
                     count += 1;

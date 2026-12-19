@@ -371,12 +371,21 @@ impl WorkEnvStore {
         if !root.is_dir() {
             return WorkEnvStats::default();
         }
+        const MAX_WORKENV_STATS_ENTRIES: usize = 50_000;
         let mut file_count = 0i32;
         let mut total_bytes = 0i64;
+        let mut visited = 0usize;
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             let Ok(rd) = fs::read_dir(&dir) else { continue };
             for item in rd.flatten() {
+                visited += 1;
+                if visited > MAX_WORKENV_STATS_ENTRIES {
+                    return WorkEnvStats {
+                        file_count,
+                        total_bytes,
+                    };
+                }
                 let p = item.path();
                 if let Ok(m) = fs::symlink_metadata(&p) {
                     let ft = m.file_type();
