@@ -221,11 +221,13 @@ pub fn put_session_config_materialized(
         .and_then(Value::as_str)
         .map(str::trim)
         .unwrap_or("");
-    put_agent_config(conn, SCOPE_SESSION, session_id, &materialized)?;
-    conn.execute(
+    let tx = conn.unchecked_transaction()?;
+    put_agent_config(&tx, SCOPE_SESSION, session_id, &materialized)?;
+    tx.execute(
         "UPDATE session SET workspace_cwd = ?1, workspace_binding_id = ?2, updated_at = ?3 WHERE id = ?4",
         params![next_cwd, next_bid, now_ms(), session_id],
     )?;
+    tx.commit()?;
     Ok(Ok(materialized))
 }
 
@@ -285,11 +287,13 @@ pub fn reset_session_config_to_workspace(
             Value::String(preserved_bid.clone()),
         );
     }
-    put_agent_config(conn, SCOPE_SESSION, session_id, &effective)?;
-    conn.execute(
+    let tx = conn.unchecked_transaction()?;
+    put_agent_config(&tx, SCOPE_SESSION, session_id, &effective)?;
+    tx.execute(
         "UPDATE session SET workspace_cwd = ?1, workspace_binding_id = ?2, updated_at = ?3 WHERE id = ?4",
         params![preserved_cwd, preserved_bid, now_ms(), session_id],
     )?;
+    tx.commit()?;
     Ok(Some(effective))
 }
 
