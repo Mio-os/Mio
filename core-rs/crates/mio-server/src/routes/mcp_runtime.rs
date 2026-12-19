@@ -77,7 +77,13 @@ async fn refresh_mcp_catalog(
     let tools = state.kernel.refresh_mcp_catalog(&body.ids).await;
     state
         .event_bus
+        .invalidate(invalidate_scopes::MCP_RUNTIME, None);
+    state
+        .event_bus
         .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::SKILLS, None);
     Json(tools).into_response()
 }
 
@@ -135,6 +141,9 @@ async fn mcp_invalidate(
     state
         .event_bus
         .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::SKILLS, None);
     Json(BoolResponseDto { ok: true }).into_response()
 }
 
@@ -204,6 +213,9 @@ async fn mcp_list_skills(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MCP_RUNTIME, Some(body.server.id));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SKILLS, None);
             Json(page).into_response()
         }
         Err(e) => mcp_rpc_error_response(e),

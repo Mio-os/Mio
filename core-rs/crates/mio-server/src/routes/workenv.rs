@@ -138,7 +138,16 @@ async fn put_mcp_server(
             state.kernel.mcp_runtime().invalidate(&id);
             state
                 .event_bus
-                .invalidate(invalidate_scopes::MCP, Some(id));
+                .invalidate(invalidate_scopes::MCP, Some(id.clone()));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP_RUNTIME, Some(id));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SKILLS, None);
             Json(server).into_response()
         }
         Err(e) => internal_error(e.to_string()),
@@ -162,7 +171,16 @@ async fn delete_mcp_server(
             state.kernel.mcp_runtime().clear_oauth(&id);
             state
                 .event_bus
-                .invalidate(invalidate_scopes::MCP, Some(id));
+                .invalidate(invalidate_scopes::MCP, Some(id.clone()));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP_RUNTIME, Some(id));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SKILLS, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(e) => internal_error(e.to_string()),
