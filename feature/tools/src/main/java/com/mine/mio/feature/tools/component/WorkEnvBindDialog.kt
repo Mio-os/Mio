@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +25,7 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityOptionRow
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.feature.tools.R
 
@@ -81,7 +83,13 @@ internal fun WorkEnvBindDialog(
                     }
                 }
                 if (onContextSelect != null && selected != currentId) Text(stringResource(R.string.tools_workspace_rebind_hint))
-                if (error != null) Text(error)
+                if (error != null) {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.textColors.danger,
+                    )
+                }
             }
         },
         confirmButton = {

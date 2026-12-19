@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -16,7 +15,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
-import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -115,34 +114,18 @@ internal fun LocalServerPortDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_local_server_port_title)) },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            ) {
-                EditorTextField(
-                    label = stringResource(R.string.settings_local_server_port),
-                    value = state.portText,
-                    onValueChange = onPortChange,
-                    keyboardType = KeyboardType.Number,
-                    isError = state.errorMessage != null,
-                    supportingText = state.errorMessage,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = state.portText.isNotBlank()) {
-                Text(stringResource(R.string.settings_theme_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.settings_server_node_cancel))
-            }
-        },
+    TextInputDialog(
+        title = stringResource(R.string.settings_local_server_port_title),
+        label = stringResource(R.string.settings_local_server_port),
+        value = state.portText,
+        onValueChange = onPortChange,
+        confirmLabel = stringResource(R.string.settings_theme_save),
+        confirmEnabled = state.portText.isNotBlank(),
+        keyboardType = KeyboardType.Number,
+        isError = state.errorMessage != null,
+        supportingText = state.errorMessage,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 

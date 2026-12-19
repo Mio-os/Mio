@@ -17,9 +17,9 @@ import com.mine.mio.core.model.DataBackupInspection
 import com.mine.mio.core.model.DataBackupProgress
 import com.mine.mio.feature.datamanage.DataManageOperation
 import com.mine.mio.feature.datamanage.R
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun ExportConfirmDialog(
@@ -79,7 +79,7 @@ fun ImportPreviewDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(stringResource(R.string.datamanage_confirm)) }
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.datamanage_confirm), color = MaterialTheme.textColors.danger) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.datamanage_cancel)) }
@@ -142,7 +142,7 @@ fun RestartDialog(
         text = { Text(message ?: stringResource(R.string.datamanage_restart_message)) },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(if (canRestartLocalApp) stringResource(R.string.datamanage_restart_action) else "知道了")
+                Text(if (canRestartLocalApp) stringResource(R.string.datamanage_restart_action) else stringResource(R.string.datamanage_confirm))
             }
         },
     )
@@ -150,7 +150,9 @@ fun RestartDialog(
 
 fun formatBytes(bytes: Long): String = com.mine.mio.core.designsystem.format.formatByteSize(bytes)
 
+private val backupDateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
 fun formatDate(timestamp: Long): String {
     if (timestamp <= 0) return "-"
-    return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+    return backupDateFormatter.format(Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault()))
 }
