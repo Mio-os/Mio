@@ -607,14 +607,18 @@ pub(crate) async fn handle_domain_bridges(
                 if target == root {
                     return Err("拒绝删除工作区根目录".to_string());
                 }
-                if target.is_dir() {
+                let Ok(meta) = std::fs::symlink_metadata(&target) else {
+                    return Ok(false);
+                };
+                if meta.file_type().is_symlink() {
+                    std::fs::remove_file(&target).map_err(|e| format!("删除符号链接失败：{e}"))?;
+                    Ok(true)
+                } else if meta.is_dir() {
                     std::fs::remove_dir_all(&target).map_err(|e| format!("删除目录失败：{e}"))?;
                     Ok(true)
-                } else if target.exists() {
+                } else {
                     std::fs::remove_file(&target).map_err(|e| format!("删除文件失败：{e}"))?;
                     Ok(true)
-                } else {
-                    Ok(false)
                 }
             })
             .await

@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -30,6 +31,8 @@ import com.mine.mio.core.model.McpResourceInfo
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpSkillInfo
 import com.mine.mio.core.model.McpTransport
+import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.feature.tools.component.McpServerConfigContent
 import com.mine.mio.feature.tools.component.McpServerExtrasContent
 import com.mine.mio.feature.tools.component.McpServerToolsContent
@@ -68,7 +71,17 @@ fun McpServerDetailScreen(
     }
     LaunchedEffect(viewModel) {
         viewModel.launchAuthUrl.collect { authUrl ->
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))) }
+            val err = validateHttpUrl(authUrl, "OAuth 授权地址")
+            if (err != null) {
+                MineLog.w("McpServerDetail", "拦截非法 OAuth 授权地址（$authUrl）：$err")
+                snackbarState.show(err, AppSnackbarType.Error)
+                return@collect
+            }
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl.trim()))) }
+                .onFailure { e ->
+                    MineLog.w("McpServerDetail", "打开 OAuth 授权地址失败（$authUrl）：${e.message}")
+                    snackbarState.show("无法打开授权浏览器页面", AppSnackbarType.Error)
+                }
         }
     }
 

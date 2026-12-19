@@ -3,7 +3,7 @@ use crate::registry::{arg_str, opt_positive_usize, Tool, ToolCallContext, ToolRe
 use async_trait::async_trait;
 use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 use serde_json::{json, Map, Value};
 use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
@@ -614,7 +614,14 @@ pub fn apply_script_filter(text: &str, script: &str) -> Result<String, String> {
             "script 仅支持 line:起-止、/正则/ 或 regex:正则，收到：{sc}"
         ));
     };
-    let re = Regex::new(&pattern).map_err(|e| format!("正则表达式无效：{e}"))?;
+    if pattern.len() > 512 {
+        return Err("正则表达式长度不能超过 512 字节".to_string());
+    }
+    let re = RegexBuilder::new(&pattern)
+        .size_limit(256 * 1024)
+        .dfa_size_limit(256 * 1024)
+        .build()
+        .map_err(|e| format!("正则表达式无效或过于复杂：{e}"))?;
     let matched: Vec<&str> = text.lines().filter(|l| re.is_match(l)).collect();
     Ok(matched.join("\n"))
 }
@@ -786,5 +793,9 @@ mod tests {
                 "malformed script '{bad}' must return Err instead of panicking"
             );
         }
+        // 反例：超长与高复杂度编译炸弹正则必须拒绝
+        let long_pat = format!("regex:{}", "a".repeat(600));
+        assert!(apply_script_filter(sample, &long_pat).is_err());
+        assert!(apply_script_filter(sample, "regex:a{100000}").is_err());
     }
 }
