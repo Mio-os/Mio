@@ -274,6 +274,7 @@ pub fn get_regex_script(conn: &Connection, id: &str) -> Result<Option<RegexScrip
 
 pub fn upsert_regex_script(conn: &Connection, script: &RegexScript) -> Result<(), DbError> {
     let now = now_ms();
+    let tx = conn.unchecked_transaction()?;
     // 角色私有正则自动归入/创建 assistant-regex:{ownerId}（「私有正则」）；
     // 全局正则未指定 groupId 时直接落 NULL（保持唯一「未分组」语义，绝不自动新建实体「未分类」分组）。
     let resolved_group_id: Option<String> = if let Some(owner_id) = script
@@ -282,7 +283,7 @@ pub fn upsert_regex_script(conn: &Connection, script: &RegexScript) -> Result<()
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
-        let existing_gid: Option<String> = conn
+        let existing_gid: Option<String> = tx
             .query_row(
                 "SELECT id FROM regex_groups WHERE owner_assistant_id = ?1 LIMIT 1",
                 params![owner_id],
@@ -293,7 +294,7 @@ pub fn upsert_regex_script(conn: &Connection, script: &RegexScript) -> Result<()
             Some(gid) => Some(gid),
             None => {
                 let gid = format!("assistant-regex:{owner_id}");
-                conn.execute(
+                tx.execute(
                     "INSERT OR IGNORE INTO regex_groups (id, name, owner_assistant_id, created_at, updated_at)
                      VALUES (?1, ?2, ?3, ?4, ?4)",
                     params![gid, "私有正则", owner_id, now],
@@ -312,7 +313,7 @@ pub fn upsert_regex_script(conn: &Connection, script: &RegexScript) -> Result<()
     let trim_json = serde_json::to_string(&script.trim_strings).unwrap_or_else(|_| "[]".into());
     let placement_codes: Vec<i32> = script.placement.iter().map(|p| p.code()).collect();
     let placement_json = serde_json::to_string(&placement_codes).unwrap_or_else(|_| "[]".into());
-    conn.execute(
+    tx.execute(
         "INSERT INTO regex_scripts (
             id, name, group_id, sort_order, find_regex, replace_string,
             trim_strings_json, placement_json, disabled, min_depth, max_depth,
@@ -345,6 +346,7 @@ pub fn upsert_regex_script(conn: &Connection, script: &RegexScript) -> Result<()
             now,
         ],
     )?;
+    tx.commit()?;
     Ok(())
 }
 

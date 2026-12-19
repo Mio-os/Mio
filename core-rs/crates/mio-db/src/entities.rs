@@ -92,8 +92,10 @@ pub fn upsert_provider(
 }
 
 pub fn delete_provider(conn: &Connection, id: &str) -> Result<(), DbError> {
-    conn.execute("DELETE FROM model WHERE provider_id = ?1", params![id])?;
-    conn.execute("DELETE FROM provider WHERE id = ?1", params![id])?;
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM model WHERE provider_id = ?1", params![id])?;
+    tx.execute("DELETE FROM provider WHERE id = ?1", params![id])?;
+    tx.commit()?;
     Ok(())
 }
 
@@ -349,8 +351,10 @@ pub fn delete_assistant(conn: &Connection, id: &str) -> Result<(), DbError> {
     if id == "a1" {
         return Err(DbError::Rejected("内置默认助手（a1）不可删除。".to_string()));
     }
-    conn.execute("UPDATE session SET assistant_id = NULL WHERE assistant_id = ?1", params![id])?;
-    conn.execute("DELETE FROM assistant WHERE id = ?1", params![id])?;
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("UPDATE session SET assistant_id = NULL WHERE assistant_id = ?1", params![id])?;
+    tx.execute("DELETE FROM assistant WHERE id = ?1", params![id])?;
+    tx.commit()?;
     Ok(())
 }
 
