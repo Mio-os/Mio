@@ -97,14 +97,29 @@ class AndroidPrivilegedShellExecutor(
             isDaemon = true
             start()
         }
+        val errDrainer = Thread {
+            runCatching {
+                process.errorStream.use { err ->
+                    val sink = ByteArray(4096)
+                    while (err.read(sink) >= 0) {
+                        // 持续排空 stderr，防 su 告警写满管道缓冲区导致 stdout 死锁
+                    }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
         return try {
             val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
             if (!finished) {
                 process.destroyForcibly()
                 reader.join(500L)
+                errDrainer.join(500L)
                 return -1 to ByteArray(0)
             }
             reader.join(1_000L)
+            errDrainer.join(500L)
             process.exitValue() to buffer.toByteArray()
         } catch (e: InterruptedException) {
             process.destroyForcibly()
