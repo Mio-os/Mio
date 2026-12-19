@@ -33,6 +33,9 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H13. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT pass bare `"powershell.exe"` /
        `"powershell"` / `"pwsh"` / `"cmd.exe"` / `"cmd"` to `Command::new(...)` (Windows CWD binary planting
        hijack; resolve an absolute trusted path under `%SystemRoot%` / `%ProgramFiles%`).
+  H14. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT use
+       `while let Ok(Some(...)) = ...chunk().await` (silently truncates HTTP/SSE responses on mid-stream
+       network error; propagate `chunk().await?` or match `Err(e)` explicitly).
 """
 
 from __future__ import annotations
@@ -62,6 +65,9 @@ RS_UNBOUNDED_CHANNEL_RE = re.compile(r"\bunbounded_channel\s*(?:::<[^>]+>)?\s*\(
 RS_BARE_WIN_SHELL_RE = re.compile(
     r'\bCommand::new\s*\(\s*"(?:powershell(?:\.exe)?|pwsh(?:\.exe)?|cmd(?:\.exe)?)"\s*\)',
     re.IGNORECASE,
+)
+RS_SILENT_CHUNK_LOOP_RE = re.compile(
+    r"\bwhile\s+let\s+Ok\s*\(\s*Some\s*\([^)]*\)\s*\)\s*=\s*[^\n;{}]*\.chunk\s*\(\s*\)\s*\.await\b"
 )
 
 
@@ -629,6 +635,16 @@ def _check_rust_unbounded_channel_and_bare_win_shell(root: Path, errors: list[st
                 ln = prod[: m.start()].count("\n") + 1
                 errors.append(
                     f"hygieneGate[H13]: {rel}:{ln} 禁止向 `Command::new(...)` 传入裸 Windows Shell 名称（易被当前目录恶意二进制劫持；请解析 `%SystemRoot%`/`%ProgramFiles%` 下的绝对路径）"
+                )
+            for m in RS_SILENT_CHUNK_LOOP_RE.finditer(prod):
+                line_start = prod.rfind("\n", 0, m.start()) + 1
+                line_end = prod.find("\n", m.end())
+                line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
+                if line.lstrip().startswith("//"):
+                    continue
+                ln = prod[: m.start()].count("\n") + 1
+                errors.append(
+                    f"hygieneGate[H14]: {rel}:{ln} 禁止使用 `while let Ok(Some(...)) = ...chunk().await`（网络中断会被静默吞掉导致截断响应体或误报 EOF；请用 `chunk().await?` 或显式 `match Err`）"
                 )
 
 
