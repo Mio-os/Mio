@@ -541,18 +541,27 @@ internal fun DrawerCreateWorkspaceDialog(
     }
 }
 
+private const val MAX_WORKSPACE_AVATAR_BYTES = 10L * 1024L * 1024L
+
 private suspend fun copyWorkspaceAvatarToInternal(
     context: Context,
     workspaceId: String,
     uri: Uri,
 ): String? = withContext(Dispatchers.IO) {
-    runCatching {
+    try {
         val dir = File(context.filesDir, "workspace-avatars").apply { mkdirs() }
-        dir.listFiles()?.filter { it.name.startsWith("${workspaceId}_") }?.forEach { it.delete() }
-        val dest = File(dir, "${workspaceId}_${System.currentTimeMillis()}.jpg")
+        val safeWsId = com.mine.mio.core.model.sanitizeSingleFileName(workspaceId, "ws")
+        val dest = File(dir, "${safeWsId}_${System.currentTimeMillis()}.jpg")
+        // 先写新头像成功后再清旧文件，避免复制失败同时弄丢已有头像并留残片
         context.contentResolver.openInputStream(uri)?.use { input ->
-            dest.outputStream().use { output -> input.copyTo(output) }
-        } ?: return@runCatching null
+            com.mine.mio.core.model.copyStreamBoundedToFile(input, dest, MAX_WORKSPACE_AVATAR_BYTES, "工作区头像")
+        } ?: return@withContext null
+        dir.listFiles()?.filter { it.name.startsWith("${safeWsId}_") && it.name != dest.name }?.forEach { it.delete() }
         dest.absolutePath
-    }.getOrNull()
+    } catch (ce: kotlinx.coroutines.CancellationException) {
+        throw ce
+    } catch (e: Exception) {
+        com.mine.mio.core.model.log.MineLog.w("DrawerWorkspaceBar", "复制工作区头像失败: ws=$workspaceId", e)
+        null
+    }
 }

@@ -125,9 +125,11 @@ private fun SettingsBackgroundScreenContent(
     }
 }
 
+private const val MAX_BACKGROUND_IMAGE_BYTES = 20L * 1024L * 1024L
+
 private suspend fun copyBackgroundToInternal(context: Context, uri: Uri): String? =
     withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val dir = File(context.filesDir, "backgrounds").apply { if (!exists()) mkdirs() }
             val ext = when (context.contentResolver.getType(uri)) {
                 "image/png" -> "png"
@@ -137,10 +139,15 @@ private suspend fun copyBackgroundToInternal(context: Context, uri: Uri): String
             }
             val target = File(dir, "bg_${System.currentTimeMillis()}.$ext")
             context.contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            } ?: return@runCatching null
+                com.mine.mio.core.model.copyStreamBoundedToFile(input, target, MAX_BACKGROUND_IMAGE_BYTES, "背景图片")
+            } ?: return@withContext null
             target.absolutePath
-        }.getOrNull()
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            com.mine.mio.core.model.log.MineLog.w("SettingsBackground", "复制背景图失败: uri=$uri", e)
+            null
+        }
     }
 
 @Preview(showBackground = true)
