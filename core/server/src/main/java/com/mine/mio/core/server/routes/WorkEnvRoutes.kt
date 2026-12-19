@@ -159,9 +159,10 @@ internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: S
                 }
                 val fileName = relPath.substringAfterLast('/').ifBlank { tmp.name }
                 val mime = FileClassifier.classify(fileName, FileClassifier.readHead(tmp)).mime
-                val contentType = runCatching { ContentType.parse(mime) }.getOrDefault(ContentType.Application.OctetStream)
+                val safe = resolveSafeRawFileHeaders(mime, fileName)
+                call.applyRawFileSecurityHeaders(safe.forceAttachment)
                 call.response.header(HttpHeaders.ContentLength, tmp.length().toString())
-                call.respondOutputStream(contentType, HttpStatusCode.OK) {
+                call.respondOutputStream(safe.contentType, HttpStatusCode.OK) {
                     withContext(Dispatchers.IO) {
                         tmp.inputStream().use { input ->
                             val buf = ByteArray(64 * 1024)

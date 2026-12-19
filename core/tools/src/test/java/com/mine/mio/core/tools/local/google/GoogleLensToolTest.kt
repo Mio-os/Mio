@@ -177,13 +177,47 @@ class GoogleLensToolTest {
         assertEquals(validPng.size, deps.uploadedImages.single().size)
 
         // Verify supported magic formats
+        val validBmp = ByteArray(26).also {
+            it[0] = 0x42; it[1] = 0x4D // "BM"
+            it[2] = 26                 // file size
+            it[10] = 26                // pixel data offset (>= 14 + 12)
+            it[14] = 12                // BITMAPCOREHEADER size
+        }
         assertTrue(GoogleLensTool.isSupportedImageMagic(validPng))
         assertTrue(GoogleLensTool.isSupportedImageMagic(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())))
         assertTrue(GoogleLensTool.isSupportedImageMagic("GIF89a...".toByteArray()))
         assertTrue(GoogleLensTool.isSupportedImageMagic("RIFF1234WEBP".toByteArray()))
-        assertTrue(GoogleLensTool.isSupportedImageMagic(byteArrayOf(0x42, 0x4D, 0x00, 0x00)))
+        assertTrue(GoogleLensTool.isSupportedImageMagic(validBmp))
         assertTrue(GoogleLensTool.isSupportedImageMagic(byteArrayOf(0, 0, 0, 16) + "ftypavif".toByteArray()))
         assertFalse(GoogleLensTool.isSupportedImageMagic("""{"secret":"nope"}""".toByteArray()))
+        assertFalse(
+            GoogleLensTool.isSupportedImageMagic("BM_API_KEY=sk-secret-12345678901234567890".toByteArray()),
+            "以 BM 开头的纯文本绝不可绕过 BMP 魔数校验",
+        )
+
+        // Negative 5b: oversized base64 rejected prior to decoding
+        val oversizedB64 = "data:image/png;base64," + "A".repeat(GoogleLensTool.MAX_BASE64_CHARS + 64)
+        val oversizedB64Res = lens.invoke(
+            buildJsonObject { put("image_source", oversizedB64) },
+            ToolCallContext(tool = lens, name = lens.definition.name, arguments = buildJsonObject {}, sessionId = "s3"),
+        )
+        assertTrue(oversizedB64Res.isError, "超限 Base64 必须在解码前直接拒绝")
+
+        // Negative 5c: oversized mio-image:// local fallback file rejected by readBoundedBytes
+        val oversizedMediaFile = File(tempDir, "huge-media.png").also { f ->
+            java.io.RandomAccessFile(f, "rw").use { it.setLength(GoogleLensTool.MAX_LOCAL_BYTES + 1024L) }
+        }
+        val oversizedRef = "${LibraryImageReferencePrefix}huge-hash"
+        val lensWithMedia = googleTools(
+            deps,
+            bases = listOf(sandbox),
+            media = FakeMediaRepo(connected = false, localFiles = mapOf(oversizedRef to oversizedMediaFile)),
+        ).first { it.definition.name == "google_lens" }
+        val oversizedMediaRes = lensWithMedia.invoke(
+            buildJsonObject { put("image_source", oversizedRef) },
+            ToolCallContext(tool = lensWithMedia, name = lensWithMedia.definition.name, arguments = buildJsonObject {}, sessionId = "s3"),
+        )
+        assertTrue(oversizedMediaRes.isError, "超限 mio-image:// 文件必须被拦截")
 
         // Negative 6: UNC / SMB / file:// authority / NUL byte / sandbox symlink escape must never trigger upload
         val uncAndAuthority = listOf(

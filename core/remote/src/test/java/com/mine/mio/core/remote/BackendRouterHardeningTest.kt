@@ -393,4 +393,90 @@ class BackendRouterHardeningTest {
             serverA.stop(0)
         }
     }
+
+    @Test
+    fun `cancelling reconnectPrimedRemote or failing switchToRemote after primeRemoteFromCache clears and closes stale activeRemote`(@TempDir dir: File) = runBlocking {
+        val probeEntered = CountDownLatch(1)
+        val slowServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        slowServer.executor = Executors.newCachedThreadPool()
+        slowServer.createContext("/api/v1/info") { exchange ->
+            probeEntered.countDown()
+            try {
+                Thread.sleep(10_000)
+            } catch (_: InterruptedException) {
+                // server stopped
+            }
+            runCatching { exchange.close() }
+        }
+        slowServer.createContext("/api/v1/events") { exchange ->
+            exchange.responseHeaders.add("Content-Type", "text/event-stream; charset=utf-8")
+            exchange.sendResponseHeaders(200, 0)
+            try {
+                Thread.sleep(5_000)
+            } catch (_: Throwable) {
+                // closed
+            } finally {
+                runCatching { exchange.responseBody.close() }
+            }
+        }
+        slowServer.start()
+        try {
+            val localStub = java.lang.reflect.Proxy.newProxyInstance(
+                MioClient::class.java.classLoader,
+                arrayOf(MioClient::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "getNodeId" -> LOCAL_NODE_ID
+                    "isRemote" -> false
+                    "close" -> Unit
+                    "toString" -> "LocalStubMioClient"
+                    else -> error("unexpected call: ${method.name}")
+                }
+            } as MioClient
+
+            val switchLog = java.util.concurrent.CopyOnWriteArrayList<Pair<String, String>>()
+            val registry = com.mine.mio.core.domain.remote.NodeCacheRegistry().apply {
+                registerOnSwitch { prev, next -> switchLog += prev to next }
+            }
+            val router = BackendRouter(
+                localClientLazy = lazyOf(localStub),
+                nodeStore = InMemoryServerNodeStore(),
+                cacheRoot = dir,
+                nodeCacheRegistry = registry,
+            )
+            val profileA = ServerNodeProfile("prime-a", "PrimeA", "http://127.0.0.1:${slowServer.address.port}")
+            val badProfileB = ServerNodeProfile("bad-b", "BadB", "")
+
+            // Case 1: primeRemoteFromCache(A) -> reconnectPrimedRemote(A) cancelled standalone
+            router.primeRemoteFromCache(profileA)
+            assertEquals("prime-a", router.current.nodeId)
+            assertTrue(router.current.isRemote)
+
+            val reconnectJob = launch(Dispatchers.IO) { router.reconnectPrimedRemote(profileA) }
+            assertTrue(probeEntered.await(3, TimeUnit.SECONDS))
+            reconnectJob.cancelAndJoin()
+
+            assertEquals(BackendStatus.LOCAL, router.state.value.status, "取消 reconnectPrimedRemote 后应恢复 LOCAL")
+            assertEquals(LOCAL_NODE_ID, router.state.value.profile.id)
+            assertEquals(LOCAL_NODE_ID, router.current.nodeId, "恢复 LOCAL 时必须同步清空并关闭过期 _activeRemote")
+            assertFalse(router.current.isRemote)
+            assertTrue(switchLog.contains("prime-a" to LOCAL_NODE_ID))
+
+            // Case 2: primeRemoteFromCache(A) -> subsequent switchToRemote(badB) fails before reconnect completes
+            switchLog.clear()
+            router.primeRemoteFromCache(profileA)
+            assertEquals("prime-a", router.current.nodeId)
+            assertTrue(router.current.isRemote)
+
+            val badRes = router.switchToRemote(badProfileB)
+            assertTrue(badRes.isFailure)
+            assertEquals(BackendStatus.LOCAL, router.state.value.status, "switchToRemote(badB) 失败回退 LOCAL 时必须与 _activeRemote 一致")
+            assertEquals(LOCAL_NODE_ID, router.state.value.profile.id)
+            assertEquals(LOCAL_NODE_ID, router.current.nodeId, "回退 LOCAL 后 current 绝不可继续指向过期的 primed(A)")
+            assertFalse(router.current.isRemote)
+            assertTrue(switchLog.contains("prime-a" to LOCAL_NODE_ID))
+        } finally {
+            slowServer.stop(0)
+        }
+    }
 }

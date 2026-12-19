@@ -518,24 +518,54 @@ export function PromptsSection({
         onCloseGroup={() => setDeleteGroupTarget(null)}
         onCloseRegex={() => setDeleteRegexTarget(null)}
         onConfirmDeletePreset={async (target) => {
-          await client.deletePreset(target.id);
-          await reload(null, undefined, false);
+          const reqClient = client;
+          try {
+            await reqClient.deletePreset(target.id);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
           setDeletePresetTarget(null);
+          setError(null);
           setNotice(`已删除预设：${target.name}`);
+          await reload(null, undefined, false).catch((e) => {
+            if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+          });
         }}
         onConfirmDeleteGroup={async (target) => {
-          await client.deleteRegexGroup(target.id);
-          if (selectedGroupId === target.id) setSelectedGroupId("__ALL__");
-          await reload(undefined, undefined, true);
+          const reqClient = client;
+          try {
+            await reqClient.deleteRegexGroup(target.id);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
           setDeleteGroupTarget(null);
+          setError(null);
+          if (selectedGroupId === target.id) setSelectedGroupId("__ALL__");
           setNotice(`已删除分组：${target.name}`);
+          await reload(undefined, undefined, true).catch((e) => {
+            if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+          });
         }}
         onConfirmDeleteRegex={async (target) => {
-          await client.deleteRegexScript(target.id);
-          bumpRegexScopeWithoutDoubleReload();
-          await reload(undefined, null, false);
+          const reqClient = client;
+          try {
+            await reqClient.deleteRegexScript(target.id);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
           setDeleteRegexTarget(null);
+          setError(null);
+          bumpRegexScopeWithoutDoubleReload();
           setNotice(`已删除正则脚本：${target.name}`);
+          await reload(undefined, null, false).catch((e) => {
+            if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+          });
         }}
       />
     </div>

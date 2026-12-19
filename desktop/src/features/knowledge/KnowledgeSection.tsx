@@ -313,12 +313,14 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
       setNotice(null);
       return;
     }
+    const reqClient = client;
+    const wasCreating = creating;
     setFieldErrors({});
     setSavingConfig(true);
     setError(null);
     setNotice(null);
     try {
-      const saved = await client.upsertKnowledgeBase({
+      const saved = await reqClient.upsertKnowledgeBase({
         id: configDraft.id,
         name: parsed.values.name,
         embeddingModelId: configDraft.embeddingModelId,
@@ -328,14 +330,16 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
         dimensions: parsed.values.dimensions,
         createdAt: configDraft.createdAt,
       });
-      const wasCreating = creating;
+      if (clientRef.current !== reqClient) return;
       setCreating(false);
       await reload(saved.id);
-      setNotice(wasCreating ? "已新建知识库" : "知识库配置已保存");
+      if (clientRef.current === reqClient) {
+        setNotice(wasCreating ? "已新建知识库" : "知识库配置已保存");
+      }
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setSavingConfig(false);
+      if (clientRef.current === reqClient) setSavingConfig(false);
     }
   }
 
@@ -348,6 +352,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     setNotice(null);
     try {
       const b64 = await fileToBase64(file);
+      if (clientRef.current !== reqClient) return;
       await reqClient.uploadKnowledgeDocument(baseId, file.name, file.type || "text/plain", b64);
       if (clientRef.current !== reqClient) return;
       await refreshActiveBase(baseId);
@@ -417,22 +422,31 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   async function handleSearch() {
     const q = query.trim();
     if (!client || !activeBase || !q || searching) return;
+    const reqClient = client;
     const baseId = activeBase.id;
     const seq = ++searchSeqRef.current;
     setSearching(true);
     setError(null);
     try {
-      const nextHits = await client.searchKnowledgeBase(baseId, q);
-      if (searchSeqRef.current === seq && activeBaseIdRef.current === baseId) {
+      const nextHits = await reqClient.searchKnowledgeBase(baseId, q);
+      if (
+        searchSeqRef.current === seq &&
+        clientRef.current === reqClient &&
+        activeBaseIdRef.current === baseId
+      ) {
         setHits(nextHits);
         setSearchedQuery(q);
       }
     } catch (e) {
-      if (searchSeqRef.current === seq && activeBaseIdRef.current === baseId) {
+      if (
+        searchSeqRef.current === seq &&
+        clientRef.current === reqClient &&
+        activeBaseIdRef.current === baseId
+      ) {
         setError(e instanceof Error ? e.message : String(e));
       }
     } finally {
-      if (searchSeqRef.current === seq) {
+      if (searchSeqRef.current === seq && clientRef.current === reqClient) {
         setSearching(false);
       }
     }
@@ -531,21 +545,40 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
         onCloseKb={() => setDeleteKbTarget(null)}
         onCloseDoc={() => setDeleteDocTarget(null)}
         onConfirmDeleteKb={async (target) => {
+          const reqClient = client;
           setError(null);
           setNotice(null);
-          await client.deleteKnowledgeBase(target.id);
-          await reload(null);
+          try {
+            await reqClient.deleteKnowledgeBase(target.id);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
           setDeleteKbTarget(null);
           setNotice(`已删除知识库：${target.name}`);
+          await reload(null).catch((e) => {
+            if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+          });
         }}
         onConfirmDeleteDoc={async (doc) => {
           if (!activeBase) return;
+          const reqClient = client;
+          const baseId = activeBase.id;
           setError(null);
           setNotice(null);
-          await client.deleteKnowledgeDocument(doc.id);
-          await refreshActiveBase(activeBase.id);
+          try {
+            await reqClient.deleteKnowledgeDocument(doc.id);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
           setDeleteDocTarget(null);
           setNotice(`已删除文档：${doc.name}`);
+          await refreshActiveBase(baseId).catch((e) => {
+            if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+          });
         }}
       />
     </div>

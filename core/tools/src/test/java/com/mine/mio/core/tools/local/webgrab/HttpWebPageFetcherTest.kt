@@ -5,7 +5,16 @@ import com.sun.net.httpserver.HttpServer
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.UnknownHostException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Dns
@@ -109,6 +118,13 @@ class HttpWebPageFetcherTest {
             "http://[::ffff:127.0.0.1]/",
             "http://[::ffff:169.254.169.254]/",
             "http://[::127.0.0.1]/",
+            "http://[64:ff9b::127.0.0.1]/",
+            "http://[64:ff9b:1::127.0.0.1]/",
+            "http://[64:ff9b:1::169.254.169.254]/",
+            "http://[64:ff9b:1:cafe::10.0.0.1]/",
+            "http://[2002:7f00:0001::1]/",
+            "http://[2002:a9fe:a9fe::1]/",
+            "http://[2002:c0a8:0101::1]/",
             "http://bad host/",
             "file:///etc/passwd",
         )
@@ -134,6 +150,22 @@ class HttpWebPageFetcherTest {
         assertTrue(WebGrabSsrfGuard.isBlockedAddress(InetAddress.getByAddress(ByteArray(16).also {
             it[12] = 127; it[15] = 1
         })), "IPv4-compatible IPv6 ::127.0.0.1 必须被拦截")
+        assertTrue(
+            WebGrabSsrfGuard.isAlwaysBlockedAddress(InetAddress.getByName("64:ff9b:1::169.254.169.254")),
+            "RFC 8215 NAT64 内嵌 IMDS 必须被永久拦截",
+        )
+        assertTrue(
+            WebGrabSsrfGuard.isAlwaysBlockedAddress(InetAddress.getByName("2002:a9fe:a9fe::1")),
+            "6to4 内嵌 IMDS 必须被永久拦截",
+        )
+        assertFalse(
+            WebGrabSsrfGuard.isBlockedAddress(InetAddress.getByName("2002:0808:0808::1")),
+            "6to4 内嵌公网 IPv4 (8.8.8.8) 应放行",
+        )
+        assertFalse(
+            WebGrabSsrfGuard.isBlockedAddress(InetAddress.getByName("64:ff9b:1::8.8.8.8")),
+            "RFC 8215 NAT64 内嵌公网 IPv4 (8.8.8.8) 应放行",
+        )
     }
 
     @Test
@@ -189,6 +221,60 @@ class HttpWebPageFetcherTest {
             )
             val hugeRes = capFetcher.fetch("$base/huge", GrabFormat.HTML)
             assertTrue(hugeRes is GrabOutcome.Fail && hugeRes.message.contains("8 MiB"), "超 8 MiB 响应体必须熔断：$hugeRes")
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `HttpWebPageFetcher cancels in-flight OkHttp call immediately on coroutine cancellation during stalled body read`() = runBlocking {
+        val bodyStarted = CountDownLatch(1)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool()
+        server.createContext("/stall-body") { ex ->
+            ex.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
+            ex.sendResponseHeaders(200, 0)
+            try {
+                ex.responseBody.write("<html><body>partial".toByteArray())
+                ex.responseBody.flush()
+                bodyStarted.countDown()
+                Thread.sleep(30_000)
+            } catch (_: Throwable) {
+                // client cancelled socket
+            } finally {
+                runCatching { ex.responseBody.close() }
+            }
+        }
+        server.start()
+        try {
+            val client = OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .build()
+            val fetcher = HttpWebPageFetcher(
+                client = client,
+                urlChecker = { null },
+                addressBlocker = { false },
+            )
+            val outcomeRef = AtomicReference<GrabOutcome?>(null)
+            val cancelRef = AtomicReference<Throwable?>(null)
+            val job = launch(Dispatchers.IO) {
+                try {
+                    outcomeRef.set(fetcher.fetch("http://127.0.0.1:${server.address.port}/stall-body", GrabFormat.HTML))
+                } catch (c: CancellationException) {
+                    cancelRef.set(c)
+                    throw c
+                }
+            }
+            assertTrue(bodyStarted.await(3, TimeUnit.SECONDS), "服务端应已发出首段响应体并进入阻塞")
+            val startedCancel = System.nanoTime()
+            withTimeout(2_500L) {
+                job.cancelAndJoin()
+            }
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedCancel)
+            assertTrue(elapsedMs < 2_000L, "协程取消必须立即中止 OkHttp 调用，而非死等 30s readTimeout（实际耗时 ${elapsedMs}ms）")
+            assertTrue(cancelRef.get() is CancellationException, "取消必须向上传播 CancellationException")
+            assertNull(outcomeRef.get(), "取消不得被吞为 GrabOutcome.Fail")
         } finally {
             server.stop(0)
         }

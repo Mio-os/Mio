@@ -227,6 +227,95 @@ class PluginSecurityHardeningTest {
         assertEquals("https", fakeIpUri.scheme)
     }
 
+    @Test
+    fun `PluginNetworkGuard unwraps RFC 8215 local-use NAT64 and 6to4 embedded IPv4 addresses`() {
+        val blocked = listOf(
+            "http://[64:ff9b::127.0.0.1]/",
+            "http://[64:ff9b:1::127.0.0.1]/",
+            "http://[64:ff9b:1::169.254.169.254]/",
+            "http://[64:ff9b:1:cafe::10.0.0.1]/",
+            "http://[2002:7f00:0001::1]/",
+            "http://[2002:a9fe:a9fe::1]/",
+            "http://[2002:c0a8:0101::1]/",
+        )
+        for (raw in blocked) {
+            assertThrows(PluginException::class.java, {
+                PluginNetworkGuard.validateTarget(java.net.URI(raw), setOf("http", "https"), allowedDomains = null)
+            }, "必须拦截内嵌私网/回环/IMDS 的 NAT64/6to4 地址：$raw")
+        }
+
+        // IMDS embedded in NAT64 / 6to4 must stay blocked even if explicitly listed in allowedDomains
+        for (imds in listOf("64:ff9b:1::169.254.169.254", "2002:a9fe:a9fe::1")) {
+            assertTrue(
+                PluginNetworkGuard.isAlwaysBlockedIp(java.net.InetAddress.getByName(imds)),
+                "IMDS 嵌入地址必须永久拦截：$imds",
+            )
+            assertThrows(PluginException::class.java) {
+                PluginNetworkGuard.validateTarget(
+                    java.net.URI("http://[$imds]/latest/meta-data/"),
+                    setOf("http"),
+                    allowedDomains = setOf(imds),
+                )
+            }
+        }
+
+        // Positive: public IPv4 (8.8.8.8) embedded in 6to4 / local NAT64 is not treated as private/always-blocked
+        for (pub in listOf("2002:0808:0808::1", "64:ff9b:1::8.8.8.8")) {
+            val addr = java.net.InetAddress.getByName(pub)
+            assertFalse(PluginNetworkGuard.isAlwaysBlockedIp(addr), pub)
+            assertFalse(PluginNetworkGuard.isPrivateOrLoopbackIp(addr), pub)
+        }
+    }
+
+    @Test
+    fun `ManagedNodeRuntime downloadFile enforces hard byte cap and deletes partial temp file when exceeded`() = runBlocking {
+        assertEquals(256L * 1024 * 1024, ManagedNodeRuntime.MAX_DOWNLOAD_BYTES)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/declared-huge") { ex ->
+            val body = ByteArray(4096) { 'A'.code.toByte() }
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/chunked-huge") { ex ->
+            ex.sendResponseHeaders(200, 0) // chunked, unknown Content-Length
+            ex.responseBody.use { out ->
+                runCatching {
+                    val chunk = ByteArray(512) { 'B'.code.toByte() }
+                    repeat(10) { out.write(chunk) }
+                }
+            }
+        }
+        server.createContext("/ok") { ex ->
+            val body = "portable-node-ok".toByteArray()
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val base = "http://127.0.0.1:${server.address.port}"
+            val allowLoopback: (String) -> java.net.URI = { java.net.URI(it) }
+
+            val declaredDest = File(root, "declared-huge.zip")
+            assertFailsWith<PluginSandboxException> {
+                ManagedNodeRuntime.downloadFile("$base/declared-huge", declaredDest, maxBytes = 1024L, urlValidator = allowLoopback)
+            }
+            assertFalse(declaredDest.exists(), "超声明体积上限时不得残留文件")
+
+            val chunkedDest = File(root, "chunked-huge.zip")
+            assertFailsWith<PluginSandboxException> {
+                ManagedNodeRuntime.downloadFile("$base/chunked-huge", chunkedDest, maxBytes = 1024L, urlValidator = allowLoopback)
+            }
+            assertFalse(chunkedDest.exists(), "流式下载超上限中止后必须删除部分落盘临时文件")
+
+            val okDest = File(root, "ok.zip")
+            ManagedNodeRuntime.downloadFile("$base/ok", okDest, maxBytes = 1024L, urlValidator = allowLoopback)
+            assertTrue(okDest.isFile)
+            assertEquals("portable-node-ok", okDest.readText())
+        } finally {
+            server.stop(0)
+        }
+    }
+
     private fun buildTarHeader(name: String, type: Char, rawSizeField: String): ByteArray {
         val header = ByteArray(512)
         name.toByteArray(Charsets.UTF_8).copyInto(header, 0)

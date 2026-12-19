@@ -138,6 +138,8 @@ internal class AgentBackgroundJobs(internal val deps: AgentToolDeps) {
                             capturedWorktree?.let { handle ->
                                 val outcome = runSuspendCatching {
                                     withContext(Dispatchers.IO) { deps.worktrees?.finish(handle) }
+                                }.onFailure { err ->
+                                    MineLog.w("AgentBackgroundJobs", "收尾子代理 worktree 失败：$childId", err)
                                 }.getOrNull()
                                 if (outcome is com.mine.mio.core.domain.tool.WorktreeFinishOutcome.Preserved) {
                                     deps.events?.submit(

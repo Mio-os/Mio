@@ -356,9 +356,19 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
             val store = services.plugins ?: return@get call.respondNotImplemented("plugins")
             val id = call.requirePathParam("id") ?: return@get
             val relPath = call.request.queryParameters["path"].orEmpty()
+            val plugin = store.plugins.value.firstOrNull { it.manifest.id == id }
+            if (plugin != null && (!plugin.enabled || !plugin.uiEnabled || plugin.manifest.ui == null)) {
+                return@get call.respondError(
+                    HttpStatusCode.Forbidden,
+                    "PLUGIN_UI_DISABLED",
+                    "插件 '$id' 或其 UI 面板已禁用。",
+                )
+            }
             val file = store.resolveUiAsset(id, relPath) ?: return@get call.respondNotFound("Plugin UI asset not found")
             val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-            call.respondBytes(bytes, ContentType.Application.OctetStream)
+            val contentType = resolvePluginUiAssetContentType(file.name)
+            call.applyPluginUiAssetSecurityHeaders()
+            call.respondBytes(bytes, contentType)
         }
         post("/{id}/ui-action/{fn}") {
             val store = services.plugins ?: return@post call.respondNotImplemented("plugins")

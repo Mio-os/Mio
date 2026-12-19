@@ -100,8 +100,11 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
     setStaged(null);
     setConfirmHighRisk(false);
     if (cur && client) {
-      void client.cancelPluginStage(cur.stagingPath).catch((e) => {
-        setError(`清理预检临时包失败：${e instanceof Error ? e.message : String(e)}`);
+      const reqClient = client;
+      void reqClient.cancelPluginStage(cur.stagingPath).catch((e) => {
+        if (clientRef.current === reqClient) {
+          setError(`清理预检临时包失败：${e instanceof Error ? e.message : String(e)}`);
+        }
       });
     }
   }
@@ -418,7 +421,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                           const reqClient = client;
                           void reqClient
                             .togglePlugin(activeId, enabled)
-                            .then(() => reload(activeId))
+                            .then(() => (clientRef.current === reqClient ? reload(activeId) : undefined))
                             .catch((e) => {
                               if (clientRef.current === reqClient) {
                                 setError(e instanceof Error ? e.message : String(e));
@@ -437,7 +440,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                             const reqClient = client;
                             void reqClient
                               .togglePluginUi(activeId, v)
-                              .then(() => reload(activeId))
+                              .then(() => (clientRef.current === reqClient ? reload(activeId) : undefined))
                               .catch((e) => {
                                 if (clientRef.current === reqClient) {
                                   setError(e instanceof Error ? e.message : String(e));
@@ -508,13 +511,24 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
         onClose={() => setUninstallTarget(null)}
         onConfirm={async () => {
           if (!client || !uninstallTarget) return;
+          const reqClient = client;
           const id = uninstallTarget.manifest.id;
           const label = uninstallTarget.manifest.name || id;
           setError(null);
-          await client.uninstallPlugin(id);
-          await reload(null);
+          try {
+            await reqClient.uninstallPlugin(id);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
           setUninstallTarget(null);
           setNotice(`已卸载插件：${label}`);
+          await reload(null).catch((e) => {
+            if (clientRef.current === reqClient) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
+          });
         }}
       />
     </div>

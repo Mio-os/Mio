@@ -6,6 +6,7 @@ pub mod agent_tools;
 pub mod appconfig_tools;
 mod appconfig_validate;
 pub mod automation;
+mod automation_runs;
 mod automation_schedule;
 pub mod bootstrap;
 pub mod code_mode_tool;

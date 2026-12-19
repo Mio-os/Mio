@@ -110,14 +110,21 @@ object WebGrabSsrfGuard {
         val isCompatV4 = (0..11).all { bytes[it] == 0.toByte() } &&
             !(bytes[12] == 0.toByte() && bytes[13] == 0.toByte() && bytes[14] == 0.toByte() &&
                 (bytes[15] == 0.toByte() || bytes[15] == 1.toByte()))
-        val isNat64 = bytes[0] == 0x00.toByte() && bytes[1] == 0x64.toByte() &&
+        val isNat64WellKnown = bytes[0] == 0x00.toByte() && bytes[1] == 0x64.toByte() &&
             bytes[2] == 0xFF.toByte() && bytes[3] == 0x9B.toByte() &&
             (4..11).all { bytes[it] == 0.toByte() }
-        return if (isMappedV4 || isCompatV4 || isNat64) {
-            InetAddress.getByAddress(bytes.copyOfRange(12, 16))
-        } else {
-            null
+        // RFC 8215 local-use NAT64 prefix: 64:ff9b:1::/48
+        val isNat64Local = bytes[0] == 0x00.toByte() && bytes[1] == 0x64.toByte() &&
+            bytes[2] == 0xFF.toByte() && bytes[3] == 0x9B.toByte() &&
+            bytes[4] == 0x00.toByte() && bytes[5] == 0x01.toByte()
+        if (isMappedV4 || isCompatV4 || isNat64WellKnown || isNat64Local) {
+            return InetAddress.getByAddress(bytes.copyOfRange(12, 16))
         }
+        // RFC 3056 6to4 prefix: 2002::/16 (embedded IPv4 occupies bytes 2..5)
+        if (bytes[0] == 0x20.toByte() && bytes[1] == 0x02.toByte()) {
+            return InetAddress.getByAddress(bytes.copyOfRange(2, 6))
+        }
+        return null
     }
 }
 

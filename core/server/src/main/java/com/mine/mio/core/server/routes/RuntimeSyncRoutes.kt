@@ -117,6 +117,7 @@ private fun Route.installUserProfileRoutes(services: MioServerServices, eventBus
             val file = File(path)
             if (!file.isFile) return@get call.respondNotFound("User avatar file missing")
             val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+            call.applyRawFileSecurityHeaders(forceAttachment = false)
             call.respondBytes(bytes, ContentType.Image.JPEG)
         }
         post("/avatar") {

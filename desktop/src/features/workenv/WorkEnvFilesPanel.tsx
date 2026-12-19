@@ -81,6 +81,14 @@ export function WorkEnvFilesPanel({
     };
   }, []);
 
+  function isCurrent(reqClient: typeof client, envId: string): boolean {
+    return (
+      mountedRef.current &&
+      activeClientRef.current === reqClient &&
+      activeEnvIdRef.current === envId
+    );
+  }
+
   async function loadDir(targetPath: string) {
     if (!client) return;
     const reqClient = client;
@@ -100,26 +108,12 @@ export function WorkEnvFilesPanel({
         reqClient.listWorkEnvFiles(envId, targetPath),
         reqClient.getWorkEnvStats(envId),
       ]);
-      if (
-        !mountedRef.current ||
-        activeClientRef.current !== reqClient ||
-        activeEnvIdRef.current !== envId ||
-        loadSeqRef.current !== seq
-      ) {
-        return;
-      }
+      if (!isCurrent(reqClient, envId) || loadSeqRef.current !== seq) return;
       setEntries(list);
       setStats(st);
       setRelPath(targetPath);
     } catch (e) {
-      if (
-        !mountedRef.current ||
-        activeClientRef.current !== reqClient ||
-        activeEnvIdRef.current !== envId ||
-        loadSeqRef.current !== seq
-      ) {
-        return;
-      }
+      if (!isCurrent(reqClient, envId) || loadSeqRef.current !== seq) return;
       if (supportsContainer === true && targetPath === "" && isNotFoundError(e)) {
         setEntries([]);
         setStats({ fileCount: 0, totalBytes: 0 });
@@ -129,12 +123,7 @@ export function WorkEnvFilesPanel({
         setError(e instanceof Error ? e.message : String(e));
       }
     } finally {
-      if (
-        mountedRef.current &&
-        activeClientRef.current === reqClient &&
-        activeEnvIdRef.current === envId &&
-        loadSeqRef.current === seq
-      ) {
+      if (isCurrent(reqClient, envId) && loadSeqRef.current === seq) {
         setLoading(false);
       }
     }
@@ -178,24 +167,10 @@ export function WorkEnvFilesPanel({
     setError(null);
     try {
       const res = await reqClient.readWorkEnvFileText(envId, entry.relPath);
-      if (
-        !mountedRef.current ||
-        activeClientRef.current !== reqClient ||
-        activeEnvIdRef.current !== envId ||
-        openSeqRef.current !== seq
-      ) {
-        return;
-      }
+      if (!isCurrent(reqClient, envId) || openSeqRef.current !== seq) return;
       if (res.binary) {
         const blob = await reqClient.fetchWorkEnvFileRaw(envId, entry.relPath);
-        if (
-          !mountedRef.current ||
-          activeClientRef.current !== reqClient ||
-          activeEnvIdRef.current !== envId ||
-          openSeqRef.current !== seq
-        ) {
-          return;
-        }
+        if (!isCurrent(reqClient, envId) || openSeqRef.current !== seq) return;
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
         a.href = url;
@@ -207,39 +182,34 @@ export function WorkEnvFilesPanel({
         setEditingFile({ relPath: entry.relPath, name: entry.name, content: res.text });
       }
     } catch (e) {
-      if (
-        mountedRef.current &&
-        activeClientRef.current === reqClient &&
-        activeEnvIdRef.current === envId &&
-        openSeqRef.current === seq
-      ) {
+      if (isCurrent(reqClient, envId) && openSeqRef.current === seq) {
         setError(e instanceof Error ? e.message : String(e));
       }
     } finally {
-      if (
-        mountedRef.current &&
-        activeClientRef.current === reqClient &&
-        activeEnvIdRef.current === envId &&
-        openSeqRef.current === seq
-      ) {
+      if (isCurrent(reqClient, envId) && openSeqRef.current === seq) {
         setBusy(false);
       }
     }
   }
 
   async function handleSaveFile() {
-    if (!client || !editingFile) return;
+    if (!client || !editingFile || busy) return;
+    const reqClient = client;
+    const envId = workEnv.id;
+    const targetFile = editingFile;
+    const targetDir = relPath;
     setBusy(true);
     setError(null);
     try {
-      await client.writeWorkEnvFileText(workEnv.id, editingFile.relPath, editingFile.content);
-      showToast(`已保存 ${editingFile.name}`, "success");
+      await reqClient.writeWorkEnvFileText(envId, targetFile.relPath, targetFile.content);
+      if (!isCurrent(reqClient, envId)) return;
+      showToast(`已保存 ${targetFile.name}`, "success");
       setEditingFile(null);
-      await loadDir(relPath);
+      await loadDir(targetDir);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (isCurrent(reqClient, envId)) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      if (isCurrent(reqClient, envId)) setBusy(false);
     }
   }
 
@@ -250,17 +220,21 @@ export function WorkEnvFilesPanel({
       setError(validationErr);
       return;
     }
+    const reqClient = client;
+    const envId = workEnv.id;
+    const targetDir = relPath;
     const cleanName = newEntryName.trim();
     const kind = creatingKind;
     setBusy(true);
     setError(null);
     try {
-      const ok = await client.createWorkEnvEntry(
-        workEnv.id,
-        relPath,
+      const ok = await reqClient.createWorkEnvEntry(
+        envId,
+        targetDir,
         cleanName,
         kind === "dir",
       );
+      if (!isCurrent(reqClient, envId)) return;
       if (!ok) {
         setError(
           kind === "dir"
@@ -271,30 +245,35 @@ export function WorkEnvFilesPanel({
       }
       setCreatingKind(null);
       setNewEntryName("");
-      await loadDir(relPath);
+      await loadDir(targetDir);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (isCurrent(reqClient, envId)) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      if (isCurrent(reqClient, envId)) setBusy(false);
     }
   }
 
   async function handleImportFile(file: File) {
-    if (!client) return;
+    if (!client || busy) return;
+    const reqClient = client;
+    const envId = workEnv.id;
+    const targetDir = relPath;
     setBusy(true);
     setError(null);
     try {
       const buf = await file.arrayBuffer();
+      if (!isCurrent(reqClient, envId)) return;
       const bytes = new Uint8Array(buf);
       let bin = "";
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      await client.importWorkEnvFile(workEnv.id, relPath, file.name, btoa(bin));
+      await reqClient.importWorkEnvFile(envId, targetDir, file.name, btoa(bin));
+      if (!isCurrent(reqClient, envId)) return;
       showToast(`已导入 ${file.name}`, "success");
-      await loadDir(relPath);
+      await loadDir(targetDir);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (isCurrent(reqClient, envId)) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      if (isCurrent(reqClient, envId)) setBusy(false);
     }
   }
 
@@ -306,9 +285,7 @@ export function WorkEnvFilesPanel({
     setError(null);
     try {
       const blob = await reqClient.exportWorkEnvZip(envId);
-      if (!mountedRef.current || activeClientRef.current !== reqClient || activeEnvIdRef.current !== envId) {
-        return;
-      }
+      if (!isCurrent(reqClient, envId)) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -317,13 +294,9 @@ export function WorkEnvFilesPanel({
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
       showToast(`已导出 ZIP（${formatBytes(blob.size)}）`, "success");
     } catch (e) {
-      if (mountedRef.current && activeClientRef.current === reqClient && activeEnvIdRef.current === envId) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      if (isCurrent(reqClient, envId)) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      if (mountedRef.current && activeClientRef.current === reqClient && activeEnvIdRef.current === envId) {
-        setBusy(false);
-      }
+      if (isCurrent(reqClient, envId)) setBusy(false);
     }
   }
 
@@ -518,18 +491,28 @@ export function WorkEnvFilesPanel({
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
+          const envId = workEnv.id;
+          const targetDir = relPath;
           const target = deleteTarget;
           setBusy(true);
           setError(null);
           try {
-            const ok = await client.deleteWorkEnvFile(workEnv.id, target.relPath);
-            if (!ok) {
-              throw new Error(`删除「${target.relPath}」失败`);
+            const ok = await reqClient.deleteWorkEnvFile(envId, target.relPath);
+            if (!ok) throw new Error(`删除「${target.relPath}」失败`);
+          } catch (e) {
+            if (isCurrent(reqClient, envId)) {
+              setBusy(false);
+              throw e;
             }
-            setDeleteTarget(null);
-            await loadDir(relPath);
+            return;
+          }
+          if (!isCurrent(reqClient, envId)) return;
+          setDeleteTarget(null);
+          try {
+            await loadDir(targetDir);
           } finally {
-            setBusy(false);
+            if (isCurrent(reqClient, envId)) setBusy(false);
           }
         }}
       />

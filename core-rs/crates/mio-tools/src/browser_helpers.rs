@@ -458,19 +458,23 @@ pub(crate) async fn capture_with_overlay_cleanup(
     res
 }
 
-pub(crate) fn write_ephemeral_browser_screenshot(
-    bytes: &[u8],
-    ext: &str,
-) -> std::io::Result<std::path::PathBuf> {
-    const MAX_KEEP: usize = 20;
+fn ephemeral_screenshot_dir() -> std::path::PathBuf {
     let base = if let Some(td) = std::env::var("TMPDIR").ok().filter(|s| !s.trim().is_empty()) {
         std::path::PathBuf::from(td)
     } else {
         std::env::temp_dir() // temp-dir-ok: Read 工具临时截图缓存落系统临时目录，绝不污染用户 workspace_root（Android 优先通过 cached_path 落 cacheDir）
     };
-    let dir = base.join("mio-browser-shots");
-    std::fs::create_dir_all(&dir)?;
-    if let Ok(entries) = std::fs::read_dir(&dir) {
+    base.join("mio-browser-shots")
+}
+
+fn write_ephemeral_browser_screenshot_in_dir(
+    dir: &std::path::Path,
+    bytes: &[u8],
+    ext: &str,
+) -> std::io::Result<std::path::PathBuf> {
+    const MAX_KEEP: usize = 20;
+    std::fs::create_dir_all(dir)?;
+    if let Ok(entries) = std::fs::read_dir(dir) {
         let mut files: Vec<(std::path::PathBuf, std::time::SystemTime)> = entries
             .flatten()
             .filter_map(|e| {
@@ -497,4 +501,47 @@ pub(crate) fn write_ephemeral_browser_screenshot(
     let dest = dir.join(format!("browser_{ts}_{nonce}.{ext}"));
     std::fs::write(&dest, bytes)?;
     Ok(dest)
+}
+
+pub(crate) async fn write_ephemeral_browser_screenshot(
+    bytes: Vec<u8>,
+    ext: &'static str,
+) -> std::io::Result<std::path::PathBuf> {
+    tokio::task::spawn_blocking(move || {
+        let dir = ephemeral_screenshot_dir();
+        write_ephemeral_browser_screenshot_in_dir(&dir, &bytes, ext)
+    })
+    .await
+    .map_err(std::io::Error::other)?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn ephemeral_screenshot_offloads_write_and_enforces_retention_cap() {
+        let dir = std::env::temp_dir().join(format!("mio-shot-helper-{}", uuid::Uuid::new_v4()));
+        let mut last = None;
+        for idx in 0..23u8 {
+            let dir_c = dir.clone();
+            let payload = vec![idx; 16];
+            let path = tokio::task::spawn_blocking(move || {
+                write_ephemeral_browser_screenshot_in_dir(&dir_c, &payload, "png")
+            })
+            .await
+            .unwrap()
+            .unwrap();
+            last = Some(path);
+        }
+        let newest = last.unwrap();
+        assert_eq!(tokio::fs::read(&newest).await.unwrap(), vec![22u8; 16]);
+        let count = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.metadata().map(|m| m.is_file()).unwrap_or(false))
+            .count();
+        assert!(count <= 20, "ephemeral screenshot dir must prune to <= 20 files, got {count}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

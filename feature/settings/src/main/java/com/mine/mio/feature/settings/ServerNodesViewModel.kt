@@ -9,6 +9,8 @@ import com.mine.mio.core.domain.remote.RemoteServerNodeDraft
 import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +30,7 @@ class ServerNodesViewModel(
     private val bannerMessage = MutableStateFlow<String?>(null)
     private val editor = MutableStateFlow<ServerNodeEditorState?>(null)
     private val portEditor = MutableStateFlow<LocalServerPortEditorState?>(null)
+    private var probeJob: Job? = null
 
     val uiState: StateFlow<ServerNodesUiState> = combine(
         combine(controller.activeState, controller.nodes, localServer.state, localServerBusy) { a, n, l, b ->
@@ -174,12 +177,19 @@ class ServerNodesViewModel(
         }
     }
 
+    private fun cancelInFlightProbe() {
+        probeJob?.cancel()
+        probeJob = null
+    }
+
     fun openAddEditor() {
+        cancelInFlightProbe()
         bannerMessage.value = null
         editor.value = ServerNodeEditorState()
     }
 
     fun openEditEditor(node: RemoteServerNode) {
+        cancelInFlightProbe()
         bannerMessage.value = null
         editor.value = ServerNodeEditorState(
             editingId = node.id,
@@ -191,6 +201,7 @@ class ServerNodesViewModel(
     }
 
     fun dismissEditor() {
+        cancelInFlightProbe()
         editor.value = null
     }
 
@@ -210,11 +221,14 @@ class ServerNodesViewModel(
         val current = editor.value ?: return
         if (current.testing || current.saving) return
         if (!editor.compareAndSet(current, current.copy(testing = true, errorMessage = null))) return
-        viewModelScope.launch {
+        cancelInFlightProbe()
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
             try {
                 val result = controller.probe(current.toDraft())
+                if (probeJob !== self) return@launch
                 editor.update { cur ->
-                    if (cur == null) return@update null
+                    if (cur == null || probeJob !== self) return@update cur
                     result.fold(
                         onSuccess = { info ->
                             cur.copy(
@@ -234,13 +248,20 @@ class ServerNodesViewModel(
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "探测远端节点异常: ${current.baseUrl}", e)
-                editor.update { cur ->
-                    cur?.copy(testing = false, probeMessage = null, errorMessage = e.message ?: "连接失败")
+                if (probeJob === self) {
+                    editor.update { cur ->
+                        cur?.copy(testing = false, probeMessage = null, errorMessage = e.message ?: "连接失败")
+                    }
                 }
             } finally {
-                editor.update { cur -> cur?.takeIf { it.testing }?.copy(testing = false) ?: cur }
+                if (probeJob === self) {
+                    probeJob = null
+                    editor.update { cur -> cur?.takeIf { it.testing }?.copy(testing = false) ?: cur }
+                }
             }
         }
+        probeJob = job
+        job.start()
     }
 
     fun saveEditorNode() {

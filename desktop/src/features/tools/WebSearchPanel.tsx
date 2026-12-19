@@ -142,7 +142,7 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
   if (!client) return null;
 
   async function handleSave() {
-    if (!client || !draft) return;
+    if (!client || !draft || saving) return;
     const normalized = normalizeService(draft.service);
     const conn = normalized.connection!;
     const displayName = normalized.displayName.trim();
@@ -158,6 +158,8 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
       setNotice(null);
       return;
     }
+    const reqClient = client;
+    const creating = draft.creating;
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -166,7 +168,7 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
         ...conn,
         instanceUrl: (conn.instanceUrl ?? "").trim(),
       };
-      await client.saveWebSearchService(
+      await reqClient.saveWebSearchService(
         {
           ...normalized,
           displayName,
@@ -174,16 +176,20 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
           description: normalized.description.trim(),
           connection: trimmedConn,
         },
-        draft.creating,
+        creating,
       );
+      if (clientRef.current !== reqClient) return;
       setTestResult(null);
       await reload(normalized.id);
+      if (clientRef.current !== reqClient) return;
       onChanged?.();
       showToast("搜索服务已保存", "success");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setSaving(false);
+      if (clientRef.current === reqClient) setSaving(false);
     }
   }
 
@@ -521,19 +527,26 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
           const target = deleteTarget;
           setError(null);
           setNotice(null);
           try {
-            await client.deleteWebSearchService(target.id);
-            onChanged?.();
-            await reload(null);
-            setDeleteTarget(null);
-            setNotice("已删除搜索服务");
+            await reqClient.deleteWebSearchService(target.id);
           } catch (e) {
+            if (clientRef.current !== reqClient) return;
             setError(e instanceof Error ? e.message : String(e));
             throw e;
           }
+          if (clientRef.current !== reqClient) return;
+          setDeleteTarget(null);
+          onChanged?.();
+          setNotice("已删除搜索服务");
+          await reload(null).catch((e) => {
+            if (clientRef.current === reqClient) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
+          });
         }}
       />
     </div>

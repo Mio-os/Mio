@@ -142,6 +142,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     setAccessLoaded(false);
     setLoadingAccess(false);
     setAccessError(null);
+    setBusy(false);
     setDeleteTarget(null);
     setError(null);
     setNotice(null);
@@ -235,24 +236,26 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
     } else {
       nextWorkflow = null;
     }
+    const reqClient = client;
+    const payload: AdvancedImageProfile = {
+      ...draft.profile,
+      name: draft.profile.name.trim(),
+      baseUrl: draft.profile.baseUrl.trim(),
+      workflow: nextWorkflow,
+    };
+    const trimmedApiKey = draft.apiKey.trim();
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      await client.saveImageProfile(
-        {
-          ...draft.profile,
-          name: draft.profile.name.trim(),
-          baseUrl: draft.profile.baseUrl.trim(),
-          workflow: nextWorkflow,
-        },
-        draft.apiKey.trim(),
-      );
-      await reload(draft.profile.id);
-      setNotice("图像渠道已保存");
+      await reqClient.saveImageProfile(payload, trimmedApiKey);
+      if (clientRef.current !== reqClient) return;
+      await reload(payload.id);
+      if (clientRef.current === reqClient) setNotice("图像渠道已保存");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      if (clientRef.current === reqClient) setBusy(false);
     }
   }
 
@@ -465,11 +468,27 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
           const target = deleteTarget;
-          await client.deleteImageProfile(target.id);
-          await reload(null);
+          try {
+            await reqClient.deleteImageProfile(target.id);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
           setDeleteTarget(null);
+          setError(null);
           setNotice("图像渠道已删除");
+          await reload(null)
+            .then(() => {
+              if (clientRef.current === reqClient) setNotice("图像渠道已删除");
+            })
+            .catch((e) => {
+              if (clientRef.current === reqClient) {
+                setError(e instanceof Error ? e.message : String(e));
+              }
+            });
         }}
       />
     </div>

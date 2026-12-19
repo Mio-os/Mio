@@ -3,7 +3,6 @@ package com.mine.mio.core.server.routes
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.api.ApiErrorCodes
 import com.mine.mio.core.server.api.NameDto
-import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receiveChannel
 import io.ktor.server.response.respond
@@ -60,16 +59,25 @@ internal fun Route.installAssistantAssetRoutes(services: MioServerServices) {
             val file = File(path)
             if (!file.isFile) return@get call.respondNotFound("Assistant $kind file missing")
             val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-            call.respondBytes(bytes, contentTypeForExt(file.extension))
+            val safe = resolveSafeRawFileHeaders(rawMimeForExt(file.extension), file.name)
+            call.applyRawFileSecurityHeaders(safe.forceAttachment)
+            call.respondBytes(bytes, safe.contentType)
         }
     }
 }
 
 private val AllowedAssetExtensions = setOf("jpg", "jpeg", "png", "webp", "gif")
 
-private fun contentTypeForExt(ext: String): ContentType = when (ext.lowercase()) {
-    "png" -> ContentType.Image.PNG
-    "gif" -> ContentType.Image.GIF
-    "webp" -> ContentType("image", "webp")
-    else -> ContentType.Image.JPEG
+private fun rawMimeForExt(ext: String): String = when (ext.lowercase()) {
+    "png" -> "image/png"
+    "gif" -> "image/gif"
+    "webp" -> "image/webp"
+    "jpg", "jpeg" -> "image/jpeg"
+    "avif" -> "image/avif"
+    "bmp" -> "image/bmp"
+    "svg" -> "image/svg+xml"
+    "html", "htm" -> "text/html"
+    "xml" -> "application/xml"
+    "pdf" -> "application/pdf"
+    else -> "application/octet-stream"
 }

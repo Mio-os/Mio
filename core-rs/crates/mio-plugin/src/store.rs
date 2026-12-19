@@ -86,7 +86,13 @@ impl PluginStore {
                     let script = if manifest.entry.trim().is_empty() {
                         String::new()
                     } else {
-                        fs::read_to_string(dir.join(&manifest.entry)).unwrap_or_default()
+                        match crate::host_bridge::safe_plugin_entry(&dir, &manifest.entry) {
+                            Ok(p) => fs::read_to_string(p).unwrap_or_default(),
+                            Err(e) => {
+                                tracing::warn!(plugin_id = %manifest.id, error = %e, "插件入口脚本路径被拒绝");
+                                String::new()
+                            }
+                        }
                     };
                     let skill_names = scan_plugin_skills(&dir);
                     plugins.push(InstalledPluginDto {
@@ -453,7 +459,13 @@ impl PluginStore {
         let script = if manifest.entry.trim().is_empty() {
             String::new()
         } else {
-            fs::read_to_string(target_dir.join(&manifest.entry)).unwrap_or_default()
+            match crate::host_bridge::safe_plugin_entry(&target_dir, &manifest.entry) {
+                Ok(p) => fs::read_to_string(p).unwrap_or_default(),
+                Err(e) => {
+                    tracing::warn!(plugin_id = %manifest.id, error = %e, "安装后读取插件入口脚本路径被拒绝");
+                    String::new()
+                }
+            }
         };
         let skill_names = scan_plugin_skills(&target_dir);
 
