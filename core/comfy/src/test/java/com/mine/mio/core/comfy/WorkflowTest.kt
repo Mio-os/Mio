@@ -30,4 +30,20 @@ class WorkflowTest {
         val edited = fixed.setInput("1","strength",JsonPrimitive(17))
         assertEquals(edited.exportApi(),WorkflowImport.read(edited.canvasJson().toString()).exportApi())
     }
+
+    @Test fun malformedCanvasJsonThrowsReadableIllegalArgumentInsteadOfNpe() {
+        assertFailsWith<IllegalArgumentException> { WorkflowImport.read("""[1,2,3]""") }
+        assertFailsWith<IllegalArgumentException> { WorkflowImport.read("""{"nodes":[{"type":"SaveImage"}],"links":[]}""") }
+        assertFailsWith<IllegalArgumentException> { WorkflowImport.read("""{"nodes":[{"id":1}],"links":[]}""") }
+        assertFailsWith<IllegalArgumentException> { WorkflowImport.read("""{"nodes":[{"id":1,"type":"SaveImage"}],"links":[[1,2]]}""") }
+        assertFailsWith<IllegalArgumentException> { WorkflowImport.read("""{"nodes":[{"id":1,"type":"SaveImage"}],"links":[{"id":1}]}""") }
+
+        // LiteGraph deleted-link null holes and malformed pos/unnamed input slots must not crash import or export.
+        val tolerant = WorkflowImport.read(
+            """{"nodes":[{"id":1,"type":"LoadImage","pos":{"0":{},"1":"bad"},"widgets_values":["a.png"]},{"id":2,"type":"SaveImage","inputs":[{"link":3},{"name":"images","link":3}]}],"links":[null,[3,1,0,2,0,"IMAGE"]]}""",
+        )
+        assertEquals(NodePoint(0f, 0f), tolerant.positions["1"])
+        assertEquals(connection("1", 0), tolerant.inputs("2")["images"])
+        assertNotNull(tolerant.canvasJson())
+    }
 }

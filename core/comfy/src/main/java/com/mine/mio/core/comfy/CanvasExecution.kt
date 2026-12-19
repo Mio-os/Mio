@@ -4,15 +4,20 @@ import kotlinx.serialization.json.*
 
 /** Resolves UI-only nodes after applying the run's input overrides. */
 internal fun ComfyWorkflow.executionNodes(): JsonObject {
-    val source = (original?.get("nodes") as? JsonArray).orEmpty().associate { it.jsonObject.text("id")!! to it.jsonObject }
+    val source = (original?.get("nodes") as? JsonArray).orEmpty()
+        .mapNotNull { it as? JsonObject }
+        .mapNotNull { n -> n.text("id")?.let { it to n } }
+        .toMap()
     val subgraphs = ((original?.get("definitions") as? JsonObject)?.get("subgraphs") as? JsonArray).orEmpty()
-        .associate { it.jsonObject.text("id")!! to it.jsonObject }
+        .mapNotNull { it as? JsonObject }
+        .mapNotNull { g -> g.text("id")?.let { it to g } }
+        .toMap()
     val inlined = mutableMapOf<String,JsonObject>()
     val returned = mutableMapOf<Pair<String,Int>,JsonElement?>()
     val processing = mutableSetOf<Pair<String,Int>>()
     fun mode(id: String) = source[id]?.text("mode")
     fun slotType(id: String, slot: Int): String? = (source[id]?.get("outputs") as? JsonArray)
-        ?.getOrNull(slot)?.jsonObject?.text("type") ?: ComfyNodes.catalog[type(id)]?.outputs?.getOrNull(slot)
+        ?.getOrNull(slot)?.let { it as? JsonObject }?.text("type") ?: ComfyNodes.catalog[type(id)]?.outputs?.getOrNull(slot)
     fun resolve(v: JsonElement): JsonElement? {
         val id = v.linkSource() ?: return v
         if (id !in nodes) return v
@@ -24,7 +29,7 @@ internal fun ComfyWorkflow.executionNodes(): JsonObject {
             mode(id) == "2" -> null
             mode(id) == "4" || type(id) == "Reroute" -> {
                 val target = slotType(id,slot)
-                val candidates = (source[id]?.get("inputs") as? JsonArray).orEmpty().map { it.jsonObject }
+                val candidates = (source[id]?.get("inputs") as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
                 val field = candidates.firstOrNull { it.text("type") == target && inputs(id)[it.text("name")] != null }
                     ?: candidates.singleOrNull()
                 field?.text("name")?.let { inputs(id)[it] }?.let(::resolve)
@@ -34,9 +39,11 @@ internal fun ComfyWorkflow.executionNodes(): JsonObject {
                 val def = subgraphs.getValue(type(id))
                 val nested = WorkflowImport.read(def.with("definitions", original?.get("definitions") ?: JsonObject(emptyMap())).toString())
                 require(nested.issues.isEmpty()) { "$id 的子图需要 API 导出：" + nested.issues.values.joinToString() }
-                val names = def.getValue("inputs").jsonArray.map { it.jsonObject.text("name")!! }
-                val inId = def.getValue("inputNode").jsonObject.text("id")
-                val outId = def.getValue("outputNode").jsonObject.text("id")
+                val names = (def["inputs"] as? JsonArray).orEmpty()
+                    .mapNotNull { it as? JsonObject }
+                    .map { requireNotNull(it.text("name")) { "子图 $id 输入缺少 name" } }
+                val inId = (def["inputNode"] as? JsonObject)?.text("id")
+                val outId = (def["outputNode"] as? JsonObject)?.text("id")
                 fun expand(x: JsonElement): JsonElement? {
                     val upstream = x.linkSource() ?: return x
                     val index = x.jsonArray[1].jsonPrimitive.int
@@ -49,10 +56,14 @@ internal fun ComfyWorkflow.executionNodes(): JsonObject {
                         for ((k,value) in n.getValue("inputs").jsonObject) expand(value)?.let { put(k,it) }
                     })
                 }
-                val edge = def.getValue("links").jsonArray.map { it.jsonObject }.find {
+                val edge = (def["links"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.find {
                     it.text("target_id") == outId && it.text("target_slot") == slot.toString()
                 }
-                edge?.let { expand(connection(it.text("origin_id")!!,it.getValue("origin_slot").jsonPrimitive.int)) }
+                edge?.let {
+                    val originId = requireNotNull(it.text("origin_id")) { "子图 $id 连线缺少 origin_id" }
+                    val originSlot = requireNotNull((it["origin_slot"] as? JsonPrimitive)?.intOrNull) { "子图 $id 连线缺少 origin_slot" }
+                    expand(connection(originId, originSlot))
+                }
             }
             else -> v
         }

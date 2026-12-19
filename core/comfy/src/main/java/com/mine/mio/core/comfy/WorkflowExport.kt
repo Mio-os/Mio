@@ -5,7 +5,10 @@ import kotlinx.serialization.json.*
 /** Writes standard canvas node/slot/link records; unknown node properties stay on their original record. */
 fun ComfyWorkflow.canvasJson(): JsonObject {
     val source = original ?: JsonObject(emptyMap())
-    val old = (source["nodes"] as? JsonArray).orEmpty().associate { it.jsonObject.text("id")!! to it.jsonObject }
+    val old = (source["nodes"] as? JsonArray).orEmpty()
+        .mapNotNull { it as? JsonObject }
+        .mapNotNull { n -> n.text("id")?.let { it to n } }
+        .toMap()
     val version1 = source.text("version")?.toDoubleOrNull()?.let { it >= 1 } == true
     val links = mutableListOf<JsonElement>()
     val outLinks = mutableMapOf<Pair<String,Int>,MutableList<Int>>()
@@ -14,10 +17,10 @@ fun ComfyWorkflow.canvasJson(): JsonObject {
         val node = node(id)
         val src = old[id] ?: JsonObject(emptyMap())
         val spec = ComfyNodes.catalog[type(id)]
-        val oldSlots = (src["inputs"] as? JsonArray).orEmpty().associateBy { it.jsonObject.text("name") }
+        val oldSlots = (src["inputs"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associateBy { it.text("name") }
         val fields = (oldSlots.keys.filterNotNull()+spec?.sockets.orEmpty().keys+inputs(id).filterValues { it.linkSource()!=null }.keys).distinct()
         val ports = fields.mapIndexed { index,name ->
-            val prev = oldSlots[name] as? JsonObject ?: JsonObject(emptyMap())
+            val prev = oldSlots[name] ?: JsonObject(emptyMap())
             val kind = prev.text("type") ?: spec?.sockets?.get(name) ?: "*"
             val link = inputs(id)[name] as? JsonArray
             val origin = link?.linkSource()
