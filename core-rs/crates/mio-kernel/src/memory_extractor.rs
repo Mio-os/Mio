@@ -70,6 +70,7 @@ impl Drop for SessionExtractGuard {
         }
         if let Ok(mut g) = self.state.lock() {
             g.active_sessions.remove(&self.session_id);
+            g.pending.remove(&self.session_id);
         }
     }
 }
