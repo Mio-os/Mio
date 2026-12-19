@@ -492,7 +492,36 @@ impl KnowledgeStore {
         Ok(updated)
     }
 
-    /// 重建单个文档或整库的 FTS5 索引（供旧 Room `knowledge.db` 首次在 Rust 打开或 `/rebuild` 时使用）。
+    /// 仅重建单个文档的 FTS5 索引（供单文档重试使用，避免整库全量删插锁表）。
+    pub fn rebuild_document_fts(&self, doc_id: &str) -> Result<usize, KnowledgeError> {
+        let mut conn = self.conn.lock().expect("knowledge db lock poisoned");
+        let tx = conn.transaction()?;
+        tx.execute(
+            "DELETE FROM knowledge_chunk_fts5
+             WHERE chunk_id IN (SELECT id FROM knowledge_chunk WHERE doc_id = ?1)",
+            params![doc_id],
+        )?;
+        let rows: Vec<(String, String, String)> = {
+            let mut stmt =
+                tx.prepare("SELECT id, kb_id, text FROM knowledge_chunk WHERE doc_id = ?1")?;
+            let collected = stmt
+                .query_map(params![doc_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            collected
+        };
+        let count = rows.len();
+        for (cid, kb_id, text) in rows {
+            let tokenized = tokenize_for_fts(&text);
+            tx.execute(
+                "INSERT INTO knowledge_chunk_fts5 (chunk_id, kb_id, tokenized_text) VALUES (?1, ?2, ?3)",
+                params![cid, kb_id, tokenized],
+            )?;
+        }
+        tx.commit()?;
+        Ok(count)
+    }
+
+    /// 重建整库的 FTS5 索引（供旧 Room `knowledge.db` 首次在 Rust 打开或 `/rebuild` 时使用）。
     pub fn rebuild_base(&self, kb_id: &str) -> Result<usize, KnowledgeError> {
         let mut conn = self.conn.lock().expect("knowledge db lock poisoned");
         let tx = conn.transaction()?;
@@ -804,5 +833,45 @@ mod tests {
 
         drop(store);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rebuild_document_fts_only_reindexes_target_document_without_touching_siblings() {
+        let store = KnowledgeStore::open_in_memory().unwrap();
+        store
+            .upsert_base(&KnowledgeBase {
+                id: "kb-doc-fts".into(),
+                name: "KB".into(),
+                embedding_model_id: String::new(),
+                rerank_model_id: String::new(),
+                top_k: 5,
+                threshold: 0.1,
+                dimensions: None,
+                created_at: 1,
+            })
+            .unwrap();
+        let d1 = store
+            .import_document("kb-doc-fts", "a.txt", "text/plain", b"alpha photon")
+            .unwrap();
+        let _d2 = store
+            .import_document("kb-doc-fts", "b.txt", "text/plain", b"beta neutron")
+            .unwrap();
+
+        // Wipe only d1's FTS5 row to simulate stale/missing FTS for d1 while leaving d2 intact
+        {
+            let conn = store.conn.lock().unwrap();
+            conn.execute(
+                "DELETE FROM knowledge_chunk_fts5 WHERE chunk_id IN (SELECT id FROM knowledge_chunk WHERE doc_id = ?1)",
+                params![d1.id],
+            )
+            .unwrap();
+        }
+        assert!(store.search("kb-doc-fts", "photon", None).unwrap().hits.is_empty());
+        assert_eq!(store.search("kb-doc-fts", "neutron", None).unwrap().hits.len(), 1);
+
+        let rebuilt = store.rebuild_document_fts(&d1.id).unwrap();
+        assert_eq!(rebuilt, 1);
+        assert_eq!(store.search("kb-doc-fts", "photon", None).unwrap().hits.len(), 1);
+        assert_eq!(store.search("kb-doc-fts", "neutron", None).unwrap().hits.len(), 1);
     }
 }
