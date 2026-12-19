@@ -22,7 +22,8 @@ impl WorkspaceStore {
         let _ = fs::create_dir_all(&default_dir);
 
         let meta_existed = meta_file.exists();
-        let mut list: Vec<Workspace> = read_json_bounded(&meta_file).unwrap_or_default();
+        let mut list: Vec<Workspace> =
+            read_json_with_cap(&meta_file, MAX_WORKSPACES_JSON_BYTES).unwrap_or_default();
 
         if !meta_existed && list.is_empty() {
             let now = now_ms();
@@ -129,6 +130,12 @@ impl WorkspaceStore {
     }
 
     pub fn update_avatar(&self, id: &str, avatar: &str) -> Result<bool, String> {
+        if avatar.len() > MAX_WORKSPACE_AVATAR_BYTES {
+            return Err(format!(
+                "INVALID_AVATAR:工作区头像体积超过 {} MiB 上限",
+                MAX_WORKSPACE_AVATAR_BYTES / (1024 * 1024)
+            ));
+        }
         let mut guard = self.lock.lock().expect("workspace lock poisoned");
         let Some(idx) = guard.iter().position(|w| w.id == id) else {
             return Ok(false);
@@ -157,14 +164,23 @@ impl WorkspaceStore {
 }
 
 const MAX_SMALL_JSON_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_WORKSPACES_JSON_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_WORKSPACE_AVATAR_BYTES: usize = 4 * 1024 * 1024;
 
-pub(crate) fn read_json_bounded<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+pub(crate) fn read_json_with_cap<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    max_bytes: u64,
+) -> Option<T> {
     let meta = fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_SMALL_JSON_BYTES {
+    if !meta.is_file() || meta.len() > max_bytes {
         return None;
     }
     let raw = fs::read_to_string(path).ok()?;
     serde_json::from_str(&raw).ok()
+}
+
+pub(crate) fn read_json_bounded<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    read_json_with_cap(path, MAX_SMALL_JSON_BYTES)
 }
 
 pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -197,4 +213,37 @@ fn now_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workspaces_store_loads_multi_megabyte_avatar_json_and_caps_oversized_avatar() {
+        let root = std::env::temp_dir().join(format!("mio-ws-avatar-cap-{}", Uuid::new_v4()));
+        let meta = root.join("workspaces.json");
+        let default_dir = root.join("default");
+        let store = WorkspaceStore::open(&meta, &default_dir);
+
+        // 3 MiB data URL (>2 MiB old small cap, <=4 MiB single avatar cap) must persist & reload cleanly
+        let big_ok = format!("data:image/png;base64,{}", "A".repeat(3 * 1024 * 1024));
+        assert!(store.update_avatar(DEFAULT_WORKSPACE_ID, &big_ok).unwrap());
+        let reopened = WorkspaceStore::open(&meta, &default_dir);
+        let ws = reopened.get(DEFAULT_WORKSPACE_ID).expect("default workspace survives reload");
+        assert_eq!(ws.avatar.len(), big_ok.len());
+
+        // >4 MiB avatar must be rejected with INVALID_AVATAR without corrupting state
+        let too_big = "B".repeat(MAX_WORKSPACE_AVATAR_BYTES + 1);
+        let err = reopened
+            .update_avatar(DEFAULT_WORKSPACE_ID, &too_big)
+            .expect_err("oversized avatar must be rejected");
+        assert!(err.starts_with("INVALID_AVATAR:"));
+        assert_eq!(
+            reopened.get(DEFAULT_WORKSPACE_ID).unwrap().avatar.len(),
+            big_ok.len()
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
 }

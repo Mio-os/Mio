@@ -414,6 +414,9 @@ async fn update_workspace_avatar(
             }
             Json(BoolResponseDto { ok }).into_response()
         }
+        Err(e) if e.starts_with("INVALID_AVATAR:") => {
+            bad_request(e.strip_prefix("INVALID_AVATAR:").unwrap_or(&e).trim())
+        }
         Err(e) => internal_error(e),
     }
 }
