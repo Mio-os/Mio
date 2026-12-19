@@ -130,6 +130,8 @@ mod tests {
             .iter()
             .any(|(k, v)| k == "Authorization" && v == "Bearer sk-test-key"));
         assert_eq!(spec.body["model"], "deepseek-reasoner");
+        assert_eq!(spec.body["max_completion_tokens"], 1024);
+        assert!(spec.body.get("max_tokens").is_none());
         assert_eq!(spec.body["presence_penalty"], 0.2);
 
         let sse = concat!(

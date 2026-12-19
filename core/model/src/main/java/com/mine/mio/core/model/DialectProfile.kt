@@ -364,7 +364,10 @@ data class DialectProfile(
         fun defaultFor(type: ProviderType): DialectProfile {
             val base = DialectProfile()
             return when (type) {
-                ProviderType.OpenAI -> base.copy(sendStreamOptions = true)
+                ProviderType.OpenAI -> base.copy(
+                    maxTokensField = MaxTokensField.MaxCompletionTokens,
+                    sendStreamOptions = true,
+                )
                 ProviderType.OpenAIResponses -> base.copy(
                     maxTokensField = MaxTokensField.MaxOutputTokens,
                     systemRoleMode = SystemRoleMode.Developer,

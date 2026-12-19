@@ -12,7 +12,6 @@ import {
   TactileSwitch,
   TextInput,
 } from "@/designsystem";
-import { DialectProfileEditor } from "./DialectProfileEditor";
 import {
   DEFAULT_BASE_URL_BY_TYPE,
   initialProtocolConfigForTemplate,
@@ -157,12 +156,6 @@ export function ProviderConfigForm({
           />
         </div>
       </div>
-
-      <DialectProfileEditor
-        protocol={draft.type}
-        value={draft.protocolConfig ?? ""}
-        onChange={(protocolConfig) => onChangeDraft({ ...draft, protocolConfig })}
-      />
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-hairline)] pt-3">
         <div>

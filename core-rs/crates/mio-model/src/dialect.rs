@@ -312,6 +312,7 @@ impl DialectProfile {
         let mut base = Self::base_profile();
         match provider_type {
             ProviderType::OpenAI => {
+                base.max_tokens_field = MaxTokensField::MaxCompletionTokens;
                 base.send_stream_options = true;
             }
             ProviderType::OpenAIResponses => {
@@ -572,7 +573,7 @@ mod tests {
     #[test]
     fn protocol_defaults_and_all_builtin_presets_resolve_cleanly() {
         let openai = DialectProfile::default_for(ProviderType::OpenAI);
-        assert_eq!(openai.max_tokens_field, MaxTokensField::MaxTokens);
+        assert_eq!(openai.max_tokens_field, MaxTokensField::MaxCompletionTokens);
         assert_eq!(openai.system_role_mode, SystemRoleMode::System);
         assert_eq!(openai.auth_style, AuthStyle::Bearer);
         assert_eq!(openai.thinking_wire_mode, ThinkingWireMode::Omit);

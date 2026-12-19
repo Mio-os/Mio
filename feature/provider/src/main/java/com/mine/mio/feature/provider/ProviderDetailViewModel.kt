@@ -232,9 +232,6 @@ class ProviderDetailViewModel(
     fun onPathChange(value: String) = _uiState.update {
         it.copy(path = value.singleLine(), pathError = false)
     }
-    fun onProtocolConfigChange(value: String) = _uiState.update {
-        it.copy(protocolConfig = value)
-    }
 
     // 启用切换：即时落库，只改 enabled，不写表单草稿；失败自动回滚并提示。
     fun onToggleEnabled() {

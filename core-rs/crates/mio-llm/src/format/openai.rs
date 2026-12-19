@@ -5,7 +5,7 @@ use crate::util::{
     deep_merge_json, encode_videos_for_format, image_url_for_openai, json_i32, json_i64, json_str,
     stream_end, without_reserved_keys, ToolCallAcc,
 };
-use mio_model::{MaxTokensField, SystemRoleMode, ThinkingWireMode, VideoInputFormat};
+use mio_model::{ThinkingWireMode, VideoInputFormat};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -36,11 +36,9 @@ impl ChatStreamFormat for OpenAiFormat {
             body.insert("stream_options".into(), json!({ "include_usage": true }));
         }
         if let Some(max_tokens) = request.max_tokens {
-            let max_key = match profile.max_tokens_field {
-                MaxTokensField::MaxCompletionTokens => "max_completion_tokens",
-                MaxTokensField::MaxTokens | MaxTokensField::MaxOutputTokens => "max_tokens",
-            };
-            body.insert(max_key.into(), json!(max_tokens));
+            // 仅兼容现代 OpenAI Chat Completions 规范（近一年 OpenAI / OpenRouter / vLLM / DeepSeek /
+            // Qwen / Kimi / GLM 均原生支持），统一发送 `max_completion_tokens`、不再发送旧 `max_tokens`。
+            body.insert("max_completion_tokens".into(), json!(max_tokens));
         }
         if let Some(temperature) = request.temperature {
             body.insert("temperature".into(), json!(temperature));
@@ -92,14 +90,8 @@ impl ChatStreamFormat for OpenAiFormat {
             .enumerate()
             .map(|(idx, msg)| {
                 let mut m = Map::new();
-                let wire_role = if msg.role == "system"
-                    && profile.system_role_mode == SystemRoleMode::Developer
-                {
-                    "developer"
-                } else {
-                    msg.role.as_str()
-                };
-                m.insert("role".into(), Value::String(wire_role.to_string()));
+                // 角色完全尊重上游预设/宏引擎输出（`system` / `developer` 均原样透传），不在提供商层做二次改写。
+                m.insert("role".into(), Value::String(msg.role.clone()));
                 if msg.role == "tool" {
                     if let Some(id) = &msg.tool_call_id {
                         m.insert("tool_call_id".into(), Value::String(id.clone()));

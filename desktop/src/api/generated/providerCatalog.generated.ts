@@ -198,11 +198,11 @@ export const DIALECT_PRESET_SPECS: readonly DialectPresetSpec[] = [
   {
     "id": "openai_chat_default",
     "label": "OpenAI Chat 默认",
-    "description": "标准 OpenAI Chat Completions（max_tokens + system + stream_options）",
+    "description": "现代 OpenAI Chat Completions（max_completion_tokens + stream_options）",
     "protocol": "OpenAI",
     "patch": {
       "presetId": "openai_chat_default",
-      "maxTokensField": "max_tokens",
+      "maxTokensField": "max_completion_tokens",
       "systemRoleMode": "system",
       "authStyle": "bearer",
       "sendStreamOptions": true,
@@ -246,11 +246,11 @@ export const DIALECT_PRESET_SPECS: readonly DialectPresetSpec[] = [
   {
     "id": "deepseek_chat",
     "label": "DeepSeek Chat",
-    "description": "DeepSeek Chat/Reasoner（透传 reasoning_content）",
+    "description": "DeepSeek Chat/Reasoner（max_completion_tokens + 透传 reasoning_content）",
     "protocol": "OpenAI",
     "patch": {
       "presetId": "deepseek_chat",
-      "maxTokensField": "max_tokens",
+      "maxTokensField": "max_completion_tokens",
       "systemRoleMode": "system",
       "authStyle": "bearer",
       "thinkingWireMode": {

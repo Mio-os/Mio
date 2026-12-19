@@ -1,20 +1,19 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ChatMessagePart, Provider } from "@/api/types";
-import { groupParts, extractCopyableText, extractEditableText } from "@/features/chat/timeline/messageBubbleHelpers";
 import {
-  DialectProfileEditor,
-  parseDialectPatchJson,
-  serializeDialectPatch,
-} from "@/features/provider/DialectProfileEditor";
+  extractCopyableText,
+  extractEditableText,
+  groupParts,
+} from "@/features/chat/timeline/messageBubbleHelpers";
 import { PROVIDER_TYPE_LABELS, ProviderConfigForm } from "@/features/provider/ProviderConfigForm";
 
 function sampleProvider(overrides: Partial<Provider> = {}): Provider {
   return {
     id: "p-test",
     name: "Test Provider",
-    type: "Claude",
-    baseUrl: "https://api.anthropic.com/v1",
+    type: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
     apiKey: "sk-test",
     path: "",
     enabled: true,
@@ -24,112 +23,32 @@ function sampleProvider(overrides: Partial<Provider> = {}): Provider {
   };
 }
 
-describe("DialectProfileEditor & Provider UI parity", () => {
-  it("renders collapsed by default and emits valid ProtocolDialectPatch JSON on preset & override change", () => {
-    let current = "";
-    const onChange = vi.fn((next: string) => {
-      current = next;
-    });
-
-    const { rerender } = render(
-      <DialectProfileEditor protocol="Claude" value={current} onChange={onChange} />,
-    );
-
-    const toggleBtn = screen.getByRole("button", { name: /高级协议方言/ });
-    expect(toggleBtn.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByLabelText("方言预设")).toBeNull();
-
-    // 展开内联面板
-    fireEvent.click(toggleBtn);
-    expect(toggleBtn.getAttribute("aria-expanded")).toBe("true");
-
-    const presetSelect = screen.getByLabelText("方言预设") as HTMLSelectElement;
-    fireEvent.change(presetSelect, { target: { value: "claude_2026_10" } });
-    expect(current).toBe(JSON.stringify({ presetId: "claude_2026_10" }));
-
-    rerender(<DialectProfileEditor protocol="Claude" value={current} onChange={onChange} />);
-
-    // 切换单个覆写字段
-    const ttlSelect = screen.getByLabelText("提示词缓存 TTL") as HTMLSelectElement;
-    fireEvent.change(ttlSelect, { target: { value: "ephemeral1h" } });
-    expect(JSON.parse(current)).toEqual({
-      presetId: "claude_2026_10",
-      promptCacheTtl: "ephemeral1h",
-    });
-
-    rerender(<DialectProfileEditor protocol="Claude" value={current} onChange={onChange} />);
-
-    // 恢复协议默认 -> 清空为空字符串
-    fireEvent.click(screen.getByRole("button", { name: "恢复协议默认" }));
-    expect(current).toBe("");
-  });
-
-  it("handles GeminiInteractions and OpenAIResponses protocol-specific dialect fields cleanly", () => {
-    let current = "";
-    const onChange = (next: string) => {
-      current = next;
-    };
-
-    const { rerender } = render(
-      <DialectProfileEditor protocol="GeminiInteractions" value={current} onChange={onChange} />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /高级协议方言/ }));
-    fireEvent.change(screen.getByLabelText("服务端会话状态"), {
-      target: { value: "chained_if_eligible" },
-    });
-    expect(JSON.parse(current)).toEqual({ serverStateMode: "chained_if_eligible" });
-
-    current = "";
-    rerender(
-      <DialectProfileEditor protocol="OpenAIResponses" value={current} onChange={onChange} />,
-    );
-    fireEvent.change(screen.getByLabelText("缓存保留策略"), {
-      target: { value: "in_memory" },
-    });
-    expect(JSON.parse(current)).toEqual({ promptCacheRetention: "in_memory" });
-  });
-
-  it("surfaces invalid JSON safely and resets cleanly to empty string", () => {
-    let current = "{bad-json";
-    render(
-      <DialectProfileEditor
-        protocol="OpenAI"
-        value={current}
-        onChange={(next) => {
-          current = next;
-        }}
-      />,
-    );
-    expect(parseDialectPatchJson("{bad-json").invalidJson).toBe(true);
-    expect(serializeDialectPatch({ presetId: "", sendStreamOptions: undefined })).toBe("");
-
-    fireEvent.click(screen.getByRole("button", { name: /高级协议方言/ }));
-    expect(screen.getByText(/已存方言配置 JSON 无效/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "清空重置" }));
-    expect(current).toBe("");
-  });
-
-  it("embeds DialectProfileEditor inside ProviderConfigForm and shows friendly 5-protocol labels", () => {
+describe("ProviderConfigForm cleanliness & native_state bubble isolation", () => {
+  it("shows friendly 5-protocol labels without redundant dialect strategy controls", () => {
     expect(PROVIDER_TYPE_LABELS.OpenAI).toBe("OpenAI Chat Completions");
     expect(PROVIDER_TYPE_LABELS.OpenAIResponses).toBe("OpenAI Responses");
     expect(PROVIDER_TYPE_LABELS.Google).toBe("Google Gemini");
     expect(PROVIDER_TYPE_LABELS.GeminiInteractions).toBe("Google Gemini (Interactions)");
     expect(PROVIDER_TYPE_LABELS.Claude).toBe("Anthropic Claude");
 
-    const onChangeDraft = vi.fn();
     render(
       <ProviderConfigForm
         draft={sampleProvider()}
         isSavedProvider={false}
         busy={false}
-        onChangeDraft={onChangeDraft}
+        onChangeDraft={vi.fn()}
         onToggleEnabled={vi.fn()}
         onRequestDelete={vi.fn()}
         onTest={vi.fn()}
         onSave={vi.fn()}
       />,
     );
-    expect(screen.getByRole("button", { name: /高级协议方言/ })).toBeTruthy();
+
+    // 反例守门：提供商配置页不得回流冗余的「高级协议方言 / 当前策略 / max_tokens / system-developer」面板
+    expect(screen.queryByText(/高级协议方言/)).toBeNull();
+    expect(screen.queryByText(/方言预设/)).toBeNull();
+    expect(screen.queryByText(/输出上限字段/)).toBeNull();
+    expect(screen.queryByText(/系统提示角色/)).toBeNull();
   });
 
   it("never renders or leaks native_state parts into chat bubbles or copy/edit text", () => {
