@@ -10,7 +10,7 @@ mod imp {
     use image::RgbImage;
     use mio_tools::DeviceScreenshot;
     use std::fs::{self, File};
-    use std::io::BufWriter;
+    use std::io::{BufWriter, Write};
     use std::path::Path;
     use std::time::{SystemTime, UNIX_EPOCH};
     use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
@@ -71,8 +71,8 @@ mod imp {
                 .map_err(|e| format!("GetWindowRect 失败: {e}"))?;
             let w_i32 = rect.right - rect.left;
             let h_i32 = rect.bottom - rect.top;
-            if w_i32 <= 0 || h_i32 <= 0 {
-                return Err(format!("窗口尺寸非法：{w_i32}x{h_i32}"));
+            if w_i32 <= 0 || h_i32 <= 0 || w_i32 > 16_384 || h_i32 > 16_384 {
+                return Err(format!("窗口尺寸非法或超出截屏上限：{w_i32}x{h_i32}"));
             }
 
             let screen_dc = GetDC(None);
@@ -161,6 +161,9 @@ mod imp {
             JpegEncoder::new_with_quality(&mut writer, 82)
                 .encode_image(&final_img)
                 .map_err(|e| format!("窗口截图编码失败: {e}"))?;
+            writer
+                .flush()
+                .map_err(|e| format!("窗口截图写入刷盘失败: {e}"))?;
 
             Ok(DeviceScreenshot {
                 file_uri: format!(
