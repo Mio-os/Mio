@@ -14,6 +14,8 @@ import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.validateHttpUrl
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -60,6 +62,8 @@ class McpServersViewModel(
     private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
     val events: SharedFlow<AppSnackbarNotice> = _events.asSharedFlow()
 
+    private var refreshJob: Job? = null
+
     private fun notify(text: String, type: AppSnackbarType) {
         _events.tryEmit(AppSnackbarNotice(text, type))
     }
@@ -71,16 +75,23 @@ class McpServersViewModel(
     // 已连上服务器的工具数（同步读缓存）。
     fun toolCounts(): Map<String, Int> = registry.cachedToolCounts()
 
-    // 试连所有启用 server（刷新两态图标），并行互不阻塞。
+    // 试连所有启用 server（刷新两态图标），并行互不阻塞，重刷时自动取消上一轮在途探测。
     fun refresh() {
-        servers.value.filter { it.enabled }.forEach { server ->
-            viewModelScope.launch {
-                try {
-                    registry.check(server)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    MineLog.w(TAG, "refresh mcp server failed: id=${server.id}", e)
+        refreshJob?.cancel()
+        val enabled = servers.value.filter { it.enabled }
+        if (enabled.isEmpty()) return
+        refreshJob = viewModelScope.launch {
+            coroutineScope {
+                enabled.forEach { server ->
+                    launch {
+                        try {
+                            registry.check(server)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            MineLog.w(TAG, "refresh mcp server failed: id=${server.id}", e)
+                        }
+                    }
                 }
             }
         }

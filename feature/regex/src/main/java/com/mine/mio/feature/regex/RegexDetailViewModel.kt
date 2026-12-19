@@ -10,6 +10,7 @@ import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScope
 import com.mine.mio.core.model.RegexScript
 import java.util.UUID
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -39,6 +40,7 @@ class RegexDetailViewModel(
 
     private var seeded = false
     private var loadedKey: LoadKey? = null
+    private var loadJob: Job? = null
 
     private fun notify(message: String, type: AppSnackbarType) {
         _events.tryEmit(AppSnackbarNotice(message, type))
@@ -68,62 +70,65 @@ class RegexDetailViewModel(
         ownerAssistantId: String?,
         groupId: String? = null,
         initialName: String = "",
-    ) = viewModelScope.launch {
+    ) {
         val key = LoadKey(scriptId, ownerAssistantId, groupId, initialName)
         val current = _uiState.value
         if (loadedKey == key && current.loaded && (current.isCreateMode || current.exists)) {
-            return@launch
+            return
         }
-        if (scriptId.isBlank()) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            if (scriptId.isBlank()) {
+                loadedKey = key
+                _uiState.value = RegexDetailUiState(
+                    loaded = true,
+                    exists = false,
+                    scriptId = "",
+                    ownerAssistantId = ownerAssistantId,
+                    groupId = groupId,
+                    name = initialName,
+                )
+                return@launch
+            }
+            if (current.scriptId != scriptId) {
+                _uiState.value = RegexDetailUiState(
+                    scriptId = scriptId,
+                    ownerAssistantId = ownerAssistantId,
+                    groupId = groupId,
+                )
+            }
+            var loadFailed = false
+            val script = guardedRegexCall(TAG, "load(scriptId=$scriptId)", { e ->
+                loadFailed = true
+                val msg = formatRegexError(e, "读取显示正则失败")
+                _uiState.update { it.copy(loaded = true, errorMessage = msg) }
+                notify(msg, AppSnackbarType.Error)
+                null
+            }) {
+                regexRepo.getById(scriptId)
+            }
+            if (loadFailed || _uiState.value.scriptId != scriptId) return@launch
+            if (script == null) {
+                loadedKey = key
+                _uiState.update { it.copy(loaded = true, exists = false, errorMessage = null) }
+                return@launch
+            }
             loadedKey = key
             _uiState.value = RegexDetailUiState(
                 loaded = true,
-                exists = false,
-                scriptId = "",
-                ownerAssistantId = ownerAssistantId,
-                groupId = groupId,
-                name = initialName,
-            )
-            return@launch
-        }
-        if (current.scriptId != scriptId) {
-            _uiState.value = RegexDetailUiState(
-                scriptId = scriptId,
-                ownerAssistantId = ownerAssistantId,
-                groupId = groupId,
+                exists = true,
+                scriptId = script.id,
+                ownerAssistantId = script.ownerAssistantId,
+                groupId = script.groupId,
+                name = script.name,
+                findRegex = script.findRegex,
+                replaceString = script.replaceString,
+                trimStringsText = script.trimStrings.joinToString("\n"),
+                placements = script.placement.toSet(),
+                minDepthText = script.minDepth?.toString() ?: "",
+                maxDepthText = script.maxDepth?.toString() ?: "",
             )
         }
-        var loadFailed = false
-        val script = guardedRegexCall(TAG, "load(scriptId=$scriptId)", { e ->
-            loadFailed = true
-            val msg = formatRegexError(e, "读取显示正则失败")
-            _uiState.update { it.copy(loaded = true, errorMessage = msg) }
-            notify(msg, AppSnackbarType.Error)
-            null
-        }) {
-            regexRepo.getById(scriptId)
-        }
-        if (loadFailed) return@launch
-        if (script == null) {
-            loadedKey = key
-            _uiState.update { it.copy(loaded = true, exists = false, errorMessage = null) }
-            return@launch
-        }
-        loadedKey = key
-        _uiState.value = RegexDetailUiState(
-            loaded = true,
-            exists = true,
-            scriptId = script.id,
-            ownerAssistantId = script.ownerAssistantId,
-            groupId = script.groupId,
-            name = script.name,
-            findRegex = script.findRegex,
-            replaceString = script.replaceString,
-            trimStringsText = script.trimStrings.joinToString("\n"),
-            placements = script.placement.toSet(),
-            minDepthText = script.minDepth?.toString() ?: "",
-            maxDepthText = script.maxDepth?.toString() ?: "",
-        )
     }
 
     fun onNameChange(name: String) = _uiState.update {
