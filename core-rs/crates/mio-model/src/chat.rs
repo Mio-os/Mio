@@ -504,7 +504,7 @@ mod tests {
         assert!(serde_json::to_value(&minimal).unwrap().get("blockOrder").is_none());
 
         // preview_text 必须完全忽略 NativeState，零泄露
-        assert_eq!(ChatMessagePart::preview_text(&[state.clone()]), "");
+        assert_eq!(ChatMessagePart::preview_text(std::slice::from_ref(&state)), "");
         assert_eq!(
             ChatMessagePart::preview_text(&[
                 state,

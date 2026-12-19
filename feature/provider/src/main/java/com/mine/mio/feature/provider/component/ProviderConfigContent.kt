@@ -31,6 +31,7 @@ fun ProviderConfigContent(
     onToggleThinkingPassback: () -> Unit,
     onToggleEnabled: () -> Unit,
     modifier: Modifier = Modifier,
+    onProtocolConfigChange: (String) -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -71,6 +72,11 @@ fun ProviderConfigContent(
                 onCheckedChange = { onToggleEnabled() },
             )
         }
+        DialectProfileSection(
+            protocol = uiState.type,
+            protocolConfig = uiState.protocolConfig,
+            onProtocolConfigChange = onProtocolConfigChange,
+        )
     }
 }
 

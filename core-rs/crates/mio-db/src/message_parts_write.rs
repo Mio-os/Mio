@@ -486,7 +486,7 @@ mod tests {
         db.save_assistant_reply(
             "s-blob",
             "m-272k",
-            &[state_272k.clone()],
+            std::slice::from_ref(&state_272k),
             None,
             300,
             Some(400),

@@ -18,7 +18,7 @@ import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { ModelEditorPanel } from "./ModelEditorPanel";
-import { ProviderConfigForm } from "./ProviderConfigForm";
+import { PROVIDER_TYPE_LABELS, ProviderConfigForm } from "./ProviderConfigForm";
 import { ProviderModelsTab } from "./ProviderModelsTab";
 import { GENERAL_MODEL_TYPES } from "./providerModelHelpers";
 import { DEFAULT_BASE_URL_BY_TYPE } from "./providerTemplates";
@@ -445,7 +445,7 @@ export function ProvidersSection({
                   </span>
                 ) : undefined
               }
-              subtitle={`${p.type} · ${count} 个模型`}
+              subtitle={`${PROVIDER_TYPE_LABELS[p.type] ?? p.type} · ${count} 个模型`}
             />
           );
         })}
