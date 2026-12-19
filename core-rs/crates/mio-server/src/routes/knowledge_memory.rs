@@ -235,10 +235,14 @@ async fn rename_document(
     Path(doc_id): Path<String>,
     Json(body): Json<NameDto>,
 ) -> Response {
+    let trimmed = body.name.trim().to_string();
+    if trimmed.is_empty() {
+        return bad_request("文档名称不能为空");
+    }
     match state
         .kernel
         .knowledge()
-        .run_blocking(move |k| k.rename_document(&doc_id, &body.name))
+        .run_blocking(move |k| k.rename_document(&doc_id, &trimmed))
         .await
     {
         Ok(()) => {
