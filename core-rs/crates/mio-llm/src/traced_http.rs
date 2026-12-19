@@ -299,6 +299,58 @@ impl TracedResponse {
         String::from_utf8_lossy(&buf).into_owned()
     }
 
+    /// 按字节上限流式读取文本响应体（超出 `max_bytes` 时安全截断并停止接收，防外部 HTML/接口响应撑爆内存）。
+    pub async fn text_capped(mut self, max_bytes: usize) -> Result<String, String> {
+        let mut buf = Vec::new();
+        while buf.len() < max_bytes {
+            match self.chunk().await {
+                Ok(Some(chunk)) => {
+                    let take = (max_bytes - buf.len()).min(chunk.len());
+                    buf.extend_from_slice(&chunk[..take]);
+                    if take < chunk.len() {
+                        self.emit_once(None);
+                        break;
+                    }
+                }
+                Ok(None) => break,
+                Err(err) => return Err(err.to_string()),
+            }
+        }
+        Ok(String::from_utf8_lossy(&buf).into_owned())
+    }
+
+    /// 按字节上限流式读取并反序列化 JSON 响应体；若 `Content-Length` 或实际接收超过 `max_bytes` 则失败关闭拒收。
+    pub async fn json_capped<T: DeserializeOwned>(mut self, max_bytes: usize) -> Result<T, String> {
+        if let Some(cl) = self
+            .headers()
+            .get(reqwest::header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<usize>().ok())
+        {
+            if cl > max_bytes {
+                let msg = format!("上游 JSON 响应过大（{cl} 字节，超过上限 {max_bytes} 字节）");
+                self.emit_once(Some(&msg));
+                return Err(msg);
+            }
+        }
+        let mut buf = Vec::new();
+        loop {
+            match self.chunk().await {
+                Ok(Some(chunk)) => {
+                    if buf.len().saturating_add(chunk.len()) > max_bytes {
+                        let msg = format!("上游 JSON 响应超过上限（{max_bytes} 字节），已拒绝加载");
+                        self.emit_once(Some(&msg));
+                        return Err(msg);
+                    }
+                    buf.extend_from_slice(&chunk);
+                }
+                Ok(None) => break,
+                Err(err) => return Err(err.to_string()),
+            }
+        }
+        serde_json::from_slice::<T>(&buf).map_err(|e| e.to_string())
+    }
+
     pub async fn text(mut self) -> Result<String, reqwest::Error> {
         let resp = self.inner.take().expect("TracedResponse already consumed");
         match resp.text().await {
@@ -609,5 +661,55 @@ mod tests {
         let body = resp.read_error_body().await;
         assert_eq!(body.len(), MAX_ERROR_BODY_BYTES);
         assert_eq!(crate::wire_trace::extract_error_detail(&body), None);
+    }
+
+    #[tokio::test]
+    async fn text_capped_truncates_and_json_capped_rejects_oversized_payload() {
+        let app = Router::new()
+            .route("/big-html", get(|| async { "X".repeat(2048) }))
+            .route(
+                "/big-json",
+                get(|| async { format!(r#"{{"data":"{}"}}"#, "Y".repeat(2048)) }),
+            )
+            .route("/ok-json", get(|| async { r#"{"ok":true}"# }));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder().no_proxy().build().unwrap(),
+        );
+
+        let html = http
+            .get(format!("http://{addr}/big-html"))
+            .send()
+            .await
+            .unwrap()
+            .text_capped(512)
+            .await
+            .unwrap();
+        assert_eq!(html.len(), 512);
+
+        let err = http
+            .get(format!("http://{addr}/big-json"))
+            .send()
+            .await
+            .unwrap()
+            .json_capped::<serde_json::Value>(512)
+            .await
+            .unwrap_err();
+        assert!(err.contains("超过上限"), "unexpected error: {err}");
+
+        let ok: serde_json::Value = http
+            .get(format!("http://{addr}/ok-json"))
+            .send()
+            .await
+            .unwrap()
+            .json_capped(512)
+            .await
+            .unwrap();
+        assert_eq!(ok["ok"], json!(true));
     }
 }

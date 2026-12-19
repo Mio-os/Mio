@@ -105,7 +105,7 @@ impl GoogleGrabber {
             .await
         {
             Ok(resp) if resp.status().is_success() => {
-                let html = resp.text().await.unwrap_or_default();
+                let html = resp.text_capped(4 * 1024 * 1024).await.unwrap_or_default();
                 if is_google_antibot_text(&html) {
                     return ToolResult::err(
                         "❌ Google 触发反爬/人机校验（需在浏览器环境或代理网络下访问）。",
@@ -159,7 +159,7 @@ impl GoogleGrabber {
             .await
         {
             Ok(resp) if resp.status().is_success() => {
-                let html = resp.text().await.unwrap_or_default();
+                let html = resp.text_capped(4 * 1024 * 1024).await.unwrap_or_default();
                 if is_google_antibot_text(&html) {
                     return ToolResult::err(
                         "❌ Google 图片触发反爬/人机校验（需在浏览器环境或代理网络下访问）。",

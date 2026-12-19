@@ -342,7 +342,10 @@ async fn upload_assistant_asset(
         .map(|d| d.as_millis())
         .unwrap_or(0);
     let out = base_dir.join(format!("{safe_id}_{kind}_{ts}.{ext}"));
-    if let Err(e) = fs::create_dir_all(&base_dir).and_then(|_| fs::write(&out, &body)) {
+    if let Err(e) = tokio::fs::create_dir_all(&base_dir).await {
+        return internal_error(e.to_string());
+    }
+    if let Err(e) = tokio::fs::write(&out, &body).await {
         return internal_error(e.to_string());
     }
     Json(NameDto {

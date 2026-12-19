@@ -108,7 +108,8 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 use tokio::sync::{broadcast, mpsc, Mutex as AsyncMutex};
 use uuid::Uuid;
 
-type RoundAutoRx = Arc<Mutex<Option<mpsc::UnboundedReceiver<(String, String)>>>>;
+type RoundAutoRx = Arc<Mutex<Option<mpsc::Receiver<(String, String)>>>>;
+const ROUND_AUTO_QUEUE_CAPACITY: usize = 256;
 
 /// 无头运行内核总控门面（零全局运行锁，所有会话各自在独立 Tokio Actor 中运行）。
 #[derive(Clone)]
@@ -157,7 +158,7 @@ pub struct AgentKernel {
     attachments: AttachmentDocumentStore,
     backup_cancel: Arc<std::sync::atomic::AtomicBool>,
     backup_lock: Arc<AsyncMutex<()>>,
-    round_auto_tx: mpsc::UnboundedSender<(String, String)>,
+    round_auto_tx: mpsc::Sender<(String, String)>,
     round_auto_rx: RoundAutoRx,
 }
 
@@ -370,7 +371,7 @@ impl AgentKernel {
         let attachments = AttachmentDocumentStore::open(&data_dir);
         let backup_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let backup_lock = Arc::new(AsyncMutex::new(()));
-        let (round_auto_tx, round_auto_rx_raw) = mpsc::unbounded_channel();
+        let (round_auto_tx, round_auto_rx_raw) = mpsc::channel(ROUND_AUTO_QUEUE_CAPACITY);
         let round_auto_rx = Arc::new(Mutex::new(Some(round_auto_rx_raw)));
         if let Some(ref codec) = platform.media_codec {
             let codec_ref = Arc::clone(codec);

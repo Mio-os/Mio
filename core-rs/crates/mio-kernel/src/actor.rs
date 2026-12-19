@@ -162,7 +162,7 @@ pub struct SessionActor {
     pub(crate) plugins: Arc<PluginStore>,
     pub(crate) plugin_runtime: PluginRuntimeBundle,
     pub(crate) automations: AutomationStore,
-    pub(crate) round_auto_tx: mpsc::UnboundedSender<(String, String)>,
+    pub(crate) round_auto_tx: mpsc::Sender<(String, String)>,
     pub(crate) user_profile: UserProfileStore,
     pub(crate) media_resolver: MediaResolver,
     pub(crate) inbox: SessionInbox,
@@ -186,7 +186,7 @@ impl SessionActor {
         skills: Arc<SkillStore>, knowledge_pipeline: KnowledgePipeline, memory: MemoryStore,
         memory_extractor: MemoryAutoExtractor, trace: SessionTraceStore, hooks: AgentHookBus,
         mcp_runtime: McpRuntimeManager, plugins: Arc<PluginStore>, plugin_runtime: PluginRuntimeBundle,
-        automations: AutomationStore, round_auto_tx: mpsc::UnboundedSender<(String, String)>,
+        automations: AutomationStore, round_auto_tx: mpsc::Sender<(String, String)>,
         user_profile: UserProfileStore, media_resolver: MediaResolver,
     ) -> mpsc::Sender<SessionCommand> {
         Self::spawn_with_idle_ttl(
@@ -227,7 +227,7 @@ impl SessionActor {
         plugins: Arc<PluginStore>,
         plugin_runtime: PluginRuntimeBundle,
         automations: AutomationStore,
-        round_auto_tx: mpsc::UnboundedSender<(String, String)>,
+        round_auto_tx: mpsc::Sender<(String, String)>,
         user_profile: UserProfileStore,
         media_resolver: MediaResolver,
     ) -> mpsc::Sender<SessionCommand> {
@@ -613,9 +613,17 @@ impl SessionActor {
                             .automations
                             .on_session_turn_completed(&self.session_id, &run_id);
                         for task in due {
-                            let _ = self
+                            if self
                                 .round_auto_tx
-                                .send((task.id, self.session_id.clone()));
+                                .try_send((task.id.clone(), self.session_id.clone()))
+                                .is_err()
+                            {
+                                tracing::warn!(
+                                    task_id = %task.id,
+                                    session_id = %self.session_id,
+                                    "round automation queue full or closed; dropping trigger"
+                                );
+                            }
                         }
                     }
 

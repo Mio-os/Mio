@@ -47,7 +47,14 @@ impl WorktreeGuard {
 impl Drop for WorktreeGuard {
     fn drop(&mut self) {
         if let Some(lease) = self.lease.take() {
-            let _ = SubagentWorktreeManager::finalize_lease(&lease, self.keep_if_dirty);
+            let keep_if_dirty = self.keep_if_dirty;
+            if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                handle.spawn_blocking(move || {
+                    let _ = SubagentWorktreeManager::finalize_lease(&lease, keep_if_dirty);
+                });
+            } else {
+                let _ = SubagentWorktreeManager::finalize_lease(&lease, keep_if_dirty);
+            }
         }
     }
 }

@@ -335,7 +335,7 @@ async fn moegirl_get(http: &TracedHttpClient, params: &[(&str, &str)]) -> Result
         .send()
         .await
         .map_err(|e| e.to_string())?;
-    resp.text().await.map_err(|e| e.to_string())
+    resp.text_capped(4 * 1024 * 1024).await
 }
 
 fn clean_wikitext(text: &str) -> String {
@@ -555,7 +555,7 @@ async fn hanime_get(
     }
     let resp = req.send().await.map_err(|e| e.to_string())?;
     let status = resp.status().as_u16();
-    let body = resp.text().await.unwrap_or_default();
+    let body = resp.text_capped(4 * 1024 * 1024).await.unwrap_or_default();
     if status == 403 || status == 503 || body.contains("Just a moment") || body.contains("cf-chl") {
         return Err(format!(
             "被 Cloudflare 拦截（HTTP {status}）。请在「本地工具 → Hanime1 → 设置」粘贴浏览器 Cookie（含 cf_clearance）后重试"
