@@ -10,7 +10,10 @@ import com.mine.mio.core.editor.doc.EditorDocument
 import com.mine.mio.core.editor.format.FileKindResolver
 import com.mine.mio.core.editor.ui.AdvancedEditorUiState
 import com.mine.mio.core.model.NODE_FILE_READ_MAX_BYTES
+import com.mine.mio.core.model.log.MineLog
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +30,7 @@ class ChatFileViewerViewModel(
     val uiState: StateFlow<AdvancedEditorUiState> = _uiState.asStateFlow()
 
     private var loadedKey: String? = null
+    private var loadJob: Job? = null
 
     fun load(path: String, displayName: String, readFailedText: String, truncatedHint: String) {
         val key = "${nodeFiles.scopeNodeId}::$path"
@@ -42,8 +46,17 @@ class ChatFileViewerViewModel(
             kind = kind,
             readOnly = true,
         )
-        viewModelScope.launch {
-            val loaded = runCatching { nodeFiles.readText(path, NODE_FILE_READ_MAX_BYTES) }.getOrNull()
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val loaded = try {
+                nodeFiles.readText(path, NODE_FILE_READ_MAX_BYTES)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "读取聊天附件文本失败: path=$path", e)
+                null
+            }
+            if (loadedKey != key) return@launch
             if (loaded == null) {
                 _uiState.value = AdvancedEditorUiState(
                     loading = false,
@@ -71,10 +84,20 @@ class ChatFileViewerViewModel(
         }
     }
 
-    suspend fun openLocalCopy(path: String): File? =
-        runCatching { nodeFiles.openLocalCopy(path) }.getOrNull()
+    suspend fun openLocalCopy(path: String): File? = try {
+        nodeFiles.openLocalCopy(path)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        MineLog.w(TAG, "打开聊天附件本地副本失败: path=$path", e)
+        null
+    }
 
     fun onSnackbarConsumed() {
         _uiState.update { it.copy(snackbar = null) }
+    }
+
+    private companion object {
+        const val TAG = "ChatFileViewerVM"
     }
 }

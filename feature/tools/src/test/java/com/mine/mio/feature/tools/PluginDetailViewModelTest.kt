@@ -116,4 +116,20 @@ class PluginDetailViewModelTest {
         advanceUntilIdle()
         assertEquals(mapOf("tool_a" to "A 描述", "tool_b" to "B 描述"), repo.setCalls.toMap())
     }
+
+    @Test
+    fun `反例：切换插件加载配置时立即清空前一个插件的密钥值不残留`() = runTest(mainDispatcher) {
+        val manager = installedManager()
+        manager.setConfigValue("weather", "api_secret", "sk-weather-only")
+        val vm = PluginDetailViewModel(manager, FakeDescriptionRepo(), io = mainDispatcher)
+        vm.loadConfig("weather")
+        advanceUntilIdle()
+        assertEquals("sk-weather-only", vm.configValues.value["api_secret"])
+
+        // 切换到另一个插件（尚未完成异步加载前即须同步清空，防止跨插件凭据串味）
+        vm.loadConfig("other_plugin")
+        assertTrue(vm.configValues.value.isEmpty(), "切换插件瞬间旧插件密钥必须立刻清空")
+        advanceUntilIdle()
+        assertTrue(vm.configValues.value.isEmpty())
+    }
 }

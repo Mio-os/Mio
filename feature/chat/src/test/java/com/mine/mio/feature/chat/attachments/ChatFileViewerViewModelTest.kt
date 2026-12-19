@@ -5,6 +5,8 @@ import com.mine.mio.core.editor.format.FileKind
 import com.mine.mio.core.model.NodeFileStat
 import com.mine.mio.core.model.NodeFileText
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -83,5 +85,37 @@ class ChatFileViewerViewModelTest {
         assertFalse(state.loading)
         assertNull(state.document)
         assertEquals("文件不存在或无法读取", state.errorText)
+    }
+
+    @Test
+    fun `rapid load cancels previous request and openLocalCopy rethrows CancellationException`() = runTest(dispatcher) {
+        val slowFirst = CompletableDeferred<NodeFileText?>()
+        val repo = object : NodeFileRepository {
+            override val scopeNodeId: String = "cloud-1"
+            override suspend fun stat(path: String): NodeFileStat? = null
+            override suspend fun readText(path: String, maxBytes: Int): NodeFileText? =
+                if (path.endsWith("a.txt")) slowFirst.await()
+                else NodeFileText(path, "b.txt", "from-b", "UTF-8", 6L, false)
+            override suspend fun openLocalCopy(path: String): File? {
+                throw CancellationException("cancelled-by-caller")
+            }
+        }
+        val vm = ChatFileViewerViewModel(repo)
+        vm.load("file:///a.txt", "a.txt", "读取失败", "已截断")
+        vm.load("file:///b.txt", "b.txt", "读取失败", "已截断")
+        advanceUntilIdle()
+        slowFirst.complete(NodeFileText("file:///a.txt", "a.txt", "stale-a", "UTF-8", 7L, false))
+        advanceUntilIdle()
+
+        assertEquals("b.txt", vm.uiState.value.title)
+        assertEquals("from-b", vm.uiState.value.document?.text())
+
+        var caughtCancel = false
+        try {
+            vm.openLocalCopy("file:///b.txt")
+        } catch (_: CancellationException) {
+            caughtCancel = true
+        }
+        assertTrue(caughtCancel, "openLocalCopy 必须重抛 CancellationException")
     }
 }
