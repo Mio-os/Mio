@@ -31,11 +31,12 @@ import com.mine.mio.infra.CrashGuard
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
 import java.io.File
-import kotlin.jvm.Synchronized
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -48,6 +49,7 @@ class MioApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val firstFrameDrawn = CompletableDeferred<Unit>()
+    private val logSinkQueue = Channel<String>(capacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     fun notifyFirstFrameDrawn() {
         firstFrameDrawn.complete(Unit)
@@ -85,6 +87,11 @@ class MioApp : Application() {
                     .penaltyLog()
                     .build(),
             )
+        }
+        appScope.launch(Dispatchers.IO) {
+            for (line in logSinkQueue) {
+                writeLogSinkLine(line)
+            }
         }
         MineLog.install { level, tag, message, error ->
             val toLogcat = UiProbeController.shouldEmitToLogcat(tag, message)
@@ -250,13 +257,16 @@ class MioApp : Application() {
         runCatching { File(dir, "mine.log").also { it.parentFile?.mkdirs() } }.getOrNull()
     }
 
-    @Synchronized
     private fun sinkToFile(level: MineLog.Level, tag: String, message: String, error: Throwable?) {
+        val detail = error?.let { "\n${it.stackTraceToString().take(4096).trimEnd()}" }.orEmpty()
+        logSinkQueue.trySend("${System.currentTimeMillis()} ${level.name} $tag: $message$detail\n")
+    }
+
+    private fun writeLogSinkLine(line: String) {
         val file = logSinkFile ?: return
         runCatching {
             if (file.length() > 4_000_000L) file.delete()
-            val detail = error?.let { "\n${it.stackTraceToString().take(4096).trimEnd()}" }.orEmpty()
-            file.appendText("${System.currentTimeMillis()} ${level.name} $tag: $message$detail\n")
+            file.appendText(line)
         }
     }
 

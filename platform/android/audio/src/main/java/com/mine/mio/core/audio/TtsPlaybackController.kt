@@ -12,6 +12,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -181,7 +182,7 @@ class MediaPlayerSegmentPlayer : SegmentPlayer {
     private var remaining: List<File> = emptyList()
     private var onAllCompleted: (() -> Unit)? = null
     private var onLevel: ((Float) -> Unit)? = null
-    private val meterScope = CoroutineScope(Dispatchers.Main.immediate)
+    private val meterScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var meterJob: Job? = null
 
     override fun play(files: List<File>, onAllCompleted: () -> Unit) = playFiles(files, onAllCompleted, null)
@@ -266,7 +267,12 @@ class MediaPlayerSegmentPlayer : SegmentPlayer {
                 return@launch
             }
             while (player === media) {
-                val bin = (media.currentPosition / PlaybackLevelMillis).toInt()
+                val pos = try {
+                    media.currentPosition
+                } catch (_: IllegalStateException) {
+                    break
+                }
+                val bin = (pos / PlaybackLevelMillis).toInt().coerceAtLeast(0)
                 publish(levels.getOrElse(bin) { 0f })
                 delay(PlaybackLevelMillis)
             }

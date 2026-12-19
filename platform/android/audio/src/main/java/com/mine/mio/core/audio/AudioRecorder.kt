@@ -7,6 +7,7 @@ import android.media.MediaRecorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,7 +58,7 @@ class AudioRecorder(private val sampleRate: Int = SampleRate) : AudioSource {
             error("麦克风初始化失败（可能被其它应用占用）")
         }
 
-        pcm.reset()
+        synchronized(pcm) { pcm.reset() }
         runCatching { recorder.startRecording() }.onFailure {
             recorder.release()
             error("开始录音失败：${it.message ?: "未知原因"}")
@@ -71,12 +72,25 @@ class AudioRecorder(private val sampleRate: Int = SampleRate) : AudioSource {
             while (isRecording) {
                 val n = recorder.read(buffer, 0, buffer.size)
                 if (n > 0) {
-                    // 只写真实读到的字节；响度按 ~20Hz 节流发布
-                    synchronized(pcm) { pcm.write(buffer, 0, n) }
+                    // 只写真实读到的字节，并受 MaxPcmBytes 硬上限保护防长时间误录 OOM；响度按 ~20Hz 节流发布
+                    val capped = synchronized(pcm) {
+                        val remaining = MaxPcmBytes - pcm.size()
+                        if (remaining <= 0) {
+                            true
+                        } else {
+                            val toWrite = minOf(n, remaining)
+                            pcm.write(buffer, 0, toWrite)
+                            pcm.size() >= MaxPcmBytes
+                        }
+                    }
                     val now = System.nanoTime()
                     if (now - lastAmplitudeAt >= AmplitudePublishNs) {
                         lastAmplitudeAt = now
                         _amplitude.value = dbToAmplitude(pcmRmsDb(buffer, n))
+                    }
+                    if (capped) {
+                        isRecording = false
+                        break
                     }
                 } else if (n < 0) {
                     // 读错误：停下，避免空转
@@ -96,15 +110,24 @@ class AudioRecorder(private val sampleRate: Int = SampleRate) : AudioSource {
 
         val recorder = record
         record = null
-        runCatching {
-            if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
-        }
-        captureJob?.join()
+        val job = captureJob
         captureJob = null
-        runCatching { recorder?.release() }
+        try {
+            runCatching {
+                if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+            }
+            job?.join()
+        } finally {
+            withContext(NonCancellable) {
+                runCatching { recorder?.release() }
+            }
+        }
 
-        val raw = synchronized(pcm) { pcm.toByteArray() }
-        pcm.reset()
+        val raw = synchronized(pcm) {
+            val bytes = pcm.toByteArray()
+            pcm.reset()
+            bytes
+        }
 
         if (raw.isEmpty()) return@withContext null
         wrapWav(raw, sampleRate)
@@ -115,16 +138,22 @@ class AudioRecorder(private val sampleRate: Int = SampleRate) : AudioSource {
         isRecording = false
         _amplitude.value = 0f
         lastAmplitudeAt = 0L
-        captureJob?.cancel()
+        val job = captureJob
+        captureJob = null
+        job?.cancel()
         val recorder = record
         record = null
-        runCatching {
-            if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+        try {
+            runCatching {
+                if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
+            }
+            job?.join()
+        } finally {
+            withContext(NonCancellable) {
+                runCatching { recorder?.release() }
+            }
+            synchronized(pcm) { pcm.reset() }
         }
-        captureJob?.join()
-        captureJob = null
-        runCatching { recorder?.release() }
-        pcm.reset()
         Unit
     }
 
@@ -136,6 +165,9 @@ class AudioRecorder(private val sampleRate: Int = SampleRate) : AudioSource {
 
         // 响度发布节流窗：~20Hz
         internal val AmplitudePublishNs = 50_000_000L
+
+        // 单次录音 PCM 硬上限：5 分钟（16kHz * 2B * 300s ≈ 9.6 MiB），防误触忘停导致内存 OOM
+        internal const val MaxPcmBytes = SampleRate * 2 * 300
 
         // 一块 16bit 小端 PCM → dBFS（0 = 满幅），纯函数
         internal fun pcmRmsDb(buffer: ByteArray, length: Int): Float {

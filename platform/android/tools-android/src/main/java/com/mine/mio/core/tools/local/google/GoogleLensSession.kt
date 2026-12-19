@@ -51,6 +51,7 @@ internal class GoogleLensSession(
     private val navTimeout = Runnable {
         finishFail("Lens 上传后未跳转到结果页（页面改版或网络异常），建议改用公网图片 URL")
     }
+    private var pendingStep: Runnable? = null
 
     fun start() {
         if (finished) return
@@ -132,7 +133,7 @@ internal class GoogleLensSession(
                 if (home) beginUpload(view) else beginExtract(view)
             } else {
                 lastLen = len
-                main.postDelayed({ awaitSettled(view, home) }, WebGrabEngine.POLL_INTERVAL_MS)
+                scheduleStep(WebGrabEngine.POLL_INTERVAL_MS) { awaitSettled(view, home) }
             }
         }
     }
@@ -162,7 +163,7 @@ internal class GoogleLensSession(
                     }
                     cameraRetried = true
                     view.evaluateJavascript(GoogleScript.lensCameraClick(), null)
-                    main.postDelayed({ beginUpload(view) }, RETRY_DELAY_MS)
+                    scheduleStep(RETRY_DELAY_MS) { beginUpload(view) }
                 }
                 else -> finishFail("Lens 上传失败：${decodeMarker(raw)}")
             }
@@ -212,8 +213,7 @@ internal class GoogleLensSession(
     fun abort() {
         if (finished) return
         finished = true
-        main.removeCallbacks(loadTimeout)
-        main.removeCallbacks(navTimeout)
+        clearTimers()
         webView?.let { WebGrabViewFactory.destroy(it) }
         webView = null
         if (cont.isActive) cont.cancel()
@@ -222,8 +222,7 @@ internal class GoogleLensSession(
     private fun finishOk(text: String) {
         if (finished) return
         finished = true
-        main.removeCallbacks(loadTimeout)
-        main.removeCallbacks(navTimeout)
+        clearTimers()
         val finalUrl = webView?.url ?: GoogleUrl.LENS_HOME_URL
         releaseView()
         if (cont.isActive) cont.resumeWith(Result.success(GrabOutcome.Ok(text, finalUrl, false)))
@@ -232,10 +231,26 @@ internal class GoogleLensSession(
     private fun finishFail(message: String) {
         if (finished) return
         finished = true
-        main.removeCallbacks(loadTimeout)
-        main.removeCallbacks(navTimeout)
+        clearTimers()
         releaseView()
         if (cont.isActive) cont.resumeWith(Result.success(GrabOutcome.Fail(message)))
+    }
+
+    private fun scheduleStep(delayMs: Long, action: () -> Unit) {
+        pendingStep?.let { main.removeCallbacks(it) }
+        val step = Runnable {
+            pendingStep = null
+            action()
+        }
+        pendingStep = step
+        main.postDelayed(step, delayMs)
+    }
+
+    private fun clearTimers() {
+        main.removeCallbacks(loadTimeout)
+        main.removeCallbacks(navTimeout)
+        pendingStep?.let { main.removeCallbacks(it) }
+        pendingStep = null
     }
 
     private fun releaseView() {

@@ -32,6 +32,7 @@ internal class WebGrabSession(
     private val loadTimeout = Runnable {
         finishFail("加载超时（${WebGrabEngine.LOAD_TIMEOUT_MS / 1000}s）：页面没有返回内容")
     }
+    private var pendingPoll: Runnable? = null
 
     fun start() {
         if (finished) return
@@ -128,7 +129,13 @@ internal class WebGrabSession(
                 beginGrab(view)
             } else {
                 lastLen = len
-                main.postDelayed({ awaitSettled(view) }, WebGrabEngine.POLL_INTERVAL_MS)
+                pendingPoll?.let { main.removeCallbacks(it) }
+                val nextPoll = Runnable {
+                    pendingPoll = null
+                    awaitSettled(view)
+                }
+                pendingPoll = nextPoll
+                main.postDelayed(nextPoll, WebGrabEngine.POLL_INTERVAL_MS)
             }
         }
     }
@@ -185,7 +192,7 @@ internal class WebGrabSession(
     fun abort() {
         if (finished) return
         finished = true
-        main.removeCallbacks(loadTimeout)
+        clearTimers()
         webView?.let { WebGrabViewFactory.destroy(it) }
         webView = null
         if (cont.isActive) cont.cancel()
@@ -194,7 +201,7 @@ internal class WebGrabSession(
     private fun finishOk(text: String, truncated: Boolean) {
         if (finished) return
         finished = true
-        main.removeCallbacks(loadTimeout)
+        clearTimers()
         val finalUrl = webView?.url ?: url
         releaseView()
         if (cont.isActive) cont.resume(GrabOutcome.Ok(text, finalUrl, truncated))
@@ -203,9 +210,15 @@ internal class WebGrabSession(
     private fun finishFail(message: String) {
         if (finished) return
         finished = true
-        main.removeCallbacks(loadTimeout)
+        clearTimers()
         releaseView()
         if (cont.isActive) cont.resume(GrabOutcome.Fail(message))
+    }
+
+    private fun clearTimers() {
+        main.removeCallbacks(loadTimeout)
+        pendingPoll?.let { main.removeCallbacks(it) }
+        pendingPoll = null
     }
 
     private fun releaseView() {
