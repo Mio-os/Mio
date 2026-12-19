@@ -11,13 +11,32 @@ use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
 use serde_json::{json, Map, Value};
 use std::fs;
-use std::io::{Cursor, Write};
+use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 const MAX_EXPORT_ZIP_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_PATCH_FILE_BYTES: usize = 2 * 1024 * 1024;
+
+/// 有界读取本地待打补丁文本文件（≤2 MiB）：先查 metadata 长度再流式 `.take(MAX + 1)`，防超大文件或 TOCTOU 涨盘导致 OOM。
+fn read_bounded_patch_text(path: &Path, display: &str) -> Result<String, String> {
+    let file = fs::File::open(path).map_err(|e| format!("读取 {display} 失败（{}）：{e}", path.display()))?;
+    if let Ok(meta) = file.metadata() {
+        if meta.len() > MAX_PATCH_FILE_BYTES as u64 {
+            return Err(format!("文件 {display} 超过 2MB 补丁上限，拒绝处理。"));
+        }
+    }
+    let mut buf = Vec::new();
+    file.take((MAX_PATCH_FILE_BYTES + 1) as u64)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("读取 {display} 失败（{}）：{e}", path.display()))?;
+    if buf.len() > MAX_PATCH_FILE_BYTES {
+        return Err(format!("文件 {display} 超过 2MB 补丁上限，拒绝处理。"));
+    }
+    String::from_utf8(buf)
+        .map_err(|_| format!("文件 {display} 不是有效 UTF-8 文本，无法应用补丁。"))
+}
 
 enum PlannedWrite {
     Write(PathBuf, String),
@@ -256,9 +275,12 @@ async fn read_text_with_priv(
     display: &str,
     priv_fs: Option<&dyn PrivilegedFileBackend>,
 ) -> Result<String, String> {
-    match fs::read_to_string(path) {
+    match read_bounded_patch_text(path, display) {
         Ok(s) => Ok(s),
         Err(local_err) => {
+            if local_err.contains("超过 2MB 补丁上限") || local_err.contains("不是有效 UTF-8 文本") {
+                return Err(local_err);
+            }
             if let Some(backend) = priv_fs {
                 let path_str = path.to_string_lossy();
                 let (bytes, total) = backend
@@ -271,7 +293,7 @@ async fn read_text_with_priv(
                 return String::from_utf8(bytes)
                     .map_err(|_| format!("文件 {display} 不是有效 UTF-8 文本，无法应用补丁。"));
             }
-            Err(format!("读取 {display} 失败（{}）：{local_err}", path.display()))
+            Err(local_err)
         }
     }
 }
@@ -280,7 +302,7 @@ async fn read_optional_with_priv(
     path: &Path,
     priv_fs: Option<&dyn PrivilegedFileBackend>,
 ) -> (Option<String>, bool) {
-    if let Ok(s) = fs::read_to_string(path) {
+    if let Ok(s) = read_bounded_patch_text(path, &path.display().to_string()) {
         return (Some(s), false);
     }
     if let Some(backend) = priv_fs {
@@ -405,8 +427,7 @@ fn plan_single_patch_sync(
         if !src_resolved.exists() {
             return Err(format!("待删除文件不存在：{src_rel}"));
         }
-        let original =
-            fs::read_to_string(&src_resolved).map_err(|e| format!("读取 {src_rel} 失败：{e}"))?;
+        let original = read_bounded_patch_text(&src_resolved, src_rel)?;
         if !fp.hunks.is_empty() {
             let _ = apply_hunks(&original, &fp.hunks, src_rel)?;
         }
@@ -421,8 +442,7 @@ fn plan_single_patch_sync(
             PlannedWrite::Write(dst_resolved, next),
         ))
     } else {
-        let original =
-            fs::read_to_string(&src_resolved).map_err(|e| format!("读取 {src_rel} 失败：{e}"))?;
+        let original = read_bounded_patch_text(&src_resolved, src_rel)?;
         let next = apply_hunks(&original, &fp.hunks, src_rel)?;
         if next.len() > MAX_PATCH_FILE_BYTES {
             return Err(format!("补丁产物 {dst_rel} 超过单文件 2MB 上限。"));
@@ -451,7 +471,7 @@ fn commit_plans_sync(plans: Vec<(String, PlannedWrite)>) -> Result<String, Strin
     for (label, action) in plans {
         match action {
             PlannedWrite::Write(path, content) => {
-                let prev = fs::read_to_string(&path).ok();
+                let prev = read_bounded_patch_text(&path, &path.display().to_string()).ok();
                 backups.push((path.clone(), prev));
                 if let Some(parent) = path.parent() {
                     if let Err(e) = fs::create_dir_all(parent) {
@@ -465,7 +485,7 @@ fn commit_plans_sync(plans: Vec<(String, PlannedWrite)>) -> Result<String, Strin
                 }
             }
             PlannedWrite::MoveWrite { src, dst, content } => {
-                let prev_dst = fs::read_to_string(&dst).ok();
+                let prev_dst = read_bounded_patch_text(&dst, &dst.display().to_string()).ok();
                 backups.push((dst.clone(), prev_dst));
                 if let Some(parent) = dst.parent() {
                     if let Err(e) = fs::create_dir_all(parent) {
@@ -477,7 +497,7 @@ fn commit_plans_sync(plans: Vec<(String, PlannedWrite)>) -> Result<String, Strin
                     rollback_backups(&backups);
                     return Err(format!("写入文件 {} 失败：{e}", dst.display()));
                 }
-                let prev_src = fs::read_to_string(&src).ok();
+                let prev_src = read_bounded_patch_text(&src, &src.display().to_string()).ok();
                 backups.push((src.clone(), prev_src));
                 if let Err(e) = fs::remove_file(&src) {
                     rollback_backups(&backups);
@@ -485,7 +505,7 @@ fn commit_plans_sync(plans: Vec<(String, PlannedWrite)>) -> Result<String, Strin
                 }
             }
             PlannedWrite::Delete(path) => {
-                let prev = fs::read_to_string(&path).ok();
+                let prev = read_bounded_patch_text(&path, &path.display().to_string()).ok();
                 backups.push((path.clone(), prev));
                 if let Err(e) = fs::remove_file(&path) {
                     rollback_backups(&backups);
@@ -565,4 +585,34 @@ pub fn export_workspace_zip(root: &Path) -> Result<Vec<u8>, String> {
 
     zip.finish().map_err(|e| e.to_string())?;
     Ok(buf.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn read_bounded_patch_text_rejects_oversized_file_before_loading() {
+        let dir = std::env::temp_dir().join(format!(
+            "mio_patch_bound_{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("big.txt");
+        let f = fs::File::create(&big).unwrap();
+        f.set_len((MAX_PATCH_FILE_BYTES + 1024) as u64).unwrap();
+
+        let err = read_bounded_patch_text(&big, "big.txt").expect_err("must reject >2MB");
+        assert!(err.contains("超过 2MB 补丁上限"), "got {err}");
+
+        let small = dir.join("ok.txt");
+        fs::write(&small, "hello\n").unwrap();
+        assert_eq!(read_bounded_patch_text(&small, "ok.txt").unwrap(), "hello\n");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

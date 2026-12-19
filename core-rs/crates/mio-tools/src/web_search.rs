@@ -137,9 +137,11 @@ impl WebSearchStore {
 
     pub fn set_enabled(&self, id: &str, enabled: bool) -> Result<bool, String> {
         let mut guard = self.services.lock().expect("web search lock poisoned");
-        if let Some(s) = guard.iter_mut().find(|x| x.id == id) {
+        let mut next = guard.clone();
+        if let Some(s) = next.iter_mut().find(|x| x.id == id) {
             s.enabled = enabled;
-            self.save_locked(&guard)?;
+            self.save_locked(&next)?;
+            *guard = next;
             return Ok(true);
         }
         Ok(false)
@@ -147,10 +149,12 @@ impl WebSearchStore {
 
     pub fn remove(&self, id: &str) -> Result<bool, String> {
         let mut guard = self.services.lock().expect("web search lock poisoned");
-        let before = guard.len();
-        guard.retain(|x| x.id != id);
-        if guard.len() != before {
-            self.save_locked(&guard)?;
+        let mut next = guard.clone();
+        let before = next.len();
+        next.retain(|x| x.id != id);
+        if next.len() != before {
+            self.save_locked(&next)?;
+            *guard = next;
             return Ok(true);
         }
         Ok(false)
@@ -716,5 +720,19 @@ mod tests {
             assert!(err.contains(expected_fragment), "got {err}");
             assert!(!err.contains("builder error"), "must not leak builder error: {err}");
         }
+    }
+
+    #[test]
+    fn set_enabled_and_remove_preserve_memory_on_persist_failure() {
+        let initial = vec![sample_service("s1", WebSearchEngine::Brave, "")];
+        let store = WebSearchStore::open_with_backend(
+            initial,
+            Arc::new(|_| Err("disk full".to_string())),
+        );
+        assert!(store.set_enabled("s1", false).is_err());
+        assert!(store.settings().services[0].enabled);
+
+        assert!(store.remove("s1").is_err());
+        assert_eq!(store.settings().services.len(), 1);
     }
 }

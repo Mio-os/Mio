@@ -550,7 +550,14 @@ fn hook_matches_pattern(pattern: &str, target: Option<&str>) -> bool {
     {
         return trimmed.split('|').any(|seg| seg.trim() == t);
     }
-    regex::Regex::new(trimmed).is_ok_and(|re| re.is_match(t))
+    if trimmed.len() > 256 {
+        return false;
+    }
+    regex::RegexBuilder::new(trimmed)
+        .size_limit(256 * 1024)
+        .dfa_size_limit(256 * 1024)
+        .build()
+        .is_ok_and(|re| re.is_match(t))
 }
 
 fn match_hook_spec_dual(
@@ -734,5 +741,14 @@ mod tests {
             Some(("audit-1".into(), "onAudit".into()))
         );
         assert_eq!(match_hook_spec(&json!("turn_before"), "p1", "tool_after"), None);
+    }
+
+    #[test]
+    fn hook_matches_pattern_caps_regex_complexity_and_length() {
+        assert!(hook_matches_pattern("workenv_.*", Some("workenv_read_file")));
+        let long_re = format!("^{}.*$", "a".repeat(300));
+        assert!(!hook_matches_pattern(&long_re, Some(&"a".repeat(300))));
+        // 编译后超过 256 KiB 状态机上限的恶意重复量词被安全拒收为 false
+        assert!(!hook_matches_pattern("a{100000}", Some("aaa")));
     }
 }
