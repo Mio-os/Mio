@@ -9,6 +9,8 @@ import {
   useAssistantAvatarMap,
 } from "@/shared/media/assistantAvatar";
 import { useNodeStore } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
+import { useWebAuthStore } from "@/store/webAuthStore";
 
 function makeStream(chunks: string[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -205,5 +207,41 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
 
     expect(postSpyB).not.toHaveBeenCalled();
     expect(postSpyA).not.toHaveBeenCalled();
+  });
+
+  it("webAuthStore.unlock resets submitting=false and reports error when fetch rejects", async () => {
+    useWebAuthStore.setState({
+      phase: "locked",
+      status: null,
+      error: null,
+      retryAfterSeconds: 0,
+      submitting: false,
+    });
+    vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("network down"));
+
+    const ok = await useWebAuthStore.getState().unlock("secret", false);
+    expect(ok).toBe(false);
+    expect(useWebAuthStore.getState().submitting).toBe(false);
+    expect(useWebAuthStore.getState().error).toBeTruthy();
+  });
+
+  it("pageCacheStore bounds sessionLogs cache to 16 sessions to prevent long-session OOM", async () => {
+    usePageCacheStore.getState().switchNode("node-lru");
+    const mockClient = {
+      readSessionLogs: vi.fn().mockResolvedValue([]),
+      listSubagentSessions: vi.fn().mockResolvedValue([]),
+      listBackgroundJobs: vi.fn().mockResolvedValue([]),
+      listNetworkLogs: vi.fn().mockResolvedValue([]),
+    } as unknown as MioBackendClient;
+
+    for (let i = 0; i < 20; i += 1) {
+      await usePageCacheStore
+        .getState()
+        .ensureSessionInsights(mockClient, "node-lru", `sess-${i}`, { force: true });
+    }
+    const keys = Object.keys(usePageCacheStore.getState().sessionLogs);
+    expect(keys.length).toBeLessThanOrEqual(16);
+    expect(keys).toContain("sess-19");
+    usePageCacheStore.getState().switchNode("");
   });
 });
