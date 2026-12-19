@@ -2,6 +2,7 @@ import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessagePart, PendingMessageItem } from "@/api/types";
 import type { ChatState } from "./chatStateTypes";
+import { getConfigNodeEpoch } from "./chatSessionConfigActions";
 import {
   bumpDomainGlobal,
   bumpSessionDomain,
@@ -9,6 +10,7 @@ import {
   getSessionDomainVersion,
   isSessionDomainCurrent,
 } from "./chatStreamLifecycle";
+import { captureEpoch } from "./epochGuard";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
@@ -48,15 +50,16 @@ async function refreshPendingQueue(
   client: MioBackendClient,
   sid: string,
   clearBannerError: boolean,
+  isFresh: () => boolean,
 ): Promise<void> {
-  if (get().activeSessionId !== sid) return;
+  if (!isFresh() || get().activeSessionId !== sid) return;
   if (typeof client.listPendingMessages !== "function") {
     if (clearBannerError) set({ bannerError: null, bannerErrorRetry: null });
     return;
   }
   const listVer = bumpPendingQueueVersion(sid);
   const pending = await client.listPendingMessages(sid).catch(() => null);
-  if (get().activeSessionId !== sid) return;
+  if (!isFresh() || get().activeSessionId !== sid) return;
   if (pending !== null && isPendingQueueVersionCurrent(listVer, sid)) {
     bumpPendingQueueVersion(sid);
     set(
@@ -111,17 +114,20 @@ export async function runEnqueueMessage(
 ): Promise<boolean> {
   const sid = get().activeSessionId;
   if (!client || !sid || parts.length === 0) return false;
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     const ok = await client.enqueueMessage(sid, parts);
-    await refreshPendingQueue(set, get, client, sid, true);
+    await refreshPendingQueue(set, get, client, sid, true, guard.isFresh);
     return ok;
   } catch (err) {
-    if (get().activeSessionId === sid) {
-      set({
-        bannerError: `排队发送失败：${err instanceof Error ? err.message : String(err)}`,
-        bannerErrorRetry: null,
-      });
-    }
+    guard.apply(() => {
+      if (get().activeSessionId === sid) {
+        set({
+          bannerError: `排队发送失败：${err instanceof Error ? err.message : String(err)}`,
+          bannerErrorRetry: null,
+        });
+      }
+    });
     return false;
   }
 }
@@ -135,16 +141,19 @@ export async function runStopAndSendPending(
 ): Promise<void> {
   const { activeSessionId: sid, activeRunId } = get();
   if (!client || !sid) return;
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.stopAndSendPending(sid, activeRunId ?? "", pendingId);
-    await refreshPendingQueue(set, get, client, sid, true);
+    await refreshPendingQueue(set, get, client, sid, true, guard.isFresh);
   } catch (err) {
-    if (get().activeSessionId === sid) {
-      set({
-        bannerError: `插队直发失败：${err instanceof Error ? err.message : String(err)}`,
-        bannerErrorRetry: null,
-      });
-    }
+    guard.apply(() => {
+      if (get().activeSessionId === sid) {
+        set({
+          bannerError: `插队直发失败：${err instanceof Error ? err.message : String(err)}`,
+          bannerErrorRetry: null,
+        });
+      }
+    });
   }
 }
 
@@ -157,20 +166,23 @@ export async function runPromotePending(
 ): Promise<void> {
   const sid = get().activeSessionId;
   if (!client || !sid) return;
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.promotePending(sid, pendingId);
-    await refreshPendingQueue(set, get, client, sid, false);
+    await refreshPendingQueue(set, get, client, sid, false, guard.isFresh);
   } catch (err) {
-    if (get().activeSessionId === sid) {
-      set({
-        bannerError: `置顶排队消息失败：${err instanceof Error ? err.message : String(err)}`,
-        bannerErrorRetry: null,
-      });
-    }
+    guard.apply(() => {
+      if (get().activeSessionId === sid) {
+        set({
+          bannerError: `置顶排队消息失败：${err instanceof Error ? err.message : String(err)}`,
+          bannerErrorRetry: null,
+        });
+      }
+    });
   }
 }
 
-/** 移除排队中的指定消息（仅在会话未切换且期间无更新鲜队列变更时才允许异常回滚）。 */
+/** 移除排队中的指定消息（仅在同节点、会话未切换且期间无更新鲜队列变更时才允许异常回滚）。 */
 export async function runDeletePending(
   set: SetState,
   get: GetState,
@@ -179,6 +191,7 @@ export async function runDeletePending(
 ): Promise<void> {
   const sid = get().activeSessionId;
   if (!client || !sid) return;
+  const guard = captureEpoch(getConfigNodeEpoch);
   const prev = get().pendingQueue;
   const optimisticVer = bumpPendingQueueVersion(sid);
   set({ pendingQueue: prev.filter((item) => item.id !== pendingId) });
@@ -186,12 +199,14 @@ export async function runDeletePending(
     await client.deletePending(sid, pendingId);
   } catch (err) {
     const errMsg = `取消排队消息失败：${err instanceof Error ? err.message : String(err)}`;
-    if (get().activeSessionId !== sid) return;
-    if (isPendingQueueVersionCurrent(optimisticVer, sid)) {
-      bumpPendingQueueVersion(sid);
-      set({ pendingQueue: prev, bannerError: errMsg, bannerErrorRetry: null });
-    } else {
-      set({ bannerError: errMsg, bannerErrorRetry: null });
-    }
+    guard.apply(() => {
+      if (get().activeSessionId !== sid) return;
+      if (isPendingQueueVersionCurrent(optimisticVer, sid)) {
+        bumpPendingQueueVersion(sid);
+        set({ pendingQueue: prev, bannerError: errMsg, bannerErrorRetry: null });
+      } else {
+        set({ bannerError: errMsg, bannerErrorRetry: null });
+      }
+    });
   }
 }
