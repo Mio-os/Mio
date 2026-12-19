@@ -38,11 +38,19 @@ pub fn plugin_routes() -> Router<Arc<AppState>> {
 }
 
 async fn list_plugins(State(state): State<Arc<AppState>>) -> Response {
-    Json(state.kernel.plugins().list_response()).into_response()
+    let store = state.kernel.plugins().clone();
+    match tokio::task::spawn_blocking(move || store.list_response()).await {
+        Ok(resp) => Json(resp).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
 }
 
 async fn plugin_runtime_status(State(state): State<Arc<AppState>>) -> Response {
-    Json(state.kernel.plugins().runtime_statuses()).into_response()
+    let store = state.kernel.plugins().clone();
+    match tokio::task::spawn_blocking(move || store.runtime_statuses()).await {
+        Ok(statuses) => Json(statuses).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
 }
 
 async fn list_dev_plugins(State(state): State<Arc<AppState>>) -> Response {
@@ -86,13 +94,6 @@ async fn install_plugin(
 ) -> Response {
     let store = state.kernel.plugins().clone();
     let mut existing: HashSet<String> = state.kernel.tools().names().into_iter().collect();
-    for p in store.list() {
-        if let Some(m) = p.manifest {
-            for t in m.tools {
-                existing.insert(t.name);
-            }
-        }
-    }
     for t in state.kernel.mcp_runtime().snapshot().cached_tools {
         existing.insert(t.name);
     }
@@ -100,6 +101,13 @@ async fn install_plugin(
         existing.insert(name);
     }
     match tokio::task::spawn_blocking(move || {
+        for p in store.list() {
+            if let Some(m) = p.manifest {
+                for t in m.tools {
+                    existing.insert(t.name);
+                }
+            }
+        }
         store.install_from_staging(
             std::path::Path::new(&body.staging_path),
             body.confirm_high_risk,
@@ -124,10 +132,16 @@ async fn install_plugin(
                 .invalidate(invalidate_scopes::TOOLS, None);
             state
                 .event_bus
+                .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+            state
+                .event_bus
                 .invalidate(invalidate_scopes::SKILLS, None);
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MCP, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP_RUNTIME, None);
             Json(StringValueDto::some(installed.manifest_json)).into_response()
         }
         Ok(Err(e)) => (
@@ -156,11 +170,17 @@ async fn toggle_plugin_enabled(
     Path(id): Path<String>,
     Json(body): Json<PluginToggleDto>,
 ) -> Response {
-    let ok = state.kernel.plugins().set_enabled(&id, body.enabled);
+    let store = state.kernel.plugins().clone();
+    let target = id.clone();
+    let enabled = body.enabled;
+    let ok = match tokio::task::spawn_blocking(move || store.set_enabled(&target, enabled)).await {
+        Ok(v) => v,
+        Err(e) => return internal_error(e.to_string()),
+    };
     if !ok {
         return not_found(format!("Plugin '{id}' not found"));
     }
-    if body.enabled {
+    if enabled {
         state.kernel.reconcile_plugins();
     } else {
         state.kernel.stop_plugin(&id);
@@ -173,10 +193,16 @@ async fn toggle_plugin_enabled(
         .invalidate(invalidate_scopes::TOOLS, None);
     state
         .event_bus
+        .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+    state
+        .event_bus
         .invalidate(invalidate_scopes::SKILLS, None);
     state
         .event_bus
         .invalidate(invalidate_scopes::MCP, None);
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::MCP_RUNTIME, None);
     Json(BoolResponseDto { ok: true }).into_response()
 }
 
@@ -185,7 +211,14 @@ async fn toggle_plugin_ui_enabled(
     Path(id): Path<String>,
     Json(body): Json<PluginToggleDto>,
 ) -> Response {
-    let ok = state.kernel.plugins().set_ui_enabled(&id, body.enabled);
+    let store = state.kernel.plugins().clone();
+    let target = id.clone();
+    let enabled = body.enabled;
+    let ok = match tokio::task::spawn_blocking(move || store.set_ui_enabled(&target, enabled)).await
+    {
+        Ok(v) => v,
+        Err(e) => return internal_error(e.to_string()),
+    };
     if !ok {
         return not_found(format!("Plugin '{id}' not found"));
     }
@@ -212,10 +245,16 @@ async fn uninstall_plugin(
                 .invalidate(invalidate_scopes::TOOLS, None);
             state
                 .event_bus
+                .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+            state
+                .event_bus
                 .invalidate(invalidate_scopes::SKILLS, None);
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MCP, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP_RUNTIME, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Ok(Err(e)) => (
@@ -231,7 +270,11 @@ async fn get_plugin_config(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    Json(state.kernel.plugins().config_values(&id)).into_response()
+    let store = state.kernel.plugins().clone();
+    match tokio::task::spawn_blocking(move || store.config_values(&id)).await {
+        Ok(values) => Json(values).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
 }
 
 async fn set_plugin_config(
@@ -239,8 +282,11 @@ async fn set_plugin_config(
     Path((id, key)): Path<(String, String)>,
     Json(body): Json<PluginConfigValueDto>,
 ) -> Response {
-    match state.kernel.plugins().set_config_value(&id, &key, body.value) {
-        Ok(()) => {
+    let store = state.kernel.plugins().clone();
+    let target = id.clone();
+    let val = body.value;
+    match tokio::task::spawn_blocking(move || store.set_config_value(&target, &key, val)).await {
+        Ok(Ok(())) => {
             state.kernel.restart_plugin(&id);
             state
                 .event_bus
@@ -250,15 +296,22 @@ async fn set_plugin_config(
                 .invalidate(invalidate_scopes::TOOLS, None);
             state
                 .event_bus
+                .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+            state
+                .event_bus
                 .invalidate(invalidate_scopes::SKILLS, None);
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MCP, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::MCP_RUNTIME, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
-        Err(e) if e.contains("不存在") => not_found(e),
-        Err(e) if e.contains("非法插件 ID") => bad_request(e),
-        Err(e) => internal_error(e),
+        Ok(Err(e)) if e.contains("不存在") => not_found(e),
+        Ok(Err(e)) if e.contains("非法插件 ID") => bad_request(e),
+        Ok(Err(e)) => internal_error(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -307,35 +360,47 @@ async fn invoke_plugin_ui_action(
     Path((id, fn_name)): Path<(String, String)>,
     Json(body): Json<PluginUiInvokeRequestDto>,
 ) -> Response {
-    let Some(plugin) = state.kernel.plugins().list().into_iter().find(|p| {
-        p.enabled
-            && p.ui_enabled
-            && p.manifest
-                .as_ref()
-                .map(|m| m.id == id)
-                .unwrap_or(false)
-    }) else {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(ApiError::new(
-                "PLUGIN_UI_ERROR",
-                format!("Enabled plugin '{id}' not found"),
-            )),
-        )
-            .into_response();
+    let store = state.kernel.plugins().clone();
+    let target_id = id.clone();
+    let resolved = match tokio::task::spawn_blocking(move || {
+        let plugin = store.list().into_iter().find(|p| {
+            p.enabled
+                && p.ui_enabled
+                && p.manifest
+                    .as_ref()
+                    .map(|m| m.id == target_id)
+                    .unwrap_or(false)
+        })?;
+        let entry = plugin
+            .manifest
+            .as_ref()
+            .map(|m| m.entry.clone())
+            .filter(|e| !e.trim().is_empty())
+            .unwrap_or_else(|| "com.mine.mio/main.js".to_string());
+        let config = serde_json::to_value(store.config_values(&target_id))
+            .unwrap_or(Value::Object(Map::new()));
+        Some((plugin.dir_path, entry, config))
+    })
+    .await
+    {
+        Ok(Some(v)) => v,
+        Ok(None) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ApiError::new(
+                    "PLUGIN_UI_ERROR",
+                    format!("Enabled plugin '{id}' not found"),
+                )),
+            )
+                .into_response();
+        }
+        Err(e) => return internal_error(e.to_string()),
     };
-    let entry = plugin
-        .manifest
-        .as_ref()
-        .map(|m| m.entry.clone())
-        .filter(|e| !e.trim().is_empty())
-        .unwrap_or_else(|| "com.mine.mio/main.js".to_string());
-    let config = serde_json::to_value(state.kernel.plugins().config_values(&id))
-        .unwrap_or(Value::Object(Map::new()));
+    let (dir_path, entry, config) = resolved;
     match state
         .kernel
         .invoke_plugin_handler(
-            std::path::Path::new(&plugin.dir_path),
+            std::path::Path::new(&dir_path),
             &entry,
             &fn_name,
             &body.args,

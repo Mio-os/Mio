@@ -144,14 +144,16 @@ async fn update_user_profile(
     State(state): State<Arc<AppState>>,
     Json(body): Json<UserProfilePatchDto>,
 ) -> Response {
-    match state.kernel.user_profile().patch(&body) {
-        Ok(profile) => {
+    let store = state.kernel.user_profile().clone();
+    match tokio::task::spawn_blocking(move || store.patch(&body)).await {
+        Ok(Ok(profile)) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::USER_PROFILE, None);
             Json(profile).into_response()
         }
-        Err(e) => internal_error(e),
+        Ok(Err(e)) => internal_error(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -273,13 +275,14 @@ async fn get_media_info(
     State(state): State<Arc<AppState>>,
     Query(q): Query<RefQuery>,
 ) -> Response {
-    let r = q.reference.trim();
+    let r = q.reference.trim().to_string();
     if r.is_empty() {
         return bad_request("Missing required query parameter 'ref'");
     }
-    match state.kernel.media().info(r) {
-        Some(info) => Json(info).into_response(),
-        None => Json(mio_model::MediaImageInfoDto {
+    let media = state.kernel.media().clone();
+    match tokio::task::spawn_blocking(move || media.info(&r)).await {
+        Ok(Some(info)) => Json(info).into_response(),
+        Ok(None) => Json(mio_model::MediaImageInfoDto {
             title: String::new(),
             sha256: None,
             mime: None,
@@ -294,6 +297,7 @@ async fn get_media_info(
             original_file_name: None,
         })
         .into_response(),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 

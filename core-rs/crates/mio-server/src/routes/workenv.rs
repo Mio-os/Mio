@@ -57,24 +57,28 @@ pub fn workenv_routes() -> Router<Arc<AppState>> {
 // ── MCP Servers ───────────────────────────────────────────────────────────────
 
 async fn list_mcp_servers(State(state): State<Arc<AppState>>) -> Response {
-    match state
+    let mut list = match state
         .kernel
         .db()
         .run_blocking(|db| db.list_mcp_servers())
         .await
     {
-        Ok(mut list) => {
-            let mut seen: std::collections::HashSet<String> =
-                list.iter().map(|s| s.id.clone()).collect();
-            for ps in state.kernel.plugins().enabled_plugin_mcp_servers() {
-                if seen.insert(ps.id.clone()) {
-                    list.push(ps);
-                }
-            }
-            Json(list).into_response()
+        Ok(list) => list,
+        Err(e) => return internal_error(e.to_string()),
+    };
+    let plugins = state.kernel.plugins().clone();
+    let plugin_servers =
+        match tokio::task::spawn_blocking(move || plugins.enabled_plugin_mcp_servers()).await {
+            Ok(s) => s,
+            Err(e) => return internal_error(e.to_string()),
+        };
+    let mut seen: std::collections::HashSet<String> = list.iter().map(|s| s.id.clone()).collect();
+    for ps in plugin_servers {
+        if seen.insert(ps.id.clone()) {
+            list.push(ps);
         }
-        Err(e) => internal_error(e.to_string()),
     }
+    Json(list).into_response()
 }
 
 async fn get_mcp_server(
@@ -90,16 +94,20 @@ async fn get_mcp_server(
     {
         Ok(Some(item)) => Json(item).into_response(),
         Ok(None) => {
-            if let Some(plugin_srv) = state
-                .kernel
-                .plugins()
-                .enabled_plugin_mcp_servers()
-                .into_iter()
-                .find(|s| s.id == id)
+            let plugins = state.kernel.plugins().clone();
+            let lookup_id = id.clone();
+            match tokio::task::spawn_blocking(move || {
+                plugins
+                    .enabled_plugin_mcp_servers()
+                    .into_iter()
+                    .find(|s| s.id == lookup_id)
+            })
+            .await
             {
-                return Json(plugin_srv).into_response();
+                Ok(Some(plugin_srv)) => Json(plugin_srv).into_response(),
+                Ok(None) => not_found(format!("MCP server '{id}' not found")),
+                Err(e) => internal_error(e.to_string()),
             }
-            not_found(format!("MCP server '{id}' not found"))
         }
         Err(e) => internal_error(e.to_string()),
     }
