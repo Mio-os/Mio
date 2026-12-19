@@ -149,13 +149,22 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
     plugins.find((p) => (p.manifest?.id || p.dirPath) === selectedId) ?? plugins[0] ?? null;
 
   async function handlePickZip(file: File) {
+    if (stagingBusy || installing) return;
     const run = scope.begin();
     if (!run) return;
+    const previousStaged = staged;
     setStagingBusy(true);
     setError(null);
     setNotice(null);
     try {
       const result = await run.client.stagePluginZip(file);
+      if (
+        previousStaged &&
+        previousStaged.stagingPath &&
+        previousStaged.stagingPath !== result.stagingPath
+      ) {
+        void run.client.cancelPluginStage(previousStaged.stagingPath).catch(() => {});
+      }
       run.apply(() => {
         setStaged(result);
         setConfirmHighRisk(false);

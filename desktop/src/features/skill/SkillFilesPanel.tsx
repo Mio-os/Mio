@@ -39,6 +39,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
 
   const [creatingKind, setCreatingKind] = useState<"file" | "folder" | null>(null);
   const [creatingName, setCreatingName] = useState("");
+  const [creatingBusy, setCreatingBusy] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SkillFileEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -109,6 +110,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
     setSaving(false);
     setCreatingKind(null);
     setCreatingName("");
+    setCreatingBusy(false);
     setDeleteTarget(null);
     setNotice(null);
     setError(null);
@@ -146,6 +148,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
   }
 
   async function handleCreateEntry() {
+    if (creatingBusy) return;
     const targetSkill = skillName;
     const run = beginSkillRun(targetSkill);
     if (!run || !creatingKind) return;
@@ -159,6 +162,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
     const kind = creatingKind;
     const clean = creatingName.trim().replace(/^\/+|\/+$/g, "");
     const relPath = targetDir ? `${targetDir}/${clean}` : clean;
+    setCreatingBusy(true);
     setError(null);
     setNotice(null);
     try {
@@ -180,6 +184,8 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
       await loadTree(targetSkill, targetDir);
     } catch (e) {
       run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+    } finally {
+      run.apply(() => setCreatingBusy(false));
     }
   }
 
@@ -289,7 +295,12 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                 placeholder={creatingKind === "folder" ? "目录名" : "如 notes.md"}
                 className="h-7 min-w-0 flex-1 px-2 text-[11.5px]"
               />
-              <Button size="sm" variant="primary" onClick={() => void handleCreateEntry()}>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={creatingBusy}
+                onClick={() => void handleCreateEntry()}
+              >
                 建
               </Button>
             </div>
