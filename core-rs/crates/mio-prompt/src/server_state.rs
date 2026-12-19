@@ -73,6 +73,32 @@ pub fn compute_ancestor_hash(
             h.update((txt.len() as u64).to_le_bytes());
             h.update(txt.as_bytes());
         }
+        h.update((m.images.len() as u64).to_le_bytes());
+        for img in &m.images {
+            h.update((img.url.len() as u64).to_le_bytes());
+            h.update(img.url.as_bytes());
+            if let Some(mt) = &img.mime_type {
+                h.update([1u8]);
+                h.update((mt.len() as u64).to_le_bytes());
+                h.update(mt.as_bytes());
+            } else {
+                h.update([0u8]);
+            }
+            if let Some(b64) = &img.base64_data {
+                h.update([1u8]);
+                h.update((b64.len() as u64).to_le_bytes());
+                h.update(b64.as_bytes());
+            } else {
+                h.update([0u8]);
+            }
+        }
+        h.update((m.videos.len() as u64).to_le_bytes());
+        for vid in &m.videos {
+            h.update((vid.url.len() as u64).to_le_bytes());
+            h.update(vid.url.as_bytes());
+            h.update((vid.mime.len() as u64).to_le_bytes());
+            h.update(vid.mime.as_bytes());
+        }
         h.update((m.tool_calls.len() as u64).to_le_bytes());
         for tc in &m.tool_calls {
             h.update((tc.id.len() as u64).to_le_bytes());
@@ -87,6 +113,13 @@ pub fn compute_ancestor_hash(
             h.update([1u8]);
             h.update((cid.len() as u64).to_le_bytes());
             h.update(cid.as_bytes());
+        } else {
+            h.update([0u8]);
+        }
+        if let Some(tname) = &m.tool_name {
+            h.update([1u8]);
+            h.update((tname.len() as u64).to_le_bytes());
+            h.update(tname.as_bytes());
         } else {
             h.update([0u8]);
         }
@@ -249,6 +282,39 @@ mod tests {
         assert_eq!(h1, h1_re, "键序不同的 JSON schema 须哈希一致");
         assert_ne!(h1, compute_ancestor_hash(&m2, &t1, "sys"));
         assert_ne!(h1, compute_ancestor_hash(&m1, &t1, "sys2"));
+
+        // 替换图片或视频附件须使 ancestorHash 失效，避免复用旧多模态服务端状态链
+        let mut m_img1 = PromptMessage::text("user", "");
+        m_img1.images.push(mio_llm::PromptImage {
+            url: "mio-img://cat".into(),
+            mime_type: Some("image/png".into()),
+            base64_data: None,
+        });
+        let mut m_img2 = PromptMessage::text("user", "");
+        m_img2.images.push(mio_llm::PromptImage {
+            url: "mio-img://dog".into(),
+            mime_type: Some("image/png".into()),
+            base64_data: None,
+        });
+        assert_ne!(
+            compute_ancestor_hash(&[m_img1], &t1, "sys"),
+            compute_ancestor_hash(&[m_img2], &t1, "sys"),
+        );
+
+        let mut m_vid1 = PromptMessage::text("user", "");
+        m_vid1.videos.push(mio_llm::PromptVideo {
+            url: "mio-video://a".into(),
+            mime: "video/mp4".into(),
+        });
+        let mut m_vid2 = PromptMessage::text("user", "");
+        m_vid2.videos.push(mio_llm::PromptVideo {
+            url: "mio-video://b".into(),
+            mime: "video/mp4".into(),
+        });
+        assert_ne!(
+            compute_ancestor_hash(&[m_vid1], &t1, "sys"),
+            compute_ancestor_hash(&[m_vid2], &t1, "sys"),
+        );
     }
 
     #[test]

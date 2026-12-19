@@ -576,6 +576,16 @@ async function sendTypingAction(cfg, sessionId) {
     const map = (await mio.kv.getJson(KV_TYPING_TS, null)) || {};
     if (now - (Number(map[route.routeKey]) || 0) < TYPING_THROTTLE_MS) return;
     map[route.routeKey] = now;
+    const mapKeys = Object.keys(map);
+    if (mapKeys.length > 128) {
+      for (const k of mapKeys) {
+        if (now - (Number(map[k]) || 0) > 300_000) delete map[k];
+      }
+      const rem = Object.keys(map);
+      if (rem.length > 128) {
+        for (const k of rem.slice(0, rem.length - 128)) delete map[k];
+      }
+    }
     await mio.kv.setJson(KV_TYPING_TS, map);
     const body = { chat_id: route.chatId, action: "typing" };
     if (route.threadId) body.message_thread_id = Number(route.threadId);
@@ -1008,6 +1018,7 @@ function coalesceAlbumUpdates(updates) {
   const grouped = [];
   const albumIndex = new Map();
   for (const u of updates) {
+    const uid = Number.isFinite(Number(u?.update_id)) ? Number(u.update_id) : -1;
     const msg = u?.message;
     const mgid = trimStr(msg?.media_group_id);
     if (msg?.chat && mgid) {
@@ -1015,13 +1026,14 @@ function coalesceAlbumUpdates(updates) {
       const existing = albumIndex.get(key);
       if (existing) {
         existing.messages.push(msg);
+        if (uid > existing.maxUpdateId) existing.maxUpdateId = uid;
         continue;
       }
-      const item = { primary: msg, messages: [msg] };
+      const item = { primary: msg, messages: [msg], maxUpdateId: uid };
       albumIndex.set(key, item);
       grouped.push(item);
     } else if (msg) {
-      grouped.push({ primary: msg, messages: [msg] });
+      grouped.push({ primary: msg, messages: [msg], maxUpdateId: uid });
     }
   }
   return grouped;
@@ -1039,7 +1051,8 @@ async function on_poll() {
   await syncCommands(cfg, false);
 
   const offsetRaw = trimStr(await mio.kv.get(KV_OFFSET));
-  const offset = offsetRaw ? parseInt(offsetRaw, 10) : 0;
+  const parsedOffset = offsetRaw ? parseInt(offsetRaw, 10) : 0;
+  const offset = Number.isFinite(parsedOffset) && parsedOffset > 0 ? parsedOffset : 0;
   const req = { timeout: 25, allowed_updates: ["message"] };
   if (offset > 0) req.offset = offset;
 
@@ -1051,14 +1064,32 @@ async function on_poll() {
     if (u.update_id >= nextOffset) nextOffset = u.update_id + 1;
   }
 
+  let savedOffset = offset;
+  const persistOffset = async (candidate) => {
+    if (candidate > savedOffset) {
+      await mio.kv.set(KV_OFFSET, String(candidate));
+      savedOffset = candidate;
+    }
+  };
+
   const bundles = coalesceAlbumUpdates(updates);
   for (const bundle of bundles) {
+    const bundleNextOffset = bundle.maxUpdateId >= 0 ? bundle.maxUpdateId + 1 : savedOffset;
     const msg = bundle.primary;
-    if (!msg?.chat) continue;
-    if (msg.from?.is_bot) continue;
+    if (!msg?.chat) {
+      await persistOffset(bundleNextOffset);
+      continue;
+    }
+    if (msg.from?.is_bot) {
+      await persistOffset(bundleNextOffset);
+      continue;
+    }
 
     const chatId = String(msg.chat.id);
-    if (!isAllowed(cfg, chatId)) continue;
+    if (!isAllowed(cfg, chatId)) {
+      await persistOffset(bundleNextOffset);
+      continue;
+    }
 
     const threadId = msg.message_thread_id ? String(msg.message_thread_id) : null;
     const msgId = msg.message_id ? String(msg.message_id) : null;
@@ -1066,7 +1097,10 @@ async function on_poll() {
 
     if (rawText && bundle.messages.length === 1) {
       const cmd = parseCommand(rawText, botUsername);
-      if (cmd && (await handleCommand(cfg, cmd, msg, chatId, threadId, msgId))) continue;
+      if (cmd && (await handleCommand(cfg, cmd, msg, chatId, threadId, msgId))) {
+        await persistOffset(bundleNextOffset);
+        continue;
+      }
     }
 
     const images = [];
@@ -1086,7 +1120,10 @@ async function on_poll() {
     if (rawText) parts.push(rawText);
     for (const note of notes) parts.push(note);
     let text = parts.join("\n\n");
-    if (!text && images.length === 0) continue;
+    if (!text && images.length === 0) {
+      await persistOffset(bundleNextOffset);
+      continue;
+    }
 
     const isGroup = msg.chat.type === "group" || msg.chat.type === "supergroup";
     const rKey = routeKeyOf(chatId, threadId);
@@ -1097,6 +1134,7 @@ async function on_poll() {
       if (!triggered) {
         const summary = text || `[图片×${images.length}]`;
         await pushGroupBuffer(rKey, `[${sender}] ${summary}`);
+        await persistOffset(bundleNextOffset);
         continue;
       }
       const history = await drainGroupBuffer(rKey);
@@ -1131,9 +1169,11 @@ async function on_poll() {
         await rememberRunRoute(runId, { ...pinnedRoute });
       }
     }
+    // 逐条推进 offset，防止后续消息瞬时失败导致已发送的早先消息在下轮被重复回放
+    await persistOffset(bundleNextOffset);
   }
 
-  if (nextOffset !== offset) await mio.kv.set(KV_OFFSET, String(nextOffset));
+  await persistOffset(nextOffset);
 }
 
 async function on_event(ev) {
