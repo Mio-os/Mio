@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "reac
 import { hasNodeCapability } from "@/api/capabilities";
 import type { ToolCatalogItem } from "@/api/configTypes";
 import { AppIcons, SettingsSubTabs, StatusBanner, type SegmentedOption } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, useClientScope } from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
@@ -35,6 +35,7 @@ export function ToolsHubSection({
   onCreateLabelChange,
 }: ToolsHubSectionProps) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const initialSubTab = useNavStore((s) => s.settingsSubTab);
   const setSettingsSection = useNavStore((s) => s.setSettingsSection);
@@ -79,14 +80,26 @@ export function ToolsHubSection({
   }, [tab, onCreateLabelChange]);
 
   const reloadCatalog = useCallback(async () => {
-    if (!client) return;
+    const run = scope.beginChannel("catalog");
+    if (!run) return;
     try {
-      setCatalog(await client.listToolCatalog());
-      setError(null);
+      const next = await run.client.listToolCatalog();
+      run.apply(() => {
+        setCatalog(next);
+        setError(null);
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => {
+        setError(e instanceof Error ? e.message : String(e));
+      });
     }
-  }, [client]);
+  }, [scope]);
+
+  useEffect(() => {
+    scope.invalidateChannel("catalog");
+    setCatalog([]);
+    setError(null);
+  }, [client, scope]);
 
   useEffect(() => {
     if (!client) return;

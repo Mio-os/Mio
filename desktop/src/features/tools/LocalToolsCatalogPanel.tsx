@@ -15,7 +15,7 @@ import {
   TextArea,
   TextInput,
 } from "@/designsystem";
-import { groupLocalToolCatalog, type GroupedToolSet } from "@/shared";
+import { groupLocalToolCatalog, useClientScope, type GroupedToolSet } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 
@@ -33,6 +33,7 @@ export function LocalToolsCatalogPanel({
   onCatalogChanged,
 }: LocalToolsCatalogPanelProps) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
   const scopeRev = useScopeRevision("tools", "tool_catalog", "mcp", "mcp_runtime", "plugins", "web_search");
   const sections = useMemo(
     () => groupLocalToolCatalog(catalog, { includeAllCanonical: true }),
@@ -66,94 +67,126 @@ export function LocalToolsCatalogPanel({
   );
 
   useEffect(() => {
-    if (!client) return;
-    let cancelled = false;
-    Promise.all([client.getToolDescriptions(), client.getToolSettings()])
+    scope.invalidateChannel("load");
+    setOverrides({});
+    setToolSettings(null);
+    setVercelKeyDraft("");
+    setHanimeCookieDraft("");
+    setEditingTool(null);
+    setSaving(false);
+    setSavingSecret(false);
+    setTestingVercel(false);
+    setNotice(null);
+    setError(null);
+  }, [client, scope]);
+
+  useEffect(() => {
+    const run = scope.beginChannel("load");
+    if (!run) return;
+    Promise.all([run.client.getToolDescriptions(), run.client.getToolSettings()])
       .then(([map, settings]) => {
-        if (cancelled) return;
-        setOverrides(map);
-        setToolSettings(settings);
-        setVercelKeyDraft(settings.vercelGatewayApiKey ?? "");
-        setHanimeCookieDraft(settings.hanimeCookie ?? "");
+        run.apply(() => {
+          setOverrides(map);
+          setToolSettings(settings);
+          setVercelKeyDraft(settings.vercelGatewayApiKey ?? "");
+          setHanimeCookieDraft(settings.hanimeCookie ?? "");
+        });
       })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [client, scopeRev]);
+      .catch((e) => {
+        run.apply(() => {
+          setError(e instanceof Error ? e.message : String(e));
+        });
+      });
+  }, [client, scope, scopeRev]);
 
   async function handleSaveDesc() {
-    if (!client || !editingTool) return;
+    const run = scope.begin();
+    if (!run || !editingTool) return;
+    const targetName = editingTool.name;
+    const targetVal = editingTool.value.trim();
     setSaving(true);
     setError(null);
     setNotice(null);
     try {
-      await client.setToolDescription(editingTool.name, editingTool.value.trim());
-      const next = await client.getToolDescriptions();
-      setOverrides(next);
-      setEditingTool(null);
-      setNotice(`已更新工具「${editingTool.name}」的描述`);
+      await run.client.setToolDescription(targetName, targetVal);
+      if (!run.isCurrent()) return;
+      const next = await run.client.getToolDescriptions();
+      run.apply(() => {
+        setOverrides(next);
+        setEditingTool(null);
+        setNotice(`已更新工具「${targetName}」的描述`);
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      setSaving(false);
+      run.apply(() => setSaving(false));
     }
   }
 
   async function handleSaveGroupSecret(kind: "vercel" | "hanime") {
-    if (!client) return;
+    const run = scope.begin();
+    if (!run) return;
+    const vercelVal = vercelKeyDraft.trim();
+    const hanimeVal = hanimeCookieDraft.trim();
     setSavingSecret(true);
     setError(null);
     setNotice(null);
     try {
       if (kind === "vercel") {
-        await client.setVercelGatewayKey(vercelKeyDraft.trim());
+        await run.client.setVercelGatewayKey(vercelVal);
+        if (!run.isCurrent()) return;
         showToast(
-          vercelKeyDraft.trim() ? "Gateway API Key 已保存" : "Gateway API Key 已清空",
+          vercelVal ? "Gateway API Key 已保存" : "Gateway API Key 已清空",
           "success",
         );
       } else {
-        await client.setHanimeCookie(hanimeCookieDraft.trim());
+        await run.client.setHanimeCookie(hanimeVal);
+        if (!run.isCurrent()) return;
         showToast(
-          hanimeCookieDraft.trim() ? "Hanime1 Cookie 已保存" : "Hanime1 Cookie 已清空",
+          hanimeVal ? "Hanime1 Cookie 已保存" : "Hanime1 Cookie 已清空",
           "success",
         );
       }
-      const latest = await client.getToolSettings();
-      setToolSettings(latest);
-      setVercelKeyDraft(latest.vercelGatewayApiKey ?? "");
-      setHanimeCookieDraft(latest.hanimeCookie ?? "");
-      onCatalogChanged?.();
+      const latest = await run.client.getToolSettings();
+      run.apply(() => {
+        setToolSettings(latest);
+        setVercelKeyDraft(latest.vercelGatewayApiKey ?? "");
+        setHanimeCookieDraft(latest.hanimeCookie ?? "");
+        onCatalogChanged?.();
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      setSavingSecret(false);
+      run.apply(() => setSavingSecret(false));
     }
   }
 
   async function handleTestVercel(kind: "search" | "fetch") {
-    if (!client || testingVercel) return;
+    const run = scope.begin();
+    if (!run || testingVercel) return;
     setTestingVercel(true);
     setError(null);
     setNotice(null);
     try {
       const res =
         kind === "search"
-          ? await client.testVercelSearch("Model Context Protocol")
-          : await client.testVercelFetch("https://example.com");
-      if (res.ok) {
-        setNotice(
-          kind === "search"
-            ? `Vercel 搜索测试成功（返回 ${res.sourceUrls.length} 个来源）`
-            : `Vercel 抓取测试成功（${res.text.slice(0, 80)}…）`,
-        );
-      } else {
-        setError(res.failure || "Vercel Gateway 连通测试失败");
-      }
+          ? await run.client.testVercelSearch("Model Context Protocol")
+          : await run.client.testVercelFetch("https://example.com");
+      run.apply(() => {
+        if (res.ok) {
+          setNotice(
+            kind === "search"
+              ? `Vercel 搜索测试成功（返回 ${res.sourceUrls.length} 个来源）`
+              : `Vercel 抓取测试成功（${res.text.slice(0, 80)}…）`,
+          );
+        } else {
+          setError(res.failure || "Vercel Gateway 连通测试失败");
+        }
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      setTestingVercel(false);
+      run.apply(() => setTestingVercel(false));
     }
   }
 
