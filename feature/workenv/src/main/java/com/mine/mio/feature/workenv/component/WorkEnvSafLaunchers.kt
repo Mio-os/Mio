@@ -5,11 +5,16 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.component.AppSnackbarState
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.workenv.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val TAG = "WorkEnvSaf"
 
@@ -20,7 +25,7 @@ internal class WorkEnvSafActions(
 )
 
 // 注册导入/导出两枚 SAF launcher，结果统一发 snackbar。
-// 写入异常另落一行日志，便于区分失败原因。
+// 读写 SAF 流一律切至 Dispatchers.IO，避免多文件/大 ZIP 阻塞主线程。
 @Composable
 internal fun rememberWorkEnvSafActions(
     snackbarState: AppSnackbarState,
@@ -29,20 +34,25 @@ internal fun rememberWorkEnvSafActions(
     onExportWrite: (ContentResolver, Uri) -> Boolean,
 ): WorkEnvSafActions {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         // 空回 = 用户取消静默；全失败 = (0,0) 报失败文案
         if (uris.isNotEmpty()) {
-            val files = uris.mapNotNull { context.readWorkEnvImportFile(it) }
-            onImportFiles(files) { imported, writeFailures ->
-                val failed = uris.size - files.size + writeFailures
-                val message = when {
-                    imported == 0 -> context.getString(R.string.workenv_import_all_failed, failed)
-                    failed > 0 -> context.getString(R.string.workenv_import_result_mixed, imported, failed)
-                    else -> context.getString(R.string.workenv_import_result_ok, imported)
+            scope.launch {
+                val files = withContext(Dispatchers.IO) {
+                    uris.mapNotNull { context.readWorkEnvImportFile(it) }
                 }
-                snackbarState.show(message, if (failed > 0) AppSnackbarType.Error else AppSnackbarType.Success)
+                onImportFiles(files) { imported, writeFailures ->
+                    val failed = uris.size - files.size + writeFailures
+                    val message = when {
+                        imported == 0 -> context.getString(R.string.workenv_import_all_failed, failed)
+                        failed > 0 -> context.getString(R.string.workenv_import_result_mixed, imported, failed)
+                        else -> context.getString(R.string.workenv_import_result_ok, imported)
+                    }
+                    snackbarState.show(message, if (failed > 0) AppSnackbarType.Error else AppSnackbarType.Success)
+                }
             }
         }
     }
@@ -50,15 +60,22 @@ internal fun rememberWorkEnvSafActions(
         ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri ->
         if (uri != null) {
-            val ok = runCatching { onExportWrite(context.contentResolver, uri) }
-                .onFailure { MineLog.w(TAG, "导出写入失败：uri=$uri", it) }
-                .getOrDefault(false)
-            snackbarState.show(
-                context.getString(
-                    if (ok) R.string.workenv_export_success else R.string.workenv_export_write_failed,
-                ),
-                if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
-            )
+            scope.launch {
+                val ok = try {
+                    withContext(Dispatchers.IO) { onExportWrite(context.contentResolver, uri) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "导出写入失败：uri=$uri", e)
+                    false
+                }
+                snackbarState.show(
+                    context.getString(
+                        if (ok) R.string.workenv_export_success else R.string.workenv_export_write_failed,
+                    ),
+                    if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
+                )
+            }
         }
     }
     return WorkEnvSafActions(

@@ -10,6 +10,8 @@ import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.RestoreCheckpointResult
 import com.mine.mio.core.model.WorkspaceCheckpoint
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -69,11 +71,24 @@ class BackgroundCenterViewModel internal constructor(
 
     suspend fun loadCheckpoints(sessionId: String?): List<WorkspaceCheckpoint> {
         if (sessionId.isNullOrBlank()) return emptyList()
-        return runCatching { sessions.listCheckpoints(sessionId, limit = 50) }.getOrDefault(emptyList())
+        return try {
+            sessions.listCheckpoints(sessionId, limit = 50)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w("BackgroundCenterVM", "加载检查点失败: sessionId=$sessionId", e)
+            emptyList()
+        }
     }
 
-    suspend fun restoreCheckpoint(sessionId: String, checkpointId: String): Result<RestoreCheckpointResult> =
-        runCatching { sessions.restoreCheckpoint(sessionId, checkpointId) }
+    suspend fun restoreCheckpoint(sessionId: String, checkpointId: String): Result<RestoreCheckpointResult> = try {
+        Result.success(sessions.restoreCheckpoint(sessionId, checkpointId))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        MineLog.w("BackgroundCenterVM", "恢复检查点失败: sessionId=$sessionId, checkpointId=$checkpointId", e)
+        Result.failure(e)
+    }
 }
 
 // 纯会话作用域查询器：按显式 sessionId 严格收敛直属子代理、运行态与后台作业。

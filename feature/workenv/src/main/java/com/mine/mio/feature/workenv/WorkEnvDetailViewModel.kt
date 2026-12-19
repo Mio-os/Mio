@@ -153,6 +153,8 @@ class WorkEnvDetailViewModel(
                         _uiState.update { it.copy(containerError = text) }
                         try {
                             repo.clearInstallFailure(envId)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             MineLog.w(TAG, "清理容器安装失败记录异常: envId=$envId", e)
                         }

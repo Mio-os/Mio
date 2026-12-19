@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.StorageStatsRepository
 import com.mine.mio.core.model.AssistantUsage
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +21,13 @@ class AssistantUsageViewModel(
 
     init {
         viewModelScope.launch {
-            _usages.value = storageRepo.computeStats().assistantUsages
+            try {
+                _usages.value = storageRepo.computeStats().assistantUsages
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w("AssistantUsageVM", "加载助手存储占用失败", e)
+            }
         }
     }
 }

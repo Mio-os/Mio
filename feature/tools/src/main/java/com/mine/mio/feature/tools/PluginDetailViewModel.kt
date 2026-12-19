@@ -119,6 +119,7 @@ class PluginDetailViewModel(
 
     fun loadConfig(pluginId: String) {
         loadConfigJob?.cancel()
+        _configValues.value = emptyMap()
         loadConfigJob = viewModelScope.launch {
             try {
                 _configValues.value = withContext(io) { pluginManager.configValues(pluginId) }

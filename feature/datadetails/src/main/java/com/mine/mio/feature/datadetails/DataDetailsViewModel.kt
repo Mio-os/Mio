@@ -4,9 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.StorageCleanerRepository
 import com.mine.mio.core.domain.repository.StorageStatsRepository
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -21,9 +24,14 @@ class DataDetailsViewModel(
 
     init {
         viewModelScope.launch {
-            storageRepo.observeStats().collect { stats ->
-                _uiState.update { it.copy(loading = false, stats = stats) }
-            }
+            storageRepo.observeStats()
+                .catch { e ->
+                    MineLog.w(TAG, "观察存储占用统计失败", e)
+                    _uiState.update { it.copy(loading = false) }
+                }
+                .collect { stats ->
+                    _uiState.update { it.copy(loading = false, stats = stats) }
+                }
         }
     }
 
@@ -31,8 +39,19 @@ class DataDetailsViewModel(
         if (_uiState.value.scanning || _uiState.value.cleaning) return
         viewModelScope.launch {
             _uiState.update { it.copy(scanning = true) }
-            val report = runCatching { cleanerRepo.scanOrphans() }.getOrNull()
-            _uiState.update { it.copy(scanning = false, scanReport = report, lastCleanResult = null) }
+            try {
+                val report = try {
+                    cleanerRepo.scanOrphans()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "扫描孤儿残留失败", e)
+                    null
+                }
+                _uiState.update { it.copy(scanReport = report, lastCleanResult = null) }
+            } finally {
+                _uiState.update { it.copy(scanning = false) }
+            }
         }
     }
 
@@ -40,15 +59,36 @@ class DataDetailsViewModel(
         if (_uiState.value.scanning || _uiState.value.cleaning) return
         viewModelScope.launch {
             _uiState.update { it.copy(cleaning = true) }
-            val result = runCatching { cleanerRepo.cleanOrphans() }.getOrNull()
-            val refreshed = runCatching { cleanerRepo.scanOrphans() }.getOrNull()
-            _uiState.update {
-                it.copy(
-                    cleaning = false,
-                    scanReport = refreshed,
-                    lastCleanResult = result,
-                )
+            try {
+                val result = try {
+                    cleanerRepo.cleanOrphans()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "清理孤儿残留失败", e)
+                    null
+                }
+                val refreshed = try {
+                    cleanerRepo.scanOrphans()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "清理后复扫孤儿残留失败", e)
+                    null
+                }
+                _uiState.update {
+                    it.copy(
+                        scanReport = refreshed,
+                        lastCleanResult = result,
+                    )
+                }
+            } finally {
+                _uiState.update { it.copy(cleaning = false) }
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "DataDetailsViewModel"
     }
 }

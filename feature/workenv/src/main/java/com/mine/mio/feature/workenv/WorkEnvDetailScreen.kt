@@ -55,7 +55,8 @@ fun WorkEnvDetailScreen(
         val target = uiState.pendingOpenFile ?: return@LaunchedEffect
         viewModel.onOpenExternallyConsumed()
         val dir = java.io.File(context.cacheDir, "workenv_open").apply { mkdirs() }
-        val dest = java.io.File(dir, target.displayName)
+        val safeName = com.mine.mio.core.model.sanitizeSingleFileName(target.displayName, "file")
+        val dest = java.io.File(dir, safeName)
         // NonCancellable 保底：即便上游重组，导出与拉起也必须跑完。
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             val ok = viewModel.exportForExternalOpen(target.relPath, dest)
