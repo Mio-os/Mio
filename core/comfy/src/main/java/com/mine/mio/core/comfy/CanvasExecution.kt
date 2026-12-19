@@ -2,8 +2,14 @@ package com.mine.mio.core.comfy
 
 import kotlinx.serialization.json.*
 
+private const val MAX_SUBGRAPH_DEPTH = 16
+
 /** Resolves UI-only nodes after applying the run's input overrides. */
-internal fun ComfyWorkflow.executionNodes(): JsonObject {
+internal fun ComfyWorkflow.executionNodes(
+    activeSubgraphs: MutableSet<String> = mutableSetOf(),
+    subgraphDepth: Int = 0,
+): JsonObject {
+    require(subgraphDepth <= MAX_SUBGRAPH_DEPTH) { "画布子图包含循环引用或嵌套过深" }
     val source = (original?.get("nodes") as? JsonArray).orEmpty()
         .mapNotNull { it as? JsonObject }
         .mapNotNull { n -> n.text("id")?.let { it to n } }
@@ -36,7 +42,12 @@ internal fun ComfyWorkflow.executionNodes(): JsonObject {
             }
             type(id) == "PrimitiveNode" -> inputs(id)["value"]
             type(id) in subgraphs -> {
-                val def = subgraphs.getValue(type(id))
+                val subType = type(id)
+                val nextDepth = subgraphDepth + 1
+                require(nextDepth <= MAX_SUBGRAPH_DEPTH && subType !in activeSubgraphs) {
+                    "画布子图包含循环引用或嵌套过深"
+                }
+                val def = subgraphs.getValue(subType)
                 val nested = WorkflowImport.read(def.with("definitions", original?.get("definitions") ?: JsonObject(emptyMap())).toString())
                 require(nested.issues.isEmpty()) { "$id 的子图需要 API 导出：" + nested.issues.values.joinToString() }
                 val names = (def["inputs"] as? JsonArray).orEmpty()
@@ -50,7 +61,13 @@ internal fun ComfyWorkflow.executionNodes(): JsonObject {
                     return if (upstream == inId) names.getOrNull(index)?.let { inputs(id)[it] }?.let(::resolve)
                         else connection("$id:$upstream",index)
                 }
-                for ((child,body) in nested.executionNodes()) {
+                activeSubgraphs.add(subType)
+                val nestedExec = try {
+                    nested.executionNodes(activeSubgraphs, nextDepth)
+                } finally {
+                    activeSubgraphs.remove(subType)
+                }
+                for ((child,body) in nestedExec) {
                     val n = body.jsonObject
                     inlined["$id:$child"] = n.with("inputs",buildJsonObject {
                         for ((k,value) in n.getValue("inputs").jsonObject) expand(value)?.let { put(k,it) }

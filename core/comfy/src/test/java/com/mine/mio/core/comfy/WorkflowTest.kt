@@ -46,4 +46,12 @@ class WorkflowTest {
         assertEquals(connection("1", 0), tolerant.inputs("2")["images"])
         assertNotNull(tolerant.canvasJson())
     }
+
+    @Test fun cyclicOrDeepSubgraphThrowsIllegalArgumentInsteadOfStackOverflow() {
+        val selfCycle = """{"nodes":[{"id":1,"type":"sg1","inputs":[],"outputs":[]}],"links":[],"definitions":{"subgraphs":[{"id":"sg1","inputNode":{"id":-10},"outputNode":{"id":-20},"inputs":[],"nodes":[{"id":10,"type":"sg1","inputs":[],"outputs":[{"name":"OUT","type":"CLIP","links":[1]}]}],"links":[{"id":1,"origin_id":10,"origin_slot":0,"target_id":-20,"target_slot":0}]}]}}"""
+        val err = assertFailsWith<IllegalArgumentException> {
+            WorkflowImport.read(selfCycle).exportApi()
+        }
+        assertTrue(err.message.orEmpty().contains("循环引用"))
+    }
 }
