@@ -43,6 +43,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.tool.McpAppResource
+import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.core.domain.tool.McpToolRegistry
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.McpServer
@@ -190,10 +191,15 @@ private fun McpAppSandboxSurface(
 
     val openUrl: (String) -> Unit = remember(context) {
         { url ->
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (e: Exception) {
-                MineLog.w(MCP_APP_DIALOG_TAG, "打开 MCP App 外链失败: $url", e)
+            val err = validateHttpUrl(url, "外链地址")
+            if (err != null) {
+                MineLog.w(MCP_APP_DIALOG_TAG, "拦截非法的 MCP App 外链: $err")
+            } else {
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (e: Exception) {
+                    MineLog.w(MCP_APP_DIALOG_TAG, "打开 MCP App 外链失败: $url", e)
+                }
             }
         }
     }

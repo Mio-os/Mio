@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.MediaImageEntry
 import com.mine.mio.core.domain.repository.MediaRepository
+import com.mine.mio.core.model.copyStreamBounded
+import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.sanitizeSingleFileName
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,15 +54,19 @@ class ImageGalleryViewModel(val repository: MediaRepository) : ViewModel() {
             withContext(Dispatchers.IO) {
                 uris.count { uri ->
                     try {
-                        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "图片"
+                        val rawName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                        val name = sanitizeSingleFileName(rawName, "图片")
                         repository.importImage(ImageBytes { output ->
-                            requireNotNull(resolver.openInputStream(uri)).use { it.copyTo(output) }
+                            val input = resolver.openInputStream(uri)
+                                ?: throw IllegalArgumentException("无法读取所选图片")
+                            input.use { copyStreamBounded(it, output, MAX_GALLERY_IMPORT_BYTES, "图片") }
                         }, name)
                         false
                     } catch (cancel: CancellationException) {
                         throw cancel
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        MineLog.w("ImageGalleryVM", "导入图片失败: $uri", e)
                         true
                     }
                 }
@@ -99,9 +106,14 @@ class ImageGalleryViewModel(val repository: MediaRepository) : ViewModel() {
                 action()
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                MineLog.w("ImageGalleryVM", "图片库操作失败", e)
                 ImageGalleryOperation(failedCount = 1)
             }
         }
+    }
+
+    private companion object {
+        const val MAX_GALLERY_IMPORT_BYTES = 40L * 1024L * 1024L
     }
 }
