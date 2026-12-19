@@ -10,6 +10,7 @@ import com.mine.mio.core.editor.format.FileKindResolver
 import com.mine.mio.core.editor.ui.AdvancedEditorUiState
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,10 +25,13 @@ class SkillFileEditViewModel(
     private val _uiState = MutableStateFlow(AdvancedEditorUiState())
     val uiState: StateFlow<AdvancedEditorUiState> = _uiState.asStateFlow()
 
+    private var loadJob: Job? = null
+
     fun load(skillName: String, relPath: String) {
+        loadJob?.cancel()
         val name = relPath.substringAfterLast('/')
         _uiState.update { it.copy(loading = true) }
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             var readError: String? = null
             val text = try {
                 repo.readText(skillName, relPath)
@@ -81,36 +85,40 @@ class SkillFileEditViewModel(
         if (state.readOnly || state.saving || !state.dirty) return
         val savedRevision = doc.revision
         val contentToWrite = doc.text()
+        _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {
-            _uiState.update { it.copy(saving = true) }
-            var writeError: String? = null
-            val ok = try {
-                repo.writeText(skillName, state.relPath, contentToWrite)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                MineLog.w(TAG, "save skill file failed: skill=$skillName path=${state.relPath}", e)
-                writeError = formatSkillError(e, "保存失败")
-                false
-            }
-            if (ok) {
-                if (doc.revision == savedRevision) {
-                    doc.markSaved()
+            try {
+                var writeError: String? = null
+                val ok = try {
+                    repo.writeText(skillName, state.relPath, contentToWrite)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "save skill file failed: skill=$skillName path=${state.relPath}", e)
+                    writeError = formatSkillError(e, "保存失败")
+                    false
                 }
-                _uiState.update {
-                    it.copy(
-                        saving = false,
-                        dirty = doc.revision != savedRevision || doc.dirty,
-                        snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success),
-                    )
+                if (ok) {
+                    if (doc.revision == savedRevision) {
+                        doc.markSaved()
+                    }
+                    _uiState.update {
+                        it.copy(
+                            saving = false,
+                            dirty = doc.revision != savedRevision || doc.dirty,
+                            snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success),
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            saving = false,
+                            snackbar = AppSnackbarNotice(writeError ?: repo.errorMessage ?: "保存失败", AppSnackbarType.Error),
+                        )
+                    }
                 }
-            } else {
-                _uiState.update {
-                    it.copy(
-                        saving = false,
-                        snackbar = AppSnackbarNotice(writeError ?: repo.errorMessage ?: "保存失败", AppSnackbarType.Error),
-                    )
-                }
+            } finally {
+                _uiState.update { cur -> if (cur.saving) cur.copy(saving = false) else cur }
             }
         }
     }

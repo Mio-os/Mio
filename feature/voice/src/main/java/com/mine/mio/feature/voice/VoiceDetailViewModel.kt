@@ -9,6 +9,7 @@ import com.mine.mio.core.model.TtsPlaybackMode
 import com.mine.mio.core.model.VoiceProfile
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,7 @@ class VoiceDetailViewModel(
     val events = messages.receiveAsFlow()
 
     private var loadedId: String = ""
+    private var loadJob: Job? = null
     private var seeded = false
     private val writes = Mutex()
 
@@ -58,11 +60,12 @@ class VoiceDetailViewModel(
         _uiState.value = VoiceDetailUiState(draft = filled, savedName = filled.name, loaded = true)
     }
 
-    // 载入指定配置（同 id 幂等）。
+    // 载入指定配置（同 id 幂等；切换 id 时取消上一轮在途加载）。
     fun load(profileId: String) {
         if (profileId == loadedId) return
+        loadJob?.cancel()
         loadedId = profileId
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             val profiles = try {
                 kotlinx.coroutines.withTimeoutOrNull(5_000L) { repo.profiles.first() }
             } catch (cancel: CancellationException) {
@@ -91,6 +94,7 @@ class VoiceDetailViewModel(
                 }
                 return@launch
             }
+            if (loadedId != profileId) return@launch
             val found = profiles.firstOrNull { it.id == profileId }
             if (found == null) {
                 _uiState.value = VoiceDetailUiState(loaded = true, notFound = true, loadError = null)
@@ -151,7 +155,7 @@ class VoiceDetailViewModel(
 
     fun save() {
         val state = _uiState.value
-        if (!state.loaded || state.notFound || !state.canSave) return
+        if (!state.loaded || state.notFound || !state.canSave || state.saving) return
         val draft = state.draft
         _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {

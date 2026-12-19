@@ -6,6 +6,7 @@ import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.model.SkillSummary
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,12 +21,16 @@ class SkillListViewModel(
     private val _uiState = MutableStateFlow(SkillListUiState())
     val uiState: StateFlow<SkillListUiState> = _uiState.asStateFlow()
 
+    private var refreshJob: Job? = null
+    private var mutationJob: Job? = null
+
     init {
         refresh()
     }
 
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             val result = try {
                 repo.list()
             } catch (e: CancellationException) {
@@ -74,9 +79,10 @@ class SkillListViewModel(
 
     // 确认创建：只建目录（名称即技能名）；SKILL.md 由用户在详情页自建（2026-11-10 用户裁定）
     fun onCreateConfirm() {
+        if (mutationJob?.isActive == true) return
         val name = _uiState.value.createName.trim()
         if (name.isEmpty()) return
-        viewModelScope.launch {
+        mutationJob = viewModelScope.launch {
             val ok = try {
                 repo.create(name)
             } catch (e: CancellationException) {
@@ -98,8 +104,9 @@ class SkillListViewModel(
     fun onDeleteRequest(summary: SkillSummary) = _uiState.update { it.copy(deleteTarget = summary) }
 
     fun onDeleteConfirm() {
+        if (mutationJob?.isActive == true) return
         val target = _uiState.value.deleteTarget ?: return
-        viewModelScope.launch {
+        mutationJob = viewModelScope.launch {
             val ok = try {
                 repo.delete(target.name)
             } catch (e: CancellationException) {
