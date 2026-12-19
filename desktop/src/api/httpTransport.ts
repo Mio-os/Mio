@@ -559,23 +559,28 @@ function dispatchSseFrame(
     .filter((line) => line.startsWith("data:"))
     .map((line) => line.slice(5).trim());
   if (dataLines.length === 0) return null;
+  let env: ServerEventEnvelope;
   try {
-    const env = JSON.parse(dataLines.join("\n")) as ServerEventEnvelope;
-    let nextSeq: number | null = null;
-    // 心跳帧（seq=0 且不带 id:）严禁覆写 lastSeq，避免每 15s 清零 Last-Event-ID 破坏断线续传；
-    // 非心跳事件（含服务端重启后的 Invalidate(all)）按服务端 id:/seq 同步水位。
-    if (env.event?.type !== "heartbeat") {
-      if (idLine) {
-        const parsedId = Number(idLine.slice(3).trim());
-        if (Number.isFinite(parsedId) && parsedId >= 0) nextSeq = parsedId;
-      } else if (typeof env.seq === "number" && env.seq >= 0) {
-        nextSeq = env.seq;
-      }
-    }
-    onEvent(env);
-    return nextSeq ?? lastSeq;
+    env = JSON.parse(dataLines.join("\n")) as ServerEventEnvelope;
   } catch {
     // 忽略非 JSON 心跳或注释帧
     return null;
   }
+  let nextSeq: number | null = null;
+  // 心跳帧（seq=0 且不带 id:）严禁覆写 lastSeq，避免每 15s 清零 Last-Event-ID 破坏断线续传；
+  // 非心跳事件（含服务端重启后的 Invalidate(all)）按服务端 id:/seq 同步水位。
+  if (env.event?.type !== "heartbeat") {
+    if (idLine) {
+      const parsedId = Number(idLine.slice(3).trim());
+      if (Number.isFinite(parsedId) && parsedId >= 0) nextSeq = parsedId;
+    } else if (typeof env.seq === "number" && env.seq >= 0) {
+      nextSeq = env.seq;
+    }
+  }
+  try {
+    onEvent(env);
+  } catch (err) {
+    console.error("[SSE] 事件回调执行异常:", err);
+  }
+  return nextSeq ?? lastSeq;
 }

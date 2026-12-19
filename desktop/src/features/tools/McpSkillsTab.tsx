@@ -192,7 +192,7 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
                             </span>
                           </div>
                           <pre className="mio-scroll-hidden max-h-[240px] overflow-auto whitespace-pre-wrap break-words font-mono text-[11.5px] text-[var(--mio-text)]">
-                            {filePreview.result.text || "（空文件）"}
+                            {filePreview.result.text || "暂无"}
                           </pre>
                         </div>
                       )}

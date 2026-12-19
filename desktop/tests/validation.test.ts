@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { parseCodexPetManifest, parseMioPetManifest } from "@/features/pets/core/petPackSpec";
+import { parseComfyWorkflowOrFallback } from "@/features/provider/ComfyWorkflowFieldset";
 import {
   formatSingleLineSummary,
   parseAndValidateKnowledgeConfig,
@@ -212,5 +214,17 @@ describe("shared/validation 表单校验原语（正反例边界）", () => {
     expect(formatSingleLineSummary("   ")).toBe("");
     const long = "a".repeat(150);
     expect(formatSingleLineSummary(long, 120)).toBe(`${"a".repeat(120)}…`);
+  });
+
+  it("parseComfyWorkflowOrFallback / pet manifest parsers throw readable Chinese errors on malformed JSON or arrays", () => {
+    expect(() => parseComfyWorkflowOrFallback("{bad json", null)).toThrow("工作流 JSON 格式无效");
+    expect(() => parseComfyWorkflowOrFallback("[1,2,3]", null)).toThrow("工作流必须是 JSON 对象");
+    expect(parseComfyWorkflowOrFallback("{}", null)).toBeNull();
+
+    const emptyFiles = new Set<string>();
+    expect(() => parseMioPetManifest("{bad", emptyFiles)).toThrow("manifest.json 格式无效");
+    expect(() => parseMioPetManifest("[1,2]", emptyFiles)).toThrow("manifest.json 格式无效");
+    expect(() => parseCodexPetManifest("{bad", emptyFiles)).toThrow("pet.json 格式无效");
+    expect(() => parseCodexPetManifest("[1,2]", emptyFiles)).toThrow("pet.json 格式无效");
   });
 });
