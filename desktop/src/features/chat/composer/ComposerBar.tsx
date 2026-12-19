@@ -23,6 +23,7 @@ import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import { ChatInteractionDock } from "./ChatInteractionDock";
 import { ChatStatusStrip } from "./ChatStatusStrip";
 import {
+  MAX_ATTACHMENT_UPLOAD_BYTES,
   makeAttachmentId,
   prepareImageDataUrl,
   type StagedAttachment,
@@ -163,12 +164,16 @@ export function ComposerBar({
 
   async function addFiles(files: File[]) {
     if (files.length === 0) return;
+    const capturedNodeId = activeNodeId;
+    const capturedClient = client;
     setUploadingCount((c) => c + files.length);
     for (const file of files) {
+      if (prevNodeIdRef.current !== capturedNodeId) break;
       try {
         const id = makeAttachmentId();
         if (file.type.startsWith("image/")) {
           const dataUrl = await prepareImageDataUrl(file);
+          if (prevNodeIdRef.current !== capturedNodeId) break;
           setAttachments((prev) => [
             ...prev,
             {
@@ -180,11 +185,16 @@ export function ComposerBar({
             },
           ]);
         } else {
-          if (!client) {
+          if (!capturedClient) {
             showToast("请先连接服务器后再上传文档附件", "error");
             continue;
           }
-          const stored = await client.uploadAttachmentDocument(file, file.name);
+          if (file.size > MAX_ATTACHMENT_UPLOAD_BYTES) {
+            showToast(`「${file.name || "附件"}」超过 40 MB 上限`, "error");
+            continue;
+          }
+          const stored = await capturedClient.uploadAttachmentDocument(file, file.name);
+          if (prevNodeIdRef.current !== capturedNodeId) break;
           setAttachments((prev) => [
             ...prev,
             {
@@ -196,12 +206,16 @@ export function ComposerBar({
           ]);
         }
       } catch (err) {
-        showToast(
-          `添加附件失败：${err instanceof Error ? err.message : String(err)}`,
-          "error",
-        );
+        if (prevNodeIdRef.current === capturedNodeId) {
+          showToast(
+            `添加附件失败：${err instanceof Error ? err.message : String(err)}`,
+            "error",
+          );
+        }
       } finally {
-        setUploadingCount((c) => Math.max(0, c - 1));
+        if (prevNodeIdRef.current === capturedNodeId) {
+          setUploadingCount((c) => Math.max(0, c - 1));
+        }
       }
     }
   }
@@ -237,6 +251,7 @@ export function ComposerBar({
 
   async function toggleVoiceInput() {
     if (!client || transcribing) return;
+    const capturedNodeId = activeNodeId;
     if (recording && recorderRef.current) {
       const rec = recorderRef.current;
       recorderRef.current = null;
@@ -244,24 +259,33 @@ export function ComposerBar({
       setTranscribing(true);
       try {
         const text = await rec.stopAndTranscribe();
+        if (prevNodeIdRef.current !== capturedNodeId) return;
         if (text.trim()) {
           setDraft((prev) => (prev.trim() ? `${prev.trim()} ${text.trim()}` : text.trim()));
         } else {
           showToast("未识别到语音内容", "info");
         }
       } catch (err) {
-        showToast(err instanceof Error ? err.message : String(err), "error");
+        if (prevNodeIdRef.current === capturedNodeId) {
+          showToast(err instanceof Error ? err.message : String(err), "error");
+        }
       } finally {
-        setTranscribing(false);
+        if (prevNodeIdRef.current === capturedNodeId) setTranscribing(false);
       }
       return;
     }
     try {
       const rec = await startVoiceRecording(client);
+      if (prevNodeIdRef.current !== capturedNodeId) {
+        rec.cancel();
+        return;
+      }
       recorderRef.current = rec;
       setRecording(true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : String(err), "error");
+      if (prevNodeIdRef.current === capturedNodeId) {
+        showToast(err instanceof Error ? err.message : String(err), "error");
+      }
     }
   }
 

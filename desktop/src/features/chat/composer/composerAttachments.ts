@@ -21,12 +21,21 @@ export function readBlobAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+export const MAX_ATTACHMENT_UPLOAD_BYTES = 40 * 1024 * 1024;
+
 export async function prepareImageDataUrl(file: File): Promise<string> {
+  if (file.size > MAX_ATTACHMENT_UPLOAD_BYTES) {
+    throw new Error("图片大小不能超过 40 MB");
+  }
   const raw = await readBlobAsDataUrl(file);
   if (file.size <= 1_500_000 || file.type === "image/gif") return raw;
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
+      if (img.width <= 0 || img.height <= 0) {
+        resolve(raw);
+        return;
+      }
       const maxEdge = 1920;
       const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
       const w = Math.max(1, Math.round(img.width * scale));

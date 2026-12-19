@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
-import { HostDirectoryBrowserPanel, NodeFilePreviewModal } from "@/shared";
+import { HostDirectoryBrowserPanel, NodeFilePreviewModal, useClientScope } from "@/shared";
 import { AppIcons, ModalDialog, Popover } from "@/designsystem";
 import { useChatStore } from "@/store/chatStore";
 import { SESSION_VIEW_ROUTES, type SessionViewMode } from "@/store/navStore";
@@ -38,6 +38,7 @@ export function SessionViewPopover({
   workspacePath,
 }: SessionViewPopoverProps) {
   const client = useNodeStore((s) => s.client);
+  const clientScope = useClientScope(client);
   const [dirModalOpen, setDirModalOpen] = useState(false);
   const [roots, setRoots] = useState<HostDirectoryRoots>({
     osName: "",
@@ -56,26 +57,44 @@ export function SessionViewPopover({
   const [error, setError] = useState<string | null>(null);
   const [previewFile, setPreviewFile] = useState<{ path: string; name: string } | null>(null);
 
+  useEffect(() => {
+    clientScope.invalidateChannel("browse");
+    setDirModalOpen(false);
+    setPreviewFile(null);
+    setLoaded(false);
+    setLoading(false);
+    setCreating(false);
+    setError(null);
+    setRoots({ osName: "", defaultPath: "", roots: [], hostAccessGranted: true });
+    setListing({ currentPath: "", entries: [], canCreate: false });
+  }, [client, clientScope]);
+
   async function browse(targetPath: string) {
-    if (!client) return;
+    const scope = clientScope.beginChannel("browse");
+    if (!scope) return;
     setLoading(true);
     setError(null);
     try {
-      const ls = await client.listHostDirectories(targetPath, "", true);
-      setListing(ls);
-      setLoaded(true);
-      setError(ls.error ?? null);
+      const ls = await scope.client.listHostDirectories(targetPath, "", true);
+      scope.apply(() => {
+        setListing(ls);
+        setLoaded(true);
+        setError(ls.error ?? null);
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "读取目录失败");
+      scope.apply(() => {
+        setError(e instanceof Error ? e.message : "读取目录失败");
+      });
     } finally {
-      setLoading(false);
+      scope.apply(() => setLoading(false));
     }
   }
 
   async function openDirectoryBrowser() {
     onClose();
     setDirModalOpen(true);
-    if (!client) {
+    const scope = clientScope.beginChannel("browse");
+    if (!scope) {
       setError("未连接节点");
       return;
     }
@@ -83,28 +102,34 @@ export function SessionViewPopover({
     setLoading(true);
     setError(null);
     try {
-      const r = await client.browseHostRoots("");
+      const r = await scope.client.browseHostRoots("");
+      if (!scope.isCurrent()) return;
       setRoots(r);
       const start = workspacePath || r.defaultPath || r.roots[0]?.path || "";
-      const ls = await client.listHostDirectories(start, "", true);
-      setListing(ls);
-      setLoaded(true);
-      setError(ls.error ?? null);
+      const ls = await scope.client.listHostDirectories(start, "", true);
+      scope.apply(() => {
+        setListing(ls);
+        setLoaded(true);
+        setError(ls.error ?? null);
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "读取目录失败");
+      scope.apply(() => {
+        setError(e instanceof Error ? e.message : "读取目录失败");
+      });
     } finally {
-      setLoading(false);
+      scope.apply(() => setLoading(false));
     }
   }
 
   async function createDir(folderName: string) {
-    if (!client || !listing.currentPath) return;
+    const scope = clientScope.begin();
+    if (!scope || !listing.currentPath) return;
     setCreating(true);
     try {
-      const created = await client.createHostDirectory(listing.currentPath, folderName, "");
-      if (created) await browse(created);
+      const created = await scope.client.createHostDirectory(listing.currentPath, folderName, "");
+      if (created && scope.isCurrent()) await browse(created);
     } finally {
-      setCreating(false);
+      scope.apply(() => setCreating(false));
     }
   }
 
