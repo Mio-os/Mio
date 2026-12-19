@@ -109,6 +109,23 @@ class SkillListViewModelTest {
         assertTrue(items.none { it.source == "local" })
         assertEquals(listOf("plugin", "mcp", "tool_group"), items.map { it.source })
     }
+
+    @Test
+    fun repositoryExceptionsSurfaceErrorWithoutCrashing() = runTest(dispatcher) {
+        repo.listFailure = IllegalStateException("remote 500")
+        val vm = SkillListViewModel(repo)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.loading)
+        assertEquals("remote 500", vm.uiState.value.error)
+
+        repo.listFailure = null
+        repo.createFailure = IllegalStateException("create 500")
+        vm.onCreateClick()
+        vm.onNameChange("demo")
+        vm.onCreateConfirm()
+        advanceUntilIdle()
+        assertEquals("create 500", vm.uiState.value.error)
+    }
 }
 
 // 测试假仓库：内存态 + 可注入失败
@@ -116,6 +133,8 @@ private class FakeRepo : SkillRepository {
     var createdName: String? = null
     var deletedName: String? = null
     var failCreate = false
+    var listFailure: Exception? = null
+    var createFailure: Exception? = null
     var unified: List<UnifiedSkillItem> = emptyList()
 
     private val summaries = mutableListOf(
@@ -124,9 +143,13 @@ private class FakeRepo : SkillRepository {
 
     override val errorMessage: String? get() = if (failCreate) "已有同名技能" else null
 
-    override suspend fun list() = ListSkillResult(summaries.toList())
+    override suspend fun list(): ListSkillResult {
+        listFailure?.let { throw it }
+        return ListSkillResult(summaries.toList())
+    }
 
     override suspend fun create(name: String): Boolean {
+        createFailure?.let { throw it }
         if (failCreate) return false
         createdName = name
         summaries += SkillSummary(name, "描述", 0, false, 0)

@@ -15,7 +15,10 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.PetBinding
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.mapLatest
 import java.util.UUID
@@ -61,18 +64,50 @@ internal class PetTasks(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(sessionId: String) = combine(
-        presentation.live(sessionId),
-        history.observe(sessionId).mapLatest { runs ->
-            val recent = runs.sortedByDescending { it.time }.take(RecentTaskLimit).map { run ->
-                val failure = if (run.state == "failed") queries.run(run.id)?.failureCode?.let(::petFailureLabel) else null
-                PetTask(run.id, run.state, run.reply?.let { reply(it) }, failure)
-            }
-            val terminal = runs.filter { it.state != "running" && it.state != "queued" }.map { it.id }.toSet()
-            Triple(runs.count { it.state == "queued" }, recent, terminal)
+        presentation.live(sessionId).catch { e ->
+            MineLog.w("Pets", "无法订阅会话实时流: sessionId=$sessionId", e)
+            emit(null)
         },
+        history.observe(sessionId)
+            .catch { e ->
+                MineLog.w("Pets", "无法订阅会话历史运行流: sessionId=$sessionId", e)
+                emit(emptyList())
+            }
+            .mapLatest { runs ->
+                val recent = runs.sortedByDescending { it.time }.take(RecentTaskLimit).map { run ->
+                    val failure = if (run.state == "failed") {
+                        try {
+                            queries.run(run.id)?.failureCode?.let(::petFailureLabel)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            MineLog.w("Pets", "读取失败任务详情异常: runId=${run.id}", e)
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                    val taskReply = run.reply?.let { replyId ->
+                        try {
+                            reply(replyId)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            MineLog.w("Pets", "读取任务回复消息异常: replyId=$replyId", e)
+                            null
+                        }
+                    }
+                    PetTask(run.id, run.state, taskReply, failure)
+                }
+                val terminal = runs.filter { it.state != "running" && it.state != "queued" }.map { it.id }.toSet()
+                Triple(runs.count { it.state == "queued" }, recent, terminal)
+            },
     ) { live, (queued, recent, terminal) ->
         val active = live?.takeUnless { it.runId in terminal }?.toPetActiveTask()
         PetTasksSnapshot(active, queued, recent)
+    }.catch { e ->
+        MineLog.w("Pets", "桌宠任务快照流异常: sessionId=$sessionId", e)
+        emit(PetTasksSnapshot())
     }
 
     suspend fun await(runId: String): AgentRunView? = queries.awaitRun(runId)

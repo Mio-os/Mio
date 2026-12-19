@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.model.SkillFileEntry
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,15 +48,23 @@ class SkillDetailViewModel(
         val state = _uiState.value
         val relPath = joinRel(state.currentPath, safe)
         viewModelScope.launch {
-            val ok = if (isDirectory) {
-                repo.createFolder(state.skillName, relPath)
-            } else {
-                val content = if (state.currentPath.isBlank() && safe == SKILL_MD_NAME) {
-                    repo.skillMdTemplate(state.skillName)
+            val ok = try {
+                if (isDirectory) {
+                    repo.createFolder(state.skillName, relPath)
                 } else {
-                    ""
+                    val content = if (state.currentPath.isBlank() && safe == SKILL_MD_NAME) {
+                        repo.skillMdTemplate(state.skillName)
+                    } else {
+                        ""
+                    }
+                    repo.writeText(state.skillName, relPath, content)
                 }
-                repo.writeText(state.skillName, relPath, content)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "create skill entry failed: skill=${state.skillName} path=$relPath", e)
+                _uiState.update { it.copy(error = formatSkillError(e, "创建失败")) }
+                return@launch
             }
             if (ok) {
                 reload()
@@ -70,9 +80,31 @@ class SkillDetailViewModel(
         val state = _uiState.value
         val target = state.deleteTarget ?: return
         viewModelScope.launch {
-            repo.deleteEntry(state.skillName, target.relPath)
-            _uiState.update { it.copy(deleteTarget = null) }
-            reload()
+            val ok = try {
+                repo.deleteEntry(state.skillName, target.relPath)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "delete skill entry failed: skill=${state.skillName} path=${target.relPath}", e)
+                _uiState.update {
+                    it.copy(
+                        deleteTarget = null,
+                        error = formatSkillError(e, "删除失败"),
+                    )
+                }
+                return@launch
+            }
+            if (ok) {
+                _uiState.update { it.copy(deleteTarget = null, error = null) }
+                reload()
+            } else {
+                _uiState.update {
+                    it.copy(
+                        deleteTarget = null,
+                        error = repo.errorMessage ?: "删除失败",
+                    )
+                }
+            }
         }
     }
 
@@ -82,19 +114,27 @@ class SkillDetailViewModel(
         directoryRead?.cancel()
         val skillName = _uiState.value.skillName
         directoryRead = viewModelScope.launch {
-            val result = runCatching { repo.tree(skillName, targetPath) }
-            val entries = result.getOrNull()
-            val error = when {
-                result.isFailure -> result.exceptionOrNull()?.message ?: "目录读取失败"
-                entries == null -> repo.errorMessage ?: "目录不存在或已被删除"
-                else -> null
+            var error: String? = null
+            val entries = try {
+                repo.tree(skillName, targetPath)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "load skill directory failed: skill=$skillName path=$targetPath", e)
+                error = formatSkillError(e, "目录读取失败")
+                null
+            }
+            val finalError = error ?: if (entries == null) {
+                repo.errorMessage ?: "目录不存在或已被删除"
+            } else {
+                null
             }
             _uiState.update {
                 it.copy(
                     currentPath = targetPath,
                     entries = entries.orEmpty(),
                     loading = false,
-                    error = error,
+                    error = finalError,
                 )
             }
         }
@@ -104,6 +144,8 @@ class SkillDetailViewModel(
         if (parent.isBlank()) child else "$parent/$child"
 
     companion object {
+        private const val TAG = "SkillDetailViewModel"
+
         // 技能指令文件的标准名（Agent Skills 开放标准；新建它时预填 frontmatter 模板）
         const val SKILL_MD_NAME = "SKILL.md"
     }

@@ -10,6 +10,7 @@ import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.domain.tool.McpOAuthResult
 import com.mine.mio.core.domain.tool.McpToolRegistry
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.model.McpPromptInfo
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.model.ToolDefinition
@@ -24,8 +25,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonObject
@@ -94,12 +97,17 @@ class McpServerDetailViewModelTest {
         val invalidates = mutableListOf<String>()
         var listToolsResult: List<Tool> = emptyList()
         var listToolsError: Throwable? = null
+        var onListTools: (suspend (McpServer) -> List<Tool>)? = null
+        var onListPrompts: (suspend (McpServer) -> List<McpPromptInfo>)? = null
         var invalidateError: Throwable? = null
         override suspend fun listTools(server: McpServer): List<Tool> {
             listToolsCalls += server
+            onListTools?.let { return it(server) }
             listToolsError?.let { throw it }
             return listToolsResult
         }
+        override suspend fun listPrompts(server: McpServer): List<McpPromptInfo> =
+            onListPrompts?.invoke(server) ?: emptyList()
         override fun cachedTools(): List<Tool> = TODO()
         override fun cachedToolCounts(): Map<String, Int> = TODO()
         override suspend fun check(server: McpServer) {
@@ -142,8 +150,12 @@ class McpServerDetailViewModelTest {
     private class FakeOAuth : McpOAuthCoordinator {
         override val authorizedServerIds = MutableStateFlow<Set<String>>(emptySet())
         override val results = MutableSharedFlow<McpOAuthResult>()
+        val authServers = mutableListOf<McpServer>()
         var clearError: Throwable? = null
-        override suspend fun startAuthorization(server: McpServer, wwwAuthenticate: String?): String = ""
+        override suspend fun startAuthorization(server: McpServer, wwwAuthenticate: String?): String {
+            authServers += server
+            return "https://auth.example.com"
+        }
         override suspend fun handleCallback(uri: String): Boolean = false
         override suspend fun validAccessToken(serverId: String): String? = null
         override suspend fun refreshAccessToken(serverId: String): String? = null
@@ -225,14 +237,16 @@ class McpServerDetailViewModelTest {
                 name = "新名",
                 transport = McpTransport.HTTP,
                 url = "https://new",
+                command = "cmd",
+                args = listOf("-x"),
                 headersJson = """{"k":"v"}""",
                 enabled = false,
             ),
             saved,
-            "六字段与表单一致（enabled 沿 load 回填值）",
+            "全字段与表单一致（enabled/command/args 沿 load 回填值完整保留）",
         )
-        assertEquals("", saved.command, "详情页不编辑 command/args，保存回落默认空")
-        assertTrue(saved.args.isEmpty())
+        assertEquals("cmd", saved.command, "详情页保存不得抹除远端 STDIO command")
+        assertEquals(listOf("-x"), saved.args, "详情页保存不得抹除远端 STDIO args")
         assertEquals(listOf("s1"), registry.invalidates, "保存即失效旧会话")
     }
 
@@ -502,5 +516,150 @@ class McpServerDetailViewModelTest {
         advanceUntilIdle()
         assertEquals("desc error", notices.last().message)
         assertNotNull(warnings.firstOrNull { it.contains("onDescriptionChange") })
+    }
+
+    @Test
+    fun `正例：远端STDIO服务器load后onSave与onAuthorizeClick完整保留command与args`() = runTest(mainDispatcher) {
+        val stdioServer = McpServer(
+            id = "stdio-1",
+            name = "LocalFS",
+            transport = McpTransport.STDIO,
+            url = "https://oauth.example.com",
+            command = "npx",
+            args = listOf("-y", "@modelcontextprotocol/server-filesystem", "/workspace"),
+            headersJson = """{"X-Env":"prod"}""",
+            enabled = true,
+        )
+        val repo = FakeMcpServerRepository().apply { stored["stdio-1"] = stdioServer }
+        val oauth = FakeOAuth()
+        val vm = vm(repo, oauth = oauth)
+
+        vm.load("stdio-1")
+        advanceUntilIdle()
+        assertEquals("npx", vm.uiState.value.command)
+        assertEquals(listOf("-y", "@modelcontextprotocol/server-filesystem", "/workspace"), vm.uiState.value.args)
+
+        vm.onNameChange("LocalFS Updated")
+        assertTrue(vm.onSave())
+        advanceUntilIdle()
+        val saved = repo.upserts.single()
+        assertEquals(McpTransport.STDIO, saved.transport)
+        assertEquals("npx", saved.command)
+        assertEquals(listOf("-y", "@modelcontextprotocol/server-filesystem", "/workspace"), saved.args)
+
+        vm.onAuthorizeClick()
+        advanceUntilIdle()
+        val authed = oauth.authServers.single()
+        assertEquals("npx", authed.command)
+        assertEquals(listOf("-y", "@modelcontextprotocol/server-filesystem", "/workspace"), authed.args)
+    }
+
+    @Test
+    fun `正例：300ms内先后编辑ToolA与ToolB两份工具描述按工具名独立防抖均落盘`() = runTest(mainDispatcher) {
+        val repo = FakeMcpServerRepository().apply { stored["s1"] = storedServer() }
+        val desc = FakeDescriptionRepository()
+        val vm = vm(repo, desc = desc)
+        vm.load("s1")
+        advanceUntilIdle()
+
+        vm.onDescriptionChange("tool_a", "描述 A")
+        advanceTimeBy(100)
+        vm.onDescriptionChange("tool_b", "描述 B")
+        advanceUntilIdle()
+
+        assertEquals(
+            mapOf("tool_a" to "描述 A", "tool_b" to "描述 B"),
+            desc.setCalls.toMap(),
+            "按 toolName 分键防抖：编辑 Tool B 绝不能取消 Tool A 的写入",
+        )
+    }
+
+    @Test
+    fun `反例：切服务器后旧refreshTools结果不得覆盖当前服务器工具清单`() = runTest(mainDispatcher) {
+        val gateA = CompletableDeferred<List<Tool>>()
+        val repo = FakeMcpServerRepository().apply {
+            stored["s1"] = storedServer(id = "s1", enabled = true)
+            stored["s2"] = storedServer(id = "s2", enabled = true)
+        }
+        val registry = FakeRegistry().apply {
+            onListTools = { server ->
+                if (server.id == "s1") gateA.await() else listOf(mcpTool("tool_b"))
+            }
+        }
+        val vm = vm(repo, registry)
+
+        vm.load("s1")
+        advanceTimeBy(10)
+        vm.load("s2")
+        advanceUntilIdle()
+        gateA.complete(listOf(mcpTool("stale_tool_a")))
+        advanceUntilIdle()
+
+        assertEquals("s2", vm.uiState.value.serverId)
+        assertEquals(listOf("tool_b"), vm.tools.value.map { it.definition.name })
+    }
+
+    @Test
+    fun `反例：同服务器并发refreshExtras旧任务finally不得把新任务extrasLoading过早清为false`() = runTest(mainDispatcher) {
+        val gate1 = CompletableDeferred<List<McpPromptInfo>>()
+        val gate2 = CompletableDeferred<List<McpPromptInfo>>()
+        var callCount = 0
+        val repo = FakeMcpServerRepository().apply { stored["s1"] = storedServer(id = "s1", enabled = true) }
+        val registry = FakeRegistry().apply {
+            onListPrompts = {
+                callCount++
+                if (callCount == 1) gate1.await() else gate2.await()
+            }
+        }
+        val vm = vm(repo, registry)
+        vm.load("s1")
+        advanceUntilIdle()
+
+        // 第一次 refreshExtras 挂起在 gate1
+        vm.refreshExtras()
+        runCurrent()
+        assertTrue(vm.extrasLoading.value)
+
+        // 第二次 refreshExtras 取消第一次并挂起在 gate2：旧任务的 finally 绝不能清掉 extrasLoading
+        vm.refreshExtras()
+        runCurrent()
+        assertTrue(vm.extrasLoading.value, "新 refreshExtras 仍在途，旧任务 finally 不得把 extrasLoading 写为 false")
+
+        gate2.complete(listOf(McpPromptInfo(name = "prompt-v2")))
+        advanceUntilIdle()
+        assertFalse(vm.extrasLoading.value)
+        assertEquals(listOf("prompt-v2"), vm.prompts.value.map { it.name })
+    }
+
+    @Test
+    fun `反例：从已启用s1切到已禁用s2清空旧工具与扩展且绝不把extrasLoading卡死在true`() = runTest(mainDispatcher) {
+        val gateS1 = CompletableDeferred<List<McpPromptInfo>>()
+        val repo = FakeMcpServerRepository().apply {
+            stored["s1"] = storedServer(id = "s1", enabled = true)
+            stored["s2"] = storedServer(id = "s2", enabled = false)
+        }
+        val registry = FakeRegistry().apply {
+            listToolsResult = listOf(mcpTool("tool_s1"))
+            onListPrompts = { gateS1.await() }
+        }
+        val vm = vm(repo, registry)
+
+        vm.load("s1")
+        advanceUntilIdle()
+        assertEquals(listOf("tool_s1"), vm.tools.value.map { it.definition.name })
+        assertEquals(McpConnectionState.Connected, vm.connectionState.value)
+
+        // s1 正在加载扩展（extrasLoading = true）时切换到已禁用的 s2
+        vm.refreshExtras()
+        runCurrent()
+        assertTrue(vm.extrasLoading.value)
+
+        vm.load("s2")
+        advanceUntilIdle()
+        assertEquals("s2", vm.uiState.value.serverId)
+        assertTrue(vm.tools.value.isEmpty(), "切到禁用 s2 必须清空 s1 的旧工具")
+        assertEquals(McpConnectionState.Idle, vm.connectionState.value)
+        assertTrue(vm.prompts.value.isEmpty())
+        assertFalse(vm.extrasLoading.value, "切到禁用 s2 后 extrasLoading 绝不可卡死在 true")
     }
 }

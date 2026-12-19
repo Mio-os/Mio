@@ -2,6 +2,8 @@ package com.mine.mio.feature.workenv
 
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvFileEntry
+import com.mine.mio.feature.workenv.component.WorkEnvImportFile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 // WorkEnvDetailViewModel 浏览面契约单测（面包屑/返回上一级/新建条目；纯 JVM，fake 见 WorkEnvTestFakes）。
 // 自 WorkEnvDetailViewModelTest 拆出守 300 硬门。
@@ -133,5 +136,68 @@ class WorkEnvDetailBrowseTest {
         vm.onErrorShown()
         assertNull(vm.uiState.value.errorText, "一次性提示消费即清防重放")
         assertEquals(3, fileRepo.listDirCalls.size, "load 1 次 + 每次新建后重列各 1 次")
+    }
+
+    @Test
+    fun `正反例：快速连续导航A再到B取消A且绝不覆盖B或误报errorText`() = runTest(mainDispatcher) {
+        val gateA = CompletableDeferred<List<WorkEnvFileEntry>?>()
+        val bEntries = listOf(entry("b.txt", "B/b.txt", isDirectory = false))
+        val fileRepo = FakeWorkEnvFileRepository().apply {
+            onListDir = { _, relPath ->
+                when (relPath) {
+                    "A" -> gateA.await()
+                    "B" -> bEntries
+                    else -> emptyList()
+                }
+            }
+        }
+        var currentState = WorkEnvDetailUiState(envId = "e1")
+        val controller = WorkEnvBrowseController(
+            fileRepo = fileRepo,
+            scope = this,
+            state = { currentState },
+            update = { transform -> currentState = transform(currentState) },
+        )
+
+        // 先导航到 A（在途挂起），立刻切到 B（取消 A 的 navJob）
+        controller.onEntryClick(entry("A", "A", isDirectory = true))
+        runCurrent()
+        controller.onEntryClick(entry("B", "B", isDirectory = true))
+        advanceUntilIdle()
+
+        assertEquals("B", currentState.currentPath, "最终停在目录 B")
+        assertEquals(bEntries, currentState.entries, "A 被取消不得覆盖 B 的条目列表")
+        assertNull(currentState.errorText, "CancellationException 必须重抛，不得误报目录读取失败")
+    }
+
+    @Test
+    fun `反例：新建删除导入遇网络异常全收容并反馈错误不崩溃`() = runTest(mainDispatcher) {
+        val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "区") }
+        val fileRepo = FakeWorkEnvFileRepository().apply {
+            createError = IOException("create network error")
+            deleteError = IOException("delete network error")
+            importError = IOException("import network error")
+        }
+        val vm = WorkEnvDetailViewModel(repo, fileRepo)
+        vm.load("e1")
+        advanceUntilIdle()
+
+        vm.onCreateEntry("a.txt", isDirectory = false)
+        advanceUntilIdle()
+        assertEquals(R.string.workenv_create_failed, vm.uiState.value.errorText)
+        vm.onErrorShown()
+
+        vm.onDeleteFileRequest(entry("a.txt", "a.txt", isDirectory = false))
+        vm.onDeleteFileConfirm()
+        advanceUntilIdle()
+        assertEquals(R.string.workenv_delete_failed, vm.uiState.value.errorText)
+        vm.onErrorShown()
+
+        var importCounts: Pair<Int, Int>? = null
+        vm.onImportFiles(listOf(WorkEnvImportFile("f.txt", byteArrayOf(1)))) { ok, fail ->
+            importCounts = ok to fail
+        }
+        advanceUntilIdle()
+        assertEquals(0 to 1, importCounts, "导入异常计入失败数且不崩")
     }
 }

@@ -3,12 +3,13 @@ package com.mine.mio.feature.tools
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.tool.ToolCatalog
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.plugin.BrokenPlugin
 import com.mine.mio.core.plugin.DevPlugin
 import com.mine.mio.core.plugin.InstalledPlugin
-import com.mine.mio.core.plugin.PluginException
 import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.plugin.StagedPlugin
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,13 +41,20 @@ class PluginViewModel(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    // 确认安装并发守卫：防双击同时触发安装并竞态删掉 stagingDir。
+    private val _installing = MutableStateFlow(false)
+    val installing: StateFlow<Boolean> = _installing.asStateFlow()
+
     // zip 导入第一步：解包暂存 + manifest 预检（未落地——等用户在授权弹窗确认）。
     fun importZip(zipBytes: ByteArray) {
         viewModelScope.launch {
             try {
                 _staged.value = withContext(io) { pluginManager.stageFromZip(zipBytes) }
-            } catch (e: PluginException) {
-                _error.value = e.message
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "导入插件 zip 失败", e)
+                _error.value = e.message?.takeIf { it.isNotBlank() } ?: "导入插件失败"
             }
         }
     }
@@ -54,7 +62,14 @@ class PluginViewModel(
     // 生成区扫描（打开「从工作环境安装」时调）。
     fun scanDevPlugins() {
         viewModelScope.launch {
-            _devPlugins.value = withContext(io) { pluginManager.scanDevPlugins() }
+            try {
+                _devPlugins.value = withContext(io) { pluginManager.scanDevPlugins() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "扫描工作环境插件失败", e)
+                _error.value = e.message?.takeIf { it.isNotBlank() } ?: "扫描工作环境插件失败"
+            }
         }
     }
 
@@ -66,6 +81,7 @@ class PluginViewModel(
     // 授权安装（D6 门的最后一下 = 用户点了确认）：撞现役工具名在安装门内 fail-closed（覆盖升级同名插件会自动排除自身旧工具）。
     fun confirmInstall(confirmHighRisk: Boolean = false) {
         val staged = _staged.value ?: return
+        if (!_installing.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
                 withContext(io) {
@@ -76,31 +92,62 @@ class PluginViewModel(
                         confirmHighRisk = confirmHighRisk,
                     )
                 }
-            } catch (e: PluginException) {
-                _error.value = e.message
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "安装插件失败: id=${staged.manifest.id}", e)
+                _error.value = e.message?.takeIf { it.isNotBlank() } ?: "安装插件失败"
             } finally {
                 _staged.value = null
+                _installing.value = false
             }
         }
     }
 
     fun cancelInstall() {
+        if (_installing.value) return
         val staged = _staged.value
         if (staged != null) {
-            pluginManager.cancelStaged(staged)
+            try {
+                pluginManager.cancelStaged(staged)
+            } catch (e: Exception) {
+                MineLog.w(TAG, "清理暂存插件目录失败: id=${staged.manifest.id}", e)
+            }
         }
         _staged.value = null
     }
 
     fun setEnabled(id: String, enabled: Boolean) {
-        viewModelScope.launch { withContext(io) { pluginManager.setEnabled(id, enabled) } }
+        viewModelScope.launch {
+            try {
+                withContext(io) { pluginManager.setEnabled(id, enabled) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "切换插件启停失败: id=$id, enabled=$enabled", e)
+                _error.value = e.message?.takeIf { it.isNotBlank() } ?: "更新插件状态失败"
+            }
+        }
     }
 
     fun uninstall(id: String) {
-        viewModelScope.launch { withContext(io) { pluginManager.uninstall(id) } }
+        viewModelScope.launch {
+            try {
+                withContext(io) { pluginManager.uninstall(id) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "卸载插件失败: id=$id", e)
+                _error.value = e.message?.takeIf { it.isNotBlank() } ?: "卸载插件失败"
+            }
+        }
     }
 
     fun dismissError() {
         _error.value = null
+    }
+
+    private companion object {
+        const val TAG = "PluginViewModel"
     }
 }

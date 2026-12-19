@@ -9,7 +9,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -17,10 +19,13 @@ import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 // [MemoryFileEditViewModel] 契约单测（纯 JVM，仓库 fake）：加载回填与定位锚 / 域钉死 /
 // 别名切分 / 改名重命名 / 保存守卫与结果三态。
@@ -50,6 +55,7 @@ class MemoryFileEditViewModelTest {
     private class FakeMemoryRepository : MemoryRepository {
         val getFileCalls = mutableListOf<Triple<MemoryScope, MemoryCategory, String>>()
         var getFileResult: MemoryFile? = null
+        var getFileError: Throwable? = null
         val updateCalls = mutableListOf<UpdateCall>()
         var updateResult: MemoryWriteResult = MemoryWriteResult.Success(null)
         var updateGate: CompletableDeferred<Unit>? = null
@@ -57,6 +63,7 @@ class MemoryFileEditViewModelTest {
         override suspend fun getFiles(scope: MemoryScope): List<MemoryFile> = TODO()
         override suspend fun getFile(scope: MemoryScope, category: MemoryCategory, name: String): MemoryFile? {
             getFileCalls += Triple(scope, category, name)
+            getFileError?.let { throw it }
             return getFileResult?.copy(category = category) // 键含栏：查哪个栏就回哪个栏
         }
         override suspend fun writeFile(scope: MemoryScope, category: MemoryCategory, name: String, content: String, ifVersion: String?): MemoryWriteResult = TODO()
@@ -70,8 +77,10 @@ class MemoryFileEditViewModelTest {
         }
         override suspend fun deleteScopeFiles(scope: MemoryScope): Unit = TODO()
         val setPinnedCalls = mutableListOf<Triple<MemoryScope, MemoryCategory, Pair<String, Boolean>>>()
+        var setPinnedError: Throwable? = null
         override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean) {
             setPinnedCalls += Triple(scope, category, name to pinned)
+            setPinnedError?.let { throw it }
         }
         override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>): Unit = TODO()
     }
@@ -277,5 +286,99 @@ class MemoryFileEditViewModelTest {
         assertTrue(s.loaded)
         assertEquals("库真值", s.name, "load 到场以库真值接管 seed 态")
         assertEquals("库真值", s.key)
+    }
+
+    @Test
+    fun `load网络瞬断不误报文件不存在且允许重试`() = runTest {
+        val repo = FakeMemoryRepository().apply {
+            getFileError = IOException("connection reset")
+        }
+        val vm = MemoryFileEditViewModel(repo)
+        vm.load("饮食", "profile", "global", "")
+
+        val failed = vm.uiState.value
+        assertFalse(failed.loaded, "瞬时网络错误不得伪装成 loaded=true 永久锁死重试")
+        assertNotNull(failed.error)
+        assertNotEquals("记忆文件不存在（可能已被删除）", failed.error, "网络错误绝不能误报文件不存在")
+        assertTrue(failed.error!!.contains("connection reset"))
+
+        // 恢复网络后再次 load 可正常加载
+        repo.getFileError = null
+        repo.getFileResult = file("饮食", category = MemoryCategory.PROFILE)
+        vm.load("饮食", "profile", "global", "")
+        val recovered = vm.uiState.value
+        assertTrue(recovered.loaded)
+        assertNull(recovered.error)
+        assertEquals("饮食", recovered.name)
+        assertEquals(2, repo.getFileCalls.size)
+    }
+
+    @Test
+    fun `保存进行中继续编辑保留新文本并维持未保存状态`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeMemoryRepository().apply {
+            getFileResult = file("旧名")
+            updateGate = gate
+            updateResult = MemoryWriteResult.Success(file("新名", content = "第一版正文"))
+        }
+        val vm = loadedVm(repo, category = "profile", name = "旧名")
+        vm.onNameChange("新名")
+        vm.onBodyChange("第一版正文")
+
+        vm.save()
+        assertTrue(vm.uiState.value.saving)
+
+        // 保存尚在飞时用户继续输入更新正文
+        vm.onBodyChange("第二版未保存正文")
+        assertEquals("第二版未保存正文", vm.uiState.value.body)
+
+        gate.complete(Unit)
+        runCurrent()
+
+        val afterSave = vm.uiState.value
+        assertFalse(afterSave.saving)
+        assertFalse(afterSave.saved, "保存期间发生新编辑，保存返回后必须保持未保存态")
+        assertEquals("第二版未保存正文", afterSave.body, "不得用保存前的旧文本覆盖用户输入")
+        assertEquals("新名", afterSave.key, "远端已完成重命名，定位锚应同步迁移到新名")
+    }
+
+    @Test
+    fun `常驻开关远端失败不崩溃并回滚状态和报错`() = runTest {
+        val repo = FakeMemoryRepository().apply {
+            getFileResult = file("饮食").copy(pinned = false)
+            setPinnedError = RuntimeException("pin 500")
+        }
+        val vm = loadedVm(repo, name = "饮食")
+
+        vm.onPinnedChange(true)
+
+        assertFalse(vm.uiState.value.pinned, "远端失败应回滚常驻开关")
+        assertEquals("pin 500", vm.uiState.value.error)
+    }
+
+    @Test
+    fun `非即时调度器下双击保存同步CAS拦截只提交一次`() {
+        val dispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            runTest(dispatcher) {
+                val repo = FakeMemoryRepository().apply { getFileResult = file("k") }
+                val vm = MemoryFileEditViewModel(repo)
+                vm.load("k", "comprehensive", "global", "")
+                advanceUntilIdle()
+
+                // 连续两次点击保存（协程尚未调度执行）
+                vm.save()
+                vm.save()
+                assertTrue(vm.uiState.value.saving, "首次保存必须同步置 saving=true")
+
+                advanceUntilIdle()
+                assertEquals(1, repo.updateCalls.size, "同步 CAS 守卫必须拦截重复保存排队")
+                assertFalse(vm.uiState.value.saving)
+                assertTrue(vm.uiState.value.saved)
+            }
+        } finally {
+            Dispatchers.setMain(UnconfinedTestDispatcher())
+        }
     }
 }

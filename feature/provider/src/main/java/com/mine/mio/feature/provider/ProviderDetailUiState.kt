@@ -32,6 +32,8 @@ data class ProviderDetailUiState(
     val baseUrlErrorMessage: String? = null,
     // 保存校验：路径为空标红。
     val pathError: Boolean = false,
+    // 正在保存配置：防双击并发写库。
+    val saving: Boolean = false,
 ) {
     val baseUrlError: Boolean get() = baseUrlErrorMessage != null
 }

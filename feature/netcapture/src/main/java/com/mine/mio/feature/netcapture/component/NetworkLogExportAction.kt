@@ -16,7 +16,9 @@ import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.NetworkLogEntry
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.netcapture.R
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,6 +28,8 @@ import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private const val EXPORT_TAG = "NetworkLogExport"
 
 // 导出文件名时间戳格式（请求体多为 JSON，扩展名恒 .json，非法 JSON 也可存）
 private const val FileNamePattern = "yyyyMMdd-HHmmss"
@@ -82,12 +86,14 @@ private fun rememberBodyWriter(
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 try {
-                    val stream = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException()
+                    val stream = context.contentResolver.openOutputStream(uri, "wt")
+                        ?: throw IOException("无法打开导出文件流")
                     stream.use(write)
                     true
-                } catch (_: IOException) {
-                    false
-                } catch (_: SecurityException) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(EXPORT_TAG, "export network log body failed: uri=$uri", e)
                     false
                 }
             }

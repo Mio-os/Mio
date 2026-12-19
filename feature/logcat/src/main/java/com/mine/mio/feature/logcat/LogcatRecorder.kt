@@ -2,12 +2,22 @@ package com.mine.mio.feature.logcat
 
 import android.app.Application
 import android.net.Uri
+import com.mine.mio.core.model.log.MineLog
+import java.io.BufferedWriter
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,18 +27,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.io.BufferedWriter
-import java.io.File
-import java.io.FileOutputStream
-import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.atomic.AtomicLong
 
 // 保留行数上限：界面与磁盘同一个数
 private const val MaxLines = 3000
+// 待刷队列硬上限：防止 logcat 爆发刷屏期间 pendingLines 无界膨胀触发 OOM（满后丢弃最旧）
+internal const val MaxPendingLines = 8192
 // 磁盘裁剪滞后量：涨到 MaxLines + 这个值才裁一次，摊薄重写成本
 private const val DiskTrimSlack = 1000
 // UI 单行截断上限（磁盘保留完整行）
@@ -39,6 +42,7 @@ private const val FlushIntervalMs = 100L
 private const val FlushMaxLines = 400
 // 缓存文件名前缀（重录开始时按前缀清扫旧文件）
 private const val CacheFilePrefix = "logcat-"
+private const val LOGCAT_TAG = "LogcatRecorder"
 
 // App 级录制引擎（Koin 单例）：录制生命周期随进程不随页面，退出页面继续录、重进页面续上状态流
 // 磁盘占用有界：界面与磁盘同为末尾 [MaxLines] 行，超限由 [maybeTrimDisk] 原地重写
@@ -67,7 +71,11 @@ class LogcatRecorder internal constructor(
     private var diskLineCount = 0
     // 上次裁剪失败时的行数（-1 = 没失败过）：失败后涨满一个 slack 才重试
     private var trimFailedAt = -1
-    private val pendingLines = ConcurrentLinkedQueue<String>()
+    private val pendingLock = Any()
+    private val pendingLines = ArrayDeque<String>()
+
+    internal val pendingCount: Int
+        get() = synchronized(pendingLock) { pendingLines.size }
 
     fun start() {
         if (_uiState.value.phase == LogcatPhase.Recording) return
@@ -106,16 +114,21 @@ class LogcatRecorder internal constructor(
         _uiState.update { if (requestedCapture.get() == id) change(it) else it }
     }
 
-    // 导出：把磁盘文件拷到 SAF 目标 Uri；写结果经 [onResult] 回吐（IO 协程上发）
+    // 导出：在 IO 线程把磁盘文件拷到 SAF 目标 Uri；结果切回 Main.immediate 回吐，避免在 IO 线程触碰 Compose Snackbar 状态。
     fun exportTo(uri: Uri, onResult: (Boolean) -> Unit = {}) {
         withCapture {
             val file = diskFile
-            val ok = file != null && runCatching {
+            val ok = file != null && try {
                 application.contentResolver.openOutputStream(uri)?.use { output ->
                     file.inputStream().use { input -> input.copyTo(output) }
                 } != null
-            }.getOrDefault(false)
-            onResult(ok)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(LOGCAT_TAG, "export logcat failed: uri=$uri", e)
+                false
+            }
+            withContext(Dispatchers.Main.immediate) { onResult(ok) }
         }
     }
 
@@ -162,27 +175,41 @@ class LogcatRecorder internal constructor(
         flushJob = scope.launch { flushLoop(capture) }
     }
 
-    // 读取回调（IO 线程）：磁盘逐行写 + 进 UI 待刷队列
+    // 读取回调（IO 线程）：磁盘逐行写 + 进有界 UI 待刷队列
     private fun onLogLine(line: String) {
         synchronized(this) {
             val writer = diskWriter
             if (writer != null && runCatching { writer.appendLine(line) }.isSuccess) diskLineCount++
         }
-        pendingLines.add(line.take(UiMaxLineChars))
+        enqueuePendingLine(line)
     }
+
+    internal fun enqueuePendingLine(line: String) {
+        val clipped = line.take(UiMaxLineChars)
+        synchronized(pendingLock) {
+            if (pendingLines.size >= MaxPendingLines) {
+                pendingLines.removeFirst()
+            }
+            pendingLines.addLast(clipped)
+        }
+    }
+
+    internal fun pendingSnapshot(): List<String> = synchronized(pendingLock) { pendingLines.toList() }
 
     private suspend fun flushLoop(capture: Long) {
         while (true) {
             delay(FlushIntervalMs)
-            synchronized(this) {
-                runCatching { diskWriter?.flush() }
-                maybeTrimDisk()
+            withContext(Dispatchers.IO) {
+                synchronized(this@LogcatRecorder) {
+                    runCatching { diskWriter?.flush() }
+                    maybeTrimDisk()
+                }
             }
             drainPending(capture, all = false)
         }
     }
 
-    // 磁盘裁剪（调用方须持锁）：涨过 MaxLines + DiskTrimSlack 就把文件重写成末尾 [MaxLines] 行
+    // 磁盘裁剪（调用方须持锁且位于 Dispatchers.IO）：涨过 MaxLines + DiskTrimSlack 就把文件重写成末尾 [MaxLines] 行
     // 句柄必须先关再裁（改名覆盖后旧句柄指向旧 inode），裁完以追加模式重开，全程持锁
     private fun maybeTrimDisk() {
         if (diskLineCount <= MaxLines + DiskTrimSlack) return
@@ -197,6 +224,7 @@ class LogcatRecorder internal constructor(
         } else {
             // 裁不动（磁盘满等）：记下位置等涨满一个 slack 再重试；文件继续追加
             trimFailedAt = diskLineCount
+            MineLog.w(LOGCAT_TAG, "trim logcat disk file failed at lineCount=$diskLineCount")
         }
         // 追加模式重开（UTF-8）
         diskWriter = runCatching { FileOutputStream(file, true).bufferedWriter() }.getOrNull()
@@ -204,16 +232,18 @@ class LogcatRecorder internal constructor(
 
     // 队列 → UI 状态：单次最多 [FlushMaxLines] 行，逐行截断，界面缓冲只留末尾 [MaxLines] 行
     private fun drainPending(capture: Long, all: Boolean) {
-        var line = pendingLines.poll() ?: return
         val tail = ArrayDeque<String>(FlushMaxLines)
         var count = 0L
-        while (true) {
-            if (tail.size == MaxLines) tail.removeFirst()
-            tail.addLast(line)
-            count++
-            if (!all && count == FlushMaxLines.toLong()) break
-            line = pendingLines.poll() ?: break
+        synchronized(pendingLock) {
+            while (pendingLines.isNotEmpty()) {
+                val line = pendingLines.removeFirst()
+                if (tail.size == MaxLines) tail.removeFirst()
+                tail.addLast(line)
+                count++
+                if (!all && count == FlushMaxLines.toLong()) break
+            }
         }
+        if (count == 0L) return
         updateCapture(capture) { state ->
             val keep = minOf(state.lines.size, MaxLines - tail.size)
             val lines = buildList(keep + tail.size) {
@@ -233,7 +263,11 @@ class LogcatRecorder internal constructor(
         // 等读取循环真正收尾，把流内余量落盘
         readerJob?.join()
         readerJob = null
-        if (keepFile) drainPending(activeCapture, all = true) else pendingLines.clear()
+        if (keepFile) {
+            drainPending(activeCapture, all = true)
+        } else {
+            synchronized(pendingLock) { pendingLines.clear() }
+        }
         synchronized(this) {
             runCatching { diskWriter?.flush() }
             runCatching { diskWriter?.close() }

@@ -2,6 +2,7 @@ package com.mine.mio.feature.tools
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -10,6 +11,7 @@ import com.mine.mio.core.designsystem.component.BindingSectionCard
 import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.ConfigurationBinding
 import com.mine.mio.core.designsystem.component.HostDirectoryBrowserPanel
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.component.rememberConfigurationModelBinding
 import com.mine.mio.core.domain.tool.PermissionEnvironment
 import com.mine.mio.core.model.KnowledgeBase
@@ -27,6 +29,8 @@ fun SessionToolBindings(
     agentItems: CardGroupScope.() -> Unit,
 ) {
     val config by viewModel.config.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(viewModel, snackbar) { viewModel.events.collect { snackbar.show(it) } }
     val shown = config ?: fallbackConfig ?: SessionConfig()
     val knowledgeBases by viewModel.knowledgeBases.collectAsStateWithLifecycle()
     val workEnvs by viewModel.workEnvs.collectAsStateWithLifecycle()

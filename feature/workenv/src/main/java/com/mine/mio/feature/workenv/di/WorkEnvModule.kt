@@ -15,6 +15,7 @@ val workenvFeatureModule = module {
             workEnvRepo = api.assets.workEnvs,
             fileRepo = api.assets.workEnvFiles,
             linuxEnvRepo = api.tools.linuxEnv,
+            serverNodes = getOrNull(),
         )
     }
     viewModel {

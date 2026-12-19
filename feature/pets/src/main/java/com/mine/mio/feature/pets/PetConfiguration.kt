@@ -5,6 +5,7 @@ import android.net.Uri
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.PetSettingsRepository
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.model.PetSettings
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.pets.engine.PetPackSession
 import com.mine.mio.core.pets.pack.BuiltInPackPath
@@ -20,6 +21,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
@@ -42,13 +44,29 @@ internal class PetConfiguration(
     private val packAccess = Mutex()
 
     val catalog = combine(
-        preferences.settings,
-        assistants.assistants.onStart { emit(emptyList()) },
-        sessions.observeMainSessions().onStart { emit(emptyList()) },
+        preferences.settings.catch { e ->
+            MineLog.w("Pets", "无法订阅桌宠设置流", e)
+            emit(PetSettings())
+        },
+        assistants.assistants
+            .catch { e ->
+                MineLog.w("Pets", "无法订阅桌宠助手列表流", e)
+                emit(emptyList())
+            }
+            .onStart { emit(emptyList()) },
+        sessions.observeMainSessions()
+            .catch { e ->
+                MineLog.w("Pets", "无法订阅桌宠主会话列表流", e)
+                emit(emptyList())
+            }
+            .onStart { emit(emptyList()) },
         packs,
     ) {
         settings, availableAssistants, availableSessions, installed ->
         PetsCatalog(settings, availableAssistants, availableSessions, installed != null, installed.orEmpty())
+    }.catch { e ->
+        MineLog.w("Pets", "桌宠目录流合并异常", e)
+        emit(PetsCatalog())
     }.stateIn(scope, SharingStarted.Eagerly, PetsCatalog())
 
     init {

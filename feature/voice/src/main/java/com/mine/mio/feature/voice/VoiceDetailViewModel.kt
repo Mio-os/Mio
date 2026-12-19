@@ -7,14 +7,15 @@ import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.model.TtsPlaybackMode
 import com.mine.mio.core.model.VoiceProfile
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -29,8 +30,8 @@ class VoiceDetailViewModel(
     private val _uiState = MutableStateFlow(VoiceDetailUiState())
     val uiState: StateFlow<VoiceDetailUiState> = _uiState.asStateFlow()
 
-    private val messages = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 1)
-    val events = messages.asSharedFlow()
+    private val messages = Channel<AppSnackbarNotice>(Channel.BUFFERED)
+    val events = messages.receiveAsFlow()
 
     private var loadedId: String = ""
     private var seeded = false
@@ -62,17 +63,37 @@ class VoiceDetailViewModel(
         if (profileId == loadedId) return
         loadedId = profileId
         viewModelScope.launch {
-            val profiles = runCatching {
+            val profiles = try {
                 kotlinx.coroutines.withTimeoutOrNull(5_000L) { repo.profiles.first() }
-            }.getOrNull()
+            } catch (cancel: CancellationException) {
+                if (loadedId == profileId) loadedId = ""
+                throw cancel
+            } catch (failure: Exception) {
+                MineLog.w(TAG, "加载语音配置失败: $profileId", failure)
+                if (loadedId == profileId) loadedId = ""
+                val detail = failure.message?.trim().orEmpty()
+                val text = if (detail.isEmpty()) "加载配置失败，请重试" else "加载配置失败：$detail"
+                messages.trySend(AppSnackbarNotice(text, AppSnackbarType.Error))
+                _uiState.update { state ->
+                    if (state.draft.id.isBlank()) state.copy(loaded = true, loadError = text)
+                    else state.copy(loaded = true)
+                }
+                return@launch
+            }
             if (profiles == null) {
-                loadedId = ""
-                _uiState.value = VoiceDetailUiState(loaded = true, notFound = true)
+                if (loadedId == profileId) loadedId = ""
+                MineLog.w(TAG, "加载语音配置超时: $profileId")
+                val text = "加载配置超时，请重试"
+                messages.trySend(AppSnackbarNotice(text, AppSnackbarType.Error))
+                _uiState.update { state ->
+                    if (state.draft.id.isBlank()) state.copy(loaded = true, loadError = text)
+                    else state.copy(loaded = true)
+                }
                 return@launch
             }
             val found = profiles.firstOrNull { it.id == profileId }
             if (found == null) {
-                _uiState.value = VoiceDetailUiState(loaded = true, notFound = true)
+                _uiState.value = VoiceDetailUiState(loaded = true, notFound = true, loadError = null)
                 return@launch
             }
             // 老数据地址/路径留空的，一次性补成协议默认值
@@ -80,9 +101,21 @@ class VoiceDetailViewModel(
                 baseUrl = found.baseUrl.ifBlank { found.protocol.defaultBaseUrl(found.kind) },
                 path = found.path.ifBlank { found.protocol.defaultPath(found.kind) },
             )
-            _uiState.value = VoiceDetailUiState(draft = filled, savedName = filled.name, loaded = true)
+            _uiState.value = VoiceDetailUiState(draft = filled, savedName = filled.name, loaded = true, loadError = null)
             if (filled != found) {
-                runCatching { repo.save(profiles.map { if (it.id == filled.id) filled else it }) }
+                try {
+                    writes.withLock {
+                        val latest = repo.profiles.first()
+                        repo.save(latest.map { if (it.id == filled.id) filled else it })
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (failure: Exception) {
+                    MineLog.w(TAG, "回写默认语音配置字段失败: ${filled.id}", failure)
+                    val detail = failure.message?.trim().orEmpty()
+                    val text = if (detail.isEmpty()) "保存默认配置失败，请重试" else "保存默认配置失败：$detail"
+                    messages.trySend(AppSnackbarNotice(text, AppSnackbarType.Error))
+                }
             }
         }
     }
@@ -141,20 +174,25 @@ class VoiceDetailViewModel(
                     )
                 }
                 _uiState.update { it.copy(savedName = draft.name) }
-                messages.tryEmit(AppSnackbarNotice("已保存", AppSnackbarType.Success))
+                messages.trySend(AppSnackbarNotice("已保存", AppSnackbarType.Success))
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
+                MineLog.w(TAG, "保存语音配置失败: ${draft.id}", failure)
                 val detail = failure.message?.trim().orEmpty()
                 val notice = when {
                     detail.isEmpty() -> "保存失败，请重试"
                     detail.startsWith("保存失败") -> detail
                     else -> "保存失败：$detail"
                 }
-                messages.tryEmit(AppSnackbarNotice(notice, AppSnackbarType.Error))
+                messages.trySend(AppSnackbarNotice(notice, AppSnackbarType.Error))
             } finally {
                 _uiState.update { it.copy(saving = false) }
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "VoiceDetailVM"
     }
 }

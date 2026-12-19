@@ -1,6 +1,7 @@
 package com.mine.mio.feature.logcat
 
 import android.net.Uri
+import android.os.Looper
 import java.io.File
 import java.io.IOException
 import java.io.ByteArrayInputStream
@@ -17,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -54,8 +56,18 @@ class LogcatRecorderTest {
             recorder.stop()
             val exported = File.createTempFile("export-log", ".txt", RuntimeEnvironment.getApplication().cacheDir)
             val result = CompletableDeferred<Boolean>()
-            recorder.exportTo(Uri.fromFile(exported)) { result.complete(it) }
-            assertTrue(withTimeout(3_000) { result.await() })
+            var callbackLooper: Looper? = null
+            recorder.exportTo(Uri.fromFile(exported)) {
+                callbackLooper = Looper.myLooper()
+                result.complete(it)
+            }
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+            while (!result.isCompleted && System.nanoTime() < deadline) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+            assertTrue(result.isCompleted && result.await())
+            assertSame(Looper.getMainLooper(), callbackLooper)
             val diskLines = exported.readLines()
             assertTrue(diskLines.size >= 3000)
             assertEquals(firstLines.takeLast(diskLines.size), diskLines)
@@ -119,5 +131,17 @@ class LogcatRecorderTest {
             feed.destroy()
             worker.join(2000)
         }
+    }
+
+    @Test fun pendingQueueBoundsCapacityAndDropsOldestUnderBurst() {
+        val recorder = LogcatRecorder(RuntimeEnvironment.getApplication()) { Feed(emptyList()) }
+        val total = MaxPendingLines + 500
+        for (i in 1..total) {
+            recorder.enqueuePendingLine("burst-$i")
+        }
+        assertEquals(MaxPendingLines, recorder.pendingCount)
+        val snapshot = recorder.pendingSnapshot()
+        assertEquals("burst-501", snapshot.first())
+        assertEquals("burst-$total", snapshot.last())
     }
 }

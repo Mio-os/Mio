@@ -19,15 +19,17 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.chatSelectable
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -63,9 +65,28 @@ class ScopedMemoryViewModel(
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
+    // 两栏页签（0 = 用户画像 / 1 = 综合记忆）
+    private val _tab = MutableStateFlow(0)
+    val tab: StateFlow<Int> = _tab.asStateFlow()
+
+    // 一次性提示（新建重名 / 写结果 / 异常反馈），UI 消费后清空（声明于 rawFiles 与 init 之前避免初始化顺序竞态）
+    private val _message = MutableStateFlow<AppSnackbarNotice?>(null)
+    val message: StateFlow<AppSnackbarNotice?> = _message.asStateFlow()
+
     // 当前绑定域的文件清单（null = 首包尚未返回，用于首帧骨架占位）
     private val rawFiles: StateFlow<List<MemoryFile>?> = scope
-        .flatMapLatest { s -> if (s == null) flowOf(null) else memoryRepo.filesFlow(s) }
+        .flatMapLatest { s ->
+            if (s == null) flowOf(null)
+            else memoryRepo.filesFlow(s).catch { e ->
+                MineLog.w(TAG, "读取记忆文件列表失败: $s", e)
+                _message.value = AppSnackbarNotice(formatFailure("加载记忆失败", e), AppSnackbarType.Error)
+                emit(emptyList())
+            }
+        }
+        .catch { e ->
+            MineLog.w(TAG, "记忆文件流异常", e)
+            emit(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val files: StateFlow<List<MemoryFile>> = rawFiles
@@ -104,22 +125,29 @@ class ScopedMemoryViewModel(
         }
     }
 
-    // 两栏页签（0 = 用户画像 / 1 = 综合记忆）
-    private val _tab = MutableStateFlow(0)
-    val tab: StateFlow<Int> = _tab.asStateFlow()
-
-    // 一次性提示（新建重名 / 写结果），UI 消费后清空
-    private val _message = MutableStateFlow<AppSnackbarNotice?>(null)
-    val message: StateFlow<AppSnackbarNotice?> = _message.asStateFlow()
-
     // 当前绑定作用域的记忆自动提取配置（全局 / 助手 / 会话同构读写）
     private val scopedConfig: Flow<SessionConfig?> = combine(scope, configRevision) { s, _ -> s }
         .flatMapLatest { s -> observeScopeConfig(s) }
 
     val extractionSettings: StateFlow<MemoryExtractionSettingsUiState?> = combine(
-        scopedConfig,
-        modelRepo?.models?.onStart { emit(emptyList()) } ?: flowOf(emptyList()),
-        presetRepo?.presets?.onStart { emit(emptyList()) } ?: flowOf(emptyList()),
+        scopedConfig.catch { e ->
+            MineLog.w(TAG, "读取记忆自动提取配置流失败", e)
+            emit(null)
+        },
+        modelRepo?.models
+            ?.onStart { emit(emptyList()) }
+            ?.catch { e ->
+                MineLog.w(TAG, "读取记忆提取模型列表失败", e)
+                emit(emptyList())
+            }
+            ?: flowOf(emptyList()),
+        presetRepo?.presets
+            ?.onStart { emit(emptyList()) }
+            ?.catch { e ->
+                MineLog.w(TAG, "读取记忆提取预设列表失败", e)
+                emit(emptyList())
+            }
+            ?: flowOf(emptyList()),
     ) { config, models, presets ->
         config?.let {
             val chatModels = models.chatSelectable()
@@ -133,11 +161,20 @@ class ScopedMemoryViewModel(
                 presets = presets,
             )
         }
+    }.catch { e ->
+        MineLog.w(TAG, "聚合记忆自动提取设置失败", e)
+        emit(null)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private fun observeScopeConfig(s: MemoryScope?): Flow<SessionConfig?> = when (s?.type) {
         null -> flowOf(null)
-        MemoryScopeType.GLOBAL -> configRepo?.observeGlobal() ?: flowOf(null)
+        MemoryScopeType.GLOBAL -> configRepo?.observeGlobal()
+            ?.map<SessionConfig, SessionConfig?> { it }
+            ?.catch { e ->
+                MineLog.w(TAG, "读取全局记忆配置失败", e)
+                emit(null)
+            }
+            ?: flowOf(null)
         MemoryScopeType.WORKSPACE -> flowOf(null)
     }
 
@@ -156,9 +193,16 @@ class ScopedMemoryViewModel(
     private fun updateScopeConfig(transform: (SessionConfig) -> SessionConfig) {
         val s = scope.value ?: return
         viewModelScope.launch {
-            when (s.type) {
-                MemoryScopeType.GLOBAL -> configRepo?.updateGlobal(transform)
-                MemoryScopeType.WORKSPACE -> Unit
+            try {
+                when (s.type) {
+                    MemoryScopeType.GLOBAL -> configRepo?.updateGlobal(transform)
+                    MemoryScopeType.WORKSPACE -> Unit
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "更新记忆自动提取配置失败: $s", e)
+                _message.value = AppSnackbarNotice(formatFailure("更新配置失败", e), AppSnackbarType.Error)
             }
         }
     }
@@ -188,16 +232,23 @@ class ScopedMemoryViewModel(
         }
         val category = if (_tab.value == 0) MemoryCategory.PROFILE else MemoryCategory.COMPREHENSIVE
         viewModelScope.launch {
-            when (memoryRepo.getFile(s, category, clean)) {
-                null -> {
-                    val content = "---\nname: $clean\ndescription: \naliases: []\n---\n"
-                    when (memoryRepo.writeFile(s, category, clean, content, "new")) {
-                        is MemoryWriteResult.Success -> Unit
-                        is MemoryWriteResult.Conflict -> _message.value = AppSnackbarNotice("已存在同名文件：$clean", AppSnackbarType.Error)
-                        is MemoryWriteResult.Rejected -> _message.value = AppSnackbarNotice("写入被拒绝：$clean", AppSnackbarType.Error)
+            try {
+                when (memoryRepo.getFile(s, category, clean)) {
+                    null -> {
+                        val content = "---\nname: $clean\ndescription: \naliases: []\n---\n"
+                        when (memoryRepo.writeFile(s, category, clean, content, "new")) {
+                            is MemoryWriteResult.Success -> Unit
+                            is MemoryWriteResult.Conflict -> _message.value = AppSnackbarNotice("已存在同名文件：$clean", AppSnackbarType.Error)
+                            is MemoryWriteResult.Rejected -> _message.value = AppSnackbarNotice("写入被拒绝：$clean", AppSnackbarType.Error)
+                        }
                     }
+                    else -> _message.value = AppSnackbarNotice("已存在同名文件：$clean", AppSnackbarType.Error)
                 }
-                else -> _message.value = AppSnackbarNotice("已存在同名文件：$clean", AppSnackbarType.Error)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "新建记忆文件失败: $s/$category/$clean", e)
+                _message.value = AppSnackbarNotice(formatFailure("新建失败", e), AppSnackbarType.Error)
             }
         }
     }
@@ -210,11 +261,18 @@ class ScopedMemoryViewModel(
     fun deleteFile(file: MemoryFile) {
         val s = scope.value ?: return
         viewModelScope.launch {
-            val result = memoryRepo.deleteFile(s, file.category, file.name, null)
-            when (result) {
-                is MemoryWriteResult.Success -> _message.value = AppSnackbarNotice("已删除「${file.name}」", AppSnackbarType.Success)
-                is MemoryWriteResult.Conflict -> _message.value = AppSnackbarNotice("文件已不存在，可能刚被删除：${file.name}", AppSnackbarType.Error)
-                is MemoryWriteResult.Rejected -> _message.value = AppSnackbarNotice(result.reason, AppSnackbarType.Error)
+            try {
+                val result = memoryRepo.deleteFile(s, file.category, file.name, null)
+                when (result) {
+                    is MemoryWriteResult.Success -> _message.value = AppSnackbarNotice("已删除「${file.name}」", AppSnackbarType.Success)
+                    is MemoryWriteResult.Conflict -> _message.value = AppSnackbarNotice("文件已不存在，可能刚被删除：${file.name}", AppSnackbarType.Error)
+                    is MemoryWriteResult.Rejected -> _message.value = AppSnackbarNotice(result.reason, AppSnackbarType.Error)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "删除记忆文件失败: $s/${file.category}/${file.name}", e)
+                _message.value = AppSnackbarNotice(formatFailure("删除失败", e), AppSnackbarType.Error)
             }
         }
     }
@@ -259,8 +317,9 @@ class ScopedMemoryViewModel(
         if (!dragging) return
         dragging = false
         val (category, names) = dragOrder.value ?: return
+        val previousFiles = _files.value
         val orderIndex = names.withIndex().associate { (index, name) -> name to index }
-        _files.value = _files.value.map { file ->
+        _files.value = previousFiles.map { file ->
             if (file.category != category) file else orderIndex[file.name]?.let { file.copy(sortOrder = it) } ?: file
         }
         dragOrder.value = null
@@ -271,9 +330,18 @@ class ScopedMemoryViewModel(
         viewModelScope.launch {
             try {
                 reorderLock.withLock { memoryRepo.reorder(s, category, names) }
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
                 if (pendingScope == s && pendingOrder == category to names) pendingOrder = null
                 throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "保存记忆排序失败: $s/$category", e)
+                if (pendingScope == s && pendingOrder == category to names) {
+                    pendingOrder = null
+                    if (scope.value == s) {
+                        _files.value = rawFiles.value ?: previousFiles
+                    }
+                }
+                _message.value = AppSnackbarNotice(formatFailure("排序保存失败", e), AppSnackbarType.Error)
             } finally {
                 pendingReorders--
             }
@@ -281,6 +349,15 @@ class ScopedMemoryViewModel(
     }
 
     private fun categoryOfTab(tab: Int): MemoryCategory = memoryCategoryOfTab(tab)
+
+    private fun formatFailure(prefix: String, error: Throwable): String {
+        val detail = error.message?.trim().orEmpty()
+        return if (detail.isEmpty()) "$prefix，请重试" else "$prefix：$detail"
+    }
+
+    private companion object {
+        const val TAG = "ScopedMemoryVM"
+    }
 }
 
 // 页签字号 → 记忆栏的唯一映射（0 = 用户画像 / 1 = 综合记忆）

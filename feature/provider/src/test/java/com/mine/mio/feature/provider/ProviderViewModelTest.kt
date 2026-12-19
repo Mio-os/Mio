@@ -1,8 +1,11 @@
 package com.mine.mio.feature.provider
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,9 +19,11 @@ import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 // ProviderViewModel 契约单测（纯 JVM，仓库全 fake）：拖拽排序 + 新建校验 + 删除弹窗。
 // uiState 是 WhileSubscribed stateIn——断言前用 backgroundScope 订阅打开上游。
@@ -41,11 +46,21 @@ class ProviderViewModelTest {
         val deletes = mutableListOf<String>()
         val reorders = mutableListOf<List<String>>()
         var reorderGate: CompletableDeferred<Unit>? = null
+        var reorderError: Throwable? = null
+        var deleteError: Throwable? = null
+        var upsertError: Throwable? = null
         override suspend fun getById(id: String): Provider? = null
-        override suspend fun upsert(provider: Provider) { upserts += provider }
-        override suspend fun delete(id: String) { deletes += id }
+        override suspend fun upsert(provider: Provider) {
+            upsertError?.let { throw it }
+            upserts += provider
+        }
+        override suspend fun delete(id: String) {
+            deleteError?.let { throw it }
+            deletes += id
+        }
         override suspend fun reorder(orderedIds: List<String>) {
             reorderGate?.await()
+            reorderError?.let { throw it }
             reorders += orderedIds
         }
     }
@@ -179,5 +194,58 @@ class ProviderViewModelTest {
         assertEquals(listOf("b"), repo.deletes)
         assertFalse(vm.uiState.value.showDeleteDialog)
         assertEquals("", vm.uiState.value.deleteTargetId, "确认后弹窗全重置")
+    }
+
+    @Test
+    fun `反例：onDragFinished远端失败不崩溃自动回滚内存序并弹Error提示`() = runTest {
+        val warnings = mutableListOf<String>()
+        MineLog.install { level, tag, msg, _ ->
+            if (level == MineLog.Level.W) warnings += "$tag: $msg"
+        }
+        try {
+            val repo = FakeProviderRepository().apply {
+                providers.value = listOf(p("a"), p("b"), p("c"))
+                reorderError = IOException("HTTP 500 reorder failed")
+            }
+            val vm = ProviderViewModel(repo)
+            subscribe(vm)
+            val notices = mutableListOf<AppSnackbarNotice>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+            vm.onMove(0, 2) // [b, c, a]
+            assertEquals(listOf("b", "c", "a"), vm.uiState.value.providers.map { it.id })
+            vm.onDragFinished()
+
+            assertEquals(listOf("a", "b", "c"), vm.uiState.value.providers.map { it.id }, "落库失败必须回滚回已确认顺序")
+            assertEquals(AppSnackbarType.Error, notices.last().type)
+            assertTrue(notices.last().message.contains("HTTP 500 reorder failed"))
+            assertTrue(warnings.any { it.contains("保存提供商排序失败") })
+        } finally {
+            MineLog.reset()
+        }
+    }
+
+    @Test
+    fun `反例：删除与按模板创建远端失败收容不崩并弹Error提示`() = runTest {
+        val repo = FakeProviderRepository().apply {
+            providers.value = listOf(p("a"))
+            deleteError = IOException("delete boom")
+            upsertError = IOException("create boom")
+        }
+        val vm = ProviderViewModel(repo)
+        subscribe(vm)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        vm.onDeleteRequest("a")
+        vm.onDeleteConfirm()
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertTrue(notices.last().message.contains("delete boom"))
+
+        vm.onAddClick()
+        vm.onTemplatePick(ProviderTemplate.entries.first())
+        assertNull(vm.pendingOpenProvider.value, "创建失败不得跳转详情页")
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertTrue(notices.last().message.contains("create boom"))
     }
 }

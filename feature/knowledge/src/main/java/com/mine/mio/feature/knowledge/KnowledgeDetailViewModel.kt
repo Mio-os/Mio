@@ -2,18 +2,28 @@ package com.mine.mio.feature.knowledge
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.KnowledgeIndexRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.model.KnowledgeBase
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.math.roundToInt
 
 // 配置改动落库防抖间隔
@@ -29,9 +39,19 @@ class KnowledgeDetailViewModel(
     private val _uiState = MutableStateFlow(KnowledgeDetailUiState())
     val uiState: StateFlow<KnowledgeDetailUiState> = _uiState.asStateFlow()
 
+    private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
+    val events: SharedFlow<AppSnackbarNotice> = _events.asSharedFlow()
+
+    private val saveMutex = Mutex()
+    private var loadJob: Job? = null
     private var docsJob: Job? = null
     private var saveJob: Job? = null
     private var seeded = false
+
+    private fun notifyError(error: Throwable, fallback: String) {
+        val detail = error.message?.trim().orEmpty()
+        _events.tryEmit(AppSnackbarNotice(detail.ifEmpty { fallback }, AppSnackbarType.Error))
+    }
 
     // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
     // 模型清单与文档流由 load() 到场补真值。
@@ -53,9 +73,25 @@ class KnowledgeDetailViewModel(
 
     // 进入页面加载：库配置 + 模型清单 + 文档流订阅 + 陈旧块统计
     fun load(kbId: String) {
-        viewModelScope.launch {
-            val kb = knowledgeBaseRepo.getById(kbId) ?: return@launch
-            val models = modelRepo.models.first()
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val kb = try {
+                knowledgeBaseRepo.getById(kbId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "加载知识库配置失败: kbId=$kbId", e)
+                notifyError(e, "加载知识库失败，请重试")
+                null
+            } ?: return@launch
+            val models = try {
+                modelRepo.models.first()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "加载知识库可选模型失败: kbId=$kbId", e)
+                emptyList()
+            }
             _uiState.update {
                 it.copy(
                     kbId = kb.id,
@@ -72,7 +108,13 @@ class KnowledgeDetailViewModel(
         }
         docsJob?.cancel()
         docsJob = viewModelScope.launch {
-            indexRepo.documents(kbId).collect { docs -> _uiState.update { it.copy(docs = docs, docsLoaded = true) } }
+            indexRepo.documents(kbId)
+                .catch { e ->
+                    MineLog.w(TAG, "观察知识库文档流失败: kbId=$kbId", e)
+                    _uiState.update { it.copy(docsLoaded = true) }
+                    notifyError(e, "加载文档列表失败，请重试")
+                }
+                .collect { docs -> _uiState.update { it.copy(docs = docs, docsLoaded = true) } }
         }
     }
 
@@ -120,26 +162,56 @@ class KnowledgeDetailViewModel(
         val kbId = _uiState.value.kbId
         if (kbId.isBlank()) return
         viewModelScope.launch {
-            indexRepo.importFile(kbId, fileName, mime, bytes)
-            refreshStaleCount()
+            try {
+                indexRepo.importFile(kbId, fileName, mime, bytes)
+                refreshStaleCount()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "导入知识库文件失败: kbId=$kbId, file=$fileName", e)
+                notifyError(e, "导入文件失败，请重试")
+            }
         }
     }
 
     fun onRenameDocument(docId: String, name: String) {
-        viewModelScope.launch { indexRepo.renameDocument(docId, name) }
+        viewModelScope.launch {
+            try {
+                indexRepo.renameDocument(docId, name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "重命名文档失败: docId=$docId", e)
+                notifyError(e, "重命名文档失败，请重试")
+            }
+        }
     }
 
     fun onRetryDocument(docId: String) {
         viewModelScope.launch {
-            indexRepo.retryDocument(docId)
-            refreshStaleCount()
+            try {
+                indexRepo.retryDocument(docId)
+                refreshStaleCount()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "重试索引文档失败: docId=$docId", e)
+                notifyError(e, "重试索引失败，请重试")
+            }
         }
     }
 
     fun onDeleteDocument(docId: String) {
         viewModelScope.launch {
-            indexRepo.deleteDocument(docId)
-            refreshStaleCount()
+            try {
+                indexRepo.deleteDocument(docId)
+                refreshStaleCount()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "删除文档失败: docId=$docId", e)
+                notifyError(e, "删除文档失败，请重试")
+            }
         }
     }
 
@@ -147,8 +219,15 @@ class KnowledgeDetailViewModel(
         val kbId = _uiState.value.kbId
         if (kbId.isBlank()) return
         viewModelScope.launch {
-            indexRepo.rebuild(kbId)
-            refreshStaleCount()
+            try {
+                indexRepo.rebuild(kbId)
+                refreshStaleCount()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "重建知识库索引失败: kbId=$kbId", e)
+                notifyError(e, "重建索引失败，请重试")
+            }
         }
     }
 
@@ -162,31 +241,52 @@ class KnowledgeDetailViewModel(
 
     private fun saveNow() {
         saveJob?.cancel()
+        saveJob = null
         viewModelScope.launch { persist() }
     }
 
-    // 以库中现值为底、UI 态覆盖配置项（名称清空时保留原名，不允许存空名）
+    // 以库中现值为底、UI 态覆盖配置项（名称清空时保留原名，不允许存空名）；Mutex 串行化防止竞态覆盖。
     private suspend fun persist() {
-        val s = _uiState.value
-        if (s.kbId.isBlank()) return
-        val kb = knowledgeBaseRepo.getById(s.kbId) ?: return
-        knowledgeBaseRepo.upsert(
-            kb.copy(
-                name = s.name.trim().ifBlank { kb.name },
-                embeddingModelId = s.embeddingModelId,
-                rerankModelId = s.rerankModelId,
-                topK = s.topK,
-                threshold = s.threshold,
-                dimensions = s.dimensionsText.toIntOrNull()?.takeIf { it > 0 },
-            )
-        )
-        refreshStaleCount()
+        saveMutex.withLock {
+            val s = _uiState.value
+            if (s.kbId.isBlank()) return
+            try {
+                val kb = knowledgeBaseRepo.getById(s.kbId) ?: return
+                knowledgeBaseRepo.upsert(
+                    kb.copy(
+                        name = s.name.trim().ifBlank { kb.name },
+                        embeddingModelId = s.embeddingModelId,
+                        rerankModelId = s.rerankModelId,
+                        topK = s.topK,
+                        threshold = s.threshold,
+                        dimensions = s.dimensionsText.toIntOrNull()?.takeIf { it > 0 },
+                    ),
+                )
+                refreshStaleCount()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "保存知识库配置失败: kbId=${s.kbId}", e)
+                notifyError(e, "保存知识库配置失败，请重试")
+            }
+        }
     }
 
     private suspend fun refreshStaleCount() {
         val kbId = _uiState.value.kbId
         if (kbId.isBlank()) return
-        val count = indexRepo.staleCount(kbId)
+        val count = try {
+            indexRepo.staleCount(kbId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w(TAG, "统计陈旧分块失败: kbId=$kbId", e)
+            return
+        }
         _uiState.update { it.copy(staleCount = count) }
+    }
+
+    private companion object {
+        const val TAG = "KnowledgeDetailViewModel"
     }
 }

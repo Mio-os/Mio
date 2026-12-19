@@ -9,8 +9,11 @@ import com.mine.mio.core.domain.generation.AdvancedImageGenerationService
 import com.mine.mio.core.domain.repository.*
 import com.mine.mio.core.model.generation.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.*
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.DynamicTest
@@ -132,4 +135,36 @@ class AdvancedImageProfilesViewModelTest {
             } finally { vm.viewModelScope.cancel() }
         } } finally { Dispatchers.resetMain() }
     } }
+
+    @Test
+    fun profilesFlowFailureFallsBackToEmptyAndEmitsErrorEvent() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val failingRepo = object : AdvancedImageProfileRepository {
+            override val profiles: Flow<List<AdvancedImageProfile>> = flow { throw IllegalStateException("image 500") }
+            override suspend fun access(id: String): AdvancedImageAccess? = null
+            override suspend fun save(profile: AdvancedImageProfile, apiKey: String) = Unit
+            override suspend fun delete(id: String) = Unit
+        }
+        val noNetwork = object : AdvancedImageGenerationRepository {
+            override suspend fun <T> consume(
+                access: AdvancedImageAccess,
+                prompt: String,
+                aspectRatio: String,
+                deliver: suspend (ImageBytes) -> T,
+            ): T = error("unused")
+        }
+        val vm = AdvancedImageProfilesViewModel(failingRepo, AdvancedImageGenerationService(failingRepo, noNetwork))
+        try {
+            val notices = mutableListOf<AppSnackbarNotice>()
+            val eventJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.toList(notices) }
+            val listJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.profiles.toList(mutableListOf()) }
+            assertEquals(emptyList<AdvancedImageProfile>(), vm.profiles.value)
+            assertEquals(listOf(AppSnackbarNotice("image 500", AppSnackbarType.Error)), notices)
+            eventJob.cancel()
+            listJob.cancel()
+        } finally {
+            vm.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
 }

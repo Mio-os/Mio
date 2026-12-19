@@ -70,7 +70,7 @@ private fun WebSearchSettingsContent(
             )
             state.status?.let { Text(it) }
         } else if (!state.loading) {
-            Text("此服务已删除")
+            Text(state.status ?: "此服务已删除")
         }
     }
 }

@@ -7,9 +7,12 @@ import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,43 +36,83 @@ class LocalToolsDetailViewModel(
     val overrides: StateFlow<Map<String, String>> = _overrides.asStateFlow()
 
     private val saveJobs = mutableMapOf<String, Job>()
+    private val pendingDescriptions = mutableMapOf<String, String>()
+    private var loadJob: Job? = null
 
     init {
         viewModelScope.launch {
-            val stored = descriptionRepo.overrides.first()
-            _overrides.update { stored + it }
+            try {
+                val stored = descriptionRepo.overrides.first()
+                _overrides.update { stored + it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "读取工具描述覆盖失败", e)
+            }
         }
     }
 
     // 载入某工具组的工具清单（先同步读缓存，再异步对齐当前节点最新目录）。
     fun load(groupId: String) {
         _tools.value = catalog.all().filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
-        viewModelScope.launch {
-            runCatching { catalog.currentTools() }
-                .onSuccess { latest ->
-                    _tools.value = latest.filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
-                }
-                .onFailure { err -> MineLog.w("LocalToolsDetailVM", "刷新工具组 $groupId 失败: ${err.message}") }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            try {
+                val latest = catalog.currentTools()
+                _tools.value = latest.filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Exception) {
+                MineLog.w(TAG, "刷新工具组 $groupId 失败: ${err.message}", err)
+            }
         }
     }
 
     override fun onCleared() {
-        val pending = saveJobs.keys.associateWith { _overrides.value.getValue(it) }
+        val pending = pendingDescriptions.toMap()
+        pendingDescriptions.clear()
+        saveJobs.values.forEach { it.cancel() }
+        saveJobs.clear()
         if (pending.isNotEmpty()) {
-            CoroutineScope(Dispatchers.IO).launch {
-                pending.forEach { (toolName, description) -> descriptionRepo.setOverride(toolName, description) }
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                pending.forEach { (toolName, description) ->
+                    try {
+                        descriptionRepo.setOverride(toolName, description)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w(TAG, "onCleared 冲刷工具描述失败: tool=$toolName", e)
+                    }
+                }
             }
         }
+        super.onCleared()
     }
 
     // 编辑某工具的「给模型的描述」：先即时回显，再防抖落盘。
     fun onDescriptionChange(toolName: String, text: String) {
         _overrides.update { it + (toolName to text) }
+        pendingDescriptions[toolName] = text
         saveJobs.remove(toolName)?.cancel()
-        saveJobs[toolName] = viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             delay(300)
-            descriptionRepo.setOverride(toolName, text)
-            saveJobs.remove(toolName)
+            try {
+                descriptionRepo.setOverride(toolName, text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "保存工具描述失败: tool=$toolName", e)
+            }
+            if (saveJobs[toolName] === coroutineContext[Job]) {
+                if (pendingDescriptions[toolName] == text) pendingDescriptions.remove(toolName)
+                saveJobs.remove(toolName)
+            }
         }
+        saveJobs[toolName] = job
+        job.start()
+    }
+
+    private companion object {
+        const val TAG = "LocalToolsDetailVM"
     }
 }

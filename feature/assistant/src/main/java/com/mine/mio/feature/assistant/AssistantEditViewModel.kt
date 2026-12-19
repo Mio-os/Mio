@@ -4,27 +4,69 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-// 助手角色卡字段编辑 VM（角色卡 / 备用开场白子页共用）：setter 即改即落库，无保存按钮。
+// 助手角色卡字段编辑 VM（角色卡 / 备用开场白子页共用）：setter 即改即串行落库，最新态防乱序覆盖，退出安全刷尾。
 class AssistantEditViewModel(
     private val assistantRepo: AssistantRepository,
+    private val flushDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
     val assistant: StateFlow<Assistant?> = _assistant.asStateFlow()
 
+    private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val errors: SharedFlow<String> = _errors.asSharedFlow()
+
+    private val stateLock = Any()
+    private val saveMutex = Mutex()
+    private var editRevision = 0L
+    private var persistedRevision = 0L
+    private var pendingSave: Assistant? = null
+    private var flushing = false
+
+    private fun hasUnsavedLocked(): Boolean =
+        flushing || pendingSave != null || editRevision > persistedRevision
+
     fun load(assistantId: String) {
+        val startRevision = synchronized(stateLock) {
+            if (hasUnsavedLocked()) return
+            editRevision
+        }
         viewModelScope.launch {
-            _assistant.value = assistantRepo.getById(assistantId)
+            try {
+                val loaded = assistantRepo.getById(assistantId)
+                val canApply = synchronized(stateLock) {
+                    !hasUnsavedLocked() && editRevision == startRevision
+                }
+                if (canApply) {
+                    _assistant.value = loaded
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "load assistant failed: id=$assistantId", e)
+                _errors.tryEmit(formatAssistantError(e, "加载助手失败"))
+            }
         }
     }
 
     // 首帧兜底：详情页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
-    // load() 到场以库真值接管。
+    // load() 到场时仅在无在途/未落库编辑且修订号未推进时以库真值接管。
     fun seed(assistant: Assistant) {
         if (_assistant.value != null) return
         _assistant.value = assistant
@@ -35,7 +77,82 @@ class AssistantEditViewModel(
         val updated = transform(current)
         if (updated == current) return
         _assistant.value = updated
-        viewModelScope.launch { assistantRepo.upsert(updated) }
+        val shouldLaunch = synchronized(stateLock) {
+            editRevision += 1
+            pendingSave = updated
+            if (flushing) {
+                false
+            } else {
+                flushing = true
+                true
+            }
+        }
+        if (shouldLaunch) {
+            viewModelScope.launch { flushPending() }
+        }
+    }
+
+    private suspend fun flushPending() {
+        try {
+            saveMutex.withLock {
+                while (true) {
+                    val snapshot = synchronized(stateLock) {
+                        val next = pendingSave
+                        if (next != null) {
+                            pendingSave = null
+                            next to editRevision
+                        } else {
+                            flushing = false
+                            null
+                        }
+                    } ?: break
+                    val (toSave, revision) = snapshot
+                    try {
+                        assistantRepo.upsert(toSave)
+                        synchronized(stateLock) {
+                            if (revision > persistedRevision) {
+                                persistedRevision = revision
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        synchronized(stateLock) {
+                            if (pendingSave == null) {
+                                pendingSave = _assistant.value ?: toSave
+                            }
+                        }
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w(TAG, "save assistant failed: id=${toSave.id}", e)
+                        _errors.tryEmit(formatAssistantError(e, "保存助手失败"))
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            synchronized(stateLock) { flushing = false }
+            throw e
+        }
+    }
+
+    override fun onCleared() {
+        val unsaved = synchronized(stateLock) {
+            val latest = if (editRevision > persistedRevision) pendingSave ?: _assistant.value else null
+            pendingSave = null
+            latest
+        }
+        super.onCleared()
+        if (unsaved != null) {
+            CoroutineScope(SupervisorJob() + flushDispatcher).launch {
+                saveMutex.withLock {
+                    try {
+                        assistantRepo.upsert(unsaved)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w(TAG, "flush assistant on clear failed: id=${unsaved.id}", e)
+                    }
+                }
+            }
+        }
     }
 
     fun onNameChange(value: String) = update { it.copy(name = value) }
@@ -67,5 +184,9 @@ class AssistantEditViewModel(
         } else {
             it
         }
+    }
+
+    private companion object {
+        const val TAG = "AssistantEditViewModel"
     }
 }

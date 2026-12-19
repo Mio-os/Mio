@@ -1,5 +1,6 @@
 package com.mine.mio.feature.memory
 
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
 import com.mine.mio.core.model.MemoryScope
@@ -14,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -142,5 +144,35 @@ class ScopedMemoryViewModelDragTest {
         repo.emitFiles(MemoryScope.global(), listOf(mem("p2", 0).copy(updatedAt = 3L), mem("p1", 1)))
         assertEquals(listOf("p2", "p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
         assertEquals(3L, vm.shownByCategory.value[MemoryCategory.PROFILE]?.first()?.updatedAt)
+    }
+
+    @Test
+    fun `拖拽保存远端失败不崩溃且回滚顺序并提示错误`() = runTest {
+        val repo = FakeMemoryRepository().apply {
+            reorderError = IllegalStateException("HTTP 500")
+        }
+        val vm = vm(repo)
+        subscribe(vm)
+        vm.bind(MemoryScope.global())
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0), mem("p2", 1)))
+
+        vm.onMove(0, 1)
+        assertEquals(listOf("p2", "p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
+
+        vm.onDragFinished()
+
+        assertEquals(
+            listOf("p1", "p2"),
+            vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name },
+            "远端排序失败后必须回滚到原顺序且不得崩溃",
+        )
+        val notice = vm.message.value
+        assertNotNull(notice, "失败后必须弹出错误提示")
+        assertEquals(AppSnackbarType.Error, notice?.type)
+        assertTrue(notice!!.message.contains("HTTP 500"))
+
+        // 失败后闸门必须复位，后续仓库更新照常进入 UI
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0), mem("p2", 1), mem("p3", 2)))
+        assertEquals(listOf("p1", "p2", "p3"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
     }
 }

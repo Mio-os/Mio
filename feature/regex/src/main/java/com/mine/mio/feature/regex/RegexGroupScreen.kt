@@ -60,34 +60,34 @@ internal fun RegexGroupScreenContent(
             // 页签形态骨架不代管滚动：本件自建滚动 + 页签条避让（工作区容器同款）
             scrollable = true,
         )
-        RegexGroupMenuSheet(
-            menuFor = menuFor,
-            groups = uiState.groups,
-            onExport = onExport,
-            onRenameRequest = { renameFor = it },
-            onDeleteRequest = { deleteFor = it },
-            onDismiss = { menuFor = null },
-        )
-        RegexGroupRenameHost(renameFor = renameFor, onRename = onRename, onDismiss = { renameFor = null })
-        RegexGroupDeleteDialog(deleteFor = deleteFor, onDismiss = { deleteFor = null }, onDelete = onDelete)
-        return
+    } else {
+        SettingsPage(
+            title = stringResource(R.string.regex_group_title),
+            onBack = onBack,
+            topBarActions = {
+                IconButton(onClick = onCreateClick) {
+                    Icon(
+                        imageVector = AppIcons.Add,
+                        contentDescription = stringResource(R.string.regex_group_create_title),
+                    )
+                }
+            },
+            contentScrollable = !uiState.loaded || uiState.groups.isNotEmpty(),
+        ) {
+            RegexGroupBody(uiState = uiState, onGroupClick = onGroupClick, onMore = { menuFor = it })
+        }
     }
 
-    SettingsPage(
-        title = stringResource(R.string.regex_group_title),
-        onBack = onBack,
-        topBarActions = {
-            IconButton(onClick = onCreateClick) {
-                Icon(
-                    imageVector = AppIcons.Add,
-                    contentDescription = stringResource(R.string.regex_group_create_title),
-                )
-            }
-        },
-        contentScrollable = !uiState.loaded || uiState.groups.isNotEmpty(),
-    ) {
-        RegexGroupBody(uiState = uiState, onGroupClick = onGroupClick, onMore = { menuFor = it })
-    }
+    RegexGroupMenuSheet(
+        menuFor = menuFor,
+        groups = uiState.groups,
+        onExport = onExport,
+        onRenameRequest = { renameFor = it },
+        onDeleteRequest = { deleteFor = it },
+        onDismiss = { menuFor = null },
+    )
+    RegexGroupRenameHost(renameFor = renameFor, onRename = onRename, onDismiss = { renameFor = null })
+    RegexGroupDeleteDialog(deleteFor = deleteFor, onDismiss = { deleteFor = null }, onDelete = onDelete)
 }
 
 // 正则组列表体（无骨架，供独立页与「提示注入」页签共用）

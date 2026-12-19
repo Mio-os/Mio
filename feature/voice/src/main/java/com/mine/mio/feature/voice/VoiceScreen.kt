@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.VoiceKind
 import com.mine.mio.core.model.VoiceProfile
@@ -34,6 +35,11 @@ fun VoiceProfileDialogs(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingOpenProfile by viewModel.pendingOpenProfile.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { snackbar.show(it) }
+    }
 
     // 新建成功后自动进配置页
     LaunchedEffect(pendingOpenProfile) {

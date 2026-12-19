@@ -116,6 +116,34 @@ class VideoCreationModelTest {
         } finally { Dispatchers.resetMain() }
     }
 
+    @Test fun autoCleanupFailureDoesNotCrashAndOrphanedTrackedTaskClearsSavedKey() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val tasks = MutableStateFlow<List<VideoTask>>(emptyList())
+            val saved = SavedStateHandle(mapOf("video.activeTask" to "orphan-1"))
+            val service = fakeService(
+                tasks = tasks,
+                onSubmit = { profileId, prompt, owner, operation ->
+                    VideoTask(operation, owner, prompt, profileId, VideoPhase.PENDING, "", 1L, 0)
+                },
+                onRemove = { throw java.io.IOException("remove 500") },
+            )
+            val vm = VideoCreationModel(service, fakeProfiles(), saved)
+            runCurrent()
+
+            assertNull(saved.get<String>("video.activeTask"), "孤儿任务消失后必须清理 SavedStateHandle 键")
+            assertFalse(vm.busy.value)
+
+            // 失败任务自动清理抛异常时不得崩溃应用
+            tasks.value = listOf(
+                VideoTask("dead-1", "library", "海浪", "video", VideoPhase.FAILED, "生成失败", 2L, 0),
+            )
+            runCurrent()
+            assertFalse(vm.busy.value)
+            assertEquals(CreationFeedback.Failure("生成失败"), vm.feedback.value)
+        } finally { Dispatchers.resetMain() }
+    }
+
     private fun fakeProfiles() = object : VideoProfileRepository {
         override val profiles = flowOf(listOf(VideoProfile("video", "测试", wireId = "ep-test")))
         override suspend fun access(id: String) = null
