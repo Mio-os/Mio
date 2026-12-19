@@ -281,14 +281,31 @@ export function applyDisplayRegex(
 
     const startedAt = performance.now();
     let after: string;
+    let outputOverflowed = false;
     try {
       rx.lastIndex = 0;
       const template = script.replaceString ?? "";
-      after = current.replace(rx, (...args: unknown[]) =>
-        buildReplacement(template, args, script.trimStrings),
-      );
+      let estimatedLen = 0;
+      let lastEnd = 0;
+      after = current.replace(rx, (...args: unknown[]) => {
+        const lastArg = args[args.length - 1];
+        const hasNamed =
+          typeof lastArg === "object" && lastArg !== null && !Array.isArray(lastArg);
+        const offsetIdx = hasNamed ? args.length - 3 : args.length - 2;
+        const matchStr = typeof args[0] === "string" ? args[0] : "";
+        const offset = typeof args[offsetIdx] === "number" ? args[offsetIdx] : lastEnd;
+        const rep = buildReplacement(template, args, script.trimStrings);
+        estimatedLen += Math.max(0, offset - lastEnd) + rep.length;
+        lastEnd = offset + matchStr.length;
+        if (estimatedLen > MAX_OUTPUT_CHARS) {
+          outputOverflowed = true;
+          throw new Error("DISPLAY_REGEX_OUTPUT_BUDGET");
+        }
+        return rep;
+      });
     } catch {
-      // 单条坏规则安全跳过，保留前序合法规则产物
+      // 单条坏规则或超输出预算规则安全跳过，保留前序合法规则产物
+      if (outputOverflowed) continue;
       continue;
     }
     const elapsedMs = performance.now() - startedAt;

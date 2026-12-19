@@ -1,8 +1,11 @@
-use fancy_regex::Regex as FancyRegex;
+use fancy_regex::{Regex as FancyRegex, RegexBuilder as FancyRegexBuilder};
 use mio_model::{RegexPlacement, RegexScope, RegexScript};
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
+
+const REGEX_BACKTRACK_LIMIT: usize = 100_000;
+const REGEX_DELEGATE_SIZE_LIMIT_BYTES: usize = 4 * 1024 * 1024;
 
 static GROUP_REF_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\$(\d+)|\$<([^>]+)>").unwrap());
@@ -127,9 +130,13 @@ impl RegexEngine {
                 continue;
             };
 
-            let after = match apply_matches(&current, &compiled, s, &mut macro_eval) {
+            let max_out = budget.map(|b| b.max_output_chars);
+            let after = match apply_matches(&current, &compiled, s, max_out, &mut macro_eval) {
                 Ok(v) => v,
                 Err(err) => {
+                    if err == WHY_BUDGET_OUTPUT {
+                        degraded = true;
+                    }
                     applied.push(RegexApplied {
                         name: s.name.clone(),
                         ok: false,
@@ -228,7 +235,10 @@ fn compile_pattern(pat: &str) -> Result<CompiledRegex, String> {
                 } else {
                     format!("(?{inline}){body}")
                 };
-                let rx = FancyRegex::new(&final_pat)
+                let rx = FancyRegexBuilder::new(&final_pat)
+                    .backtrack_limit(REGEX_BACKTRACK_LIMIT)
+                    .delegate_size_limit(REGEX_DELEGATE_SIZE_LIMIT_BYTES)
+                    .build()
                     .map_err(|e| format!("正则表达式语法错误：{e}"))?;
                 return Ok(CompiledRegex {
                     rx,
@@ -238,7 +248,11 @@ fn compile_pattern(pat: &str) -> Result<CompiledRegex, String> {
         }
     }
 
-    let rx = FancyRegex::new(pat).map_err(|e| format!("正则表达式语法错误：{e}"))?;
+    let rx = FancyRegexBuilder::new(pat)
+        .backtrack_limit(REGEX_BACKTRACK_LIMIT)
+        .delegate_size_limit(REGEX_DELEGATE_SIZE_LIMIT_BYTES)
+        .build()
+        .map_err(|e| format!("正则表达式语法错误：{e}"))?;
     Ok(CompiledRegex { rx, global: false })
 }
 
@@ -257,10 +271,24 @@ fn validate_regex_flags(flags: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn push_bounded(out: &mut String, out_chars: &mut usize, seg: &str, max_out: Option<usize>) -> Result<(), String> {
+    let added = seg.chars().count();
+    let next = out_chars.saturating_add(added);
+    if let Some(limit) = max_out {
+        if next > limit {
+            return Err(WHY_BUDGET_OUTPUT.to_string());
+        }
+    }
+    out.push_str(seg);
+    *out_chars = next;
+    Ok(())
+}
+
 fn apply_matches<F>(
     text: &str,
     compiled: &CompiledRegex,
     script: &RegexScript,
+    max_output_chars: Option<usize>,
     macro_eval: &mut Option<F>,
 ) -> Result<String, String>
 where
@@ -270,25 +298,32 @@ where
         let Some(caps) = compiled.rx.captures(text).map_err(|e| e.to_string())? else {
             return Ok(text.to_string());
         };
-        let m = caps.get(0).unwrap();
+        let Some(m) = caps.get(0) else {
+            return Ok(text.to_string());
+        };
         let rep = build_replacement(script, &caps, macro_eval);
-        let mut out = String::with_capacity(text.len());
-        out.push_str(&text[..m.start()]);
-        out.push_str(&rep);
-        out.push_str(&text[m.end()..]);
+        let mut out = String::with_capacity(text.len().min(64 * 1024));
+        let mut out_chars = 0usize;
+        push_bounded(&mut out, &mut out_chars, &text[..m.start()], max_output_chars)?;
+        push_bounded(&mut out, &mut out_chars, &rep, max_output_chars)?;
+        push_bounded(&mut out, &mut out_chars, &text[m.end()..], max_output_chars)?;
         return Ok(out);
     }
 
-    let mut out = String::with_capacity(text.len());
+    let mut out = String::with_capacity(text.len().min(64 * 1024));
+    let mut out_chars = 0usize;
     let mut last = 0usize;
     for cap_res in compiled.rx.captures_iter(text) {
         let caps = cap_res.map_err(|e| e.to_string())?;
-        let m = caps.get(0).unwrap();
-        out.push_str(&text[last..m.start()]);
-        out.push_str(&build_replacement(script, &caps, macro_eval));
+        let Some(m) = caps.get(0) else {
+            continue;
+        };
+        push_bounded(&mut out, &mut out_chars, &text[last..m.start()], max_output_chars)?;
+        let rep = build_replacement(script, &caps, macro_eval);
+        push_bounded(&mut out, &mut out_chars, &rep, max_output_chars)?;
         last = m.end();
     }
-    out.push_str(&text[last..]);
+    push_bounded(&mut out, &mut out_chars, &text[last..], max_output_chars)?;
     Ok(out)
 }
 
@@ -369,5 +404,49 @@ mod tests {
                 .expect_err(&format!("expected error for invalid regex {bad:?}"));
             assert!(!err.is_empty());
         }
+    }
+
+    fn sample_script(id: &str, find_regex: &str, replace_string: String) -> RegexScript {
+        RegexScript {
+            id: id.into(),
+            name: id.into(),
+            owner_assistant_id: None,
+            group_id: None,
+            scope: RegexScope::Global,
+            find_regex: find_regex.into(),
+            replace_string,
+            trim_strings: Vec::new(),
+            placement: Vec::new(),
+            disabled: false,
+            min_depth: None,
+            max_depth: None,
+            sort_order: 0,
+        }
+    }
+
+    #[test]
+    fn global_regex_amplification_aborts_immediately_at_output_budget() {
+        let script = sample_script("amp", "/a/g", "X".repeat(200));
+        let input = "a".repeat(2000);
+        let budget = RegexRunBudget {
+            max_input_chars: 10_000,
+            max_output_chars: 1000,
+        };
+        let res = RegexEngine::run::<fn(&str) -> String>(&input, &[script], None, None, Some(budget), None);
+        assert!(res.degraded);
+        assert_eq!(res.text, input);
+        assert_eq!(res.applied.len(), 1);
+        assert_eq!(res.applied[0].why.as_deref(), Some(WHY_BUDGET_OUTPUT));
+    }
+
+    #[test]
+    fn catastrophic_backtracking_regex_fails_closed_within_backtrack_limit() {
+        // 使用回引用强制 fancy-regex 走回溯引擎并触发超限保护
+        let script = sample_script("redos", r"/^(a+)+\1$/", "hit".into());
+        let input = format!("{}!", "a".repeat(40));
+        let res = RegexEngine::run::<fn(&str) -> String>(&input, &[script], None, None, Some(RegexRunBudget::default()), None);
+        assert_eq!(res.text, input);
+        assert_eq!(res.applied.len(), 1);
+        assert!(!res.applied[0].ok);
     }
 }

@@ -63,7 +63,11 @@ class RegexEngine {
             val scriptStart = if (gate == null) 0L else System.nanoTime()
             val after: String
             try {
-                after = applyMatches(current, compiled, s, macroEval)
+                after = applyMatches(current, compiled, s, macroEval, maxOutputChars = budget?.maxOutputChars)
+            } catch (_: RegexOutputLimitException) {
+                gate?.markOutputDegraded()
+                applied += RegexApplied(s.name, ok = false, why = WHY_BUDGET_OUTPUT)
+                continue
             } catch (e: Exception) {
                 applied += RegexApplied(s.name, ok = false, why = e.message ?: e.toString())
                 continue

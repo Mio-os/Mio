@@ -83,6 +83,10 @@ internal class RegexBudgetGate(private val budget: RegexRunBudget) {
         return null
     }
 
+    fun markOutputDegraded() {
+        degraded = true
+    }
+
     // 产物过大闸门：true = 该条脚本作废，主循环 continue 下一条
     fun outputTooLarge(after: String): Boolean {
         val over = after.length > budget.maxOutputChars
