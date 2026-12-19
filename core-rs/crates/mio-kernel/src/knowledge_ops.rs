@@ -277,10 +277,10 @@ impl KnowledgePipeline {
 
         let mut indexing_guard = IndexingStatusGuard::new(self.store.clone(), doc_id.to_string());
 
-        let kb_for_fts = kb_id.clone();
+        let doc_for_fts = doc_id.to_string();
         if let Err(err) = self
             .store
-            .run_blocking(move |k| k.rebuild_base(&kb_for_fts))
+            .run_blocking(move |k| k.rebuild_document_fts(&doc_for_fts))
             .await
             .map_err(|e| e.to_string())
         {
