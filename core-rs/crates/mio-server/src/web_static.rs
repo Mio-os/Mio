@@ -140,20 +140,20 @@ fn percent_decode(input: &str) -> Option<String> {
 }
 
 async fn respond_file(path: &Path, head_only: bool, immutable: bool) -> Response {
-    let (content_len, body) = if head_only {
-        let Ok(meta) = tokio::fs::metadata(path).await else {
-            return StatusCode::NOT_FOUND.into_response();
-        };
-        if !meta.is_file() {
-            return StatusCode::NOT_FOUND.into_response();
-        }
-        (meta.len(), Body::empty())
+    let Ok(meta) = tokio::fs::metadata(path).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if !meta.is_file() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let content_len = meta.len();
+    let body = if head_only {
+        Body::empty()
     } else {
-        let bytes = match tokio::fs::read(path).await {
-            Ok(b) => b,
+        match crate::routes::files::stream_file_range(path.to_path_buf(), 0, content_len).await {
+            Ok(stream_body) => stream_body,
             Err(_) => return StatusCode::NOT_FOUND.into_response(),
-        };
-        (bytes.len() as u64, Body::from(bytes))
+        }
     };
     let mime = mime_for_path(path);
     let cache = if immutable {

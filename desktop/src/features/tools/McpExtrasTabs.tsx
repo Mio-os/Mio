@@ -328,7 +328,7 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
       const res = await run.client.readMcpResource(server, uri);
       applyForServer(() => {
         setPreviewUri(uri);
-        setPreviewBody(res.html || "（空内容）");
+        setPreviewBody(res.html || "暂无");
       });
     } catch (e) {
       applyForServer(() => onError(e instanceof Error ? e.message : String(e)));

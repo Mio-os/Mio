@@ -352,7 +352,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 subtitle={selection.skill.description || "系统只读内置技能"}
               />
               <pre className="mio-scroll-reserved max-h-[460px] select-text whitespace-pre-wrap rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-4 font-mono text-[12px] leading-relaxed text-[var(--mio-text)]">
-                {selection.content || "（空内容）"}
+                {selection.content || "暂无"}
               </pre>
             </CardGroup>
           ) : selection?.kind === "catalog" ? (
