@@ -22,6 +22,7 @@ const WHOLE_STORE_RE = /\buse[A-Z][A-Za-z]+Store\s*\(\s*\)/;
 const HARDCODED_ASSET_PATH_RE = /["'`]\/(?:icons|pet_packs)\//;
 const SILENT_CATCH_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
 const RAW_STORAGE_RE = /\b(?:localStorage|sessionStorage)\./;
+const NUMBER_SNAPBACK_RE = /\b(?:Number|parseInt|parseFloat)\s*\([^)]*\.value[^)]*\)\s*\|\|/;
 
 const SETTINGS_MODAL_MODULES = new Set([
   "settings",
@@ -61,6 +62,7 @@ const results = {
   silentCatchLeaks: [],
   scrollJankLeaks: [],
   rawStorageLeaks: [],
+  numberSnapbackLeaks: [],
 };
 
 /**
@@ -278,6 +280,10 @@ function walk(dir) {
     if (rel !== "store/safeStorage.ts" && RAW_STORAGE_RE.test(code)) {
       results.rawStorageLeaks.push(rel);
     }
+    // 21. 禁止受控数值输入框写 `Number(e.target.value) || N`（退格清空会立刻回弹默认值，改用字符串草稿态）
+    if (NUMBER_SNAPBACK_RE.test(code)) {
+      results.numberSnapbackLeaks.push(rel);
+    }
   }
 }
 
@@ -295,5 +301,5 @@ if (isMain) {
     console.error("DESKTOP ARCHITECTURE GATES FAILED");
     process.exit(1);
   }
-  console.log("ALL 20 DESKTOP ARCHITECTURE GATES PASSED");
+  console.log("ALL 21 DESKTOP ARCHITECTURE GATES PASSED");
 }

@@ -25,7 +25,7 @@
 | **外观引擎、外壳与 Web 锁屏** | [appearance-shell-and-web-auth.md](architecture/appearance-shell-and-web-auth.md) | ✅ 骨相×面料×色彩三层纯函数合成、Android/Desktop 公共弹窗与双壳响应式布局、同端口 Web 静态托管 + `HttpOnly` Cookie 锁屏鉴权与桌宠外壳已落地 |
 | **Android JNI 与远端同步层** | [android-jni-and-client-remote.md](architecture/android-jni-and-client-remote.md) | ✅ `mio-ffi` 句柄表 + 7 域 JNI 反向插头桥、Android `core:remote` 多节点热切与 5 域快照防覆盖、Desktop/Web 唯一 `HttpTransport` 与 Zustand 分域状态簇已落地 |
 | **多模态创作、媒体与语音** | [creation-media-and-voice.md](architecture/creation-media-and-voice.md) | ✅ 生图/生视频/ComfyUI 后台 Worker、R2 回源与 `MediaResolver`、6 ASR / 11 TTS 及 Android 音频插头文件簇已落地 |
-| **桌面端外壳、状态簇与门禁** | [desktop-shell-and-stores.md](architecture/desktop-shell-and-stores.md) | ✅ Tauri Sidecar RAII 托管、双端响应外壳、16 业务特征域、Zustand 状态簇（含内存封顶）与 20 项架构门禁已落地 |
+| **桌面端外壳、状态簇与门禁** | [desktop-shell-and-stores.md](architecture/desktop-shell-and-stores.md) | ✅ Tauri Sidecar RAII 托管、双端响应外壳、16 业务特征域、Zustand 状态簇（含内存封顶）与 21 项架构门禁已落地 |
 | **Android 宿主、共享组件与模块** | [android-feature-modules-and-di.md](architecture/android-feature-modules-and-di.md) | ✅ `:app` 启动/DI/Nav3/保活簇、10 个 `:client:*` 共享模块、6 个 Android 原生插头与 25 个自治 `:feature:*` 模块已落地 |
 | **宿主机浏览器、设备与桌宠** | [browser-device-and-pets.md](architecture/browser-device-and-pets.md) | ✅ Desktop CDP / Android WebView 浏览器、Win32 UIA / Android 无障碍与虚拟副屏、以及双端互斥桌宠运行时文件簇已落地 |
 | **Client-Server 协议与契约** | [api-and-protocol.md](specs/api-and-protocol.md) · [contracts.json](specs/contracts.json) | ✅ 19 项节点能力、32 项 SSE `invalidate` 作用域与线协议枚举三方机器锁死 |
@@ -52,7 +52,7 @@
 - [三层外观引擎、双端外壳、桌宠与 Web 锁屏鉴权（按功能文件簇映射）](architecture/appearance-shell-and-web-auth.md)
 - [Android 同进程 Rust JNI 桥接与双端远端同步层（按功能文件簇映射）](architecture/android-jni-and-client-remote.md)
 - [多模态创作、媒体存储与语音链路（按功能文件簇映射）](architecture/creation-media-and-voice.md)
-- [桌面端外壳、Zustand 状态簇与 20 项架构门禁（按功能文件簇映射）](architecture/desktop-shell-and-stores.md)
+- [桌面端外壳、Zustand 状态簇与 21 项架构门禁（按功能文件簇映射）](architecture/desktop-shell-and-stores.md)
 - [Android 应用壳、共享客户端组件与 25 个自治业务模块（按功能文件簇映射）](architecture/android-feature-modules-and-di.md)
 - [宿主机浏览器、设备自动化与双宿主桌宠运行时（按功能文件簇映射）](architecture/browser-device-and-pets.md)
 
