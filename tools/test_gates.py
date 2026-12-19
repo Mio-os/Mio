@@ -319,6 +319,35 @@ class DevCachePrunerTests(unittest.TestCase):
             self.assertTrue(rel.exists(), "release/ binary must never be touched")
 
 
+class HygieneH10LatestRunCatchingTests(unittest.TestCase):
+    def test_h10_blocks_raw_run_catching_inside_map_latest_and_allows_suspend_or_close(self) -> None:
+        import hygiene_gate as hg
+
+        bad = """
+        fun observe(flow: Flow<Unit>) = flow.mapLatest {
+            runCatching { api.fetchRuns() }.getOrDefault(emptyList())
+        }
+        """
+        errs: list[str] = []
+        hg._check_latest_run_catching("app/src/main/Test.kt", bad, errs)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("hygieneGate[H10]", errs[0])
+
+        good = """
+        fun observe(flow: Flow<Unit>) = flow.collectLatest {
+            val res = runSuspendCatching { api.fetchRuns() }.getOrDefault(emptyList())
+            try {
+                emit(res)
+            } finally {
+                runCatching { attached?.close() }
+            }
+        }
+        """
+        ok_errs: list[str] = []
+        hg._check_latest_run_catching("app/src/main/Test.kt", good, ok_errs)
+        self.assertEqual(ok_errs, [])
+
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     result = unittest.TextTestRunner(verbosity=2).run(suite)

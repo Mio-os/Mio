@@ -23,6 +23,9 @@ Prevents recurring small detail regressions across Rust & Kotlin:
       directly (lacks connect/request timeouts; use `reqwest::Client::builder().connect_timeout(...).timeout(...)`).
   H9. Kotlin `core/remote/src/main/` production code must NOT wrap suspending `client.*(...)` RPC calls
       in raw `runCatching { ... }` (swallows `CancellationException`; use `runSuspendCatching { ... }`).
+  H10. Kotlin production code must NOT use raw `runCatching { ... }` inside `mapLatest`/`flatMapLatest`/`collectLatest`
+       blocks (swallows `*Latest` `CancellationException` and flashes stale/empty UI state; use `runSuspendCatching`
+       or pure `.close()` / `// non-suspend-ok:` for synchronous cleanup).
 """
 
 from __future__ import annotations
@@ -44,6 +47,9 @@ RS_REQWEST_CLIENT_NEW_RE = re.compile(r"\breqwest::Client::new\s*\(\s*\)")
 KT_REMOTE_CLIENT_RPC_RE = re.compile(
     r"\bclient\.(?:get|getOrNull|getBytesOrNull|post|postEmpty|postBytesForJson|put|patch|delete|downloadToFile)\s*(?:<[^()\n]+>)?\s*\("
 )
+KT_LATEST_OP_RE = re.compile(r"\b(mapLatest|flatMapLatest|collectLatest)\s*\{")
+KT_RAW_RUN_CATCHING_RE = re.compile(r"(?<![A-Za-z0-9_])runCatching\s*\{")
+KT_PURE_CLOSE_RE = re.compile(r"^\s*[A-Za-z0-9_.?]+\.close\(\s*\)\s*$")
 
 
 def _find_matching_brace(text: str, open_pos: int) -> int:
@@ -538,6 +544,31 @@ def _check_remote_suspend_run_catching(rel: str, text: str, errors: list[str]) -
             )
 
 
+def _check_latest_run_catching(rel: str, text: str, errors: list[str]) -> None:
+    for m in KT_LATEST_OP_RE.finditer(text):
+        open_b = m.end() - 1
+        close_b = _find_matching_brace(text, open_b)
+        if close_b < 0:
+            continue
+        body = text[open_b + 1 : close_b]
+        for rm in KT_RAW_RUN_CATCHING_RE.finditer(body):
+            rc_open = open_b + 1 + rm.end() - 1
+            rc_close = _find_matching_brace(text, rc_open)
+            if rc_close < 0:
+                continue
+            rc_body = text[rc_open + 1 : rc_close]
+            if KT_PURE_CLOSE_RE.match(rc_body):
+                continue
+            line_start = text.rfind("\n", 0, open_b + 1 + rm.start()) + 1
+            prev_start = text.rfind("\n", 0, max(0, line_start - 1)) + 1
+            if "non-suspend-ok:" in text[prev_start : rc_close + 1]:
+                continue
+            ln = text[: open_b + 1 + rm.start()].count("\n") + 1
+            errors.append(
+                f"hygieneGate[H10]: {rel}:{ln} `{m.group(1)} {{ ... }}` 内禁止裸用 `runCatching`（会吞掉 `{m.group(1)}` 取消信号 `CancellationException` 致界面闪烁/空态；请改用 `runSuspendCatching`，纯同步清理请标 `// non-suspend-ok:`）"
+            )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
     for p in _iter_prod_kotlin(root):
@@ -548,6 +579,7 @@ def run_hygiene_gate(root: Path) -> list[str]:
         _check_viewmodel_skeleton_combine(rel, text, errors)
         _check_dialog_lowest_surface(rel, text, errors)
         _check_remote_suspend_run_catching(rel, text, errors)
+        _check_latest_run_catching(rel, text, errors)
     _check_rust_stderr_null(root, errors)
     _check_rust_temp_dir_and_zero_clamp(root, errors)
     _check_rust_reqwest_client_new(root, errors)
