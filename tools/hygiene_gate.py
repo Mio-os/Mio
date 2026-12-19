@@ -26,6 +26,13 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H10. Kotlin production code must NOT use raw `runCatching { ... }` inside `mapLatest`/`flatMapLatest`/`collectLatest`
        blocks (swallows `*Latest` `CancellationException` and flashes stale/empty UI state; use `runSuspendCatching`
        or pure `.close()` / `// non-suspend-ok:` for synchronous cleanup).
+  H11. Kotlin production code must NOT call `.start()` on `kotlin.concurrent.thread(...) { ... }` (defaults to
+       `start = true`; chaining `.start()` throws `IllegalThreadStateException` at runtime).
+  H12. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT call `mpsc::unbounded_channel()`
+       (unbounded backpressure causes OOM; use bounded `mpsc::channel(cap)`).
+  H13. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT pass bare `"powershell.exe"` /
+       `"powershell"` / `"pwsh"` / `"cmd.exe"` / `"cmd"` to `Command::new(...)` (Windows CWD binary planting
+       hijack; resolve an absolute trusted path under `%SystemRoot%` / `%ProgramFiles%`).
 """
 
 from __future__ import annotations
@@ -50,6 +57,12 @@ KT_REMOTE_CLIENT_RPC_RE = re.compile(
 KT_LATEST_OP_RE = re.compile(r"\b(mapLatest|flatMapLatest|collectLatest)\s*\{")
 KT_RAW_RUN_CATCHING_RE = re.compile(r"(?<![A-Za-z0-9_])runCatching\s*\{")
 KT_PURE_CLOSE_RE = re.compile(r"^\s*[A-Za-z0-9_.?]+\.close\(\s*\)\s*$")
+KT_THREAD_DOUBLE_START_RE = re.compile(r"\bthread\s*(?:\([^)]*\))?\s*\{")
+RS_UNBOUNDED_CHANNEL_RE = re.compile(r"\bunbounded_channel\s*(?:::<[^>]+>)?\s*\(\s*\)")
+RS_BARE_WIN_SHELL_RE = re.compile(
+    r'\bCommand::new\s*\(\s*"(?:powershell(?:\.exe)?|pwsh(?:\.exe)?|cmd(?:\.exe)?)"\s*\)',
+    re.IGNORECASE,
+)
 
 
 def _find_matching_brace(text: str, open_pos: int) -> int:
@@ -569,6 +582,56 @@ def _check_latest_run_catching(rel: str, text: str, errors: list[str]) -> None:
             )
 
 
+def _check_kotlin_thread_double_start(rel: str, text: str, errors: list[str]) -> None:
+    for m in KT_THREAD_DOUBLE_START_RE.finditer(text):
+        header = m.group(0)
+        if re.search(r"\bstart\s*=\s*false\b", header):
+            continue
+        open_b = m.end() - 1
+        close_b = _find_matching_brace(text, open_b)
+        if close_b < 0:
+            continue
+        tail = text[close_b + 1 : close_b + 40]
+        if re.match(r"\s*\.start\s*\(\s*\)", tail):
+            ln = text[: m.start()].count("\n") + 1
+            errors.append(
+                f"hygieneGate[H11]: {rel}:{ln} `kotlin.concurrent.thread {{ ... }}` 默认 `start = true`，链式 `.start()` 必抛 `IllegalThreadStateException`（请去掉 `.start()` 或显式传 `start = false`）"
+            )
+
+
+def _check_rust_unbounded_channel_and_bare_win_shell(root: Path, errors: list[str]) -> None:
+    for sub in ("crates", "platforms"):
+        scan_dir = root / "core-rs" / sub
+        if not scan_dir.is_dir():
+            continue
+        for p in sorted(scan_dir.rglob("*.rs")):
+            if "target" in p.parts or "tests" in p.parts:
+                continue
+            raw = p.read_text(encoding="utf-8")
+            prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+            rel = p.relative_to(root).as_posix()
+            for m in RS_UNBOUNDED_CHANNEL_RE.finditer(prod):
+                line_start = prod.rfind("\n", 0, m.start()) + 1
+                line_end = prod.find("\n", m.end())
+                line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
+                if line.lstrip().startswith("//"):
+                    continue
+                ln = prod[: m.start()].count("\n") + 1
+                errors.append(
+                    f"hygieneGate[H12]: {rel}:{ln} 禁止在核心/平台生产代码使用 `unbounded_channel()`（背压失控可致 OOM；请改用有界 `mpsc::channel(cap)`）"
+                )
+            for m in RS_BARE_WIN_SHELL_RE.finditer(prod):
+                line_start = prod.rfind("\n", 0, m.start()) + 1
+                line_end = prod.find("\n", m.end())
+                line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
+                if line.lstrip().startswith("//"):
+                    continue
+                ln = prod[: m.start()].count("\n") + 1
+                errors.append(
+                    f"hygieneGate[H13]: {rel}:{ln} 禁止向 `Command::new(...)` 传入裸 Windows Shell 名称（易被当前目录恶意二进制劫持；请解析 `%SystemRoot%`/`%ProgramFiles%` 下的绝对路径）"
+                )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
     for p in _iter_prod_kotlin(root):
@@ -580,7 +643,9 @@ def run_hygiene_gate(root: Path) -> list[str]:
         _check_dialog_lowest_surface(rel, text, errors)
         _check_remote_suspend_run_catching(rel, text, errors)
         _check_latest_run_catching(rel, text, errors)
+        _check_kotlin_thread_double_start(rel, text, errors)
     _check_rust_stderr_null(root, errors)
     _check_rust_temp_dir_and_zero_clamp(root, errors)
     _check_rust_reqwest_client_new(root, errors)
+    _check_rust_unbounded_channel_and_bare_win_shell(root, errors)
     return errors

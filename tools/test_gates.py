@@ -348,6 +348,53 @@ class HygieneH10LatestRunCatchingTests(unittest.TestCase):
         self.assertEqual(ok_errs, [])
 
 
+class HygieneH11ToH13Tests(unittest.TestCase):
+    def test_h11_blocks_thread_double_start_and_allows_single_or_explicit_start_false(self) -> None:
+        import hygiene_gate as hg
+
+        bad = 'fun destroy() { thread { Runtime.getRuntime().exit(0) }.start() }\n'
+        errs: list[str] = []
+        hg._check_kotlin_thread_double_start("platform/android/mobile/Bad.kt", bad, errs)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("hygieneGate[H11]", errs[0])
+
+        good = (
+            'fun destroy() { thread(name = "exit") { Runtime.getRuntime().exit(0) } }\n'
+            'fun deferred() { thread(start = false) { work() }.start() }\n'
+        )
+        ok_errs: list[str] = []
+        hg._check_kotlin_thread_double_start("platform/android/mobile/Good.kt", good, ok_errs)
+        self.assertEqual(ok_errs, [])
+
+    def test_h12_and_h13_block_unbounded_channel_and_bare_windows_shell_in_prod_only(self) -> None:
+        import hygiene_gate as hg
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rs = root / "core-rs" / "platforms" / "demo" / "src" / "lib.rs"
+            rs.parent.mkdir(parents=True)
+            rs.write_text(
+                'fn bad() {\n'
+                '    let _ = tokio::sync::mpsc::unbounded_channel::<u8>();\n'
+                '    let _ = std::process::Command::new("powershell.exe");\n'
+                '}\n'
+                '#[cfg(test)]\n'
+                'mod tests {\n'
+                '    fn ok_in_test() {\n'
+                '        let _ = tokio::sync::mpsc::unbounded_channel::<u8>();\n'
+                '        let _ = std::process::Command::new("powershell.exe");\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            errs: list[str] = []
+            hg._check_rust_unbounded_channel_and_bare_win_shell(root, errs)
+            self.assertEqual(len(errs), 2, f"expected H12 + H13 errors, got: {errs}")
+            joined = "\n".join(errs)
+            self.assertIn("hygieneGate[H12]", joined)
+            self.assertIn("hygieneGate[H13]", joined)
+
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     result = unittest.TextTestRunner(verbosity=2).run(suite)

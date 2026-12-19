@@ -204,6 +204,19 @@ fn extract_argv0_image(cmdline: &str) -> &str {
     cmdline.split_whitespace().next().unwrap_or("")
 }
 
+#[cfg(target_os = "windows")]
+fn resolve_system_powershell() -> std::path::PathBuf {
+    let sys_root = std::env::var_os("SystemRoot")
+        .or_else(|| std::env::var_os("WINDIR"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+    sys_root
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe")
+}
+
 fn process_matches_profile(pid: u32, profile_dir: &Path) -> bool {
     #[cfg(target_os = "windows")]
     {
@@ -212,7 +225,7 @@ fn process_matches_profile(pid: u32, profile_dir: &Path) -> bool {
         let script = format!(
             "$p = Get-CimInstance Win32_Process -Filter \"ProcessId={pid}\" -ErrorAction SilentlyContinue; if ($p) {{ Write-Output $p.Name; Write-Output $p.CommandLine }}"
         );
-        let Ok(out) = std::process::Command::new("powershell.exe")
+        let Ok(out) = std::process::Command::new(resolve_system_powershell())
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -377,7 +390,7 @@ Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe' OR
     Write-Output "$($_.ProcessId)`t$($_.Name)`t$cmd"
   }
 "#;
-        if let Ok(out) = std::process::Command::new("powershell.exe")
+        if let Ok(out) = std::process::Command::new(resolve_system_powershell())
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
