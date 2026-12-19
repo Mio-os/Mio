@@ -368,7 +368,7 @@ async fn get_assistant_asset(
         )
             .into_response();
     }
-    if !resolved.is_file() || is_denied_internal_file(&resolved) {
+    if !resolved.is_file() || mio_kernel::is_denied_internal_file(&resolved) {
         return not_found(format!("Assistant {kind} file missing"));
     }
     let resolved_for_read = resolved.clone();
@@ -426,7 +426,7 @@ fn resolve_authorized_file(state: &AppState, raw: &str) -> Option<PathBuf> {
         let base = state.kernel.workspaces().default_dir();
         fs::canonicalize(base.join(&candidate)).ok()?
     };
-    if !resolved.is_file() || is_denied_internal_file(&resolved) {
+    if !resolved.is_file() || mio_kernel::is_denied_internal_file(&resolved) {
         return None;
     }
     let data_dir = state.kernel.data_dir();
@@ -452,71 +452,6 @@ fn resolve_authorized_file(state: &AppState, raw: &str) -> Option<PathBuf> {
             .unwrap_or(false)
     });
     in_allowed.then_some(resolved)
-}
-
-fn has_ntfs_ads_colon(path: &FsPath) -> bool {
-    path.components().any(|c| match c {
-        std::path::Component::Normal(seg) => seg.to_string_lossy().contains(':'),
-        _ => false,
-    })
-}
-
-/// 严禁通过 `/api/v1/files/*` 读取任何位于资产子目录内的凭据、密钥、SQLite 数据库、临时文件、NTFS ADS 或内部索引元数据文件
-/// （1:1 对齐 JVM `RawAssetHeaders.kt::isDeniedInternalAssetFile`）。
-fn is_denied_internal_file(path: &FsPath) -> bool {
-    if has_ntfs_ads_colon(path) {
-        return true;
-    }
-    let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
-        return true;
-    };
-    let clean = name
-        .trim()
-        .trim_end_matches(['.', ' '])
-        .to_ascii_lowercase();
-    if clean.is_empty() {
-        return true;
-    }
-    if matches!(
-        clean.as_str(),
-        "r2_settings.json"
-            | "media-credentials.json"
-            | "index.json"
-            | "web_auth.json"
-            | "state.json"
-            | "enabled.json"
-            | "ui_enabled.json"
-            | "server_settings.json"
-            | "comfy_jobs.json"
-            | "comfy_jobs_meta.json"
-            | "video_tasks.json"
-            | "server.json"
-            | "trusted_workspace_hooks.json"
-            | "creation_tasks.json"
-            | "voice_profiles.json"
-            | "image_profiles.json"
-            | "video_profiles.json"
-    ) || clean.starts_with(".env.")
-    {
-        return true;
-    }
-    const DENIED_SUFFIXES: &[&str] = &[
-        ".db",
-        ".db-wal",
-        ".db-shm",
-        ".db-journal",
-        ".sqlite",
-        ".sqlite3",
-        ".key",
-        ".pem",
-        ".p12",
-        ".jks",
-        ".keystore",
-        ".dpapi",
-        ".tmp",
-        ".env",
-    ];
-    DENIED_SUFFIXES.iter().any(|sfx| clean.ends_with(sfx))
 }
 
 fn build_stat(file: &FsPath) -> Option<NodeFileStat> {

@@ -72,7 +72,7 @@ pub use kernel_sessions::{derive_session_title_from_parts, is_default_session_ti
 pub use knowledge_ops::{KnowledgeImportError, KnowledgePipeline};
 pub use mcp_runtime::McpRuntimeManager;
 pub use media::{parse_single_byte_range, MediaStore};
-pub use media_resolve::MediaResolver;
+pub use media_resolve::{is_denied_internal_file, MediaResolver};
 pub use r2_media::{parse_r2_endpoint_host, R2MediaStore, R2Signer};
 pub use memory_extractor::MemoryAutoExtractor;
 pub use node_stores::{

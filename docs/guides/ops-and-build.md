@@ -63,6 +63,7 @@
 | `MIO_WEB_PASSWORD` | Rust | 外置 Web UI 专用锁屏口令；未设置时复用服务端 Token（对应 `--web-password`） |
 | `MIO_HIDE_LOCK_PROFILE` | Rust | 设为 `1`/`true`/`yes` 时在未登录锁屏界面隐藏用户头像与昵称（公网隐身部署） |
 | `MIO_TRUST_PROXY` | Rust | 设为 `1`/`true`/`TRUE`/`yes` 时信任反代头（`X-Forwarded-Proto`/`Forwarded`/`X-Forwarded-For`/`X-Real-IP`），用于 `Secure` Cookie 与防爆破限流键判定 |
+| `MIO_CORS_ALLOWED_ORIGINS` | Rust | 额外允许跨域访问的来源白名单（逗号分隔，如 `https://mio.example.com`）；默认仅放行本机回环、Tauri 壳与同 `Host` 来源 |
 
 ### 运行时装配、调试与主密钥互通
 | 环境变量 | 生效核 | 说明 |

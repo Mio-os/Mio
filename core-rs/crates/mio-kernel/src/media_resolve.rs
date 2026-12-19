@@ -451,7 +451,10 @@ fn has_ntfs_ads_colon(path: &Path) -> bool {
     })
 }
 
-fn is_denied_local_media_file(path: &Path) -> bool {
+/// 单源内部敏感文件黑名单：严禁通过 `/api/v1/files/*`、`/assistants/{id}/asset` 或本地媒体解析读取
+/// 任何位于资产/工作区子目录内的凭据、密钥、SQLite 数据库、临时文件、NTFS ADS 或内部索引元数据文件
+/// （1:1 对齐 JVM `LocalPathSecurity.kt::isDeniedInternalAssetFile`）。
+pub fn is_denied_internal_file(path: &Path) -> bool {
     if has_ntfs_ads_colon(path) {
         return true;
     }
@@ -489,23 +492,36 @@ fn is_denied_local_media_file(path: &Path) -> bool {
         return true;
     }
     const DENIED_SUFFIXES: &[&str] = &[
-        ".json",
-        ".key",
-        ".pem",
-        ".p12",
-        ".jks",
-        ".keystore",
-        ".dpapi",
         ".db",
         ".db-wal",
         ".db-shm",
         ".db-journal",
         ".sqlite",
         ".sqlite3",
+        ".key",
+        ".pem",
+        ".p12",
+        ".jks",
+        ".keystore",
+        ".dpapi",
         ".tmp",
         ".env",
     ];
     DENIED_SUFFIXES.iter().any(|sfx| clean.ends_with(sfx))
+}
+
+fn is_denied_local_media_file(path: &Path) -> bool {
+    if is_denied_internal_file(path) {
+        return true;
+    }
+    let Some(raw_name) = path.file_name().and_then(|s| s.to_str()) else {
+        return true;
+    };
+    raw_name
+        .trim()
+        .trim_end_matches(['.', ' '])
+        .to_ascii_lowercase()
+        .ends_with(".json")
 }
 
 /// 构造受根目录围栏保护的 Google Lens 本地图片解析器（禁止任意宿主机绝对路径读盘）。
@@ -845,6 +861,13 @@ mod tests {
                 "denied internal file must be rejected even with PNG magic header: {denied_name}"
             );
         }
+
+        // 7. 单源内部文件黑名单边界：普通工作区 JSON 由 files 路由放行，但本地媒体解析仍严拒全部 .json
+        assert!(!is_denied_internal_file(Path::new("/ws/package.json")));
+        assert!(is_denied_local_media_file(Path::new("/ws/package.json")));
+        assert!(is_denied_internal_file(Path::new("/ws/web_auth.json")));
+        assert!(is_denied_internal_file(Path::new("/ws/.env.production")));
+        assert!(is_denied_internal_file(Path::new("/ws/data.sqlite3")));
 
         let _ = std::fs::remove_dir_all(&root);
     }

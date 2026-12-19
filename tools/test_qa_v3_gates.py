@@ -430,6 +430,92 @@ class FullStackQAv3HarnessTests(unittest.TestCase):
             self.assertIn("cwd=str(wt_path)", wf_src)
             self.assertNotIn("execute_single_track", wf_src)
 
+    def test_sse_prober_and_adaptive_jobs(self) -> None:
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        import http.server
+        import threading
+        from tools.qa_runners import contract_dirty_prober, mutation_auditor
+
+        # 1. SSE route classification
+        for sse_path in ("/events", "/api/v1/events", "/flow/stream", "/api/v1/sessions/{id}/stream"):
+            self.assertTrue(contract_dirty_prober._is_sse_stream_route(sse_path), sse_path)
+        for non_sse in ("/info", "/api/v1/sessions/{id}", "/api/v1/health"):
+            self.assertFalse(contract_dirty_prober._is_sse_stream_route(non_sse), non_sse)
+
+        # 2. _probe_sse_stream against live local ThreadingHTTPServer (verifies non-blocking on infinite SSE + 200 JSON/401/500)
+        stop_stream = threading.Event()
+
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                if self.path == "/sse":
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                    self.end_headers()
+                    try:
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+                        stop_stream.wait(timeout=3.0)
+                    except OSError:
+                        pass
+                elif self.path == "/json":
+                    body = b'{"ok":true}'
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                elif self.path == "/unauth":
+                    body = b'{"code":"UNAUTHORIZED"}'
+                    self.send_response(401)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    body = b"internal error"
+                    self.send_response(500)
+                    self.send_header("Content-Type", "text/plain")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        port = srv.server_address[1]
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            code_sse, body_sse = contract_dirty_prober._probe_sse_stream(f"http://127.0.0.1:{port}/sse", token="tok", timeout_s=2.0)
+            self.assertEqual(code_sse, 200)
+            self.assertTrue(body_sse["sse"])
+
+            code_json, body_json = contract_dirty_prober._probe_sse_stream(f"http://127.0.0.1:{port}/json", token="tok", timeout_s=2.0)
+            self.assertEqual(code_json, 200)
+            self.assertFalse(body_json["sse"])
+
+            code_401, body_401 = contract_dirty_prober._probe_sse_stream(f"http://127.0.0.1:{port}/unauth", token=None, timeout_s=2.0)
+            self.assertEqual(code_401, 401)
+            self.assertEqual(body_401["code"], "UNAUTHORIZED")
+
+            code_500, body_500 = contract_dirty_prober._probe_sse_stream(f"http://127.0.0.1:{port}/boom", token="tok", timeout_s=2.0)
+            self.assertEqual(code_500, 500)
+            self.assertIn("internal error", body_500)
+        finally:
+            stop_stream.set()
+            srv.shutdown()
+            srv.server_close()
+
+        # 3. _adaptive_jobs bounds across CPU counts and caps
+        expected = {None: 1, 1: 1, 2: 1, 4: 1, 8: 2, 16: 4, 64: 4}
+        for cpus, exp in expected.items():
+            with mock.patch("os.cpu_count", return_value=cpus):
+                self.assertEqual(mutation_auditor._adaptive_jobs(cap=4), exp, f"cpus={cpus}")
+        with mock.patch("os.cpu_count", return_value=32):
+            self.assertEqual(mutation_auditor._adaptive_jobs(cap=2), 2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
