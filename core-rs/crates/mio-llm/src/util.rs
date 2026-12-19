@@ -267,14 +267,23 @@ pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
     }
     if let Some(rest) = img.url.strip_prefix("data:") {
         if let Some((meta, data)) = rest.split_once(";base64,") {
-            if !data.is_empty() && data.len() <= MAX_INLINE_IMAGE_B64_LEN {
-                let mime = if meta.is_empty() { "image/png" } else { meta };
+            let media_type = meta.split(';').next().unwrap_or("").trim();
+            let mime_ok = media_type.is_empty()
+                || media_type
+                    .to_ascii_lowercase()
+                    .starts_with("image/");
+            if mime_ok && !data.is_empty() && data.len() <= MAX_INLINE_IMAGE_B64_LEN {
+                let mime = if media_type.is_empty() {
+                    "image/png"
+                } else {
+                    media_type
+                };
                 return Some((mime.to_string(), data.to_string()));
             }
         }
         tracing::warn!(
             url = %image_url_log_preview(&img.url),
-            "图片 data URI 缺少有效 base64 载荷或超过体积上限，发往模型前已跳过"
+            "图片 data URI 缺少有效 image/* base64 载荷或超过体积上限，发往模型前已跳过"
         );
         return None;
     }
@@ -308,12 +317,9 @@ fn sniff_image_mime(bytes: &[u8]) -> Option<String> {
     crate::multimodal::sniff_valid_image_mime(bytes).map(ToOwned::to_owned)
 }
 
-/// 把 `PromptImage` 规范化为 OpenAI `image_url`（远程 URL / `data:` URI 直接透传，其余转 `data:` URI）。
+/// 把 `PromptImage` 规范化为 OpenAI `image_url`（远程 HTTP(S) URL 直接透传；`data:` 与本地路径统一经 `encode_image_inline` 校验 MIME 与 20 MiB 上限）。
 pub fn image_url_for_openai(img: &PromptImage) -> Option<String> {
-    if img.url.starts_with("http://")
-        || img.url.starts_with("https://")
-        || img.url.starts_with("data:")
-    {
+    if img.url.starts_with("http://") || img.url.starts_with("https://") {
         return Some(img.url.clone());
     }
     let (mime, b64) = encode_image_inline(img)?;
@@ -557,6 +563,39 @@ mod tests {
         assert!(encode_image_bytes(&big_bytes, Some("image/png"), None).is_none());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn image_url_for_openai_and_inline_reject_oversized_or_non_image_data_uris() {
+        // 正例：合法 image/png data URI 正常通过
+        let ok_img = PromptImage {
+            url: "data:image/png;base64,iVBORw0KGgo=".into(),
+            mime_type: None,
+            base64_data: None,
+        };
+        assert_eq!(
+            image_url_for_openai(&ok_img).as_deref(),
+            Some("data:image/png;base64,iVBORw0KGgo=")
+        );
+
+        // 反例 1：非 image/* MIME（如 text/html）必须拒收
+        let html_img = PromptImage {
+            url: "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==".into(),
+            mime_type: None,
+            base64_data: None,
+        };
+        assert!(encode_image_inline(&html_img).is_none());
+        assert!(image_url_for_openai(&html_img).is_none());
+
+        // 反例 2：超 20 MiB 上限的 data URI 在 OpenAI 路径同样必须被拦截（不再绕过）
+        let huge_b64 = "A".repeat(MAX_INLINE_IMAGE_B64_LEN + 1);
+        let huge_img = PromptImage {
+            url: format!("data:image/png;base64,{huge_b64}"),
+            mime_type: None,
+            base64_data: None,
+        };
+        assert!(encode_image_inline(&huge_img).is_none());
+        assert!(image_url_for_openai(&huge_img).is_none());
     }
 
     #[test]

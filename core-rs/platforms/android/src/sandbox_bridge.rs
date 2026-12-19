@@ -36,7 +36,8 @@ struct PrivilegedExecOutcomeDto {
     timed_out: bool,
 }
 
-/// 过滤不可信 `extra_env`：阻断敏感凭据、`LD_*`/`DYLD_*`/`PROOT_*` 劫持变量及含 `\0`/`=` 的非法键值。
+/// 过滤不可信 `extra_env`：阻断敏感凭据、`LD_*`/`DYLD_*`/`PROOT_*`/`ANDROID_*` 劫持变量、
+/// Shell 注入及沙箱关键路径变量（`BASH_ENV`/`ENV`/`IFS`/`PATH`/`HOME`/`TEMP`/`TMP`/`TMPDIR`/`MIO_SANDBOX*`/`BOOTCLASSPATH`/`CLASSPATH`）与含 `\0`/`=` 的非法键值。
 pub(crate) fn is_allowed_android_extra_env(key: &str, value: &str) -> bool {
     if key.is_empty() || key.contains('\0') || key.contains('=') || value.contains('\0') {
         return false;
@@ -48,7 +49,28 @@ pub(crate) fn is_allowed_android_extra_env(key: &str, value: &str) -> bool {
         return false;
     }
     let upper = key.to_ascii_uppercase();
-    !(upper.starts_with("LD_") || upper.starts_with("DYLD_") || upper.starts_with("PROOT_"))
+    if upper.starts_with("LD_")
+        || upper.starts_with("DYLD_")
+        || upper.starts_with("PROOT_")
+        || upper.starts_with("ANDROID_")
+    {
+        return false;
+    }
+    !matches!(
+        upper.as_str(),
+        "BASH_ENV"
+            | "ENV"
+            | "IFS"
+            | "PATH"
+            | "HOME"
+            | "TEMP"
+            | "TMP"
+            | "TMPDIR"
+            | "MIO_SANDBOX"
+            | "MIO_SANDBOX_ROOT"
+            | "BOOTCLASSPATH"
+            | "CLASSPATH"
+    )
 }
 
 pub struct AndroidProotSandboxExecutor {
@@ -232,6 +254,16 @@ mod tests {
             ("PROOT_LOADER", "/tmp/evil_loader"),
             ("PROOT_NO_SECCOMP", "1"),
             ("proot_tmp_dir", "/tmp"),
+            ("BASH_ENV", "/tmp/evil.sh"),
+            ("ENV", "/tmp/evil.sh"),
+            ("IFS", "/"),
+            ("PATH", "/tmp/evil-bin"),
+            ("HOME", "/data/local/tmp"),
+            ("TMPDIR", "/tmp/evil"),
+            ("MIO_SANDBOX", "off"),
+            ("MIO_SANDBOX_ROOT", "/"),
+            ("ANDROID_ROOT", "/tmp/fake"),
+            ("BOOTCLASSPATH", "/tmp/evil.dex"),
             ("OPENAI_API_KEY", "sk-secret"),
             ("MIO_SERVER_TOKEN", "tok"),
             ("", "x"),
