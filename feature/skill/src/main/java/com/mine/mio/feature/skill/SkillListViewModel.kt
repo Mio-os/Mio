@@ -41,8 +41,12 @@ class SkillListViewModel(
                 return@launch
             }
             val unified = try {
-                repo.listUnifiedCatalog()
-                    .filterNot { it.source.equals("local", ignoreCase = true) }
+                // 仅保留真正属于「技能」域的只读目录（插件附带技能 / MCP 远端技能）；
+                // 本地 SKILL.md 已在 summaries 展示，内置工具组（builtin）归属工具页而非技能页。
+                repo.listUnifiedCatalog().filter {
+                    it.source.equals("plugin", ignoreCase = true) ||
+                        it.source.equals("mcp", ignoreCase = true)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

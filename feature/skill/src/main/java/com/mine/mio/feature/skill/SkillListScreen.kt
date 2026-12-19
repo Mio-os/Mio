@@ -2,15 +2,16 @@ package com.mine.mio.feature.skill
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,8 +27,10 @@ import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
+import com.mine.mio.core.designsystem.component.ReadOnlyFieldRow
 import com.mine.mio.core.designsystem.component.SectionLabel
 import com.mine.mio.core.designsystem.component.SheetAction
+import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -80,6 +83,7 @@ private fun SkillListScreenContent(
     onDeleteConfirm: () -> Unit,
 ) {
     var menuFor by remember { mutableStateOf<SkillSummary?>(null) }
+    var catalogMenuFor by remember { mutableStateOf<UnifiedSkillItem?>(null) }
     var inspectCatalog by remember { mutableStateOf<UnifiedSkillItem?>(null) }
     SettingsPage(
         title = stringResource(R.string.skill_title),
@@ -99,10 +103,28 @@ private fun SkillListScreenContent(
             onSkillClick = onSkillClick,
             onMoreClick = { menuFor = it },
             onCatalogClick = { inspectCatalog = it },
+            onCatalogMoreClick = { catalogMenuFor = it },
         )
     }
     inspectCatalog?.let { item ->
-        CatalogSkillDetailDialog(item = item, onDismiss = { inspectCatalog = null })
+        CatalogSkillDetailSheet(item = item, onDismiss = { inspectCatalog = null })
+    }
+    catalogMenuFor?.let { target ->
+        EntityActionSheet(
+            title = target.name,
+            avatarText = target.name,
+            onDismiss = { catalogMenuFor = null },
+            actions = listOf(
+                SheetAction(
+                    icon = AppIcons.Settings_Skill,
+                    label = "查看详情",
+                    onClick = {
+                        inspectCatalog = target
+                        catalogMenuFor = null
+                    },
+                ),
+            ),
+        )
     }
     menuFor?.let { target ->
         EntityActionSheet(
@@ -131,17 +153,18 @@ private fun SkillListScreenContent(
     )
 }
 
-// 列表体：空态 / 4 合 1 统一技能目录（自定义可编辑 + 插件 / MCP / 内置工具组只读渐进式技能）
+// 列表体：空态 / 统一技能目录（自定义可编辑 + 插件附带 / MCP 远端只读技能；内置工具组归属工具页）
 @Composable
 private fun SkillListBody(
     uiState: SkillListUiState,
     onSkillClick: (SkillSummary) -> Unit,
     onMoreClick: (SkillSummary) -> Unit,
     onCatalogClick: (UnifiedSkillItem) -> Unit,
+    onCatalogMoreClick: (UnifiedSkillItem) -> Unit,
 ) {
-    val pluginSkills = uiState.catalog.filter { it.source.equals("plugin", ignoreCase = true) }
-    val mcpSkills = uiState.catalog.filter { it.source.equals("mcp", ignoreCase = true) }
-    val builtinSkills = uiState.catalog.filter { it.source.equals("builtin", ignoreCase = true) }
+    val externalSkills = uiState.externalSkills
+    val pluginSkills = externalSkills.filter { it.source.equals("plugin", ignoreCase = true) }
+    val mcpSkills = externalSkills.filter { it.source.equals("mcp", ignoreCase = true) }
 
     com.mine.mio.core.designsystem.component.LoadableListContent(
         loaded = !uiState.loading || uiState.hasAnySkill,
@@ -158,7 +181,7 @@ private fun SkillListBody(
             }
             if (uiState.summaries.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    if (uiState.catalog.isNotEmpty()) {
+                    if (externalSkills.isNotEmpty()) {
                         SectionLabel(text = "自定义技能 (${uiState.summaries.size})")
                     }
                     uiState.summaries.forEach { summary ->
@@ -171,9 +194,18 @@ private fun SkillListBody(
                     }
                 }
             }
-            CatalogSkillGroup(title = "插件附带技能", items = pluginSkills, onClick = onCatalogClick)
-            CatalogSkillGroup(title = "MCP 远端技能", items = mcpSkills, onClick = onCatalogClick)
-            CatalogSkillGroup(title = "内置工具组技能", items = builtinSkills, onClick = onCatalogClick)
+            CatalogSkillGroup(
+                title = "插件附带技能",
+                items = pluginSkills,
+                onClick = onCatalogClick,
+                onMore = onCatalogMoreClick,
+            )
+            CatalogSkillGroup(
+                title = "MCP 远端技能",
+                items = mcpSkills,
+                onClick = onCatalogClick,
+                onMore = onCatalogMoreClick,
+            )
         }
     }
 }
@@ -183,6 +215,7 @@ private fun CatalogSkillGroup(
     title: String,
     items: List<UnifiedSkillItem>,
     onClick: (UnifiedSkillItem) -> Unit,
+    onMore: (UnifiedSkillItem) -> Unit,
 ) {
     if (items.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
@@ -196,62 +229,64 @@ private fun CatalogSkillGroup(
                 title = item.name,
                 subtitle = sub.ifBlank { item.uri },
                 onClick = { onClick(item) },
+                onMore = { onMore(item) },
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CatalogSkillDetailDialog(
+private fun CatalogSkillDetailSheet(
     item: UnifiedSkillItem,
     onDismiss: () -> Unit,
 ) {
     val sourceLabel = when (item.source.lowercase()) {
         "plugin" -> "插件附带技能"
         "mcp" -> "MCP 远端技能 (SEP-2640)"
-        "builtin" -> "内置工具组技能"
         else -> item.source
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(item.name) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            ) {
-                Text(
-                    text = sourceLabel + (item.groupOrServer?.let { " · $it" } ?: ""),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.textColors.link,
-                )
-                Text(
-                    text = item.uri,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.textColors.tertiary,
-                )
-                if (item.description.isNotBlank()) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Dimens.spacingL)
+                .padding(bottom = Dimens.spacingL),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+        ) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            SheetDetailSection(title = "基本信息") {
+                ReadOnlyFieldRow(label = "来源", value = sourceLabel)
+                item.groupOrServer?.takeIf(String::isNotBlank)?.let { owner ->
+                    ReadOnlyFieldRow(label = "归属", value = owner)
+                }
+                ReadOnlyFieldRow(label = "URI", value = item.uri)
+            }
+            if (item.description.isNotBlank()) {
+                SheetDetailSection(title = "说明") {
                     Text(
                         text = item.description,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.textColors.primary,
                     )
                 }
-                if (item.toolNames.isNotEmpty()) {
+            }
+            if (item.toolNames.isNotEmpty()) {
+                SheetDetailSection(title = "按需揭示工具（${item.toolNames.size}）") {
                     Text(
-                        text = "按需揭示工具（${item.toolNames.size}）：\n${item.toolNames.joinToString(", ")}",
+                        text = item.toolNames.joinToString(", "),
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.textColors.secondary,
                     )
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
-        },
-    )
+        }
+    }
 }
 
 // 弹窗组：新建（仅名称——目录即技能，SKILL.md 详情页自建）+ 删除确认

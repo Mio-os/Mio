@@ -1,6 +1,6 @@
 # UI 开发规范（跨端通用 + Android Compose）
 
-> **状态**：CANONICAL · **最后核对**：2026-12-15 · **覆盖范围**：Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-20 · **覆盖范围**：Android / Desktop
 
 桌面端专属 17 条架构门禁见 [desktop/AGENTS.md](../../desktop/AGENTS.md)；全端全局视觉与微交互设计语言见 [DESIGN.md](../../DESIGN.md)（仅含全局视觉原则，严禁写入页面 UI 结构）。UI 改动默认交付代码、机器验证与简明验收清单，由用户自行检验；仅在用户明确要求时接管实测。
 
@@ -17,6 +17,7 @@
 5. **同类组件统一 + 两次法则**：禁止同语义手搓重复样式；只被 1 个 feature 用留在内部，≥ 2 个 feature 复用时上提公共设计系统（Android `client:designsystem` / Desktop `src/designsystem/`）。
 6. **配置页无双编辑入口**：详情页即配置页（就地改或主从双栏改），禁止列表 → 详情 → 再跳第二张重复表单。
 7. **三层正交外观与零造假**：双端共享 `骨相 (StyleKit) × 面料 (SurfacePack) × 色彩 (ColorTheme)` 纯函数合成模型；严禁假抽象、假接口、禁用占位卡与死 CSS 变量。
+8. **技能页与工具页边界清晰**：技能页（Android `SkillListScreen` / Desktop `SkillsSection`）仅展示真正属于「技能」域的知识/操作包（用户自定义 `SKILL.md`、内置 `SKILL.md`、插件附带技能与 MCP 远端技能 SEP-2640）；内置工具组（`builtin`）属于工具域，归属工具页管理，严禁混入技能列表。
 
 ---
 
@@ -28,6 +29,7 @@
 
 ### 2.2 公共骨架与组件红线
 - **公共骨架**：设置/编辑页只准套 `SettingsPage` 或 `SettingsTabsPage`（`content(animatedTab)` 必按 `animatedTab` 寻址防串页），禁止手搭 `Scaffold` / `TopAppBar` / `NavigationBar`（全屏沉浸页及顶层页签除外）。
-- **唯一原语**：列表卡用 `EntityCard`；空态用 `EmptyStateHint`（整页空态传 `contentScrollable = items.isNotEmpty()`）；单行并排输入框用 `CompactTextField`，其余表单用 `EditorTextField`；锚点浮层统一走 `AppPopover`（受 `./gradlew popoverGate` 校验）；无焦点弹窗统一走 `FocuslessScrimDialog` + `AppDialogSurface`。
+- **唯一原语**：列表卡用 `EntityCard`（同列表内只读项亦须保持三点 `onMore` 菜单视觉一致，按权限仅省略删除等破坏性动作而非裸删按钮）；空态用 `EmptyStateHint`（整页空态传 `contentScrollable = items.isNotEmpty()`）；单行并排输入框用 `CompactTextField`，其余表单用 `EditorTextField`；锚点浮层统一走 `AppPopover`（受 `./gradlew popoverGate` 校验）；无焦点弹窗统一走 `FocuslessScrimDialog` + `AppDialogSurface`。
+- **弹窗与底抽屉收口**：通用确认/删除/单行新建输入/单选弹窗一律复用 `ConfirmDialog` / `ConfirmDeleteDialog` / `TextInputDialog` / `SingleOptionPickerDialog`（禁止在 `feature/*` 手搓重复 `AlertDialog`）；动作菜单一律走 `EntityActionSheet`；只读实体详情统一走 `ModalBottomSheet` + `SheetDetailSection` / `ReadOnlyFieldRow`（或独立 `NavKey` 详情页），禁止用裸 Material `AlertDialog` 堆叠只读属性。
 - **图标 / 尺寸 / 文字色**：图标统一走 `AppIcons.*`（24×24 自绘 `ImageVector`），品牌 SVG 放 `assets/icons/{provider,model,tools}/`；尺寸放 `Dimens` 禁止内联魔法数；`Text` 颜色只准用 `MaterialTheme.textColors.*`、`on*Container` 或默认 `LocalContentColor`。
 - **流式与动效**：`animateContentSize` 挂在拥有圆角的 `Surface`/`Card` 内侧内容列；仅前台观察期新块走流式增长，切回前台或复入一律先按快照直出正常字号与读位。
