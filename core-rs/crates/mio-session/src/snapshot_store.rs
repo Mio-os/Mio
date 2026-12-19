@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const GZIP_THRESHOLD: usize = 8 * 1024;
+const MAX_SNAPSHOT_READ_BYTES: usize = 32 * 1024 * 1024;
 
 /// Prompt 快照的内容寻址存储（`<root>/blobs/<sha256>.json[.gz]`），同内容天然去重，写失败不拖累主流程。
 #[derive(Debug, Clone)]
@@ -54,22 +55,36 @@ impl PromptSnapshotStore {
         });
     }
 
-    /// 读回快照原文；不存在或格式损坏返回 `None` 不抛错。
+    /// 读回快照原文；不存在、超限或格式损坏返回 `None` 不抛错。
     pub fn get(&self, hash: &str) -> Option<String> {
         if hash.len() != 64 || !hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
             return None;
         }
         let plain = self.blobs_dir.join(format!("{hash}.json"));
         if plain.is_file() {
-            return fs::read_to_string(plain).ok();
+            let file = File::open(plain).ok()?;
+            let mut buf = Vec::new();
+            file.take((MAX_SNAPSHOT_READ_BYTES as u64) + 1)
+                .read_to_end(&mut buf)
+                .ok()?;
+            if buf.len() > MAX_SNAPSHOT_READ_BYTES {
+                return None;
+            }
+            return String::from_utf8(buf).ok();
         }
         let gz = self.blobs_dir.join(format!("{hash}.json.gz"));
         if gz.is_file() {
             let file = File::open(gz).ok()?;
-            let mut decoder = GzDecoder::new(file);
-            let mut out = String::new();
-            decoder.read_to_string(&mut out).ok()?;
-            return Some(out);
+            let decoder = GzDecoder::new(file);
+            let mut buf = Vec::new();
+            decoder
+                .take((MAX_SNAPSHOT_READ_BYTES as u64) + 1)
+                .read_to_end(&mut buf)
+                .ok()?;
+            if buf.len() > MAX_SNAPSHOT_READ_BYTES {
+                return None;
+            }
+            return String::from_utf8(buf).ok();
         }
         None
     }
