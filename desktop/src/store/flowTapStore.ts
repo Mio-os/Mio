@@ -52,6 +52,8 @@ let rafId: number | null = null;
 let pendingSignals: FlowSignal[] = [];
 let flowEpoch = 0;
 const streamSamplesByFlow = new Map<string, StreamSpeedSample[]>();
+const MAX_STREAM_SAMPLE_FLOWS = 64;
+const MAX_PENDING_FLOW_SIGNALS = 2048;
 
 function clearTimers() {
   if (flareTimer !== null && typeof window !== "undefined") {
@@ -78,6 +80,10 @@ function updateStreamSpeed(sig: FlowSignal, now: number): number | null {
   const sampleTs = sig.ts || now;
   list.push({ ts: sampleTs, tokens });
   const pruned = list.filter((s) => s.ts >= sampleTs - 2200);
+  if (!streamSamplesByFlow.has(sig.flowId) && streamSamplesByFlow.size >= MAX_STREAM_SAMPLE_FLOWS) {
+    const oldestKey = streamSamplesByFlow.keys().next().value;
+    if (oldestKey !== undefined) streamSamplesByFlow.delete(oldestKey);
+  }
   streamSamplesByFlow.set(sig.flowId, pruned);
   if (pruned.length < 2) {
     if (sig.durationMs && sig.durationMs > 80) {
@@ -224,6 +230,10 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
   }
 
   function enqueueSignal(sig: FlowSignal) {
+    if (pendingSignals.length >= MAX_PENDING_FLOW_SIGNALS) {
+      // 后台标签页 rAF 挂起期间防止无界堆爆：优先保留尾部最新信号与终态信号
+      pendingSignals = pendingSignals.slice(pendingSignals.length - MAX_PENDING_FLOW_SIGNALS + 1);
+    }
     pendingSignals.push(sig);
     if (typeof window === "undefined") {
       flushPendingSignals();

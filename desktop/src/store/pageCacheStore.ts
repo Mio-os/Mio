@@ -13,6 +13,31 @@ const USAGE_SWR_PREFIX = "mio.desktop.swr.usage.v1:";
 const USAGE_STALE_MS = 12_000;
 const SESSION_INSIGHTS_STALE_MS = 6_000;
 const NETWORK_STALE_MS = 6_000;
+const MAX_CACHED_SESSIONS = 16;
+
+function upsertBoundedSessionCache<T extends { updatedAt: number }>(
+  map: Record<string, T>,
+  sessionId: string,
+  entry: T,
+): Record<string, T> {
+  const next: Record<string, T> = { ...map, [sessionId]: entry };
+  const keys = Object.keys(next);
+  if (keys.length <= MAX_CACHED_SESSIONS) return next;
+  let oldestKey = keys[0];
+  let oldestTs = next[oldestKey].updatedAt;
+  for (let i = 1; i < keys.length; i += 1) {
+    const k = keys[i];
+    if (k === sessionId) continue;
+    if (next[k].updatedAt < oldestTs) {
+      oldestTs = next[k].updatedAt;
+      oldestKey = k;
+    }
+  }
+  if (oldestKey && oldestKey !== sessionId) {
+    delete next[oldestKey];
+  }
+  return next;
+}
 
 export interface CachedSessionLogs {
   records: SessionLogRecord[];
@@ -137,7 +162,9 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
         cur.usageStats === null &&
         cur.backgroundJobs.length === 0 &&
         cur.networkLogs.length === 0 &&
-        Object.keys(cur.sessionLogs).length === 0
+        Object.keys(cur.sessionLogs).length === 0 &&
+        Object.keys(cur.subagents).length === 0 &&
+        Object.keys(cur.scopeRevisions).length === 0
       : cur.nodeId === nodeId && cur.usageStats !== null;
     if (alreadyClean) {
       return;
@@ -224,10 +251,10 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
           const records = await client.readSessionLogs(sessionId).catch(() => null);
           if (records === null || get().nodeId !== nodeId) return;
           set((s) => ({
-            sessionLogs: {
-              ...s.sessionLogs,
-              [sessionId]: { records, updatedAt: Date.now() },
-            },
+            sessionLogs: upsertBoundedSessionCache(s.sessionLogs, sessionId, {
+              records,
+              updatedAt: Date.now(),
+            }),
           }));
         }),
       );
@@ -243,10 +270,10 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
           const items = await client.listSubagentSessions(sessionId).catch(() => null);
           if (items === null || get().nodeId !== nodeId) return;
           set((s) => ({
-            subagents: {
-              ...s.subagents,
-              [sessionId]: { items, updatedAt: Date.now() },
-            },
+            subagents: upsertBoundedSessionCache(s.subagents, sessionId, {
+              items,
+              updatedAt: Date.now(),
+            }),
           }));
         }),
       );
