@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
 
 const KEY_SIDEBAR_W = "mio.desktop.layout.sidebarWidth.v1";
 const KEY_SETTINGS_NAV_W = "mio.desktop.layout.settingsNavWidth.v1";
@@ -31,36 +32,24 @@ function clamp(v: number, min: number, max: number): number {
 }
 
 function readNum(key: string, fallback: number, min: number, max: number): number {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const n = Number(raw);
-    return Number.isFinite(n) ? clamp(n, min, max) : fallback;
-  } catch {
-    return fallback;
-  }
+  const raw = safeStorageGet(key);
+  if (!raw) return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) ? clamp(n, min, max) : fallback;
 }
 
 function readOptionalNum(key: string, min: number, max: number): number | null {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const n = Number(raw);
-    return Number.isFinite(n) ? clamp(n, min, max) : null;
-  } catch {
-    return null;
-  }
+  const raw = safeStorageGet(key);
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? clamp(n, min, max) : null;
 }
 
 function readBool(key: string, fallback: boolean): boolean {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw === "true") return true;
-    if (raw === "false") return false;
-    return fallback;
-  } catch {
-    return fallback;
-  }
+  const raw = safeStorageGet(key);
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  return fallback;
 }
 
 function applyColumnCss(cssVar: string, width: number | null) {
@@ -117,12 +106,12 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         ? Math.min(SIDEBAR_MAX_W, Math.max(SIDEBAR_MIN_W, Math.floor(window.innerWidth * 0.42)))
         : SIDEBAR_MAX_W;
     const next = clamp(width, SIDEBAR_MIN_W, maxAllowed);
-    localStorage.setItem(KEY_SIDEBAR_W, String(next));
+    safeStorageSet(KEY_SIDEBAR_W, String(next));
     set({ sidebarWidth: next });
   },
 
   resetSidebarWidth() {
-    localStorage.setItem(KEY_SIDEBAR_W, String(SIDEBAR_DEFAULT_W));
+    safeStorageSet(KEY_SIDEBAR_W, String(SIDEBAR_DEFAULT_W));
     set({ sidebarWidth: SIDEBAR_DEFAULT_W });
   },
 
@@ -135,23 +124,23 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
           )
         : SETTINGS_NAV_MAX_W;
     const next = clamp(width, SETTINGS_NAV_MIN_W, maxAllowed);
-    localStorage.setItem(KEY_SETTINGS_NAV_W, String(next));
+    safeStorageSet(KEY_SETTINGS_NAV_W, String(next));
     set({ settingsNavWidth: next });
   },
 
   resetSettingsNavWidth() {
-    localStorage.setItem(KEY_SETTINGS_NAV_W, String(SETTINGS_NAV_DEFAULT_W));
+    safeStorageSet(KEY_SETTINGS_NAV_W, String(SETTINGS_NAV_DEFAULT_W));
     set({ settingsNavWidth: SETTINGS_NAV_DEFAULT_W });
   },
 
   setSettingsNavCollapsed(collapsed) {
-    localStorage.setItem(KEY_SETTINGS_NAV_COLLAPSED, String(collapsed));
+    safeStorageSet(KEY_SETTINGS_NAV_COLLAPSED, String(collapsed));
     set({ settingsNavCollapsed: collapsed });
   },
 
   toggleSettingsNavCollapsed() {
     const next = !get().settingsNavCollapsed;
-    localStorage.setItem(KEY_SETTINGS_NAV_COLLAPSED, String(next));
+    safeStorageSet(KEY_SETTINGS_NAV_COLLAPSED, String(next));
     set({ settingsNavCollapsed: next });
   },
 
@@ -161,37 +150,37 @@ export const useLayoutStore = create<LayoutState>((set, get) => ({
         ? Math.min(INSPECTOR_MAX_W, Math.max(INSPECTOR_MIN_W, Math.floor(window.innerWidth * 0.42)))
         : INSPECTOR_MAX_W;
     const next = clamp(width, INSPECTOR_MIN_W, maxAllowed);
-    localStorage.setItem(KEY_INSPECTOR_W, String(next));
+    safeStorageSet(KEY_INSPECTOR_W, String(next));
     set({ inspectorWidth: next });
   },
 
   resetInspectorWidth() {
-    localStorage.setItem(KEY_INSPECTOR_W, String(INSPECTOR_DEFAULT_W));
+    safeStorageSet(KEY_INSPECTOR_W, String(INSPECTOR_DEFAULT_W));
     set({ inspectorWidth: INSPECTOR_DEFAULT_W });
   },
 
   setChatColumnWidth(width) {
     const next = clamp(width, CHAT_COLUMN_MIN_W, CHAT_COLUMN_MAX_W);
-    localStorage.setItem(KEY_CHAT_COLUMN_W, String(next));
+    safeStorageSet(KEY_CHAT_COLUMN_W, String(next));
     applyColumnCss("--mio-chat-column", next);
     set({ chatColumnWidth: next });
   },
 
   resetChatColumnWidth() {
-    localStorage.removeItem(KEY_CHAT_COLUMN_W);
+    safeStorageRemove(KEY_CHAT_COLUMN_W);
     applyColumnCss("--mio-chat-column", null);
     set({ chatColumnWidth: null });
   },
 
   setPageColumnWidth(width) {
     const next = clamp(width, PAGE_COLUMN_MIN_W, PAGE_COLUMN_MAX_W);
-    localStorage.setItem(KEY_PAGE_COLUMN_W, String(next));
+    safeStorageSet(KEY_PAGE_COLUMN_W, String(next));
     applyColumnCss("--mio-page-column", next);
     set({ pageColumnWidth: next });
   },
 
   resetPageColumnWidth() {
-    localStorage.removeItem(KEY_PAGE_COLUMN_W);
+    safeStorageRemove(KEY_PAGE_COLUMN_W);
     applyColumnCss("--mio-page-column", null);
     set({ pageColumnWidth: null });
   },

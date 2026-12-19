@@ -18,6 +18,7 @@ import {
   type SurfacePackRecipe,
   type ThemePresetId,
 } from "@/designsystem";
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
 
 /**
  * 桌面端 4 层正交外观状态仓库（严格分离「风格独立」与「外置共用」）：
@@ -36,7 +37,7 @@ const KEY_SAVED_COLORS = "mio.desktop.theme.savedColors.v3";
 const KEY_INK_PACK = "mio.desktop.theme.inkPack.v3";
 
 function readMode(): ColorMode {
-  const v = localStorage.getItem(KEY_MODE);
+  const v = safeStorageGet(KEY_MODE);
   if (v === "system" || v === "light" || v === "dark") return v;
   return "system";
 }
@@ -51,13 +52,13 @@ function resolveColorMode(mode: ColorMode): "light" | "dark" {
 }
 
 function readStyleKit(): StyleKitId {
-  const v = localStorage.getItem(KEY_STYLE_KIT);
+  const v = safeStorageGet(KEY_STYLE_KIT);
   return isStyleKitId(v) ? v : DEFAULT_STYLE_KIT_ID;
 }
 
 function readSurfaceByStyle(): Partial<Record<StyleKitId, SurfacePackRecipe>> {
   try {
-    const raw = localStorage.getItem(KEY_SURFACE_BY_STYLE);
+    const raw = safeStorageGet(KEY_SURFACE_BY_STYLE);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return {};
@@ -76,7 +77,7 @@ function readSurfaceByStyle(): Partial<Record<StyleKitId, SurfacePackRecipe>> {
 }
 
 function readPresetId(): ThemePresetId {
-  const v = localStorage.getItem(KEY_COLOR_PRESET);
+  const v = safeStorageGet(KEY_COLOR_PRESET);
   // 旧「马卡龙」已升级替换为「Holst 暮紫」，静默承接旧本地存档避免丢失选择
   if (v === "macaron") return "holst";
   if (v === "claude" || v === "holst" || v === "pine_ink" || v === "inkstone" || v === "indigo") {
@@ -87,7 +88,7 @@ function readPresetId(): ThemePresetId {
 
 function readSavedColors(): SavedCustomTheme[] {
   try {
-    const raw = localStorage.getItem(KEY_SAVED_COLORS);
+    const raw = safeStorageGet(KEY_SAVED_COLORS);
     if (!raw) return [];
     const arr = JSON.parse(raw);
     if (!Array.isArray(arr)) return [];
@@ -108,13 +109,13 @@ function readSavedColors(): SavedCustomTheme[] {
 }
 
 function readActiveCustomColorId(saved: readonly SavedCustomTheme[]): string | null {
-  const id = localStorage.getItem(KEY_ACTIVE_CUSTOM_COLOR);
+  const id = safeStorageGet(KEY_ACTIVE_CUSTOM_COLOR);
   if (!id) return null;
   return saved.some((t) => t.id === id) ? id : null;
 }
 
 function readInkPack(): InkPackId {
-  const v = localStorage.getItem(KEY_INK_PACK);
+  const v = safeStorageGet(KEY_INK_PACK);
   if (v && INK_PACK_MAP.has(v as InkPackId)) return v as InkPackId;
   return "standard";
 }
@@ -220,7 +221,7 @@ function loadInitial() {
 }
 
 function persistSurfaceMap(map: Partial<Record<StyleKitId, SurfacePackRecipe>>) {
-  localStorage.setItem(KEY_SURFACE_BY_STYLE, JSON.stringify(map));
+  safeStorageSet(KEY_SURFACE_BY_STYLE, JSON.stringify(map));
 }
 
 export const useThemeStore = create<ThemeState>((set, get) => {
@@ -230,7 +231,7 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     ...initial,
 
     setColorMode(colorMode) {
-      localStorage.setItem(KEY_MODE, colorMode);
+      safeStorageSet(KEY_MODE, colorMode);
       const next = buildDerived({ ...get(), colorMode });
       set(next);
       syncDom(next);
@@ -238,7 +239,7 @@ export const useThemeStore = create<ThemeState>((set, get) => {
 
     setStyleKitId(styleKitId) {
       const kit = resolveStyleKit(styleKitId);
-      localStorage.setItem(KEY_STYLE_KIT, kit.id);
+      safeStorageSet(KEY_STYLE_KIT, kit.id);
       const next = buildDerived({ ...get(), styleKitId: kit.id });
       set(next);
       syncDom(next);
@@ -301,8 +302,8 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     },
 
     selectPresetColor(presetId) {
-      localStorage.setItem(KEY_COLOR_PRESET, presetId);
-      localStorage.removeItem(KEY_ACTIVE_CUSTOM_COLOR);
+      safeStorageSet(KEY_COLOR_PRESET, presetId);
+      safeStorageRemove(KEY_ACTIVE_CUSTOM_COLOR);
       const next = buildDerived({ ...get(), presetId, activeCustomColorId: null });
       set(next);
       syncDom(next);
@@ -311,7 +312,7 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     selectCustomColor(id) {
       const s = get();
       if (!s.savedColorThemes.some((t) => t.id === id)) return;
-      localStorage.setItem(KEY_ACTIVE_CUSTOM_COLOR, id);
+      safeStorageSet(KEY_ACTIVE_CUSTOM_COLOR, id);
       const next = buildDerived({ ...s, activeCustomColorId: id });
       set(next);
       syncDom(next);
@@ -333,8 +334,8 @@ export const useThemeStore = create<ThemeState>((set, get) => {
           ? s.savedColorThemes.map((t, i) => (i === existingIdx ? entry : t))
           : [...s.savedColorThemes, entry];
 
-      localStorage.setItem(KEY_SAVED_COLORS, JSON.stringify(nextSaved));
-      localStorage.setItem(KEY_ACTIVE_CUSTOM_COLOR, entry.id);
+      safeStorageSet(KEY_SAVED_COLORS, JSON.stringify(nextSaved));
+      safeStorageSet(KEY_ACTIVE_CUSTOM_COLOR, entry.id);
 
       const next = buildDerived({
         ...s,
@@ -350,11 +351,11 @@ export const useThemeStore = create<ThemeState>((set, get) => {
       const s = get();
       const nextSaved = s.savedColorThemes.filter((t) => t.id !== id);
       const nextActiveCustomId = s.activeCustomColorId === id ? null : s.activeCustomColorId;
-      localStorage.setItem(KEY_SAVED_COLORS, JSON.stringify(nextSaved));
+      safeStorageSet(KEY_SAVED_COLORS, JSON.stringify(nextSaved));
       if (nextActiveCustomId) {
-        localStorage.setItem(KEY_ACTIVE_CUSTOM_COLOR, nextActiveCustomId);
+        safeStorageSet(KEY_ACTIVE_CUSTOM_COLOR, nextActiveCustomId);
       } else {
-        localStorage.removeItem(KEY_ACTIVE_CUSTOM_COLOR);
+        safeStorageRemove(KEY_ACTIVE_CUSTOM_COLOR);
       }
       const next = buildDerived({
         ...s,
@@ -366,7 +367,7 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     },
 
     setInkPackId(inkPackId) {
-      localStorage.setItem(KEY_INK_PACK, inkPackId);
+      safeStorageSet(KEY_INK_PACK, inkPackId);
       const next = buildDerived({ ...get(), inkPackId });
       set(next);
       syncDom(next);

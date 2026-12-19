@@ -12,6 +12,7 @@ import { purgeAssistantAvatarCache } from "@/shared";
 import { captureEpoch, type EpochToken } from "./epochGuard";
 import { notifyNodeScopeReset, purgeNodeLocalViewState } from "./nodeScopeReset";
 import { purgeNodeSwrSnapshots } from "./pageCacheStore";
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
 
 export { LOCAL_SIDECAR_NODE_ID };
 export const WEB_ORIGIN_NODE_ID = "web-origin-node";
@@ -21,7 +22,7 @@ const STORAGE_ACTIVE_KEY = "mio.desktop.activeNodeId.v1";
 const STORAGE_AUTO_CONNECT_KEY = "mio.desktop.connectedBefore.v1";
 
 export function hadPreviousNodeConnection(): boolean {
-  return localStorage.getItem(STORAGE_AUTO_CONNECT_KEY) === "1";
+  return safeStorageGet(STORAGE_AUTO_CONNECT_KEY) === "1";
 }
 
 function buildDefaultNode(): SavedNodeProfile {
@@ -50,7 +51,7 @@ const DEFAULT_NODE: SavedNodeProfile = buildDefaultNode();
 
 function loadSavedNodes(): SavedNodeProfile[] {
   try {
-    const raw = localStorage.getItem(STORAGE_NODES_KEY);
+    const raw = safeStorageGet(STORAGE_NODES_KEY);
     if (!raw) return [DEFAULT_NODE];
     const parsed = JSON.parse(raw) as SavedNodeProfile[];
     return Array.isArray(parsed) && parsed.length > 0 ? parsed : [DEFAULT_NODE];
@@ -60,7 +61,7 @@ function loadSavedNodes(): SavedNodeProfile[] {
 }
 
 function persistNodes(nodes: SavedNodeProfile[]) {
-  localStorage.setItem(STORAGE_NODES_KEY, JSON.stringify(nodes));
+  safeStorageSet(STORAGE_NODES_KEY, JSON.stringify(nodes));
 }
 
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
@@ -96,7 +97,7 @@ interface NodeState {
 
 export const useNodeStore = create<NodeState>((set, get) => {
   const initialNodes = loadSavedNodes();
-  const savedActive = localStorage.getItem(STORAGE_ACTIVE_KEY);
+  const savedActive = safeStorageGet(STORAGE_ACTIVE_KEY);
   const initialActive =
     savedActive === LOCAL_SIDECAR_NODE_ID
       ? LOCAL_SIDECAR_NODE_ID
@@ -145,7 +146,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
         unsubscribeSse: unsub,
         ...extraPatch,
       });
-      localStorage.setItem(STORAGE_AUTO_CONNECT_KEY, "1");
+      safeStorageSet(STORAGE_AUTO_CONNECT_KEY, "1");
       await onConnected(client);
       if (!guard.isFresh()) {
         unsub();
@@ -202,7 +203,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
         ? prev.map((n) => (n.id === WEB_ORIGIN_NODE_ID ? profile : n))
         : [profile, ...prev];
       persistNodes(next);
-      localStorage.setItem(STORAGE_ACTIVE_KEY, WEB_ORIGIN_NODE_ID);
+      safeStorageSet(STORAGE_ACTIVE_KEY, WEB_ORIGIN_NODE_ID);
       set({ nodes: next, activeNodeId: WEB_ORIGIN_NODE_ID });
       return WEB_ORIGIN_NODE_ID;
     },
@@ -218,11 +219,11 @@ export const useNodeStore = create<NodeState>((set, get) => {
       const activeNodeId = next.some((n) => n.id === get().activeNodeId)
         ? get().activeNodeId
         : next[0].id;
-      localStorage.setItem(STORAGE_ACTIVE_KEY, activeNodeId);
+      safeStorageSet(STORAGE_ACTIVE_KEY, activeNodeId);
       if (deletingActive) {
         connectEpoch += 1;
         get().unsubscribeSse?.();
-        localStorage.removeItem(STORAGE_AUTO_CONNECT_KEY);
+        safeStorageRemove(STORAGE_AUTO_CONNECT_KEY);
         set({
           nodes: next,
           activeNodeId,
@@ -240,7 +241,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
     },
 
     selectNode(id) {
-      localStorage.setItem(STORAGE_ACTIVE_KEY, id);
+      safeStorageSet(STORAGE_ACTIVE_KEY, id);
       set({ activeNodeId: id });
     },
 
@@ -255,7 +256,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
     disconnect() {
       connectEpoch += 1;
       get().unsubscribeSse?.();
-      localStorage.removeItem(STORAGE_AUTO_CONNECT_KEY);
+      safeStorageRemove(STORAGE_AUTO_CONNECT_KEY);
       purgeAssistantAvatarCache();
       set({
         status: "disconnected",
@@ -297,7 +298,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
       const guard = nextConnectGuard();
       get().unsubscribeSse?.();
       purgeAssistantAvatarCache();
-      localStorage.setItem(STORAGE_ACTIVE_KEY, LOCAL_SIDECAR_NODE_ID);
+      safeStorageSet(STORAGE_ACTIVE_KEY, LOCAL_SIDECAR_NODE_ID);
       set({
         activeNodeId: LOCAL_SIDECAR_NODE_ID,
         client: null,
