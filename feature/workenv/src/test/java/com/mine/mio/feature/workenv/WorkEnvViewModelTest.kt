@@ -1,5 +1,13 @@
 package com.mine.mio.feature.workenv
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.domain.remote.ActiveServerState
+import com.mine.mio.core.domain.remote.ActiveServerStatus
+import com.mine.mio.core.domain.remote.RemoteProbeSummary
+import com.mine.mio.core.domain.remote.RemoteServerNode
+import com.mine.mio.core.domain.remote.RemoteServerNodeDraft
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
@@ -10,8 +18,10 @@ import com.mine.mio.core.model.WorkEnvCapability
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
 import com.mine.mio.core.model.WorkEnvStats
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -22,6 +32,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -29,6 +40,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 // WorkEnvViewModel 契约单测（纯 JVM，仓库全 fake）：列表 × stats 合并 + 新建校验 + 删除弹窗状态机。
 // Main 落 UnconfinedTestDispatcher；uiState 是 WhileSubscribed stateIn，断言前先订阅。
@@ -49,8 +61,11 @@ class WorkEnvViewModelTest {
         override val workEnvs = MutableStateFlow<List<WorkEnv>>(emptyList())
         val creates = mutableListOf<String>()
         val deletes = mutableListOf<String>()
+        var createError: Throwable? = null
+        var deleteError: Throwable? = null
         override suspend fun getById(id: String): WorkEnv? = null
         override suspend fun create(name: String): WorkEnv {
+            createError?.let { throw it }
             creates += name
             val env = WorkEnv(id = "new-${creates.size}", name = name)
             workEnvs.value = workEnvs.value + env // 对齐真仓库：落库自动回流
@@ -58,6 +73,7 @@ class WorkEnvViewModelTest {
         }
         override suspend fun rename(id: String, name: String): Unit = TODO()
         override suspend fun delete(id: String) {
+            deleteError?.let { throw it }
             deletes += id
             workEnvs.value = workEnvs.value.filterNot { it.id == id } // 对齐真仓库：落库自动回流
         }
@@ -65,6 +81,9 @@ class WorkEnvViewModelTest {
 
     private class FakeWorkEnvFileRepository : WorkEnvFileRepository {
         val statsResults = mutableMapOf<String, WorkEnvStats>()
+        var onStats: (suspend (String) -> WorkEnvStats)? = null
+        var capabilityResult = WorkEnvCapability(abi = "arm64-v8a", ripgrep = false, toybox = false, supportsContainer = false)
+        var capabilitiesCalls = 0
         override suspend fun listDir(envId: String, relPath: String): List<WorkEnvFileEntry>? = TODO()
         override suspend fun exportTo(envId: String, relPath: String, dest: java.io.File): Boolean = true
         override suspend fun readText(envId: String, relPath: String, maxBytes: Int): WorkEnvFileText? = TODO()
@@ -82,8 +101,12 @@ class WorkEnvViewModelTest {
             envId: String,
             relPath: String,
         ): com.mine.mio.core.model.text.WindowedTextSource? = TODO()
-        override suspend fun stats(envId: String): WorkEnvStats = statsResults[envId] ?: WorkEnvStats(0, 0L)
-        override suspend fun capabilities(): WorkEnvCapability = TODO()
+        override suspend fun stats(envId: String): WorkEnvStats =
+            onStats?.invoke(envId) ?: statsResults[envId] ?: WorkEnvStats(0, 0L)
+        override suspend fun capabilities(): WorkEnvCapability {
+            capabilitiesCalls++
+            return capabilityResult
+        }
     }
 
     private fun env(id: String) = WorkEnv(id = id, name = "名-$id", createdAt = 1L)
@@ -178,5 +201,166 @@ class WorkEnvViewModelTest {
         vm.onCreateNameChange("Rust新建")
         vm.onCreateConfirm()
         assertEquals(listOf("existing", "new-1"), vm.uiState.value.summaries.map { it.workEnv.id })
+    }
+
+    @Test
+    fun `反例：增删异常与容器流故障不崩溃且切换节点重置统计与能力缓存`() = runTest {
+        val activeState = MutableStateFlow(ActiveServerState(activeNodeId = "local", status = ActiveServerStatus.LOCAL))
+        val nodesController = object : ServerNodesController {
+            override val nodes = MutableStateFlow<List<RemoteServerNode>>(emptyList())
+            override val activeState = activeState
+            override suspend fun probe(draft: RemoteServerNodeDraft): Result<RemoteProbeSummary> = Result.failure(UnsupportedOperationException())
+            override suspend fun saveNode(draft: RemoteServerNodeDraft): Result<RemoteServerNode> = Result.failure(UnsupportedOperationException())
+            override suspend fun deleteNode(id: String): Result<Unit> = Result.success(Unit)
+            override suspend fun switchToLocal(): Result<ActiveServerState> = Result.success(activeState.value)
+            override suspend fun switchToNode(id: String): Result<ActiveServerState> = Result.success(activeState.value)
+        }
+        val failingLinuxEnv = object : LinuxEnvRepository {
+            override val defaultContainerUrl: String = ""
+            override val status: Flow<Map<String, LinuxEnvStatus>> = flow { throw IOException("status stream broken") }
+            override val installFailures: Flow<Map<String, String>> = emptyFlow()
+            override suspend fun install(envId: String, url: String): String? = null
+            override fun startInstall(envId: String, url: String): Boolean = false
+            override fun clearInstallFailure(envId: String) = Unit
+            override suspend fun reinstall(envId: String, url: String): String? = null
+            override suspend fun uninstall(envId: String): String? = null
+            override suspend fun imageInfo(envId: String): RootfsImageInfo? = null
+            override fun statusOf(envId: String): LinuxEnvStatus = LinuxEnvStatus.NotInstalled
+            override fun containerPath(envId: String): String = ""
+        }
+        val repo = FakeWorkEnvRepository().apply {
+            workEnvs.value = listOf(env("a"))
+            createError = IOException("create boom")
+            deleteError = IOException("delete boom")
+        }
+        val fileRepo = FakeWorkEnvFileRepository().apply {
+            statsResults["a"] = WorkEnvStats(5, 500L)
+            capabilityResult = WorkEnvCapability(abi = "arm64-v8a", ripgrep = true, toybox = true, supportsContainer = true)
+        }
+        val vm = WorkEnvViewModel(repo, fileRepo, failingLinuxEnv, nodesController)
+        subscribe(vm)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        assertTrue(vm.uiState.value.supportsContainer)
+        assertEquals(WorkEnvStats(5, 500L), vm.uiState.value.summaries.single().stats)
+
+        // CONNECTING 阶段清空缓存但不得提前拉取旧节点列表或新节点能力
+        val capsBeforeSwitch = fileRepo.capabilitiesCalls
+        activeState.value = ActiveServerState(activeNodeId = "remote-1", status = ActiveServerStatus.CONNECTING)
+        assertFalse(vm.uiState.value.supportsContainer)
+        assertFalse(vm.uiState.value.summaries.single().statsLoaded)
+        assertEquals(capsBeforeSwitch, fileRepo.capabilitiesCalls, "CONNECTING 过渡态不得抢跑拉取能力")
+
+        // 切到远端节点 CONNECTED 且远端仓库发射新列表后应刷新能力与统计
+        fileRepo.statsResults["a-remote"] = WorkEnvStats(9, 900L)
+        fileRepo.capabilityResult = WorkEnvCapability(abi = "x86_64", ripgrep = true, toybox = false, supportsContainer = false)
+        activeState.value = ActiveServerState(activeNodeId = "remote-1", status = ActiveServerStatus.CONNECTED)
+        repo.workEnvs.value = listOf(env("a-remote"))
+        assertFalse(vm.uiState.value.supportsContainer, "切节点后 supportsContainer 必须刷新")
+        assertEquals(WorkEnvStats(9, 900L), vm.uiState.value.summaries.single().stats, "切节点后 statsCache 必须重置并重拉")
+
+        // create / delete 失败收容并弹 Error Snackbar
+        vm.onCreateClick()
+        vm.onCreateNameChange("new-env")
+        vm.onCreateConfirm()
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertTrue(notices.last().message.contains("create boom"))
+
+        vm.onDeleteRequest(vm.uiState.value.summaries.single())
+        vm.onDeleteConfirm()
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertTrue(notices.last().message.contains("delete boom"))
+    }
+
+    @Test
+    fun `反例：切节点时旧节点在途与迟到stats绝不能污染新节点statsCache或误删新节点requested`() = runTest {
+        val activeState = MutableStateFlow(ActiveServerState(activeNodeId = "node-1", status = ActiveServerStatus.CONNECTED))
+        val nodesController = object : ServerNodesController {
+            override val nodes = MutableStateFlow<List<RemoteServerNode>>(emptyList())
+            override val activeState = activeState
+            override suspend fun probe(draft: RemoteServerNodeDraft): Result<RemoteProbeSummary> = Result.failure(UnsupportedOperationException())
+            override suspend fun saveNode(draft: RemoteServerNodeDraft): Result<RemoteServerNode> = Result.failure(UnsupportedOperationException())
+            override suspend fun deleteNode(id: String): Result<Unit> = Result.success(Unit)
+            override suspend fun switchToLocal(): Result<ActiveServerState> = Result.success(activeState.value)
+            override suspend fun switchToNode(id: String): Result<ActiveServerState> = Result.success(activeState.value)
+        }
+        val node1Gate = CompletableDeferred<WorkEnvStats>()
+        val node2Gate = CompletableDeferred<WorkEnvStats>()
+        var statsInvocations = 0
+        val repo = FakeWorkEnvRepository().apply { workEnvs.value = listOf(env("shared")) }
+        val fileRepo = FakeWorkEnvFileRepository().apply {
+            onStats = {
+                statsInvocations++
+                if (statsInvocations == 1) {
+                    // 模拟旧节点 stats 不可取消迟到返回（或被取消时晚到）
+                    withContext(NonCancellable) { node1Gate.await() }
+                } else {
+                    node2Gate.await()
+                }
+            }
+        }
+        val vm = WorkEnvViewModel(repo, fileRepo, serverNodes = nodesController)
+        subscribe(vm)
+        assertEquals(1, statsInvocations)
+
+        // 切到 node-2 并发射同名 env("shared")：node-2 发起第 2 次 stats 请求
+        activeState.value = ActiveServerState(activeNodeId = "node-2", status = ActiveServerStatus.CONNECTED)
+        repo.workEnvs.value = emptyList()
+        repo.workEnvs.value = listOf(env("shared"))
+        assertEquals(2, statsInvocations)
+
+        // 放行 node-1 迟到的污染数据：必须被 nodeGeneration 丢弃，绝不写进 node-2 且绝不删掉 node-2 的 requested
+        node1Gate.complete(WorkEnvStats(99, 9999L))
+        assertFalse(vm.uiState.value.summaries.single().statsLoaded, "node-1 迟到统计绝不能污染 node-2")
+
+        // 再发射包含同一 env("shared") 的列表：node-2 的 requested 仍在，不会触发第 3 次重复请求
+        repo.workEnvs.value = listOf(env("shared"), env("other"))
+        assertEquals(3, statsInvocations, "仅新增的 other 触发一次，shared 的 requested 未被旧协程破坏")
+
+        // 放行 node-2 的真实统计
+        node2Gate.complete(WorkEnvStats(7, 700L))
+        val sharedSummary = vm.uiState.value.summaries.first { it.workEnv.id == "shared" }
+        assertTrue(sharedSummary.statsLoaded)
+        assertEquals(WorkEnvStats(7, 700L), sharedSummary.stats)
+    }
+
+    @Test
+    fun `BackendRouter真实发射顺序：workEnvs先于CONNECTED发射或CONNECTING转CONNECTED不重发列表时仍必须拉取统计`() = runTest {
+        val activeState = MutableStateFlow(ActiveServerState(activeNodeId = "local", status = ActiveServerStatus.LOCAL))
+        val nodesController = object : ServerNodesController {
+            override val nodes = MutableStateFlow<List<RemoteServerNode>>(emptyList())
+            override val activeState = activeState
+            override suspend fun probe(draft: RemoteServerNodeDraft): Result<RemoteProbeSummary> = Result.failure(UnsupportedOperationException())
+            override suspend fun saveNode(draft: RemoteServerNodeDraft): Result<RemoteServerNode> = Result.failure(UnsupportedOperationException())
+            override suspend fun deleteNode(id: String): Result<Unit> = Result.success(Unit)
+            override suspend fun switchToLocal(): Result<ActiveServerState> = Result.success(activeState.value)
+            override suspend fun switchToNode(id: String): Result<ActiveServerState> = Result.success(activeState.value)
+        }
+        val repo = FakeWorkEnvRepository().apply { workEnvs.value = listOf(env("local-env")) }
+        val fileRepo = FakeWorkEnvFileRepository().apply {
+            statsResults["local-env"] = WorkEnvStats(1, 100L)
+            statsResults["remote-env"] = WorkEnvStats(4, 400L)
+            statsResults["primed-env"] = WorkEnvStats(8, 800L)
+        }
+        val vm = WorkEnvViewModel(repo, fileRepo, serverNodes = nodesController)
+        subscribe(vm)
+        assertEquals(WorkEnvStats(1, 100L), vm.uiState.value.summaries.single().stats)
+
+        // 1) 模拟 BackendRouter.commitConnectedClient：_activeRemote(workEnvs) 先于 _state(CONNECTED) 发射
+        repo.workEnvs.value = listOf(env("remote-env"))
+        activeState.value = ActiveServerState(activeNodeId = "remote-1", status = ActiveServerStatus.CONNECTED)
+        val remoteSummary = vm.uiState.value.summaries.single()
+        assertTrue(remoteSummary.statsLoaded, "workEnvs 先于 activeState 发射时，切换后绝不能卡死在统计中")
+        assertEquals(WorkEnvStats(4, 400L), remoteSummary.stats)
+
+        // 2) 模拟冷启 primeRemoteFromCache -> reconnectPrimedRemote：CONNECTING 期间已有列表，转 CONNECTED 不重发 workEnvs
+        repo.workEnvs.value = listOf(env("primed-env"))
+        activeState.value = ActiveServerState(activeNodeId = "remote-2", status = ActiveServerStatus.CONNECTING)
+        assertFalse(vm.uiState.value.summaries.single().statsLoaded, "CONNECTING 期间应保持未加载")
+        activeState.value = ActiveServerState(activeNodeId = "remote-2", status = ActiveServerStatus.CONNECTED)
+        val primedSummary = vm.uiState.value.summaries.single()
+        assertTrue(primedSummary.statsLoaded, "CONNECTING->CONNECTED 不重发 workEnvs 时也必须重新订阅并拉取统计")
+        assertEquals(WorkEnvStats(8, 800L), primedSummary.stats)
     }
 }

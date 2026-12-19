@@ -92,4 +92,51 @@ class HostDirectoryBrowserTest {
         )
         assertNull(repo.resolveWorkDirectory("", outside.absolutePath))
     }
+
+    @Test
+    fun `listDirectories and createDirectory reject UNC, device paths, NTFS ADS, illegal chars, trailing dots-spaces, and Windows reserved names`(@TempDir tmp: File) = runBlocking {
+        val internalBase = File(tmp, "workenv").apply { mkdirs() }
+        val workspace = File(tmp, "workspace").apply { mkdirs() }
+        val engine = HostWorkEnvFactory.create(
+            baseDir = internalBase,
+            defaultDirectAccess = true,
+            platform = HostPlatform.LINUX,
+            defaultWorkingDir = workspace,
+        )
+        val repo = WorkEnvRepositoryImpl(engine)
+
+        val unsafePaths = listOf(
+            """\\attacker\share""",
+            "//attacker/share",
+            """\/attacker\share""",
+            """/\attacker\share""",
+            """\\?\C:\Windows""",
+            """\\.\pipe\test""",
+            "${workspace.absolutePath}:Zone.Identifier",
+            "folder:ads",
+        )
+        for (badPath in unsafePaths) {
+            val listing = repo.listDirectories("", badPath)
+            assertNotNull(listing.error, "listDirectories must reject unsafe path $badPath")
+            assertTrue(listing.entries.isEmpty(), "listDirectories must return empty entries for $badPath")
+            assertNull(repo.createDirectory("", badPath, "ok_child"), "createDirectory must reject unsafe parent $badPath")
+        }
+
+        val badNames = listOf(
+            "", "   ", ".", "..", "a/b", """a\b""", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b",
+            "a\u0000b", "a\u0007b", "trail.", "trail ", "CON", "con", "PRN", "AUX", "NUL",
+            "COM1", "COM9", "LPT1", "LPT9", "CON.txt", "nul.dir",
+        )
+        for (badName in badNames) {
+            assertNull(
+                repo.createDirectory("", workspace.absolutePath, badName),
+                "createDirectory must reject illegal/reserved name '$badName'",
+            )
+        }
+
+        // Positive: safe directory name succeeds
+        val okDir = repo.createDirectory("", workspace.absolutePath, "safe_dir-1.0")
+        assertNotNull(okDir)
+        assertTrue(File(workspace, "safe_dir-1.0").isDirectory)
+    }
 }

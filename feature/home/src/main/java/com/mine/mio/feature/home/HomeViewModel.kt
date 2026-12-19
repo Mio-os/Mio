@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.UsageStatsRepository
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,28 +26,47 @@ class HomeViewModel(
     init {
         viewModelScope.launch {
             usageStatsRepository.observe()
-                .catch { _uiState.update { it.copy(isLoading = false) } }
+                .catch { e ->
+                    MineLog.w(TAG, "加载主页用量统计失败", e)
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = formatError("加载用量统计失败", e),
+                        )
+                    }
+                }
                 .collect { stats ->
-                    _uiState.update { it.copy(isLoading = false, stats = stats) }
+                    _uiState.update { it.copy(isLoading = false, stats = stats, errorMessage = null) }
                 }
         }
         viewModelScope.launch {
             clientActivityRepository.stats
-                .catch { }
+                .catch { e ->
+                    MineLog.w(TAG, "加载客户端活跃统计失败", e)
+                    _uiState.update {
+                        it.copy(
+                            errorMessage = it.errorMessage ?: formatError("加载活跃统计失败", e),
+                        )
+                    }
+                }
                 .collect { activity ->
                     _uiState.update { it.copy(clientActivity = activity) }
                 }
         }
         viewModelScope.launch {
-            serverNodesController.activeState.collect { node ->
-                _uiState.update {
-                    it.copy(
-                        activeNodeName = node.activeNodeName.ifBlank { "本机" },
-                        isRemoteNode = node.isRemote,
-                        remoteOsName = node.remoteOsName,
-                    )
+            serverNodesController.activeState
+                .catch { e ->
+                    MineLog.w(TAG, "监听当前服务器节点状态失败", e)
                 }
-            }
+                .collect { node ->
+                    _uiState.update {
+                        it.copy(
+                            activeNodeName = node.activeNodeName.ifBlank { "本机" },
+                            isRemoteNode = node.isRemote,
+                            remoteOsName = node.remoteOsName,
+                        )
+                    }
+                }
         }
     }
 
@@ -64,5 +84,14 @@ class HomeViewModel(
 
     fun onBreakdownTabSelect(tab: HomeBreakdownTab) {
         _uiState.update { it.copy(breakdownTab = tab) }
+    }
+
+    private fun formatError(prefix: String, error: Throwable): String {
+        val detail = error.message?.trim().orEmpty()
+        return if (detail.isEmpty()) "$prefix，请稍后重试" else "$prefix：$detail"
+    }
+
+    private companion object {
+        const val TAG = "HomeVM"
     }
 }

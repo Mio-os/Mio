@@ -33,6 +33,12 @@ struct PendingExtract {
     fallback_model: ModelInfo,
 }
 
+#[derive(Default)]
+struct ExtractorState {
+    active_sessions: HashSet<String>,
+    pending: HashMap<String, PendingExtract>,
+}
+
 #[derive(Clone)]
 pub struct MemoryAutoExtractor {
     db: MioDb,
@@ -41,20 +47,29 @@ pub struct MemoryAutoExtractor {
     memory: MemoryStore,
     events_tx: broadcast::Sender<ServerEvent>,
     flow: FlowTelemetryHub,
-    active_sessions: Arc<Mutex<HashSet<String>>>,
-    pending: Arc<Mutex<HashMap<String, PendingExtract>>>,
+    state: Arc<Mutex<ExtractorState>>,
 }
 
-/// RAII 作用域守卫：保证任意提前返回或 panic 必释放会话提炼锁。
+/// RAII 作用域守卫：保证任意提前返回或 panic 必释放会话提炼锁；正常排空队列时经 `.disarm()` 原子交权。
 struct SessionExtractGuard {
-    active_sessions: Arc<Mutex<HashSet<String>>>,
+    state: Arc<Mutex<ExtractorState>>,
     session_id: String,
+    armed: bool,
+}
+
+impl SessionExtractGuard {
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
 }
 
 impl Drop for SessionExtractGuard {
     fn drop(&mut self) {
-        if let Ok(mut g) = self.active_sessions.lock() {
-            g.remove(&self.session_id);
+        if !self.armed {
+            return;
+        }
+        if let Ok(mut g) = self.state.lock() {
+            g.active_sessions.remove(&self.session_id);
         }
     }
 }
@@ -101,8 +116,7 @@ impl MemoryAutoExtractor {
             memory,
             events_tx,
             flow,
-            active_sessions: Arc::new(Mutex::new(HashSet::new())),
-            pending: Arc::new(Mutex::new(HashMap::new())),
+            state: Arc::new(Mutex::new(ExtractorState::default())),
         }
     }
 
@@ -127,24 +141,23 @@ impl MemoryAutoExtractor {
             fallback_model,
         };
         {
-            let mut active = self
-                .active_sessions
+            let mut st = self
+                .state
                 .lock()
-                .expect("memory extractor active lock poisoned");
-            if active.contains(&session_id) {
-                if let Ok(mut p) = self.pending.lock() {
-                    p.insert(session_id, job);
-                }
+                .expect("memory extractor state lock poisoned");
+            if st.active_sessions.contains(&session_id) {
+                st.pending.insert(session_id, job);
                 return;
             }
-            active.insert(session_id.clone());
+            st.active_sessions.insert(session_id.clone());
         }
 
         let this = self.clone();
         tokio::spawn(async move {
-            let _guard = SessionExtractGuard {
-                active_sessions: this.active_sessions.clone(),
+            let mut guard = SessionExtractGuard {
+                state: this.state.clone(),
                 session_id: session_id.clone(),
+                armed: true,
             };
             let mut current = job;
             loop {
@@ -173,11 +186,21 @@ impl MemoryAutoExtractor {
                         tracing::warn!(session_id = %session_id, error = %e, "后台自动记忆整理跳过/失败");
                     }
                 }
-                let next_job = this
-                    .pending
-                    .lock()
-                    .ok()
-                    .and_then(|mut p| p.remove(&session_id));
+                // 单锁原子检查 pending 并在队列为空时同步释放 active_sessions，彻底消除丢失唤醒竞态。
+                let next_job = {
+                    let mut st = this
+                        .state
+                        .lock()
+                        .expect("memory extractor state lock poisoned");
+                    match st.pending.remove(&session_id) {
+                        Some(j) => Some(j),
+                        None => {
+                            st.active_sessions.remove(&session_id);
+                            guard.disarm();
+                            None
+                        }
+                    }
+                };
                 match next_job {
                     Some(j) => current = j,
                     None => break,
@@ -352,11 +375,11 @@ impl MemoryAutoExtractor {
                         rendered.push_str(&summary_line);
                     }
                 }
-                let forgotten = m.list_forgotten_summaries(&scope_list, 30).unwrap_or_default();
+                let forgotten = m.list_forgotten_summaries(&scope_list, 30)?;
                 Ok((rendered, versions, forgotten))
             })
             .await
-            .unwrap_or_default();
+            .map_err(|e| format!("读取现有记忆快照失败：{e}"))?;
 
         let system_prompt = build_extractor_system_prompt(extract_preset_prompt.as_deref());
         let forgotten_block = if forgotten_lines.is_empty() {
@@ -470,7 +493,7 @@ impl MemoryAutoExtractor {
                         },
                     };
                     if let MemoryWriteResult::Success { ref file } = res {
-                        let _ = m.record_change(
+                        m.record_change(
                             &rid,
                             &sc,
                             cat,
@@ -479,7 +502,7 @@ impl MemoryAutoExtractor {
                             &op.summary,
                             &sid_c,
                             &mid_c,
-                        );
+                        )?;
                         return Ok(Some(file.as_ref().map(|f| f.version.clone())));
                     }
                     if matches!(res, MemoryWriteResult::Conflict { .. }) {
@@ -492,7 +515,7 @@ impl MemoryAutoExtractor {
                     Ok(None)
                 })
                 .await
-                .unwrap_or(None);
+                .map_err(|e| format!("写入长期记忆失败（保留游标待重试）：{e}"))?;
             if let Some(next_ver) = outcome {
                 changed = true;
                 match next_ver {
@@ -524,10 +547,18 @@ impl MemoryAutoExtractor {
     async fn advance_cursor(&self, session_id: &str, message_id: &str) {
         let sid = session_id.to_string();
         let mid = message_id.to_string();
-        let _ = self
+        if let Err(err) = self
             .memory
             .run_blocking(move |m| m.set_extraction_cursor(&sid, &mid))
-            .await;
+            .await
+        {
+            tracing::warn!(
+                session_id = %session_id,
+                message_id = %message_id,
+                error = %err,
+                "推进记忆抽取游标 EXTRACT_CURSOR 失败"
+            );
+        }
     }
 }
 
@@ -711,5 +742,165 @@ mod tests {
         assert!(!transcript.contains("遗忘的秘密"));
         assert!(transcript.contains("Rust"));
         assert!(chars >= MIN_USER_CHARS_FOR_EXTRACT);
+    }
+
+    #[test]
+    fn merged_extractor_state_guard_clears_on_drop_and_respects_disarm() {
+        let state = Arc::new(Mutex::new(ExtractorState::default()));
+        {
+            state.lock().unwrap().active_sessions.insert("s1".into());
+            let _guard = SessionExtractGuard {
+                state: state.clone(),
+                session_id: "s1".into(),
+                armed: true,
+            };
+        }
+        assert!(
+            !state.lock().unwrap().active_sessions.contains("s1"),
+            "armed guard must clear active_sessions on drop/panic"
+        );
+
+        {
+            state.lock().unwrap().active_sessions.insert("s2".into());
+            let mut guard = SessionExtractGuard {
+                state: state.clone(),
+                session_id: "s2".into(),
+                armed: true,
+            };
+            guard.disarm();
+        }
+        assert!(
+            state.lock().unwrap().active_sessions.contains("s2"),
+            "disarmed guard must not double-remove active_sessions"
+        );
+    }
+
+    #[tokio::test]
+    async fn run_once_propagates_memory_db_errors_and_never_advances_cursor() {
+        let dir = std::env::temp_dir().join(format!("mio-memext-err-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let mem_path = dir.join("memory.db");
+        let memory = MemoryStore::open(&mem_path).unwrap();
+        let (tx, _) = broadcast::channel(16);
+        let flow = FlowTelemetryHub::default();
+        let extractor = MemoryAutoExtractor::new(
+            db.clone(),
+            LlmClient::default(),
+            LlmRetryConfig::default(),
+            memory.clone(),
+            tx,
+            flow,
+        );
+
+        db.put_global_config(&serde_json::json!({ "memoryAutoExtract": true }))
+            .unwrap();
+        db.upsert_session(&mio_model::ChatSession {
+            id: "s-mem".into(),
+            title: "t".into(),
+            assistant_id: String::new(),
+            model_id: None,
+            created_at: 1,
+            updated_at: 1,
+            pinned: false,
+            parent_session_id: None,
+            origin_message_id: None,
+            config: None,
+            session_type: SessionType::Main,
+            depth: 0,
+            dispatched_by_automation: false,
+        })
+        .unwrap();
+        db.append_user(
+            "s-mem",
+            "m-long",
+            &[ChatMessagePart::Text {
+                content: "我长期偏好使用 Rust 和 SQLite WAL 模式做开发".into(),
+            }],
+            "user",
+        )
+        .unwrap();
+
+        // 1. 先写入一条记录确保 WAL/主库落盘，验证网络失败不推进游标，再破坏磁盘页触发真实 SQLite 读取错误直接报错短路。
+        memory
+            .write_file(
+                &MemoryScope::global(),
+                MemoryCategory::Profile,
+                "seed",
+                "seed content",
+                None,
+            )
+            .unwrap();
+        let dummy_provider = Provider {
+            id: "p1".into(),
+            name: "P".into(),
+            provider_type: mio_model::ProviderType::OpenAI,
+            base_url: "ftp://invalid-no-retry.example".into(),
+            api_key: "sk".into(),
+            path: String::new(),
+            enabled: true,
+            kind: mio_model::ProviderKind::Model,
+            thinking_passback: false,
+        };
+        let dummy_model = ModelInfo {
+            id: "m1".into(),
+            wire_id: "m1".into(),
+            name: "M".into(),
+            provider_id: "p1".into(),
+            provider_name: "P".into(),
+            model_type: mio_model::ModelType::Chat,
+            input_modalities: Default::default(),
+            output_modalities: Default::default(),
+            context_tokens: 8192,
+            temperature: None,
+            top_p: None,
+            thinking: None,
+            capability_config: String::new(),
+            max_output_tokens: None,
+        };
+
+        let net_err = extractor
+            .run_once(
+                "s-mem",
+                "m-long",
+                "user",
+                None,
+                dummy_provider.clone(),
+                dummy_model.clone(),
+            )
+            .await
+            .expect_err("network error must fail run_once");
+        assert!(!net_err.is_empty());
+        assert_eq!(
+            memory.get_extraction_cursor("s-mem").unwrap(),
+            None,
+            "EXTRACT_CURSOR must NOT advance when extraction fails"
+        );
+
+        {
+            use std::io::{Seek, SeekFrom, Write};
+            for suffix in ["", "-wal", "-shm"] {
+                let p = std::path::PathBuf::from(format!("{}{suffix}", mem_path.display()));
+                if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(&p) {
+                    let len = f.metadata().map(|m| m.len() as usize).unwrap_or(4096).min(65536);
+                    let _ = f.seek(SeekFrom::Start(0));
+                    let _ = f.write_all(&vec![0xFFu8; len.max(4096)]);
+                    let _ = f.sync_all();
+                }
+            }
+            memory.shrink_memory();
+        }
+        let db_err = extractor
+            .run_once("s-mem", "m-long", "user", None, dummy_provider, dummy_model)
+            .await
+            .expect_err("DB read error must propagate instead of unwrap_or_default");
+        assert!(
+            !db_err.contains("invalid-no-retry") && !db_err.contains("ftp://"),
+            "DB error must short-circuit before calling LLM HTTP, got: {db_err}"
+        );
+        drop(extractor);
+        drop(memory);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

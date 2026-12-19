@@ -31,19 +31,23 @@ fun EditorSourcePage(
 ) {
     // 首帧用同步值建文档：Flow 首次发射有延迟，等它会闪一帧空白
     val initialText = remember(source) { source.currentText() }
-    var doc by remember(source) { mutableStateOf(EditorDocument.of(initialText)) }
+    val doc = remember(source) { EditorDocument.of(initialText) }
     var dirty by remember(source) { mutableStateOf(false) }
+    // 读取 Snapshot 修订号：每次按键回灌后驱动重组，确保 lineCount / charCount / blockCount 实时同步
+    val revision = doc.revision
 
-    val state = AdvancedEditorUiState(
-        loading = false,
-        document = doc,
-        title = source.title.orEmpty(),
-        kind = FileKind.Text,
-        readOnly = source.readOnly,
-        dirty = dirty,
-        lineCount = doc.lineCount,
-        charCount = doc.length,
-    )
+    val state = remember(doc, revision, dirty, source.title, source.readOnly) {
+        AdvancedEditorUiState(
+            loading = false,
+            document = doc,
+            title = source.title.orEmpty(),
+            kind = FileKind.Text,
+            readOnly = source.readOnly,
+            dirty = dirty,
+            lineCount = doc.lineCount,
+            charCount = doc.length,
+        )
+    }
 
     AdvancedEditorPage(
         state = state,

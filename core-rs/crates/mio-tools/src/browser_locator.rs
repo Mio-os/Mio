@@ -39,7 +39,7 @@ pub struct LocatorEvalOutcome {
     pub candidates: Vec<String>,
 }
 
-/// 解析 `browser_act` 的 `locator` 或 `target`/`selector` 参数。
+/// 解析 `browser_act` 的 `locator` 或 `target` 参数。
 /// 纯 `css` 且无 `index`/`within` 走零额外往返直连路径；其余语义定位走真实 DOM 定位脚本。
 pub fn extract_act_target(args: &Map<String, Value>) -> ActTarget {
     if let Some(loc) = args.get("locator").and_then(Value::as_object) {
@@ -89,7 +89,7 @@ pub fn extract_act_target(args: &Map<String, Value>) -> ActTarget {
             within,
         });
     }
-    match arg_str(args, "target").or_else(|| arg_str(args, "selector")) {
+    match arg_str(args, "target") {
         Some(sel) => ActTarget::DirectCss(sel.to_string()),
         None => ActTarget::Missing,
     }

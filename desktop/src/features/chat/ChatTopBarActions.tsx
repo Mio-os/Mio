@@ -30,6 +30,8 @@ export function ChatTopBarLeftActions({
     useShallow((s) => ({
       activeSessionId: s.activeSessionId,
       sessions: s.sessions,
+      activeSubagents: s.activeSubagents,
+      viewedSubagent: s.viewedSubagent,
       globalConfig: s.globalConfig,
       workspaceConfigs: s.workspaceConfigs,
       draftConfigByWorkspace: s.draftConfigByWorkspace,
@@ -162,6 +164,8 @@ export function ChatTopBarRightActions({
     useShallow((s) => ({
       activeSessionId: s.activeSessionId,
       sessions: s.sessions,
+      activeSubagents: s.activeSubagents,
+      viewedSubagent: s.viewedSubagent,
       globalConfig: s.globalConfig,
       workspaceConfigs: s.workspaceConfigs,
       draftConfigByWorkspace: s.draftConfigByWorkspace,

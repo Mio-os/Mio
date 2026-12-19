@@ -8,6 +8,7 @@ pub mod multimodal;
 pub mod multimodal_comfy;
 pub mod multimodal_video;
 pub mod retry;
+pub(crate) mod ssrf;
 pub mod traced_http;
 pub mod types;
 pub mod url_validate;

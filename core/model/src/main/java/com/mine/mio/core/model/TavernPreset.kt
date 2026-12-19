@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 // 预设（ST preset）：组装管线的「输出配方」，决定 ChatHistory 注入的槽位顺序与内容
 @Serializable
 data class TavernPreset(
-    val id: String,
+    val id: String = "",
     val name: String,
     val squashSystemMessages: Boolean = false,
     // prompt_order 展开后的条目（含 marker 槽位与普通内容块），按 entryIndex 升序

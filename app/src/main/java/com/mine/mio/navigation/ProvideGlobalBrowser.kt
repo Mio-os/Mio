@@ -35,6 +35,10 @@ internal fun ProvideGlobalBrowser(
             .distinctUntilChanged()
             .collect { isRemote = it }
     }
+    // 切换至远端节点时主动关闭本机 WebView 浏览器会话，避免本机浮窗跨节点滞留。
+    LaunchedEffect(session, isRemote) {
+        if (isRemote) session.close()
+    }
     val status = remember(session) { MutableStateFlow(GlobalBrowserStatus()) }
     LaunchedEffect(session) {
         session.state.collect { state ->
@@ -47,8 +51,16 @@ internal fun ProvideGlobalBrowser(
     val entry = remember(session, status, isRemote) {
         if (isRemote) null else GlobalBrowserEntry(status = status, onOpen = session::openManual)
     }
-    val pane = remember<@Composable (String, Modifier, (String) -> Unit, (Boolean) -> Unit) -> Unit>(session) {
-        { sessionId, modifier, onTarget, onActive -> BrowserPane(session, sessionId, modifier, onTarget, onActive) }
+    val pane = remember<@Composable (String, Modifier, (String) -> Unit, (Boolean) -> Unit) -> Unit>(session, isRemote) {
+        if (isRemote) {
+            { _, _, _, onActive ->
+                LaunchedEffect(Unit) { onActive(false) }
+            }
+        } else {
+            { sessionId, modifier, onTarget, onActive ->
+                BrowserPane(session, sessionId, modifier, onTarget, onActive)
+            }
+        }
     }
     CompositionLocalProvider(LocalGlobalBrowserEntry provides entry) {
         content(pane)

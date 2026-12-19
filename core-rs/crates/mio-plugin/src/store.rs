@@ -1,5 +1,10 @@
 use crate::agent_plugin::{normalize_extracted_plugin_dir, read_agent_plugin_from_dir};
 use crate::manifest::{classify_risk, validate_manifest};
+use crate::store_fs::{
+    copy_dir_recursive, has_forbidden_plugin_data_segment, is_safe_local_fs_path, load_bool_map,
+    plugin_ui_asset_mime, resolve_safe_ui_asset_target, safe_join, save_bool_map,
+    scan_plugin_skills, validate_plugin_id,
+};
 use mio_model::{
     BrokenPluginDto, DevPluginDto, InstalledPluginDto, McpServer, PluginListResponseDto,
     PluginRuntimeStatusDto, StagedPluginDto, MIO_PLUGIN_NAMESPACE,
@@ -7,12 +12,15 @@ use mio_model::{
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{Cursor, Read};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use zip::ZipArchive;
 
 type PluginRuntimeHook = Arc<dyn Fn(&str) + Send + Sync>;
+
+/// `read_ui_asset` 在插件或插件 UI 面板被禁用时的固定错误前缀（供路由层稳定映射 403，避免误伤文件名包含“已禁用”的 404 资源）。
+pub const PLUGIN_UI_DISABLED_PREFIX: &str = "PLUGIN_UI_DISABLED:";
 
 /// 插件持久化仓库：管理 `<root>/<plugin_id>/`、暂存目录、三档安装围栏、启停态与每插件私有配置（1:1 对齐 JVM `OpsAndPluginRoutes.kt`）。
 pub struct PluginStore {
@@ -83,7 +91,13 @@ impl PluginStore {
                     let script = if manifest.entry.trim().is_empty() {
                         String::new()
                     } else {
-                        fs::read_to_string(dir.join(&manifest.entry)).unwrap_or_default()
+                        match crate::host_bridge::safe_plugin_entry(&dir, &manifest.entry) {
+                            Ok(p) => fs::read_to_string(p).unwrap_or_default(),
+                            Err(e) => {
+                                tracing::warn!(plugin_id = %manifest.id, error = %e, "插件入口脚本路径被拒绝");
+                                String::new()
+                            }
+                        }
                     };
                     let skill_names = scan_plugin_skills(&dir);
                     plugins.push(InstalledPluginDto {
@@ -288,14 +302,17 @@ impl PluginStore {
             let mut total_uncompressed: u64 = 0;
             for i in 0..archive.len() {
                 let file = archive.by_index(i).map_err(|e| e.to_string())?;
+                let rel = file
+                    .name()
+                    .map_err(|e| format!("读取插件 ZIP 条目名称失败：{e}"))?
+                    .into_owned();
                 if file.is_symlink()
                     || file
                         .unix_mode()
                         .is_some_and(|m| (m & 0o170000) == 0o120000)
                 {
-                    return Err(format!("安全拦截：插件 ZIP 禁止包含符号链接条目 '{}'", file.name()));
+                    return Err(format!("安全拦截：插件 ZIP 禁止包含符号链接条目 '{rel}'"));
                 }
-                let rel = file.name().to_string();
                 let dest = safe_join(&stage_dir, &rel)?;
                 if file.is_dir() {
                     fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
@@ -357,6 +374,9 @@ impl PluginStore {
     }
 
     pub fn cancel_staged(&self, staging_path: &Path) {
+        if !is_safe_local_fs_path(staging_path) {
+            return;
+        }
         if let (Ok(canon_root), Ok(canon_target)) = (
             fs::canonicalize(&self.staging_root),
             fs::canonicalize(staging_path),
@@ -375,6 +395,11 @@ impl PluginStore {
         existing_tool_names: &HashSet<String>,
         remove_source: bool,
     ) -> Result<InstalledPluginDto, String> {
+        if !is_safe_local_fs_path(staging_path) {
+            return Err(
+                "非法暂存路径：禁止网络共享、设备路径或 NTFS 备用数据流。".to_string(),
+            );
+        }
         let canon_target = fs::canonicalize(staging_path)
             .map_err(|e| format!("暂存插件目录不可访问：{e}"))?;
         if remove_source {
@@ -447,7 +472,13 @@ impl PluginStore {
         let script = if manifest.entry.trim().is_empty() {
             String::new()
         } else {
-            fs::read_to_string(target_dir.join(&manifest.entry)).unwrap_or_default()
+            match crate::host_bridge::safe_plugin_entry(&target_dir, &manifest.entry) {
+                Ok(p) => fs::read_to_string(p).unwrap_or_default(),
+                Err(e) => {
+                    tracing::warn!(plugin_id = %manifest.id, error = %e, "安装后读取插件入口脚本路径被拒绝");
+                    String::new()
+                }
+            }
         };
         let skill_names = scan_plugin_skills(&target_dir);
 
@@ -486,12 +517,17 @@ impl PluginStore {
     pub fn uninstall(&self, id: &str) -> Result<bool, String> {
         validate_plugin_id(id)?;
         let dir = self.root.join(id);
-        let existed = dir.exists();
-        if existed {
+        let is_real_dir = fs::symlink_metadata(&dir)
+            .map(|m| m.file_type().is_dir())
+            .unwrap_or(false);
+        if is_real_dir {
             fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
         }
         let data_dir = self.data_root.join(id);
-        if data_dir.exists() {
+        if fs::symlink_metadata(&data_dir)
+            .map(|m| m.file_type().is_dir())
+            .unwrap_or(false)
+        {
             let _ = fs::remove_dir_all(&data_dir);
         }
         let mut guard = self.state_lock.lock().expect("plugin lock poisoned");
@@ -503,7 +539,7 @@ impl PluginStore {
         if let Ok(mut rt) = self.runtime_lock.lock() {
             rt.remove(id);
         }
-        Ok(existed)
+        Ok(is_real_dir)
     }
 
     fn raw_config_values(&self, id: &str) -> HashMap<String, String> {
@@ -564,112 +600,335 @@ impl PluginStore {
         if !plugin_dir.is_dir() {
             return Err(format!("插件 '{id}' 不存在。"));
         }
+        let canon_plugins_root =
+            fs::canonicalize(&self.root).map_err(|_| "插件根目录不可访问。".to_string())?;
+        let canon_root = fs::canonicalize(&plugin_dir)
+            .map_err(|_| format!("插件 '{id}' 目录不可访问。"))?;
+        if canon_root.parent() != Some(canon_plugins_root.as_path())
+            || canon_root.file_name() != Some(std::ffi::OsStr::new(id))
+        {
+            return Err(format!("插件 '{id}' 不存在。"));
+        }
+        let enabled = *self
+            .state_lock
+            .lock()
+            .expect("plugin lock poisoned")
+            .get(id)
+            .unwrap_or(&true);
+        let ui_enabled = *self
+            .ui_state_lock
+            .lock()
+            .expect("plugin ui lock poisoned")
+            .get(id)
+            .unwrap_or(&true);
+        if !enabled || !ui_enabled {
+            return Err(format!(
+                "{PLUGIN_UI_DISABLED_PREFIX}插件 '{id}' 或其 UI 面板已禁用。"
+            ));
+        }
+        let (manifest, _) = read_agent_plugin_from_dir(&canon_root)
+            .map_err(|_| format!("插件 '{id}' 清单不可用。"))?;
+        if manifest.ui.as_ref().is_none_or(serde_json::Value::is_null) {
+            return Err(format!(
+                "{PLUGIN_UI_DISABLED_PREFIX}插件 '{id}' 未声明 UI 页面。"
+            ));
+        }
         let clean = rel_path.trim().trim_start_matches('/');
         let rel = if clean.is_empty() { "ui/index.html" } else { clean };
-        let ns_dir = plugin_dir.join(MIO_PLUGIN_NAMESPACE);
+        if has_forbidden_plugin_data_segment(rel) {
+            return Err(format!("安全拦截：禁止访问插件私有数据目录：{rel}"));
+        }
+        let ns_dir = canon_root.join(MIO_PLUGIN_NAMESPACE);
         let candidates = [
             safe_join(&ns_dir, rel)?,
             safe_join(&ns_dir.join("ui"), rel)?,
-            safe_join(&plugin_dir, rel)?,
-            safe_join(&plugin_dir.join("ui"), rel)?,
+            safe_join(&canon_root, rel)?,
+            safe_join(&canon_root.join("ui"), rel)?,
         ];
-        let Some(target) = candidates.into_iter().find(|p| p.is_file()) else {
-            return Err(format!("插件静态资源不存在：{rel}"));
-        };
+        let target = resolve_safe_ui_asset_target(&canon_root, &candidates, rel)?;
         let bytes = fs::read(&target).map_err(|e| e.to_string())?;
-        let mime = match target
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase()
-            .as_str()
-        {
-            "html" | "htm" => "text/html; charset=utf-8",
-            "js" | "mjs" => "application/javascript; charset=utf-8",
-            "css" => "text/css; charset=utf-8",
-            "json" => "application/json; charset=utf-8",
-            "svg" => "image/svg+xml",
-            "png" => "image/png",
-            "jpg" | "jpeg" => "image/jpeg",
-            "webp" => "image/webp",
-            _ => "application/octet-stream",
-        };
+        let mime = plugin_ui_asset_mime(&target);
         Ok((bytes, mime))
     }
 }
 
-fn scan_plugin_skills(dir: &Path) -> Vec<String> {
-    let skills_dir = dir.join("skills");
-    let Ok(rd) = fs::read_dir(&skills_dir) else {
-        return Vec::new();
-    };
-    let mut names = Vec::new();
-    for entry in rd.flatten() {
-        if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-            names.push(entry.file_name().to_string_lossy().to_string());
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    enum TestLink {
+        File(PathBuf),
+        Dir(PathBuf),
+    }
+
+    impl Drop for TestLink {
+        fn drop(&mut self) {
+            match self {
+                TestLink::File(p) => {
+                    let _ = fs::remove_file(p);
+                }
+                TestLink::Dir(p) => {
+                    let _ = fs::remove_dir(p);
+                }
+            }
         }
     }
-    names.sort();
-    names
-}
 
-fn load_bool_map(path: &Path) -> HashMap<String, bool> {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
-}
-
-fn save_bool_map(path: &Path, map: &HashMap<String, bool>) {
-    if let Ok(text) = serde_json::to_string_pretty(map) {
-        let _ = fs::write(path, text);
-    }
-}
-
-fn validate_plugin_id(id: &str) -> Result<(), String> {
-    let t = id.trim();
-    if t.is_empty()
-        || t == "."
-        || t == ".."
-        || t.starts_with('.')
-        || t.contains('/')
-        || t.contains('\\')
-        || t.contains("..")
-        || t.contains(':')
-        || t.contains('\0')
-    {
-        return Err("非法插件 ID".to_string());
-    }
-    Ok(())
-}
-
-fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
-    let p = Path::new(rel);
-    if p.is_absolute() {
-        return Err(format!("插件包包含非法绝对路径：{rel}"));
-    }
-    let mut out = root.to_path_buf();
-    for comp in p.components() {
-        match comp {
-            Component::Normal(seg) => out.push(seg),
-            Component::CurDir => {}
-            _ => return Err(format!("插件包包含非法目录穿越：{rel}")),
+    /// 创建真实指向外部目录或文件的符号链接（Windows 无开发者模式权限时回退为 NTFS Directory Junction，确保真逃逸路径必测）。
+    fn create_escape_link(link_dir_parent: &Path, outside_dir: &Path, outside_file: &Path) -> (TestLink, String) {
+        #[cfg(unix)]
+        {
+            let link = link_dir_parent.join("escape_secret.txt");
+            std::os::unix::fs::symlink(outside_file, &link).expect("create unix symlink");
+            (TestLink::File(link), "ui/escape_secret.txt".to_string())
+        }
+        #[cfg(windows)]
+        {
+            let link = link_dir_parent.join("escape_secret.txt");
+            if std::os::windows::fs::symlink_file(outside_file, &link).is_ok() {
+                return (TestLink::File(link), "ui/escape_secret.txt".to_string());
+            }
+            let junc = link_dir_parent.join("escape_dir");
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&junc)
+                .arg(outside_dir)
+                .status()
+                .expect("spawn mklink /J");
+            assert!(status.success(), "mklink /J must succeed on Windows");
+            (TestLink::Dir(junc), "ui/escape_dir/secret.txt".to_string())
         }
     }
-    Ok(out)
-}
 
-fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
-    fs::create_dir_all(dst).map_err(|e| e.to_string())?;
-    let rd = fs::read_dir(src).map_err(|e| e.to_string())?;
-    for entry in rd.flatten() {
-        let from = entry.path();
-        let to = dst.join(entry.file_name());
-        if from.is_dir() {
-            copy_dir_recursive(&from, &to)?;
-        } else {
-            fs::copy(&from, &to).map_err(|e| e.to_string())?;
+    #[test]
+    fn read_ui_asset_enforces_enabled_blocks_dot_data_and_symlink_escape() {
+        let base = std::env::temp_dir().join(format!("mio_plugin_store_sec_{}", Uuid::new_v4()));
+        let plugins_root = base.join("plugins");
+        let outside_dir = base.join("outside");
+        fs::create_dir_all(&outside_dir).unwrap();
+        let outside_secret = outside_dir.join("secret.txt");
+        fs::write(&outside_secret, "TOP_SECRET_HOST_FILE").unwrap();
+
+        let store = PluginStore::open(&plugins_root);
+        let pdir = plugins_root.join("sec-demo");
+        let ns_dir = pdir.join(MIO_PLUGIN_NAMESPACE);
+        let ui_dir = pdir.join("ui");
+        let data_dir = pdir.join(".data");
+        fs::create_dir_all(&ns_dir).unwrap();
+        fs::create_dir_all(&ui_dir).unwrap();
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::write(
+            pdir.join("plugin.json"),
+            serde_json::json!({
+                "$schema": mio_model::AGENT_PLUGINS_SCHEMA_V1,
+                "name": "Sec Demo",
+                "version": "1.0.0"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(
+            ns_dir.join("extension.json"),
+            serde_json::json!({
+                "id": "sec-demo",
+                "entry": "main.js",
+                "ui": { "entry": "ui/index.html" }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(ui_dir.join("index.html"), "<h1>Safe Plugin UI</h1>").unwrap();
+        fs::write(data_dir.join("config.json"), r#"{"token":"secret"}"#).unwrap();
+
+        // 正例：启用态读取合法 UI 资源成功
+        let (bytes, mime) = store.read_ui_asset("sec-demo", "ui/index.html").unwrap();
+        assert_eq!(mime, "text/html; charset=utf-8");
+        assert!(String::from_utf8_lossy(&bytes).contains("Safe Plugin UI"));
+
+        // 反例 1：拒绝 .data 私有数据目录（含大小写变体、反斜杠、Windows 尾点/尾空格与 NTFS ADS）
+        for bad in [
+            ".data/config.json",
+            ".DATA/config.json",
+            ".data./config.json",
+            ".data /config.json",
+            " .data. /config.json",
+            r".data\config.json",
+            "ui/.data/config.json",
+            "ui/index.html:Zone.Identifier",
+            "ui/index.html.",
+        ] {
+            let err = store
+                .read_ui_asset("sec-demo", bad)
+                .expect_err(&format!("must reject {bad}"));
+            assert!(
+                err.contains("私有数据") || err.contains("安全拦截") || err.contains("非法"),
+                "got: {err}"
+            );
+            assert!(
+                safe_join(&pdir, bad).is_err(),
+                "safe_join must reject {bad}"
+            );
         }
+
+        // 反例 2：拒绝指向插件根目录外的符号链接 / NTFS Junction 逃逸
+        let (_link_guard, escape_rel) = create_escape_link(&ui_dir, &outside_dir, &outside_secret);
+        let err = store
+            .read_ui_asset("sec-demo", &escape_rel)
+            .expect_err("must reject symlink/junction escape");
+        assert!(err.contains("越界") || err.contains("安全拦截"), "got: {err}");
+        drop(_link_guard);
+
+        // 反例 3：UI 禁用或插件整体禁用时必须拒绝读取，且大小写/尾部点/空格变体绝不能绕过禁用闸门
+        assert!(store.set_ui_enabled("sec-demo", false));
+        let err_ui = store
+            .read_ui_asset("sec-demo", "ui/index.html")
+            .expect_err("ui_enabled=false must reject read_ui_asset");
+        assert!(err_ui.starts_with(PLUGIN_UI_DISABLED_PREFIX), "got: {err_ui}");
+
+        for bypass_id in ["SEC-DEMO", "sec-demo.", "sec-demo ", " sec-demo"] {
+            assert!(
+                store.read_ui_asset(bypass_id, "ui/index.html").is_err(),
+                "variant plugin id '{bypass_id}' must never bypass disabled gate"
+            );
+        }
+
+        assert!(store.set_ui_enabled("sec-demo", true));
+        assert!(store.set_enabled("sec-demo", false));
+        let err_dis = store
+            .read_ui_asset("sec-demo", "ui/index.html")
+            .expect_err("enabled=false must reject read_ui_asset");
+        assert!(err_dis.starts_with(PLUGIN_UI_DISABLED_PREFIX), "got: {err_dis}");
+        for bypass_id in ["SEC-DEMO", "sec-demo.", "sec-demo "] {
+            assert!(
+                store.read_ui_asset(bypass_id, "ui/index.html").is_err(),
+                "variant plugin id '{bypass_id}' must never bypass enabled=false"
+            );
+        }
+
+        let _ = fs::remove_dir_all(&base);
     }
-    Ok(())
+
+    #[test]
+    fn copy_dir_recursive_copies_regular_tree_and_rejects_symlinks() {
+        let base = std::env::temp_dir().join(format!("mio_plugin_copy_sec_{}", Uuid::new_v4()));
+        let src = base.join("src");
+        let dst_ok = base.join("dst_ok");
+        let dst_bad = base.join("dst_bad");
+        let outside_dir = base.join("outside");
+        fs::create_dir_all(src.join("ui")).unwrap();
+        fs::create_dir_all(&outside_dir).unwrap();
+        fs::write(src.join("ui/index.html"), "<p>ok</p>").unwrap();
+        let outside_secret = outside_dir.join("secret.txt");
+        fs::write(&outside_secret, "HOST_SECRET").unwrap();
+
+        // 正例：普通文件树完整拷贝
+        copy_dir_recursive(&src, &dst_ok).unwrap();
+        assert_eq!(
+            fs::read_to_string(dst_ok.join("ui/index.html")).unwrap(),
+            "<p>ok</p>"
+        );
+
+        // 反例：包含符号链接 / 越界目录链接时必须立即拒绝拷贝
+        let (_link_guard, _) = create_escape_link(&src.join("ui"), &outside_dir, &outside_secret);
+        let err = copy_dir_recursive(&src, &dst_bad)
+            .expect_err("copy_dir_recursive must reject symlinks/junctions");
+        assert!(
+            err.contains("符号链接") || err.contains("越界") || err.contains("安全拦截"),
+            "got: {err}"
+        );
+        drop(_link_guard);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn headless_plugin_ui_asset_and_unc_staging_paths_are_rejected() {
+        let base = std::env::temp_dir().join(format!("mio_plugin_headless_{}", Uuid::new_v4()));
+        let plugins_root = base.join("plugins");
+        let store = PluginStore::open(&plugins_root);
+
+        // 1. 无头插件（未声明 ui）严禁通过 read_ui_asset 读取 plugin.json / main.js / mcp.json
+        let headless_dir = plugins_root.join("headless-demo");
+        let ns_dir = headless_dir.join(MIO_PLUGIN_NAMESPACE);
+        fs::create_dir_all(&ns_dir).unwrap();
+        fs::write(
+            headless_dir.join("plugin.json"),
+            serde_json::json!({
+                "$schema": mio_model::AGENT_PLUGINS_SCHEMA_V1,
+                "name": "Headless Demo",
+                "version": "1.0.0"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(
+            ns_dir.join("extension.json"),
+            serde_json::json!({
+                "id": "headless-demo",
+                "entry": "main.js"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        fs::write(ns_dir.join("main.js"), "module.exports = {};").unwrap();
+        fs::write(headless_dir.join("mcp.json"), r#"{"mcpServers":{}}"#).unwrap();
+
+        for secret_rel in ["plugin.json", "main.js", "com.mine.mio/main.js", "mcp.json", "ui/index.html"] {
+            let err = store
+                .read_ui_asset("headless-demo", secret_rel)
+                .expect_err(&format!("headless plugin must block read_ui_asset for {secret_rel}"));
+            assert!(
+                err.starts_with(PLUGIN_UI_DISABLED_PREFIX),
+                "expected PLUGIN_UI_DISABLED prefix for {secret_rel}, got: {err}"
+            );
+        }
+
+        // 2. install_from_staging 与 cancel_staged 在 canonicalize 前直接拒绝 UNC/设备/ADS 路径
+        for bad_stage in [
+            r"\\attacker\share\stage",
+            "//attacker/share/stage",
+            r"\/attacker\share\stage",
+            r"\\.\pipe\stage",
+            r"\\?\UNC\attacker\share\stage",
+            r"C:\tmp\stage:ads",
+        ] {
+            let p = Path::new(bad_stage);
+            assert!(!is_safe_local_fs_path(p));
+            let err = store
+                .install_from_staging(p, Some(true), &HashSet::new(), true)
+                .expect_err(&format!("install_from_staging must reject {bad_stage}"));
+            assert!(err.contains("非法暂存路径"), "got: {err}");
+            store.cancel_staged(p);
+        }
+
+        // 3. 保留插件根元数据文件与 Windows 保留设备名 ID 一律拒绝，且 uninstall 绝不删除根下普通文件
+        fs::write(plugins_root.join("regular_note.txt"), "keep-me").unwrap();
+        for reserved_id in [
+            "state.json",
+            "STATE.JSON",
+            "enabled.json",
+            "ui_enabled.json",
+            "foo.installing",
+            "CON",
+            "con.txt",
+            "NUL",
+            "COM1",
+            "LPT9.log",
+        ] {
+            assert!(
+                validate_plugin_id(reserved_id).is_err(),
+                "validate_plugin_id must reject reserved id: {reserved_id}"
+            );
+            assert!(
+                store.uninstall(reserved_id).is_err(),
+                "uninstall must reject reserved id: {reserved_id}"
+            );
+        }
+        assert!(!store.uninstall("regular_note.txt").unwrap());
+        assert!(
+            plugins_root.join("regular_note.txt").is_file(),
+            "uninstall must never delete a regular file directly under plugins_root"
+        );
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }

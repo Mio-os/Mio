@@ -69,19 +69,178 @@ pub fn is_profile_locked(profile_dir: &Path) -> bool {
     }
 }
 
-/// 定向回收占用当前节点专属 `profile_dir` 的历史孤儿浏览器进程（绝不触碰用户个人 Chrome）。
+/// 校验进程镜像名与命令行是否确实为挂载当前 `profile_dir` 的 Chromium / Chrome / Edge 实例（纯字面量匹配，防 PID 复用误杀与正则注入）。
+pub fn is_managed_browser_cmdline(image_name: &str, cmdline: &str, profile_dir: &Path) -> bool {
+    let base = image_name
+        .trim()
+        .trim_matches('"')
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let is_browser = matches!(
+        base.as_str(),
+        "chrome.exe"
+            | "msedge.exe"
+            | "chromium.exe"
+            | "chrome"
+            | "chromium"
+            | "chromium-browser"
+            | "google-chrome"
+            | "google-chrome-stable"
+            | "msedge"
+            | "microsoft-edge"
+            | "google chrome"
+            | "microsoft edge"
+    );
+    if !is_browser {
+        return false;
+    }
+    let needle_raw = profile_dir.to_string_lossy();
+    let needle = needle_raw.strip_prefix(r"\\?\").unwrap_or(&needle_raw).trim();
+    if needle.len() < 8 {
+        return false;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let cmd_low = cmdline.to_ascii_lowercase();
+        let needle_low = needle.to_ascii_lowercase();
+        cmd_low.contains("--user-data-dir") && cmd_low.contains(&needle_low)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        cmdline.contains("--user-data-dir") && cmdline.contains(needle)
+    }
+}
+
+/// 从 `ps -ww -axo pid=,args=` 输出中按纯字面量筛选匹配指定 `profile_dir` 的浏览器进程 PID（零 `pkill -f` 正则注入）。
+pub fn parse_ps_matching_pids(ps_output: &str, profile_dir: &Path, self_pid: u32) -> Vec<u32> {
+    let mut pids = Vec::new();
+    for line in ps_output.lines() {
+        let trimmed = line.trim_start();
+        let Some(ws_idx) = trimmed.find(char::is_whitespace) else {
+            continue;
+        };
+        let Ok(pid) = trimmed[..ws_idx].parse::<u32>() else {
+            continue;
+        };
+        if pid == 0 || pid == self_pid {
+            continue;
+        }
+        let args = trimmed[ws_idx..].trim_start();
+        if args.is_empty() {
+            continue;
+        }
+        let image = extract_argv0_image(args);
+        if is_managed_browser_cmdline(image, args, profile_dir) {
+            pids.push(pid);
+        }
+    }
+    pids
+}
+
+fn extract_argv0_image(cmdline: &str) -> &str {
+    // 兼容 macOS `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=...` 含空格路径
+    if let Some(flag_idx) = cmdline.find(" --") {
+        return cmdline[..flag_idx].trim();
+    }
+    cmdline.split_whitespace().next().unwrap_or("")
+}
+
+fn process_matches_profile(pid: u32, profile_dir: &Path) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let script = format!(
+            "$p = Get-CimInstance Win32_Process -Filter \"ProcessId={pid}\" -ErrorAction SilentlyContinue; if ($p) {{ Write-Output $p.Name; Write-Output $p.CommandLine }}"
+        );
+        let Ok(out) = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        else {
+            return false;
+        };
+        if !out.status.success() {
+            return false;
+        }
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut lines = text.lines();
+        let name = lines.next().unwrap_or("").trim();
+        let cmdline = lines.collect::<Vec<_>>().join(" ");
+        is_managed_browser_cmdline(name, &cmdline, profile_dir)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(bytes) = std::fs::read(format!("/proc/{pid}/cmdline")) else {
+            return false;
+        };
+        let parts: Vec<String> = bytes
+            .split(|&b| b == 0)
+            .filter(|s| !s.is_empty())
+            .map(|s| String::from_utf8_lossy(s).into_owned())
+            .collect();
+        let Some(argv0) = parts.first() else {
+            return false;
+        };
+        let cmdline = parts.join(" ");
+        is_managed_browser_cmdline(argv0, &cmdline, profile_dir)
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "linux")))]
+    {
+        let Ok(out) = std::process::Command::new("ps")
+            .args(["-ww", "-p", &pid.to_string(), "-o", "args="])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+        else {
+            return false;
+        };
+        if !out.status.success() {
+            return false;
+        }
+        let cmdline = String::from_utf8_lossy(&out.stdout);
+        let trimmed = cmdline.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let image = extract_argv0_image(trimmed);
+        is_managed_browser_cmdline(image, trimmed, profile_dir)
+    }
+}
+
+/// 定向回收占用当前节点专属 `profile_dir` 的历史孤儿浏览器进程（绝不触碰用户个人 Chrome 或已复用的无关 PID）。
 pub async fn reclaim_stale_profile_holders(profile_dir: &Path) {
-    // 1. 先清理本节点上次记录的 .mio-cdp.pid
+    // 1. 先核验并清理本节点上次记录的 .mio-cdp.pid（必须匹配浏览器镜像与 profile_dir 才允许强杀）
     let pid_file = profile_dir.join(OWNER_PID_FILE);
     if let Ok(raw) = std::fs::read_to_string(&pid_file) {
         if let Ok(old_pid) = raw.trim().parse::<u32>() {
             if old_pid > 0 && old_pid != std::process::id() {
-                tracing::warn!(
-                    old_pid,
-                    profile = %profile_dir.display(),
-                    "清理历史遗留的 Mio 托管浏览器进程"
-                );
-                kill_process_tree(old_pid);
+                let dir_check = profile_dir.to_path_buf();
+                let verified = tokio::task::spawn_blocking(move || {
+                    process_matches_profile(old_pid, &dir_check)
+                })
+                .await
+                .unwrap_or(false);
+                if verified {
+                    tracing::warn!(
+                        old_pid,
+                        profile = %profile_dir.display(),
+                        "清理历史遗留的 Mio 托管浏览器进程"
+                    );
+                    kill_process_tree(old_pid);
+                } else {
+                    tracing::info!(
+                        old_pid,
+                        profile = %profile_dir.display(),
+                        "跳过非浏览器或已复用 PID（安全拒绝误杀）"
+                    );
+                }
             }
         }
         let _ = std::fs::remove_file(&pid_file);
@@ -155,8 +314,12 @@ fn kill_orphans_for_profile_dir(profile_dir: &Path) {
         let script = r#"
 $target = $env:MIO_PROFILE_NEEDLE
 if (-not $target) { exit 0 }
-Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" |
-  Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($target, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 } |
+Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe' OR Name='chromium.exe'" |
+  Where-Object {
+    $_.CommandLine -and
+    $_.CommandLine.IndexOf('--user-data-dir', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+    $_.CommandLine.IndexOf($target, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+  } |
   ForEach-Object { Write-Output $_.ProcessId }
 "#;
         if let Ok(out) = std::process::Command::new("powershell.exe")
@@ -194,14 +357,49 @@ Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" |
             }
         }
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
     {
-        let _ = std::process::Command::new("pkill")
-            .args(["-f", &format!("--user-data-dir={needle}")])
+        let self_pid = std::process::id();
+        if let Ok(entries) = std::fs::read_dir("/proc") {
+            for entry in entries.flatten() {
+                let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+                    continue;
+                };
+                if pid == 0 || pid == self_pid {
+                    continue;
+                }
+                if process_matches_profile(pid, profile_dir) {
+                    tracing::warn!(
+                        orphan_pid = pid,
+                        profile = %needle,
+                        "回收占用 Mio browser_profile 的孤儿浏览器进程"
+                    );
+                    kill_process_tree(pid);
+                }
+            }
+        }
+    }
+    #[cfg(all(not(target_os = "windows"), not(target_os = "linux")))]
+    {
+        if let Ok(out) = std::process::Command::new("ps")
+            .args(["-ww", "-axo", "pid=,args="])
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null()) // best-effort: 无匹配孤儿进程时 pkill 返回非零属常态
-            .status();
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+        {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                for pid in parse_ps_matching_pids(&text, profile_dir, std::process::id()) {
+                    tracing::warn!(
+                        orphan_pid = pid,
+                        profile = %needle,
+                        "回收占用 Mio browser_profile 的孤儿浏览器进程"
+                    );
+                    kill_process_tree(pid);
+                }
+            }
+        }
     }
 }
 
@@ -220,5 +418,41 @@ mod tests {
     fn detects_unlocked_nonexistent_profile_fast() {
         let dir = std::env::temp_dir().join(format!("mio-lock-test-{}", std::process::id()));
         assert!(!is_profile_locked(&dir));
+    }
+
+    #[test]
+    fn managed_browser_matcher_blocks_recycled_pids_and_regex_metachars() {
+        let profile = Path::new("/tmp/mio.(prod)+[1]/browser_profile");
+        assert!(is_managed_browser_cmdline(
+            "/usr/bin/google-chrome",
+            "/usr/bin/google-chrome --headless=new --user-data-dir=/tmp/mio.(prod)+[1]/browser_profile",
+            profile,
+        ));
+        assert!(is_managed_browser_cmdline(
+            "msedge.exe",
+            "\"C:\\Program Files\\msedge.exe\" --user-data-dir=/tmp/mio.(prod)+[1]/browser_profile",
+            profile,
+        ));
+        // PID 复用为无关进程：即使命令行包含路径也必须拒绝
+        assert!(!is_managed_browser_cmdline(
+            "notepad.exe",
+            "notepad.exe --user-data-dir=/tmp/mio.(prod)+[1]/browser_profile",
+            profile,
+        ));
+        // 个人 Chrome 未挂载该 --user-data-dir 必须拒绝
+        assert!(!is_managed_browser_cmdline(
+            "chrome.exe",
+            "chrome.exe https://example.com/?p=/tmp/mio.(prod)+[1]/browser_profile",
+            profile,
+        ));
+        // 纯字面量匹配：不能将 (prod)+ 当作正则去匹配 /tmp/mio.prodprod1/browser_profile
+        let ps_out = "\
+ 1001 /usr/bin/chromium --user-data-dir=/tmp/mio.prod1/browser_profile
+ 1002 /usr/bin/chromium --user-data-dir=/tmp/mio.(prod)+[1]/browser_profile
+ 1003 /usr/bin/python3 --user-data-dir=/tmp/mio.(prod)+[1]/browser_profile
+ 1004 /Applications/Google Chrome.app/Contents/MacOS/Google Chrome --headless=new --user-data-dir=/tmp/mio.(prod)+[1]/browser_profile
+";
+        let matched = parse_ps_matching_pids(ps_out, profile, 9999);
+        assert_eq!(matched, vec![1002, 1004]);
     }
 }

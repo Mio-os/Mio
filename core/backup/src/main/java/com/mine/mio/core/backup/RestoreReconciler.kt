@@ -22,6 +22,9 @@ internal fun ensureBackupNotCancelled() {
 internal fun pauseRestoredVideos(file: File) {
     val conn = BundledSQLiteDriver().open(file.path)
     try {
+        val hasTable = conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='video_task'")
+            .use { it.step() }
+        if (!hasTable) return
         conn.prepare("PRAGMA journal_mode=DELETE").use { it.step() }
         conn.execSQL(
             """UPDATE video_task SET next_at=NULL, phase=CASE WHEN remote_id='' THEN 'UNKNOWN' ELSE 'PAUSED' END,
@@ -30,6 +33,8 @@ internal fun pauseRestoredVideos(file: File) {
         )
     } finally {
         conn.close()
+        File("${file.path}-wal").delete()
+        File("${file.path}-shm").delete()
     }
 }
 

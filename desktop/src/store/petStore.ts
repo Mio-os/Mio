@@ -121,6 +121,7 @@ interface PetStoreState extends PetSettings {
 }
 
 let inflightInitPacks: Promise<void> | null = null;
+let packOpSeq = 0;
 let petNodeScopeId = (() => {
   try {
     return localStorage.getItem("mio.desktop.activeNodeId.v1") || "";
@@ -182,18 +183,25 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     async initPacks() {
       if (get().packs.length > 0 && get().loadedPack) return;
       if (inflightInitPacks) return inflightInitPacks;
+      const opSeq = ++packOpSeq;
       set({ loadingPack: true, error: null });
       const run = (async () => {
         try {
           const packs = await listPetPacks();
+          if (opSeq !== packOpSeq) return;
           const curId = get().selectedPackId;
           const validId = packs.some((p) => p.id === curId) ? curId : BUILTIN_PACK_ID;
-          const prev = get().loadedPack;
           const loaded = await loadPetPack(validId);
-          prev?.dispose();
+          if (opSeq !== packOpSeq) {
+            loaded.dispose();
+            return;
+          }
+          const prev = get().loadedPack;
           const next = persist({ selectedPackId: validId });
           set({ ...next, packs, loadedPack: loaded, loadingPack: false });
+          if (prev && prev !== loaded) prev.dispose();
         } catch (err) {
+          if (opSeq !== packOpSeq) return;
           set({
             loadingPack: false,
             error: err instanceof Error ? err.message : String(err),
@@ -210,14 +218,25 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     },
 
     async selectPack(packId) {
+      const opSeq = ++packOpSeq;
       set({ loadingPack: true, error: null, notice: null });
       try {
-        const prev = get().loadedPack;
         const loaded = await loadPetPack(packId);
-        prev?.dispose();
+        if (opSeq !== packOpSeq) {
+          loaded.dispose();
+          return;
+        }
+        const prev = get().loadedPack;
         const next = persist({ selectedPackId: loaded.entry.id });
-        set({ ...next, loadedPack: loaded, loadingPack: false, notice: `已切换至「${loaded.entry.name}」` });
+        set({
+          ...next,
+          loadedPack: loaded,
+          loadingPack: false,
+          notice: `已切换至「${loaded.entry.name}」`,
+        });
+        if (prev && prev !== loaded) prev.dispose();
       } catch (err) {
+        if (opSeq !== packOpSeq) return;
         set({
           loadingPack: false,
           error: err instanceof Error ? err.message : String(err),
@@ -226,13 +245,18 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     },
 
     async importZip(file) {
+      const opSeq = ++packOpSeq;
       set({ loadingPack: true, error: null, notice: null });
       try {
         const entry = await importPetPackZip(file);
         const packs = await listPetPacks();
-        const prev = get().loadedPack;
+        if (opSeq !== packOpSeq) return;
         const loaded = await loadPetPack(entry.id);
-        prev?.dispose();
+        if (opSeq !== packOpSeq) {
+          loaded.dispose();
+          return;
+        }
+        const prev = get().loadedPack;
         const next = persist({ selectedPackId: entry.id });
         set({
           ...next,
@@ -241,7 +265,9 @@ export const usePetStore = create<PetStoreState>((set, get) => {
           loadingPack: false,
           notice: `已导入动画包「${entry.name}」（${entry.clipCount} 个动作）`,
         });
+        if (prev && prev !== loaded) prev.dispose();
       } catch (err) {
+        if (opSeq !== packOpSeq) return;
         set({
           loadingPack: false,
           error: err instanceof Error ? err.message : String(err),
@@ -251,27 +277,39 @@ export const usePetStore = create<PetStoreState>((set, get) => {
 
     async removePack(packId) {
       if (isBuiltInPetPackId(packId)) return;
+      const opSeq = ++packOpSeq;
       set({ error: null, notice: null });
       try {
         await deletePetPack(packId);
         const packs = await listPetPacks();
+        if (opSeq !== packOpSeq) return;
         const wasCurrent = get().selectedPackId === packId;
         if (wasCurrent) {
-          const prev = get().loadedPack;
+          set({ loadingPack: true });
           const loaded = await loadPetPack(BUILTIN_PACK_ID);
-          prev?.dispose();
+          if (opSeq !== packOpSeq) {
+            loaded.dispose();
+            return;
+          }
+          const prev = get().loadedPack;
           const next = persist({ selectedPackId: BUILTIN_PACK_ID, running: false });
           set({
             ...next,
             packs,
             loadedPack: loaded,
+            loadingPack: false,
             notice: "已删除动画包并回退至 Mio 小团子",
           });
+          if (prev && prev !== loaded) prev.dispose();
         } else {
-          set({ packs, notice: "已删除动画包" });
+          set({ packs, loadingPack: false, notice: "已删除动画包" });
         }
       } catch (err) {
-        set({ error: err instanceof Error ? err.message : String(err) });
+        if (opSeq !== packOpSeq) return;
+        set({
+          loadingPack: false,
+          error: err instanceof Error ? err.message : String(err),
+        });
       }
     },
 

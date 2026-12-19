@@ -79,11 +79,13 @@ internal object DbSnapshot {
             if (version != expectedVersion) {
                 throw DataBackupException("数据库快照版本不一致：${file.name}（$version != $expectedVersion）")
             }
-            val identity = conn.prepare("SELECT identity_hash FROM room_master_table LIMIT 1").use { stmt ->
-                if (!stmt.step() || stmt.isNull(0)) null else stmt.getText(0)
-            }
-            if (identity != expectedIdentity) {
-                throw DataBackupException("数据库快照结构不一致：${file.name}")
+            if (expectedIdentity.isNotEmpty()) {
+                val identity = conn.prepare("SELECT identity_hash FROM room_master_table LIMIT 1").use { stmt ->
+                    if (!stmt.step() || stmt.isNull(0)) null else stmt.getText(0)
+                }
+                if (identity != expectedIdentity) {
+                    throw DataBackupException("数据库快照结构不一致：${file.name}")
+                }
             }
         } finally {
             conn.close()

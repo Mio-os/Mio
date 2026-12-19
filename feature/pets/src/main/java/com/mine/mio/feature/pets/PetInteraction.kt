@@ -22,11 +22,13 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -65,8 +67,16 @@ internal class PetInteraction(
     }.distinctUntilChanged()
     private val taskSnapshot = currentSession
         .flatMapLatest { id ->
-            if (id == null) flowOf(null to PetTasksSnapshot())
-            else tasks.observe(id).map { id to it }
+            if (id == null) {
+                flowOf(null to PetTasksSnapshot())
+            } else {
+                tasks.observe(id)
+                    .catch { e ->
+                        MineLog.w("Pets", "无法订阅桌宠任务流: sessionId=$id", e)
+                        emit(PetTasksSnapshot())
+                    }
+                    .map { id to it }
+            }
         }
     private val baseState = combine(catalog, controls, taskSnapshot) { data, input, (taskSession, results) ->
         val target = data.binding?.let(processSessions::sessionFor)
@@ -74,6 +84,9 @@ internal class PetInteraction(
     }
     internal val state = combine(baseState, voice.state) { base, recording ->
         base.copy(voice = recording)
+    }.catch { e ->
+        MineLog.w("Pets", "桌宠交互状态流合并异常", e)
+        emit(PetsUiState())
     }.stateIn(scope, SharingStarted.WhileSubscribed(), PetsUiState())
 
     init {
@@ -94,9 +107,17 @@ internal class PetInteraction(
         }
         scope.launch {
             val settings = catalog.map { it.binding to it.settings.speech }.distinctUntilChanged()
-            combine(settings, profiles.profiles) { (binding, speech), available ->
+            val safeProfiles = profiles.profiles
+                .catch { e ->
+                    MineLog.w("Pets", "无法订阅桌宠语音配置流", e)
+                    emit(emptyList())
+                }
+                .onStart { emit(emptyList()) }
+            combine(settings, safeProfiles) { (binding, speech), available ->
                 binding?.let { target -> speech.automaticProfile(available)?.let { PetAutomaticVoice(target, it) } }
-            }.distinctUntilChanged().collect { target ->
+            }.distinctUntilChanged().catch { e ->
+                MineLog.w("Pets", "桌宠自动朗读配置流异常", e)
+            }.collect { target ->
                 if (automaticVoice != null) resetPlayback()
                 automaticVoice = target
             }

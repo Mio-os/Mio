@@ -446,6 +446,62 @@ async fn full_api_creation_voice_and_mcp_runtime_on_fresh_db() {
         .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(vbytes, b"FAKE_MP4_DATA");
+
+    // 验证视频文件直链 200 OK 与 206 Partial Content 均输出 nosniff + sandbox CSP
+    let v_ok_resp = tower::ServiceExt::oneshot(
+        srv.app.clone(),
+        axum::http::Request::builder()
+            .method(Method::GET)
+            .uri(format!("/api/v1/creation/videos/{vid}/file"))
+            .header(axum::http::header::AUTHORIZATION, format!("Bearer {}", srv.token))
+            .body(axum::body::Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(v_ok_resp.status(), StatusCode::OK);
+    assert_eq!(
+        v_ok_resp
+            .headers()
+            .get(axum::http::header::X_CONTENT_TYPE_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("nosniff")
+    );
+    assert_eq!(
+        v_ok_resp
+            .headers()
+            .get(axum::http::header::CONTENT_SECURITY_POLICY)
+            .and_then(|v| v.to_str().ok()),
+        Some("default-src 'none'; sandbox")
+    );
+
+    let v_206_resp = tower::ServiceExt::oneshot(
+        srv.app.clone(),
+        axum::http::Request::builder()
+            .method(Method::GET)
+            .uri(format!("/api/v1/creation/videos/{vid}/file"))
+            .header(axum::http::header::AUTHORIZATION, format!("Bearer {}", srv.token))
+            .header(axum::http::header::RANGE, "bytes=0-3")
+            .body(axum::body::Body::empty())
+            .unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(v_206_resp.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        v_206_resp
+            .headers()
+            .get(axum::http::header::X_CONTENT_TYPE_OPTIONS)
+            .and_then(|v| v.to_str().ok()),
+        Some("nosniff")
+    );
+    assert_eq!(
+        v_206_resp
+            .headers()
+            .get(axum::http::header::CONTENT_SECURITY_POLICY)
+            .and_then(|v| v.to_str().ok()),
+        Some("default-src 'none'; sandbox")
+    );
     let (st, _) = srv.post_empty(&format!("/api/v1/creation/videos/{vid}/stop")).await;
     assert_eq!(st, StatusCode::OK);
     let (st, _) = srv.post_empty(&format!("/api/v1/creation/videos/{vid}/resume")).await;

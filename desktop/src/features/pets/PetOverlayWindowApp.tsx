@@ -38,6 +38,8 @@ export function PetOverlayWindowApp() {
   const dragStartRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   const hoveredRef = useRef(false);
   const roamDirRef = useRef<-1 | 1>(-1);
+  const activePackRef = useRef<LoadedPetPack | null>(null);
+  const packLoadSeqRef = useRef(0);
 
   const [pack, setPack] = useState<LoadedPetPack | null>(null);
   const [packId, setPackId] = useState(BUILTIN_PACK_ID);
@@ -118,23 +120,35 @@ export function PetOverlayWindowApp() {
     };
   }, []);
 
-  // 加载对应动画包（与主窗共享 IndexedDB 缓存）
+  // 加载对应动画包（与主窗共享 IndexedDB 缓存；释放前先摘除活体引用杜绝 rAF 绘到已关闭 ImageBitmap）
   useEffect(() => {
     let cancelled = false;
-    let current: LoadedPetPack | null = null;
-    loadPetPack(packId)
+    const seq = ++packLoadSeqRef.current;
+    const prev = activePackRef.current;
+    activePackRef.current = null;
+    setPack(null);
+    prev?.dispose();
+
+    void loadPetPack(packId)
       .then((loaded) => {
-        if (cancelled) {
+        if (cancelled || packLoadSeqRef.current !== seq) {
           loaded.dispose();
           return;
         }
-        current = loaded;
+        activePackRef.current = loaded;
         setPack(loaded);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled && packLoadSeqRef.current === seq) {
+          console.warn("[PetOverlayWindowApp] 加载桌面伙伴动画包失败:", err);
+        }
+      });
     return () => {
       cancelled = true;
-      current?.dispose();
+      packLoadSeqRef.current += 1;
+      const live = activePackRef.current;
+      activePackRef.current = null;
+      live?.dispose();
     };
   }, [packId]);
 
@@ -226,6 +240,7 @@ export function PetOverlayWindowApp() {
     let rafId = 0;
     let lastUiSync = 0;
     const render = (now: number) => {
+      if (activePackRef.current !== pack) return;
       const cur = engineRef.current!.tick(now);
       if (cur.clipId !== lastClipRef.current) {
         lastClipRef.current = cur.clipId;

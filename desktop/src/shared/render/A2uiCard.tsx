@@ -13,6 +13,12 @@ import { AppIcons, ContentReveal, Surface } from "@/designsystem";
 const OPEN_TAG = "<a2ui-json>";
 const CLOSE_TAG = "</a2ui-json>";
 
+/** 载荷安全上限：缓解不可信深层/超大 JSON 触发 `@a2ui/web_core` 传递依赖 `zod` 递归校验 DoS（CVE-2023-54404）。 */
+export const A2UI_MAX_PAYLOAD_BYTES = 256 * 1024;
+export const A2UI_MAX_NESTING_DEPTH = 32;
+export const A2UI_MAX_ARRAY_LENGTH = 512;
+export const A2UI_MAX_TOTAL_NODES = 4096;
+
 interface A2uiCardProps {
   raw: string;
   streaming?: boolean;
@@ -20,7 +26,53 @@ interface A2uiCardProps {
   onEnterReading?: () => void;
 }
 
-function parseA2uiEnvelopes(raw: string): { closed: boolean; envelopes: unknown[]; error?: string } {
+export interface ParsedA2uiEnvelopes {
+  closed: boolean;
+  envelopes: unknown[];
+  error?: string;
+  guardBlocked?: boolean;
+}
+
+const UTF8_ENCODER = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+
+function measureUtf8Bytes(text: string): number {
+  return UTF8_ENCODER ? UTF8_ENCODER.encode(text).byteLength : text.length * 3;
+}
+
+function validateA2uiStructure(root: unknown): string | null {
+  const stack: Array<{ value: unknown; depth: number }> = [{ value: root, depth: 0 }];
+  let visited = 0;
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    visited += 1;
+    if (visited > A2UI_MAX_TOTAL_NODES) {
+      return `A2UI 载荷节点数超过安全上限（${A2UI_MAX_TOTAL_NODES}）`;
+    }
+    if (current.depth > A2UI_MAX_NESTING_DEPTH) {
+      return `A2UI 载荷嵌套深度超过安全上限（${A2UI_MAX_NESTING_DEPTH} 层）`;
+    }
+    const val = current.value;
+    if (Array.isArray(val)) {
+      if (val.length > A2UI_MAX_ARRAY_LENGTH) {
+        return `A2UI 载荷数组长度超过安全上限（${A2UI_MAX_ARRAY_LENGTH} 项）`;
+      }
+      for (let i = 0; i < val.length; i++) {
+        stack.push({ value: val[i], depth: current.depth + 1 });
+      }
+    } else if (val !== null && typeof val === "object") {
+      const entries = Object.values(val as Record<string, unknown>);
+      if (entries.length > A2UI_MAX_ARRAY_LENGTH) {
+        return `A2UI 载荷对象字段数超过安全上限（${A2UI_MAX_ARRAY_LENGTH} 项）`;
+      }
+      for (let i = 0; i < entries.length; i++) {
+        stack.push({ value: entries[i], depth: current.depth + 1 });
+      }
+    }
+  }
+  return null;
+}
+
+export function parseA2uiEnvelopes(raw: string): ParsedA2uiEnvelopes {
   const trimmed = raw.trim();
   const closed = trimmed.endsWith(CLOSE_TAG);
   let inner = trimmed;
@@ -30,8 +82,25 @@ function parseA2uiEnvelopes(raw: string): { closed: boolean; envelopes: unknown[
   if (!inner) {
     return { closed, envelopes: [] };
   }
+  if (inner.length > A2UI_MAX_PAYLOAD_BYTES || measureUtf8Bytes(inner) > A2UI_MAX_PAYLOAD_BYTES) {
+    return {
+      closed,
+      envelopes: [],
+      guardBlocked: true,
+      error: "A2UI 载荷体积超过安全上限（256 KB），已拒绝解析",
+    };
+  }
   try {
-    const parsed = JSON.parse(inner);
+    const parsed: unknown = JSON.parse(inner);
+    const structureError = validateA2uiStructure(parsed);
+    if (structureError) {
+      return {
+        closed,
+        envelopes: [],
+        guardBlocked: true,
+        error: structureError,
+      };
+    }
     const list = Array.isArray(parsed) ? parsed : [parsed];
     return { closed, envelopes: list };
   } catch (err) {
@@ -46,6 +115,7 @@ function parseA2uiEnvelopes(raw: string): { closed: boolean; envelopes: unknown[
 /**
  * 基于 Google 官方 `@a2ui/react` + `@a2ui/web_core` 的 A2UI 卡片渲染槽：
  * - 同时装载 v0.9 与 v1.0 Basic Catalog（对齐安卓端与另一会话 Rust `core:a2ui`）；
+ * - 入口强制执行 256 KB 体积与 JSON 嵌套深度/数组长度守卫，阻断恶意载荷 DoS；
  * - 按钮 action 统一回传 `[a2ui-action] {...}`；
  * - 未闭合或解析异常时优雅降级并支持「查看原文」。
  */
@@ -63,11 +133,13 @@ export const A2uiCard = memo(function A2uiCard({
   useEffect(() => {
     if (parsed.envelopes.length === 0) {
       setSurfaces([]);
-      setRenderError(parsed.closed && parsed.error ? parsed.error : null);
+      setRenderError((parsed.closed || parsed.guardBlocked) && parsed.error ? parsed.error : null);
       return;
     }
 
     let cancelled = false;
+    let sub1: { unsubscribe: () => void } | null = null;
+    let sub2: { unsubscribe: () => void } | null = null;
     try {
       const processor = new MessageProcessor(
         [
@@ -90,8 +162,8 @@ export const A2uiCard = memo(function A2uiCard({
         }
       };
 
-      const sub1 = processor.onSurfaceCreated(sync);
-      const sub2 = processor.onSurfaceDeleted(sync);
+      sub1 = processor.onSurfaceCreated(sync);
+      sub2 = processor.onSurfaceDeleted(sync);
 
       processor.processMessages(parsed.envelopes as never);
       sync();
@@ -99,10 +171,12 @@ export const A2uiCard = memo(function A2uiCard({
 
       return () => {
         cancelled = true;
-        sub1.unsubscribe();
-        sub2.unsubscribe();
+        sub1?.unsubscribe();
+        sub2?.unsubscribe();
       };
     } catch (err) {
+      sub1?.unsubscribe();
+      sub2?.unsubscribe();
       setSurfaces([]);
       setRenderError(err instanceof Error ? err.message : String(err));
       return () => {
@@ -140,7 +214,7 @@ export const A2uiCard = memo(function A2uiCard({
               <A2uiSurface key={surface.id} surface={surface} />
             ))}
           </div>
-        ) : streaming && !parsed.closed ? (
+        ) : streaming && !parsed.closed && !parsed.guardBlocked ? (
           <div className="flex select-none items-center gap-2 text-[12.5px] text-[var(--mio-text-muted)]">
             <AppIcons.Loading className="h-3.5 w-3.5 animate-spin text-[var(--mio-accent)]" />
             <span>正在生成交互卡片…</span>

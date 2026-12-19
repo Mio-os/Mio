@@ -1,5 +1,6 @@
 package com.mine.mio.core.workenv.env
 
+import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
 import com.mine.mio.core.model.text.TextCodec
@@ -10,6 +11,7 @@ import com.mine.mio.core.workenv.filecore.FileWindowedTextSource
 import com.mine.mio.core.workenv.filecore.PathGuard
 import com.mine.mio.core.workenv.filecore.WorkEnvFileException
 import com.mine.mio.core.workenv.filecore.WorkEnvLimits
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -53,16 +55,17 @@ internal class HostDirectoryRootView(
         val file = resolveTarget(relPath)
         if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
         if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
+        val cap = (maxBytes.takeIf { it > 0 } ?: WorkEnvLimits.READ_MAX_BYTES).coerceAtMost(WorkEnvLimits.READ_MAX_BYTES)
         val total = file.length()
         val sample = file.inputStream().use { readUpTo(it, HOST_BINARY_SNIFF_BYTES) }
         if (sample.any { it == 0.toByte() }) {
             return WorkEnvFileText(text = "", truncated = false, totalBytes = total, binary = true)
         }
         val encoding = TextCodec.detect(sample)
-        val raw = file.inputStream().use { readUpTo(it, maxBytes) }
+        val raw = file.inputStream().use { readUpTo(it, cap) }
         return WorkEnvFileText(
             text = TextCodec.decode(raw, encoding),
-            truncated = total > maxBytes,
+            truncated = total > cap.toLong(),
             totalBytes = total,
             encoding = encoding.displayName,
         )
@@ -125,11 +128,10 @@ internal class HostDirectoryRootView(
     private fun resolveTarget(relPath: String): File = FileOps.resolveOrThrow(rootCanon, relPath)
 
     private fun sanitizeName(name: String): String {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty() || trimmed == "." || trimmed == ".." ||
-            '/' in trimmed || '\\' in trimmed || '\u0000' in trimmed
-        ) throw WorkEnvFileException("名称非法: $name")
-        return trimmed
+        if (!LocalPathSecurity.isValidDirectoryEntryName(name)) {
+            throw WorkEnvFileException("名称非法: $name")
+        }
+        return name.trim()
     }
 
     private fun uniqueFile(dir: File, name: String): File {
@@ -145,13 +147,17 @@ internal class HostDirectoryRootView(
     }
 
     private fun readUpTo(stream: java.io.InputStream, maxBytes: Int): ByteArray {
-        val buffer = ByteArray(maxBytes)
-        var offset = 0
-        while (offset < buffer.size) {
-            val read = stream.read(buffer, offset, buffer.size - offset)
-            if (read < 0) break
-            offset += read
+        val cap = maxBytes.coerceAtLeast(0)
+        if (cap == 0) return ByteArray(0)
+        val out = ByteArrayOutputStream(minOf(cap, 16 * 1024))
+        val chunk = ByteArray(16 * 1024)
+        var remaining = cap
+        while (remaining > 0) {
+            val read = stream.read(chunk, 0, minOf(chunk.size, remaining))
+            if (read <= 0) break
+            out.write(chunk, 0, read)
+            remaining -= read
         }
-        return if (offset == buffer.size) buffer else buffer.copyOf(offset)
+        return out.toByteArray()
     }
 }

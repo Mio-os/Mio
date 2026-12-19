@@ -615,7 +615,11 @@ async fn full_api_runtime_observability_and_automations_on_fresh_db() {
     assert_eq!(st, StatusCode::OK);
     let net_arr = nlogs.as_array().unwrap();
     assert!(!net_arr.is_empty(), "TracedHttpClient must record LLM requests");
-    let net_id = net_arr[0]["id"].as_str().unwrap().to_string();
+    let net_entry = net_arr
+        .iter()
+        .find(|entry| entry["requestBodyBytes"].as_i64().unwrap_or(0) > 0)
+        .expect("at least one network log entry must capture a non-empty request body");
+    let net_id = net_entry["id"].as_str().unwrap().to_string();
     let (st, req_body) = srv
         .send_raw(
             axum::http::Method::GET,

@@ -5,7 +5,15 @@
  */
 
 export { isPlainProseText, MarkdownRenderer } from "./render/MarkdownRenderer";
-export { A2uiCard } from "./render/A2uiCard";
+export {
+  A2uiCard,
+  A2UI_MAX_ARRAY_LENGTH,
+  A2UI_MAX_NESTING_DEPTH,
+  A2UI_MAX_PAYLOAD_BYTES,
+  A2UI_MAX_TOTAL_NODES,
+  parseA2uiEnvelopes,
+  type ParsedA2uiEnvelopes,
+} from "./render/A2uiCard";
 export { HostDirectoryBrowserPanel } from "./hostfs/HostDirectoryBrowserPanel";
 export { NodeFilePreviewModal } from "./hostfs/NodeFilePreviewModal";
 export { DisconnectedCard, formatBytes } from "./node/DisconnectedCard";

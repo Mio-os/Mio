@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,12 +22,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.SectionLabel
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -44,6 +47,12 @@ fun SkillListScreen(
     onSkillClick: (SkillSummary) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarState = rememberAppSnackbarState()
+    LaunchedEffect(uiState.error) {
+        uiState.error?.let { message ->
+            snackbarState.show(message, AppSnackbarType.Error)
+        }
+    }
     SkillListScreenContent(
         uiState = uiState,
         onBack = onBack,
@@ -137,9 +146,16 @@ private fun SkillListBody(
     com.mine.mio.core.designsystem.component.LoadableListContent(
         loaded = !uiState.loading || uiState.hasAnySkill,
         isEmpty = !uiState.hasAnySkill,
-        emptyText = stringResource(R.string.skill_empty),
+        emptyText = uiState.error ?: stringResource(R.string.skill_empty),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
+            uiState.error?.let { errorMessage ->
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (uiState.summaries.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     if (uiState.catalog.isNotEmpty()) {

@@ -6,10 +6,51 @@ export interface CommittedMergeResult {
   siblingIds: Set<string>;
 }
 
+function findCommittedInsertIndex(nextMessages: ChatMessage[], committed: ChatMessage): number {
+  const committedOrder =
+    typeof committed.slotOrder === "number" && committed.slotOrder > 0 ? committed.slotOrder : 0;
+  if (committedOrder > 0) {
+    let prevOrder = 0;
+    let hasPositive = false;
+    let monotonic = true;
+    let firstGreaterIdx = -1;
+    for (let i = 0; i < nextMessages.length; i++) {
+      const ord = nextMessages[i].slotOrder;
+      if (typeof ord === "number" && ord > 0) {
+        hasPositive = true;
+        if (ord < prevOrder) {
+          monotonic = false;
+          break;
+        }
+        prevOrder = ord;
+        if (firstGreaterIdx < 0 && ord > committedOrder) {
+          firstGreaterIdx = i;
+        }
+      }
+    }
+    if (monotonic && hasPositive && firstGreaterIdx >= 0) {
+      return firstGreaterIdx;
+    }
+  }
+
+  const summaryPart = Array.isArray(committed.parts)
+    ? committed.parts.find((p) => p.type === "summary")
+    : undefined;
+  if (summaryPart && summaryPart.type === "summary" && summaryPart.foldedToId) {
+    const anchorIdx = nextMessages.findIndex((m) => m.id === summaryPart.foldedToId);
+    if (anchorIdx >= 0) {
+      return anchorIdx + 1;
+    }
+  }
+
+  return nextMessages.length;
+}
+
 /**
  * 将服务端提交落库的消息合并回当前会话时间线（单轨 Agent 线性语义）：
  * - 若正在单轨重试旧消息（replacingMessageId 命中），原位替换并截断其后的过期下游消息；
  * - 若同 id / replyId 已存在，原地更新，不破坏历史顺序；
+ * - 若新落库消息携带有效 `slotOrder` 或为中段压缩摘要，按单调 `slotOrder` / `foldedToId` 精确落位，严禁盲追加到尾部破坏顺序与重试按钮；
  * - 用户消息落库时清理 `optimistic-*` 乐观占位气泡，并立刻收口全部多版本映射为单元素（锁死开场白切换器）。
  */
 export function mergeCommittedMessage(
@@ -62,7 +103,12 @@ export function mergeCommittedMessage(
     nextMessages.push(m);
   }
   if (!inserted) {
-    nextMessages.push(committed);
+    const insertIdx = findCommittedInsertIndex(nextMessages, committed);
+    if (insertIdx >= nextMessages.length) {
+      nextMessages.push(committed);
+    } else {
+      nextMessages.splice(insertIdx, 0, committed);
+    }
   }
 
   const hasUser = nextMessages.some((m) => m.role === "User");

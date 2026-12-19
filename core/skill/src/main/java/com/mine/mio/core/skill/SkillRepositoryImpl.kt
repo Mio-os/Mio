@@ -100,12 +100,17 @@ class SkillRepositoryImpl(
             lastError = "文件不存在"
             return@withContext null
         }
-        val bytes = file.readBytes()
-        if (bytes.size > readMaxBytes) {
-            lastError = "文件超过 1MB，不支持在线编辑"
-            return@withContext null
+        when (val result = readUtf8Bounded(file, readMaxBytes)) {
+            is BoundedReadResult.Ok -> result.text
+            is BoundedReadResult.Fail -> {
+                lastError = if (result.error == BoundedReadError.TOO_LARGE) {
+                    "文件超过 1MB，不支持在线编辑"
+                } else {
+                    "读取文件失败"
+                }
+                null
+            }
         }
-        String(bytes, Charsets.UTF_8)
     }
 
     override suspend fun writeText(name: String, relPath: String, content: String): Boolean =
@@ -206,7 +211,9 @@ class SkillRepositoryImpl(
     private fun summaryForDir(dir: File): SkillSummary? {
         val skillMd = File(dir, SkillFrontmatter.FILE_NAME)
         val parsed = if (skillMd.isFile) {
-            runCatching { SkillFrontmatter.parse(skillMd.readText()) }.getOrNull()
+            (readUtf8Bounded(skillMd, readMaxBytes) as? BoundedReadResult.Ok)?.text?.let {
+                runCatching { SkillFrontmatter.parse(it) }.getOrNull()
+            }
         } else {
             null
         }
@@ -223,7 +230,8 @@ class SkillRepositoryImpl(
 
     // 平铺形态摘要：<name>.md 单文件即一个技能（宽容：无附属目录）
     private fun summaryForFlatFile(file: File): SkillSummary? {
-        val parsed = runCatching { SkillFrontmatter.parse(file.readText()) }.getOrNull() ?: return null
+        val text = (readUtf8Bounded(file, readMaxBytes) as? BoundedReadResult.Ok)?.text ?: return null
+        val parsed = runCatching { SkillFrontmatter.parse(text) }.getOrNull() ?: return null
         return SkillSummary(
             name = file.nameWithoutExtension,
             description = parsed.description,

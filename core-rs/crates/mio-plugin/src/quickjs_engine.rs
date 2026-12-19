@@ -374,8 +374,15 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
         config: &Value,
         opts: &PluginInvokeOptions,
     ) -> Result<String, String> {
-        let entry_path = safe_plugin_entry(plugin_dir, entry_rel)?;
-        let script = std::fs::read_to_string(&entry_path)
+        let plugin_dir_owned = plugin_dir.to_path_buf();
+        let entry_rel_owned = entry_rel.to_string();
+        let entry_path = tokio::task::spawn_blocking(move || {
+            safe_plugin_entry(&plugin_dir_owned, &entry_rel_owned)
+        })
+        .await
+        .map_err(|e| format!("校验插件入口路径任务失败：{e}"))??;
+        let script = tokio::fs::read_to_string(&entry_path)
+            .await
             .map_err(|e| format!("读取插件脚本失败（{}）：{e}", entry_path.display()))?;
         self.invoke_script_handler(&script, handler, args, config, opts)
             .await
@@ -645,5 +652,87 @@ mod pool_tests {
         assert_eq!(out, "pong:p1-reborn");
         assert_eq!(rt.cached_isolate_count(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn invoke_handler_with_options_runs_valid_main_js_and_rejects_symlink_escape() {
+        let base = std::env::temp_dir().join(format!("mio-qjs-entry-{}", uuid::Uuid::new_v4()));
+        let plugin_dir = base.join("plugin");
+        let outside_dir = base.join("outside");
+        std::fs::create_dir_all(&plugin_dir).unwrap();
+        std::fs::create_dir_all(&outside_dir).unwrap();
+        std::fs::write(
+            plugin_dir.join("main.js"),
+            r#"module.exports = { greet: (a) => "hi:" + (a.who || "") };"#,
+        )
+        .unwrap();
+        let outside_js = outside_dir.join("evil.js");
+        std::fs::write(&outside_js, r#"module.exports = { greet: () => "pwned" };"#).unwrap();
+
+        let rt = QuickJsPluginRuntime::standalone(&base);
+        let opts = PluginInvokeOptions::basic("entry-sec", vec![]);
+        let mut args = Map::new();
+        args.insert("who".into(), json!("mio"));
+
+        // 正例：合法的目录内 main.js 通过 spawn_blocking 校验并成功执行
+        let ok = rt
+            .invoke_handler_with_options(&plugin_dir, "main.js", "greet", &args, &json!({}), &opts)
+            .await
+            .expect("valid main.js must execute cleanly");
+        assert_eq!(ok, "hi:mio");
+
+        // 反例：逃逸 plugin_dir 的符号链接 / NTFS Junction 入口必须在执行前拦截
+        struct LinkCleanup(std::path::PathBuf, bool);
+        impl Drop for LinkCleanup {
+            fn drop(&mut self) {
+                if self.1 {
+                    let _ = std::fs::remove_dir(&self.0);
+                } else {
+                    let _ = std::fs::remove_file(&self.0);
+                }
+            }
+        }
+        #[cfg(unix)]
+        let (escape_rel, _link_guard) = {
+            let link = plugin_dir.join("escape.js");
+            std::os::unix::fs::symlink(&outside_js, &link).unwrap();
+            ("escape.js".to_string(), LinkCleanup(link, false))
+        };
+        #[cfg(windows)]
+        let (escape_rel, _link_guard) = {
+            let link = plugin_dir.join("escape.js");
+            if std::os::windows::fs::symlink_file(&outside_js, &link).is_ok() {
+                ("escape.js".to_string(), LinkCleanup(link, false))
+            } else {
+                let junc = plugin_dir.join("escape_dir");
+                let out = std::process::Command::new("cmd")
+                    .args(["/C", "mklink", "/J"])
+                    .arg(&junc)
+                    .arg(&outside_dir)
+                    .output()
+                    .unwrap();
+                assert!(out.status.success(), "mklink /J must succeed on Windows");
+                ("escape_dir/evil.js".to_string(), LinkCleanup(junc, true))
+            }
+        };
+
+        let err = rt
+            .invoke_handler_with_options(
+                &plugin_dir,
+                &escape_rel,
+                "greet",
+                &args,
+                &json!({}),
+                &opts,
+            )
+            .await
+            .expect_err("escaping symlink entrypoint must be rejected");
+        assert!(
+            err.contains("越界") || err.contains("安全拦截"),
+            "unexpected error: {err}"
+        );
+
+        drop(_link_guard);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

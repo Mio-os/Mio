@@ -2,15 +2,20 @@ package com.mine.mio.feature.provider
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.core.domain.repository.ProviderRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -26,33 +31,43 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
 
     // 拖拽排序期间的渲染源（内存序）；null = 首包尚未返回（用于首帧骨架占位，避免先闪「暂无」）。
     private val _providers = MutableStateFlow<List<Provider>?>(null)
+    private var lastConfirmedProviders: List<Provider>? = null
     private var dragging = false
     // 落库闸门：写库未提交或 Room 尚未吐出终序前，挡住可能仍在途的旧序回流，防止松手闪回原位。
     private var pendingReorders = 0
     private var pendingOrder: List<String>? = null
+    private var reorderSeq = 0L
     private val reorderLock = Mutex()
+
+    private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
+    val events: SharedFlow<AppSnackbarNotice> = _events.asSharedFlow()
+
+    private fun notify(text: String, type: AppSnackbarType) {
+        _events.tryEmit(AppSnackbarNotice(text, type))
+    }
 
     init {
         // Room 回流驱动内存序；拖拽中/写库中忽略回流，等待终序确认（若发生增删则直接放行）。
         viewModelScope.launch {
             providerRepo.providers
                 .catch { err ->
-                    MineLog.w("ProviderViewModel", "拉取提供商列表失败: ${err.message}")
+                    MineLog.w(TAG, "拉取提供商列表失败: ${err.message}", err)
                     if (_providers.value == null) _providers.value = emptyList()
                 }
                 .collect { incoming ->
-                if (dragging || pendingReorders > 0) return@collect
-                val expected = pendingOrder
-                if (expected != null) {
-                    val incomingIds = incoming.map { it.id }
-                    if (incomingIds == expected || incomingIds.toSet() != expected.toSet()) {
-                        pendingOrder = null
-                        _providers.value = incoming
+                    lastConfirmedProviders = incoming
+                    if (dragging || pendingReorders > 0) return@collect
+                    val expected = pendingOrder
+                    if (expected != null) {
+                        val incomingIds = incoming.map { it.id }
+                        if (incomingIds == expected || incomingIds.toSet() != expected.toSet()) {
+                            pendingOrder = null
+                            _providers.value = incoming
+                        }
+                        return@collect
                     }
-                    return@collect
+                    _providers.value = incoming
                 }
-                _providers.value = incoming
-            }
         }
     }
 
@@ -83,19 +98,30 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         }
     }
 
-    // 拖拽结束：最终顺序串行写回 Room，写完并收到终序回流前屏蔽旧序快照。
+    // 拖拽结束：最终顺序串行写回仓库，写完并收到终序回流前屏蔽旧序快照；失败回滚内存序并弹错不崩。
     fun onDragFinished() {
         if (!dragging) return
         dragging = false
         val ids = _providers.value.orEmpty().map { it.id }
+        val seq = ++reorderSeq
         pendingOrder = ids
         pendingReorders++
         viewModelScope.launch {
             try {
                 reorderLock.withLock { providerRepo.reorder(ids) }
-            } catch (e: Exception) {
-                if (pendingOrder == ids) pendingOrder = null
+            } catch (e: CancellationException) {
+                if (reorderSeq == seq) pendingOrder = null
                 throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "保存提供商排序失败", e)
+                if (reorderSeq == seq) {
+                    pendingOrder = null
+                    if (!dragging) {
+                        lastConfirmedProviders?.let { _providers.value = it }
+                    }
+                }
+                val detail = e.message?.trim().orEmpty()
+                notify(if (detail.isNotEmpty()) "保存排序失败：$detail" else "保存排序失败，请重试", AppSnackbarType.Error)
             } finally {
                 pendingReorders--
             }
@@ -114,7 +140,17 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
     fun onDeleteConfirm() {
         val id = dialogState.value.deleteTargetId
         if (id.isNotEmpty()) {
-            viewModelScope.launch { providerRepo.delete(id) }
+            viewModelScope.launch {
+                try {
+                    providerRepo.delete(id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "删除提供商失败: id=$id", e)
+                    val detail = e.message?.trim().orEmpty()
+                    notify(if (detail.isNotEmpty()) "删除失败：$detail" else "删除提供商失败，请重试", AppSnackbarType.Error)
+                }
+            }
         }
         dialogState.update { it.copy(showDelete = false, deleteTargetId = "", deleteTargetName = "") }
     }
@@ -140,8 +176,16 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
             path = template.type.defaultPath,
         )
         viewModelScope.launch {
-            providerRepo.upsert(provider)
-            _pendingOpenProvider.value = provider
+            try {
+                providerRepo.upsert(provider)
+                _pendingOpenProvider.value = provider
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "按模板创建提供商失败: template=${template.name}", e)
+                val detail = e.message?.trim().orEmpty()
+                notify(if (detail.isNotEmpty()) "创建失败：$detail" else "创建提供商失败，请重试", AppSnackbarType.Error)
+            }
         }
     }
 
@@ -149,6 +193,10 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
 
     fun onPendingOpenConsumed() {
         _pendingOpenProvider.value = null
+    }
+
+    private companion object {
+        const val TAG = "ProviderViewModel"
     }
 }
 

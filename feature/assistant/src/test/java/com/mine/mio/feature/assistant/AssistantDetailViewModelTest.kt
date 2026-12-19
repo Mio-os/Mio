@@ -5,9 +5,12 @@ import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.ModelInfo
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -36,15 +39,20 @@ class AssistantDetailViewModelTest {
 
     // ---- fakes：只实现被调成员，其余 TODO()；upsert 语义对齐真仓库（落库后流自动刷新）----
 
-    private class FakeAssistantRepository : AssistantRepository {
+    private class FakeAssistantRepository(
+        private val customFlow: Flow<List<Assistant>>? = null,
+    ) : AssistantRepository {
         val stored = mutableMapOf<String, Assistant>()
-        override val assistants = MutableStateFlow<List<Assistant>>(emptyList())
+        val assistantsFlow = MutableStateFlow<List<Assistant>>(emptyList())
+        override val assistants: Flow<List<Assistant>> get() = customFlow ?: assistantsFlow
         val upserts = mutableListOf<Assistant>()
+        var upsertGate: CompletableDeferred<Unit>? = null
         override suspend fun getById(id: String): Assistant? = stored[id]
         override suspend fun upsert(assistant: Assistant) {
+            upsertGate?.await()
             upserts += assistant
             stored[assistant.id] = assistant
-            assistants.value = stored.values.toList()
+            assistantsFlow.value = stored.values.toList()
         }
         override fun assistantsSnapshot(): List<Assistant> { TODO() }
         override suspend fun assistantsNow(): List<Assistant> { TODO() }
@@ -99,7 +107,7 @@ class AssistantDetailViewModelTest {
     fun `load既有id零落库镜像随子页回写刷新`() = runTest {
         val repo = FakeAssistantRepository().apply {
             stored["e1"] = assistant(id = "e1", name = "原名")
-            assistants.value = stored.values.toList()
+            assistantsFlow.value = stored.values.toList()
         }
         val vm = AssistantDetailViewModel(repo)
         subscribe(vm)
@@ -115,12 +123,41 @@ class AssistantDetailViewModelTest {
     fun `onAvatarChange即时更新头像并落库`() = runTest {
         val repo = FakeAssistantRepository().apply {
             stored["e1"] = assistant(id = "e1", name = "原名")
-            assistants.value = stored.values.toList()
+            assistantsFlow.value = stored.values.toList()
         }
         val vm = AssistantDetailViewModel(repo)
         subscribe(vm)
         vm.load("e1")
         vm.onAvatarChange("/avatars/a.png")
         assertEquals("/avatars/a.png", repo.upserts.single().avatar)
+    }
+
+    @Test
+    fun `并发调用load空串去重仅创建一个助手`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeAssistantRepository().apply { upsertGate = gate }
+        val vm = AssistantDetailViewModel(repo)
+        subscribe(vm)
+
+        vm.load("")
+        vm.load("")
+        vm.load(null)
+        gate.complete(Unit)
+
+        assertEquals(1, repo.upserts.size, "并发 load(\"\") / load(null) 不得重复建行")
+        assertEquals(repo.upserts.single().id, vm.uiState.value.id)
+    }
+
+    @Test
+    fun `远端assistants流异常不崩溃且发射错误事件`() = runTest {
+        val failingFlow = flow<List<Assistant>> { throw IllegalStateException("network down") }
+        val repo = FakeAssistantRepository(customFlow = failingFlow)
+        val vm = AssistantDetailViewModel(repo)
+        val errors = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.errors.toList(errors) }
+        subscribe(vm)
+
+        assertEquals(null, vm.uiState.value.assistant)
+        assertTrue(errors.any { it.contains("network down") })
     }
 }

@@ -4,6 +4,7 @@ import com.mine.mio.core.domain.repository.GeminiVoice
 import com.mine.mio.core.domain.repository.GeminiVoicesRepository
 import com.mine.mio.core.model.VoiceProfile
 import com.mine.mio.core.network.http.HttpClients
+import com.mine.mio.core.network.http.readUtf8Bounded
 import com.mine.mio.core.domain.repository.VoiceCreationUnconfirmed
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,9 @@ class GeminiVoicesRepositoryImpl internal constructor(private val client: OkHttp
         val voices = linkedMapOf<String, GeminiVoice>()
         val seen = mutableSetOf<String>()
         var token = ""
+        var pages = 0
         do {
+            check(++pages <= MAX_PAGES) { "Gemini 音色列表分页超过上限（最多 $MAX_PAGES 页）" }
             val url = endpoint(profile).addQueryParameter("type", "replicated").addQueryParameter("type", "prompted")
             if (token.isNotEmpty()) url.addQueryParameter("page_token", token)
             val page = read(request(profile).url(url.build()).get().build())
@@ -115,11 +118,17 @@ class GeminiVoicesRepositoryImpl internal constructor(private val client: OkHttp
                         val creating = request.method == "POST"
                         if (creating && (it.code >= 500 || it.code == 408)) throw VoiceCreationUnconfirmed()
                         check(it.isSuccessful) { failureMessage(it, creating) }
-                        runCatching { Json.parseToJsonElement(it.body.string()).jsonObject }
+                        val raw = it.body.readUtf8Bounded(MAX_VOICES_BODY_BYTES, "Gemini 音色")
+                        runCatching { Json.parseToJsonElement(raw).jsonObject }
                             .getOrElse { if (creating) throw VoiceCreationUnconfirmed() else error("Gemini 音色响应不完整") }
                     }
                 })
             }
         })
+    }
+
+    internal companion object {
+        const val MAX_PAGES = 50
+        const val MAX_VOICES_BODY_BYTES = 4L * 1024 * 1024
     }
 }

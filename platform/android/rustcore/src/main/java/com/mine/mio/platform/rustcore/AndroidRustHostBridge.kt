@@ -7,7 +7,9 @@ import com.mine.mio.core.device.DeviceBackend
 import com.mine.mio.core.device.DeviceOpResult
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.model.WorkEnvCapability
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.validateHttpUrl
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -19,8 +21,6 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
@@ -58,7 +58,8 @@ class AndroidRustHostBridge(
         val payload = if (payloadJson.isBlank()) {
             JsonObject(emptyMap())
         } else {
-            json.parseToJsonElement(payloadJson).jsonObject
+            json.parseToJsonElement(payloadJson) as? JsonObject
+                ?: error("桥接请求 payload 必须为 JSON 对象：$domain/$op")
         }
         val data: JsonElement = when (domain) {
             "keystore" -> handleKeystore(op, payload)
@@ -77,8 +78,12 @@ class AndroidRustHostBridge(
             else -> return errJson("未知桥接域：$domain/$op")
         }
         okJson(data)
+    } catch (ce: CancellationException) {
+        throw ce
     } catch (t: Throwable) {
-        errJson(t.message ?: t.javaClass.simpleName)
+        val msg = t.message ?: t.javaClass.simpleName
+        MineLog.e(TAG, "dispatch($domain/$op) failed: $msg", t)
+        errJson(msg)
     }
 
     private fun handleKeystore(op: String, payload: JsonObject): JsonElement = when (op) {
@@ -259,7 +264,7 @@ class AndroidRustHostBridge(
                 ).unwrap()
                 buildJsonObject {
                     put("exitCode", res.exitCode)
-                    put("output", res.output)
+                    put("output", AndroidProotSandboxBridge.capBridgeOutput(res.output))
                 }
             }
             else -> error("未知 device 操作：$op")
@@ -309,16 +314,25 @@ class AndroidRustHostBridge(
             put("error", msg)
         }.toString()
 
-    private fun JsonObject.str(key: String): String =
-        (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content.orEmpty()
-    private fun JsonObject.optStr(key: String): String? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-    private fun JsonObject.optBool(key: String): Boolean? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.booleanOrNull
-    private fun JsonObject.optInt(key: String): Int? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull
-    private fun JsonObject.optLong(key: String): Long? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.longOrNull
-    private fun JsonObject.optDouble(key: String): Double? =
-        this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.doubleOrNull
+    private companion object {
+        const val TAG = "AndroidRustHostBridge"
+    }
 }
+
+internal fun JsonObject.str(key: String): String =
+    (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content.orEmpty()
+
+internal fun JsonObject.optStr(key: String): String? =
+    (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content?.takeIf { it.isNotBlank() }
+
+internal fun JsonObject.optBool(key: String): Boolean? =
+    (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.booleanOrNull
+
+internal fun JsonObject.optInt(key: String): Int? =
+    (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.intOrNull
+
+internal fun JsonObject.optLong(key: String): Long? =
+    (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.longOrNull
+
+internal fun JsonObject.optDouble(key: String): Double? =
+    (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.doubleOrNull

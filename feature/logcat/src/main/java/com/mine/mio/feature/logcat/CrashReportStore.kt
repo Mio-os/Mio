@@ -2,14 +2,19 @@ package com.mine.mio.feature.logcat
 
 import android.content.Context
 import android.net.Uri
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private const val CRASH_STORE_TAG = "CrashReportStore"
 
 // 崩溃留档目录名（放 filesDir 持久保存）
 private const val CrashDirName = "crash"
@@ -99,16 +104,21 @@ class CrashReportStore(private val context: Context) {
         }
     }
 
-    // 导出：把留档文件拷到 SAF 目标 Uri，写结果经 [onResult] 回吐（IO 协程上发）
+    // 导出：在 IO 线程把留档文件拷到 SAF 目标 Uri，结果切回 Main.immediate 回吐，避免 IO 线程操作 Compose Snackbar。
     fun exportTo(file: File, uri: Uri, onResult: (Boolean) -> Unit = {}) {
         val resolver = context.contentResolver
         scope.launch {
-            val ok = runCatching {
+            val ok = try {
                 resolver.openOutputStream(uri)?.use { output ->
                     file.inputStream().use { input -> input.copyTo(output) }
                 } != null
-            }.getOrDefault(false)
-            onResult(ok)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(CRASH_STORE_TAG, "export crash report failed: file=${file.name} uri=$uri", e)
+                false
+            }
+            withContext(Dispatchers.Main.immediate) { onResult(ok) }
         }
     }
 

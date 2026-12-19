@@ -499,28 +499,35 @@ async fn session_stream(
     let kernel_for_lag = state.kernel.clone();
     let bus_for_lag = state.event_bus.clone();
     let live = stream::unfold(
-        (rx, session_id, ticker, kernel_for_lag, bus_for_lag),
-        |(mut rx, sid, mut ticker, kernel, bus)| async move {
+        (rx, session_id, ticker, kernel_for_lag, bus_for_lag, 0_i64),
+        |(mut rx, sid, mut ticker, kernel, bus, mut last_seq)| async move {
             loop {
                 tokio::select! {
                     res = rx.recv() => match res {
                         Ok(env) => {
+                            if env.seq <= last_seq {
+                                continue;
+                            }
                             if env.event.session_id() == Some(sid.as_str()) {
+                                last_seq = env.seq;
                                 let payload = serde_json::to_string(&env).unwrap_or_else(|_| "{}".to_string());
                                 let ev = Event::default().event("session").id(env.seq.to_string()).data(payload);
-                                return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker, kernel, bus)));
+                                return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker, kernel, bus, last_seq)));
                             }
                         }
                         Err(RecvError::Lagged(_)) => {
+                            let resync = bus.subscribe_resync(None);
+                            rx = resync.rx;
                             let snap = kernel.snapshot(&sid).await;
+                            last_seq = last_seq.max(resync.latest_seq);
                             let snap_env = ServerEventEnvelope {
-                                seq: bus.latest_seq(),
+                                seq: last_seq,
                                 timestamp_ms: crate::event_bus::now_epoch_ms(),
                                 event: ServerEvent::SessionSnapshot { snapshot: snap },
                             };
                             let payload = serde_json::to_string(&snap_env).unwrap_or_else(|_| "{}".to_string());
                             let ev = Event::default().event("session").id(snap_env.seq.to_string()).data(payload);
-                            return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker, kernel, bus)));
+                            return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker, kernel, bus, last_seq)));
                         }
                         Err(RecvError::Closed) => return None,
                     },
@@ -534,7 +541,7 @@ async fn session_stream(
                         let payload = serde_json::to_string(&hb).unwrap_or_else(|_| "{}".to_string());
                         // 心跳帧严禁携带 `.id("0")`，避免覆盖客户端 SSE `Last-Event-ID` 断点导致断线重连回退丢失增量事件。
                         let ev = Event::default().event("heartbeat").data(payload);
-                        return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker, kernel, bus)));
+                        return Some((Ok::<_, Infallible>(ev), (rx, sid, ticker, kernel, bus, last_seq)));
                     }
                 }
             }

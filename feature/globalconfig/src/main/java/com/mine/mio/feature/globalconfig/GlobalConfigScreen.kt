@@ -1,12 +1,14 @@
 package com.mine.mio.feature.globalconfig
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.feature.globalconfig.component.GlobalConfigActions
 import com.mine.mio.feature.globalconfig.component.GlobalConfigContent
 import com.mine.mio.feature.globalconfig.component.GlobalConfigPicker
@@ -20,6 +22,12 @@ fun GlobalConfigScreen(
     viewModel: GlobalConfigViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarState = rememberAppSnackbarState()
+    LaunchedEffect(viewModel) {
+        viewModel.errors.collect { message ->
+            snackbarState.show(message, AppSnackbarType.Error)
+        }
+    }
     var picker by remember { mutableStateOf<GlobalConfigPicker?>(null) }
 
     val actions = remember(viewModel) {

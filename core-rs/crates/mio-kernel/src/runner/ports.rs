@@ -114,7 +114,13 @@ impl AgentPorts for DbChatPorts {
             )
             .await
             {
+                if self.turn_cancel.is_cancelled() {
+                    return Err(AgentLoopError::Cancelled);
+                }
                 tracing::warn!(session_id = %self.spec.session_id, error = %err, "自动上下文压缩跳过/失败，按原历史继续");
+            }
+            if self.turn_cancel.is_cancelled() {
+                return Err(AgentLoopError::Cancelled);
             }
         }
 
@@ -166,20 +172,29 @@ impl AgentPorts for DbChatPorts {
         let mut memory_bytes: i64 = 0;
         let mut memory_count: i64 = 0;
         let mem_ws = self.workspace_id.clone();
-        if let Ok(mem_macros) = self
+        match self
             .memory
             .run_blocking(move |m| Ok(m.build_prompt_macros(mem_ws.as_deref())))
             .await
         {
-            for (k, v) in mem_macros {
-                if !v.is_empty() {
-                    memory_bytes += v.len() as i64;
-                    memory_count += 1;
-                    extra_macros.insert(k, v);
+            Ok(mem_macros) => {
+                for (k, v) in mem_macros {
+                    if !v.is_empty() {
+                        memory_bytes += v.len() as i64;
+                        memory_count += 1;
+                        extra_macros.insert(k, v);
+                    }
                 }
             }
+            Err(err) => {
+                tracing::warn!(
+                    session_id = %self.spec.session_id,
+                    error = %err,
+                    "读取长期记忆提示词宏失败，本步将跳过记忆注入"
+                );
+            }
         }
-        let (active_tools, visibility_plan) = self.resolve_active_tools_and_plan();
+        let (active_tools, visibility_plan) = self.resolve_active_tools_and_plan().await;
         let skill_catalog = crate::unified_skills::build_prompt_available_skills_catalog(
             &self.skills,
             &self.plugins,
@@ -214,17 +229,27 @@ impl AgentPorts for DbChatPorts {
         if step == 0 && preset_uses_knowledge_retrieval(&self.card, self.preset.as_ref()) {
             if let Some(kb_id) = self.knowledge_base_id.as_deref().filter(|s| !s.trim().is_empty()) {
                 if let Some(query) = latest_user_query(&filtered) {
-                    if let Ok(res) = self.knowledge_pipeline.search_base(kb_id, &query).await {
-                        if !res.hits.is_empty() {
-                            let rendered = res
-                                .hits
-                                .iter()
-                                .take(5)
-                                .enumerate()
-                                .map(|(i, h)| format!("[知识片段 {} | {}]\n{}", i + 1, h.doc_name, h.text))
-                                .collect::<Vec<_>>()
-                                .join("\n\n");
-                            extra_macros.insert("knowledge_retrieval".to_string(), rendered);
+                    match self.knowledge_pipeline.search_base(kb_id, &query).await {
+                        Ok(res) => {
+                            if !res.hits.is_empty() {
+                                let rendered = res
+                                    .hits
+                                    .iter()
+                                    .take(5)
+                                    .enumerate()
+                                    .map(|(i, h)| format!("[知识片段 {} | {}]\n{}", i + 1, h.doc_name, h.text))
+                                    .collect::<Vec<_>>()
+                                    .join("\n\n");
+                                extra_macros.insert("knowledge_retrieval".to_string(), rendered);
+                            }
+                        }
+                        Err(err) => {
+                            tracing::warn!(
+                                session_id = %self.spec.session_id,
+                                knowledge_base_id = %kb_id,
+                                error = %err,
+                                "检索会话绑定知识库失败，本步将跳过知识注入"
+                            );
                         }
                     }
                 }
@@ -281,9 +306,9 @@ impl AgentPorts for DbChatPorts {
     }
 
     fn prefix_revision(&self) -> Option<u64> {
-        let cv = self.context_views.get(&self.spec.session_id).revision.max(1);
+        let cv = self.context_views.get(&self.spec.session_id).revision;
         let rv = self.tool_reveal.revision(&self.spec.session_id);
-        Some((cv << 32) ^ rv)
+        Some(compose_prefix_revision(cv, rv))
     }
 
     async fn request(
@@ -320,7 +345,7 @@ impl AgentPorts for DbChatPorts {
         _result: &AgentRunResult,
     ) -> Result<(), AgentLoopError> {
         let (parts, created_at, stats_json) = {
-            let mut guard = self.applier.lock().expect("applier lock poisoned");
+            let guard = self.applier.lock().expect("applier lock poisoned");
             if guard.parts().is_empty() {
                 return Ok(());
             }
@@ -328,9 +353,10 @@ impl AgentPorts for DbChatPorts {
             let seg_started_at = guard.started_at_ms();
             let (usage, stats) = guard.current_stats(now);
             let last_usage = guard.last_wire_usage();
-            let seg_parts = guard.take_segment_parts();
+            let mut copy = RoundStreamApplier::new(guard.parts().to_vec());
+            let _ = copy.apply(mio_llm::ChatStreamEvent::done());
             (
-                seg_parts,
+                copy.into_parts(),
                 seg_started_at,
                 encode_stats_json(usage, last_usage, stats),
             )
@@ -357,6 +383,11 @@ impl AgentPorts for DbChatPorts {
             })
             .await
             .map_err(|e| AgentLoopError::Failed(format!("插话前分段落库失败：{e}")))?;
+        // 仅在落库成功后才清空当前分段缓冲，杜绝落库失败/取消时丢失插话前半段内容
+        {
+            let mut guard = self.applier.lock().expect("applier lock poisoned");
+            let _ = guard.take_segment_parts();
+        }
         if let Ok(mut rid_guard) = self.current_reply_id.lock() {
             *rid_guard = next_reply_id.clone();
         }
@@ -422,12 +453,12 @@ impl AgentPorts for DbChatPorts {
         );
         let candidate = masked.as_deref().unwrap_or(messages);
         let eff_window = mio_prompt::resolve_context_window(self.model.context_tokens) as usize;
-        let trigger_pct = self
-            .effective_config
-            .get("compressTriggerPercent")
-            .and_then(|v| v.as_i64())
-            .unwrap_or(75)
-            .clamp(0, 95) as usize;
+        let trigger_pct = crate::compressor::read_percent_opt(
+            &self.effective_config,
+            "compressTriggerPercent",
+        )
+        .unwrap_or(75)
+        .clamp(0, 95) as usize;
         let est = super::target::estimate_prompt_messages_tokens(candidate);
         if eff_window > 0
             && trigger_pct > 0
@@ -441,7 +472,7 @@ impl AgentPorts for DbChatPorts {
                 &self.retry_config,
                 &self.provider,
                 &self.model,
-                &self.active_tool_definitions(),
+                &self.active_tool_definitions().await,
                 candidate,
                 Some(&self.media_resolver),
                 self.turn_cancel.clone(),
@@ -449,12 +480,22 @@ impl AgentPorts for DbChatPorts {
             .await
             {
                 Ok(Some(compacted)) => {
+                    if self.turn_cancel.is_cancelled() {
+                        return Err(AgentLoopError::Cancelled);
+                    }
                     self.context_views
                         .record_compaction_success(&self.spec.session_id);
                     return Ok(Some(compacted));
                 }
-                Ok(None) => {}
+                Ok(None) => {
+                    if self.turn_cancel.is_cancelled() {
+                        return Err(AgentLoopError::Cancelled);
+                    }
+                }
                 Err(e) => {
+                    if self.turn_cancel.is_cancelled() {
+                        return Err(AgentLoopError::Cancelled);
+                    }
                     self.context_views
                         .record_compaction_failure(&self.spec.session_id);
                     tracing::warn!(session_id = %self.spec.session_id, error = %e, "步内同模型 KV 复用压缩失败，保留现有消息继续");
@@ -567,4 +608,175 @@ fn preset_uses_knowledge_retrieval(card: &PipelineCard, preset: Option<&TavernPr
             .any(|e| e.enabled && !e.marker && e.content.contains(NEEDLE));
     }
     false
+}
+
+fn compose_prefix_revision(context_view_rev: u64, tool_reveal_rev: u64) -> u64 {
+    (context_view_rev << 32) ^ tool_reveal_rev
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compose_prefix_revision;
+    use crate::context_view_tools::ContextViewStore;
+    use mio_tools::ToolRevealRegistry;
+
+    #[test]
+    fn prefix_revision_changes_on_first_context_view_update_from_0_to_1() {
+        let views = ContextViewStore::new();
+        let reveal = ToolRevealRegistry::new();
+        let sid = "s-rev";
+
+        let rev0 = compose_prefix_revision(views.get(sid).revision, reveal.revision(sid));
+        assert_eq!(views.get(sid).revision, 0);
+
+        views.update(sid, |st| {
+            st.hidden_ids.insert("m1".into());
+        });
+        assert_eq!(views.get(sid).revision, 1);
+        let rev1 = compose_prefix_revision(views.get(sid).revision, reveal.revision(sid));
+        assert_ne!(
+            rev0, rev1,
+            "first context_manage update (revision 0 -> 1) must invalidate prefix_revision"
+        );
+
+        views.update(sid, |st| {
+            st.pinned_ids.insert("m2".into());
+        });
+        let rev2 = compose_prefix_revision(views.get(sid).revision, reveal.revision(sid));
+        assert_ne!(rev1, rev2);
+    }
+
+    #[tokio::test]
+    async fn finish_segment_preserves_applier_on_db_error_and_drains_only_after_commit() {
+        use super::DbChatPorts;
+        use mio_agent::{AgentPorts, AgentRunResult, AgentStatus, RoundStreamApplier};
+        use mio_model::ChatMessagePart;
+        use std::sync::{Arc, Mutex};
+        use tokio_util::sync::CancellationToken;
+
+        let dir = std::env::temp_dir().join(format!("mio-fin-seg-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = mio_db::MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = crate::AgentKernel::with_data_dir(db.clone(), dir.clone());
+
+        let make_ports = |session_id: String, applier: Arc<Mutex<RoundStreamApplier>>| DbChatPorts {
+            db: db.clone(),
+            llm: kernel.llm().clone(),
+            retry_config: mio_llm::LlmRetryConfig::default(),
+            events_tx: kernel.events_sender().clone(),
+            live_state: Arc::new(Mutex::new(crate::ActiveReplyState::default())),
+            spec: crate::TurnSpec {
+                session_id,
+                run_id: "run-seg".into(),
+                reply_id: "rep-seg-1".into(),
+                user_message_id: None,
+                user_parts: None,
+                user_source: "user".into(),
+                target_slot_id: None,
+                truncate_after_message_id: None,
+                max_steps: None,
+                turn_config_override: None,
+                automation_task_id: None,
+            },
+            parent_session_id: None,
+            model: mio_model::ModelInfo {
+                id: "m-seg".into(),
+                wire_id: "m-seg".into(),
+                name: "Seg".into(),
+                provider_id: "p-seg".into(),
+                provider_name: "Seg".into(),
+                model_type: mio_model::ModelType::Chat,
+                input_modalities: std::collections::BTreeSet::new(),
+                output_modalities: std::collections::BTreeSet::new(),
+                context_tokens: 8192,
+                temperature: None,
+                top_p: None,
+                thinking: None,
+                capability_config: String::new(),
+                max_output_tokens: None,
+            },
+            provider: mio_model::Provider {
+                id: "p-seg".into(),
+                name: "Seg".into(),
+                provider_type: mio_model::ProviderType::OpenAI,
+                base_url: "http://127.0.0.1:9".into(),
+                api_key: String::new(),
+                path: String::new(),
+                enabled: true,
+                kind: mio_model::ProviderKind::Model,
+                thinking_passback: false,
+            },
+            card: mio_prompt::PipelineCard::default(),
+            preset: None,
+            tools: kernel.tools().clone(),
+            tool_reveal: kernel.tool_reveal().clone(),
+            context_views: kernel.context_views().clone(),
+            tool_spills: kernel.tool_spills().clone(),
+            goals: kernel.goals().clone(),
+            tool_descriptions: kernel.tool_descriptions().clone(),
+            interactions: kernel.interactions().clone(),
+            skills: kernel.skills().clone(),
+            knowledge_pipeline: kernel.knowledge_pipeline().clone(),
+            memory: kernel.memory().clone(),
+            trace: kernel.trace().clone(),
+            hooks: kernel.hooks().clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            plugins: kernel.plugins().clone(),
+            plugin_runtime: kernel.plugin_runtime().clone(),
+            turn_checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
+            user_profile: kernel.user_profile().clone(),
+            media_resolver: kernel.media_resolver(),
+            local_tools: Vec::new(),
+            knowledge_base_id: None,
+            effective_config: serde_json::json!({}),
+            workspace_id: None,
+            workenv_id: None,
+            workspace_root: dir.clone(),
+            sandbox_mode: mio_model::SandboxMode::Off,
+            sandbox_allow_network: true,
+            applier,
+            committed_message_id: Arc::new(Mutex::new(None)),
+            turn_cancel: CancellationToken::new(),
+            hook_prompt_additions: Vec::new(),
+            current_reply_id: Arc::new(Mutex::new("rep-seg-1".into())),
+        };
+
+        let dummy_res = AgentRunResult {
+            status: AgentStatus::Completed,
+            steps: 1,
+        };
+
+        // 反例：落库失败（会话不存在触发外键失败）时，applier 中的插话前半段必须原样保留，绝不丢失
+        let applier_fail = Arc::new(Mutex::new(RoundStreamApplier::new(vec![
+            ChatMessagePart::Text {
+                content: "pre-steer important content".into(),
+            },
+        ])));
+        let ports_fail = make_ports("nonexistent-session".into(), Arc::clone(&applier_fail));
+        assert!(ports_fail.finish_segment(&dummy_res).await.is_err());
+        assert_eq!(
+            applier_fail.lock().unwrap().parts().len(),
+            1,
+            "applier must NOT be drained when save_assistant_reply fails"
+        );
+
+        // 正例：落库成功后才清空 applier 并轮换 current_reply_id
+        let live_sess = kernel
+            .create_session(&mio_model::NewChatDto::default())
+            .await
+            .unwrap();
+        let applier_ok = Arc::new(Mutex::new(RoundStreamApplier::new(vec![
+            ChatMessagePart::Text {
+                content: "segment one committed".into(),
+            },
+        ])));
+        let ports_ok = make_ports(live_sess.id.clone(), Arc::clone(&applier_ok));
+        ports_ok.finish_segment(&dummy_res).await.unwrap();
+        assert!(applier_ok.lock().unwrap().parts().is_empty());
+        assert_ne!(ports_ok.active_reply_id(), "rep-seg-1");
+        let tl = db.get_timeline(&live_sess.id).unwrap();
+        assert!(tl.messages.iter().any(|m| m.id == "rep-seg-1"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

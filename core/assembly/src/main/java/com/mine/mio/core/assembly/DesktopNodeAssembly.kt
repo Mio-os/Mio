@@ -15,6 +15,7 @@ import com.mine.mio.core.browser.cdp.ManagedChromiumRuntime
 import com.mine.mio.core.database.di.databaseJvmModule
 import com.mine.mio.core.device.DeviceBackendRouter
 import com.mine.mio.core.device.tool.deviceTools
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.media.PlatformMediaCodec
 import com.mine.mio.core.network.media.JvmMediaCodec
 import com.mine.mio.core.knowledge.di.knowledgeJvmModule
@@ -30,6 +31,7 @@ import com.mine.mio.core.repository.di.repositoryCoreModule
 import com.mine.mio.core.repository.security.ApiKeyCipher
 import com.mine.mio.core.repository.security.LocalFileAesKeyCipher
 import com.mine.mio.core.runtime.HeadlessBootstrap
+import com.mine.mio.core.server.api.ServerCapabilities
 import com.mine.mio.core.tools.di.toolCoreModule
 import com.mine.mio.core.tools.local.google.GooglePlatformDeps
 import com.mine.mio.core.tools.local.google.googleTools
@@ -39,7 +41,9 @@ import com.mine.mio.core.tools.local.webgrab.urlContentTools
 import com.mine.mio.core.workenv.WorkEnvEngine
 import com.mine.mio.core.workenv.di.hostWorkEnvModule
 import com.mine.mio.core.workenv.probe.ManagedRipgrepRuntime
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -136,7 +140,9 @@ fun mioDesktopNodeModules(
         },
     ),
     desktopPlatformRuntimeModule(config),
-    sharedServerServicesModule { File(config.filesDir, "avatars") },
+    sharedServerServicesModule(
+        enableLinuxEnv = ServerCapabilities.WORKENV_PROOT in defaultServerCapabilitiesFor(config.platform),
+    ) { File(config.filesDir, "avatars") },
 )
 
 private fun desktopPlatformRuntimeModule(config: DesktopNodeConfig): Module = module {
@@ -212,9 +218,18 @@ private fun desktopPlatformRuntimeModule(config: DesktopNodeConfig): Module = mo
             automationRepo = get(), runtime = get(), subagentSupervisor = get(),
             onRuntimeReady = {
                 activateHeadlessRuntime(koin) { ioScope ->
-                    ioScope.launch { runCatching { koin.get<ManagedNodeRuntime>().ensureReady() } }
-                    ioScope.launch { runCatching { koin.get<ManagedRipgrepRuntime>().ensureReady() } }
-                    ioScope.launch { runCatching { koin.get<ManagedChromiumRuntime>().prewarmIfNeeded() } }
+                    ioScope.launch {
+                        runSuspendCatching { koin.get<ManagedNodeRuntime>().ensureReady() }
+                            .onFailure { MineLog.w(DPAPI_UNPROTECT_TAG, "预热 ManagedNodeRuntime 失败", it) }
+                    }
+                    ioScope.launch {
+                        runSuspendCatching { koin.get<ManagedRipgrepRuntime>().ensureReady() }
+                            .onFailure { MineLog.w(DPAPI_UNPROTECT_TAG, "预热 ManagedRipgrepRuntime 失败", it) }
+                    }
+                    ioScope.launch {
+                        runSuspendCatching { koin.get<ManagedChromiumRuntime>().prewarmIfNeeded() }
+                            .onFailure { MineLog.w(DPAPI_UNPROTECT_TAG, "预热 ManagedChromiumRuntime 失败", it) }
+                    }
                 }
             },
         )
@@ -250,21 +265,90 @@ private fun unprotectWindowsDpapiKey(dpapiFile: File): ByteArray? {
     return runCatching {
         val pb = ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
         pb.environment()["MIO_DPAPI_KEY_FILE"] = dpapiFile.absolutePath
-        val proc = pb.start()
-        val stdout = proc.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-        val stderr = proc.errorStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim() }
-        val finished = proc.waitFor(10, TimeUnit.SECONDS)
-        if (!finished) {
-            proc.destroyForcibly()
+        val result = runBoundedProcess(pb, timeoutMs = 10_000L)
+        if (result.timedOut) {
             MineLog.w(DPAPI_UNPROTECT_TAG, "解封 master.key.dpapi 超时")
             return null
         }
-        if (proc.exitValue() != 0) {
-            MineLog.w(DPAPI_UNPROTECT_TAG, "解封 master.key.dpapi 失败（exit=${proc.exitValue()}）：$stderr")
+        if (result.exitCode != 0) {
+            MineLog.w(DPAPI_UNPROTECT_TAG, "解封 master.key.dpapi 失败（exit=${result.exitCode}）：${result.stderr}")
             return null
         }
-        Base64.getDecoder().decode(stdout).takeIf { it.size == 32 }
+        Base64.getDecoder().decode(result.stdout).takeIf { it.size == 32 }
     }.onFailure { err ->
         MineLog.w(DPAPI_UNPROTECT_TAG, "调用 Windows DPAPI 解封 master.key.dpapi 异常", err)
     }.getOrNull()
+}
+
+internal data class BoundedProcessResult(
+    val timedOut: Boolean,
+    val exitCode: Int,
+    val stdout: String,
+    val stderr: String,
+)
+
+// 并发排空 stdout / stderr 管道后再等待限时退出，彻底消除 stderr 写满 4KB 导致的双向管道死锁与不可达超时。
+internal fun runBoundedProcess(
+    pb: ProcessBuilder,
+    timeoutMs: Long = 10_000L,
+    maxStreamBytes: Int = 64 * 1024,
+): BoundedProcessResult {
+    val proc = pb.start()
+    val stdoutBuf = ByteArrayOutputStream()
+    val stderrBuf = ByteArrayOutputStream()
+    val outThread = Thread({ drainProcessStreamBounded(proc.inputStream, stdoutBuf, maxStreamBytes) }, "dpapi-stdout").apply {
+        isDaemon = true
+        start()
+    }
+    val errThread = Thread({ drainProcessStreamBounded(proc.errorStream, stderrBuf, maxStreamBytes) }, "dpapi-stderr").apply {
+        isDaemon = true
+        start()
+    }
+    var wasInterrupted = false
+    val finished = try {
+        proc.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+    } catch (_: InterruptedException) {
+        wasInterrupted = true
+        destroyProcessTreeForcibly(proc)
+        false
+    }
+    if (!finished) {
+        destroyProcessTreeForcibly(proc)
+        runCatching { outThread.join(1_000L) }
+        runCatching { errThread.join(1_000L) }
+        if (wasInterrupted) Thread.currentThread().interrupt()
+        return BoundedProcessResult(
+            timedOut = true,
+            exitCode = -1,
+            stdout = stdoutBuf.toByteArray().toString(Charsets.UTF_8).trim(),
+            stderr = stderrBuf.toByteArray().toString(Charsets.UTF_8).trim(),
+        )
+    }
+    runCatching { outThread.join(2_000L) }
+    runCatching { errThread.join(2_000L) }
+    return BoundedProcessResult(
+        timedOut = false,
+        exitCode = proc.exitValue(),
+        stdout = stdoutBuf.toByteArray().toString(Charsets.UTF_8).trim(),
+        stderr = stderrBuf.toByteArray().toString(Charsets.UTF_8).trim(),
+    )
+}
+
+private fun drainProcessStreamBounded(stream: InputStream, out: ByteArrayOutputStream, maxBytes: Int) {
+    val buf = ByteArray(4096)
+    runCatching {
+        stream.use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                val remaining = maxBytes - out.size()
+                if (remaining > 0) out.write(buf, 0, minOf(n, remaining))
+            }
+        }
+    }
+}
+
+private fun destroyProcessTreeForcibly(proc: Process) {
+    runCatching { proc.toHandle().descendants().forEach { runCatching { it.destroyForcibly() } } }
+    runCatching { proc.destroyForcibly() }
 }

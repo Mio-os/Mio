@@ -1,13 +1,15 @@
 package com.mine.mio.feature.skill
 
-import com.mine.mio.core.designsystem.component.AppSnackbarNotice
-import com.mine.mio.core.designsystem.component.AppSnackbarType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.editor.doc.EditorDocument
 import com.mine.mio.core.editor.format.FileKindResolver
 import com.mine.mio.core.editor.ui.AdvancedEditorUiState
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,8 +28,16 @@ class SkillFileEditViewModel(
         val name = relPath.substringAfterLast('/')
         _uiState.update { it.copy(loading = true) }
         viewModelScope.launch {
-            val readResult = runCatching { repo.readText(skillName, relPath) }
-            val text = readResult.getOrNull()
+            var readError: String? = null
+            val text = try {
+                repo.readText(skillName, relPath)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "read skill file failed: skill=$skillName path=$relPath", e)
+                readError = formatSkillError(e, "读取文件失败")
+                null
+            }
             if (text == null) {
                 _uiState.update {
                     it.copy(
@@ -36,7 +46,7 @@ class SkillFileEditViewModel(
                         dirty = false,
                         title = name,
                         relPath = relPath,
-                        errorText = readResult.exceptionOrNull()?.message ?: repo.errorMessage ?: "文件不存在",
+                        errorText = readError ?: repo.errorMessage ?: "文件不存在",
                     )
                 }
                 return@launch
@@ -69,14 +79,38 @@ class SkillFileEditViewModel(
         val state = _uiState.value
         val doc = state.document ?: return
         if (state.readOnly || state.saving || !state.dirty) return
+        val savedRevision = doc.revision
+        val contentToWrite = doc.text()
         viewModelScope.launch {
             _uiState.update { it.copy(saving = true) }
-            val ok = runCatching { repo.writeText(skillName, state.relPath, doc.text()) }.getOrDefault(false)
+            var writeError: String? = null
+            val ok = try {
+                repo.writeText(skillName, state.relPath, contentToWrite)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "save skill file failed: skill=$skillName path=${state.relPath}", e)
+                writeError = formatSkillError(e, "保存失败")
+                false
+            }
             if (ok) {
-                doc.markSaved()
-                _uiState.update { it.copy(saving = false, dirty = false, snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success)) }
+                if (doc.revision == savedRevision) {
+                    doc.markSaved()
+                }
+                _uiState.update {
+                    it.copy(
+                        saving = false,
+                        dirty = doc.revision != savedRevision || doc.dirty,
+                        snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success),
+                    )
+                }
             } else {
-                _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice(repo.errorMessage ?: "保存失败", AppSnackbarType.Error)) }
+                _uiState.update {
+                    it.copy(
+                        saving = false,
+                        snackbar = AppSnackbarNotice(writeError ?: repo.errorMessage ?: "保存失败", AppSnackbarType.Error),
+                    )
+                }
             }
         }
     }
@@ -91,5 +125,9 @@ class SkillFileEditViewModel(
             charCount = doc?.length ?: 0,
             dirty = doc?.dirty ?: false,
         )
+    }
+
+    private companion object {
+        const val TAG = "SkillFileEditViewModel"
     }
 }

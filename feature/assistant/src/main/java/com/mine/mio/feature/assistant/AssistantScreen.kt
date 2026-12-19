@@ -1,6 +1,7 @@
 package com.mine.mio.feature.assistant
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,11 @@ fun AssistantScreen(
 
     val context = LocalContext.current
     val snackbarState = rememberAppSnackbarState()
+    LaunchedEffect(viewModel) {
+        viewModel.errors.collect { message ->
+            snackbarState.show(message, AppSnackbarType.Error)
+        }
+    }
     val onImportFailed = {
         snackbarState.show(context.getString(R.string.assistant_import_failed), AppSnackbarType.Error)
     }

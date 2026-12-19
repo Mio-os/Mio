@@ -51,16 +51,17 @@ internal fun VoiceDetailContent(
     geminiVoiceField: @Composable (VoiceProfile) -> Unit = {},
 ) {
     val draft = state.draft
-    // 空态要双轴居中 ⇒ 需有界高度，故关掉骨架滚动
-    val showEmptyState = state.loaded && state.notFound
+    val showUnseededLoadError = state.loaded && state.loadError != null && state.draft.id.isBlank()
+    // 空态/错误态要双轴居中 ⇒ 需有界高度，故关掉骨架滚动
+    val showEmptyState = state.loaded && (state.notFound || showUnseededLoadError)
 
     SettingsPage(
         title = state.savedName.ifBlank { stringResource(R.string.voice_detail_title) },
         onBack = onBack,
-        // 滚动归属二选一：表单交给骨架滚；空态关掉骨架滚（否则无限高度约束崩）。
+        // 滚动归属二选一：表单交给骨架滚；空态/错误态关掉骨架滚（否则无限高度约束崩）。
         contentScrollable = !showEmptyState,
         topBarActions = {
-            if (state.loaded && !state.notFound) {
+            if (state.loaded && !state.notFound && !showUnseededLoadError) {
                 TextButton(onClick = onSave, enabled = state.canSave) {
                     Text("保存")
                 }
@@ -71,6 +72,10 @@ internal fun VoiceDetailContent(
             !state.loaded -> Unit // 载入中：骨架已在，不留白屏闪烁
             state.notFound -> EmptyStateHint(
                 text = stringResource(R.string.voice_detail_not_found),
+                modifier = Modifier.fillMaxSize(),
+            )
+            showUnseededLoadError -> EmptyStateHint(
+                text = state.loadError.orEmpty(),
                 modifier = Modifier.fillMaxSize(),
             )
             else -> VoiceConfigForm(

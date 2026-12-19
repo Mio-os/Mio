@@ -10,11 +10,18 @@ import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
-import com.mine.mio.core.model.toggleGroupBinding
 import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.toggleGroupBinding
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -39,31 +46,60 @@ class GlobalConfigViewModel(
     serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
 
+    private val _errors = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val errors: SharedFlow<String> = _errors.asSharedFlow()
+
     private val serverStateFlow = serverNodes?.activeState ?: flowOf(ActiveServerState())
+
+    private fun <T> Flow<T>.fallbackOnError(label: String, fallback: T, notifyUser: Boolean = false): Flow<T> =
+        catch { e ->
+            MineLog.w(TAG, "$label failed", e)
+            if (notifyUser) {
+                _errors.tryEmit(formatGlobalConfigError(e, "加载全局配置失败"))
+            }
+            emit(fallback)
+        }
 
     val uiState: StateFlow<GlobalConfigUiState> = combine(
         combine(
-            configRepository.observeGlobal(),
-            assistantRepository.assistants.onStart { emit(emptyList()) },
-            presetRepository.presets.onStart { emit(emptyList()) },
+            configRepository.observeGlobal()
+                .fallbackOnError("observe global config", SessionConfig(), notifyUser = true),
+            assistantRepository.assistants
+                .fallbackOnError("observe assistants", emptyList())
+                .onStart { emit(emptyList()) },
+            presetRepository.presets
+                .fallbackOnError("observe presets", emptyList())
+                .onStart { emit(emptyList()) },
             ::Triple,
         ),
         combine(
             regexRepository.groupsWithCount
                 .map { groups -> groups.filter { it.ownerAssistantId == null } }
+                .fallbackOnError("observe regex groups", emptyList())
                 .onStart { emit(emptyList()) },
-            knowledgeBaseRepository.knowledgeBases.onStart { emit(emptyList()) },
+            knowledgeBaseRepository.knowledgeBases
+                .fallbackOnError("observe knowledge bases", emptyList())
+                .onStart { emit(emptyList()) },
             ::Pair,
         ),
         combine(
-            workEnvRepository.workEnvs.onStart { emit(emptyList()) },
-            modelRepository.models.onStart { emit(emptyList()) },
+            workEnvRepository.workEnvs
+                .fallbackOnError("observe workenvs", emptyList())
+                .onStart { emit(emptyList()) },
+            modelRepository.models
+                .fallbackOnError("observe models", emptyList())
+                .onStart { emit(emptyList()) },
             ::Pair,
         ),
         combine(
-            advanced.profiles.onStart { emit(emptyList()) },
-            videos.profiles.onStart { emit(emptyList()) },
-            serverStateFlow,
+            advanced.profiles
+                .fallbackOnError("observe advanced image profiles", emptyList())
+                .onStart { emit(emptyList()) },
+            videos.profiles
+                .fallbackOnError("observe video profiles", emptyList())
+                .onStart { emit(emptyList()) },
+            serverStateFlow
+                .fallbackOnError("observe server state", ActiveServerState()),
             ::Triple,
         ),
     ) { (config, assistants, presets), (regexScripts, knowledgeBases), (workEnvs, models), (advancedProfiles, videoProfiles, server) ->
@@ -81,12 +117,15 @@ class GlobalConfigViewModel(
             sandboxReady = server.sandboxReady,
             hasSandboxCap = server.hasCapability("sandbox"),
         )
+    }.catch { e ->
+        MineLog.w(TAG, "combine global config state failed", e)
+        _errors.tryEmit(formatGlobalConfigError(e, "加载全局配置失败"))
+        emit(GlobalConfigUiState(loaded = true))
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(StopTimeoutMillis),
         initialValue = GlobalConfigUiState(loaded = false),
     )
-
 
     // ---- 上下文压缩 ----
     // 预压缩比例（0 = 关闭，30..90）。
@@ -128,6 +167,24 @@ class GlobalConfigViewModel(
     fun onAutoCheckpointsChange(enabled: Boolean) = write { it.copy(autoCheckpoints = enabled) }
 
     private fun write(transform: (SessionConfig) -> SessionConfig) {
-        viewModelScope.launch { configRepository.updateGlobal(transform) }
+        viewModelScope.launch {
+            try {
+                configRepository.updateGlobal(transform)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "update global config failed", e)
+                _errors.tryEmit(formatGlobalConfigError(e, "保存全局配置失败"))
+            }
+        }
     }
+
+    private companion object {
+        const val TAG = "GlobalConfigViewModel"
+    }
+}
+
+internal fun formatGlobalConfigError(error: Throwable, fallback: String): String {
+    val detail = error.message?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+    return detail.ifEmpty { fallback }
 }

@@ -2,6 +2,9 @@ package com.mine.mio.feature.automation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.domain.automation.applyExecutionChange
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.AutomationScopeResult
@@ -9,20 +12,20 @@ import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.Assistant
-import com.mine.mio.core.domain.automation.applyExecutionChange
 import com.mine.mio.core.model.AutomationKind
-import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.AutomationTarget
-import com.mine.mio.core.model.AutomationTrigger
-import com.mine.mio.core.model.log.MineLog
-import kotlinx.coroutines.CancellationException
+import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.chatSelectable
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -45,16 +48,33 @@ class AutomationTaskViewModel(
 
     private val taskId = MutableStateFlow<String?>(null)
     private val updateMutex = Mutex()
+    private val _message = MutableStateFlow<AppSnackbarNotice?>(null)
+    val message: StateFlow<AppSnackbarNotice?> = _message.asStateFlow()
 
     val task: StateFlow<AutomationTask?> = taskId
         .flatMapLatest { id ->
-            if (id == null) flowOf(null) else repo.tasks.map { list -> list.firstOrNull { it.id == id } }
+            if (id == null) flowOf(null)
+            else repo.tasks
+                .map { list -> list.firstOrNull { it.id == id } }
+                .catch { e ->
+                    MineLog.w(TAG, "读取自动化任务详情失败: $id", e)
+                    _message.value = AppSnackbarNotice(formatFailure("加载任务失败", e), AppSnackbarType.Error)
+                    emit(null)
+                }
+        }
+        .catch { e ->
+            MineLog.w(TAG, "自动化任务详情流异常", e)
+            emit(null)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // 模型候选（初值取快照，消灭首帧空清单——聊天页同口径）
     val models: StateFlow<List<ModelInfo>> = modelRepo.models
         .map { it.chatSelectable() }
+        .catch { e ->
+            MineLog.w(TAG, "加载自动化详情模型候选失败", e)
+            emit(modelRepo.modelsSnapshot().chatSelectable())
+        }
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
@@ -63,33 +83,58 @@ class AutomationTaskViewModel(
 
     // 预设候选
     val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
+        .catch { e ->
+            MineLog.w(TAG, "加载自动化详情预设候选失败", e)
+            emit(emptyList())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // 范围卡由目标 ID 回读所属助手，用助手库回显名称和头像。
     val assistants: StateFlow<List<Assistant>> = assistantRepo.assistants
+        .catch { e ->
+            MineLog.w(TAG, "加载自动化详情助手候选失败", e)
+            emit(assistantRepo.assistantsSnapshot())
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), assistantRepo.assistantsSnapshot())
 
-    internal fun observeSession(id: String) = sessions.observeById(id)
+    internal fun observeSession(id: String) = sessions.observeById(id).catch { e ->
+        MineLog.w(TAG, "读取自动化详情关联会话失败: $id", e)
+        emit(null)
+    }
 
     internal suspend fun setScope(target: AutomationTarget): AutomationScopeResult {
         val id = taskId.value ?: return AutomationScopeResult.MISSING_TASK
         if (task.value?.kind == AutomationKind.SYSTEM) return AutomationScopeResult.MISSING_TASK
         return updateMutex.withLock {
-            runCatching { repo.setScope(id, target) }
-                .onFailure { err ->
-                    if (err is CancellationException) throw err
-                    MineLog.w("AutomationTaskVM", "更新任务范围失败: $id", err)
-                }
-                .getOrDefault(AutomationScopeResult.MISSING_TASK)
+            try {
+                repo.setScope(id, target)
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                MineLog.w(TAG, "更新任务范围失败: $id", err)
+                throw err
+            }
         }
     }
 
     internal fun setGlobalScope() {
-        viewModelScope.launch { setScope(AutomationTarget.All) }
+        viewModelScope.launch {
+            try {
+                setScope(AutomationTarget.All)
+            } catch (err: CancellationException) {
+                throw err
+            } catch (err: Exception) {
+                _message.value = AppSnackbarNotice(formatFailure("更新任务范围失败", err), AppSnackbarType.Error)
+            }
+        }
     }
 
     fun load(id: String) {
         taskId.value = id
+    }
+
+    fun consumeMessage() {
+        _message.value = null
     }
 
     internal fun saveTrigger(form: TriggerFormState, kind: TriggerKind) = update { task ->
@@ -118,12 +163,24 @@ class AutomationTaskViewModel(
         if (task.value?.kind == AutomationKind.SYSTEM) return
         viewModelScope.launch {
             updateMutex.withLock {
-                runCatching { repo.updateTask(id, block) }
-                    .onFailure { err ->
-                        if (err is CancellationException) throw err
-                        MineLog.w("AutomationTaskVM", "更新自动化任务失败: $id", err)
-                    }
+                try {
+                    repo.updateTask(id, block)
+                } catch (err: CancellationException) {
+                    throw err
+                } catch (err: Exception) {
+                    MineLog.w(TAG, "更新自动化任务失败: $id", err)
+                    _message.value = AppSnackbarNotice(formatFailure("更新任务失败", err), AppSnackbarType.Error)
+                }
             }
         }
+    }
+
+    private fun formatFailure(prefix: String, error: Throwable): String {
+        val detail = error.message?.trim().orEmpty()
+        return if (detail.isEmpty()) "$prefix，请重试" else "$prefix：$detail"
+    }
+
+    private companion object {
+        const val TAG = "AutomationTaskVM"
     }
 }

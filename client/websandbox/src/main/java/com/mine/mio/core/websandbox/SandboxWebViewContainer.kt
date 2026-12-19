@@ -77,13 +77,15 @@ fun SandboxWebViewContainer(
         }
     }
 
-    AndroidView(
-        factory = {
-            (webView.parent as? ViewGroup)?.removeView(webView)
-            webView
-        },
-        modifier = modifier.fillMaxSize(),
-    )
+    androidx.compose.runtime.key(webView) {
+        AndroidView(
+            factory = {
+                (webView.parent as? ViewGroup)?.removeView(webView)
+                webView
+            },
+            modifier = modifier.fillMaxSize(),
+        )
+    }
 }
 
 @Composable

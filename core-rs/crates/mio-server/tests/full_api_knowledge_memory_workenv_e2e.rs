@@ -345,8 +345,10 @@ async fn full_api_knowledge_memory_workenv_files_and_host_fs_on_fresh_db() {
     let (st, _) = srv.delete("/api/v1/skills/demo-skill").await;
     assert_eq!(st, StatusCode::OK);
 
-    // Workspaces (6 endpoints)
-    let ws_dir = srv.dir.join("custom_ws");
+    // Workspaces (6 endpoints) — 自定义宿主机工作区与宿主机工作环境必须位于 data_dir 之外
+    let ext_root =
+        std::env::temp_dir().join(format!("mio_ext_ws_we_{}", uuid::Uuid::new_v4()));
+    let ws_dir = ext_root.join("custom_ws");
     std::fs::create_dir_all(&ws_dir).unwrap();
     let (st, ws) = srv
         .post(
@@ -381,7 +383,7 @@ async fn full_api_knowledge_memory_workenv_files_and_host_fs_on_fresh_db() {
     assert_eq!(st, StatusCode::CREATED);
     let we_id = we["id"].as_str().unwrap().to_string();
 
-    let host_dir = srv.dir.join("host_we");
+    let host_dir = ext_root.join("host_we");
     std::fs::create_dir_all(&host_dir).unwrap();
     let (st, we_host) = srv
         .post(
@@ -613,4 +615,5 @@ async fn full_api_knowledge_memory_workenv_files_and_host_fs_on_fresh_db() {
     assert_eq!(st, StatusCode::OK);
     let (st, _) = srv.delete(&format!("/api/v1/workspaces/{ws_id}")).await;
     assert_eq!(st, StatusCode::OK);
+    let _ = std::fs::remove_dir_all(&ext_root);
 }

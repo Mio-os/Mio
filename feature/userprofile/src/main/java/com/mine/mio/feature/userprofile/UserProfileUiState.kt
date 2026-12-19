@@ -12,4 +12,6 @@ data class UserProfileUiState(
     val loaded: Boolean = false,
     // 草稿是否有未保存改动（无改动返回时跳过落盘）
     val dirty: Boolean = false,
+    // 最近一次保存失败的错误提示（非空时顶栏显示「放弃」出口，防断网困死在页面）
+    val errorMessage: String? = null,
 )

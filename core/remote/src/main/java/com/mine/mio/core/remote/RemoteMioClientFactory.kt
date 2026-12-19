@@ -17,10 +17,12 @@ import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.Workspace
 import com.mine.mio.core.model.generation.AdvancedImageProfile
 import com.mine.mio.core.model.generation.VideoProfile
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerNodeProfile
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,7 +51,16 @@ internal object RemoteMioClientFactory {
             prewarmNow = true,
             onCapabilitiesChanged = onCapabilitiesChanged,
         )
-        prewarmBlockingCore(client)
+        try {
+            prewarmBlockingCore(client)
+        } catch (err: Throwable) {
+            try {
+                client.close()
+            } catch (closeErr: Throwable) {
+                MineLog.w(TAG, "预热失败后关闭远端客户端失败 (nodeId=${profile.id})", closeErr)
+            }
+            throw err
+        }
         return client
     }
 
@@ -113,7 +124,13 @@ internal object RemoteMioClientFactory {
                             (ev.scope == InvalidateScopes.LINUX_ENV || ev.scope == InvalidateScopes.WORKENV)
                     }
                     .collect {
-                        runCatching { onCapabilitiesChanged() }
+                        try {
+                            onCapabilitiesChanged()
+                        } catch (c: CancellationException) {
+                            throw c
+                        } catch (err: Throwable) {
+                            MineLog.w(TAG, "刷新远端节点能力回调失败 (nodeId=${profile.id})", err)
+                        }
                     }
             }
         }
@@ -316,4 +333,6 @@ internal object RemoteMioClientFactory {
         }
         return built
     }
+
+    private const val TAG = "RemoteMioClientFactory"
 }

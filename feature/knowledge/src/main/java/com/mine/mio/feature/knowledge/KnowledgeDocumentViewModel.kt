@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.KnowledgeIndexRepository
 import com.mine.mio.core.editor.doc.EditorDocument
 import com.mine.mio.core.editor.ui.AdvancedEditorUiState
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -23,9 +25,11 @@ class KnowledgeDocumentViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(KnowledgeDocumentUiState())
     internal val uiState = _uiState.asStateFlow()
+    private var loadJob: Job? = null
 
     fun load(docId: String) {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             try {
                 val source = repository.readDocumentSource(docId)
                 if (source == null) {
@@ -46,6 +50,7 @@ class KnowledgeDocumentViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                MineLog.w(TAG, "读取知识库文档原文失败: docId=$docId", error)
                 showError(R.string.knowledge_doc_source_failed)
             }
         }
@@ -56,5 +61,9 @@ class KnowledgeDocumentViewModel(
             editor = AdvancedEditorUiState(loading = false, readOnly = true),
             error = message,
         )
+    }
+
+    private companion object {
+        const val TAG = "KnowledgeDocumentViewModel"
     }
 }

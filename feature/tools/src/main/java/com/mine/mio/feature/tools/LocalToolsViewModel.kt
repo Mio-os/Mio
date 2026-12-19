@@ -7,10 +7,12 @@ import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -27,22 +29,36 @@ class LocalToolsViewModel(
 
     val showPluginsTab: StateFlow<Boolean> = serverNodes?.activeState
         ?.map { it.hasCapability("plugins") }
+        ?.catch { err ->
+            MineLog.w(TAG, "观察节点插件能力失败: ${err.message}", err)
+            emit(true)
+        }
         ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
         ?: MutableStateFlow(true)
 
     init {
         viewModelScope.launch {
-            runCatching { catalog.currentTools() }
-                .onSuccess { latest -> _toolSetsFlow.value = buildToolSets(latest) }
-                .onFailure { err -> MineLog.w("LocalToolsViewModel", "拉取工具目录失败: ${err.message}") }
+            try {
+                _toolSetsFlow.value = buildToolSets(catalog.currentTools())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Exception) {
+                MineLog.w(TAG, "拉取工具目录失败: ${err.message}", err)
+            }
         }
         serverNodes?.let { ctrl ->
             viewModelScope.launch {
-                ctrl.activeState.collect {
-                    runCatching { catalog.currentTools() }
-                        .onSuccess { latest -> _toolSetsFlow.value = buildToolSets(latest) }
-                        .onFailure { err -> MineLog.w("LocalToolsViewModel", "切节点刷新工具目录失败: ${err.message}") }
-                }
+                ctrl.activeState
+                    .catch { err -> MineLog.w(TAG, "观察节点切换流失败: ${err.message}", err) }
+                    .collect {
+                        try {
+                            _toolSetsFlow.value = buildToolSets(catalog.currentTools())
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (err: Exception) {
+                            MineLog.w(TAG, "切节点刷新工具目录失败: ${err.message}", err)
+                        }
+                    }
             }
         }
     }
@@ -51,6 +67,10 @@ class LocalToolsViewModel(
         .filter { it.definition.source == ToolSource.LOCAL }
         .groupBy { it.definition.group }
         .map { (group, members) -> ToolSet(id = group, tools = members) }
+
+    private companion object {
+        const val TAG = "LocalToolsViewModel"
+    }
 }
 
 // 一个工具集（= 一个工具组，如「萌娘百科」三子工具）。

@@ -1,6 +1,8 @@
 package com.mine.mio.feature.workenv
 
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -47,14 +49,20 @@ internal class WorkEnvContainerController(
         val isReinstall = current.installIsReinstall
         update { it.copy(showInstallDialog = false, containerBusy = true, containerError = null) }
         scope.launch {
-            val error = runCatching {
+            val error = try {
                 if (isReinstall) {
                     repo.reinstall(envId, url)
                 } else {
                     repo.startInstall(envId, url)
                     null
                 }
-            }.getOrElse { it.message ?: "容器操作失败" }
+            } catch (e: CancellationException) {
+                update { it.copy(containerBusy = false) }
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "容器安装/重装失败: envId=$envId, reinstall=$isReinstall", e)
+                e.message?.takeIf { it.isNotBlank() } ?: "容器操作失败"
+            }
             update { it.copy(containerBusy = false, containerError = error) }
             if (isReinstall && error == null) onContainerChanged()
         }
@@ -81,9 +89,21 @@ internal class WorkEnvContainerController(
         val envId = current.envId
         update { it.copy(containerBusy = true) }
         scope.launch {
-            val error = runCatching { repo.uninstall(envId) }.getOrElse { it.message ?: "容器卸载失败" }
+            val error = try {
+                repo.uninstall(envId)
+            } catch (e: CancellationException) {
+                update { it.copy(containerBusy = false) }
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "容器卸载失败: envId=$envId", e)
+                e.message?.takeIf { it.isNotBlank() } ?: "容器卸载失败"
+            }
             update { it.copy(containerBusy = false, containerError = error) }
             if (error == null) onContainerChanged()
         }
+    }
+
+    private companion object {
+        const val TAG = "WorkEnvContainer"
     }
 }

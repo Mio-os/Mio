@@ -1,5 +1,6 @@
 package com.mine.mio.core.editor.doc
 
+import androidx.compose.runtime.snapshots.Snapshot
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -163,5 +164,57 @@ class EditorDocumentTest {
         doc.replaceBlock(fromLine = 0, toLine = 1, newBlockText = "")
         assertEquals("cc\ndd", doc.text())
         assertEquals(2, doc.lineCount)
+    }
+
+    @Test
+    fun `revision 作为 Compose Snapshot 状态可被观测且随编辑撤销重做递增`() {
+        val doc = EditorDocument.of("line0")
+        val observedReads = mutableListOf<Any>()
+        val r0 = Snapshot.observe(readObserver = { observedReads += it }) { doc.revision }
+        assertTrue(observedReads.isNotEmpty(), "EditorDocument.revision must be backed by Compose Snapshot state")
+
+        // 反例：空操作不递增加修订号
+        doc.replace(0, 0, "")
+        assertEquals(r0, doc.revision)
+
+        // 正例：replace / replaceBlock / undo / redo 均单调递增 revision
+        doc.replace(5, 0, "\nline1")
+        val r1 = doc.revision
+        assertTrue(r1 > r0)
+
+        doc.replaceBlock(0, 1, "line0\nline1\nline2")
+        val r2 = doc.revision
+        assertTrue(r2 > r1)
+
+        doc.undo()
+        val r3 = doc.revision
+        assertTrue(r3 > r2)
+
+        doc.redo()
+        assertTrue(doc.revision > r3)
+    }
+
+    @Test
+    fun `满块跨行溢出后 blockAndLocalOffset 精确移交至下一块且不丢行`() {
+        val fortyLines = (0 until 40).joinToString("\n") { "line$it" }
+        val doc = EditorDocument.of(fortyLines, blockLines = 40)
+        assertEquals(1, doc.blockCount)
+        assertEquals(40, doc.lineCount)
+
+        // 在第 40 行末尾敲回车跨入第 2 块
+        val updatedBlock0 = "$fortyLines\n"
+        val revBefore = doc.revision
+        doc.replaceBlock(0, 39, updatedBlock0)
+        assertTrue(doc.revision > revBefore)
+        assertEquals(41, doc.lineCount)
+        assertEquals(2, doc.blockCount)
+        assertEquals(0..39, doc.blockRange(0))
+        assertEquals(40..40, doc.blockRange(1))
+        assertEquals(1 to 0, doc.blockAndLocalOffset(updatedBlock0.length))
+
+        // 在第 2 块首行追加文本，全文无损保留全部 41 行
+        doc.replaceBlock(40, 40, "line40")
+        assertEquals("line40", doc.lineText(40))
+        assertEquals(41, doc.lineCount)
     }
 }

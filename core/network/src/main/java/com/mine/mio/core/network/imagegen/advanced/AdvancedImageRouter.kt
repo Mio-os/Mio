@@ -7,10 +7,13 @@ import com.mine.mio.core.model.generation.AdvancedImageProtocol
 import com.mine.mio.core.model.generation.effectivePath
 import com.mine.mio.core.model.generation.formats
 import com.mine.mio.core.network.http.HttpClients
+import com.mine.mio.core.network.http.OutboundUrlGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import com.mine.mio.core.network.comfy.ComfyPhase
@@ -25,12 +28,15 @@ internal interface ImageWireFormat {
 internal enum class ImageField { BASE64, URL, ERROR }
 
 internal class AdvancedImageRouter(
-    private val gemini: GeminiImageAdapter, private val client: OkHttpClient, private val cache: File,
+    private val gemini: GeminiImageAdapter,
+    private val client: OkHttpClient,
+    private val cache: File,
+    urlValidator: (HttpUrl, HttpUrl?) -> String? = OutboundUrlGuard::checkUrl,
 ) : AdvancedImageGenerationRepository {
     constructor(http: HttpClients, cache: File) : this(GeminiImageAdapter(http, cache), privateImageClient(http), cache)
 
     private val comfy = com.mine.mio.core.network.comfy.ComfyClient(client)
-    private val download = GeneratedImageDownload(client)
+    private val download = GeneratedImageDownload(client, urlValidator)
 
     override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String, aspectRatio: String,
         deliver: suspend (ImageBytes) -> T): T = withContext(Dispatchers.IO) {
@@ -65,7 +71,14 @@ internal class AdvancedImageRouter(
         val request = Request.Builder().url(url).header("Authorization", "Bearer ${access.apiKey}")
             .post(ImageRequestBody(body)).build()
         client.imageResponse(request) { response ->
-            consumeImageResult(response.body.byteStream(), cache, format, download, deliver)
+            consumeImageResult(
+                input = response.body.byteStream(),
+                cache = cache,
+                format = format,
+                download = download,
+                deliver = deliver,
+                allowedOrigin = profile.baseUrl.toHttpUrlOrNull(),
+            )
         }
     }
 }

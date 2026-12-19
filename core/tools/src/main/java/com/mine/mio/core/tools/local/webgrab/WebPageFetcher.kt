@@ -88,6 +88,8 @@ private class UrlContentTool(
         val rawUrl = jsonStr(arguments["url"])
         if (rawUrl.isBlank()) return fail("未提供 url")
         val url = WebGrabUrl.normalize(rawUrl) ?: return fail("url 只接受 http/https：$rawUrl")
+        val ssrfReason = withContext(Dispatchers.IO) { WebGrabSsrfGuard.checkUrl(url) }
+        if (ssrfReason != null) return fail(ssrfReason)
 
         val format = GrabFormat.parse(jsonStr(arguments["format"]))
             ?: return fail("format 只支持 markdown / html / text，收到：${jsonStr(arguments["format"])}")

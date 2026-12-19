@@ -7,15 +7,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.regex.R
 import com.mine.mio.feature.regex.RegexGroupScreenContent
 import com.mine.mio.feature.regex.RegexGroupViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val REGEX_EXPORT_TAG = "RegexGroupListHost"
 
 // 正则组列表的逻辑宿主：VM + 各弹层 + SAF 两段式导出；独立页与「提示注入」页签共用
 @Composable
@@ -42,22 +50,33 @@ fun RegexGroupListHost(
     }
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     androidx.compose.runtime.LaunchedEffect(viewModel) {
         viewModel.events.collect { snackbarState.show(it) }
     }
 
-    // 组导出两段式：VM 序列化暂存 → SAF 选择器 → 回调写入，成功/失败双回音
+    // 组导出两段式：VM 序列化暂存 → SAF 选择器 → IO 线程写入，成功/失败双回音
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri != null) {
-            val ok = runCatching { viewModel.writePendingExport(context.contentResolver, uri) }
-                .getOrDefault(false)
-            if (ok) {
-                snackbarState.show(context.getString(R.string.regex_group_export_success), AppSnackbarType.Success)
-            } else {
-                snackbarState.show(context.getString(R.string.regex_group_export_failed), AppSnackbarType.Error)
+            scope.launch {
+                val ok = try {
+                    withContext(Dispatchers.IO) {
+                        viewModel.writePendingExport(context.contentResolver, uri)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(REGEX_EXPORT_TAG, "export regex group failed: uri=$uri", e)
+                    false
+                }
+                if (ok) {
+                    snackbarState.show(context.getString(R.string.regex_group_export_success), AppSnackbarType.Success)
+                } else {
+                    snackbarState.show(context.getString(R.string.regex_group_export_failed), AppSnackbarType.Error)
+                }
             }
         }
     }

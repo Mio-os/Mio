@@ -164,27 +164,47 @@ fn parse_field(raw: &str, min: u32, max: u32) -> Result<BTreeSet<u32>, String> {
     Ok(set)
 }
 
-pub(crate) fn compute_next_fire(task: &AutomationTask, from_ms: i64) -> Result<Option<i64>, String> {
-    if !task.enabled {
-        return Ok(None);
+pub(crate) fn validate_zone(zone: &str) -> Result<(), String> {
+    let trimmed = zone.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("local") {
+        return Ok(());
     }
+    if trimmed.parse::<IanaTz>().is_ok() || parse_zone_offset(trimmed).is_some() {
+        return Ok(());
+    }
+    Err(format!("无效的时区标识：{trimmed}"))
+}
+
+pub(crate) fn compute_next_fire(task: &AutomationTask, from_ms: i64) -> Result<Option<i64>, String> {
     let mut earliest: Option<i64> = None;
     for trigger in &task.triggers {
         let cand = match trigger {
             AutomationTrigger::At { instant } => (*instant > from_ms).then_some(*instant),
             AutomationTrigger::After { delay_seconds } => {
-                let sec = (*delay_seconds).max(1);
-                Some(from_ms.saturating_add(sec.saturating_mul(1000)))
+                if *delay_seconds <= 0 {
+                    return Err(format!(
+                        "After 触发器的 delay_seconds 必须 > 0（当前：{}）",
+                        delay_seconds
+                    ));
+                }
+                Some(from_ms.saturating_add(delay_seconds.saturating_mul(1000)))
             }
             AutomationTrigger::Every { interval_seconds } => {
-                let sec = (*interval_seconds).max(10);
-                Some(from_ms.saturating_add(sec.saturating_mul(1000)))
+                if *interval_seconds <= 0 {
+                    return Err(format!(
+                        "Every 触发器的 interval_seconds 必须 > 0（当前：{}）",
+                        interval_seconds
+                    ));
+                }
+                Some(from_ms.saturating_add(interval_seconds.saturating_mul(1000)))
             }
             AutomationTrigger::Cron { expression, zone } => {
+                validate_zone(zone)?;
                 let expr = CronExpr::parse(expression)?;
                 expr.next_match_ms_in_zone(from_ms, zone)
             }
             AutomationTrigger::Daily { time, zone } => {
+                validate_zone(zone)?;
                 let (h, m) = parse_hh_mm(time)
                     .ok_or_else(|| format!("非法 Daily 时间格式（需 HH:MM）：{time}"))?;
                 let expr = CronExpr::parse(&format!("{m} {h} * * *"))?;
@@ -195,6 +215,7 @@ pub(crate) fn compute_next_fire(task: &AutomationTask, from_ms: i64) -> Result<O
                 weekdays,
                 zone,
             } => {
+                validate_zone(zone)?;
                 let (h, m) = parse_hh_mm(time)
                     .ok_or_else(|| format!("非法 Weekly 时间格式（需 HH:MM）：{time}"))?;
                 if weekdays.is_empty() {
@@ -215,6 +236,9 @@ pub(crate) fn compute_next_fire(task: &AutomationTask, from_ms: i64) -> Result<O
         if let Some(ts) = cand {
             earliest = Some(earliest.map_or(ts, |e| e.min(ts)));
         }
+    }
+    if !task.enabled {
+        return Ok(None);
     }
     Ok(earliest)
 }
@@ -361,4 +385,76 @@ fn parse_hh_mm(raw: &str) -> Option<(u32, u32)> {
     let hh: u32 = h.trim().parse().ok()?;
     let mm: u32 = m.trim().parse().ok()?;
     (hh <= 23 && mm <= 59).then_some((hh, mm))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mio_model::{AutomationAction, AutomationKind, AutomationPosition, ExecutionKind};
+
+    fn task_with_trigger(trigger: AutomationTrigger) -> AutomationTask {
+        AutomationTask {
+            id: "t-val".into(),
+            title: "T".into(),
+            kind: AutomationKind::User,
+            enabled: true,
+            triggers: vec![trigger],
+            anchor_type: "GLOBAL".into(),
+            anchor_id: String::new(),
+            execution: ExecutionKind::Child,
+            model_id: String::new(),
+            preset_id: String::new(),
+            tool_groups: Vec::new(),
+            recurring: true,
+            max_runs: None,
+            created_at: 1,
+            updated_at: 1,
+            next_fire_at: None,
+            last_run_at: None,
+            run_count: 0,
+            consecutive_misses: 0,
+            action: AutomationAction::Prompt,
+            position: AutomationPosition::AfterReply,
+            return_result: false,
+            preset_binding_required: false,
+            binding_overrides: serde_json::json!({ "fields": {} }),
+            resolved_config: None,
+            scope_available: true,
+            recipe: None,
+            prompt: "hi".into(),
+            cancel_on_job_id: None,
+        }
+    }
+
+    #[test]
+    fn compute_next_fire_rejects_invalid_timezone_and_non_positive_delays() {
+        let now = 1_700_000_000_000i64;
+        // 反例：非法时区严禁静默回落本地时区
+        let bad_tz = task_with_trigger(AutomationTrigger::Cron {
+            expression: "0 9 * * *".into(),
+            zone: "Mars/Olympus_Mons".into(),
+        });
+        assert!(compute_next_fire(&bad_tz, now).is_err());
+
+        // 反例：delay_seconds <= 0 / interval_seconds <= 0 严禁静默 clamp
+        for bad in [0, -10] {
+            let t_after = task_with_trigger(AutomationTrigger::After { delay_seconds: bad });
+            assert!(compute_next_fire(&t_after, now).is_err());
+            let t_every = task_with_trigger(AutomationTrigger::Every {
+                interval_seconds: bad,
+            });
+            assert!(compute_next_fire(&t_every, now).is_err());
+        }
+
+        // 正例：合法时区与正整数间隔通过
+        let ok_tz = task_with_trigger(AutomationTrigger::Daily {
+            time: "09:30".into(),
+            zone: "Asia/Shanghai".into(),
+        });
+        assert!(compute_next_fire(&ok_tz, now).unwrap().is_some());
+        let ok_every = task_with_trigger(AutomationTrigger::Every {
+            interval_seconds: 30,
+        });
+        assert_eq!(compute_next_fire(&ok_every, now).unwrap(), Some(now + 30_000));
+    }
 }

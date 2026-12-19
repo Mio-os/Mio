@@ -5,6 +5,7 @@ import com.mine.mio.core.model.generation.*
 import com.mine.mio.core.model.generation.AdvancedImageProtocol.*
 import com.mine.mio.core.network.debug.*
 import com.mine.mio.core.network.http.HttpClients
+import com.mine.mio.core.network.http.OutboundUrlGuard
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.junit.jupiter.api.DynamicTest
@@ -29,7 +30,13 @@ class AdvancedImageRouterTest {
         val client = privateImageClient(http).newBuilder().apply { if (trusted) {
             val (context, trust) = ImageTestServer.tls; sslSocketFactory(context.socketFactory, trust)
         } }.build()
-        val router = AdvancedImageRouter(GeminiImageAdapter(http, cache), client, cache)
+        val router = AdvancedImageRouter(
+            gemini = GeminiImageAdapter(http, cache),
+            client = client,
+            cache = cache,
+            // 测试使用本机 127.0.0.1 模拟外部 HTTPS CDN；默认生产构造严格使用 OutboundUrlGuard::checkUrl（见 OutboundUrlGuardTest）
+            urlValidator = { url, origin -> if (url.host == "127.0.0.1") null else OutboundUrlGuard.checkUrl(url, origin) },
+        )
         val profile = AdvancedImageProfile("id", "same", "$base/private/v1", "wire", ratio, protocol)
         return router.consume(AdvancedImageAccess(profile, "private-key"), prompt, ratio) { image ->
             ByteArrayOutputStream().also { image.writeTo(it) }.toByteArray()

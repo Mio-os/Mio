@@ -21,12 +21,13 @@ data class ModelEditUiState(
     val missing: Boolean = false,
     val provider: Provider? = null,
     val useImageUrls: Boolean = false,
+    val loadError: String? = null,
 ) {
     val canUseImageUrls: Boolean
         get() = isEdit && provider?.supportsRelayedImages() == true &&
             draft.type == ModelType.CHAT && Modality.IMAGE in draft.inputModalities
 
-    // 保存门：模型 ID 与显示名都非空，且不在保存中。
+    // 保存门：模型 ID 与显示名都非空，且无加载错误、不在保存中。
     val canSave: Boolean
-        get() = loaded && !saving && draft.wireId.isNotBlank() && draft.name.isNotBlank()
+        get() = loaded && loadError == null && !saving && draft.wireId.isNotBlank() && draft.name.isNotBlank()
 }

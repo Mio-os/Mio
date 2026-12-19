@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ConfigurationBinding
 import com.mine.mio.core.designsystem.component.OptionPickerItem
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.session.AgentConfigResolver
 import com.mine.mio.core.model.AutomationTask
@@ -26,6 +27,14 @@ import org.koin.androidx.compose.koinViewModel
 fun AutomationBindingsScreen(taskId: String, onBack: () -> Unit, viewModel: AutomationBindingsViewModel = koinViewModel()) {
     val stateFlow = remember(taskId, viewModel) { viewModel.state(taskId) }
     val state by stateFlow.collectAsStateWithLifecycle(initialValue = AutomationBindingsUiState())
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.show(it)
+            viewModel.consumeMessage()
+        }
+    }
     AutomationBindingsContent(
         state, onBack,
         onWrite = { field, transform -> viewModel.write(taskId, field, transform) },

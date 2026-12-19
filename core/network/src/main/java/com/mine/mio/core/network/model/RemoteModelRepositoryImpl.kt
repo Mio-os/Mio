@@ -8,6 +8,7 @@ import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.validateOptionalHttpUrl
 import com.mine.mio.core.domain.repository.RemoteModelRepository
 import com.mine.mio.core.network.http.HttpClients
+import com.mine.mio.core.network.http.readUtf8Bounded
 import com.mine.mio.core.network.transport.Auth
 import com.mine.mio.core.network.transport.Endpoint
 import com.mine.mio.core.network.transport.HttpFailure
@@ -74,7 +75,7 @@ class RemoteModelRepositoryImpl private constructor(
                 val errBody = runCatching { response.peekBody(ERROR_BODY_CAP_BYTES).string() }.getOrDefault("")
                 error(HttpFailure.format(response.code, errBody))
             }
-            response.body?.string().orEmpty()
+            response.body.readUtf8Bounded(MAX_RESPONSE_BODY_BYTES, "模型列表")
         }
 
     // 解析响应体为 JSON 对象；非 JSON / 非对象时抛友好异常（绝不回显原始响应体）
@@ -157,6 +158,7 @@ class RemoteModelRepositoryImpl private constructor(
 
     internal companion object {
         const val ERROR_BODY_CAP_BYTES = 64L * 1024L
+        const val MAX_RESPONSE_BODY_BYTES = 8L * 1024 * 1024
         fun withClient(client: OkHttpClient): RemoteModelRepositoryImpl =
             RemoteModelRepositoryImpl(client, Unit)
     }

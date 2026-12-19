@@ -7,6 +7,12 @@ import {
   flattenBySession,
   isSessionDomainCurrent,
 } from "./chatStreamLifecycle";
+import {
+  bumpTimelineFetchSeq,
+  getTimelineFetchSeq,
+  markFullTimelineApplied,
+} from "./chatSyncGuards";
+import { reconcileServerTimeline } from "./chatTimelineMerge";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
@@ -16,14 +22,18 @@ export type EffectiveSessionConfigInput = Pick<
   "activeSessionId" | "sessions" | "globalConfig"
 > & {
   activeWorkspaceId?: string | null;
+  activeSubagents?: ChatState["activeSubagents"];
+  viewedSubagent?: ChatState["viewedSubagent"];
   workspaceConfigs?: Record<string, WorkspaceConfig>;
   draftConfigByWorkspace?: Record<string, Partial<SessionConfig>>;
 };
 
 let configNodeEpoch = 0;
+const sessionConfigQueues = new Map<string, Promise<void>>();
 
 export function bumpConfigNodeEpoch(): void {
   configNodeEpoch += 1;
+  sessionConfigQueues.clear();
 }
 
 export function getConfigNodeEpoch(): number {
@@ -58,15 +68,51 @@ function sameConfigValue(a: unknown, b: unknown): boolean {
   return false;
 }
 
+function findActiveSession(state: EffectiveSessionConfigInput) {
+  const sid = state.activeSessionId;
+  if (!sid) return null;
+  const main = state.sessions.find((s) => s.id === sid);
+  if (main) return main;
+  const sub = state.activeSubagents?.find((s) => s.id === sid);
+  if (sub) return sub;
+  if (state.viewedSubagent?.id === sid) return state.viewedSubagent;
+  return null;
+}
+
+function findSessionConfigById(state: ChatState, sid: string): SessionConfig | null | undefined {
+  const target =
+    state.sessions.find((s) => s.id === sid) ??
+    state.activeSubagents.find((s) => s.id === sid) ??
+    (state.viewedSubagent?.id === sid ? state.viewedSubagent : null);
+  return target?.config;
+}
+
+function patchSessionConfigInState(
+  s: ChatState,
+  sid: string,
+  nextConfig: SessionConfig | null | undefined,
+): Partial<ChatState> {
+  return {
+    sessions: s.sessions.map((item) =>
+      item.id === sid ? { ...item, config: nextConfig } : item,
+    ),
+    activeSubagents: s.activeSubagents.map((item) =>
+      item.id === sid ? { ...item, config: nextConfig } : item,
+    ),
+    viewedSubagent:
+      s.viewedSubagent?.id === sid
+        ? { ...s.viewedSubagent, config: nextConfig }
+        : s.viewedSubagent,
+  };
+}
+
 /**
  * 三层合并当前会话有效配置：
- * - 已建会话：直接读取该会话独立物化副本（兼容旧稀疏行按 global 兜底）；
+ * - 已建主会话或正在查看的子代理会话：直接读取该会话独立物化副本（兼容旧稀疏行按 global 兜底）；
  * - 未落户新会话：Workspace[ws].effective（缺省回退 globalConfig）⊕ 当前工作区临时稀疏草稿。
  */
 export function resolveEffectiveSessionConfig(state: EffectiveSessionConfigInput): SessionConfig {
-  const active = state.activeSessionId
-    ? state.sessions.find((s) => s.id === state.activeSessionId)
-    : null;
+  const active = findActiveSession(state);
   if (active) {
     return {
       ...(state.globalConfig ?? {}),
@@ -99,7 +145,11 @@ export async function refreshWorkspaceConfig(
   try {
     const cfg = await client.getWorkspaceConfig(ws);
     if (epoch !== configNodeEpoch) return;
-    set((s) => ({ workspaceConfigs: { ...s.workspaceConfigs, [ws]: cfg } }));
+    set((s) =>
+      s.workspaces.length === 0 || s.workspaces.some((w) => w.id === ws)
+        ? { workspaceConfigs: { ...s.workspaceConfigs, [ws]: cfg } }
+        : {},
+    );
   } catch (err) {
     if (epoch === configNodeEpoch) {
       console.warn(`[chatSessionConfig] 刷新工作区默认配置失败(${ws}):`, err);
@@ -109,7 +159,7 @@ export async function refreshWorkspaceConfig(
 
 /**
  * 三层配置写入（1:1 对齐安卓 `SessionConfigAccess.kt`）：
- * - 已有会话：仅写入当前会话独立快照；
+ * - 已有会话/子代理：按 `sid` 串行排队，基于最新 Store 状态计算 `next` 并仅回滚目标会话的 `config`（绝不误覆盖整张 `sessions[]`）；
  * - 空白新对话（`activeSessionId == null`）：仅写入当前工作区临时稀疏草稿，绝不静默改写全局默认！
  */
 export async function runUpdateSessionConfig(
@@ -144,34 +194,53 @@ export async function runUpdateSessionConfig(
     return resolveEffectiveSessionConfig(get());
   }
   if (!client) return null;
-  const prevSessions = state.sessions;
-  try {
+  const epoch = configNodeEpoch;
+  const prevTask = sessionConfigQueues.get(sid);
+
+  const execute = async (): Promise<SessionConfig | null> => {
+    if (prevTask) {
+      await prevTask;
+    }
+    if (epoch !== configNodeEpoch) return null;
+    const fresh = get();
+    const prevConfig = findSessionConfigById(fresh, sid);
     const merged: SessionConfig = {
-      ...resolveEffectiveSessionConfig(get()),
+      ...resolveEffectiveSessionConfig({ ...fresh, activeSessionId: sid }),
       ...patch,
     };
     set((s) => ({
-      sessions: s.sessions.map((item) =>
-        item.id === sid ? { ...item, config: merged } : item,
-      ),
+      ...patchSessionConfigInState(s, sid, merged),
       bannerError: null,
       bannerErrorRetry: null,
     }));
-    const saved = await client.updateSessionConfig(sid, merged);
-    set((s) => ({
-      sessions: s.sessions.map((item) =>
-        item.id === sid ? { ...item, config: saved } : item,
-      ),
-    }));
-    return saved;
-  } catch (err) {
-    set({
-      sessions: prevSessions,
-      bannerError: `保存配置失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
-    });
-    return null;
-  }
+    try {
+      const saved = await client.updateSessionConfig(sid, merged);
+      if (epoch !== configNodeEpoch) return null;
+      set((s) => patchSessionConfigInState(s, sid, saved));
+      return saved;
+    } catch (err) {
+      if (epoch !== configNodeEpoch) return null;
+      set((s) => ({
+        ...patchSessionConfigInState(s, sid, prevConfig),
+        bannerError: `保存配置失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      }));
+      return null;
+    }
+  };
+
+  const resultPromise = execute();
+  const settled = resultPromise.then(
+    () => undefined,
+    () => undefined,
+  );
+  const tracked = settled.finally(() => {
+    if (sessionConfigQueues.get(sid) === tracked) {
+      sessionConfigQueues.delete(sid);
+    }
+  });
+  sessionConfigQueues.set(sid, tracked);
+  return resultPromise;
 }
 
 /** 一键将当前空白新对话的草稿覆写提升为「当前工作区默认配置」（绝不碰 GLOBAL 或其他工作区）。 */
@@ -234,23 +303,43 @@ export async function runResetSessionConfig(
     return resolveEffectiveSessionConfig(get());
   }
   if (!client) return null;
-  try {
-    const reset = await client.resetSessionConfig(sid);
-    set((s) => ({
-      sessions: s.sessions.map((item) =>
-        item.id === sid ? { ...item, config: reset } : item,
-      ),
-      bannerError: null,
-      bannerErrorRetry: null,
-    }));
-    return reset;
-  } catch (err) {
-    set({
-      bannerError: `重置会话配置失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
-    });
-    return null;
-  }
+  const epoch = configNodeEpoch;
+  const prevTask = sessionConfigQueues.get(sid);
+  const execute = async (): Promise<SessionConfig | null> => {
+    if (prevTask) {
+      await prevTask;
+    }
+    if (epoch !== configNodeEpoch) return null;
+    try {
+      const reset = await client.resetSessionConfig(sid);
+      if (epoch !== configNodeEpoch) return null;
+      set((s) => ({
+        ...patchSessionConfigInState(s, sid, reset),
+        bannerError: null,
+        bannerErrorRetry: null,
+      }));
+      return reset;
+    } catch (err) {
+      if (epoch !== configNodeEpoch) return null;
+      set({
+        bannerError: `重置会话配置失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
+      return null;
+    }
+  };
+  const resultPromise = execute();
+  const settled = resultPromise.then(
+    () => undefined,
+    () => undefined,
+  );
+  const tracked = settled.finally(() => {
+    if (sessionConfigQueues.get(sid) === tracked) {
+      sessionConfigQueues.delete(sid);
+    }
+  });
+  sessionConfigQueues.set(sid, tracked);
+  return resultPromise;
 }
 
 export async function runSetSessionAssistant(
@@ -265,22 +354,38 @@ export async function runSetSessionAssistant(
     return;
   }
   if (!client) return;
-  const prevSessions = get().sessions;
+  const epoch = configNodeEpoch;
+  const prevState = get();
+  const prevAssistantId =
+    prevState.sessions.find((item) => item.id === sid)?.assistantId ??
+    prevState.activeSubagents.find((item) => item.id === sid)?.assistantId ??
+    (prevState.viewedSubagent?.id === sid ? prevState.viewedSubagent.assistantId : "");
+  const patchAssistant = (s: ChatState, nextAssistantId: string): Partial<ChatState> => ({
+    sessions: s.sessions.map((item) =>
+      item.id === sid ? { ...item, assistantId: nextAssistantId } : item,
+    ),
+    activeSubagents: s.activeSubagents.map((item) =>
+      item.id === sid ? { ...item, assistantId: nextAssistantId } : item,
+    ),
+    viewedSubagent:
+      s.viewedSubagent?.id === sid
+        ? { ...s.viewedSubagent, assistantId: nextAssistantId }
+        : s.viewedSubagent,
+  });
   try {
     set((s) => ({
-      sessions: s.sessions.map((item) =>
-        item.id === sid ? { ...item, assistantId } : item,
-      ),
+      ...patchAssistant(s, assistantId),
       bannerError: null,
       bannerErrorRetry: null,
     }));
     await client.setSessionAssistant(sid, assistantId);
   } catch (err) {
-    set({
-      sessions: prevSessions,
+    if (epoch !== configNodeEpoch) return;
+    set((s) => ({
+      ...patchAssistant(s, prevAssistantId),
       bannerError: `切换会话助手失败：${err instanceof Error ? err.message : String(err)}`,
       bannerErrorRetry: null,
-    });
+    }));
   }
 }
 
@@ -291,16 +396,30 @@ export async function runCompressSession(
 ): Promise<CompressResponse | null> {
   const sid = get().activeSessionId;
   if (!client || !sid) return null;
+  const epoch = configNodeEpoch;
   try {
     const res = await client.compressSession(sid);
+    if (epoch !== configNodeEpoch) return null;
     if (res.foldedCount > 0 || (res.chain && res.chain.length > 0)) {
+      const fetchSeq = bumpTimelineFetchSeq();
       const tl = await client.getTimeline(sid);
-      if (get().activeSessionId === sid) {
-        set({ messages: tl.messages, versions: tl.versions });
+      if (epoch !== configNodeEpoch) return null;
+      if (get().activeSessionId === sid && getTimelineFetchSeq() === fetchSeq) {
+        let didReconcile = false;
+        set((s) => {
+          const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
+          if (!rec.reconciled) return {};
+          didReconcile = true;
+          return { messages: rec.messages, versions: rec.versions };
+        });
+        if (didReconcile) {
+          markFullTimelineApplied(fetchSeq);
+        }
       }
     }
     return res;
   } catch (err) {
+    if (epoch !== configNodeEpoch) return null;
     set({
       bannerError: `压缩上下文失败：${err instanceof Error ? err.message : String(err)}`,
       bannerErrorRetry: null,

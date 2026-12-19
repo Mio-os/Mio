@@ -98,21 +98,65 @@ pub fn extract_docx_text(file_name: &str, bytes: &[u8]) -> Result<String, String
 
     let mut out = String::new();
     let mut rest = doc_xml.as_ref();
+    let mut del_depth: usize = 0;
+    let mut instr_depth: usize = 0;
     while let Some(lt) = rest.find('<') {
         let after_lt = &rest[lt + 1..];
-        let Some(gt) = after_lt.find('>') else {
+        if after_lt.starts_with("!--") {
+            let Some(end) = after_lt.find("-->") else {
+                break;
+            };
+            rest = &after_lt[end + 3..];
+            continue;
+        }
+        if after_lt.starts_with("![CDATA[") {
+            let Some(end) = after_lt.find("]]>") else {
+                break;
+            };
+            rest = &after_lt[end + 3..];
+            continue;
+        }
+        let Some(gt) = find_xml_tag_end(after_lt) else {
             break;
         };
         let tag = &after_lt[..gt];
         rest = &after_lt[gt + 1..];
-        let tag_name = tag.split_whitespace().next().unwrap_or("");
-        if tag_name == "/w:p" || tag_name == "w:br" || tag_name == "w:br/" {
+        let trimmed_tag = tag.trim();
+        let self_closing = trimmed_tag.ends_with('/');
+        let tag_name = trimmed_tag
+            .trim_end_matches('/')
+            .split_whitespace()
+            .next()
+            .unwrap_or("");
+        match tag_name {
+            "w:del" if !self_closing => {
+                del_depth += 1;
+                continue;
+            }
+            "/w:del" => {
+                del_depth = del_depth.saturating_sub(1);
+                continue;
+            }
+            "w:instrText" if !self_closing => {
+                instr_depth += 1;
+                continue;
+            }
+            "/w:instrText" => {
+                instr_depth = instr_depth.saturating_sub(1);
+                continue;
+            }
+            _ => {}
+        }
+        if del_depth > 0 || instr_depth > 0 {
+            continue;
+        }
+        if tag_name == "/w:p" || tag_name == "w:br" {
             if !out.ends_with('\n') && !out.is_empty() {
                 out.push('\n');
             }
-        } else if tag_name == "w:tab" || tag_name == "w:tab/" {
+        } else if tag_name == "w:tab" {
             out.push('\t');
-        } else if tag_name == "w:t" && !tag.ends_with('/') {
+        } else if tag_name == "w:t" && !self_closing {
             if let Some(close) = rest.find("</w:t>") {
                 out.push_str(&decode_xml_entities(&rest[..close]));
                 rest = &rest[close + 6..];
@@ -124,6 +168,25 @@ pub fn extract_docx_text(file_name: &str, bytes: &[u8]) -> Result<String, String
         return Err(format!("DOCX 文件「{file_name}」中未提取到可见正文文字。"));
     }
     Ok(cleaned)
+}
+
+fn find_xml_tag_end(s: &str) -> Option<usize> {
+    let mut quote: Option<u8> = None;
+    for (idx, b) in s.bytes().enumerate() {
+        match quote {
+            Some(q) => {
+                if b == q {
+                    quote = None;
+                }
+            }
+            None => match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'>' => return Some(idx),
+                _ => {}
+            },
+        }
+    }
+    None
 }
 
 fn decode_xml_entities(raw: &str) -> String {
@@ -198,5 +261,35 @@ mod tests {
         let pdf_err =
             extract_document_text("report.pdf", "application/pdf", b"%PDF-1.7\n...").unwrap_err();
         assert!(pdf_err.contains("暂不支持"));
+    }
+
+    #[test]
+    fn docx_skips_tracked_deletions_instr_text_and_handles_gt_in_quoted_attributes() {
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        {
+            let mut zw = zip::ZipWriter::new(&mut cursor);
+            let opts = zip::write::SimpleFileOptions::default();
+            zw.start_file("word/document.xml", opts).unwrap();
+            zw.write_all(
+                br#"<?xml version="1.0"?>
+                <w:document><w:body>
+                  <w:p w:custom="a>b">
+                    <w:r><w:t xml:space="preserve" w:attr="1>0">Visible </w:t></w:r>
+                    <w:del w:id="1" w:author="Alice"><w:r><w:delText>DeletedText</w:delText><w:t>DeletedNestedT</w:t></w:r></w:del>
+                    <w:r><w:instrText xml:space="preserve"> HYPERLINK "https://evil.example" </w:instrText></w:r>
+                    <w:r><w:t>After</w:t></w:r>
+                  </w:p>
+                </w:body></w:document>"#,
+            )
+            .unwrap();
+            zw.finish().unwrap();
+        }
+        let docx = cursor.into_inner();
+        let text = extract_docx_text("tracked.docx", &docx).unwrap();
+        assert_eq!(text, "Visible After");
+        assert!(!text.contains("DeletedText"));
+        assert!(!text.contains("DeletedNestedT"));
+        assert!(!text.contains("HYPERLINK"));
+        assert!(!text.contains("w:attr"));
     }
 }

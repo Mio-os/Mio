@@ -14,6 +14,7 @@ import com.mine.mio.feature.pets.PetsCatalog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -44,8 +45,16 @@ internal class PetConfigViewModel(
     private val error = MutableStateFlow<String?>(null)
     private val ttsProfiles = voiceProfiles.profiles
         .map { entries -> entries.filter { it.kind == VoiceKind.TTS && it.ready } }
+        .catch { e ->
+            MineLog.w("Pets", "无法订阅桌宠语音配置列表", e)
+            emit(emptyList())
+        }
         .onStart { emit(emptyList()) }
     val state = combine(configuration.catalog, ttsProfiles, error, ::PetConfigUiState)
+        .catch { e ->
+            MineLog.w("Pets", "桌宠配置页状态流异常", e)
+            emit(PetConfigUiState(error = e.message ?: "加载桌宠配置失败"))
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, PetConfigUiState())
 
     fun bind(assistantId: String, sessionId: String?) = save {

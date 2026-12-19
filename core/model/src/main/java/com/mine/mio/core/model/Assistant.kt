@@ -49,7 +49,7 @@ const val SAMPLING_TOP_P_MAX = 1f
 // 运行期配置全部归属二层配置体系（GLOBAL → SESSION），助手不再承载模型/工具/压缩/预设等任何运行参数。
 @Serializable
 data class Assistant(
-    val id: String,
+    val id: String = "",
     val name: String,
     val avatar: String = "",
     // ---- 角色卡：基础六项（name 即角色名，不重复存） ----

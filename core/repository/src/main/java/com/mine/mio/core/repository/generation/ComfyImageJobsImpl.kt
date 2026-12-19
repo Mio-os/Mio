@@ -25,8 +25,15 @@ internal class ComfyImageJobsImpl(private val root: File, private val profiles: 
     private val journal = VideoMaintenance.imageRecords
     private val revision = MutableStateFlow(0L)
     private fun records() = root.listFiles { f -> f.extension == "json" }.orEmpty().map { Json.decodeFromString<ImageRecord>(it.readText()) }
-    private fun read(id: String): ImageRecord? = root.resolve(UUID.fromString(id).toString()+".json").takeIf(File::exists)
-        ?.let { Json.decodeFromString(it.readText()) }
+    private fun read(id: String): ImageRecord? {
+        val canonicalId = try {
+            UUID.fromString(id).toString()
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        return root.resolve("$canonicalId.json").takeIf(File::exists)
+            ?.let { Json.decodeFromString(it.readText()) }
+    }
     override val jobs = revision.map { journal.withLock { records() }.map(ImageRecord::job) }.flowOn(Dispatchers.IO)
     override suspend fun get(id: String,owner: String) = withContext(Dispatchers.IO) {
         journal.withLock { read(id) }?.job?.takeIf { it.owner == owner }

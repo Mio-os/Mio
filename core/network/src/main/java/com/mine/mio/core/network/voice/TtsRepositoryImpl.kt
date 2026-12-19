@@ -5,6 +5,11 @@ import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.VoiceProtocol
 import com.mine.mio.core.network.http.HttpClients
+import com.mine.mio.core.network.http.MAX_SSE_LINE_BYTES
+import com.mine.mio.core.network.http.bounded
+import com.mine.mio.core.network.http.boundedLines
+import com.mine.mio.core.network.http.readBytesBounded
+import com.mine.mio.core.network.http.readUtf8Bounded
 import com.mine.mio.core.network.transport.HttpFailure
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
@@ -63,18 +68,24 @@ class TtsRepositoryImpl internal constructor(
         val format = if (protocol.fixedTtsFormat) protocol.defaultTtsFormat else responseFormat
         val request = ttsPost(provider, protocol, modelName, voice, text, format, instruction)
         val audio = if (protocol == VoiceProtocol.Qwen) {
-            val download = privateClient.readTts(request, protocol) { qwenAudioRequest(it.string()) }
-            privateClient.readTts(download, protocol) { checkTtsWav(it.bytes(), protocol.label) }
+            val download = privateClient.readTts(request, protocol) {
+                qwenAudioRequest(it.readUtf8Bounded(MAX_TTS_JSON_BYTES, "Qwen TTS"))
+            }
+            privateClient.readTts(download, protocol) {
+                checkTtsWav(it.readBytesBounded(MAX_TTS_AUDIO_BYTES, protocol.label), protocol.label)
+            }
         } else if (protocol == VoiceProtocol.Gemini) {
-            privateClient.readTts(request, protocol) { readGeminiWav(it.string()) }
+            privateClient.readTts(request, protocol) {
+                readGeminiWav(it.readUtf8Bounded(MAX_TTS_ENCODED_JSON_BYTES, "Gemini TTS"))
+            }
         } else {
             client.readTts(request, protocol) { body ->
                 when (protocol) {
-                    VoiceProtocol.MiMo -> parseMiMoTtsAudio(body.bytes())
-                    VoiceProtocol.DeepSeek -> checkTtsWav(body.bytes(), protocol.label, streamed = true)
-                    VoiceProtocol.MiniMax -> parseMiniMaxAudio(body.string())
-                    VoiceProtocol.Doubao -> readDoubaoAudio(body.byteStream())
-                    else -> body.bytes()
+                    VoiceProtocol.MiMo -> parseMiMoTtsAudio(body.readBytesBounded(MAX_TTS_ENCODED_JSON_BYTES, "MiMo TTS"))
+                    VoiceProtocol.DeepSeek -> checkTtsWav(body.readBytesBounded(MAX_TTS_AUDIO_BYTES, protocol.label), protocol.label, streamed = true)
+                    VoiceProtocol.MiniMax -> parseMiniMaxAudio(body.readUtf8Bounded(MAX_TTS_ENCODED_JSON_BYTES, "MiniMax TTS"))
+                    VoiceProtocol.Doubao -> readDoubaoAudio(body.byteStream().bounded(MAX_TTS_ENCODED_JSON_BYTES, "豆包 TTS"))
+                    else -> body.readBytesBounded(MAX_TTS_AUDIO_BYTES, "${protocol.label} TTS")
                 }
             }
         }
@@ -104,10 +115,9 @@ class TtsRepositoryImpl internal constructor(
                     response.use {
                         check(it.isSuccessful) { ttsHttpFailure(protocol, it) }
                         val body = checkNotNull(it.body) { "${protocol.label} 返回空响应" }
-                        body.charStream().buffered().useLines { lines ->
-                            val emit: (ByteArray) -> Boolean = { chunk -> trySendBlocking(chunk).isSuccess }
-                            if (protocol == VoiceProtocol.Gemini) readGeminiPcm(lines, emit) else readMiMoPcm(lines, emit)
-                        }
+                        val lines = body.source().boundedLines(MAX_SSE_LINE_BYTES)
+                        val emit: (ByteArray) -> Boolean = { chunk -> trySendBlocking(chunk).isSuccess }
+                        if (protocol == VoiceProtocol.Gemini) readGeminiPcm(lines, emit) else readMiMoPcm(lines, emit)
                     }
                 }
                 val failure = result.exceptionOrNull()
@@ -116,6 +126,12 @@ class TtsRepositoryImpl internal constructor(
         })
         awaitClose { call.cancel() }
     }.buffer(0)
+
+    internal companion object {
+        const val MAX_TTS_JSON_BYTES = 2L * 1024 * 1024
+        const val MAX_TTS_AUDIO_BYTES = 50L * 1024 * 1024
+        const val MAX_TTS_ENCODED_JSON_BYTES = 64L * 1024 * 1024
+    }
 }
 
 private suspend fun <T> OkHttpClient.readTts(

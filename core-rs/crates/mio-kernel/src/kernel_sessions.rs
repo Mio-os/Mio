@@ -211,15 +211,19 @@ impl AgentKernel {
         &self,
         session_id: &str,
     ) -> Result<mio_model::CompressResponseDto, String> {
+        let busy = || mio_model::CompressResponseDto {
+            outcome: "SKIPPED".to_string(),
+            folded_count: 0,
+            reason: Some("SessionBusy".to_string()),
+            chain: Vec::new(),
+            pruned_calls: 0,
+            freed_tokens: 0,
+        };
+        let Some(compress_guard) = self.context_views.try_acquire_compress_guard(session_id) else {
+            return Ok(busy());
+        };
         if self.is_session_running(session_id).await {
-            return Ok(mio_model::CompressResponseDto {
-                outcome: "SKIPPED".to_string(),
-                folded_count: 0,
-                reason: Some("SessionBusy".to_string()),
-                chain: Vec::new(),
-                pruned_calls: 0,
-                freed_tokens: 0,
-            });
+            return Ok(busy());
         }
         let profile = self.user_profile.get();
         let deps = crate::compressor::CompressDeps {
@@ -233,11 +237,12 @@ impl AgentKernel {
             cancel: tokio_util::sync::CancellationToken::new(),
             user_name: &profile.name,
         };
-        match crate::compressor::compress_session(
+        match crate::compressor::compress_session_with_guard(
             &deps,
             session_id,
             None,
             mio_prompt::CompressTrigger::Manual,
+            compress_guard,
         )
         .await
         {
@@ -497,6 +502,54 @@ impl AgentKernel {
         request_id: Option<String>,
         greeting: Option<GreetingPreviewDto>,
     ) -> Result<(String, SubmitReply), String> {
+        self.send_chat_with_options(
+            session_id,
+            new_chat,
+            parts,
+            source,
+            request_id,
+            greeting,
+            None,
+            None,
+        )
+        .await
+    }
+
+    /// 供自动化 `SessionWake` / `Inject` 透传单回合配置覆写与精确 `automation_task_id` 的内部发送入口。
+    pub(crate) async fn send_chat_with_config_override(
+        &self,
+        session_id: Option<String>,
+        new_chat: &NewChatDto,
+        parts: Vec<ChatMessagePart>,
+        source: &str,
+        turn_config_override: Option<serde_json::Value>,
+        automation_task_id: Option<String>,
+    ) -> Result<(String, SubmitReply), String> {
+        self.send_chat_with_options(
+            session_id,
+            new_chat,
+            parts,
+            source,
+            None,
+            None,
+            turn_config_override,
+            automation_task_id,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn send_chat_with_options(
+        &self,
+        session_id: Option<String>,
+        new_chat: &NewChatDto,
+        parts: Vec<ChatMessagePart>,
+        source: &str,
+        request_id: Option<String>,
+        greeting: Option<GreetingPreviewDto>,
+        turn_config_override: Option<serde_json::Value>,
+        automation_task_id: Option<String>,
+    ) -> Result<(String, SubmitReply), String> {
         if parts.is_empty() {
             return Err("消息内容不能为空".to_string());
         }
@@ -608,7 +661,11 @@ impl AgentKernel {
                 } else {
                     source.to_string()
                 },
-                request_id, max_steps: None, reply: reply_tx,
+                request_id,
+                max_steps: None,
+                turn_config_override,
+                automation_task_id,
+                reply: reply_tx,
             })
             .await
             .map_err(|_| "会话 Actor 不可用".to_string())?;

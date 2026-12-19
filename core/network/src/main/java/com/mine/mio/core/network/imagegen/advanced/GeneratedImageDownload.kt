@@ -5,6 +5,7 @@ import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.attachment.filekind.FileClassifier
 import com.mine.mio.core.domain.generation.ImageConfigurationError
 import com.mine.mio.core.network.http.HttpClients
+import com.mine.mio.core.network.http.OutboundUrlGuard
 import com.mine.mio.core.network.imagegen.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.JsonObject
@@ -41,20 +42,76 @@ internal suspend fun <T> OkHttpClient.imageResponse(request: Request, consume: s
     } finally { cancellation.cancel() }
 }
 
-internal class GeneratedImageDownload(client: OkHttpClient) {
-    private val downloads = client.newBuilder().followRedirects(true).followSslRedirects(false).build()
-    suspend fun fetch(address: String, scratch: File) {
-        val url = address.toHttpUrlOrNull()?.takeIf { it.isHttps && it.username.isEmpty() && it.password.isEmpty() }
+private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
+private const val MAX_IMAGE_REDIRECTS = 5
+
+internal class GeneratedImageDownload(
+    client: OkHttpClient,
+    private val urlValidator: (HttpUrl, HttpUrl?) -> String? = OutboundUrlGuard::checkUrl,
+) {
+    private val downloads = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
+    suspend fun fetch(address: String, scratch: File, allowedOrigin: HttpUrl? = null) {
+        var current = parseAndValidateUrl(address, allowedOrigin)
+        var hops = 0
+        while (true) {
+            val next = fetchSingleHop(current, scratch) ?: return
+            hops++
+            if (hops > MAX_IMAGE_REDIRECTS) throw ImageConfigurationError("图片下载重定向次数过多")
+            val resolved = current.resolve(next)
+                ?: throw ImageConfigurationError("图片下载重定向地址无效")
+            current = validateDownloadUrl(resolved, allowedOrigin)
+        }
+    }
+
+    private fun parseAndValidateUrl(address: String, allowedOrigin: HttpUrl?): HttpUrl {
+        val url = address.toHttpUrlOrNull()
             ?: throw ImageConfigurationError("服务未返回有效的 HTTPS 图片地址")
-        downloads.imageResponse(Request.Builder().url(url).build()) { response ->
-            check(response.body.contentLength() <= MaxGeneratedImage) { "图片超过 20 MiB" }
-            scratch.outputStream().use { response.body.byteStream().copyTo(limitedImageOutput(it)) }
+        return validateDownloadUrl(url, allowedOrigin)
+    }
+
+    private fun validateDownloadUrl(url: HttpUrl, allowedOrigin: HttpUrl?): HttpUrl {
+        val schemeOk = url.isHttps || OutboundUrlGuard.isSameOrigin(url, allowedOrigin)
+        if (!schemeOk || url.username.isNotEmpty() || url.password.isNotEmpty()) {
+            throw ImageConfigurationError("服务未返回有效的 HTTPS 图片地址")
+        }
+        urlValidator(url, allowedOrigin)?.let { throw ImageConfigurationError(it) }
+        return url
+    }
+
+    private suspend fun fetchSingleHop(url: HttpUrl, scratch: File): String? = coroutineScope {
+        val call = downloads.newCall(Request.Builder().url(url).build())
+        val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
+            try { awaitCancellation() } finally { call.cancel() }
+        }
+        try {
+            call.execute().use { response ->
+                if (response.code in REDIRECT_CODES) {
+                    return@use response.header("Location")?.takeIf { it.isNotBlank() }
+                        ?: throw ImageConfigurationError("HTTP ${response.code}")
+                }
+                if (!response.isSuccessful) throw ImageConfigurationError("HTTP ${response.code}")
+                check(response.body.contentLength() <= MaxGeneratedImage) { "图片超过 20 MiB" }
+                scratch.outputStream().use { response.body.byteStream().copyTo(limitedImageOutput(it)) }
+                null
+            }
+        } catch (failure: java.io.IOException) {
+            currentCoroutineContext().ensureActive()
+            throw failure
+        } finally {
+            cancellation.cancel()
         }
     }
 }
 
-internal suspend fun <T> consumeImageResult(input: InputStream, cache: File, format: ImageWireFormat,
-    download: GeneratedImageDownload, deliver: suspend (ImageBytes) -> T): T {
+internal suspend fun <T> consumeImageResult(
+    input: InputStream,
+    cache: File,
+    format: ImageWireFormat,
+    download: GeneratedImageDownload,
+    deliver: suspend (ImageBytes) -> T,
+    allowedOrigin: HttpUrl? = null,
+): T {
     val scratch = File.createTempFile("advanced-image-", ".tmp", cache)
     try {
         var imageUrl: String? = null
@@ -73,7 +130,13 @@ internal suspend fun <T> consumeImageResult(input: InputStream, cache: File, for
                 }
             }
         }
-        if (!inline) download.fetch(imageUrl ?: throw ImageConfigurationError("响应中没有生成图片"), scratch)
+        if (!inline) {
+            download.fetch(
+                address = imageUrl ?: throw ImageConfigurationError("响应中没有生成图片"),
+                scratch = scratch,
+                allowedOrigin = allowedOrigin,
+            )
+        }
         return deliverImageFile(scratch, deliver)
     } finally { scratch.delete() }
 }

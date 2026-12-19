@@ -4,6 +4,7 @@ import com.mine.mio.core.database.dao.AgentConfigDao
 import com.mine.mio.core.database.dao.SessionDao
 import com.mine.mio.core.database.entity.AgentConfigEntity
 import com.mine.mio.core.database.entity.SessionEntity
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.AgentConfigBaseline
@@ -11,6 +12,7 @@ import com.mine.mio.core.model.AgentConfigSource
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.ConfigScope
 import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -199,7 +201,10 @@ class SessionRepositoryImpl(
             subtree
         }
         // 附件清扫是删除后的尽力而为：失败不影响「会话已删」的事实
-        if (deleted.isNotEmpty()) runCatching { attachments.sweepOrphans() }
+        if (deleted.isNotEmpty()) {
+            runSuspendCatching { attachments.sweepOrphans() }
+                .onFailure { MineLog.w("SessionRepository", "删除会话后清扫孤儿附件失败", it) }
+        }
     }
 
     override suspend fun setPinned(id: String, pinned: Boolean) {

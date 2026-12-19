@@ -6,11 +6,16 @@ import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.plugin.PluginManager
+import com.mine.mio.core.plugin.PluginStore
+import com.mine.mio.core.plugin.StagedPlugin
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -191,6 +196,62 @@ class PluginViewModelTest {
         advanceUntilIdle()
         assertNull(vm.error.value, "同名插件覆盖升级不应报自撞名错误")
         assertEquals(1, vm.plugins.value.size)
+    }
+
+    @Test
+    fun `正反例：confirmInstall防双击重入且捕获非PluginException不崩溃`() = runTest(mainDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        var installCalls = 0
+        val store = object : PluginStore {
+            override val plugins = MutableStateFlow<List<com.mine.mio.core.plugin.InstalledPlugin>>(emptyList())
+            override val brokenPlugins = MutableStateFlow<List<com.mine.mio.core.plugin.BrokenPlugin>>(emptyList())
+            override suspend fun stageFromZip(zipBytes: ByteArray): StagedPlugin = throw java.io.IOException("disk full")
+            override suspend fun scanDevPlugins(): List<com.mine.mio.core.plugin.DevPlugin> = emptyList()
+            override suspend fun installFrom(
+                stagingDir: File,
+                existingToolNames: Set<String>,
+                removeSource: Boolean,
+                confirmHighRisk: Boolean,
+            ): com.mine.mio.core.plugin.PluginManifest {
+                installCalls++
+                gate.await()
+                throw IllegalStateException("unexpected io error")
+            }
+            override fun cancelStaged(staged: StagedPlugin) = Unit
+            override suspend fun setEnabled(id: String, enabled: Boolean) = Unit
+            override suspend fun setUiEnabled(id: String, enabled: Boolean) = Unit
+            override suspend fun uninstall(id: String) = Unit
+            override suspend fun configValues(pluginId: String): Map<String, String> = emptyMap()
+            override suspend fun setConfigValue(pluginId: String, key: String, value: String) = Unit
+            override fun resolveUiAsset(pluginId: String, relativePath: String): File? = null
+            override suspend fun invokeUiAction(
+                pluginId: String,
+                fn: String,
+                args: kotlinx.serialization.json.JsonObject,
+            ): kotlinx.serialization.json.JsonElement = kotlinx.serialization.json.JsonObject(emptyMap())
+        }
+        val vm = PluginViewModel(store, FakeCatalog(emptyList()), io = mainDispatcher)
+        vm.importZip(byteArrayOf(1, 2, 3))
+        advanceUntilIdle()
+        assertEquals("disk full", vm.error.value, "非 PluginException 也必须收容进 error")
+        vm.dismissError()
+
+        vm.stageDev(
+            com.mine.mio.core.plugin.DevPlugin(
+                manifest = com.mine.mio.core.plugin.PluginManifest(id = "p1", name = "P1", version = "1.0.0"),
+                dir = File(root, "dev"),
+                envName = "env",
+            ),
+        )
+        vm.confirmInstall()
+        vm.confirmInstall() // 第二次并发点击应被 installing 守卫拦截
+        assertTrue(vm.installing.value)
+        gate.complete(Unit)
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(1, installCalls, "防双击重入：只执行一次安装")
+        assertFalse(vm.installing.value)
+        assertEquals("unexpected io error", vm.error.value)
     }
 
     private class FakeCatalog(existing: List<String>) : ToolCatalog {

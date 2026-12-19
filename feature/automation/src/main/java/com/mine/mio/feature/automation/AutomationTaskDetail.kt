@@ -45,6 +45,14 @@ fun AutomationTaskDetailScreen(
     val task by viewModel.task.collectAsStateWithLifecycle()
     val presets by viewModel.presets.collectAsStateWithLifecycle()
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.show(it)
+            viewModel.consumeMessage()
+        }
+    }
 
     // 渲染路径合并（只读展示）：VM 热流未到时用快照直渲；快照 id 对不上路由即弃用。
     // 写入口走 VM（热流到场才生效）——转场窗口内不存在物理可点的开关。

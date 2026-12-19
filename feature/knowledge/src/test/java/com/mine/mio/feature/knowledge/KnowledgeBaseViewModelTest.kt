@@ -1,15 +1,19 @@
 package com.mine.mio.feature.knowledge
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.KnowledgeIndexRepository
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.KnowledgeDocument
 import com.mine.mio.core.model.KnowledgeDocumentStatus
 import com.mine.mio.core.model.KnowledgeSearchResult
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -23,6 +27,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.util.UUID
 
 // KnowledgeBaseViewModel 契约单测（纯 JVM，仓库全 fake）：空库守卫、摘要计数、创建/删除弹窗状态机。
@@ -44,13 +49,17 @@ class KnowledgeBaseViewModelTest {
         override val knowledgeBases = MutableStateFlow<List<KnowledgeBase>>(emptyList())
         val upserts = mutableListOf<KnowledgeBase>()
         val deletes = mutableListOf<String>()
+        var upsertError: Throwable? = null
+        var deleteError: Throwable? = null
         override suspend fun getById(id: String): KnowledgeBase? = TODO()
         override suspend fun upsert(knowledgeBase: KnowledgeBase) {
+            upsertError?.let { throw it }
             upserts += knowledgeBase
             // 模拟真仓库落库自动回流：列表流同步刷新（按 id 去重换位）
             knowledgeBases.value = knowledgeBases.value.filterNot { it.id == knowledgeBase.id } + knowledgeBase
         }
         override suspend fun delete(id: String) {
+            deleteError?.let { throw it }
             deletes += id
             knowledgeBases.value = knowledgeBases.value.filterNot { it.id == id }
         }
@@ -181,5 +190,71 @@ class KnowledgeBaseViewModelTest {
         assertEquals(listOf("kb1"), vm.uiState.value.summaries.map { it.knowledgeBase.id })
         vm.onCreateClick()
         assertTrue(vm.uiState.value.showCreateDialog, "新建弹窗必须正常打开")
+    }
+
+    @Test
+    fun `反例：单库文档流抛异常不崩整页其余知识库摘要仍正常展示`() = runTest {
+        val warnings = mutableListOf<String>()
+        MineLog.install { level, tag, msg, _ ->
+            if (level == MineLog.Level.W) warnings += "$tag: $msg"
+        }
+        try {
+            val kbRepo = FakeKnowledgeBaseRepository().apply {
+                knowledgeBases.value = listOf(kb("kb-ok"), kb("kb-broken"))
+            }
+            val okDocs = MutableStateFlow(
+                listOf(
+                    doc("d1", kbId = "kb-ok", status = KnowledgeDocumentStatus.READY),
+                    doc("d2", kbId = "kb-ok", status = KnowledgeDocumentStatus.FAILED),
+                ),
+            )
+            val partialFailIndex = object : KnowledgeIndexRepository {
+                override fun documents(kbId: String): Flow<List<KnowledgeDocument>> =
+                    if (kbId == "kb-broken") flow { throw IOException("corrupted index") } else okDocs
+                override suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray) = Unit
+                override suspend fun retryDocument(docId: String) = Unit
+                override suspend fun readDocumentSource(docId: String) = null
+                override suspend fun renameDocument(docId: String, name: String) = Unit
+                override suspend fun deleteDocument(docId: String) = Unit
+                override suspend fun search(kbId: String, query: String): KnowledgeSearchResult = TODO()
+                override suspend fun rebuild(kbId: String) = Unit
+                override suspend fun staleCount(kbId: String): Int = 0
+            }
+            val vm = KnowledgeBaseViewModel(kbRepo, partialFailIndex)
+            subscribe(vm)
+
+            assertTrue(vm.uiState.value.loaded)
+            val summaries = vm.uiState.value.summaries.associateBy { it.knowledgeBase.id }
+            assertEquals(2, summaries.size, "单库异常不得拖垮整份列表")
+            assertEquals(2, summaries.getValue("kb-ok").docCount)
+            assertEquals(1, summaries.getValue("kb-ok").failedCount)
+            assertEquals(0, summaries.getValue("kb-broken").docCount, "故障库回退 0 文档不崩")
+            assertTrue(warnings.any { it.contains("kb-broken") })
+        } finally {
+            MineLog.reset()
+        }
+    }
+
+    @Test
+    fun `反例：创建与删除知识库远端失败收容不崩并弹Error提示`() = runTest {
+        val kbRepo = FakeKnowledgeBaseRepository().apply {
+            upsertError = IOException("create kb failed")
+            deleteError = IOException("delete kb failed")
+        }
+        val vm = KnowledgeBaseViewModel(kbRepo, FakeKnowledgeIndexRepository())
+        subscribe(vm)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        vm.onCreateClick()
+        vm.onCreateNameChange("测试库")
+        vm.onCreateConfirm()
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertTrue(notices.last().message.contains("create kb failed"))
+
+        vm.onDeleteRequest(KnowledgeSummary(kb("kb1"), docCount = 1))
+        vm.onDeleteConfirm()
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertTrue(notices.last().message.contains("delete kb failed"))
     }
 }

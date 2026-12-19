@@ -2,6 +2,8 @@ package com.mine.mio.feature.creation
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.comfy.ComfyOffer
+import com.mine.mio.core.comfy.ComfyWorkflow
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.generation.*
 import com.mine.mio.core.domain.repository.*
@@ -10,10 +12,13 @@ import com.mine.mio.core.model.generation.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.*
+import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import java.io.File
+import java.io.IOException
 import java.lang.reflect.Proxy
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -185,6 +190,273 @@ class CreationLibraryViewModelTest {
         } finally {
             vm.viewModelScope.cancel()
             runCurrent()
+        }
+    }
+
+    @Test
+    fun `trackedImageJobId从任务列表消失后必须复位busy避免永久死锁`() {
+        val dispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            runTest(dispatcher) {
+                val workflowProfile = AdvancedImageProfile(
+                    id = "comfy-1",
+                    name = "Comfy工作流",
+                    baseUrl = "https://comfy.test",
+                    wireId = "",
+                    protocol = AdvancedImageProtocol.COMFYUI,
+                    workflow = ComfyWorkflow(),
+                )
+                val jobsFlow = MutableStateFlow<List<ImageJob>>(emptyList())
+                val comfyJobs = object : ComfyImageJobs {
+                    override val jobs: Flow<List<ImageJob>> = jobsFlow
+                    override suspend fun submit(
+                        source: ImageCreationSource,
+                        args: JsonObject,
+                        owner: String,
+                        operation: String,
+                        offer: ComfyOffer?,
+                    ): ImageJob {
+                        val submitted = ImageJob(id = "job-1", owner = owner, state = "排队中")
+                        jobsFlow.value = listOf(submitted)
+                        return submitted
+                    }
+
+                    override suspend fun get(id: String, owner: String): ImageJob? = null
+                    override suspend fun resume(id: String, owner: String) = Unit
+                    override suspend fun run() = Unit
+                }
+                val models = stub<ModelRepository> { method, _ ->
+                    if (method == "getModels") flowOf(emptyList<ModelInfo>()) else error(method)
+                }
+                val profiles = stub<AdvancedImageProfileRepository> { method, _ ->
+                    if (method == "getProfiles") flowOf(listOf(workflowProfile)) else error(method)
+                }
+                val providers = stub<ProviderRepository> { method, _ -> error(method) }
+                val simpleTransport = object : ImageGenerationRepository {
+                    override suspend fun generate(provider: Provider, modelName: String, prompt: String) = byteArrayOf()
+                }
+                val advancedTransport = object : AdvancedImageGenerationRepository {
+                    override suspend fun <T> consume(
+                        access: AdvancedImageAccess,
+                        prompt: String,
+                        aspectRatio: String,
+                        deliver: suspend (ImageBytes) -> T,
+                    ): T = error("unused")
+                }
+                val media = stub<MediaRepository> { method, _ ->
+                    if (method == "images") flowOf(emptyList<MediaImageEntry>()) else error(method)
+                }
+                val vm = CreationLibraryViewModel(
+                    models = models,
+                    profiles = profiles,
+                    simple = SimpleImageGenerationService(models, providers, simpleTransport),
+                    advanced = AdvancedImageGenerationService(profiles, advancedTransport),
+                    media = media,
+                    saved = SavedStateHandle(),
+                    imageJobs = comfyJobs,
+                )
+                try {
+                    runCurrent()
+                    vm.selectSource(CreationSourceRef(ImageCreationMode.ADVANCED, "comfy-1"))
+                    vm.generate()
+                    runCurrent()
+                    assertTrue(vm.state.value.busy, "提交 Comfy 任务后应进入 busy 态")
+                    assertEquals(CreationFeedback.Progress("排队中"), vm.state.value.feedback)
+
+                    // 远端任务突然消失（未进入终态直接被清理）
+                    jobsFlow.value = emptyList()
+                    runCurrent()
+
+                    assertFalse(vm.state.value.busy, "任务消失后必须解锁 busy，绝不能永久死锁生成按钮")
+                    assertNull(vm.state.value.feedback, "残留的进行中文案应一并清除")
+                    assertTrue(vm.state.value.canGenerate)
+                } finally {
+                    vm.viewModelScope.cancel()
+                    runCurrent()
+                }
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `任务流异常后重试generate重订流且终态submit不卡死busy`() {
+        val dispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            runTest(dispatcher) {
+                val workflowProfile = AdvancedImageProfile(
+                    id = "comfy-retry",
+                    name = "Comfy重连",
+                    baseUrl = "https://comfy.test",
+                    wireId = "",
+                    protocol = AdvancedImageProtocol.COMFYUI,
+                    workflow = ComfyWorkflow(),
+                )
+                var subscribeCount = 0
+                var submitCount = 0
+                val triggerFirstStreamFail = CompletableDeferred<Unit>()
+                val liveJobs = MutableStateFlow<List<ImageJob>>(emptyList())
+                val comfyJobs = object : ComfyImageJobs {
+                    override val jobs: Flow<List<ImageJob>>
+                        get() {
+                            subscribeCount++
+                            return if (subscribeCount == 1) {
+                                flow {
+                                    emit(emptyList())
+                                    triggerFirstStreamFail.await()
+                                    throw IOException("ws dropped")
+                                }
+                            } else {
+                                liveJobs
+                            }
+                        }
+
+                    override suspend fun submit(
+                        source: ImageCreationSource,
+                        args: JsonObject,
+                        owner: String,
+                        operation: String,
+                        offer: ComfyOffer?,
+                    ): ImageJob {
+                        submitCount++
+                        return when (submitCount) {
+                            1 -> ImageJob(id = "job-1", owner = owner, state = "排队中")
+                            2 -> ImageJob(id = "job-2", owner = owner, state = "排队中").also {
+                                liveJobs.value = listOf(it)
+                            }
+                            else -> ImageJob(id = "job-3", owner = owner, state = "已保存")
+                        }
+                    }
+
+                    override suspend fun get(id: String, owner: String): ImageJob? = null
+                    override suspend fun resume(id: String, owner: String) = Unit
+                    override suspend fun run() = Unit
+                }
+                val models = stub<ModelRepository> { method, _ ->
+                    if (method == "getModels") flowOf(emptyList<ModelInfo>()) else error(method)
+                }
+                val profiles = stub<AdvancedImageProfileRepository> { method, _ ->
+                    if (method == "getProfiles") flowOf(listOf(workflowProfile)) else error(method)
+                }
+                val providers = stub<ProviderRepository> { method, _ -> error(method) }
+                val simpleTransport = object : ImageGenerationRepository {
+                    override suspend fun generate(provider: Provider, modelName: String, prompt: String) = byteArrayOf()
+                }
+                val advancedTransport = object : AdvancedImageGenerationRepository {
+                    override suspend fun <T> consume(
+                        access: AdvancedImageAccess,
+                        prompt: String,
+                        aspectRatio: String,
+                        deliver: suspend (ImageBytes) -> T,
+                    ): T = error("unused")
+                }
+                val media = stub<MediaRepository> { method, _ ->
+                    if (method == "images") flowOf(emptyList<MediaImageEntry>()) else error(method)
+                }
+                val vm = CreationLibraryViewModel(
+                    models = models,
+                    profiles = profiles,
+                    simple = SimpleImageGenerationService(models, providers, simpleTransport),
+                    advanced = AdvancedImageGenerationService(profiles, advancedTransport),
+                    media = media,
+                    saved = SavedStateHandle(),
+                    imageJobs = comfyJobs,
+                )
+                try {
+                    runCurrent()
+                    vm.selectSource(CreationSourceRef(ImageCreationMode.ADVANCED, "comfy-retry"))
+
+                    // 1) 首轮提交后任务流断开：busy 复位并提示中断
+                    vm.generate()
+                    runCurrent()
+                    assertTrue(vm.state.value.busy)
+                    triggerFirstStreamFail.complete(Unit)
+                    runCurrent()
+                    assertFalse(vm.state.value.busy, "流断开后必须解锁 busy")
+                    assertEquals(CreationFeedback.Failure("任务状态监听中断"), vm.state.value.feedback)
+
+                    // 2) 重试 generate：必须重订任务流，终态到达后正常解锁 busy
+                    vm.generate()
+                    runCurrent()
+                    assertEquals(2, subscribeCount, "重试提交必须重启已死亡的 jobs.jobs 收集器")
+                    assertTrue(vm.state.value.busy)
+                    liveJobs.value = listOf(ImageJob(id = "job-2", owner = "library", state = "已保存"))
+                    runCurrent()
+                    assertFalse(vm.state.value.busy, "重订流收到终态后必须解锁 busy")
+                    assertEquals(CreationFeedback.Saved, vm.state.value.feedback)
+
+                    // 3) submit 直接返回终态：不得卡死在 busy = true
+                    vm.generate()
+                    runCurrent()
+                    assertFalse(vm.state.value.busy, "submit 直接返回终态必须立刻结算 busy = false")
+                    assertEquals(CreationFeedback.Saved, vm.state.value.feedback)
+                } finally {
+                    vm.viewModelScope.cancel()
+                    runCurrent()
+                }
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `损坏的SavedStateHandle与上游流异常均安全兜底不崩溃`() {
+        val dispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            runTest(dispatcher) {
+                val failingModels = stub<ModelRepository> { method, _ ->
+                    if (method == "getModels") flow<List<ModelInfo>> { throw IOException("models err") } else error(method)
+                }
+                val failingProfiles = stub<AdvancedImageProfileRepository> { method, _ ->
+                    if (method == "getProfiles") flow<List<AdvancedImageProfile>> { throw IOException("profiles err") } else error(method)
+                }
+                val failingMedia = stub<MediaRepository> { method, _ ->
+                    if (method == "images") flow<List<MediaImageEntry>> { throw IOException("media err") } else error(method)
+                }
+                val providers = stub<ProviderRepository> { method, _ -> error(method) }
+                val simpleTransport = object : ImageGenerationRepository {
+                    override suspend fun generate(provider: Provider, modelName: String, prompt: String) = byteArrayOf()
+                }
+                val advancedTransport = object : AdvancedImageGenerationRepository {
+                    override suspend fun <T> consume(
+                        access: AdvancedImageAccess,
+                        prompt: String,
+                        aspectRatio: String,
+                        deliver: suspend (ImageBytes) -> T,
+                    ): T = error("unused")
+                }
+
+                // 场景 1：非法枚举名；场景 2：有 mode 缺 id
+                val corruptCases = listOf(
+                    SavedStateHandle(mapOf("creation.sourceMode" to "NOT_A_MODE", "creation.sourceId" to "x")),
+                    SavedStateHandle(mapOf("creation.sourceMode" to ImageCreationMode.SIMPLE.name)),
+                )
+                for (saved in corruptCases) {
+                    val vm = CreationLibraryViewModel(
+                        models = failingModels,
+                        profiles = failingProfiles,
+                        simple = SimpleImageGenerationService(failingModels, providers, simpleTransport),
+                        advanced = AdvancedImageGenerationService(failingProfiles, advancedTransport),
+                        media = failingMedia,
+                        saved = saved,
+                    )
+                    try {
+                        assertNull(vm.state.value.selection, "损坏的恢复态应回落 null 而非抛异常崩溃")
+                        runCurrent()
+                        assertTrue(vm.state.value.worksLoaded)
+                    } finally {
+                        vm.viewModelScope.cancel()
+                        runCurrent()
+                    }
+                }
+            }
+        } finally {
+            Dispatchers.resetMain()
         }
     }
 }

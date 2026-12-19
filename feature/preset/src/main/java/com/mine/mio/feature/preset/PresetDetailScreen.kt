@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -15,6 +16,7 @@ import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.feature.preset.component.PresetDetailContent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -26,19 +28,34 @@ fun PresetDetailScreen(
     onBack: () -> Unit = {},
     onEntryClick: (PresetEntry) -> Unit = {},
 ) {
-    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
+    remember(viewModel, presetId, fallback) {
+        fallback?.takeIf { it.id == presetId }?.let(viewModel::seed)
+        true
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarState = rememberAppSnackbarState()
     val scope = rememberCoroutineScope()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var exiting by remember { mutableStateOf(false) }
 
     LaunchedEffect(presetId) { viewModel.load(presetId) }
     LaunchedEffect(viewModel) { viewModel.events.collect { snackbarState.show(it) } }
 
     val saveAndBack: () -> Unit = {
-        scope.launch {
-            if (viewModel.saveIfDirty()) {
-                onBack()
+        if (!exiting) {
+            exiting = true
+            scope.launch {
+                val ok = try {
+                    viewModel.saveIfDirty()
+                } catch (e: CancellationException) {
+                    exiting = false
+                    throw e
+                }
+                if (ok) {
+                    onBack()
+                } else {
+                    exiting = false
+                }
             }
         }
     }
@@ -49,7 +66,12 @@ fun PresetDetailScreen(
         selectedTab = selectedTab,
         onTabSelect = { selectedTab = it },
         onBack = saveAndBack,
-        onDiscard = onBack,
+        onDiscard = {
+            if (!exiting) {
+                exiting = true
+                onBack()
+            }
+        },
         onNameChange = viewModel::onNameChange,
         onSquashChange = viewModel::onSquashChange,
         onEntryClick = { entryIndex ->

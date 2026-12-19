@@ -20,8 +20,14 @@ import com.mine.mio.core.model.McpResourceInfo
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpSkillInfo
 import com.mine.mio.core.model.McpTransport
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.validateHttpUrl
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +35,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -68,7 +75,11 @@ class McpServerDetailViewModel(
     private val _extrasError = MutableStateFlow<String?>(null)
     val extrasError: StateFlow<String?> = _extrasError.asStateFlow()
 
-    private var saveJob: Job? = null
+    private var loadJob: Job? = null
+    private var refreshToolsJob: Job? = null
+    private var refreshExtrasJob: Job? = null
+    private val saveJobs = mutableMapOf<String, Job>()
+    private val pendingDescriptions = mutableMapOf<String, String>()
     private var seeded = false
     private var nextHeaderId = 1L
 
@@ -80,29 +91,35 @@ class McpServerDetailViewModel(
 
     init {
         viewModelScope.launch {
-            registry.serverStatuses.collect { map ->
-                _uiState.value.serverId.takeIf(String::isNotBlank)?.let { _serverStatus.value = map[it] }
-            }
-        }
-        viewModelScope.launch {
-            oauth.authorizedServerIds.collect { ids ->
-                _uiState.value.serverId.takeIf(String::isNotBlank)?.let { id ->
-                    _uiState.update { it.copy(oauthAuthorized = id in ids) }
+            registry.serverStatuses
+                .catch { e -> MineLog.w(TAG, "observe serverStatuses failed", e) }
+                .collect { map ->
+                    _uiState.value.serverId.takeIf(String::isNotBlank)?.let { _serverStatus.value = map[it] }
                 }
-            }
         }
         viewModelScope.launch {
-            oauth.results.collect { res ->
-                val id = _uiState.value.serverId
-                if (id.isBlank() || res.serverId != id) return@collect
-                when (res) {
-                    is McpOAuthResult.Success -> {
-                        _uiState.update { it.copy(oauthAuthorized = true, oauthBusy = false, oauthError = null) }
-                        forceRefreshTools()
+            oauth.authorizedServerIds
+                .catch { e -> MineLog.w(TAG, "observe authorizedServerIds failed", e) }
+                .collect { ids ->
+                    _uiState.value.serverId.takeIf(String::isNotBlank)?.let { id ->
+                        _uiState.update { it.copy(oauthAuthorized = id in ids) }
                     }
-                    is McpOAuthResult.Failed -> _uiState.update { it.copy(oauthBusy = false, oauthError = res.message) }
                 }
-            }
+        }
+        viewModelScope.launch {
+            oauth.results
+                .catch { e -> MineLog.w(TAG, "observe oauth results failed", e) }
+                .collect { res ->
+                    val id = _uiState.value.serverId
+                    if (id.isBlank() || res.serverId != id) return@collect
+                    when (res) {
+                        is McpOAuthResult.Success -> {
+                            _uiState.update { it.copy(oauthAuthorized = true, oauthBusy = false, oauthError = null) }
+                            forceRefreshTools()
+                        }
+                        is McpOAuthResult.Failed -> _uiState.update { it.copy(oauthBusy = false, oauthError = res.message) }
+                    }
+                }
         }
     }
 
@@ -114,8 +131,28 @@ class McpServerDetailViewModel(
         _serverStatus.value = registry.serverStatuses.value[server.id]
     }
 
+    private fun resetDiscoveredState() {
+        _tools.value = emptyList()
+        _connectionState.value = McpConnectionState.Idle
+        _prompts.value = emptyList()
+        _resources.value = emptyList()
+        _skills.value = emptyList()
+        _extrasLoading.value = false
+        _extrasError.value = null
+    }
+
     fun load(serverId: String) {
-        viewModelScope.launch {
+        val prevId = _uiState.value.serverId
+        loadJob?.cancel()
+        refreshToolsJob?.cancel()
+        refreshToolsJob = null
+        refreshExtrasJob?.cancel()
+        refreshExtrasJob = null
+        _extrasLoading.value = false
+        if (prevId.isNotBlank() && prevId != serverId) {
+            resetDiscoveredState()
+        }
+        loadJob = viewModelScope.launch {
             val server = guarded("load getById(id=$serverId)", { e ->
                 notify(formatMcpError(e, "读取 MCP 服务器失败"), AppSnackbarType.Error)
                 null
@@ -123,10 +160,15 @@ class McpServerDetailViewModel(
             val longTaskIds = guarded("load longTaskIds(id=$serverId)", { emptySet() }) {
                 withTimeoutOrNull(5_000L) { toolSettingsRepo.mcpLongTaskServerIds.first() }.orEmpty()
             }
+            val switched = _uiState.value.serverId.isNotBlank() && _uiState.value.serverId != server.id
             _uiState.value = server.toDetailUiState(server.id in longTaskIds, server.id in oauth.authorizedServerIds.value, ::allocateHeaderId)
             _serverStatus.value = registry.serverStatuses.value[server.id]
-            _overrides.value = guarded("load overrides(id=$serverId)", { emptyMap() }) {
+            val storedOverrides = guarded("load overrides(id=$serverId)", { emptyMap() }) {
                 withTimeoutOrNull(5_000L) { descriptionRepo.overrides.first() }.orEmpty()
+            }
+            _overrides.update { storedOverrides + pendingDescriptions }
+            if (switched || !server.enabled) {
+                resetDiscoveredState()
             }
             if (server.enabled) refreshTools()
         }
@@ -135,15 +177,21 @@ class McpServerDetailViewModel(
     fun refreshTools() {
         val id = _uiState.value.serverId
         if (id.isBlank()) return
-        viewModelScope.launch {
+        refreshToolsJob?.cancel()
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
+            fun isCurrent(): Boolean = refreshToolsJob === self && _uiState.value.serverId == id
             val server = guarded("refreshTools getById(id=$id)", { e ->
-                val msg = formatMcpError(e, "读取 MCP 服务器失败")
-                _tools.value = emptyList()
-                _connectionState.value = McpConnectionState.Failed
-                _serverStatus.value = McpServerStatus(errorMessage = msg)
-                notify(msg, AppSnackbarType.Error)
+                if (isCurrent()) {
+                    val msg = formatMcpError(e, "读取 MCP 服务器失败")
+                    _tools.value = emptyList()
+                    _connectionState.value = McpConnectionState.Failed
+                    _serverStatus.value = McpServerStatus(errorMessage = msg)
+                    notify(msg, AppSnackbarType.Error)
+                }
                 null
             }) { mcpServerRepo.getById(id) } ?: return@launch
+            if (!isCurrent()) return@launch
             if (!server.enabled) {
                 _tools.value = emptyList()
                 _connectionState.value = McpConnectionState.Idle
@@ -151,15 +199,21 @@ class McpServerDetailViewModel(
             }
             _connectionState.value = McpConnectionState.Checking
             guarded("refreshTools listTools(id=$id)", { e ->
-                _tools.value = emptyList()
-                _connectionState.value = McpConnectionState.Failed
-                _serverStatus.value = registry.serverStatuses.value[id] ?: McpServerStatus(errorMessage = e.message)
+                if (isCurrent()) {
+                    _tools.value = emptyList()
+                    _connectionState.value = McpConnectionState.Failed
+                    _serverStatus.value = registry.serverStatuses.value[id] ?: McpServerStatus(errorMessage = e.message)
+                }
             }) {
-                _tools.value = registry.listTools(server)
+                val listed = registry.listTools(server)
+                if (!isCurrent()) return@launch
+                _tools.value = listed
                 _connectionState.value = McpConnectionState.Connected
                 _serverStatus.value = registry.serverStatuses.value[id]
             }
         }
+        refreshToolsJob = job
+        job.start()
     }
 
     // 主动强制刷新：清缓存与旧会话后立即重连探测。
@@ -173,16 +227,23 @@ class McpServerDetailViewModel(
     fun refreshExtras() {
         val id = _uiState.value.serverId
         if (id.isBlank()) return
-        viewModelScope.launch {
+        refreshExtrasJob?.cancel()
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
+            fun isCurrent(): Boolean = refreshExtrasJob === self && _uiState.value.serverId == id
             val server = guarded("refreshExtras getById(id=$id)", { e ->
-                val msg = formatMcpError(e, "读取 MCP 服务器失败")
-                _extrasError.value = msg
-                _extrasLoading.value = false
-                notify(msg, AppSnackbarType.Error)
+                if (isCurrent()) {
+                    val msg = formatMcpError(e, "读取 MCP 服务器失败")
+                    _extrasError.value = msg
+                    _extrasLoading.value = false
+                    notify(msg, AppSnackbarType.Error)
+                }
                 null
             }) { mcpServerRepo.getById(id) } ?: return@launch
+            if (!isCurrent()) return@launch
             if (!server.enabled) {
                 _prompts.value = emptyList(); _resources.value = emptyList(); _skills.value = emptyList()
+                _extrasLoading.value = false
                 return@launch
             }
             _extrasLoading.value = true
@@ -190,16 +251,30 @@ class McpServerDetailViewModel(
             val errors = mutableListOf<String>()
             suspend fun <T> fetch(label: String, set: (T) -> Unit, clear: () -> Unit, call: suspend () -> T) {
                 guarded("refreshExtras $label(id=$id)", { e ->
-                    clear()
-                    e.message?.let { errors += "$label：$it" }
-                }) { set(call()) }
+                    if (isCurrent()) {
+                        clear()
+                        e.message?.let { errors += "$label：$it" }
+                    }
+                }) {
+                    val result = call()
+                    if (isCurrent()) set(result)
+                }
             }
-            fetch("提示模板", { _prompts.value = it }, { _prompts.value = emptyList() }) { registry.listPrompts(server) }
-            fetch("资源", { _resources.value = it }, { _resources.value = emptyList() }) { registry.listResources(server) }
-            fetch("技能", { _skills.value = it.skills }, { _skills.value = emptyList() }) { registry.listSkills(server) }
-            _extrasError.value = errors.takeIf { it.isNotEmpty() }?.joinToString("；")
-            _extrasLoading.value = false
+            try {
+                fetch("提示模板", { _prompts.value = it }, { _prompts.value = emptyList() }) { registry.listPrompts(server) }
+                if (!isCurrent()) return@launch
+                fetch("资源", { _resources.value = it }, { _resources.value = emptyList() }) { registry.listResources(server) }
+                if (!isCurrent()) return@launch
+                fetch("技能", { _skills.value = it.skills }, { _skills.value = emptyList() }) { registry.listSkills(server) }
+                if (isCurrent()) {
+                    _extrasError.value = errors.takeIf { it.isNotEmpty() }?.joinToString("；")
+                }
+            } finally {
+                if (isCurrent()) _extrasLoading.value = false
+            }
         }
+        refreshExtrasJob = job
+        job.start()
     }
 
     private suspend fun <T> withServerResult(op: String, block: suspend (McpServer) -> T): Result<T> =
@@ -292,7 +367,16 @@ class McpServerDetailViewModel(
         }
         _uiState.update { it.copy(oauthBusy = true) }
         viewModelScope.launch {
-            val server = McpServer(s.serverId, s.name, s.transport, url = s.url.trim(), headersJson = s.headersJson, enabled = s.enabled)
+            val server = McpServer(
+                id = s.serverId,
+                name = s.name,
+                transport = s.transport,
+                url = s.url.trim(),
+                command = s.command,
+                args = s.args,
+                headersJson = s.headersJson,
+                enabled = s.enabled,
+            )
             guarded("onAuthorizeClick(id=${s.serverId})", { e ->
                 val msg = formatMcpError(e, "发起 OAuth 失败")
                 _uiState.update { it.copy(oauthBusy = false, oauthError = msg) }
@@ -339,7 +423,16 @@ class McpServerDetailViewModel(
         }
         _uiState.update { it.copy(saving = true, nameError = null, urlError = null) }
         viewModelScope.launch {
-            val server = McpServer(s.serverId, trimmedName, s.transport, url = trimmedUrl, headersJson = s.headersJson, enabled = s.enabled)
+            val server = McpServer(
+                id = s.serverId,
+                name = trimmedName,
+                transport = s.transport,
+                url = trimmedUrl,
+                command = s.command,
+                args = s.args,
+                headersJson = s.headersJson,
+                enabled = s.enabled,
+            )
             val saved = try {
                 guarded("onSave upsert(id=${s.serverId})", { e ->
                     val msg = formatMcpError(e, "保存 MCP 服务器失败")
@@ -376,13 +469,41 @@ class McpServerDetailViewModel(
 
     fun onDescriptionChange(toolName: String, text: String) {
         _overrides.update { it + (toolName to text) }
-        saveJob?.cancel()
-        saveJob = viewModelScope.launch {
+        pendingDescriptions[toolName] = text
+        saveJobs.remove(toolName)?.cancel()
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             delay(300)
             guarded("onDescriptionChange(tool=$toolName)", { e ->
                 notify(formatMcpError(e, "保存工具描述失败"), AppSnackbarType.Error)
             }) { descriptionRepo.setOverride(toolName, text) }
+            if (saveJobs[toolName] === coroutineContext[Job]) {
+                if (pendingDescriptions[toolName] == text) pendingDescriptions.remove(toolName)
+                saveJobs.remove(toolName)
+            }
         }
+        saveJobs[toolName] = job
+        job.start()
+    }
+
+    override fun onCleared() {
+        val pending = pendingDescriptions.toMap()
+        pendingDescriptions.clear()
+        saveJobs.values.forEach { it.cancel() }
+        saveJobs.clear()
+        if (pending.isNotEmpty()) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                pending.forEach { (toolName, description) ->
+                    try {
+                        descriptionRepo.setOverride(toolName, description)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w(TAG, "onCleared flush description failed: tool=$toolName", e)
+                    }
+                }
+            }
+        }
+        super.onCleared()
     }
 
     private fun invalidateAndSyncTools(op: String, id: String, enabled: Boolean) {

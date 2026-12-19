@@ -27,8 +27,9 @@ flowchart LR
         PDesktop["Desktop: CDP 浏览器/AppContainer/Landlock/Seatbelt/Win32 UIA"]
     end
 
-    subgraph Storage["统一 5 库 SQLite + 本地文件"]
-        DB["mio.db · usage.db · knowledge.db · memory.db · runtime.db"]
+    subgraph Storage["统一 SQLite 基线 + 本地文件"]
+        DBShared["双核互通 3 库: mio.db · knowledge.db · memory.db"]
+        DBJvm["JVM 独持 2 库: usage.db · runtime.db"]
     end
 
     Android --> API
@@ -37,15 +38,16 @@ flowchart LR
     API --> JVM
     Rust --> Plugs
     JVM --> Plugs
-    Rust --> DB
-    JVM --> DB
+    Rust --> DBShared
+    JVM --> DBShared
+    JVM --> DBJvm
 ```
 
 ### 关键不变量
 
 1. **UI 共集原则**：任一客户端外壳均可连接任一平台节点（Android / Windows / macOS / Linux 云端），按该节点 `/api/v1/info` 上报的 `nodeCapabilities` 动态展示业务能力；外壳本机能力归 `shellCapabilities`，二者绝不混用。详见 [ADR-0002](docs/adr/0002-union-ui-and-dual-capability-tables.md)。
-2. **双核同协议与字节级存储互通**：Rust `mio-server-rs`（独立服务 / Tauri Sidecar / Android 主进程 `mio-ffi` 直嵌并支持同进程热开关局域网）与 JVM `core:server`（独立 `:server` / Android 主进程回退 `EmbeddedMioClient`）严格共用 `/api/v1/*` 协议、`enc:v1:` AES-256-GCM 密文格式与 5 库 Room v1 SQLite 结构。详见 [ADR-0001](docs/adr/0001-dual-kernel-shared-protocol.md)。
-3. **逻辑三层 × 配置二层**：组织维度为 `全局 → 工作区 (Workspace) → 会话 (Session)`，配置维度为 `全局配置 → 会话增量覆盖`。工作区（项目目录）与工作环境（独立容器工具链）严格解耦。详见 [docs/architecture/workspace-and-workenv.md](docs/architecture/workspace-and-workenv.md)。
+2. **双核同协议与字节级存储互通**：Rust `mio-server-rs`（独立服务 / Tauri Sidecar / Android 主进程 `mio-ffi` 直嵌并支持同进程热开关局域网）与 JVM `core:server`（独立 `:server` / Android 主进程回退 `EmbeddedMioClient`）严格共用 `/api/v1/*` 协议、`enc:v1:` AES-256-GCM 密文格式与 `mio.db` / `knowledge.db` / `memory.db` 3 库 Room v1 字节级互通结构（JVM 另独立持有 `usage.db` 与 `runtime.db`，Rust 端用量直接统计 `mio.db`、自动化错误留内存，详见 [storage-and-multi-node.md](docs/architecture/storage-and-multi-node.md) 与 [ADR-0001](docs/adr/0001-dual-kernel-shared-protocol.md)）。
+3. **逻辑三层 × 三层 Copy-on-Create 配置**：组织维度为 `全局 → 工作区 (Workspace) → 会话 (Session)`，配置维度为 `全局默认 GLOBAL → 工作区默认 WORKSPACE → 建会话拷贝物化 27 键 SESSION 副本`（复用 `agent_config (scope, owner_id)` 零 schema 变更，此后改全局或工作区默认绝不反向污染历史会话；Class B 运行时依赖实时回查）。工作区（项目目录）与工作环境（独立容器工具链）严格解耦。详见 [docs/architecture/workspace-and-workenv.md](docs/architecture/workspace-and-workenv.md) 与 [docs/specs/api-and-protocol.md](docs/specs/api-and-protocol.md)。
 
 ## 2. 依赖方向红线（机械门禁保护）
 

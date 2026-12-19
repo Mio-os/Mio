@@ -261,21 +261,58 @@ fn read_tail_lines(path: &std::path::Path, limit: usize) -> Vec<String> {
 }
 
 pub(crate) async fn resolve_global_sandbox(kernel: &AgentKernel) -> (mio_model::SandboxMode, bool) {
-    let cfg = kernel
-        .db()
-        .run_blocking(|d| d.get_global_config())
-        .await
-        .unwrap_or_else(|_| json!({}));
-    let mode = cfg
-        .get("sandboxMode")
-        .and_then(Value::as_str)
-        .filter(|s| s.trim().eq_ignore_ascii_case("strict"))
-        .map(|_| mio_model::SandboxMode::Strict)
-        .unwrap_or(mio_model::SandboxMode::Off);
-    let allow_net = cfg
-        .get("sandboxNetwork")
-        .and_then(Value::as_str)
-        .map(|s| !s.trim().eq_ignore_ascii_case("deny"))
-        .unwrap_or(true);
-    (mode, allow_net)
+    let cfg_res = kernel.db().run_blocking(|d| d.get_global_config()).await;
+    resolve_global_sandbox_from_result(cfg_res)
+}
+
+/// 单一真相源解析全局沙箱配置：复用 `EffectiveSessionConfig`（支持历史布尔值），
+/// 数据库读取异常时严格 fail-closed 至 `(SandboxMode::Strict, false)`，绝不降级放开为 `Off`。
+pub(crate) fn resolve_global_sandbox_from_result(
+    cfg_res: Result<Value, mio_db::DbError>,
+) -> (mio_model::SandboxMode, bool) {
+    match cfg_res {
+        Ok(cfg) => {
+            let eff = crate::effective_config::EffectiveSessionConfig::merge(cfg, None);
+            (eff.resolve_sandbox_mode(), eff.resolve_sandbox_allow_network())
+        }
+        Err(err) => {
+            tracing::warn!(
+                error = %err,
+                "读取全局沙箱配置失败，按安全闭口策略强制启用严格沙箱并禁网"
+            );
+            (mio_model::SandboxMode::Strict, false)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mio_model::SandboxMode;
+
+    #[test]
+    fn resolve_global_sandbox_supports_legacy_bool_and_fails_closed_on_db_error() {
+        // 正例 1：历史布尔值 true 必须识别为 Strict
+        let (mode, allow_net) = resolve_global_sandbox_from_result(Ok(json!({
+            "sandboxMode": true,
+            "sandboxNetwork": "deny"
+        })));
+        assert_eq!(mode, SandboxMode::Strict);
+        assert!(!allow_net);
+
+        // 正例 2：规范字符串 "off" + "inherit" 正常解析
+        let (mode_off, allow_net_on) = resolve_global_sandbox_from_result(Ok(json!({
+            "sandboxMode": "off",
+            "sandboxNetwork": "inherit"
+        })));
+        assert_eq!(mode_off, SandboxMode::Off);
+        assert!(allow_net_on);
+
+        // 反例：DB 读取报错必须 fail-closed 到 Strict 且禁网，绝不可降级为 Off
+        let (fail_mode, fail_net) = resolve_global_sandbox_from_result(Err(
+            mio_db::DbError::Rejected("simulated sqlite error".into()),
+        ));
+        assert_eq!(fail_mode, SandboxMode::Strict);
+        assert!(!fail_net);
+    }
 }

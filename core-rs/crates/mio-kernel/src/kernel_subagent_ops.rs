@@ -10,9 +10,67 @@ use mio_model::{
     SubagentSnapshot, SubagentStatus,
 };
 use mio_session::FlowMeta;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, oneshot};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
+
+/// RAII 子代理卡顿巡检登记守卫：保证任意取消/早退/Panic 均自动 `unregister`。
+struct StallRegistrationGuard {
+    stalls: crate::subagent_stall::SubagentStallMonitor,
+    child_session_id: Option<String>,
+}
+
+impl StallRegistrationGuard {
+    fn register(
+        stalls: crate::subagent_stall::SubagentStallMonitor,
+        child_session_id: String,
+        parent_session_id: String,
+        agent_id: String,
+        title: String,
+        now_ms: i64,
+    ) -> Self {
+        stalls.register(
+            child_session_id.clone(),
+            parent_session_id,
+            agent_id,
+            title,
+            now_ms,
+        );
+        Self {
+            stalls,
+            child_session_id: Some(child_session_id),
+        }
+    }
+
+    fn unregister_now(&mut self) {
+        if let Some(cid) = self.child_session_id.take() {
+            self.stalls.unregister(&cid);
+        }
+    }
+}
+
+impl Drop for StallRegistrationGuard {
+    fn drop(&mut self) {
+        self.unregister_now();
+    }
+}
+
+/// 同步等待子代理回执时的取消守卫：若父工具 Future 被取消/超时丢弃，立即取消子代理触发后台监视器收尾。
+struct CancelTokenOnDrop(Option<CancellationToken>);
+
+impl CancelTokenOnDrop {
+    fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for CancelTokenOnDrop {
+    fn drop(&mut self) {
+        if let Some(tok) = self.0.take() {
+            tok.cancel();
+        }
+    }
+}
 
 impl AgentKernel {
     /// 派发隔离子代理会话（支持 `require_result` 同步等待回执，供 REST 与直接调用方使用）。
@@ -88,6 +146,11 @@ impl AgentKernel {
         req: SubagentDispatchDto,
         async_receipt_fanout: bool,
     ) -> Result<SubagentSnapshot, String> {
+        let requested_perm =
+            crate::agent_tools::parse_permission_mode_strict(req.permission_mode.as_deref())?;
+        let validated_isolation =
+            crate::agent_tools::parse_isolation_strict(req.isolation.as_deref())?;
+
         let parent_id = req.parent_session_id.clone();
         let parent_opt = self
             .db
@@ -132,7 +195,7 @@ impl AgentKernel {
 
         let (worktree_lease, config) = match crate::agent_tools::prepare_subagent_worktree(
             self,
-            req.isolation.as_deref(),
+            validated_isolation,
             parent_opt.as_ref().and_then(|s| s.config.as_ref()),
             &agent_id,
         )
@@ -144,6 +207,9 @@ impl AgentKernel {
                 return Err(e);
             }
         };
+        let mut worktree_guard =
+            worktree_lease.map(|lease| mio_tools::WorktreeGuard::new(lease, true));
+
         let child_session = ChatSession {
             id: child_id.clone(),
             title: clean_title,
@@ -165,14 +231,17 @@ impl AgentKernel {
             .run_blocking(move |d| d.upsert_session(&to_save))
             .await
         {
-            let _ = crate::agent_tools::finalize_subagent_worktree(worktree_lease, None).await;
+            let raw_lease = worktree_guard
+                .as_mut()
+                .and_then(mio_tools::WorktreeGuard::disarm);
+            let _ = crate::agent_tools::finalize_subagent_worktree(raw_lease, None).await;
             slot_guard.set_failure_reason(e.to_string());
             return Err(e.to_string());
         }
 
         // 严格继承父会话权限并支持 permission_mode 只收不放，避免父 FULL 派子代理落回 GUARDED 导致审批死锁
         let parent_perm = self.permission_state(&req.parent_session_id).await.mode;
-        let child_perm = narrow_permission(parent_perm, req.permission_mode.as_deref());
+        let child_perm = narrow_permission(parent_perm, requested_perm);
         self.interactions
             .set_permission_direct(&child_id, child_perm);
         let cid_perm = child_id.clone();
@@ -224,6 +293,8 @@ impl AgentKernel {
                 source: "subagent".to_string(),
                 request_id: None,
                 max_steps: req.max_steps,
+                turn_config_override: None,
+                automation_task_id: None,
                 reply: reply_tx,
             })
             .await
@@ -245,30 +316,24 @@ impl AgentKernel {
                 &child_id,
                 &subagent_title,
                 subagent_flow,
-                worktree_lease,
+                worktree_guard,
                 &err,
             )
             .await;
             return Err(err);
         }
 
-        // 提交已受理，将并发槽位生命周期正式移交给下方后台监视器并纳入卡顿巡检
-        slot_guard.disarm();
-        self.subagent_stalls.register(
+        // 零 await 间隙：保持 slot_guard / worktree_guard / stall_guard 全程武装，
+        // 统一移交给独立 tokio::spawn 后台监视器，杜绝任意取消/超时路径泄漏槽位、Worktree 或卡顿记录。
+        let mut stall_guard = StallRegistrationGuard::register(
+            self.subagent_stalls.clone(),
             child_id.clone(),
             req.parent_session_id.clone(),
             agent_id.clone(),
             subagent_title.clone(),
             now_epoch_ms(),
         );
-
-        self.hooks
-            .emit(HookEvent::SubagentStart {
-                parent_session_id: req.parent_session_id.clone(),
-                child_session_id: child_id.clone(),
-                agent_id: agent_id.clone(),
-            })
-            .await;
+        let (done_tx, done_rx) = oneshot::channel::<()>();
 
         let kernel_bg = self.clone();
         let parent_bg = req.parent_session_id.clone();
@@ -279,6 +344,18 @@ impl AgentKernel {
         let title_bg = subagent_title.clone();
 
         let monitor = async move {
+            let mut slot_guard = slot_guard;
+            let mut worktree_guard = worktree_guard;
+            if !cancel_bg.is_cancelled() {
+                kernel_bg
+                    .hooks
+                    .emit(HookEvent::SubagentStart {
+                        parent_session_id: parent_bg.clone(),
+                        child_session_id: child_bg.clone(),
+                        agent_id: agent_bg.clone(),
+                    })
+                    .await;
+            }
             let terminal_kind = tokio::select! {
                 biased;
                 _ = cancel_bg.cancelled() => {
@@ -313,11 +390,16 @@ impl AgentKernel {
                     .await
                     .unwrap_or(false);
             if !parent_alive {
-                let _ = crate::agent_tools::finalize_subagent_worktree(worktree_lease, None).await;
-                kernel_bg.subagent_stalls.unregister(&child_bg);
+                let raw_lease = worktree_guard
+                    .as_mut()
+                    .and_then(mio_tools::WorktreeGuard::disarm);
+                let _ = crate::agent_tools::finalize_subagent_worktree(raw_lease, None).await;
+                stall_guard.unregister_now();
                 kernel_bg
                     .subagents
                     .mark_terminal(&agent_bg, SubagentStatus::Aborted, None);
+                slot_guard.disarm();
+                let _ = done_tx.send(());
                 return;
             }
 
@@ -354,8 +436,11 @@ impl AgentKernel {
                             })
                     })
             };
+            let raw_lease = worktree_guard
+                .as_mut()
+                .and_then(mio_tools::WorktreeGuard::disarm);
             let summary =
-                crate::agent_tools::finalize_subagent_worktree(worktree_lease, summary).await;
+                crate::agent_tools::finalize_subagent_worktree(raw_lease, summary).await;
             let summary_bytes = summary.as_ref().map(|s| s.len() as i64);
 
             let status = match terminal_kind.to_ascii_uppercase().as_str() {
@@ -406,10 +491,11 @@ impl AgentKernel {
                     ..FlowMeta::default()
                 },
             );
-            kernel_bg.subagent_stalls.unregister(&child_bg);
+            stall_guard.unregister_now();
             kernel_bg
                 .subagents
                 .mark_terminal(&agent_bg, status, summary.clone());
+            slot_guard.disarm();
             if async_receipt_fanout && req.require_result {
                 let text = summary
                     .as_deref()
@@ -440,13 +526,17 @@ impl AgentKernel {
                 message: None,
                 versions: None,
             });
+            let _ = done_tx.send(());
         };
 
+        tokio::spawn(monitor);
+
         if req.require_result && !async_receipt_fanout {
-            monitor.await;
+            let mut cancel_on_drop = CancelTokenOnDrop(Some(cancel));
+            let _ = done_rx.await;
+            cancel_on_drop.disarm();
             Ok(self.subagents.get(&agent_id).unwrap_or(snap))
         } else {
-            tokio::spawn(monitor);
             Ok(snap)
         }
     }
@@ -459,10 +549,13 @@ impl AgentKernel {
         child_session_id: &str,
         title: &str,
         subagent_flow: mio_session::FlowGuard,
-        worktree_lease: Option<mio_tools::WorktreeLease>,
+        mut worktree_guard: Option<mio_tools::WorktreeGuard>,
         err: &str,
     ) {
-        let _ = crate::agent_tools::finalize_subagent_worktree(worktree_lease, None).await;
+        let raw_lease = worktree_guard
+            .as_mut()
+            .and_then(mio_tools::WorktreeGuard::disarm);
+        let _ = crate::agent_tools::finalize_subagent_worktree(raw_lease, None).await;
         self.subagent_stalls.unregister(child_session_id);
         let orphan_cid = child_session_id.to_string();
         let _ = self
@@ -505,7 +598,7 @@ fn resolve_lagged_terminal_kind(kernel: &AgentKernel, child_session_id: &str) ->
 
 fn narrow_permission(
     parent: SessionPermission,
-    requested: Option<&str>,
+    requested: Option<SessionPermission>,
 ) -> SessionPermission {
     let rank = |p: SessionPermission| -> u8 {
         match p {
@@ -514,17 +607,7 @@ fn narrow_permission(
             SessionPermission::Full => 2,
         }
     };
-    let req_perm = match requested
-        .map(str::trim)
-        .map(str::to_ascii_lowercase)
-        .as_deref()
-    {
-        Some("plan") => Some(SessionPermission::Plan),
-        Some("guarded") => Some(SessionPermission::Guarded),
-        Some("full") => Some(SessionPermission::Full),
-        _ => None,
-    };
-    match req_perm {
+    match requested {
         Some(r) if rank(r) < rank(parent) => r,
         _ => parent,
     }
@@ -673,6 +756,225 @@ mod tests {
 
         kernel.delete_session_clean(&live_parent.id).await.unwrap();
         assert!(kernel.existing_session_actor(&live_parent.id).await.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn dispatch_subagent_rejects_invalid_enum_and_cleans_up_slot_stall_and_worktree_on_drop() {
+        use mio_model::{ModelInfo, Provider, ProviderKind, ProviderType};
+        use std::time::Duration;
+
+        let dir = std::env::temp_dir().join(format!("mio-subagent-raii-drop-{}", Uuid::new_v4()));
+        let repo = dir.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+
+        // 挂起式本地假 TCP/HTTP 服务，接受连接并保持静默，确保子代理进入在飞等待态以便测试父 Future 丢弃时的 RAII 回收
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server_task = tokio::spawn(async move {
+            let mut conns = Vec::new();
+            while let Ok((stream, _)) = listener.accept().await {
+                conns.push(stream);
+            }
+        });
+
+        db.upsert_provider(&Provider {
+            id: "p-slow".into(),
+            name: "Slow Mock".into(),
+            provider_type: ProviderType::OpenAI,
+            base_url: format!("http://127.0.0.1:{}", addr.port()),
+            api_key: "sk-test".into(),
+            path: String::new(),
+            enabled: true,
+            kind: ProviderKind::Model,
+            thinking_passback: false,
+        })
+        .unwrap();
+        db.upsert_model(&ModelInfo {
+            id: "m-slow".into(),
+            provider_id: "p-slow".into(),
+            provider_name: "Slow Mock".into(),
+            name: "Slow Model".into(),
+            wire_id: "slow-model".into(),
+            model_type: mio_model::ModelType::Chat,
+            input_modalities: std::collections::BTreeSet::new(),
+            output_modalities: std::collections::BTreeSet::new(),
+            context_tokens: 8192,
+            temperature: None,
+            top_p: None,
+            thinking: None,
+            capability_config: String::new(),
+            max_output_tokens: Some(256),
+        })
+        .unwrap();
+
+        let has_git = mio_tools::ShadowGitCheckpointManager::is_git_available();
+        if has_git {
+            let run_git = |args: &[&str]| {
+                let out = std::process::Command::new("git")
+                    .current_dir(&repo)
+                    .args(args)
+                    .env("GIT_AUTHOR_NAME", "Tester")
+                    .env("GIT_AUTHOR_EMAIL", "t@example.com")
+                    .env("GIT_COMMITTER_NAME", "Tester")
+                    .env("GIT_COMMITTER_EMAIL", "t@example.com")
+                    .output()
+                    .unwrap();
+                assert!(out.status.success(), "git {args:?} failed");
+            };
+            run_git(&["init"]);
+            std::fs::write(repo.join("README.md"), "init\n").unwrap();
+            run_git(&["add", "."]);
+            run_git(&["commit", "-m", "init"]);
+        }
+
+        let kernel = AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let parent = kernel
+            .create_session(&mio_model::NewChatDto {
+                model_id: "m-slow".into(),
+                draft_config: Some(serde_json::json!({
+                    "workspaceCwd": repo.to_string_lossy()
+                })),
+                ..mio_model::NewChatDto::default()
+            })
+            .await
+            .unwrap();
+
+        // 1. 反例：非法 permission_mode / isolation 必须在占位前直接拒绝
+        assert!(kernel
+            .dispatch_subagent(SubagentDispatchDto {
+                parent_session_id: parent.id.clone(),
+                title: "bad-perm".into(),
+                prompt: "hi".into(),
+                model_id: Some("m-slow".into()),
+                require_result: false,
+                permission_mode: Some("admin".into()),
+                isolation: None,
+                max_steps: None,
+            })
+            .await
+            .is_err());
+        assert!(kernel
+            .dispatch_subagent(SubagentDispatchDto {
+                parent_session_id: parent.id.clone(),
+                title: "bad-iso".into(),
+                prompt: "hi".into(),
+                model_id: Some("m-slow".into()),
+                require_result: false,
+                permission_mode: None,
+                isolation: Some("work_tree".into()),
+                max_steps: None,
+            })
+            .await
+            .is_err());
+        assert_eq!(kernel.subagents().active_count_for_parent(&parent.id), 0);
+
+        // 2. RAII 丢弃/超时取消回归：同步等待 require_result=true 时，驱动至子代理真正在飞（Worktree 已创建、
+        // stall_monitor 已登记）后立即丢弃父 Future；后台独立 monitor 必须自动取消子代理、回收并发槽位、反注册 stall 并清理干净 worktree
+        let req = SubagentDispatchDto {
+            parent_session_id: parent.id.clone(),
+            title: "raii-drop-task".into(),
+            prompt: "wait forever".into(),
+            model_id: Some("m-slow".into()),
+            require_result: true,
+            permission_mode: Some("plan".into()),
+            isolation: if has_git {
+                Some("worktree".into())
+            } else {
+                Some("inherit".into())
+            },
+            max_steps: Some(1),
+        };
+        let mut ev_rx = kernel.subscribe_events();
+        let child_sid = {
+            let dispatch_fut = kernel.dispatch_subagent(req);
+            tokio::pin!(dispatch_fut);
+            let started_cid = tokio::select! {
+                res = &mut dispatch_fut => panic!("child should stay blocked on slow mock LLM, got: {res:?}"),
+                cid = async {
+                    loop {
+                        if let Ok(ServerEvent::DisplayStarted { session_id, .. }) = ev_rx.recv().await {
+                            if session_id != parent.id {
+                                return session_id;
+                            }
+                        }
+                    }
+                } => cid,
+                _ = tokio::time::sleep(Duration::from_secs(10)) => {
+                    panic!("timed out waiting for child subagent to enter running state")
+                }
+            };
+            assert_eq!(kernel.subagents().active_count_for_parent(&parent.id), 1);
+            assert!(
+                kernel.subagent_stalls.is_registered(&started_cid),
+                "child must be registered in stall monitor before parent future drop"
+            );
+            started_cid
+            // 离开作用域：dispatch_fut 被取消丢弃，触发 CancelTokenOnDrop
+        };
+
+        // 等待独立 monitor 完成取消收尾
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while kernel.subagents().active_count_for_parent(&parent.id) > 0
+            && tokio::time::Instant::now() < deadline
+        {
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+        assert_eq!(
+            kernel.subagents().active_count_for_parent(&parent.id),
+            0,
+            "concurrency slot must be released automatically after parent future drop"
+        );
+        let snaps: Vec<_> = kernel
+            .subagents()
+            .list()
+            .into_iter()
+            .filter(|s| s.parent_session_id == parent.id)
+            .collect();
+        assert_eq!(snaps.len(), 1);
+        assert_eq!(snaps[0].child_session_id, child_sid);
+        assert_eq!(snaps[0].status, SubagentStatus::Aborted);
+        assert!(
+            !kernel.subagent_stalls.is_registered(&child_sid),
+            "stall monitor entry must be cleaned up automatically"
+        );
+        if has_git {
+            let wt_root = dir.join("worktrees");
+            let leftover: Vec<_> = std::fs::read_dir(&wt_root)
+                .map(|rd| rd.flatten().collect())
+                .unwrap_or_default();
+            assert!(
+                leftover.is_empty(),
+                "clean worktree must be reclaimed on cancellation, found: {leftover:?}"
+            );
+        }
+
+        // 3. 递归取消：stop_session / cancel_session 对深度 2 孙代同样生效
+        let tok_c = CancellationToken::new();
+        let tok_gc = CancellationToken::new();
+        kernel.subagents().register_running(
+            "ag-c1".into(),
+            parent.id.clone(),
+            "child-depth-1".into(),
+            "c1".into(),
+            false,
+            tok_c.clone(),
+        );
+        kernel.subagents().register_running(
+            "ag-gc2".into(),
+            "child-depth-1".into(),
+            "grandchild-depth-2".into(),
+            "gc2".into(),
+            false,
+            tok_gc.clone(),
+        );
+        let _ = kernel.stop_session(&parent.id).await;
+        assert!(tok_c.is_cancelled());
+        assert!(tok_gc.is_cancelled(), "depth-2 grandchild must be cancelled via stop_session");
+
+        server_task.abort();
+        let _ = kernel.delete_session_clean(&parent.id).await;
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

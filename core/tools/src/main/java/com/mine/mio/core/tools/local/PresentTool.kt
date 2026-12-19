@@ -72,27 +72,65 @@ class PresentTool(
     }
 }
 
-internal fun resolvePermittedImage(raw: String, bases: List<File>, call: ToolCallContext): File? {
-    val environment = call.permissionEnvironment ?: return resolveLocalFile(raw, bases)
-    val project = environment.workspacePath.takeIf { it.isNotEmpty() }?.let(::File)
-    val external = environment.externalPath.takeIf { it.isNotEmpty() }?.let(::File)
-    val path = raw.removePrefix("/")
-    val (relative, roots) = when {
-        path.startsWith("ext/") -> path.removePrefix("ext/") to listOfNotNull(external)
-        path.startsWith("workspace/") -> path.removePrefix("workspace/") to listOfNotNull(project)
-        else -> raw to (listOfNotNull(project) + bases + listOfNotNull(external))
-    }
-    val file = resolveLocalFile(relative, roots)?.canonicalFile ?: return null
-    return file.takeIf { candidate -> roots.any { candidate.toPath().startsWith(it.canonicalFile.toPath()) } }
+private val WINDOWS_DRIVE_PREFIX = Regex("^[A-Za-z]:[/\\\\]")
+
+private fun isUncOrDevicePath(path: String): Boolean {
+    val t = path.trim()
+    return t.startsWith("\\\\") || t.startsWith("//")
 }
 
-private fun resolveLocalFile(raw: String, bases: List<File>): File? = when {
-    raw.startsWith("file://") -> {
-        val stripped = raw.removePrefix("file://")
-        val fromUri = runCatching { URI.create(raw).path }.getOrNull()?.takeIf { it.isNotBlank() }
-        (fromUri?.let { File(it).takeIf { f -> f.isFile } })
-            ?: File(stripped).takeIf { it.isFile }
+internal fun resolvePermittedImage(raw: String, bases: List<File>, call: ToolCallContext): File? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || trimmed.contains('\u0000') || isUncOrDevicePath(trimmed)) return null
+    val environment = call.permissionEnvironment
+    val (relative, roots) = if (environment == null) {
+        trimmed to bases
+    } else {
+        val project = environment.workspacePath.takeIf { it.isNotEmpty() }?.let(::File)
+        val external = environment.externalPath.takeIf { it.isNotEmpty() }?.let(::File)
+        val path = trimmed.removePrefix("/")
+        when {
+            path.startsWith("ext/") -> path.removePrefix("ext/") to listOfNotNull(external)
+            path.startsWith("workspace/") -> path.removePrefix("workspace/") to listOfNotNull(project)
+            else -> trimmed to (listOfNotNull(project) + bases + listOfNotNull(external))
+        }
     }
-    File(raw).isAbsolute -> File(raw).takeIf { it.isFile }
-    else -> bases.map { File(it, raw) }.firstOrNull { it.isFile }
+    if (isUncOrDevicePath(relative) || roots.isEmpty()) return null
+    val canonicalRoots = roots.mapNotNull { root ->
+        runCatching { root.toPath().toRealPath() }.getOrNull()
+            ?: runCatching { root.canonicalFile.toPath() }.getOrNull()
+    }
+    if (canonicalRoots.isEmpty()) return null
+    val candidate = resolveLocalFile(relative, roots)
+        ?.let { runCatching { it.toPath().toRealPath() }.getOrNull() }
+        ?: return null
+    return candidate.toFile().takeIf { canonicalRoots.any { root -> candidate.startsWith(root) } }
+}
+
+private fun resolveLocalFile(raw: String, bases: List<File>): File? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || trimmed.contains('\u0000') || isUncOrDevicePath(trimmed)) return null
+    if (trimmed.startsWith("file://", ignoreCase = true)) {
+        val stripped = trimmed.substring("file://".length)
+        if (stripped.isEmpty() || isUncOrDevicePath(stripped)) return null
+        val candidatePath = if (WINDOWS_DRIVE_PREFIX.containsMatchIn(stripped)) {
+            stripped
+        } else {
+            val parsedUri = runCatching { URI.create(trimmed) }.getOrNull() ?: return null
+            if (!parsedUri.scheme.equals("file", ignoreCase = true)) return null
+            if (!parsedUri.authority.isNullOrEmpty() || !parsedUri.rawAuthority.isNullOrEmpty()) return null
+            runCatching { File(parsedUri).path }.getOrNull()
+                ?: parsedUri.path?.takeIf { it.isNotBlank() }
+                ?: return null
+        }
+        if (isUncOrDevicePath(candidatePath) || candidatePath.contains('\u0000')) return null
+        return File(candidatePath).takeIf { !isUncOrDevicePath(it.path) && it.isFile }
+    }
+    val direct = File(trimmed)
+    if (direct.isAbsolute) {
+        return direct.takeIf { !isUncOrDevicePath(it.path) && it.isFile }
+    }
+    return bases.asSequence()
+        .map { File(it, trimmed) }
+        .firstOrNull { !isUncOrDevicePath(it.path) && it.isFile }
 }

@@ -209,4 +209,38 @@ class ScopedMemoryViewModelTest {
         )
         assertEquals(emptyList<MemoryFile>(), vm.shownByCategory.value[MemoryCategory.COMPREHENSIVE].orEmpty())
     }
+
+    @Test
+    fun `新建和删除远端异常不崩溃且弹出错误提示`() = runTest {
+        val repo = FakeMemoryRepository().apply {
+            writeFileError = RuntimeException("write 500")
+            deleteFileError = RuntimeException("delete 503")
+        }
+        val vm = vm(repo)
+        vm.bind(MemoryScope.global())
+
+        vm.createFile("新文件")
+        assertEquals(AppSnackbarType.Error, vm.message.value?.type)
+        assertTrue(vm.message.value!!.message.contains("write 500"))
+
+        vm.consumeMessage()
+        vm.deleteFile(file("旧文件"))
+        assertEquals(AppSnackbarType.Error, vm.message.value?.type)
+        assertTrue(vm.message.value!!.message.contains("delete 503"))
+    }
+
+    @Test
+    fun `记忆文件流异常时兜底结束加载并弹出错误提示`() = runTest {
+        val repo = FakeMemoryRepository().apply {
+            filesFlowError = RuntimeException("stream broken")
+        }
+        val vm = vm(repo)
+        subscribe(vm)
+        vm.bind(MemoryScope.global())
+
+        assertTrue(vm.loaded.value, "流异常时也应退出骨架加载态")
+        assertEquals(emptyList<MemoryFile>(), vm.files.value)
+        assertEquals(AppSnackbarType.Error, vm.message.value?.type)
+        assertTrue(vm.message.value!!.message.contains("stream broken"))
+    }
 }

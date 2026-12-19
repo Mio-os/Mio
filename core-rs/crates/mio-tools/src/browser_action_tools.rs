@@ -1,6 +1,6 @@
 //! 浏览器交互与控制工具（8..12：`browser_wait`、`browser_act`、`browser_touch`、`browser_eval`、`browser_cookies`）。
 
-use crate::browser_helpers::build_touch_js;
+use crate::browser_helpers::{build_touch_js, parse_opt_enum, parse_opt_positive_int};
 use crate::browser_locator::{
     build_resolve_locator_js, extract_act_target, format_locator_miss, new_locator_marker,
     parse_locator_outcome, ActTarget,
@@ -256,6 +256,38 @@ impl Tool for BrowserActTool {
         let Some(action) = arg_str(args, "action") else {
             return ToolResult::err("缺少参数 action。");
         };
+        if !matches!(
+            action,
+            "click"
+                | "fill"
+                | "select"
+                | "clear"
+                | "hover"
+                | "press_key"
+                | "scroll"
+                | "scroll_to"
+                | "back"
+                | "forward"
+                | "reload"
+        ) {
+            return ToolResult::err(format!("不支持的 browser_act action：{action}"));
+        }
+        let scroll_dir = if action == "scroll" {
+            match parse_opt_enum(args, "direction", &["up", "down", "top", "bottom"], Some("down")) {
+                Ok(dir) => dir,
+                Err(e) => return ToolResult::err(e),
+            }
+        } else {
+            None
+        };
+        let press_key_val = if action == "press_key" {
+            match arg_str(args, "value") {
+                Some(k) => Some(k),
+                None => return ToolResult::err("press_key 缺少非空按键名参数 value。"),
+            }
+        } else {
+            None
+        };
         let tab = opt_tab(args);
         if let Some(res) = self.0.native_act(tab, args).await {
             return map_res(res);
@@ -269,11 +301,12 @@ impl Tool for BrowserActTool {
             "forward" => map_res(self.0.eval_js(tab, "history.forward(); 'forward'").await),
             "reload" => map_res(self.0.eval_js(tab, "location.reload(); 'reloaded'").await),
             "scroll" => {
-                let dy = match arg_str(args, "direction").unwrap_or("down") {
+                let dy = match scroll_dir.as_deref().unwrap_or("down") {
                     "up" => -600,
                     "top" => -100_000,
                     "bottom" => 100_000,
-                    _ => 600,
+                    "down" => 600,
+                    other => return ToolResult::err(format!("不支持的滚动方向 direction：{other}")),
                 };
                 map_res(self.0.scroll(tab, dy).await)
             }
@@ -291,7 +324,7 @@ impl Tool for BrowserActTool {
                 None => ToolResult::err("scroll_to 需要提供 locator 或 target。"),
             },
             "press_key" => {
-                let key = arg_str(args, "value").unwrap_or("Enter");
+                let key = press_key_val.expect("validated above");
                 let kj = serde_json::to_string(key).unwrap_or_else(|_| "\"Enter\"".into());
                 let js = if let Some(sel) = selector {
                     let sj = serde_json::to_string(&sel).unwrap_or_default();
@@ -376,13 +409,13 @@ impl Tool for BrowserTouchTool {
         let Some(action) = arg_str(args, "action") else {
             return ToolResult::err("缺少参数 action。");
         };
-        if let Some(res) = self.0.native_touch(opt_tab(args), args).await {
-            return map_res(res);
-        }
         let js = match build_touch_js(action, args) {
             Ok(s) => s,
             Err(e) => return ToolResult::err(e),
         };
+        if let Some(res) = self.0.native_touch(opt_tab(args), args).await {
+            return map_res(res);
+        }
         match self.0.eval_js(opt_tab(args), &js).await {
             Ok(raw) => match serde_json::from_str::<Value>(&raw) {
                 Ok(v) if v.get("ok").and_then(Value::as_bool) == Some(false) => ToolResult::err(
@@ -433,7 +466,7 @@ impl Tool for BrowserEvalTool {
             return ToolResult::err("已取消 browser_eval 执行。");
         }
         const MAX_EVAL_EXPR_CHARS: usize = 16_000;
-        let Some(expr) = arg_str(args, "expression").or_else(|| arg_str(args, "script")) else {
+        let Some(expr) = arg_str(args, "expression") else {
             return ToolResult::err("缺少参数 expression。");
         };
         let char_len = expr.chars().count();
@@ -442,15 +475,16 @@ impl Tool for BrowserEvalTool {
                 "browser_eval 脚本过长（{char_len} 字符，上限 {MAX_EVAL_EXPR_CHARS} 字符），请精简或拆分执行。"
             ));
         }
-        let timeout_ms = crate::registry::opt_positive_u64(args, "timeout_ms")
-            .unwrap_or(15_000)
-            .clamp(100, 30_000);
+        let timeout_ms = match parse_opt_positive_int(args, "timeout_ms", None) {
+            Ok(v) => v.map(|n| n as u64).unwrap_or(15_000).clamp(100, 30_000),
+            Err(e) => return ToolResult::err(e),
+        };
         tokio::select! {
             biased;
             _ = ctx.cancel.cancelled() => ToolResult::err("已取消 browser_eval 执行。"),
             res = tokio::time::timeout(
                 std::time::Duration::from_millis(timeout_ms),
-                self.0.eval_js(opt_tab(args), expr),
+                self.0.eval_js_with_timeout(opt_tab(args), expr, timeout_ms),
             ) => match res {
                 Ok(inner) => map_res(inner),
                 Err(_) => ToolResult::err(format!("browser_eval 执行超时（超过 {timeout_ms}ms）。")),

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { McpServer } from "@/api/configTypes";
-import { FieldLabel, showToast, Button, TextInput } from "@/designsystem";
+import { Button, FieldLabel, showToast, TextInput } from "@/designsystem";
 import { validateHttpUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -30,61 +30,126 @@ export function McpOAuthPanel({
   const [oauthUrl, setOauthUrl] = useState("");
   const [oauthCallback, setOauthCallback] = useState("");
   const [oauthManualToken, setOauthManualToken] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const serverIdRef = useRef(server.id);
+  serverIdRef.current = server.id;
+  const opSeqRef = useRef(0);
 
   useEffect(() => {
+    opSeqRef.current += 1;
     setOauthUrl("");
     setOauthCallback("");
     setOauthManualToken("");
-  }, [server.id]);
+    setBusy(false);
+  }, [server.id, client]);
 
   if (!client) return null;
 
+  function isCurrent(reqClient: typeof client, targetId: string, seq: number): boolean {
+    return (
+      seq === opSeqRef.current &&
+      clientRef.current === reqClient &&
+      serverIdRef.current === targetId
+    );
+  }
+
   async function handleStartOAuth() {
-    if (!client || !isSaved) return;
+    if (!client || !isSaved || busy) return;
     const urlErr = validateHttpUrl(server.url, "MCP 服务 URL");
     if (urlErr) {
       onError(urlErr);
       return;
     }
+    const reqClient = client;
+    const targetId = server.id;
+    const seq = ++opSeqRef.current;
+    setBusy(true);
     onError(null);
     try {
-      const url = await client.startMcpOAuth(server, authChallenge);
+      const url = await reqClient.startMcpOAuth(server, authChallenge);
+      if (!isCurrent(reqClient, targetId, seq)) return;
       setOauthUrl(url);
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      if (isCurrent(reqClient, targetId, seq)) {
+        onError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      if (isCurrent(reqClient, targetId, seq)) setBusy(false);
     }
   }
 
-  function handleSubmitCallback() {
-    if (!client || !isSaved || !oauthCallback.trim()) return;
+  async function handleClearOAuth() {
+    if (!client || !isSaved || busy) return;
+    const reqClient = client;
+    const targetId = server.id;
+    const seq = ++opSeqRef.current;
+    setBusy(true);
     onError(null);
-    void client
-      .submitMcpOAuthCallback(oauthCallback.trim())
-      .then((res) => {
-        if (res.success) {
-          showToast("OAuth 授权已完成", "success");
-          setOauthCallback("");
-          return onChanged();
-        }
-        onError(res.errorMessage || "回调处理失败");
-      })
-      .catch((e) => onError(e instanceof Error ? e.message : String(e)));
+    try {
+      await reqClient.clearMcpOAuth(targetId);
+      if (!isCurrent(reqClient, targetId, seq)) return;
+      showToast("已清除 OAuth 凭据", "info");
+      await onChanged();
+    } catch (e) {
+      if (isCurrent(reqClient, targetId, seq)) {
+        onError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      if (isCurrent(reqClient, targetId, seq)) setBusy(false);
+    }
   }
 
-  function handleWriteToken() {
-    if (!client || !isSaved) return;
+  async function handleSubmitCallback() {
+    if (!client || !isSaved || busy || !oauthCallback.trim()) return;
+    const reqClient = client;
+    const targetId = server.id;
+    const seq = ++opSeqRef.current;
+    const callbackVal = oauthCallback.trim();
+    setBusy(true);
     onError(null);
-    void client
-      .setMcpOAuthToken(server.id, oauthManualToken.trim() || null)
-      .then(() => {
-        showToast(
-          oauthManualToken.trim() ? "已写入 OAuth Token" : "已清除 OAuth Token",
-          "success",
-        );
-        setOauthManualToken("");
-        return onChanged();
-      })
-      .catch((e) => onError(e instanceof Error ? e.message : String(e)));
+    try {
+      const res = await reqClient.submitMcpOAuthCallback(callbackVal);
+      if (!isCurrent(reqClient, targetId, seq)) return;
+      if (res.success) {
+        showToast("OAuth 授权已完成", "success");
+        setOauthCallback("");
+        await onChanged();
+      } else {
+        onError(res.errorMessage || "回调处理失败");
+      }
+    } catch (e) {
+      if (isCurrent(reqClient, targetId, seq)) {
+        onError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      if (isCurrent(reqClient, targetId, seq)) setBusy(false);
+    }
+  }
+
+  async function handleWriteToken() {
+    if (!client || !isSaved || busy) return;
+    const reqClient = client;
+    const targetId = server.id;
+    const seq = ++opSeqRef.current;
+    const tokenVal = oauthManualToken.trim();
+    setBusy(true);
+    onError(null);
+    try {
+      await reqClient.setMcpOAuthToken(targetId, tokenVal || null);
+      if (!isCurrent(reqClient, targetId, seq)) return;
+      showToast(tokenVal ? "已写入 OAuth Token" : "已清除 OAuth Token", "success");
+      setOauthManualToken("");
+      await onChanged();
+    } catch (e) {
+      if (isCurrent(reqClient, targetId, seq)) {
+        onError(e instanceof Error ? e.message : String(e));
+      }
+    } finally {
+      if (isCurrent(reqClient, targetId, seq)) setBusy(false);
+    }
   }
 
   return (
@@ -109,7 +174,7 @@ export function McpOAuthPanel({
         </span>
         <div className="flex items-center gap-2">
           <Button
-            disabled={!isSaved}
+            disabled={!isSaved || busy}
             onClick={() => void handleStartOAuth()}
             variant="secondary"
           >
@@ -117,12 +182,8 @@ export function McpOAuthPanel({
           </Button>
           {isSaved && authorized && (
             <Button
-              onClick={() =>
-                void client.clearMcpOAuth(server.id).then(() => {
-                  showToast("已清除 OAuth 凭据", "info");
-                  return onChanged();
-                })
-              }
+              disabled={busy}
+              onClick={() => void handleClearOAuth()}
               variant="danger"
             >
               清除凭据
@@ -150,7 +211,7 @@ export function McpOAuthPanel({
       <FieldLabel label="粘贴回调 URI（mio:// 或 http://localhost...）">
         <div className="flex gap-2">
           <TextInput
-            disabled={!isSaved}
+            disabled={!isSaved || busy}
             value={oauthCallback}
             onChange={(e) => setOauthCallback(e.target.value)}
             placeholder="粘贴浏览器跳转后的完整回调地址"
@@ -158,8 +219,8 @@ export function McpOAuthPanel({
             className="flex-1"
           />
           <Button
-            disabled={!isSaved || !oauthCallback.trim()}
-            onClick={handleSubmitCallback}
+            disabled={!isSaved || busy || !oauthCallback.trim()}
+            onClick={() => void handleSubmitCallback()}
             variant="primary"
           >
             提交回调
@@ -171,7 +232,7 @@ export function McpOAuthPanel({
         <div className="flex gap-2">
           <TextInput
             type="password"
-            disabled={!isSaved}
+            disabled={!isSaved || busy}
             value={oauthManualToken}
             onChange={(e) => setOauthManualToken(e.target.value)}
             placeholder="输入手动 Access Token（留空提交即清除）"
@@ -179,8 +240,8 @@ export function McpOAuthPanel({
             className="flex-1"
           />
           <Button
-            disabled={!isSaved}
-            onClick={handleWriteToken}
+            disabled={!isSaved || busy}
+            onClick={() => void handleWriteToken()}
             variant="secondary"
           >
             写入 Token

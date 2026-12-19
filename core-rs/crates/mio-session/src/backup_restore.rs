@@ -28,7 +28,8 @@ pub(crate) fn inspect_reader<R: Read + Seek>(reader: R) -> Result<DataBackupInsp
     }
     let manifest: DataBackupManifest = {
         let first = archive.by_index(0).map_err(|e| e.to_string())?;
-        if first.name() != MANIFEST_NAME {
+        let first_name = first.name().map_err(|e| format!("读取 ZIP 条目名称失败：{e}"))?;
+        if first_name.as_ref() != MANIFEST_NAME {
             return Err("备份格式错误：manifest.json 必须是第一个 ZIP 条目。".to_string());
         }
         let mut raw = Vec::new();
@@ -228,6 +229,9 @@ pub(crate) fn unpack_and_verify_reader<R: Read + Seek>(
     }
 
     let mut seen_names: HashSet<String> = HashSet::new();
+    let mut seen_stage_dests: HashSet<String> = HashSet::new();
+    let mut seen_restore_dests: HashSet<String> = HashSet::new();
+    let mut verified_dbs: HashSet<String> = HashSet::new();
     let mut staged_rel_paths: Vec<String> = Vec::new();
     let mut section_entries: BTreeMap<String, Vec<(String, String, u64, PathBuf)>> =
         BTreeMap::new();
@@ -238,7 +242,10 @@ pub(crate) fn unpack_and_verify_reader<R: Read + Seek>(
             return Err("备份导入已取消。".to_string());
         }
         let mut entry = archive.by_index(idx).map_err(|e| e.to_string())?;
-        let raw_name = entry.name().replace('\\', "/");
+        let raw_name = entry
+            .name()
+            .map_err(|e| format!("读取备份条目名称失败：{e}"))?
+            .replace('\\', "/");
         if entry.is_dir() {
             continue;
         }
@@ -254,7 +261,12 @@ pub(crate) fn unpack_and_verify_reader<R: Read + Seek>(
         }
 
         let stage_dest = safe_join(stage_dir, &raw_name)?;
-        let _ = resolve_restore_destination(target_dir, databases_dir, &raw_name)?;
+        let restore_dest = resolve_restore_destination(target_dir, databases_dir, &raw_name)?;
+        if !seen_stage_dests.insert(norm_dest_key(&stage_dest))
+            || !seen_restore_dests.insert(norm_dest_key(&restore_dest))
+        {
+            return Err(format!("备份包含目标路径冲突的重复条目：{raw_name}"));
+        }
         if let Some(parent) = stage_dest.parent() {
             fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
@@ -277,19 +289,21 @@ pub(crate) fn unpack_and_verify_reader<R: Read + Seek>(
             .strip_prefix("databases/")
             .or_else(|| raw_name.strip_prefix("db/"))
         {
-            if !fname.contains('/') {
-                if let Some(want) = expected_db_hashes.get(fname) {
-                    if !want.is_empty() && file_sha != *want {
-                        return Err(format!("数据库文件校验失败（SHA-256 不匹配）：{raw_name}"));
-                    }
-                }
+            let Some(want) = expected_db_hashes.get(fname).map(|s| s.trim()) else {
+                return Err(format!(
+                    "备份包含未在 manifest.databases 中登记的数据库文件：{raw_name}"
+                ));
+            };
+            if want.is_empty() {
+                return Err(format!(
+                    "manifest.databases 缺少数据库 SHA-256 校验值：{raw_name}"
+                ));
             }
-        }
-
-        if (raw_name.starts_with("databases/") || raw_name.starts_with("db/"))
-            && raw_name.ends_with(".db")
-        {
+            if !file_sha.eq_ignore_ascii_case(want) {
+                return Err(format!("数据库文件校验失败（SHA-256 不匹配）：{raw_name}"));
+            }
             verify_sqlite_file(&stage_dest, &raw_name)?;
+            verified_dbs.insert(fname.to_string());
         }
 
         let sec_name = classify_backup_section(&raw_name);
@@ -300,8 +314,19 @@ pub(crate) fn unpack_and_verify_reader<R: Read + Seek>(
         staged_rel_paths.push(raw_name);
     }
 
+    for db in &inspection.manifest.databases {
+        if !verified_dbs.contains(&db.name) {
+            return Err(format!("备份缺失 manifest.databases 声明的数据库：{}", db.name));
+        }
+    }
     verify_section_hashes(&inspection.manifest.sections, &mut section_entries)?;
     Ok(staged_rel_paths)
+}
+
+fn norm_dest_key(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace('\\', "/")
+        .to_ascii_lowercase()
 }
 
 fn stream_entry_to_file<R: Read>(
@@ -341,7 +366,11 @@ fn verify_section_hashes(
     expected_sections: &[mio_model::BackupSection],
     section_entries: &mut BTreeMap<String, Vec<(String, String, u64, PathBuf)>>,
 ) -> Result<(), String> {
+    let mut seen_sections: HashSet<&str> = HashSet::new();
     for sec in expected_sections {
+        if !seen_sections.insert(sec.name.as_str()) {
+            return Err(format!("manifest.sections 包含重复分段声明：{}", sec.name));
+        }
         let want_sha = sec.sha256.trim();
         let entries = section_entries.remove(&sec.name).unwrap_or_default();
         if entries.is_empty() {
@@ -353,7 +382,10 @@ fn verify_section_hashes(
             return Err(format!("备份分段缺失：{}", sec.name));
         }
         if want_sha.is_empty() {
-            continue;
+            return Err(format!(
+                "备份分段缺少完整性校验哈希（sha256 为空）：{}",
+                sec.name
+            ));
         }
         let mut sorted = entries;
         sorted.sort_by(|a, b| a.0.cmp(&b.0));
@@ -384,6 +416,13 @@ fn verify_section_hashes(
                 sec.name
             ));
         }
+    }
+    if !section_entries.is_empty() {
+        let unlisted: Vec<String> = section_entries.keys().cloned().collect();
+        return Err(format!(
+            "备份包含未在 manifest.sections 中声明的未校验分段：{}",
+            unlisted.join(", ")
+        ));
     }
     Ok(())
 }
@@ -518,6 +557,38 @@ fn pause_restored_comfy_jobs_dir(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn is_active_creation_state(raw: &str) -> bool {
+    matches!(
+        raw.trim().to_ascii_uppercase().as_str(),
+        "待提交" | "生成中" | "PENDING" | "SUBMITTING" | "RUNNING" | "QUEUED" | "DOWNLOADING"
+    )
+}
+
+fn pause_creation_task_object(obj: &mut serde_json::Map<String, serde_json::Value>) -> bool {
+    let mut changed = false;
+    if let Some(st) = obj.get("state").and_then(|v| v.as_str()) {
+        if is_active_creation_state(st) {
+            obj.insert("state".into(), serde_json::Value::String("已暂停".into()));
+            obj.insert(
+                "detail".into(),
+                serde_json::Value::String("从备份恢复，可手动继续".into()),
+            );
+            changed = true;
+        }
+    }
+    if let Some(st) = obj.get("status").and_then(|v| v.as_str()) {
+        if is_active_creation_state(st) {
+            obj.insert("status".into(), serde_json::Value::String("paused".into()));
+            obj.insert(
+                "error".into(),
+                serde_json::Value::String("从备份恢复，已暂停避免重复扣费".into()),
+            );
+            changed = true;
+        }
+    }
+    changed
+}
+
 fn pause_restored_creation_tasks_json(path: &Path) -> Result<(), String> {
     let Ok(raw) = fs::read_to_string(path) else {
         return Ok(());
@@ -526,21 +597,26 @@ fn pause_restored_creation_tasks_json(path: &Path) -> Result<(), String> {
         return Ok(());
     };
     let mut changed = false;
-    if let Some(arr) = val.as_array_mut() {
-        for item in arr {
-            if let Some(obj) = item.as_object_mut() {
-                if let Some(st) = obj.get("state").and_then(|v| v.as_str()) {
-                    if matches!(st, "待提交" | "生成中" | "PENDING" | "RUNNING" | "QUEUED") {
-                        obj.insert("state".into(), serde_json::Value::String("已暂停".into()));
-                        obj.insert(
-                            "detail".into(),
-                            serde_json::Value::String("从备份恢复，可手动继续".into()),
-                        );
+    match &mut val {
+        serde_json::Value::Array(arr) => {
+            for item in arr {
+                if let Some(obj) = item.as_object_mut() {
+                    if pause_creation_task_object(obj) {
                         changed = true;
                     }
                 }
             }
         }
+        serde_json::Value::Object(map) => {
+            for item in map.values_mut() {
+                if let Some(obj) = item.as_object_mut() {
+                    if pause_creation_task_object(obj) {
+                        changed = true;
+                    }
+                }
+            }
+        }
+        _ => {}
     }
     if changed {
         let _ = fs::write(
@@ -581,20 +657,51 @@ pub(crate) fn apply_staged_files_with_rollback(
             if let Some(parent) = dst.parent() {
                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
             }
-            if dst.exists() {
-                let bak = rollback_dir.join(format!("bak_{idx}"));
-                fs::copy(&dst, &bak)
-                    .map_err(|e| format!("备份原文件 {rel} 至回滚区失败：{e}"))?;
-                journal.push(RollbackRecord::RestoredOriginal {
-                    dst: dst.clone(),
-                    backup: bak,
-                });
-            } else {
-                journal.push(RollbackRecord::CreatedNew { dst: dst.clone() });
+            match fs::symlink_metadata(&dst) {
+                Ok(meta) if meta.file_type().is_symlink() => {
+                    // 严禁在复制暂存文件时跟随目标路径上已有符号链接覆盖外部文件
+                    fs::remove_file(&dst)
+                        .map_err(|e| format!("移除目标路径已有符号链接 {rel} 失败：{e}"))?;
+                    journal.push(RollbackRecord::CreatedNew { dst: dst.clone() });
+                }
+                Ok(_) => {
+                    let bak = rollback_dir.join(format!("bak_{idx}"));
+                    fs::copy(&dst, &bak)
+                        .map_err(|e| format!("备份原文件 {rel} 至回滚区失败：{e}"))?;
+                    journal.push(RollbackRecord::RestoredOriginal {
+                        dst: dst.clone(),
+                        backup: bak,
+                    });
+                }
+                Err(_) => {
+                    journal.push(RollbackRecord::CreatedNew { dst: dst.clone() });
+                }
             }
             if rel.ends_with(".db") {
-                let _ = fs::remove_file(PathBuf::from(format!("{}-wal", dst.display())));
-                let _ = fs::remove_file(PathBuf::from(format!("{}-shm", dst.display())));
+                for suffix in ["-wal", "-shm"] {
+                    let sidecar = PathBuf::from(format!("{}{suffix}", dst.display()));
+                    match fs::symlink_metadata(&sidecar) {
+                        Ok(meta) if meta.file_type().is_symlink() => {
+                            fs::remove_file(&sidecar).map_err(|e| {
+                                format!("移除数据库旁路符号链接 {rel}{suffix} 失败：{e}")
+                            })?;
+                        }
+                        Ok(_) => {
+                            let bak = rollback_dir.join(format!("bak_{idx}{suffix}"));
+                            fs::copy(&sidecar, &bak).map_err(|e| {
+                                format!("备份原数据库旁路文件 {rel}{suffix} 至回滚区失败：{e}")
+                            })?;
+                            journal.push(RollbackRecord::RestoredOriginal {
+                                dst: sidecar.clone(),
+                                backup: bak,
+                            });
+                            fs::remove_file(&sidecar).map_err(|e| {
+                                format!("清理旧数据库旁路文件 {rel}{suffix} 失败：{e}")
+                            })?;
+                        }
+                        Err(_) => {}
+                    }
+                }
             }
             fs::copy(&src, &dst).map_err(|e| format!("应用恢复文件 {rel} 失败：{e}"))?;
         }

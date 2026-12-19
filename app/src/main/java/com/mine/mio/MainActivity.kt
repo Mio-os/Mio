@@ -1,7 +1,9 @@
 package com.mine.mio
 
 import android.app.UiModeManager
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -16,6 +18,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -23,6 +27,7 @@ import androidx.lifecycle.lifecycleScope
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.model.ColorMode
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.launch
 import com.mine.mio.core.browser.BrowserSession
 import com.mine.mio.core.domain.repository.ClientActivityRepository
@@ -132,9 +137,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                val safeUriHandler = remember { SafeAndroidUriHandler(this@MainActivity) }
                 CompositionLocalProvider(
                     LocalSurfaceEngine provides rememberSurfaceEngine(effectSettings.activeSurfacePack(), styleKit),
                     LocalColdStartReady provides markColdStartReady,
+                    LocalUriHandler provides safeUriHandler,
                 ) {
                     // TTFD 官方对齐：等冷启首内容帧就绪（或 600ms 兜底）并提交后再报 reportFullyDrawn，同时释放后台杂活闸门
                     LaunchedEffect(coldStartReadyState.value) {
@@ -233,5 +240,54 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val COLD_START_SPLASH_MAX_MS = 600L
+    }
+}
+
+private val ALLOWED_ROOT_URI_SCHEMES = setOf("http", "https", "mailto")
+
+internal fun isAllowedExternalUri(rawUri: String): Boolean {
+    val trimmed = rawUri.trim()
+    if (trimmed.isEmpty() || trimmed.any { it.code < 0x20 || it.code == 0x7F }) return false
+    val colon = trimmed.indexOf(':')
+    if (colon <= 0) return false
+    val scheme = trimmed.substring(0, colon).lowercase()
+    if (scheme !in ALLOWED_ROOT_URI_SCHEMES) return false
+    return when (scheme) {
+        "http", "https" -> {
+            if (!trimmed.regionMatches(colon, "://", 0, 3)) return false
+            val afterScheme = trimmed.substring(colon + 3)
+            val authorityEnd = afterScheme.indexOfAny(charArrayOf('/', '?', '#')).let {
+                if (it < 0) afterScheme.length else it
+            }
+            val authority = afterScheme.substring(0, authorityEnd)
+            if (authority.isEmpty() || authority.any(Char::isWhitespace)) return false
+            val host = authority.substringAfterLast('@').let { hp ->
+                if (hp.startsWith("[")) hp.substringBefore(']') + "]" else hp.substringBefore(':')
+            }
+            host.isNotBlank() && host != "[]"
+        }
+        "mailto" -> {
+            val rest = trimmed.substring(colon + 1).trim()
+            rest.isNotEmpty() && !rest.startsWith("//")
+        }
+        else -> false
+    }
+}
+
+private class SafeAndroidUriHandler(private val context: Context) : UriHandler {
+    override fun openUri(uri: String) {
+        val trimmed = uri.trim()
+        if (!isAllowedExternalUri(trimmed)) {
+            MineLog.w("SafeUriHandler", "拦截非法或不受支持的外部链接：$trimmed")
+            return
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            MineLog.w("SafeUriHandler", "打开外部链接失败（$trimmed）：${e.message}")
+        }
     }
 }

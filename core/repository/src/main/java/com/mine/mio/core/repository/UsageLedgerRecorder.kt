@@ -5,6 +5,7 @@ import com.mine.mio.core.database.dao.ModelDao
 import com.mine.mio.core.database.dao.ProviderDao
 import com.mine.mio.core.database.dao.SessionDao
 import com.mine.mio.core.database.db.UsageLedgerDao
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.log.MineLog
@@ -27,7 +28,7 @@ class UsageLedgerRecorder(
     val changes: SharedFlow<Unit> = _changes.asSharedFlow()
 
     suspend fun recordUserMessage(sessionId: String, createdAt: Long) {
-        runCatching {
+        runSuspendCatching {
             val ts = createdAt.takeIf { it > 0L } ?: System.currentTimeMillis()
             val day = epochToLocalDay(ts)
             val session = sessionDao.getById(sessionId)
@@ -52,7 +53,7 @@ class UsageLedgerRecorder(
         stats: GenerationStats?,
         createdAt: Long,
     ) {
-        runCatching {
+        runSuspendCatching {
             val ts = createdAt.takeIf { it > 0L } ?: System.currentTimeMillis()
             val day = epochToLocalDay(ts)
             val session = sessionDao.getById(sessionId)
@@ -83,7 +84,7 @@ class UsageLedgerRecorder(
     }
 
     suspend fun recordSessionCreated(createdAt: Long) {
-        runCatching {
+        runSuspendCatching {
             val ts = createdAt.takeIf { it > 0L } ?: System.currentTimeMillis()
             val day = epochToLocalDay(ts)
             usageDao.touchActivity(now = ts, day = day, sessionIncrement = 1L)

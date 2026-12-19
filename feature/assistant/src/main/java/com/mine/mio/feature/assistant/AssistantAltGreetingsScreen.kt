@@ -28,9 +28,11 @@ import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.model.Assistant
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -45,8 +47,17 @@ fun AssistantAltGreetingsScreen(
     viewModel: AssistantEditViewModel = koinViewModel(),
     onBack: () -> Unit = {},
 ) {
-    // 首帧兜底（先于 collect）：快照组合期一次种进 VM
-    remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
+    // 首帧兜底（先于 collect）：校验 id 一致后快照组合期一次种进 VM
+    remember(viewModel, assistantId, fallback) {
+        fallback?.takeIf { it.id == assistantId }?.let(viewModel::seed)
+        true
+    }
+    val snackbarState = rememberAppSnackbarState()
+    LaunchedEffect(viewModel) {
+        viewModel.errors.collect { message ->
+            snackbarState.show(message, AppSnackbarType.Error)
+        }
+    }
     val assistant by viewModel.assistant.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
 

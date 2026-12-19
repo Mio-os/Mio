@@ -4,11 +4,13 @@ pub mod agent_plugin;
 pub mod code_mode;
 pub mod daemon;
 pub mod host_bridge;
+mod kv_store;
 pub mod manifest;
 pub mod preamble;
 pub mod quickjs_engine;
 mod ssrf;
 pub mod store;
+mod store_fs;
 pub mod web_polyfills;
 pub mod ws_bridge;
 pub mod ws_hub;
@@ -37,7 +39,7 @@ pub use quickjs_engine::{
     PluginInvokeOptions, QuickJsPluginRuntime, DEFAULT_MEMORY_LIMIT_BYTES,
     DEFAULT_STACK_LIMIT_BYTES, DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS,
 };
-pub use store::PluginStore;
+pub use store::{PluginStore, PLUGIN_UI_DISABLED_PREFIX};
 pub use ws_bridge::ws_exchange;
 pub use ws_hub::{
     PluginWebSocketHub, PluginWsConnectRequest, PluginWsEvent, PluginWsStatus,

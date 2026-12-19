@@ -20,6 +20,8 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 const TTS_TIMEOUT: Duration = Duration::from_secs(60);
+/// TTS 语音下载字节硬上限（20 MiB，防恶意超大响应 OOM）。
+const MAX_TTS_AUDIO_BYTES: usize = 20 * 1024 * 1024;
 
 pub(crate) fn resolve_voice_url(
     provider: &Provider,
@@ -330,21 +332,30 @@ pub async fn synthesize_tts_protocol(
             let text_body = String::from_utf8(raw_bytes)
                 .map_err(|_| "阿里云返回了无法识别的合成响应".to_string())?;
             let download_url = parse_qwen_audio_url(&text_body)?;
-            let resp = http
-                .inner()
-                .get(&download_url)
-                .timeout(TTS_TIMEOUT)
-                .send()
-                .await
-                .map_err(|e| format!("阿里云：语音连接失败或响应提前断开（{e}）"))?;
+            let mut resp = crate::ssrf::fetch_url_with_safe_redirects(
+                None,
+                &download_url,
+                None,
+                None,
+                TTS_TIMEOUT,
+                "阿里云音频下载",
+            )
+            .await
+            .map_err(|e| match e {
+                crate::types::LlmError::Protocol(msg) => msg,
+                other => format!("阿里云：语音连接失败或响应提前断开（{other}）"),
+            })?
+            .response;
             if !resp.status().is_success() {
                 return Err(tts_http_error(protocol, resp.status().as_u16(), ""));
             }
-            let wav = resp
-                .bytes()
-                .await
-                .map_err(|e| format!("阿里云：读取音频流失败（{e}）"))?
-                .to_vec();
+            let wav = crate::multimodal::read_traced_response_bounded(
+                &mut resp,
+                MAX_TTS_AUDIO_BYTES,
+                protocol.label(),
+            )
+            .await
+            .map_err(|e| e.to_string())?;
             check_tts_wav(wav, protocol.label(), false)?
         }
         VoiceProtocol::Gemini => {
@@ -479,7 +490,7 @@ async fn send_traced_post(
             req = req.header(name, val);
         }
     }
-    let resp = req
+    let mut resp = req
         .send()
         .await
         .map_err(|e| format!("{}：语音连接失败或响应提前断开（{e}）", protocol.label()))?;
@@ -488,9 +499,13 @@ async fn send_traced_post(
         let detail = resp.read_error_body().await;
         return Err(tts_http_error(protocol, code, &detail));
     }
-    resp.bytes()
-        .await
-        .map_err(|e| format!("{}：语音响应读取失败（{e}）", protocol.label()))
+    crate::multimodal::read_traced_response_bounded(
+        &mut resp,
+        MAX_TTS_AUDIO_BYTES,
+        protocol.label(),
+    )
+    .await
+    .map_err(|e| format!("{}：语音响应读取失败（{e}）", protocol.label()))
 }
 
 async fn send_private_post(
@@ -511,7 +526,7 @@ async fn send_private_post(
             req = req.header(name, val);
         }
     }
-    let resp = req
+    let mut resp = req
         .send()
         .await
         .map_err(|e| format!("{}：语音连接失败或响应提前断开（{e}）", protocol.label()))?;
@@ -520,10 +535,38 @@ async fn send_private_post(
         let detail = read_capped_error_body(resp).await;
         return Err(tts_http_error(protocol, code, &detail));
     }
-    resp.bytes()
+    read_reqwest_response_bounded(&mut resp, MAX_TTS_AUDIO_BYTES, protocol.label()).await
+}
+
+async fn read_reqwest_response_bounded(
+    resp: &mut reqwest::Response,
+    max_bytes: usize,
+    label: &str,
+) -> Result<Vec<u8>, String> {
+    let limit_msg = || {
+        if max_bytes >= 1024 * 1024 {
+            format!("{label}：音频流超过 {} MiB 安全上限", max_bytes / (1024 * 1024))
+        } else {
+            format!("{label}：音频流超过 {max_bytes} 字节安全上限")
+        }
+    };
+    if let Some(cl) = resp.content_length() {
+        if cl > max_bytes as u64 {
+            return Err(limit_msg());
+        }
+    }
+    let mut out = Vec::new();
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map(|b| b.to_vec())
-        .map_err(|e| format!("{}：语音响应读取失败（{e}）", protocol.label()))
+        .map_err(|e| format!("{label}：读取音频流失败（{e}）"))?
+    {
+        if out.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(limit_msg());
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -596,5 +639,38 @@ mod tests {
             "OpenAI 兼容：服务端错误（502）：服务暂时不可用，请稍后重试"
         );
         assert!(!html_502.contains('<'));
+    }
+
+    #[tokio::test]
+    async fn qwen_tts_download_stream_enforces_byte_cap() {
+        use axum::routing::get;
+        use axum::Router;
+        use tokio::net::TcpListener;
+
+        let app = Router::new()
+            .route("/ok.wav", get(|| async { vec![1u8; 256] }))
+            .route("/huge.wav", get(|| async { vec![2u8; 4096] }));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let mut ok_resp = client.get(format!("http://{addr}/ok.wav")).send().await.unwrap();
+        let ok_bytes = read_reqwest_response_bounded(&mut ok_resp, 1024, "阿里云")
+            .await
+            .expect("audio within cap must succeed");
+        assert_eq!(ok_bytes.len(), 256);
+
+        let mut big_resp = client
+            .get(format!("http://{addr}/huge.wav"))
+            .send()
+            .await
+            .unwrap();
+        let err = read_reqwest_response_bounded(&mut big_resp, 1024, "阿里云")
+            .await
+            .expect_err("oversized audio stream must be rejected");
+        assert!(err.contains("安全上限"), "unexpected error: {err}");
     }
 }

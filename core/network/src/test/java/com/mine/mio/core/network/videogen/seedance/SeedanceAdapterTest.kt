@@ -5,6 +5,8 @@ import com.mine.mio.core.model.generation.VideoProfile
 import com.mine.mio.core.network.imagegen.advanced.ImageTestServer
 import com.mine.mio.core.network.imagegen.advanced.reply
 import com.mine.mio.core.model.generation.VideoProtocol
+import com.mine.mio.core.network.comfy.ComfyClient
+import com.mine.mio.core.network.http.OutboundUrlGuard
 import com.mine.mio.core.network.videogen.VideoNetworkGateway
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
@@ -37,7 +39,13 @@ class SeedanceAdapterTest {
                 exchange.reply(200, result.toByteArray())
             }.use { api ->
                 val (ssl, trust) = ImageTestServer.tls
-                val gateway = VideoNetworkGateway(OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, trust).build())
+                val okHttp = OkHttpClient.Builder().sslSocketFactory(ssl.socketFactory, trust).build()
+                // 测试使用本机 127.0.0.1 模拟外部 HTTPS CDN；默认生产构造严格使用 OutboundUrlGuard::checkUrl（见 OutboundUrlGuardTest）
+                val gateway = VideoNetworkGateway(
+                    base = okHttp,
+                    comfy = ComfyClient(okHttp),
+                    urlValidator = { url, origin -> if (url.host == "127.0.0.1") null else OutboundUrlGuard.checkUrl(url, origin) },
+                )
                 val profile = VideoProfile("id", "测试", api.url + "/api/v3/", "doubao-seedance-2-0-260128")
                 val id = gateway.create(profile, "test-only", "慢慢推近窗台")
                 assertEquals("cgt-contract", id)

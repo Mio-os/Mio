@@ -1,6 +1,6 @@
 # 工作区、工作环境与 OS 级沙箱
 
-> **状态**：CANONICAL · **最后核对**：2026-12-17 · **覆盖范围**：Rust / JVM / Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-18 · **覆盖范围**：Rust / JVM / Android / Desktop
 
 本篇定义 `Workspace`（工作区）、`WorkEnv`（工作环境容器）、四轨 Shell、OS 级严格沙箱、Shadow-Git 检查点与 Git Worktree 隔离的权威语义，并如实标注当前双核真实达成状态（决策背景见 [ADR-0003](../adr/0003-workspace-workenv-separation-and-os-sandbox.md)）。
 
@@ -10,7 +10,7 @@
 
 | 概念 | 职责与元数据位置 | 根视野与删除边界 |
 |---|---|---|
-| **工作区（`Workspace`）** | 真实宿主机项目目录，管理会话工作目录、项目内文件/补丁操作与工作区记忆；元数据存于 `workspaces/workspaces.json`（默认种入 `default`）。 | 会话目录**永远优先于** `WorkEnv`（`workspaceCwd` → `workspaceId` → `workenvId.hostPath` → `default_dir`）。删除 `Workspace` 仅删元数据，**绝不删宿主机项目文件**。 |
+| **工作区（`Workspace`）** | 真实宿主机项目目录，管理会话工作目录、项目内文件/补丁操作与工作区记忆；元数据存于 `workenv/workspaces/workspaces.json`（默认种入 `default`）。 | 会话目录**永远优先于** `WorkEnv`（`workspaceCwd` → `workspaceId` → `workenvId.hostPath` → `default_dir`）。删除 `Workspace` 仅删元数据，**绝不删宿主机项目文件**。 |
 | **工作环境（`WorkEnv`）** | 独立 Linux 容器/工具链（Android PRoot：`envs/<id>/meta.json`）；会话绑定它仅提供工具链与 `target="container"` 执行轨。 | 容器节点点开「文件」页签**严格只展示该容器内部 `envs/<id>/rootfs/`**（未安装容器返回空态/404），绝不混入宿主机或工作区文件；删除 `WorkEnv` 清 `envs/<id>/` 但不删用户 `hostPath`。 |
 | **严格沙箱（`sandboxMode`）** | 协议级执行隔离开关（`off` / `strict`）+ 网络策略（`inherit` / `deny`）。 | Rust `strict` 下：文件工具硬锁 `sandbox_root`，禁用跨 UID 特权文件桥，`workenv_shell` 强制走平台 `SandboxExecutor` 且**不可用即 Fail-Closed 拒绝**，绝不静默降级原生裸 Shell；统一剥离 12 个敏感环境变量并遮蔽 `.ssh`/`.aws`/`.gnupg`/`.kube`/`.docker`。 |
 

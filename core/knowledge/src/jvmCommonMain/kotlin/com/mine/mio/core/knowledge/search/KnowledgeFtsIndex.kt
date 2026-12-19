@@ -5,7 +5,10 @@ import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Collections
@@ -15,12 +18,14 @@ import java.util.WeakHashMap
 // Android / Windows / Linux 共享 BundledSQLiteDriver 原生内置 FTS4（unicode61）；
 // 通过 onOpen / 懒初始化建虚表与触发器，查询时内联 JOIN knowledge_chunk 杜绝级联删除脏行。
 internal object KnowledgeFtsIndex {
+    private const val TAG = "KnowledgeFtsIndex"
 
     private val initializedDbs = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<KnowledgeDatabase, Boolean>()))
 
     fun callback(): RoomDatabase.Callback = object : RoomDatabase.Callback() {
         override fun onOpen(connection: SQLiteConnection) {
             runCatching { ensureSchema(connection) }
+                .onFailure { MineLog.w(TAG, "onOpen 初始化 FTS4 索引失败", it) }
         }
     }
 
@@ -68,9 +73,11 @@ internal object KnowledgeFtsIndex {
         )
     }
 
-    private suspend fun ensureInitialized(db: KnowledgeDatabase) {
-        if (!initializedDbs.add(db)) return
-        runCatching {
+    internal fun isInitializedForTest(db: KnowledgeDatabase): Boolean = db in initializedDbs
+
+    internal suspend fun ensureInitialized(db: KnowledgeDatabase) {
+        if (db in initializedDbs) return
+        try {
             db.useWriterConnection { conn ->
                 conn.usePrepared(
                     """
@@ -113,8 +120,13 @@ internal object KnowledgeFtsIndex {
                     """.trimIndent(),
                 ) { it.step() }
             }
-        }.onFailure {
+            initializedDbs.add(db)
+        } catch (e: CancellationException) {
             initializedDbs.remove(db)
+            throw e
+        } catch (err: Throwable) {
+            initializedDbs.remove(db)
+            MineLog.w(TAG, "懒初始化知识库 FTS4 索引失败", err)
         }
     }
 
@@ -149,7 +161,7 @@ internal object KnowledgeFtsIndex {
         kbId: String,
         tokens: List<String>,
         limit: Int,
-    ): List<Pair<String, Float>> = runCatching {
+    ): List<Pair<String, Float>> = runSuspendCatching {
         val matchExpr = tokens.joinToString(" OR ") { tok ->
             "\"" + tok.replace("\"", "\"\"") + "\""
         }
@@ -185,6 +197,8 @@ internal object KnowledgeFtsIndex {
                 out.sortedByDescending { it.second }.take(limit)
             }
         }
+    }.onFailure {
+        MineLog.w(TAG, "知识库 FTS4 检索失败，降级为空：kbId=$kbId", it)
     }.getOrDefault(emptyList())
 
     private suspend fun queryCjkLike(
@@ -192,7 +206,7 @@ internal object KnowledgeFtsIndex {
         kbId: String,
         terms: List<String>,
         limit: Int,
-    ): List<Pair<String, Float>> = runCatching {
+    ): List<Pair<String, Float>> = runSuspendCatching {
         val whereClause = terms.joinToString(" OR ") { "text LIKE ? ESCAPE '\\'" }
         val sql = "SELECT id, text FROM knowledge_chunk WHERE kb_id = ? AND ($whereClause) LIMIT ?"
         db.useReaderConnection { conn ->
@@ -222,6 +236,8 @@ internal object KnowledgeFtsIndex {
                 out.sortedByDescending { it.second }.take(limit)
             }
         }
+    }.onFailure {
+        MineLog.w(TAG, "知识库 CJK LIKE 检索失败，降级为空：kbId=$kbId", it)
     }.getOrDefault(emptyList())
 
     private fun escapeLike(s: String): String =

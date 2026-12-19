@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { WorkEnvCapability } from "@/api/configTypes";
 import type { LinuxEnvSnapshot, LinuxEnvStatus } from "@/api/runtimeTypes";
 import {
@@ -52,12 +52,17 @@ export function WorkEnvContainerPanel({
   const [imageUrl, setImageUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [confirmUninstall, setConfirmUninstall] = useState(false);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const workEnvIdRef = useRef(workEnvId);
+  workEnvIdRef.current = workEnvId;
 
-  const [prevWorkEnvId, setPrevWorkEnvId] = useState(workEnvId);
-  if (prevWorkEnvId !== workEnvId) {
-    setPrevWorkEnvId(workEnvId);
+  const [prevScope, setPrevScope] = useState({ client, workEnvId });
+  if (prevScope.client !== client || prevScope.workEnvId !== workEnvId) {
+    setPrevScope({ client, workEnvId });
     setFormMode(null);
     setConfirmUninstall(false);
+    setBusy(false);
   }
 
   if (!capability) return null;
@@ -103,43 +108,60 @@ export function WorkEnvContainerPanel({
   }
 
   async function handleSubmitContainer() {
-    if (!client || !formMode) return;
+    if (!client || !formMode || busy) return;
+    const reqClient = client;
+    const targetEnvId = workEnvId;
+    const mode = formMode;
+    const envName = workEnvName;
     setBusy(true);
     onError(null);
     onNotice(null);
     try {
       const trimmedUrl = imageUrl.trim();
-      if (formMode === "install") {
-        const res = await client.startInstallLinuxEnv(workEnvId, trimmedUrl);
+      if (mode === "install") {
+        const res = await reqClient.startInstallLinuxEnv(targetEnvId, trimmedUrl);
+        if (clientRef.current !== reqClient || workEnvIdRef.current !== targetEnvId) return;
         if (res.error) throw new Error(res.error);
         setFormMode(null);
-        showToast(`已启动容器安装：${workEnvName}`, "info");
+        showToast(`已启动容器安装：${envName}`, "info");
         onNotice("已受理容器后台安装，进度将自动同步");
       } else {
-        const res = await client.reinstallLinuxEnv(workEnvId, trimmedUrl);
+        const res = await reqClient.reinstallLinuxEnv(targetEnvId, trimmedUrl);
+        if (clientRef.current !== reqClient || workEnvIdRef.current !== targetEnvId) return;
         if (res.error) throw new Error(res.error);
         setFormMode(null);
-        showToast(`容器重装完成：${workEnvName}`, "success");
+        showToast(`容器重装完成：${envName}`, "success");
         onNotice("容器重装完成");
       }
       await onChanged();
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient && workEnvIdRef.current === targetEnvId) {
+        onError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setBusy(false);
+      if (clientRef.current === reqClient && workEnvIdRef.current === targetEnvId) {
+        setBusy(false);
+      }
     }
   }
 
   async function handleClearFailure() {
-    if (!client) return;
+    if (!client || busy) return;
+    const reqClient = client;
+    const targetEnvId = workEnvId;
     setBusy(true);
     try {
-      await client.clearLinuxEnvFailure(workEnvId);
+      await reqClient.clearLinuxEnvFailure(targetEnvId);
+      if (clientRef.current !== reqClient || workEnvIdRef.current !== targetEnvId) return;
       await onChanged();
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient && workEnvIdRef.current === targetEnvId) {
+        onError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setBusy(false);
+      if (clientRef.current === reqClient && workEnvIdRef.current === targetEnvId) {
+        setBusy(false);
+      }
     }
   }
 
@@ -264,16 +286,35 @@ export function WorkEnvContainerPanel({
         onClose={() => setConfirmUninstall(false)}
         onConfirm={async () => {
           if (!client) return;
+          const reqClient = client;
+          const targetEnvId = workEnvId;
+          const envName = workEnvName;
           setBusy(true);
           try {
-            const res = await client.uninstallLinuxEnv(workEnvId);
+            const res = await reqClient.uninstallLinuxEnv(targetEnvId);
             if (res.error) throw new Error(res.error);
-            setConfirmUninstall(false);
-            showToast(`已卸载容器：${workEnvName}`, "info");
-            onNotice("已卸载容器镜像");
+          } catch (e) {
+            if (clientRef.current === reqClient && workEnvIdRef.current === targetEnvId) {
+              setBusy(false);
+              throw e;
+            }
+            return;
+          }
+          if (clientRef.current !== reqClient || workEnvIdRef.current !== targetEnvId) return;
+          setConfirmUninstall(false);
+          onError(null);
+          showToast(`已卸载容器：${envName}`, "info");
+          onNotice("已卸载容器镜像");
+          try {
             await onChanged();
+          } catch (e) {
+            if (clientRef.current === reqClient && workEnvIdRef.current === targetEnvId) {
+              onError(e instanceof Error ? e.message : String(e));
+            }
           } finally {
-            setBusy(false);
+            if (clientRef.current === reqClient && workEnvIdRef.current === targetEnvId) {
+              setBusy(false);
+            }
           }
         }}
       />

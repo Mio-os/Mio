@@ -38,7 +38,13 @@ pub(crate) fn is_private_or_loopback_ip(ip: IpAddr) -> bool {
 }
 
 pub(crate) fn check_literal_host_ssrf(host: &str, explicitly_named_host: bool) -> Result<(), String> {
-    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    let bare = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.');
+    if bare.is_empty() {
+        return Err("SSRF 防护已拦截空主机名".to_string());
+    }
     if let Ok(ip) = bare.parse::<IpAddr>() {
         if is_always_blocked_ip(ip) {
             return Err(format!("SSRF 防护已拦截链路本地/云元数据地址：{bare}"));
@@ -59,35 +65,58 @@ pub(crate) fn check_literal_host_ssrf(host: &str, explicitly_named_host: bool) -
     Ok(())
 }
 
+pub(crate) fn validate_lookup_result(
+    bare: &str,
+    explicitly_named: bool,
+    lookup: std::io::Result<Vec<IpAddr>>,
+) -> Result<(), String> {
+    let ips = lookup.map_err(|e| {
+        format!("SSRF 防护：域名「{bare}」DNS 解析失败，已拒绝连接（{e}）")
+    })?;
+    if ips.is_empty() {
+        return Err(format!(
+            "SSRF 防护：域名「{bare}」未解析到任何有效地址，已拒绝连接"
+        ));
+    }
+    for ip in ips {
+        if is_always_blocked_ip(ip) || (is_private_or_loopback_ip(ip) && !explicitly_named) {
+            return Err(format!(
+                "SSRF 防护：域名「{bare}」解析到受限地址 {ip}，已拒绝连接"
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) async fn validate_resolved_dns_ssrf(
     url: &reqwest::Url,
     permissions: &[String],
     perm_key: &str,
 ) -> Result<(), String> {
     let host = url.host_str().unwrap_or("").to_ascii_lowercase();
-    let bare = host.trim_start_matches('[').trim_end_matches(']');
+    let bare = host
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.');
+    if bare.is_empty() {
+        return Err("SSRF 防护已拦截空主机名".to_string());
+    }
     let key_prefix = format!("{}:", perm_key.trim().to_ascii_lowercase());
     let explicitly_named = permissions.iter().any(|p| {
         p.trim()
             .to_ascii_lowercase()
             .strip_prefix(&key_prefix)
-            .is_some_and(|d| d.trim() == host)
+            .is_some_and(|d| d.trim().trim_end_matches('.') == bare)
     });
     if bare.parse::<IpAddr>().is_ok() {
         return check_literal_host_ssrf(&host, explicitly_named);
     }
+    check_literal_host_ssrf(&host, explicitly_named)?;
     let port = url.port_or_known_default().unwrap_or(80);
-    if let Ok(addrs) = tokio::net::lookup_host((bare, port)).await {
-        for addr in addrs {
-            let ip = addr.ip();
-            if is_always_blocked_ip(ip) || (is_private_or_loopback_ip(ip) && !explicitly_named) {
-                return Err(format!(
-                    "SSRF 防护：域名「{bare}」解析到受限地址 {ip}，已拒绝连接"
-                ));
-            }
-        }
-    }
-    Ok(())
+    let lookup = tokio::net::lookup_host((bare, port))
+        .await
+        .map(|addrs| addrs.map(|a| a.ip()).collect::<Vec<_>>());
+    validate_lookup_result(bare, explicitly_named, lookup)
 }
 
 #[cfg(test)]
@@ -102,9 +131,12 @@ mod tests {
         for blocked in [
             "http://127.0.0.1:8765/api/v1/config",
             "http://localhost:8765/api/v1/config",
+            "http://localhost.:8765/api/v1/config",
             "http://sub.localhost:8765/",
+            "http://sub.localhost.:8765/",
             "http://169.254.169.254/latest/meta-data/",
             "http://metadata.google.internal/computeMetadata/v1/",
+            "http://metadata.google.internal./computeMetadata/v1/",
             "http://10.0.0.1/admin",
             "http://172.16.0.5/",
             "http://192.168.1.1/",
@@ -171,5 +203,54 @@ mod tests {
             "unexpected redirect error: {err}"
         );
         let _ = server.await;
+    }
+
+    #[tokio::test]
+    async fn dns_resolution_failure_fails_closed() {
+        // 确定性验证 DNS 错误与空解析结果均严格失败关闭（不受本机代理 Fake-IP DNS 影响）
+        let err_io = super::validate_lookup_result(
+            "dns-fail.example",
+            false,
+            Err(std::io::Error::other("nxdomain")),
+        )
+        .expect_err("DNS lookup Err must fail closed");
+        assert!(err_io.contains("SSRF"), "got: {err_io}");
+
+        let err_empty = super::validate_lookup_result("empty.example", false, Ok(Vec::new()))
+            .expect_err("empty DNS answer must fail closed");
+        assert!(err_empty.contains("SSRF"), "got: {err_empty}");
+
+        let err_rebind = super::validate_lookup_result(
+            "rebind.example",
+            false,
+            Ok(vec![std::net::IpAddr::from([127, 0, 0, 1])]),
+        )
+        .expect_err("DNS rebinding to loopback must fail closed");
+        assert!(err_rebind.contains("SSRF"), "got: {err_rebind}");
+
+        let err_imds = super::validate_lookup_result(
+            "imds.example",
+            true,
+            Ok(vec![std::net::IpAddr::from([169, 254, 169, 254])]),
+        )
+        .expect_err("DNS resolving to IMDS must fail closed even if explicitly allowlisted");
+        assert!(err_imds.contains("SSRF"), "got: {err_imds}");
+
+        assert!(super::validate_lookup_result(
+            "public.example",
+            false,
+            Ok(vec![std::net::IpAddr::from([93, 184, 216, 34])]),
+        )
+        .is_ok());
+
+        // 尾随点本机/元数据域名在 async DNS 校验入口同样直接阻断
+        let perms = vec!["http".to_string()];
+        for dotted in ["http://localhost.:8765/", "http://metadata.google.internal./"] {
+            let url = reqwest::Url::parse(dotted).unwrap();
+            let err = super::validate_resolved_dns_ssrf(&url, &perms, "http")
+                .await
+                .expect_err(&format!("dotted local/IMDS host must fail: {dotted}"));
+            assert!(err.contains("SSRF"), "got: {err}");
+        }
     }
 }

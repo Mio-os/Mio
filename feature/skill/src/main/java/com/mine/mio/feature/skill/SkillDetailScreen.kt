@@ -1,9 +1,14 @@
 package com.mine.mio.feature.skill
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,13 +19,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.FileBrowser
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.NewEntryDialog
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.SkillFileEntry
 import org.koin.androidx.compose.koinViewModel
@@ -35,8 +44,14 @@ fun SkillDetailScreen(
 ) {
     LaunchedEffect(skillName) { viewModel.load(skillName) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    // 子目录系统返回逐级回上一级；已在技能根目录时放行退回列表。
-    BackHandler(enabled = uiState.breadcrumb.isNotEmpty()) {
+    val snackbarState = rememberAppSnackbarState()
+    LaunchedEffect(uiState.error) {
+        uiState.error?.let { message ->
+            snackbarState.show(message, AppSnackbarType.Error)
+        }
+    }
+    // 子目录系统返回逐级回上一级；仅在栈顶前台页生效，避免转场期间抢走手势。
+    BackHandler(enabled = LocalNavForeground.current && uiState.breadcrumb.isNotEmpty()) {
         viewModel.onBreadcrumbClick(uiState.breadcrumb.size - 2)
     }
     SkillDetailScreenContent(
@@ -153,18 +168,31 @@ private fun SkillDetailBody(
             uiState.currentPath.isNotEmpty() -> stringResource(R.string.skill_empty_folder)
             else -> stringResource(R.string.skill_empty_assets)
         }
-        FileBrowser(
-            rootLabel = uiState.skillName.ifBlank { stringResource(R.string.skill_root_path) },
-            breadcrumb = uiState.breadcrumb,
-            entries = uiState.entries,
-            entryName = SkillFileEntry::name,
-            entrySizeBytes = { if (it.isDir) null else it.sizeBytes },
-            emptyText = emptyText,
-            onBreadcrumbClick = onBreadcrumbClick,
-            onEntryClick = onEntryClick,
-            onEntryMore = onMoreClick,
+        Column(
             modifier = Modifier.fillMaxSize(),
-        )
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+        ) {
+            if (uiState.error != null && uiState.entries.isNotEmpty()) {
+                Text(
+                    text = uiState.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = Dimens.spacingS),
+                )
+            }
+            FileBrowser(
+                rootLabel = uiState.skillName.ifBlank { stringResource(R.string.skill_root_path) },
+                breadcrumb = uiState.breadcrumb,
+                entries = uiState.entries,
+                entryName = SkillFileEntry::name,
+                entrySizeBytes = { if (it.isDir) null else it.sizeBytes },
+                emptyText = emptyText,
+                onBreadcrumbClick = onBreadcrumbClick,
+                onEntryClick = onEntryClick,
+                onEntryMore = onMoreClick,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

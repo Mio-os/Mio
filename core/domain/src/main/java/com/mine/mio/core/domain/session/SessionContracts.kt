@@ -120,7 +120,7 @@ suspend fun resolveSessionRuntime(
 }
 
 data class NewChat(
-    val assistantId: String,
+    val assistantId: String = "",
     val modelId: String = "",
     val workspace: SessionConfig? = null,
     val workspaceId: String? = null,

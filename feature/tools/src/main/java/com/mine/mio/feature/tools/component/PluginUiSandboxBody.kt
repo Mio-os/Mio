@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.websandbox.SandboxBridgeDispatcher
 import com.mine.mio.core.websandbox.SandboxBridgeException
@@ -28,6 +29,8 @@ import com.mine.mio.core.websandbox.memoryHtmlResponse
 import com.mine.mio.core.websandbox.releaseSandboxWebView
 import com.mine.mio.core.websandbox.withMimeAndCors
 import java.io.File
+import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -61,7 +64,10 @@ internal fun PluginUiSandboxBody(
                 val callArgs = args["args"] as? JsonObject ?: JsonObject(emptyMap())
                 try {
                     withContext(Dispatchers.IO) { pluginManager.invokeUiAction(pluginId, fn, callArgs) }
-                } catch (e: Throwable) {
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (e: Exception) {
+                    MineLog.w("PluginUiBridge", "插件 UI 动作执行失败（plugin=$pluginId fn=$fn）：${e.message}")
                     throw SandboxBridgeException(
                         SandboxBridgeProtocol.ErrorCode.ENGINE_REJECTED,
                         e.message ?: e::class.simpleName ?: "invoke failed",
@@ -79,11 +85,13 @@ internal fun PluginUiSandboxBody(
         createWebView = { appContext, onCrashed ->
             val client = SandboxWebViewClient(
                 virtualHosts = setOf(host),
-                networkPolicy = SandboxNetworkPolicy.AllowAllExternal,
+                networkPolicy = SandboxNetworkPolicy.Offline,
                 interceptRequest = { req -> interceptPluginAsset(req, host, pluginId, entryPath, themeTag, pluginManager) },
                 openExternal = { uri ->
                     runCatching {
                         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.onFailure { e ->
+                        MineLog.w("PluginUiClient", "打开插件外链失败（$uri）：${e.message}")
                     }
                 },
                 processGone = { onCrashed(); true },
@@ -96,14 +104,29 @@ internal fun PluginUiSandboxBody(
             view.loadUrl("$origin/$entryPath")
         },
         onDispose = { view ->
-            mount.detach()
+            mount.detach(view)
             releaseSandboxWebView(view)
         },
     )
 }
 
-internal fun pluginSandboxHost(pluginId: String): String =
-    "plugin-${pluginId.lowercase().replace(Regex("[^a-z0-9-]"), "-")}.mio.local"
+internal fun pluginSandboxHost(pluginId: String): String {
+    val sanitized = pluginId.lowercase()
+        .replace(Regex("[^a-z0-9-]"), "-")
+        .trim('-')
+        .ifEmpty { "id" }
+        .take(40)
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(pluginId.toByteArray(Charsets.UTF_8))
+    val suffix = buildString(8) {
+        for (i in 0 until 4) {
+            val v = digest[i].toInt() and 0xFF
+            append("0123456789abcdef"[v ushr 4])
+            append("0123456789abcdef"[v and 0x0F])
+        }
+    }
+    return "plugin-$sanitized-$suffix.mio.local"
+}
 
 private fun interceptPluginAsset(
     request: WebResourceRequest,
@@ -117,12 +140,17 @@ private fun interceptPluginAsset(
     val relPath = request.url.path?.trimStart('/').orEmpty().ifEmpty { entryPath }
     val file = pluginManager.resolveUiAsset(pluginId, relPath) ?: return emptySandboxResponse()
     if (relPath == entryPath || file.extension.equals("html", true) || file.extension.equals("htm", true)) {
-        val raw = runCatching { file.readText() }.getOrNull() ?: return emptySandboxResponse()
+        val raw = runCatching { file.readText() }
+            .onFailure { e -> MineLog.w("PluginUiClient", "读取插件页面 HTML 失败（$relPath）：${e.message}") }
+            .getOrNull() ?: return emptySandboxResponse()
         val patched = injectIntoHead(ensureViewportMeta(raw), "$themeTag$PLUGIN_UI_BRIDGE_SHIM")
         return memoryHtmlResponse(patched)
     }
     val mime = guessPluginAssetMime(file)
-    return withMimeAndCors(mime, WebResourceResponse(mime, "utf-8", file.inputStream()))
+    val stream = runCatching { file.inputStream() }
+        .onFailure { e -> MineLog.w("PluginUiClient", "读取插件静态资源失败（$relPath）：${e.message}") }
+        .getOrNull() ?: return emptySandboxResponse()
+    return withMimeAndCors(mime, WebResourceResponse(mime, "utf-8", stream))
 }
 
 private fun guessPluginAssetMime(file: File): String = when (file.extension.lowercase()) {

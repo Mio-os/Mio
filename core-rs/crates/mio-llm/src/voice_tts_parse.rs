@@ -307,20 +307,30 @@ pub fn parse_qwen_audio_url(raw: &str) -> Result<String, String> {
     if !parsed.username().is_empty() || parsed.password().is_some() {
         return Err("Qwen 音频链接格式无效".to_string());
     }
-    if parsed.scheme() != "https" {
-        let host = parsed.host_str().unwrap_or("");
-        let is_official_oss = host.starts_with("dashscope-result-")
-            && host.contains(".oss-")
-            && host.ends_with(".aliyuncs.com")
-            && host
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.');
-        if !is_official_oss {
-            return Err("Qwen 返回了不支持的明文音频链接".to_string());
+    let host = parsed
+        .host_str()
+        .filter(|h| !h.trim().is_empty())
+        .ok_or_else(|| "Qwen 响应缺少有效的音频链接".to_string())?;
+    if crate::multimodal::is_blocked_ssrf_host(host) {
+        return Err(format!("安全策略拦截 Qwen 音频链接指向内网或回环地址：{host}"));
+    }
+    match parsed.scheme() {
+        "https" => {}
+        "http" => {
+            let is_official_oss = host.starts_with("dashscope-result-")
+                && host.contains(".oss-")
+                && host.ends_with(".aliyuncs.com")
+                && host.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.'
+                });
+            if !is_official_oss {
+                return Err("Qwen 返回了不支持的明文音频链接".to_string());
+            }
+            parsed
+                .set_scheme("https")
+                .map_err(|_| "Qwen 音频链接升级 HTTPS 失败".to_string())?;
         }
-        parsed
-            .set_scheme("https")
-            .map_err(|_| "Qwen 音频链接升级 HTTPS 失败".to_string())?;
+        _ => return Err("Qwen 音频链接协议不受支持".to_string()),
     }
     Ok(parsed.to_string())
 }
@@ -524,5 +534,46 @@ mod tests {
         assert!(parse_qwen_audio_url(qwen)
             .unwrap()
             .starts_with("https://dashscope-result-bj"));
+    }
+
+    #[test]
+    fn parse_qwen_audio_url_blocks_https_and_ipv6_ssrf_targets() {
+        // 正例：公网 HTTPS 音频链接正常放行
+        let ok = r#"{"output":{"audio":{"url":"https://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/ok.wav"}}}"#;
+        assert_eq!(
+            parse_qwen_audio_url(ok).unwrap(),
+            "https://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/ok.wav"
+        );
+
+        // 反例：即使 scheme == "https"，仍必须拦死 loopback / IMDS / 私网 / 保留网段 / IPv4-mapped & compatible IPv6 / userinfo
+        for bad_url in [
+            "https://127.0.0.1/secret.wav",
+            "https://0.1.2.3/secret.wav",
+            "https://240.0.0.1/secret.wav",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://[::1]/secret.wav",
+            "https://[::127.0.0.1]/secret.wav",
+            "https://[::ffff:127.0.0.1]/secret.wav",
+            "https://[::ffff:169.254.169.254]/meta",
+            "https://localhost/secret.wav",
+            "https://localhost.localdomain/secret.wav",
+            "https://metadata.google.internal/computeMetadata/v1/",
+            "https://metadata.goog/computeMetadata/v1/",
+            "https://instance-data/latest/meta-data/",
+            "https://10.0.0.1/internal.wav",
+            "https://user:pass@dashscope-result-bj.oss-cn-beijing.aliyuncs.com/a.wav",
+            "file:///etc/passwd",
+        ] {
+            let payload = format!(r#"{{"output":{{"audio":{{"url":"{bad_url}"}}}}}}"#);
+            let err = parse_qwen_audio_url(&payload)
+                .expect_err(&format!("expected SSRF block for {bad_url}"));
+            assert!(
+                err.contains("安全策略拦截")
+                    || err.contains("协议不受支持")
+                    || err.contains("缺少有效")
+                    || err.contains("格式无效"),
+                "unexpected error for {bad_url}: {err}"
+            );
+        }
     }
 }

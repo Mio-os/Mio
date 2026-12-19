@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SkillFileEntry } from "@/api/runtimeTypes";
 import {
   AppIcons,
@@ -41,65 +41,135 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
   const [deleteTarget, setDeleteTarget] = useState<SkillFileEntry | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const skillNameRef = useRef(skillName);
+  skillNameRef.current = skillName;
+  const openSeqRef = useRef(0);
+  const treeSeqRef = useRef(0);
 
   async function loadTree(skill: string, dir: string) {
     if (!client) return;
+    const reqClient = client;
+    const seq = ++treeSeqRef.current;
     setLoadingTree(true);
     setError(null);
     try {
-      setEntries(await client.listSkillTree(skill, dir));
+      const list = await reqClient.listSkillTree(skill, dir);
+      if (
+        seq !== treeSeqRef.current ||
+        clientRef.current !== reqClient ||
+        skillNameRef.current !== skill
+      ) {
+        return;
+      }
+      setEntries(list);
     } catch (e) {
+      if (
+        seq !== treeSeqRef.current ||
+        clientRef.current !== reqClient ||
+        skillNameRef.current !== skill
+      ) {
+        return;
+      }
       setError(`读取技能目录失败：${e instanceof Error ? e.message : String(e)}`);
     } finally {
-      setLoadingTree(false);
+      if (
+        seq === treeSeqRef.current &&
+        clientRef.current === reqClient &&
+        skillNameRef.current === skill
+      ) {
+        setLoadingTree(false);
+      }
     }
   }
 
   async function openFile(skill: string, relPath: string) {
     if (!client) return;
+    const reqClient = client;
+    const seq = ++openSeqRef.current;
     setSelectedFile(relPath);
     setLoadingFile(true);
     setError(null);
     try {
-      setContent(await client.readSkillText(skill, relPath));
+      const text = await reqClient.readSkillText(skill, relPath);
+      if (
+        seq !== openSeqRef.current ||
+        clientRef.current !== reqClient ||
+        skillNameRef.current !== skill
+      ) {
+        return;
+      }
+      setContent(text);
     } catch (e) {
+      if (
+        seq !== openSeqRef.current ||
+        clientRef.current !== reqClient ||
+        skillNameRef.current !== skill
+      ) {
+        return;
+      }
       setContent("");
       setError(`读取 ${relPath} 失败：${e instanceof Error ? e.message : String(e)}`);
     } finally {
-      setLoadingFile(false);
+      if (
+        seq === openSeqRef.current &&
+        clientRef.current === reqClient &&
+        skillNameRef.current === skill
+      ) {
+        setLoadingFile(false);
+      }
     }
   }
 
   useEffect(() => {
-    if (!skillName || !client) return;
+    openSeqRef.current += 1;
+    treeSeqRef.current += 1;
     setDirPath("");
+    setEntries([]);
+    setSelectedFile("");
+    setContent("");
+    setLoadingTree(false);
+    setLoadingFile(false);
+    setSaving(false);
     setCreatingKind(null);
     setCreatingName("");
+    setDeleteTarget(null);
     setNotice(null);
     setError(null);
+    if (!skillName || !client) return;
     void loadTree(skillName, "");
     void openFile(skillName, "SKILL.md");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skillName, client]);
 
   async function handleSave() {
-    if (!client || !selectedFile) return;
+    if (!client || !selectedFile || saving) return;
+    const reqClient = client;
+    const targetSkill = skillName;
+    const targetFile = selectedFile;
+    const targetDir = dirPath;
     setSaving(true);
     setError(null);
     try {
-      const ok = await client.writeSkillText(skillName, selectedFile, content);
+      const ok = await reqClient.writeSkillText(targetSkill, targetFile, content);
+      if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
       if (ok === false) throw new Error("保存失败（路径可能非法或技能不存在）");
       if (onSaved) {
         setNotice(null);
-        onSaved(`${skillName}/${selectedFile} 已保存`);
+        onSaved(`${targetSkill}/${targetFile} 已保存`);
       } else {
-        setNotice(`已保存 ${selectedFile}`);
+        setNotice(`已保存 ${targetFile}`);
       }
-      await loadTree(skillName, dirPath);
+      await loadTree(targetSkill, targetDir);
     } catch (e) {
-      setError(`保存失败：${e instanceof Error ? e.message : String(e)}`);
+      if (clientRef.current === reqClient && skillNameRef.current === targetSkill) {
+        setError(`保存失败：${e instanceof Error ? e.message : String(e)}`);
+      }
     } finally {
-      setSaving(false);
+      if (clientRef.current === reqClient && skillNameRef.current === targetSkill) {
+        setSaving(false);
+      }
     }
   }
 
@@ -111,45 +181,69 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
       setNotice(null);
       return;
     }
+    const reqClient = client;
+    const targetSkill = skillName;
+    const targetDir = dirPath;
+    const kind = creatingKind;
     const clean = creatingName.trim().replace(/^\/+|\/+$/g, "");
-    const relPath = dirPath ? `${dirPath}/${clean}` : clean;
+    const relPath = targetDir ? `${targetDir}/${clean}` : clean;
     setError(null);
     setNotice(null);
     try {
-      if (creatingKind === "folder") {
-        const ok = await client.createSkillFolder(skillName, relPath);
+      if (kind === "folder") {
+        const ok = await reqClient.createSkillFolder(targetSkill, relPath);
+        if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
         if (!ok) throw new Error("创建目录失败（可能已存在或路径非法）");
         setNotice(`已新建目录：${relPath}`);
       } else {
-        const ok = await client.writeSkillText(skillName, relPath, "");
+        const ok = await reqClient.writeSkillText(targetSkill, relPath, "");
+        if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
         if (!ok) throw new Error("创建文件失败（路径可能非法或技能不存在）");
         setNotice(`已新建文件：${relPath}`);
-        await openFile(skillName, relPath);
+        await openFile(targetSkill, relPath);
+        if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
       }
       setCreatingKind(null);
       setCreatingName("");
-      await loadTree(skillName, dirPath);
+      await loadTree(targetSkill, targetDir);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient && skillNameRef.current === targetSkill) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     }
   }
 
   async function handleConfirmDelete() {
     if (!client || !deleteTarget) return;
+    const reqClient = client;
+    const targetSkill = skillName;
     const target = deleteTarget;
-    setDeleteTarget(null);
     setError(null);
     try {
-      const ok = await client.deleteSkillEntry(skillName, target.relPath);
+      const ok = await reqClient.deleteSkillEntry(targetSkill, target.relPath);
       if (!ok) throw new Error("删除失败");
-      setNotice(`已删除 ${target.relPath}`);
-      if (selectedFile === target.relPath) {
-        await openFile(skillName, "SKILL.md");
-      }
-      await loadTree(skillName, dirPath);
     } catch (e) {
-      setError(`删除失败：${e instanceof Error ? e.message : String(e)}`);
+      if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
+      throw e;
     }
+    if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
+    setDeleteTarget(null);
+    setNotice(`已删除 ${target.relPath}`);
+    const affectsSelected =
+      selectedFile === target.relPath ||
+      (target.isDir && selectedFile.startsWith(`${target.relPath}/`));
+    if (affectsSelected) {
+      openSeqRef.current += 1;
+      setSelectedFile("");
+      setContent("");
+      setLoadingFile(false);
+    }
+    const nextDir =
+      dirPath === target.relPath || (target.isDir && dirPath.startsWith(`${target.relPath}/`))
+        ? parentDir(target.relPath)
+        : dirPath;
+    if (nextDir !== dirPath) setDirPath(nextDir);
+    await loadTree(targetSkill, nextDir);
   }
 
   return (
@@ -327,7 +421,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
         }
         confirmLabel="确认删除"
         danger
-        onConfirm={() => void handleConfirmDelete()}
+        onConfirm={() => handleConfirmDelete()}
         onClose={() => setDeleteTarget(null)}
       />
     </div>

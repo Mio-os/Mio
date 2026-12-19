@@ -344,6 +344,9 @@ async fn rename_workspace(
     Path(id): Path<String>,
     Json(body): Json<NameDto>,
 ) -> Response {
+    if body.name.trim().is_empty() {
+        return bad_request("工作区名称不能为空");
+    }
     match state.kernel.workspaces().rename(&id, &body.name) {
         Ok(ok) => {
             if ok {

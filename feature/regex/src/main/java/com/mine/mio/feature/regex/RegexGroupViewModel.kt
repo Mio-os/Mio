@@ -13,6 +13,7 @@ import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.model.RegexScope
 import com.mine.mio.core.model.log.MineLog
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -81,8 +82,8 @@ class RegexGroupViewModel(
         }
     }
 
-    // 导出暂存的整组 JSON；SAF 选择器期间页面可能重建，故放 VM 而非 remember
-    private var pendingExportJson: String? = null
+    // 导出暂存的整组 JSON；SAF 选择器期间页面可能重建，故放 VM 而非 remember；跨 IO 线程读写用原子引用
+    private val pendingExportJson = AtomicReference<String?>(null)
 
     private val prettyJson = Json { prettyPrint = true }
 
@@ -95,7 +96,7 @@ class RegexGroupViewModel(
             val group = groupRepo.getById(id) ?: return@guardedRegexCall null
             val scripts = regexRepo.observeByGroup(id).first()
             val bundle = buildJsonObject { put("regex_scripts", StRegexWriter.toJsonArray(scripts)) }
-            pendingExportJson = prettyJson.encodeToString(JsonObject.serializer(), bundle)
+            pendingExportJson.set(prettyJson.encodeToString(JsonObject.serializer(), bundle))
             "${group.name}.json"
         } ?: return@launch
         onReady(fileName)
@@ -103,8 +104,7 @@ class RegexGroupViewModel(
 
     // 导出第二段（SAF 回调）：暂存 JSON 写入选定 Uri；false = 无暂存或流打不开
     fun writePendingExport(resolver: ContentResolver, uri: Uri): Boolean {
-        val json = pendingExportJson ?: return false
-        pendingExportJson = null
+        val json = pendingExportJson.getAndSet(null) ?: return false
         resolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } ?: return false
         return true
     }

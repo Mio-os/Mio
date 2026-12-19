@@ -243,8 +243,13 @@ pub fn normalize_web_url(raw: &str) -> Option<String> {
     if t.is_empty() {
         return None;
     }
-    let with_scheme = if t.len() >= 7 && t[..7].eq_ignore_ascii_case("http://")
-        || t.len() >= 8 && t[..8].eq_ignore_ascii_case("https://")
+    let bytes = t.as_bytes();
+    let with_scheme = if bytes
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"http://"))
+        || bytes
+            .get(..8)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"https://"))
     {
         t.to_string()
     } else if t.contains("://") || t.split('/').next().unwrap_or("").contains(':') {
@@ -583,18 +588,26 @@ pub fn apply_script_filter(text: &str, script: &str) -> Result<String, String> {
         return Ok(lines.join("\n"));
     }
     let pattern = if let Some(rest) = sc.strip_prefix("regex:") {
-        rest.trim().to_string()
-    } else if sc.starts_with('/') && sc.len() > 2 {
-        if let Some(last) = sc.rfind('/') {
-            let body = &sc[1..last];
-            let flags = &sc[last + 1..];
-            if flags.contains('i') {
-                format!("(?i){body}")
-            } else {
-                body.to_string()
-            }
+        let p = rest.trim();
+        if p.is_empty() {
+            return Err(format!("regex 筛选表达式不能为空：{sc}"));
+        }
+        p.to_string()
+    } else if sc.starts_with('/') {
+        let Some(last) = sc.rfind('/').filter(|&i| i > 0) else {
+            return Err(format!(
+                "script 仅支持 line:起-止、/正则/ 或 regex:正则，收到：{sc}"
+            ));
+        };
+        let body = &sc[1..last];
+        if body.is_empty() {
+            return Err(format!("正则筛选内容不能为空：{sc}"));
+        }
+        let flags = &sc[last + 1..];
+        if flags.contains('i') {
+            format!("(?i){body}")
         } else {
-            sc.to_string()
+            body.to_string()
         }
     } else {
         return Err(format!(
@@ -737,5 +750,41 @@ mod tests {
         assert!(md.contains("[Mio](https://mio.dev)"));
         assert!(!md.contains("alert(1)"));
         let _ = server.await;
+    }
+
+    #[test]
+    fn normalize_web_url_and_script_filter_handle_non_ascii_and_malformed_regex_without_panicking() {
+        // 正例：大小写协议与含非 ASCII 路径/主机规范化
+        assert_eq!(
+            normalize_web_url("HTTP://Example.com/path").as_deref(),
+            Some("http://Example.com/path")
+        );
+        assert_eq!(
+            normalize_web_url("https://测试.example.com/a").as_deref(),
+            Some("https://测试.example.com/a")
+        );
+        // 反例：非 ASCII 裸输入绝不触发 UTF-8 字符边界 panic，危险协议一律拒绝
+        assert_eq!(
+            normalize_web_url("测试网址").as_deref(),
+            Some("https://测试网址")
+        );
+        assert_eq!(normalize_web_url("测试").as_deref(), Some("https://测试"));
+        assert!(normalize_web_url("javascript:alert(1)").is_none());
+        assert!(normalize_web_url("file:///etc/passwd").is_none());
+        assert!(normalize_web_url("   ").is_none());
+
+        // 正例：合法 /正则/、/正则/i 与 regex:
+        let sample = "Alpha\n中文第一行\nBeta\n";
+        assert_eq!(apply_script_filter(sample, "/beta/i").unwrap(), "Beta");
+        assert_eq!(apply_script_filter(sample, "/中文/").unwrap(), "中文第一行");
+        assert_eq!(apply_script_filter(sample, "regex:^Alpha$").unwrap(), "Alpha");
+
+        // 反例：未闭合斜杠、非 ASCII 单斜杠、空正则体绝不触发 &sc[1..0] panic
+        for bad in ["/abc", "/测试", "/", "//", "//i", "regex:", "regex:   "] {
+            assert!(
+                apply_script_filter(sample, bad).is_err(),
+                "malformed script '{bad}' must return Err instead of panicking"
+            );
+        }
     }
 }

@@ -7,6 +7,9 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
+import java.io.ByteArrayInputStream
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +19,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -40,11 +44,34 @@ class AssistantEditViewModelListFieldsTest {
         val stored = mutableMapOf<String, Assistant>()
         override val assistants = MutableStateFlow<List<Assistant>>(emptyList())
         val upserts = mutableListOf<Assistant>()
-        override suspend fun getById(id: String): Assistant? = stored[id]
+        val inFlight = AtomicInteger(0)
+        var maxConcurrent = 0
+        var firstUpsertGate: CompletableDeferred<Unit>? = null
+        var getByIdGate: CompletableDeferred<Unit>? = null
+        override suspend fun getById(id: String): Assistant? {
+            val snapshot = stored[id]
+            val gate = getByIdGate
+            if (gate != null) {
+                getByIdGate = null
+                gate.await()
+            }
+            return snapshot
+        }
         override suspend fun upsert(assistant: Assistant) {
-            upserts += assistant
-            stored[assistant.id] = assistant
-            assistants.value = stored.values.toList()
+            val active = inFlight.incrementAndGet()
+            if (active > maxConcurrent) maxConcurrent = active
+            try {
+                val gate = firstUpsertGate
+                if (gate != null && upserts.isEmpty()) {
+                    firstUpsertGate = null
+                    gate.await()
+                }
+                upserts += assistant
+                stored[assistant.id] = assistant
+                assistants.value = stored.values.toList()
+            } finally {
+                inFlight.decrementAndGet()
+            }
         }
         override fun assistantsSnapshot(): List<Assistant> { TODO() }
         override suspend fun assistantsNow(): List<Assistant> { TODO() }
@@ -108,5 +135,86 @@ class AssistantEditViewModelListFieldsTest {
         vm.onDeleteAlternateGreeting(5)
         assertEquals(listOf("一", "二"), vm.assistant.value?.alternateGreetings, "越界下标不动内容（防御分支原样返回）")
         assertTrue(repo.upserts.isEmpty(), "相等早退：内容不变的无效编辑不进状态也不落库")
+    }
+
+    @Test
+    fun `高频连续输入串行落库且最新值胜出不乱序覆盖`() = runTest {
+        val (vm, repo) = loadedVm(assistant())
+        val gate = CompletableDeferred<Unit>()
+        repo.firstUpsertGate = gate
+
+        vm.onNameChange("A")
+        vm.onNameChange("AB")
+        vm.onNameChange("ABC")
+        assertEquals(1, repo.inFlight.get(), "首个 PUT 在途时不得并发启动第二个 PUT")
+
+        gate.complete(Unit)
+
+        assertEquals(1, repo.maxConcurrent, "Mutex 严格串行化所有 upsert")
+        assertEquals(listOf("A", "ABC"), repo.upserts.map { it.name }, "中间态 AB 合并跳过，最终态 ABC 顺序落库")
+        assertEquals("ABC", repo.stored["e1"]?.name)
+    }
+
+    @Test
+    fun `在途未落库编辑或读取途中新编辑不得被load覆盖`() = runTest {
+        // 场景 A：upsert 尚在途中，repo 仍为旧名；并发 load 不得用旧名覆盖本地编辑
+        val upsertGate = CompletableDeferred<Unit>()
+        val repoA = FakeAssistantRepository().apply {
+            stored["e1"] = assistant().copy(name = "远端旧名")
+            firstUpsertGate = upsertGate
+        }
+        val vmA = AssistantEditViewModel(repoA)
+        vmA.seed(assistant().copy(name = "初始快照"))
+        vmA.onNameChange("用户新名")
+        assertEquals("远端旧名", repoA.stored["e1"]?.name, "确认此时尚未落库")
+
+        vmA.load("e1")
+        assertEquals("用户新名", vmA.assistant.value?.name, "在途编辑未落库期间 load 早退不覆盖")
+        upsertGate.complete(Unit)
+        assertEquals("用户新名", repoA.stored["e1"]?.name)
+
+        // 场景 B：getById 挂起期间发生新编辑，即使该编辑先落库，迟到的旧快照也不得覆盖
+        val readGate = CompletableDeferred<Unit>()
+        val repoB = FakeAssistantRepository().apply {
+            stored["e1"] = assistant().copy(name = "远端旧名")
+            getByIdGate = readGate
+        }
+        val vmB = AssistantEditViewModel(repoB)
+        vmB.seed(assistant().copy(name = "初始快照"))
+        vmB.load("e1")
+        vmB.onNameChange("途中新名")
+        readGate.complete(Unit)
+
+        assertEquals("途中新名", vmB.assistant.value?.name, "修订号已推进，迟到的 getById 旧快照必须丢弃")
+    }
+
+    @Test
+    fun `落库完成后再次load可刷新子页写入的新备用开场白`() = runTest {
+        val repo = FakeAssistantRepository().apply {
+            stored["e1"] = assistant().copy(name = "初名")
+        }
+        val vm = AssistantEditViewModel(repo)
+        vm.load("e1")
+        vm.onNameChange("改后名")
+        assertEquals("改后名", repo.stored["e1"]?.name)
+
+        // 模拟子页 AssistantAltGreetingsScreen 往仓库写入新的 alternateGreetings
+        repo.stored["e1"] = repo.stored.getValue("e1").copy(alternateGreetings = listOf("新开场白1", "新开场白2"))
+
+        vm.load("e1")
+        assertEquals(
+            listOf("新开场白1", "新开场白2"),
+            vm.assistant.value?.alternateGreetings,
+            "落库完成后 load 必须刷新最新子页字段，避免后续编辑回写旧列表抹掉开场白",
+        )
+    }
+
+    @Test
+    fun `角色卡读取器遵守字节上限超限即拒`() {
+        val okBytes = readBoundedBytes(ByteArrayInputStream(ByteArray(16)), maxBytes = 16)
+        assertEquals(16, okBytes.size)
+        assertThrows(IllegalArgumentException::class.java) {
+            readBoundedBytes(ByteArrayInputStream(ByteArray(17)), maxBytes = 16)
+        }
     }
 }

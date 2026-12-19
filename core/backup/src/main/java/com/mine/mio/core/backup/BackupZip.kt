@@ -110,6 +110,10 @@ object BackupZip {
         "creation_tasks.json",
     )
 
+    // 统一跨核分段名：Rust 旧/跨核清单中的 "databases" 归一为 "db"
+    fun canonicalSection(section: String): String =
+        if (section == "databases") "db" else section
+
     fun sectionOf(name: String): String? = when {
         name == MANIFEST -> null
         name.startsWith("db/") -> "db"
@@ -151,10 +155,13 @@ object BackupZip {
 
 // 段哈希：排序后的 (相对名, 字节数, 内容) 逐条喂 SHA-256，导入侧同算法复算
 object SectionHasher {
-    fun hash(files: List<File>, root: File): String {
+    fun hash(files: List<File>, root: File): String =
+        hashEntries(files.map { BackupZip.relativeName(root, it) to it })
+
+    fun hashEntries(entries: List<Pair<String, File>>): String {
         val md = MessageDigest.getInstance("SHA-256")
-        files.sortedBy { BackupZip.relativeName(root, it) }.forEach { file ->
-            val name = BackupZip.relativeName(root, file).toByteArray(Charsets.UTF_8)
+        entries.sortedBy { it.first }.forEach { (relName, file) ->
+            val name = relName.toByteArray(Charsets.UTF_8)
             md.update(name)
             md.update(byteArrayOf(0))
             md.update(longBytes(file.length()))

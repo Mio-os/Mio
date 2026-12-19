@@ -510,28 +510,32 @@ pub fn insert_summary_after(
     blob_store: Option<&MessagePartBlobStore>,
 ) -> Result<ChatMessage, DbError> {
     let tx = conn.unchecked_transaction()?;
-    let anchor = load_row_by_id(&tx, after_message_id)?;
-    let slot_order = match anchor {
-        Some(a) => {
-            let next_order: Option<i64> = tx
-                .query_row(
-                    "SELECT MIN(slot_order) FROM message WHERE session_id = ?1 AND slot_order > ?2",
-                    params![session_id, a.slot_order],
-                    |r| r.get(0),
-                )
-                .optional()?
-                .flatten();
-            match next_order {
-                Some(next) if next - a.slot_order > 1 => a.slot_order + (next - a.slot_order) / 2,
-                Some(next) => {
-                    tx.execute(
-                        "UPDATE message SET slot_order = slot_order + ?1 WHERE session_id = ?2 AND slot_order >= ?3",
-                        params![SLOT_STEP, session_id, next],
-                    )?;
-                    a.slot_order + SLOT_STEP / 2
-                }
-                None => next_slot_order(&tx, session_id)?,
-            }
+    let Some(a) = load_row_by_id(&tx, after_message_id)? else {
+        return Err(DbError::Rejected(format!(
+            "折叠锚点消息 '{after_message_id}' 已不存在，拒绝写入过期摘要"
+        )));
+    };
+    if a.session_id != session_id {
+        return Err(DbError::Rejected(format!(
+            "折叠锚点消息 '{after_message_id}' 不属于会话 '{session_id}'，拒绝写入摘要"
+        )));
+    }
+    let next_order: Option<i64> = tx
+        .query_row(
+            "SELECT MIN(slot_order) FROM message WHERE session_id = ?1 AND slot_order > ?2",
+            params![session_id, a.slot_order],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    let slot_order = match next_order {
+        Some(next) if next - a.slot_order > 1 => a.slot_order + (next - a.slot_order) / 2,
+        Some(next) => {
+            tx.execute(
+                "UPDATE message SET slot_order = slot_order + ?1 WHERE session_id = ?2 AND slot_order >= ?3",
+                params![SLOT_STEP, session_id, next],
+            )?;
+            a.slot_order + SLOT_STEP / 2
         }
         None => next_slot_order(&tx, session_id)?,
     };

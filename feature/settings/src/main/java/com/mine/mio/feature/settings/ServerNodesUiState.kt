@@ -11,6 +11,7 @@ data class ServerNodeEditorState(
     val token: String = "",
     val hasExistingToken: Boolean = false,
     val testing: Boolean = false,
+    val saving: Boolean = false,
     val probeMessage: String? = null,
     val errorMessage: String? = null,
 )

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { ToolCatalogItem } from "@/api/configTypes";
 import {
@@ -8,7 +8,7 @@ import {
   ListRow,
   TactileSwitch,
 } from "@/designsystem";
-import { groupLocalToolCatalog, isCanonicalLocalToolGroup } from "@/shared";
+import { groupLocalToolCatalog } from "@/shared";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -27,6 +27,8 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
       activeSessionId: s.activeSessionId,
       activeWorkspaceId: s.activeWorkspaceId,
       sessions: s.sessions,
+      activeSubagents: s.activeSubagents,
+      viewedSubagent: s.viewedSubagent,
       globalConfig: s.globalConfig,
       workspaceConfigs: s.workspaceConfigs,
       draftConfigByWorkspace: s.draftConfigByWorkspace,
@@ -35,26 +37,49 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
   );
   const [catalog, setCatalog] = useState<ToolCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const activeClientRef = useRef(client);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    activeClientRef.current = client;
+  }, [client]);
+
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
 
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
   const enabledGroups = effectiveCfg.localTools ?? [];
-  const enabledLocalCount = enabledGroups.filter(isCanonicalLocalToolGroup).length;
   const isNewChatScope = !chat.activeSessionId;
+  const offlineExistingSession = !isNewChatScope && !client;
 
   useEffect(() => {
     if (!client) {
+      setCatalog([]);
       setLoading(false);
       return;
     }
     let cancelled = false;
+    setCatalog([]);
     setLoading(true);
+    onStatus(null, null);
     client
       .listToolCatalog()
       .then((items) => {
         if (!cancelled) setCatalog(items);
       })
-      .catch((e) => !cancelled && onStatus(null, e instanceof Error ? e.message : String(e)))
-      .finally(() => !cancelled && setLoading(false));
+      .catch((e) => {
+        if (!cancelled) {
+          setCatalog([]);
+          onStatus(null, e instanceof Error ? e.message : String(e));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -65,12 +90,41 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
     [catalog],
   );
 
+  const enabledGroupSet = useMemo(() => new Set(enabledGroups), [enabledGroups]);
+  const enabledLocalCount = useMemo(() => {
+    const counted = new Set<string>();
+    for (const sec of sections) {
+      for (const { meta } of sec.groups) {
+        if (enabledGroupSet.has(meta.id)) {
+          counted.add(meta.id);
+        }
+      }
+    }
+    return counted.size;
+  }, [sections, enabledGroupSet]);
+
   async function handleToggle(groupId: string, enabled: boolean) {
+    const startClient = client;
+    if (!isNewChatScope && !startClient) {
+      onStatus(null, "当前未连接到服务器节点，无法修改已有会话的工具配置");
+      return;
+    }
+    const latestEnabled = resolveEffectiveSessionConfig(useChatStore.getState()).localTools ?? [];
     const next = enabled
-      ? Array.from(new Set([...enabledGroups, groupId]))
-      : enabledGroups.filter((id) => id !== groupId);
+      ? Array.from(new Set([...latestEnabled, groupId]))
+      : latestEnabled.filter((id) => id !== groupId);
     onStatus(null, null);
-    await chat.updateSessionConfig(client, { localTools: next });
+    const saved = await chat.updateSessionConfig(startClient, { localTools: next });
+    if (
+      !mountedRef.current ||
+      activeClientRef.current !== startClient ||
+      useNodeStore.getState().client !== startClient
+    ) {
+      return;
+    }
+    if (!saved) {
+      onStatus(null, useChatStore.getState().bannerError || "保存本地工具配置失败");
+    }
   }
 
   if (loading) {
@@ -103,8 +157,8 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
         <CardGroup key={sec.id} title={sec.title} variant="inset" padding="list" divided>
           {sec.groups.map(({ meta, tools }) => {
             const Icon = AppIcons[meta.icon];
-            const checked = enabledGroups.includes(meta.id);
-            const unavailable = tools.length === 0 && !checked;
+            const checked = enabledGroupSet.has(meta.id);
+            const unavailable = offlineExistingSession || (tools.length === 0 && !checked);
             return (
               <ListRow
                 key={meta.id}

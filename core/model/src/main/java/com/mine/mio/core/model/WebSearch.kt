@@ -8,7 +8,7 @@ enum class WebSearchEngine(val label: String) {
 
 @Serializable
 data class WebSearchConnection(
-    val engine: WebSearchEngine,
+    val engine: WebSearchEngine = WebSearchEngine.ZHIPU,
     val apiKey: String = "",
     val instanceUrl: String = "",
     val zhipuEngine: String = "search_pro",
@@ -60,7 +60,7 @@ data class WebSearchSettings(val services: List<WebSearchService> = emptyList())
 }
 
 @Serializable
-data class WebSearchHit(val title: String, val url: String, val snippet: String, val publishedAt: String? = null)
+data class WebSearchHit(val title: String, val url: String, val snippet: String = "", val publishedAt: String? = null)
 
 @Serializable
 data class WebSearchQueryResult(val query: String, val results: List<WebSearchHit> = emptyList(), val error: String? = null)

@@ -89,21 +89,37 @@ export function applySnapshotPatch(
     isCurrent &&
     effectiveRunning &&
     prev.generatingSessions[sid] &&
-    prev.liveReply === null &&
     snap.liveReplyId &&
     !isReplyTerminated(sid, snap.liveReplyId) &&
     Array.isArray(snap.liveReplyParts) &&
     snap.liveReplyParts.length > 0
   ) {
-    // 若 live_state 已更新阶段但首帧分片在 activeSessionId 尚未落盘时错过，补齐缺席的 liveReply（不覆盖已有 liveReply）
-    patch.liveReply = {
-      sessionId: sid,
-      replyId: snap.liveReplyId,
-      parts: snap.liveReplyParts,
-      rev: snap.liveReplyRev ?? 0,
-      startedAt: Date.now(),
-      replacingMessageId: null,
-    };
+    const snapRev = snap.liveReplyRev ?? 0;
+    const sameLive =
+      prev.liveReply !== null &&
+      prev.liveReply.sessionId === sid &&
+      prev.liveReply.replyId === snap.liveReplyId;
+    if (prev.liveReply === null) {
+      // 若 live_state 已更新阶段但首帧分片在 activeSessionId 尚未落盘时错过，补齐缺席的 liveReply
+      patch.liveReply = {
+        sessionId: sid,
+        replyId: snap.liveReplyId,
+        parts: snap.liveReplyParts,
+        rev: snapRev,
+        startedAt: Date.now(),
+        replacingMessageId: null,
+      };
+    } else if (sameLive && snapRev > prev.liveReply.rev) {
+      // 若 watchSession 在途期间 live_state 推进了 liveState 版本号，允许同 replyId 严格单调向前自愈，消除永久流式冻结
+      patch.liveReply = {
+        sessionId: sid,
+        replyId: snap.liveReplyId,
+        parts: snap.liveReplyParts,
+        rev: snapRev,
+        startedAt: prev.liveReply.startedAt,
+        replacingMessageId: prev.liveReply.replacingMessageId,
+      };
+    }
   }
 
   const interactionsVersionCurrent =

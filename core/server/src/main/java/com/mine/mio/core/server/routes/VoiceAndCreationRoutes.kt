@@ -29,6 +29,7 @@ import com.mine.mio.core.server.api.VideoTaskDto
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondOutputStream
@@ -38,7 +39,6 @@ import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
-import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -65,7 +65,7 @@ private fun Route.installVoiceRoutes(services: MioServerServices, eventBus: Serv
         post("/asr/transcribe") {
             val repo = services.asr ?: return@post call.respondNotImplemented("asr")
             val body = call.receive<AsrTranscribeRequestDto>()
-            val audio = Base64.getDecoder().decode(body.audioBase64)
+            val audio = call.decodeBase64OrBadRequest(body.audioBase64, "audioBase64") ?: return@post
             try {
                 val text = repo.transcribe(
                     provider = body.provider,
@@ -130,9 +130,10 @@ private fun Route.installVoiceRoutes(services: MioServerServices, eventBus: Serv
         post("/gemini/replicate") {
             val repo = services.geminiVoices ?: return@post call.respondNotImplemented("geminiVoices")
             val body = call.receive<GeminiVoiceReplicateRequestDto>()
-            val dec = Base64.getDecoder()
+            val sampleBytes = call.decodeBase64OrBadRequest(body.sampleBase64, "sampleBase64") ?: return@post
+            val consentBytes = call.decodeBase64OrBadRequest(body.consentBase64, "consentBase64") ?: return@post
             try {
-                val created = repo.replicate(body.profile, body.name, dec.decode(body.sampleBase64), dec.decode(body.consentBase64))
+                val created = repo.replicate(body.profile, body.name, sampleBytes, consentBytes)
                 call.respond(GeminiVoiceDto(created.id, created.displayName, created.type))
             } catch (_: VoiceCreationUnconfirmed) {
                 call.respond(HttpStatusCode.Accepted, ApiError("VOICE_UNCONFIRMED", "复刻结果未知，请先获取云端音色并核对"))
@@ -238,7 +239,11 @@ private fun Route.installImageCreationRoutes(services: MioServerServices, eventB
                 val jobs = services.comfyImageJobs ?: return@get call.respondNotImplemented("comfyImageJobs")
                 val id = call.requirePathParam("id") ?: return@get
                 val owner = call.request.queryParameters["owner"].orEmpty()
-                val found = jobs.get(id, owner) ?: return@get call.respondNotFound("Image job '$id' not found")
+                val found = try {
+                    jobs.get(id, owner)
+                } catch (_: IllegalArgumentException) {
+                    null
+                } ?: return@get call.respondNotFound("Image job '$id' not found")
                 call.respond(found.toDto())
             }
             post("/{id}/resume") {
@@ -354,6 +359,8 @@ private fun Route.installVideoCreationRoutes(services: MioServerServices, eventB
                 val id = call.requirePathParam("id") ?: return@get
                 val task = svc.observe(id).first() ?: return@get call.respondNotFound("Video task '$id' not found")
                 val file = svc.file(task)?.takeIf { it.isFile } ?: return@get call.respondNotFound("Video file not ready")
+                call.response.header("X-Content-Type-Options", "nosniff")
+                call.response.header("Content-Security-Policy", FILE_RAW_CSP_HEADER)
                 call.respondOutputStream(ContentType.Video.MP4) {
                     withContext(Dispatchers.IO) {
                         file.inputStream().use { it.copyTo(this@respondOutputStream) }

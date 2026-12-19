@@ -82,8 +82,8 @@ data class AutomationTask(
     // 范围（锚）：决定投递或派生的目标
     // ASSISTANT = 指定助手下的会话 | GLOBAL = 全部会话
     // SESSION = 绑定既有会话（会话入口新建时固定）
-    val anchorType: String,  // "SESSION" | "ASSISTANT" | "GLOBAL"
-    val anchorId: String,   // 会话 id | 助手 id | ""
+    val anchorType: String = "GLOBAL",  // "SESSION" | "ASSISTANT" | "GLOBAL"
+    val anchorId: String = "",   // 会话 id | 助手 id | ""
     val execution: ExecutionKind = ExecutionKind.CHILD,
     // 模型、预设及工具是生效配置的便捷投影，完整配置见 resolvedConfig。
     val modelId: String = "",

@@ -53,6 +53,8 @@ internal class BrowserBridge(
     private var compatHostInstalled = false
     internal var compatToken: String = ""
         private set
+    internal var compatInstallMarker: String = ""
+        private set
     internal var compatRecvSlot: String = ""
         private set
     private var previousCompatRecvSlot: String = ""
@@ -129,13 +131,15 @@ internal class BrowserBridge(
         val liveUrl = compatCurrentUrl?.invoke()
         if (!liveUrl.isNullOrBlank() && extractHttpOrigin(liveUrl) == null) return false
         val token = compatToken
+        val marker = compatInstallMarker
         val recvSlot = compatRecvSlot
-        if (token.isEmpty() || recvSlot.isEmpty()) return false
+        if (token.isEmpty() || marker.isEmpty() || recvSlot.isEmpty()) return false
         val script = buildCompatInjectionScript(
             token = token,
             recvSlot = recvSlot,
             previousRecvSlot = previousCompatRecvSlot,
             coreScript = BrowserScriptBundle.loadCoreScript(),
+            installMarker = marker,
         )
         previousCompatRecvSlot = ""
         compatEvaluate?.invoke(script)
@@ -285,6 +289,7 @@ internal class BrowserBridge(
             previousCompatRecvSlot = compatRecvSlot
         }
         compatToken = "t_${randomHex(16)}"
+        compatInstallMarker = "m_${randomHex(8)}"
         compatRecvSlot = "__mioCompatRecv_${randomHex(12)}"
         compatSender = CompatSender(compatToken, compatRecvSlot)
     }
@@ -330,40 +335,61 @@ internal class BrowserBridge(
             recvSlot: String,
             previousRecvSlot: String = "",
             coreScript: String,
+            installMarker: String = "m_${randomHex(8)}",
         ): String {
             val tokLit = jsStringLiteral(token)
+            val markerLit = jsStringLiteral(installMarker)
             val slotLit = jsStringLiteral(recvSlot)
             val prevLit = jsStringLiteral(previousRecvSlot)
             val hostLit = jsStringLiteral(COMPAT_JS_INTERFACE)
             return """
                 (function(){
                   var token = $tokLit;
+                  var marker = $markerLit;
                   var recvSlot = $slotLit;
                   var prevSlot = $prevLit;
-                  if (globalThis.__mioCompatInstalled === token) return;
+                  if (globalThis.__mioCompatInstalled === marker || typeof globalThis[recvSlot] === 'function') return;
                   var host = globalThis[$hostLit];
                   if (!host || typeof host.post !== 'function') return;
                   if (prevSlot && prevSlot !== recvSlot) {
                     try { delete globalThis[prevSlot]; } catch (_) {}
                   }
-                  globalThis.__mioCompatInstalled = token;
+                  try {
+                    Object.defineProperty(globalThis, '__mioCompatInstalled', {
+                      value: marker,
+                      writable: false,
+                      enumerable: false,
+                      configurable: false
+                    });
+                  } catch (_) {}
                   var hasPrevBridge = Object.prototype.hasOwnProperty.call(globalThis, 'mineBrowser');
                   var prevBridge = globalThis.mineBrowser;
                   var hasPrevContent = Object.prototype.hasOwnProperty.call(globalThis, 'mineBrowserContent');
                   var prevContent = globalThis.mineBrowserContent;
+                  var recvFn = null;
                   var bridge = {
                     onmessage: null,
                     postMessage: function(data) {
-                      if (globalThis.__mioCompatInstalled !== token) return;
+                      if (!recvFn || globalThis[recvSlot] !== recvFn) return;
                       try { host.post(token, String(data)); } catch (_) {}
                     }
                   };
-                  globalThis[recvSlot] = function(expectedToken, data) {
-                    if (expectedToken !== token || globalThis.__mioCompatInstalled !== token) return;
+                  recvFn = function(expectedToken, data) {
+                    if (expectedToken !== token || globalThis[recvSlot] !== recvFn) return;
                     if (typeof bridge.onmessage === 'function') {
                       bridge.onmessage({ data: data });
                     }
                   };
+                  try {
+                    Object.defineProperty(globalThis, recvSlot, {
+                      value: recvFn,
+                      writable: false,
+                      enumerable: false,
+                      configurable: false
+                    });
+                  } catch (_) {
+                    return;
+                  }
                   globalThis.mineBrowser = bridge;
                   try {
                     $coreScript

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +22,7 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.SheetAction
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.AutomationKind
@@ -41,6 +43,14 @@ internal fun AutomationListContent(
 ) {
     var menuTaskId by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<AutomationTask?>(null) }
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(message) {
+        message?.let {
+            snackbar.show(it)
+            viewModel.consumeMessage()
+        }
+    }
 
     com.mine.mio.core.designsystem.component.LoadableListContent(
         loaded = loaded,

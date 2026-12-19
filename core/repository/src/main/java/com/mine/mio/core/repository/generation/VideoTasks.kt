@@ -156,8 +156,8 @@ class VideoTasks internal constructor(
     private suspend fun publish(row: VideoRow, url: String?, profile: VideoProfile? = null, key: String = "") {
         val metadata = try {
             works.publish(row.id) { file ->
-                if (profile?.protocol == VideoProtocol.COMFYUI) gateway.downloadFor(profile,key,requireNotNull(url),file)
-                else gateway.download(requireNotNull(url),file)
+                if (profile != null) gateway.downloadFor(profile, key, requireNotNull(url), file)
+                else gateway.download(requireNotNull(url), file)
             }
         } catch (cancel: CancellationException) { throw cancel }
         catch (_: Exception) {
