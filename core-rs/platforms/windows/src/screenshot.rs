@@ -18,6 +18,7 @@ mod imp {
     };
 
     const MAX_EDGE: u32 = 1280;
+    const MAX_CAPTURE_PIXELS: usize = 64_000_000;
     pub(crate) const MAX_KEEP: usize = 16;
 
     struct DcGuard(HDC);
@@ -51,11 +52,25 @@ mod imp {
         fs::create_dir_all(shot_dir)
             .map_err(|e| format!("无法创建截图目录 {}: {e}", shot_dir.display()))?;
         let (w_i32, h_i32) = primary_screen_size()?;
+        if w_i32 <= 0 || h_i32 <= 0 || w_i32 > 16_384 || h_i32 > 16_384 {
+            return Err(format!("屏幕尺寸非法或超出截屏上限：{w_i32}x{h_i32}"));
+        }
+        let pixel_count = (w_i32 as usize)
+            .checked_mul(h_i32 as usize)
+            .ok_or_else(|| format!("屏幕像素总数溢出：{w_i32}x{h_i32}"))?;
+        if pixel_count > MAX_CAPTURE_PIXELS {
+            return Err(format!(
+                "屏幕像素总数超出截屏内存上限（{w_i32}x{h_i32} = {pixel_count} > {MAX_CAPTURE_PIXELS}）"
+            ));
+        }
+        let rgb_len = pixel_count
+            .checked_mul(3)
+            .ok_or_else(|| "截屏 RGB 缓冲溢出".to_string())?;
         let w = w_i32 as u32;
         let h = h_i32 as u32;
 
         let bgra = capture_primary_bgra(w_i32, h_i32)?;
-        let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+        let mut rgb = Vec::with_capacity(rgb_len);
         let (pixels, _) = bgra.as_chunks::<4>();
         for px in pixels {
             rgb.push(px[2]); // R

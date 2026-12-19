@@ -53,17 +53,60 @@ mod imp {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    fn detect_windows_shell() -> &'static str {
-        static SHELL: OnceLock<&'static str> = OnceLock::new();
+    pub(crate) struct ResolvedWindowsShell {
+        pub(crate) exe_path: String,
+        pub(crate) is_pwsh: bool,
+    }
+
+    /// 解析可信绝对路径的 PowerShell 可执行文件（优先 `%ProgramFiles%\PowerShell\7\pwsh.exe` 与绝对 PATH 目录中的 `pwsh.exe`，
+    /// 否则固定回落 `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`），
+    /// 彻底杜绝 `CreateProcessW(NULL, "powershell.exe ...")` 搜索父进程当前目录导致的可执行文件劫持。
+    pub(crate) fn detect_windows_shell() -> &'static ResolvedWindowsShell {
+        static SHELL: OnceLock<ResolvedWindowsShell> = OnceLock::new();
         SHELL.get_or_init(|| {
+            if let Some(pf) = std::env::var_os("ProgramFiles") {
+                let candidate = std::path::PathBuf::from(pf)
+                    .join("PowerShell")
+                    .join("7")
+                    .join("pwsh.exe");
+                if candidate.is_file() {
+                    return ResolvedWindowsShell {
+                        exe_path: candidate.to_string_lossy().into_owned(),
+                        is_pwsh: true,
+                    };
+                }
+            }
             if let Ok(path_var) = std::env::var("PATH") {
                 for dir in std::env::split_paths(&path_var) {
-                    if dir.join("pwsh.exe").is_file() {
-                        return "pwsh.exe";
+                    if !dir.is_absolute() {
+                        continue;
+                    }
+                    let candidate = dir.join("pwsh.exe");
+                    if candidate.is_file() {
+                        return ResolvedWindowsShell {
+                            exe_path: candidate.to_string_lossy().into_owned(),
+                            is_pwsh: true,
+                        };
                     }
                 }
             }
-            "powershell.exe"
+            if let Some(sys_root) = std::env::var_os("SystemRoot") {
+                let win_ps = std::path::PathBuf::from(sys_root)
+                    .join("System32")
+                    .join("WindowsPowerShell")
+                    .join("v1.0")
+                    .join("powershell.exe");
+                if win_ps.is_file() {
+                    return ResolvedWindowsShell {
+                        exe_path: win_ps.to_string_lossy().into_owned(),
+                        is_pwsh: false,
+                    };
+                }
+            }
+            ResolvedWindowsShell {
+                exe_path: "powershell.exe".to_string(),
+                is_pwsh: false,
+            }
         })
     }
 
@@ -411,7 +454,7 @@ mod imp {
             } else {
                 "Low-IL 内核级沙箱隔离"
             };
-            if detect_windows_shell().eq_ignore_ascii_case("pwsh.exe") {
+            if detect_windows_shell().is_pwsh {
                 Some(format!("在工作区执行终端命令（当前环境：Windows PowerShell 7 / pwsh，支持 {mode}；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。"))
             } else {
                 Some(format!("在工作区执行终端命令（当前环境：Windows PowerShell 5.1，不支持 &&/|| 串联，多条命令请用 ; 分隔并结合 $?/$LASTEXITCODE；支持 {mode}；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。"))
@@ -424,7 +467,7 @@ mod imp {
         ) -> Result<SandboxSpawned, SandboxError> {
             let (root_canon, cwd_canon) = verify_contained_cwd(&spec.sandbox_root, &spec.cwd)?;
 
-            let shell = detect_windows_shell();
+            let shell = &detect_windows_shell().exe_path;
             // 经环境变量 `$env:MIO_SANDBOX_CWD` 传递工作目录，彻底杜绝 Unicode 智能弯引号（‘’）截断单引号字符串注入
             let wrapped = format!(
                 "$ProgressPreference='SilentlyContinue'; [Console]::InputEncoding=[System.Text.Encoding]::UTF8; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; try {{ Set-Location -LiteralPath $env:MIO_SANDBOX_CWD -ErrorAction Stop }} catch {{ try {{ New-PSDrive -Name MioSbx -PSProvider FileSystem -Root $env:MIO_SANDBOX_CWD -ErrorAction Stop | Out-Null; Set-Location 'MioSbx:\\' -ErrorAction SilentlyContinue }} catch {{}} }}; {}",
@@ -437,7 +480,7 @@ mod imp {
                 .flat_map(|u| u.to_le_bytes())
                 .collect();
             let encoded = base64::engine::general_purpose::STANDARD.encode(utf16_bytes);
-            let cmdline = format!("{shell} -NoProfile -NonInteractive -EncodedCommand {encoded}");
+            let cmdline = format!("\"{shell}\" -NoProfile -NonInteractive -EncodedCommand {encoded}");
 
             let (stdin_r, stdin_w) =
                 create_inheritable_pipe(true).map_err(SandboxError::LaunchFailed)?;
@@ -834,6 +877,14 @@ mod tests {
         assert!(!imp::is_allowed_windows_extra_env("PATH", r"C:\evil"));
         assert!(!imp::is_allowed_windows_extra_env("ComSpec", r"C:\evil\cmd.exe"));
         assert!(!imp::is_allowed_windows_extra_env("PSModulePath", r"C:\evil"));
+
+        let resolved = imp::detect_windows_shell();
+        let shell_path = std::path::Path::new(&resolved.exe_path);
+        assert!(
+            shell_path.is_absolute() && shell_path.is_file(),
+            "resolved shell must be an absolute existing binary: {}",
+            resolved.exe_path
+        );
     }
 
     #[cfg(target_os = "windows")]
