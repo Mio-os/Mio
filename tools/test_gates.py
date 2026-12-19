@@ -377,22 +377,25 @@ class HygieneH11ToH13Tests(unittest.TestCase):
                 'fn bad() {\n'
                 '    let _ = tokio::sync::mpsc::unbounded_channel::<u8>();\n'
                 '    let _ = std::process::Command::new("powershell.exe");\n'
+                '    while let Ok(Some(_chunk)) = resp.chunk().await {}\n'
                 '}\n'
                 '#[cfg(test)]\n'
                 'mod tests {\n'
                 '    fn ok_in_test() {\n'
                 '        let _ = tokio::sync::mpsc::unbounded_channel::<u8>();\n'
                 '        let _ = std::process::Command::new("powershell.exe");\n'
+                '        while let Ok(Some(_chunk)) = resp.chunk().await {}\n'
                 '    }\n'
                 '}\n',
                 encoding="utf-8",
             )
             errs: list[str] = []
             hg._check_rust_unbounded_channel_and_bare_win_shell(root, errs)
-            self.assertEqual(len(errs), 2, f"expected H12 + H13 errors, got: {errs}")
+            self.assertEqual(len(errs), 3, f"expected H12 + H13 + H14 errors, got: {errs}")
             joined = "\n".join(errs)
             self.assertIn("hygieneGate[H12]", joined)
             self.assertIn("hygieneGate[H13]", joined)
+            self.assertIn("hygieneGate[H14]", joined)
 
 
 if __name__ == "__main__":
