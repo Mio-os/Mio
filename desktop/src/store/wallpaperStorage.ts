@@ -46,13 +46,16 @@ export async function saveLocalWallpaperBlob(file: File): Promise<LoadedLocalWal
     size: file.size,
     updatedAt: Date.now(),
   };
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).put(record, WALLPAPER_KEY);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error("写入本地壁纸失败"));
-  });
-  db.close();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).put(record, WALLPAPER_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error("写入本地壁纸失败"));
+    });
+  } finally {
+    db.close();
+  }
   return {
     objectUrl: URL.createObjectURL(file),
     name: record.name,
@@ -63,13 +66,17 @@ export async function saveLocalWallpaperBlob(file: File): Promise<LoadedLocalWal
 export async function loadLocalWallpaperBlob(): Promise<LoadedLocalWallpaper | null> {
   try {
     const db = await openAssetsDb();
-    const rec = await new Promise<StoredWallpaperRecord | undefined>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readonly");
-      const req = tx.objectStore(STORE_NAME).get(WALLPAPER_KEY);
-      req.onsuccess = () => resolve(req.result as StoredWallpaperRecord | undefined);
-      req.onerror = () => reject(req.error ?? new Error("读取本地壁纸失败"));
-    });
-    db.close();
+    let rec: StoredWallpaperRecord | undefined;
+    try {
+      rec = await new Promise<StoredWallpaperRecord | undefined>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readonly");
+        const req = tx.objectStore(STORE_NAME).get(WALLPAPER_KEY);
+        req.onsuccess = () => resolve(req.result as StoredWallpaperRecord | undefined);
+        req.onerror = () => reject(req.error ?? new Error("读取本地壁纸失败"));
+      });
+    } finally {
+      db.close();
+    }
     if (!rec?.blob) return null;
     return {
       objectUrl: URL.createObjectURL(rec.blob),
@@ -84,13 +91,16 @@ export async function loadLocalWallpaperBlob(): Promise<LoadedLocalWallpaper | n
 export async function clearLocalWallpaperBlob(): Promise<void> {
   try {
     const db = await openAssetsDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_NAME, "readwrite");
-      tx.objectStore(STORE_NAME).delete(WALLPAPER_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error("清理本地壁纸失败"));
-    });
-    db.close();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).delete(WALLPAPER_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error("清理本地壁纸失败"));
+      });
+    } finally {
+      db.close();
+    }
   } catch {
     // ignore storage unavailability
   }

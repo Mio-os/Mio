@@ -371,9 +371,11 @@ export class HttpTransport {
   ): () => void {
     const controller = new AbortController();
     let lastSeq = 0;
+    let backoffMs = 500;
 
     (async () => {
       while (!controller.signal.aborted) {
+        let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
         try {
           const headers = this.headers(true, undefined, "text/event-stream");
           if (lastSeq > 0) headers["Last-Event-ID"] = String(lastSeq);
@@ -390,28 +392,42 @@ export class HttpTransport {
             throw new Error(`SSE HTTP ${resp.status}`);
           }
 
-          const reader = resp.body.getReader();
+          backoffMs = 500;
+          reader = resp.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
 
-          while (true) {
+          while (!controller.signal.aborted) {
             const { done, value } = await reader.read();
-            if (done) break;
+            if (done) {
+              buffer += decoder.decode();
+              break;
+            }
             buffer += decoder.decode(value, { stream: true });
             const frames = buffer.split(/\r?\n\r?\n/);
             buffer = frames.pop() ?? "";
             for (const frame of frames) {
+              if (controller.signal.aborted) break;
               const nextSeq = dispatchSseFrame(frame, lastSeq, onEvent);
               if (nextSeq !== null) lastSeq = nextSeq;
             }
           }
+          if (!controller.signal.aborted && buffer.trim().length > 0) {
+            const nextSeq = dispatchSseFrame(buffer, lastSeq, onEvent);
+            if (nextSeq !== null) lastSeq = nextSeq;
+          }
         } catch (err) {
           if (controller.signal.aborted) return;
           onError(err instanceof Error ? err : new Error(String(err)));
+        } finally {
+          if (reader) {
+            void reader.cancel().catch(() => {});
+          }
         }
 
         if (!controller.signal.aborted) {
-          await new Promise((r) => setTimeout(r, 2500));
+          await sleepAbortable(backoffMs, controller.signal);
+          backoffMs = Math.min(backoffMs * 2, 8000);
         }
       }
     })();
@@ -429,9 +445,11 @@ export class HttpTransport {
     onError: (err: Error) => void,
   ): () => void {
     const controller = new AbortController();
+    let backoffMs = 500;
 
     (async () => {
       while (!controller.signal.aborted) {
+        let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
         try {
           const url = this.resolveUrl(path);
           const resp = await fetch(url, {
@@ -445,46 +463,81 @@ export class HttpTransport {
             throw new Error(`Flow SSE HTTP ${resp.status}`);
           }
 
-          const reader = resp.body.getReader();
+          backoffMs = 500;
+          reader = resp.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
 
-          while (true) {
+          while (!controller.signal.aborted) {
             const { done, value } = await reader.read();
-            if (done) break;
+            if (done) {
+              buffer += decoder.decode();
+              break;
+            }
             buffer += decoder.decode(value, { stream: true });
             const frames = buffer.split(/\r?\n\r?\n/);
             buffer = frames.pop() ?? "";
             for (const frame of frames) {
-              let eventName = "";
-              let eventId: string | undefined;
-              const dataLines: string[] = [];
-              for (const rawLine of frame.split(/\r?\n/)) {
-                if (rawLine.startsWith("event:")) {
-                  eventName = rawLine.slice(6).trim();
-                } else if (rawLine.startsWith("id:")) {
-                  eventId = rawLine.slice(3).trim();
-                } else if (rawLine.startsWith("data:")) {
-                  dataLines.push(rawLine.slice(5).trimStart());
-                }
-              }
-              if (dataLines.length > 0) {
-                onFrame(eventName, dataLines.join("\n"), eventId);
-              }
+              if (controller.signal.aborted) break;
+              dispatchNamedSseFrame(frame, onFrame);
             }
+          }
+          if (!controller.signal.aborted && buffer.trim().length > 0) {
+            dispatchNamedSseFrame(buffer, onFrame);
           }
         } catch (err) {
           if (controller.signal.aborted) return;
           onError(err instanceof Error ? err : new Error(String(err)));
+        } finally {
+          if (reader) {
+            void reader.cancel().catch(() => {});
+          }
         }
 
         if (!controller.signal.aborted) {
-          await new Promise((r) => setTimeout(r, 2000));
+          await sleepAbortable(backoffMs, controller.signal);
+          backoffMs = Math.min(backoffMs * 2, 8000);
         }
       }
     })();
 
     return () => controller.abort();
+  }
+}
+
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function dispatchNamedSseFrame(
+  frame: string,
+  onFrame: (eventName: string, data: string, id?: string) => void,
+) {
+  let eventName = "";
+  let eventId: string | undefined;
+  const dataLines: string[] = [];
+  for (const rawLine of frame.split(/\r?\n/)) {
+    if (rawLine.startsWith("event:")) {
+      eventName = rawLine.slice(6).trim();
+    } else if (rawLine.startsWith("id:")) {
+      eventId = rawLine.slice(3).trim();
+    } else if (rawLine.startsWith("data:")) {
+      dataLines.push(rawLine.slice(5).trimStart());
+    }
+  }
+  if (dataLines.length > 0) {
+    onFrame(eventName, dataLines.join("\n"), eventId);
   }
 }
 
