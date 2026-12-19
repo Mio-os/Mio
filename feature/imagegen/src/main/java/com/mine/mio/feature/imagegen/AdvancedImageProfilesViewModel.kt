@@ -125,14 +125,26 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
             path = path.trim().ifBlank { protocol.defaultPath },
         )
         service.generate(AdvancedImageAccess(profile, apiKey.trim()), "绘制一枚蓝色圆点", null) { bytes ->
-            val file = java.io.File.createTempFile("profile-test-", ".tmp")
-            try {
-                file.outputStream().use { bytes.writeTo(it) }
-                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeFile(file.path, bounds)
-                check(bounds.outWidth > 0 && bounds.outHeight > 0)
-                "测试通过：${bounds.outWidth} × ${bounds.outHeight}"
-            } finally { file.delete() }
+            val buffer = java.io.ByteArrayOutputStream()
+            val limited = object : java.io.OutputStream() {
+                private var total = 0L
+                override fun write(b: Int) {
+                    total += 1
+                    check(total <= MAX_TEST_IMAGE_BYTES) { "测试图片超过 20 MB 上限" }
+                    buffer.write(b)
+                }
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    total += len
+                    check(total <= MAX_TEST_IMAGE_BYTES) { "测试图片超过 20 MB 上限" }
+                    buffer.write(b, off, len)
+                }
+            }
+            bytes.writeTo(limited)
+            val raw = buffer.toByteArray()
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
+            check(bounds.outWidth > 0 && bounds.outHeight > 0) { "返回内容不是有效图片" }
+            "测试通过：${bounds.outWidth} × ${bounds.outHeight}"
         }
     }
     private fun perform(notifySuccess: Boolean = false, markTesting: Boolean = false, block: suspend () -> String?) {
@@ -167,5 +179,6 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
 
     private companion object {
         const val TAG = "AdvancedImageProfilesVM"
+        const val MAX_TEST_IMAGE_BYTES = 20L * 1024L * 1024L
     }
 }

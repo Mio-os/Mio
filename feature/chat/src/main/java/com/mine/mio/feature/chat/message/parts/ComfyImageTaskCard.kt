@@ -25,8 +25,10 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.api.MioApi
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.generation.videoReceiptId
 import com.mine.mio.core.mediaview.MediaImageThumbnail
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.message.parts.richtext.ImagePreviewDialog
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -54,12 +56,23 @@ internal fun ComfyImageTaskCard(receipt: String, showImage: Boolean = true) {
         prepare = { ref?.let { media.previewUrl(it) } },
     )
     var open by remember(ref) { mutableStateOf(false) }
+    var resumeError by remember(id, job.state) { mutableStateOf<String?>(null) }
 
     ComfyImageTaskContent(
         status = comfyImageStatusText(job.state, job.detail),
         paused = job.state == "已暂停",
+        resumeError = resumeError,
         previewUrl = preview,
-        onResume = { scope.launch { service.resume(id, job.owner) } },
+        onResume = {
+            resumeError = null
+            scope.launch {
+                runSuspendCatching { service.resume(id, job.owner) }
+                    .onFailure { e ->
+                        MineLog.w("ComfyImageTaskCard", "继续查询图片任务失败: $id", e)
+                        resumeError = e.message?.takeIf(String::isNotBlank) ?: "继续查询失败"
+                    }
+            }
+        },
         onOpenImage = { open = true },
     )
     if (open && ref != null) ImagePreviewDialog(src = ref, onDismiss = { open = false })
@@ -69,6 +82,7 @@ internal fun ComfyImageTaskCard(receipt: String, showImage: Boolean = true) {
 private fun ComfyImageTaskContent(
     status: String,
     paused: Boolean,
+    resumeError: String? = null,
     previewUrl: String?,
     onResume: () -> Unit,
     onOpenImage: () -> Unit,
@@ -79,6 +93,13 @@ private fun ComfyImageTaskContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.textColors.secondary,
         )
+        if (!resumeError.isNullOrBlank()) {
+            Text(
+                text = resumeError,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         if (paused) TextButton(onClick = onResume) { Text("继续查询") }
         previewUrl?.let { url ->
             MediaImageThumbnail(

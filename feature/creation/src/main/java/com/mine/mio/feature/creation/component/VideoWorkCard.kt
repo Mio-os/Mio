@@ -30,10 +30,12 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.generation.VideoGenerationService
 import com.mine.mio.core.domain.generation.VideoTask
 import com.mine.mio.core.mediaview.MediaVideoPreview
 import com.mine.mio.core.mediaview.VideoThumbnail
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.creation.R
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -49,12 +51,15 @@ internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
     var file by remember(task.id, task.phase) { mutableStateOf<File?>(null) }
     var resolved by remember(task.id, task.phase) { mutableStateOf(false) }
     LaunchedEffect(task.id, task.phase) {
-        file = withContext(Dispatchers.IO) { service.file(task) }
+        file = runSuspendCatching { withContext(Dispatchers.IO) { service.file(task) } }
+            .onFailure { e -> MineLog.w("VideoWorkCard", "加载视频文件失败: ${task.id}", e) }
+            .getOrNull()
         resolved = true
     }
     var play by rememberSaveable(task.id) { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable(task.id) { mutableStateOf(false) }
+    var deleteError by remember(task.id) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val aspect = remember(task.width, task.height) {
         resolveCreationAspect(task.width, task.height, defaultVideoAspect)
@@ -94,7 +99,7 @@ internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
             }
             WorkOverlay(
                 sourceBadge = task.profileName,
-                prompt = task.prompt,
+                prompt = deleteError ?: task.prompt,
                 trailingBadge = durationText,
             )
         }
@@ -121,7 +126,17 @@ internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
             title = "删除视频作品？",
             message = "删除后本地视频文件无法恢复。",
             onDismiss = { confirmDelete = false },
-            onConfirm = { confirmDelete = false; scope.launch { service.removeWork(task.id) } },
+            onConfirm = {
+                confirmDelete = false
+                deleteError = null
+                scope.launch {
+                    runSuspendCatching { service.removeWork(task.id) }
+                        .onFailure { e ->
+                            MineLog.w("VideoWorkCard", "删除视频作品失败: ${task.id}", e)
+                            deleteError = e.message?.takeIf(String::isNotBlank) ?: "删除失败"
+                        }
+                }
+            },
         )
     }
 }

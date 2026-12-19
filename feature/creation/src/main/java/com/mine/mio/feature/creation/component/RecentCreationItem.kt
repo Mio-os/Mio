@@ -92,7 +92,7 @@ internal fun RecentCreationItem(
                     onFailure = { decodeFailed = true },
                 )
             }
-            WorkOverlay(sourceBadge = sourceBadge, prompt = requireNotNull(entry.creation).prompt)
+            WorkOverlay(sourceBadge = sourceBadge, prompt = entry.creation?.prompt.orEmpty())
         }
     }
 }

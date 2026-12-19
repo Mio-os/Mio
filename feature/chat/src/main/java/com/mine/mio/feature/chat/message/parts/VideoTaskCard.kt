@@ -18,9 +18,11 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.api.MioApi
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.generation.VideoPhase
 import com.mine.mio.core.domain.generation.videoReceiptId
 import com.mine.mio.core.mediaview.MediaVideoPreview
+import com.mine.mio.core.model.log.MineLog
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -37,6 +39,7 @@ internal fun VideoTaskCard(receipt: String) {
     val task = row ?: return
     val scope = rememberCoroutineScope()
     var playing by remember(id) { mutableStateOf(false) }
+    var resumeError by remember(id, task.phase) { mutableStateOf<String?>(null) }
     val playableFile = rememberStablePrepared<File>(
         ownerKey = task.id,
         service,
@@ -48,8 +51,18 @@ internal fun VideoTaskCard(receipt: String) {
     VideoTaskContent(
         status = videoTaskStatusText(task.phase.label, task.detail),
         paused = task.phase == VideoPhase.PAUSED,
+        resumeError = resumeError,
         playableSeconds = playableFile?.let { task.durationMs / 1000 },
-        onResume = { scope.launch { service.resume(id) } },
+        onResume = {
+            resumeError = null
+            scope.launch {
+                runSuspendCatching { service.resume(id) }
+                    .onFailure { e ->
+                        MineLog.w("VideoTaskCard", "继续查询视频任务失败: $id", e)
+                        resumeError = e.message?.takeIf(String::isNotBlank) ?: "继续查询失败"
+                    }
+            }
+        },
         onPlay = { playing = true },
     )
     if (playing && playableFile != null) MediaVideoPreview(playableFile) { playing = false }
@@ -59,6 +72,7 @@ internal fun VideoTaskCard(receipt: String) {
 private fun VideoTaskContent(
     status: String,
     paused: Boolean,
+    resumeError: String? = null,
     playableSeconds: Long?,
     onResume: () -> Unit,
     onPlay: () -> Unit,
@@ -72,6 +86,13 @@ private fun VideoTaskContent(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.textColors.secondary,
             )
+            if (!resumeError.isNullOrBlank()) {
+                Text(
+                    text = resumeError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             if (paused) TextButton(onClick = onResume) { Text("继续查询") }
         }
     }
