@@ -321,6 +321,7 @@ async fn delete_session_message(
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Ok(false) => not_found("Message not found"),
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(e) => internal_error(e.to_string()),
     }
 }

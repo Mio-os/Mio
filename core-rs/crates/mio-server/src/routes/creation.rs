@@ -123,6 +123,9 @@ async fn asr_transcribe(
     else {
         return bad_request("Invalid audioBase64 payload");
     };
+    if audio.is_empty() {
+        return bad_request("Empty audioBase64 payload");
+    }
     match state
         .kernel
         .creation_profiles()
@@ -586,36 +589,13 @@ async fn get_video_task_file(
         return not_found("Video file not ready");
     };
     let total_len = meta.len();
-    if let Some(range_raw) = headers
+    if let Some(range_header) = headers
         .get(axum::http::header::RANGE)
         .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("bytes="))
+        .filter(|s| s.starts_with("bytes="))
     {
-        let first = range_raw.split(',').next().unwrap_or("").trim();
-        let parsed = if let Some((s, e)) = first.split_once('-') {
-            if s.is_empty() {
-                e.parse::<u64>()
-                    .ok()
-                    .filter(|&n| n > 0 && total_len > 0)
-                    .map(|n| (total_len.saturating_sub(n), total_len - 1))
-            } else if let Ok(start) = s.parse::<u64>() {
-                if start >= total_len {
-                    None
-                } else if e.is_empty() {
-                    Some((start, total_len - 1))
-                } else {
-                    e.parse::<u64>()
-                        .ok()
-                        .filter(|&end| end >= start)
-                        .map(|end| (start, end.min(total_len - 1)))
-                }
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        let Some((start, end)) = parsed else {
+        let Some((start, end)) = mio_kernel::parse_single_byte_range(range_header, total_len)
+        else {
             return axum::response::Response::builder()
                 .status(StatusCode::RANGE_NOT_SATISFIABLE)
                 .header(X_CONTENT_TYPE_OPTIONS, "nosniff")

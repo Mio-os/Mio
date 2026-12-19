@@ -440,8 +440,9 @@ async fn auth_lock_avatar_handler(State(st): State<AuthRouterState>) -> Response
     if st.web_auth.hide_lock_profile() {
         return not_found("Lock profile avatar is hidden");
     }
-    match st.app.kernel.user_profile().read_avatar_bytes() {
-        Some(bytes) => {
+    let store = st.app.kernel.user_profile().clone();
+    match tokio::task::spawn_blocking(move || store.read_avatar_bytes()).await {
+        Ok(Some(bytes)) => {
             let (mime, force_attachment) =
                 crate::routes::files::detect_safe_image_headers(&bytes);
             let mut builder = axum::response::Response::builder()
@@ -463,7 +464,8 @@ async fn auth_lock_avatar_handler(State(st): State<AuthRouterState>) -> Response
             attach_protocol_header(&mut resp);
             resp
         }
-        None => not_found("User avatar not set"),
+        Ok(None) => not_found("User avatar not set"),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 

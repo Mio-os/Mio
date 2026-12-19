@@ -536,7 +536,7 @@ async fn list_session_checkpoints(
     let Some(mgr) = state.kernel.shadow_checkpoints().cloned() else {
         return Json(Vec::<mio_model::WorkspaceCheckpointDto>::new()).into_response();
     };
-    let limit = q.limit;
+    let limit = q.limit.clamp(1, 500);
     match tokio::task::spawn_blocking(move || mgr.list_for_session(&id, limit)).await {
         Ok(Ok(list)) => Json(list).into_response(),
         Ok(Err(e)) => internal_error(e),
