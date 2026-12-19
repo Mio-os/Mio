@@ -1,8 +1,20 @@
 use crate::registry::resolve_safe_path;
 use mio_model::{SkillFileEntry, SkillSummary};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
+
+const MAX_SKILL_TEXT_BYTES: usize = 2 * 1024 * 1024;
+const MAX_SKILL_FRONTMATTER_SCAN_BYTES: usize = 64 * 1024;
+const MAX_SKILL_SCAN_ENTRIES: usize = 10_000;
+
+fn read_text_bounded(path: &Path, max_bytes: usize) -> Option<String> {
+    let file = fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    file.take(max_bytes as u64).read_to_end(&mut buf).ok()?;
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
 
 /// `SKILL.md` 技能目录仓库：扫描 `<skills_root>/<skill_name>/SKILL.md`、解析 YAML Frontmatter 并供 `{{skill}}` 宏渲染。
 #[derive(Debug, Clone)]
@@ -36,7 +48,8 @@ impl SkillStore {
             let skill_md = dir.join("SKILL.md");
             let has_skill_md = skill_md.is_file();
             let description = if has_skill_md {
-                let raw = fs::read_to_string(&skill_md).unwrap_or_default();
+                let raw = read_text_bounded(&skill_md, MAX_SKILL_FRONTMATTER_SCAN_BYTES)
+                    .unwrap_or_default();
                 let (_parsed_name, desc) = parse_skill_frontmatter(&raw, &dir_name);
                 desc
             } else {
@@ -75,8 +88,11 @@ impl SkillStore {
         let mut entries = Vec::new();
         for item in rd.flatten() {
             let path = item.path();
-            let meta = item.metadata().ok();
-            let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
+            let meta = fs::symlink_metadata(&path).ok();
+            let is_dir = meta
+                .as_ref()
+                .map(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+                .unwrap_or(false);
             let size_bytes = if is_dir {
                 0
             } else {
@@ -163,7 +179,7 @@ impl SkillStore {
             rel_path
         };
         let target = resolve_safe_path(&base, rel).ok()?;
-        fs::read_to_string(target).ok()
+        read_text_bounded(&target, MAX_SKILL_TEXT_BYTES)
     }
 
     pub fn write_text(&self, name: &str, rel_path: &str, content: &str) -> Result<bool, String> {
@@ -208,20 +224,26 @@ fn scan_skill_dir_stats(dir: &Path) -> (i32, i64) {
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0);
+    let mut visited = 0usize;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(cur) = stack.pop() {
         let Ok(rd) = fs::read_dir(&cur) else {
             continue;
         };
         for item in rd.flatten() {
+            visited += 1;
+            if visited > MAX_SKILL_SCAN_ENTRIES {
+                return (file_count, latest_ms);
+            }
             let p = item.path();
-            if let Ok(meta) = item.metadata() {
+            if let Ok(meta) = fs::symlink_metadata(&p) {
                 if let Ok(mtime) = meta.modified() {
                     if let Ok(d) = mtime.duration_since(UNIX_EPOCH) {
                         latest_ms = latest_ms.max(d.as_millis() as i64);
                     }
                 }
-                if meta.is_dir() {
+                let ft = meta.file_type();
+                if !ft.is_symlink() && ft.is_dir() {
                     stack.push(p);
                 } else {
                     file_count += 1;
@@ -295,4 +317,30 @@ pub fn parse_skill_frontmatter(raw: &str, fallback_name: &str) -> (String, Strin
         }
     }
     (name, description)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skill_store_bounds_oversized_reads_and_parses_frontmatter_safely() {
+        let dir = std::env::temp_dir().join(format!("mio_skill_bound_{}", uuid::Uuid::new_v4()));
+        let store = SkillStore::new(&dir);
+        assert!(store.create("audit-skill").unwrap());
+        let big = format!(
+            "---\nname: audit-skill\ndescription: Bounded test\n---\n{}",
+            "x".repeat(MAX_SKILL_TEXT_BYTES + 1024)
+        );
+        fs::write(dir.join("audit-skill").join("SKILL.md"), big).unwrap();
+
+        let listed = store.list();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].description, "Bounded test");
+
+        let text = store.read_text("audit-skill", "SKILL.md").unwrap();
+        assert_eq!(text.len(), MAX_SKILL_TEXT_BYTES);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
