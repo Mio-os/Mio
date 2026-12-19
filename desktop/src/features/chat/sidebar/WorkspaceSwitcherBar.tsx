@@ -3,11 +3,14 @@ import type { HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes
 import type { Workspace } from "@/api/types";
 import {
   AppIcons,
+  Button,
   ConfirmDialog,
   EmptyState,
   EntityIcon,
+  FieldLabel,
   IconButton,
   ModalDialog,
+  TextInput,
 } from "@/designsystem";
 import { HostDirectoryBrowserPanel } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
@@ -402,15 +405,13 @@ export function WorkspaceSwitcherBar({
           onCreateDirectory={handleCreateSubdir}
           onClose={() => setCreateOpen(false)}
           topContent={
-            <label className="flex flex-col gap-1 text-[12px] text-[var(--mio-text-muted)]">
-              <span>工作区名称</span>
-              <input
+            <FieldLabel label="工作区名称">
+              <TextInput
                 value={wsName}
                 onChange={(e) => setWsName(e.target.value)}
                 placeholder="输入名称或点击下方目录自动填充"
-                className="w-full rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/60 px-3 py-2 text-[13px] text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
               />
-            </label>
+            </FieldLabel>
           }
           footer={
             <div className="flex items-center justify-between gap-3">
@@ -418,21 +419,17 @@ export function WorkspaceSwitcherBar({
                 {selectedPath || "请选择目录"}
               </span>
               <div className="flex shrink-0 items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCreateOpen(false)}
-                  className="mio-tactile cursor-pointer rounded-[10px] px-3 py-1.5 text-[12.5px] text-[var(--mio-text-muted)]"
-                >
+                <Button variant="ghost" size="sm" onClick={() => setCreateOpen(false)}>
                   取消
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
                   disabled={!wsName.trim() || !selectedPath.trim() || submittingWs}
                   onClick={() => void handleConfirmCreate()}
-                  className="mio-tactile cursor-pointer rounded-[10px] bg-[var(--mio-accent)] px-4 py-1.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)] disabled:opacity-45"
                 >
                   {submittingWs ? "创建中…" : "创建"}
-                </button>
+                </Button>
               </div>
             </div>
           }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { HostDirectoryEntry, HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
-import { AppIcons, EmptyState, IconButton } from "@/designsystem";
+import { AppIcons, Button, EmptyState, IconButton, TextInput } from "@/designsystem";
 
 interface HostDirectoryBrowserPanelProps {
   title: string;
@@ -225,7 +225,7 @@ export function HostDirectoryBrowserPanel({
       {showNewFolder && (
         <div className="flex flex-col gap-1.5 border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 px-4 py-2">
           <div className="flex items-center gap-2">
-            <input
+            <TextInput
               autoFocus
               value={folderName}
               onChange={(e) => {
@@ -240,16 +240,16 @@ export function HostDirectoryBrowserPanel({
                 }
               }}
               placeholder="输入新文件夹名"
-              className="min-w-0 flex-1 rounded-[9px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2.5 py-1.5 text-[12.5px] text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
+              className="min-w-0 flex-1 py-1.5 text-[12.5px]"
             />
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               disabled={!folderName.trim() || creating}
               onClick={() => void submitNewFolder()}
-              className="mio-tactile cursor-pointer rounded-[9px] bg-[var(--mio-accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--mio-accent-fg)] disabled:opacity-45"
             >
               创建
-            </button>
+            </Button>
           </div>
           {createError && (
             <div role="alert" className="text-[11.5px] text-[var(--mio-danger)]">
