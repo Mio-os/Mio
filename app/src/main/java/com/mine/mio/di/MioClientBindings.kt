@@ -16,6 +16,7 @@ import com.mine.mio.core.domain.command.SlashCommandContext
 import com.mine.mio.core.domain.command.SlashCommandRegistry
 import com.mine.mio.core.domain.command.SlashCommandResult
 import com.mine.mio.core.domain.command.SlashCommandSource
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.generation.AdvancedImageGenerationService
 import com.mine.mio.core.domain.generation.SimpleImageGenerationService
 import com.mine.mio.core.domain.greeting.GreetingSeeder
@@ -105,7 +106,7 @@ private class MioApiHistoryRuns(private val api: MioApi) : HistoryRuns {
             api.agent.presentation.terminalEvents.filter { it.sessionId == id }.map { Unit },
         ).onStart { emit(Unit) }
         return triggers.mapLatest {
-            runCatching { api.agent.queries.runs() }
+            runSuspendCatching { api.agent.queries.runs() }
                 .getOrDefault(emptyList())
                 .asSequence()
                 .filter { it.sessionId == id }
@@ -131,7 +132,7 @@ private class MioApiHistoryMessages(private val api: MioApi) : HistoryMessages {
             api.agent.presentation.terminalEvents.filter { it.sessionId == id }.map { Unit },
         ).onStart { emit(Unit) }
         return triggers.mapLatest {
-            runCatching { api.chat.messages.getTimeline(id).messages }
+            runSuspendCatching { api.chat.messages.getTimeline(id).messages }
                 .getOrDefault(emptyList())
                 .map(ChatMessage::toHistoryMessage)
         }.distinctUntilChanged()

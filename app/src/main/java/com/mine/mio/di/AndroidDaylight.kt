@@ -66,11 +66,15 @@ internal class DaylightCacheStore(private val file: File) {
     fun write(location: CachedCoarseLocation) {
         runCatching {
             file.parentFile?.mkdirs()
+            val encoded = json.encodeToString(CachedCoarseLocation.serializer(), location)
             val tmp = File(file.parentFile, "${file.name}.tmp")
-            tmp.writeText(json.encodeToString(CachedCoarseLocation.serializer(), location))
-            if (!tmp.renameTo(file)) {
-                file.writeText(tmp.readText())
-                tmp.delete()
+            try {
+                tmp.writeText(encoded)
+                if (!tmp.renameTo(file)) {
+                    file.writeText(encoded)
+                }
+            } finally {
+                if (tmp.exists()) runCatching { tmp.delete() }
             }
         }
     }
