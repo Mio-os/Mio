@@ -26,6 +26,7 @@ import com.mine.mio.core.model.TimelineWindow
 import com.mine.mio.core.model.TimelineWindowRequest
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.WorkspaceConfig
+import com.mine.mio.core.model.readStreamBounded
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.server.api.AppendUserDto
 import com.mine.mio.core.server.api.AttachmentRefQueryDto
@@ -178,7 +179,11 @@ internal class RemoteAssistantRepository(
         val file = java.io.File(value.removePrefix("file://"))
         if (!file.isFile || file.length() <= 0L) return value
         val ext = file.extension.lowercase().ifBlank { "jpg" }
-        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+        val bytes = runCatching {
+            withContext(Dispatchers.IO) {
+                file.inputStream().use { readStreamBounded(it, maxBytes = 10 * 1024 * 1024, label = "助手头像") }
+            }
+        }.getOrNull() ?: return value
         val uploaded = runCatching {
             client.postBytesForJson<NameDto>(
                 "/assistants/${enc(assistantId)}/asset/$kind?ext=${enc(ext)}",

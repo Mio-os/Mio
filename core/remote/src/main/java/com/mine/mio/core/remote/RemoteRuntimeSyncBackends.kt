@@ -25,6 +25,7 @@ import com.mine.mio.core.model.ToolExecutionMode
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.model.UserProfile
+import com.mine.mio.core.model.readStreamBounded
 import com.mine.mio.core.server.api.BackgroundJobSnapshotDto
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.IdListDto
@@ -120,7 +121,9 @@ internal class RemoteUserProfileRepository(
         }
         val file = File(avatar)
         if (!file.isFile) return
-        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+        val bytes = withContext(Dispatchers.IO) {
+            file.inputStream().use { readStreamBounded(it, maxBytes = 10 * 1024 * 1024, label = "用户头像") }
+        }
         val dto: UserProfileDto = client.postBytesForJson("/user-profile/avatar", bytes)
         applyDto(dto)
         profileFlow.refreshNow()
@@ -146,7 +149,17 @@ internal class RemoteUserProfileRepository(
             avatarCacheDir.mkdirs()
             val safeVer = dto.avatarVersion.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val target = File(avatarCacheDir, "avatar_$safeVer.jpg")
-            target.writeBytes(bytes)
+            val tmp = File(avatarCacheDir, "avatar_$safeVer.${System.nanoTime()}.tmp")
+            try {
+                tmp.writeBytes(bytes)
+                if (!tmp.renameTo(target)) {
+                    tmp.copyTo(target, overwrite = true)
+                    tmp.delete()
+                }
+            } catch (t: Throwable) {
+                tmp.delete()
+                throw t
+            }
             target
         }
         cachedAvatarVersion.set(dto.avatarVersion)
