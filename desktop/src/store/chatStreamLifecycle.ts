@@ -59,12 +59,17 @@ function cleanId(id?: string | null): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function recordBounded(map: Map<string, number>, key: string, tick: number): void {
+function recordBounded<V>(
+  map: Map<string, V>,
+  key: string,
+  value: V,
+  maxEntries = MAX_TERMINATED_ENTRIES,
+): void {
   if (map.has(key)) {
     map.delete(key);
   }
-  map.set(key, tick);
-  while (map.size > MAX_TERMINATED_ENTRIES) {
+  map.set(key, value);
+  while (map.size > maxEntries) {
     const oldest = map.keys().next().value;
     if (oldest === undefined) break;
     map.delete(oldest);
@@ -207,10 +212,15 @@ export function markRunTerminated(
     recordBounded(terminatedReplies, scopedKey(sid, cleanReply), tick);
   }
   const prev = lastTerminalBySession.get(sid);
-  lastTerminalBySession.set(sid, {
-    tick,
-    runId: cleanRun ?? (prev?.tick === tick ? prev.runId : null),
-  });
+  recordBounded(
+    lastTerminalBySession,
+    sid,
+    {
+      tick,
+      runId: cleanRun ?? (prev?.tick === tick ? prev.runId : null),
+    },
+    MAX_DOMAIN_SESSIONS,
+  );
   return tick;
 }
 
@@ -288,11 +298,16 @@ export function recordPendingSessionError(
   if (existing && cleanRun && existing.runId === cleanRun && existing.message) {
     return;
   }
-  pendingErrorBySession.set(sid, {
-    message: cleanMsg,
-    runId: cleanRun,
-    tick: Math.max(logicalTick, 1),
-  });
+  recordBounded(
+    pendingErrorBySession,
+    sid,
+    {
+      message: cleanMsg,
+      runId: cleanRun,
+      tick: Math.max(logicalTick, 1),
+    },
+    MAX_DOMAIN_SESSIONS,
+  );
 }
 
 export function clearPendingSessionError(sid: string): void {
