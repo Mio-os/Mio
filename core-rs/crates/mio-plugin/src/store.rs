@@ -92,7 +92,7 @@ impl PluginStore {
                         String::new()
                     } else {
                         match crate::host_bridge::safe_plugin_entry(&dir, &manifest.entry) {
-                            Ok(p) => fs::read_to_string(p).unwrap_or_default(),
+                            Ok(p) => read_plugin_script_bounded(&p).unwrap_or_default(),
                             Err(e) => {
                                 tracing::warn!(plugin_id = %manifest.id, error = %e, "插件入口脚本路径被拒绝");
                                 String::new()
@@ -473,7 +473,7 @@ impl PluginStore {
             String::new()
         } else {
             match crate::host_bridge::safe_plugin_entry(&target_dir, &manifest.entry) {
-                Ok(p) => fs::read_to_string(p).unwrap_or_default(),
+                Ok(p) => read_plugin_script_bounded(&p).unwrap_or_default(),
                 Err(e) => {
                     tracing::warn!(plugin_id = %manifest.id, error = %e, "安装后读取插件入口脚本路径被拒绝");
                     String::new()
@@ -659,6 +659,25 @@ impl PluginStore {
         let mime = plugin_ui_asset_mime(&target);
         Ok((bytes, mime))
     }
+}
+
+const MAX_PLUGIN_ENTRY_SCRIPT_BYTES: u64 = 8 * 1024 * 1024;
+
+fn read_plugin_script_bounded(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let file = fs::File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > MAX_PLUGIN_ENTRY_SCRIPT_BYTES {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity((meta.len() as usize).min(MAX_PLUGIN_ENTRY_SCRIPT_BYTES as usize));
+    file.take(MAX_PLUGIN_ENTRY_SCRIPT_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if (bytes.len() as u64) > MAX_PLUGIN_ENTRY_SCRIPT_BYTES {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
 }
 
 #[cfg(test)]

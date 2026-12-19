@@ -124,8 +124,17 @@ pub(crate) fn apply_pending_restore_before_open(
     if !ready_file.is_file() {
         return Ok(0);
     }
+    const MAX_READY_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
     let payload_dir = pending_root.join("payload");
-    let raw = fs::read(&ready_file).map_err(|e| format!("读取待恢复清单失败：{e}"))?;
+    let ready_f = File::open(&ready_file).map_err(|e| format!("读取待恢复清单失败：{e}"))?;
+    let mut raw = Vec::new();
+    ready_f
+        .take(MAX_READY_MANIFEST_BYTES + 1)
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("读取待恢复清单失败：{e}"))?;
+    if (raw.len() as u64) > MAX_READY_MANIFEST_BYTES {
+        return Err("待恢复清单超过 4 MiB 安全上限，已拒绝加载".to_string());
+    }
     let rel_paths: Vec<String> =
         serde_json::from_slice(&raw).map_err(|e| format!("解析待恢复清单失败：{e}"))?;
     let count = apply_staged_files_with_rollback(&payload_dir, target_dir, databases_dir, &rel_paths)?;

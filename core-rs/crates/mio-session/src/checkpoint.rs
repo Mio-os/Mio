@@ -5,6 +5,25 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_CHECKPOINT_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
+const MAX_CHECKPOINT_JSON_BYTES: u64 = 2 * 1024 * 1024;
+
+fn read_checkpoint_bounded(path: &Path) -> Option<RunCheckpoint> {
+    use std::io::Read;
+    let file = fs::File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > MAX_CHECKPOINT_JSON_BYTES {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity((meta.len() as usize).min(MAX_CHECKPOINT_JSON_BYTES as usize));
+    file.take(MAX_CHECKPOINT_JSON_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if (bytes.len() as u64) > MAX_CHECKPOINT_JSON_BYTES {
+        return None;
+    }
+    serde_json::from_slice(&bytes).ok()
+}
+
 /// 步级持久化检查点仓库（`<root>/checkpoints/<run_id>.json`），支持进程意外重启后的中断识别与续跑。
 #[derive(Debug, Clone)]
 pub struct CheckpointStore {
@@ -39,8 +58,7 @@ impl CheckpointStore {
 
     pub fn load(&self, run_id: &str) -> Option<RunCheckpoint> {
         let safe = sanitize_id(run_id).ok()?;
-        let raw = fs::read_to_string(self.dir.join(format!("{safe}.json"))).ok()?;
-        serde_json::from_str(&raw).ok()
+        read_checkpoint_bounded(&self.dir.join(format!("{safe}.json")))
     }
 
     pub fn list_all(&self) -> Vec<RunCheckpoint> {
@@ -53,10 +71,8 @@ impl CheckpointStore {
             if path.extension().and_then(|s| s.to_str()) != Some("json") {
                 continue;
             }
-            if let Ok(raw) = fs::read_to_string(&path) {
-                if let Ok(cp) = serde_json::from_str::<RunCheckpoint>(&raw) {
-                    out.push(cp);
-                }
+            if let Some(cp) = read_checkpoint_bounded(&path) {
+                out.push(cp);
             }
         }
         out.sort_by_key(|a| std::cmp::Reverse(a.updated_at));
