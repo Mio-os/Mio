@@ -12,6 +12,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -27,6 +28,7 @@ internal class AgentLiveUpdateAvatarCache(
     private val cache = LruCache<String, Bitmap>(CACHE_SIZE)
     private val missing = ConcurrentHashMap<String, Long>()
     private val loading = ConcurrentHashMap.newKeySet<String>()
+    private val generation = AtomicLong(0L)
 
     fun resolve(path: String): Bitmap? {
         if (path.isBlank()) return null
@@ -36,10 +38,15 @@ internal class AgentLiveUpdateAvatarCache(
             missing.remove(path, failedAt)
         }
         cache.get(path)?.let { return it }
+        val epoch = generation.get()
         if (loading.add(path)) {
             scope.launch(Dispatchers.IO) {
                 try {
                     val decoded = decodeCircular(path)
+                    if (generation.get() != epoch) {
+                        decoded?.recycle()
+                        return@launch
+                    }
                     if (decoded != null) {
                         missing.remove(path)
                         cache.put(path, decoded)
@@ -56,6 +63,7 @@ internal class AgentLiveUpdateAvatarCache(
     }
 
     fun clear() {
+        generation.incrementAndGet()
         cache.evictAll()
         missing.clear()
         loading.clear()

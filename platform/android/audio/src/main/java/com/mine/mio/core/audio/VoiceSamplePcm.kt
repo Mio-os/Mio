@@ -56,7 +56,10 @@ internal class VoiceSamplePcm(private val kind: VoiceSampleKind) {
                         buffer.get()
                         (buffer.get().toInt() and 255) or (buffer.get().toInt() shl 8)
                     }
-                    AudioFormat.ENCODING_PCM_FLOAT -> (buffer.float.coerceIn(-1f, 1f) * 32767).roundToInt()
+                    AudioFormat.ENCODING_PCM_FLOAT -> {
+                        val f = buffer.float
+                        if (f.isFinite()) (f.coerceIn(-1f, 1f) * 32767).roundToInt() else 0
+                    }
                     else -> buffer.int shr 16
                 }
             }
