@@ -47,7 +47,7 @@ internal fun ProviderTemplateSheet(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(bottom = Dimens.spacingXl),
             ) {
-                items(ProviderTemplate.entries, key = { it.name }) { template ->
+                items(ProviderTemplate.entries, key = { it.id }) { template ->
                     ProviderTemplateRow(template, onClick = { onSelect(template) })
                 }
             }
@@ -68,9 +68,13 @@ private fun ProviderTemplateRow(template: ProviderTemplate, onClick: () -> Unit)
                 style = iconSpec.style,
             )
         },
-        headlineContent = { Text(template.channel?.title ?: providerTypeName(template.type)) },
+        headlineContent = { Text(template.label) },
         supportingContent = {
-            Text(template.type.defaultPath, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                template.path.ifBlank { template.type.defaultPath },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         },
     )
 }

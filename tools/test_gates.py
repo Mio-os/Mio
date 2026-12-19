@@ -610,6 +610,132 @@ class GardenerAndEntropyTests(unittest.TestCase):
         self.assertEqual(ent["overCapCount"], 0, f"files over hard cap: {ent['overCapFiles']}")
 
 
+class ProviderCatalogCodegenTests(unittest.TestCase):
+    def test_provider_catalog_live_green_and_catches_kotlin_ts_and_schema_drift(self) -> None:
+        import copy
+        import json
+        import shutil
+        import subprocess
+
+        codegen_dir = str(REPO_ROOT / "tools" / "codegen")
+        if codegen_dir not in sys.path:
+            sys.path.insert(0, codegen_dir)
+        import generate_provider_catalog as gpc
+
+        # Positive 1: live repo passes validator + generated Kotlin/TS byte-for-byte freshness
+        errs, stats = gpc.verify_provider_catalog(REPO_ROOT)
+        self.assertEqual(errs, [], f"live providerCatalogGate failed: {errs}")
+        self.assertEqual(stats["protocols"], 5)
+        self.assertEqual(stats["presets"], 11)
+        self.assertGreaterEqual(stats["templates"], 9)
+        self.assertLessEqual(stats["kotlinLines"], 480)
+
+        # Positive 2: CLI `--check` exits 0
+        proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "tools" / "codegen" / "generate_provider_catalog.py"), "--check"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(proc.returncode, 0, f"CLI --check failed: {proc.stderr}")
+
+        # Negative tests in isolated temp workspace (never mutating live repo)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in (gpc.CATALOG_REL, gpc.RUST_PROVIDER_REL, gpc.RUST_DIALECT_REL, gpc.RUST_DIALECT_CODEC_REL):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REPO_ROOT / rel, dst)
+
+            gen_errs, _ = gpc.generate_provider_catalog(root)
+            self.assertEqual(gen_errs, [])
+            chk_errs, _ = gpc.verify_provider_catalog(root)
+            self.assertEqual(chk_errs, [])
+
+            # Negative 1: tampered generated Kotlin file MUST fail non-empty
+            kt_path = root / gpc.OUT_KT_REL
+            kt_orig = kt_path.read_text(encoding="utf-8")
+            kt_path.write_text(kt_orig + "// tampered\n", encoding="utf-8", newline="\n")
+            kt_errs, _ = gpc.verify_provider_catalog(root)
+            self.assertTrue(any("ProviderCatalogGenerated.kt" in e for e in kt_errs), f"expected Kotlin drift error, got {kt_errs}")
+            kt_path.write_text(kt_orig, encoding="utf-8", newline="\n")
+
+            # Negative 2: tampered generated TS file MUST fail non-empty
+            ts_path = root / gpc.OUT_TS_REL
+            ts_orig = ts_path.read_text(encoding="utf-8")
+            ts_path.write_text(ts_orig + "// tampered\n", encoding="utf-8", newline="\n")
+            ts_errs, _ = gpc.verify_provider_catalog(root)
+            self.assertTrue(any("providerCatalog.generated.ts" in e for e in ts_errs), f"expected TS drift error, got {ts_errs}")
+            ts_path.write_text(ts_orig, encoding="utf-8", newline="\n")
+
+            # Negative 3: invalid presetId, URL drift vs provider.rs, zero positive int, and duplicate template ID
+            live_cat = json.loads((root / gpc.CATALOG_REL).read_text(encoding="utf-8"))
+
+            bad_preset = copy.deepcopy(live_cat)
+            bad_preset["providerTemplates"][0]["presetId"] = "nonexistent_preset_2099"
+            bad_preset_errs = gpc.validate_catalog(bad_preset, root=root)
+            self.assertTrue(any("nonexistent_preset_2099" in e for e in bad_preset_errs), f"missed bad presetId: {bad_preset_errs}")
+
+            bad_url = copy.deepcopy(live_cat)
+            bad_url["protocolMeta"]["Google"]["defaultBaseUrl"] = "https://generativelanguage.googleapis.com"
+            bad_url_errs = gpc.validate_catalog(bad_url, root=root)
+            self.assertTrue(any("provider.rs" in e for e in bad_url_errs), f"missed Rust URL drift: {bad_url_errs}")
+
+            bad_patch = copy.deepcopy(live_cat)
+            bad_patch["dialectPresets"][0]["patch"]["thinkingBudgetTokens"] = 0
+            bad_patch["dialectPresets"][0]["patch"]["hallucinatedFlag"] = True
+            bad_patch_errs = gpc.validate_catalog(bad_patch, root=root)
+            self.assertTrue(any("thinkingBudgetTokens" in e for e in bad_patch_errs), f"missed zero budget: {bad_patch_errs}")
+            self.assertTrue(any("hallucinatedFlag" in e for e in bad_patch_errs), f"missed unknown key: {bad_patch_errs}")
+
+            dup_tpl = copy.deepcopy(live_cat)
+            dup_tpl["providerTemplates"].append(copy.deepcopy(dup_tpl["providerTemplates"][0]))
+            dup_errs = gpc.validate_catalog(dup_tpl, root=root)
+            self.assertTrue(any("重复" in e for e in dup_errs), f"missed duplicate template id: {dup_errs}")
+
+            # Negative 4: overlapping per-protocol modelCapabilities & duplicate protocol within entry
+            overlap_cap = copy.deepcopy(live_cat)
+            overlap_cap["modelCapabilities"].append({
+                "matchKind": "prefix", "pattern": "gemini-3", "protocols": ["Google"],
+                "geminiGeneration": "3+", "claudeThinkingClass": None,
+                "supportsInMemoryCacheRetention": False, "recommendedPresetId": None,
+            })
+            overlap_errs = gpc.validate_catalog(overlap_cap, root=root)
+            self.assertTrue(any("同协议重复规则" in e and "gemini-3" in e for e in overlap_errs), f"missed overlap: {overlap_errs}")
+
+            dup_proto_cap = copy.deepcopy(live_cat)
+            dup_proto_cap["modelCapabilities"][0]["protocols"] = ["OpenAIResponses", "OpenAIResponses"]
+            dup_proto_errs = gpc.validate_catalog(dup_proto_cap, root=root)
+            self.assertTrue(any("重复协议" in e for e in dup_proto_errs), f"missed duplicate protocol: {dup_proto_errs}")
+
+            # Negative 5: bootstrapSeed drift, non-bool patch flag, blank anthropicVersion, uppercase host
+            seed_drift = copy.deepcopy(live_cat)
+            seed_drift["providerTemplates"][0]["bootstrapSeed"] = True
+            self.assertTrue(any("bootstrapSeed" in e for e in gpc.validate_catalog(seed_drift, root=root)))
+
+            dirty_types = copy.deepcopy(live_cat)
+            dirty_types["dialectPresets"][0]["patch"]["sendStreamOptions"] = "true"
+            dirty_types["dialectPresets"][0]["patch"]["anthropicVersion"] = "   "
+            dirty_types["officialVideoChannels"]["dashscope"]["hosts"].append("BadHost.Example.COM")
+            dirty_errs = gpc.validate_catalog(dirty_types, root=root)
+            self.assertTrue(any("sendStreamOptions" in e for e in dirty_errs), f"missed non-bool: {dirty_errs}")
+            self.assertTrue(any("anthropicVersion" in e for e in dirty_errs), f"missed blank anthropicVersion: {dirty_errs}")
+            self.assertTrue(any("dashscope.hosts" in e for e in dirty_errs), f"missed uppercase host: {dirty_errs}")
+
+            # Negative 6: unparseable Rust provider.rs & dialect.rs MUST fail closed
+            prov_rs = root / gpc.RUST_PROVIDER_REL
+            dial_rs = root / gpc.RUST_DIALECT_REL
+            prov_orig, dial_orig = prov_rs.read_text(encoding="utf-8"), dial_rs.read_text(encoding="utf-8")
+            prov_rs.write_text("// broken rust provider\n", encoding="utf-8")
+            dial_rs.write_text("// broken rust dialect\n", encoding="utf-8")
+            fc_errs = gpc.validate_catalog(live_cat, root=root, require_rust_sources=True)
+            self.assertTrue(any("default_base_url" in e and "fail-closed" in e for e in fc_errs), f"missed provider.rs fail-closed: {fc_errs}")
+            self.assertTrue(any("KNOWN_DIALECT_PATCH_KEYS" in e and "fail-closed" in e for e in fc_errs), f"missed dialect.rs fail-closed: {fc_errs}")
+            prov_rs.write_text(prov_orig, encoding="utf-8")
+            dial_rs.write_text(dial_orig, encoding="utf-8")
+
+
 if __name__ == "__main__":
     import test_doc_gardener
     import test_qa_v3_gates

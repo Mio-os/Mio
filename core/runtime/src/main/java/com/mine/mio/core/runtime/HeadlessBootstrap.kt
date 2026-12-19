@@ -12,8 +12,7 @@ import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
-import com.mine.mio.core.model.Provider
-import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.ProviderCatalogGenerated
 import com.mine.mio.core.model.StartupSnapshot
 import com.mine.mio.core.model.log.MineLog
 import java.util.concurrent.TimeUnit
@@ -120,12 +119,7 @@ class HeadlessBootstrap(
     }
 
     private object BuiltinSeeds {
-        val providers = listOf(
-            Provider("p2", "Claude", ProviderType.Claude, baseUrl = ProviderType.Claude.defaultBaseUrl, path = ProviderType.Claude.defaultPath),
-            Provider("p1", "OpenAI", ProviderType.OpenAI, baseUrl = ProviderType.OpenAI.defaultBaseUrl, path = ProviderType.OpenAI.defaultPath),
-            Provider("p3", "Gemini", ProviderType.Google, enabled = false, baseUrl = ProviderType.Google.defaultBaseUrl, path = ProviderType.Google.defaultPath),
-            Provider("p4", "DeepSeek", ProviderType.OpenAI, baseUrl = "https://api.deepseek.com", path = ProviderType.OpenAI.defaultPath),
-        )
+        val providers = ProviderCatalogGenerated.bootstrapSeedProviders()
         val assistants = listOf(
             Assistant(DEFAULT_ASSISTANT_ID, "默认助手", "默"),
         )

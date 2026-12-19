@@ -1,3 +1,8 @@
+import {
+  DEFAULT_PATH_BY_TYPE_GENERATED,
+  PROVIDER_PROTOCOL_ORDER,
+  PROVIDER_TYPE_LABELS_GENERATED,
+} from "@/api/generated/providerCatalog.generated";
 import type { Provider, ProviderType } from "@/api/types";
 import {
   AppIcons,
@@ -7,22 +12,16 @@ import {
   TactileSwitch,
   TextInput,
 } from "@/designsystem";
-import { DEFAULT_BASE_URL_BY_TYPE, PROVIDER_TEMPLATES } from "./providerTemplates";
+import {
+  DEFAULT_BASE_URL_BY_TYPE,
+  initialProtocolConfigForTemplate,
+  PROVIDER_TEMPLATES,
+} from "./providerTemplates";
 
-const PROVIDER_TYPES: ProviderType[] = [
-  "OpenAI",
-  "OpenAIResponses",
-  "Google",
-  "GeminiInteractions",
-  "Claude",
-];
+const PROVIDER_TYPES: readonly ProviderType[] = PROVIDER_PROTOCOL_ORDER;
 
 export const PROVIDER_TYPE_LABELS: Record<ProviderType, string> = {
-  OpenAI: "OpenAI Chat Completions",
-  OpenAIResponses: "OpenAI Responses",
-  Google: "Google Gemini",
-  GeminiInteractions: "Google Gemini (Interactions)",
-  Claude: "Anthropic Claude",
+  ...PROVIDER_TYPE_LABELS_GENERATED,
 };
 
 interface ProviderConfigFormProps {
@@ -37,7 +36,7 @@ interface ProviderConfigFormProps {
   onSave: () => void;
 }
 
-/** 通用提供商右侧「提供商配置」表单（6 套快捷模板 + 已保存协议只读锁 + 独立启停）。 */
+/** 通用提供商右侧「提供商配置」表单（单源目录快捷模板 + 已保存协议只读锁 + 独立启停）。 */
 export function ProviderConfigForm({
   draft,
   isSavedProvider,
@@ -65,6 +64,7 @@ export function ProviderConfigForm({
                   type: tpl.type,
                   baseUrl: tpl.baseUrl,
                   path: tpl.path,
+                  protocolConfig: initialProtocolConfigForTemplate(tpl),
                 })
               }
               className="mio-tactile mio-pressable cursor-pointer rounded-[8px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-2.5 py-1 text-[11.5px] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
@@ -93,6 +93,7 @@ export function ProviderConfigForm({
                 ...draft,
                 type: nextType,
                 baseUrl: DEFAULT_BASE_URL_BY_TYPE[nextType] ?? draft.baseUrl ?? "",
+                protocolConfig: "",
               });
             }}
             className="disabled:opacity-60"
@@ -111,7 +112,7 @@ export function ProviderConfigForm({
           <TextInput
             value={draft.baseUrl ?? ""}
             onChange={(e) => onChangeDraft({ ...draft, baseUrl: e.target.value })}
-            placeholder="https://api.openai.com/v1"
+            placeholder={DEFAULT_BASE_URL_BY_TYPE[draft.type] ?? DEFAULT_BASE_URL_BY_TYPE.OpenAI}
             mono
           />
         </FieldLabel>
@@ -119,7 +120,9 @@ export function ProviderConfigForm({
           <TextInput
             value={draft.path ?? ""}
             onChange={(e) => onChangeDraft({ ...draft, path: e.target.value })}
-            placeholder="/chat/completions"
+            placeholder={
+              DEFAULT_PATH_BY_TYPE_GENERATED[draft.type] ?? DEFAULT_PATH_BY_TYPE_GENERATED.OpenAI
+            }
             mono
           />
         </FieldLabel>

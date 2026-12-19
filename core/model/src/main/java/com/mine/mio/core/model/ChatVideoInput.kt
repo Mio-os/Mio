@@ -7,25 +7,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import java.net.URI
 
 enum class ChatChannelPreset(val title: String, val baseUrl: String) {
-    DashScope("阿里云", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
-    Ark("火山方舟", "https://ark.cn-beijing.volces.com/api/v3"),
+    DashScope(ProviderCatalogGenerated.dashScopeTitle, ProviderCatalogGenerated.dashScopeBaseUrl),
+    Ark(ProviderCatalogGenerated.arkTitle, ProviderCatalogGenerated.arkBaseUrl),
 }
 
 enum class VideoInputMode { Auto, Disabled, Enabled }
 enum class VideoInputFormat { ChatVideoUrl, GeminiInline }
-
-private val dashScopeHosts = setOf(
-    "dashscope.aliyuncs.com",
-    "dashscope-intl.aliyuncs.com",
-    "dashscope-us.aliyuncs.com",
-    "cn-hongkong.dashscope.aliyuncs.com",
-)
-private val workspaceHost = Regex(
-    "[a-z0-9][a-z0-9-]*[.](cn-beijing|cn-hongkong|ap-southeast-1|us-east-1|ap-northeast-1)[.]maas[.]aliyuncs[.]com",
-)
-private val dashScopeVideoModels = setOf("qwen3.8-max", "qwen3-vl-plus")
-private val arkVideoModels = setOf("doubao-seed-2-1-pro-260915")
-private val geminiVideoModels = setOf("gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro")
 
 private fun Provider.parsedEndpoint(): URI? =
     runCatching { URI(requestEndpoint()) }.getOrNull()
@@ -37,17 +24,18 @@ private fun Provider.officialChannel(): ChatChannelPreset? {
     ) return null
     val host = endpoint.host?.lowercase() ?: return null
     return when {
-        endpoint.rawPath == "/compatible-mode/v1/chat/completions" &&
-            (host in dashScopeHosts || workspaceHost.matches(host)) -> ChatChannelPreset.DashScope
-        host == "ark.cn-beijing.volces.com" &&
-            endpoint.rawPath == "/api/v3/chat/completions" -> ChatChannelPreset.Ark
+        endpoint.rawPath == ProviderCatalogGenerated.dashScopeChatCompletionsPath &&
+            (ProviderCatalogGenerated.isDashScopeHost(host) ||
+                ProviderCatalogGenerated.isDashScopeWorkspaceHost(host)) -> ChatChannelPreset.DashScope
+        ProviderCatalogGenerated.isArkHost(host) &&
+            endpoint.rawPath == ProviderCatalogGenerated.arkChatCompletionsPath -> ChatChannelPreset.Ark
         else -> null
     }
 }
 
 fun Provider.availableVideoInputFormat(): VideoInputFormat? = when (type) {
     ProviderType.OpenAI -> VideoInputFormat.ChatVideoUrl.takeUnless {
-        parsedEndpoint()?.host.equals("api.openai.com", ignoreCase = true)
+        parsedEndpoint()?.host?.let(ProviderCatalogGenerated::isOpenAiVideoExcludedHost) == true
     }
     ProviderType.Google, ProviderType.GeminiInteractions -> VideoInputFormat.GeminiInline
     ProviderType.OpenAIResponses, ProviderType.Claude -> null
@@ -60,11 +48,11 @@ fun Provider.resolveVideoInput(model: ModelInfo): VideoInputFormat? {
         VideoInputMode.Enabled -> format
         VideoInputMode.Auto -> format.takeIf {
             when (officialChannel()) {
-                ChatChannelPreset.DashScope -> model.wireId in dashScopeVideoModels
-                ChatChannelPreset.Ark -> model.wireId in arkVideoModels
+                ChatChannelPreset.DashScope -> ProviderCatalogGenerated.matchesVideoModel("dashscope", model.wireId)
+                ChatChannelPreset.Ark -> ProviderCatalogGenerated.matchesVideoModel("ark", model.wireId)
                 null -> (type == ProviderType.Google || type == ProviderType.GeminiInteractions) &&
                     requestEndpoint() == type.defaultBaseUrl + type.defaultPath &&
-                    model.wireId in geminiVideoModels
+                    ProviderCatalogGenerated.matchesVideoModel("gemini", model.wireId)
             }
         }
     }

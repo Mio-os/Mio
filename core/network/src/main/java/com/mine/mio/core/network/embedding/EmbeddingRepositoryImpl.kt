@@ -3,6 +3,7 @@ package com.mine.mio.core.network.embedding
 import com.mine.mio.core.domain.repository.EmbeddingInputType
 import com.mine.mio.core.domain.repository.EmbeddingRepository
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.ProviderCatalogGenerated
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.network.http.HttpClients
 import com.mine.mio.core.network.http.readUtf8Bounded
@@ -76,7 +77,10 @@ class EmbeddingRepositoryImpl private constructor(
         inputType: EmbeddingInputType?,
     ): List<FloatArray> {
         val url = "${Endpoint.baseUrl(provider)}/embeddings"
-        val proactiveAsymmetric = needsAsymmetricInputType(provider.baseUrl, modelName)
+        val proactiveAsymmetric = ProviderCatalogGenerated.needsAsymmetricEmbeddingInputType(
+            provider.baseUrl,
+            modelName,
+        )
         val effectiveRole = inputType ?: EmbeddingInputType.PASSAGE
         val body = buildEmbeddingPayload(modelName, texts, dimensions, effectiveRole.takeIf { proactiveAsymmetric }, truncateEnd = proactiveAsymmetric)
         val response = try {
@@ -187,12 +191,6 @@ class EmbeddingRepositoryImpl private constructor(
         if (dimensions != null) put("dimensions", dimensions)
         if (inputType != null) put("input_type", inputType.wireValue)
         if (truncateEnd) put("truncate", "END")
-    }
-
-    private fun needsAsymmetricInputType(baseUrl: String, modelName: String): Boolean {
-        val url = baseUrl.lowercase()
-        val model = modelName.lowercase()
-        return "nvidia.com" in url || model.startsWith("nvidia/") || "nv-embed" in model || "nemotron" in model
     }
 
     // 执行 POST，非 2xx 抛异常；[label] 只影响错误文案前缀，业务字段解析留在各能力内

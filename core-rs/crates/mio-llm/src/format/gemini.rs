@@ -4,7 +4,9 @@ use crate::util::{
     auth_headers, deep_merge_json, encode_image_inline, encode_videos_for_format, json_i64,
     json_str, partition_leading_system, stream_end, without_reserved_keys, ToolCallAcc,
 };
-use mio_model::{provider_native_web_search_allows_tools, NativeWebSearch, VideoInputFormat};
+use mio_model::{
+    provider_catalog, provider_native_web_search_allows_tools, NativeWebSearch, VideoInputFormat,
+};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
 
@@ -87,7 +89,7 @@ impl ChatStreamFormat for GeminiFormat {
             body.insert("toolConfig".into(), Value::Object(tool_cfg));
         }
 
-        let is_gemini3_plus = is_gemini_3_or_newer(&request.model_id);
+        let is_gemini3_plus = provider_catalog::advisory_is_gemini_3_or_newer(&request.model_id);
         let videos = encode_videos_for_format(
             &partitioned.conversation,
             VideoInputFormat::GeminiInline,
@@ -323,11 +325,6 @@ fn parse_gemini_part(part: &Map<String, Value>) -> Vec<ChatStreamEvent> {
     }
 }
 
-fn is_gemini_3_or_newer(model_id: &str) -> bool {
-    let lower = model_id.to_ascii_lowercase();
-    lower.contains("gemini-3") || lower.contains("gemini-4")
-}
-
 fn build_gemini_contents(
     messages: &[PromptMessage],
     is_gemini3_plus: bool,
@@ -440,6 +437,76 @@ fn push_gemini_user_parts(parts: &mut Vec<Value>, msg: &PromptMessage, video_cli
                     "data": b64,
                 }
             }));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::ToolCall;
+    use mio_model::{Provider, ProviderType};
+
+    fn request_with_unsigned_tool_round(model_id: &str) -> ChatStreamRequest {
+        let assistant_call = PromptMessage {
+            role: "assistant".into(),
+            tool_calls: vec![ToolCall {
+                id: "call_42".into(),
+                name: "lookup".into(),
+                arguments: Map::new(),
+                thought_signature: None,
+            }],
+            ..Default::default()
+        };
+        let tool_result = PromptMessage::tool_result("call_42", "lookup", "ok");
+        ChatStreamRequest {
+            messages: vec![
+                PromptMessage::text("user", "hi"),
+                assistant_call,
+                tool_result,
+            ],
+            model_id: model_id.into(),
+            provider: Provider {
+                id: "p_g".into(),
+                name: "Gemini".into(),
+                provider_type: ProviderType::Google,
+                ..Default::default()
+            },
+            max_tokens: None,
+            tools: Vec::new(),
+            temperature: None,
+            top_p: None,
+            extra_body: None,
+            extra_headers: BTreeMap::new(),
+            video_input_format: None,
+            native_web_search: None,
+            disable_tool_calls: false,
+            stream: true,
+            resolved_profile: None,
+            server_state_resume: None,
+        }
+    }
+
+    #[test]
+    fn gemini_3_plus_tool_signature_and_call_id_follow_advisory_catalog() {
+        // 正例：Gemini 3/4 系列按单源目录启用 thoughtSignature 兜底与 functionCall/Response id
+        for model_id in ["gemini-3-pro", "models/gemini-4-carbon"] {
+            let spec = GeminiFormat.build_request(&request_with_unsigned_tool_round(model_id));
+            let call_part = &spec.body["contents"][1]["parts"][0];
+            assert_eq!(call_part["thoughtSignature"], SKIP_SIGNATURE_VALIDATOR, "{model_id}");
+            assert_eq!(call_part["functionCall"]["id"], "call_42", "{model_id}");
+            let resp_part = &spec.body["contents"][2]["parts"][0];
+            assert_eq!(resp_part["functionResponse"]["id"], "call_42", "{model_id}");
+        }
+
+        // 反例：Gemini 2.5、边界防误伤 gemini-30-pro 与未知 Day-0 gemini-5-pro 不强行注入 3+ 兼容字段
+        for model_id in ["gemini-2.5-flash", "gemini-30-pro", "gemini-5-pro"] {
+            let spec = GeminiFormat.build_request(&request_with_unsigned_tool_round(model_id));
+            let call_part = &spec.body["contents"][1]["parts"][0];
+            assert!(call_part.get("thoughtSignature").is_none(), "{model_id}");
+            assert!(call_part["functionCall"].get("id").is_none(), "{model_id}");
+            let resp_part = &spec.body["contents"][2]["parts"][0];
+            assert!(resp_part["functionResponse"].get("id").is_none(), "{model_id}");
         }
     }
 }

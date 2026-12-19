@@ -5,19 +5,62 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Provider, ProviderType } from "@/api/types";
 import { PROVIDER_TYPE_LABELS, ProviderConfigForm } from "@/features/provider/ProviderConfigForm";
-import { DEFAULT_BASE_URL_BY_TYPE, PROVIDER_TEMPLATES } from "@/features/provider/providerTemplates";
+import {
+  DEFAULT_BASE_URL_BY_TYPE,
+  initialProtocolConfigForTemplate,
+  PROVIDER_TEMPLATES,
+} from "@/features/provider/providerTemplates";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const RUST_PROVIDER_RS_PATH = path.resolve(
-  __dirname,
-  "..",
-  "..",
+const REPO_ROOT = path.resolve(__dirname, "..", "..");
+const RUST_PROVIDER_RS_PATH = path.join(
+  REPO_ROOT,
   "core-rs",
   "crates",
   "mio-model",
   "src",
   "provider.rs",
 );
+const CATALOG_JSON_PATH = path.join(REPO_ROOT, "docs", "specs", "provider_catalog.json");
+const PROVIDER_TEMPLATES_TS_PATH = path.join(
+  REPO_ROOT,
+  "desktop",
+  "src",
+  "features",
+  "provider",
+  "providerTemplates.ts",
+);
+const PROVIDER_CONFIG_FORM_TSX_PATH = path.join(
+  REPO_ROOT,
+  "desktop",
+  "src",
+  "features",
+  "provider",
+  "ProviderConfigForm.tsx",
+);
+
+interface RawCatalogProtocolMeta {
+  label: string;
+  defaultBaseUrl: string;
+  defaultPath: string;
+  defaultPresetId: string;
+}
+
+interface RawCatalogTemplate {
+  id: string;
+  label: string;
+  name: string;
+  type: ProviderType;
+  baseUrl: string;
+  path: string;
+  iconName: string;
+  presetId: string;
+}
+
+interface RawProviderCatalog {
+  protocolMeta: Record<ProviderType, RawCatalogProtocolMeta>;
+  providerTemplates: RawCatalogTemplate[];
+}
 
 const ALL_PROVIDER_TYPES: readonly ProviderType[] = [
   "OpenAI",
@@ -27,19 +70,25 @@ const ALL_PROVIDER_TYPES: readonly ProviderType[] = [
   "Claude",
 ];
 
-const EXPECTED_FRIENDLY_LABELS: Record<ProviderType, string> = {
-  OpenAI: "OpenAI Chat Completions",
-  OpenAIResponses: "OpenAI Responses",
-  Google: "Google Gemini",
-  GeminiInteractions: "Google Gemini (Interactions)",
-  Claude: "Anthropic Claude",
-};
+const EXPECTED_TEMPLATE_IDS: readonly string[] = [
+  "dashscope",
+  "volcengine",
+  "deepseek",
+  "openai_chat",
+  "openai_responses",
+  "google",
+  "gemini_interactions",
+  "claude",
+  "claude_2026_10",
+];
 
 const OFFICIAL_TEMPLATE_TYPE_MAP: ReadonlyArray<{ id: string; type: ProviderType }> = [
   { id: "openai_chat", type: "OpenAI" },
   { id: "openai_responses", type: "OpenAIResponses" },
   { id: "google", type: "Google" },
+  { id: "gemini_interactions", type: "GeminiInteractions" },
   { id: "claude", type: "Claude" },
+  { id: "claude_2026_10", type: "Claude" },
 ];
 
 /** 从 Rust `mio-model/src/provider.rs` 精确提取 `ProviderType::default_base_url()` 的各协议默认基址。 */
@@ -78,12 +127,16 @@ function parseRustDefaultBaseUrls(rustSource: string): Record<string, string> {
   return out;
 }
 
+function loadProviderCatalog(): RawProviderCatalog {
+  return JSON.parse(fs.readFileSync(CATALOG_JSON_PATH, "utf8")) as RawProviderCatalog;
+}
+
 function makeDraftProvider(overrides: Partial<Provider> = {}): Provider {
   return {
     id: "",
     name: "Test Provider",
     type: "OpenAI",
-    baseUrl: "https://api.openai.com/v1",
+    baseUrl: DEFAULT_BASE_URL_BY_TYPE.OpenAI,
     apiKey: "",
     path: "",
     enabled: true,
@@ -94,21 +147,37 @@ function makeDraftProvider(overrides: Partial<Provider> = {}): Provider {
   };
 }
 
-describe("Wave 1 / M02: providerTemplates 与 Rust ProviderType::default_base_url() 逐字对齐", () => {
-  it("DEFAULT_BASE_URL_BY_TYPE 与官方 PROVIDER_TEMPLATES 必须与 Rust default_base_url() 逐字节一致", () => {
+describe("Wave 3 / M11: providerTemplates 与单源 provider_catalog.json 及 Rust provider.rs 逐字节对齐", () => {
+  it("全部 9 套目录模板与 5 项 DEFAULT_BASE_URL_BY_TYPE 与 provider_catalog.json 及 Rust default_base_url() 逐字节一致", () => {
+    const catalog = loadProviderCatalog();
     const rustSource = fs.readFileSync(RUST_PROVIDER_RS_PATH, "utf8");
     const rustDefaults = parseRustDefaultBaseUrls(rustSource);
 
-    expect(rustDefaults.OpenAI).toBe("https://api.openai.com/v1");
-    expect(rustDefaults.OpenAIResponses).toBe("https://api.openai.com/v1");
-    expect(rustDefaults.Google).toBe("https://generativelanguage.googleapis.com/v1beta");
-    expect(rustDefaults.GeminiInteractions).toBe("https://generativelanguage.googleapis.com/v1");
-    expect(rustDefaults.Claude).toBe("https://api.anthropic.com/v1");
     expect(Object.keys(rustDefaults).sort()).toEqual([...ALL_PROVIDER_TYPES].sort());
+    expect(PROVIDER_TEMPLATES.map((t) => t.id)).toEqual(EXPECTED_TEMPLATE_IDS);
+    expect(PROVIDER_TEMPLATES).toHaveLength(catalog.providerTemplates.length);
 
     for (const type of ALL_PROVIDER_TYPES) {
+      const catalogMeta = catalog.protocolMeta[type];
+      expect(DEFAULT_BASE_URL_BY_TYPE[type]).toBe(catalogMeta.defaultBaseUrl);
       expect(DEFAULT_BASE_URL_BY_TYPE[type]).toBe(rustDefaults[type]);
       expect(DEFAULT_BASE_URL_BY_TYPE[type].endsWith("/")).toBe(false);
+      expect(PROVIDER_TYPE_LABELS[type]).toBe(catalogMeta.label);
+    }
+
+    for (let i = 0; i < catalog.providerTemplates.length; i++) {
+      const expected = catalog.providerTemplates[i];
+      const actual = PROVIDER_TEMPLATES[i];
+      expect(actual).toEqual({
+        id: expected.id,
+        label: expected.label,
+        name: expected.name,
+        type: expected.type,
+        baseUrl: expected.baseUrl,
+        path: expected.path,
+        iconName: expected.iconName,
+        presetId: expected.presetId,
+      });
     }
 
     for (const { id, type } of OFFICIAL_TEMPLATE_TYPE_MAP) {
@@ -121,11 +190,18 @@ describe("Wave 1 / M02: providerTemplates 与 Rust ProviderType::default_base_ur
     }
   });
 
-  it("反例护栏：Google 与 Claude 默认基址与模板严禁省略版本前缀 /v1beta 或 /v1（防 404 回归）", () => {
+  it("反例护栏：providerTemplates.ts 与 ProviderConfigForm.tsx 零硬编码 URL 字面量，且 Google/Claude 严禁省略版本前缀", () => {
+    const templatesSource = fs.readFileSync(PROVIDER_TEMPLATES_TS_PATH, "utf8");
+    const formSource = fs.readFileSync(PROVIDER_CONFIG_FORM_TSX_PATH, "utf8");
+    expect(templatesSource).not.toMatch(/https?:\/\//i);
+    expect(formSource).not.toMatch(/https?:\/\//i);
+
     const googleTpl = PROVIDER_TEMPLATES.find((item) => item.id === "google");
+    const interactionsTpl = PROVIDER_TEMPLATES.find((item) => item.id === "gemini_interactions");
     const claudeTpl = PROVIDER_TEMPLATES.find((item) => item.id === "claude");
 
     expect(googleTpl).toBeDefined();
+    expect(interactionsTpl).toBeDefined();
     expect(claudeTpl).toBeDefined();
 
     // 显式反例：绝不可退化为缺失版本路径的根域名
@@ -138,6 +214,7 @@ describe("Wave 1 / M02: providerTemplates 与 Rust ProviderType::default_base_ur
       "https://generativelanguage.googleapis.com",
     );
     expect(new URL(DEFAULT_BASE_URL_BY_TYPE.GeminiInteractions).pathname).toBe("/v1");
+    expect(new URL(interactionsTpl!.baseUrl).pathname).toBe("/v1");
 
     expect(DEFAULT_BASE_URL_BY_TYPE.Claude).not.toBe("https://api.anthropic.com");
     expect(claudeTpl?.baseUrl).not.toBe("https://api.anthropic.com");
@@ -146,12 +223,13 @@ describe("Wave 1 / M02: providerTemplates 与 Rust ProviderType::default_base_ur
   });
 });
 
-describe("Wave 1 / M02: ProviderConfigForm 友好协议名与精确线协议枚举输出", () => {
-  it("渲染 5 种友好协议标签、隐藏裸枚举名，且切换选项与快捷模板均输出精确 wire ProviderType 与带版本 Base URL", () => {
+describe("Wave 3 / M11: ProviderConfigForm 友好协议名、9 套单源快捷模板与方言 Preset 注入", () => {
+  it("渲染 5 种友好协议标签、隐藏裸枚举名，且切换选项与快捷模板均输出精确 wire ProviderType、版本 URL 与 protocolConfig", () => {
+    const catalog = loadProviderCatalog();
     const onChangeDraft = vi.fn();
     render(
       <ProviderConfigForm
-        draft={makeDraftProvider()}
+        draft={makeDraftProvider({ protocolConfig: '{"presetId":"claude_2026_10"}' })}
         isSavedProvider={false}
         busy={false}
         onChangeDraft={onChangeDraft}
@@ -166,17 +244,22 @@ describe("Wave 1 / M02: ProviderConfigForm 友好协议名与精确线协议枚�
     const select = screen.getByLabelText("API 协议格式") as HTMLSelectElement;
     const options = Array.from(select.options);
 
-    expect(PROVIDER_TYPE_LABELS).toEqual(EXPECTED_FRIENDLY_LABELS);
     expect(options).toHaveLength(ALL_PROVIDER_TYPES.length);
     for (let i = 0; i < ALL_PROVIDER_TYPES.length; i++) {
       const wireType = ALL_PROVIDER_TYPES[i];
+      const expectedLabel = catalog.protocolMeta[wireType].label;
       expect(options[i].value).toBe(wireType);
-      expect(options[i].textContent).toBe(EXPECTED_FRIENDLY_LABELS[wireType]);
+      expect(options[i].textContent).toBe(expectedLabel);
       // 反例：可见选项文本不得回退为原始 wire 枚举名
       expect(options[i].textContent).not.toBe(wireType);
     }
 
-    // 正例：依次选择 5 种协议，均发出精确 wire ProviderType 与带版本默认 Base URL
+    // 全部 9 套模板按钮均渲染
+    for (const tpl of PROVIDER_TEMPLATES) {
+      expect(screen.getByRole("button", { name: tpl.label })).toBeInTheDocument();
+    }
+
+    // 正例：切换协议枚举更新默认基址并清除陈旧跨协议 protocolConfig
     for (const nextType of [
       "Google",
       "GeminiInteractions",
@@ -191,11 +274,12 @@ describe("Wave 1 / M02: ProviderConfigForm 友好协议名与精确线协议枚�
         expect.objectContaining({
           type: nextType,
           baseUrl: DEFAULT_BASE_URL_BY_TYPE[nextType],
+          protocolConfig: "",
         }),
       );
     }
 
-    // 正例：点击 Gemini / Anthropic 快捷模板按钮，同样产出带 /v1beta 与 /v1 的 URL
+    // 正例：默认 Preset 模板（Gemini / Anthropic / Gemini Interactions）写入空 protocolConfig
     onChangeDraft.mockClear();
     fireEvent.click(screen.getByRole("button", { name: "Gemini" }));
     expect(onChangeDraft).toHaveBeenCalledWith(
@@ -204,6 +288,7 @@ describe("Wave 1 / M02: ProviderConfigForm 友好协议名与精确线协议枚�
         type: "Google",
         baseUrl: "https://generativelanguage.googleapis.com/v1beta",
         path: "",
+        protocolConfig: "",
       }),
     );
 
@@ -215,14 +300,46 @@ describe("Wave 1 / M02: ProviderConfigForm 友好协议名与精确线协议枚�
         type: "Claude",
         baseUrl: "https://api.anthropic.com/v1",
         path: "",
+        protocolConfig: "",
       }),
     );
+
+    // 正例：非默认 Preset 模板（DeepSeek / Claude 2026-10）写入精确最小 presetId 补丁 JSON
+    onChangeDraft.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "DeepSeek" }));
+    expect(onChangeDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "DeepSeek",
+        type: "OpenAI",
+        baseUrl: "https://api.deepseek.com",
+        path: "",
+        protocolConfig: '{"presetId":"deepseek_chat"}',
+      }),
+    );
+
+    onChangeDraft.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Claude 2026-10" }));
+    expect(onChangeDraft).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: "Anthropic Claude (2026-10)",
+        type: "Claude",
+        baseUrl: "https://api.anthropic.com/v1",
+        path: "",
+        protocolConfig: '{"presetId":"claude_2026_10"}',
+      }),
+    );
+
+    expect(initialProtocolConfigForTemplate(PROVIDER_TEMPLATES[0])).toBe("");
   });
 
-  it("反例护栏：已保存提供商锁定 API 协议格式下拉框且隐藏新建快捷模板", () => {
+  it("反例护栏：已保存提供商锁定 API 协议格式下拉框且隐藏全部快捷模板", () => {
     render(
       <ProviderConfigForm
-        draft={makeDraftProvider({ id: "prov-saved", type: "Claude", baseUrl: "https://api.anthropic.com/v1" })}
+        draft={makeDraftProvider({
+          id: "prov-saved",
+          type: "Claude",
+          baseUrl: DEFAULT_BASE_URL_BY_TYPE.Claude,
+        })}
         isSavedProvider={true}
         busy={false}
         onChangeDraft={vi.fn()}
@@ -236,7 +353,8 @@ describe("Wave 1 / M02: ProviderConfigForm 友好协议名与精确线协议枚�
     const select = screen.getByLabelText("API 协议格式") as HTMLSelectElement;
     expect(select).toBeDisabled();
     expect(select.value).toBe("Claude");
-    expect(screen.queryByRole("button", { name: "Gemini" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Anthropic" })).not.toBeInTheDocument();
+    for (const tpl of PROVIDER_TEMPLATES) {
+      expect(screen.queryByRole("button", { name: tpl.label })).not.toBeInTheDocument();
+    }
   });
 });

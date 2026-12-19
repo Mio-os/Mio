@@ -24,6 +24,11 @@ from hygiene_gate import run_hygiene_gate
 from schema_contract_gate import verify_core_dto_fields, verify_sqlite_column_golden
 
 ROOT = Path(__file__).resolve().parent.parent
+CODEGEN_DIR = ROOT / "tools" / "codegen"
+if str(CODEGEN_DIR) not in sys.path:
+    sys.path.insert(0, str(CODEGEN_DIR))
+
+from generate_provider_catalog import verify_provider_catalog  # noqa: E402
 DOCS = ROOT / "docs"
 ALLOWED_DOCS_TOP = {
     "README.md",
@@ -499,6 +504,18 @@ def main() -> int:
         else:
             print(
                 "contractGate ✓ Rust / Kotlin / Desktop 能力词典、SSE 作用域、错误码、线协议枚举、单源限值、7 大 DTO(99 字段)与 3 库 SQLite(26 表 238 列) 100% 对齐"
+            )
+
+    if run_all or args.contracts:
+        cat_errs, cat_stats = verify_provider_catalog(ROOT)
+        if cat_errs:
+            all_errors.extend(cat_errs)
+        else:
+            print(
+                f"catalogGate ✓ 单源离线提供商目录校验与双端代码生成对齐通过："
+                f"{cat_stats['protocols']} 协议 · {cat_stats['presets']} 方言预设 · "
+                f"{cat_stats['templates']} 模板 · {cat_stats['capabilities']} 建议能力条目 "
+                f"(Kotlin {cat_stats['kotlinLines']}L / TS {cat_stats['tsLines']}L)"
             )
 
     if run_all or args.contracts or args.full_surface:

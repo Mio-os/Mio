@@ -2,7 +2,7 @@
 //! 1. `chatVideoInput`（视频输入自动/开启/关闭及协议格式判定）；
 //! 2. `nativeWebSearch`（OpenAI Responses / Gemini / Claude 官方原生联网搜索判定）。
 
-use crate::{ModelInfo, ModelType, Provider, ProviderType};
+use crate::{provider_catalog, ModelInfo, ModelType, Provider, ProviderType};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -33,16 +33,6 @@ enum OfficialVideoChannel {
     Ark,
 }
 
-const DASH_SCOPE_HOSTS: &[&str] = &[
-    "dashscope.aliyuncs.com",
-    "dashscope-intl.aliyuncs.com",
-    "dashscope-us.aliyuncs.com",
-    "cn-hongkong.dashscope.aliyuncs.com",
-];
-const DASH_SCOPE_VIDEO_MODELS: &[&str] = &["qwen3.8-max", "qwen3-vl-plus"];
-const ARK_VIDEO_MODELS: &[&str] = &["doubao-seed-2-1-pro-260915"];
-const GEMINI_VIDEO_MODELS: &[&str] = &["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-pro"];
-
 fn parse_https_host_and_path(endpoint: &str) -> Option<(String, String)> {
     let rest = endpoint.strip_prefix("https://")?;
     if rest.contains('@') {
@@ -67,44 +57,21 @@ fn parse_https_host_and_path(endpoint: &str) -> Option<(String, String)> {
     Some((host.to_ascii_lowercase(), path.to_string()))
 }
 
-fn is_dashscope_workspace_host(host: &str) -> bool {
-    const REGIONS: &[&str] = &[
-        ".cn-beijing.maas.aliyuncs.com",
-        ".cn-hongkong.maas.aliyuncs.com",
-        ".ap-southeast-1.maas.aliyuncs.com",
-        ".us-east-1.maas.aliyuncs.com",
-        ".ap-northeast-1.maas.aliyuncs.com",
-    ];
-    for suffix in REGIONS {
-        if let Some(prefix) = host.strip_suffix(suffix) {
-            if !prefix.is_empty()
-                && prefix
-                    .bytes()
-                    .next()
-                    .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-                && prefix
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 fn official_video_channel(provider: &Provider) -> Option<OfficialVideoChannel> {
     if provider.provider_type != ProviderType::OpenAI {
         return None;
     }
     let endpoint = provider.request_endpoint();
     let (host, path) = parse_https_host_and_path(&endpoint)?;
-    if path == "/compatible-mode/v1/chat/completions"
-        && (DASH_SCOPE_HOSTS.contains(&host.as_str()) || is_dashscope_workspace_host(&host))
+    if provider_catalog::official_video_channel_path("dashscope") == Some(path.as_str())
+        && (provider_catalog::is_dashscope_host(&host)
+            || provider_catalog::is_dashscope_workspace_host(&host))
     {
         return Some(OfficialVideoChannel::DashScope);
     }
-    if host == "ark.cn-beijing.volces.com" && path == "/api/v3/chat/completions" {
+    if provider_catalog::is_ark_host(&host)
+        && provider_catalog::official_video_channel_path("ark") == Some(path.as_str())
+    {
         return Some(OfficialVideoChannel::Ark);
     }
     None
@@ -114,10 +81,10 @@ pub fn available_video_input_format(provider: &Provider) -> Option<VideoInputFor
     match provider.provider_type {
         ProviderType::OpenAI => {
             let endpoint = provider.request_endpoint();
-            let is_official_openai = parse_https_host_and_path(&endpoint)
-                .map(|(h, _)| h == "api.openai.com")
+            let is_excluded_openai = parse_https_host_and_path(&endpoint)
+                .map(|(h, _)| provider_catalog::is_openai_video_excluded_host(&h))
                 .unwrap_or(false);
-            (!is_official_openai).then_some(VideoInputFormat::ChatVideoUrl)
+            (!is_excluded_openai).then_some(VideoInputFormat::ChatVideoUrl)
         }
         ProviderType::Google | ProviderType::GeminiInteractions => {
             Some(VideoInputFormat::GeminiInline)
@@ -160,10 +127,10 @@ pub fn resolve_video_input(provider: &Provider, model: &ModelInfo) -> Option<Vid
         VideoInputMode::Auto => {
             let matched = match official_video_channel(provider) {
                 Some(OfficialVideoChannel::DashScope) => {
-                    DASH_SCOPE_VIDEO_MODELS.contains(&model.wire_id.as_str())
+                    provider_catalog::matches_video_model("dashscope", &model.wire_id)
                 }
                 Some(OfficialVideoChannel::Ark) => {
-                    ARK_VIDEO_MODELS.contains(&model.wire_id.as_str())
+                    provider_catalog::matches_video_model("ark", &model.wire_id)
                 }
                 None => {
                     matches!(
@@ -175,7 +142,7 @@ pub fn resolve_video_input(provider: &Provider, model: &ModelInfo) -> Option<Vid
                             provider.provider_type.default_base_url(),
                             provider.provider_type.default_path()
                         )
-                        && GEMINI_VIDEO_MODELS.contains(&model.wire_id.as_str())
+                        && provider_catalog::matches_video_model("gemini", &model.wire_id)
                 }
             };
             matched.then_some(format)
@@ -201,16 +168,13 @@ pub fn provider_native_web_search(provider: &Provider, model_id: &str) -> Option
     if provider.request_endpoint() != default_ep {
         return None;
     }
-    let clean_id = model_id.strip_prefix("models/").unwrap_or(model_id);
+    if !provider_catalog::matches_native_search_model(provider.provider_type, model_id) {
+        return None;
+    }
     match provider.provider_type {
-        ProviderType::OpenAIResponses => {
-            (is_openai_search_model(clean_id) && clean_id != "gpt-5-nano")
-                .then_some(NativeWebSearch::OpenAi)
-        }
-        ProviderType::Google | ProviderType::GeminiInteractions => {
-            is_gemini_search_model(clean_id).then_some(NativeWebSearch::Gemini)
-        }
-        ProviderType::Claude => is_claude_search_model(clean_id).then_some(NativeWebSearch::Claude),
+        ProviderType::OpenAIResponses => Some(NativeWebSearch::OpenAi),
+        ProviderType::Google | ProviderType::GeminiInteractions => Some(NativeWebSearch::Gemini),
+        ProviderType::Claude => Some(NativeWebSearch::Claude),
         ProviderType::OpenAI => None,
     }
 }
@@ -219,16 +183,7 @@ pub fn provider_native_web_search(provider: &Provider, model_id: &str) -> Option
 pub fn provider_native_web_search_allows_tools(provider: &Provider, model_id: &str) -> bool {
     match provider_native_web_search(provider, model_id) {
         None | Some(NativeWebSearch::OpenAi) | Some(NativeWebSearch::Claude) => true,
-        Some(NativeWebSearch::Gemini) => {
-            let lower = model_id
-                .strip_prefix("models/")
-                .unwrap_or(model_id)
-                .to_ascii_lowercase();
-            lower.starts_with("gemini-3.")
-                || lower.starts_with("gemini-3-")
-                || lower.starts_with("gemini-4.")
-                || lower.starts_with("gemini-4-")
-        }
+        Some(NativeWebSearch::Gemini) => provider_catalog::gemini_search_allows_tools(model_id),
     }
 }
 
@@ -238,142 +193,6 @@ pub fn resolve_native_web_search(model: &ModelInfo, provider: &Provider) -> Opti
     } else {
         None
     }
-}
-
-fn is_ascii_digits(s: &str) -> bool {
-    !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
-}
-
-fn is_ascii_digit_bytes(b: &[u8]) -> bool {
-    !b.is_empty() && b.iter().all(u8::is_ascii_digit)
-}
-
-fn strip_iso_date_suffix(s: &str) -> &str {
-    // 严格匹配 `-20YY-MM-DD`（11 字节，对齐 Kotlin `(?:-20\d\d-\d\d-\d\d)?`）
-    let b = s.as_bytes();
-    if b.len() > 11
-        && b[b.len() - 11] == b'-'
-        && &b[b.len() - 10..b.len() - 8] == b"20"
-        && is_ascii_digit_bytes(&b[b.len() - 8..b.len() - 6])
-        && b[b.len() - 6] == b'-'
-        && is_ascii_digit_bytes(&b[b.len() - 5..b.len() - 3])
-        && b[b.len() - 3] == b'-'
-        && is_ascii_digit_bytes(&b[b.len() - 2..])
-    {
-        return &s[..b.len() - 11];
-    }
-    s
-}
-
-fn strip_claude_version_suffix(s: &str) -> &str {
-    // 严格匹配 `(?:-20\d{6}|-latest)?`
-    if let Some(base) = s.strip_suffix("-latest") {
-        return base;
-    }
-    let b = s.as_bytes();
-    if b.len() > 9
-        && b[b.len() - 9] == b'-'
-        && &b[b.len() - 8..b.len() - 6] == b"20"
-        && is_ascii_digit_bytes(&b[b.len() - 6..])
-    {
-        return &s[..b.len() - 9];
-    }
-    s
-}
-
-fn strip_gemini_preview_date_suffix(s: &str) -> &str {
-    // 严格匹配 `(?:-preview-\d{2}-\d{2})?`（14 字节，对齐 Kotlin `NativeWebSearch.kt`）
-    let b = s.as_bytes();
-    if b.len() > 14
-        && &b[b.len() - 14..b.len() - 5] == b"-preview-"
-        && is_ascii_digit_bytes(&b[b.len() - 5..b.len() - 3])
-        && b[b.len() - 3] == b'-'
-        && is_ascii_digit_bytes(&b[b.len() - 2..])
-    {
-        return &s[..b.len() - 14];
-    }
-    s
-}
-
-fn is_openai_search_model(id: &str) -> bool {
-    let base = strip_iso_date_suffix(id);
-    if base == "o3" || base == "o3-pro" {
-        return true;
-    }
-    let Some(rest) = base.strip_prefix("gpt-") else {
-        return false;
-    };
-    if let Some(codename) = rest
-        .strip_prefix("5.6-")
-        .or_else(|| rest.strip_prefix("6-"))
-        .or_else(|| rest.strip_prefix("6.1-"))
-    {
-        if matches!(codename, "astra" | "sol" | "terra" | "luna") {
-            return true;
-        }
-    }
-    let ver = rest
-        .strip_suffix("-mini")
-        .or_else(|| rest.strip_suffix("-nano"))
-        .or_else(|| rest.strip_suffix("-pro"))
-        .unwrap_or(rest);
-    if ver == "4.1" || ver == "5" {
-        return true;
-    }
-    ver.strip_prefix("5.").is_some_and(is_ascii_digits)
-}
-
-fn is_gemini_search_model(id: &str) -> bool {
-    let base = strip_gemini_preview_date_suffix(id);
-    let Some(rest) = base.strip_prefix("gemini-") else {
-        return false;
-    };
-    if let Some(tail) = rest.strip_prefix("2.5-") {
-        return matches!(tail, "pro" | "flash" | "flash-lite");
-    }
-    if let Some(tail) = rest.strip_prefix("4-") {
-        return matches!(tail, "carbon" | "argon" | "hydrogen");
-    }
-    if let Some(after3) = rest.strip_prefix('3') {
-        let tail = if let Some(t) = after3.strip_prefix('-') {
-            Some(t)
-        } else if let Some(after_dot) = after3.strip_prefix('.') {
-            after_dot
-                .split_once('-')
-                .filter(|(minor, _)| is_ascii_digits(minor))
-                .map(|(_, t)| t)
-        } else {
-            None
-        };
-        if let Some(t) = tail {
-            let variant = t.strip_suffix("-preview").unwrap_or(t);
-            return matches!(variant, "pro" | "flash" | "flash-lite");
-        }
-    }
-    false
-}
-
-fn is_claude_search_model(id: &str) -> bool {
-    let base = strip_claude_version_suffix(id);
-    if base == "claude-3-7-sonnet" || base == "claude-3-5-haiku" {
-        return true;
-    }
-    let Some(rest) = base.strip_prefix("claude-") else {
-        return false;
-    };
-    for family in ["opus-", "sonnet-", "haiku-"] {
-        if let Some(ver) = rest.strip_prefix(family) {
-            if ver == "4" || ver == "5" {
-                return true;
-            }
-            if let Some(minor) = ver.strip_prefix("4-").or_else(|| ver.strip_prefix("5-")) {
-                if is_ascii_digits(minor) {
-                    return true;
-                }
-            }
-        }
-    }
-    false
 }
 
 #[cfg(test)]
@@ -420,7 +239,7 @@ mod tests {
     fn resolves_video_input_auto_and_explicit_override() {
         let dash = mk_provider(
             ProviderType::OpenAI,
-            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            provider_catalog::official_video_channel_base_url("dashscope").unwrap(),
         );
         assert_eq!(
             resolve_video_input(&dash, &mk_model("qwen3-vl-plus", "")),
@@ -434,6 +253,19 @@ mod tests {
             resolve_video_input(&dash, &mk_model("qwen3-vl-plus", &disabled_cap)),
             None
         );
+
+        let ark = mk_provider(
+            ProviderType::OpenAI,
+            provider_catalog::official_video_channel_base_url("ark").unwrap(),
+        );
+        assert_eq!(
+            resolve_video_input(&ark, &mk_model("doubao-seed-2-1-pro-260915", "")),
+            Some(VideoInputFormat::ChatVideoUrl)
+        );
+        assert_eq!(resolve_video_input(&ark, &mk_model("ep-custom", "")), None);
+
+        let openai_default = mk_provider(ProviderType::OpenAI, "");
+        assert_eq!(available_video_input_format(&openai_default), None);
 
         let google = mk_provider(ProviderType::Google, "");
         assert_eq!(
@@ -551,7 +383,7 @@ mod tests {
 
         // 正例：合法 ASCII 日期/预览后缀精准剥离
         assert_eq!(
-            strip_gemini_preview_date_suffix("gemini-2.5-pro-preview-03-25"),
+            provider_catalog::strip_gemini_preview_date_suffix("gemini-2.5-pro-preview-03-25"),
             "gemini-2.5-pro"
         );
         assert_eq!(
@@ -559,7 +391,7 @@ mod tests {
             Some(NativeWebSearch::Gemini)
         );
         assert_eq!(
-            strip_claude_version_suffix("claude-3-5-sonnet-20241022"),
+            provider_catalog::strip_claude_version_suffix("claude-3-5-sonnet-20241022"),
             "claude-3-5-sonnet"
         );
         assert_eq!(
@@ -567,7 +399,7 @@ mod tests {
             Some(NativeWebSearch::Claude)
         );
         assert_eq!(
-            strip_iso_date_suffix("gpt-4.1-mini-2025-04-14"),
+            provider_catalog::strip_iso_date_suffix("gpt-4.1-mini-2025-04-14"),
             "gpt-4.1-mini"
         );
         assert_eq!(
@@ -599,5 +431,77 @@ mod tests {
             "https://proxy.example.com/v1",
         );
         assert_eq!(provider_native_web_search(&custom_gi, "gemini-4-carbon"), None);
+    }
+
+    #[test]
+    fn day0_unknown_models_degrade_safely_and_capability_config_overrides_win() {
+        use crate::{DialectProfile, MaxTokensField, SystemRoleMode};
+
+        let claude = mk_provider(ProviderType::Claude, "");
+        let resp = mk_provider(ProviderType::OpenAIResponses, "");
+        let google = mk_provider(ProviderType::Google, "");
+        let dash = mk_provider(
+            ProviderType::OpenAI,
+            provider_catalog::official_video_channel_base_url("dashscope").unwrap(),
+        );
+
+        // Day-0 未知未来模型安全降级：不 panic、不误触自动视频/原生搜索/工具互斥
+        for (prov, wire_id) in [
+            (&claude, "claude-6-opus"),
+            (&resp, "gpt-7-turbo"),
+            (&google, "gemini-5-pro"),
+            (&dash, "gpt-7-turbo"),
+        ] {
+            let model = mk_model(wire_id, r#"{"nativeWebSearch":true}"#);
+            assert_eq!(resolve_video_input(prov, &model), None);
+            assert_eq!(provider_native_web_search(prov, wire_id), None);
+            assert_eq!(resolve_native_web_search(&model, prov), None);
+            assert!(provider_native_web_search_allows_tools(prov, wire_id));
+        }
+
+        // 正例：model.capability_config 显式视频覆盖仍拥有最高优先级（压过目录 Auto 降级）
+        let enable_google = format!(
+            r#"{{"chatVideoInput":{{"endpoint":"{}","mode":"Enabled"}}}}"#,
+            google.request_endpoint()
+        );
+        assert_eq!(
+            resolve_video_input(&google, &mk_model("gemini-5-pro", &enable_google)),
+            Some(VideoInputFormat::GeminiInline)
+        );
+        let enable_dash = format!(
+            r#"{{"chatVideoInput":{{"endpoint":"{}","mode":"Enabled"}}}}"#,
+            dash.request_endpoint()
+        );
+        assert_eq!(
+            resolve_video_input(&dash, &mk_model("gpt-7-turbo", &enable_dash)),
+            Some(VideoInputFormat::ChatVideoUrl)
+        );
+
+        // 反例：endpoint 不匹配的旧显式覆盖回落至 Auto；被排除的官方 OpenAI 端点不可强开 ChatVideoUrl
+        let stale_ep = r#"{"chatVideoInput":{"endpoint":"https://stale.example.com/v1/models","mode":"Enabled"}}"#;
+        assert_eq!(
+            resolve_video_input(&google, &mk_model("gemini-5-pro", stale_ep)),
+            None
+        );
+        let openai_default = mk_provider(ProviderType::OpenAI, "");
+        let force_openai = format!(
+            r#"{{"chatVideoInput":{{"endpoint":"{}","mode":"Enabled"}}}}"#,
+            openai_default.request_endpoint()
+        );
+        assert_eq!(
+            resolve_video_input(&openai_default, &mk_model("gpt-7-turbo", &force_openai)),
+            None
+        );
+
+        // 正例：model.capability_config.dialect 对 Day-0 未知模型依然压过协议与提供商默认配置
+        let claude_cap = r#"{"dialect":{"presetId":"claude_2026_10","fallbackMaxTokens":8192}}"#;
+        let resolved_claude = DialectProfile::resolve(&claude, claude_cap);
+        assert_eq!(resolved_claude.anthropic_version.as_deref(), Some("2026-10-21"));
+        assert_eq!(resolved_claude.fallback_max_tokens, Some(8192));
+
+        let openai_cap = r#"{"dialect":{"maxTokensField":"max_completion_tokens","systemRoleMode":"developer"}}"#;
+        let resolved_openai = DialectProfile::resolve(&openai_default, openai_cap);
+        assert_eq!(resolved_openai.max_tokens_field, MaxTokensField::MaxCompletionTokens);
+        assert_eq!(resolved_openai.system_role_mode, SystemRoleMode::Developer);
     }
 }

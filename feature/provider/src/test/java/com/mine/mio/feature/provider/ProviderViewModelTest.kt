@@ -4,7 +4,9 @@ import com.mine.mio.core.designsystem.component.AppSnackbarNotice
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.ProviderCatalogGenerated
 import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.validateStrictDialectPatchJson
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -150,28 +152,46 @@ class ProviderViewModelTest {
     }
 
     @Test
-    fun `点模板即以默认名称保存并打开详情`() = runTest {
-        val expectedNames = listOf("阿里云", "火山方舟", "OpenAI", "OpenAI", "Gemini", "Anthropic")
+    fun `点模板即以单源目录默认名称与方言预设保存并打开详情`() = runTest {
+        val expectedIds = listOf(
+            "dashscope",
+            "volcengine",
+            "deepseek",
+            "openai_chat",
+            "openai_responses",
+            "google",
+            "gemini_interactions",
+            "claude",
+            "claude_2026_10",
+        )
+        assertEquals(expectedIds, ProviderTemplate.entries.map { it.id })
         val repo = FakeProviderRepository()
         val vm = ProviderViewModel(repo)
         subscribe(vm)
-        ProviderTemplate.entries.zip(expectedNames).forEach { (template, name) ->
+        ProviderTemplate.entries.zip(ProviderCatalogGenerated.providerTemplates).forEach { (template, spec) ->
             vm.onAddClick()
             assertTrue(vm.uiState.value.showTemplateSheet)
             vm.onTemplatePick(template)
             vm.onTemplatePick(template)
             assertFalse(vm.uiState.value.showTemplateSheet)
             val saved = repo.upserts.last()
-            assertEquals(name, saved.name)
-            assertEquals(template.type, saved.type)
-            assertEquals(template.baseUrl, saved.baseUrl)
-            assertEquals(template.type.defaultPath, saved.path)
+            assertEquals(spec.name, saved.name)
+            assertEquals(spec.type, saved.type)
+            assertEquals(spec.baseUrl, saved.baseUrl)
+            assertEquals(spec.path.ifBlank { spec.type.defaultPath }, saved.path)
+            val defaultPreset = ProviderCatalogGenerated.protocolMeta(spec.type).defaultPresetId
+            if (spec.presetId == defaultPreset) {
+                assertEquals("", saved.protocolConfig)
+            } else {
+                assertEquals("""{"presetId":"${spec.presetId}"}""", saved.protocolConfig)
+                assertTrue(validateStrictDialectPatchJson(saved.protocolConfig).isSuccess)
+            }
             assertEquals(saved, vm.pendingOpenProvider.value)
             vm.onPendingOpenConsumed()
             assertEquals(null, vm.pendingOpenProvider.value)
         }
-        assertEquals(expectedNames.size, repo.upserts.size)
-        assertEquals(expectedNames.size, repo.upserts.map { it.id }.distinct().size)
+        assertEquals(expectedIds.size, repo.upserts.size)
+        assertEquals(expectedIds.size, repo.upserts.map { it.id }.distinct().size)
     }
 
     @Test

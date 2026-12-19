@@ -332,15 +332,25 @@ class DialectProfileTest {
         assertEquals(PromptCacheTtl.Ephemeral5m, claude.promptCacheTtl)
 
         assertEquals(11, BUILTIN_DIALECT_PRESET_IDS.size)
+        assertEquals(BUILTIN_DIALECT_PRESET_IDS, ProviderCatalogGenerated.dialectPresets.map { it.id })
         for (id in BUILTIN_DIALECT_PRESET_IDS) {
             val preset = builtinDialectPreset(id)
             assertNotNull(preset, "missing builtin preset: $id")
+            assertEquals(ProviderCatalogGenerated.dialectPresetPatch(id), preset)
             assertEquals(id, preset!!.presetId)
             val json = dialectStrictJson.encodeToString(ProtocolDialectPatch.serializer(), preset)
             val validated = validateStrictDialectPatchJson(json).getOrThrow()
             assertEquals(preset, validated)
         }
         assertNull(builtinDialectPreset("nonexistent_preset"))
+        assertNull(ProviderCatalogGenerated.dialectPresetPatch("nonexistent_preset"))
+
+        for (type in ProviderType.entries) {
+            val meta = ProviderCatalogGenerated.protocolMeta(type)
+            assertEquals(type.defaultBaseUrl, meta.defaultBaseUrl)
+            assertEquals(type.defaultPath, meta.defaultPath)
+            assertNotNull(builtinDialectPreset(meta.defaultPresetId))
+        }
 
         // GeminiInteractions 协议常量、解析与视频/搜索分支
         assertEquals(ProviderType.GeminiInteractions, ProviderType.parseOrDefault("GeminiInteractions"))

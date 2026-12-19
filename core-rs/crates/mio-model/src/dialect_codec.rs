@@ -153,144 +153,9 @@ impl From<StrictProtocolDialectPatch> for ProtocolDialectPatch {
     }
 }
 
-/// 按标识返回内置方言 Preset；未知标识返回 `None`。
+/// 按标识返回内置方言 Preset；未知标识返回 `None`（单源委托编译期 `provider_catalog.json`）。
 pub fn builtin_dialect_preset(preset_id: &str) -> Option<ProtocolDialectPatch> {
-    let p = match preset_id {
-        "openai_chat_default" => ProtocolDialectPatch {
-            preset_id: Some("openai_chat_default".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxTokens),
-            system_role_mode: Some(SystemRoleMode::System),
-            auth_style: Some(AuthStyle::Bearer),
-            send_stream_options: Some(true),
-            transport: Some(StreamTransportKind::HttpSse),
-            ..Default::default()
-        },
-        "openai_chat_legacy_compat" => ProtocolDialectPatch {
-            preset_id: Some("openai_chat_legacy_compat".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxTokens),
-            system_role_mode: Some(SystemRoleMode::System),
-            auth_style: Some(AuthStyle::Bearer),
-            thinking_wire_mode: Some(ThinkingWireMode::Omit),
-            send_stream_options: Some(false),
-            transport: Some(StreamTransportKind::HttpSse),
-            ..Default::default()
-        },
-        "openai_chat_modern" => ProtocolDialectPatch {
-            preset_id: Some("openai_chat_modern".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxCompletionTokens),
-            system_role_mode: Some(SystemRoleMode::Developer),
-            auth_style: Some(AuthStyle::Bearer),
-            thinking_wire_mode: Some(ThinkingWireMode::OpenAiEffort),
-            send_stream_options: Some(true),
-            transport: Some(StreamTransportKind::HttpSse),
-            ..Default::default()
-        },
-        "deepseek_chat" => ProtocolDialectPatch {
-            preset_id: Some("deepseek_chat".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxTokens),
-            system_role_mode: Some(SystemRoleMode::System),
-            auth_style: Some(AuthStyle::Bearer),
-            thinking_wire_mode: Some(ThinkingWireMode::DeepSeekReasoningContent),
-            send_stream_options: Some(true),
-            transport: Some(StreamTransportKind::HttpSse),
-            ..Default::default()
-        },
-        "openai_responses_default" => ProtocolDialectPatch {
-            preset_id: Some("openai_responses_default".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxOutputTokens),
-            system_role_mode: Some(SystemRoleMode::Developer),
-            auth_style: Some(AuthStyle::Bearer),
-            thinking_wire_mode: Some(ThinkingWireMode::OpenAiEffort),
-            include_encrypted_reasoning: Some(true),
-            prompt_cache_retention: Some(PromptCacheRetention::Default),
-            truncation_mode: Some(TruncationMode::Disabled),
-            server_state_mode: Some(ServerStateMode::Stateless),
-            supports_server_state: Some(true),
-            server_state_max_age_days: Some(29),
-            transport: Some(StreamTransportKind::HttpSse),
-            ..Default::default()
-        },
-        "gemini_generate_default" => ProtocolDialectPatch {
-            preset_id: Some("gemini_generate_default".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxOutputTokens),
-            system_role_mode: Some(SystemRoleMode::SystemInstruction),
-            auth_style: Some(AuthStyle::GoogApiKey),
-            thinking_wire_mode: Some(ThinkingWireMode::Omit),
-            thinking_summaries: Some(ThinkingSummariesMode::Auto),
-            transport: Some(StreamTransportKind::HttpSse),
-            ..Default::default()
-        },
-        "gemini_interactions_ga" => ProtocolDialectPatch {
-            preset_id: Some("gemini_interactions_ga".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxOutputTokens),
-            system_role_mode: Some(SystemRoleMode::InteractionsSystemInput),
-            auth_style: Some(AuthStyle::GoogApiKey),
-            thinking_wire_mode: Some(ThinkingWireMode::Omit),
-            thinking_summaries: Some(ThinkingSummariesMode::Auto),
-            server_state_mode: Some(ServerStateMode::Stateless),
-            supports_server_state: Some(true),
-            server_state_max_age_days: Some(6),
-            transport: Some(StreamTransportKind::HttpSseResumable),
-            ..Default::default()
-        },
-        "gemini_interactions_beta" => ProtocolDialectPatch {
-            preset_id: Some("gemini_interactions_beta".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxOutputTokens),
-            system_role_mode: Some(SystemRoleMode::SystemInstruction),
-            auth_style: Some(AuthStyle::GoogApiKey),
-            thinking_wire_mode: Some(ThinkingWireMode::Omit),
-            thinking_summaries: Some(ThinkingSummariesMode::Auto),
-            server_state_mode: Some(ServerStateMode::Stateless),
-            supports_server_state: Some(true),
-            server_state_max_age_days: Some(6),
-            transport: Some(StreamTransportKind::HttpSseResumable),
-            ..Default::default()
-        },
-        "claude_2023_06" => ProtocolDialectPatch {
-            preset_id: Some("claude_2023_06".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxTokens),
-            system_role_mode: Some(SystemRoleMode::TopLevelSystem),
-            auth_style: Some(AuthStyle::XApiKey),
-            prompt_cache_ttl: Some(PromptCacheTtl::Ephemeral5m),
-            prompt_cache_block_fallback: Some(false),
-            anthropic_version: Some("2023-06-01".to_string()),
-            strict_claude_2026_10: Some(false),
-            claude_web_search_version: Some(ClaudeWebSearchVersion::WebSearch20250305),
-            transport: Some(StreamTransportKind::HttpSse),
-            ..Default::default()
-        },
-        "claude_2026_10" => ProtocolDialectPatch {
-            preset_id: Some("claude_2026_10".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxTokens),
-            system_role_mode: Some(SystemRoleMode::TopLevelSystem),
-            auth_style: Some(AuthStyle::XApiKey),
-            thinking_wire_mode: Some(ThinkingWireMode::Adaptive {
-                display: ThinkingDisplayMode::Summarized,
-            }),
-            prompt_cache_ttl: Some(PromptCacheTtl::Ephemeral5m),
-            prompt_cache_block_fallback: Some(false),
-            anthropic_version: Some("2026-10-21".to_string()),
-            strict_claude_2026_10: Some(true),
-            claude_web_search_version: Some(ClaudeWebSearchVersion::WebSearch20260318),
-            transport: Some(StreamTransportKind::HttpSse),
-            ..Default::default()
-        },
-        "claude_bedrock_proxy" => ProtocolDialectPatch {
-            preset_id: Some("claude_bedrock_proxy".to_string()),
-            max_tokens_field: Some(MaxTokensField::MaxTokens),
-            system_role_mode: Some(SystemRoleMode::TopLevelSystem),
-            auth_style: Some(AuthStyle::XApiKey),
-            prompt_cache_ttl: Some(PromptCacheTtl::Ephemeral5m),
-            prompt_cache_block_fallback: Some(true),
-            anthropic_version: Some("2023-06-01".to_string()),
-            strict_claude_2026_10: Some(false),
-            claude_web_search_version: Some(ClaudeWebSearchVersion::WebSearch20250305),
-            transport: Some(StreamTransportKind::HttpSse),
-            ..Default::default()
-        },
-        _ => return None,
-    };
-    Some(p)
+    crate::provider_catalog::dialect_preset_patch(preset_id)
 }
 
 fn sanitize_stored_patch(patch: &mut ProtocolDialectPatch) {
@@ -803,5 +668,16 @@ mod tests {
                 "expected Err for capabilityConfig: {bad}"
             );
         }
+    }
+
+    #[test]
+    fn builtin_dialect_preset_delegates_1_to_1_to_provider_catalog() {
+        for id in BUILTIN_DIALECT_PRESET_IDS {
+            let from_codec = builtin_dialect_preset(id);
+            let from_catalog = crate::provider_catalog::dialect_preset_patch(id);
+            assert!(from_codec.is_some(), "missing catalog preset: {id}");
+            assert_eq!(from_codec, from_catalog);
+        }
+        assert!(builtin_dialect_preset("unknown_preset_day0").is_none());
     }
 }
