@@ -8,6 +8,8 @@ import com.mine.mio.core.domain.remote.RemoteProbeSummary
 import com.mine.mio.core.domain.remote.RemoteServerNode
 import com.mine.mio.core.domain.remote.RemoteServerNodeDraft
 import com.mine.mio.core.domain.remote.ServerNodesController
+import com.mine.mio.core.model.readStreamBounded
+import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.core.remote.ActiveBackendState
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.BackendStatus
@@ -69,7 +71,10 @@ internal class EncryptedFileServerNodeStore(
     private fun loadFromDisk() {
         if (!file.isFile) return
         val stored = runCatching {
-            ServerProtocol.json.decodeFromString<StoredNodeFile>(file.readText())
+            val raw = file.inputStream().use { input ->
+                String(readStreamBounded(input, MAX_NODE_FILE_BYTES, "节点配置文件"), Charsets.UTF_8)
+            }
+            ServerProtocol.json.decodeFromString<StoredNodeFile>(raw)
         }.getOrNull() ?: return
         _activeNodeId.value = stored.activeNodeId.ifBlank { LOCAL_NODE_ID }
         _nodes.value = stored.nodes.map { item ->
@@ -90,26 +95,32 @@ internal class EncryptedFileServerNodeStore(
         val list = _nodes.value.toMutableList()
         val idx = list.indexOfFirst { it.id == profile.id }
         if (idx >= 0) list[idx] = profile else list += profile
+        persistLocked(activeNodeId = _activeNodeId.value, nodes = list)
         _nodes.value = list
-        persistLocked()
     }
 
     override suspend fun delete(id: String) = mutex.withLock {
         if (id == LOCAL_NODE_ID) return@withLock
-        _nodes.value = _nodes.value.filterNot { it.id == id }
-        if (_activeNodeId.value == id) _activeNodeId.value = LOCAL_NODE_ID
-        persistLocked()
+        val nextNodes = _nodes.value.filterNot { it.id == id }
+        val nextActive = if (_activeNodeId.value == id) LOCAL_NODE_ID else _activeNodeId.value
+        persistLocked(activeNodeId = nextActive, nodes = nextNodes)
+        _nodes.value = nextNodes
+        _activeNodeId.value = nextActive
     }
 
     override suspend fun setActiveNodeId(id: String) = mutex.withLock {
-        _activeNodeId.value = id.ifBlank { LOCAL_NODE_ID }
-        persistLocked()
+        val nextActive = id.ifBlank { LOCAL_NODE_ID }
+        persistLocked(activeNodeId = nextActive, nodes = _nodes.value)
+        _activeNodeId.value = nextActive
     }
 
-    private suspend fun persistLocked(): Unit = withContext(Dispatchers.IO) {
+    private suspend fun persistLocked(
+        activeNodeId: String,
+        nodes: List<ServerNodeProfile>,
+    ): Unit = withContext(Dispatchers.IO) {
         val payload = StoredNodeFile(
-            activeNodeId = _activeNodeId.value,
-            nodes = _nodes.value.map { p ->
+            activeNodeId = activeNodeId,
+            nodes = nodes.map { p ->
                 StoredNodeItem(
                     id = p.id,
                     name = p.name,
@@ -122,7 +133,7 @@ internal class EncryptedFileServerNodeStore(
             },
         )
         file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, "${file.name}.tmp")
+        val tmp = File(file.parentFile, "${file.name}.tmp-${UUID.randomUUID()}")
         try {
             FileOutputStream(tmp).use { fos ->
                 fos.write(ServerProtocol.json.encodeToString(payload).toByteArray(Charsets.UTF_8))
@@ -137,6 +148,10 @@ internal class EncryptedFileServerNodeStore(
             tmp.delete()
             throw t
         }
+    }
+
+    companion object {
+        private const val MAX_NODE_FILE_BYTES = 4 * 1024 * 1024
     }
 }
 
@@ -167,6 +182,10 @@ internal class ServerNodesControllerImpl(
         .stateIn(scope, SharingStarted.Eagerly, router.state.value.toDomainState())
 
     override suspend fun probe(draft: RemoteServerNodeDraft): Result<RemoteProbeSummary> {
+        val urlErr = validateHttpUrl(draft.baseUrl, "节点地址")
+        if (urlErr != null) {
+            return Result.failure(IllegalArgumentException(urlErr))
+        }
         val profile = resolveDraftProfile(draft)
         return router.probe(profile).map { info ->
             RemoteProbeSummary(
@@ -180,10 +199,8 @@ internal class ServerNodesControllerImpl(
     }
 
     override suspend fun saveNode(draft: RemoteServerNodeDraft): Result<RemoteServerNode> = runSuspendCatching {
-        val normalizedUrl = draft.baseUrl.trim().trimEnd('/')
-        require(normalizedUrl.startsWith("http://") || normalizedUrl.startsWith("https://")) {
-            "地址需以 http:// 或 https:// 开头"
-        }
+        val urlErr = validateHttpUrl(draft.baseUrl, "节点地址")
+        require(urlErr == null) { urlErr ?: "节点地址格式无效" }
         val profile = resolveDraftProfile(draft)
         router.nodeStore.upsert(profile)
         RemoteServerNode(
