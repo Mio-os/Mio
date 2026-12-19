@@ -199,11 +199,13 @@ async fn resolve_workenv_dir(
     Path(id): Path<String>,
     Query(q): Query<RelPathQuery>,
 ) -> Response {
-    match state
-        .kernel
-        .workenvs()
-        .resolve_work_directory(&id, &q.path)
-    {
+    let store = state.kernel.workenvs().clone();
+    let path = q.path;
+    let resolved = tokio::task::spawn_blocking(move || store.resolve_work_directory(&id, &path))
+        .await
+        .ok()
+        .flatten();
+    match resolved {
         Some(dir) => Json(StringValueDto::some(dir.replace('\\', "/"))).into_response(),
         None => Json(StringValueDto::none()).into_response(),
     }
@@ -222,9 +224,16 @@ async fn list_workenv_files(
     Path(id): Path<String>,
     Query(q): Query<RelPathQuery>,
 ) -> Response {
-    match state.kernel.workenvs().list_files(&id, &q.path) {
+    let store = state.kernel.workenvs().clone();
+    let path_disp = q.path.clone();
+    let path = q.path;
+    let list = tokio::task::spawn_blocking(move || store.list_files(&id, &path))
+        .await
+        .ok()
+        .flatten();
+    match list {
         Some(list) => Json(list).into_response(),
-        None => not_found(format!("Directory not found: {}", q.path)),
+        None => not_found(format!("Directory not found: {path_disp}")),
     }
 }
 
@@ -238,9 +247,16 @@ async fn read_workenv_file_text(
         .filter(|&v| v > 0)
         .unwrap_or(WORKENV_READ_MAX_BYTES)
         .min(WORKENV_READ_MAX_BYTES);
-    match state.kernel.workenvs().read_text(&id, &q.path, cap) {
+    let store = state.kernel.workenvs().clone();
+    let path_disp = q.path.clone();
+    let path = q.path;
+    let text = tokio::task::spawn_blocking(move || store.read_text(&id, &path, cap))
+        .await
+        .ok()
+        .flatten();
+    match text {
         Some(text) => Json(text).into_response(),
-        None => not_found(format!("File not found: {}", q.path)),
+        None => not_found(format!("File not found: {path_disp}")),
     }
 }
 
@@ -252,14 +268,25 @@ async fn read_workenv_file_raw(
     if q.path.trim().is_empty() {
         return bad_request("Missing query param 'path'");
     }
-    let Some(file) = state.kernel.workenvs().resolve_file(&id, &q.path) else {
-        return not_found(format!("File not found: {}", q.path));
+    let store = state.kernel.workenvs().clone();
+    let path_disp = q.path.clone();
+    let rel = q.path;
+    let Some(file) = tokio::task::spawn_blocking(move || store.resolve_file(&id, &rel))
+        .await
+        .ok()
+        .flatten()
+    else {
+        return not_found(format!("File not found: {path_disp}"));
     };
+    let Ok(meta) = tokio::fs::metadata(&file).await else {
+        return not_found(format!("File not found: {path_disp}"));
+    };
+    let total_len = meta.len();
     let raw_mime = crate::routes::files::guess_mime(&file);
     let (served_mime, force_attachment) =
         crate::routes::files::resolve_safe_raw_file_headers(raw_mime);
-    match tokio::fs::read(&file).await {
-        Ok(bytes) => {
+    match crate::routes::files::stream_file_range(file, 0, total_len).await {
+        Ok(body) => {
             let mut builder = axum::response::Response::builder()
                 .status(StatusCode::OK)
                 .header(CONTENT_TYPE, served_mime)
@@ -268,14 +295,14 @@ async fn read_workenv_file_raw(
                     CONTENT_SECURITY_POLICY,
                     crate::routes::files::FILE_RAW_CSP_HEADER,
                 )
-                .header(CONTENT_LENGTH, bytes.len().to_string());
+                .header(CONTENT_LENGTH, total_len.to_string());
             if force_attachment {
                 builder = builder.header(CONTENT_DISPOSITION, "attachment");
             }
             builder
-                .body(axum::body::Body::from(bytes))
-                .unwrap()
-                .into_response()
+                .body(body)
+                .map(IntoResponse::into_response)
+                .unwrap_or_else(|e| internal_error(e.to_string()))
         }
         Err(e) => internal_error(e.to_string()),
     }
@@ -286,12 +313,13 @@ async fn write_workenv_file_text(
     Path(id): Path<String>,
     Json(body): Json<WorkEnvWriteTextDto>,
 ) -> Response {
-    let ok = state.kernel.workenvs().write_text_with_encoding(
-        &id,
-        &body.rel_path,
-        &body.content,
-        &body.encoding_name,
-    );
+    let store = state.kernel.workenvs().clone();
+    let id_c = id.clone();
+    let ok = tokio::task::spawn_blocking(move || {
+        store.write_text_with_encoding(&id_c, &body.rel_path, &body.content, &body.encoding_name)
+    })
+    .await
+    .unwrap_or(false);
     if ok {
         state
             .event_bus
@@ -310,13 +338,17 @@ async fn create_workenv_entry(
         Err(msg) => return bad_request(msg),
     };
     let clean_name = match mio_tools::validate_workenv_entry_name(&body.name, body.is_directory) {
-        Ok(name) => name,
+        Ok(name) => name.to_string(),
         Err(msg) => return bad_request(msg),
     };
-    let ok = state
-        .kernel
-        .workenvs()
-        .create_entry(&id, &clean_dir, clean_name, body.is_directory);
+    let store = state.kernel.workenvs().clone();
+    let id_c = id.clone();
+    let is_dir = body.is_directory;
+    let ok = tokio::task::spawn_blocking(move || {
+        store.create_entry(&id_c, &clean_dir, &clean_name, is_dir)
+    })
+    .await
+    .unwrap_or(false);
     if ok {
         state
             .event_bus
@@ -333,10 +365,14 @@ async fn import_workenv_file(
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
         return bad_request("Invalid base64 payload");
     };
-    let saved = state
-        .kernel
-        .workenvs()
-        .import_file(&id, &body.rel_dir, &body.name, &bytes);
+    let store = state.kernel.workenvs().clone();
+    let id_c = id.clone();
+    let saved = tokio::task::spawn_blocking(move || {
+        store.import_file(&id_c, &body.rel_dir, &body.name, &bytes)
+    })
+    .await
+    .ok()
+    .flatten();
     if saved.is_some() {
         state
             .event_bus
@@ -350,7 +386,12 @@ async fn delete_workenv_file(
     Path(id): Path<String>,
     Query(q): Query<RelPathQuery>,
 ) -> Response {
-    let ok = state.kernel.workenvs().delete_file(&id, &q.path);
+    let store = state.kernel.workenvs().clone();
+    let id_c = id.clone();
+    let rel = q.path;
+    let ok = tokio::task::spawn_blocking(move || store.delete_file(&id_c, &rel))
+        .await
+        .unwrap_or(false);
     if ok {
         state
             .event_bus
@@ -382,8 +423,8 @@ async fn export_workenv_zip(
             .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
             .header(CONTENT_DISPOSITION, "attachment")
             .body(axum::body::Body::from(zip))
-            .unwrap()
-            .into_response(),
+            .map(IntoResponse::into_response)
+            .unwrap_or_else(|e| internal_error(e.to_string())),
         None => not_found(format!("Export unavailable for WorkEnv '{id}'")),
     }
 }

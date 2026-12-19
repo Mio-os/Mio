@@ -18,6 +18,7 @@ use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::Message;
 
 pub const MAX_CONNECTIONS_PER_PLUGIN: usize = 4;
+pub const WS_CMD_QUEUE_CAPACITY: usize = 256;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,7 +65,8 @@ struct ActiveConn {
     state: String,
     connected: bool,
     last_error: Option<String>,
-    cmd_tx: mpsc::UnboundedSender<WsCommand>,
+    cmd_tx: mpsc::Sender<WsCommand>,
+    cancel: tokio_util::sync::CancellationToken,
 }
 
 /// 进程级插件长连接托管中心。
@@ -72,7 +74,7 @@ struct ActiveConn {
 pub struct PluginWebSocketHub {
     conns: Arc<Mutex<HashMap<(String, String), ActiveConn>>>,
     next_gen: Arc<AtomicU64>,
-    event_tx: Arc<Mutex<Option<mpsc::UnboundedSender<PluginWsEvent>>>>,
+    event_tx: Arc<Mutex<Option<mpsc::Sender<PluginWsEvent>>>>,
 }
 
 impl Default for PluginWebSocketHub {
@@ -90,7 +92,7 @@ impl PluginWebSocketHub {
         }
     }
 
-    pub fn set_event_sink(&self, tx: mpsc::UnboundedSender<PluginWsEvent>) {
+    pub fn set_event_sink(&self, tx: mpsc::Sender<PluginWsEvent>) {
         if let Ok(mut g) = self.event_tx.lock() {
             *g = Some(tx);
         }
@@ -99,7 +101,13 @@ impl PluginWebSocketHub {
     fn emit(&self, ev: PluginWsEvent) {
         if let Ok(g) = self.event_tx.lock() {
             if let Some(tx) = g.as_ref() {
-                let _ = tx.send(ev);
+                if let Err(mpsc::error::TrySendError::Full(dropped)) = tx.try_send(ev) {
+                    tracing::warn!(
+                        plugin_id = %dropped.plugin_id,
+                        event = dropped.event_name,
+                        "plugin ws event queue full, dropping event to prevent OOM"
+                    );
+                }
             }
         }
     }
@@ -150,7 +158,9 @@ impl PluginWebSocketHub {
             .map_err(|e| format!("WebSocket 连接失败：{e}"))?;
 
         let gen = self.next_gen.fetch_add(1, Ordering::Relaxed);
-        let (cmd_tx, mut cmd_rx) = mpsc::unbounded_channel::<WsCommand>();
+        let (cmd_tx, mut cmd_rx) = mpsc::channel::<WsCommand>(WS_CMD_QUEUE_CAPACITY);
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let cancel_worker = cancel.clone();
         let key = (plugin_id.to_string(), conn_id.clone());
         let url_str = parsed.to_string();
 
@@ -158,10 +168,11 @@ impl PluginWebSocketHub {
         {
             let mut guard = self.conns.lock().expect("ws hub lock poisoned");
             if let Some(old) = guard.remove(&key) {
-                let _ = old.cmd_tx.send(WsCommand::Close {
+                let _ = old.cmd_tx.try_send(WsCommand::Close {
                     code: 1000,
                     reason: "replaced".to_string(),
                 });
+                old.cancel.cancel();
             }
             guard.insert(
                 key.clone(),
@@ -172,6 +183,7 @@ impl PluginWebSocketHub {
                     connected: true,
                     last_error: None,
                     cmd_tx,
+                    cancel,
                 },
             );
         }
@@ -197,6 +209,14 @@ impl PluginWebSocketHub {
 
             loop {
                 tokio::select! {
+                    biased;
+                    _ = cancel_worker.cancelled() => {
+                        let _ = write.send(Message::Close(Some(CloseFrame {
+                            code: CloseCode::Normal,
+                            reason: "closed".into(),
+                        }))).await;
+                        break;
+                    }
                     maybe_cmd = cmd_rx.recv() => {
                         match maybe_cmd {
                             Some(WsCommand::SendText(txt)) => {
@@ -321,7 +341,7 @@ impl PluginWebSocketHub {
         guard
             .get(&(plugin_id.to_string(), cid.to_string()))
             .filter(|c| c.connected)
-            .is_some_and(|c| c.cmd_tx.send(WsCommand::SendText(text)).is_ok())
+            .is_some_and(|c| c.cmd_tx.try_send(WsCommand::SendText(text)).is_ok())
     }
 
     pub fn close(&self, plugin_id: &str, conn_id: &str, code: u16, reason: String) -> bool {
@@ -332,7 +352,8 @@ impl PluginWebSocketHub {
         };
         let mut guard = self.conns.lock().expect("ws hub lock poisoned");
         if let Some(conn) = guard.remove(&(plugin_id.to_string(), cid.to_string())) {
-            let _ = conn.cmd_tx.send(WsCommand::Close { code, reason });
+            let _ = conn.cmd_tx.try_send(WsCommand::Close { code, reason });
+            conn.cancel.cancel();
             true
         } else {
             false
@@ -348,10 +369,11 @@ impl PluginWebSocketHub {
             .collect();
         for k in keys {
             if let Some(conn) = guard.remove(&k) {
-                let _ = conn.cmd_tx.send(WsCommand::Close {
+                let _ = conn.cmd_tx.try_send(WsCommand::Close {
                     code: 1000,
                     reason: "plugin stopped".to_string(),
                 });
+                conn.cancel.cancel();
             }
         }
     }
@@ -394,5 +416,70 @@ impl PluginWebSocketHub {
                 last_error: c.last_error.clone(),
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bounded_cmd_queue_rejects_overflow_and_close_still_cancels() {
+        let hub = PluginWebSocketHub::new();
+        let (cmd_tx, _cmd_rx) = mpsc::channel(WS_CMD_QUEUE_CAPACITY);
+        let cancel = tokio_util::sync::CancellationToken::new();
+        {
+            let mut guard = hub.conns.lock().expect("ws hub lock poisoned");
+            guard.insert(
+                ("p1".to_string(), "c1".to_string()),
+                ActiveConn {
+                    generation: 1,
+                    url: "wss://example.com/ws".to_string(),
+                    connected: true,
+                    state: "open".to_string(),
+                    last_error: None,
+                    cmd_tx,
+                    cancel: cancel.clone(),
+                },
+            );
+        }
+
+        // Fill outbound command queue to exact bounded capacity
+        for i in 0..WS_CMD_QUEUE_CAPACITY {
+            assert!(
+                hub.send("p1", "c1", format!("msg-{i}")),
+                "send #{i} within bounded capacity should succeed"
+            );
+        }
+        // Overflow must fail fast without blocking or growing unboundedly
+        assert!(
+            !hub.send("p1", "c1", "overflow".to_string()),
+            "send beyond WS_CMD_QUEUE_CAPACITY must return false"
+        );
+
+        // Even with a 100% saturated command queue, close() must still cancel and remove the slot
+        assert!(hub.close("p1", "c1", 1000, "bye".to_string()));
+        assert!(cancel.is_cancelled());
+        assert!(!hub.status("p1", "c1").connected);
+    }
+
+    #[test]
+    fn bounded_event_sink_drops_excess_without_blocking() {
+        let hub = PluginWebSocketHub::new();
+        let (tx, mut rx) = mpsc::channel(2);
+        hub.set_event_sink(tx);
+        for i in 0..10 {
+            hub.emit(PluginWsEvent {
+                plugin_id: "p1".to_string(),
+                event_name: "ws.message",
+                connection_id: "c1".to_string(),
+                payload: serde_json::json!({ "idx": i }),
+            });
+        }
+        let mut received = 0;
+        while rx.try_recv().is_ok() {
+            received += 1;
+        }
+        assert_eq!(received, 2);
     }
 }

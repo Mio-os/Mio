@@ -106,9 +106,11 @@ pub fn plugin_can_receive_signal(
     initiated_by_self || has_permission(permissions, "messages.read")
 }
 
+pub const PLUGIN_EVENT_QUEUE_CAPACITY: usize = 512;
+
 struct RunningPluginWorker {
     cancel: CancellationToken,
-    event_tx: mpsc::UnboundedSender<PluginSignalEvent>,
+    event_tx: mpsc::Sender<PluginSignalEvent>,
     permissions: Vec<String>,
     subscriptions: Vec<String>,
 }
@@ -121,7 +123,7 @@ pub struct PluginDaemonRunner {
     ws_hub: PluginWebSocketHub,
     workers: Arc<Mutex<HashMap<String, RunningPluginWorker>>>,
     current_depths: Arc<Mutex<HashMap<String, u8>>>,
-    ws_rx_slot: Arc<Mutex<Option<mpsc::UnboundedReceiver<PluginWsEvent>>>>,
+    ws_rx_slot: Arc<Mutex<Option<mpsc::Receiver<PluginWsEvent>>>>,
     seq: Arc<AtomicU64>,
 }
 
@@ -131,7 +133,7 @@ impl PluginDaemonRunner {
         runtime: QuickJsPluginRuntime,
         ws_hub: PluginWebSocketHub,
     ) -> Self {
-        let (ws_tx, ws_rx) = mpsc::unbounded_channel::<PluginWsEvent>();
+        let (ws_tx, ws_rx) = mpsc::channel::<PluginWsEvent>(PLUGIN_EVENT_QUEUE_CAPACITY);
         ws_hub.set_event_sink(ws_tx);
         let runner = Self {
             store,
@@ -216,7 +218,13 @@ impl PluginDaemonRunner {
         let guard = self.workers.lock().expect("plugin daemon lock poisoned");
         for (pid, worker) in guard.iter() {
             if plugin_can_receive_signal(pid, &worker.permissions, &worker.subscriptions, &signal) {
-                let _ = worker.event_tx.send(signal.clone());
+                if let Err(mpsc::error::TrySendError::Full(_)) = worker.event_tx.try_send(signal.clone()) {
+                    tracing::warn!(
+                        plugin_id = %pid,
+                        event = %signal.event,
+                        "plugin signal queue full, dropping event to prevent OOM"
+                    );
+                }
             }
         }
         Ok(seq)
@@ -318,7 +326,7 @@ impl PluginDaemonRunner {
         let entry = manifest.entry.clone();
         let dir = PathBuf::from(&plugin.dir_path);
         let cancel = CancellationToken::new();
-        let (event_tx, mut event_rx) = mpsc::unbounded_channel::<PluginSignalEvent>();
+        let (event_tx, mut event_rx) = mpsc::channel::<PluginSignalEvent>(PLUGIN_EVENT_QUEUE_CAPACITY);
 
         {
             let mut guard = self.workers.lock().expect("plugin daemon lock poisoned");

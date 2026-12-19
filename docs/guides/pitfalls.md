@@ -115,6 +115,11 @@
   - **硬禁令**：对共享 `OkHttpClient` 单例仅允许 `connectionPool.evictAll()`，严禁调用 `dispatcher.executorService.shutdown()`。
   - **机械锁点**：[RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt)
 
+- **HTTP 文件/媒体/视频下载整文件读入内存（`fs::read` / `vec![0u8; len]`）+ 插件无界通道 OOM 与 `Response::builder().unwrap()` 潜在 panic**
+  - **同类变体**：`/api/v1/files/raw`、`/api/v1/media/content`、`/api/v1/video/files/{name}`、`/api/v1/workenvs/{id}/files/raw` 将整文件或 `Range` 切片一次读入堆内存引发大视频/附件并发 OOM；同步工作区目录/文件读写直接在 Tokio 工作线程阻塞；`PluginWebSocketHub`/`PluginDaemonRunner` 使用 `mpsc::unbounded_channel` 在慢消费者下无限积压内存；路由响应构造残留 `.unwrap()`。
+  - **硬禁令**：所有二进制文件与 Range（200/206）响应统一经 64 KiB 恒定内存异步流原语 `stream_file_range` + 32 字节魔数头嗅探 `read_file_magic_head` 输出；同步磁盘 I/O 必下放 `tokio::task::spawn_blocking`；插件命令与事件队列一律使用有界 `mpsc::channel` + `try_send` 告警降级并配 `CancellationToken` 确保队列打满仍可瞬时关停；生产 HTTP 响应构造禁止 `.unwrap()`。
+  - **机械锁点**：[files.rs](../../core-rs/crates/mio-server/src/routes/files.rs) · [ops.rs](../../core-rs/crates/mio-server/src/routes/ops.rs) · [creation.rs](../../core-rs/crates/mio-server/src/routes/creation.rs) · [workenvs_full.rs](../../core-rs/crates/mio-server/src/routes/workenvs_full.rs) · [ws_hub.rs](../../core-rs/crates/mio-plugin/src/ws_hub.rs) · [daemon.rs](../../core-rs/crates/mio-plugin/src/daemon.rs) · [file_streaming_e2e.rs](../../core-rs/crates/mio-server/tests/file_streaming_e2e.rs)
+
 ---
 
 ## 5. 门禁与构建脚本防“安慰剂化”

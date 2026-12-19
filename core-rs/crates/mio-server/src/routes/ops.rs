@@ -21,7 +21,6 @@ use mio_model::{
     API_PREFIX,
 };
 use serde::Deserialize;
-use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -274,9 +273,16 @@ async fn serve_media_content(
             .header(ACCEPT_RANGES, "bytes")
             .header(ETAG, &etag)
             .body(axum::body::Body::empty())
-            .unwrap()
-            .into_response();
+            .map(IntoResponse::into_response)
+            .unwrap_or_else(|e| internal_error(e.to_string()));
     }
+
+    let head = match crate::routes::files::read_file_magic_head(&path).await {
+        Ok(h) => h,
+        Err(e) => return internal_error(e.to_string()),
+    };
+    let (content_type_val, force_attachment) =
+        resolve_safe_media_headers_with_magic(&meta.mime, &head);
 
     if let Some(range_header) = headers
         .get(RANGE)
@@ -292,26 +298,12 @@ async fn serve_media_content(
                 .header(ETAG, &etag)
                 .header(CONTENT_RANGE, format!("bytes */{total_len}"))
                 .body(axum::body::Body::empty())
-                .unwrap()
-                .into_response();
+                .map(IntoResponse::into_response)
+                .unwrap_or_else(|e| internal_error(e.to_string()));
         };
-        let len = (end - start + 1) as usize;
-        let path_clone = path.clone();
-        match tokio::task::spawn_blocking(move || -> std::io::Result<(Vec<u8>, Vec<u8>)> {
-            let mut f = std::fs::File::open(path_clone)?;
-            let mut head = vec![0u8; 32];
-            let head_n = f.read(&mut head)?;
-            head.truncate(head_n);
-            f.seek(SeekFrom::Start(start))?;
-            let mut buf = vec![0u8; len];
-            f.read_exact(&mut buf)?;
-            Ok((head, buf))
-        })
-        .await
-        {
-            Ok(Ok((head, buf))) => {
-                let (content_type_val, force_attachment) =
-                    resolve_safe_media_headers_with_magic(&meta.mime, &head);
+        let len = end - start + 1;
+        match crate::routes::files::stream_file_range(path, start, len).await {
+            Ok(body) => {
                 let mut builder = axum::response::Response::builder()
                     .status(StatusCode::PARTIAL_CONTENT)
                     .header(CONTENT_TYPE, content_type_val)
@@ -320,20 +312,20 @@ async fn serve_media_content(
                     .header(ACCEPT_RANGES, "bytes")
                     .header(ETAG, &etag)
                     .header(CONTENT_RANGE, format!("bytes {start}-{end}/{total_len}"))
-                    .header(CONTENT_LENGTH, buf.len().to_string());
+                    .header(CONTENT_LENGTH, len.to_string());
                 if force_attachment {
                     builder = builder.header(CONTENT_DISPOSITION, "attachment");
                 }
-                builder.body(axum::body::Body::from(buf)).unwrap().into_response()
+                builder
+                    .body(body)
+                    .map(IntoResponse::into_response)
+                    .unwrap_or_else(|e| internal_error(e.to_string()))
             }
-            Ok(Err(e)) => internal_error(e.to_string()),
             Err(e) => internal_error(e.to_string()),
         }
     } else {
-        match tokio::fs::read(&path).await {
-            Ok(bytes) => {
-                let (content_type_val, force_attachment) =
-                    resolve_safe_media_headers_with_magic(&meta.mime, &bytes);
+        match crate::routes::files::stream_file_range(path, 0, total_len).await {
+            Ok(body) => {
                 let mut builder = axum::response::Response::builder()
                     .status(StatusCode::OK)
                     .header(CONTENT_TYPE, content_type_val)
@@ -341,14 +333,14 @@ async fn serve_media_content(
                     .header(CONTENT_SECURITY_POLICY, MEDIA_CSP_HEADER)
                     .header(ACCEPT_RANGES, "bytes")
                     .header(ETAG, &etag)
-                    .header(CONTENT_LENGTH, bytes.len().to_string());
+                    .header(CONTENT_LENGTH, total_len.to_string());
                 if force_attachment {
                     builder = builder.header(CONTENT_DISPOSITION, "attachment");
                 }
                 builder
-                    .body(axum::body::Body::from(bytes))
-                    .unwrap()
-                    .into_response()
+                    .body(body)
+                    .map(IntoResponse::into_response)
+                    .unwrap_or_else(|e| internal_error(e.to_string()))
             }
             Err(e) => internal_error(e.to_string()),
         }

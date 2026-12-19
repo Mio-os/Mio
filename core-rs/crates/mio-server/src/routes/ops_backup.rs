@@ -287,8 +287,8 @@ async fn export_backup(State(state): State<Arc<AppState>>) -> Response {
                         .header(CONTENT_DISPOSITION, "attachment")
                         .header(CONTENT_LENGTH, file_len.to_string())
                         .body(Body::from_stream(stream))
-                        .unwrap()
-                        .into_response()
+                        .map(IntoResponse::into_response)
+                        .unwrap_or_else(|e| internal_error(format!("构造备份流响应失败：{e}")))
                 }
                 Ok(Err(e)) => internal_error(format!("打开导出备份文件失败：{e}")),
                 Err(e) => internal_error(format!("打开导出备份文件任务异常：{e}")),

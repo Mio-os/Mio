@@ -1,7 +1,7 @@
 //! 语音（ASR / TTS / Gemini）与多模态创作（生图 / ComfyUI / 视频）HTTP 路由。
 //! 严格对齐 JVM `VoiceAndCreationRoutes.kt` 全部 33 个路由与 JSON `ApiError` 口径。
 
-use crate::{bad_request, not_found, AppState};
+use crate::{bad_request, internal_error, not_found, AppState};
 use axum::extract::{Path, Query, State};
 use axum::http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS};
 use axum::http::StatusCode;
@@ -629,22 +629,12 @@ async fn get_video_task_file(
                     format!("bytes */{total_len}"),
                 )
                 .body(axum::body::Body::empty())
-                .unwrap()
-                .into_response();
+                .map(IntoResponse::into_response)
+                .unwrap_or_else(|e| internal_error(e.to_string()));
         };
-        let len = (end - start + 1) as usize;
-        let path_c = path.clone();
-        return match tokio::task::spawn_blocking(move || -> std::io::Result<Vec<u8>> {
-            use std::io::{Read, Seek, SeekFrom};
-            let mut f = std::fs::File::open(path_c)?;
-            f.seek(SeekFrom::Start(start))?;
-            let mut buf = vec![0u8; len];
-            f.read_exact(&mut buf)?;
-            Ok(buf)
-        })
-        .await
-        {
-            Ok(Ok(buf)) => axum::response::Response::builder()
+        let len = end - start + 1;
+        return match crate::routes::files::stream_file_range(path, start, len).await {
+            Ok(body) => axum::response::Response::builder()
                 .status(StatusCode::PARTIAL_CONTENT)
                 .header(CONTENT_TYPE, "video/mp4")
                 .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
@@ -657,15 +647,15 @@ async fn get_video_task_file(
                     axum::http::header::CONTENT_RANGE,
                     format!("bytes {start}-{end}/{total_len}"),
                 )
-                .header(axum::http::header::CONTENT_LENGTH, buf.len().to_string())
-                .body(axum::body::Body::from(buf))
-                .unwrap()
-                .into_response(),
-            _ => not_found("Video file not ready"),
+                .header(axum::http::header::CONTENT_LENGTH, len.to_string())
+                .body(body)
+                .map(IntoResponse::into_response)
+                .unwrap_or_else(|e| internal_error(e.to_string())),
+            Err(_) => not_found("Video file not ready"),
         };
     }
-    match tokio::fs::read(&path).await {
-        Ok(bytes) => axum::response::Response::builder()
+    match crate::routes::files::stream_file_range(path, 0, total_len).await {
+        Ok(body) => axum::response::Response::builder()
             .status(StatusCode::OK)
             .header(CONTENT_TYPE, "video/mp4")
             .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
@@ -674,10 +664,10 @@ async fn get_video_task_file(
                 crate::routes::files::FILE_RAW_CSP_HEADER,
             )
             .header(axum::http::header::ACCEPT_RANGES, "bytes")
-            .header(axum::http::header::CONTENT_LENGTH, bytes.len().to_string())
-            .body(axum::body::Body::from(bytes))
-            .unwrap()
-            .into_response(),
+            .header(axum::http::header::CONTENT_LENGTH, total_len.to_string())
+            .body(body)
+            .map(IntoResponse::into_response)
+            .unwrap_or_else(|e| internal_error(e.to_string())),
         Err(_) => not_found("Video file not ready"),
     }
 }
