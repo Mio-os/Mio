@@ -2,6 +2,7 @@ package com.mine.mio.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.AutoStartJumpResult
 import com.mine.mio.core.domain.repository.MobileAdbState
 import com.mine.mio.core.domain.repository.MobileStatusRepository
@@ -9,6 +10,7 @@ import com.mine.mio.core.domain.repository.SystemPermissionGateway
 import com.mine.mio.core.domain.workenv.AndroidPrivilegeRepository
 import com.mine.mio.core.model.AndroidPrivilegeStatus
 import com.mine.mio.core.model.AndroidPrivilegeTier
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,8 +64,10 @@ class PermissionsViewModel(
     fun refresh() {
         _uiState.update { it.copy(snapshot = gateway.snapshot()) }
         viewModelScope.launch {
-            mobileStatus.refresh()
-            privilegeRepo?.refreshPassive()
+            runSuspendCatching {
+                mobileStatus.refresh()
+                privilegeRepo?.refreshPassive()
+            }.onFailure { MineLog.w("PermissionsViewModel", "刷新权限状态失败", it) }
         }
     }
 
@@ -97,8 +101,10 @@ class PermissionsViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(probingRoot = true) }
             try {
-                mobileStatus.refresh()
-                target.refresh()
+                runSuspendCatching {
+                    mobileStatus.refresh()
+                    target.refresh()
+                }.onFailure { MineLog.w("PermissionsViewModel", "探测 Root 权限失败", it) }
             } finally {
                 _uiState.update { it.copy(probingRoot = false) }
             }
@@ -111,7 +117,8 @@ class PermissionsViewModel(
         viewModelScope.launch {
             if (probe) _uiState.update { it.copy(probingRoot = true) }
             try {
-                target.setConfiguredTier(tier)
+                runSuspendCatching { target.setConfiguredTier(tier) }
+                    .onFailure { MineLog.w("PermissionsViewModel", "切换特权层级失败: tier=$tier", it) }
             } finally {
                 if (probe) _uiState.update { it.copy(probingRoot = false) }
             }
@@ -120,7 +127,10 @@ class PermissionsViewModel(
 
     fun onSelectDefaultTrack(track: AndroidPrivilegeTier) {
         val target = privilegeRepo ?: return
-        viewModelScope.launch { target.setDefaultShellTrack(track) }
+        viewModelScope.launch {
+            runSuspendCatching { target.setDefaultShellTrack(track) }
+                .onFailure { MineLog.w("PermissionsViewModel", "切换默认 Shell 通道失败: track=$track", it) }
+        }
     }
 
     fun onOpenAppDetailsSettings() = gateway.openAppDetailsSettings()

@@ -156,7 +156,7 @@ internal class ChatGenerationHost(
     internal val compressor by lazy {
         ChatCompressor(scope, commands, _errorEvents, _noticeEvents)
     }
-    internal val modelThinkingOps = ChatModelThinkingOps(scope, selection, modelRepo, providerRepo)
+    internal val modelThinkingOps = ChatModelThinkingOps(scope, selection, modelRepo, providerRepo, ::postErrorInternal)
     internal val ops = ChatMessageOps(
         scope = scope,
         uiState = _uiState,
@@ -247,11 +247,11 @@ internal class ChatGenerationHost(
                         val merged = sessions.commitUserMessage(update.sessionId, committed, update.slotVersions)
                         if (!merged && _uiState.value.sessionId == update.sessionId) {
                             scope.launch {
-                                runCatching { sessions.reload(update.sessionId) }
-                                    .onFailure { err ->
-                                        if (err is CancellationException) throw err
-                                        MineLog.w("ChatGenerationHost", "未缓存会话用户消息重载失败", err)
-                                    }
+                                com.mine.mio.core.domain.coroutines.runSuspendCatching {
+                                    sessions.reload(update.sessionId)
+                                }.onFailure { err ->
+                                    MineLog.w("ChatGenerationHost", "未缓存会话用户消息重载失败", err)
+                                }
                             }
                         }
                         return@collect
@@ -260,11 +260,11 @@ internal class ChatGenerationHost(
                     val promoted = sessions.commitLiveReply(update.sessionId, committed, update.slotVersions)
                     if (!promoted) {
                         scope.launch {
-                            runCatching { sessions.reload(update.sessionId) }
-                                .onFailure { err ->
-                                    if (err is CancellationException) throw err
-                                    MineLog.w("ChatGenerationHost", "未缓存会话终态重载失败", err)
-                                }
+                            com.mine.mio.core.domain.coroutines.runSuspendCatching {
+                                sessions.reload(update.sessionId)
+                            }.onFailure { err ->
+                                MineLog.w("ChatGenerationHost", "未缓存会话终态重载失败", err)
+                            }
                         }
                     }
                     if (scopedSessionId == null) {
@@ -343,10 +343,20 @@ internal class ChatGenerationHost(
     fun mountAssistant(assistantId: String?) {
         val target = assistantId?.trim().orEmpty()
         val sid = uiState.value.sessionId ?: selection.selectedSessionId.value
+        val previous = selection.currentAssistantId.value
         selection.syncAssistantForSession(target)
         scope.launch {
             if (!sid.isNullOrBlank()) {
-                sessionRepo.setAssistant(sid, target.ifBlank { null })
+                val ok = com.mine.mio.core.domain.coroutines.runSuspendCatching {
+                    sessionRepo.setAssistant(sid, target.ifBlank { null })
+                }.onFailure { err ->
+                    MineLog.w("ChatGenerationHost", "切换会话助手失败: sessionId=$sid, assistant=$target", err)
+                    if (selection.currentAssistantId.value == target) {
+                        selection.syncAssistantForSession(previous)
+                    }
+                    _errorEvents.tryEmit(err.message ?: "切换助手失败")
+                }.isSuccess
+                if (!ok) return@launch
             }
             val empty = uiState.value.messages.none { !greetings.isVirtual(it.id) }
             greetings.onSessionChanged(sid, empty = empty)
@@ -368,11 +378,25 @@ internal class ChatGenerationHost(
         if (id.isBlank() || id == _uiState.value.sessionId) return
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
-            val prefs = settingsRepo.preferenceSettingsSnapshot()
-            val list = scripts?.warm(id).orEmpty()
-            val skin = if (list.isEmpty()) null else com.mine.mio.feature.chat.pipeline.displaySkinHandle(list, id, skinSnapshots)
-            sessions.prefetch(id, prefs.markdown, prefs.latex, skin)
+            com.mine.mio.core.domain.coroutines.runSuspendCatching {
+                val prefs = settingsRepo.preferenceSettingsSnapshot()
+                val list = scripts?.warm(id).orEmpty()
+                val skin = if (list.isEmpty()) null else com.mine.mio.feature.chat.pipeline.displaySkinHandle(list, id, skinSnapshots)
+                sessions.prefetch(id, prefs.markdown, prefs.latex, skin)
+            }.onFailure { err ->
+                MineLog.w("ChatGenerationHost", "后台预取会话失败: $id", err)
+            }
         }
     }
-    fun onLoadPage(older: Boolean) { scope.launch { kotlinx.coroutines.yield(); sessions.loadPage(older) } }
+    fun onLoadPage(older: Boolean) {
+        scope.launch {
+            com.mine.mio.core.domain.coroutines.runSuspendCatching {
+                kotlinx.coroutines.yield()
+                sessions.loadPage(older)
+            }.onFailure { err ->
+                MineLog.w("ChatGenerationHost", "加载历史消息页失败: older=$older", err)
+                _errorEvents.tryEmit(err.message ?: "加载更多消息失败")
+            }
+        }
+    }
 }

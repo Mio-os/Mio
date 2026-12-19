@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat
 
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.log.MineLog
@@ -31,7 +32,13 @@ internal class ChatMessageOps(
         val sid = state.sessionId ?: return
         val versions = state.versions[messageId] ?: return
         val target = versions.getOrNull(versions.indexOf(messageId) + delta) ?: return
-        scope.launch { commands.selectVersion(sid, target) }
+        scope.launch {
+            runSuspendCatching { commands.selectVersion(sid, target) }
+                .onFailure { error ->
+                    MineLog.w("ChatMessageOps", "切换消息版本失败: $target", error)
+                    onError(error.message ?: "切换版本失败")
+                }
+        }
     }
 
     fun onDeleteMessage(messageId: String) {
@@ -39,7 +46,13 @@ internal class ChatMessageOps(
         if (isGenerating(state.sessionId)) return
         if (greetings.dismissIfVirtual(messageId)) return
         val sid = state.sessionId ?: return
-        scope.launch { commands.deleteMessage(sid, messageId) }
+        scope.launch {
+            runSuspendCatching { commands.deleteMessage(sid, messageId) }
+                .onFailure { error ->
+                    MineLog.w("ChatMessageOps", "删除消息失败: $messageId", error)
+                    onError(error.message ?: "删除消息失败")
+                }
+        }
     }
 
     fun onEditMessage(messageId: String, newText: String) {
@@ -47,7 +60,13 @@ internal class ChatMessageOps(
         if (isGenerating(state.sessionId)) return
         if (greetings.editIfVirtual(messageId, newText)) return
         val sid = state.sessionId ?: return
-        scope.launch { commands.edit(sid, messageId, newText) }
+        scope.launch {
+            runSuspendCatching { commands.edit(sid, messageId, newText) }
+                .onFailure { error ->
+                    MineLog.w("ChatMessageOps", "编辑消息失败: $messageId", error)
+                    onError(error.message ?: "编辑消息失败")
+                }
+        }
     }
 
     fun onUnfoldSummary(summaryId: String) {
@@ -72,6 +91,12 @@ internal class ChatMessageOps(
         val sid = uiState.value.sessionId ?: selection.selectedSessionId.value
         val assistantId = selection.currentAssistantId.value
         selection.selectModel(modelId)
-        scope.launch { commands.chooseModel(sid, assistantId, modelId) }
+        scope.launch {
+            runSuspendCatching { commands.chooseModel(sid, assistantId, modelId) }
+                .onFailure { error ->
+                    MineLog.w("ChatMessageOps", "切换模型失败: $modelId", error)
+                    onError(error.message ?: "切换模型失败")
+                }
+        }
     }
 }

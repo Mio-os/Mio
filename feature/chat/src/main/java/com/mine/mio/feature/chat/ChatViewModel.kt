@@ -11,7 +11,9 @@ import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import com.mine.mio.feature.chat.notify.ChatGenerationNotifier
 import com.mine.mio.core.audio.VoiceInputController
 import com.mine.mio.core.audio.VoiceTranscriber
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -153,7 +155,13 @@ class ChatViewModel internal constructor(
     // 非用户键入但用户可见可追溯；生成中内核排队，本轮收口后消费）。空会话无卡可点，静默返回。
     fun onA2uiAction(text: String) {
         val sessionId = uiState.value.sessionId ?: return
-        host.launchInternal { host.commands.submitCard(sessionId, text) }
+        host.launchInternal {
+            runSuspendCatching { host.commands.submitCard(sessionId, text) }
+                .onFailure { err ->
+                    MineLog.w("ChatViewModel", "提交 A2UI 卡片动作失败: sessionId=$sessionId", err)
+                    host.postErrorInternal(err.message ?: "提交卡片操作失败")
+                }
+        }
     }
 
     fun onSwipeVersion(messageId: String, delta: Int) = host.onSwipeVersion(messageId, delta)
@@ -167,7 +175,13 @@ class ChatViewModel internal constructor(
     // 拼接更早一页（分页）：顶部预取上升沿 / 「正在加载更早」浮条共用入口，语义见 [ChatSessionManager.loadOlder]。
     fun onLoadPage(older: Boolean) = host.onLoadPage(older)
     fun onWarmPages(older: Boolean) = host.sessions.warmPages(older)
-    fun onJumpToLatest() = host.scope.launch { host.sessions.jumpToLatest() }
+    fun onJumpToLatest() = host.scope.launch {
+        runSuspendCatching { host.sessions.jumpToLatest() }
+            .onFailure { err ->
+                MineLog.w("ChatViewModel", "跳转到最新消息失败", err)
+                host.postErrorInternal(err.message ?: "跳转到最新消息失败")
+            }
+    }
 
     // 选择模型：会话级权威（已建会话写 `session.model_id`，新聊天态写助手出厂值）。
     fun onModelSelect(modelId: String) = host.onModelSelect(modelId)

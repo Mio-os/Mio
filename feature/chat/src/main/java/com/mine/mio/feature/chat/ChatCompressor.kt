@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.session.BudgetOutcome
 import com.mine.mio.core.domain.session.ContextBudget
@@ -9,6 +10,7 @@ import com.mine.mio.core.domain.task.SkipReason
 import com.mine.mio.core.domain.task.Trigger
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
@@ -34,8 +36,13 @@ internal class ChatCompressor(
         }
         scope.launch {
             noticeEvents.tryEmit("正在压缩上下文…")
-            when (val outcome = commands.compress(sessionId)) {
-                null -> Unit
+            val outcome = runSuspendCatching { commands.compress(sessionId) }
+                .onFailure { err ->
+                    MineLog.w("ChatCompressor", "手动压缩上下文失败: $sessionId", err)
+                    notifyFailure(Trigger.Manual, err.message)
+                }
+                .getOrNull() ?: return@launch
+            when (outcome) {
                 is BudgetOutcome.Compressed -> {
                     noticeEvents.tryEmit("已压缩历史：${outcome.foldedCount} 条折叠为摘要")
                 }

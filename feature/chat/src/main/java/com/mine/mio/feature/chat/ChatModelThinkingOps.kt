@@ -1,9 +1,11 @@
 package com.mine.mio.feature.chat
 
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.session.selectThinkingLevel
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -14,11 +16,17 @@ internal class ChatModelThinkingOps(
     private val selection: ChatSelection,
     private val modelRepo: ModelRepository,
     private val providerRepo: Lazy<ProviderRepository>,
+    private val onError: (String) -> Unit = {},
 ) {
 
     fun select(index: Int) {
         scope.launch {
-            modelRepo.selectThinkingLevel(selection.currentModelId.value, index, providerRepo.value)
+            runSuspendCatching {
+                modelRepo.selectThinkingLevel(selection.currentModelId.value, index, providerRepo.value)
+            }.onFailure { err ->
+                MineLog.w("ChatModelThinkingOps", "切换思考档位失败: index=$index", err)
+                onError(err.message ?: "切换思考档位失败")
+            }
         }
     }
 }
