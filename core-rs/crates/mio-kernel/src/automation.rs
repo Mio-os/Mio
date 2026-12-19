@@ -316,7 +316,7 @@ impl AutomationStore {
             .as_object_mut()
             .and_then(|root| root.get_mut("fields"))
             .and_then(serde_json::Value::as_object_mut)
-            .unwrap();
+            .ok_or_else(|| "INVALID_BINDING: 绑定覆盖数据结构异常".to_string())?;
         match values {
             Some(v) => {
                 // JVM 传 `values: SessionConfig?` 对象（含 fieldName 键）或直接传标量值；

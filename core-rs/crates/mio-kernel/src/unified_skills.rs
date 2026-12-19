@@ -637,10 +637,11 @@ impl UnifiedSkillTool {
                 } else {
                     format!("\n\n技能附属文件清单：{}", manifest_files.join(", "))
                 };
+                let short_sha = file.sha256.get(..12).unwrap_or(&file.sha256);
                 let verify_badge = if file.verified {
-                    format!("SHA-256 已校验通过 ({})", &file.sha256[..12])
+                    format!("SHA-256 已校验通过 ({short_sha})")
                 } else {
-                    format!("SHA-256={}", &file.sha256[..12])
+                    format!("SHA-256={short_sha}")
                 };
                 Some(ToolResult::ok(format!(
                     "已加载远端 MCP 技能「{}」（{safe_rel} · {verify_badge}）：\n\n{}{}{}",

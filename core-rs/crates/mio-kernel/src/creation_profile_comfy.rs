@@ -36,7 +36,7 @@ impl CreationProfileStore {
         if !resp.status().is_success() {
             return Err(format!("ComfyUI 返回 HTTP {}", resp.status().as_u16()));
         }
-        let val: Value = resp.json().await.map_err(|e| e.to_string())?;
+        let val: Value = resp.json_capped(8 * 1024 * 1024).await?;
         val.as_object()
             .cloned()
             .ok_or_else(|| "ComfyUI object_info 响应不是 JSON 对象".to_string())

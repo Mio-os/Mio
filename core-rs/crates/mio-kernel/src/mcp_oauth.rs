@@ -409,8 +409,9 @@ async fn parse_oauth_response(resp: TracedResponse) -> Result<Value, String> {
             &body,
         ));
     }
-    let body = resp.text().await.unwrap_or_default();
-    serde_json::from_str::<Value>(&body).map_err(|_| "OAuth 响应不是有效的 JSON 对象".to_string())
+    resp.json_capped::<Value>(2 * 1024 * 1024)
+        .await
+        .map_err(|_| "OAuth 响应不是有效的 JSON 对象或超过大小限制".to_string())
 }
 
 fn url_origin(url: &reqwest::Url) -> String {

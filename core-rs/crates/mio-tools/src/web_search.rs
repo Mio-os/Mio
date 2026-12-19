@@ -265,7 +265,7 @@ impl WebSearchStore {
         if !resp.status().is_success() {
             return Err(format!("智谱搜索返回异常状态：{}", resp.status()));
         }
-        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+        let body: Value = resp.json_capped(8 * 1024 * 1024).await?;
         Ok(parse_hits(
             body.get("search_result"),
             "title",
@@ -299,7 +299,7 @@ impl WebSearchStore {
         if !resp.status().is_success() {
             return Err(format!("Brave 返回异常状态：{}", resp.status()));
         }
-        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+        let body: Value = resp.json_capped(8 * 1024 * 1024).await?;
         let arr = body.get("web").and_then(|w| w.get("results"));
         Ok(parse_hits(arr, "title", "url", "description", Some("age"), limit))
     }
@@ -335,7 +335,7 @@ impl WebSearchStore {
         if !resp.status().is_success() {
             return Err(format!("Exa 返回异常状态：{}", resp.status()));
         }
-        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+        let body: Value = resp.json_capped(8 * 1024 * 1024).await?;
         Ok(parse_hits(
             body.get("results"),
             "title",
@@ -368,7 +368,7 @@ impl WebSearchStore {
         if !resp.status().is_success() {
             return Err(format!("DeepSeek 返回异常状态：{}", resp.status()));
         }
-        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+        let body: Value = resp.json_capped(8 * 1024 * 1024).await?;
         if body.get("error").is_some_and(|v| !v.is_null()) {
             let detail = mio_llm::extract_error_detail(&body.to_string())
                 .unwrap_or_else(|| "上游服务返回错误".to_string());
@@ -408,7 +408,7 @@ impl WebSearchStore {
         if !resp.status().is_success() {
             return Err(format!("SearXNG 返回异常状态：{}", resp.status()));
         }
-        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+        let body: Value = resp.json_capped(8 * 1024 * 1024).await?;
         Ok(parse_hits(
             body.get("results"),
             "title",
