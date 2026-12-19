@@ -8,13 +8,15 @@ use mio_model::{RestoreCheckpointResponseDto, WorkspaceCheckpointDto};
 use rusqlite::{params, Connection};
 use std::collections::HashSet;
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 pub const CHECKPOINTS_SCHEMA_VERSION: i32 = 1;
+const SHADOW_GIT_TIMEOUT: Duration = Duration::from_secs(60);
 /// 单文件体积硬上限（5 MiB）：超过此体积的二进制/大文件自动写入影子排除表，绝不拖慢或撑爆快照库。
 pub const MAX_CHECKPOINT_FILE_BYTES: u64 = 5 * 1024 * 1024;
 /// 单工作区最多保留的快照数：超出自动淘汰最旧记录并回收影子引用。
@@ -496,8 +498,10 @@ fn row_to_dto(r: &rusqlite::Row<'_>) -> rusqlite::Result<WorkspaceCheckpointDto>
 }
 
 fn git_command() -> Command {
-    #[allow(unused_mut)]
     let mut cmd = Command::new("git");
+    cmd.stdin(Stdio::null())
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never");
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
@@ -522,7 +526,8 @@ fn run_shadow_git_bytes(
     index_file: &Path,
     args: &[&str],
 ) -> Result<Vec<u8>, String> {
-    let out = git_command()
+    let sub = args.first().copied().unwrap_or("");
+    let mut child = git_command()
         .arg("-c")
         .arg("core.quotepath=false")
         .arg("-c")
@@ -535,17 +540,62 @@ fn run_shadow_git_bytes(
         .env("GIT_AUTHOR_EMAIL", "checkpoint@mio.local")
         .env("GIT_COMMITTER_NAME", "Mio Checkpoint")
         .env("GIT_COMMITTER_EMAIL", "checkpoint@mio.local")
-        .output()
-        .map_err(|e| format!("执行影子 git {:?} 失败：{e}", args.first().copied().unwrap_or("")))?;
-    if !out.status.success() {
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("执行影子 git {sub:?} 失败：{e}"))?;
+    let mut stdout_pipe = child.stdout.take();
+    let mut stderr_pipe = child.stderr.take();
+    let out_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut r) = stdout_pipe {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let err_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(ref mut r) = stderr_pipe {
+            let _ = r.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let deadline = Instant::now() + SHADOW_GIT_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = out_handle.join();
+                    let _ = err_handle.join();
+                    return Err(format!(
+                        "影子 git {sub:?} 执行超时（>{}s）已中止",
+                        SHADOW_GIT_TIMEOUT.as_secs()
+                    ));
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = out_handle.join();
+                let _ = err_handle.join();
+                return Err(format!("等待影子 git {sub:?} 失败：{e}"));
+            }
+        }
+    };
+    let stdout = out_handle.join().unwrap_or_default();
+    let stderr = err_handle.join().unwrap_or_default();
+    if !status.success() {
         return Err(format!(
-            "影子 git {:?} 返回失败（exit={:?}）：{}",
-            args.first().copied().unwrap_or(""),
-            out.status.code(),
-            String::from_utf8_lossy(&out.stderr).trim()
+            "影子 git {sub:?} 返回失败（exit={:?}）：{}",
+            status.code(),
+            String::from_utf8_lossy(&stderr).trim()
         ));
     }
-    Ok(out.stdout)
+    Ok(stdout)
 }
 
 fn split_nul_paths(bytes: &[u8]) -> Vec<String> {
