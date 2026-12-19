@@ -19,6 +19,7 @@ fun databaseJvmModule(databasesDir: File): Module = databaseCoreModule(
     mioBuilder = {
         databasesDir.mkdirs()
         Room.databaseBuilder<MioDatabase>(name = File(databasesDir, "mio.db").absolutePath)
+            .addMigrations(MioDatabase.MIGRATION_1_2)
     },
     usageBuilder = {
         databasesDir.mkdirs()
@@ -31,6 +32,7 @@ fun inMemoryMioDatabase(): MioDatabase =
     Room.inMemoryDatabaseBuilder<MioDatabase>()
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(Dispatchers.IO)
+        .addMigrations(MioDatabase.MIGRATION_1_2)
         .addCallback(standardPragmaCallback())
         .build()
 

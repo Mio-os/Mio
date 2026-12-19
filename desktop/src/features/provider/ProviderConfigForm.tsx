@@ -9,12 +9,19 @@ import {
 } from "@/designsystem";
 import { DEFAULT_BASE_URL_BY_TYPE, PROVIDER_TEMPLATES } from "./providerTemplates";
 
-const PROVIDER_TYPES: ProviderType[] = ["OpenAI", "OpenAIResponses", "Google", "Claude"];
+const PROVIDER_TYPES: ProviderType[] = [
+  "OpenAI",
+  "OpenAIResponses",
+  "Google",
+  "GeminiInteractions",
+  "Claude",
+];
 
 export const PROVIDER_TYPE_LABELS: Record<ProviderType, string> = {
   OpenAI: "OpenAI Chat Completions",
   OpenAIResponses: "OpenAI Responses",
   Google: "Google Gemini",
+  GeminiInteractions: "Google Gemini (Interactions)",
   Claude: "Anthropic Claude",
 };
 

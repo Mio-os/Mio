@@ -82,11 +82,11 @@ pub async fn embed_texts_with_observer(
     let mut all = Vec::with_capacity(inputs.len());
     for chunk in inputs.chunks(EMBEDDING_BATCH_SIZE) {
         let mut batch_vecs = match provider.provider_type {
-            ProviderType::Google => {
+            ProviderType::Google | ProviderType::GeminiInteractions => {
                 embed_batch_gemini(http, provider, model_wire_id, chunk, dimensions, input_type, observer)
                     .await?
             }
-            _ => {
+            ProviderType::OpenAI | ProviderType::OpenAIResponses | ProviderType::Claude => {
                 embed_batch_openai(http, provider, model_wire_id, chunk, dimensions, input_type, observer)
                     .await?
             }

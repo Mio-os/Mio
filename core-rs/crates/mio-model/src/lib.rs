@@ -1,5 +1,7 @@
 pub mod chat;
 pub mod creation_dtos;
+pub mod dialect;
+mod dialect_codec;
 pub mod flow;
 pub mod knowledge;
 pub mod mcp_ext;
@@ -18,6 +20,7 @@ pub mod workenv_dtos;
 
 pub use chat::*;
 pub use creation_dtos::*;
+pub use dialect::*;
 pub use flow::*;
 pub use knowledge::*;
 pub use mcp_ext::*;

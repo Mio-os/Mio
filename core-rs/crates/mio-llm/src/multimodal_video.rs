@@ -523,6 +523,7 @@ mod tests {
             enabled: true,
             kind: ProviderKind::Model,
             thinking_passback: false,
+            protocol_config: String::new(),
         }
     }
 

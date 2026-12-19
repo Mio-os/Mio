@@ -66,6 +66,7 @@ class ChatProtocolRegistry {
             register(ProviderType.OpenAIResponses, OpenAiResponsesStreamFormat)
             register(ProviderType.Claude, ClaudeStreamFormat)
             register(ProviderType.Google, GeminiStreamFormat)
+            register(ProviderType.GeminiInteractions, GeminiInteractionsStreamFormat)
         }
     }
 }

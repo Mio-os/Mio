@@ -97,7 +97,10 @@ pub async fn generate_image(
     size: Option<&str>,
     n: u32,
 ) -> Result<Vec<GeneratedMedia>, LlmError> {
-    if provider.provider_type == ProviderType::Google {
+    if matches!(
+        provider.provider_type,
+        ProviderType::Google | ProviderType::GeminiInteractions
+    ) {
         return generate_image_gemini(http, provider, model_wire_id, prompt, size, n).await;
     }
 
@@ -619,6 +622,7 @@ mod tests {
             enabled: true,
             kind: ProviderKind::Model,
             thinking_passback: false,
+            protocol_config: String::new(),
         }
     }
 

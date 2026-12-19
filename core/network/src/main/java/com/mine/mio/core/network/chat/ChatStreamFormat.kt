@@ -42,6 +42,20 @@ interface ChatStreamFormat {
     fun parseDelta(payload: String): List<ChatStreamEvent>
     fun parseDelta(frame: JsonObject): List<ChatStreamEvent> = emptyList()
 
+    // 带 SSE event:/id: 帧头元数据的解析入口：默认回落 parseDelta，既有协议零改动；
+    // 依赖外层 SSE event:/id: 的协议（如 GeminiInteractions）覆写本方法。
+    fun parseSseFrame(
+        eventType: String?,
+        eventId: String?,
+        frame: JsonObject,
+    ): List<ChatStreamEvent> = parseDelta(frame)
+
+    fun parseSseFrame(
+        eventType: String?,
+        eventId: String?,
+        payload: String,
+    ): List<ChatStreamEvent> = parseDelta(payload)
+
     // 单条 SSE data 片段 → token 用量（不回 usage 的 chunk 返回 null）
     fun parseUsage(payload: String): TokenUsage?
     fun parseUsage(frame: JsonObject): TokenUsage? = null

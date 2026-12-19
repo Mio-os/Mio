@@ -538,6 +538,12 @@ fn build_summary_request(
         video_input_format: None,
         native_web_search: None,
         disable_tool_calls: false,
+        stream: true,
+        resolved_profile: Some(mio_model::DialectProfile::resolve(
+            provider,
+            &model.capability_config,
+        )),
+        server_state_resume: None,
     }
 }
 
@@ -633,6 +639,12 @@ pub async fn compress_inline_with_prefix(
         video_input_format: None,
         native_web_search: None,
         disable_tool_calls: true,
+        stream: true,
+        resolved_profile: Some(mio_model::DialectProfile::resolve(
+            provider,
+            &model.capability_config,
+        )),
+        server_state_resume: None,
     };
     let llm_cancel = cancel.child_token();
     let mut llm_guard = ChildCancelGuard::new(llm_cancel.clone());

@@ -6,6 +6,7 @@ pub enum ProviderType {
     OpenAI,
     OpenAIResponses,
     Google,
+    GeminiInteractions,
     Claude,
 }
 
@@ -14,6 +15,7 @@ impl ProviderType {
         match raw.trim() {
             "OpenAIResponses" => Self::OpenAIResponses,
             "Google" => Self::Google,
+            "GeminiInteractions" => Self::GeminiInteractions,
             "Claude" => Self::Claude,
             _ => Self::OpenAI,
         }
@@ -24,6 +26,7 @@ impl ProviderType {
             Self::OpenAI => "OpenAI",
             Self::OpenAIResponses => "OpenAIResponses",
             Self::Google => "Google",
+            Self::GeminiInteractions => "GeminiInteractions",
             Self::Claude => "Claude",
         }
     }
@@ -32,6 +35,7 @@ impl ProviderType {
         match self {
             Self::OpenAI | Self::OpenAIResponses => "https://api.openai.com/v1",
             Self::Google => "https://generativelanguage.googleapis.com/v1beta",
+            Self::GeminiInteractions => "https://generativelanguage.googleapis.com/v1",
             Self::Claude => "https://api.anthropic.com/v1",
         }
     }
@@ -41,6 +45,7 @@ impl ProviderType {
             Self::OpenAI => "/chat/completions",
             Self::OpenAIResponses => "/responses",
             Self::Google => "/models",
+            Self::GeminiInteractions => "/interactions",
             Self::Claude => "/messages",
         }
     }
@@ -134,6 +139,25 @@ pub struct Provider {
     pub kind: ProviderKind,
     #[serde(default = "default_true")]
     pub thinking_passback: bool,
+    #[serde(default)]
+    pub protocol_config: String,
+}
+
+impl Default for Provider {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            provider_type: ProviderType::OpenAI,
+            base_url: String::new(),
+            api_key: String::new(),
+            path: String::new(),
+            enabled: true,
+            kind: ProviderKind::Model,
+            thinking_passback: true,
+            protocol_config: String::new(),
+        }
+    }
 }
 
 impl Provider {
@@ -321,5 +345,48 @@ mod tests {
         assert_eq!(ProviderKind::Voice.infer_model_type("whisper-large-v3"), ModelType::Asr);
         assert_eq!(ProviderKind::Voice.infer_model_type("paraformer-asr"), ModelType::Asr);
         assert_eq!(ProviderKind::Voice.infer_model_type("cosyvoice-v2"), ModelType::Tts);
+    }
+
+    #[test]
+    fn gemini_interactions_provider_type_and_protocol_config_default_roundtrip() {
+        assert_eq!(
+            ProviderType::parse_db("GeminiInteractions"),
+            ProviderType::GeminiInteractions
+        );
+        assert_eq!(
+            ProviderType::GeminiInteractions.as_db_str(),
+            "GeminiInteractions"
+        );
+        assert_eq!(
+            ProviderType::GeminiInteractions.default_base_url(),
+            "https://generativelanguage.googleapis.com/v1"
+        );
+        assert_eq!(
+            ProviderType::GeminiInteractions.default_path(),
+            "/interactions"
+        );
+
+        // 反例：未知数据库值仍回退 OpenAI，不误判为 GeminiInteractions
+        assert_eq!(ProviderType::parse_db("UnknownProto"), ProviderType::OpenAI);
+
+        let p = Provider {
+            id: "p_gi".into(),
+            name: "Gemini GA".into(),
+            provider_type: ProviderType::GeminiInteractions,
+            ..Default::default()
+        };
+        assert_eq!(
+            p.request_endpoint(),
+            "https://generativelanguage.googleapis.com/v1/interactions"
+        );
+        assert_eq!(p.protocol_config, "");
+
+        // 省略 protocolConfig 字段的旧 JSON 可无损反序列化为空串
+        let legacy_json = r#"{"id":"p1","name":"Legacy","type":"GeminiInteractions"}"#;
+        let parsed: Provider = serde_json::from_str(legacy_json).unwrap();
+        assert_eq!(parsed.provider_type, ProviderType::GeminiInteractions);
+        assert_eq!(parsed.protocol_config, "");
+        assert!(parsed.enabled);
+        assert!(parsed.thinking_passback);
     }
 }

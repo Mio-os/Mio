@@ -1,9 +1,9 @@
 use crate::DbError;
 use rusqlite::Connection;
 
-/// 与 JVM Room `MioDatabase` v1 精确对齐的 Schema 版本与身份校验哈希。
-pub const ROOM_SCHEMA_VERSION: i32 = 1;
-pub const ROOM_IDENTITY_HASH: &str = "27d37e7596f1bcbfebbba75182f9e1e6";
+/// 与 JVM Room `MioDatabase` v2 精确对齐的 Schema 版本与身份校验哈希。
+pub const ROOM_SCHEMA_VERSION: i32 = 2;
+pub const ROOM_IDENTITY_HASH: &str = "62485f9f0397afbaf26da30e16bfe513";
 
 pub fn apply_pragmas(conn: &Connection) -> Result<(), DbError> {
     conn.execute_batch(
@@ -15,10 +15,15 @@ pub fn apply_pragmas(conn: &Connection) -> Result<(), DbError> {
     Ok(())
 }
 
-/// 严格按 Room `MioDatabase` v1（`schemas/com.mine.mio.core.database.db.MioDatabase/1.json`）
-/// 精确建表、建索引并写入 `room_master_table` 与 `user_version = 1`，保证 Rust 与 JVM/Android
-/// 对同一份 `mio.db` 100% 互通无损。
+/// 严格按 Room `MioDatabase` v2（`schemas/com.mine.mio.core.database.db.MioDatabase/2.json`）
+/// 精确建表、建索引并写入 `room_master_table` 与 `user_version = 2`，保证 Rust 与 JVM/Android
+/// 对同一份 `mio.db` 100% 互通无损；高于当前版本的库保持只读元数据不降级。
 pub fn ensure_core_schema(conn: &Connection) -> Result<(), DbError> {
+    let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version > ROOM_SCHEMA_VERSION {
+        return Ok(());
+    }
+
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS `assistant` (
             `id` TEXT NOT NULL,
@@ -47,6 +52,7 @@ pub fn ensure_core_schema(conn: &Connection) -> Result<(), DbError> {
             `sort_order` INTEGER NOT NULL,
             `provider_kind` TEXT NOT NULL DEFAULT 'MODEL',
             `thinking_passback` INTEGER NOT NULL DEFAULT 1,
+            `protocol_config` TEXT NOT NULL DEFAULT '',
             PRIMARY KEY(`id`)
         );
 
@@ -312,13 +318,15 @@ pub fn ensure_core_schema(conn: &Connection) -> Result<(), DbError> {
         );",
     )?;
 
-    let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version == 0 {
+        ensure_provider_protocol_config_column(conn)?;
         conn.execute(
             "INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES (42, ?1)",
             [ROOM_IDENTITY_HASH],
         )?;
         conn.execute_batch(&format!("PRAGMA user_version = {ROOM_SCHEMA_VERSION};"))?;
+    } else if version < ROOM_SCHEMA_VERSION {
+        migrate_v1_to_v2(conn)?;
     } else {
         conn.execute(
             "INSERT OR IGNORE INTO room_master_table (id, identity_hash) VALUES (42, ?1)",
@@ -362,6 +370,33 @@ fn column_is_not_null(conn: &Connection, table: &str, col: &str) -> Result<Optio
         }
     }
     Ok(None)
+}
+
+fn has_column(conn: &Connection, table: &str, col: &str) -> Result<bool, DbError> {
+    Ok(column_is_not_null(conn, table, col)?.is_some())
+}
+
+fn ensure_provider_protocol_config_column(conn: &Connection) -> Result<(), DbError> {
+    if !has_column(conn, "provider", "protocol_config")? {
+        conn.execute_batch(
+            "ALTER TABLE `provider` ADD COLUMN `protocol_config` TEXT NOT NULL DEFAULT '';",
+        )?;
+    }
+    Ok(())
+}
+
+/// 事务化幂等迁移 Room v1 -> v2：仅当 `provider.protocol_config` 缺失时补列（崩溃恢复安全），
+/// 同步刷新 `room_master_table.identity_hash` 与 `PRAGMA user_version = 2`。
+fn migrate_v1_to_v2(conn: &Connection) -> Result<(), DbError> {
+    let tx = conn.unchecked_transaction()?;
+    ensure_provider_protocol_config_column(&tx)?;
+    tx.execute(
+        "INSERT OR REPLACE INTO room_master_table (id, identity_hash) VALUES (42, ?1)",
+        [ROOM_IDENTITY_HASH],
+    )?;
+    tx.execute_batch(&format!("PRAGMA user_version = {ROOM_SCHEMA_VERSION};"))?;
+    tx.commit()?;
+    Ok(())
 }
 
 /// 无损检测并重建早于 Room v1 对齐前建立的旧表定义，使存量桌面端/移动端 `mio.db`
@@ -691,5 +726,218 @@ mod tests {
         assert!(db2.get_message("msg1").unwrap().is_some());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct TempDirGuard(std::path::PathBuf);
+    impl TempDirGuard {
+        fn new(prefix: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("{prefix}_{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const V1_HASH: &str = "27d37e7596f1bcbfebbba75182f9e1e6";
+
+    #[test]
+    fn migrates_room_v1_fixture_to_v2_preserving_fk_children_and_is_reopen_idempotent() {
+        let tmp = TempDirGuard::new("mio_v1_to_v2");
+        let db_path = tmp.0.join("mio.db");
+
+        // 1. 构造精确 Room v1 夹具（10 列 provider + 外键子表 model + v1 哈希 + user_version=1）
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "PRAGMA foreign_keys = ON;
+                 CREATE TABLE `provider` (
+                     `id` TEXT NOT NULL,
+                     `name` TEXT NOT NULL,
+                     `provider_type` TEXT NOT NULL,
+                     `base_url` TEXT NOT NULL,
+                     `api_key` TEXT NOT NULL,
+                     `path` TEXT NOT NULL,
+                     `enabled` INTEGER NOT NULL,
+                     `sort_order` INTEGER NOT NULL,
+                     `provider_kind` TEXT NOT NULL DEFAULT 'MODEL',
+                     `thinking_passback` INTEGER NOT NULL DEFAULT 1,
+                     PRIMARY KEY(`id`)
+                 );
+                 CREATE TABLE `model` (
+                     `id` TEXT NOT NULL,
+                     `wire_id` TEXT NOT NULL DEFAULT '',
+                     `display_name` TEXT NOT NULL,
+                     `provider_id` TEXT NOT NULL,
+                     `model_type` TEXT NOT NULL,
+                     `input_modalities` TEXT NOT NULL,
+                     `output_modalities` TEXT NOT NULL,
+                     `context_tokens` INTEGER NOT NULL DEFAULT 0,
+                     `temperature` REAL,
+                     `top_p` REAL,
+                     `max_output_tokens` INTEGER,
+                     `thinking_config` TEXT NOT NULL DEFAULT '',
+                     `capability_config` TEXT NOT NULL DEFAULT '',
+                     `enabled` INTEGER NOT NULL,
+                     PRIMARY KEY(`id`),
+                     FOREIGN KEY(`provider_id`) REFERENCES `provider`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                 );
+                 CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT);
+                 INSERT INTO provider (id, name, provider_type, base_url, api_key, path, enabled, sort_order, provider_kind, thinking_passback)
+                 VALUES ('p-v1', 'LegacyOpenAI', 'OpenAI', 'https://api.openai.com/v1', 'sk-legacy', '', 1, 0, 'MODEL', 1);
+                 INSERT INTO model (id, wire_id, display_name, provider_id, model_type, input_modalities, output_modalities, enabled)
+                 VALUES ('m-v1', 'gpt-4o', 'GPT-4o', 'p-v1', 'CHAT', 'TEXT', 'TEXT', 1);
+                 INSERT INTO room_master_table (id, identity_hash) VALUES (42, '27d37e7596f1bcbfebbba75182f9e1e6');
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        }
+
+        // 2. 用当前 MioDb 打开：自动幂等升至 v2
+        let db = MioDb::open(&db_path).unwrap();
+        db.with_conn(|c| {
+            let ver: i32 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            let hash: String = c.query_row(
+                "SELECT identity_hash FROM room_master_table WHERE id = 42",
+                [],
+                |r| r.get(0),
+            )?;
+            let fk: i32 = c.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
+            assert_eq!(ver, 2);
+            assert_eq!(hash, "62485f9f0397afbaf26da30e16bfe513");
+            assert_eq!(fk, 1);
+            assert_eq!(column_is_not_null(c, "provider", "protocol_config")?, Some(true));
+            Ok(())
+        })
+        .unwrap();
+
+        let p = db.get_provider("p-v1").unwrap().expect("v1 provider must survive");
+        assert_eq!(p.name, "LegacyOpenAI");
+        assert_eq!(p.protocol_config, "");
+        let models = db.list_models(Some("p-v1")).unwrap();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].id, "m-v1");
+
+        // 3. 再次打开已升至 v2 的库完全幂等
+        drop(db);
+        let db2 = MioDb::open(&db_path).unwrap();
+        assert_eq!(db2.get_provider("p-v1").unwrap().unwrap().protocol_config, "");
+        assert_eq!(db2.list_models(Some("p-v1")).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn v1_to_v2_migration_is_crash_recovery_idempotent_when_column_already_added() {
+        let tmp = TempDirGuard::new("mio_v1_crash_rec");
+        let db_path = tmp.0.join("mio.db");
+
+        // 模拟上一次迁移已执行完 ALTER TABLE 添加 protocol_config，但在更新 user_version=2 前崩溃
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(&format!(
+                "CREATE TABLE `provider` (
+                     `id` TEXT NOT NULL,
+                     `name` TEXT NOT NULL,
+                     `provider_type` TEXT NOT NULL,
+                     `base_url` TEXT NOT NULL,
+                     `api_key` TEXT NOT NULL,
+                     `path` TEXT NOT NULL,
+                     `enabled` INTEGER NOT NULL,
+                     `sort_order` INTEGER NOT NULL,
+                     `provider_kind` TEXT NOT NULL DEFAULT 'MODEL',
+                     `thinking_passback` INTEGER NOT NULL DEFAULT 1,
+                     `protocol_config` TEXT NOT NULL DEFAULT '',
+                     PRIMARY KEY(`id`)
+                 );
+                 CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT);
+                 INSERT INTO provider (id, name, provider_type, base_url, api_key, path, enabled, sort_order, provider_kind, thinking_passback, protocol_config)
+                 VALUES ('p-crash', 'CrashProvider', 'Claude', 'https://api.anthropic.com/v1', '', '', 1, 0, 'MODEL', 1, '{{\"sendStreamOptions\":false}}');
+                 INSERT INTO room_master_table (id, identity_hash) VALUES (42, '{V1_HASH}');
+                 PRAGMA user_version = 1;"
+            ))
+            .unwrap();
+        }
+
+        let db = MioDb::open(&db_path).unwrap();
+        db.with_conn(|c| {
+            let ver: i32 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            let hash: String = c.query_row(
+                "SELECT identity_hash FROM room_master_table WHERE id = 42",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(ver, 2);
+            assert_eq!(hash, ROOM_IDENTITY_HASH);
+            Ok(())
+        })
+        .unwrap();
+
+        let p = db.get_provider("p-crash").unwrap().unwrap();
+        assert_eq!(p.protocol_config, r#"{"sendStreamOptions":false}"#);
+    }
+
+    #[test]
+    fn provider_protocol_config_roundtrips_and_parses_forward_compatible_unknown_keys() {
+        let db = MioDb::open_in_memory().unwrap();
+        let raw_cfg = r#"{"futureFlag2027": true, "sendStreamOptions": false}"#;
+        db.upsert_provider(&mio_model::Provider {
+            id: "p-fwd".into(),
+            name: "ForwardCompat".into(),
+            provider_type: mio_model::ProviderType::GeminiInteractions,
+            base_url: "https://generativelanguage.googleapis.com/v1".into(),
+            api_key: "sk-gi".into(),
+            path: String::new(),
+            enabled: true,
+            kind: mio_model::ProviderKind::Model,
+            thinking_passback: true,
+            protocol_config: raw_cfg.to_string(),
+        })
+        .unwrap();
+
+        let loaded = db.get_provider("p-fwd").unwrap().unwrap();
+        assert_eq!(loaded.provider_type, mio_model::ProviderType::GeminiInteractions);
+        assert_eq!(loaded.protocol_config, raw_cfg);
+
+        let listed = db.list_providers().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].protocol_config, raw_cfg);
+
+        let patch = mio_model::parse_stored_dialect_patch(&loaded.protocol_config);
+        assert_eq!(patch.send_stream_options, Some(false));
+        let (patch2, unknowns) =
+            mio_model::parse_stored_dialect_patch_with_unknowns(&loaded.protocol_config);
+        assert_eq!(patch2, patch);
+        assert_eq!(unknowns, vec!["futureFlag2027".to_string()]);
+    }
+
+    #[test]
+    fn higher_schema_version_database_is_not_downgraded_or_overwritten() {
+        let tmp = TempDirGuard::new("mio_future_v99");
+        let db_path = tmp.0.join("mio.db");
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT);
+                 INSERT INTO room_master_table (id, identity_hash) VALUES (42, 'future_v99_hash');
+                 PRAGMA user_version = 99;",
+            )
+            .unwrap();
+        }
+
+        let db = MioDb::open(&db_path).unwrap();
+        db.with_conn(|c| {
+            let ver: i32 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            let hash: String = c.query_row(
+                "SELECT identity_hash FROM room_master_table WHERE id = 42",
+                [],
+                |r| r.get(0),
+            )?;
+            assert_eq!(ver, 99, "must never downgrade user_version > ROOM_SCHEMA_VERSION");
+            assert_eq!(hash, "future_v99_hash", "must never overwrite future identity_hash");
+            Ok(())
+        })
+        .unwrap();
     }
 }

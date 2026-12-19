@@ -14,6 +14,7 @@ function voiceProfileToProvider(profile: VoiceProfile): Provider {
     enabled: true,
     kind: "VOICE",
     thinkingPassback: false,
+    protocolConfig: "",
   };
 }
 

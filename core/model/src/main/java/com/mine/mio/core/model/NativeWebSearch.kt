@@ -22,7 +22,8 @@ fun Provider.nativeWebSearch(modelId: String): NativeWebSearch? {
     if (requestEndpoint() != type.defaultBaseUrl + type.defaultPath) return null
     return when (type) {
         ProviderType.OpenAIResponses -> NativeWebSearch.OPENAI.takeIf { openAiModels.matches(modelId) && modelId != "gpt-5-nano" }
-        ProviderType.Google -> NativeWebSearch.GEMINI.takeIf { geminiModels.matches(modelId.removePrefix("models/")) }
+        ProviderType.Google, ProviderType.GeminiInteractions ->
+            NativeWebSearch.GEMINI.takeIf { geminiModels.matches(modelId.removePrefix("models/")) }
         ProviderType.Claude -> NativeWebSearch.CLAUDE.takeIf { claudeModels.matches(modelId) }
         ProviderType.OpenAI -> null
     }

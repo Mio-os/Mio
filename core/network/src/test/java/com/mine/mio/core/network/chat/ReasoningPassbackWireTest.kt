@@ -29,6 +29,7 @@ class ReasoningPassbackWireTest {
             ProviderType.OpenAI -> OpenAiStreamFormat
             ProviderType.OpenAIResponses -> OpenAiResponsesStreamFormat
             ProviderType.Google -> GeminiStreamFormat
+            ProviderType.GeminiInteractions -> GeminiInteractionsStreamFormat
             ProviderType.Claude -> ClaudeStreamFormat
         }
         val raw = format.buildRequest(

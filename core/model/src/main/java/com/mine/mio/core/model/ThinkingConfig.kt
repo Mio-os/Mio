@@ -18,6 +18,10 @@ const val OPENAI_RESPONSES_THINKING_TEMPLATE = "{\n  \"reasoning\": {\n    \"eff
 const val GOOGLE_THINKING_TEMPLATE =
     "{\n  \"generationConfig\": {\n    \"thinkingConfig\": {\n      \"thinkingLevel\": \$think,\n      \"includeThoughts\": true\n    }\n  }\n}"
 
+// Gemini Interactions 默认模板：generation_config.thinking_level + thinking_summaries（蛇形字段，GA /v1/interactions）
+const val GEMINI_INTERACTIONS_THINKING_TEMPLATE =
+    "{\n  \"generation_config\": {\n    \"thinking_level\": \$think,\n    \"thinking_summaries\": \"auto\"\n  }\n}"
+
 // Claude 默认模板：自适应思考（thinking.type 恒 adaptive、display 恒 summarized），effort 由档位值填充
 const val CLAUDE_THINKING_TEMPLATE =
     "{\n  \"thinking\": {\n    \"type\": \"adaptive\",\n    \"display\": \"summarized\"\n  },\n  \"output_config\": {\n    \"effort\": \$think\n  }\n}"
@@ -85,15 +89,57 @@ data class ThinkingConfig(
         return template.replace(THINK_PLACEHOLDER) { level.jsonValueText() }
     }
 
-    // 构建注入请求体的附加片段：越界/非法 JSON/顶层非对象/空模板 → null（不注入）；JsonNull 键由合并侧摘除
+    // 构建注入请求体的附加片段：
+    // - 越界/非法 JSON/顶层非对象 → null（不注入）；
+    // - 选中档位值为空且模板匹配任一内置默认模板（忽略空白差异）→ null（中性化存量默认行，避免对不兼容模型误注自适应/思考字段）；
+    // - 用户自定义模板即使选中空值档位仍照常渲染返回，JsonNull 键由合并侧摘除。
     fun buildExtraBody(): JsonObject? {
-        if (selectedLevel == null) return null
+        val level = selectedLevel ?: return null
+        if (level.value.isBlank() && isBuiltinDefaultTemplate(template)) return null
         return runCatching { Json.parseToJsonElement(renderBody()) }.getOrNull() as? JsonObject
     }
 
     companion object {
         // 占位符正则：$ + 字母/下划线开头 + 字母/数字/下划线
         private val THINK_PLACEHOLDER = Regex("""\$[A-Za-z_]\w*""")
+
+        private val BUILTIN_DEFAULT_TEMPLATES_NORMALIZED: Set<String> = setOf(
+            OPENAI_THINKING_TEMPLATE,
+            OPENAI_RESPONSES_THINKING_TEMPLATE,
+            GOOGLE_THINKING_TEMPLATE,
+            """{"generationConfig":{"thinkingConfig":{"thinkingLevel":${'$'}think}}}""",
+            GEMINI_INTERACTIONS_THINKING_TEMPLATE,
+            CLAUDE_THINKING_TEMPLATE,
+            """{"thinking":{"type":"adaptive"},"output_config":{"effort":${'$'}think}}""",
+        ).mapTo(linkedSetOf(), ::normalizeTemplateWhitespace)
+
+        // 判断模板是否匹配任一内置或历史默认模板（忽略 JSON 字符串外换行/缩进/空白差异）
+        fun isBuiltinDefaultTemplate(template: String): Boolean =
+            normalizeTemplateWhitespace(template) in BUILTIN_DEFAULT_TEMPLATES_NORMALIZED
+
+        fun defaultFor(providerType: ProviderType): ThinkingConfig = providerType.defaultThinking()
+
+        private fun normalizeTemplateWhitespace(raw: String): String {
+            val out = StringBuilder(raw.length)
+            var inString = false
+            var escaped = false
+            for (ch in raw) {
+                if (inString) {
+                    out.append(ch)
+                    if (escaped) {
+                        escaped = false
+                    } else if (ch == '\\') {
+                        escaped = true
+                    } else if (ch == '"') {
+                        inString = false
+                    }
+                } else if (!ch.isWhitespace()) {
+                    if (ch == '"') inString = true
+                    out.append(ch)
+                }
+            }
+            return out.toString()
+        }
     }
 }
 
@@ -103,6 +149,8 @@ fun ProviderType.defaultThinking(): ThinkingConfig = when (this) {
     ProviderType.OpenAIResponses ->
         ThinkingConfig(OPENAI_RESPONSES_THINKING_TEMPLATE, OPENAI_RESPONSES_THINKING_LEVELS, 0)
     ProviderType.Google -> ThinkingConfig(GOOGLE_THINKING_TEMPLATE, GOOGLE_THINKING_LEVELS, 0)
+    ProviderType.GeminiInteractions ->
+        ThinkingConfig(GEMINI_INTERACTIONS_THINKING_TEMPLATE, GOOGLE_THINKING_LEVELS, 0)
     ProviderType.Claude -> ThinkingConfig(CLAUDE_THINKING_TEMPLATE, CLAUDE_THINKING_LEVELS, 0)
 }
 

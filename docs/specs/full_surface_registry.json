@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "description": "100% exhaustive coverage registry for ALL Rust mio-model public types and mio-server HTTP routes. Enforced by tools/full_contract_coverage_gate.py.",
   "summary": {
-    "totalRustModelTypes": 300,
-    "wireTypesGeneratedToTs": 297,
-    "kotlinMappedTypes": 277,
+    "totalRustModelTypes": 315,
+    "wireTypesGeneratedToTs": 312,
+    "kotlinMappedTypes": 292,
     "totalRustRoutes": 279,
     "sharedDualCoreRoutes": 263
   },
@@ -216,6 +216,126 @@
       "tsGenerated": true,
       "kotlinType": "VideoSubmitDto",
       "kotlinFile": "core/server-api/src/main/java/com/mine/mio/core/server/api/MediaGenDtos.kt"
+    },
+    "MaxTokensField": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "MaxTokensField",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "SystemRoleMode": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "SystemRoleMode",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "AuthStyle": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "AuthStyle",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "ThinkingDisplayMode": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "ThinkingDisplayMode",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "ThinkingSummariesMode": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "ThinkingSummariesMode",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "PromptCacheTtl": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "PromptCacheTtl",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "PromptCacheRetention": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "PromptCacheRetention",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "TruncationMode": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "TruncationMode",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "ServerStateMode": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "ServerStateMode",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "ReasoningSummaryMode": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "ReasoningSummaryMode",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "ClaudeWebSearchVersion": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "ClaudeWebSearchVersion",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "StreamTransportKind": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "StreamTransportKind",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "ThinkingWireMode": {
+      "kind": "enum",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "ThinkingWireMode",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "ProtocolDialectPatch": {
+      "kind": "struct",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "ProtocolDialectPatch",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
+    },
+    "DialectProfile": {
+      "kind": "struct",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/dialect.rs",
+      "tsGenerated": true,
+      "kotlinType": "DialectProfile",
+      "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/DialectProfile.kt"
     },
     "FlowSignal": {
       "kind": "struct",
@@ -1481,6 +1601,14 @@
       "kotlinType": "ModelInfo",
       "kotlinFile": "core/model/src/main/java/com/mine/mio/core/model/ModelInfo.kt"
     },
+    "WorkspaceConfigDto": {
+      "kind": "struct",
+      "classification": "wire",
+      "rustFile": "core-rs/crates/mio-model/src/session_config.rs",
+      "tsGenerated": true,
+      "kotlinType": "WorkspaceConfigDto",
+      "kotlinFile": "core/server-api/src/main/java/com/mine/mio/core/server/api/CoreDtos.kt"
+    },
     "RemoteModelsRequestDto": {
       "kind": "struct",
       "classification": "wire",
@@ -1648,14 +1776,6 @@
       "tsGenerated": true,
       "kotlinType": "PermissionEnvironmentDto",
       "kotlinFile": "core/server-api/src/main/java/com/mine/mio/core/server/api/RuntimeSyncDtos.kt"
-    },
-    "WorkspaceConfigDto": {
-      "kind": "struct",
-      "classification": "wire",
-      "rustFile": "core-rs/crates/mio-model/src/session_config.rs",
-      "tsGenerated": true,
-      "kotlinType": "WorkspaceConfigDto",
-      "kotlinFile": "core/server-api/src/main/java/com/mine/mio/core/server/api/CoreDtos.kt"
     },
     "WorkspaceSourcesRequestDto": {
       "kind": "struct",
@@ -2636,7 +2756,7 @@
       "methods": [
         "post"
       ],
-      "rustFile": "core-rs/crates/mio-server/src/routes/ops.rs",
+      "rustFile": "core-rs/crates/mio-server/src/routes/ops_backup.rs",
       "scope": "shared-dual-core",
       "kotlinFile": "core/server/src/main/java/com/mine/mio/core/server/routes/PlatformRoutes.kt"
     },
@@ -2644,7 +2764,7 @@
       "methods": [
         "get"
       ],
-      "rustFile": "core-rs/crates/mio-server/src/routes/ops.rs",
+      "rustFile": "core-rs/crates/mio-server/src/routes/ops_backup.rs",
       "scope": "shared-dual-core",
       "kotlinFile": "core/server/src/main/java/com/mine/mio/core/server/routes/PlatformRoutes.kt"
     },
@@ -2652,7 +2772,7 @@
       "methods": [
         "post"
       ],
-      "rustFile": "core-rs/crates/mio-server/src/routes/ops.rs",
+      "rustFile": "core-rs/crates/mio-server/src/routes/ops_backup.rs",
       "scope": "shared-dual-core",
       "kotlinFile": "core/server/src/main/java/com/mine/mio/core/server/routes/PlatformRoutes.kt"
     },
@@ -2660,7 +2780,7 @@
       "methods": [
         "post"
       ],
-      "rustFile": "core-rs/crates/mio-server/src/routes/ops.rs",
+      "rustFile": "core-rs/crates/mio-server/src/routes/ops_backup.rs",
       "scope": "shared-dual-core",
       "kotlinFile": "core/server/src/main/java/com/mine/mio/core/server/routes/PlatformRoutes.kt"
     },
@@ -2668,7 +2788,7 @@
       "methods": [
         "post"
       ],
-      "rustFile": "core-rs/crates/mio-server/src/routes/ops.rs",
+      "rustFile": "core-rs/crates/mio-server/src/routes/ops_backup.rs",
       "scope": "shared-dual-core",
       "kotlinFile": "core/server/src/main/java/com/mine/mio/core/server/routes/PlatformRoutes.kt"
     },

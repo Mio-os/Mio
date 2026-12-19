@@ -1,7 +1,7 @@
 /* eslint-disable */
 // AUTO-GENERATED FROM `core-rs/crates/mio-model/src/*.rs` — DO NOT EDIT MANUALLY.
 // Regenerate with: `python tools/codegen/generate_ts_contracts.py`
-// Coverage: 297 serializable Rust structs/enums out of 300 total public mio-model types.
+// Coverage: 312 serializable Rust structs/enums out of 315 total public mio-model types.
 
 export type JsonValue =
   | string
@@ -358,6 +358,116 @@ export interface VideoSubmitDtoInput {
   operation?: string;
   arguments?: Record<string, JsonValue> | null;
   offer?: JsonValue | null;
+}
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:56
+export type MaxTokensField = "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:64
+export type SystemRoleMode = "system" | "developer" | "top_level_system" | "system_instruction" | "interactions_system_input";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:74
+export type AuthStyle = "bearer" | "x_api_key" | "goog_api_key";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:82
+export type ThinkingDisplayMode = "summarized" | "omitted";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:89
+export type ThinkingSummariesMode = "auto" | "none";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:96
+export type PromptCacheTtl = "disabled" | "ephemeral5m" | "ephemeral1h";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:104
+export type PromptCacheRetention = "default" | "disabled" | "in_memory" | "24h";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:115
+export type TruncationMode = "disabled" | "auto";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:122
+export type ServerStateMode = "stateless" | "chained_if_eligible";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:129
+export type ReasoningSummaryMode = "omit" | "auto" | "concise" | "detailed";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:138
+export type ClaudeWebSearchVersion = "web_search20250305" | "web_search20260209" | "web_search20260318";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:157
+export type StreamTransportKind = "http_sse" | "http_sse_resumable" | "web_socket";
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:165
+export type ThinkingWireMode =
+  | { mode: "omit" }
+  | { mode: "explicit_disabled" }
+  | { mode: "legacy_budget" }
+  | { mode: "adaptive"; display: ThinkingDisplayMode }
+  | { mode: "level" }
+  | { mode: "open_ai_effort" }
+  | { mode: "deep_seek_reasoning_content" };
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:178
+export interface ProtocolDialectPatch {
+  schemaVersion?: number | null;
+  presetId?: string | null;
+  maxTokensField?: MaxTokensField | null;
+  systemRoleMode?: SystemRoleMode | null;
+  authStyle?: AuthStyle | null;
+  thinkingWireMode?: ThinkingWireMode | null;
+  includeEncryptedReasoning?: boolean | null;
+  thinkingSummaries?: ThinkingSummariesMode | null;
+  thinkingBudgetTokens?: number | null;
+  fallbackMaxTokens?: number | null;
+  sendStreamOptions?: boolean | null;
+  promptCacheTtl?: PromptCacheTtl | null;
+  promptCacheBlockFallback?: boolean | null;
+  promptCacheRetention?: PromptCacheRetention | null;
+  promptCacheKey?: string | null;
+  truncationMode?: TruncationMode | null;
+  serverStateMode?: ServerStateMode | null;
+  supportsServerState?: boolean | null;
+  serverStateMaxAgeDays?: number | null;
+  reasoningSummary?: ReasoningSummaryMode | null;
+  anthropicVersion?: string | null;
+  strictClaude202610?: boolean | null;
+  claudeWebSearchVersion?: ClaudeWebSearchVersion | null;
+  enableServerCompaction?: boolean | null;
+  enableUrlContext?: boolean | null;
+  enableCodeExecution?: boolean | null;
+  transport?: StreamTransportKind | null;
+  retryableHttpStatuses?: number[] | null;
+}
+
+// Source: core-rs/crates/mio-model/src/dialect.rs:240
+export interface DialectProfile {
+  schemaVersion: number;
+  presetId?: string | null;
+  maxTokensField: MaxTokensField;
+  systemRoleMode: SystemRoleMode;
+  authStyle: AuthStyle;
+  thinkingWireMode: ThinkingWireMode;
+  includeEncryptedReasoning: boolean;
+  thinkingSummaries: ThinkingSummariesMode;
+  thinkingBudgetTokens?: number | null;
+  fallbackMaxTokens?: number | null;
+  sendStreamOptions: boolean;
+  promptCacheTtl: PromptCacheTtl;
+  promptCacheBlockFallback: boolean;
+  promptCacheRetention: PromptCacheRetention;
+  promptCacheKey?: string | null;
+  truncationMode: TruncationMode;
+  serverStateMode: ServerStateMode;
+  supportsServerState: boolean;
+  serverStateMaxAgeDays: number;
+  reasoningSummary: ReasoningSummaryMode;
+  anthropicVersion?: string | null;
+  strictClaude202610: boolean;
+  claudeWebSearchVersion: ClaudeWebSearchVersion;
+  enableServerCompaction: boolean;
+  enableUrlContext: boolean;
+  enableCodeExecution: boolean;
+  transport: StreamTransportKind;
+  retryableHttpStatuses: number[];
 }
 
 // Source: core-rs/crates/mio-model/src/flow.rs:97
@@ -2052,12 +2162,12 @@ export interface SessionSnapshotDtoInput {
 }
 
 // Source: core-rs/crates/mio-model/src/provider.rs:5
-export type ProviderType = "OpenAI" | "OpenAIResponses" | "Google" | "Claude";
+export type ProviderType = "OpenAI" | "OpenAIResponses" | "Google" | "GeminiInteractions" | "Claude";
 
-// Source: core-rs/crates/mio-model/src/provider.rs:51
+// Source: core-rs/crates/mio-model/src/provider.rs:56
 export type ProviderKind = "MODEL" | "VOICE";
 
-// Source: core-rs/crates/mio-model/src/provider.rs:119
+// Source: core-rs/crates/mio-model/src/provider.rs:124
 export interface Provider {
   id: string;
   name: string;
@@ -2068,6 +2178,7 @@ export interface Provider {
   enabled: boolean;
   kind: ProviderKind;
   thinkingPassback: boolean;
+  protocolConfig: string;
 }
 export interface ProviderInput {
   id?: string;
@@ -2079,15 +2190,16 @@ export interface ProviderInput {
   enabled?: boolean;
   kind?: ProviderKind;
   thinkingPassback?: boolean;
+  protocolConfig?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/provider.rs:177
+// Source: core-rs/crates/mio-model/src/provider.rs:201
 export type ModelType = "CHAT" | "EMBEDDING" | "IMAGE" | "RERANK" | "TTS" | "ASR";
 
-// Source: core-rs/crates/mio-model/src/provider.rs:213
+// Source: core-rs/crates/mio-model/src/provider.rs:237
 export type Modality = "TEXT" | "IMAGE" | "AUDIO";
 
-// Source: core-rs/crates/mio-model/src/provider.rs:259
+// Source: core-rs/crates/mio-model/src/provider.rs:283
 export interface ModelInfo {
   id: string;
   wireId: string;
@@ -2826,7 +2938,7 @@ export interface SessionLogDetailRequestDto {
   entry: IndexedSessionEventDto;
 }
 
-// Source: core-rs/crates/mio-model/src/thinking.rs:15
+// Source: core-rs/crates/mio-model/src/thinking.rs:26
 export interface ThinkingLevel {
   label: string;
   value: string;
@@ -2836,7 +2948,7 @@ export interface ThinkingLevelInput {
   value?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/thinking.rs:42
+// Source: core-rs/crates/mio-model/src/thinking.rs:53
 export interface ThinkingConfig {
   template: string;
   levels: ThinkingLevel[];

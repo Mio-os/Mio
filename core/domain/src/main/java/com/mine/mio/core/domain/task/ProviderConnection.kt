@@ -3,6 +3,7 @@ package com.mine.mio.core.domain.task
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
+import com.mine.mio.core.model.DialectProfile
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.PromptMessage
@@ -42,6 +43,7 @@ suspend fun ChatStreamRepository.testConnection(
                 modelId = model.wireId,
                 provider = provider,
                 maxTokens = MaxTokens,
+                resolvedProfile = DialectProfile.resolve(provider, model.capabilityConfig),
             )).first { it is ChatStreamEvent.TextDelta || it is ChatStreamEvent.Done || it is ChatStreamEvent.Failed }
         }
         when (event) {

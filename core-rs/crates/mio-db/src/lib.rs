@@ -710,6 +710,7 @@ mod tests {
             enabled: true,
             kind: ProviderKind::Model,
             thinking_passback: true,
+            protocol_config: String::new(),
         })
         .unwrap();
 
@@ -826,9 +827,9 @@ mod tests {
     }
 
     #[test]
-    fn schema_matches_room_v1_exact_19_tables_and_identity_hash() {
+    fn schema_matches_room_v2_exact_19_tables_and_identity_hash() {
         let db = MioDb::open_in_memory().unwrap();
-        let (tables, version, hash) = db
+        let (tables, version, hash, has_protocol_config) = db
             .with_conn(|c| {
                 let mut stmt =
                     c.prepare("SELECT name FROM sqlite_master WHERE type='table'")?;
@@ -841,11 +842,18 @@ mod tests {
                     [],
                     |r| r.get(0),
                 )?;
-                Ok((names, ver, hash))
+                let mut p_stmt = c.prepare("PRAGMA table_info(`provider`)")?;
+                let p_cols: std::collections::BTreeSet<String> = p_stmt
+                    .query_map([], |r| r.get(1))?
+                    .collect::<Result<_, _>>()?;
+                Ok((names, ver, hash, p_cols.contains("protocol_config")))
             })
             .unwrap();
         assert_eq!(version, ROOM_SCHEMA_VERSION);
+        assert_eq!(version, 2);
         assert_eq!(hash, ROOM_IDENTITY_HASH);
+        assert_eq!(hash, "62485f9f0397afbaf26da30e16bfe513");
+        assert!(has_protocol_config, "provider table must include protocol_config column");
         for expected in [
             "assistant",
             "provider",

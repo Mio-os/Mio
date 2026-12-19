@@ -248,6 +248,10 @@ impl DbChatPorts {
             None
         };
         let native_web_search = resolve_native_web_search(&self.model, &self.provider);
+        let resolved_profile = Some(mio_model::DialectProfile::resolve(
+            &self.provider,
+            &self.model.capability_config,
+        ));
         let req = ChatStreamRequest {
             messages: outgoing_messages,
             model_id: self.model.wire_id.clone(),
@@ -261,6 +265,9 @@ impl DbChatPorts {
             video_input_format,
             native_web_search,
             disable_tool_calls: !allow_tools,
+            stream: true,
+            resolved_profile,
+            server_state_resume: None,
         };
 
         let (prev_tool_count, prev_text_len, prev_parts_len) = {

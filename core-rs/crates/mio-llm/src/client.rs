@@ -1,16 +1,17 @@
-use crate::format::{format_for, StreamDriver};
+use crate::format::{ProtocolRegistry, StreamDriver};
+use crate::headers::parse_retry_after_ms;
 use crate::retry::{
     classify_retry, parse_should_retry_header, retry_reason, LlmRetryConfig, RetryDecision,
     DEFAULT_FIRST_BYTE_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT,
 };
 use crate::types::{ChatStreamEvent, ChatStreamRequest, LlmError};
-use crate::util::parse_retry_after_ms;
 use crate::wire_trace::{
     build_dedup_json_headers, format_http_error, HttpWireTrace, SharedWireTrace, WireLogObserver,
     MAX_ERROR_BODY_BYTES,
 };
 use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
+use mio_model::StreamTransportKind;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -27,6 +28,7 @@ pub struct LlmClient {
     first_byte_timeout: Duration,
     stream_idle_timeout: Duration,
     wire_observer: Option<WireLogObserver>,
+    registry: Arc<ProtocolRegistry>,
 }
 
 impl std::fmt::Debug for LlmClient {
@@ -35,6 +37,7 @@ impl std::fmt::Debug for LlmClient {
             .field("first_byte_timeout", &self.first_byte_timeout)
             .field("stream_idle_timeout", &self.stream_idle_timeout)
             .field("has_wire_observer", &self.wire_observer.is_some())
+            .field("registry", &self.registry)
             .finish()
     }
 }
@@ -77,7 +80,17 @@ impl LlmClient {
             first_byte_timeout: DEFAULT_FIRST_BYTE_TIMEOUT,
             stream_idle_timeout: DEFAULT_STREAM_IDLE_TIMEOUT,
             wire_observer: None,
+            registry: Arc::new(ProtocolRegistry::with_builtins()),
         })
+    }
+
+    pub fn with_registry(mut self, registry: Arc<ProtocolRegistry>) -> Self {
+        self.registry = registry;
+        self
+    }
+
+    pub fn registry(&self) -> &Arc<ProtocolRegistry> {
+        &self.registry
     }
 
     pub fn with_wire_observer(mut self, observer: WireLogObserver) -> Self {
@@ -358,7 +371,18 @@ impl LlmClient {
         emitted_content: &mut bool,
         wire_trace: Option<&SharedWireTrace>,
     ) -> Result<(), LlmError> {
-        let format = format_for(request.provider.provider_type);
+        let profile = request.effective_profile();
+        if profile.transport == StreamTransportKind::WebSocket {
+            return Err(LlmError::UnsupportedTransport(
+                "WebSocket 传输模式当前仅提供离线帧构造，尚未启用运行时连接".into(),
+            ));
+        }
+        let format = self.registry.resolve(request).ok_or_else(|| {
+            LlmError::Protocol(format!(
+                "未注册的协议驱动：{}",
+                request.provider.provider_type.as_db_str()
+            ))
+        })?;
         let spec = format.build_request(request);
 
         let headers = build_dedup_json_headers(&spec.headers);
@@ -455,13 +479,26 @@ impl LlmClient {
 
             if let Some(wt) = wire_trace {
                 if let Ok(mut guard) = wt.lock() {
+                    if !sse.event.is_empty() && sse.event != "message" {
+                        guard.append_response_chunk("event: ");
+                        guard.append_response_chunk(&sse.event);
+                        guard.append_response_chunk("\n");
+                    }
+                    if !sse.id.is_empty() {
+                        guard.append_response_chunk("id: ");
+                        guard.append_response_chunk(&sse.id);
+                        guard.append_response_chunk("\n");
+                    }
                     guard.append_response_chunk("data: ");
                     guard.append_response_chunk(&sse.data);
                     guard.append_response_chunk("\n\n");
                 }
             }
 
-            let (events, should_stop) = driver.feed_data(&sse.data);
+            let event_name =
+                (!sse.event.is_empty() && sse.event != "message").then_some(sse.event.as_str());
+            let event_id = (!sse.id.is_empty()).then_some(sse.id.as_str());
+            let (events, should_stop) = driver.feed_sse_event(event_name, event_id, &sse.data);
             for ev in events {
                 if ev.is_emitted_content() {
                     *emitted_content = true;
@@ -554,6 +591,9 @@ fn error_to_failed_event(err: &LlmError) -> ChatStreamEvent {
             status_code: Some(*status_code),
             retry_after_ms: *retry_after_ms,
         },
+        LlmError::UnsupportedTransport(reason) => {
+            ChatStreamEvent::failed(format!("不支持的传输模式: {reason}"))
+        }
         other => ChatStreamEvent::failed(other.to_string()),
     }
 }
@@ -586,6 +626,7 @@ mod tests {
                 enabled: true,
                 kind: ProviderKind::Model,
                 thinking_passback: true,
+                protocol_config: String::new(),
             },
             max_tokens: Some(128),
             tools: Vec::new(),
@@ -596,6 +637,9 @@ mod tests {
             video_input_format: None,
             native_web_search: None,
             disable_tool_calls: false,
+            stream: true,
+            resolved_profile: None,
+            server_state_resume: None,
         }
     }
 
@@ -840,5 +884,133 @@ mod tests {
             .expect_err("429 with x-should-retry: FALSE must fail without retrying");
         assert!(matches!(err, LlmError::HttpStatus { status_code: 429, .. }));
         assert_eq!(attempts.load(Ordering::SeqCst), 1, "must make exact 1 request");
+    }
+
+    #[tokio::test]
+    async fn websocket_transport_returns_unsupported_transport_without_retry() {
+        let mut req_profile = test_claude_request("http://127.0.0.1:9".into());
+        let mut ws_prof = mio_model::DialectProfile::default_for(ProviderType::Claude);
+        ws_prof.transport = StreamTransportKind::WebSocket;
+        req_profile.resolved_profile = Some(ws_prof);
+
+        let (tx, mut rx) = mpsc::channel(8);
+        let mut retries = 0u32;
+        let err = test_client()
+            .stream_with_retry(
+                &req_profile,
+                CancellationToken::new(),
+                &fast_retry_config(),
+                &tx,
+                |_, _, _| retries += 1,
+            )
+            .await
+            .expect_err("WebSocket transport must return UnsupportedTransport");
+        assert!(matches!(err, LlmError::UnsupportedTransport(_)));
+        assert_eq!(retries, 0);
+        let ev = rx.recv().await.expect("must emit Failed event");
+        assert!(matches!(
+            ev,
+            ChatStreamEvent::Failed { message, status_code: None, .. }
+                if message.contains("不支持的传输模式")
+        ));
+
+        // 同步验证未预解析 resolved_profile 时，从 provider.protocol_config 解析到的 WebSocket 同样阻断
+        let mut req_raw = test_claude_request("http://127.0.0.1:9".into());
+        req_raw.provider.protocol_config = r#"{"transport":"web_socket"}"#.into();
+        let (tx2, _rx2) = mpsc::channel(8);
+        let err2 = test_client()
+            .stream_with_retry(
+                &req_raw,
+                CancellationToken::new(),
+                &fast_retry_config(),
+                &tx2,
+                |_, _, _| {},
+            )
+            .await
+            .expect_err("protocol_config web_socket must also fail");
+        assert!(matches!(err2, LlmError::UnsupportedTransport(_)));
+    }
+
+    #[tokio::test]
+    async fn custom_protocol_registry_injection_forwards_sse_event_and_id() {
+        use crate::format::{ChatStreamFormat, HttpRequestSpec};
+        use crate::types::TokenUsage;
+        use serde_json::{json, Map, Value};
+
+        struct CustomSseFormat;
+        impl ChatStreamFormat for CustomSseFormat {
+            fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
+                HttpRequestSpec {
+                    url: format!("{}/custom-stream", request.provider.request_base_url()),
+                    headers: vec![("Content-Type".into(), "application/json".into())],
+                    body: json!({ "model": request.model_id }),
+                }
+            }
+
+            fn parse_delta(&self, _frame: &Map<String, Value>) -> Vec<ChatStreamEvent> {
+                Vec::new()
+            }
+
+            fn parse_sse_frame(
+                &self,
+                event: Option<&str>,
+                id: Option<&str>,
+                frame: &Map<String, Value>,
+            ) -> Vec<ChatStreamEvent> {
+                match event {
+                    Some("custom.chunk") => {
+                        let txt = frame.get("msg").and_then(Value::as_str).unwrap_or("");
+                        let tag = id.unwrap_or("no-id");
+                        vec![ChatStreamEvent::TextDelta(format!("{tag}:{txt}"))]
+                    }
+                    Some("custom.done") => vec![ChatStreamEvent::done()],
+                    _ => Vec::new(),
+                }
+            }
+
+            fn parse_usage(&self, _frame: &Map<String, Value>) -> Option<TokenUsage> {
+                None
+            }
+        }
+
+        let app = Router::new().route(
+            "/custom-stream",
+            post(|| async {
+                let sse = concat!(
+                    "event: custom.chunk\n",
+                    "id: evt-77\n",
+                    "data: {\"msg\":\"ok\"}\n\n",
+                    "event: custom.done\n",
+                    "id: evt-78\n",
+                    "data: {}\n\n"
+                );
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "text/event-stream")
+                    .body(Body::from(sse))
+                    .unwrap()
+                    .into_response()
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let registry = ProtocolRegistry::with_builtins();
+        registry.register("custom_sse", Arc::new(CustomSseFormat));
+        registry.register_matcher(50, "custom_sse", |r| r.model_id == "custom-model");
+
+        let client = test_client().with_registry(Arc::new(registry));
+        let mut req = test_claude_request(format!("http://{addr}"));
+        req.model_id = "custom-model".into();
+
+        let text = client
+            .collect_text(&req, CancellationToken::new(), &fast_retry_config())
+            .await
+            .expect("custom registry stream must succeed");
+        assert_eq!(text, "evt-77:ok");
     }
 }

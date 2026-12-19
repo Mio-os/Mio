@@ -49,7 +49,7 @@ fun Provider.availableVideoInputFormat(): VideoInputFormat? = when (type) {
     ProviderType.OpenAI -> VideoInputFormat.ChatVideoUrl.takeUnless {
         parsedEndpoint()?.host.equals("api.openai.com", ignoreCase = true)
     }
-    ProviderType.Google -> VideoInputFormat.GeminiInline
+    ProviderType.Google, ProviderType.GeminiInteractions -> VideoInputFormat.GeminiInline
     ProviderType.OpenAIResponses, ProviderType.Claude -> null
 }
 
@@ -62,7 +62,7 @@ fun Provider.resolveVideoInput(model: ModelInfo): VideoInputFormat? {
             when (officialChannel()) {
                 ChatChannelPreset.DashScope -> model.wireId in dashScopeVideoModels
                 ChatChannelPreset.Ark -> model.wireId in arkVideoModels
-                null -> type == ProviderType.Google &&
+                null -> (type == ProviderType.Google || type == ProviderType.GeminiInteractions) &&
                     requestEndpoint() == type.defaultBaseUrl + type.defaultPath &&
                     model.wireId in geminiVideoModels
             }

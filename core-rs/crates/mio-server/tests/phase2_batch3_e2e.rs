@@ -39,6 +39,7 @@ async fn batch3_apply_patch_git_export_zip_appconfig_and_search_tools_e2e() {
         enabled: true,
         kind: mio_model::ProviderKind::Model,
         thinking_passback: true,
+        protocol_config: String::new(),
     })
     .unwrap();
 

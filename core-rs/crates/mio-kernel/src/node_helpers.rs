@@ -28,7 +28,7 @@ pub async fn fetch_remote_models(
     let key = provider.api_key.trim();
 
     let (display_url, req_url) = match provider.provider_type {
-        ProviderType::Google => {
+        ProviderType::Google | ProviderType::GeminiInteractions => {
             let (base_path, existing_query) = match base.split_once('?') {
                 Some((p, q)) => (p.trim_end_matches('/'), Some(q)),
                 None => (base.trim_end_matches('/'), None),
@@ -78,7 +78,7 @@ pub async fn fetch_remote_models(
 
     let mut out = Vec::new();
     match provider.provider_type {
-        ProviderType::Google => {
+        ProviderType::Google | ProviderType::GeminiInteractions => {
             if let Some(arr) = json.get("models").and_then(|v| v.as_array()) {
                 for item in arr {
                     let raw_name = item.get("name").and_then(|v| v.as_str()).unwrap_or("");
@@ -195,6 +195,9 @@ pub async fn test_provider_connection(
         video_input_format: None,
         native_web_search: None,
         disable_tool_calls: false,
+        stream: true,
+        resolved_profile: None,
+        server_state_resume: None,
     };
     let cancel = CancellationToken::new();
     let cancel_child = cancel.clone();
@@ -761,6 +764,7 @@ mod tests {
             enabled: true,
             kind,
             thinking_passback: true,
+            protocol_config: String::new(),
         }
     }
 

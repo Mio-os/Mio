@@ -14,12 +14,12 @@ import com.mine.mio.core.model.ThinkingLevel
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.defaultThinking
 import com.mine.mio.core.model.validateOptionalHttpUrl
+import com.mine.mio.core.model.validateStrictDialectPatchJson
+import com.mine.mio.core.model.validateStrictModelCapabilityDialect
 import java.util.UUID
 import kotlinx.coroutines.flow.first
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.jsonObject
 
 private val PROVIDER_META_KEYS = setOf("domain", "id", "parent_id", "fields")
 
@@ -37,6 +37,7 @@ internal class ProviderDomainHandler(private val providers: ProviderRepository) 
         FieldSpec("api_key", "string", "API Key（patch 省略时保留原密钥，空串清空）", secret = true),
         FieldSpec("enabled", "boolean", "是否启用（默认 true）"),
         FieldSpec("thinking_passback", "boolean", "历史轮思考内容是否随请求回传（默认 true）"),
+        FieldSpec("protocol_config", "string", "协议方言覆写 JSON（空串使用协议默认）"),
     )
     override val notes = listOf("api_key 仅支持写入，查询永远只返回脱敏态（已配置/未配置）。")
 
@@ -65,6 +66,10 @@ internal class ProviderDomainHandler(private val providers: ProviderRepository) 
             ?: return errResult("type 非法：$rawType（合法值：${ProviderType.entries.joinToString("|")}）。")
         val baseUrl = payload.rawStrOrNull("base_url")?.trim().orEmpty()
         validateOptionalHttpUrl(baseUrl, "Base URL")?.let { return errResult(it) }
+        val protocolConfig = payload.rawStrOrNull("protocol_config")?.trim().orEmpty()
+        validateStrictDialectPatchJson(protocolConfig).exceptionOrNull()?.let { err ->
+            return errResult(err.message ?: "protocol_config 非法。")
+        }
         val created = Provider(
             id = UUID.randomUUID().toString(),
             name = name,
@@ -75,6 +80,7 @@ internal class ProviderDomainHandler(private val providers: ProviderRepository) 
             enabled = payload.boolOrNull("enabled") ?: true,
             kind = ProviderKind.MODEL,
             thinkingPassback = payload.boolOrNull("thinking_passback") ?: true,
+            protocolConfig = protocolConfig,
         )
         return runSuspendCatching { providers.upsert(created) }.fold(
             onSuccess = { okResult("✅ 已创建提供商 ${created.id}（${created.name}，type=${created.type}）。") },
@@ -101,6 +107,12 @@ internal class ProviderDomainHandler(private val providers: ProviderRepository) 
         payload.rawStrOrNull("api_key")?.let { next = next.copy(apiKey = it.trim()); touched += "api_key" }
         payload.boolOrNull("enabled")?.let { next = next.copy(enabled = it); touched += "enabled" }
         payload.boolOrNull("thinking_passback")?.let { next = next.copy(thinkingPassback = it); touched += "thinking_passback" }
+        payload.rawStrOrNull("protocol_config")?.let { rawCfg ->
+            val trimmed = rawCfg.trim()
+            val dialectErr = validateStrictDialectPatchJson(trimmed).exceptionOrNull()
+            if (dialectErr != null) return errResult(dialectErr.message ?: "protocol_config 非法。")
+            next = next.copy(protocolConfig = trimmed); touched += "protocol_config"
+        }
         if (touched.isEmpty()) {
             return errResult("没有可应用的字段。合法字段：${writableKeys.joinToString(", ")}")
         }
@@ -128,6 +140,7 @@ internal class ProviderDomainHandler(private val providers: ProviderRepository) 
         appendLine("· path: ${p.path.ifBlank { "（默认 ${p.type.defaultPath}）" }}")
         appendLine("· api_key: ${SecretMask.maskValue(p.apiKey)}")
         appendLine("· thinking_passback: ${p.thinkingPassback}")
+        appendLine("· protocol_config: ${p.protocolConfig.ifBlank { "（协议默认）" }}")
     }
 }
 
@@ -301,8 +314,10 @@ internal class ModelDomainHandler(private val deps: AppConfigDeps) : ConfigDomai
         payload.rawStrOrNull("capability_config")?.let { raw ->
             val trimmed = raw.trim()
             if (trimmed.isNotEmpty()) {
-                val valid = runCatching { Json.parseToJsonElement(trimmed).jsonObject }.isSuccess
-                if (!valid) return Triple(base, emptyList(), "capability_config 必须为空串或合法 JSON 对象。")
+                val dialectErr = validateStrictModelCapabilityDialect(trimmed).exceptionOrNull()
+                if (dialectErr != null) {
+                    return Triple(base, emptyList(), dialectErr.message ?: "capability_config 必须为空串或合法 JSON 对象。")
+                }
             }
             next = next.copy(capabilityConfig = trimmed); changed += "capability_config"
         }

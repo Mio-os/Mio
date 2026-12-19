@@ -3,9 +3,9 @@
 
 Called by `tools/check_docs_and_contracts.py` inside `contractGate`:
   1. Verifies 7 high-risk core DTOs (99 wire fields) across Rust, Kotlin, and Desktop TS.
-  2. Verifies 238 columns (name, affinity type, NOT NULL, PK) across all 26 shared SQLite
+  2. Verifies 239 columns (name, affinity type, NOT NULL, PK) across all 26 shared SQLite
      tables (`mio.db`, `knowledge.db`, `memory.db`) against `docs/specs/sqlite_columns_golden.json`,
-     Room KSP-exported `1.json`, and Rust DDL executed in `:memory:` SQLite.
+     Room KSP-exported `2.json` / `1.json`, and Rust DDL executed in `:memory:` SQLite.
 """
 
 from __future__ import annotations
@@ -364,7 +364,7 @@ def verify_sqlite_column_golden(root: Path, errors: list[str]) -> None:
     pairs = [
         (
             "mio",
-            "core/database/schemas/com.mine.mio.core.database.db.MioDatabase/1.json",
+            "core/database/schemas/com.mine.mio.core.database.db.MioDatabase/2.json",
             "core-rs/crates/mio-db/src/schema.rs",
         ),
         (

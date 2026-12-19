@@ -51,10 +51,10 @@ class DaoBehaviorTest {
             }
         }
         open { it.assistantDao().upsert(assistant("keep")) }
-        // 把落盘库的 user_version 设为 2 模拟未提供 Migration 的版本不匹配：Beta 1 起严禁静默清库
+        // 把落盘库的 user_version 设为 99 模拟未提供 Migration 的版本不匹配：Beta 1 起严禁静默清库
         open { database ->
             database.useWriterConnection { conn ->
-                conn.usePrepared("PRAGMA user_version = 2") { it.step() }
+                conn.usePrepared("PRAGMA user_version = 99") { it.step() }
             }
         }
         assertThrows(IllegalStateException::class.java) {

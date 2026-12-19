@@ -12,6 +12,8 @@ const OPENAI_THINKING_TEMPLATE = '{\n  "reasoning_effort": $think\n}';
 const OPENAI_RESPONSES_THINKING_TEMPLATE = '{\n  "reasoning": {\n    "effort": $think\n  }\n}';
 const GOOGLE_THINKING_TEMPLATE =
   '{\n  "generationConfig": {\n    "thinkingConfig": {\n      "thinkingLevel": $think,\n      "includeThoughts": true\n    }\n  }\n}';
+const GEMINI_INTERACTIONS_THINKING_TEMPLATE =
+  '{\n  "generation_config": {\n    "thinking_level": $think,\n    "thinking_summaries": "auto"\n  }\n}';
 const CLAUDE_THINKING_TEMPLATE =
   '{\n  "thinking": {\n    "type": "adaptive",\n    "display": "summarized"\n  },\n  "output_config": {\n    "effort": $think\n  }\n}';
 
@@ -55,6 +57,12 @@ export function defaultThinkingForProvider(providerType?: string): ThinkingConfi
       return { template: OPENAI_RESPONSES_THINKING_TEMPLATE, levels: OPENAI_RESPONSES_LEVELS, selectedIndex: 0 };
     case "Google":
       return { template: GOOGLE_THINKING_TEMPLATE, levels: GOOGLE_LEVELS, selectedIndex: 0 };
+    case "GeminiInteractions":
+      return {
+        template: GEMINI_INTERACTIONS_THINKING_TEMPLATE,
+        levels: GOOGLE_LEVELS,
+        selectedIndex: 0,
+      };
     case "Claude":
       return { template: CLAUDE_THINKING_TEMPLATE, levels: CLAUDE_LEVELS, selectedIndex: 0 };
     default:

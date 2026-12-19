@@ -17,6 +17,8 @@ data class ProviderDetailUiState(
     val enabled: Boolean = true,
     // 思考回传（2026-11-10）：历史轮思考内容随请求发回；默认开，即时落库（同启用开关）。
     val thinkingPassback: Boolean = true,
+    // 提供商级协议方言覆写 JSON（透传保留，避免编辑其余字段时误清）。
+    val protocolConfig: String = "",
     val models: List<ModelInfo> = emptyList(),
     // 「自动获取模型」挑选器的备选目录。
     val availableModels: List<ModelInfo> = emptyList(),

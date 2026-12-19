@@ -18,6 +18,7 @@ val databaseModule: Module = databaseCoreModule(
     mioBuilder = {
         val ctx = androidContext().applicationContext
         Room.databaseBuilder<MioDatabase>(ctx, ctx.getDatabasePath("mio.db").absolutePath)
+            .addMigrations(MioDatabase.MIGRATION_1_2)
     },
     usageBuilder = {
         val ctx = androidContext().applicationContext

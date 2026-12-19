@@ -301,6 +301,100 @@ class CoreServerTest {
                     """{"newChat":{"draftConfig":{"compressRatio":0}},"parts":[{"type":"text","content":"hi"}]}""".toRequestBody(jsonMedia),
                 ).build(),
             ).execute().use { assertEquals(400, it.code) }
+
+            // 6. PUT /providers/{id} 严格校验 protocolConfig：脏入参 400 且绝不写库，合法方言补丁 200 落库
+            val dirtyConfigs = listOf(
+                """{"hallucinatedKey":true}""",
+                """{"fallbackMaxTokens":0}""",
+                """{"presetId":"unknown_preset_xyz"}""",
+                """[1,2,3]""",
+            )
+            for (badCfg in dirtyConfigs) {
+                val badProv = Provider(
+                    id = "p-dialect-bad",
+                    name = "BadDialect",
+                    type = ProviderType.GeminiInteractions,
+                    protocolConfig = badCfg,
+                )
+                http.newCall(
+                    req("/providers/p-dialect-bad")
+                        .put(ServerProtocol.json.encodeToString(badProv).toRequestBody(jsonMedia))
+                        .build(),
+                ).execute().use { assertEquals(400, it.code, "dirty protocolConfig must fail with 400: $badCfg") }
+            }
+            assertEquals(null, harness.services.providers.getById("p-dialect-bad"))
+
+            val goodProv = Provider(
+                id = "p-dialect-ok",
+                name = "GoodDialect",
+                type = ProviderType.GeminiInteractions,
+                protocolConfig = """{"presetId":"gemini_interactions_ga","fallbackMaxTokens":8192}""",
+            )
+            http.newCall(
+                req("/providers/p-dialect-ok")
+                    .put(ServerProtocol.json.encodeToString(goodProv).toRequestBody(jsonMedia))
+                    .build(),
+            ).execute().use { resp ->
+                assertEquals(200, resp.code)
+                val saved = ServerProtocol.json.decodeFromString<Provider>(resp.body!!.string())
+                assertEquals(goodProv.protocolConfig, saved.protocolConfig)
+                assertEquals(ProviderType.GeminiInteractions, saved.type)
+            }
+
+            // 7. PUT /models/{id} 与 POST /models 严格校验 capabilityConfig.dialect：脏入参 400 且不写库，合法 200 落库
+            val dirtyModelCaps = listOf(
+                """{"dialect":{"hallucinatedKey":true}}""",
+                """{"dialect":{"fallbackMaxTokens":0}}""",
+                """{"dialect":"not-an-object"}""",
+                """[1,2]""",
+            )
+            for (badCap in dirtyModelCaps) {
+                val badModel = ModelInfo(
+                    id = "m-dialect-bad",
+                    wireId = "gpt-5",
+                    name = "BadModel",
+                    providerId = "p-dialect-ok",
+                    capabilityConfig = badCap,
+                )
+                http.newCall(
+                    req("/models/m-dialect-bad")
+                        .put(ServerProtocol.json.encodeToString(badModel).toRequestBody(jsonMedia))
+                        .build(),
+                ).execute().use { assertEquals(400, it.code, "PUT /models dirty capabilityConfig must 400: $badCap") }
+                http.newCall(
+                    req("/models")
+                        .post(ServerProtocol.json.encodeToString(badModel).toRequestBody(jsonMedia))
+                        .build(),
+                ).execute().use { assertEquals(400, it.code, "POST /models dirty capabilityConfig must 400: $badCap") }
+            }
+            assertEquals(null, harness.services.models.getById("m-dialect-bad"))
+
+            val goodModel = ModelInfo(
+                id = "m-dialect-ok",
+                wireId = "gpt-5",
+                name = "GoodModel",
+                providerId = "p-dialect-ok",
+                capabilityConfig = """{"nativeWebSearch":true,"dialect":{"presetId":"openai_chat_modern","fallbackMaxTokens":4096}}""",
+            )
+            http.newCall(
+                req("/models/m-dialect-ok")
+                    .put(ServerProtocol.json.encodeToString(goodModel).toRequestBody(jsonMedia))
+                    .build(),
+            ).execute().use { resp ->
+                assertEquals(200, resp.code)
+                val saved = ServerProtocol.json.decodeFromString<ModelInfo>(resp.body!!.string())
+                assertEquals(goodModel.capabilityConfig, saved.capabilityConfig)
+            }
+            val postedModel = goodModel.copy(id = "m-dialect-post-ok")
+            http.newCall(
+                req("/models")
+                    .post(ServerProtocol.json.encodeToString(postedModel).toRequestBody(jsonMedia))
+                    .build(),
+            ).execute().use { resp ->
+                assertEquals(200, resp.code)
+                val saved = ServerProtocol.json.decodeFromString<ModelInfo>(resp.body!!.string())
+                assertEquals(postedModel.capabilityConfig, saved.capabilityConfig)
+            }
         } finally {
             server.close()
         }

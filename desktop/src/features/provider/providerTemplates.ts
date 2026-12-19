@@ -65,5 +65,6 @@ export const DEFAULT_BASE_URL_BY_TYPE: Record<ProviderType, string> = {
   OpenAI: "https://api.openai.com/v1",
   OpenAIResponses: "https://api.openai.com/v1",
   Google: "https://generativelanguage.googleapis.com/v1beta",
+  GeminiInteractions: "https://generativelanguage.googleapis.com/v1",
   Claude: "https://api.anthropic.com/v1",
 };

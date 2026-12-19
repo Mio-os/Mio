@@ -39,6 +39,7 @@ fn seed_session_with_history(db: &MioDb, mock_base: &str, sid: &str, rounds: i64
         enabled: true,
         kind: ProviderKind::Model,
         thinking_passback: true,
+        protocol_config: String::new(),
     })
     .unwrap();
     db.upsert_model(&ModelInfo {

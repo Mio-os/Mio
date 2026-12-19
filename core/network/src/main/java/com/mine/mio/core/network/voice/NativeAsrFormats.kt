@@ -125,7 +125,7 @@ internal fun readStepFunAsr(lines: Sequence<String>): String {
                 }
             }
             SseFrame.Done -> break
-            SseFrame.Ignore -> Unit
+            SseFrame.Ignore, SseFrame.Blank, is SseFrame.EventType, is SseFrame.EventId -> Unit
         }
     }
     error("阶跃语音识别提前结束，未收到完整转写")

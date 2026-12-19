@@ -23,6 +23,7 @@ const ALL_PROVIDER_TYPES: readonly ProviderType[] = [
   "OpenAI",
   "OpenAIResponses",
   "Google",
+  "GeminiInteractions",
   "Claude",
 ];
 
@@ -30,6 +31,7 @@ const EXPECTED_FRIENDLY_LABELS: Record<ProviderType, string> = {
   OpenAI: "OpenAI Chat Completions",
   OpenAIResponses: "OpenAI Responses",
   Google: "Google Gemini",
+  GeminiInteractions: "Google Gemini (Interactions)",
   Claude: "Anthropic Claude",
 };
 
@@ -87,6 +89,7 @@ function makeDraftProvider(overrides: Partial<Provider> = {}): Provider {
     enabled: true,
     kind: "MODEL",
     thinkingPassback: true,
+    protocolConfig: "",
     ...overrides,
   };
 }
@@ -99,7 +102,9 @@ describe("Wave 1 / M02: providerTemplates 与 Rust ProviderType::default_base_ur
     expect(rustDefaults.OpenAI).toBe("https://api.openai.com/v1");
     expect(rustDefaults.OpenAIResponses).toBe("https://api.openai.com/v1");
     expect(rustDefaults.Google).toBe("https://generativelanguage.googleapis.com/v1beta");
+    expect(rustDefaults.GeminiInteractions).toBe("https://generativelanguage.googleapis.com/v1");
     expect(rustDefaults.Claude).toBe("https://api.anthropic.com/v1");
+    expect(Object.keys(rustDefaults).sort()).toEqual([...ALL_PROVIDER_TYPES].sort());
 
     for (const type of ALL_PROVIDER_TYPES) {
       expect(DEFAULT_BASE_URL_BY_TYPE[type]).toBe(rustDefaults[type]);
@@ -129,6 +134,11 @@ describe("Wave 1 / M02: providerTemplates 与 Rust ProviderType::default_base_ur
     expect(new URL(DEFAULT_BASE_URL_BY_TYPE.Google).pathname).toBe("/v1beta");
     expect(new URL(googleTpl!.baseUrl).pathname).toBe("/v1beta");
 
+    expect(DEFAULT_BASE_URL_BY_TYPE.GeminiInteractions).not.toBe(
+      "https://generativelanguage.googleapis.com",
+    );
+    expect(new URL(DEFAULT_BASE_URL_BY_TYPE.GeminiInteractions).pathname).toBe("/v1");
+
     expect(DEFAULT_BASE_URL_BY_TYPE.Claude).not.toBe("https://api.anthropic.com");
     expect(claudeTpl?.baseUrl).not.toBe("https://api.anthropic.com");
     expect(new URL(DEFAULT_BASE_URL_BY_TYPE.Claude).pathname).toBe("/v1");
@@ -137,7 +147,7 @@ describe("Wave 1 / M02: providerTemplates 与 Rust ProviderType::default_base_ur
 });
 
 describe("Wave 1 / M02: ProviderConfigForm 友好协议名与精确线协议枚举输出", () => {
-  it("渲染 4 种友好协议标签、隐藏裸枚举名，且切换选项与快捷模板均输出精确 wire ProviderType 与带版本 Base URL", () => {
+  it("渲染 5 种友好协议标签、隐藏裸枚举名，且切换选项与快捷模板均输出精确 wire ProviderType 与带版本 Base URL", () => {
     const onChangeDraft = vi.fn();
     render(
       <ProviderConfigForm
@@ -166,8 +176,14 @@ describe("Wave 1 / M02: ProviderConfigForm 友好协议名与精确线协议枚�
       expect(options[i].textContent).not.toBe(wireType);
     }
 
-    // 正例：依次选择 4 种协议，均发出精确 wire ProviderType 与带版本默认 Base URL
-    for (const nextType of ["Google", "Claude", "OpenAIResponses", "OpenAI"] as const) {
+    // 正例：依次选择 5 种协议，均发出精确 wire ProviderType 与带版本默认 Base URL
+    for (const nextType of [
+      "Google",
+      "GeminiInteractions",
+      "Claude",
+      "OpenAIResponses",
+      "OpenAI",
+    ] as const) {
       onChangeDraft.mockClear();
       fireEvent.change(select, { target: { value: nextType } });
       expect(onChangeDraft).toHaveBeenCalledTimes(1);

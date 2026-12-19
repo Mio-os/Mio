@@ -204,6 +204,19 @@ class LlmRetryPolicyTest {
         assertEquals(false, ex.shouldRetry)
         assertEquals("""{"error":{"type":"enforced_spend_limit_reached"}}""", ex.errorBody)
         assertEquals(LlmRetryPolicy.Decision.Stop, LlmRetryPolicy.classify(ex, emittedContent = false, retriesSoFar = 0))
+
+        // 无状态码且消息含瞬态关键词（如 connection），只要 shouldRetry=false（如不支持 WebSocket 传输）仍确定性 Stop
+        val wsEx = assertThrows(LlmRetryPolicy.LlmRequestFailed::class.java) {
+            applier.apply(
+                ChatStreamEvent.Failed(
+                    message = "当前运行时不支持 WebSocket connection（transport=web_socket）",
+                    statusCode = null,
+                    shouldRetry = false,
+                ),
+            )
+        }
+        assertEquals(false, wsEx.shouldRetry)
+        assertEquals(LlmRetryPolicy.Decision.Stop, LlmRetryPolicy.classify(wsEx, emittedContent = false, retriesSoFar = 0))
     }
 
     @Test

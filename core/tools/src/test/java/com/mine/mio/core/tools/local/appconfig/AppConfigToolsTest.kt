@@ -298,6 +298,62 @@ class AppConfigToolsTest {
         assertTrue(badProvPatch.isError && "Base URL" in badProvPatch.text, badProvPatch.text)
         assertEquals("https://example.com/v1", fx.providers.byId[pid]!!.baseUrl)
 
+        // 2b. provider protocol_config 严格校验：未知键/非法 JSON 必拒，合法方言补丁落库
+        val badDialectPatch = patch.invoke(
+            buildJsonObject {
+                put("domain", "provider")
+                put("id", pid)
+                put("fields", buildJsonObject { put("protocol_config", """{"unknownField":1}""") })
+            },
+            toolCall(),
+        )
+        assertTrue(badDialectPatch.isError, badDialectPatch.text)
+        assertEquals("", fx.providers.byId[pid]!!.protocolConfig)
+
+        val okDialectPatch = patch.invoke(
+            buildJsonObject {
+                put("domain", "provider")
+                put("id", pid)
+                put("fields", buildJsonObject { put("protocol_config", """{"presetId":"openai_chat_modern"}""") })
+            },
+            toolCall(),
+        )
+        assertTrue(!okDialectPatch.isError && okDialectPatch.text.startsWith("✅"), okDialectPatch.text)
+        assertEquals("""{"presetId":"openai_chat_modern"}""", fx.providers.byId[pid]!!.protocolConfig)
+
+        // 2c. model capability_config.dialect 严格校验：未知键必拒，合法方言补丁落库
+        val badModelCap = create.invoke(
+            buildJsonObject {
+                put("domain", "model")
+                put(
+                    "fields",
+                    buildJsonObject {
+                        put("provider_id", pid)
+                        put("wire_id", "gpt-5-bad-dialect")
+                        put("capability_config", """{"dialect":{"unknownField":1}}""")
+                    },
+                )
+            },
+            toolCall(),
+        )
+        assertTrue(badModelCap.isError, badModelCap.text)
+
+        val okModelCap = create.invoke(
+            buildJsonObject {
+                put("domain", "model")
+                put(
+                    "fields",
+                    buildJsonObject {
+                        put("provider_id", pid)
+                        put("wire_id", "gpt-5-ok-dialect")
+                        put("capability_config", """{"nativeWebSearch":true,"dialect":{"fallbackMaxTokens":4096}}""")
+                    },
+                )
+            },
+            toolCall(),
+        )
+        assertTrue(!okModelCap.isError && okModelCap.text.startsWith("✅"), okModelCap.text)
+
         // 3. regex create/patch 拒收非法正则 [unclosed 与未知标志 /foo/z，放行合法正则 foo\d+
         for (badRx in listOf("[unclosed", "/foo/z")) {
             val res = create.invoke(

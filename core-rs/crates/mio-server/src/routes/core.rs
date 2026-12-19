@@ -83,6 +83,9 @@ async fn put_provider(
         Ok(url) => body.base_url = url,
         Err(msg) => return bad_request(msg),
     }
+    if let Err(msg) = mio_model::validate_strict_dialect_patch_json(&body.protocol_config) {
+        return bad_request(msg);
+    }
     body.id = id.clone();
     body.name = trimmed_name.to_string();
     let saved = body.clone();
@@ -189,6 +192,9 @@ async fn put_model(
     Json(mut body): Json<ModelInfo>,
 ) -> Response {
     body.id = id;
+    if let Err(msg) = mio_model::validate_strict_model_capability_dialect(&body.capability_config) {
+        return bad_request(msg);
+    }
     match state
         .kernel
         .db()
@@ -207,6 +213,9 @@ async fn put_model(
 }
 
 async fn post_model(State(state): State<Arc<AppState>>, Json(body): Json<ModelInfo>) -> Response {
+    if let Err(msg) = mio_model::validate_strict_model_capability_dialect(&body.capability_config) {
+        return bad_request(msg);
+    }
     match state
         .kernel
         .db()

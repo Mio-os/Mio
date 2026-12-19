@@ -157,6 +157,7 @@ fn voice_profile_to_provider(v: &Value) -> Provider {
         enabled: true,
         kind: ProviderKind::Voice,
         thinking_passback: false,
+        protocol_config: String::new(),
     }
 }
 

@@ -8,6 +8,8 @@ import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TimelineWindowRequest
 import com.mine.mio.core.model.applySparsePatch
 import com.mine.mio.core.model.sanitizeSessionConfigUpdate
+import com.mine.mio.core.model.validateStrictDialectPatchJson
+import com.mine.mio.core.model.validateStrictModelCapabilityDialect
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.SessionLiveBridge
@@ -128,6 +130,14 @@ private fun Route.installProviderAndModelRoutes(services: MioServerServices, eve
         put("/{id}") {
             val id = call.requirePathParam("id") ?: return@put
             val provider = call.receive<Provider>().copy(id = id)
+            val dialectErr = validateStrictDialectPatchJson(provider.protocolConfig).exceptionOrNull()
+            if (dialectErr != null) {
+                return@put call.respondError(
+                    HttpStatusCode.BadRequest,
+                    ApiErrorCodes.BAD_REQUEST,
+                    dialectErr.message ?: "无效的协议方言配置（protocolConfig）",
+                )
+            }
             services.providers.upsert(provider)
             eventBus.invalidate(InvalidateScopes.PROVIDERS, id)
             call.respond(provider)
@@ -158,12 +168,28 @@ private fun Route.installProviderAndModelRoutes(services: MioServerServices, eve
         put("/{id}") {
             val id = call.requirePathParam("id") ?: return@put
             val model = call.receive<ModelInfo>().copy(id = id)
+            val dialectErr = validateStrictModelCapabilityDialect(model.capabilityConfig).exceptionOrNull()
+            if (dialectErr != null) {
+                return@put call.respondError(
+                    HttpStatusCode.BadRequest,
+                    ApiErrorCodes.BAD_REQUEST,
+                    dialectErr.message ?: "无效的模型方言配置（capabilityConfig.dialect）",
+                )
+            }
             services.models.upsert(model)
             eventBus.invalidate(InvalidateScopes.MODELS, id)
             call.respond(model)
         }
         post {
             val model = call.receive<ModelInfo>()
+            val dialectErr = validateStrictModelCapabilityDialect(model.capabilityConfig).exceptionOrNull()
+            if (dialectErr != null) {
+                return@post call.respondError(
+                    HttpStatusCode.BadRequest,
+                    ApiErrorCodes.BAD_REQUEST,
+                    dialectErr.message ?: "无效的模型方言配置（capabilityConfig.dialect）",
+                )
+            }
             services.models.upsert(model)
             eventBus.invalidate(InvalidateScopes.MODELS, model.id)
             call.respond(model)

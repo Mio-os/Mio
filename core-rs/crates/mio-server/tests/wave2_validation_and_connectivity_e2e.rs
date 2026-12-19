@@ -451,3 +451,224 @@ async fn remote_models_formats_upstream_http_errors_caps_body_and_validates_url(
     assert_eq!(arr[0]["wireId"], "mock-embed-v1");
     assert_eq!(arr[1]["wireId"], "mock-gpt-4o");
 }
+
+#[tokio::test]
+async fn put_provider_strictly_validates_protocol_config_and_roundtrips_gemini_interactions() {
+    let srv = FreshServer::open("wave2_protocol_config_strict");
+
+    // 1. 反例矩阵：未知幻觉键、正整数 0/""、非法 presetId、空白 anthropicVersion、空/越界状态码、非对象 JSON -> 均返回 HTTP 400 且绝不落库
+    let invalid_configs = [
+        r#"{"hallucinatedFlag":true}"#,
+        r#"{"sendStreamOptions":false,"futureFlag2027":1}"#,
+        r#"{"thinkingBudgetTokens":0}"#,
+        r#"{"thinkingBudgetTokens":""}"#,
+        r#"{"fallbackMaxTokens":0}"#,
+        r#"{"fallbackMaxTokens":""}"#,
+        r#"{"schemaVersion":0}"#,
+        r#"{"serverStateMaxAgeDays":0}"#,
+        r#"{"presetId":"unknown_preset_2099"}"#,
+        r#"{"anthropicVersion":"   "}"#,
+        r#"{"retryableHttpStatuses":[]}"#,
+        r#"{"retryableHttpStatuses":[99]}"#,
+        "null",
+        "[]",
+        "{broken",
+    ];
+    for (idx, bad_cfg) in invalid_configs.iter().enumerate() {
+        let pid = format!("p-bad-cfg-{idx}");
+        let (st, body) = srv
+            .put(
+                &format!("/api/v1/providers/{pid}"),
+                json!({
+                    "id": pid,
+                    "name": "BadDialectProvider",
+                    "type": "OpenAI",
+                    "baseUrl": "https://api.openai.com/v1",
+                    "apiKey": "sk-test",
+                    "protocolConfig": bad_cfg
+                }),
+            )
+            .await;
+        assert_eq!(
+            st,
+            StatusCode::BAD_REQUEST,
+            "expected HTTP 400 for invalid protocolConfig={bad_cfg}, got {st}: {body}"
+        );
+        assert_eq!(body["code"], "BAD_REQUEST");
+        let (get_st, _) = srv.get(&format!("/api/v1/providers/{pid}")).await;
+        assert_eq!(get_st, StatusCode::NOT_FOUND, "rejected provider must not be persisted");
+    }
+
+    // 2. 正例：空字符串 ""、省略字段与显式 null 均返回 HTTP 200 并持久化
+    let (st, p_empty) = srv
+        .put(
+            "/api/v1/providers/p-empty-cfg",
+            json!({
+                "id": "p-empty-cfg",
+                "name": "EmptyCfg",
+                "type": "OpenAI",
+                "baseUrl": "https://api.openai.com/v1",
+                "apiKey": "sk-ok",
+                "protocolConfig": ""
+            }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(p_empty["protocolConfig"], "");
+
+    let (st, p_omitted) = srv
+        .put(
+            "/api/v1/providers/p-omit-cfg",
+            json!({
+                "id": "p-omit-cfg",
+                "name": "OmitCfg",
+                "type": "OpenAI",
+                "baseUrl": "https://api.openai.com/v1",
+                "apiKey": "sk-ok"
+            }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(p_omitted["protocolConfig"], "");
+
+    let null_cfg = r#"{"thinkingBudgetTokens":null,"fallbackMaxTokens":null}"#;
+    let (st, p_null) = srv
+        .put(
+            "/api/v1/providers/p-null-cfg",
+            json!({
+                "id": "p-null-cfg",
+                "name": "NullCfg",
+                "type": "OpenAI",
+                "baseUrl": "https://api.openai.com/v1",
+                "apiKey": "sk-ok",
+                "protocolConfig": null_cfg
+            }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(p_null["protocolConfig"], null_cfg);
+
+    // 3. 正例：合法完整 protocolConfig 与 GeminiInteractions 协议端到端落库读回
+    let valid_cfg = r#"{"presetId":"gemini_interactions_ga","fallbackMaxTokens":8192,"retryableHttpStatuses":[408,429,529]}"#;
+    let (st, saved) = srv
+        .put(
+            "/api/v1/providers/p-gi-valid",
+            json!({
+                "id": "p-gi-valid",
+                "name": "Gemini Interactions",
+                "type": "GeminiInteractions",
+                "baseUrl": "https://generativelanguage.googleapis.com/v1",
+                "apiKey": "sk-gi",
+                "protocolConfig": valid_cfg
+            }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "expected 200, got {st}: {saved}");
+    assert_eq!(saved["type"], "GeminiInteractions");
+    assert_eq!(saved["protocolConfig"], valid_cfg);
+
+    let (get_st, fetched) = srv.get("/api/v1/providers/p-gi-valid").await;
+    assert_eq!(get_st, StatusCode::OK);
+    assert_eq!(fetched["type"], "GeminiInteractions");
+    assert_eq!(fetched["protocolConfig"], valid_cfg);
+}
+
+#[tokio::test]
+async fn put_and_post_model_strictly_validates_capability_config_dialect() {
+    let srv = FreshServer::open("model-dialect-val");
+    let (st, _) = srv
+        .put(
+            "/api/v1/providers/p-model-val",
+            json!({
+                "id": "p-model-val",
+                "name": "ModelValProvider",
+                "type": "Claude",
+                "baseUrl": "https://api.anthropic.com/v1",
+                "apiKey": "sk-ok"
+            }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+
+    // 1. 反例：非法 JSON / 非对象根 / 非对象 dialect / 未知键 / 0 正整数，PUT 与 POST 均必返 400 且不落库
+    let bad_caps = [
+        "{broken",
+        "[1,2]",
+        "null",
+        r#"{"dialect":"bad"}"#,
+        r#"{"dialect":{"unknownKey":1}}"#,
+        r#"{"dialect":{"fallbackMaxTokens":0}}"#,
+        r#"{"dialect":{"thinkingWireMode":{"mode":"omit","bogus":true}}}"#,
+    ];
+    for (idx, bad) in bad_caps.iter().enumerate() {
+        let model_id = format!("m-bad-put-{idx}");
+        let payload = json!({
+            "id": model_id,
+            "wireId": "claude-sonnet-4-6",
+            "name": "BadModel",
+            "providerId": "p-model-val",
+            "modelType": "CHAT",
+            "capabilityConfig": bad
+        });
+        let (put_st, put_body) = srv.put(&format!("/api/v1/models/{model_id}"), payload.clone()).await;
+        assert_eq!(put_st, StatusCode::BAD_REQUEST, "PUT should reject {bad}: {put_body}");
+        let put_msg = put_body["message"].as_str().unwrap_or("");
+        assert!(
+            put_msg.contains("capabilityConfig") || put_msg.contains("protocolConfig"),
+            "PUT rejection must originate from dialect validator, got: {put_msg}"
+        );
+
+        let post_payload = json!({
+            "id": format!("m-bad-post-{idx}"),
+            "wireId": "claude-sonnet-4-6",
+            "name": "BadPostModel",
+            "providerId": "p-model-val",
+            "modelType": "CHAT",
+            "capabilityConfig": bad
+        });
+        let (post_st, post_body) = srv.post("/api/v1/models", post_payload).await;
+        assert_eq!(post_st, StatusCode::BAD_REQUEST, "POST should reject {bad}: {post_body}");
+        let post_msg = post_body["message"].as_str().unwrap_or("");
+        assert!(
+            post_msg.contains("capabilityConfig") || post_msg.contains("protocolConfig"),
+            "POST rejection must originate from dialect validator, got: {post_msg}"
+        );
+    }
+    let (list_st, list_body) = srv.get("/api/v1/models?providerId=p-model-val").await;
+    assert_eq!(list_st, StatusCode::OK);
+    assert_eq!(list_body.as_array().map(Vec::len), Some(0), "rejected models must not persist");
+
+    // 2. 正例：合法 dialect 子对象 PUT & POST 均返回 200 并无损落库
+    let valid_cap = r#"{"nativeWebSearch":true,"dialect":{"presetId":"claude_2026_10","fallbackMaxTokens":4096}}"#;
+    let (st, saved_put) = srv
+        .put(
+            "/api/v1/models/m-good-put",
+            json!({
+                "id": "m-good-put",
+                "wireId": "claude-sonnet-4-6",
+                "name": "GoodPut",
+                "providerId": "p-model-val",
+                "modelType": "CHAT",
+                "capabilityConfig": valid_cap
+            }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "PUT valid failed: {saved_put}");
+    assert_eq!(saved_put["capabilityConfig"], valid_cap);
+
+    let (st, saved_post) = srv
+        .post(
+            "/api/v1/models",
+            json!({
+                "id": "m-good-post",
+                "wireId": "claude-sonnet-4-6",
+                "name": "GoodPost",
+                "providerId": "p-model-val",
+                "modelType": "CHAT",
+                "capabilityConfig": valid_cap
+            }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "POST valid failed: {saved_post}");
+    assert_eq!(saved_post["capabilityConfig"], valid_cap);
+}
