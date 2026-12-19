@@ -201,8 +201,13 @@ class MioDaemonService : Service() {
             } else {
                 DaemonWatchdogScheduler.cancel(app)
                 if (isRunning) {
+                    val stopIntent = Intent(app, MioDaemonService::class.java).setAction(ACTION_STOP)
                     runCatching {
-                        app.startService(Intent(app, MioDaemonService::class.java).setAction(ACTION_STOP))
+                        app.startService(stopIntent)
+                    }.onFailure { err ->
+                        MineLog.w("MioDaemon", "通过 ACTION_STOP 停止保活服务受限，回退 stopService", err)
+                        runCatching { app.stopService(Intent(app, MioDaemonService::class.java)) }
+                            .onFailure { stopErr -> MineLog.w("MioDaemon", "回退 stopService 失败", stopErr) }
                     }
                 }
             }

@@ -43,6 +43,7 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
@@ -104,7 +105,7 @@ internal fun rememberSlashCommandHostState(
     LaunchedEffect(registry, slashActive) {
         if (slashActive) overlay = null
         if (registry == null || !slashActive) return@LaunchedEffect
-        commands = withContext(Dispatchers.IO) { runCatching { registry.listAll() }.getOrDefault(emptyList()) }
+        commands = withContext(Dispatchers.IO) { runSuspendCatching { registry.listAll() }.getOrDefault(emptyList()) }
     }
 
     val latestRegistry by androidx.compose.runtime.rememberUpdatedState(registry)
@@ -133,7 +134,7 @@ internal fun rememberSlashCommandHostState(
                 command.name == "help" && trimmedArgs.isEmpty() -> {
                     scope.launch {
                         val all = withContext(Dispatchers.IO) {
-                            runCatching { latestRegistry?.listAll() }.getOrNull() ?: latestCommands
+                            runSuspendCatching { latestRegistry?.listAll() }.getOrNull() ?: latestCommands
                         }
                         overlay = SlashCommandOverlayState.HelpList(all)
                     }
@@ -141,7 +142,7 @@ internal fun rememberSlashCommandHostState(
                 command.name == "skills" && trimmedArgs.isEmpty() -> {
                     scope.launch {
                         val all = withContext(Dispatchers.IO) {
-                            runCatching { latestRegistry?.listAll() }.getOrNull() ?: latestCommands
+                            runSuspendCatching { latestRegistry?.listAll() }.getOrNull() ?: latestCommands
                         }
                         overlay = SlashCommandOverlayState.SkillList(all.filter { it.source == SlashCommandSource.SKILL })
                     }

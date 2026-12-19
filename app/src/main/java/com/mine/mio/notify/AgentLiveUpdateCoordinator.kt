@@ -1,5 +1,6 @@
 package com.mine.mio.notify
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
@@ -120,14 +121,14 @@ class AgentLiveUpdateCoordinator internal constructor(
         allow: Boolean,
         rememberPattern: String?,
     ) {
-        val resolved = mutex.withLock {
-            val track = tracks[sessionId] ?: return@withLock false
-            val client = track.interactionClient ?: return@withLock false
-            runCatching {
-                client.resolveApproval(requestId, allow, rememberPattern)
-                true
-            }.onFailure { MineLog.w(TAG, "流体云审批回传失败 sessionId=$sessionId", it) }.getOrDefault(false)
-        }
+        val client = mutex.withLock {
+            tracks[sessionId]?.interactionClient
+        } ?: return
+        // 绝不持锁发起远程审批 HTTP 调用，避免弱网/超时阻塞整个流体云协调器状态机。
+        val resolved = runSuspendCatching {
+            client.resolveApproval(requestId, allow, rememberPattern)
+            true
+        }.onFailure { MineLog.w(TAG, "流体云审批回传失败 sessionId=$sessionId", it) }.getOrDefault(false)
         if (resolved) {
             mutex.withLock {
                 // 乐观清理已处理项，立刻切回进行中流体云（若审批队列另有下一项，Flow 会紧接着刷新）
@@ -144,7 +145,7 @@ class AgentLiveUpdateCoordinator internal constructor(
     }
 
     suspend fun handleStopActionSuspend(sessionId: String) {
-        runCatching { commands.cancelSession(sessionId) }
+        runSuspendCatching { commands.cancelSession(sessionId) }
             .onFailure { commands.stopSession(sessionId) }
     }
 
@@ -299,9 +300,9 @@ class AgentLiveUpdateCoordinator internal constructor(
     }
 
     private suspend fun loadSessionMeta(sessionId: String): LiveSessionMeta {
-        val session = runCatching { sessions.getById(sessionId) }.getOrNull()
+        val session = runSuspendCatching { sessions.getById(sessionId) }.getOrNull()
         val assistant = session?.assistantId?.takeIf(String::isNotBlank)
-            ?.let { id -> runCatching { assistants.getById(id) }.getOrNull() }
+            ?.let { id -> runSuspendCatching { assistants.getById(id) }.getOrNull() }
         return LiveSessionMeta(
             title = session?.title.orEmpty(),
             assistantName = assistant?.name?.takeIf(String::isNotBlank) ?: "Mio",

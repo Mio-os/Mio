@@ -1,5 +1,6 @@
 package com.mine.mio.di
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.remote.ActiveServerState
 import com.mine.mio.core.domain.remote.ActiveServerStatus
 import com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
@@ -122,14 +123,19 @@ internal class EncryptedFileServerNodeStore(
         )
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, "${file.name}.tmp")
-        FileOutputStream(tmp).use { fos ->
-            fos.write(ServerProtocol.json.encodeToString(payload).toByteArray(Charsets.UTF_8))
-            fos.fd.sync()
-        }
         try {
-            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: Throwable) {
-            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            FileOutputStream(tmp).use { fos ->
+                fos.write(ServerProtocol.json.encodeToString(payload).toByteArray(Charsets.UTF_8))
+                fos.fd.sync()
+            }
+            try {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: Throwable) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw t
         }
     }
 }
@@ -173,7 +179,7 @@ internal class ServerNodesControllerImpl(
         }
     }
 
-    override suspend fun saveNode(draft: RemoteServerNodeDraft): Result<RemoteServerNode> = runCatching {
+    override suspend fun saveNode(draft: RemoteServerNodeDraft): Result<RemoteServerNode> = runSuspendCatching {
         val normalizedUrl = draft.baseUrl.trim().trimEnd('/')
         require(normalizedUrl.startsWith("http://") || normalizedUrl.startsWith("https://")) {
             "地址需以 http:// 或 https:// 开头"
@@ -190,7 +196,7 @@ internal class ServerNodesControllerImpl(
         )
     }
 
-    override suspend fun deleteNode(id: String): Result<Unit> = runCatching {
+    override suspend fun deleteNode(id: String): Result<Unit> = runSuspendCatching {
         if (router.state.value.profile.id == id) {
             router.switchToLocal()
         }
