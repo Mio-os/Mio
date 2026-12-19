@@ -457,11 +457,7 @@ impl R2MediaStore {
     }
 
     fn persist_locked(&self, state: &PersistedR2State) -> Result<(), String> {
-        if let Some(p) = self.settings_file.parent() {
-            fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
-        let text = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
-        fs::write(&self.settings_file, text).map_err(|e| e.to_string())
+        crate::creation_workers::atomic_write_json(&self.settings_file, state)
     }
 }
 
