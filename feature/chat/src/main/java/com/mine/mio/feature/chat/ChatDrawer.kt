@@ -31,13 +31,17 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.DaylightSchedule
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.component.DayNightClock
 import com.mine.mio.feature.chat.component.DrawerCreateWorkspaceDialog
 import com.mine.mio.feature.chat.component.DrawerWorkspaceHeaderBar
@@ -152,6 +156,7 @@ private fun DrawerMultiSelectFooter(
     modifier: Modifier = Modifier,
 ) {
     val sessionRepo = koinInject<MioApi>().chat.sessions
+    val snackbar = rememberAppSnackbarState()
     val scope = rememberCoroutineScope()
     val selectedSessions =
         items.filterIsInstance<SessionListItem.Item>().map { it.session }.filter { it.id in selectedIds }
@@ -163,7 +168,13 @@ private fun DrawerMultiSelectFooter(
         onPin = {
             val ids = selectedIds.toList()
             val pin = !allPinned
-            scope.launch { sessionRepo.setPinned(ids, pin) }
+            scope.launch {
+                runSuspendCatching { sessionRepo.setPinned(ids, pin) }
+                    .onFailure { err ->
+                        MineLog.w("ChatDrawer", "批量更新会话置顶失败", err)
+                        snackbar.show(err.message?.takeIf { it.isNotBlank() } ?: "更新置顶状态失败", AppSnackbarType.Error)
+                    }
+            }
             onExit()
         },
         onDelete = {

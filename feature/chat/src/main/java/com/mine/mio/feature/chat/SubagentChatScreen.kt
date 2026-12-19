@@ -131,7 +131,13 @@ fun SubagentChatScreen(
         // 抽屉/新建不切本页 scoped selection，回全局入口并退出子代理页
         onSessionSelect = { id ->
             scope.launch {
-                sessions.getById(id)?.let { globalSelection.selectSessionInAssistant(it.assistantId, it.id) }
+                runSuspendCatching { sessions.getById(id) }
+                    .onSuccess { sess ->
+                        sess?.let { globalSelection.selectSessionInAssistant(it.assistantId, it.id) }
+                    }
+                    .onFailure { err ->
+                        MineLog.w("SubagentChat", "读取目标会话失败：$id", err)
+                    }
                 onBack()
             }
         },

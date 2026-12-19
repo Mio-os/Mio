@@ -28,8 +28,10 @@ import com.mine.mio.core.designsystem.R as DesignR
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.RestoreCheckpointResult
 import com.mine.mio.core.model.WorkspaceCheckpoint
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.launch
 
 private val CheckpointRowCorner = 12.dp
@@ -88,13 +90,18 @@ internal fun BackgroundCheckpointsDialog(
                     onClick = {
                         scope.launch {
                             restoring = true
-                            val res = onRestore(target)
-                            restoring = false
-                            confirmTarget = null
-                            res.onSuccess { r ->
-                                feedback = true to "已回滚 ${r.restoredFiles} 个文件（清理 ${r.removedFiles} 个新增文件），已自动备份回滚前快照"
-                            }.onFailure { err ->
-                                feedback = false to (err.message ?: "回滚失败")
+                            try {
+                                val res = runSuspendCatching { onRestore(target) }
+                                    .fold(onSuccess = { it }, onFailure = { Result.failure(it) })
+                                confirmTarget = null
+                                res.onSuccess { r ->
+                                    feedback = true to "已回滚 ${r.restoredFiles} 个文件（清理 ${r.removedFiles} 个新增文件），已自动备份回滚前快照"
+                                }.onFailure { err ->
+                                    MineLog.w("CheckpointsDialog", "回滚快照失败", err)
+                                    feedback = false to (err.message ?: "回滚失败")
+                                }
+                            } finally {
+                                restoring = false
                             }
                         }
                     },
