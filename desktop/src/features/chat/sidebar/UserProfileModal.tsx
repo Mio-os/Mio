@@ -4,8 +4,13 @@ import {
   Button,
   ButtonLabel,
   EntityIcon,
+  FieldLabel,
+  IconButton,
   ModalDialog,
   showToast,
+  StatusBanner,
+  TextArea,
+  TextInput,
 } from "@/designsystem";
 import { useClientScope } from "@/shared";
 import { readNodeUserProfileRaw, writeNodeUserProfileRaw } from "@/store/nodeScopeReset";
@@ -177,14 +182,9 @@ export function UserProfileModal({
     <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[420px]">
       <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
         <span className="text-[15px] font-semibold text-[var(--mio-text)]">用户资料</span>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="关闭"
-          className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
-        >
+        <IconButton label="关闭" size="sm" onClick={onClose}>
           <AppIcons.Close className="h-[18px] w-[18px]" />
-        </button>
+        </IconButton>
       </div>
 
       <div className="flex flex-col gap-4 p-5">
@@ -236,49 +236,32 @@ export function UserProfileModal({
           )}
         </div>
 
-        {error && (
-          <div className="rounded-[10px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
-            {error}
-          </div>
-        )}
+        <StatusBanner error={error} onDismiss={() => setError(null)} />
 
-        <label className="flex flex-col gap-1.5 text-[12px] text-[var(--mio-text-muted)]">
-          <span>用户名称</span>
-          <input
+        <FieldLabel label="用户名称">
+          <TextInput
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Mio 用户"
-            className="w-full rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/55 px-3 py-2 text-[13px] text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
           />
-        </label>
+        </FieldLabel>
 
-        <label className="flex flex-col gap-1.5 text-[12px] text-[var(--mio-text-muted)]">
-          <span>个人介绍</span>
-          <textarea
+        <FieldLabel label="个人介绍">
+          <TextArea
             rows={4}
             value={persona}
             onChange={(e) => setPersona(e.target.value)}
             placeholder="填写个人简介、常用习惯或背景信息（供对话与记忆引用）"
-            className="w-full resize-y rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/55 px-3 py-2 text-[13px] text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
           />
-        </label>
+        </FieldLabel>
 
         <div className="flex items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onClose}
-            className="mio-tactile cursor-pointer rounded-[10px] px-3.5 py-1.5 text-[12.5px] text-[var(--mio-text-muted)]"
-          >
+          <Button variant="ghost" onClick={onClose}>
             取消
-          </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => void handleSave()}
-            className="mio-tactile cursor-pointer rounded-[10px] bg-[var(--mio-accent)] px-4 py-1.5 text-[12.5px] font-medium text-[var(--mio-accent-fg)] disabled:opacity-45"
-          >
+          </Button>
+          <Button variant="primary" disabled={saving} onClick={() => void handleSave()}>
             {saving ? "保存中…" : "保存"}
-          </button>
+          </Button>
         </div>
       </div>
     </ModalDialog>

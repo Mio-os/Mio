@@ -11,6 +11,7 @@ import {
   IconButton,
   ModalDialog,
   ModelBrandIcon,
+  Select,
   Surface,
   TextArea,
 } from "@/designsystem";
@@ -163,18 +164,18 @@ export function ImageComposerCard({
           </button>
 
           {activeProfile && !isComfy && (
-            <select
+            <Select
               value={aspectRatio}
               onChange={(e) => setAspectRatio(e.target.value)}
               aria-label="宽高比"
-              className="h-9 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3 text-[12.5px] text-[var(--mio-text)] outline-none"
+              className="h-9 !w-auto rounded-full px-3 text-[12.5px]"
             >
               {allowedRatios.map((r) => (
                 <option key={r} value={r}>
                   比例 {r}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
 
           {isComfy && comfyParamCount > 0 && (
