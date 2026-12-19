@@ -39,6 +39,9 @@ pub struct RoundStreamApplier {
     origin_provider_id: String,
     origin_model_id: String,
     flushed_native_blocks_len: usize,
+    /// 待落库尾插的协议专有块（如 Claude thinking 签名 / Responses 加密推理 / 服务端状态锚点）。
+    /// 严禁在多步流式期间直接插入 `self.parts`，否则会与未收到该块 `PartPatch` 的客户端产生下标偏移。
+    native_state_parts: Vec<ChatMessagePart>,
 }
 
 #[derive(Debug, Default)]
@@ -79,6 +82,7 @@ impl RoundStreamApplier {
             origin_provider_id: String::new(),
             origin_model_id: String::new(),
             flushed_native_blocks_len: 0,
+            native_state_parts: Vec::new(),
         }
     }
 
@@ -103,7 +107,7 @@ impl RoundStreamApplier {
         if self.origin_provider_id.is_empty() || self.origin_model_id.is_empty() {
             return;
         }
-        self.parts.push(ChatMessagePart::NativeState {
+        self.native_state_parts.push(ChatMessagePart::NativeState {
             protocol: protocol.as_db_str().to_string(),
             origin_provider_id: self.origin_provider_id.clone(),
             origin_model_id: self.origin_model_id.clone(),
@@ -145,7 +149,7 @@ impl RoundStreamApplier {
             } else {
                 None
             };
-            self.parts.push(ChatMessagePart::NativeState {
+            self.native_state_parts.push(ChatMessagePart::NativeState {
                 protocol: proto.as_db_str().to_string(),
                 origin_provider_id: self.origin_provider_id.clone(),
                 origin_model_id: self.origin_model_id.clone(),
@@ -253,7 +257,21 @@ impl RoundStreamApplier {
         self.flushed_native_blocks_len = 0;
         self.step_block_order.clear();
         self.started_at_ms = now_ms();
-        std::mem::take(&mut self.parts)
+        let mut out = std::mem::take(&mut self.parts);
+        out.extend(std::mem::take(&mut self.native_state_parts));
+        out
+    }
+
+    /// 构造带关闭思考时间戳与尾部 `NativeState` 的持久化快照（不破坏流式中的 `self.parts` 下标）。
+    pub fn snapshot_parts_for_persist(&self) -> Vec<ChatMessagePart> {
+        let mut out = self.parts.clone();
+        if let Some(ChatMessagePart::Thinking { finished_at, .. }) = out.last_mut() {
+            if finished_at.is_none() {
+                *finished_at = Some(now_ms());
+            }
+        }
+        out.extend(self.native_state_parts.iter().cloned());
+        out
     }
 
     pub fn started_at_ms(&self) -> i64 {
@@ -290,6 +308,7 @@ impl RoundStreamApplier {
 
     pub fn into_parts(mut self) -> Vec<ChatMessagePart> {
         self.close_open_thinking(now_ms());
+        self.parts.extend(self.native_state_parts);
         self.parts
     }
 
@@ -498,6 +517,7 @@ impl RoundStreamApplier {
     }
 
     /// 把工具执行结果回写到对应 `ChatMessagePart::Tool`，产出 `ReplacePart` 补丁。
+    /// 优先匹配仍在运行中的精确 `tool_call_id` 槽位，避免 Gemini 等缺唯一 ID 协议在多步同名调用时误覆写前序已完成卡片。
     pub fn apply_tool_result(
         &mut self,
         call_id: &str,
@@ -507,17 +527,39 @@ impl RoundStreamApplier {
         let pos = self
             .parts
             .iter()
-            .position(|p| match p {
-                ChatMessagePart::Tool {
-                    tool_call_id: Some(id),
-                    ..
-                } => id == call_id,
-                ChatMessagePart::Tool {
-                    name,
-                    running: true,
-                    ..
-                } => name == tool_name,
-                _ => false,
+            .position(|p| {
+                matches!(
+                    p,
+                    ChatMessagePart::Tool {
+                        running: true,
+                        tool_call_id: Some(id),
+                        ..
+                    } if id == call_id
+                )
+            })
+            .or_else(|| {
+                self.parts.iter().position(|p| {
+                    matches!(
+                        p,
+                        ChatMessagePart::Tool {
+                            name,
+                            running: true,
+                            tool_call_id: None,
+                            ..
+                        } if name == tool_name
+                    )
+                })
+            })
+            .or_else(|| {
+                self.parts.iter().rposition(|p| {
+                    matches!(
+                        p,
+                        ChatMessagePart::Tool {
+                            tool_call_id: Some(id),
+                            ..
+                        } if id == call_id
+                    )
+                })
             })?;
         if let ChatMessagePart::Tool {
             content, running, ..
@@ -681,5 +723,124 @@ mod tests {
             sigs,
             vec![Some("sig-slot-1".into()), Some("sig-append-2".into())]
         );
+    }
+
+    #[test]
+    fn native_state_flush_does_not_shift_part_patch_indices_across_multistep_turn() {
+        let mut applier = RoundStreamApplier::new(Vec::new());
+        applier.set_origin(ProviderType::Claude, "p-claude", "claude-sonnet");
+        let mut client_parts: Vec<ChatMessagePart> = Vec::new();
+
+        // Step 1: thinking + tool call + NativeBlock + Done (triggers flush_step_native_states)
+        applier.begin_step();
+        let d1 = applier
+            .apply(ChatStreamEvent::ThinkingDelta("plan".into()))
+            .unwrap();
+        mio_model::PartPatchCodec::apply(&mut client_parts, &d1.patches);
+        let d2 = applier
+            .apply(ChatStreamEvent::ToolCallStart("read_file".into()))
+            .unwrap();
+        mio_model::PartPatchCodec::apply(&mut client_parts, &d2.patches);
+        let d3 = applier
+            .apply(ChatStreamEvent::ToolCalls(vec![ToolCall {
+                id: "tc_1".into(),
+                name: "read_file".into(),
+                arguments: serde_json::Map::new(),
+                thought_signature: None,
+            }]))
+            .unwrap();
+        mio_model::PartPatchCodec::apply(&mut client_parts, &d3.patches);
+        let mut payload = serde_json::Map::new();
+        payload.insert("type".into(), serde_json::Value::String("thinking".into()));
+        payload.insert("signature".into(), serde_json::Value::String("sig-abc".into()));
+        let d4 = applier
+            .apply(ChatStreamEvent::NativeBlockReceived(NativeBlock {
+                protocol: ProviderType::Claude,
+                payload,
+            }))
+            .unwrap();
+        mio_model::PartPatchCodec::apply(&mut client_parts, &d4.patches);
+        let d5 = applier.apply(ChatStreamEvent::done()).unwrap();
+        mio_model::PartPatchCodec::apply(&mut client_parts, &d5.patches);
+
+        let tool_patch = applier
+            .apply_tool_result("tc_1", "read_file", "ok")
+            .unwrap();
+        mio_model::PartPatchCodec::apply(&mut client_parts, &[tool_patch]);
+
+        // Step 2: text streaming MUST stay 1:1 index-aligned with client_parts (no split text bubbles!)
+        applier.begin_step();
+        let d6 = applier
+            .apply(ChatStreamEvent::TextDelta("Hello".into()))
+            .unwrap();
+        mio_model::PartPatchCodec::apply(&mut client_parts, &d6.patches);
+        let d7 = applier
+            .apply(ChatStreamEvent::TextDelta(" world".into()))
+            .unwrap();
+        mio_model::PartPatchCodec::apply(&mut client_parts, &d7.patches);
+
+        assert_eq!(client_parts.len(), 3);
+        assert_eq!(applier.parts().len(), 3);
+        assert!(matches!(
+            &client_parts[2],
+            ChatMessagePart::Text { content } if content == "Hello world"
+        ));
+
+        // Persisted snapshot and into_parts MUST still include the NativeState block at the tail
+        let snap = applier.snapshot_parts_for_persist();
+        assert_eq!(snap.len(), 4);
+        assert!(matches!(&snap[3], ChatMessagePart::NativeState { .. }));
+        let final_parts = applier.into_parts();
+        assert_eq!(final_parts.len(), 4);
+        assert!(matches!(&final_parts[3], ChatMessagePart::NativeState { .. }));
+    }
+
+    #[test]
+    fn apply_tool_result_matches_running_slot_when_tool_call_id_reused_across_steps() {
+        let mut applier = RoundStreamApplier::new(Vec::new());
+        // Step 1: Gemini 2.5 style call where call_id == tool_name
+        applier.begin_step();
+        applier
+            .apply(ChatStreamEvent::ToolCalls(vec![ToolCall {
+                id: "read_file".into(),
+                name: "read_file".into(),
+                arguments: serde_json::Map::new(),
+                thought_signature: None,
+            }]))
+            .unwrap();
+        let p1 = applier
+            .apply_tool_result("read_file", "read_file", "first-file")
+            .unwrap();
+        assert!(matches!(p1, PartPatch::ReplacePart { index: 0, .. }));
+
+        // Step 2: Same call_id == tool_name again
+        applier.begin_step();
+        applier
+            .apply(ChatStreamEvent::ToolCalls(vec![ToolCall {
+                id: "read_file".into(),
+                name: "read_file".into(),
+                arguments: serde_json::Map::new(),
+                thought_signature: None,
+            }]))
+            .unwrap();
+        let p2 = applier
+            .apply_tool_result("read_file", "read_file", "second-file")
+            .unwrap();
+        assert!(matches!(p2, PartPatch::ReplacePart { index: 1, .. }));
+
+        match &applier.parts()[0] {
+            ChatMessagePart::Tool { content, running, .. } => {
+                assert_eq!(content, "first-file");
+                assert!(!running);
+            }
+            other => panic!("unexpected part 0: {other:?}"),
+        }
+        match &applier.parts()[1] {
+            ChatMessagePart::Tool { content, running, .. } => {
+                assert_eq!(content, "second-file");
+                assert!(!running);
+            }
+            other => panic!("unexpected part 1: {other:?}"),
+        }
     }
 }

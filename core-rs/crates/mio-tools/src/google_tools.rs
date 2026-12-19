@@ -635,6 +635,11 @@ fn resolve_lens_image_bytes(
         }
     }
     let stripped = mio_llm::util::strip_file_uri(src);
+    if stripped.is_empty() {
+        return Err(format!(
+            "无法解析图片来源「{src}」（支持公网 URL、latest、图库引用、工作区内图片路径或 data:image Base64）"
+        ));
+    }
     let raw_path = Path::new(&stripped);
     let candidate = if raw_path.is_absolute() {
         raw_path.to_path_buf()

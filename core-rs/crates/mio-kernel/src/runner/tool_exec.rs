@@ -564,17 +564,14 @@ impl super::ChatTurnRunner {
     ) -> Option<String> {
         let (parts, created_at, stats_json) = {
             let mut guard = applier.lock().expect("applier lock poisoned");
-            let current_parts = guard.parts().to_vec();
-            if current_parts.is_empty() {
+            if guard.parts().is_empty() {
                 return None;
             }
             guard.mark_interrupted();
             let now = now_epoch_ms();
             let (usage, stats) = guard.current_stats(now);
             let last_usage = guard.last_wire_usage();
-            let mut finalized = mio_agent::RoundStreamApplier::new(current_parts);
-            let _ = finalized.apply(mio_llm::ChatStreamEvent::done());
-            let mut done_parts = finalized.into_parts();
+            let mut done_parts = guard.snapshot_parts_for_persist();
             // 取消/异常中断时将未收口的运行中工具卡统一置为 running=false，杜绝 SQLite 残留永久转圈
             for p in &mut done_parts {
                 if let ChatMessagePart::Tool { running, .. } = p {

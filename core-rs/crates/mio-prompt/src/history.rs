@@ -478,44 +478,46 @@ pub(crate) fn render_document_part_for_prompt(url: &str, file_name: &str) -> Str
     use std::io::Read;
     const MAX_DOC_CHARS: usize = 12_000;
     const MAX_DOC_READ_BYTES: usize = 128 * 1024;
-    let local_str = mio_llm::util::strip_file_uri(url);
-    let path = std::path::Path::new(&local_str);
-    if path.is_file() {
-        if let Ok(file) = std::fs::File::open(path) {
-            let mut bytes = Vec::new();
-            if file
-                .take((MAX_DOC_READ_BYTES as u64) + 1)
-                .read_to_end(&mut bytes)
-                .is_ok()
-            {
-                let hit_byte_cap = bytes.len() > MAX_DOC_READ_BYTES;
-                if hit_byte_cap {
-                    bytes.truncate(MAX_DOC_READ_BYTES);
-                }
-                let valid_len = match std::str::from_utf8(&bytes) {
-                    Ok(_) => bytes.len(),
-                    Err(e) if hit_byte_cap && e.error_len().is_none() => e.valid_up_to(),
-                    Err(_) => 0,
-                };
-                if let Ok(text) = std::str::from_utf8(&bytes[..valid_len]) {
-                    let trimmed = text.trim();
-                    if !trimmed.is_empty() {
-                        let count = trimmed.chars().count();
-                        let body: String = trimmed.chars().take(MAX_DOC_CHARS).collect();
-                        let suffix = if hit_byte_cap || count > MAX_DOC_CHARS {
-                            "\n...(文档较长已截断，完整内容可用工作区文件工具读取)"
-                        } else {
-                            ""
-                        };
-                        return format!(
-                            "<attached_document name=\"{file_name}\" path=\"{local_str}\">\n{body}{suffix}\n</attached_document>"
-                        );
+    if let Some(path) = mio_llm::util::parse_safe_local_media_path(url) {
+        let local_str = path.to_string_lossy();
+        if path.is_file() {
+            if let Ok(file) = std::fs::File::open(&path) {
+                let mut bytes = Vec::new();
+                if file
+                    .take((MAX_DOC_READ_BYTES as u64) + 1)
+                    .read_to_end(&mut bytes)
+                    .is_ok()
+                {
+                    let hit_byte_cap = bytes.len() > MAX_DOC_READ_BYTES;
+                    if hit_byte_cap {
+                        bytes.truncate(MAX_DOC_READ_BYTES);
+                    }
+                    let valid_len = match std::str::from_utf8(&bytes) {
+                        Ok(_) => bytes.len(),
+                        Err(e) if hit_byte_cap && e.error_len().is_none() => e.valid_up_to(),
+                        Err(_) => 0,
+                    };
+                    if let Ok(text) = std::str::from_utf8(&bytes[..valid_len]) {
+                        let trimmed = text.trim();
+                        if !trimmed.is_empty() {
+                            let count = trimmed.chars().count();
+                            let body: String = trimmed.chars().take(MAX_DOC_CHARS).collect();
+                            let suffix = if hit_byte_cap || count > MAX_DOC_CHARS {
+                                "\n...(文档较长已截断，完整内容可用工作区文件工具读取)"
+                            } else {
+                                ""
+                            };
+                            return format!(
+                                "<attached_document name=\"{file_name}\" path=\"{local_str}\">\n{body}{suffix}\n</attached_document>"
+                            );
+                        }
                     }
                 }
             }
         }
+        return format!("[附件文档: {file_name} (路径: {local_str})]");
     }
-    format!("[附件文档: {file_name} (路径: {local_str})]")
+    format!("[附件文档: {file_name} (路径: {url})]")
 }
 
 #[cfg(test)]
@@ -696,6 +698,10 @@ mod tests {
         assert!(rendered.contains("<attached_document name=\"big_utf8.txt\""));
         assert!(rendered.contains("A中中"));
         assert!(rendered.contains("文档较长已截断"));
+
+        // 反例：相对路径、UNC 与 traversal 绝不从磁盘读取
+        let rel = render_document_part_for_prompt("Cargo.toml", "Cargo.toml");
+        assert!(rel.starts_with("[附件文档: Cargo.toml"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
