@@ -223,7 +223,7 @@ export function LiveFlowBoard({
           transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
           transformOrigin: "0 0",
         }}
-        className="relative will-change-transform"
+        className={`relative ${dragging ? "will-change-transform" : ""}`}
       >
         {/* 1. SVG 光纤连线层 */}
         <svg

@@ -58,6 +58,7 @@ const results = {
   wholeStoreLeaks: [],
   assetPathLeaks: [],
   silentCatchLeaks: [],
+  scrollJankLeaks: [],
 };
 
 /**
@@ -162,10 +163,19 @@ function walk(dir) {
     if (rel.startsWith("api/generated/")) continue;
 
     if (entry.name.endsWith(".css")) {
-      const cssLines = fs.readFileSync(full, "utf8").split(/\r?\n/);
+      const cssRaw = fs.readFileSync(full, "utf8");
+      const cssLines = cssRaw.split(/\r?\n/);
       // 15. CSS 单文件 ≤ 600 行硬门
       if (cssLines.length > 600) {
         results.cssOver600.push(`${rel} (${cssLines.length})`);
+      }
+      // 19. 列表/卡片 CSS 禁止静态常驻 will-change 导致冷启动合成层爆炸（允许动画类 controls.css 与静态锁屏 lockscreen.css）
+      if (
+        rel !== "designsystem/theme/controls.css" &&
+        rel !== "designsystem/theme/lockscreen.css" &&
+        /\bwill-change\s*:/.test(stripComments(cssRaw))
+      ) {
+        results.scrollJankLeaks.push(`${rel} (static will-change)`);
       }
       continue;
     }
@@ -279,5 +289,5 @@ if (isMain) {
     console.error("DESKTOP ARCHITECTURE GATES FAILED");
     process.exit(1);
   }
-  console.log("ALL 18 DESKTOP ARCHITECTURE GATES PASSED");
+  console.log("ALL 19 DESKTOP ARCHITECTURE GATES PASSED");
 }

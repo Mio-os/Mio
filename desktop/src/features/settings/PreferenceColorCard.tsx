@@ -163,6 +163,14 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
     })),
   );
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const savedDecks = useMemo(
+    () =>
+      theme.savedColorThemes.map((item) => ({
+        item,
+        deck: buildM3SwatchDeck(item.seedHex, item.variant, item.name),
+      })),
+    [theme.savedColorThemes],
+  );
 
   return (
     <>
@@ -206,21 +214,18 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
           ) : (
             <div className="mio-swatch-grid-host">
               <div className="mio-swatch-grid">
-                {theme.savedColorThemes.map((item) => {
-                  const deck = buildM3SwatchDeck(item.seedHex, item.variant, item.name);
-                  return (
-                    <ThemeSwatchCard
-                      key={item.id}
-                      deck={deck}
-                      active={theme.activeCustomColorId === item.id}
-                      onSelect={() => theme.selectCustomColor(item.id)}
-                      onEdit={() => onEditColor(item)}
-                      editLabel="编辑配色"
-                      onDelete={() => setDeleteTarget({ id: item.id, name: item.name })}
-                      deleteLabel="删除配色"
-                    />
-                  );
-                })}
+                {savedDecks.map(({ item, deck }) => (
+                  <ThemeSwatchCard
+                    key={item.id}
+                    deck={deck}
+                    active={theme.activeCustomColorId === item.id}
+                    onSelect={() => theme.selectCustomColor(item.id)}
+                    onEdit={() => onEditColor(item)}
+                    editLabel="编辑配色"
+                    onDelete={() => setDeleteTarget({ id: item.id, name: item.name })}
+                    deleteLabel="删除配色"
+                  />
+                ))}
               </div>
             </div>
           )}

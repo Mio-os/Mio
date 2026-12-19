@@ -14,8 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -74,6 +72,7 @@ fun SettingsPage(
 }
 
 // 整页滚动分支：保底高度 = 视口高 + 大标题高，短页也能顺滑收起大标题并靠顶，长页继续全出血穿顶栏。
+// 滚动进度仅通过 lambda 延迟读取，组合期零监听 scrollState.value。
 @Composable
 private fun ScrollableSettingsBody(
     title: String,
@@ -82,13 +81,11 @@ private fun ScrollableSettingsBody(
     bottomInset: Dp,
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit,
-): Float {
+): () -> Float {
     val scrollState = rememberScrollState()
     val largeTitlePx = with(LocalDensity.current) { SettingsFloatingLargeTitleHeight.toPx() }.coerceAtLeast(1f)
-    val collapseProgress by remember(scrollState, collapsible, largeTitlePx) {
-        derivedStateOf {
-            if (!collapsible) 1f else (scrollState.value / largeTitlePx).coerceIn(0f, 1f)
-        }
+    val collapseProgress: () -> Float = remember(scrollState, collapsible, largeTitlePx) {
+        { if (!collapsible) 1f else (scrollState.value / largeTitlePx).coerceIn(0f, 1f) }
     }
     // layerBackdrop 挂在普通 Box 而非 BoxWithConstraints（SubcomposeLayout）上，避免二次录制冲突
     Box(
@@ -141,7 +138,7 @@ private fun BoundedSettingsBody(
     bottomInset: Dp,
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit,
-): Float {
+): () -> Float {
     if (!collapsible) {
         CompositionLocalProvider(LocalSettingsTabsTopInset provides topClearance) {
             Column(
@@ -157,7 +154,7 @@ private fun BoundedSettingsBody(
                 content = content,
             )
         }
-        return 1f
+        return AlwaysCollapsedProgress
     }
     return SettingsCollapsibleBody(
         title = title,
@@ -176,6 +173,8 @@ private fun BoundedSettingsBody(
         )
     }
 }
+
+private val AlwaysCollapsedProgress: () -> Float = { 1f }
 
 @Preview(showBackground = true)
 @Composable

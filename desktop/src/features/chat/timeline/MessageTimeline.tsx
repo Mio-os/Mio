@@ -203,7 +203,6 @@ export function MessageTimeline({
   }
 
   const showNavPill = showMessageNav && scroll.userMessageIds.length > 0;
-  const showFloatingControls = showNavPill || scroll.showJumpBottom;
   const showTopFadeOverlay = bgMode === "default" || bgMode === "solid";
   const topFadeStyle =
     bgMode === "solid" && bgSolidColor
@@ -317,48 +316,52 @@ export function MessageTimeline({
           </div>
         </div>
 
-        {showFloatingControls && (
-          <div
-            style={{ bottom: `${bottomInset}px` }}
-            className="pointer-events-auto absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
-          >
-            {showNavPill && (
-              <Surface slot="pill" className="flex flex-col items-center gap-0.5 rounded-full p-1">
-                <button
-                  type="button"
-                  onClick={() => scroll.jumpRelativeUser(-1)}
-                  aria-label="上一条提问"
-                  title="上一条提问"
-                  className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
-                >
-                  <AppIcons.ChevronLeft className="h-4 w-4 rotate-90" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scroll.jumpRelativeUser(1)}
-                  aria-label="下一条提问"
-                  title="下一条提问"
-                  className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
-                >
-                  <AppIcons.ChevronRight className="h-4 w-4 rotate-90" />
-                </button>
-              </Surface>
-            )}
-
-            {scroll.showJumpBottom && (
-              <Surface
-                as="button"
+        <div
+          style={{ bottom: `${bottomInset}px` }}
+          className="pointer-events-none absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
+        >
+          {showNavPill && (
+            <Surface slot="pill" className="pointer-events-auto flex flex-col items-center gap-0.5 rounded-full p-1">
+              <button
                 type="button"
-                slot="pill"
-                onClick={scroll.handleJumpBottom}
-                aria-label="回到底部"
-                className="mio-pop-in mio-tactile inline-flex h-10 w-10 cursor-pointer select-none items-center justify-center rounded-full text-[var(--mio-text)]"
+                onClick={() => scroll.jumpRelativeUser(-1)}
+                aria-label="上一条提问"
+                title="上一条提问"
+                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
               >
-                <AppIcons.JumpToBottom className="h-5 w-5" />
-              </Surface>
-            )}
-          </div>
-        )}
+                <AppIcons.ChevronLeft className="h-4 w-4 rotate-90" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scroll.jumpRelativeUser(1)}
+                aria-label="下一条提问"
+                title="下一条提问"
+                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
+              >
+                <AppIcons.ChevronRight className="h-4 w-4 rotate-90" />
+              </button>
+            </Surface>
+          )}
+
+          {/* 常驻上树预热毛玻璃图层：仅切 opacity/transform/pointer-events，消除首滚离底中途冷挂载掉帧 */}
+          <Surface
+            as="button"
+            type="button"
+            slot="pill"
+            aria-label="回到底部"
+            aria-hidden={!scroll.showJumpBottom}
+            tabIndex={scroll.showJumpBottom ? 0 : -1}
+            disabled={!scroll.showJumpBottom}
+            onClick={scroll.handleJumpBottom}
+            className={`mio-tactile inline-flex h-10 w-10 select-none items-center justify-center rounded-full text-[var(--mio-text)] transition-[opacity,transform] duration-150 ${
+              scroll.showJumpBottom
+                ? "pointer-events-auto translate-y-0 cursor-pointer opacity-100"
+                : "pointer-events-none translate-y-1.5 opacity-0"
+            }`}
+          >
+            <AppIcons.JumpToBottom className="h-5 w-5" />
+          </Surface>
+        </div>
       </div>
     </ListAnchorProvider>
   );

@@ -1,8 +1,6 @@
 package com.mine.mio.feature.datadetails.component
 
-import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -25,15 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -61,7 +54,6 @@ internal fun galleryImageTileShape(): CornerBasedShape =
 
 private val MinTileAspect = 0.65f
 private val MaxTileAspect = 1.85f
-private val BottomBlurRadius = 14.dp
 
 @Composable
 internal fun ImageGalleryTile(
@@ -118,37 +110,16 @@ internal fun ImageGalleryTile(
             }
             val loadedPainter = thumbnail
             if (loadedPainter != null && !failed && !image.deleted) {
-                // 底部渐进模糊（Android 12+）+ 暗角渐隐蒙层，复用已解码 Painter 零重复解码
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    Image(
-                        painter = loadedPainter,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .matchParentSize()
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0.45f to Color.Transparent,
-                                        0.78f to Color.Black,
-                                        1.0f to Color.Black,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
-                            .blur(BottomBlurRadius),
-                    )
-                }
+                // 单层轻量暗角渐隐蒙层（替代每张图块叠加 CompositingStrategy.Offscreen + RenderEffect.blur，
+                // 杜绝瀑布流滚动时同时创建数十个离屏模糊层导致的掉帧）
                 Box(
                     modifier = Modifier
                         .matchParentSize()
                         .background(
                             Brush.verticalGradient(
-                                0.42f to Color.Transparent,
-                                0.75f to Color.Black.copy(alpha = 0.45f),
-                                1.0f to Color.Black.copy(alpha = 0.78f),
+                                0.40f to Color.Transparent,
+                                0.72f to Color.Black.copy(alpha = 0.50f),
+                                1.0f to Color.Black.copy(alpha = 0.82f),
                             ),
                         ),
                 )

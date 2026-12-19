@@ -164,6 +164,17 @@
     -webkit-backdrop-filter: none;
   }
 
+  /* 动静分流：无自定义壁纸/渐变画布时，滚动区内的高频卡片与消息气泡无需对纯底色跑全屏 backdrop-filter: blur，
+   * 保留半透明底色、顶部高光与阴影观感，同时消除 DirectComposition 首次滚动分配数十个大尺寸 FBO 导致的掉帧；
+   * 侧栏 panel / 悬浮弹窗 float / 吸顶胶囊 pill 始终保留真毛玻璃；开启图片或渐变壁纸时自动恢复全槽模糊。 */
+  :root:not([data-rich-bg="true"]) .mio-slot-card,
+  :root:not([data-rich-bg="true"]) .mio-slot-assistant-bubble,
+  :root:not([data-rich-bg="true"]) .mio-slot-user-bubble,
+  .mio-no-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
   .mio-slot-float.mio-surface-opaque {
     background-color: var(--mio-surface);
     border-color: var(--mio-border);

@@ -100,13 +100,13 @@ function AuthImageTile({
         )}
         {entry.creation && (
           <div className="absolute left-2 top-2 flex items-center gap-1">
-            <Surface as="span" slot="pill" className="rounded-full px-2 py-0.5 text-[10px] font-medium text-[var(--mio-text)]">
+            <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-[10px] font-medium text-[var(--mio-text)]">
               {entry.creation.mode === "ADVANCED" ? "高级" : "生图"}
-            </Surface>
+            </span>
             {entry.creation.origin === "TOOLCALL" && (
-              <Surface as="span" slot="pill" className="rounded-full px-2 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+              <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
                 对话
-              </Surface>
+              </span>
             )}
           </div>
         )}
@@ -149,14 +149,14 @@ function AuthVideoTile({
           <AppIcons.Video className="h-5 w-5" />
         </div>
         {task.profileName && (
-          <Surface as="span" slot="pill" className="absolute left-2.5 top-2.5 rounded-full px-2 py-0.5 text-[10.5px] text-[var(--mio-text)]">
+          <span className="absolute left-2.5 top-2.5 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-[10.5px] text-[var(--mio-text)]">
             {task.profileName}
-          </Surface>
+          </span>
         )}
         {dur && (
-          <Surface as="span" slot="pill" className="absolute right-2.5 top-2.5 rounded-full px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text)]">
+          <span className="absolute right-2.5 top-2.5 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text)]">
             {dur}
-          </Surface>
+          </span>
         )}
       </div>
       <div className="flex flex-col gap-0.5 px-3 py-2.5">

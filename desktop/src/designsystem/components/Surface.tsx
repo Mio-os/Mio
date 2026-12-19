@@ -46,6 +46,8 @@ export type SurfaceProps<T extends SurfaceTag = "div"> = {
   radius?: SurfaceRadius;
   /** 强制实底不透明表面（用于覆盖在密集滚动正文之上的悬浮详情卡与状态胶囊，杜绝底文透字） */
   opaque?: boolean;
+  /** 显式关闭当前容器的实时 backdrop-filter（用于平移缩放画板节点与嵌套卡片，保留半透底色与描边） */
+  noBackdrop?: boolean;
   children?: ReactNode;
 } & Omit<ComponentPropsWithRef<T>, "as" | "slot" | "children">;
 
@@ -58,6 +60,7 @@ export function Surface<T extends SurfaceTag = "div">({
   slot,
   radius = "none",
   opaque = false,
+  noBackdrop = false,
   className = "",
   children,
   ...rest
@@ -65,10 +68,11 @@ export function Surface<T extends SurfaceTag = "div">({
   const Tag = (as ?? "div") as "div";
   const rCls = RADIUS_CLASS_MAP[radius];
   const opaqueCls = opaque ? "mio-surface-opaque" : "";
+  const noBackdropCls = noBackdrop ? "mio-no-backdrop" : "";
   return (
     <Tag
       data-surface-opaque={opaque ? "true" : undefined}
-      className={`${SLOT_CLASS_MAP[slot]} ${opaqueCls} ${rCls} ${className}`.trim()}
+      className={`${SLOT_CLASS_MAP[slot]} ${opaqueCls} ${noBackdropCls} ${rCls} ${className}`.trim()}
       {...(rest as ComponentPropsWithRef<"div">)}
     >
       {children}

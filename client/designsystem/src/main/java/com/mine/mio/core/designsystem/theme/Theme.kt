@@ -27,8 +27,11 @@ import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.rememberSystemReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioStyleKit
+import com.mine.mio.core.designsystem.theme.style.prewarmGrainNoiseSource
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.ThemeSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // 当前是否处于深色模式（供需要分辨明暗的组件读取）
 val LocalDarkMode = compositionLocalOf { false }
@@ -134,6 +137,12 @@ fun MioTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    // 后台一次性预解码细颗粒基础噪点贴图，避免任意页面首帧进入组合时在主线程同步解码资源
+    LaunchedEffect(context.applicationContext) {
+        withContext(Dispatchers.Default) {
+            runCatching { prewarmGrainNoiseSource(context.applicationContext) }
+        }
+    }
     // 解析目标色板：动态颜色优先（取壁纸配色），否则按 themeId 选预设/自定义主题。
     // remember 钉住实例（ColorScheme 无 equals = 引用相等，逐次重组新建实例会让
     // animatedColorScheme 的 LaunchedEffect(target) 每次重组都重启动画 → 自激重组风暴 + 动画永钉起点）

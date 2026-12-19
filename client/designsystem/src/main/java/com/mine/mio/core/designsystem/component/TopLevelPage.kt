@@ -21,22 +21,19 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
-import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -45,11 +42,13 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioPageChrome
 import com.mine.mio.core.designsystem.theme.textColors
+import kotlin.math.roundToInt
 
 private val TopLevelExpandedHeaderHeight = 64.dp
 private val TopLevelCollapsedHeaderHeight = 52.dp
 private val TopLevelCollapseDistance = 44.dp
 private const val TopLevelSimpleTitleDividerAlpha = 0.45f
+private val ZeroCollapseProgress: () -> Float = { 0f }
 
 // Home 家族 4 个顶层页签（主页 / 桌宠 / 创作库 / 设置）统一公共骨架：
 // - 不自建 Scaffold，不覆盖外层 HomeScreen 底色与玻璃采样源；
@@ -106,16 +105,15 @@ private fun SimpleTopLevelPage(
 ) {
     val density = LocalDensity.current
     val collapsePx = with(density) { TopLevelCollapseDistance.toPx() }.coerceAtLeast(1f)
+    val extraPx = collapsePx.roundToInt()
     val scrollState = if (contentScrollable) rememberScrollState() else null
     val titleState = if (!contentScrollable && collapsible) rememberCollapsibleTitleState(collapsePx) else null
-    val collapseProgress by remember(scrollState, titleState, collapsible, collapsePx) {
-        derivedStateOf {
-            when {
-                !collapsible -> 0f
-                scrollState != null -> (scrollState.value / collapsePx).coerceIn(0f, 1f)
-                titleState != null -> titleState.collapseProgress
-                else -> 0f
-            }
+    val collapseProgress: () -> Float = remember(scrollState, titleState, collapsible, collapsePx) {
+        when {
+            !collapsible -> ZeroCollapseProgress
+            scrollState != null -> ({ (scrollState.value / collapsePx).coerceIn(0f, 1f) })
+            titleState != null -> ({ titleState.collapseProgress })
+            else -> ZeroCollapseProgress
         }
     }
 
@@ -127,6 +125,7 @@ private fun SimpleTopLevelPage(
         SimpleTopLevelHeader(
             title = title,
             collapseProgress = collapseProgress,
+            collapsible = collapsible,
             topBarActions = topBarActions,
         )
         val sidePadding = if (applyHorizontalPadding) Dimens.pageSideInset else 0.dp
@@ -140,12 +139,49 @@ private fun SimpleTopLevelPage(
                     .padding(
                         start = sidePadding,
                         end = sidePadding,
-                        top = Dimens.spacingS,
+                        top = if (collapsible) 0.dp else Dimens.spacingS,
                         bottom = totalBottomInset,
                     ),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
             ) {
+                if (collapsible) {
+                    TopLevelLargeTitleHeader(
+                        title = title,
+                        collapseProgress = collapseProgress,
+                        modifier = if (applyHorizontalPadding) Modifier else Modifier.padding(horizontal = Dimens.pageSideInset),
+                    )
+                }
                 content(0.dp, totalBottomInset)
+            }
+        } else if (titleState != null) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .imePadding()
+                    .clipToBounds(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                placeable.placeRelative(0, extraPx - titleState.scrollPx.roundToInt())
+                            }
+                        }
+                        .padding(horizontal = sidePadding),
+                ) {
+                    content(Dimens.spacingS, totalBottomInset)
+                }
+                TopLevelLargeTitleHeader(
+                    title = title,
+                    collapseProgress = collapseProgress,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(horizontal = Dimens.pageSideInset)
+                        .graphicsLayer { translationY = -titleState.scrollPx },
+                )
             }
         } else {
             Column(
@@ -161,13 +197,15 @@ private fun SimpleTopLevelPage(
     }
 }
 
+// 经典顶栏保持固定高度（可折叠 52dp / 固定大标题 64dp），小标题与分隔线常驻上树并仅在绘制期变透明，零高度重排。
 @Composable
 private fun SimpleTopLevelHeader(
     title: String,
-    collapseProgress: Float,
+    collapseProgress: () -> Float,
+    collapsible: Boolean,
     topBarActions: @Composable RowScope.() -> Unit,
 ) {
-    val headerHeight = lerp(TopLevelExpandedHeaderHeight, TopLevelCollapsedHeaderHeight, collapseProgress)
+    val headerHeight = if (collapsible) TopLevelCollapsedHeaderHeight else TopLevelExpandedHeaderHeight
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -185,20 +223,7 @@ private fun SimpleTopLevelHeader(
                 modifier = Modifier.weight(1f),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                val largeAlpha = (1f - collapseProgress * 1.6f).coerceIn(0f, 1f)
-                val smallAlpha = ((collapseProgress - 0.3f) / 0.7f).coerceIn(0f, 1f)
-                if (largeAlpha > TopLevelTitlePillEpsilon) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.textColors.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = largeAlpha },
-                    )
-                }
-                if (smallAlpha > TopLevelTitlePillEpsilon) {
+                if (collapsible) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
@@ -206,7 +231,18 @@ private fun SimpleTopLevelHeader(
                         color = MaterialTheme.textColors.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.graphicsLayer { alpha = smallAlpha },
+                        modifier = Modifier.graphicsLayer {
+                            alpha = ((collapseProgress() - 0.3f) / 0.7f).coerceIn(0f, 1f)
+                        },
+                    )
+                } else {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.textColors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -216,11 +252,12 @@ private fun SimpleTopLevelHeader(
                 content = topBarActions,
             )
         }
-        if (collapseProgress > TopLevelTitlePillEpsilon) {
+        if (collapsible) {
             HorizontalDivider(
-                color = MaterialTheme.colorScheme.outlineVariant.copy(
-                    alpha = TopLevelSimpleTitleDividerAlpha * collapseProgress,
-                ),
+                color = MaterialTheme.colorScheme.outlineVariant,
+                modifier = Modifier.graphicsLayer {
+                    alpha = TopLevelSimpleTitleDividerAlpha * collapseProgress()
+                },
             )
         }
     }
@@ -248,19 +285,18 @@ private fun AdvancedTopLevelPage(
     } else null
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val collapsePx = with(density) { TopLevelCollapseDistance.toPx() }.coerceAtLeast(1f)
+    val extraPx = collapsePx.roundToInt()
     val sidePadding = if (applyHorizontalPadding) Dimens.pageSideInset else 0.dp
     val floatingClearance = statusBarTop + TopLevelFloatingBarHeight
 
     val scrollState = if (contentScrollable) rememberScrollState() else null
     val titleState = if (!contentScrollable && collapsible) rememberCollapsibleTitleState(collapsePx) else null
-    val collapseProgress by remember(scrollState, titleState, collapsible, collapsePx) {
-        derivedStateOf {
-            when {
-                !collapsible -> 0f
-                scrollState != null -> (scrollState.value / collapsePx).coerceIn(0f, 1f)
-                titleState != null -> titleState.collapseProgress
-                else -> 0f
-            }
+    val collapseProgress: () -> Float = remember(scrollState, titleState, collapsible, collapsePx) {
+        when {
+            !collapsible -> ZeroCollapseProgress
+            scrollState != null -> ({ (scrollState.value / collapsePx).coerceIn(0f, 1f) })
+            titleState != null -> ({ titleState.collapseProgress })
+            else -> ZeroCollapseProgress
         }
     }
 
@@ -290,30 +326,39 @@ private fun AdvancedTopLevelPage(
                     content(0.dp, totalBottomInset)
                 }
             } else if (collapsible && titleState != null) {
-                val remainingTitle = with(density) { (collapsePx - titleState.scrollPx).toDp() }
-                val effectiveTop = floatingClearance + remainingTitle
+                val fixedTopInset = floatingClearance + TopLevelCollapseDistance
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .imePadding()
+                        .layout { measurable, constraints ->
+                            val childConstraints = if (constraints.hasBoundedHeight) {
+                                val h = constraints.maxHeight + extraPx
+                                constraints.copy(minHeight = h, maxHeight = h)
+                            } else {
+                                constraints
+                            }
+                            val placeable = measurable.measure(childConstraints)
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                placeable.placeRelative(0, -titleState.scrollPx.roundToInt())
+                            }
+                        }
                         .padding(horizontal = sidePadding),
                 ) {
-                    content(effectiveTop, totalBottomInset)
+                    content(fixedTopInset, totalBottomInset)
                 }
-                if (collapseProgress < 1f) {
-                    TopLevelLargeTitleHeader(
-                        title = title,
-                        collapseProgress = collapseProgress,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(
-                                start = Dimens.pageSideInset,
-                                end = Dimens.pageSideInset,
-                                top = statusBarTop + TopLevelFloatingBarTopSpacing,
-                            )
-                            .graphicsLayer { translationY = -titleState.scrollPx },
-                    )
-                }
+                TopLevelLargeTitleHeader(
+                    title = title,
+                    collapseProgress = collapseProgress,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(
+                            start = Dimens.pageSideInset,
+                            end = Dimens.pageSideInset,
+                            top = statusBarTop + TopLevelFloatingBarTopSpacing,
+                        )
+                        .graphicsLayer { translationY = -titleState.scrollPx },
+                )
             } else {
                 Column(
                     modifier = Modifier
@@ -325,7 +370,7 @@ private fun AdvancedTopLevelPage(
                             top = statusBarTop + TopLevelFloatingBarTopSpacing,
                         ),
                 ) {
-                    TopLevelLargeTitleHeader(title = title, collapseProgress = 0f)
+                    TopLevelLargeTitleHeader(title = title, collapseProgress = ZeroCollapseProgress)
                     content(Dimens.spacingS, totalBottomInset)
                 }
             }

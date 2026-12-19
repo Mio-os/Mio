@@ -88,12 +88,26 @@ function loadPreferences(): DesktopPreferences {
   }
 }
 
-export function applyPreferencesToDocument(prefs: DesktopPreferences) {
+export function applyPreferencesToDocument(
+  prefs: DesktopPreferences,
+  bgLocalObjectUrl = "",
+) {
   const root = document.documentElement;
   const font = resolveFontFamilyPreset(prefs.fontFamilyId);
   root.style.setProperty("--mio-chat-font-family", font.css);
   root.style.setProperty("--mio-chat-font-size", `${prefs.fontSize}px`);
   root.style.setProperty("--mio-chat-font-weight", String(prefs.fontWeight));
+  const hasRichBg =
+    prefs.bgMode === "gradient" ||
+    (prefs.bgMode === "image" &&
+      Boolean(
+        resolveEffectiveBgImage({
+          bgImageSource: prefs.bgImageSource,
+          bgLocalObjectUrl,
+          bgImageUrl: prefs.bgImageUrl,
+        }),
+      ));
+  root.dataset.richBg = hasRichBg ? "true" : "false";
 }
 
 interface PreferencesState extends DesktopPreferences {
@@ -131,7 +145,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     set({ [key]: value } as Partial<PreferencesState>);
     const next = extractData(get());
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    applyPreferencesToDocument(next);
+    applyPreferencesToDocument(next, get().bgLocalObjectUrl);
   },
 
   async setLocalWallpaper(file: File) {
@@ -149,6 +163,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     });
     const next = extractData(get());
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    applyPreferencesToDocument(next, loaded.objectUrl);
   },
 
   async clearLocalWallpaper() {
@@ -165,6 +180,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     });
     const next = extractData(get());
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    applyPreferencesToDocument(next, "");
   },
 
   async hydrateLocalWallpaper() {
@@ -179,6 +195,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
       bgLocalName: loaded.name || get().bgLocalName,
       bgLocalSize: loaded.size,
     });
+    applyPreferencesToDocument(extractData(get()), loaded.objectUrl);
   },
 
   resetDefaults() {
@@ -189,11 +206,11 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     void clearLocalWallpaperBlob();
     set({ ...DEFAULT_PREFS, bgLocalObjectUrl: "", bgLocalSize: 0 });
     localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PREFS));
-    applyPreferencesToDocument(DEFAULT_PREFS);
+    applyPreferencesToDocument(DEFAULT_PREFS, "");
   },
 
   syncDocument() {
-    applyPreferencesToDocument(extractData(get()));
+    applyPreferencesToDocument(extractData(get()), get().bgLocalObjectUrl);
     void get().hydrateLocalWallpaper();
   },
 }));

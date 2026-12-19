@@ -7,12 +7,20 @@ import android.graphics.BitmapShader
 import android.graphics.Shader
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -52,17 +60,77 @@ internal fun sanitizeGrainAlpha(alpha: Float): Float =
 
 // 预烘焙「底色 + W3C Softlight 噪点」128×128 瓷砖 Brush，绘制期单次 BlendMode.SrcOver 平铺，
 // 彻底消除移动端 TBDR GPU 每帧整气泡 BlendMode.Softlight 帧缓冲回读开销。
+// 冷未命中时立即返回等色 SolidColor 并在 Dispatchers.Default 异步烘焙，杜绝主线程首帧解码与 16K 像素循环卡顿；
+// 主题渐变动画期间中间色帧会自动取消未完成任务，不污染 LRU 缓存。
 @Composable
 internal fun rememberBakedGrainBrush(
     texture: GrainTexture,
     baseColor: Color,
     grainAlpha: Float,
-): ShaderBrush {
-    val context = LocalContext.current
+): Brush {
+    val context = LocalContext.current.applicationContext
     val baseArgb = baseColor.toArgb()
     val alphaBucket = (sanitizeGrainAlpha(grainAlpha) * 1_000f).roundToInt()
-    return remember(texture.resId, baseArgb, alphaBucket) {
-        bakedGrainBrush(context, texture.resId, baseColor, grainAlpha)
+    val cached = remember(texture.resId, baseArgb, alphaBucket) {
+        peekBakedGrainBrush(texture.resId, baseColor, grainAlpha)
+    }
+    if (cached != null) return cached
+    var asyncBrush by remember(texture.resId, baseArgb, alphaBucket) {
+        mutableStateOf<Brush>(SolidColor(baseColor))
+    }
+    LaunchedEffect(texture.resId, baseArgb, alphaBucket) {
+        asyncBrush = withContext(Dispatchers.Default) {
+            bakedGrainBrush(context, texture.resId, baseColor, grainAlpha)
+        }
+    }
+    return asyncBrush
+}
+
+internal fun peekBakedGrainBrush(
+    @DrawableRes resId: Int,
+    baseColor: Color,
+    grainAlpha: Float,
+): ShaderBrush? {
+    val clampedAlpha = sanitizeGrainAlpha(grainAlpha)
+    val key = BakedGrainKey(
+        resId = resId,
+        baseColorArgb = baseColor.toArgb(),
+        alphaBucket = (clampedAlpha * 1_000f).roundToInt(),
+    )
+    return synchronized(bakedGrainCache) { bakedGrainCache[key] }
+}
+
+internal fun prewarmGrainNoiseSource(
+    context: Context,
+    @DrawableRes resId: Int = GrainTextures.softNoise.resId,
+) {
+    loadNoiseTileSource(context, resId)
+}
+
+private fun loadNoiseTileSource(
+    context: Context,
+    @DrawableRes resId: Int,
+): NoiseTileSource = synchronized(noiseSourceCache) {
+    noiseSourceCache.getOrPut(resId) {
+        val decoded = BitmapFactory.decodeResource(context.resources, resId)
+        requireNotNull(decoded) { "噪点贴图解码失败: resId=$resId" }
+        var argb: Bitmap? = null
+        try {
+            argb = if (decoded.config == Bitmap.Config.ARGB_8888) {
+                decoded
+            } else {
+                decoded.copy(Bitmap.Config.ARGB_8888, false)
+                    ?: error("噪点贴图转换 ARGB_8888 失败: resId=$resId")
+            }
+            val w = argb.width
+            val h = argb.height
+            val pixels = IntArray(w * h)
+            argb.getPixels(pixels, 0, w, 0, 0, w, h)
+            NoiseTileSource(w, h, pixels)
+        } finally {
+            if (argb != null && argb !== decoded) argb.recycle()
+            decoded.recycle()
+        }
     }
 }
 
@@ -81,29 +149,7 @@ internal fun bakedGrainBrush(
     synchronized(bakedGrainCache) {
         bakedGrainCache[key]?.let { return it }
     }
-    val source = synchronized(noiseSourceCache) {
-        noiseSourceCache.getOrPut(resId) {
-            val decoded = BitmapFactory.decodeResource(context.resources, resId)
-            requireNotNull(decoded) { "噪点贴图解码失败: resId=$resId" }
-            var argb: Bitmap? = null
-            try {
-                argb = if (decoded.config == Bitmap.Config.ARGB_8888) {
-                    decoded
-                } else {
-                    decoded.copy(Bitmap.Config.ARGB_8888, false)
-                        ?: error("噪点贴图转换 ARGB_8888 失败: resId=$resId")
-                }
-                val w = argb.width
-                val h = argb.height
-                val pixels = IntArray(w * h)
-                argb.getPixels(pixels, 0, w, 0, 0, w, h)
-                NoiseTileSource(w, h, pixels)
-            } finally {
-                if (argb != null && argb !== decoded) argb.recycle()
-                decoded.recycle()
-            }
-        }
-    }
+    val source = loadNoiseTileSource(context, resId)
     val bakedPixels = bakeSoftlightGrainPixels(source.pixels, baseColor, clampedAlpha)
     val bakedBitmap = Bitmap.createBitmap(bakedPixels, source.width, source.height, Bitmap.Config.ARGB_8888)
     val candidate = ShaderBrush(BitmapShader(bakedBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT))

@@ -53,7 +53,6 @@ private val LargeTitleStartPadding = 20.dp
 private val LargeTitleBottomPadding = 6.dp
 private const val LargeTitleFadeRate = 1.4f
 private const val TitlePillEnterStart = 0.35f
-private const val TitlePillVisibleEpsilon = 0.01f
 
 // 悬浮顶栏行总高（不含状态栏），供内容区首项顶部让位
 internal val SettingsFloatingTopBarHeight = TopBarTopSpacing + TopBarControlSize + TopBarBottomSpacing
@@ -73,18 +72,17 @@ private fun Modifier.settingsFloatingCapsule(glassBackdrop: Backdrop?): Modifier
     return this.surface(barStyle, CircleShape)
 }
 
-// 设置页签页悬浮透明顶栏：无整条挡板底色；独立返回圆钮 + 独立交替标题胶囊 + 自适应右侧操作胶囊
+// 设置页签页悬浮透明顶栏：无整条挡板底色；独立返回圆钮 + 常驻交替标题胶囊 + 自适应右侧操作胶囊。
+// 滚动折叠进度仅经 lambda 透传至绘制期 graphicsLayer，避免滚动首帧触发整壳重组或中途冷挂载液态玻璃节点。
 @Composable
 internal fun SettingsFloatingTopBar(
     title: String,
     onBack: () -> Unit,
-    collapseProgress: Float,
+    collapseProgress: () -> Float,
     topBarActions: @Composable RowScope.() -> Unit,
     glassBackdrop: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
-    val pillAlpha = ((collapseProgress - TitlePillEnterStart) / (1f - TitlePillEnterStart))
-        .coerceIn(0f, 1f)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -103,10 +101,10 @@ internal fun SettingsFloatingTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SettingsFloatingBackButton(onBack = onBack, glassBackdrop = glassBackdrop)
-            if (title.isNotBlank() && pillAlpha > TitlePillVisibleEpsilon) {
+            if (title.isNotBlank()) {
                 SettingsFloatingTitleCapsule(
                     title = title,
-                    alpha = pillAlpha,
+                    collapseProgress = collapseProgress,
                     glassBackdrop = glassBackdrop,
                 )
             }
@@ -118,16 +116,15 @@ internal fun SettingsFloatingTopBar(
     }
 }
 
-// 内容顶部大标题占位：静止时占位不空旷，随滚动淡出收起
+// 内容顶部大标题占位：静止时占位不空旷，随滚动仅在绘制期淡出，零组合期重算
 @Composable
 internal fun SettingsFloatingLargeTitle(
     title: String,
-    collapseProgress: Float,
+    collapseProgress: () -> Float,
     height: Dp = SettingsFloatingLargeTitleHeight,
     startPadding: Dp = LargeTitleStartPadding,
     modifier: Modifier = Modifier,
 ) {
-    val alpha = (1f - collapseProgress * LargeTitleFadeRate).coerceIn(0f, 1f)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -141,7 +138,9 @@ internal fun SettingsFloatingLargeTitle(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .padding(start = startPadding, bottom = LargeTitleBottomPadding)
-                .graphicsLayer { this.alpha = alpha },
+                .graphicsLayer {
+                    alpha = (1f - collapseProgress() * LargeTitleFadeRate).coerceIn(0f, 1f)
+                },
         )
     }
 }
@@ -174,11 +173,11 @@ private fun SettingsFloatingBackButton(
     }
 }
 
-// 独立交替标题胶囊：大标题滚走后平滑浮现，与返回圆钮分离
+// 独立交替标题胶囊：常驻上树预建图层，大标题滚走后仅在绘制期平滑浮现，杜绝首帧滚动中途挂载毛玻璃卡顿
 @Composable
 private fun SettingsFloatingTitleCapsule(
     title: String,
-    alpha: Float,
+    collapseProgress: () -> Float,
     glassBackdrop: Backdrop?,
 ) {
     val shiftPx = with(LocalDensity.current) { TopBarTitleShiftY.toPx() }
@@ -186,8 +185,10 @@ private fun SettingsFloatingTitleCapsule(
         modifier = Modifier
             .height(TopBarControlSize)
             .graphicsLayer {
-                this.alpha = alpha
-                translationY = (1f - alpha) * shiftPx
+                val pillAlpha = ((collapseProgress() - TitlePillEnterStart) / (1f - TitlePillEnterStart))
+                    .coerceIn(0f, 1f)
+                alpha = pillAlpha
+                translationY = (1f - pillAlpha) * shiftPx
             }
             .settingsFloatingCapsule(glassBackdrop)
             .padding(horizontal = TopBarTitlePaddingH),
@@ -259,7 +260,7 @@ private fun SettingsFloatingTopBarPreview() {
         SettingsFloatingTopBar(
             title = "工作环境",
             onBack = {},
-            collapseProgress = 1f,
+            collapseProgress = { 1f },
             topBarActions = {},
             glassBackdrop = null,
         )

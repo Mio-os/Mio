@@ -11,6 +11,7 @@ import {
   INK_PACK_LIST,
   resolveStyleKit,
   resolveSurfaceMaterialPack,
+  Surface,
   SURFACE_SLOTS,
   THEME_PRESET_LIST,
   type StyleKitDefinition,
@@ -20,6 +21,7 @@ import { ModelEditorPanel } from "@/features/provider/ModelEditorPanel";
 import { PreferenceGeneralLayoutPanel } from "@/features/settings/PreferenceOtherPanels";
 import { PreferenceVisualPanel } from "@/features/settings/PreferenceVisualPanel";
 import { ShellFrameHost } from "@/shell/ShellFrameHost";
+import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 
 describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePack × 色彩）", () => {
@@ -301,5 +303,33 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     fireEvent.click(sunsetBtn);
     expect(useThemeStore.getState().inkPackId).toBe("sunset_silk");
     expect(sunsetBtn.getAttribute("data-active")).toBe("true");
+  });
+
+  it("冷启动首滚防护：无壁纸时标记 data-rich-bg=false 屏蔽高频卡片实时模糊，Surface.noBackdrop 显式生效", () => {
+    const prefs = usePreferencesStore.getState();
+    prefs.resetDefaults();
+    expect(document.documentElement.dataset.richBg).toBe("false");
+
+    prefs.update("bgMode", "gradient");
+    expect(document.documentElement.dataset.richBg).toBe("true");
+
+    prefs.update("bgMode", "image");
+    prefs.update("bgImageUrl", "");
+    expect(document.documentElement.dataset.richBg).toBe("false");
+
+    prefs.update("bgImageUrl", "https://example.com/bg.webp");
+    expect(document.documentElement.dataset.richBg).toBe("true");
+
+    prefs.resetDefaults();
+    expect(document.documentElement.dataset.richBg).toBe("false");
+
+    const { container } = render(
+      <Surface slot="card" noBackdrop>
+        <span>node</span>
+      </Surface>,
+    );
+    const el = container.firstElementChild;
+    expect(el?.className).toContain("mio-slot-card");
+    expect(el?.className).toContain("mio-no-backdrop");
   });
 });
