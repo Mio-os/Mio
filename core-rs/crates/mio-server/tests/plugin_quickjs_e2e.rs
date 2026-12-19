@@ -435,4 +435,15 @@ async fn daemon_plugin_websocket_roundtrip_and_workspace_hooks_zero_trust() {
     let (st_del, del_val) = srv.delete("/api/v1/workspaces/default/hooks/trust").await;
     assert_eq!(st_del, StatusCode::OK);
     assert_eq!(del_val["ok"], true);
+
+    // 反例：不存在的工作区 ID 必须 404，严禁悄悄回退到 default_dir 误验或误信默认工作区 hooks
+    let (st_missing_get, _) = srv.get("/api/v1/workspaces/nonexistent-ws-id/hooks").await;
+    assert_eq!(st_missing_get, StatusCode::NOT_FOUND);
+    let (st_missing_trust, _) = srv
+        .post(
+            "/api/v1/workspaces/nonexistent-ws-id/hooks/trust",
+            json!({ "sha256": sha }),
+        )
+        .await;
+    assert_eq!(st_missing_trust, StatusCode::NOT_FOUND);
 }

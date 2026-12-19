@@ -89,7 +89,18 @@ async fn get_mcp_server(
         .await
     {
         Ok(Some(item)) => Json(item).into_response(),
-        Ok(None) => not_found(format!("MCP server '{id}' not found")),
+        Ok(None) => {
+            if let Some(plugin_srv) = state
+                .kernel
+                .plugins()
+                .enabled_plugin_mcp_servers()
+                .into_iter()
+                .find(|s| s.id == id)
+            {
+                return Json(plugin_srv).into_response();
+            }
+            not_found(format!("MCP server '{id}' not found"))
+        }
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -546,7 +557,10 @@ async fn get_workspace_hooks(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    let root = state.kernel.workspaces().resolve_dir(Some(&id));
+    let Some(ws) = state.kernel.workspaces().get(&id) else {
+        return not_found(format!("Workspace '{id}' not found"));
+    };
+    let root = std::path::PathBuf::from(&ws.path);
     let hooks = state.kernel.workspace_hooks().clone();
     match tokio::task::spawn_blocking(move || hooks.inspect(&id, &root)).await {
         Ok(status) => Json(status).into_response(),
@@ -559,7 +573,10 @@ async fn trust_workspace_hooks(
     Path(id): Path<String>,
     body: Option<Json<TrustHooksReq>>,
 ) -> Response {
-    let root = state.kernel.workspaces().resolve_dir(Some(&id));
+    let Some(ws) = state.kernel.workspaces().get(&id) else {
+        return not_found(format!("Workspace '{id}' not found"));
+    };
+    let root = std::path::PathBuf::from(&ws.path);
     let expected = body.and_then(|Json(b)| b.sha256);
     let hooks = state.kernel.workspace_hooks().clone();
     let target = id.clone();
