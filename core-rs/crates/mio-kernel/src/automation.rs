@@ -92,6 +92,7 @@ impl AutomationStore {
         let now = now_epoch_ms();
         let mut guard = self.tasks.lock().expect("automation lock poisoned");
         let mut due = Vec::new();
+        let mut mutated_any = false;
         for task in guard.iter_mut() {
             if !task.enabled {
                 continue;
@@ -99,6 +100,7 @@ impl AutomationStore {
             if let Some(max) = task.max_runs {
                 if max > 0 && task.run_count >= max {
                     task.enabled = false;
+                    mutated_any = true;
                     if let Err(err) = self.db.upsert_automation_task(task) {
                         tracing::warn!(task_id = %task.id, error = %err, "持久化已达上限轮次任务失败");
                     }
@@ -136,11 +138,17 @@ impl AutomationStore {
                 {
                     task.enabled = false;
                 }
+                mutated_any = true;
                 if let Err(err) = self.db.upsert_automation_task(task) {
                     tracing::warn!(task_id = %task.id, error = %err, "持久化轮次自动化任务失败");
                 }
                 due.push(task.clone());
             }
+        }
+        drop(guard);
+        if mutated_any {
+            self.sync_next_wakeup();
+            self.emit_invalidate(mio_model::invalidate_scopes::AUTOMATIONS, None);
         }
         due
     }
@@ -289,6 +297,11 @@ impl AutomationStore {
             .upsert_automation_task(&updated)
             .map_err(|e| e.to_string())?;
         guard[pos] = updated;
+        drop(guard);
+        self.emit_invalidate(
+            mio_model::invalidate_scopes::AUTOMATIONS,
+            Some(id.to_string()),
+        );
         Ok("APPLIED")
     }
 
@@ -340,22 +353,38 @@ impl AutomationStore {
             .upsert_automation_task(&updated)
             .map_err(|e| e.to_string())?;
         guard[pos] = updated;
+        drop(guard);
+        self.emit_invalidate(
+            mio_model::invalidate_scopes::AUTOMATIONS,
+            Some(id.to_string()),
+        );
         Ok(true)
     }
 
     pub fn increment_manual_run(&self, id: &str) {
         let now = now_epoch_ms();
-        let mut guard = self.tasks.lock().expect("automation lock poisoned");
-        if let Some(task) = guard.iter_mut().find(|t| t.id == id) {
-            task.last_run_at = Some(now);
-            task.run_count += 1;
-            if task.max_runs.is_some_and(|m| m > 0 && task.run_count >= m) {
-                task.enabled = false;
-                task.next_fire_at = None;
+        let mut updated = false;
+        {
+            let mut guard = self.tasks.lock().expect("automation lock poisoned");
+            if let Some(task) = guard.iter_mut().find(|t| t.id == id) {
+                task.last_run_at = Some(now);
+                task.run_count += 1;
+                if task.max_runs.is_some_and(|m| m > 0 && task.run_count >= m) {
+                    task.enabled = false;
+                    task.next_fire_at = None;
+                }
+                if let Err(err) = self.db.upsert_automation_task(task) {
+                    tracing::warn!(task_id = %id, error = %err, "持久化自动化执行结果失败");
+                }
+                updated = true;
             }
-            if let Err(err) = self.db.upsert_automation_task(task) {
-                tracing::warn!(task_id = %id, error = %err, "持久化自动化执行结果失败");
-            }
+        }
+        if updated {
+            self.sync_next_wakeup();
+            self.emit_invalidate(
+                mio_model::invalidate_scopes::AUTOMATIONS,
+                Some(id.to_string()),
+            );
         }
     }
 
@@ -752,5 +781,66 @@ mod tests {
         let next = store.claim_due_with_guards(due_at);
         assert_eq!(next.len(), 1);
         assert_eq!(next[0].0.id, "one-4");
+    }
+
+    #[test]
+    fn set_scope_patch_binding_and_manual_run_emit_automations_invalidate() {
+        let db = MioDb::open_in_memory().unwrap();
+        let (tx, mut rx) = tokio::sync::broadcast::channel(16);
+        let store = AutomationStore::open(db).with_events(tx);
+        let task = AutomationTask {
+            id: "auto-ev".into(),
+            title: "Auto".into(),
+            kind: AutomationKind::User,
+            enabled: true,
+            triggers: vec![],
+            anchor_type: "GLOBAL".into(),
+            anchor_id: String::new(),
+            execution: ExecutionKind::Child,
+            model_id: String::new(),
+            preset_id: String::new(),
+            tool_groups: Vec::new(),
+            recurring: true,
+            max_runs: Some(1),
+            created_at: 1,
+            updated_at: 1,
+            next_fire_at: None,
+            last_run_at: None,
+            run_count: 0,
+            consecutive_misses: 0,
+            action: AutomationAction::Prompt,
+            position: AutomationPosition::AfterReply,
+            return_result: false,
+            preset_binding_required: false,
+            binding_overrides: serde_json::json!({ "fields": {} }),
+            resolved_config: None,
+            scope_available: true,
+            recipe: None,
+            prompt: "hi".into(),
+            cancel_on_job_id: None,
+        };
+        store.upsert(task).unwrap();
+        while rx.try_recv().is_ok() {}
+
+        assert_eq!(store.set_scope("auto-ev", "SESSION", "s1").unwrap(), "APPLIED");
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(mio_model::ServerEvent::Invalidate { ref scope, .. }) if scope == mio_model::invalidate_scopes::AUTOMATIONS
+        ));
+
+        assert!(store
+            .patch_binding_field("auto-ev", "modelId", Some(serde_json::json!("m1")))
+            .unwrap());
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(mio_model::ServerEvent::Invalidate { ref scope, .. }) if scope == mio_model::invalidate_scopes::AUTOMATIONS
+        ));
+
+        store.increment_manual_run("auto-ev");
+        assert!(!store.get("auto-ev").unwrap().enabled);
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(mio_model::ServerEvent::Invalidate { ref scope, .. }) if scope == mio_model::invalidate_scopes::AUTOMATIONS
+        ));
     }
 }
