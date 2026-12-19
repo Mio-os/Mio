@@ -609,9 +609,17 @@ impl McpRuntimeManager {
         match exchange_code(&self.http, &session, &code).await {
             Ok(token_val) => {
                 let token_json = serde_json::to_string(&token_val).unwrap_or_default();
-                let _ = self
+                if let Err(err) = self
                     .tool_settings
-                    .set_mcp_oauth_token(&session.server_id, Some(&token_json));
+                    .set_mcp_oauth_token(&session.server_id, Some(&token_json))
+                {
+                    return McpOAuthCallbackResponseDto {
+                        handled: true,
+                        server_id: Some(session.server_id),
+                        success: false,
+                        error_message: Some(format!("保存 OAuth 令牌失败：{err}")),
+                    };
+                }
                 McpOAuthCallbackResponseDto {
                     handled: true,
                     server_id: Some(session.server_id),
