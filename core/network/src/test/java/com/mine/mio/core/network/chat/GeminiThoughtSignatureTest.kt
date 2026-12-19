@@ -218,13 +218,15 @@ class GeminiThoughtSignatureTest {
     }
 
     @Test
-    fun `isGemini3PlusModel 正确识别 3+ 系列及 models 前缀并排除旧版本`() {
+    fun `isGemini3PlusModel 按单源目录识别 3+ 系列及 models 前缀并安全排除旧版与未登记未来模型`() {
         assertTrue(isGemini3PlusModel("gemini-3-pro"))
         assertTrue(isGemini3PlusModel("models/gemini-3.5-flash-lite"))
         assertTrue(isGemini3PlusModel("gemini-4-carbon"))
-        assertTrue(isGemini3PlusModel("gemini-5.0-pro"))
         assertFalse(isGemini3PlusModel("gemini-2.5-flash"))
         assertFalse(isGemini3PlusModel("gemini-1.5-pro"))
         assertFalse(isGemini3PlusModel("gemini-pro"))
+        assertFalse(isGemini3PlusModel("gemini-30-pro"))
+        // Day-0 未登记模型优雅回落，不靠正则硬猜
+        assertFalse(isGemini3PlusModel("gemini-5-pro"))
     }
 }

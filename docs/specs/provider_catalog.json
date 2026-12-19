@@ -1,0 +1,846 @@
+{
+  "schemaVersion": 1,
+  "description": "Single-source offline compile-time provider catalog for Mio (Rust include_str!, generated Kotlin & TypeScript). Section A holds authoritative protocol metadata, dialect presets, quick templates, bootstrap seeds, and official video channels. Section B holds advisory model capabilities (exact -> longest-prefix -> Day-0 unknown safe default) and embedding rules.",
+  "protocolMeta": {
+    "OpenAI": {
+      "label": "OpenAI Chat Completions",
+      "defaultBaseUrl": "https://api.openai.com/v1",
+      "defaultPath": "/chat/completions",
+      "defaultPresetId": "openai_chat_default"
+    },
+    "OpenAIResponses": {
+      "label": "OpenAI Responses",
+      "defaultBaseUrl": "https://api.openai.com/v1",
+      "defaultPath": "/responses",
+      "defaultPresetId": "openai_responses_default"
+    },
+    "Google": {
+      "label": "Google Gemini",
+      "defaultBaseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "defaultPath": "/models",
+      "defaultPresetId": "gemini_generate_default"
+    },
+    "GeminiInteractions": {
+      "label": "Google Gemini (Interactions)",
+      "defaultBaseUrl": "https://generativelanguage.googleapis.com/v1",
+      "defaultPath": "/interactions",
+      "defaultPresetId": "gemini_interactions_ga"
+    },
+    "Claude": {
+      "label": "Anthropic Claude",
+      "defaultBaseUrl": "https://api.anthropic.com/v1",
+      "defaultPath": "/messages",
+      "defaultPresetId": "claude_2023_06"
+    }
+  },
+  "dialectPresets": [
+    {
+      "id": "openai_chat_default",
+      "label": "OpenAI Chat 默认",
+      "description": "标准 OpenAI Chat Completions（max_tokens + system + stream_options）",
+      "protocol": "OpenAI",
+      "patch": {
+        "presetId": "openai_chat_default",
+        "maxTokensField": "max_tokens",
+        "systemRoleMode": "system",
+        "authStyle": "bearer",
+        "sendStreamOptions": true,
+        "transport": "http_sse"
+      }
+    },
+    {
+      "id": "openai_chat_legacy_compat",
+      "label": "OpenAI 兼容旧代理",
+      "description": "兼容不支持 stream_options 或推理参数的老旧 OpenAI 兼容网关",
+      "protocol": "OpenAI",
+      "patch": {
+        "presetId": "openai_chat_legacy_compat",
+        "maxTokensField": "max_tokens",
+        "systemRoleMode": "system",
+        "authStyle": "bearer",
+        "thinkingWireMode": {
+          "mode": "omit"
+        },
+        "sendStreamOptions": false,
+        "transport": "http_sse"
+      }
+    },
+    {
+      "id": "openai_chat_modern",
+      "label": "OpenAI Chat 现代",
+      "description": "现代 OpenAI Chat（max_completion_tokens + developer + reasoning_effort）",
+      "protocol": "OpenAI",
+      "patch": {
+        "presetId": "openai_chat_modern",
+        "maxTokensField": "max_completion_tokens",
+        "systemRoleMode": "developer",
+        "authStyle": "bearer",
+        "thinkingWireMode": {
+          "mode": "open_ai_effort"
+        },
+        "sendStreamOptions": true,
+        "transport": "http_sse"
+      }
+    },
+    {
+      "id": "deepseek_chat",
+      "label": "DeepSeek Chat",
+      "description": "DeepSeek Chat/Reasoner（透传 reasoning_content）",
+      "protocol": "OpenAI",
+      "patch": {
+        "presetId": "deepseek_chat",
+        "maxTokensField": "max_tokens",
+        "systemRoleMode": "system",
+        "authStyle": "bearer",
+        "thinkingWireMode": {
+          "mode": "deep_seek_reasoning_content"
+        },
+        "sendStreamOptions": true,
+        "transport": "http_sse"
+      }
+    },
+    {
+      "id": "openai_responses_default",
+      "label": "OpenAI Responses 默认",
+      "description": "OpenAI Responses API（max_output_tokens + developer + 加密推理回传）",
+      "protocol": "OpenAIResponses",
+      "patch": {
+        "presetId": "openai_responses_default",
+        "maxTokensField": "max_output_tokens",
+        "systemRoleMode": "developer",
+        "authStyle": "bearer",
+        "thinkingWireMode": {
+          "mode": "open_ai_effort"
+        },
+        "includeEncryptedReasoning": true,
+        "promptCacheRetention": "default",
+        "truncationMode": "disabled",
+        "serverStateMode": "stateless",
+        "supportsServerState": true,
+        "serverStateMaxAgeDays": 29,
+        "transport": "http_sse"
+      }
+    },
+    {
+      "id": "gemini_generate_default",
+      "label": "Gemini GenerateContent 默认",
+      "description": "Google Gemini v1beta generateContent（x-goog-api-key + system_instruction）",
+      "protocol": "Google",
+      "patch": {
+        "presetId": "gemini_generate_default",
+        "maxTokensField": "max_output_tokens",
+        "systemRoleMode": "system_instruction",
+        "authStyle": "goog_api_key",
+        "thinkingWireMode": {
+          "mode": "omit"
+        },
+        "thinkingSummaries": "auto",
+        "transport": "http_sse"
+      }
+    },
+    {
+      "id": "gemini_interactions_ga",
+      "label": "Gemini Interactions GA",
+      "description": "Google Gemini v1 Interactions GA（可续传 SSE + system_input）",
+      "protocol": "GeminiInteractions",
+      "patch": {
+        "presetId": "gemini_interactions_ga",
+        "maxTokensField": "max_output_tokens",
+        "systemRoleMode": "interactions_system_input",
+        "authStyle": "goog_api_key",
+        "thinkingWireMode": {
+          "mode": "omit"
+        },
+        "thinkingSummaries": "auto",
+        "serverStateMode": "stateless",
+        "supportsServerState": true,
+        "serverStateMaxAgeDays": 6,
+        "transport": "http_sse_resumable"
+      }
+    },
+    {
+      "id": "gemini_interactions_beta",
+      "label": "Gemini Interactions Beta",
+      "description": "Google Gemini v1beta Interactions 预览方言（system_instruction）",
+      "protocol": "GeminiInteractions",
+      "patch": {
+        "presetId": "gemini_interactions_beta",
+        "maxTokensField": "max_output_tokens",
+        "systemRoleMode": "system_instruction",
+        "authStyle": "goog_api_key",
+        "thinkingWireMode": {
+          "mode": "omit"
+        },
+        "thinkingSummaries": "auto",
+        "serverStateMode": "stateless",
+        "supportsServerState": true,
+        "serverStateMaxAgeDays": 6,
+        "transport": "http_sse_resumable"
+      }
+    },
+    {
+      "id": "claude_2023_06",
+      "label": "Claude 2023-06-01",
+      "description": "Anthropic Messages 经典 2023-06-01 协议与 5m 缓存",
+      "protocol": "Claude",
+      "patch": {
+        "presetId": "claude_2023_06",
+        "maxTokensField": "max_tokens",
+        "systemRoleMode": "top_level_system",
+        "authStyle": "x_api_key",
+        "promptCacheTtl": "ephemeral5m",
+        "promptCacheBlockFallback": false,
+        "anthropicVersion": "2023-06-01",
+        "strictClaude202610": false,
+        "claudeWebSearchVersion": "web_search20250305",
+        "transport": "http_sse"
+      }
+    },
+    {
+      "id": "claude_2026_10",
+      "label": "Claude 2026-10-21",
+      "description": "Anthropic Messages 2026-10-21 严格模式（Adaptive 思考 + web_search_20260318）",
+      "protocol": "Claude",
+      "patch": {
+        "presetId": "claude_2026_10",
+        "maxTokensField": "max_tokens",
+        "systemRoleMode": "top_level_system",
+        "authStyle": "x_api_key",
+        "thinkingWireMode": {
+          "mode": "adaptive",
+          "display": "summarized"
+        },
+        "promptCacheTtl": "ephemeral5m",
+        "promptCacheBlockFallback": false,
+        "anthropicVersion": "2026-10-21",
+        "strictClaude202610": true,
+        "claudeWebSearchVersion": "web_search20260318",
+        "transport": "http_sse"
+      }
+    },
+    {
+      "id": "claude_bedrock_proxy",
+      "label": "Claude Bedrock / 代理兼容",
+      "description": "面向 Bedrock 与转发代理启用块级 cache_control 回退",
+      "protocol": "Claude",
+      "patch": {
+        "presetId": "claude_bedrock_proxy",
+        "maxTokensField": "max_tokens",
+        "systemRoleMode": "top_level_system",
+        "authStyle": "x_api_key",
+        "promptCacheTtl": "ephemeral5m",
+        "promptCacheBlockFallback": true,
+        "anthropicVersion": "2023-06-01",
+        "strictClaude202610": false,
+        "claudeWebSearchVersion": "web_search20250305",
+        "transport": "http_sse"
+      }
+    }
+  ],
+  "providerTemplates": [
+    {
+      "id": "dashscope",
+      "label": "阿里云百炼",
+      "name": "阿里云百炼",
+      "type": "OpenAI",
+      "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "path": "",
+      "iconName": "alibabacloud",
+      "presetId": "openai_chat_default",
+      "videoChannel": "dashscope",
+      "bootstrapSeed": false
+    },
+    {
+      "id": "volcengine",
+      "label": "火山方舟",
+      "name": "火山方舟",
+      "type": "OpenAI",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+      "path": "",
+      "iconName": "doubao",
+      "presetId": "openai_chat_default",
+      "videoChannel": "ark",
+      "bootstrapSeed": false
+    },
+    {
+      "id": "deepseek",
+      "label": "DeepSeek",
+      "name": "DeepSeek",
+      "type": "OpenAI",
+      "baseUrl": "https://api.deepseek.com",
+      "path": "",
+      "iconName": "deepseek",
+      "presetId": "deepseek_chat",
+      "videoChannel": null,
+      "bootstrapSeed": true
+    },
+    {
+      "id": "openai_chat",
+      "label": "OpenAI Chat",
+      "name": "OpenAI",
+      "type": "OpenAI",
+      "baseUrl": "https://api.openai.com/v1",
+      "path": "",
+      "iconName": "openai",
+      "presetId": "openai_chat_modern",
+      "videoChannel": null,
+      "bootstrapSeed": true
+    },
+    {
+      "id": "openai_responses",
+      "label": "OpenAI Responses",
+      "name": "OpenAI Responses",
+      "type": "OpenAIResponses",
+      "baseUrl": "https://api.openai.com/v1",
+      "path": "",
+      "iconName": "openai",
+      "presetId": "openai_responses_default",
+      "videoChannel": null,
+      "bootstrapSeed": false
+    },
+    {
+      "id": "google",
+      "label": "Gemini",
+      "name": "Google Gemini",
+      "type": "Google",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "path": "",
+      "iconName": "gemini",
+      "presetId": "gemini_generate_default",
+      "videoChannel": null,
+      "bootstrapSeed": true
+    },
+    {
+      "id": "gemini_interactions",
+      "label": "Gemini Interactions",
+      "name": "Google Gemini Interactions",
+      "type": "GeminiInteractions",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1",
+      "path": "",
+      "iconName": "gemini",
+      "presetId": "gemini_interactions_ga",
+      "videoChannel": null,
+      "bootstrapSeed": false
+    },
+    {
+      "id": "claude",
+      "label": "Anthropic",
+      "name": "Anthropic Claude",
+      "type": "Claude",
+      "baseUrl": "https://api.anthropic.com/v1",
+      "path": "",
+      "iconName": "anthropic",
+      "presetId": "claude_2023_06",
+      "videoChannel": null,
+      "bootstrapSeed": true
+    },
+    {
+      "id": "claude_2026_10",
+      "label": "Claude 2026-10",
+      "name": "Anthropic Claude (2026-10)",
+      "type": "Claude",
+      "baseUrl": "https://api.anthropic.com/v1",
+      "path": "",
+      "iconName": "anthropic",
+      "presetId": "claude_2026_10",
+      "videoChannel": null,
+      "bootstrapSeed": false
+    }
+  ],
+  "bootstrapSeeds": [
+    {
+      "id": "p2",
+      "name": "Claude",
+      "type": "Claude",
+      "templateId": "claude",
+      "enabled": true
+    },
+    {
+      "id": "p1",
+      "name": "OpenAI",
+      "type": "OpenAI",
+      "templateId": "openai_chat",
+      "enabled": true
+    },
+    {
+      "id": "p3",
+      "name": "Gemini",
+      "type": "Google",
+      "templateId": "google",
+      "enabled": false
+    },
+    {
+      "id": "p4",
+      "name": "DeepSeek",
+      "type": "OpenAI",
+      "templateId": "deepseek",
+      "enabled": true
+    }
+  ],
+  "officialVideoChannels": {
+    "dashscope": {
+      "title": "阿里云",
+      "baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "chatCompletionsPath": "/compatible-mode/v1/chat/completions",
+      "hosts": [
+        "dashscope.aliyuncs.com",
+        "dashscope-intl.aliyuncs.com",
+        "dashscope-us.aliyuncs.com",
+        "cn-hongkong.dashscope.aliyuncs.com"
+      ],
+      "workspaceHostSuffixes": [
+        ".cn-beijing.maas.aliyuncs.com",
+        ".cn-hongkong.maas.aliyuncs.com",
+        ".ap-southeast-1.maas.aliyuncs.com",
+        ".us-east-1.maas.aliyuncs.com",
+        ".ap-northeast-1.maas.aliyuncs.com"
+      ]
+    },
+    "ark": {
+      "title": "火山方舟",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+      "chatCompletionsPath": "/api/v3/chat/completions",
+      "hosts": [
+        "ark.cn-beijing.volces.com"
+      ],
+      "workspaceHostSuffixes": []
+    },
+    "openaiExcludedHosts": [
+      "api.openai.com"
+    ]
+  },
+  "videoModelRules": {
+    "dashscope": {
+      "exact": [
+        "qwen3.8-max",
+        "qwen3-vl-plus"
+      ],
+      "prefixes": [
+        "qwen-vl-",
+        "qwen2.5-vl-",
+        "qwen3-vl-"
+      ],
+      "excludeContains": []
+    },
+    "ark": {
+      "exact": [
+        "doubao-seed-2-1-pro-260915"
+      ],
+      "prefixes": [],
+      "excludeContains": []
+    },
+    "gemini": {
+      "exact": [
+        "gemini-3.8-flash",
+        "gemini-2.5-flash",
+        "gemini-2.5-pro"
+      ],
+      "prefixes": [
+        "gemini-1.5-",
+        "gemini-2.",
+        "gemini-3.",
+        "gemini-3-",
+        "gemini-4.",
+        "gemini-4-"
+      ],
+      "excludeContains": [
+        "-image",
+        "embedding",
+        "imagen"
+      ]
+    }
+  },
+  "nativeSearchRules": {
+    "openaiResponses": {
+      "exact": [
+        "o3",
+        "o3-pro"
+      ],
+      "excludeExact": [
+        "gpt-5-nano"
+      ],
+      "codenamePrefixes": [
+        "gpt-5.6-",
+        "gpt-6-",
+        "gpt-6.1-"
+      ],
+      "codenames": [
+        "astra",
+        "sol",
+        "terra",
+        "luna"
+      ],
+      "versionedPrefix": "gpt-",
+      "exactVersions": [
+        "4.1",
+        "5"
+      ],
+      "minorVersionPrefixes": [
+        "5."
+      ],
+      "tierSuffixes": [
+        "-mini",
+        "-nano",
+        "-pro"
+      ]
+    },
+    "gemini": {
+      "stripPrefix": "models/",
+      "fixedFamilies": [
+        {
+          "prefix": "gemini-2.5-",
+          "variants": [
+            "pro",
+            "flash",
+            "flash-lite"
+          ],
+          "allowOptionalPreviewSuffix": false
+        },
+        {
+          "prefix": "gemini-4-",
+          "variants": [
+            "carbon",
+            "argon",
+            "hydrogen"
+          ],
+          "allowOptionalPreviewSuffix": false
+        }
+      ],
+      "minorVersionedFamilies": [
+        {
+          "majorPrefix": "gemini-3",
+          "variants": [
+            "pro",
+            "flash",
+            "flash-lite"
+          ],
+          "allowOptionalPreviewSuffix": true
+        }
+      ],
+      "searchAllowsToolsPrefixes": [
+        "gemini-3.",
+        "gemini-3-",
+        "gemini-4.",
+        "gemini-4-"
+      ]
+    },
+    "claude": {
+      "exact": [
+        "claude-3-7-sonnet",
+        "claude-3-5-haiku"
+      ],
+      "familyPrefix": "claude-",
+      "families": [
+        "opus-",
+        "sonnet-",
+        "haiku-"
+      ],
+      "majorVersions": [
+        "4",
+        "5"
+      ]
+    }
+  },
+  "modelCapabilities": [
+    {
+      "matchKind": "exact",
+      "pattern": "gpt-5-nano",
+      "protocols": ["OpenAIResponses"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": true,
+      "recommendedPresetId": "openai_responses_default"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gpt-5",
+      "protocols": ["OpenAI"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": true,
+      "recommendedPresetId": "openai_chat_modern"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gpt-5",
+      "protocols": ["OpenAIResponses"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": true,
+      "recommendedPresetId": "openai_responses_default"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gpt-5.5",
+      "protocols": ["OpenAI"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "openai_chat_modern"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gpt-5.5",
+      "protocols": ["OpenAIResponses"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "openai_responses_default"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gpt-5.6",
+      "protocols": ["OpenAI"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "openai_chat_modern"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gpt-5.6",
+      "protocols": ["OpenAIResponses"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "openai_responses_default"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gpt-6",
+      "protocols": ["OpenAI"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "openai_chat_modern"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gpt-6",
+      "protocols": ["OpenAIResponses"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "openai_responses_default"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "o3",
+      "protocols": ["OpenAI"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": true,
+      "recommendedPresetId": "openai_chat_modern"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "o3",
+      "protocols": ["OpenAIResponses"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": true,
+      "recommendedPresetId": "openai_responses_default"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "o4-mini",
+      "protocols": ["OpenAI"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": true,
+      "recommendedPresetId": "openai_chat_modern"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "o4-mini",
+      "protocols": ["OpenAIResponses"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": true,
+      "recommendedPresetId": "openai_responses_default"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "deepseek-reasoner",
+      "protocols": ["OpenAI"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "deepseek_chat"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "deepseek-chat",
+      "protocols": ["OpenAI"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "deepseek_chat"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gemini-2.5",
+      "protocols": ["Google", "GeminiInteractions"],
+      "geminiGeneration": "2.5",
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": null
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gemini-3",
+      "protocols": ["Google", "GeminiInteractions"],
+      "geminiGeneration": "3+",
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": null
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "gemini-4",
+      "protocols": ["Google", "GeminiInteractions"],
+      "geminiGeneration": "3+",
+      "claudeThinkingClass": null,
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": null
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-3-7",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "legacy_budget_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2023_06"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-opus-4",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "legacy_budget_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2023_06"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-sonnet-4",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "legacy_budget_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2023_06"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-haiku-4-5",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "legacy_budget_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2023_06"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-sonnet-4-5",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "legacy_budget_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2023_06"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-opus-4-5",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "legacy_budget_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2023_06"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-sonnet-4-6",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "adaptive_and_budget",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2023_06"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-opus-4-6",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "adaptive_and_budget",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2023_06"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-sonnet-4-7",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "adaptive_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2026_10"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-opus-4-7",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "adaptive_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2026_10"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-5",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "adaptive_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2026_10"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-sonnet-5",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "adaptive_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2026_10"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-opus-5",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "adaptive_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2026_10"
+    },
+    {
+      "matchKind": "prefix",
+      "pattern": "claude-haiku-5",
+      "protocols": ["Claude"],
+      "geminiGeneration": null,
+      "claudeThinkingClass": "adaptive_only",
+      "supportsInMemoryCacheRetention": false,
+      "recommendedPresetId": "claude_2026_10"
+    }
+  ],
+  "embeddingAsymmetricRules": {
+    "hostContains": [
+      "nvidia.com"
+    ],
+    "modelPrefixes": [
+      "nvidia/"
+    ],
+    "modelContains": [
+      "nv-embed",
+      "nemotron"
+    ]
+  }
+}

@@ -21,6 +21,7 @@ import { ModelEditorPanel } from "./ModelEditorPanel";
 import { ProviderConfigForm } from "./ProviderConfigForm";
 import { ProviderModelsTab } from "./ProviderModelsTab";
 import { GENERAL_MODEL_TYPES } from "./providerModelHelpers";
+import { DEFAULT_BASE_URL_BY_TYPE } from "./providerTemplates";
 
 type DetailTab = "config" | "models";
 const DETAIL_TABS: readonly SegmentedOption<DetailTab>[] = [
@@ -98,7 +99,7 @@ export function ProvidersSection({
         id: `prov-${Date.now()}`,
         name: "",
         type: "OpenAI",
-        baseUrl: "https://api.openai.com/v1",
+        baseUrl: DEFAULT_BASE_URL_BY_TYPE.OpenAI,
         apiKey: "",
         path: "",
         enabled: true,

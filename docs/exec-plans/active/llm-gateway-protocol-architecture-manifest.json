@@ -136,8 +136,8 @@
         "docs/specs/provider_catalog.json"
       ],
       "verification": "Valid JSON containing protocolMeta (5 protocols), dialectPresets, providerTemplates, officialVideoChannels, modelCapabilities (exact/prefix), and embeddingAsymmetricRules; verified by Rust unit test + generator.",
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Authored offline compile-time docs/specs/provider_catalog.json (5 protocols, 11 dialectPresets, 9 providerTemplates, 4 consistent bootstrapSeeds, officialVideoChannels, videoModelRules, nativeSearchRules, 32 advisory modelCapabilities, embeddingAsymmetricRules); verified 100% by Rust mio-model (31/31 tests) & Python catalogGate; Wave 3 ruthless-reviewer PASS."
     },
     {
       "id": "M10",
@@ -152,8 +152,8 @@
         "desktop/src/api/generated/providerCatalog.generated.ts"
       ],
       "verification": "`generate_provider_catalog.py --check`, `check_docs_and_contracts.py`, and `test_gates.py` exit 0; positive+negative drift tests pass; zero runtime network calls.",
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Implemented tools/codegen/generate_provider_catalog.py (--check, fail-closed Rust parity checks, per-protocol modelCapabilities uniqueness, strict patch/rule schema checks) generating ProviderCatalogGenerated.kt (370L) & providerCatalog.generated.ts (1260L w/ 1:1 matching helpers), compile-time Rust include_str! loader mio-model/src/provider_catalog.rs (685 prod L), wired catalogGate into check_docs_and_contracts.py & positive/negative drift tests into test_gates.py (23/23 OK); Wave 3 ruthless-reviewer PASS."
     },
     {
       "id": "M11",
@@ -170,8 +170,8 @@
         "desktop/src/features/provider/providerTemplates.ts"
       ],
       "verification": "Zero hardcoded host/model arrays remain outside provider_catalog.json; exact -> longest-prefix -> Day-0 unknown model safe default + capability_config override verified by tests; Wave 3 ruthless-reviewer PASS.",
-      "passes": false,
-      "evidence": ""
+      "passes": true,
+      "evidence": "Refactored Rust (model_capabilities.rs 378->197L, dialect_codec.rs 520->385L, embeddings.rs, format/gemini.rs, bootstrap.rs 114->61L), JVM/Android (ChatVideoInput.kt, NativeWebSearch.kt, DialectProfileCodec.kt 330->210L, EmbeddingRepositoryImpl.kt, GeminiStreamFormat.kt, HeadlessBootstrap.kt, ProviderTemplate.kt), and Desktop (providerTemplates.ts, ProviderConfigForm.tsx, ProvidersSection.tsx, providerModelHelpers.ts + providerModelHelpers.test.ts) onto single-source catalog with zero hardcoded host/model arrays; Rust clippy/tests, Gradle (:core:model/network/runtime + :feature:provider + :app:compileDebugKotlin + lineGate), Desktop (51/51 files 359/359 tests + 21/21 gates + domA11yGate), and docGardener (100/100) all exited 0; Wave 3 ruthless-reviewer PASS."
     },
     {
       "id": "M12",

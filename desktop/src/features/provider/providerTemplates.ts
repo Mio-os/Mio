@@ -1,3 +1,8 @@
+import {
+  DEFAULT_BASE_URL_BY_TYPE_GENERATED,
+  PROVIDER_CATALOG_TEMPLATES,
+  PROVIDER_PROTOCOL_META,
+} from "@/api/generated/providerCatalog.generated";
 import type { ProviderType } from "@/api/types";
 
 export interface ProviderTemplate {
@@ -7,64 +12,35 @@ export interface ProviderTemplate {
   type: ProviderType;
   baseUrl: string;
   path: string;
+  iconName?: string;
+  presetId?: string;
 }
 
-/** 6 套快捷提供商模板（对齐安卓 `ProviderTemplate.kt`）。 */
-export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
-  {
-    id: "dashscope",
-    label: "阿里云百炼",
-    name: "阿里云百炼",
-    type: "OpenAI",
-    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    path: "",
-  },
-  {
-    id: "volcengine",
-    label: "火山方舟",
-    name: "火山方舟",
-    type: "OpenAI",
-    baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
-    path: "",
-  },
-  {
-    id: "openai_chat",
-    label: "OpenAI Chat",
-    name: "OpenAI",
-    type: "OpenAI",
-    baseUrl: "https://api.openai.com/v1",
-    path: "",
-  },
-  {
-    id: "openai_responses",
-    label: "OpenAI Responses",
-    name: "OpenAI Responses",
-    type: "OpenAIResponses",
-    baseUrl: "https://api.openai.com/v1",
-    path: "",
-  },
-  {
-    id: "google",
-    label: "Gemini",
-    name: "Google Gemini",
-    type: "Google",
-    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-    path: "",
-  },
-  {
-    id: "claude",
-    label: "Anthropic",
-    name: "Anthropic Claude",
-    type: "Claude",
-    baseUrl: "https://api.anthropic.com/v1",
-    path: "",
-  },
-];
+/** 单源目录驱动的快捷提供商模板（对齐 `docs/specs/provider_catalog.json` 与安卓 `ProviderTemplate.kt`）。 */
+export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = PROVIDER_CATALOG_TEMPLATES.map(
+  (tpl) => ({
+    id: tpl.id,
+    label: tpl.label,
+    name: tpl.name,
+    type: tpl.type,
+    baseUrl: tpl.baseUrl,
+    path: tpl.path,
+    iconName: tpl.iconName,
+    presetId: tpl.presetId,
+  }),
+);
 
 export const DEFAULT_BASE_URL_BY_TYPE: Record<ProviderType, string> = {
-  OpenAI: "https://api.openai.com/v1",
-  OpenAIResponses: "https://api.openai.com/v1",
-  Google: "https://generativelanguage.googleapis.com/v1beta",
-  GeminiInteractions: "https://generativelanguage.googleapis.com/v1",
-  Claude: "https://api.anthropic.com/v1",
+  ...DEFAULT_BASE_URL_BY_TYPE_GENERATED,
 };
+
+/** 非协议默认方言 Preset 时返回最小声明式补丁 JSON；默认 Preset 返回空串。 */
+export function initialProtocolConfigForTemplate(tpl: ProviderTemplate): string {
+  const presetId = tpl.presetId?.trim();
+  if (!presetId) return "";
+  const defaultPreset = PROVIDER_PROTOCOL_META[tpl.type]?.defaultPresetId;
+  if (presetId !== defaultPreset) {
+    return JSON.stringify({ presetId });
+  }
+  return "";
+}

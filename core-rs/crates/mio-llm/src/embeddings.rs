@@ -5,7 +5,7 @@ use crate::retry::parse_should_retry_header;
 use crate::types::LlmError;
 use crate::util::{auth_headers, resolve_service_api_url};
 use crate::wire_trace::{build_dedup_json_headers, format_http_error, HttpWireTrace, WireLogObserver};
-use mio_model::{Provider, ProviderType};
+use mio_model::{provider_catalog, Provider, ProviderType};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
@@ -121,7 +121,11 @@ pub async fn rerank_documents_with_observer(
     if documents.is_empty() {
         return Ok(Vec::new());
     }
-    let url = resolve_service_api_url(provider, "https://api.openai.com/v1", "rerank");
+    let url = resolve_service_api_url(
+        provider,
+        provider_catalog::protocol_default_base_url(ProviderType::OpenAI),
+        "rerank",
+    );
     let body = json!({
         "model": model_wire_id,
         "query": query,
@@ -166,7 +170,11 @@ async fn embed_batch_openai(
     input_type: Option<EmbeddingInputType>,
     observer: Option<&WireLogObserver>,
 ) -> Result<Vec<Vec<f32>>, LlmError> {
-    let url = resolve_service_api_url(provider, "https://api.openai.com/v1", "embeddings");
+    let url = resolve_service_api_url(
+        provider,
+        provider_catalog::protocol_default_base_url(ProviderType::OpenAI),
+        "embeddings",
+    );
     let mut body = json!({
         "model": model_wire_id,
         "input": inputs,
@@ -235,12 +243,7 @@ async fn embed_batch_openai(
 }
 
 fn needs_asymmetric_input_type(base_url: &str, model_wire_id: &str) -> bool {
-    let url_l = base_url.to_ascii_lowercase();
-    let model_l = model_wire_id.to_ascii_lowercase();
-    url_l.contains("nvidia.com")
-        || model_l.starts_with("nvidia/")
-        || model_l.contains("nv-embed")
-        || model_l.contains("nemotron")
+    provider_catalog::needs_asymmetric_embedding_input_type(base_url, model_wire_id)
 }
 
 async fn embed_batch_gemini(
@@ -259,7 +262,7 @@ async fn embed_batch_gemini(
     };
     let url = resolve_service_api_url(
         provider,
-        "https://generativelanguage.googleapis.com/v1beta",
+        provider_catalog::protocol_default_base_url(ProviderType::Google),
         &format!("{model_path}:batchEmbedContents"),
     );
     let requests: Vec<Value> = inputs
@@ -383,4 +386,27 @@ fn parse_f32_array(val: Option<&Value>) -> Result<Vec<f32>, LlmError> {
         out.push(f as f32);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::needs_asymmetric_input_type;
+    use mio_model::provider_catalog;
+
+    #[test]
+    fn asymmetric_embedding_detection_delegates_to_provider_catalog() {
+        for (base_url, model_id, expected) in [
+            ("https://proxy.example.com/v1", "custom-nv-embed-v2", true),
+            ("https://proxy.example.com/v1", "Nemotron-Embed-70B", true),
+            ("https://proxy.example.com/v1", "text-embedding-3-large", false),
+            ("https://proxy.example.com/v1", "day0-future-embed-v9", false),
+        ] {
+            let actual = needs_asymmetric_input_type(base_url, model_id);
+            assert_eq!(actual, expected, "unexpected asymmetric flag for {model_id}");
+            assert_eq!(
+                actual,
+                provider_catalog::needs_asymmetric_embedding_input_type(base_url, model_id)
+            );
+        }
+    }
 }

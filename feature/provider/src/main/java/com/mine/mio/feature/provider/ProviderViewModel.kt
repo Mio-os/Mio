@@ -173,7 +173,8 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
             name = template.defaultName,
             type = template.type,
             baseUrl = template.baseUrl,
-            path = template.type.defaultPath,
+            path = template.path.ifBlank { template.type.defaultPath },
+            protocolConfig = template.initialProtocolConfig(),
         )
         viewModelScope.launch {
             try {
@@ -182,7 +183,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                MineLog.w(TAG, "按模板创建提供商失败: template=${template.name}", e)
+                MineLog.w(TAG, "按模板创建提供商失败: template=${template.id}", e)
                 val detail = e.message?.trim().orEmpty()
                 notify(if (detail.isNotEmpty()) "创建失败：$detail" else "创建提供商失败，请重试", AppSnackbarType.Error)
             }

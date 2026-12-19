@@ -5,6 +5,7 @@ import com.mine.mio.core.model.ChatStreamRequest
 import com.mine.mio.core.model.NativeBlock
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.PromptMessage
+import com.mine.mio.core.model.ProviderCatalogGenerated
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.ToolCall
@@ -34,11 +35,10 @@ private val SuccessfulFinishReasons = setOf("STOP")
 // 签名兜底占位值：Gemini 3 必带签名的 functionCall 缺真签名时顶上，避免 400
 private const val SkipSignatureValidator = "skip_thought_signature_validator"
 
-// 是否 Gemini 3+ 系（签名校验、functionCall.id 映射与搜索/工具混用仅对 3+ 生效）
-private val Gemini3PlusPattern = Regex("gemini-(?:[3-9]|\\d{2,})(?:[.-]|$)", RegexOption.IGNORE_CASE)
-
+// 是否 Gemini 3+ 系（签名校验、functionCall.id 映射由单源目录 advisory geminiGeneration 驱动）
 internal fun isGemini3PlusModel(modelId: String): Boolean =
-    Gemini3PlusPattern.containsMatchIn(modelId.removePrefix("models/"))
+    ProviderCatalogGenerated.lookupAdvisoryModelCapability(ProviderType.Google, modelId)
+        .geminiGeneration == "3+"
 
 // Gemini 原生格式：POST {base}{path}/{model}:streamGenerateContent?alt=sse（流自然结束）
 internal object GeminiStreamFormat : ChatStreamFormat {
