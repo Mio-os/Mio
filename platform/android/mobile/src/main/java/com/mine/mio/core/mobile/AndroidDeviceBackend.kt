@@ -127,17 +127,23 @@ class AndroidDeviceBackend(
             val screen = capture.screen()
                 ?: return@withContext DeviceOpResult.Err("视觉通道未就绪，稍等后重试")
             val scaled = downscale(raw)
-            val file = runCatching { writeJpeg(scaled) }
-                .getOrElse { return@withContext DeviceOpResult.Err("截图落盘失败：${it.message}") }
-            DeviceOpResult.Ok(
-                DeviceScreenshot(
-                    fileUri = "file://${file.absolutePath}",
-                    screenWidth = screen.first,
-                    screenHeight = screen.second,
-                    imageWidth = scaled.width,
-                    imageHeight = scaled.height,
-                ),
-            )
+            try {
+                val imageW = scaled.width
+                val imageH = scaled.height
+                val file = runCatching { writeJpeg(scaled) }
+                    .getOrElse { return@withContext DeviceOpResult.Err("截图落盘失败：${it.message}") }
+                DeviceOpResult.Ok(
+                    DeviceScreenshot(
+                        fileUri = "file://${file.absolutePath}",
+                        screenWidth = screen.first,
+                        screenHeight = screen.second,
+                        imageWidth = imageW,
+                        imageHeight = imageH,
+                    ),
+                )
+            } finally {
+                if (scaled !== raw) scaled.recycle()
+            }
         }
     }
 

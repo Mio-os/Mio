@@ -46,20 +46,29 @@ internal class AndroidDevicePrivilegeFallback(
         val pngBytes = capturePngBytes() ?: return@withContext null
         val bitmap = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)
             ?: return@withContext null
-        val screenW = bitmap.width
-        val screenH = bitmap.height
-        val scaled = downscale(bitmap)
-        val file = runCatching { writeJpeg(scaled) }
-            .getOrElse { return@withContext DeviceOpResult.Err("截图落盘失败：${it.message}") }
-        DeviceOpResult.Ok(
-            DeviceScreenshot(
-                fileUri = "file://${file.absolutePath}",
-                screenWidth = screenW,
-                screenHeight = screenH,
-                imageWidth = scaled.width,
-                imageHeight = scaled.height,
-            ),
-        )
+        var scaled: Bitmap? = null
+        try {
+            val screenW = bitmap.width
+            val screenH = bitmap.height
+            val target = downscale(bitmap)
+            scaled = target
+            val imageW = target.width
+            val imageH = target.height
+            val file = runCatching { writeJpeg(target) }
+                .getOrElse { return@withContext DeviceOpResult.Err("截图落盘失败：${it.message}") }
+            DeviceOpResult.Ok(
+                DeviceScreenshot(
+                    fileUri = "file://${file.absolutePath}",
+                    screenWidth = screenW,
+                    screenHeight = screenH,
+                    imageWidth = imageW,
+                    imageHeight = imageH,
+                ),
+            )
+        } finally {
+            if (scaled != null && scaled !== bitmap) scaled.recycle()
+            bitmap.recycle()
+        }
     }
 
     private suspend fun capturePngBytes(): ByteArray? {

@@ -132,15 +132,18 @@ object MarkdownImageAspectCache {
         runCatching {
             file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, "${file.name}.tmp")
-            tmp.bufferedWriter(Charsets.UTF_8).use { writer ->
-                data.forEach { (url, ratio) ->
-                    val safeUrl = url.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
-                    writer.write("$ratio\t$safeUrl\n")
+            try {
+                tmp.bufferedWriter(Charsets.UTF_8).use { writer ->
+                    data.forEach { (url, ratio) ->
+                        val safeUrl = url.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
+                        writer.write("$ratio\t$safeUrl\n")
+                    }
                 }
-            }
-            if (!tmp.renameTo(file)) {
-                tmp.copyTo(file, overwrite = true)
-                tmp.delete()
+                if (!tmp.renameTo(file)) {
+                    tmp.copyTo(file, overwrite = true)
+                }
+            } finally {
+                if (tmp.exists()) runCatching { tmp.delete() }
             }
         }
     }

@@ -171,6 +171,14 @@ class PetPackArchiveTest {
         assertEquals(builtInCount, repo.installed().size)
     }
 
+    @Test fun `parsePetPackDescriptor rejects oversized manifest before reading`() {
+        val oversized = File(temp, "pet.json")
+        oversized.writeBytes(ByteArray(2 * 1024 * 1024 + 1) { ' '.code.toByte() })
+        val err = kotlin.runCatching { parsePetPackDescriptor(oversized) }.exceptionOrNull()
+        assertTrue(err is IllegalArgumentException)
+        assertTrue(err?.message?.contains("上限") == true)
+    }
+
     private fun buildZip(vararg files: Pair<String, String>): ByteArray {
         val bos = ByteArrayOutputStream()
         ZipOutputStream(bos).use { zip ->

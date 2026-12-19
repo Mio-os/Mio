@@ -45,6 +45,7 @@ class MobileCapture {
     fun screen(): Pair<Int, Int>? = if (screenWidth > 0) screenWidth to screenHeight else null
 
     // 服务 onStartCommand 调（API 34+ 须在 startForeground 之后）：建投影回调 + 初始采集面
+    @Synchronized
     fun attach(context: Context, projection: MediaProjection) {
         release()
         this.context = context
@@ -127,14 +128,25 @@ class MobileCapture {
         screenHeight = 0
     }
 
-    // ImageReader RGBA 帧 → Bitmap（行跨度含 padding 时先按跨度假宽拷贝再裁回真宽）
+    // ImageReader RGBA 帧 → Bitmap（行跨度含 padding 时先按跨度假宽拷贝再裁回真宽，并回收临时 Bitmap）
     private fun Image.toBitmap(): Bitmap? = runCatching {
         val plane = planes[0]
         val rowStride = plane.rowStride
         val pixelStride = plane.pixelStride
-        val raw = Bitmap.createBitmap(rowStride / pixelStride, height, Bitmap.Config.ARGB_8888)
-        raw.copyPixelsFromBuffer(plane.buffer)
-        Bitmap.createBitmap(raw, 0, 0, width, height)
+        val paddedW = rowStride / pixelStride
+        val raw = Bitmap.createBitmap(paddedW, height, Bitmap.Config.ARGB_8888)
+        var returnedRaw = false
+        try {
+            raw.copyPixelsFromBuffer(plane.buffer)
+            if (paddedW == width) {
+                returnedRaw = true
+                raw
+            } else {
+                Bitmap.createBitmap(raw, 0, 0, width, height)
+            }
+        } finally {
+            if (!returnedRaw) raw.recycle()
+        }
     }.getOrNull()
 
     // display 级真实尺寸（当前旋转；与前台 App 同视图，不受调用方锁屏方向影响）
