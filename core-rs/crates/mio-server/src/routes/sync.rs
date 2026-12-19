@@ -173,8 +173,8 @@ async fn get_user_avatar(State(state): State<Arc<AppState>>) -> Response {
             }
             builder
                 .body(axum::body::Body::from(bytes))
-                .unwrap()
-                .into_response()
+                .map(IntoResponse::into_response)
+                .unwrap_or_else(|e| internal_error(e.to_string()))
         }
         None => not_found("User avatar not set"),
     }

@@ -1,6 +1,6 @@
 use crate::auth::ServerAuth;
 use crate::event_bus::now_epoch_ms;
-use crate::{attach_protocol_header, not_found, AppState};
+use crate::{attach_protocol_header, internal_error, not_found, AppState};
 use axum::extract::{Query, State};
 use axum::http::header::{
     AUTHORIZATION, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
@@ -458,8 +458,8 @@ async fn auth_lock_avatar_handler(State(st): State<AuthRouterState>) -> Response
             }
             let mut resp = builder
                 .body(axum::body::Body::from(bytes))
-                .unwrap()
-                .into_response();
+                .map(IntoResponse::into_response)
+                .unwrap_or_else(|e| internal_error(e.to_string()));
             attach_protocol_header(&mut resp);
             resp
         }

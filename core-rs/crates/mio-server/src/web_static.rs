@@ -161,13 +161,16 @@ async fn respond_file(path: &Path, head_only: bool, immutable: bool) -> Response
     } else {
         "no-cache"
     };
-    let mut resp = Response::builder()
+    let mut resp = match Response::builder()
         .status(StatusCode::OK)
         .header(CONTENT_TYPE, HeaderValue::from_static(mime))
         .header(CACHE_CONTROL, HeaderValue::from_static(cache))
         .header(CONTENT_LENGTH, content_len.to_string())
         .body(body)
-        .unwrap();
+    {
+        Ok(r) => r,
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    };
     // 禁止浏览器 MIME 嗅探；独立 .svg 强制沙箱 CSP 防脚本执行
     resp.headers_mut()
         .insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));

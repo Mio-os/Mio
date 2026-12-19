@@ -278,8 +278,8 @@ async fn get_plugin_ui_asset(
             .header(CONTENT_SECURITY_POLICY, PLUGIN_UI_ASSET_CSP_HEADER)
             .header(CONTENT_LENGTH, bytes.len().to_string())
             .body(axum::body::Body::from(bytes))
-            .unwrap()
-            .into_response(),
+            .map(IntoResponse::into_response)
+            .unwrap_or_else(|e| internal_error(e.to_string())),
         Ok(Err(e)) => {
             if let Some(msg) = e.strip_prefix(mio_kernel::PLUGIN_UI_DISABLED_PREFIX) {
                 (

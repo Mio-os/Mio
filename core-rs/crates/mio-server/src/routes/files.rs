@@ -11,14 +11,57 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use futures_util::stream;
 use mio_kernel::parse_single_byte_range;
 use mio_model::{ApiError, NameDto, NodeFileStat, NodeFileText, NODE_FILE_READ_MAX_BYTES};
 use serde::Deserialize;
 use std::fs;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{Read, SeekFrom};
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
+
+const STREAM_CHUNK_BYTES: usize = 64 * 1024;
+
+/// 恒定 64 KiB 内存占用的异步流式文件区间读取（供 `/files/raw`、`/media/content`、`/videos/{id}/file`、`/workenvs/{id}/files/raw` 复用），
+/// 避免大文件 / 视频 200 或 206 `bytes=0-` 请求一次性整包读入内存触发 Android LMK / 服务端 OOM。
+pub(crate) async fn stream_file_range(
+    path: PathBuf,
+    start: u64,
+    len: u64,
+) -> std::io::Result<axum::body::Body> {
+    if len == 0 {
+        return Ok(axum::body::Body::empty());
+    }
+    let mut file = tokio::fs::File::open(path).await?;
+    if start > 0 {
+        file.seek(SeekFrom::Start(start)).await?;
+    }
+    let s = stream::try_unfold((file, len), |(mut file, remaining)| async move {
+        if remaining == 0 {
+            return Ok::<Option<(Bytes, (tokio::fs::File, u64))>, std::io::Error>(None);
+        }
+        let to_read = (remaining as usize).min(STREAM_CHUNK_BYTES);
+        let mut buf = vec![0u8; to_read];
+        let n = file.read(&mut buf).await?;
+        if n == 0 {
+            return Ok(None);
+        }
+        buf.truncate(n);
+        Ok(Some((Bytes::from(buf), (file, remaining - n as u64))))
+    });
+    Ok(axum::body::Body::from_stream(s))
+}
+
+/// 读取文件前 32 字节用于安全魔数嗅探（零整包读入内存）。
+pub(crate) async fn read_file_magic_head(path: &FsPath) -> std::io::Result<Vec<u8>> {
+    let mut file = tokio::fs::File::open(path).await?;
+    let mut head = vec![0u8; 32];
+    let n = file.read(&mut head).await?;
+    head.truncate(n);
+    Ok(head)
+}
 
 pub fn file_and_asset_routes() -> Router<Arc<AppState>> {
     Router::new()
@@ -87,8 +130,7 @@ async fn file_text(State(state): State<Arc<AppState>>, Query(q): Query<FileQuery
         return not_found(format!("Text file not accessible: {}", q.path));
     };
     let check_len = buf.len().min(8192);
-    if (!stat.is_text && buf[..check_len].contains(&0))
-        || buf[..check_len].contains(&0)
+    if buf[..check_len].contains(&0)
         || (stat.mime_type.starts_with("image/") && stat.mime_type != "image/svg+xml")
         || stat.mime_type.starts_with("audio/")
         || stat.mime_type.starts_with("video/")
@@ -138,8 +180,8 @@ async fn file_raw(
             .header(ACCEPT_RANGES, "bytes")
             .header(ETAG, &etag)
             .body(axum::body::Body::empty())
-            .unwrap()
-            .into_response();
+            .map(IntoResponse::into_response)
+            .unwrap_or_else(|e| internal_error(e.to_string()));
     }
 
     let (served_mime, force_attachment) = resolve_safe_raw_file_headers(&stat.mime_type);
@@ -156,21 +198,12 @@ async fn file_raw(
                 .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER)
                 .header(CONTENT_RANGE, format!("bytes */{total_len}"))
                 .body(axum::body::Body::empty())
-                .unwrap()
-                .into_response();
+                .map(IntoResponse::into_response)
+                .unwrap_or_else(|e| internal_error(e.to_string()));
         };
-        let len = (end - start + 1) as usize;
-        let path_clone = file.clone();
-        match tokio::task::spawn_blocking(move || -> std::io::Result<Vec<u8>> {
-            let mut f = fs::File::open(path_clone)?;
-            f.seek(SeekFrom::Start(start))?;
-            let mut buf = vec![0u8; len];
-            f.read_exact(&mut buf)?;
-            Ok(buf)
-        })
-        .await
-        {
-            Ok(Ok(buf)) => {
+        let len = end - start + 1;
+        match stream_file_range(file, start, len).await {
+            Ok(body) => {
                 let mut builder = axum::response::Response::builder()
                     .status(StatusCode::PARTIAL_CONTENT)
                     .header(CONTENT_TYPE, served_mime)
@@ -179,18 +212,20 @@ async fn file_raw(
                     .header(ACCEPT_RANGES, "bytes")
                     .header(ETAG, &etag)
                     .header(CONTENT_RANGE, format!("bytes {start}-{end}/{total_len}"))
-                    .header(CONTENT_LENGTH, buf.len().to_string());
+                    .header(CONTENT_LENGTH, len.to_string());
                 if force_attachment {
                     builder = builder.header(CONTENT_DISPOSITION, "attachment");
                 }
-                builder.body(axum::body::Body::from(buf)).unwrap().into_response()
+                builder
+                    .body(body)
+                    .map(IntoResponse::into_response)
+                    .unwrap_or_else(|e| internal_error(e.to_string()))
             }
-            Ok(Err(e)) => internal_error(e.to_string()),
             Err(e) => internal_error(e.to_string()),
         }
     } else {
-        match tokio::fs::read(&file).await {
-            Ok(bytes) => {
+        match stream_file_range(file, 0, total_len).await {
+            Ok(body) => {
                 let mut builder = axum::response::Response::builder()
                     .status(StatusCode::OK)
                     .header(CONTENT_TYPE, served_mime)
@@ -198,14 +233,14 @@ async fn file_raw(
                     .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER)
                     .header(ACCEPT_RANGES, "bytes")
                     .header(ETAG, &etag)
-                    .header(CONTENT_LENGTH, bytes.len().to_string());
+                    .header(CONTENT_LENGTH, total_len.to_string());
                 if force_attachment {
                     builder = builder.header(CONTENT_DISPOSITION, "attachment");
                 }
                 builder
-                    .body(axum::body::Body::from(bytes))
-                    .unwrap()
-                    .into_response()
+                    .body(body)
+                    .map(IntoResponse::into_response)
+                    .unwrap_or_else(|e| internal_error(e.to_string()))
             }
             Err(e) => internal_error(e.to_string()),
         }
@@ -412,8 +447,8 @@ async fn get_assistant_asset(
     }
     builder
         .body(axum::body::Body::from(bytes))
-        .unwrap()
-        .into_response()
+        .map(IntoResponse::into_response)
+        .unwrap_or_else(|e| internal_error(e.to_string()))
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
