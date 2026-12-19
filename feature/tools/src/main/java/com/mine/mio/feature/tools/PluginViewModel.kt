@@ -106,15 +106,17 @@ class PluginViewModel(
 
     fun cancelInstall() {
         if (_installing.value) return
-        val staged = _staged.value
-        if (staged != null) {
+        val staged = _staged.value ?: return
+        _staged.value = null
+        viewModelScope.launch {
             try {
-                pluginManager.cancelStaged(staged)
+                withContext(io) { pluginManager.cancelStaged(staged) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "清理暂存插件目录失败: id=${staged.manifest.id}", e)
             }
         }
-        _staged.value = null
     }
 
     fun setEnabled(id: String, enabled: Boolean) {
@@ -141,6 +143,10 @@ class PluginViewModel(
                 _error.value = e.message?.takeIf { it.isNotBlank() } ?: "卸载插件失败"
             }
         }
+    }
+
+    fun reportError(message: String) {
+        _error.value = message.takeIf { it.isNotBlank() } ?: "导入插件失败"
     }
 
     fun dismissError() {

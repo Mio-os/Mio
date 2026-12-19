@@ -125,11 +125,14 @@ internal fun McpServerExtrasContent(
                     onOpen = { res ->
                         scope.launch {
                             busyPreview = true
-                            val result = onReadResource(res.uri)
-                            busyPreview = false
-                            previewTitle = res.name
-                            previewBadge = res.mimeType
-                            previewText = result.getOrElse { "读取失败：${it.message}" }.ifBlank { "（空内容）" }
+                            try {
+                                val result = onReadResource(res.uri)
+                                previewTitle = res.name
+                                previewBadge = res.mimeType
+                                previewText = result.getOrElse { "读取失败：${it.message}" }.ifBlank { "（空内容）" }
+                            } finally {
+                                busyPreview = false
+                            }
                         }
                     },
                 )
@@ -139,16 +142,19 @@ internal fun McpServerExtrasContent(
                     onReadFile = { skill, file ->
                         scope.launch {
                             busyPreview = true
-                            val uri = resolveSkillFileUri(skill.uri, file.path)
-                            val result = onReadSkillFile(uri, file.sha256)
-                            busyPreview = false
-                            previewTitle = "${skill.name} / ${file.path}"
-                            result.onSuccess { ok ->
-                                previewBadge = if (ok.verified) "SHA-256 校验通过 · ${ok.sha256.take(12)}" else "已读取（无预期哈希）"
-                                previewText = ok.text.ifBlank { "（空文件）" }
-                            }.onFailure { err ->
-                                previewBadge = "校验或读取失败"
-                                previewText = err.message ?: "未知错误"
+                            try {
+                                val uri = resolveSkillFileUri(skill.uri, file.path)
+                                val result = onReadSkillFile(uri, file.sha256)
+                                previewTitle = "${skill.name} / ${file.path}"
+                                result.onSuccess { ok ->
+                                    previewBadge = if (ok.verified) "SHA-256 校验通过 · ${ok.sha256.take(12)}" else "已读取（无预期哈希）"
+                                    previewText = ok.text.ifBlank { "（空文件）" }
+                                }.onFailure { err ->
+                                    previewBadge = "校验或读取失败"
+                                    previewText = err.message ?: "未知错误"
+                                }
+                            } finally {
+                                busyPreview = false
                             }
                         }
                     },
@@ -327,19 +333,22 @@ private fun McpPromptRenderDialog(
                     scope.launch {
                         rendering = true
                         errText = null
-                        onRender(argMap.toMap()).onSuccess { res ->
-                            renderedText = res.messages.joinToString("\n\n") { m ->
-                                val body = when (val c = m.content) {
-                                    is JsonPrimitive -> c.contentOrNull ?: c.toString()
-                                    is JsonObject -> (c["text"] as? JsonPrimitive)?.contentOrNull ?: c.toString()
-                                    else -> c.toString()
-                                }
-                                "[${m.role}]\n$body"
-                            }.ifBlank { "（无消息内容）" }
-                        }.onFailure { err ->
-                            errText = err.message ?: "渲染失败"
+                        try {
+                            onRender(argMap.toMap()).onSuccess { res ->
+                                renderedText = res.messages.joinToString("\n\n") { m ->
+                                    val body = when (val c = m.content) {
+                                        is JsonPrimitive -> c.contentOrNull ?: c.toString()
+                                        is JsonObject -> (c["text"] as? JsonPrimitive)?.contentOrNull ?: c.toString()
+                                        else -> c.toString()
+                                    }
+                                    "[${m.role}]\n$body"
+                                }.ifBlank { "（无消息内容）" }
+                            }.onFailure { err ->
+                                errText = err.message ?: "渲染失败"
+                            }
+                        } finally {
+                            rendering = false
                         }
-                        rendering = false
                     }
                 },
             ) { Text(if (rendering) "渲染中…" else "试渲染") }
