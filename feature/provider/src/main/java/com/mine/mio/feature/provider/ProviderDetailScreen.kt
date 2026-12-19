@@ -70,5 +70,6 @@ fun ProviderDetailScreen(
             }
         },
         onRetryFetchModels = viewModel::onRefreshModels,
+        onProtocolConfigChange = viewModel::onProtocolConfigChange,
     )
 }

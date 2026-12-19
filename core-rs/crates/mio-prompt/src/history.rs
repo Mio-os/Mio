@@ -558,7 +558,7 @@ mod tests {
             false,
             true,
         );
-        let same = history_from_timeline_for_target(&[msg.clone()], &same_ctx);
+        let same = history_from_timeline_for_target(std::slice::from_ref(&msg), &same_ctx);
         assert_eq!(same.len(), 1);
         assert_eq!(same[0].native_blocks.len(), 1);
         assert_eq!(same[0].block_order, vec![BlockKind::Native, BlockKind::Text]);
