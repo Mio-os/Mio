@@ -1,12 +1,13 @@
 use sha2::{Digest, Sha256};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const DIR_NAME: &str = "part_blobs";
 pub const SENTINEL_PREFIX: &str = "mio-blob://v1/";
 pub const OVERFLOW_THRESHOLD_CHARS: usize = 131_072;
 pub const PREVIEW_MAX_CHARS: usize = 2_048;
+const MAX_BLOB_READ_BYTES: u64 = 32 * 1024 * 1024;
 const BLOB_EXT: &str = ".utf8";
 const SHA256_HEX_LEN: usize = 64;
 
@@ -64,9 +65,20 @@ impl MessagePartBlobStore {
             return stored.to_string();
         };
         let file = self.blob_file(&hash);
-        if file.is_file() {
-            if let Ok(full) = fs::read_to_string(&file) {
-                return full;
+        if let Ok(f) = fs::File::open(&file) {
+            let mut raw = Vec::new();
+            if f.take(MAX_BLOB_READ_BYTES + 1).read_to_end(&mut raw).is_ok() {
+                if raw.len() as u64 <= MAX_BLOB_READ_BYTES {
+                    if let Ok(full) = String::from_utf8(raw) {
+                        return full;
+                    }
+                } else {
+                    tracing::warn!(
+                        hash = %hash,
+                        cap_bytes = MAX_BLOB_READ_BYTES,
+                        "message part blob exceeded safety cap, falling back to preview"
+                    );
+                }
             }
         }
         extract_preview(stored).to_string()
@@ -78,17 +90,17 @@ impl MessagePartBlobStore {
 
     fn write_atomic(&self, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
         fs::create_dir_all(&self.root_dir)?;
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
         let tmp_name = format!(
-            "{}.tmp.{}.{nanos}",
+            "{}.tmp.{}.{}",
             target.file_name().and_then(|s| s.to_str()).unwrap_or("blob"),
-            std::process::id()
+            std::process::id(),
+            uuid::Uuid::new_v4()
         );
         let tmp = self.root_dir.join(tmp_name);
-        fs::write(&tmp, bytes)?;
+        if let Err(err) = fs::write(&tmp, bytes) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
+        }
         if let Err(err) = fs::rename(&tmp, target) {
             let _ = fs::remove_file(&tmp);
             return Err(err);
