@@ -517,7 +517,7 @@ async fn send_json_post(
             body: (!detail.is_empty()).then_some(detail),
         });
     }
-    resp.json::<Value>()
+    resp.json_capped::<Value>(64 * 1024 * 1024)
         .await
         .map_err(|e| LlmError::Protocol(format!("解析多模态 JSON 响应失败：{e}")))
 }
