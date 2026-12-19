@@ -213,10 +213,44 @@ export function WorkspaceSwitcherBar({
       return;
     }
     const targetId = avatarTargetId;
+    const capturedNodeId = useNodeStore.getState().activeNodeId;
     const reader = new FileReader();
     reader.onload = () => {
-      const dataUrl = typeof reader.result === "string" ? reader.result : "";
-      if (dataUrl) onUpdateWorkspaceAvatar(targetId, dataUrl);
+      if (useNodeStore.getState().activeNodeId !== capturedNodeId) return;
+      const raw = typeof reader.result === "string" ? reader.result : "";
+      if (!raw) return;
+      if (file.size <= 256 * 1024 || file.type === "image/gif") {
+        onUpdateWorkspaceAvatar(targetId, raw);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        if (useNodeStore.getState().activeNodeId !== capturedNodeId) return;
+        if (img.width <= 0 || img.height <= 0) {
+          onUpdateWorkspaceAvatar(targetId, raw);
+          return;
+        }
+        const maxEdge = 256;
+        const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          onUpdateWorkspaceAvatar(targetId, raw);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        onUpdateWorkspaceAvatar(targetId, canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => {
+        if (useNodeStore.getState().activeNodeId === capturedNodeId) {
+          onUpdateWorkspaceAvatar(targetId, raw);
+        }
+      };
+      img.src = raw;
     };
     reader.onerror = () => {
       showToast("读取工作区头像图片失败", "error");
