@@ -593,7 +593,7 @@ mod tests {
     fn read_lossy_line_bounded_survives_non_utf8_and_oversized_lines() {
         let mut raw = Vec::new();
         raw.extend_from_slice(b"warn \xff\xfe gbk-bytes\r\n");
-        raw.extend_from_slice(&vec![b'A'; 128]);
+        raw.extend_from_slice(&[b'A'; 128]);
         raw.extend_from_slice(b"\n");
         raw.extend_from_slice(b"MIO_READY {\"ok\":true}\n");
 
