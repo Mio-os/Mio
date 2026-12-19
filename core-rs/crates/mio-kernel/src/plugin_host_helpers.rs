@@ -567,13 +567,24 @@ pub(crate) fn emit_plugin_write_invalidate(
             send(invalidate_scopes::MESSAGES, first_id);
             send(invalidate_scopes::SESSIONS, None);
         }
-        "__mio_assistants_create" | "__mio_assistants_update" | "__mio_assistants_delete" => {
+        "__mio_assistants_create" | "__mio_assistants_update" => {
             send(invalidate_scopes::ASSISTANTS, first_id);
+        }
+        "__mio_assistants_delete" => {
+            send(invalidate_scopes::ASSISTANTS, first_id);
+            send(invalidate_scopes::SESSIONS, None);
+            send(invalidate_scopes::REGEX, None);
         }
         "__mio_presets_upsert" | "__mio_presets_delete" => {
             send(invalidate_scopes::PRESETS, first_id);
         }
-        "__mio_settings_update" => send(invalidate_scopes::CONFIG, None),
+        "__mio_settings_update" => {
+            send(invalidate_scopes::CONFIG, None);
+            send(invalidate_scopes::SESSIONS, None);
+        }
+        "__mio_agent_compact" => {
+            send(invalidate_scopes::MESSAGES, first_id);
+        }
         "__mio_media_import_image" | "__mio_media_delete" => {
             send(invalidate_scopes::MEDIA, first_id);
         }

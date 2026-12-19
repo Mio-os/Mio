@@ -326,8 +326,8 @@ async fn handle_agent_llm_bridges(
                 .and_then(|s| serde_json::from_str(s).ok())
                 .unwrap_or_else(|| json!({}));
             let parts = crate::plugin_host_domain::parse_agent_send_parts(&input)?;
-            let pid = kernel.enqueue_steer(&sid, parts, "external").await;
-            Ok(Some(json!({ "ok": true, "queued": true, "pendingId": pid }).to_string()))
+            let queued = kernel.enqueue_steer(&sid, parts, "external").await;
+            Ok(Some(json!({ "ok": queued, "queued": queued }).to_string()))
         }
         "__mio_agent_regenerate" => {
             let sid = req_arg(args, 0, "sessionId")?;
@@ -358,7 +358,10 @@ async fn handle_agent_llm_bridges(
             if let Some(ref rid) = run_id {
                 crate::plugin_host_domain::record_plugin_run_owner(rid, plugin_id);
             }
-            Ok(Some(json!({ "ok": true, "started": true, "runId": run_id }).to_string()))
+            let started = run_id.is_some();
+            Ok(Some(
+                json!({ "ok": started, "started": started, "runId": run_id }).to_string(),
+            ))
         }
         "__mio_agent_compact" => {
             let sid = req_arg(args, 0, "sessionId")?;
