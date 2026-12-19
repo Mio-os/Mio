@@ -1,6 +1,6 @@
 # 架构边界与存储规则
 
-> **状态**：CANONICAL · **最后核对**：2026-12-15 · **覆盖范围**：Rust / JVM / Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-20 · **覆盖范围**：Rust / Android / Desktop
 
 本指南规定跨领地依赖红线、数据安全基线与多节点隔离约束；全局拓扑见 [ARCHITECTURE.md](../../ARCHITECTURE.md)。
 
@@ -10,10 +10,9 @@
 
 校验命令：`./gradlew architectureBoundaryGate`（JVM/Android）、`cd desktop; pnpm check`（Desktop）。
 
-- **无头公共核（`core/*`、`core-rs/crates/*`）**：
-  - `core:model` 零内部依赖；`core:database` 不依赖 `core:model`；`core:domain` 只依赖 `core:model` 并暴露统一总门面 `MioApi`。
-  - `core/*` 与 `:server` 严禁依赖 `client/*`、`platform/*`、`feature/*` 或任何 Android / UI 类型。
-  - `core:assembly` 位于全部纯 JVM `core/*` 上方，仅供 `:app` 与 `:server` 装配复用。
+- **无头公共核（`core-rs/crates/*`）与 Android 契约/远端客户层（`core/*`）**：
+  - `core:model` 零内部依赖；`core:domain` 只依赖 `core:model` 并暴露统一客户端总门面 `MioApi`；`core:remote` 负责 HTTP/SSE 远端传输与多节点隔离。
+  - `core/*` 严禁依赖 `client/*`、`platform/*`、`feature/*` 或任何 Android UI 类型（旧 JVM 后端核 18 个模块已物理退役，Rust `core-rs/crates/*` 为唯一正式后端真核）。
   - `core-rs/crates/*` 严禁 OS 业务分支，全部平台能力通过 `mio-tools::PlatformAdapters` 注入。
 - **Android 端（`client/*`、`feature/*`、`app/`）**：
   - `feature/*` 只依赖 `core:domain`、`core:model` 与许可的 `client/*`；**严禁 `feature` 间互依赖、严禁依赖 `:app`**。
@@ -26,15 +25,15 @@
 
 ## 2. 数据库与存储五档判据
 
-### 2.1 Beta 五库迁移铁律
-- 全 5 个 SQLite 库（`mio.db` / `usage.db` / `knowledge.db` / `memory.db` / `runtime.db`，均启 `foreign_keys=ON`、`WAL`、`synchronous=NORMAL`、`busy_timeout=5000`）已锁定正式 Beta 基线并**移除破坏性清库回退**。
-- 任何 schema 变更必须递增版本号、编写正式 `Migration` 并通过迁移单测；Rust `mio-db` 与 JVM Room 保持表结构与 `room_master_table` 字节级互通。
+### 2.1 三库正式迁移铁律
+- 全 3 个 Rust SQLite 库（`mio.db` / `knowledge.db` / `memory.db`，均启 `foreign_keys=ON`、`WAL`、`synchronous=NORMAL`、`busy_timeout=5000`）已锁定正式基线并**严禁静默清库回退**。
+- 任何 schema 变更必须递增版本号、编写正式幂等 `Migration` 并通过迁移单测（表结构与列定义受 `sqlite_columns_golden.json` 与 `contractGate` 机械锁死）。
 
 ### 2.2 存储五档判据树（新增落盘物前必过）
 ```text
 这份数据丢了，用户能无感自愈吗？
 ├─ 不能（丢了即丢用户数据）⇒【真相】
-│   ├─ 结构化 / 需事务 / 需关系查询   → 主库 SQLite（core:database / mio-db）
+│   ├─ 结构化 / 需事务 / 需关系查询   → 主库 SQLite（core-rs/crates/mio-db）
 │   └─ 纯客户端本机 UI 偏好           → client:datastore / 桌面本地配置
 └─ 能（可由真相重算或重建）⇒【派生】
     ├─ 首帧同步防闪                   → 同步镜像（client:datastore Mirror）

@@ -171,6 +171,40 @@
       ]
     },
     {
+      "path": "docs/architecture/creation-media-and-voice.md",
+      "domain": "多模态创作、媒体存储与语音链路（按功能文件簇映射）",
+      "codePrefixes": [
+        "core-rs/crates/mio-kernel/src/creation.rs",
+        "core-rs/crates/mio-kernel/src/media_resolve.rs",
+        "core-rs/crates/mio-llm/src/voice_asr.rs",
+        "core-rs/crates/mio-llm/src/voice_tts.rs",
+        "platform/android/audio",
+        "feature/creation",
+        "desktop/src/features/creation"
+      ]
+    },
+    {
+      "path": "docs/architecture/desktop-shell-and-stores.md",
+      "domain": "桌面端外壳、Zustand 状态簇与 19 项架构门禁（按功能文件簇映射）",
+      "codePrefixes": [
+        "desktop/src-tauri/src",
+        "desktop/src/shell",
+        "desktop/src/store",
+        "desktop/src/features",
+        "desktop/scripts"
+      ]
+    },
+    {
+      "path": "docs/architecture/android-feature-modules-and-di.md",
+      "domain": "Android 应用壳、共享客户端组件与 25 个自治业务模块（按功能文件簇映射）",
+      "codePrefixes": [
+        "app/src/main/java/com/mine/mio",
+        "client",
+        "feature",
+        "platform/android"
+      ]
+    },
+    {
       "path": "docs/specs/api-and-protocol.md",
       "domain": "Client-Server 协议与 API 契约",
       "codePrefixes": [

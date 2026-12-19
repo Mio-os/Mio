@@ -24,9 +24,9 @@
 
 1. **能力词典（19 项 = 13 通用核心 + 6 平台插头）**：精确枚举见 [contracts.json](contracts.json)；三端权威代码位置：
    - Rust：[mio-model/src/protocol.rs](../../core-rs/crates/mio-model/src/protocol.rs)
-   - JVM：[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/ServerProtocol.kt)
+   - Kotlin 客户端：[ServerProtocol.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/ServerProtocol.kt)
    - Desktop：[capabilities.ts](../../desktop/src/api/capabilities.ts)
-2. **核心线协议字面量红线**（经 `contractGate` 锁死，严禁双核自造别名）：
+2. **核心线协议字面量红线**（经 `contractGate` 锁死，严禁各端自造别名）：
    - `backgroundJobState`：全小写 `running` / `finished` / `failed` / `cancelled`；
    - `sessionStorageAccess`（`/sessions/{id}/permission-env`）：`NONE` / `SHARED` / `SHARED_UNAVAILABLE`；
    - `toolApproval`：`ALLOW` / `ASK` / `DENY`；
