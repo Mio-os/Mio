@@ -130,6 +130,10 @@ private fun rememberPetPreviewState(store: PetPackStore, packPath: String?, acti
             MineLog.w("Pets", "加载桌宠预览动画包失败: path=$packPath", e)
             null
         }
+        if (!isActive) {
+            next?.recycle()
+            return@LaunchedEffect
+        }
         val old = loaded
         // 先切断旧帧引用再回收旧 Bitmap，避免 Android 10 HWUI 在过渡帧绘制已 recycle 位图崩溃
         val initialFrame = next?.clipFor(PetClipId.Idle)?.frames?.firstOrNull()

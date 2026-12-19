@@ -33,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.pets.engine.PetSpriteFrameState
 import com.mine.mio.core.pets.pack.LoadedPetPack
 import com.mine.mio.core.pets.pack.PetClipId
@@ -58,14 +60,28 @@ internal fun PetPackActionsSheet(
     var frameState by remember(pack.path) { mutableStateOf(PetSpriteFrameState<Bitmap>()) }
 
     LaunchedEffect(pack.path) {
-        val next = runCatching { loadPack(pack.path) }.getOrNull()
+        val next = runSuspendCatching { loadPack(pack.path) }
+            .onFailure { MineLog.w("Pets", "加载桌宠动作包失败: path=${pack.path}", it) }
+            .getOrNull()
+        if (!isActive) {
+            next?.recycle()
+            return@LaunchedEffect
+        }
         val old = loaded
+        // 先切断旧帧引用再回收旧 Bitmap，避免 Android 10 HWUI 在过渡帧绘制已 recycle 位图崩溃
+        val initialFrame = next?.clipFor(PetClipId.Idle)?.frames?.firstOrNull()
+        frameState = if (initialFrame != null) {
+            PetSpriteFrameState(initialFrame, PetClipId.Idle, revision = frameState.revision + 1)
+        } else {
+            PetSpriteFrameState(revision = frameState.revision + 1)
+        }
         loaded = next
         activeClip = PetClipId.Idle
         old?.recycle()
     }
     DisposableEffect(pack.path) {
         onDispose {
+            frameState = PetSpriteFrameState(revision = frameState.revision + 1)
             loaded?.recycle()
             loaded = null
         }
@@ -73,6 +89,7 @@ internal fun PetPackActionsSheet(
     LaunchedEffect(loaded, activeClip, playNonce) {
         val current = loaded ?: return@LaunchedEffect
         val clip = current.clipFor(activeClip)
+        if (clip.frames.isEmpty()) return@LaunchedEffect
         var idx = 0
         var rev = frameState.revision
         while (isActive) {

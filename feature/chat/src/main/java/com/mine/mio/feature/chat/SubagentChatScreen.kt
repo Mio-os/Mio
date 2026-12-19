@@ -19,7 +19,9 @@ import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.StartupSnapshot
 import com.mine.mio.feature.chat.navigation.SessionConfigRoute
@@ -53,7 +55,9 @@ fun SubagentChatScreen(
     val scope = rememberCoroutineScope()
 
     val session by produceState<ChatSession?>(null, subagentId) {
-        value = runCatching { sessions.getById(subagentId) }.getOrNull()
+        value = runSuspendCatching { sessions.getById(subagentId) }
+            .onFailure { MineLog.w("SubagentChat", "加载子代理会话失败: id=$subagentId", it) }
+            .getOrNull()
     }
     val current = session
     if (current == null) {

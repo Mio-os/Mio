@@ -296,12 +296,14 @@ internal class ChatGenerationHost(
                     if (replyId != null) {
                         store.finishReply(update.sessionId, replyId)
                         if (scopedSessionId == null) {
-                            runCatching {
+                            com.mine.mio.core.domain.coroutines.runSuspendCatching {
                                 val prefs = settingsRepo.preferenceSettingsSnapshot()
                                 if (prefs.markdown) finalMarkdown.complete(update.sessionId, replyId, update.parts, prefs.latex)
                                 if (!prefs.liveUpdateNotification) {
                                     notifier.notifyDone(update.sessionId, update.parts)
                                 }
+                            }.onFailure { err ->
+                                MineLog.w("ChatGenerationHost", "兼容路径终态 Markdown 缓存或通知收尾失败", err)
                             }
                         }
                     } else if (update.reconcileIdle && !commands.busy(update.sessionId)) {

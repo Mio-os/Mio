@@ -10,7 +10,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.NodeFileRepository
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.R
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -40,9 +42,11 @@ internal fun rememberChatFileOpener(): (path: String, displayName: String) -> Un
                     return@launch
                 }
                 val stat = cachedAttachmentMetadata(repo.scopeNodeId, path)
-                    ?: runCatching { repo.stat(path) }.getOrNull()?.let {
-                        cacheAttachmentMetadata(repo.scopeNodeId, path, it)
-                    }
+                    ?: runSuspendCatching { repo.stat(path) }
+                        .onFailure { MineLog.w("ChatFileOpener", "读取文件元信息失败: path=$path", it) }
+                        .getOrNull()?.let {
+                            cacheAttachmentMetadata(repo.scopeNodeId, path, it)
+                        }
                 if (stat == null) {
                     Toast.makeText(context, context.getString(R.string.chat_file_read_failed), Toast.LENGTH_SHORT).show()
                     return@launch
@@ -51,7 +55,9 @@ internal fun rememberChatFileOpener(): (path: String, displayName: String) -> Un
                     openInApp(path, displayName.ifBlank { stat.name })
                     return@launch
                 }
-                val localFile = runCatching { repo.openLocalCopy(path) }.getOrNull()
+                val localFile = runSuspendCatching { repo.openLocalCopy(path) }
+                    .onFailure { MineLog.w("ChatFileOpener", "获取本地文件副本失败: path=$path", it) }
+                    .getOrNull()
                 if (localFile == null) {
                     Toast.makeText(context, context.getString(R.string.chat_file_open_failed), Toast.LENGTH_SHORT).show()
                     return@launch
