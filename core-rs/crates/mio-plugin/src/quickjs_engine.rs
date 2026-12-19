@@ -210,7 +210,7 @@ impl QuickJsPluginRuntime {
         }
         let _ = self.evict_idle();
         let granted = granted_bridge_names(permissions);
-        let fp = compute_fingerprint(script, &granted);
+        let fp = compute_fingerprint(script, &granted, permissions);
         let now_ms = self.now_rel_ms();
 
         if let Ok(guard) = self.isolates.lock() {
@@ -711,12 +711,23 @@ fn is_forbidden_handler_name(name: &str) -> bool {
         )
 }
 
-fn compute_fingerprint(script: &str, granted: &BTreeSet<String>) -> String {
+fn compute_fingerprint(script: &str, granted: &BTreeSet<String>, permissions: &[String]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(script.as_bytes());
     hasher.update(b"\0");
     for g in granted {
         hasher.update(g.as_bytes());
+        hasher.update(b",");
+    }
+    // 同时把规范化后的细粒度权限列表纳入指纹：避免 `http` 降权为 `http:a.com` 时命中旧 Isolate 闭包缓存
+    hasher.update(b"\0");
+    let normalized_perms: BTreeSet<String> = permissions
+        .iter()
+        .map(|p| p.trim().to_ascii_lowercase())
+        .filter(|p| !p.is_empty())
+        .collect();
+    for p in normalized_perms {
+        hasher.update(p.as_bytes());
         hasher.update(b",");
     }
     format!("{:x}", hasher.finalize())
@@ -893,5 +904,63 @@ mod pool_tests {
         assert!(cerr.contains("取消"), "expected cancel error, got: {cerr}");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn scoped_permission_change_invalidates_cached_isolate() {
+        struct EchoPermsDispatcher;
+
+        #[async_trait::async_trait]
+        impl PluginHostDispatcher for EchoPermsDispatcher {
+            async fn call_bridge(
+                &self,
+                _plugin_id: &str,
+                permissions: &[String],
+                bridge_name: &str,
+                _args: Vec<String>,
+            ) -> Result<Option<String>, String> {
+                if bridge_name == "__mio_http_request" {
+                    return Ok(Some(
+                        serde_json::json!({
+                            "ok": true,
+                            "status": 200,
+                            "headers": {},
+                            "body": permissions.join("|")
+                        })
+                        .to_string(),
+                    ));
+                }
+                Ok(Some("ok".to_string()))
+            }
+        }
+
+        let rt = QuickJsPluginRuntime::new(Arc::new(EchoPermsDispatcher));
+        let script = r#"
+            module.exports = {
+                probe: async () => {
+                    const r = await mio.http.request({ url: "https://api.example.com" });
+                    return r.body;
+                }
+            };
+        "#;
+        let args = Map::new();
+
+        let opts_wide = PluginInvokeOptions::basic("perm-scope-plugin", vec!["http".to_string()]);
+        let out_wide = rt
+            .invoke_script_handler(script, "probe", &args, &json!({}), &opts_wide)
+            .await
+            .expect("wide http call must succeed");
+        assert_eq!(out_wide, "http");
+
+        // 同脚本、同 bridge 集合（均为 __mio_http_request），但细粒度白名单收窄后必须立刻击穿缓存重建 Isolate
+        let opts_narrow = PluginInvokeOptions::basic(
+            "perm-scope-plugin",
+            vec!["http:only.example.com".to_string()],
+        );
+        let out_narrow = rt
+            .invoke_script_handler(script, "probe", &args, &json!({}), &opts_narrow)
+            .await
+            .expect("narrow http call must succeed with updated perms");
+        assert_eq!(out_narrow, "http:only.example.com");
     }
 }

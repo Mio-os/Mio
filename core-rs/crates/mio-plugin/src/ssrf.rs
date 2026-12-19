@@ -1,15 +1,61 @@
-//! 插件出站网络 SSRF 防护（字面量 IP / 域名、IPv4-mapped IPv6、DNS 解析复核与云元数据硬拦）。
+//! 插件出站网络 SSRF 防护（字面量 IP / 域名、IPv4-mapped/compatible/NAT64 IPv6、DNS 解析复核与云元数据硬拦）。
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-/// 任何场景（即使插件显式声明主机白名单）也永久禁止访问的地址：未指定、链路本地/云元数据、广播、组播。
+pub(crate) fn normalize_ssrf_host(host: &str) -> String {
+    host.trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim_end_matches('.')
+        .to_ascii_lowercase()
+}
+
+fn strip_zone_id(normalized: &str) -> &str {
+    normalized.split('%').next().unwrap_or(normalized)
+}
+
+fn unwrap_ipv6_embedded_ipv4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
+    if let Some(v4) = v6.to_ipv4_mapped() {
+        return Some(v4);
+    }
+    let s = v6.segments();
+    // IPv4-compatible IPv6（如 `::127.0.0.1`、`::169.254.169.254`）；排除 `::` 与 `::1` 由 IPv6 自身语义处理
+    if s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0 {
+        let [a, b] = s[6].to_be_bytes();
+        let [c, d] = s[7].to_be_bytes();
+        if !(a == 0 && b == 0 && c == 0 && d <= 1) {
+            return Some(Ipv4Addr::new(a, b, c, d));
+        }
+    }
+    // RFC 6052 Well-Known NAT64 (`64:ff9b::/96`) 与 RFC 8215 本地 NAT64 (`64:ff9b:1::/48` 末尾 32 位嵌 IPv4)
+    if s[0] == 0x0064
+        && s[1] == 0xff9b
+        && (s[2] == 0 || s[2] == 0x0001)
+        && s[3] == 0
+        && s[4] == 0
+        && s[5] == 0
+    {
+        let [a, b] = s[6].to_be_bytes();
+        let [c, d] = s[7].to_be_bytes();
+        return Some(Ipv4Addr::new(a, b, c, d));
+    }
+    None
+}
+
+/// 任何场景（即使插件显式声明主机白名单）也永久禁止访问的地址：未指定/本网段 `0.0.0.0/8`、保留段 `240.0.0.0/4`、链路本地/云元数据、广播、组播。
 pub(crate) fn is_always_blocked_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
-            v4.is_unspecified() || v4.is_link_local() || v4.is_broadcast() || v4.is_multicast()
+            let o = v4.octets();
+            v4.is_unspecified()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || o[0] == 0
+                || o[0] >= 240
         }
         IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
+            if let Some(v4) = unwrap_ipv6_embedded_ipv4(v6) {
                 return is_always_blocked_ip(IpAddr::V4(v4));
             }
             v6.is_unspecified() || v6.is_multicast() || (v6.segments()[0] & 0xffc0) == 0xfe80
@@ -17,7 +63,7 @@ pub(crate) fn is_always_blocked_ip(ip: IpAddr) -> bool {
     }
 }
 
-/// 回环与私网地址（127/8、10/8、172.16/12、192.168/16、CGNAT 100.64/10、::1、ULA fc00::/7）。
+/// 回环与私网地址（127/8、10/8、172.16/12、192.168/16、CGNAT 100.64/10、::1、ULA fc00::/7、RFC 8215 64:ff9b:1::/48）。
 /// 仅当插件清单显式声明该精确主机白名单（如 `http:127.0.0.1`，安装围栏可见）时允许；泛通配 `"http"` 一律拦截。
 pub(crate) fn is_private_or_loopback_ip(ip: IpAddr) -> bool {
     match ip {
@@ -29,23 +75,26 @@ pub(crate) fn is_private_or_loopback_ip(ip: IpAddr) -> bool {
                 || (o[0] == 100 && (o[1] & 0xc0) == 64)
         }
         IpAddr::V6(v6) => {
-            if let Some(v4) = v6.to_ipv4_mapped() {
-                return is_private_or_loopback_ip(IpAddr::V4(v4));
+            if let Some(v4) = unwrap_ipv6_embedded_ipv4(v6) {
+                if is_private_or_loopback_ip(IpAddr::V4(v4)) {
+                    return true;
+                }
             }
-            v6.is_loopback() || (v6.segments()[0] & 0xfe00) == 0xfc00
+            let s = v6.segments();
+            v6.is_loopback()
+                || (s[0] & 0xfe00) == 0xfc00
+                || (s[0] == 0x0064 && s[1] == 0xff9b && s[2] == 0x0001)
         }
     }
 }
 
 pub(crate) fn check_literal_host_ssrf(host: &str, explicitly_named_host: bool) -> Result<(), String> {
-    let bare = host
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .trim_end_matches('.');
+    let bare = normalize_ssrf_host(host);
     if bare.is_empty() {
         return Err("SSRF 防护已拦截空主机名".to_string());
     }
-    if let Ok(ip) = bare.parse::<IpAddr>() {
+    let bare_ip = strip_zone_id(&bare);
+    if let Ok(ip) = bare_ip.parse::<IpAddr>() {
         if is_always_blocked_ip(ip) {
             return Err(format!("SSRF 防护已拦截链路本地/云元数据地址：{bare}"));
         }
@@ -56,11 +105,20 @@ pub(crate) fn check_literal_host_ssrf(host: &str, explicitly_named_host: bool) -
         }
         return Ok(());
     }
+    let is_always_blocked_name = bare == "metadata.google.internal"
+        || bare.ends_with(".metadata.google.internal")
+        || bare == "metadata.goog"
+        || bare.ends_with(".metadata.goog")
+        || bare == "instance-data";
+    if is_always_blocked_name {
+        return Err(format!("SSRF 防护已拦截云元数据域名：{bare}"));
+    }
     let is_local_name = bare == "localhost"
+        || bare == "localhost.localdomain"
         || bare.ends_with(".localhost")
-        || bare == "metadata.google.internal";
-    if is_local_name && (!explicitly_named_host || bare == "metadata.google.internal") {
-        return Err(format!("SSRF 防护已拦截本机/云元数据域名：{bare}"));
+        || bare.ends_with(".local");
+    if is_local_name && !explicitly_named_host {
+        return Err(format!("SSRF 防护已拦截本机/局域网域名：{bare}"));
     }
     Ok(())
 }
@@ -93,11 +151,8 @@ pub(crate) async fn validate_resolved_dns_ssrf(
     permissions: &[String],
     perm_key: &str,
 ) -> Result<(), String> {
-    let host = url.host_str().unwrap_or("").to_ascii_lowercase();
-    let bare = host
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .trim_end_matches('.');
+    let host = url.host_str().unwrap_or("");
+    let bare = normalize_ssrf_host(host);
     if bare.is_empty() {
         return Err("SSRF 防护已拦截空主机名".to_string());
     }
@@ -106,17 +161,17 @@ pub(crate) async fn validate_resolved_dns_ssrf(
         p.trim()
             .to_ascii_lowercase()
             .strip_prefix(&key_prefix)
-            .is_some_and(|d| d.trim().trim_end_matches('.') == bare)
+            .is_some_and(|d| normalize_ssrf_host(d) == bare)
     });
-    if bare.parse::<IpAddr>().is_ok() {
-        return check_literal_host_ssrf(&host, explicitly_named);
+    if strip_zone_id(&bare).parse::<IpAddr>().is_ok() {
+        return check_literal_host_ssrf(host, explicitly_named);
     }
-    check_literal_host_ssrf(&host, explicitly_named)?;
+    check_literal_host_ssrf(host, explicitly_named)?;
     let port = url.port_or_known_default().unwrap_or(80);
-    let lookup = tokio::net::lookup_host((bare, port))
+    let lookup = tokio::net::lookup_host((bare.as_str(), port))
         .await
         .map(|addrs| addrs.map(|a| a.ip()).collect::<Vec<_>>());
-    validate_lookup_result(bare, explicitly_named, lookup)
+    validate_lookup_result(&bare, explicitly_named, lookup)
 }
 
 #[cfg(test)]
@@ -143,7 +198,20 @@ mod tests {
             "http://100.64.0.1/",
             "http://[::1]:8765/",
             "http://[::ffff:127.0.0.1]:8765/",
+            "http://[::127.0.0.1]:8765/",
+            "http://[64:ff9b::127.0.0.1]:8765/",
+            "http://[64:ff9b::169.254.169.254]/latest/meta-data/",
+            "http://[64:ff9b:1::1.2.3.4]/",
             "http://0.0.0.0:8765/",
+            "http://0.1.2.3:8765/",
+            "http://240.0.0.1:8765/",
+            "http://metadata.goog/computeMetadata/v1/",
+            "http://sub.metadata.goog/",
+            "http://sub.metadata.google.internal/",
+            "http://instance-data/latest/meta-data/",
+            "http://localhost.localdomain:8765/",
+            "http://printer.local:8765/",
+            "http://user:pass@api.example.com/v1",
         ] {
             let err = validate_url_permission(&wildcard, "http", blocked, &["http", "https"])
                 .expect_err(&format!("expected SSRF block for {blocked}"));
@@ -157,7 +225,13 @@ mod tests {
 
     #[test]
     fn explicit_loopback_allowlist_allows_local_bot_but_still_blocks_imds() {
-        let local_bot = vec!["http:127.0.0.1".to_string(), "http:169.254.169.254".to_string()];
+        let local_bot = vec![
+            "http:127.0.0.1".to_string(),
+            "http:::1".to_string(),
+            "http:169.254.169.254".to_string(),
+            "http:64:ff9b::169.254.169.254".to_string(),
+            "http:metadata.goog".to_string(),
+        ];
         assert!(validate_url_permission(
             &local_bot,
             "http",
@@ -168,10 +242,20 @@ mod tests {
         assert!(validate_url_permission(
             &local_bot,
             "http",
-            "http://169.254.169.254/latest/meta-data/",
+            "http://[::1]:3000/send_msg",
             &["http", "https"]
         )
-        .is_err());
+        .is_ok());
+        for blocked in [
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[64:ff9b::169.254.169.254]/latest/meta-data/",
+            "http://metadata.goog/computeMetadata/v1/",
+        ] {
+            assert!(
+                validate_url_permission(&local_bot, "http", blocked, &["http", "https"]).is_err(),
+                "must block even if explicitly allowlisted: {blocked}"
+            );
+        }
     }
 
     #[tokio::test]
