@@ -105,8 +105,7 @@ export function ConfigBoxPopover({
           <MenuRow
             icon={<PermissionModeIcon mode={permissionMode} />}
             title="权限"
-            value={hasActiveSession ? permItem.label : "首条消息后"}
-            disabled={!hasActiveSession}
+            value={permItem.label}
             onClick={() => setSubPage("permission")}
           />
           <MenuRow

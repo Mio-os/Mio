@@ -602,6 +602,9 @@ pub struct NewChatDto {
     /// 兼容旧调用方传入工作区定位字段（不再接受全量默认 SessionConfig 冲毁全局/工作区默认）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workspace: Option<serde_json::Value>,
+    /// 未落户新会话软配置中用户显式选定的初始权限档位（仅作用于本会话，绝不落入全局或工作区默认）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<crate::SessionPermission>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

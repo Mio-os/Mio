@@ -51,10 +51,13 @@ export async function runCreateWorkspace(
     ctx.set((s) => {
       const nextDrafts = { ...s.draftConfigByWorkspace };
       delete nextDrafts[created.id];
+      const nextDraftPerms = { ...s.draftPermissionByWorkspace };
+      delete nextDraftPerms[created.id];
       return {
         workspaces: workspaces.length > 0 ? workspaces : [created, ...s.workspaces],
         activeWorkspaceId: created.id,
         draftConfigByWorkspace: nextDrafts,
+        draftPermissionByWorkspace: nextDraftPerms,
       };
     });
     await ctx.get().selectSession(client, null);

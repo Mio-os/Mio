@@ -155,6 +155,7 @@ val chatModule = module {
         com.mine.mio.feature.chat.composer.ChatPermissionsViewModel(
             permissions = api.agent.permissions,
             interactions = api.agent.interactions,
+            selection = get(),
         )
     }
     viewModel {

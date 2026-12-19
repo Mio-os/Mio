@@ -337,4 +337,84 @@ async fn workspace_three_tier_config_isolation_snapshot_and_dirty_input_guards()
     assert_eq!(st, StatusCode::NOT_FOUND);
     let residual = env.db.get_workspace_config(&ws2_id).unwrap();
     assert_eq!(residual.overrides, json!({}));
+
+    // 8. 软配置新建会话初始权限：PLAN / FULL 出生即生效，非法值 400，且不污染后续新会话默认 GUARDED
+    let (st, s_plan) = req_json(
+        &env.app,
+        "POST",
+        "/sessions/new",
+        Some(json!({
+            "modelId": "model-qwen",
+            "workspaceId": "default",
+            "permissionMode": "PLAN"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let s_plan_id = s_plan["id"].as_str().unwrap();
+    let (st, plan_perm) = req_json(
+        &env.app,
+        "GET",
+        &format!("/sessions/{s_plan_id}/permission"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(plan_perm["mode"], json!("PLAN"));
+
+    let (st, s_full) = req_json(
+        &env.app,
+        "POST",
+        "/sessions/new",
+        Some(json!({
+            "modelId": "model-qwen",
+            "workspaceId": "default",
+            "permissionMode": "FULL"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let s_full_id = s_full["id"].as_str().unwrap();
+    let (st, full_perm) = req_json(
+        &env.app,
+        "GET",
+        &format!("/sessions/{s_full_id}/permission"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(full_perm["mode"], json!("FULL"));
+
+    // 反例：非法 permissionMode 严格拒收（4xx），绝不静默放行或回落
+    let (st, _) = req_json(
+        &env.app,
+        "POST",
+        "/sessions/new",
+        Some(json!({
+            "modelId": "model-qwen",
+            "permissionMode": "ROOT"
+        })),
+    )
+    .await;
+    assert!(st.is_client_error(), "invalid permissionMode must return 4xx, got {st}");
+
+    // 后续默认新建会话仍保持 GUARDED，绝不被前一个 FULL 污染
+    let (st, s_default) = req_json(
+        &env.app,
+        "POST",
+        "/sessions/new",
+        Some(json!({ "modelId": "model-qwen" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let s_def_id = s_default["id"].as_str().unwrap();
+    let (st, def_perm) = req_json(
+        &env.app,
+        "GET",
+        &format!("/sessions/{s_def_id}/permission"),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(def_perm["mode"], json!("GUARDED"));
 }

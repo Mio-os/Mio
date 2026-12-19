@@ -234,13 +234,35 @@ export async function runSelectThinkingLevel(
   }
 }
 
+export const DRAFT_FULL_PERMISSION_CHALLENGE = "__draft_full__";
+
 export async function runSelectPermission(
   ctx: SessionActionContext,
   client: MioBackendClient | null,
   mode: SessionPermission,
 ): Promise<void> {
-  const sid = ctx.get().activeSessionId;
-  if (!client || !sid) {
+  const state = ctx.get();
+  const sid = state.activeSessionId;
+  if (!sid) {
+    const wsKey = state.activeWorkspaceId?.trim() || "default";
+    const cur = state.draftPermissionByWorkspace[wsKey] ?? "GUARDED";
+    if (mode === "FULL" && cur !== "FULL") {
+      ctx.set({ permissionChallengeId: DRAFT_FULL_PERMISSION_CHALLENGE });
+      return;
+    }
+    ctx.set((s) => {
+      const nextPerms = { ...s.draftPermissionByWorkspace };
+      if (mode === "GUARDED") delete nextPerms[wsKey];
+      else nextPerms[wsKey] = mode;
+      return {
+        draftPermissionByWorkspace: nextPerms,
+        sessionPermission: mode,
+        permissionChallengeId: null,
+      };
+    });
+    return;
+  }
+  if (!client) {
     ctx.set({ sessionPermission: mode, permissionChallengeId: null });
     return;
   }
@@ -262,7 +284,16 @@ export async function runConfirmPermission(
   ctx: SessionActionContext,
   client: MioBackendClient | null,
 ): Promise<void> {
-  const { activeSessionId: sid, permissionChallengeId: cid } = ctx.get();
+  const { activeSessionId: sid, permissionChallengeId: cid, activeWorkspaceId } = ctx.get();
+  if (!sid && cid === DRAFT_FULL_PERMISSION_CHALLENGE) {
+    const wsKey = activeWorkspaceId?.trim() || "default";
+    ctx.set((s) => ({
+      draftPermissionByWorkspace: { ...s.draftPermissionByWorkspace, [wsKey]: "FULL" },
+      sessionPermission: "FULL",
+      permissionChallengeId: null,
+    }));
+    return;
+  }
   if (!client || !sid || !cid) return;
   const epoch = ctx.getEpoch();
   try {

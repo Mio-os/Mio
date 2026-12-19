@@ -3,9 +3,11 @@ package com.mine.mio.feature.chat.composer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
-import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -13,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.designsystem.component.ConfirmDialog
+import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.InteractionClient
 import com.mine.mio.core.domain.tool.SessionPermissions
@@ -32,12 +35,21 @@ data class PermissionControls(
     val select: (SessionPermission) -> Unit,
 )
 
+private const val DRAFT_FULL_CHALLENGE_ID = "__draft_full__"
+
 internal class ChatPermissionsViewModel(
     private val permissions: SessionPermissions,
     private val interactions: AgentInteractions,
+    private val selection: ChatSelection,
 ) : ViewModel() {
     fun observe(sessionId: String) = permissions.observe(sessionId)
     suspend fun attach(sessionId: String) = interactions.attach(sessionId)
+
+    fun observeDraft(workspaceId: String) = selection.observeDraftPermission(workspaceId)
+
+    fun setDraft(workspaceId: String, mode: SessionPermission) {
+        selection.setDraftPermission(workspaceId, mode)
+    }
 
     fun select(sessionId: String, mode: SessionPermission) {
         viewModelScope.launch { permissions.requestChange(sessionId, mode) }
@@ -49,18 +61,62 @@ internal class ChatPermissionsViewModel(
             else permissions.cancelChange(sessionId, id)
         }
     }
-
 }
 
 @Composable
 internal fun ChatPermissions(
     sessionId: String,
+    workspaceId: String = "",
     enabled: Boolean,
     viewModel: ChatPermissionsViewModel = koinViewModel(),
 ): PermissionControls? {
     if (!enabled) return null
-    if (sessionId.isEmpty()) return PermissionControls(SessionPermissionState(), false) {}
+    if (sessionId.isEmpty()) {
+        val scopedWs = workspaceId.trim().ifBlank { "default" }
+        return key(scopedWs) { DraftChatPermissions(scopedWs, viewModel) }
+    }
     return key(sessionId) { ActiveChatPermissions(sessionId, viewModel) }
+}
+
+@Composable
+private fun DraftChatPermissions(
+    workspaceId: String,
+    viewModel: ChatPermissionsViewModel,
+): PermissionControls {
+    val draftFlow = remember(workspaceId, viewModel) { viewModel.observeDraft(workspaceId) }
+    val mode by draftFlow.collectAsStateWithLifecycle(SessionPermission.GUARDED)
+    var pendingFullConfirm by remember(workspaceId) { mutableStateOf(false) }
+
+    if (pendingFullConfirm) {
+        ConfirmDialog(
+            title = stringResource(R.string.chat_permission_confirm_title),
+            message = stringResource(R.string.chat_permission_confirm_message),
+            confirmLabel = stringResource(R.string.chat_permission_confirm),
+            onConfirm = {
+                pendingFullConfirm = false
+                viewModel.setDraft(workspaceId, SessionPermission.FULL)
+            },
+            onDismiss = { pendingFullConfirm = false },
+        )
+    }
+
+    val state = remember(mode, pendingFullConfirm) {
+        SessionPermissionState(
+            mode = mode,
+            challengeId = if (pendingFullConfirm) DRAFT_FULL_CHALLENGE_ID else null,
+        )
+    }
+    val onSelect = remember(viewModel, workspaceId, mode) {
+        { target: SessionPermission ->
+            if (target == SessionPermission.FULL && mode != SessionPermission.FULL) {
+                pendingFullConfirm = true
+            } else {
+                pendingFullConfirm = false
+                viewModel.setDraft(workspaceId, target)
+            }
+        }
+    }
+    return remember(state, onSelect) { PermissionControls(state, true, onSelect) }
 }
 
 @Composable

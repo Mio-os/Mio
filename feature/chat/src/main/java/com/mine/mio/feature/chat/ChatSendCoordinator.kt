@@ -8,6 +8,7 @@ import com.mine.mio.core.domain.session.SessionSendCommands
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.SessionPermission
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -41,6 +42,11 @@ internal class ChatSendCoordinator(
 
         val activeWs = selection.currentWorkspaceId.value.trim().ifBlank { "default" }
         val draftPatch = selection.draftPatch(activeWs)
+        val draftPermission = if (sid == null) {
+            selection.draftPermission(activeWs).takeIf { it != SessionPermission.GUARDED }
+        } else {
+            null
+        }
         val request = SendChat(
             sessionId = sid,
             newChat = NewChat(
@@ -49,6 +55,7 @@ internal class ChatSendCoordinator(
                 workspace = null,
                 workspaceId = activeWs,
                 draftConfig = draftPatch.takeIf { it.isNotEmpty() },
+                permissionMode = draftPermission,
             ),
             parts = parts,
             requestId = sessions.nextId(),

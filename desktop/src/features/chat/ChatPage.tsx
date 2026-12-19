@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useShallow } from "zustand/react/shallow";
 import {
   resolveBannerRetryMessageId,
+  resolveEffectivePermission,
   resolveEffectiveSessionConfig,
   useChatStore,
 } from "@/store/chatStore";
@@ -41,6 +42,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       globalConfig: s.globalConfig,
       workspaceConfigs: s.workspaceConfigs,
       draftConfigByWorkspace: s.draftConfigByWorkspace,
+      draftPermissionByWorkspace: s.draftPermissionByWorkspace,
       generatingSessions: s.generatingSessions,
       activeSubagents: s.activeSubagents,
       viewedSubagent: s.viewedSubagent,
@@ -422,7 +424,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
             messages={chat.messages}
             liveReply={chat.liveReply}
             activeModel={activeModel}
-            permissionMode={chat.sessionPermission}
+            permissionMode={resolveEffectivePermission(chat)}
             visible={visible && observerActive}
             onOpenSubagent={(sid) => {
               const meta = chat.activeSubagents.find((x) => x.id === sid) ?? null;

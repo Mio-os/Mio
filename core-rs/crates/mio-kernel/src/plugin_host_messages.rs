@@ -103,6 +103,7 @@ async fn handle_session_message_bridges(
                     .map(ToOwned::to_owned),
                 draft_config: v.get("draftConfig").filter(|x| !x.is_null()).cloned(),
                 workspace: v.get("workspace").filter(|x| !x.is_null()).cloned(),
+                permission_mode: None,
             };
             let mut created = kernel.create_session(&req).await?;
             if let Some(title) = title_opt {

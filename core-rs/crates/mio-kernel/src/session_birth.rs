@@ -3,7 +3,9 @@
 //! 彻底消除跨工作区串台、老会话被全局改动倒灌污染、`encodeDefaults` 反向冲毁与偷塞 `"a1"` 助手等根因。
 
 use mio_db::{DbError, MioDb};
-use mio_model::{sanitize_session_config_patch, ChatSession, NewChatDto, SessionType};
+use mio_model::{
+    sanitize_session_config_patch, ChatSession, NewChatDto, SessionPermission, SessionType,
+};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
@@ -21,6 +23,7 @@ pub(crate) struct PreparedSessionBirth {
     pub model_id: String,
     pub draft_patch: Option<Map<String, Value>>,
     pub legacy_workspace: Option<Value>,
+    pub initial_permission: Option<SessionPermission>,
 }
 
 pub(crate) fn prepare_session_birth(req: &NewChatDto) -> Result<PreparedSessionBirth, String> {
@@ -61,6 +64,7 @@ pub(crate) fn prepare_session_birth(req: &NewChatDto) -> Result<PreparedSessionB
         model_id: req.model_id.trim().to_string(),
         draft_patch,
         legacy_workspace: req.workspace.clone(),
+        initial_permission: req.permission_mode,
     })
 }
 
@@ -188,6 +192,9 @@ pub(crate) fn materialize_and_insert_session(
         dispatched_by_automation: false,
     };
     db.upsert_session(&session)?;
+    if let Some(perm) = prep.initial_permission {
+        db.set_session_permission(&session.id, perm, None)?;
+    }
     Ok(session)
 }
 
@@ -226,6 +233,7 @@ mod tests {
                 "localTools": ["workenv", "skill", "browser", "search"]
             })),
             workspace: None,
+            permission_mode: None,
         };
         let s1 = materialize_and_insert_session(
             &db,
@@ -275,6 +283,7 @@ mod tests {
             workspace_id: Some("ws-2".to_string()),
             draft_config: Some(json!({ "localTools": [] })),
             workspace: None,
+            permission_mode: None,
         };
         let s2 = materialize_and_insert_session(
             &db,
@@ -325,6 +334,7 @@ mod tests {
                 "compressTriggerPercent": 75,
                 "workspaceCwd": "/tmp/ws2"
             })),
+            permission_mode: None,
         };
         let sess = materialize_and_insert_session(
             &db,
@@ -376,5 +386,48 @@ mod tests {
         };
         let err2 = prepare_session_birth(&bad_ratio_req).err().unwrap();
         assert!(strip_validation_error(&err2).is_some());
+    }
+
+    #[test]
+    fn initial_soft_permission_persists_atomically_without_polluting_defaults() {
+        let db = MioDb::open_in_memory().unwrap();
+
+        let plan_req = NewChatDto {
+            model_id: "m1".to_string(),
+            permission_mode: Some(SessionPermission::Plan),
+            ..NewChatDto::default()
+        };
+        let s_plan =
+            materialize_and_insert_session(&db, prepare_session_birth(&plan_req).unwrap(), 5000)
+                .unwrap();
+        assert_eq!(
+            db.get_session_permission(&s_plan.id).unwrap(),
+            SessionPermission::Plan
+        );
+
+        let full_req = NewChatDto {
+            model_id: "m1".to_string(),
+            permission_mode: Some(SessionPermission::Full),
+            ..NewChatDto::default()
+        };
+        let s_full =
+            materialize_and_insert_session(&db, prepare_session_birth(&full_req).unwrap(), 6000)
+                .unwrap();
+        assert_eq!(
+            db.get_session_permission(&s_full.id).unwrap(),
+            SessionPermission::Full
+        );
+        // 后续不传 permission_mode 的新会话仍默认 GUARDED，绝不受污染
+        let default_req = NewChatDto {
+            model_id: "m1".to_string(),
+            ..NewChatDto::default()
+        };
+        let s_def =
+            materialize_and_insert_session(&db, prepare_session_birth(&default_req).unwrap(), 7000)
+                .unwrap();
+        assert_eq!(
+            db.get_session_permission(&s_def.id).unwrap(),
+            SessionPermission::Guarded
+        );
     }
 }

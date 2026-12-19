@@ -80,16 +80,20 @@ mio-agent = { path = "crates/mio-agent" }
 mio-kernel = { path = "crates/mio-kernel" }
 mio-server = { path = "crates/mio-server" }
 
-# 开发/测试瘦身配置：自研代码仅保留行号表（栈追踪精准到行），第三方依赖关闭调试符号，
-# 消除 Windows MSVC 下 .pdb 符号膨胀几十 GB 的问题，并显著加快链接速度。
+# 开发/测试防爆盘配置：Windows MSVC 下即便 `debug = "line-tables-only"` 也会给每个测试二进制生成
+# ~170 MB `.pdb`，叠加上不自动回收的 `incremental/` 切片会把 `target/debug` 撑到上百 GB。
+# 统一关闭 dev/test 调试符号与增量切片（panic/assert 的文件名与行号由编译期宏保留），
+# 临时需要符号调试时用 `--config 'profile.dev.debug="line-tables-only"'` 按需开启。
 [profile.dev]
-debug = "line-tables-only"
+debug = 0
+incremental = false
 
 [profile.dev.package."*"]
 debug = 0
 
 [profile.test]
-debug = "line-tables-only"
+debug = 0
+incremental = false
 
 [profile.test.package."*"]
 debug = 0

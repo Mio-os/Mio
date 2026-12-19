@@ -283,11 +283,14 @@ export async function runSendMessage(
   const sendStartTick = getLifecycleTick();
   const pendingDraft = !activeSid ? state.draftConfigByWorkspace[activeWsKey] : undefined;
   const draftToSend = pendingDraft && Object.keys(pendingDraft).length > 0 ? pendingDraft : undefined;
+  const pendingPerm = !activeSid ? state.draftPermissionByWorkspace[activeWsKey] : undefined;
+  const permToSend = pendingPerm && pendingPerm !== "GUARDED" ? pendingPerm : undefined;
   try {
     const resp = await client.sendMessage({
       sessionId: activeSid,
       workspaceId: activeWsKey,
       draftConfig: draftToSend,
+      permissionMode: permToSend,
       assistantId: curSession?.assistantId ?? "",
       modelId: effectiveModelId,
       text,
@@ -324,15 +327,27 @@ export async function runSendMessage(
         const nextDrafts = !activeSid
           ? Object.fromEntries(Object.entries(s.draftConfigByWorkspace).filter(([k]) => k !== activeWsKey))
           : s.draftConfigByWorkspace;
+        const nextDraftPerms = !activeSid
+          ? Object.fromEntries(
+              Object.entries(s.draftPermissionByWorkspace).filter(([k]) => k !== activeWsKey),
+            )
+          : s.draftPermissionByWorkspace;
         const stillSame =
           s.activeSessionId === activeSid &&
           (s.activeWorkspaceId?.trim() || "default") === activeWsKey;
         return {
           ...(stillSame
-            ? { activeSessionId: targetSid, activeRunId: alreadyTerminated ? null : (resp.runId || null) }
+            ? {
+                activeSessionId: targetSid,
+                activeRunId: alreadyTerminated ? null : (resp.runId || null),
+                ...(!activeSid
+                  ? { sessionPermission: pendingPerm ?? "GUARDED", permissionChallengeId: null }
+                  : {}),
+              }
             : {}),
           generatingSessions: nextGen,
           draftConfigByWorkspace: nextDrafts,
+          draftPermissionByWorkspace: nextDraftPerms,
           ...(stillSame && alreadyTerminated
             ? { liveReply: s.liveReply?.sessionId === targetSid ? null : s.liveReply, liveView: null, liveStats: null }
             : {}),

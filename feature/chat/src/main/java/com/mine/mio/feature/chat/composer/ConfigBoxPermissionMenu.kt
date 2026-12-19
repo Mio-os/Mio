@@ -63,7 +63,6 @@ internal fun ConfigBoxPermissionRows(
             )
         }
         val note = when {
-            !controls.enabled -> stringResource(R.string.chat_permission_new_chat)
             controls.state.stopping -> stringResource(R.string.chat_permission_stopping)
             else -> null
         }

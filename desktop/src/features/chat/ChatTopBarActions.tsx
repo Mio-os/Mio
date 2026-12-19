@@ -2,7 +2,12 @@ import { useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AppIcons, IconButton, showToast } from "@/designsystem";
 import { isCanonicalLocalToolGroup } from "@/shared";
-import { resolveEffectiveSessionConfig, resolveThinkingConfig, useChatStore } from "@/store/chatStore";
+import {
+  resolveEffectivePermission,
+  resolveEffectiveSessionConfig,
+  resolveThinkingConfig,
+  useChatStore,
+} from "@/store/chatStore";
 import { SESSION_VIEW_ROUTES, useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
@@ -169,6 +174,7 @@ export function ChatTopBarRightActions({
       globalConfig: s.globalConfig,
       workspaceConfigs: s.workspaceConfigs,
       draftConfigByWorkspace: s.draftConfigByWorkspace,
+      draftPermissionByWorkspace: s.draftPermissionByWorkspace,
       activeWorkspaceId: s.activeWorkspaceId,
       workspaces: s.workspaces,
       models: s.models,
@@ -263,7 +269,7 @@ export function ChatTopBarRightActions({
           hasActiveSession={Boolean(chat.activeSessionId)}
           thinkingLabel={thinkingLabel}
           enabledLocalToolCount={enabledLocalToolCount}
-          permissionMode={chat.sessionPermission}
+          permissionMode={resolveEffectivePermission(chat)}
           permissionChallengeId={chat.permissionChallengeId}
           onChangePermission={(mode) => void chat.selectPermission(client, mode)}
           onConfirmPermission={() => void chat.confirmPermission(client)}

@@ -20,3 +20,4 @@ cargo test -p <crate-name>
    - 移动端（Android/iOS/HarmonyOS）：经 `crates/mio-ffi`（C-ABI / JNI `.so`）同进程直嵌。
 4. **行数门禁**：生产 `.rs` 600 行提醒 / **800 行硬门**（不含 `#[cfg(test)]`：跨多域必拆，单职责稳定文件可整留）；测试 `.rs` 800 行硬门。
 5. **契约同步**：改动协议路由、能力表、SSE 事件或表结构时，同提交更新 `docs/specs/` 与对应权威文档并通过 `docGate` / `contractGate`。
+6. **防爆盘红线**：`[profile.dev]` / `[profile.test]` 保持 `debug = 0` + `incremental = false`；严禁另建多份独立 `CARGO_TARGET_DIR` 槽位；`pre-commit` 已内置 `tools/prune_dev_cache.py` 自动将 `target/debug` 压在 10 GB 以内（也可手动跑 `python tools/prune_dev_cache.py --force`）。

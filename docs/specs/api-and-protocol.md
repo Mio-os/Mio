@@ -34,7 +34,7 @@
    - `ProviderType`（5 原生协议）：`OpenAI` / `OpenAIResponses` / `Google` / `GeminiInteractions`（默认 GA `https://generativelanguage.googleapis.com/v1` + `/interactions`）/ `Claude`；
    - `Provider.protocolConfig`（`mio.db` v2 `provider.protocol_config`）：稀疏 `ProtocolDialectPatch` JSON 字符串。`PUT /api/v1/providers/{id}` 在写入边界执行严格校验（未知字段、正整数字段为 `0`/`""`、未知 `presetId`、空白 `anthropicVersion`、空或越界 `retryableHttpStatuses` 均返回 HTTP `400 BAD_REQUEST`；空串与显式 `null` 合法放行）；SQLite 读取侧前向容错跳过未来版本未知字段；
    - `agent_config` 合并输出严禁泄露 `null` 字段，防止击穿强类型客户端解码；
-   - **三层配置与 Copy-on-Create 快照**：`agent_config` 复用 `(scope, owner_id)` 存 `GLOBAL` / `WORKSPACE` / `SESSION` 三层（零 SQLite schema 变更）。未落户新对话改配置只写端侧 `(nodeId, workspaceId)` 稀疏草稿，绝不静默写穿 `GLOBAL`；首条消息通过 `NewChatDto { workspaceId, draftConfig }` 建会话时，内核按 `Builtin → Global → Workspace[W] → draftConfig` 一次性物化 27 项 Class A 字段为完整 `SESSION` 快照（空白 `assistantId` 绝不静默补 `"a1"`），此后改全局或工作区默认绝不反向污染历史会话；Class B 运行时依赖（Provider 密钥、全局 MCP `enabled` 总闸、全局 `deny`）始终实时回查。
+   - **三层配置与 Copy-on-Create 快照**：`agent_config` 复用 `(scope, owner_id)` 存 `GLOBAL` / `WORKSPACE` / `SESSION` 三层（零 SQLite schema 变更）。未落户新对话改配置只写端侧 `(nodeId, workspaceId)` 稀疏草稿，绝不静默写穿 `GLOBAL`；同作用域的软配置权限草稿（默认 `GUARDED`，升 `FULL` 走端侧二次确认，绝不提升进 `GLOBAL` / `WORKSPACE` 默认）随 `NewChatDto { workspaceId, draftConfig, permissionMode }` 一并送达内核。首条消息建会话时，内核按 `Builtin → Global → Workspace[W] → draftConfig` 一次性物化 27 项 Class A 字段为完整 `SESSION` 快照（空白 `assistantId` 绝不静默补 `"a1"`），若带合法 `permissionMode` 同步原子落盘 `session_permission`（`FULL` 签发独立 `grant_id` UUID）并预热运行态，非法枚举返回 HTTP `400`；此后改全局或工作区默认绝不反向污染历史会话；Class B 运行时依赖（Provider 密钥、全局 MCP `enabled` 总闸、全局 `deny`）始终实时回查。
 
 ---
 
