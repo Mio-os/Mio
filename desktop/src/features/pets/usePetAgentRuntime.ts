@@ -443,6 +443,7 @@ export function usePetAgentRuntime() {
         if (targetSid) {
           if (targetSid !== chat.activeSessionId) {
             await chat.selectSession(client, targetSid);
+            if (useNodeStore.getState().client !== client) return "节点已切换，请重试";
           }
           await chat.sendMessage(client, text);
           return null;
@@ -452,8 +453,11 @@ export function usePetAgentRuntime() {
             chat.activeWorkspaceId ?? undefined,
             chat.selectedModelId,
           );
+          if (useNodeStore.getState().client !== client) return "节点已切换，请重试";
           await client.setSessionAssistant(created.id, pet.bindId);
+          if (useNodeStore.getState().client !== client) return "节点已切换，请重试";
           await chat.selectSession(client, created.id);
+          if (useNodeStore.getState().client !== client) return "节点已切换，请重试";
           await chat.sendMessage(client, text);
           return null;
         }

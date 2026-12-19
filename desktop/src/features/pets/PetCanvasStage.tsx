@@ -33,6 +33,14 @@ export function PetCanvasStage({
   const revertTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (bubbleTimerRef.current) {
+      window.clearTimeout(bubbleTimerRef.current);
+      bubbleTimerRef.current = null;
+    }
+    if (revertTimerRef.current) {
+      window.clearTimeout(revertTimerRef.current);
+      revertTimerRef.current = null;
+    }
     setActiveClip("idle");
     setBubble(null);
     clipStartRef.current = performance.now();

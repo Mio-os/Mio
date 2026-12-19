@@ -109,11 +109,14 @@ function injectIntoHead(html: string, snippet: string): string {
   return `<!doctype html><html><head>${snippet}</head><body>${html}</body></html>`;
 }
 
+const MAX_INLINE_PLUGIN_IMG_BYTES = 8 * 1024 * 1024;
+
 async function bundlePluginHtml(
   client: MioBackendClient,
   pluginId: string,
   entryPath: string,
   rawHtml: string,
+  isCancelled: () => boolean,
 ): Promise<string> {
   if (typeof DOMParser === "undefined") {
     return injectIntoHead(rawHtml, `${buildThemeStyleTag()}${PLUGIN_UI_BRIDGE_SHIM}`);
@@ -123,11 +126,13 @@ async function bundlePluginHtml(
   // 1. 内联相对样式表（含 CSS 内相对 url(...) 仅做尽力保底）
   const links = Array.from(doc.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href]'));
   for (const link of links) {
+    if (isCancelled()) return "";
     const href = link.getAttribute("href") || "";
     if (!isRelativeAssetPath(href)) continue;
     const rel = resolveRelativePath(entryPath, href);
     try {
       const css = await (await client.fetchPluginUiAsset(pluginId, rel)).text();
+      if (isCancelled()) return "";
       const style = doc.createElement("style");
       style.textContent = css;
       link.replaceWith(style);
@@ -139,11 +144,13 @@ async function bundlePluginHtml(
   // 2. 内联相对脚本
   const scripts = Array.from(doc.querySelectorAll<HTMLScriptElement>("script[src]"));
   for (const script of scripts) {
+    if (isCancelled()) return "";
     const src = script.getAttribute("src") || "";
     if (!isRelativeAssetPath(src)) continue;
     const rel = resolveRelativePath(entryPath, src);
     try {
       const code = await (await client.fetchPluginUiAsset(pluginId, rel)).text();
+      if (isCancelled()) return "";
       const inline = doc.createElement("script");
       const type = script.getAttribute("type");
       if (type) inline.setAttribute("type", type);
@@ -154,15 +161,19 @@ async function bundlePluginHtml(
     }
   }
 
-  // 3. 将相对图片转为 data: URL（在严格无 allow-same-origin 沙箱中同样可正常渲染）
+  // 3. 将相对图片转为 data: URL（在严格无 allow-same-origin 沙箱中同样可正常渲染；限制 8 MiB 防 srcDoc 内存暴涨）
   const imgs = Array.from(doc.querySelectorAll<HTMLImageElement>("img[src]"));
   for (const img of imgs) {
+    if (isCancelled()) return "";
     const src = img.getAttribute("src") || "";
     if (!isRelativeAssetPath(src)) continue;
     const rel = resolveRelativePath(entryPath, src);
     try {
       const blob = await client.fetchPluginUiAsset(pluginId, rel);
-      img.setAttribute("src", await blobToDataUrl(blob));
+      if (isCancelled()) return "";
+      if (blob.size <= MAX_INLINE_PLUGIN_IMG_BYTES) {
+        img.setAttribute("src", await blobToDataUrl(blob));
+      }
     } catch {
       // 忽略单张图片加载失败
     }
@@ -197,7 +208,7 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
     client
       .fetchPluginUiAsset(pluginId, entryPath)
       .then((blob) => blob.text())
-      .then((text) => bundlePluginHtml(client, pluginId, entryPath, text))
+      .then((text) => bundlePluginHtml(client, pluginId, entryPath, text, () => cancelled))
       .then((bundled) => {
         if (!cancelled) setHtml(bundled);
       })
