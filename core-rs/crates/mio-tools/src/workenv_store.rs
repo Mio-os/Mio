@@ -655,10 +655,15 @@ impl WorkEnvStore {
                 notices: Vec::new(),
             };
         }
+        let canon_root = fs::canonicalize(root_dir).ok();
         let mut instructions = Vec::new();
         for name in ["AGENTS.md", "CLAUDE.md", "GEMINI.md"] {
             let p = root_dir.join(name);
-            if p.is_file() {
+            let contained = match (&canon_root, fs::canonicalize(&p)) {
+                (Some(cr), Ok(cp)) => cp.starts_with(cr) && cp.is_file(),
+                _ => false,
+            };
+            if contained {
                 instructions.push(WorkspaceInstructionEntryDto {
                     path: name.to_string(),
                     enabled: true,
@@ -667,10 +672,19 @@ impl WorkEnvStore {
         }
         let mut skills = Vec::new();
         let skills_dir = root_dir.join(".mio").join("skills");
-        if let Ok(rd) = fs::read_dir(&skills_dir) {
-            for e in rd.flatten() {
-                if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                    skills.push(e.file_name().to_string_lossy().to_string());
+        let skills_contained = match (&canon_root, fs::canonicalize(&skills_dir)) {
+            (Some(cr), Ok(cp)) => cp.starts_with(cr) && cp.is_dir(),
+            _ => false,
+        };
+        if skills_contained {
+            if let Ok(rd) = fs::read_dir(&skills_dir) {
+                for e in rd.flatten() {
+                    if e.file_type()
+                        .map(|t| t.is_dir() && !t.is_symlink())
+                        .unwrap_or(false)
+                    {
+                        skills.push(e.file_name().to_string_lossy().to_string());
+                    }
                 }
             }
         }

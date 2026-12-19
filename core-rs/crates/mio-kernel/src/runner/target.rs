@@ -134,11 +134,28 @@ pub(super) async fn resolve_turn_target(
 }
 
 /// 从工作区根目录读取 `AGENTS.md`（次选 `CLAUDE.md`），流式有界读入并截断至 48 KiB 以注入 `{{project_instructions}}`。
+/// 严格校验规范路径收口于 `workspace_root` 内（允许仓内同级软链如 `CLAUDE.md -> AGENTS.md`，拦截指向工作区外敏感文件的符号链接 exfiltration）。
 pub(super) fn read_project_instructions(workspace_root: &Path) -> Option<String> {
     use std::io::Read;
+    let Ok(canon_root) = std::fs::canonicalize(workspace_root) else {
+        return None;
+    };
     for candidate in ["AGENTS.md", "CLAUDE.md"] {
         let p = workspace_root.join(candidate);
-        let Ok(file) = std::fs::File::open(&p) else {
+        let Ok(canon_p) = std::fs::canonicalize(&p) else {
+            continue;
+        };
+        if !canon_p.starts_with(&canon_root) {
+            tracing::warn!(
+                path = %p.display(),
+                "安全拦截：工作区项目规范文档指向工作区外部路径，已拒绝注入提示词"
+            );
+            continue;
+        }
+        if !canon_p.is_file() {
+            continue;
+        }
+        let Ok(file) = std::fs::File::open(&canon_p) else {
             continue;
         };
         // 最多读取 48 KiB + 4 字节，防止超大文件或符号链接指向巨文件把内存打爆
