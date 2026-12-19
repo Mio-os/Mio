@@ -149,16 +149,20 @@ object GitWorktreeHelper {
             if (workDir != null) pb.directory(workDir)
             pb.environment()["GIT_TERMINAL_PROMPT"] = "0"
             val proc = pb.start()
-            val errFuture = java.util.concurrent.CompletableFuture.supplyAsync {
-                proc.errorStream.bufferedReader(Charsets.UTF_8).readText()
+            val outFuture = java.util.concurrent.CompletableFuture.supplyAsync {
+                readStreamBoundedAndDrain(proc.inputStream, MAX_GIT_CAPTURE_BYTES)
             }
-            val stdout = proc.inputStream.bufferedReader(Charsets.UTF_8).readText()
+            val errFuture = java.util.concurrent.CompletableFuture.supplyAsync {
+                readStreamBoundedAndDrain(proc.errorStream, MAX_GIT_CAPTURE_BYTES)
+            }
             val finished = proc.waitFor(GIT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             if (!finished) {
                 proc.destroyForcibly()
+                val stdout = runCatching { outFuture.get(1, TimeUnit.SECONDS) }.getOrDefault("")
                 val stderr = runCatching { errFuture.get(1, TimeUnit.SECONDS) }.getOrDefault("")
                 GitResult(-1, stdout, stderr.ifBlank { "git 命令超时" })
             } else {
+                val stdout = runCatching { outFuture.get(2, TimeUnit.SECONDS) }.getOrDefault("")
                 val stderr = runCatching { errFuture.get(2, TimeUnit.SECONDS) }.getOrDefault("")
                 GitResult(proc.exitValue(), stdout, stderr)
             }
@@ -166,4 +170,25 @@ object GitWorktreeHelper {
             GitResult(-1, "", e.message ?: e.javaClass.simpleName)
         }
     }
+
+    private fun readStreamBoundedAndDrain(stream: java.io.InputStream, maxBytes: Int): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var captured = 0
+        stream.use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                val remain = maxBytes - captured
+                if (remain > 0) {
+                    val take = minOf(n, remain)
+                    out.write(buf, 0, take)
+                    captured += take
+                }
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    private const val MAX_GIT_CAPTURE_BYTES = 256 * 1024
 }
