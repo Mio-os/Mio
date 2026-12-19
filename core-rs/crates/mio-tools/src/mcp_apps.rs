@@ -376,8 +376,118 @@ async fn send_best_effort_task_cancel(
     opts: &McpCallOptions,
 ) {
     let mut cancel_opts = opts.clone();
+    // 必须清除已触发的 cancel token，否则 client.rpc 会在发包前立即短路，导致远端永远收不到 tasks/cancel。
+    cancel_opts.cancel = None;
     cancel_opts.timeout = Some(Duration::from_secs(3));
     let _ = client
         .rpc(server, "tasks/cancel", json!({ "taskId": task_id }), &cancel_opts)
         .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mio_model::McpTransport;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+    use tokio::sync::Notify;
+    use tokio_util::sync::CancellationToken;
+
+    #[tokio::test]
+    async fn cancelling_polled_mcp_task_delivers_tasks_cancel_to_remote_server() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let cancel_seen = Arc::new(AtomicBool::new(false));
+        let cancel_notify = Arc::new(Notify::new());
+        let cancel_seen_bg = Arc::clone(&cancel_seen);
+        let cancel_notify_bg = Arc::clone(&cancel_notify);
+
+        tokio::spawn(async move {
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let seen = Arc::clone(&cancel_seen_bg);
+                let notify = Arc::clone(&cancel_notify_bg);
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 8192];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let body = req.split("\r\n\r\n").nth(1).unwrap_or("");
+                    let json_req: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+                    let method = json_req["method"].as_str().unwrap_or("");
+                    let id = json_req["id"].clone();
+                    let resp_body = match method {
+                        "server/discover" => json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "protocolVersion": "2026-07-28",
+                                "serverInfo": { "name": "mock-task" },
+                                "capabilities": { "tasks": {} }
+                            }
+                        }),
+                        "tools/call" => json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": {
+                                "resultType": "task",
+                                "taskId": "task-42",
+                                "status": "working",
+                                "pollIntervalMs": 5000
+                            }
+                        }),
+                        "tasks/cancel" => {
+                            if json_req["params"]["taskId"].as_str() == Some("task-42") {
+                                seen.store(true, Ordering::SeqCst);
+                                notify.notify_waiters();
+                            }
+                            json!({ "jsonrpc": "2.0", "id": id, "result": { "cancelled": true } })
+                        }
+                        _ => json!({ "jsonrpc": "2.0", "id": id, "result": {} }),
+                    };
+                    let body_str = resp_body.to_string();
+                    let http_resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body_str.len(),
+                        body_str
+                    );
+                    let _ = sock.write_all(http_resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let client = McpClient::new();
+        let server = McpServer {
+            id: "mcp-task-cancel".into(),
+            name: "TaskMock".into(),
+            transport: McpTransport::Http,
+            url: format!("http://{addr}/mcp"),
+            command: String::new(),
+            args: Vec::new(),
+            headers_json: String::new(),
+            enabled: true,
+        };
+        let cancel = CancellationToken::new();
+        let cancel_bg = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            cancel_bg.cancel();
+        });
+        let opts = McpCallOptions {
+            cancel: Some(cancel),
+            ..McpCallOptions::default()
+        };
+        let err = client
+            .call_tool_raw_with_options(&server, "slow_job", &Map::new(), &opts)
+            .await
+            .expect_err("cancelled MCP task must return error");
+        assert!(err.message.contains("已取消"), "unexpected err: {}", err.message);
+        if !cancel_seen.load(Ordering::SeqCst) {
+            let _ = tokio::time::timeout(Duration::from_secs(2), cancel_notify.notified()).await;
+        }
+        assert!(
+            cancel_seen.load(Ordering::SeqCst),
+            "tasks/cancel must still be delivered to remote MCP server after CancellationToken fires"
+        );
+    }
 }

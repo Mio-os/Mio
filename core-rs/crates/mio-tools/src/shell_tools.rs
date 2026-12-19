@@ -312,7 +312,7 @@ fn format_spawn_result(
     match spawn_result {
         Ok((_id, ProcessStatus::Exited(code), out)) => {
             #[cfg(target_os = "windows")]
-            let is_ps5 = !crate::process::detect_windows_shell().eq_ignore_ascii_case("pwsh.exe");
+            let is_ps5 = !crate::process::detect_windows_shell().is_pwsh;
             #[cfg(not(target_os = "windows"))]
             let is_ps5 = false;
             let final_out = append_shell_syntax_hint(command, code, &out, is_ps5);

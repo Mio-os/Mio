@@ -337,18 +337,60 @@ pub(crate) fn prune_finished_processes(
 }
 
 #[cfg(target_os = "windows")]
-pub(crate) fn detect_windows_shell() -> &'static str {
+pub(crate) struct ResolvedWindowsShell {
+    pub(crate) exe_path: String,
+    pub(crate) is_pwsh: bool,
+}
+
+/// 解析可信绝对路径的 PowerShell 可执行文件，避免 `Command::new("powershell.exe")` 从当前工作目录被恶意二进制劫持。
+#[cfg(target_os = "windows")]
+pub(crate) fn detect_windows_shell() -> &'static ResolvedWindowsShell {
     use std::sync::OnceLock;
-    static SHELL: OnceLock<&'static str> = OnceLock::new();
+    static SHELL: OnceLock<ResolvedWindowsShell> = OnceLock::new();
     SHELL.get_or_init(|| {
+        if let Some(pf) = std::env::var_os("ProgramFiles") {
+            let candidate = std::path::PathBuf::from(pf)
+                .join("PowerShell")
+                .join("7")
+                .join("pwsh.exe");
+            if candidate.is_file() {
+                return ResolvedWindowsShell {
+                    exe_path: candidate.to_string_lossy().into_owned(),
+                    is_pwsh: true,
+                };
+            }
+        }
         if let Ok(path_var) = std::env::var("PATH") {
             for dir in std::env::split_paths(&path_var) {
-                if dir.join("pwsh.exe").is_file() {
-                    return "pwsh.exe";
+                if !dir.is_absolute() {
+                    continue;
+                }
+                let candidate = dir.join("pwsh.exe");
+                if candidate.is_file() {
+                    return ResolvedWindowsShell {
+                        exe_path: candidate.to_string_lossy().into_owned(),
+                        is_pwsh: true,
+                    };
                 }
             }
         }
-        "powershell.exe"
+        if let Some(sys_root) = std::env::var_os("SystemRoot") {
+            let win_ps = std::path::PathBuf::from(sys_root)
+                .join("System32")
+                .join("WindowsPowerShell")
+                .join("v1.0")
+                .join("powershell.exe");
+            if win_ps.is_file() {
+                return ResolvedWindowsShell {
+                    exe_path: win_ps.to_string_lossy().into_owned(),
+                    is_pwsh: false,
+                };
+            }
+        }
+        ResolvedWindowsShell {
+            exe_path: "powershell.exe".to_string(),
+            is_pwsh: false,
+        }
     })
 }
 
@@ -356,7 +398,7 @@ pub(crate) fn build_os_shell(command: &str) -> Command {
     #[cfg(target_os = "windows")]
     {
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        let shell = detect_windows_shell();
+        let shell = &detect_windows_shell().exe_path;
         // 统一强制 UTF-8 控制台编码，杜绝简体中文 Windows 下回显 GBK 乱码。
         let wrapped = format!(
             "$ProgressPreference='SilentlyContinue'; [Console]::InputEncoding=[System.Text.Encoding]::UTF8; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; $OutputEncoding=[System.Text.Encoding]::UTF8; {command}"
@@ -383,7 +425,7 @@ pub(crate) fn build_os_shell(command: &str) -> Command {
 pub fn shell_runtime_summary() -> String {
     #[cfg(target_os = "windows")]
     {
-        if detect_windows_shell().eq_ignore_ascii_case("pwsh.exe") {
+        if detect_windows_shell().is_pwsh {
             "在工作区执行终端命令（当前环境：Windows PowerShell 7 / pwsh；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
         } else {
             "在工作区执行终端命令（当前环境：Windows PowerShell 5.1，不支持 &&/|| 串联，多条命令请用 ; 分隔并结合 $?/$LASTEXITCODE；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch；支持前台限时等待与超时自动转后台并返回 process_id）。".to_string()
