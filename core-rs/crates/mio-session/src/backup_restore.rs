@@ -100,8 +100,13 @@ pub(crate) fn stage_pending_import_reader_with_db_dir<R: Read + Seek>(
         return Err(e);
     }
     let ready_json = serde_json::to_vec(&staged).map_err(|e| e.to_string())?;
-    fs::write(pending_root.join("ready.json"), ready_json)
-        .map_err(|e| format!("写入待恢复标记失败：{e}"))?;
+    let ready_tmp = pending_root.join("ready.json.tmp");
+    let ready_target = pending_root.join("ready.json");
+    if let Err(e) = fs::write(&ready_tmp, &ready_json).and_then(|()| fs::rename(&ready_tmp, &ready_target)) {
+        let _ = fs::remove_file(&ready_tmp);
+        let _ = fs::remove_dir_all(&pending_root);
+        return Err(format!("写入待恢复标记失败：{e}"));
+    }
     Ok(DataBackupResult::NeedsRestart {
         message: Some(format!(
             "已完成全量校验并暂存 {} 个备份文件（未触碰在线数据库），重启后将自动原子恢复",

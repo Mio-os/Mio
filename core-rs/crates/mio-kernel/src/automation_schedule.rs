@@ -57,14 +57,15 @@ impl CronExpr {
 
     /// 在目标时区的墙钟 `NaiveDateTime` 上安全步进匹配 Cron，
     /// 正确跨越 DST 春季不存在时刻（`LocalResult::None`）并在秋季重叠时刻（`LocalResult::Ambiguous`）按先后取首个 > `from_ms` 的时刻。
+    /// 日历地平线与 Kotlin `CronExpression` 对齐为 8 年（覆盖跨世纪非闰年 2096→2104），并避免 2 月 30 日等非法日期空转数千年。
     fn next_match_with_tz<Tz: TimeZone>(&self, from_ms: i64, tz: Tz) -> Option<i64> {
         let base_utc = chrono::DateTime::from_timestamp_millis(from_ms)?;
         let base_local = base_utc.with_timezone(&tz).naive_local();
         let mut cursor: NaiveDateTime =
             base_local.with_second(0)?.with_nanosecond(0)? + ChronoDuration::minutes(1);
+        let max_date = base_local.date() + ChronoDuration::days(8 * 366 + 2);
 
-        let max_iters = 4 * 366 * 24 * 60;
-        for _ in 0..max_iters {
+        while cursor.date() <= max_date {
             if !self.months.contains(&cursor.month()) {
                 let next_day = cursor.date().succ_opt()?;
                 cursor = next_day.and_hms_opt(0, 0, 0)?;
@@ -456,5 +457,32 @@ mod tests {
             interval_seconds: 30,
         });
         assert_eq!(compute_next_fire(&ok_every, now).unwrap(), Some(now + 30_000));
+    }
+
+    #[test]
+    fn cron_handles_impossible_feb30_fast_and_spans_8_year_century_leap_gap() {
+        let feb30 = CronExpr::parse("0 9 30 2 *").expect("valid syntax");
+        let start = std::time::Instant::now();
+        assert_eq!(feb30.next_match_ms_in_zone(1_700_000_000_000, "UTC"), None);
+        assert!(
+            start.elapsed().as_millis() < 200,
+            "impossible Feb 30 cron must terminate within 8-year horizon quickly"
+        );
+
+        // 2096-03-01T00:00:00Z -> next Feb 29 is 2104-02-29T09:00:00Z (2100 is not a leap year)
+        let feb29 = CronExpr::parse("0 9 29 2 *").expect("valid syntax");
+        let from_2096 = chrono::NaiveDate::from_ymd_opt(2096, 3, 1)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp_millis();
+        let expected_2104 = chrono::NaiveDate::from_ymd_opt(2104, 2, 29)
+            .unwrap()
+            .and_hms_opt(9, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp_millis();
+        assert_eq!(feb29.next_match_ms_in_zone(from_2096, "UTC"), Some(expected_2104));
     }
 }
