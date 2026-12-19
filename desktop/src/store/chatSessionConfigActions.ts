@@ -486,6 +486,7 @@ export async function runResolveApproval(
   const sid = target?.sessionId || state.activeSessionId;
   if (!client || !sid) return;
   const activeAtStart = state.activeSessionId;
+  const guard = captureEpoch(getConfigNodeEpoch);
   const prevApprovals = state.pendingApprovals;
   const prevBySession = state.approvalsBySession;
   const remaining = (prevBySession[sid] ?? []).filter((a) => a.id !== requestId);
@@ -500,6 +501,7 @@ export async function runResolveApproval(
   try {
     await client.resolveApproval(requestId, sid, allow, rememberPattern);
   } catch (err) {
+    if (!guard.isFresh()) return;
     const errMsg = err instanceof Error ? err.message : String(err);
     if (get().activeSessionId !== activeAtStart) return;
     if (isSessionDomainCurrent(sid, "interactions", optimisticVer)) {
@@ -528,6 +530,7 @@ export async function runAnswerQuestion(
   const sid = target?.sessionId || state.activeSessionId;
   if (!client || !sid || !answer.trim()) return;
   const activeAtStart = state.activeSessionId;
+  const guard = captureEpoch(getConfigNodeEpoch);
   const prevQuestions = state.pendingQuestions;
   const prevBySession = state.questionsBySession;
   const remaining = (prevBySession[sid] ?? []).filter((q) => q.id !== questionId);
@@ -542,6 +545,7 @@ export async function runAnswerQuestion(
   try {
     await client.answerQuestion(questionId, sid, answer.trim());
   } catch (err) {
+    if (!guard.isFresh()) return;
     const errMsg = err instanceof Error ? err.message : String(err);
     if (get().activeSessionId !== activeAtStart) return;
     if (isSessionDomainCurrent(sid, "interactions", optimisticVer)) {

@@ -164,7 +164,7 @@ export function AppShell() {
     } else if (getShellCapabilities().sidecarSupported) {
       void getLocalSidecarStatus()
         .then((st) => {
-          if (st.available) {
+          if (st.available && useNodeStore.getState().status === "disconnected") {
             useNodeStore.getState().selectNode(LOCAL_SIDECAR_NODE_ID);
             void handleConnect();
           }

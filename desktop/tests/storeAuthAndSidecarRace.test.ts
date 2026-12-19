@@ -33,6 +33,8 @@ vi.mock("@/api/mioClient", () => ({
   },
 }));
 
+import { useChatStore } from "@/store/chatStore";
+import { bumpConfigNodeEpoch } from "@/store/chatSessionConfigActions";
 import { useNodeStore, LOCAL_SIDECAR_NODE_ID } from "@/store/nodeStore";
 import { useWebAuthStore } from "@/store/webAuthStore";
 
@@ -141,5 +143,105 @@ describe("webAuthStore & nodeStore async race guards", () => {
     expect(useNodeStore.getState().status).toBe("connected");
     expect(useNodeStore.getState().client).not.toBeNull();
     expect(remoteUnsub).not.toHaveBeenCalled();
+  });
+
+  it("runResolveApproval & runAnswerQuestion ignore stale rejections after node switch", async () => {
+    const slowApproval = deferred<void>();
+    const slowQuestion = deferred<void>();
+    const fakeClient = {
+      resolveApproval: vi.fn(() => slowApproval.promise),
+      answerQuestion: vi.fn(() => slowQuestion.promise),
+    } as never;
+
+    const approval = {
+      id: "apr-1",
+      sessionId: "s-1",
+      toolName: "run_shell",
+      summary: "ls",
+      arguments: "{}",
+      createdAt: 1,
+    };
+    const question = {
+      id: "q-1",
+      sessionId: "s-1",
+      question: "Continue?",
+      options: [],
+      createdAt: 1,
+    };
+
+    useChatStore.setState({
+      activeSessionId: "s-1",
+      approvalsBySession: { "s-1": [approval] },
+      pendingApprovals: [approval],
+      questionsBySession: { "s-1": [question] },
+      pendingQuestions: [question],
+      bannerError: null,
+    });
+
+    const pApproval = useChatStore.getState().resolveApproval(fakeClient, "apr-1", true);
+    const pQuestion = useChatStore.getState().answerQuestion(fakeClient, "q-1", "yes");
+
+    // 模拟切换节点，即便新节点碰巧也有 s-1，旧节点的迟到失败也绝不能污染新节点 bannerError
+    bumpConfigNodeEpoch();
+    useChatStore.setState({ activeSessionId: "s-1", bannerError: null });
+
+    slowApproval.reject(new Error("old-node-approval-err"));
+    slowQuestion.reject(new Error("old-node-question-err"));
+    await Promise.all([pApproval, pQuestion]);
+
+    expect(useChatStore.getState().bannerError).toBeNull();
+    expect(useChatStore.getState().pendingApprovals).toEqual([]);
+    expect(useChatStore.getState().pendingQuestions).toEqual([]);
+  });
+
+  it("deleteSession preserves pending approvals/questions of other workspaces when active workspace becomes empty", async () => {
+    const fakeClient = {
+      deleteSession: vi.fn(async () => undefined),
+    } as never;
+
+    const otherApproval = {
+      id: "apr-wsA",
+      sessionId: "s-wsA",
+      toolName: "run_shell",
+      summary: "build",
+      arguments: "{}",
+      createdAt: 1,
+    };
+    const deletedApproval = {
+      id: "apr-wsB",
+      sessionId: "s-wsB",
+      toolName: "run_shell",
+      summary: "test",
+      arguments: "{}",
+      createdAt: 2,
+    };
+
+    useChatStore.setState({
+      workspaces: [
+        { id: "wsA", name: "A", path: "/a", isDefault: true, createdAt: 1, updatedAt: 1 },
+        { id: "wsB", name: "B", path: "/b", isDefault: false, createdAt: 2, updatedAt: 2 },
+      ],
+      activeWorkspaceId: "wsB",
+      sessions: [
+        { id: "s-wsA", title: "A1", assistantId: "", modelId: "", createdAt: 1, updatedAt: 1, config: { workspaceId: "wsA" } },
+        { id: "s-wsB", title: "B1", assistantId: "", modelId: "", createdAt: 2, updatedAt: 2, config: { workspaceId: "wsB" } },
+      ],
+      activeSessionId: "s-wsB",
+      approvalsBySession: {
+        "s-wsA": [otherApproval],
+        "s-wsB": [deletedApproval],
+      },
+      pendingApprovals: [deletedApproval, otherApproval],
+      questionsBySession: {},
+      pendingQuestions: [],
+    });
+
+    await useChatStore.getState().deleteSession(fakeClient, "s-wsB");
+
+    const after = useChatStore.getState();
+    expect(after.activeSessionId).toBeNull();
+    expect(after.approvalsBySession["s-wsB"]).toBeUndefined();
+    expect(after.approvalsBySession["s-wsA"]).toEqual([otherApproval]);
+    expect(after.pendingApprovals).toEqual([otherApproval]);
   });
 });

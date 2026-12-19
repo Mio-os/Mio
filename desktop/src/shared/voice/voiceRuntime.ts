@@ -362,6 +362,7 @@ export async function speakMessageText(
         const stream = await client.streamTtsPcm(req, controller.signal);
         if (gen !== speechGen) {
           controller.abort();
+          if (stream) void stream.cancel().catch(() => {});
           notifyEndOnce();
           return;
         }
