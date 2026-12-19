@@ -304,7 +304,7 @@ fn parse_openai_delta(delta: &Map<String, Value>) -> Vec<ChatStreamEvent> {
                                 if let Some(t) = inner
                                     .as_object()
                                     .and_then(|m| json_str(m, "text"))
-                                    .filter(|s| !s.trim().is_empty())
+                                    .filter(|s| !s.is_empty())
                                 {
                                     out.push(ChatStreamEvent::ThinkingDelta(t.to_string()));
                                 }
