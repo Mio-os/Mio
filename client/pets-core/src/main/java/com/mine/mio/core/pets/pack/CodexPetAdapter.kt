@@ -17,6 +17,10 @@ fun parsePetPackDescriptor(
     descriptorFile: File,
     verifyFiles: Boolean = false,
 ): PetPackManifest {
+    val fileLength = descriptorFile.length()
+    require(fileLength <= MaxManifestFileBytes) {
+        "动画包清单超过上限（${MaxManifestFileBytes / 1024} KB）：${descriptorFile.name}"
+    }
     val raw = descriptorFile.readText()
     val packDir = descriptorFile.parentFile
     return when (descriptorFile.name) {
@@ -109,3 +113,4 @@ private const val CodexV1Rows = 9
 private const val CodexV2Rows = 11
 private const val CodexCellWidth = 192
 private const val CodexCellHeight = 208
+private const val MaxManifestFileBytes = 2L * 1024 * 1024

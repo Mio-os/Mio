@@ -37,26 +37,29 @@ internal object BrowserScreenshot {
         val outW = (w * scale).toInt().coerceAtLeast(1)
         val outH = (h * scale).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.WHITE)
-        canvas.save()
-        canvas.scale(scale, scale)
-        // WebView.draw 需抵消内部滚动偏移，精准截取当前可视视口。
-        canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
-        view.draw(canvas)
-        canvas.restore()
-        if (grid) drawCoordinateGrid(canvas, outW, outH)
+        val file = try {
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.WHITE)
+            canvas.save()
+            canvas.scale(scale, scale)
+            // WebView.draw 需抵消内部滚动偏移，精准截取当前可视视口。
+            canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
+            view.draw(canvas)
+            canvas.restore()
+            if (grid) drawCoordinateGrid(canvas, outW, outH)
 
-        val clampedQuality = quality.coerceIn(40, 95)
-        val file = withContext(Dispatchers.IO) {
-            val dir = File(context.applicationContext.cacheDir, "browser-shots").apply { mkdirs() }
-            pruneOldShots(dir)
-            val target = File(dir, "shot_${System.currentTimeMillis()}.jpg")
-            FileOutputStream(target).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, clampedQuality, out)
+            val clampedQuality = quality.coerceIn(40, 95)
+            withContext(Dispatchers.IO) {
+                val dir = File(context.applicationContext.cacheDir, "browser-shots").apply { mkdirs() }
+                pruneOldShots(dir)
+                val target = File(dir, "shot_${System.currentTimeMillis()}.jpg")
+                FileOutputStream(target).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, clampedQuality, out)
+                }
+                target
             }
+        } finally {
             bitmap.recycle()
-            target
         }
         return BrowserShotResult(file, viewportWidth = w, viewportHeight = h, imageWidth = outW, imageHeight = outH)
     }

@@ -525,7 +525,23 @@ class PluginManager(
 
     private fun mutateState(block: (PluginState) -> PluginState) {
         val next = block(readState())
-        File(pluginsDir, STATE_FILE).writeText(json.encodeToString(PluginState.serializer(), next))
+        val target = File(pluginsDir, STATE_FILE)
+        val tmp = File(pluginsDir, "$STATE_FILE.tmp")
+        try {
+            tmp.writeText(json.encodeToString(PluginState.serializer(), next))
+            try {
+                Files.move(
+                    tmp.toPath(),
+                    target.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            if (tmp.exists()) tmp.delete()
+        }
     }
 
     companion object {
