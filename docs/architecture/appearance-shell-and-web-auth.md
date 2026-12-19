@@ -61,3 +61,16 @@ flowchart LR
 | **Android** | [ServerNodesScreen.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/ServerNodesScreen.kt) · [ServerNodesViewModel.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/ServerNodesViewModel.kt) · [LocalNodeServerCard.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/component/LocalNodeServerCard.kt) · [LocalNodeServerControllerImpl.kt](../../app/src/main/java/com/mine/mio/server/LocalNodeServerControllerImpl.kt) | 管理本机 Rust 内嵌服务端口/局域网暴露开关/令牌轮换与远端节点清单；已彻底下线旧 JVM 引擎切换开关 |
 | **Desktop** | [nodeStore.ts](../../desktop/src/store/nodeStore.ts) · [nodeScopeReset.ts](../../desktop/src/store/nodeScopeReset.ts) · [localSidecar.ts](../../desktop/src/api/localSidecar.ts) · [petStore.ts](../../desktop/src/store/petStore.ts) | `connectEpoch` 代次锁防并发连节点竞态；切节点/删节点同步注销旧 SSE、清空 SWR/头像 ObjectURL 缓存并广播 `notifyNodeScopeReset` |
 | **Android 桌宠** | [PetsScreen.kt](../../feature/pets/src/main/java/com/mine/mio/feature/pets/PetsScreen.kt) · [PetPackActionsSheet.kt](../../feature/pets/src/main/java/com/mine/mio/feature/pets/models/PetPackActionsSheet.kt) | 壳层专属悬浮桌宠预览与模型包管理（仅听 `shellCapabilities`），设置菜单统一走 `EntityActionSheet` |
+
+---
+
+## 5. Android 设计系统与本机偏好存储子文件簇（`client/designsystem` 259 · `client/datastore` 34）
+
+| 模块 / 子簇 | 文件数 | 代表文件 | 职责与核心约束 |
+|---|---:|---|---|
+| **`designsystem/component`** | 80 | `SettingsPage.kt` · `SettingsLayout.kt` · `EntityCard.kt` · `EntityActionSheet.kt` · `ConfirmDialog.kt` · `TextInputDialog.kt` · `FocuslessDialog.kt` · `AppPopover.kt` · `AppSnackbar.kt` · `EditorTextField.kt` · `CompactTextField.kt` · `CardGroup.kt` · `EmptyStateHint.kt` | 全 Android 外壳唯一 UI 原语库（页面骨架、列表卡、底抽屉、弹窗、锚点浮层、表单输入、空态）；受 `popoverGate` 与 `hygieneGate H7` 机械看护 |
+| **`designsystem/theme/style` + `preset` + `motion`** | 17 | `MioStyleKit.kt` · `SurfaceEngine.kt` · `SurfaceModifier.kt` · `GrainTexture.kt` · `Backdrop.kt` · `StaticBlurredBackdrop.kt` · `ClaudePreset.kt` · `HolstPreset.kt` · `IndigoPreset.kt` · `InkstonePreset.kt` · `PineInkPreset.kt` · `PressScaleModifier.kt` · `ReducedMotion.kt` | 骨相 × 面料 × 色彩三层正交合成管线、5 套官方主题预设与减动效/按压微交互原语 |
+| **`designsystem/theme/color`（MCU / HCT）** | 45 | `hct/{Cam16,Hct,HctSolver}.kt` · `dynamiccolor/ColorSpec{2021,2025,2026}.kt` · `quantize/QuantizerCelebi.kt` · `scheme/Scheme{Content,Expressive,Fidelity,Monochrome,Cmf}.kt` | Material Color Utilities 完整 HCT 色彩空间、壁纸取色量化与动态配色规范（2021/2025/2026） |
+| **`designsystem/icon`** | 97 | `AppIcons.kt` + `imagevector/Ic_*.kt`（96 枚自绘 `ImageVector`） | 全站图标单一真源，业务层严禁散落外部图标库直引 |
+| **`designsystem/{format,diagnostics}` + `theme/` 根** | 20 | `Dimens.kt` · `MioTheme.kt` · `CodeHighlightColors.kt` · `ByteSizeFormat.kt` · `FrameMetricsProbe.kt` | 间距/圆角/字体/代码配色 Token、字节与数字格式化及帧率诊断探针 |
+| **`client/datastore`** | 34 | `SettingsRepositoryImpl.kt` · `CustomThemeStore.kt` · `PetSettingsDataStore.kt` · `ClientActivityDataStore.kt` · `SelectionStoreImpl.kt` · `{Background,Effect,Font}Mirror.kt` | 壳层本机偏好、自定义主题、背景图、字体、桌宠设置与跨节点选择指针的 Proto/Preferences DataStore 持久化 |
