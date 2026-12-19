@@ -59,10 +59,13 @@ pub async fn rpc_on_stream(
         "method": method,
         "params": params,
     });
-    ws_stream
-        .send(Message::Text(req.to_string().into()))
-        .await
-        .map_err(|e| format!("发送 CDP 命令 {method} 失败：{e}"))?;
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        ws_stream.send(Message::Text(req.to_string().into())),
+    )
+    .await
+    .map_err(|_| format!("发送 CDP 命令 {method} 超时"))?
+    .map_err(|e| format!("发送 CDP 命令 {method} 失败：{e}"))?;
 
     tokio::time::timeout(Duration::from_secs(20), async {
         while let Some(msg) = ws_stream.next().await {
