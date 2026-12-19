@@ -213,8 +213,14 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
 
   useEffect(() => {
     if (!pluginId || !client || !html) return;
+    let cancelled = false;
+    function postIfCurrent(targetWin: Window | null, payload: unknown) {
+      if (cancelled || !targetWin || iframeRef.current?.contentWindow !== targetWin) return;
+      targetWin.postMessage(payload, "*");
+    }
     function onMessage(ev: MessageEvent) {
-      if (ev.source !== iframeRef.current?.contentWindow) return;
+      const currentWin = iframeRef.current?.contentWindow;
+      if (!currentWin || ev.source !== currentWin) return;
       let raw = ev.data;
       if (typeof raw === "string") {
         try {
@@ -236,31 +242,28 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
             ? (callArgs.args as Record<string, unknown>)
             : {};
         if (!fn) {
-          iframeRef.current?.contentWindow?.postMessage(
-            { kind: "bridge-reply", reqId, ok: false, code: "bad-args", error: "缺少 fn 参数" },
-            "*",
-          );
+          postIfCurrent(currentWin, {
+            kind: "bridge-reply",
+            reqId,
+            ok: false,
+            code: "bad-args",
+            error: "缺少 fn 参数",
+          });
           return;
         }
         void client
           .invokePluginUiAction(pluginId, fn, fnArgs)
           .then((result) => {
-            iframeRef.current?.contentWindow?.postMessage(
-              { kind: "bridge-reply", reqId, ok: true, result },
-              "*",
-            );
+            postIfCurrent(currentWin, { kind: "bridge-reply", reqId, ok: true, result });
           })
           .catch((err) => {
-            iframeRef.current?.contentWindow?.postMessage(
-              {
-                kind: "bridge-reply",
-                reqId,
-                ok: false,
-                code: "engine-rejected",
-                error: err instanceof Error ? err.message : String(err),
-              },
-              "*",
-            );
+            postIfCurrent(currentWin, {
+              kind: "bridge-reply",
+              reqId,
+              ok: false,
+              code: "engine-rejected",
+              error: err instanceof Error ? err.message : String(err),
+            });
           });
         return;
       }
@@ -272,18 +275,22 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
         void client
           .invokePluginUiAction(pluginId, msg.fn.trim(), fnArgs)
           .then((result) => {
-            iframeRef.current?.contentWindow?.postMessage({ id: msg.id, ok: true, result }, "*");
+            postIfCurrent(currentWin, { id: msg.id, ok: true, result });
           })
           .catch((err) => {
-            iframeRef.current?.contentWindow?.postMessage(
-              { id: msg.id, ok: false, error: err instanceof Error ? err.message : String(err) },
-              "*",
-            );
+            postIfCurrent(currentWin, {
+              id: msg.id,
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
           });
       }
     }
     window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("message", onMessage);
+    };
   }, [pluginId, client, html]);
 
   if (loading) {
@@ -304,6 +311,7 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
   if (html === null) return null;
   return (
     <iframe
+      key={`${pluginId}-${entryPath}`}
       ref={iframeRef}
       title={pluginName}
       sandbox="allow-scripts allow-forms"

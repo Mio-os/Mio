@@ -2,11 +2,13 @@ import { render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpTransport } from "@/api/httpTransport";
 import type { MioBackendClient } from "@/api/mioClient";
-import type { ServerEventEnvelope } from "@/api/types";
+import type { InstalledPluginRecord, ServerEventEnvelope } from "@/api/types";
+import { PluginUiPanel } from "@/features/tools/PluginUiPanel";
 import {
   purgeAssistantAvatarCache,
   useAssistantAvatarMap,
 } from "@/shared/media/assistantAvatar";
+import { useNodeStore } from "@/store/nodeStore";
 
 function makeStream(chunks: string[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -133,5 +135,75 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
 
     expect(createUrlSpy).not.toHaveBeenCalled();
     expect(getByTestId("avatar").textContent).toBe("none");
+  });
+
+  it("PluginUiPanel never delivers stale in-flight RPC reply after switching plugins", async () => {
+    let resolveInvoke!: (res: unknown) => void;
+    const invokePromise = new Promise<unknown>((r) => {
+      resolveInvoke = r;
+    });
+    const fetchPluginUiAsset = vi.fn().mockImplementation((id: string) =>
+      Promise.resolve(new Blob([`<html><body>plugin-${id}</body></html>`], { type: "text/html" })),
+    );
+    const invokePluginUiAction = vi.fn().mockReturnValue(invokePromise);
+    const mockClient = {
+      fetchPluginUiAsset,
+      invokePluginUiAction,
+    } as unknown as MioBackendClient;
+
+    useNodeStore.setState({ client: mockClient, activeNodeId: "n-plugin" });
+
+    const makePlugin = (id: string): InstalledPluginRecord => ({
+      dirPath: `/plugins/${id}`,
+      enabled: true,
+      uiEnabled: true,
+      manifestJson: "{}",
+      manifest: {
+        id,
+        name: `Plugin ${id}`,
+        version: "1.0.0",
+        description: "",
+        entry: "main.js",
+        permissions: [],
+        tools: [],
+        skills: [],
+        mcpServers: [],
+        hooks: [],
+        config: [],
+        ui: { entry: "index.html", title: `Plugin ${id}` },
+      },
+    });
+
+    const { container, rerender } = render(<PluginUiPanel plugin={makePlugin("alpha")} />);
+    await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
+
+    const iframeA = container.querySelector("iframe") as HTMLIFrameElement;
+    const postSpyA = vi.fn();
+    const fakeWinA = { postMessage: postSpyA } as unknown as Window;
+    Object.defineProperty(iframeA, "contentWindow", { value: fakeWinA, configurable: true });
+
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        source: fakeWinA,
+        data: { kind: "bridge-call", cmd: "invoke", reqId: "req-1", args: { fn: "secretOp", args: {} } },
+      }),
+    );
+    await waitFor(() => expect(invokePluginUiAction).toHaveBeenCalledWith("alpha", "secretOp", {}));
+
+    // 切到另一个插件 B，此时 alpha 的在飞 RPC 才返回
+    rerender(<PluginUiPanel plugin={makePlugin("beta")} />);
+    await waitFor(() => expect(fetchPluginUiAsset).toHaveBeenCalledWith("beta", "index.html"));
+    await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
+
+    const iframeB = container.querySelector("iframe") as HTMLIFrameElement;
+    const postSpyB = vi.fn();
+    const fakeWinB = { postMessage: postSpyB } as unknown as Window;
+    Object.defineProperty(iframeB, "contentWindow", { value: fakeWinB, configurable: true });
+
+    resolveInvoke({ secret: "alpha-only" });
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(postSpyB).not.toHaveBeenCalled();
+    expect(postSpyA).not.toHaveBeenCalled();
   });
 });
