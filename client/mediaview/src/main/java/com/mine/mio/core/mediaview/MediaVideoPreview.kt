@@ -266,7 +266,11 @@ fun VideoThumbnail(file: File, modifier: Modifier = Modifier) {
     val cache = LocalContext.current.cacheDir
     val bitmap by produceState<android.graphics.Bitmap?>(null, file.path) {
         value = withContext(Dispatchers.IO) {
-            val cover = cache.resolve("video-covers/${file.nameWithoutExtension}.jpg")
+            val coverKey = java.security.MessageDigest.getInstance("SHA-256")
+                .digest("${file.absolutePath}|${file.lastModified()}|${file.length()}".toByteArray())
+                .take(12)
+                .joinToString("") { "%02x".format(it) }
+            val cover = cache.resolve("video-covers/$coverKey.jpg")
             android.graphics.BitmapFactory.decodeFile(cover.path) ?: runCatching {
                 val retriever = MediaMetadataRetriever()
                 try {
@@ -276,8 +280,18 @@ fun VideoThumbnail(file: File, modifier: Modifier = Modifier) {
                     } else {
                         retriever.getFrameAtTime(0)
                     })?.also { frame ->
-                        cover.parentFile!!.mkdirs()
-                        cover.outputStream().use { frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+                        cover.parentFile?.mkdirs()
+                        val tmp = File(cover.parentFile, "$coverKey.tmp")
+                        try {
+                            tmp.outputStream().use { frame.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
+                            if (!tmp.renameTo(cover)) {
+                                tmp.copyTo(cover, overwrite = true)
+                                tmp.delete()
+                            }
+                        } catch (t: Throwable) {
+                            tmp.delete()
+                            throw t
+                        }
                     }
                 } finally {
                     retriever.release()

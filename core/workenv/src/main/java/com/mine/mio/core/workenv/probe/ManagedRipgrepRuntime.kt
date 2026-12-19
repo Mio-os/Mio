@@ -2,13 +2,15 @@ package com.mine.mio.core.workenv.probe
 
 import com.mine.mio.core.model.HostPlatform
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.core.workenv.env.PlatformWorkEnvProfile
 import com.mine.mio.core.workenv.env.SystemPathBinaryLocator
 import com.mine.mio.core.workenv.linuxenv.TarGzExtractor
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -108,11 +110,17 @@ class ManagedRipgrepRuntime(
         }
     }
 
-    private fun extractZip(archive: File, destRoot: File) {
+    internal fun extractZip(archive: File, destRoot: File) {
         val rootCanon = destRoot.canonicalFile
+        var totalBytes = 0L
+        var entries = 0
+        val buf = ByteArray(32 * 1024)
         ZipInputStream(archive.inputStream().buffered()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
+                if (++entries > MAX_EXTRACT_ENTRIES) {
+                    throw IOException("ripgrep 压缩包条目数超过 $MAX_EXTRACT_ENTRIES 上限")
+                }
                 val cleaned = entry.name.trim().replace('\\', '/')
                 if (cleaned.isNotEmpty() && !cleaned.startsWith("/") && !cleaned.split('/').contains("..")) {
                     val target = File(rootCanon, cleaned).canonicalFile
@@ -122,7 +130,17 @@ class ManagedRipgrepRuntime(
                             target.mkdirs()
                         } else {
                             target.parentFile?.mkdirs()
-                            FileOutputStream(target).use { out -> zip.copyTo(out) }
+                            FileOutputStream(target).use { out ->
+                                while (true) {
+                                    val read = zip.read(buf)
+                                    if (read < 0) break
+                                    totalBytes += read
+                                    if (totalBytes > MAX_EXTRACT_BYTES) {
+                                        throw IOException("ripgrep 解压总大小超过 ${MAX_EXTRACT_BYTES / (1024 * 1024)} MB 安全上限")
+                                    }
+                                    out.write(buf, 0, read)
+                                }
+                            }
                         }
                     }
                 }
@@ -136,6 +154,9 @@ class ManagedRipgrepRuntime(
         private const val TAG = "ManagedRipgrepRuntime"
         const val RG_VERSION = "14.1.1"
         private const val MAX_REDIRECTS = 6
+        internal const val MAX_DOWNLOAD_BYTES = 64L * 1024 * 1024
+        internal const val MAX_EXTRACT_BYTES = 128L * 1024 * 1024
+        internal const val MAX_EXTRACT_ENTRIES = 512
 
         fun defaultDownloadUrls(
             platform: HostPlatform,
@@ -172,12 +193,20 @@ class ManagedRipgrepRuntime(
             }
         }
 
+        internal fun validateDownloadUrlOrThrow(raw: String): String {
+            val err = validateHttpUrl(raw, "ripgrep 下载链接")
+            if (err != null) throw IOException(err)
+            return raw.trim()
+        }
+
         internal suspend fun downloadFile(url: String, dest: File) = withContext(Dispatchers.IO) {
-            var currentUrl = url
+            var currentUrl = validateDownloadUrlOrThrow(url)
             var redirects = 0
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                val currentUri = URI(currentUrl)
+                val conn = (currentUri.toURL().openConnection() as? HttpURLConnection
+                    ?: throw IOException("不支持的协议：$currentUrl")).apply {
                     instanceFollowRedirects = false
                     connectTimeout = 15_000
                     readTimeout = 60_000
@@ -190,24 +219,41 @@ class ManagedRipgrepRuntime(
                     val code = conn.responseCode
                     currentCoroutineContext().ensureActive()
                     if (code in setOf(301, 302, 303, 307, 308)) {
-                        val next = conn.getHeaderField("Location")
-                            ?: throw IllegalStateException("重定向缺少 Location：$currentUrl")
-                        if (++redirects > MAX_REDIRECTS) throw IllegalStateException("重定向次数过多：$url")
-                        currentUrl = URL(URL(currentUrl), next).toString()
+                        val next = conn.getHeaderField("Location")?.trim()
+                            ?.takeIf { it.isNotEmpty() }
+                            ?: throw IOException("重定向缺少 Location：$currentUrl")
+                        if (++redirects > MAX_REDIRECTS) throw IOException("重定向次数过多：$url")
+                        val nextUrl = validateDownloadUrlOrThrow(currentUri.resolve(next).toString())
+                        if (currentUri.scheme.equals("https", ignoreCase = true) &&
+                            URI(nextUrl).scheme.equals("http", ignoreCase = true)
+                        ) {
+                            throw IOException("已拦截不安全的 HTTPS→HTTP 重定向：$nextUrl")
+                        }
+                        currentUrl = nextUrl
                         continue
                     }
-                    if (code !in 200..299) throw IllegalStateException("HTTP $code：$currentUrl")
+                    if (code !in 200..299) throw IOException("HTTP $code：$currentUrl")
                     dest.parentFile?.mkdirs()
-                    conn.inputStream.use { input ->
-                        FileOutputStream(dest).use { output ->
-                            val buf = ByteArray(32 * 1024)
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val read = input.read(buf)
-                                if (read < 0) break
-                                output.write(buf, 0, read)
+                    var total = 0L
+                    try {
+                        conn.inputStream.use { input ->
+                            FileOutputStream(dest).use { output ->
+                                val buf = ByteArray(32 * 1024)
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val read = input.read(buf)
+                                    if (read < 0) break
+                                    total += read
+                                    if (total > MAX_DOWNLOAD_BYTES) {
+                                        throw IOException("ripgrep 下载包超过 ${MAX_DOWNLOAD_BYTES / (1024 * 1024)} MB 安全上限")
+                                    }
+                                    output.write(buf, 0, read)
+                                }
                             }
                         }
+                    } catch (t: Throwable) {
+                        dest.delete()
+                        throw t
                     }
                     return@withContext
                 } catch (e: CancellationException) {
