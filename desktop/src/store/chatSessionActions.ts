@@ -33,6 +33,7 @@ import {
   warnFallback,
 } from "./chatSyncGuards";
 import { mergeCommittedMessage, reconcileServerTimeline } from "./chatTimelineMerge";
+import { captureEpoch } from "./epochGuard";
 import { readNodeLastWorkspaceId } from "./nodeScopeReset";
 
 type SetState = StoreApi<ChatState>["setState"];
@@ -73,9 +74,9 @@ export async function runHydrateFromClient(
   ctx: SessionActionContext,
   client: MioBackendClient,
 ): Promise<void> {
-  const epoch = ctx.getEpoch();
+  const guard = captureEpoch(ctx.getEpoch);
   const hSeq = bumpHydrateSeq();
-  const isCurrent = () => epoch === ctx.getEpoch() && getHydrateSeq() === hSeq;
+  const isCurrent = () => guard.isFresh() && getHydrateSeq() === hSeq;
   const [workspaces, assistants, sessions, providers, models, selection, globalConfig, runs] =
     await Promise.all([
       client.listWorkspaces().catch(warnFallback("hydrate.listWorkspaces", [], isCurrent)),
@@ -147,7 +148,7 @@ export async function runSelectModel(
 ): Promise<void> {
   const cleanId = modelId.trim();
   if (!cleanId) return;
-  const epoch = ctx.getEpoch();
+  const guard = captureEpoch(ctx.getEpoch);
   const modelSeq = bumpSelectModelSeq();
   const state = ctx.get();
   const sid = state.activeSessionId;
@@ -175,25 +176,26 @@ export async function runSelectModel(
       client.updateSelection({ modelId: cleanId }),
     ]);
   } catch (err) {
-    if (epoch !== ctx.getEpoch()) return;
-    ctx.set((s) => ({
-      ...(getSelectModelSeq() === modelSeq
-        ? {
-            selectedModelId: s.activeSessionId === sid ? prevModelId : s.selectedModelId,
-            sessions: sid
-              ? s.sessions.map((item) =>
-                  item.id === sid ? { ...item, modelId: prevSessionModelId } : item,
-                )
-              : s.sessions,
-            globalConfig:
-              !sid && s.globalConfig
-                ? { ...s.globalConfig, chatModelId: prevGlobalChatModelId }
-                : s.globalConfig,
-          }
-        : {}),
-      bannerError: `切换模型失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
-    }));
+    guard.apply(() =>
+      ctx.set((s) => ({
+        ...(getSelectModelSeq() === modelSeq
+          ? {
+              selectedModelId: s.activeSessionId === sid ? prevModelId : s.selectedModelId,
+              sessions: sid
+                ? s.sessions.map((item) =>
+                    item.id === sid ? { ...item, modelId: prevSessionModelId } : item,
+                  )
+                : s.sessions,
+              globalConfig:
+                !sid && s.globalConfig
+                  ? { ...s.globalConfig, chatModelId: prevGlobalChatModelId }
+                  : s.globalConfig,
+            }
+          : {}),
+        bannerError: `切换模型失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      })),
+    );
   }
 }
 
@@ -203,7 +205,7 @@ export async function runSelectThinkingLevel(
   index: number,
 ): Promise<void> {
   if (!client) return;
-  const epoch = ctx.getEpoch();
+  const guard = captureEpoch(ctx.getEpoch);
   const thinkSeq = bumpSelectThinkingSeq();
   const state = ctx.get();
   const model = state.models.find((m) => m.id === state.selectedModelId);
@@ -216,21 +218,23 @@ export async function runSelectThinkingLevel(
   }));
   try {
     const saved = await client.upsertModel(updated);
-    if (epoch !== ctx.getEpoch()) return;
-    if (getSelectThinkingSeq() === thinkSeq) {
-      ctx.set((s) => ({
-        models: s.models.map((m) => (m.id === saved.id ? saved : m)),
-      }));
-    }
+    guard.apply(() => {
+      if (getSelectThinkingSeq() === thinkSeq) {
+        ctx.set((s) => ({
+          models: s.models.map((m) => (m.id === saved.id ? saved : m)),
+        }));
+      }
+    });
   } catch (err) {
-    if (epoch !== ctx.getEpoch()) return;
-    ctx.set((s) => ({
-      ...(getSelectThinkingSeq() === thinkSeq
-        ? { models: s.models.map((m) => (m.id === prevModel.id ? prevModel : m)) }
-        : {}),
-      bannerError: `更新思考档位失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
-    }));
+    guard.apply(() =>
+      ctx.set((s) => ({
+        ...(getSelectThinkingSeq() === thinkSeq
+          ? { models: s.models.map((m) => (m.id === prevModel.id ? prevModel : m)) }
+          : {}),
+        bannerError: `更新思考档位失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      })),
+    );
   }
 }
 
@@ -266,17 +270,19 @@ export async function runSelectPermission(
     ctx.set({ sessionPermission: mode, permissionChallengeId: null });
     return;
   }
-  const epoch = ctx.getEpoch();
+  const guard = captureEpoch(ctx.getEpoch);
   try {
     const res = await client.requestSessionPermission(sid, mode);
-    if (epoch !== ctx.getEpoch()) return;
-    if (ctx.get().activeSessionId === sid) {
-      bumpSessionDomain(sid, "permission");
-      ctx.set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
-    }
+    guard.apply(() => {
+      if (ctx.get().activeSessionId === sid) {
+        bumpSessionDomain(sid, "permission");
+        ctx.set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
+      }
+    });
   } catch (err) {
-    if (epoch !== ctx.getEpoch()) return;
-    ctx.set({ bannerError: `切换权限失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
+    guard.apply(() =>
+      ctx.set({ bannerError: `切换权限失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null }),
+    );
   }
 }
 
@@ -295,17 +301,19 @@ export async function runConfirmPermission(
     return;
   }
   if (!client || !sid || !cid) return;
-  const epoch = ctx.getEpoch();
+  const guard = captureEpoch(ctx.getEpoch);
   try {
     const res = await client.confirmSessionPermission(sid, cid);
-    if (epoch !== ctx.getEpoch()) return;
-    if (ctx.get().activeSessionId === sid) {
-      bumpSessionDomain(sid, "permission");
-      ctx.set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
-    }
+    guard.apply(() => {
+      if (ctx.get().activeSessionId === sid) {
+        bumpSessionDomain(sid, "permission");
+        ctx.set({ sessionPermission: res.mode, permissionChallengeId: res.challengeId ?? null });
+      }
+    });
   } catch (err) {
-    if (epoch !== ctx.getEpoch()) return;
-    ctx.set({ bannerError: `确认权限失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null });
+    guard.apply(() =>
+      ctx.set({ bannerError: `确认权限失败：${err instanceof Error ? err.message : String(err)}`, bannerErrorRetry: null }),
+    );
   }
 }
 
@@ -356,15 +364,15 @@ export async function runSelectSession(
   sessionId: string | null,
   subagentMeta: ChatState["viewedSubagent"] = null,
 ): Promise<void> {
-  const epoch = ctx.getEpoch();
+  const guard = captureEpoch(ctx.getEpoch);
   const selSeq = bumpSelectSessionSeq();
   const tlSeq = bumpTimelineFetchSeq();
-  const isCurrentSel = () => epoch === ctx.getEpoch() && getSelectSessionSeq() === selSeq;
+  const isCurrentSel = () => guard.isFresh() && getSelectSessionSeq() === selSeq;
   const prevId = ctx.get().activeSessionId;
   if (client && prevId && prevId !== sessionId) {
     client
       .unwatchSession(prevId)
-      .catch(warnFallback("selectSession.unwatchSession", undefined, () => epoch === ctx.getEpoch()));
+      .catch(warnFallback("selectSession.unwatchSession", undefined, guard.isFresh));
   }
   if (!sessionId) {
     if (prevId) bumpSessionAllDomains(prevId);
@@ -418,7 +426,7 @@ export async function runSelectSession(
     if (targetMain) {
       client
         .updateSelection({ sessionId })
-        .catch(warnFallback("selectSession.updateSelection", undefined, () => epoch === ctx.getEpoch()));
+        .catch(warnFallback("selectSession.updateSelection", undefined, guard.isFresh));
     }
     const parentForSubs = matchedSub?.parentSessionId || sessionId;
     const snapStartTick = getLifecycleTick();
@@ -475,10 +483,10 @@ export async function runStopCurrent(
 ): Promise<void> {
   const sid = ctx.get().activeSessionId;
   if (!client || !sid) return;
-  const epoch = ctx.getEpoch();
+  const guard = captureEpoch(ctx.getEpoch);
   try {
     const stopped = await client.stopSession(sid);
-    if (epoch !== ctx.getEpoch()) return;
+    if (!guard.isFresh()) return;
     if (!stopped) {
       bumpSessionDomain(sid, "liveState");
       bumpSessionDomain(sid, "interactions");
@@ -489,17 +497,20 @@ export async function runStopCurrent(
       if (typeof client.getTimeline === "function") {
         const tl = await client
           .getTimeline(sid)
-          .catch(warnFallback("stopCurrent.getTimeline", null, () => epoch === ctx.getEpoch()));
-        if (tl && epoch === ctx.getEpoch() && ctx.get().activeSessionId === sid) {
-          ctx.set((s) => {
-            const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
-            return rec.reconciled ? { messages: rec.messages, versions: rec.versions } : {};
-          });
-        }
+          .catch(warnFallback("stopCurrent.getTimeline", null, guard.isFresh));
+        guard.apply(() => {
+          if (tl && ctx.get().activeSessionId === sid) {
+            ctx.set((s) => {
+              const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
+              return rec.reconciled ? { messages: rec.messages, versions: rec.versions } : {};
+            });
+          }
+        });
       }
     }
   } catch (err) {
-    if (epoch !== ctx.getEpoch()) return;
-    ctx.set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
+    guard.apply(() =>
+      ctx.set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null }),
+    );
   }
 }

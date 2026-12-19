@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { McpServer } from "@/api/configTypes";
 import type { McpReadSkillFileResult, McpSkillEntry } from "@/api/runtimeTypes";
 import { Badge, Button, EmptyState } from "@/designsystem";
-import { validateHttpUrl } from "@/shared";
+import { useClientScope, validateHttpUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 function validateMcpServerEndpoint(server: McpServer): string | null {
@@ -36,18 +36,31 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
     key: string;
     result: McpReadSkillFileResult;
   } | null>(null);
-  const clientRef = useRef(client);
-  clientRef.current = client;
+  const scope = useClientScope(client);
   const serverIdRef = useRef(server.id);
   serverIdRef.current = server.id;
-  const loadSeqRef = useRef(0);
-  const readSeqRef = useRef(0);
+
+  const beginServerChannel = useCallback(
+    (targetId: string, channel: "load" | "read") => {
+      const run = scope.beginChannel(channel);
+      if (!run) return null;
+      const isCurrent = () => run.isCurrent() && serverIdRef.current === targetId;
+      return {
+        client: run.client,
+        isCurrent,
+        apply(fn: () => void) {
+          if (!isCurrent()) return false;
+          fn();
+          return true;
+        },
+      };
+    },
+    [scope],
+  );
 
   const load = useCallback(async () => {
-    if (!client) return;
-    const reqClient = client;
-    const targetId = server.id;
-    const seq = ++loadSeqRef.current;
+    const run = beginServerChannel(server.id, "load");
+    if (!run) return;
     const endpointErr = validateMcpServerEndpoint(server);
     if (endpointErr) {
       setSkills([]);
@@ -57,28 +70,27 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
     setLoading(true);
     onError(null);
     try {
-      const page = await reqClient.listMcpSkills(server);
-      if (seq !== loadSeqRef.current || clientRef.current !== reqClient || serverIdRef.current !== targetId) return;
-      setSkills(page.skills ?? []);
+      const page = await run.client.listMcpSkills(server);
+      run.apply(() => setSkills(page.skills ?? []));
     } catch (e) {
-      if (seq !== loadSeqRef.current || clientRef.current !== reqClient || serverIdRef.current !== targetId) return;
-      setSkills([]);
-      onError(e instanceof Error ? e.message : String(e));
+      run.apply(() => {
+        setSkills([]);
+        onError(e instanceof Error ? e.message : String(e));
+      });
     } finally {
-      if (seq === loadSeqRef.current && clientRef.current === reqClient && serverIdRef.current === targetId) {
-        setLoading(false);
-      }
+      run.apply(() => setLoading(false));
     }
-  }, [client, server, onError]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, server, onError, beginServerChannel]);
 
   useEffect(() => {
-    loadSeqRef.current += 1;
-    readSeqRef.current += 1;
+    scope.invalidateChannel("load");
+    scope.invalidateChannel("read");
     setSkills([]);
     setFilePreview(null);
     setReadingKey(null);
     void load();
-  }, [load]);
+  }, [load, scope]);
 
   async function handleReadFile(skill: McpSkillEntry, path: string, expectedSha256?: string | null) {
     if (!client) return;
@@ -92,24 +104,18 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
       onError(endpointErr);
       return;
     }
-    const reqClient = client;
-    const targetId = server.id;
-    const seq = ++readSeqRef.current;
+    const run = beginServerChannel(server.id, "read");
+    if (!run) return;
     setReadingKey(key);
     onError(null);
     try {
       const uri = resolveSkillFileUri(skill.uri, path);
-      const res = await reqClient.readMcpSkillFile(server, uri, expectedSha256);
-      if (seq !== readSeqRef.current || clientRef.current !== reqClient || serverIdRef.current !== targetId) return;
-      setFilePreview({ key, result: res });
+      const res = await run.client.readMcpSkillFile(server, uri, expectedSha256);
+      run.apply(() => setFilePreview({ key, result: res }));
     } catch (e) {
-      if (seq === readSeqRef.current && clientRef.current === reqClient && serverIdRef.current === targetId) {
-        onError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => onError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (seq === readSeqRef.current && clientRef.current === reqClient && serverIdRef.current === targetId) {
-        setReadingKey(null);
-      }
+      run.apply(() => setReadingKey(null));
     }
   }
 

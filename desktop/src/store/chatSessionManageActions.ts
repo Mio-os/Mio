@@ -4,6 +4,7 @@ import { filterSessionsByWorkspace } from "./chatModelHelpers";
 import type { ChatState } from "./chatServerEvents";
 import { getConfigNodeEpoch } from "./chatSessionConfigActions";
 import { bumpSessionAllDomains, flattenBySession } from "./chatStreamLifecycle";
+import { captureEpoch } from "./epochGuard";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
@@ -17,22 +18,23 @@ export async function runBranchSession(
 ): Promise<string | null> {
   const targetSid = sessionId ?? get().activeSessionId;
   if (!client || !targetSid) return null;
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     const res = await client.branchSession(targetSid);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return null;
+    if (!guard.isFresh()) return null;
     const newId = res.sessionId ?? null;
     if (!newId) return null;
     const sessions = await client.listSessions();
-    if (getConfigNodeEpoch() !== startNodeEpoch) return null;
+    if (!guard.isFresh()) return null;
     set({ sessions, bannerError: null, bannerErrorRetry: null });
     await get().selectSession(client, newId);
     return newId;
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return null;
-    set({
-      bannerError: `创建会话分支失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
+    guard.apply(() => {
+      set({
+        bannerError: `创建会话分支失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     });
     return null;
   }
@@ -46,18 +48,20 @@ export async function runRenameSession(
 ): Promise<void> {
   const cleanTitle = title.trim();
   if (!client || !cleanTitle) return;
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.renameSession(sessionId, cleanTitle);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set((s) => ({
-      sessions: s.sessions.map((x) =>
-        x.id === sessionId ? { ...x, title: cleanTitle } : x,
-      ),
-    }));
+    guard.apply(() => {
+      set((s) => ({
+        sessions: s.sessions.map((x) =>
+          x.id === sessionId ? { ...x, title: cleanTitle } : x,
+        ),
+      }));
+    });
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
+    guard.apply(() => {
+      set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
+    });
   }
 }
 
@@ -68,16 +72,16 @@ export async function runTogglePinSession(
   pinned: boolean,
 ): Promise<void> {
   if (!client) return;
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.setPinned(sessionId, pinned);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
+    if (!guard.isFresh()) return;
     const sessions = await client.listSessions();
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set({ sessions });
+    guard.apply(() => set({ sessions }));
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
+    guard.apply(() => {
+      set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
+    });
   }
 }
 
@@ -88,10 +92,10 @@ export async function runDeleteSession(
   sessionId: string,
 ): Promise<void> {
   if (!client) return;
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.deleteSession(sessionId);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
+    if (!guard.isFresh()) return;
     const state = get();
     const remaining = state.sessions.filter((s) => s.id !== sessionId);
     const remainingSubs = state.activeSubagents.filter((s) => s.id !== sessionId);
@@ -136,12 +140,13 @@ export async function runDeleteSession(
           }
         : {}),
     });
-    if (wasActive && fallbackNext && getConfigNodeEpoch() === startNodeEpoch) {
+    if (wasActive && fallbackNext && guard.isFresh()) {
       await get().selectSession(client, fallbackNext.id);
     }
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
+    guard.apply(() => {
+      set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
+    });
   }
 }
 
@@ -153,18 +158,18 @@ export async function runBatchPinSessions(
   pinned: boolean,
 ): Promise<void> {
   if (!client || ids.length === 0) return;
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.batchPinSessions(ids, pinned);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
+    if (!guard.isFresh()) return;
     const sessions = await client.listSessions();
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set({ sessions, bannerError: null, bannerErrorRetry: null });
+    guard.apply(() => set({ sessions, bannerError: null, bannerErrorRetry: null }));
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set({
-      bannerError: `批量置顶失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
+    guard.apply(() => {
+      set({
+        bannerError: `批量置顶失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     });
   }
 }
@@ -177,10 +182,10 @@ export async function runBatchDeleteSessions(
   ids: string[],
 ): Promise<void> {
   if (!client || ids.length === 0) return;
-  const startNodeEpoch = getConfigNodeEpoch();
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.batchDeleteSessions(ids);
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
+    if (!guard.isFresh()) return;
     const state = get();
     const idSet = new Set(ids);
     const remaining = state.sessions.filter((s) => !idSet.has(s.id));
@@ -228,14 +233,15 @@ export async function runBatchDeleteSessions(
           }
         : {}),
     });
-    if (wasActive && fallbackNext && getConfigNodeEpoch() === startNodeEpoch) {
+    if (wasActive && fallbackNext && guard.isFresh()) {
       await get().selectSession(client, fallbackNext.id);
     }
   } catch (err) {
-    if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    set({
-      bannerError: `批量删除失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
+    guard.apply(() => {
+      set({
+        bannerError: `批量删除失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     });
   }
 }

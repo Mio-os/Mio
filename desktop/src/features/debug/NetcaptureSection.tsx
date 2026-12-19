@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { NetworkLogEntry } from "@/api/configTypes";
 import {
   Button,
@@ -11,7 +11,7 @@ import {
   StatusBanner,
   type SegmentedOption,
 } from "@/designsystem";
-import { DisconnectedCard, formatBytes } from "@/shared";
+import { DisconnectedCard, formatBytes, useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 
@@ -55,36 +55,30 @@ export function NetcaptureSection() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const clientRef = useRef(client);
-  clientRef.current = client;
-  const loadSeqRef = useRef(0);
+  const scope = useClientScope(client);
 
   async function reload() {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
+    const run = scope.beginChannel("load");
+    if (!run) return;
     setRefreshing(true);
     setError(null);
     try {
-      const list = await reqClient.listNetworkLogs();
-      if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
-      setLogs(list);
-      setReqBodies({});
-      setReqBodyErrors({});
-      setSelectedId((prev) => (list.some((x) => x.id === prev) ? prev : (list[0]?.id ?? null)));
+      const list = await run.client.listNetworkLogs();
+      run.apply(() => {
+        setLogs(list);
+        setReqBodies({});
+        setReqBodyErrors({});
+        setSelectedId((prev) => (list.some((x) => x.id === prev) ? prev : (list[0]?.id ?? null)));
+      });
     } catch (e) {
-      if (seq === loadSeqRef.current && clientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (seq === loadSeqRef.current && clientRef.current === reqClient) {
-        setRefreshing(false);
-      }
+      run.apply(() => setRefreshing(false));
     }
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
+    scope.invalidateChannel("load");
     setLogs([]);
     setSelectedId(null);
     setBodyTab("response");
@@ -115,62 +109,64 @@ export function NetcaptureSection() {
     ) {
       return;
     }
-    let cancelled = false;
-    const reqClient = client;
+    const run = scope.beginChannel("reqBody");
+    if (!run) return;
     const targetId = selectedId;
     setLoadingReq(true);
-    reqClient
+    run.client
       .fetchNetworkRequestBody(targetId)
       .then((text) => {
-        if (!cancelled && clientRef.current === reqClient) {
-          setReqBodies((prev) => ({ ...prev, [targetId]: text }));
-        }
+        run.apply(() => setReqBodies((prev) => ({ ...prev, [targetId]: text })));
       })
       .catch((e) => {
-        if (!cancelled && clientRef.current === reqClient) {
+        run.apply(() =>
           setReqBodyErrors((prev) => ({
             ...prev,
             [targetId]: `读取请求体失败：${e instanceof Error ? e.message : String(e)}`,
-          }));
-        }
+          })),
+        );
       })
       .finally(() => {
-        if (!cancelled && clientRef.current === reqClient) setLoadingReq(false);
+        run.apply(() => setLoadingReq(false));
       });
     return () => {
-      cancelled = true;
+      scope.invalidateChannel("reqBody");
     };
-  }, [client, bodyTab, selectedId, reqBodies, reqBodyErrors]);
+  }, [client, bodyTab, selectedId, reqBodies, reqBodyErrors, scope]);
 
   if (!client) return <DisconnectedCard />;
   const selected = logs.find((l) => l.id === selectedId) ?? null;
 
   async function handleExportSelected(entry: NetworkLogEntry) {
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     let reqBody: string | null = entry.id in reqBodies ? reqBodies[entry.id] : null;
     if (!(entry.id in reqBodies) && !(entry.id in reqBodyErrors)) {
       try {
-        const fetched = await reqClient.fetchNetworkRequestBody(entry.id);
-        if (clientRef.current !== reqClient) return;
-        reqBody = fetched;
-        setReqBodies((prev) => ({ ...prev, [entry.id]: fetched }));
+        const fetched = await run.client.fetchNetworkRequestBody(entry.id);
+        run.apply(() => {
+          reqBody = fetched;
+          setReqBodies((prev) => ({ ...prev, [entry.id]: fetched }));
+        });
       } catch (e) {
-        if (clientRef.current !== reqClient) return;
-        const msg = `读取请求体失败：${e instanceof Error ? e.message : String(e)}`;
-        setReqBodyErrors((prev) => ({ ...prev, [entry.id]: msg }));
-        setError(msg);
-        reqBody = null;
+        run.apply(() => {
+          const msg = `读取请求体失败：${e instanceof Error ? e.message : String(e)}`;
+          setReqBodyErrors((prev) => ({ ...prev, [entry.id]: msg }));
+          setError(msg);
+          reqBody = null;
+        });
       }
     }
-    const payload = JSON.stringify({ ...entry, requestBody: reqBody }, null, 2);
-    const blob = new Blob([payload], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `mio-netlog-${entry.id}.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    run.apply(() => {
+      const payload = JSON.stringify({ ...entry, requestBody: reqBody }, null, 2);
+      const blob = new Blob([payload], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `mio-netlog-${entry.id}.json`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    });
   }
 
   return (
@@ -303,19 +299,21 @@ export function NetcaptureSection() {
         danger
         onClose={() => setConfirmClear(false)}
         onConfirm={async () => {
-          if (!client) return;
-          const reqClient = client;
+          const run = scope.begin();
+          if (!run) return;
           setError(null);
           try {
-            await reqClient.clearNetworkLogs();
+            await run.client.clearNetworkLogs();
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
-            setError(e instanceof Error ? e.message : String(e));
-            throw e;
+            run.apply(() => {
+              setError(e instanceof Error ? e.message : String(e));
+              throw e;
+            });
+            return;
           }
-          if (clientRef.current !== reqClient) return;
-          setConfirmClear(false);
-          await reload();
+          if (run.apply(() => setConfirmClear(false))) {
+            await reload();
+          }
         }}
       />
     </div>

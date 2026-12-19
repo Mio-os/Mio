@@ -1,8 +1,9 @@
-import { AppIcons, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
 import type { McpServer } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { McpAppResource } from "@/api/runtimeTypes";
+import { AppIcons, Surface } from "@/designsystem";
+import { useClientScope, type ClientRunScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface McpAppCardProps {
@@ -15,7 +16,6 @@ interface McpAppCardProps {
 
 interface BoundMcpApp {
   client: MioBackendClient;
-  epoch: number;
   serverId: string;
   resourceUri: string;
   server: McpServer;
@@ -32,7 +32,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * 消息气泡内的 MCP App 沙箱卡片：
  * 按需从服务端 `/api/v1/mcp-runtime/read-resource` 读取 HTML 资源并在严格沙箱 `<iframe>` 中渲染，
  * 桥接 `postMessage` 工具调用至 `/api/v1/mcp-runtime/call-app-tool`；
- * 严格按 `(client, serverId, resourceUri)` 绑定并带 epoch/cancelled 守卫，杜绝跨节点凭据与工具调用泄漏。
+ * 严格按 `(client, serverId, resourceUri)` 绑定并通过 `useClientScope` 通道守卫，杜绝跨节点凭据与工具调用泄漏。
  */
 export function McpAppCard({
   serverId,
@@ -42,16 +42,15 @@ export function McpAppCard({
   resultJson,
 }: McpAppCardProps) {
   const client = useNodeStore((s) => s.client);
-  const clientRef = useRef(client);
-  clientRef.current = client;
-  const epochRef = useRef(0);
+  const scope = useClientScope(client);
+  const contextRunRef = useRef<ClientRunScope<MioBackendClient> | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const [boundApp, setBoundApp] = useState<BoundMcpApp | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // 节点、服务 ID 或资源 URI 变化时立刻同步解绑旧视图，并在 effect 生命周期内递增 epoch 阻断所有在途请求
+  // 节点、服务 ID 或资源 URI 变化时立刻同步解绑旧视图，并在 effect 生命周期内失效通道阻断所有在途请求
   const activeApp =
     boundApp &&
     boundApp.client === client &&
@@ -61,57 +60,55 @@ export function McpAppCard({
       : null;
 
   useEffect(() => {
-    epochRef.current += 1;
+    contextRunRef.current = scope.beginChannel("context");
     setBoundApp(null);
     setError(null);
     setLoading(false);
     return () => {
-      epochRef.current += 1;
+      contextRunRef.current = null;
+      scope.invalidateChannel("context");
     };
-  }, [client, serverId, resourceUri]);
+  }, [client, serverId, resourceUri, scope]);
 
   async function loadApp() {
-    const activeClient = clientRef.current;
-    if (!activeClient || loading) return;
-    const reqEpoch = epochRef.current;
+    const run = contextRunRef.current;
+    if (!run || !run.isCurrent() || loading) return;
     setLoading(true);
     setError(null);
     try {
-      const servers = await activeClient.listMcpServers();
-      if (epochRef.current !== reqEpoch || clientRef.current !== activeClient) return;
+      const servers = await run.client.listMcpServers();
+      if (!run.isCurrent()) return;
       const hit = servers.find((s) => s.id === serverId) ?? null;
       if (!hit) {
         setError(`未找到 MCP 服务（${serverId}）`);
         return;
       }
-      const res = await activeClient.readMcpResource(hit, resourceUri);
-      if (epochRef.current !== reqEpoch || clientRef.current !== activeClient) return;
-      setBoundApp({
-        client: activeClient,
-        epoch: reqEpoch,
-        serverId,
-        resourceUri,
-        server: hit,
-        resource: res,
-      });
+      const res = await run.client.readMcpResource(hit, resourceUri);
+      run.apply(() =>
+        setBoundApp({
+          client: run.client,
+          serverId,
+          resourceUri,
+          server: hit,
+          resource: res,
+        }),
+      );
     } catch (e) {
-      if (epochRef.current !== reqEpoch || clientRef.current !== activeClient) return;
-      setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (epochRef.current === reqEpoch && clientRef.current === activeClient) {
-        setLoading(false);
-      }
+      run.apply(() => setLoading(false));
     }
   }
 
   useEffect(() => {
     if (!activeApp) return;
-    let cancelled = false;
-    const { client: boundClient, epoch: boundEpoch, server: boundServer } = activeApp;
+    const rawBridge = scope.beginChannel("bridge");
+    if (!rawBridge) return;
+    const bridgeRun = rawBridge;
+    const { server: boundServer } = activeApp;
 
     function handleMessage(ev: MessageEvent) {
-      if (cancelled) return;
-      if (epochRef.current !== boundEpoch || clientRef.current !== boundClient) return;
+      if (!bridgeRun.isCurrent()) return;
       const currentWin = iframeRef.current?.contentWindow;
       if (!currentWin || ev.source !== currentWin) return;
 
@@ -153,47 +150,37 @@ export function McpAppCard({
       const toolArgs: Record<string, unknown> = rawArgs ?? {};
       const toolNameParam = params.name.trim();
 
-      void boundClient
+      void bridgeRun.client
         .callMcpAppTool(boundServer, toolNameParam, toolArgs)
         .then((result) => {
-          if (
-            cancelled ||
-            epochRef.current !== boundEpoch ||
-            clientRef.current !== boundClient ||
-            msgId === undefined
-          ) {
-            return;
-          }
-          if (iframeRef.current?.contentWindow !== currentWin) return;
-          currentWin.postMessage({ jsonrpc: "2.0", id: msgId, result }, "*");
+          if (msgId === undefined) return;
+          bridgeRun.apply(() => {
+            if (iframeRef.current?.contentWindow !== currentWin) return;
+            currentWin.postMessage({ jsonrpc: "2.0", id: msgId, result }, "*");
+          });
         })
         .catch((err) => {
-          if (
-            cancelled ||
-            epochRef.current !== boundEpoch ||
-            clientRef.current !== boundClient ||
-            msgId === undefined
-          ) {
-            return;
-          }
-          if (iframeRef.current?.contentWindow !== currentWin) return;
-          currentWin.postMessage(
-            {
-              jsonrpc: "2.0",
-              id: msgId,
-              error: { code: -32000, message: err instanceof Error ? err.message : String(err) },
-            },
-            "*",
-          );
+          if (msgId === undefined) return;
+          bridgeRun.apply(() => {
+            if (iframeRef.current?.contentWindow !== currentWin) return;
+            currentWin.postMessage(
+              {
+                jsonrpc: "2.0",
+                id: msgId,
+                error: { code: -32000, message: err instanceof Error ? err.message : String(err) },
+              },
+              "*",
+            );
+          });
         });
     }
 
     window.addEventListener("message", handleMessage);
     return () => {
-      cancelled = true;
+      scope.invalidateChannel("bridge");
       window.removeEventListener("message", handleMessage);
     };
-  }, [activeApp]);
+  }, [activeApp, scope]);
 
   return (
     <Surface slot="inset" className="my-2 overflow-hidden rounded-[14px]">
@@ -223,7 +210,7 @@ export function McpAppCard({
 
       {activeApp ? (
         <iframe
-          key={`${activeApp.epoch}-${serverId}-${resourceUri}`}
+          key={`${serverId}-${resourceUri}`}
           ref={iframeRef}
           title={title || toolName || "MCP App"}
           sandbox="allow-scripts"

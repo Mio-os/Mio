@@ -8,6 +8,7 @@ import {
   TactileSwitch,
   TextInput,
 } from "@/designsystem";
+import { useClientScope, type ClientRunScope } from "@/shared";
 import { visibleComfyParams } from "./comfyFormUtils";
 
 interface ComfyArgsFormProps {
@@ -37,15 +38,17 @@ function fileToBase64(file: File): Promise<string> {
  */
 export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsFormProps) {
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
-  const contextEpochRef = useRef(0);
+  const scope = useClientScope(client);
+  const contextRunRef = useRef<ClientRunScope<MioBackendClient> | null>(null);
 
   useEffect(() => {
-    contextEpochRef.current += 1;
+    contextRunRef.current = scope.beginChannel("context");
     setUploadingKey(null);
     return () => {
-      contextEpochRef.current += 1;
+      contextRunRef.current = null;
+      scope.invalidateChannel("context");
     };
-  }, [client, workflow]);
+  }, [client, workflow, scope]);
 
   const params = visibleComfyParams(workflow);
   if (params.length === 0) return null;
@@ -55,23 +58,23 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
   }
 
   async function handleUploadImage(key: string, file: File) {
-    if (!client) return;
-    const reqEpoch = contextEpochRef.current;
+    const run = contextRunRef.current;
+    if (!run || !run.isCurrent()) return;
     setUploadingKey(key);
     try {
       const b64 = await fileToBase64(file);
-      if (contextEpochRef.current !== reqEpoch) return;
-      const uploaded = await client.uploadMediaImage(b64, file.name);
-      if (contextEpochRef.current !== reqEpoch) return;
-      setField(key, uploaded.reference);
-      showToast(`已上传参考图：${file.name}`, "success");
+      if (!run.isCurrent()) return;
+      const uploaded = await run.client.uploadMediaImage(b64, file.name);
+      run.apply(() => {
+        setField(key, uploaded.reference);
+        showToast(`已上传参考图：${file.name}`, "success");
+      });
     } catch (e) {
-      if (contextEpochRef.current !== reqEpoch) return;
-      showToast(`上传参考图失败：${e instanceof Error ? e.message : String(e)}`, "error");
+      run.apply(() =>
+        showToast(`上传参考图失败：${e instanceof Error ? e.message : String(e)}`, "error"),
+      );
     } finally {
-      if (contextEpochRef.current === reqEpoch) {
-        setUploadingKey((cur) => (cur === key ? null : cur));
-      }
+      run.apply(() => setUploadingKey((cur) => (cur === key ? null : cur)));
     }
   }
 

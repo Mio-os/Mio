@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { GalleryImageStorage, MediaImageEntry } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { MediaImageInfo } from "@/api/runtimeTypes";
@@ -13,7 +13,7 @@ import {
   ModalDialog,
   StatusBanner,
 } from "@/designsystem";
-import { DisconnectedCard, formatBytes } from "@/shared";
+import { DisconnectedCard, formatBytes, useClientScope } from "@/shared";
 import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
@@ -109,44 +109,45 @@ export function MediaSection() {
   const [deleteTarget, setDeleteTarget] = useState<MediaImageEntry | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const clientRef = useRef(client);
-  clientRef.current = client;
-  const loadSeqRef = useRef(0);
+  const scope = useClientScope(client);
 
   async function reload() {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
+    const run = scope.beginChannel("load");
+    if (!run) return;
     const [st, list] = await Promise.all([
-      reqClient.getMediaImageStorage(),
-      reqClient.listMediaImages(),
+      run.client.getMediaImageStorage(),
+      run.client.listMediaImages(),
     ]);
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
-    setStorage(st);
-    setImages(list);
+    run.apply(() => {
+      setStorage(st);
+      setImages(list);
+    });
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
+    scope.invalidateChannel("load");
     setStorage(null);
     setImages([]);
     setPreviewTarget(null);
     setDeleteTarget(null);
     setNotice(null);
     setError(null);
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     reload().catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, activeNodeId]);
 
   useEffect(() => {
-    if (!client || scopeRev === 0) return;
-    const reqClient = client;
+    if (scopeRev === 0) return;
+    const run = scope.begin();
+    if (!run) return;
     reload().catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeRev]);
 
   useEffect(() => {
@@ -218,7 +219,13 @@ export function MediaSection() {
         title="媒体存储概览"
         titleAction={
           <Button
-            onClick={() => void reload().catch((e) => setError(e instanceof Error ? e.message : String(e)))}
+            onClick={() => {
+              const run = scope.begin();
+              if (!run) return;
+              void reload().catch((e) =>
+                run.apply(() => setError(e instanceof Error ? e.message : String(e))),
+              );
+            }}
             variant="secondary"
           >
             刷新
@@ -408,18 +415,22 @@ export function MediaSection() {
         danger
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
-          if (!client || !deleteTarget) return;
-          const reqClient = client;
+          if (!deleteTarget) return;
+          const run = scope.begin();
+          if (!run) return;
           const target = deleteTarget;
-          await reqClient.deleteMediaImages([target.reference]);
-          if (clientRef.current !== reqClient) return;
-          setDeleteTarget(null);
-          setNotice("已删除媒体条目");
-          if (previewTarget?.reference === target.reference) setPreviewTarget(null);
+          await run.client.deleteMediaImages([target.reference]);
+          if (
+            !run.apply(() => {
+              setDeleteTarget(null);
+              setNotice("已删除媒体条目");
+              if (previewTarget?.reference === target.reference) setPreviewTarget(null);
+            })
+          ) {
+            return;
+          }
           await reload().catch((e) => {
-            if (clientRef.current === reqClient) {
-              setError(e instanceof Error ? e.message : String(e));
-            }
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           });
         }}
       />

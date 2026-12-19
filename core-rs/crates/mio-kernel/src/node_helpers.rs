@@ -686,16 +686,19 @@ where
             for e in rd.flatten() {
                 let p = e.path();
                 let name = e.file_name().to_string_lossy().to_string();
-                if p.is_file() && name.ends_with(".jsonl") {
-                    if let Some(sid) = extract_log_session_id(&name) {
-                        if !session_exists(sid) {
-                            let len = e.metadata().map(|m| m.len() as i64).unwrap_or(0);
-                            if fs::remove_file(&p).is_ok() {
-                                deleted_items += 1;
-                                freed_bytes += len;
-                            }
-                        }
-                    }
+                if !p.is_file() || !name.ends_with(".jsonl") {
+                    continue;
+                }
+                let Some(sid) = extract_log_session_id(&name) else {
+                    continue;
+                };
+                if session_exists(sid) {
+                    continue;
+                }
+                let len = e.metadata().map(|m| m.len() as i64).unwrap_or(0);
+                if fs::remove_file(&p).is_ok() {
+                    deleted_items += 1;
+                    freed_bytes += len;
                 }
             }
         }

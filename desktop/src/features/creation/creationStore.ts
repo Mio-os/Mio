@@ -5,6 +5,7 @@ import type { JsonValue } from "@/api/generated/mioModel.generated";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ModelInfo, Provider } from "@/api/types";
 import { isWorkflowMediaProtocol } from "@/shared";
+import { captureEpoch } from "@/store/epochGuard";
 import { registerNodeScopeReset } from "@/store/nodeScopeReset";
 
 export interface ImageSourceRef {
@@ -164,7 +165,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     if (inflightCreationHydrate) {
       return inflightCreationHydrate;
     }
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     const showLoading = get().hydratedAt === 0;
     if (showLoading) set({ loading: true, error: null });
     const run = (async () => {
@@ -179,23 +180,25 @@ export const useCreationStore = create<CreationState>((set, get) => ({
             client.listComfyImageJobs(),
             client.listVideoTasks(),
           ]);
-        if (epoch !== creationEpoch) return;
-        set({
-          imageModels: models.filter((m) => m.type === "IMAGE"),
-          providers,
-          imageProfiles,
-          videoProfiles,
-          images: filterAndSortCreationImages(images),
-          comfyJobs,
-          videoTasks: [...videoTasks].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
-          loading: false,
-          hydratedAt: Date.now(),
+        guard.apply(() => {
+          set({
+            imageModels: models.filter((m) => m.type === "IMAGE"),
+            providers,
+            imageProfiles,
+            videoProfiles,
+            images: filterAndSortCreationImages(images),
+            comfyJobs,
+            videoTasks: [...videoTasks].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
+            loading: false,
+            hydratedAt: Date.now(),
+          });
         });
       } catch (err) {
-        if (epoch !== creationEpoch) return;
-        set({
-          loading: false,
-          error: err instanceof Error ? err.message : String(err),
+        guard.apply(() => {
+          set({
+            loading: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
         });
       }
     })();
@@ -209,19 +212,20 @@ export const useCreationStore = create<CreationState>((set, get) => ({
   },
 
   async refreshWorks(client, expectedEpoch) {
-    const epoch = expectedEpoch ?? creationEpoch;
-    if (epoch !== creationEpoch) return;
+    const guard = captureEpoch(() => creationEpoch, expectedEpoch);
+    if (!guard.isFresh()) return;
     try {
       const [images, comfyJobs, videoTasks] = await Promise.all([
         client.listMediaImages(),
         client.listComfyImageJobs(),
         client.listVideoTasks(),
       ]);
-      if (epoch !== creationEpoch) return;
-      set({
-        images: filterAndSortCreationImages(images),
-        comfyJobs,
-        videoTasks: [...videoTasks].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
+      guard.apply(() => {
+        set({
+          images: filterAndSortCreationImages(images),
+          comfyJobs,
+          videoTasks: [...videoTasks].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
+        });
       });
     } catch {
       // 静默忽略后台刷新抖动
@@ -234,26 +238,29 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     if (cached) return cached;
     const existing = inflightCreationBlobs.get(key);
     if (existing) return existing;
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     const task: Promise<string | null> = (async () => {
       try {
         const blob = await client.fetchMediaBlob(reference);
-        if (epoch !== creationEpoch) return null;
-        const url = URL.createObjectURL(blob);
-        set((s) => {
-          const prevUrl = s.blobUrls[key];
-          if (prevUrl && prevUrl !== url && prevUrl.startsWith("blob:")) {
-            URL.revokeObjectURL(prevUrl);
-          }
-          const nextFailed = { ...s.failedBlobs };
-          delete nextFailed[key];
-          return { blobUrls: { ...s.blobUrls, [key]: url }, failedBlobs: nextFailed };
+        let url: string | null = null;
+        guard.apply(() => {
+          const nextUrl = URL.createObjectURL(blob);
+          url = nextUrl;
+          set((s) => {
+            const prevUrl = s.blobUrls[key];
+            if (prevUrl && prevUrl !== nextUrl && prevUrl.startsWith("blob:")) {
+              URL.revokeObjectURL(prevUrl);
+            }
+            const nextFailed = { ...s.failedBlobs };
+            delete nextFailed[key];
+            return { blobUrls: { ...s.blobUrls, [key]: nextUrl }, failedBlobs: nextFailed };
+          });
         });
         return url;
       } catch {
-        if (epoch === creationEpoch) {
+        guard.apply(() => {
           set((s) => ({ failedBlobs: { ...s.failedBlobs, [key]: true } }));
-        }
+        });
         return null;
       }
     })();
@@ -272,26 +279,29 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     if (cached) return cached;
     const existing = inflightCreationBlobs.get(key);
     if (existing) return existing;
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     const task: Promise<string | null> = (async () => {
       try {
         const blob = await client.fetchVideoBlob(taskId);
-        if (epoch !== creationEpoch) return null;
-        const url = URL.createObjectURL(blob);
-        set((s) => {
-          const prevUrl = s.blobUrls[key];
-          if (prevUrl && prevUrl !== url && prevUrl.startsWith("blob:")) {
-            URL.revokeObjectURL(prevUrl);
-          }
-          const nextFailed = { ...s.failedBlobs };
-          delete nextFailed[key];
-          return { blobUrls: { ...s.blobUrls, [key]: url }, failedBlobs: nextFailed };
+        let url: string | null = null;
+        guard.apply(() => {
+          const nextUrl = URL.createObjectURL(blob);
+          url = nextUrl;
+          set((s) => {
+            const prevUrl = s.blobUrls[key];
+            if (prevUrl && prevUrl !== nextUrl && prevUrl.startsWith("blob:")) {
+              URL.revokeObjectURL(prevUrl);
+            }
+            const nextFailed = { ...s.failedBlobs };
+            delete nextFailed[key];
+            return { blobUrls: { ...s.blobUrls, [key]: nextUrl }, failedBlobs: nextFailed };
+          });
         });
         return url;
       } catch {
-        if (epoch === creationEpoch) {
+        guard.apply(() => {
           set((s) => ({ failedBlobs: { ...s.failedBlobs, [key]: true } }));
-        }
+        });
         return null;
       }
     })();
@@ -307,16 +317,18 @@ export const useCreationStore = create<CreationState>((set, get) => ({
   async loadVideoWorkflow(client, profileId) {
     if (!profileId) return null;
     if (profileId in get().videoWorkflows) return get().videoWorkflows[profileId];
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     try {
       const wf = await client.getVideoWorkflow(profileId);
-      if (epoch !== creationEpoch) return null;
-      set((s) => ({ videoWorkflows: { ...s.videoWorkflows, [profileId]: wf } }));
-      return wf;
+      return guard.apply(() => {
+        set((s) => ({ videoWorkflows: { ...s.videoWorkflows, [profileId]: wf } }));
+      })
+        ? wf
+        : null;
     } catch (err) {
-      if (epoch === creationEpoch) {
+      guard.apply(() => {
         set({ error: err instanceof Error ? err.message : String(err) });
-      }
+      });
       return null;
     }
   },
@@ -328,7 +340,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
       source.mode === "ADVANCED" &&
       isWorkflowMediaProtocol(get().imageProfiles.find((p) => p.id === source.id)?.protocol);
     if (!prompt && !isComfy) return;
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     set({ generatingImage: true, error: null, notice: null });
     try {
       const st = get();
@@ -342,9 +354,9 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           modelName: model.wireId,
           prompt,
         });
-        if (epoch !== creationEpoch) return;
+        if (!guard.isFresh()) return;
         const b64 = await blobToBase64(blob);
-        if (epoch !== creationEpoch) return;
+        if (!guard.isFresh()) return;
         await client.publishCreation({
           base64: b64,
           mime: inferImageMime(blob),
@@ -355,10 +367,9 @@ export const useCreationStore = create<CreationState>((set, get) => ({
             prompt,
           },
         });
-        if (epoch !== creationEpoch) return;
-        await get().refreshWorks(client, epoch);
-        if (epoch !== creationEpoch) return;
-        set({ notice: "图片已生成并收入创作库" });
+        if (!guard.isFresh()) return;
+        await get().refreshWorks(client, guard.epoch);
+        guard.apply(() => set({ notice: "图片已生成并收入创作库" }));
       } else {
         const profile = st.imageProfiles.find((p) => p.id === source.id);
         if (!profile) throw new Error("未找到选中的高级图像渠道");
@@ -370,22 +381,21 @@ export const useCreationStore = create<CreationState>((set, get) => ({
             owner: "library",
             operation: makeOpId(),
           });
-          if (epoch !== creationEpoch) return;
-          await get().refreshWorks(client, epoch);
-          if (epoch !== creationEpoch) return;
-          set({ notice: "ComfyUI 生图作业已提交" });
+          if (!guard.isFresh()) return;
+          await get().refreshWorks(client, guard.epoch);
+          guard.apply(() => set({ notice: "ComfyUI 生图作业已提交" }));
         } else {
           const access = await client.getImageProfileAccess(profile.id);
-          if (epoch !== creationEpoch) return;
+          if (!guard.isFresh()) return;
           const blob = await client.generateAdvancedImage({
             profile,
             apiKey: access?.apiKey ?? "",
             prompt,
             aspectRatio: aspectRatio || profile.aspectRatio || "1:1",
           });
-          if (epoch !== creationEpoch) return;
+          if (!guard.isFresh()) return;
           const b64 = await blobToBase64(blob);
-          if (epoch !== creationEpoch) return;
+          if (!guard.isFresh()) return;
           await client.publishCreation({
             base64: b64,
             mime: inferImageMime(blob),
@@ -396,60 +406,51 @@ export const useCreationStore = create<CreationState>((set, get) => ({
               prompt,
             },
           });
-          if (epoch !== creationEpoch) return;
-          await get().refreshWorks(client, epoch);
-          if (epoch !== creationEpoch) return;
-          set({ notice: "图片已生成并收入创作库" });
+          if (!guard.isFresh()) return;
+          await get().refreshWorks(client, guard.epoch);
+          guard.apply(() => set({ notice: "图片已生成并收入创作库" }));
         }
       }
     } catch (err) {
-      if (epoch === creationEpoch) {
-        set({ error: err instanceof Error ? err.message : String(err) });
-      }
+      guard.apply(() => set({ error: err instanceof Error ? err.message : String(err) }));
     } finally {
-      if (epoch === creationEpoch) {
-        set({ generatingImage: false });
-      }
+      guard.apply(() => set({ generatingImage: false }));
     }
   },
 
   async resumeComfyJob(client, id) {
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     set({ error: null });
     try {
       await client.resumeComfyImageJob(id, "library");
-      if (epoch !== creationEpoch) return;
-      await get().refreshWorks(client, epoch);
-      if (epoch !== creationEpoch) return;
-      set({ notice: "已恢复 ComfyUI 作业" });
+      if (!guard.isFresh()) return;
+      await get().refreshWorks(client, guard.epoch);
+      guard.apply(() => set({ notice: "已恢复 ComfyUI 作业" }));
     } catch (err) {
-      if (epoch === creationEpoch) {
-        set({ error: err instanceof Error ? err.message : String(err) });
-      }
+      guard.apply(() => set({ error: err instanceof Error ? err.message : String(err) }));
     }
   },
 
   async deleteImage(client, reference) {
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     set({ error: null });
     try {
       await client.deleteMediaImages([reference]);
-      if (epoch !== creationEpoch) return;
-      const oldUrl = get().blobUrls[`img:${reference}`];
-      if (oldUrl) URL.revokeObjectURL(oldUrl);
-      set((s) => {
-        const nextBlobs = { ...s.blobUrls };
-        delete nextBlobs[`img:${reference}`];
-        return {
-          images: s.images.filter((i) => i.reference !== reference),
-          blobUrls: nextBlobs,
-          notice: "已删除图片作品",
-        };
+      guard.apply(() => {
+        const oldUrl = get().blobUrls[`img:${reference}`];
+        if (oldUrl) URL.revokeObjectURL(oldUrl);
+        set((s) => {
+          const nextBlobs = { ...s.blobUrls };
+          delete nextBlobs[`img:${reference}`];
+          return {
+            images: s.images.filter((i) => i.reference !== reference),
+            blobUrls: nextBlobs,
+            notice: "已删除图片作品",
+          };
+        });
       });
     } catch (err) {
-      if (epoch === creationEpoch) {
-        set({ error: err instanceof Error ? err.message : String(err) });
-      }
+      guard.apply(() => set({ error: err instanceof Error ? err.message : String(err) }));
     }
   },
 
@@ -457,7 +458,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
     if (get().submittingVideo) return;
     const prompt = rawPrompt.trim();
     if (!profileId || (!prompt && !comfyArgs)) return;
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     set({ submittingVideo: true, error: null, notice: null });
     try {
       await client.submitVideoTask({
@@ -467,67 +468,57 @@ export const useCreationStore = create<CreationState>((set, get) => ({
         operation: makeOpId(),
         arguments: comfyArgs,
       });
-      if (epoch !== creationEpoch) return;
-      await get().refreshWorks(client, epoch);
-      if (epoch !== creationEpoch) return;
-      set({ notice: "视频任务已提交队列" });
+      if (!guard.isFresh()) return;
+      await get().refreshWorks(client, guard.epoch);
+      guard.apply(() => set({ notice: "视频任务已提交队列" }));
     } catch (err) {
-      if (epoch === creationEpoch) {
-        set({ error: err instanceof Error ? err.message : String(err) });
-      }
+      guard.apply(() => set({ error: err instanceof Error ? err.message : String(err) }));
     } finally {
-      if (epoch === creationEpoch) {
-        set({ submittingVideo: false });
-      }
+      guard.apply(() => set({ submittingVideo: false }));
     }
   },
 
   async stopVideo(client, id) {
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     try {
       await client.stopVideoTask(id);
-      if (epoch !== creationEpoch) return;
-      await get().refreshWorks(client, epoch);
+      if (!guard.isFresh()) return;
+      await get().refreshWorks(client, guard.epoch);
     } catch (err) {
-      if (epoch === creationEpoch) {
-        set({ error: err instanceof Error ? err.message : String(err) });
-      }
+      guard.apply(() => set({ error: err instanceof Error ? err.message : String(err) }));
     }
   },
 
   async resumeVideo(client, id) {
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     try {
       await client.resumeVideoTask(id);
-      if (epoch !== creationEpoch) return;
-      await get().refreshWorks(client, epoch);
+      if (!guard.isFresh()) return;
+      await get().refreshWorks(client, guard.epoch);
     } catch (err) {
-      if (epoch === creationEpoch) {
-        set({ error: err instanceof Error ? err.message : String(err) });
-      }
+      guard.apply(() => set({ error: err instanceof Error ? err.message : String(err) }));
     }
   },
 
   async deleteVideo(client, id) {
-    const epoch = creationEpoch;
+    const guard = captureEpoch(() => creationEpoch);
     try {
       await client.deleteVideoTask(id);
-      if (epoch !== creationEpoch) return;
-      const oldUrl = get().blobUrls[`vid:${id}`];
-      if (oldUrl) URL.revokeObjectURL(oldUrl);
-      set((s) => {
-        const nextBlobs = { ...s.blobUrls };
-        delete nextBlobs[`vid:${id}`];
-        return {
-          videoTasks: s.videoTasks.filter((t) => t.id !== id),
-          blobUrls: nextBlobs,
-          notice: "已删除视频任务",
-        };
+      guard.apply(() => {
+        const oldUrl = get().blobUrls[`vid:${id}`];
+        if (oldUrl) URL.revokeObjectURL(oldUrl);
+        set((s) => {
+          const nextBlobs = { ...s.blobUrls };
+          delete nextBlobs[`vid:${id}`];
+          return {
+            videoTasks: s.videoTasks.filter((t) => t.id !== id),
+            blobUrls: nextBlobs,
+            notice: "已删除视频任务",
+          };
+        });
       });
     } catch (err) {
-      if (epoch === creationEpoch) {
-        set({ error: err instanceof Error ? err.message : String(err) });
-      }
+      guard.apply(() => set({ error: err instanceof Error ? err.message : String(err) }));
     }
   },
 }));

@@ -7,6 +7,7 @@ import {
   type FlowStreamScope,
 } from "@/api/flowTypes";
 import type { MioBackendClient } from "@/api/mioClient";
+import { captureEpoch } from "./epochGuard";
 import { registerNodeScopeReset } from "./nodeScopeReset";
 import {
   applyContextBreakdown,
@@ -274,7 +275,8 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
     },
 
     connect(client, sessionId, scope) {
-      const epoch = ++flowEpoch;
+      flowEpoch += 1;
+      const guard = captureEpoch(() => flowEpoch);
       activeUnsub?.();
       activeUnsub = null;
       clearTimers();
@@ -293,20 +295,18 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
       });
       activeUnsub = client.subscribeFlowStream(targetSessionId, {
         onSnapshot: (snap) => {
-          if (epoch !== flowEpoch) return;
-          ingestSnapshot(snap);
+          guard.apply(() => ingestSnapshot(snap));
         },
         onSignal: (sig) => {
-          if (epoch !== flowEpoch) return;
-          enqueueSignal(sig);
+          guard.apply(() => enqueueSignal(sig));
         },
         onHeartbeat: (ts) => {
-          if (epoch !== flowEpoch) return;
-          set({ connected: true, connecting: false, error: null, serverTimeMs: ts });
+          guard.apply(() =>
+            set({ connected: true, connecting: false, error: null, serverTimeMs: ts }),
+          );
         },
         onError: (err) => {
-          if (epoch !== flowEpoch) return;
-          set({ connected: false, connecting: false, error: err.message });
+          guard.apply(() => set({ connected: false, connecting: false, error: err.message }));
         },
       });
     },
@@ -339,11 +339,10 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
     },
 
     async refreshSnapshot(client, sessionId) {
-      const epoch = flowEpoch;
+      const guard = captureEpoch(() => flowEpoch);
       const targetSessionId = get().scope === "session" ? sessionId : null;
       const snap = await client.getFlowSnapshot(targetSessionId);
-      if (epoch !== flowEpoch) return;
-      if (snap) ingestSnapshot(snap);
+      if (snap) guard.apply(() => ingestSnapshot(snap));
     },
 
     clearTrails() {

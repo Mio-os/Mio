@@ -12,11 +12,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
 
-// 揭示容器：满尺寸测一次 + 高度插值 + clipToBounds 裁剪，展开/收起共用。
+// 揭示容器：满尺寸测一次 + 高度插值 + 绘制期动态 clip，展开/收起共用且不拆装 Modifier 节点链。
 @Composable
 fun ContentReveal(
     visible: Boolean,
@@ -36,12 +36,11 @@ fun ContentReveal(
     var everComposed by remember { mutableStateOf(false) }
     if (!releaseWhenClosed && visible) everComposed = true
     val closing by remember { derivedStateOf { progressState.value > 0f } }
-    val settledOpen by remember(visible) { derivedStateOf { visible && progressState.value == 1f } }
     val holder = if (releaseWhenClosed) rememberSaveableStateHolder() else null
     if (visible || (if (releaseWhenClosed) closing else everComposed)) {
         Box(
             Modifier
-                .then(if (settledOpen) Modifier else Modifier.clipToBounds())
+                .graphicsLayer { clip = !(visible && progressState.value == 1f) }
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     val p = progressState.value

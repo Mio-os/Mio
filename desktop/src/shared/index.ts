@@ -82,6 +82,11 @@ export {
   type ActiveVoiceRecorder,
 } from "./voice/voiceRuntime";
 export {
+  useClientScope,
+  type ClientRunScope,
+  type ClientScopeController,
+} from "./hooks/useClientScope";
+export {
   IMAGE_PROTOCOL_SPECS,
   IMAGE_PROTOCOL_LIST,
   VIDEO_PROTOCOL_SPECS,

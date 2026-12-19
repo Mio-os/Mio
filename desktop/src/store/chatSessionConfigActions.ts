@@ -18,6 +18,7 @@ import {
   markFullTimelineApplied,
 } from "./chatSyncGuards";
 import { reconcileServerTimeline } from "./chatTimelineMerge";
+import { captureEpoch } from "./epochGuard";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
@@ -165,19 +166,20 @@ export async function refreshWorkspaceConfig(
 ): Promise<void> {
   const ws = workspaceId?.trim();
   if (!client || !ws || typeof client.getWorkspaceConfig !== "function") return;
-  const epoch = configNodeEpoch;
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     const cfg = await client.getWorkspaceConfig(ws);
-    if (epoch !== configNodeEpoch) return;
-    set((s) =>
-      s.workspaces.length === 0 || s.workspaces.some((w) => w.id === ws)
-        ? { workspaceConfigs: { ...s.workspaceConfigs, [ws]: cfg } }
-        : {},
-    );
+    guard.apply(() => {
+      set((s) =>
+        s.workspaces.length === 0 || s.workspaces.some((w) => w.id === ws)
+          ? { workspaceConfigs: { ...s.workspaceConfigs, [ws]: cfg } }
+          : {},
+      );
+    });
   } catch (err) {
-    if (epoch === configNodeEpoch) {
+    guard.apply(() => {
       console.warn(`[chatSessionConfig] 刷新工作区默认配置失败(${ws}):`, err);
-    }
+    });
   }
 }
 
@@ -218,14 +220,14 @@ export async function runUpdateSessionConfig(
     return resolveEffectiveSessionConfig(get());
   }
   if (!client) return null;
-  const epoch = configNodeEpoch;
+  const guard = captureEpoch(getConfigNodeEpoch);
   const prevTask = sessionConfigQueues.get(sid);
 
   const execute = async (): Promise<SessionConfig | null> => {
     if (prevTask) {
       await prevTask;
     }
-    if (epoch !== configNodeEpoch) return null;
+    if (!guard.isFresh()) return null;
     const fresh = get();
     const prevConfig = findSessionConfigById(fresh, sid);
     const merged: SessionConfig = {
@@ -239,16 +241,19 @@ export async function runUpdateSessionConfig(
     }));
     try {
       const saved = await client.updateSessionConfig(sid, merged);
-      if (epoch !== configNodeEpoch) return null;
-      set((s) => patchSessionConfigInState(s, sid, saved));
-      return saved;
+      return guard.apply(() => {
+        set((s) => patchSessionConfigInState(s, sid, saved));
+      })
+        ? saved
+        : null;
     } catch (err) {
-      if (epoch !== configNodeEpoch) return null;
-      set((s) => ({
-        ...patchSessionConfigInState(s, sid, prevConfig),
-        bannerError: `保存配置失败：${err instanceof Error ? err.message : String(err)}`,
-        bannerErrorRetry: null,
-      }));
+      guard.apply(() => {
+        set((s) => ({
+          ...patchSessionConfigInState(s, sid, prevConfig),
+          bannerError: `保存配置失败：${err instanceof Error ? err.message : String(err)}`,
+          bannerErrorRetry: null,
+        }));
+      });
       return null;
     }
   };
@@ -282,26 +287,27 @@ export async function runPromoteDraftToWorkspaceDefault(
     if (k !== "workspaceId" && v !== undefined) filtered[k] = v;
   }
   if (Object.keys(filtered).length === 0) return false;
-  const epoch = configNodeEpoch;
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     const saved = await client.updateWorkspaceConfig(wsKey, filtered);
-    if (epoch !== configNodeEpoch) return false;
-    set((s) => {
-      const nextDrafts = { ...s.draftConfigByWorkspace };
-      delete nextDrafts[wsKey];
-      return {
-        workspaceConfigs: { ...s.workspaceConfigs, [wsKey]: saved },
-        draftConfigByWorkspace: nextDrafts,
-        bannerError: null,
-        bannerErrorRetry: null,
-      };
+    return guard.apply(() => {
+      set((s) => {
+        const nextDrafts = { ...s.draftConfigByWorkspace };
+        delete nextDrafts[wsKey];
+        return {
+          workspaceConfigs: { ...s.workspaceConfigs, [wsKey]: saved },
+          draftConfigByWorkspace: nextDrafts,
+          bannerError: null,
+          bannerErrorRetry: null,
+        };
+      });
     });
-    return true;
   } catch (err) {
-    if (epoch !== configNodeEpoch) return false;
-    set({
-      bannerError: `设为工作区默认失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
+    guard.apply(() => {
+      set({
+        bannerError: `设为工作区默认失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     });
     return false;
   }
@@ -334,27 +340,30 @@ export async function runResetSessionConfig(
     return resolveEffectiveSessionConfig(get());
   }
   if (!client) return null;
-  const epoch = configNodeEpoch;
+  const guard = captureEpoch(getConfigNodeEpoch);
   const prevTask = sessionConfigQueues.get(sid);
   const execute = async (): Promise<SessionConfig | null> => {
     if (prevTask) {
       await prevTask;
     }
-    if (epoch !== configNodeEpoch) return null;
+    if (!guard.isFresh()) return null;
     try {
       const reset = await client.resetSessionConfig(sid);
-      if (epoch !== configNodeEpoch) return null;
-      set((s) => ({
-        ...patchSessionConfigInState(s, sid, reset),
-        bannerError: null,
-        bannerErrorRetry: null,
-      }));
-      return reset;
+      return guard.apply(() => {
+        set((s) => ({
+          ...patchSessionConfigInState(s, sid, reset),
+          bannerError: null,
+          bannerErrorRetry: null,
+        }));
+      })
+        ? reset
+        : null;
     } catch (err) {
-      if (epoch !== configNodeEpoch) return null;
-      set({
-        bannerError: `重置会话配置失败：${err instanceof Error ? err.message : String(err)}`,
-        bannerErrorRetry: null,
+      guard.apply(() => {
+        set({
+          bannerError: `重置会话配置失败：${err instanceof Error ? err.message : String(err)}`,
+          bannerErrorRetry: null,
+        });
       });
       return null;
     }
@@ -385,7 +394,7 @@ export async function runSetSessionAssistant(
     return;
   }
   if (!client) return;
-  const epoch = configNodeEpoch;
+  const guard = captureEpoch(getConfigNodeEpoch);
   const prevState = get();
   const prevAssistantId =
     prevState.sessions.find((item) => item.id === sid)?.assistantId ??
@@ -411,12 +420,13 @@ export async function runSetSessionAssistant(
     }));
     await client.setSessionAssistant(sid, assistantId);
   } catch (err) {
-    if (epoch !== configNodeEpoch) return;
-    set((s) => ({
-      ...patchAssistant(s, prevAssistantId),
-      bannerError: `切换会话助手失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
-    }));
+    guard.apply(() => {
+      set((s) => ({
+        ...patchAssistant(s, prevAssistantId),
+        bannerError: `切换会话助手失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      }));
+    });
   }
 }
 
@@ -427,33 +437,37 @@ export async function runCompressSession(
 ): Promise<CompressResponse | null> {
   const sid = get().activeSessionId;
   if (!client || !sid) return null;
-  const epoch = configNodeEpoch;
+  const guard = captureEpoch(getConfigNodeEpoch);
   try {
     const res = await client.compressSession(sid);
-    if (epoch !== configNodeEpoch) return null;
+    if (!guard.isFresh()) return null;
     if (res.foldedCount > 0 || (res.chain && res.chain.length > 0)) {
       const fetchSeq = bumpTimelineFetchSeq();
       const tl = await client.getTimeline(sid);
-      if (epoch !== configNodeEpoch) return null;
-      if (get().activeSessionId === sid && getTimelineFetchSeq() === fetchSeq) {
-        let didReconcile = false;
-        set((s) => {
-          const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
-          if (!rec.reconciled) return {};
-          didReconcile = true;
-          return { messages: rec.messages, versions: rec.versions };
-        });
-        if (didReconcile) {
-          markFullTimelineApplied(fetchSeq);
+      return guard.apply(() => {
+        if (get().activeSessionId === sid && getTimelineFetchSeq() === fetchSeq) {
+          let didReconcile = false;
+          set((s) => {
+            const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
+            if (!rec.reconciled) return {};
+            didReconcile = true;
+            return { messages: rec.messages, versions: rec.versions };
+          });
+          if (didReconcile) {
+            markFullTimelineApplied(fetchSeq);
+          }
         }
-      }
+      })
+        ? res
+        : null;
     }
     return res;
   } catch (err) {
-    if (epoch !== configNodeEpoch) return null;
-    set({
-      bannerError: `压缩上下文失败：${err instanceof Error ? err.message : String(err)}`,
-      bannerErrorRetry: null,
+    guard.apply(() => {
+      set({
+        bannerError: `压缩上下文失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerErrorRetry: null,
+      });
     });
     return null;
   }

@@ -17,7 +17,7 @@ import {
   TactileSwitch,
   type SegmentedOption,
 } from "@/designsystem";
-import { DisconnectedCard } from "@/shared";
+import { DisconnectedCard, useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { PluginConfigPanel } from "./PluginConfigPanel";
@@ -67,31 +67,29 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lastSignalRef = useRef(createSignal);
-  const clientRef = useRef(client);
-  clientRef.current = client;
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
-  const loadSeqRef = useRef(0);
+  const scope = useClientScope(client);
 
   const handleNotice = useCallback((msg: string) => setNotice(msg), []);
   const handleError = useCallback((msg: string) => setError(msg), []);
 
   async function reload(preferId?: string | null) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
+    const run = scope.beginChannel("load");
+    if (!run) return;
     const [list, statuses] = await Promise.all([
-      reqClient.listPlugins(),
-      reqClient.listPluginRuntimeStatuses(),
+      run.client.listPlugins(),
+      run.client.listPluginRuntimeStatuses(),
     ]);
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
-    setPlugins(list);
-    const map: Record<string, PluginRuntimeStatus> = {};
-    for (const st of statuses) map[st.pluginId] = st;
-    setRuntimeMap(map);
-    const targetId = preferId === undefined ? selectedIdRef.current : preferId;
-    const hit = list.find((p) => (p.manifest?.id || p.dirPath) === targetId) ?? list[0] ?? null;
-    setSelectedId(hit ? hit.manifest?.id || hit.dirPath : null);
+    run.apply(() => {
+      setPlugins(list);
+      const map: Record<string, PluginRuntimeStatus> = {};
+      for (const st of statuses) map[st.pluginId] = st;
+      setRuntimeMap(map);
+      const targetId = preferId === undefined ? selectedIdRef.current : preferId;
+      const hit = list.find((p) => (p.manifest?.id || p.dirPath) === targetId) ?? list[0] ?? null;
+      setSelectedId(hit ? hit.manifest?.id || hit.dirPath : null);
+    });
   }
 
   function closeStaged() {
@@ -99,18 +97,18 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
     const cur = staged;
     setStaged(null);
     setConfirmHighRisk(false);
-    if (cur && client) {
-      const reqClient = client;
-      void reqClient.cancelPluginStage(cur.stagingPath).catch((e) => {
-        if (clientRef.current === reqClient) {
-          setError(`清理预检临时包失败：${e instanceof Error ? e.message : String(e)}`);
-        }
+    const run = cur ? scope.begin() : null;
+    if (cur && run) {
+      void run.client.cancelPluginStage(cur.stagingPath).catch((e) => {
+        run.apply(() =>
+          setError(`清理预检临时包失败：${e instanceof Error ? e.message : String(e)}`),
+        );
       });
     }
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
+    scope.invalidateChannel("load");
     setPlugins([]);
     setRuntimeMap({});
     setSelectedId(null);
@@ -122,18 +120,19 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
     setUninstallTarget(null);
     setNotice(null);
     setError(null);
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     reload(null).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [client]);
 
   useEffect(() => {
-    if (!client || scopeRev === 0) return;
-    const reqClient = client;
+    if (scopeRev === 0) return;
+    const run = scope.begin();
+    if (!run) return;
     reload().catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [scopeRev]);
 
@@ -150,52 +149,50 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
     plugins.find((p) => (p.manifest?.id || p.dirPath) === selectedId) ?? plugins[0] ?? null;
 
   async function handlePickZip(file: File) {
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     setStagingBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const result = await reqClient.stagePluginZip(file);
-      if (clientRef.current !== reqClient) return;
-      setStaged(result);
-      setConfirmHighRisk(false);
+      const result = await run.client.stagePluginZip(file);
+      run.apply(() => {
+        setStaged(result);
+        setConfirmHighRisk(false);
+      });
     } catch (e) {
-      if (clientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setStagingBusy(false);
+      run.apply(() => setStagingBusy(false));
     }
   }
 
   async function handleInstallConfirm() {
-    if (!client || !staged || installing) return;
-    const reqClient = client;
+    if (!staged || installing) return;
+    const run = scope.begin();
+    if (!run) return;
     const snapStaged = staged;
     setInstalling(true);
     setError(null);
     try {
-      const installedManifest = await reqClient.installPlugin({
+      const installedManifest = await run.client.installPlugin({
         stagingPath: snapStaged.stagingPath,
         confirmHighRisk: snapStaged.risk.requiresSecondConfirm ? confirmHighRisk : false,
         removeSource: true,
       });
-      if (clientRef.current !== reqClient) return;
+      if (!run.isCurrent()) return;
       const fallbackName = snapStaged.manifest.name || snapStaged.manifest.id;
       const installedId = installedManifest.id || snapStaged.manifest.id;
       setStaged(null);
       setConfirmHighRisk(false);
       await reload(installedId);
-      if (clientRef.current === reqClient) {
-        setNotice(`已安装插件：${installedManifest.name || installedId || fallbackName}`);
-      }
+      run.apply(() =>
+        setNotice(`已安装插件：${installedManifest.name || installedId || fallbackName}`),
+      );
     } catch (e) {
-      if (clientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setInstalling(false);
+      run.apply(() => setInstalling(false));
     }
   }
 
@@ -418,14 +415,13 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                       <TactileSwitch
                         checked={activePlugin.enabled}
                         onChange={(enabled) => {
-                          const reqClient = client;
-                          void reqClient
+                          const run = scope.begin();
+                          if (!run) return;
+                          void run.client
                             .togglePlugin(activeId, enabled)
-                            .then(() => (clientRef.current === reqClient ? reload(activeId) : undefined))
+                            .then(() => (run.isCurrent() ? reload(activeId) : undefined))
                             .catch((e) => {
-                              if (clientRef.current === reqClient) {
-                                setError(e instanceof Error ? e.message : String(e));
-                              }
+                              run.apply(() => setError(e instanceof Error ? e.message : String(e)));
                             });
                         }}
                         label={activePlugin.manifest?.name || activeId}
@@ -437,14 +433,13 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                         <TactileSwitch
                           checked={activePlugin.uiEnabled !== false}
                           onChange={(v) => {
-                            const reqClient = client;
-                            void reqClient
+                            const run = scope.begin();
+                            if (!run) return;
+                            void run.client
                               .togglePluginUi(activeId, v)
-                              .then(() => (clientRef.current === reqClient ? reload(activeId) : undefined))
+                              .then(() => (run.isCurrent() ? reload(activeId) : undefined))
                               .catch((e) => {
-                                if (clientRef.current === reqClient) {
-                                  setError(e instanceof Error ? e.message : String(e));
-                                }
+                                run.apply(() => setError(e instanceof Error ? e.message : String(e)));
                               });
                           }}
                           label="允许插件界面展示"
@@ -510,24 +505,23 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
         danger
         onClose={() => setUninstallTarget(null)}
         onConfirm={async () => {
-          if (!client || !uninstallTarget) return;
-          const reqClient = client;
+          if (!uninstallTarget) return;
+          const run = scope.begin();
+          if (!run) return;
           const id = uninstallTarget.manifest.id;
           const label = uninstallTarget.manifest.name || id;
           setError(null);
           try {
-            await reqClient.uninstallPlugin(id);
+            await run.client.uninstallPlugin(id);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setUninstallTarget(null);
           setNotice(`已卸载插件：${label}`);
           await reload(null).catch((e) => {
-            if (clientRef.current === reqClient) {
-              setError(e instanceof Error ? e.message : String(e));
-            }
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           });
         }}
       />

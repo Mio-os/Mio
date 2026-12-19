@@ -13,7 +13,7 @@ import {
   showToast,
   TextInput,
 } from "@/designsystem";
-import { validateHttpUrl } from "@/shared";
+import { useClientScope, validateHttpUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 function validateMcpServerEndpoint(server: McpServer): string | null {
@@ -55,18 +55,14 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
   const [argValues, setArgValues] = useState<Record<string, string>>({});
   const [rendering, setRendering] = useState(false);
   const [rendered, setRendered] = useState<McpGetPromptResult | null>(null);
-  const clientRef = useRef(client);
-  clientRef.current = client;
+  const scope = useClientScope(client);
   const serverIdRef = useRef(server.id);
   serverIdRef.current = server.id;
-  const loadSeqRef = useRef(0);
-  const renderSeqRef = useRef(0);
 
   const load = useCallback(async () => {
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.beginChannel("load");
+    if (!run) return;
     const targetId = server.id;
-    const seq = ++loadSeqRef.current;
     const endpointErr = validateMcpServerEndpoint(server);
     if (endpointErr) {
       setPrompts([]);
@@ -75,56 +71,57 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
     }
     setLoading(true);
     onError(null);
+    const applyForServer = (fn: () => void) =>
+      run.apply(() => {
+        if (serverIdRef.current === targetId) fn();
+      });
     try {
-      const list = await reqClient.listMcpPrompts(server);
-      if (seq !== loadSeqRef.current || clientRef.current !== reqClient || serverIdRef.current !== targetId) return;
-      setPrompts(list);
+      const list = await run.client.listMcpPrompts(server);
+      applyForServer(() => setPrompts(list));
     } catch (e) {
-      if (seq !== loadSeqRef.current || clientRef.current !== reqClient || serverIdRef.current !== targetId) return;
-      setPrompts([]);
-      onError(e instanceof Error ? e.message : String(e));
+      applyForServer(() => {
+        setPrompts([]);
+        onError(e instanceof Error ? e.message : String(e));
+      });
     } finally {
-      if (seq === loadSeqRef.current && clientRef.current === reqClient && serverIdRef.current === targetId) {
-        setLoading(false);
-      }
+      applyForServer(() => setLoading(false));
     }
-  }, [client, server, onError]);
+  }, [scope, server, onError]);
 
   useEffect(() => {
-    loadSeqRef.current += 1;
-    renderSeqRef.current += 1;
+    scope.invalidateChannel("load");
+    scope.invalidateChannel("render");
     setPrompts([]);
     setExpandedName(null);
     setRendered(null);
     setArgValues({});
     setRendering(false);
     void load();
-  }, [load]);
+  }, [load, scope]);
 
   async function handleRender(item: McpPromptItem) {
-    if (!client || rendering) return;
+    if (rendering) return;
+    const run = scope.beginChannel("render");
+    if (!run) return;
     const endpointErr = validateMcpServerEndpoint(server);
     if (endpointErr) {
       onError(endpointErr);
       return;
     }
-    const reqClient = client;
     const targetId = server.id;
-    const seq = ++renderSeqRef.current;
     setRendering(true);
     onError(null);
+    const applyForServer = (fn: () => void) =>
+      run.apply(() => {
+        if (serverIdRef.current === targetId) fn();
+      });
     try {
-      const res = await reqClient.getMcpPrompt(server, item.name, argValues);
-      if (seq !== renderSeqRef.current || clientRef.current !== reqClient || serverIdRef.current !== targetId) return;
-      setRendered(res);
+      const res = await run.client.getMcpPrompt(server, item.name, argValues);
+      applyForServer(() => setRendered(res));
     } catch (e) {
-      if (seq === renderSeqRef.current && clientRef.current === reqClient && serverIdRef.current === targetId) {
-        onError(e instanceof Error ? e.message : String(e));
-      }
+      applyForServer(() => onError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (seq === renderSeqRef.current && clientRef.current === reqClient && serverIdRef.current === targetId) {
-        setRendering(false);
-      }
+      applyForServer(() => setRendering(false));
     }
   }
 
@@ -264,18 +261,14 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [previewBody, setPreviewBody] = useState<string>("");
   const [readingUri, setReadingUri] = useState<string | null>(null);
-  const clientRef = useRef(client);
-  clientRef.current = client;
+  const scope = useClientScope(client);
   const serverIdRef = useRef(server.id);
   serverIdRef.current = server.id;
-  const loadSeqRef = useRef(0);
-  const readSeqRef = useRef(0);
 
   const load = useCallback(async () => {
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.beginChannel("load");
+    if (!run) return;
     const targetId = server.id;
-    const seq = ++loadSeqRef.current;
     const endpointErr = validateMcpServerEndpoint(server);
     if (endpointErr) {
       setResources([]);
@@ -284,30 +277,32 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
     }
     setLoading(true);
     onError(null);
+    const applyForServer = (fn: () => void) =>
+      run.apply(() => {
+        if (serverIdRef.current === targetId) fn();
+      });
     try {
-      const list = await reqClient.listMcpResources(server);
-      if (seq !== loadSeqRef.current || clientRef.current !== reqClient || serverIdRef.current !== targetId) return;
-      setResources(list);
+      const list = await run.client.listMcpResources(server);
+      applyForServer(() => setResources(list));
     } catch (e) {
-      if (seq !== loadSeqRef.current || clientRef.current !== reqClient || serverIdRef.current !== targetId) return;
-      setResources([]);
-      onError(e instanceof Error ? e.message : String(e));
+      applyForServer(() => {
+        setResources([]);
+        onError(e instanceof Error ? e.message : String(e));
+      });
     } finally {
-      if (seq === loadSeqRef.current && clientRef.current === reqClient && serverIdRef.current === targetId) {
-        setLoading(false);
-      }
+      applyForServer(() => setLoading(false));
     }
-  }, [client, server, onError]);
+  }, [scope, server, onError]);
 
   useEffect(() => {
-    loadSeqRef.current += 1;
-    readSeqRef.current += 1;
+    scope.invalidateChannel("load");
+    scope.invalidateChannel("read");
     setResources([]);
     setPreviewUri(null);
     setPreviewBody("");
     setReadingUri(null);
     void load();
-  }, [load]);
+  }, [load, scope]);
 
   async function handleRead(uri: string) {
     if (!client) return;
@@ -320,24 +315,25 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
       onError(endpointErr);
       return;
     }
-    const reqClient = client;
+    const run = scope.beginChannel("read");
+    if (!run) return;
     const targetId = server.id;
-    const seq = ++readSeqRef.current;
     setReadingUri(uri);
     onError(null);
+    const applyForServer = (fn: () => void) =>
+      run.apply(() => {
+        if (serverIdRef.current === targetId) fn();
+      });
     try {
-      const res = await reqClient.readMcpResource(server, uri);
-      if (seq !== readSeqRef.current || clientRef.current !== reqClient || serverIdRef.current !== targetId) return;
-      setPreviewUri(uri);
-      setPreviewBody(res.html || "（空内容）");
+      const res = await run.client.readMcpResource(server, uri);
+      applyForServer(() => {
+        setPreviewUri(uri);
+        setPreviewBody(res.html || "（空内容）");
+      });
     } catch (e) {
-      if (seq === readSeqRef.current && clientRef.current === reqClient && serverIdRef.current === targetId) {
-        onError(e instanceof Error ? e.message : String(e));
-      }
+      applyForServer(() => onError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (seq === readSeqRef.current && clientRef.current === reqClient && serverIdRef.current === targetId) {
-        setReadingUri(null);
-      }
+      applyForServer(() => setReadingUri(null));
     }
   }
 

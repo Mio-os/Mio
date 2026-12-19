@@ -21,7 +21,7 @@ import {
   TactileSwitch,
   TextInput,
 } from "@/designsystem";
-import { validateWebSearchInstanceUrl } from "@/shared";
+import { useClientScope, validateWebSearchInstanceUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import {
@@ -60,38 +60,34 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
   const lastSignalRef = useRef(createSignal);
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const clientRef = useRef(client);
-  clientRef.current = client;
-  const loadSeqRef = useRef(0);
-  const toggleSeqRef = useRef(0);
-  const testSeqRef = useRef(0);
+  const scope = useClientScope(client);
 
   async function reload(preferId?: string | null, preserveUi = false) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
-    const settings = await reqClient.getWebSearchSettings();
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
-    const list = settings.services ?? [];
-    setServices(list);
-    const currentDraft = draftRef.current;
-    const targetId = preferId === undefined ? currentDraft?.service.id : preferId;
-    const matched = list.find((s) => s.id === targetId) ?? list[0] ?? null;
-    if (preserveUi) {
-      if (currentDraft?.creating) return;
-      if (matched && currentDraft?.service.id === matched.id) return;
-    }
-    if (matched) {
-      setDraft({ creating: false, service: normalizeService(matched) });
-    } else {
-      setDraft(null);
-    }
+    const run = scope.beginChannel("load");
+    if (!run) return;
+    const settings = await run.client.getWebSearchSettings();
+    run.apply(() => {
+      const list = settings.services ?? [];
+      setServices(list);
+      const currentDraft = draftRef.current;
+      const targetId = preferId === undefined ? currentDraft?.service.id : preferId;
+      const matched = list.find((s) => s.id === targetId) ?? list[0] ?? null;
+      if (preserveUi) {
+        if (currentDraft?.creating) return;
+        if (matched && currentDraft?.service.id === matched.id) return;
+      }
+      if (matched) {
+        setDraft({ creating: false, service: normalizeService(matched) });
+      } else {
+        setDraft(null);
+      }
+    });
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
-    toggleSeqRef.current += 1;
-    testSeqRef.current += 1;
+    scope.invalidateChannel("load");
+    scope.invalidateChannel("toggle");
+    scope.invalidateChannel("test");
     setServices([]);
     setDraft(null);
     setDetailTab("config");
@@ -102,18 +98,19 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
     setDeleteTarget(null);
     setNotice(null);
     setError(null);
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     reload(null).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [client]);
 
   useEffect(() => {
-    if (!client || scopeRev === 0) return;
-    const reqClient = client;
+    if (scopeRev === 0) return;
+    const run = scope.begin();
+    if (!run) return;
     reload(undefined, true).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [scopeRev]);
 
@@ -142,7 +139,9 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
   if (!client) return null;
 
   async function handleSave() {
-    if (!client || !draft || saving) return;
+    if (!draft || saving) return;
+    const run = scope.begin();
+    if (!run) return;
     const normalized = normalizeService(draft.service);
     const conn = normalized.connection!;
     const displayName = normalized.displayName.trim();
@@ -158,7 +157,6 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
       setNotice(null);
       return;
     }
-    const reqClient = client;
     const creating = draft.creating;
     setSaving(true);
     setError(null);
@@ -168,7 +166,7 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
         ...conn,
         instanceUrl: (conn.instanceUrl ?? "").trim(),
       };
-      await reqClient.saveWebSearchService(
+      await run.client.saveWebSearchService(
         {
           ...normalized,
           displayName,
@@ -178,18 +176,17 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
         },
         creating,
       );
-      if (clientRef.current !== reqClient) return;
+      if (!run.isCurrent()) return;
       setTestResult(null);
       await reload(normalized.id);
-      if (clientRef.current !== reqClient) return;
-      onChanged?.();
-      showToast("搜索服务已保存", "success");
+      run.apply(() => {
+        onChanged?.();
+        showToast("搜索服务已保存", "success");
+      });
     } catch (e) {
-      if (clientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
-      if (clientRef.current === reqClient) setSaving(false);
+      run.apply(() => setSaving(false));
     }
   }
 
@@ -207,27 +204,27 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
       });
       return;
     }
-    const reqClient = client;
-    const seq = ++testSeqRef.current;
+    const run = scope.beginChannel("test");
+    if (!run) return;
     setTestBusy(true);
     setTestResult(null);
     try {
-      const res = await reqClient.queryWebSearch(
+      const res = await run.client.queryWebSearch(
         { ...conn, instanceUrl: (conn.instanceUrl ?? "").trim() },
         query,
         5,
       );
-      if (seq !== testSeqRef.current || clientRef.current !== reqClient) return;
-      setTestResult(res);
+      run.apply(() => setTestResult(res));
     } catch (e) {
-      if (seq !== testSeqRef.current || clientRef.current !== reqClient) return;
-      setTestResult({
-        query,
-        results: [],
-        error: e instanceof Error ? e.message : String(e),
-      });
+      run.apply(() =>
+        setTestResult({
+          query,
+          results: [],
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      );
     } finally {
-      if (seq === testSeqRef.current && clientRef.current === reqClient) setTestBusy(false);
+      run.apply(() => setTestBusy(false));
     }
   }
 
@@ -239,26 +236,26 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
       cur && cur.service.id === targetId ? { ...cur, service: { ...cur.service, enabled } } : cur,
     );
     if (draft.creating) return;
-    const reqClient = client;
-    const seq = ++toggleSeqRef.current;
+    const run = scope.beginChannel("toggle");
+    if (!run) return;
     setToggling(true);
     setError(null);
     try {
-      await reqClient.toggleWebSearchService(targetId, enabled);
-      if (clientRef.current !== reqClient) return;
+      await run.client.toggleWebSearchService(targetId, enabled);
+      if (!run.isCurrent()) return;
       onChanged?.();
       await reload(targetId, true);
     } catch (e) {
-      if (clientRef.current === reqClient) {
+      run.apply(() => {
         setDraft((cur) =>
           cur && cur.service.id === targetId
             ? { ...cur, service: { ...cur.service, enabled: prevEnabled } }
             : cur,
         );
         setError(e instanceof Error ? e.message : String(e));
-      }
+      });
     } finally {
-      if (clientRef.current === reqClient && seq === toggleSeqRef.current) setToggling(false);
+      run.apply(() => setToggling(false));
     }
   }
 
@@ -526,26 +523,25 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
         danger
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
-          if (!client || !deleteTarget) return;
-          const reqClient = client;
+          if (!deleteTarget) return;
+          const run = scope.begin();
+          if (!run) return;
           const target = deleteTarget;
           setError(null);
           setNotice(null);
           try {
-            await reqClient.deleteWebSearchService(target.id);
+            await run.client.deleteWebSearchService(target.id);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             setError(e instanceof Error ? e.message : String(e));
             throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeleteTarget(null);
           onChanged?.();
           setNotice("已删除搜索服务");
           await reload(null).catch((e) => {
-            if (clientRef.current === reqClient) {
-              setError(e instanceof Error ? e.message : String(e));
-            }
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           });
         }}
       />

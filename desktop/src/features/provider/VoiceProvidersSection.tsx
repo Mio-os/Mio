@@ -14,7 +14,7 @@ import {
   TactileSwitch,
   TextInput,
 } from "@/designsystem";
-import { DisconnectedCard, validateOptionalHttpUrl } from "@/shared";
+import { DisconnectedCard, useClientScope, validateOptionalHttpUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { VoiceGeminiPanel } from "./VoiceGeminiPanel";
@@ -63,36 +63,34 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
   draftRef.current = draft;
   const allVoicesRef = useRef(allVoices);
   allVoicesRef.current = allVoices;
-  const clientRef = useRef(client);
-  clientRef.current = client;
-  const loadSeqRef = useRef(0);
+  const scope = useClientScope(client);
 
   const targetVoiceKind = kind === "asr" ? "ASR" : "TTS";
   const protocolOptions = kind === "asr" ? ASR_PROTOCOLS : TTS_PROTOCOLS;
 
   async function reload(preferId?: string | null, preserveDirty = false) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
-    const list = await reqClient.listVoiceProfiles();
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
-    const curDraft = draftRef.current;
-    const prevSaved = curDraft
-      ? allVoicesRef.current.find((v) => v.id === curDraft.id) ?? null
-      : null;
-    const isDirty = Boolean(
-      curDraft && (!prevSaved || JSON.stringify(prevSaved) !== JSON.stringify(curDraft)),
-    );
-    setAllVoices(list);
-    if (preserveDirty && isDirty) return;
-    const scoped = list.filter((v) => v.kind === targetVoiceKind);
-    const targetId = preferId === undefined ? curDraft?.id : preferId;
-    const matched = scoped.find((v) => v.id === targetId) ?? scoped[0] ?? null;
-    setDraft(matched ? { ...matched } : null);
+    const run = scope.beginChannel("load");
+    if (!run) return;
+    const list = await run.client.listVoiceProfiles();
+    run.apply(() => {
+      const curDraft = draftRef.current;
+      const prevSaved = curDraft
+        ? allVoicesRef.current.find((v) => v.id === curDraft.id) ?? null
+        : null;
+      const isDirty = Boolean(
+        curDraft && (!prevSaved || JSON.stringify(prevSaved) !== JSON.stringify(curDraft)),
+      );
+      setAllVoices(list);
+      if (preserveDirty && isDirty) return;
+      const scoped = list.filter((v) => v.kind === targetVoiceKind);
+      const targetId = preferId === undefined ? curDraft?.id : preferId;
+      const matched = scoped.find((v) => v.id === targetId) ?? scoped[0] ?? null;
+      setDraft(matched ? { ...matched } : null);
+    });
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
+    scope.invalidateChannel("load");
     prevSavedIdRef.current = null;
     setAllVoices([]);
     setDraft(null);
@@ -100,18 +98,19 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
     setBusy(false);
     setError(null);
     setNotice(null);
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     reload(null).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [client, kind]);
 
   useEffect(() => {
-    if (!client || scopeRev === 0) return;
-    const reqClient = client;
+    if (scopeRev === 0) return;
+    const run = scope.begin();
+    if (!run) return;
     reload(undefined, true).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [scopeRev]);
 
@@ -154,23 +153,21 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
     msg?: string,
     options?: { preserveDirty?: boolean },
   ): Promise<boolean> {
-    if (!client) return false;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return false;
     setBusy(true);
     setError(null);
     try {
-      await reqClient.saveVoiceProfiles(nextAll);
-      if (clientRef.current !== reqClient) return false;
+      await run.client.saveVoiceProfiles(nextAll);
+      if (!run.isCurrent()) return false;
       await reload(preferId, options?.preserveDirty ?? false);
-      if (msg && clientRef.current === reqClient) setNotice(msg);
+      if (msg) run.apply(() => setNotice(msg));
       return true;
     } catch (e) {
-      if (clientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
       return false;
     } finally {
-      if (clientRef.current === reqClient) setBusy(false);
+      run.apply(() => setBusy(false));
     }
   }
 
@@ -222,8 +219,9 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
   }
 
   async function handleToggleEnabled(enabled: boolean) {
-    if (!client || !draft || busy) return;
-    const reqClient = client;
+    if (!draft || busy) return;
+    const run = scope.begin();
+    if (!run) return;
     const targetId = draft.id;
     const prevEnabled = draft.enabled;
     setDraft((cur) => (cur?.id === targetId ? { ...cur, enabled } : cur));
@@ -234,8 +232,10 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
       return enabled ? { ...v, enabled: false } : v;
     });
     const ok = await persistVoices(nextAll, targetId, undefined, { preserveDirty: true });
-    if (!ok && clientRef.current === reqClient) {
-      setDraft((cur) => (cur?.id === targetId ? { ...cur, enabled: prevEnabled } : cur));
+    if (!ok) {
+      run.apply(() =>
+        setDraft((cur) => (cur?.id === targetId ? { ...cur, enabled: prevEnabled } : cur)),
+      );
     }
   }
 
@@ -445,31 +445,28 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
         busy={busy}
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
-          if (!client || !deleteTarget) return;
-          const reqClient = client;
+          if (!deleteTarget) return;
+          const run = scope.begin();
+          if (!run) return;
           const nextAll = allVoices.filter((v) => v.id !== deleteTarget.id);
           setBusy(true);
           try {
-            await reqClient.saveVoiceProfiles(nextAll);
+            await run.client.saveVoiceProfiles(nextAll);
           } catch (e) {
-            if (clientRef.current === reqClient) {
-              setBusy(false);
-              throw e;
-            }
-            return;
+            if (!run.isCurrent()) return;
+            setBusy(false);
+            throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeleteTarget(null);
           setError(null);
           setNotice("语音渠道已删除");
           try {
             await reload(null);
           } catch (e) {
-            if (clientRef.current === reqClient) {
-              setError(e instanceof Error ? e.message : String(e));
-            }
+            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
           } finally {
-            if (clientRef.current === reqClient) setBusy(false);
+            run.apply(() => setBusy(false));
           }
         }}
       />

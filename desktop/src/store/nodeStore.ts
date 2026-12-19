@@ -9,6 +9,7 @@ import {
 import { HttpMioClient, type MioBackendClient } from "@/api/mioClient";
 import type { SavedNodeProfile, ServerInfoResponse } from "@/api/types";
 import { purgeAssistantAvatarCache } from "@/shared";
+import { captureEpoch, type EpochToken } from "./epochGuard";
 import { notifyNodeScopeReset, purgeNodeLocalViewState } from "./nodeScopeReset";
 import { purgeNodeSwrSnapshots } from "./pageCacheStore";
 
@@ -104,9 +105,13 @@ export const useNodeStore = create<NodeState>((set, get) => {
         : initialNodes[0].id;
 
   let connectEpoch = 0;
+  const nextConnectGuard = (): EpochToken => {
+    connectEpoch += 1;
+    return captureEpoch(() => connectEpoch);
+  };
 
   async function connectWithEndpoint(
-    epoch: number,
+    guard: EpochToken,
     baseUrl: string,
     token: string,
     onConnected: (client: MioBackendClient) => Promise<void>,
@@ -117,19 +122,19 @@ export const useNodeStore = create<NodeState>((set, get) => {
     let unsub: (() => void) | null = null;
     try {
       await client.health();
-      if (epoch !== connectEpoch) return;
+      if (!guard.isFresh()) return;
       const serverInfo = await client.info();
-      if (epoch !== connectEpoch) return;
+      if (!guard.isFresh()) return;
       get().unsubscribeSse?.();
       unsub = client.subscribeEvents(
         (env) => {
-          if (epoch !== connectEpoch) return;
-          if (get().error) set({ error: null });
-          onEvent(env);
+          guard.apply(() => {
+            if (get().error) set({ error: null });
+            onEvent(env);
+          });
         },
         (err) => {
-          if (epoch !== connectEpoch) return;
-          set({ error: `事件流异常：${err.message}` });
+          guard.apply(() => set({ error: `事件流异常：${err.message}` }));
         },
       );
       set({
@@ -142,19 +147,20 @@ export const useNodeStore = create<NodeState>((set, get) => {
       });
       localStorage.setItem(STORAGE_AUTO_CONNECT_KEY, "1");
       await onConnected(client);
-      if (epoch !== connectEpoch) {
+      if (!guard.isFresh()) {
         unsub();
       }
     } catch (err) {
       unsub?.();
-      if (epoch !== connectEpoch) return;
-      set({
-        client: null,
-        serverInfo: null,
-        unsubscribeSse: null,
-        status: "error",
-        error: err instanceof Error ? err.message : String(err),
-      });
+      guard.apply(() =>
+        set({
+          client: null,
+          serverInfo: null,
+          unsubscribeSse: null,
+          status: "error",
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
     }
   }
 
@@ -271,7 +277,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
         get().nodes.find((n) => n.id === get().activeNodeId) ?? get().nodes[0];
       if (!profile) return;
 
-      const epoch = ++connectEpoch;
+      const guard = nextConnectGuard();
       get().unsubscribeSse?.();
       purgeAssistantAvatarCache();
       set({
@@ -284,11 +290,11 @@ export const useNodeStore = create<NodeState>((set, get) => {
       });
       notifyNodeScopeReset(profile.id);
 
-      await connectWithEndpoint(epoch, profile.baseUrl, profile.token, onConnected, onEvent);
+      await connectWithEndpoint(guard, profile.baseUrl, profile.token, onConnected, onEvent);
     },
 
     async connectLocalSidecar(onConnected, onEvent) {
-      const epoch = ++connectEpoch;
+      const guard = nextConnectGuard();
       get().unsubscribeSse?.();
       purgeAssistantAvatarCache();
       localStorage.setItem(STORAGE_ACTIVE_KEY, LOCAL_SIDECAR_NODE_ID);
@@ -305,20 +311,21 @@ export const useNodeStore = create<NodeState>((set, get) => {
 
       try {
         const info = await startLocalSidecar();
-        if (epoch !== connectEpoch) return;
-        await connectWithEndpoint(epoch, info.baseUrl, info.token, onConnected, onEvent, {
+        if (!guard.isFresh()) return;
+        await connectWithEndpoint(guard, info.baseUrl, info.token, onConnected, onEvent, {
           sidecarInfo: info,
         });
       } catch (err) {
-        if (epoch !== connectEpoch) return;
-        set({
-          client: null,
-          serverInfo: null,
-          sidecarInfo: null,
-          unsubscribeSse: null,
-          status: "error",
-          error: err instanceof Error ? err.message : String(err),
-        });
+        guard.apply(() =>
+          set({
+            client: null,
+            serverInfo: null,
+            sidecarInfo: null,
+            unsubscribeSse: null,
+            status: "error",
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
       }
     },
 

@@ -151,37 +151,40 @@ private fun FramelessThreeDots(
     holdProgress: Float,
     modifier: Modifier = Modifier,
 ) {
-    val animatedAlpha by animateFloatAsState(visual.alpha, tween(160), label = "Dots alpha")
-    val dragSpread by animateFloatAsState(if (dragging) 1f else 0f, tween(140), label = "Dots spread")
+    val animatedAlphaState = animateFloatAsState(visual.alpha, tween(160), label = "Dots alpha")
+    val dragSpreadState = animateFloatAsState(if (dragging) 1f else 0f, tween(140), label = "Dots spread")
     val working = state.status == BrowserStatus.Working
-    val pulse = if (working) {
+    val pulseState = if (working) {
         val t = rememberInfiniteTransition(label = "Working dot")
-        t.animateFloat(.55f, 1f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "Working alpha").value
-    } else 1f
+        t.animateFloat(.55f, 1f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "Working alpha")
+    } else null
     val accent = when (state.status) {
         BrowserStatus.Working -> MaterialTheme.colorScheme.primary
         BrowserStatus.Manual -> MaterialTheme.textColors.warning
         BrowserStatus.Failed, BrowserStatus.RendererGone -> MaterialTheme.textColors.danger
         else -> null
     }
+    // Canvas 常驻上树，动画进度与透明度全部在绘制期读取，避免淡入淡出期间每帧重组与反复拆装节点
     Box(modifier = modifier.size(HandleTouchWidth, HandleTouchHeight), contentAlignment = Alignment.Center) {
-        if (animatedAlpha > .01f) {
-            Canvas(Modifier.fillMaxSize()) {
-                val baseR = visual.dotRadiusDp.dp.toPx() * (1f + .32f * holdProgress)
-                val gap = (visual.dotGapDp.dp.toPx() + 2.4.dp.toPx() * dragSpread - 1.dp.toPx() * holdProgress)
-                    .coerceAtLeast(2.dp.toPx())
-                val step = baseR * 2f + gap
-                val cy = size.height / 2f
-                val cx = size.width / 2f
-                val halo = Color.Black.copy(alpha = (.32f + .12f * dragSpread) * animatedAlpha)
-                val core = Color.White.copy(alpha = .94f * animatedAlpha)
-                val haloExtra = 1.1.dp.toPx()
-                for (i in -1..1) {
-                    val x = cx + i * step
-                    val dotColor = if (i == 0 && accent != null) accent.copy(alpha = animatedAlpha * pulse) else core
-                    drawCircle(halo, radius = baseR + haloExtra, center = Offset(x, cy))
-                    drawCircle(dotColor, radius = baseR, center = Offset(x, cy))
-                }
+        Canvas(Modifier.fillMaxSize()) {
+            val animatedAlpha = animatedAlphaState.value
+            if (animatedAlpha <= .01f) return@Canvas
+            val dragSpread = dragSpreadState.value
+            val pulse = pulseState?.value ?: 1f
+            val baseR = visual.dotRadiusDp.dp.toPx() * (1f + .32f * holdProgress)
+            val gap = (visual.dotGapDp.dp.toPx() + 2.4.dp.toPx() * dragSpread - 1.dp.toPx() * holdProgress)
+                .coerceAtLeast(2.dp.toPx())
+            val step = baseR * 2f + gap
+            val cy = size.height / 2f
+            val cx = size.width / 2f
+            val halo = Color.Black.copy(alpha = (.32f + .12f * dragSpread) * animatedAlpha)
+            val core = Color.White.copy(alpha = .94f * animatedAlpha)
+            val haloExtra = 1.1.dp.toPx()
+            for (i in -1..1) {
+                val x = cx + i * step
+                val dotColor = if (i == 0 && accent != null) accent.copy(alpha = animatedAlpha * pulse) else core
+                drawCircle(halo, radius = baseR + haloExtra, center = Offset(x, cy))
+                drawCircle(dotColor, radius = baseR, center = Offset(x, cy))
             }
         }
     }

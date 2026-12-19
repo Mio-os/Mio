@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { DataBackupEstimate, OrphanScanReport, StorageStats } from "@/api/configTypes";
 import type { DataBackupInspection } from "@/api/runtimeTypes";
 import {
@@ -9,7 +9,7 @@ import {
   StatusBanner,
   Button,
 } from "@/designsystem";
-import { DisconnectedCard, formatBytes } from "@/shared";
+import { DisconnectedCard, formatBytes, useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 const ORPHAN_CATEGORY_LABELS: Readonly<Record<string, string>> = {
@@ -45,22 +45,22 @@ export function DataBackupSection() {
   const [confirmCleanKind, setConfirmCleanKind] = useState<null | "orphans" | "attachments">(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const activeClientRef = useRef(client);
-  activeClientRef.current = client;
-  const opSeqRef = useRef(0);
+  const scope = useClientScope(client);
 
-  async function reload() {
-    if (!client) return;
-    const reqClient = client;
-    const seq = opSeqRef.current;
-    const [st, est] = await Promise.all([reqClient.getStorageStats(), reqClient.estimateBackup()]);
-    if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
-    setStorage(st);
-    setEstimate(est);
+  async function reload(activeRun = scope.begin()) {
+    if (!activeRun) return;
+    const [st, est] = await Promise.all([
+      activeRun.client.getStorageStats(),
+      activeRun.client.estimateBackup(),
+    ]);
+    activeRun.apply(() => {
+      setStorage(st);
+      setEstimate(est);
+    });
   }
 
   useEffect(() => {
-    opSeqRef.current += 1;
+    scope.invalidateChannel("op");
     setStorage(null);
     setEstimate(null);
     setOrphans(null);
@@ -69,174 +69,132 @@ export function DataBackupSection() {
     setBusy(false);
     setError(null);
     setNotice(null);
-    if (!client) return;
-    let cancelled = false;
-    const reqClient = client;
-    Promise.all([reqClient.getStorageStats(), reqClient.estimateBackup()])
+    const run = scope.beginChannel("init");
+    if (!run) return;
+    Promise.all([run.client.getStorageStats(), run.client.estimateBackup()])
       .then(([st, est]) => {
-        if (cancelled || activeClientRef.current !== reqClient) return;
-        setStorage(st);
-        setEstimate(est);
+        run.apply(() => {
+          setStorage(st);
+          setEstimate(est);
+        });
       })
       .catch((e) => {
-        if (!cancelled && activeClientRef.current === reqClient) {
-          setError(e instanceof Error ? e.message : String(e));
-        }
+        run.apply(() => setError(e instanceof Error ? e.message : String(e)));
       });
     return () => {
-      cancelled = true;
+      scope.invalidateChannel("init");
     };
-  }, [client]);
+  }, [client, scope]);
 
   if (!client) return <DisconnectedCard />;
 
-  async function handleExport() {
-    if (!client || busy) return;
-    const reqClient = client;
-    const seq = ++opSeqRef.current;
+  async function runExclusiveOp(
+    action: (run: NonNullable<ReturnType<typeof scope.beginChannel>>) => Promise<void>,
+    formatError?: (e: unknown) => string,
+  ) {
+    if (busy) return;
+    const run = scope.beginChannel("op");
+    if (!run) return;
     setBusy(true);
     setError(null);
-    setNotice(null);
     try {
-      const blob = await reqClient.exportBackupZip();
-      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `mio-backup-${new Date().toISOString().slice(0, 10)}.zip`;
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      setNotice(`已导出备份包（${formatBytes(blob.size)}）`);
+      await action(run);
     } catch (e) {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
+      run.apply(() =>
+        setError(formatError ? formatError(e) : e instanceof Error ? e.message : String(e)),
+      );
     } finally {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
+      run.apply(() => setBusy(false));
     }
+  }
+
+  async function handleExport() {
+    setNotice(null);
+    await runExclusiveOp(async (run) => {
+      const blob = await run.client.exportBackupZip();
+      run.apply(() => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `mio-backup-${new Date().toISOString().slice(0, 10)}.zip`;
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        setNotice(`已导出备份包（${formatBytes(blob.size)}）`);
+      });
+    });
   }
 
   async function handleInspectImport(file: File) {
-    if (!client || busy) return;
-    const reqClient = client;
-    const seq = ++opSeqRef.current;
-    setBusy(true);
-    setError(null);
     setNotice(null);
-    try {
-      const inspection = await reqClient.inspectBackupZip(file);
-      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
-      setPendingImport({ file, inspection });
-    } catch (e) {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
-        setError(`备份包校验失败：${e instanceof Error ? e.message : String(e)}`);
-      }
-    } finally {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
-    }
+    await runExclusiveOp(
+      async (run) => {
+        const inspection = await run.client.inspectBackupZip(file);
+        run.apply(() => setPendingImport({ file, inspection }));
+      },
+      (e) => `备份包校验失败：${e instanceof Error ? e.message : String(e)}`,
+    );
   }
 
   async function handleConfirmImport() {
-    if (!client || !pendingImport || busy) return;
-    const reqClient = client;
+    if (!pendingImport) return;
     const file = pendingImport.file;
-    const seq = ++opSeqRef.current;
-    setBusy(true);
-    setError(null);
     setNotice(null);
-    try {
-      const res = await reqClient.importBackupZip(file);
-      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
-      setPendingImport(null);
-      if (res.type === "failed") {
-        setError(res.message || "导入失败");
-      } else if (res.type === "needs_restart") {
-        setNotice(res.message || "导入完成，请重启服务端使数据生效");
-      } else {
-        setNotice("导入完成，请重启服务端使数据生效");
-      }
-    } catch (e) {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
-    } finally {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
-    }
+    await runExclusiveOp(async (run) => {
+      const res = await run.client.importBackupZip(file);
+      run.apply(() => {
+        setPendingImport(null);
+        if (res.type === "failed") {
+          setError(res.message || "导入失败");
+        } else {
+          setNotice(
+            (res.type === "needs_restart" ? res.message : null) ||
+              "导入完成，请重启服务端使数据生效",
+          );
+        }
+      });
+    });
   }
 
   async function handleCancelImport() {
     setPendingImport(null);
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     try {
-      await reqClient.cancelBackup();
+      await run.client.cancelBackup();
     } catch (e) {
-      if (activeClientRef.current === reqClient) {
-        setError(`取消导入会话失败：${e instanceof Error ? e.message : String(e)}`);
-      }
+      run.apply(() =>
+        setError(`取消导入会话失败：${e instanceof Error ? e.message : String(e)}`),
+      );
     }
   }
 
   async function handleScanOrphans() {
-    if (!client || busy) return;
-    const reqClient = client;
-    const seq = ++opSeqRef.current;
-    setBusy(true);
-    setError(null);
-    try {
-      const report = await reqClient.scanStorageOrphans();
-      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
-      setOrphans(report);
-    } catch (e) {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
-      }
-    } finally {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
-    }
+    await runExclusiveOp(async (run) => {
+      const report = await run.client.scanStorageOrphans();
+      run.apply(() => setOrphans(report));
+    });
   }
 
   async function handleCleanOrphans() {
-    if (!client || busy) return;
-    const reqClient = client;
-    const seq = ++opSeqRef.current;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await reqClient.cleanStorageOrphans();
-      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
-      setNotice(`已清理 ${res.deletedItems} 项，释放 ${formatBytes(res.freedBytes)}`);
-      const nextOrphans = await reqClient.scanStorageOrphans();
-      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
-      setOrphans(nextOrphans);
-      await reload();
-    } catch (e) {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
-        setError(e instanceof Error ? e.message : String(e));
+    await runExclusiveOp(async (run) => {
+      const res = await run.client.cleanStorageOrphans();
+      if (!run.apply(() => setNotice(`已清理 ${res.deletedItems} 项，释放 ${formatBytes(res.freedBytes)}`))) {
+        return;
       }
-    } finally {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
-    }
+      const nextOrphans = await run.client.scanStorageOrphans();
+      if (!run.apply(() => setOrphans(nextOrphans))) return;
+      await reload(run);
+    });
   }
 
   async function handleSweepAttachments() {
-    if (!client || busy) return;
-    const reqClient = client;
-    const seq = ++opSeqRef.current;
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await reqClient.sweepAttachmentOrphans();
-      if (seq !== opSeqRef.current || activeClientRef.current !== reqClient) return;
-      setNotice(`游离附件扫描完成：清理 ${res.deleted} 个过期未引用附件`);
-      await reload();
-    } catch (e) {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) {
-        setError(`清理游离附件失败：${e instanceof Error ? e.message : String(e)}`);
+    await runExclusiveOp(async (run) => {
+      const res = await run.client.sweepAttachmentOrphans();
+      if (!run.apply(() => setNotice(`游离附件扫描完成：清理 ${res.deleted} 个过期未引用附件`))) {
+        return;
       }
-    } finally {
-      if (seq === opSeqRef.current && activeClientRef.current === reqClient) setBusy(false);
-    }
+      await reload(run);
+    }, (e) => `清理游离附件失败：${e instanceof Error ? e.message : String(e)}`);
   }
 
   return (

@@ -362,22 +362,29 @@ export class PetBehaviorEngine {
     let tiltDeg = 0;
     let peekingEdge: PetEdge | null = null;
 
-    if (m.kind === "drag") {
-      clipId = "drag";
-      tiltDeg = m.tiltDeg;
-    } else if (m.kind === "fling") {
-      clipId = "fall";
-    } else if (m.kind === "peek") {
-      clipId = "peek";
-      peekingEdge = m.edge;
-    } else if (m.kind === "action" || m.kind === "agentBurst") {
-      clipId = m.clip;
-    } else if (this.agentMood !== "idle") {
-      clipId = this.agentMood;
-    } else if (m.kind === "walk") {
-      clipId = "walk";
-    } else if (m.kind === "climb") {
-      clipId = "climb";
+    switch (m.kind) {
+      case "drag":
+        clipId = "drag";
+        tiltDeg = m.tiltDeg;
+        break;
+      case "fling":
+        clipId = "fall";
+        break;
+      case "peek":
+        clipId = "peek";
+        peekingEdge = m.edge;
+        break;
+      case "action":
+      case "agentBurst":
+        clipId = m.clip;
+        break;
+      case "walk":
+      case "climb":
+        clipId = this.agentMood !== "idle" ? this.agentMood : m.kind;
+        break;
+      default:
+        if (this.agentMood !== "idle") clipId = this.agentMood;
+        break;
     }
 
     return {

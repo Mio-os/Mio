@@ -14,7 +14,7 @@ import {
   StatusBanner,
   TextInput,
 } from "@/designsystem";
-import { DisconnectedCard, validateSkillName } from "@/shared";
+import { DisconnectedCard, useClientScope, validateSkillName } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { SkillFilesPanel } from "./SkillFilesPanel";
@@ -53,32 +53,28 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
-  const clientRef = useRef(client);
-  clientRef.current = client;
-  const loadSeqRef = useRef(0);
+  const scope = useClientScope(client);
 
   async function selectBundled(b: BundledSkill) {
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     try {
-      const content = await reqClient.readBundledSkill(b.id);
-      if (clientRef.current !== reqClient) return;
-      setSelection({ kind: "bundled", skill: b, content });
+      const content = await run.client.readBundledSkill(b.id);
+      run.apply(() => setSelection({ kind: "bundled", skill: b, content }));
     } catch (e) {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     }
   }
 
   async function reload(preferCustomName?: string | null) {
-    if (!client) return;
-    const reqClient = client;
-    const seq = ++loadSeqRef.current;
+    const run = scope.beginChannel("load");
+    if (!run) return;
     const [res, bList, catalog] = await Promise.all([
-      reqClient.listSkills(),
-      reqClient.listBundledSkills(),
-      reqClient.listUnifiedSkillsCatalog().catch(() => [] as UnifiedSkillItem[]),
+      run.client.listSkills(),
+      run.client.listBundledSkills(),
+      run.client.listUnifiedSkillsCatalog().catch(() => [] as UnifiedSkillItem[]),
     ]);
-    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
+    if (!run.isCurrent()) return;
     setSkills(res.summaries);
     setBundled(bList);
     setUnifiedCatalog(catalog);
@@ -103,7 +99,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   }
 
   useEffect(() => {
-    loadSeqRef.current += 1;
+    scope.invalidateChannel("load");
     setSkills([]);
     setBundled([]);
     setUnifiedCatalog([]);
@@ -114,18 +110,19 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     setDeleteTarget(null);
     setNotice(null);
     setError(null);
-    if (!client) return;
-    const reqClient = client;
+    const run = scope.begin();
+    if (!run) return;
     reload(null).catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [client]);
 
   useEffect(() => {
-    if (!client || scopeRev === 0) return;
-    const reqClient = client;
+    if (scopeRev === 0) return;
+    const run = scope.begin();
+    if (!run) return;
     reload().catch((e) => {
-      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [scopeRev]);
 
@@ -153,7 +150,9 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     builtinGroupSkills.length;
 
   async function handleCreate() {
-    if (!client || creating) return;
+    if (creating) return;
+    const run = scope.begin();
+    if (!run) return;
     const validationErr = validateSkillName(newName);
     if (validationErr) {
       setNameError(validationErr);
@@ -161,15 +160,14 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       setNotice(null);
       return;
     }
-    const reqClient = client;
     const name = newName.trim();
     setCreating(true);
     setNameError(null);
     setError(null);
     setNotice(null);
     try {
-      const ok = await reqClient.createSkill(name);
-      if (clientRef.current !== reqClient) return;
+      const ok = await run.client.createSkill(name);
+      if (!run.isCurrent()) return;
       if (!ok) {
         const msg = "创建失败：技能名称可能已存在或格式无效";
         setNameError(msg);
@@ -179,15 +177,15 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       setNewName("");
       setNameError(null);
       await reload(name);
-      if (clientRef.current === reqClient) setNotice(`已新建技能：${name}`);
+      run.apply(() => setNotice(`已新建技能：${name}`));
     } catch (e) {
-      if (clientRef.current === reqClient) {
+      run.apply(() => {
         const msg = e instanceof Error ? e.message : String(e);
         setNameError(msg);
         setError(msg);
-      }
+      });
     } finally {
-      if (clientRef.current === reqClient) setCreating(false);
+      run.apply(() => setCreating(false));
     }
   }
 
@@ -320,12 +318,14 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
               <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
                 <Button
                   onClick={() => {
+                    const run = scope.begin();
+                    if (!run) return;
                     setNameError(null);
                     setError(null);
                     setNotice(null);
-                    void reload(null).catch((e) =>
-                      setError(e instanceof Error ? e.message : String(e)),
-                    );
+                    void reload(null).catch((e) => {
+                      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+                    });
                   }}
                   variant="secondary"
                 >
@@ -438,27 +438,26 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
         danger
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
-          if (!client || !deleteTarget) return;
-          const reqClient = client;
+          if (!deleteTarget) return;
+          const run = scope.begin();
+          if (!run) return;
           const name = deleteTarget.name;
           setError(null);
           setNotice(null);
           try {
-            await reqClient.deleteSkill(name);
+            await run.client.deleteSkill(name);
           } catch (e) {
-            if (clientRef.current !== reqClient) return;
+            if (!run.isCurrent()) return;
             throw e;
           }
-          if (clientRef.current !== reqClient) return;
+          if (!run.isCurrent()) return;
           setDeleteTarget(null);
           if (selection?.kind === "custom" && selection.skill.name === name) {
             setSelection(null);
           }
           setNotice(`已删除技能：${name}`);
           await reload(null).catch((err) => {
-            if (clientRef.current === reqClient) {
-              setError(err instanceof Error ? err.message : String(err));
-            }
+            run.apply(() => setError(err instanceof Error ? err.message : String(err)));
           });
         }}
       />
