@@ -3,6 +3,7 @@ import type * as Generated from "./generated/mioModel.generated";
 import type { ServerEventEnvelope } from "./types";
 
 const DEV_PROXY_PREFIX = "/__mio_proxy";
+const MAX_SSE_BUFFER_CHARS = 8 * 1024 * 1024;
 
 export interface MioApiErrorMeta {
   status: number;
@@ -404,6 +405,9 @@ export class HttpTransport {
               break;
             }
             buffer += decoder.decode(value, { stream: true });
+            if (buffer.length > MAX_SSE_BUFFER_CHARS) {
+              throw new Error("SSE 事件流帧体积超过安全上限");
+            }
             const frames = buffer.split(/\r?\n\r?\n/);
             buffer = frames.pop() ?? "";
             for (const frame of frames) {
@@ -475,6 +479,9 @@ export class HttpTransport {
               break;
             }
             buffer += decoder.decode(value, { stream: true });
+            if (buffer.length > MAX_SSE_BUFFER_CHARS) {
+              throw new Error("SSE 事件流帧体积超过安全上限");
+            }
             const frames = buffer.split(/\r?\n\r?\n/);
             buffer = frames.pop() ?? "";
             for (const frame of frames) {
