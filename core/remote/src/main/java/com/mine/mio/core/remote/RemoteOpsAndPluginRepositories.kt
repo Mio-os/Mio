@@ -1,5 +1,7 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
+
 import com.mine.mio.core.domain.repository.NetworkLogRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
@@ -162,7 +164,7 @@ internal class RemoteNetworkLogRepository(
 
     override fun clear() {
         scope.launch {
-            runCatching {
+            runSuspendCatching {
                 client.delete<BoolResponseDto>("/network-logs")
                 entriesFlow.refreshNow()
             }
@@ -176,7 +178,7 @@ internal class RemoteSessionLogSource(
     private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
 ) : SessionLogSource {
     override fun read(sessionId: String): List<SessionEvent> = runBlocking(Dispatchers.IO) {
-        runCatching { client.get<List<SessionEvent>>("/session-logs/${enc(sessionId)}") }.getOrDefault(emptyList())
+        runSuspendCatching { client.get<List<SessionEvent>>("/session-logs/${enc(sessionId)}") }.getOrDefault(emptyList())
     }
 
     override fun observe(sessionId: String): Flow<List<IndexedSessionEvent>> =
@@ -186,7 +188,7 @@ internal class RemoteSessionLogSource(
 
     override fun pageBefore(sessionId: String, before: IndexedSessionEvent?, limit: Int): List<IndexedSessionEvent> =
         runBlocking(Dispatchers.IO) {
-            runCatching {
+            runSuspendCatching {
                 client.post<SessionLogPageRequestDto, List<IndexedSessionEventDto>>(
                     "/session-logs/${enc(sessionId)}/page-before",
                     SessionLogPageRequestDto(before?.toDto(), limit),
@@ -196,7 +198,7 @@ internal class RemoteSessionLogSource(
 
     override fun detail(sessionId: String, entry: IndexedSessionEvent): SessionEvent? =
         runBlocking(Dispatchers.IO) {
-            runCatching {
+            runSuspendCatching {
                 client.post<SessionLogDetailRequestDto, SessionEvent>(
                     "/session-logs/${enc(sessionId)}/detail",
                     SessionLogDetailRequestDto(entry.toDto()),
@@ -205,7 +207,7 @@ internal class RemoteSessionLogSource(
         }
 
     override fun promptSnapshot(hash: String): String? = runBlocking(Dispatchers.IO) {
-        runCatching { client.getOrNull<StringValueDto>("/session-logs/snapshots/${enc(hash)}")?.value }.getOrNull()
+        runSuspendCatching { client.getOrNull<StringValueDto>("/session-logs/snapshots/${enc(hash)}")?.value }.getOrNull()
     }
 
     private fun IndexedSessionEvent.toDto(): IndexedSessionEventDto =
