@@ -416,10 +416,8 @@ impl SubagentManager {
         }
         if is_safe_agent_id(agent_id) {
             let path = self.dir.join(format!("{agent_id}.json"));
-            if let Ok(raw) = fs::read_to_string(path) {
-                if let Ok(snap) = serde_json::from_str::<SubagentSnapshot>(&raw) {
-                    return Some(snap);
-                }
+            if let Some(snap) = read_snapshot_bounded(&path) {
+                return Some(snap);
             }
         }
         None
@@ -471,13 +469,10 @@ impl SubagentManager {
                     .unwrap_or_default()
                     .to_string();
                 let matches_disk = removed_ids.contains(&stem)
-                    || fs::read_to_string(&path)
-                        .ok()
-                        .and_then(|raw| serde_json::from_str::<SubagentSnapshot>(&raw).ok())
-                        .is_some_and(|snap| {
-                            session_ids.contains(&snap.parent_session_id)
-                                || session_ids.contains(&snap.child_session_id)
-                        });
+                    || read_snapshot_bounded(&path).is_some_and(|snap| {
+                        session_ids.contains(&snap.parent_session_id)
+                            || session_ids.contains(&snap.child_session_id)
+                    });
                 if matches_disk {
                     let _ = fs::remove_file(&path);
                     removed_ids.insert(stem);
@@ -496,10 +491,9 @@ impl SubagentManager {
     }
 
     fn persist_snapshot(&self, snap: &SubagentSnapshot) {
-        let _ = fs::create_dir_all(&self.dir);
         let path = self.dir.join(format!("{}.json", snap.agent_id));
-        if let Ok(text) = serde_json::to_string_pretty(snap) {
-            let _ = fs::write(path, text);
+        if let Err(err) = crate::creation_workers::atomic_write_json(&path, snap) {
+            tracing::warn!(agent_id = %snap.agent_id, error = %err, "子代理快照原子落盘失败");
         }
     }
 }
@@ -533,6 +527,17 @@ fn is_safe_agent_id(id: &str) -> bool {
         && !t.contains('\0')
 }
 
+const MAX_SUBAGENT_SNAPSHOT_BYTES: u64 = 4 * 1024 * 1024;
+
+fn read_snapshot_bounded(path: &Path) -> Option<SubagentSnapshot> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_SUBAGENT_SNAPSHOT_BYTES {
+        return None;
+    }
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str::<SubagentSnapshot>(&raw).ok()
+}
+
 fn load_all_snapshots(dir: &Path) -> HashMap<String, SubagentSnapshot> {
     let mut map = HashMap::new();
     let Ok(rd) = fs::read_dir(dir) else {
@@ -543,10 +548,8 @@ fn load_all_snapshots(dir: &Path) -> HashMap<String, SubagentSnapshot> {
         if path.extension().and_then(|s| s.to_str()) != Some("json") {
             continue;
         }
-        if let Ok(raw) = fs::read_to_string(&path) {
-            if let Ok(snap) = serde_json::from_str::<SubagentSnapshot>(&raw) {
-                map.insert(snap.agent_id.clone(), snap);
-            }
+        if let Some(snap) = read_snapshot_bounded(&path) {
+            map.insert(snap.agent_id.clone(), snap);
         }
     }
     map

@@ -131,8 +131,11 @@ pub fn read_agent_plugin_from_dir(dir: &Path) -> Result<(PluginManifest, String)
         );
     }
 
-    let raw_plugin = fs::read_to_string(&plugin_json_path)
-        .map_err(|e| format!("读取 plugin.json 失败：{e}"))?;
+    let raw_plugin = crate::store_fs::read_to_string_bounded(
+        &plugin_json_path,
+        crate::store_fs::MAX_PLUGIN_TEXT_FILE_BYTES,
+    )
+    .map_err(|e| format!("读取 plugin.json 失败：{e}"))?;
     let std_doc: StandardPluginJson = serde_json::from_str(&raw_plugin)
         .map_err(|e| format!("plugin.json 解析失败：{e}"))?;
 
@@ -152,8 +155,11 @@ pub fn read_agent_plugin_from_dir(dir: &Path) -> Result<(PluginManifest, String)
     let ext_json_path = mio_dir.join("extension.json");
     let has_mio_dir = mio_dir.is_dir();
     let ext = if ext_json_path.is_file() {
-        let raw_ext = fs::read_to_string(&ext_json_path)
-            .map_err(|e| format!("读取 {MIO_PLUGIN_NAMESPACE}/extension.json 失败：{e}"))?;
+        let raw_ext = crate::store_fs::read_to_string_bounded(
+            &ext_json_path,
+            crate::store_fs::MAX_PLUGIN_TEXT_FILE_BYTES,
+        )
+        .map_err(|e| format!("读取 {MIO_PLUGIN_NAMESPACE}/extension.json 失败：{e}"))?;
         Some(
             serde_json::from_str::<MioExtensionJson>(&raw_ext)
                 .map_err(|e| format!("{MIO_PLUGIN_NAMESPACE}/extension.json 解析失败：{e}"))?,
@@ -221,7 +227,7 @@ pub fn read_agent_plugin_from_dir(dir: &Path) -> Result<(PluginManifest, String)
 /// 读取已安装插件 `com.mine.mio/extension.json` 声明的权限列表。
 pub fn read_extension_permissions(plugin_dir: &Path) -> Vec<String> {
     let ext_path = plugin_dir.join(MIO_PLUGIN_NAMESPACE).join("extension.json");
-    fs::read_to_string(ext_path)
+    crate::store_fs::read_to_string_bounded(&ext_path, crate::store_fs::MAX_PLUGIN_TEXT_FILE_BYTES)
         .ok()
         .and_then(|s| serde_json::from_str::<Value>(&s).ok())
         .and_then(|v| {
@@ -286,7 +292,11 @@ fn parse_mcp_json(
     if !path.is_file() {
         return Ok(Vec::new());
     }
-    let raw = fs::read_to_string(&path).map_err(|e| format!("读取 mcp.json 失败：{e}"))?;
+    let raw = crate::store_fs::read_to_string_bounded(
+        &path,
+        crate::store_fs::MAX_PLUGIN_TEXT_FILE_BYTES,
+    )
+    .map_err(|e| format!("读取 mcp.json 失败：{e}"))?;
     let parsed: StandardMcpJson =
         serde_json::from_str(&raw).map_err(|e| format!("mcp.json 解析失败：{e}"))?;
     let mut out = Vec::new();

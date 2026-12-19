@@ -211,8 +211,52 @@ pub(crate) fn scan_plugin_skills(dir: &Path) -> Vec<String> {
     names
 }
 
+pub(crate) const MAX_PLUGIN_TEXT_FILE_BYTES: u64 = 2 * 1024 * 1024;
+
+pub(crate) fn read_to_string_bounded(path: &Path, max_bytes: u64) -> Result<String, String> {
+    use std::io::Read as _;
+    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    if let Ok(meta) = file.metadata() {
+        if meta.len() > max_bytes {
+            return Err(format!(
+                "文件超过读取上限（{} > {} 字节）",
+                meta.len(),
+                max_bytes
+            ));
+        }
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if buf.len() as u64 > max_bytes {
+        return Err(format!("文件超过读取上限（>{max_bytes} 字节）"));
+    }
+    String::from_utf8(buf).map_err(|e| e.to_string())
+}
+
+pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("data.json");
+    let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", uuid::Uuid::new_v4()));
+    if let Err(e) = fs::write(&tmp, bytes) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
 pub(crate) fn load_bool_map(path: &Path) -> HashMap<String, bool> {
-    fs::read_to_string(path)
+    read_to_string_bounded(path, MAX_PLUGIN_TEXT_FILE_BYTES)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default()
@@ -220,7 +264,9 @@ pub(crate) fn load_bool_map(path: &Path) -> HashMap<String, bool> {
 
 pub(crate) fn save_bool_map(path: &Path, map: &HashMap<String, bool>) {
     if let Ok(text) = serde_json::to_string_pretty(map) {
-        let _ = fs::write(path, text);
+        if let Err(err) = atomic_write_bytes(path, text.as_bytes()) {
+            tracing::warn!(path = %path.display(), error = %err, "插件开关状态原子落盘失败");
+        }
     }
 }
 
