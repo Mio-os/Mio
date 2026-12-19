@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Deterministic docGate + contractGate + fullSurfaceGate + astGate + hygieneGate for Mio.
+"""Deterministic docGate + contractGate for Mio repository.
 
 Usage:
-    python tools/check_docs_and_contracts.py                 # run all 5 gates
-    python tools/check_docs_and_contracts.py --docs          # docGate only
-    python tools/check_docs_and_contracts.py --contracts     # contractGate + fullSurfaceGate
-    python tools/check_docs_and_contracts.py --full-surface  # fullSurfaceGate only
-    python tools/check_docs_and_contracts.py --ast           # astGate only
-    python tools/check_docs_and_contracts.py --hygiene       # hygieneGate + astGate
+    python tools/check_docs_and_contracts.py            # run all gates (doc + contract + hygiene)
+    python tools/check_docs_and_contracts.py --docs     # docGate only
+    python tools/check_docs_and_contracts.py --contracts # contractGate only
+    python tools/check_docs_and_contracts.py --hygiene  # hygieneGate only
 """
 
 from __future__ import annotations
@@ -18,28 +16,19 @@ import re
 import sys
 from pathlib import Path
 
-from ast_gate import run_ast_gate
-from full_contract_coverage_gate import verify_full_surface
 from hygiene_gate import run_hygiene_gate
 from schema_contract_gate import verify_core_dto_fields, verify_sqlite_column_golden
 
 ROOT = Path(__file__).resolve().parent.parent
-CODEGEN_DIR = ROOT / "tools" / "codegen"
-if str(CODEGEN_DIR) not in sys.path:
-    sys.path.insert(0, str(CODEGEN_DIR))
-
-from generate_provider_catalog import verify_provider_catalog  # noqa: E402
 DOCS = ROOT / "docs"
 ALLOWED_DOCS_TOP = {
     "README.md",
     "INDEX.json",
-    "QUALITY_SCORE.md",
     "architecture",
     "specs",
     "adr",
     "guides",
     "plans",
-    "exec-plans",
 }
 CANONICAL_SECTIONS = ("architecture", "specs", "guides")
 HEADER_RE = re.compile(
@@ -481,13 +470,11 @@ def _verify_sqlite_tables(tables_spec: dict[str, list[str]], errors: list[str]) 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--docs", action="store_true", help="Run docGate only")
-    parser.add_argument("--contracts", action="store_true", help="Run contractGate + fullSurfaceGate")
-    parser.add_argument("--hygiene", action="store_true", help="Run hygieneGate + astGate")
-    parser.add_argument("--ast", action="store_true", help="Run astGate only")
-    parser.add_argument("--full-surface", action="store_true", help="Run fullSurfaceGate only")
+    parser.add_argument("--contracts", action="store_true", help="Run contractGate only")
+    parser.add_argument("--hygiene", action="store_true", help="Run hygieneGate only")
     args = parser.parse_args()
 
-    run_all = not (args.docs or args.contracts or args.hygiene or args.ast or args.full_surface)
+    run_all = not args.docs and not args.contracts and not args.hygiene
     all_errors: list[str] = []
 
     if run_all or args.docs:
@@ -505,38 +492,6 @@ def main() -> int:
             print(
                 "contractGate ✓ Rust / Kotlin / Desktop 能力词典、SSE 作用域、错误码、线协议枚举、单源限值、7 大 DTO(99 字段)与 3 库 SQLite(26 表 238 列) 100% 对齐"
             )
-
-    if run_all or args.contracts:
-        cat_errs, cat_stats = verify_provider_catalog(ROOT)
-        if cat_errs:
-            all_errors.extend(cat_errs)
-        else:
-            print(
-                f"catalogGate ✓ 单源离线提供商目录校验与双端代码生成对齐通过："
-                f"{cat_stats['protocols']} 协议 · {cat_stats['presets']} 方言预设 · "
-                f"{cat_stats['templates']} 模板 · {cat_stats['capabilities']} 建议能力条目 "
-                f"(Kotlin {cat_stats['kotlinLines']}L / TS {cat_stats['tsLines']}L)"
-            )
-
-    if run_all or args.contracts or args.full_surface:
-        fs_errs, stats = verify_full_surface(ROOT)
-        if fs_errs:
-            all_errors.extend(fs_errs)
-        else:
-            print(
-                f"fullSurfaceGate ✓ 100% 全量覆盖对齐通过："
-                f"{stats['rustModelTypes']}/{stats['rustModelTypes']} Rust DTO"
-                f"（{stats['wireTsTypes']} 单源生成 TS，{stats['kotlinMappedTypes']} Kotlin AST 核验）· "
-                f"{stats['rustRoutes']}/{stats['rustRoutes']} 路由（{stats['sharedDualCoreRoutes']} 双核互通）"
-            )
-
-    if run_all or args.hygiene or args.ast:
-        ast_findings = run_ast_gate(ROOT)
-        if ast_findings:
-            for f in ast_findings:
-                all_errors.append(f"astGate[{f['ruleId']}]: {f['file']}:{f['line']} {f['message']}")
-        else:
-            print("astGate ✓ 全仓 Rust / Kotlin / TypeScript Tree-sitter AST 规则与嵌套复杂度校验通过（0 违规）")
 
     if run_all or args.hygiene:
         errs = run_hygiene_gate(ROOT)

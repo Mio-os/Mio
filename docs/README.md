@@ -45,14 +45,7 @@
 ### 协议与机器契约（`docs/specs/`）
 - [Client-Server 协议与 API 契约](specs/api-and-protocol.md)
 - [唯一机器契约真相（contracts.json）](specs/contracts.json)
-- [全量 DTO 与 HTTP 路由覆盖注册表（full_surface_registry.json）](specs/full_surface_registry.json)
 - [Agent 运行限制、上下文漏斗与物理安全底座契约](specs/agent-limits.md)
-
-### 质量评分与活体执行计划（`docs/QUALITY_SCORE.md` · `docs/exec-plans/`）
-- [领域与架构健康评分卡（QUALITY_SCORE.md）](QUALITY_SCORE.md)
-- [长程执行计划规范（PLANS.md）](exec-plans/PLANS.md)
-- [技术债与架构熵减台账（tech-debt-tracker.md）](exec-plans/tech-debt-tracker.md)
-- [已归档执行计划目录](exec-plans/completed/README.md)
 
 ### 架构决策录（`docs/adr/`）
 - [ADR 总索引（0001–0006）](adr/README.md)

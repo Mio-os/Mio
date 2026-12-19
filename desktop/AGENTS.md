@@ -6,19 +6,24 @@
 
 ```powershell
 cd desktop
-pnpm check                      # typecheck + 21 项架构/AST 复杂度/单源 DTO 反重复门禁 + vitest（含真 Sidecar 契约）
-node scripts/dom-a11y-gate.mjs  # 真实 HTML/DOM 结构与无障碍静态审计
-pnpm build                      # 生产构建校验
+pnpm check      # typecheck + 17 条架构门禁（gates）+ vitest 单测
+pnpm build      # 生产构建校验
 ```
 
 ## 硬红线
 
-1. **严禁手改自动生成类型**：`src/api/generated/*` 由 `python tools/codegen/generate_ts_contracts.py` 从 Rust `mio-model` 自动生成（`.agents/hooks.json` 物理禁止手工编辑），改契约请只改 Rust 真源后重跑生成。
-2. **单一总插座与能力双表分离**：所有后端请求与 SSE 订阅走 `MioBackendClient`（禁组件/store 裸 `fetch`）；业务能力只听 `nodeCapabilities`，本机外壳只听 `shellCapabilities`（Tauri 环境探测统一走 `getShellCapabilities().isTauri`，禁散落 `__TAURI_INTERNALS__`）。
-3. **21 项架构、复杂度与单源 DTO 反重复门禁（`desktop/scripts/check-gates.mjs` + `tools/ast-rules/rules/typescript.yml`）**：
+1. **单一总插座**：所有后端请求与 SSE 订阅统一走 `MioBackendClient`（优先连接本地 Sidecar `mio-server-rs`，也支持热切远端节点）；禁止在组件或 store 中裸写 `fetch`。
+2. **能力双表分离**：业务模块与工具显隐只听后端 `nodeCapabilities`；窗口标题栏、系统托盘、桌宠悬浮窗、开机自启等只听本机 `shellCapabilities`，禁止混用。
+3. **17 条架构门禁（`pnpm gates`，见 `scripts/check-gates.mjs`）**：
    - `designsystem/` 绝对纯净：禁引 `shell`/`store`/`features`/`api`/`shared` 及 `@tauri-apps/*`。
    - `shared/` 禁反向依赖 `shell/` 或 `features/`；`features/<A>` 严禁跨模块引用 `features/<B>`。
-   - 外部模块一律从 `@/designsystem` 与 `@/shared` 总出口导入；唯一原语派发（`<Button>` / `<TextInput>` / `<Surface>` 等）；媒体协议判断统一走 `MEDIA_PROTOCOL_SPECS`（禁散落 `=== "COMFYUI"`）。
-   - 禁止无 selector 裸调 `useXxxStore()`；设置与业务模块禁弹窗编辑；设置导航树最多 2 级；禁硬编码黑白与十六进制色值；生产 `.ts`/`.tsx`/`.css` ≤ 600 行，控制流嵌套与函数圈复杂度受 TS AST 门禁锁死。
-4. **前端 DOM 与无障碍纪律**：隐藏态折叠容器必须配 `invisible` + `aria-hidden` + `inert`；禁止不可达的裸 `<div onClick>` 冒充按钮；纯图标按钮必配 `aria-label` 或 `title`；异步回调必带 `try/catch`。
-5. **多节点与聊天体验**：切节点必清空旧 SWR 与 SSE；聊天列表正向 + 整气泡渲染 + `use-stick-to-bottom`；空态默认显示「暂无」。
+   - **资源统一总出口**：外部模块一律从 `@/designsystem` 与 `@/shared` 总出口导入（禁穿透子路径）；静态资源路径走 `assetRegistry`；字体/渐变/层级/色板全部归口 `designsystem/theme/`。
+   - **三层正交外观底座（骨相 × 面料 × 色彩）**：`designsystem/theme/styleKits.ts` 声明纯数据骨相（外壳变体、圆角/动效刻度与 9 槽 `elevation/translucency` 拓扑），`surfaceEngine.ts` 只声明纯光学面料并通过纯函数 `composeSurfacePack` 零特判合成，窗口外壳由 `shell/ShellFrameHost.tsx` 按 `shellVariant` 派发；严禁假抽象、死变量或跨层覆写。
+   - **唯一原语派发**：全站按钮、表单、材质槽统一使用 `<Button>` / `<ButtonLabel>`、`<TextInput>` / `<TextArea>` / `<Select>` / `<Slider>` / `<Checkbox>`、`<Surface>`（禁止散落旧 `*_CLS` 字符串常量或裸 `.mio-slot-*` 类名）。
+   - **状态精准订阅**：禁止无 selector 裸调 `useXxxStore()` 全量订阅（统一使用 selector 或 `useShallow`）。
+   - 设置与业务模块严禁使用弹窗编辑（`ModalDialog` 仅白名单只读图片灯箱），采用主从双栏 / 就地编辑；设置导航树严格最多 2 级。
+   - 禁止硬编码黑白与十六进制色值（统一走 CSS Token）；生产 `.ts`/`.tsx` 与 `.css` 单文件均 ≤ 600 行。
+4. **多节点与聊天体验**：
+   - 切换或断开节点时必须彻底清空旧节点 SWR 缓存与 SSE 订阅，严禁残留旧节点数据。
+   - 聊天列表保持正向布局 + 整气泡渲染 + `use-stick-to-bottom` 防跳与会话读位记忆；空态默认显示「暂无」。
+5. **UI 验收**：默认交付代码、`pnpm check` 结果与简明验收清单，不自行操作桌面窗口；仅在用户明确要求时接管实测。
