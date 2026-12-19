@@ -16,12 +16,19 @@ export function createNewKnowledgeDraft(models: ModelInfo[]): KnowledgeFormDraft
   };
 }
 
+const MAX_KNOWLEDGE_UPLOAD_BYTES = 40 * 1024 * 1024;
+
 export async function fileToBase64(file: File): Promise<string> {
+  if (file.size > MAX_KNOWLEDGE_UPLOAD_BYTES) {
+    throw new Error(`上传文件超过 40 MiB 上限：${file.name}`);
+  }
   const buf = await file.arrayBuffer();
   const bytes = new Uint8Array(buf);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary);
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
+  }
+  return btoa(chunks.join(""));
 }
 
 interface KnowledgeConfirmDialogsProps {
