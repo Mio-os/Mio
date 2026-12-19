@@ -12,6 +12,7 @@ import {
   loadLocalWallpaperBlob,
   saveLocalWallpaperBlob,
 } from "./wallpaperStorage";
+import { safeStorageGet, safeStorageSet } from "./safeStorage";
 
 export type ChatBgMode = "default" | "solid" | "gradient" | "image";
 export type BgImageSource = "local" | "url";
@@ -80,7 +81,7 @@ const STORAGE_KEY = "mio.desktop.preferences.v1";
 
 function loadPreferences(): DesktopPreferences {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = safeStorageGet(STORAGE_KEY);
     if (!raw) return DEFAULT_PREFS;
     return { ...DEFAULT_PREFS, ...(JSON.parse(raw) as Partial<DesktopPreferences>) };
   } catch {
@@ -144,7 +145,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   update(key, value) {
     set({ [key]: value } as Partial<PreferencesState>);
     const next = extractData(get());
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    safeStorageSet(STORAGE_KEY, JSON.stringify(next));
     applyPreferencesToDocument(next, get().bgLocalObjectUrl);
   },
 
@@ -162,7 +163,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
       bgLocalSize: loaded.size,
     });
     const next = extractData(get());
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    safeStorageSet(STORAGE_KEY, JSON.stringify(next));
     applyPreferencesToDocument(next, loaded.objectUrl);
   },
 
@@ -179,7 +180,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
       bgImageSource: get().bgImageUrl.trim() ? "url" : "local",
     });
     const next = extractData(get());
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    safeStorageSet(STORAGE_KEY, JSON.stringify(next));
     applyPreferencesToDocument(next, "");
   },
 
@@ -205,7 +206,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     }
     void clearLocalWallpaperBlob();
     set({ ...DEFAULT_PREFS, bgLocalObjectUrl: "", bgLocalSize: 0 });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PREFS));
+    safeStorageSet(STORAGE_KEY, JSON.stringify(DEFAULT_PREFS));
     applyPreferencesToDocument(DEFAULT_PREFS, "");
   },
 
