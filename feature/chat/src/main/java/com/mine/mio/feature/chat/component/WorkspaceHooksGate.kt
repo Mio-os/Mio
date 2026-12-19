@@ -57,7 +57,9 @@ internal fun WorkspaceHooksGateHost(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(wsId, workspaceRepo) {
-        status = runCatching { workspaceRepo.inspectHooks(wsId) }.getOrNull()
+        status = com.mine.mio.core.domain.coroutines.runSuspendCatching {
+            workspaceRepo.inspectHooks(wsId)
+        }.getOrNull()
     }
 
     val current = status ?: return
@@ -81,12 +83,17 @@ internal fun WorkspaceHooksGateHost(
                 if (trusting) return@WorkspaceHooksReviewDialog
                 scope.launch {
                     trusting = true
-                    val updated = runCatching { workspaceRepo.trustHooks(current.workspaceId, current.sha256) }.getOrNull()
-                    if (updated != null) {
-                        status = updated
-                        reviewOpen = false
+                    try {
+                        val updated = com.mine.mio.core.domain.coroutines.runSuspendCatching {
+                            workspaceRepo.trustHooks(current.workspaceId, current.sha256)
+                        }.getOrNull()
+                        if (updated != null) {
+                            status = updated
+                            reviewOpen = false
+                        }
+                    } finally {
+                        trusting = false
                     }
-                    trusting = false
                 }
             },
         )

@@ -269,12 +269,14 @@ internal class ChatGenerationHost(
                     }
                     if (scopedSessionId == null) {
                         scope.launch {
-                            runCatching {
+                            com.mine.mio.core.domain.coroutines.runSuspendCatching {
                                 val prefs = settingsRepo.preferenceSettingsSnapshot()
                                 if (prefs.markdown) finalMarkdown.complete(update.sessionId, committed.id, committed.parts, prefs.latex)
                                 if (!prefs.liveUpdateNotification) {
                                     notifier.notifyDone(update.sessionId, committed.parts)
                                 }
+                            }.onFailure { err ->
+                                MineLog.w("ChatGenerationHost", "终态 Markdown 缓存或通知收尾失败", err)
                             }
                         }
                     }
