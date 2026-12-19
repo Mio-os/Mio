@@ -179,19 +179,20 @@ fn build_asr_body(
                     ))
                 }
             };
-            let b64 = base64::engine::general_purpose::STANDARD.encode(audio);
             let limit = if protocol == VoiceProtocol::Qwen {
                 10_000_000
             } else {
                 10 * 1024 * 1024
             };
-            if b64.len() > limit {
+            let encoded_len = audio.len().div_ceil(3).saturating_mul(4);
+            if encoded_len > limit {
                 return Err(format!(
                     "音频过大：Base64 后 {:.1}MB，该协议上限 {:.0}MB",
-                    b64.len() as f64 / 1024.0 / 1024.0,
+                    encoded_len as f64 / 1024.0 / 1024.0,
                     limit as f64 / 1024.0 / 1024.0
                 ));
             }
+            let b64 = base64::engine::general_purpose::STANDARD.encode(audio);
             let mut payload = json!({
                 "model": model,
                 "messages": [{
@@ -235,6 +236,10 @@ fn build_asr_body(
             Ok((format!("multipart/form-data; boundary={boundary}"), body))
         }
         VoiceProtocol::Doubao => {
+            const MAX_RAW_AUDIO_BYTES: usize = 32 * 1024 * 1024;
+            if audio.len() > MAX_RAW_AUDIO_BYTES {
+                return Err("豆包语音识别单段音频不能超过 32 MiB".to_string());
+            }
             let payload = json!({
                 "user": { "uid": "mio" },
                 "audio": { "data": base64::engine::general_purpose::STANDARD.encode(audio) },
@@ -248,6 +253,10 @@ fn build_asr_body(
             Ok(("application/json".to_string(), bytes))
         }
         VoiceProtocol::StepFun => {
+            const MAX_RAW_AUDIO_BYTES: usize = 32 * 1024 * 1024;
+            if audio.len() > MAX_RAW_AUDIO_BYTES {
+                return Err("阶跃语音识别单段音频不能超过 32 MiB".to_string());
+            }
             let ext = file_ext(file_name);
             if !matches!(ext.as_str(), "wav" | "ogg" | "mp3" | "m4a") {
                 return Err("阶跃语音识别只接受 WAV、OGG、MP3 或 M4A".to_string());
