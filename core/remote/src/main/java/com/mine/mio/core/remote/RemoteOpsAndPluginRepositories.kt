@@ -326,9 +326,14 @@ internal class RemotePluginStore(
 
     override suspend fun scanDevPlugins(): List<DevPlugin> =
         com.mine.mio.core.domain.coroutines.runSuspendCatching {
-            client.get<List<DevPluginDto>>("/plugins/dev").map { d ->
+            client.get<List<DevPluginDto>>("/plugins/dev").mapNotNull { d ->
+                val manifest = runCatching {
+                    ServerProtocol.json.decodeFromString(PluginManifest.serializer(), d.manifestJson)
+                }.onFailure { err ->
+                    MineLog.w("RemotePluginStore", "解析开发插件清单失败 (${d.dirPath}): ${err.message}")
+                }.getOrNull() ?: return@mapNotNull null
                 DevPlugin(
-                    manifest = ServerProtocol.json.decodeFromString(PluginManifest.serializer(), d.manifestJson),
+                    manifest = manifest,
                     dir = File(d.dirPath),
                     envName = d.envName,
                     skillNames = d.skillNames,

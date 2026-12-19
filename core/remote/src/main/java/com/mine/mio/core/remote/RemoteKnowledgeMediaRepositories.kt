@@ -235,10 +235,17 @@ internal class RemoteMediaRepository(
     private fun cacheLocalBytes(reference: String, raw: ByteArray): File? = runCatching {
         val target = cachedFileFor(reference)
         target.parentFile?.mkdirs()
-        val tmp = File(target.parentFile, "${target.name}.tmp")
-        tmp.writeBytes(raw)
-        if (target.exists()) target.delete()
-        if (!tmp.renameTo(target)) tmp.delete()
+        val tmp = File(target.parentFile, "${target.name}.${System.nanoTime()}.tmp")
+        try {
+            tmp.writeBytes(raw)
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw t
+        }
         target.takeIf { it.isFile }
     }.getOrNull()
 
@@ -256,14 +263,7 @@ internal class RemoteMediaRepository(
         val mime = inferImageMime(name)
         val resp = client.post<MediaUploadDto, MediaUploadResponseDto>("/media/upload", MediaUploadDto(name, mime, b64))
         // 上传成功后顺手落入当前节点本地缓存，发送后的消息气泡直接 0ms 命中，免二次从 Server 下载
-        runCatching {
-            val target = cachedFileFor(resp.reference)
-            target.parentFile?.mkdirs()
-            val tmp = File(target.parentFile, "${target.name}.tmp")
-            tmp.writeBytes(raw)
-            if (target.exists()) target.delete()
-            if (!tmp.renameTo(target)) tmp.delete()
-        }
+        cacheLocalBytes(resp.reference, raw)
         refreshMediaLists()
         return resp.reference
     }
@@ -278,7 +278,10 @@ internal class RemoteMediaRepository(
 
     override suspend fun deleteImages(references: Set<String>): Int =
         client.post<IdListDto, IntValueDto>("/media/images/delete", IdListDto(references.toList())).value
-            .also { refreshMediaLists() }
+            .also {
+                references.forEach { ref -> cachedFileFor(ref).delete() }
+                refreshMediaLists()
+            }
 
     private val imagesFlow: RemoteCachedFlow<List<MediaImageEntry>> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
         client.get<List<MediaImageEntryDto>>("/media/images").map {
