@@ -279,9 +279,9 @@ pub async fn poll_video_task_with_protocol(
         });
     }
     let val: Value = resp
-        .json()
+        .json_capped(8 * 1024 * 1024)
         .await
-        .map_err(|e| LlmError::Protocol(e.to_string()))?;
+        .map_err(LlmError::Protocol)?;
     Ok(parse_video_poll_response(protocol, remote_task_id, &val))
 }
 

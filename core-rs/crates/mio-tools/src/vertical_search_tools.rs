@@ -274,7 +274,8 @@ impl Tool for MoegirlSectionsTool {
         }
         let content = data["parse"]["wikitext"]["*"].as_str().unwrap_or("");
         let lines: Vec<&str> = content.lines().collect();
-        let heading_re = Regex::new(r"^(=+)\s*(.*?)\s*=+\s*$").unwrap();
+        static HEADING_RE: OnceLock<Regex> = OnceLock::new();
+        let heading_re = HEADING_RE.get_or_init(|| Regex::new(r"^(=+)\s*(.*?)\s*=+\s*$").unwrap());
         let mut results = Vec::new();
 
         for st in &section_titles {

@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 const EMBEDDING_BATCH_SIZE: usize = 32;
 const EMBEDDING_TIMEOUT: Duration = Duration::from_secs(60);
 const RERANK_TIMEOUT: Duration = Duration::from_secs(45);
+/// 单批嵌入/精排 JSON 响应体上限（16 MiB，防异常大响应 OOM）。
+const MAX_EMBEDDING_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
 /// 嵌入语义角色（区分文档入库与检索查询，兼容 NVIDIA NIM / Cohere / Jina / Gemini 非对称模型）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -363,7 +365,16 @@ async fn send_json_post(
             body: (!text.is_empty()).then_some(text),
         });
     }
-    let text = resp.text().await.unwrap_or_default();
+    let text = match read_capped_json_text(resp, MAX_EMBEDDING_RESPONSE_BYTES).await {
+        Ok(t) => t,
+        Err(err) => {
+            if let (Some(obs), Some(wt)) = (observer, trace) {
+                let msg = err.to_string();
+                obs(wt, started.elapsed().as_millis() as i64, Some(&msg));
+            }
+            return Err(err);
+        }
+    };
     if let Some(ref mut wt) = trace {
         wt.append_response_chunk(&text);
     }
@@ -372,6 +383,30 @@ async fn send_json_post(
     }
     serde_json::from_str::<Value>(&text)
         .map_err(|e| LlmError::Protocol(format!("解析远端 JSON 响应失败：{e}")))
+}
+
+async fn read_capped_json_text(
+    mut resp: reqwest::Response,
+    max_bytes: usize,
+) -> Result<String, LlmError> {
+    if let Some(cl) = resp.content_length() {
+        if cl > max_bytes as u64 {
+            return Err(LlmError::Protocol(format!(
+                "远端 JSON 响应体积（{cl} 字节）超过上限（{max_bytes} 字节）"
+            )));
+        }
+    }
+    let mut buf = Vec::new();
+    while let Some(chunk) = resp.chunk().await.map_err(classify_reqwest_error)? {
+        if buf.len().saturating_add(chunk.len()) > max_bytes {
+            return Err(LlmError::Protocol(format!(
+                "远端 JSON 响应体积超过上限（{max_bytes} 字节）"
+            )));
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    String::from_utf8(buf)
+        .map_err(|e| LlmError::Protocol(format!("远端响应不是有效的 UTF-8 JSON：{e}")))
 }
 
 fn parse_f32_array(val: Option<&Value>) -> Result<Vec<f32>, LlmError> {

@@ -99,7 +99,7 @@ pub async fn transcribe_asr_protocol(
         });
     }
     let raw = resp
-        .text()
+        .text_capped(8 * 1024 * 1024)
         .await
         .map_err(|e| format!("{} 读取识别响应失败：{e}", protocol.label()))?;
 
