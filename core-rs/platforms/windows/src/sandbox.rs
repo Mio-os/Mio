@@ -180,6 +180,25 @@ mod imp {
             .any(|s| s.eq_ignore_ascii_case(k))
     }
 
+    /// 过滤调用方附加 `extra_env`：在基础敏感变量过滤外，禁止覆写 Windows 关键解释器/路径变量防劫持。
+    pub(crate) fn is_allowed_windows_extra_env(k: &str, v: &str) -> bool {
+        if !is_allowed_extra_env_pair(k, v) {
+            return false;
+        }
+        !matches!(
+            k.to_ascii_uppercase().as_str(),
+            "PATH"
+                | "PATHEXT"
+                | "COMSPEC"
+                | "SYSTEMROOT"
+                | "WINDIR"
+                | "PSMODULEPATH"
+                | "USERPROFILE"
+                | "APPDATA"
+                | "LOCALAPPDATA"
+        )
+    }
+
     /// 构造清洗敏感凭据后的 UTF-16 排序环境块（沙箱临时目录位于 `sandbox_root` 外部的宿主私有目录，错误一律向上传播）。
     fn build_scrubbed_env_block(
         sandbox_root: &Path,
@@ -203,7 +222,7 @@ mod imp {
         }
 
         for (k, v) in extra_env {
-            if !is_allowed_extra_env_pair(k, v) {
+            if !is_allowed_windows_extra_env(k, v) {
                 continue;
             }
             entries.insert(k.to_ascii_uppercase(), (k.clone(), v.clone()));
@@ -811,6 +830,10 @@ mod tests {
         assert!(!imp::is_allowed_extra_env_pair("GOOD_KEY", "bad\0val"));
         assert!(!imp::is_allowed_extra_env_pair("OPENAI_API_KEY", "sk-123"));
         assert!(!imp::is_allowed_extra_env_pair("mio_server_token", "tok"));
+        assert!(imp::is_allowed_windows_extra_env("SAFE_VAR", "1"));
+        assert!(!imp::is_allowed_windows_extra_env("PATH", r"C:\evil"));
+        assert!(!imp::is_allowed_windows_extra_env("ComSpec", r"C:\evil\cmd.exe"));
+        assert!(!imp::is_allowed_windows_extra_env("PSModulePath", r"C:\evil"));
     }
 
     #[cfg(target_os = "windows")]
