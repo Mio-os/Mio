@@ -207,6 +207,84 @@ class ServerNodesViewModelTest {
         collectJob.cancel()
     }
 
+    @Test
+    fun `dismissing and reopening editor cancels in-flight probe and prevents stale result bleed`() = runTest(dispatcher) {
+        val probeGateA = CompletableDeferred<RemoteProbeSummary>()
+        var probeCancelled = false
+        val controller = FakeServerNodesController().apply {
+            probeHandler = { draft ->
+                if (draft.baseUrl.contains("node-a")) {
+                    try {
+                        Result.success(probeGateA.await())
+                    } catch (c: CancellationException) {
+                        probeCancelled = true
+                        throw c
+                    }
+                } else {
+                    Result.success(RemoteProbeSummary("node-b", "NodeB", "Linux", "amd64", setOf("core.chat")))
+                }
+            }
+        }
+        val vm = ServerNodesViewModel(controller, FakeLocalNodeServerController())
+        val collectJob = launch { vm.uiState.collect() }
+        advanceUntilIdle()
+
+        val nodeA = RemoteServerNode(id = "a", name = "NodeA", baseUrl = "http://node-a.test:8765", hasToken = true)
+        val nodeB = RemoteServerNode(id = "b", name = "NodeB", baseUrl = "http://node-b.test:8765", hasToken = true)
+
+        vm.openEditEditor(nodeA)
+        vm.testEditorConnection()
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.editor?.testing == true)
+
+        // Dismiss editor while NodeA probe is in flight, then open NodeB editor
+        vm.dismissEditor()
+        advanceUntilIdle()
+        assertTrue(probeCancelled, "dismissEditor 必须立即取消在途 probeJob")
+        assertNull(vm.uiState.value.editor)
+
+        vm.openEditEditor(nodeB)
+        advanceUntilIdle()
+        probeGateA.complete(RemoteProbeSummary("node-a", "StaleA", "Windows", "amd64", setOf("core.chat")))
+        advanceUntilIdle()
+
+        val editorB = vm.uiState.value.editor
+        assertNotNull(editorB)
+        assertEquals("b", editorB!!.editingId)
+        assertEquals("NodeB", editorB.name)
+        assertNull(editorB.probeMessage, "NodeA 过期探测结果绝不可污染新打开的 NodeB 编辑器")
+        assertNull(editorB.errorMessage)
+        assertFalse(editorB.testing)
+
+        // Also test a non-cancellable probe that ignores cancellation and completes late after reopen
+        val lateGate = CompletableDeferred<Unit>()
+        controller.probeHandler = { draft ->
+            if (draft.baseUrl.contains("node-a")) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    lateGate.await()
+                }
+                Result.success(RemoteProbeSummary("node-a", "LateBleedA", "Windows", "amd64", setOf("core.chat")))
+            } else {
+                Result.success(RemoteProbeSummary("node-b", "FreshB", "Linux", "amd64", setOf("core.chat")))
+            }
+        }
+        vm.openEditEditor(nodeA)
+        vm.testEditorConnection()
+        advanceUntilIdle()
+        vm.dismissEditor()
+        vm.openEditEditor(nodeB)
+        lateGate.complete(Unit)
+        advanceUntilIdle()
+
+        val afterLate = vm.uiState.value.editor!!
+        assertEquals("b", afterLate.editingId)
+        assertEquals("NodeB", afterLate.name)
+        assertNull(afterLate.probeMessage, "即使旧探测吞掉取消并迟到完成，probeJob === self 门卫也必须阻断结果串台")
+        assertFalse(afterLate.testing)
+
+        collectJob.cancel()
+    }
+
     private class FakeLocalNodeServerController : LocalNodeServerController {
         override val state = MutableStateFlow(
             LocalNodeServerState(
@@ -258,10 +336,12 @@ class ServerNodesViewModelTest {
         var saveGate: CompletableDeferred<Unit>? = null
         var saveCalls: Int = 0
         var probeError: Throwable? = null
+        var probeHandler: (suspend (RemoteServerNodeDraft) -> Result<RemoteProbeSummary>)? = null
         var saveError: Throwable? = null
         var switchError: Throwable? = null
 
         override suspend fun probe(draft: RemoteServerNodeDraft): Result<RemoteProbeSummary> {
+            probeHandler?.let { return it(draft) }
             probeError?.let { throw it }
             return Result.success(RemoteProbeSummary("node-1", "HomePC", "Windows 11", "amd64", setOf("core.chat")))
         }

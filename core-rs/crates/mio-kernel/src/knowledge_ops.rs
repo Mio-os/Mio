@@ -579,16 +579,25 @@ impl Drop for IndexingStatusGuard {
         if !self.armed {
             return;
         }
+        self.armed = false;
         let reason = if std::thread::panicking() {
             "重试文档索引异常崩溃（panic）"
         } else {
             "重试文档索引被取消或中断"
         };
-        if let Err(err) = self
-            .store
-            .set_document_status(&self.doc_id, KnowledgeDocumentStatus::Failed, reason)
-        {
-            tracing::warn!(doc_id = %self.doc_id, error = %err, "RAII 回写文档 FAILED 状态失败");
+        let store = self.store.clone();
+        let doc_id = std::mem::take(&mut self.doc_id);
+        let mark_failed = move || {
+            if let Err(err) =
+                store.set_document_status(&doc_id, KnowledgeDocumentStatus::Failed, reason)
+            {
+                tracing::warn!(doc_id = %doc_id, error = %err, "RAII 回写文档 FAILED 状态失败");
+            }
+        };
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            drop(handle.spawn_blocking(mark_failed));
+        } else {
+            mark_failed();
         }
     }
 }
@@ -746,22 +755,90 @@ mod tests {
             .expect_err("rebuild_base must return Err when embedding fails");
         assert!(rebuild_err.contains("维度不匹配"), "got: {rebuild_err}");
 
-        // 3. IndexingStatusGuard 模拟 retry_document 被取消/Drop 时必须从 INDEXING 恢复为 FAILED
+        // 3. IndexingStatusGuard 模拟 retry_document 被取消/Drop 时必须通过 spawn_blocking 从 INDEXING 恢复为 FAILED
         store
             .set_document_status(&doc.id, KnowledgeDocumentStatus::Indexing, "")
             .unwrap();
         {
             let _guard = IndexingStatusGuard::new(store.clone(), doc.id.clone());
         }
-        let docs = store.list_documents("kb-dim").unwrap();
-        let after = docs.iter().find(|d| d.id == doc.id).unwrap();
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(3);
+        let after = loop {
+            let docs = store
+                .run_blocking(|k| k.list_documents("kb-dim"))
+                .await
+                .unwrap();
+            let current = docs.into_iter().find(|d| d.id == doc.id).unwrap();
+            if current.status == KnowledgeDocumentStatus::Failed
+                || tokio::time::Instant::now() >= deadline
+            {
+                break current;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        };
         assert_eq!(
             after.status,
             KnowledgeDocumentStatus::Failed,
             "dropped IndexingStatusGuard must recover document from INDEXING to FAILED"
         );
+        assert!(
+            after.fail_reason.contains("取消或中断"),
+            "got fail_reason: {}",
+            after.fail_reason
+        );
 
         srv.abort();
+        drop(pipeline);
+        drop(store);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn indexing_status_guard_sync_fallback_marks_failed_and_disarm_preserves_ready() {
+        let store = KnowledgeStore::open_in_memory().unwrap();
+        let kb = mio_model::KnowledgeBase {
+            id: "kb-sync-guard".into(),
+            name: "Sync Guard KB".into(),
+            embedding_model_id: String::new(),
+            rerank_model_id: String::new(),
+            dimensions: None,
+            top_k: 5,
+            threshold: 0.5,
+            created_at: 1,
+        };
+        store.upsert_base(&kb).unwrap();
+        let doc = store
+            .import_document_with_embeddings(
+                "kb-sync-guard",
+                "note.txt",
+                "text/plain",
+                b"hello sync fallback",
+                None,
+            )
+            .unwrap();
+
+        // 正例：无 Tokio 运行时上下文时，未 disarm 的守卫 Drop 同步回写 FAILED
+        store
+            .set_document_status(&doc.id, KnowledgeDocumentStatus::Indexing, "")
+            .unwrap();
+        {
+            let _guard = IndexingStatusGuard::new(store.clone(), doc.id.clone());
+        }
+        let docs = store.list_documents("kb-sync-guard").unwrap();
+        let after_drop = docs.iter().find(|d| d.id == doc.id).unwrap();
+        assert_eq!(after_drop.status, KnowledgeDocumentStatus::Failed);
+        assert!(after_drop.fail_reason.contains("取消或中断"));
+
+        // 反例：成功路径 disarm 后，Drop 绝不覆盖 READY 状态
+        store
+            .set_document_status(&doc.id, KnowledgeDocumentStatus::Ready, "")
+            .unwrap();
+        {
+            let mut guard = IndexingStatusGuard::new(store.clone(), doc.id.clone());
+            guard.disarm();
+        }
+        let docs2 = store.list_documents("kb-sync-guard").unwrap();
+        let after_disarm = docs2.iter().find(|d| d.id == doc.id).unwrap();
+        assert_eq!(after_disarm.status, KnowledgeDocumentStatus::Ready);
     }
 }

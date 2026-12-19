@@ -131,6 +131,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
     setContent("");
     setLoadingTree(false);
     setLoadingFile(false);
+    setSaving(false);
     setCreatingKind(null);
     setCreatingName("");
     setDeleteTarget(null);
@@ -143,23 +144,32 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
   }, [skillName, client]);
 
   async function handleSave() {
-    if (!client || !selectedFile) return;
+    if (!client || !selectedFile || saving) return;
+    const reqClient = client;
+    const targetSkill = skillName;
+    const targetFile = selectedFile;
+    const targetDir = dirPath;
     setSaving(true);
     setError(null);
     try {
-      const ok = await client.writeSkillText(skillName, selectedFile, content);
+      const ok = await reqClient.writeSkillText(targetSkill, targetFile, content);
+      if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
       if (ok === false) throw new Error("保存失败（路径可能非法或技能不存在）");
       if (onSaved) {
         setNotice(null);
-        onSaved(`${skillName}/${selectedFile} 已保存`);
+        onSaved(`${targetSkill}/${targetFile} 已保存`);
       } else {
-        setNotice(`已保存 ${selectedFile}`);
+        setNotice(`已保存 ${targetFile}`);
       }
-      await loadTree(skillName, dirPath);
+      await loadTree(targetSkill, targetDir);
     } catch (e) {
-      setError(`保存失败：${e instanceof Error ? e.message : String(e)}`);
+      if (clientRef.current === reqClient && skillNameRef.current === targetSkill) {
+        setError(`保存失败：${e instanceof Error ? e.message : String(e)}`);
+      }
     } finally {
-      setSaving(false);
+      if (clientRef.current === reqClient && skillNameRef.current === targetSkill) {
+        setSaving(false);
+      }
     }
   }
 
@@ -171,26 +181,35 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
       setNotice(null);
       return;
     }
+    const reqClient = client;
+    const targetSkill = skillName;
+    const targetDir = dirPath;
+    const kind = creatingKind;
     const clean = creatingName.trim().replace(/^\/+|\/+$/g, "");
-    const relPath = dirPath ? `${dirPath}/${clean}` : clean;
+    const relPath = targetDir ? `${targetDir}/${clean}` : clean;
     setError(null);
     setNotice(null);
     try {
-      if (creatingKind === "folder") {
-        const ok = await client.createSkillFolder(skillName, relPath);
+      if (kind === "folder") {
+        const ok = await reqClient.createSkillFolder(targetSkill, relPath);
+        if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
         if (!ok) throw new Error("创建目录失败（可能已存在或路径非法）");
         setNotice(`已新建目录：${relPath}`);
       } else {
-        const ok = await client.writeSkillText(skillName, relPath, "");
+        const ok = await reqClient.writeSkillText(targetSkill, relPath, "");
+        if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
         if (!ok) throw new Error("创建文件失败（路径可能非法或技能不存在）");
         setNotice(`已新建文件：${relPath}`);
-        await openFile(skillName, relPath);
+        await openFile(targetSkill, relPath);
+        if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
       }
       setCreatingKind(null);
       setCreatingName("");
-      await loadTree(skillName, dirPath);
+      await loadTree(targetSkill, targetDir);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient && skillNameRef.current === targetSkill) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     }
   }
 
@@ -200,8 +219,13 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
     const targetSkill = skillName;
     const target = deleteTarget;
     setError(null);
-    const ok = await reqClient.deleteSkillEntry(targetSkill, target.relPath);
-    if (!ok) throw new Error("删除失败");
+    try {
+      const ok = await reqClient.deleteSkillEntry(targetSkill, target.relPath);
+      if (!ok) throw new Error("删除失败");
+    } catch (e) {
+      if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
+      throw e;
+    }
     if (clientRef.current !== reqClient || skillNameRef.current !== targetSkill) return;
     setDeleteTarget(null);
     setNotice(`已删除 ${target.relPath}`);

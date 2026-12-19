@@ -215,15 +215,17 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
 
   async function handleSave(next: AutomationTask) {
     if (!client) return;
+    const reqClient = client;
     setError(null);
     setNotice(null);
     try {
-      await client.upsertAutomation(next);
+      await reqClient.upsertAutomation(next);
+      if (clientRef.current !== reqClient) return;
       setCreatingTask(null);
       await reload(next.id);
-      setNotice("自动化任务已保存");
+      if (clientRef.current === reqClient) setNotice("自动化任务已保存");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
     }
   }
 
@@ -456,11 +458,24 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
           const target = deleteTarget;
-          await client.deleteAutomation(target.id);
-          await reload(selectedId === target.id ? null : selectedId);
+          const nextSelectedId = selectedId === target.id ? null : selectedId;
+          try {
+            await reqClient.deleteAutomation(target.id);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
           setDeleteTarget(null);
+          setError(null);
           setNotice(`已删除任务：${target.title}`);
+          await reload(nextSelectedId).catch((e) => {
+            if (clientRef.current === reqClient) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
+          });
         }}
       />
     </div>

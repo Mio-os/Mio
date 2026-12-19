@@ -643,10 +643,21 @@ impl Tool for BrowserScreenshotTool {
             .with_model_images(vec![dest_str]);
         }
 
-        let img_path = if let Some(cached) = cap.cached_path.filter(|p| p.is_file()) {
+        let cached_path = match cap.cached_path {
+            Some(p)
+                if tokio::fs::metadata(&p)
+                    .await
+                    .map(|m| m.is_file())
+                    .unwrap_or(false) =>
+            {
+                Some(p)
+            }
+            _ => None,
+        };
+        let img_path = if let Some(cached) = cached_path {
             cached
         } else {
-            match write_ephemeral_browser_screenshot(&cap.bytes, cap.ext) {
+            match write_ephemeral_browser_screenshot(cap.bytes, cap.ext).await {
                 Ok(p) => p,
                 Err(e) => return ToolResult::err(format!("缓存页面截图失败：{e}")),
             }

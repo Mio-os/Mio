@@ -49,7 +49,7 @@ class ManagedNodeRuntime(
     private val mirrors: List<String> = defaultMirrors(),
     private val pathEnvProvider: () -> String = { System.getenv("PATH").orEmpty() },
     private val versionProber: (File) -> String? = ::probeNodeVersion,
-    private val downloader: suspend (url: String, dest: File) -> Unit = ::downloadFile,
+    private val downloader: suspend (url: String, dest: File) -> Unit = { url, dest -> downloadFile(url, dest) },
 ) {
     private val mutex = Mutex()
     private val _state = MutableStateFlow(ManagedNodeState())
@@ -248,6 +248,7 @@ class ManagedNodeRuntime(
         private const val MIN_MINOR = 13
         private const val MIN_VERSION_TEXT = "22.13.0"
         private const val MAX_REDIRECTS = 6
+        internal const val MAX_DOWNLOAD_BYTES = 256L * 1024 * 1024
         private val VERSION_REGEX = Regex("""v?(\d+)\.(\d+)\.(\d+)""")
 
         fun defaultMirrors(env: Map<String, String> = System.getenv()): List<String> = buildList {
@@ -324,12 +325,17 @@ class ManagedNodeRuntime(
             return uri
         }
 
-        internal suspend fun downloadFile(url: String, dest: File) = withContext(Dispatchers.IO) {
+        internal suspend fun downloadFile(
+            url: String,
+            dest: File,
+            maxBytes: Long = MAX_DOWNLOAD_BYTES,
+            urlValidator: (String) -> URI = ::validateDownloadUrl,
+        ) = withContext(Dispatchers.IO) {
             var currentUrl = url
             var redirects = 0
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val validatedUri = validateDownloadUrl(currentUrl)
+                val validatedUri = urlValidator(currentUrl)
                 val conn = (validatedUri.toURL().openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = false
                     connectTimeout = 15_000
@@ -347,24 +353,42 @@ class ManagedNodeRuntime(
                             ?: throw IllegalStateException("重定向缺少 Location：$currentUrl")
                         if (++redirects > MAX_REDIRECTS) throw IllegalStateException("重定向次数过多：$url")
                         val nextUrl = validatedUri.resolve(next).toString()
-                        validateDownloadUrl(nextUrl)
+                        urlValidator(nextUrl)
                         currentUrl = nextUrl
                         continue
                     }
                     if (code !in 200..299) {
                         throw IllegalStateException("HTTP $code：$currentUrl")
                     }
+                    val declaredLength = conn.contentLengthLong
+                    if (declaredLength > maxBytes) {
+                        throw PluginSandboxException(
+                            "Node.js 归档体积超过安全上限（声明 $declaredLength 字节，最大 $maxBytes 字节）",
+                        )
+                    }
                     dest.parentFile?.mkdirs()
-                    conn.inputStream.use { input ->
-                        FileOutputStream(dest).use { output ->
-                            val buf = ByteArray(32 * 1024)
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val read = input.read(buf)
-                                if (read < 0) break
-                                output.write(buf, 0, read)
+                    var totalBytes = 0L
+                    try {
+                        conn.inputStream.use { input ->
+                            FileOutputStream(dest).use { output ->
+                                val buf = ByteArray(32 * 1024)
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val read = input.read(buf)
+                                    if (read < 0) break
+                                    totalBytes += read
+                                    if (totalBytes > maxBytes) {
+                                        throw PluginSandboxException(
+                                            "Node.js 归档下载超过安全上限（最大 $maxBytes 字节），已中止并清理临时文件",
+                                        )
+                                    }
+                                    output.write(buf, 0, read)
+                                }
                             }
                         }
+                    } catch (t: Throwable) {
+                        dest.delete()
+                        throw t
                     }
                     return@withContext
                 } catch (e: CancellationException) {

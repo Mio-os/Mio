@@ -531,11 +531,28 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
           const target = deleteTarget;
-          await client.deleteMcpServer(target.id);
-          onChanged?.();
-          await reload(null);
+          try {
+            await reqClient.deleteMcpServer(target.id);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
           setDeleteTarget(null);
+          setError(null);
+          setNotice(`已删除 MCP 服务：${target.name}`);
+          onChanged?.();
+          await reload(null)
+            .then(() => {
+              if (clientRef.current === reqClient) setNotice(`已删除 MCP 服务：${target.name}`);
+            })
+            .catch((e) => {
+              if (clientRef.current === reqClient) {
+                setError(e instanceof Error ? e.message : String(e));
+              }
+            });
         }}
       />
     </div>

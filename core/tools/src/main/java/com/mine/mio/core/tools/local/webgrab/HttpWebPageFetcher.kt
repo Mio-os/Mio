@@ -2,18 +2,28 @@ package com.mine.mio.core.tools.local.webgrab
 
 import com.mine.mio.core.domain.tool.Tool
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
 import java.net.UnknownHostException
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -51,34 +61,32 @@ class HttpWebPageFetcher internal constructor(
             return@withContext GrabOutcome.Fail("HTTP 抓取器不支持自定义页面 JS 抽取")
         }
         urlChecker(url)?.let { return@withContext GrabOutcome.Fail(it) }
-        val activeCall = AtomicReference<Call?>()
         try {
-            runInterruptible(Dispatchers.IO) {
-                executeWithRedirects(url, format, activeCall)
-            }
+            executeWithRedirects(url, format)
         } catch (e: CancellationException) {
-            activeCall.get()?.cancel()
             throw e
         } catch (e: Throwable) {
+            currentCoroutineContext().ensureActive()
             GrabOutcome.Fail("网页请求失败：${e.message ?: e.javaClass.simpleName}")
         }
     }
 
-    private fun executeWithRedirects(
+    private suspend fun executeWithRedirects(
         initialUrl: String,
         format: GrabFormat,
-        activeCall: AtomicReference<Call?>,
     ): GrabOutcome {
         var currentUrl = initialUrl
         var redirects = 0
         while (true) {
+            currentCoroutineContext().ensureActive()
             val reqBuilder = Request.Builder()
                 .url(currentUrl)
                 .header("User-Agent", userAgent)
             WebGrabHeaders.headersFor(currentUrl).forEach { (k, v) -> reqBuilder.header(k, v) }
             val call = safeClient.newCall(reqBuilder.build())
-            activeCall.set(call)
-            val step = call.execute().use { resp -> handleResponse(resp, format, redirects) }
+            val step = withCancellableCall(call) {
+                call.awaitResponse().use { resp -> handleResponse(resp, format, redirects) }
+            }
             when (step) {
                 is StepResult.Done -> return step.outcome
                 is StepResult.Redirect -> {
@@ -90,7 +98,7 @@ class HttpWebPageFetcher internal constructor(
         }
     }
 
-    private fun handleResponse(resp: okhttp3.Response, format: GrabFormat, redirects: Int): StepResult {
+    private suspend fun handleResponse(resp: Response, format: GrabFormat, redirects: Int): StepResult {
         val code = resp.code
         val location = resp.header("Location")?.trim().orEmpty()
         if (code in REDIRECT_CODES && location.isNotEmpty()) {
@@ -127,11 +135,12 @@ class HttpWebPageFetcher internal constructor(
         return StepResult.Done(GrabOutcome.Ok(text = output, finalUrl = finalUrl, truncated = truncated))
     }
 
-    private fun readBodyCapped(stream: InputStream, limit: Int): ByteArray? {
+    private suspend fun readBodyCapped(stream: InputStream, limit: Int): ByteArray? {
         val out = ByteArrayOutputStream()
         val buf = ByteArray(16 * 1024)
         var total = 0
         while (true) {
+            currentCoroutineContext().ensureActive()
             val want = minOf(buf.size, limit + 1 - total)
             val n = stream.read(buf, 0, want)
             if (n < 0) break
@@ -140,6 +149,53 @@ class HttpWebPageFetcher internal constructor(
             out.write(buf, 0, n)
         }
         return out.toByteArray()
+    }
+
+    // 协程进入 Cancelling 的瞬间通过 CoroutineStart.UNDISPATCHED 子协程立刻 cancel OkHttp Call，
+    // 立即关闭底层 socket 解除阻塞的 SocketInputStream.read()，不再傻等 readTimeout。
+    private suspend inline fun <T> withCancellableCall(
+        call: Call,
+        crossinline block: suspend () -> T,
+    ): T = coroutineScope {
+        val completed = AtomicBoolean(false)
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            suspendCancellableCoroutine<Nothing> { cont ->
+                cont.invokeOnCancellation {
+                    if (!completed.get()) call.cancel()
+                }
+            }
+        }
+        try {
+            block()
+        } catch (e: CancellationException) {
+            call.cancel()
+            throw e
+        } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw e
+        } finally {
+            completed.set(true)
+            watcher.cancel()
+        }
+    }
+
+    private suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { cancel() }
+        enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    if (cont.isActive) {
+                        cont.resume(response) { _, _, _ -> response.close() }
+                    } else {
+                        response.close()
+                    }
+                }
+            },
+        )
     }
 
     private sealed interface StepResult {

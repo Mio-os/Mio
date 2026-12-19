@@ -396,6 +396,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
           const target = deleteTarget;
           const wasSelected = selectedId === target.id;
           const remaining = list.filter((w) => w.id !== target.id);
@@ -412,19 +413,28 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
             setSelectedId(nextSelectedId);
           }
           try {
-            await client.deleteWorkEnv(target.id);
-            deletingIdRef.current = null;
-            setDeletingId(null);
-            await reload(nextSelectedId);
-            setNotice(`已删除工作环境：${target.name}`);
+            await reqClient.deleteWorkEnv(target.id);
           } catch (e) {
+            if (clientRef.current !== reqClient) return;
             deletingIdRef.current = null;
             setDeletingId(null);
             setError(e instanceof Error ? e.message : String(e));
-            await reload(target.id).catch((err) =>
-              setError(err instanceof Error ? err.message : String(err)),
-            );
+            await reload(target.id).catch((err) => {
+              if (clientRef.current === reqClient) {
+                setError(err instanceof Error ? err.message : String(err));
+              }
+            });
+            return;
           }
+          if (clientRef.current !== reqClient) return;
+          deletingIdRef.current = null;
+          setDeletingId(null);
+          setNotice(`已删除工作环境：${target.name}`);
+          await reload(nextSelectedId).catch((err) => {
+            if (clientRef.current === reqClient) {
+              setError(err instanceof Error ? err.message : String(err));
+            }
+          });
         }}
       />
     </div>

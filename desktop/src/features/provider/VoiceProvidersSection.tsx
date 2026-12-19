@@ -97,6 +97,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
     setAllVoices([]);
     setDraft(null);
     setDeleteTarget(null);
+    setBusy(false);
     setError(null);
     setNotice(null);
     if (!client) return;
@@ -151,7 +152,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
     nextAll: VoiceProfile[],
     preferId?: string | null,
     msg?: string,
-    options?: { preserveDirty?: boolean; rethrow?: boolean },
+    options?: { preserveDirty?: boolean },
   ): Promise<boolean> {
     if (!client) return false;
     const reqClient = client;
@@ -167,7 +168,6 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
       if (clientRef.current === reqClient) {
         setError(e instanceof Error ? e.message : String(e));
       }
-      if (options?.rethrow) throw e;
       return false;
     } finally {
       if (clientRef.current === reqClient) setBusy(false);
@@ -222,7 +222,8 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
   }
 
   async function handleToggleEnabled(enabled: boolean) {
-    if (!draft || busy) return;
+    if (!client || !draft || busy) return;
+    const reqClient = client;
     const targetId = draft.id;
     const prevEnabled = draft.enabled;
     setDraft((cur) => (cur?.id === targetId ? { ...cur, enabled } : cur));
@@ -233,7 +234,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
       return enabled ? { ...v, enabled: false } : v;
     });
     const ok = await persistVoices(nextAll, targetId, undefined, { preserveDirty: true });
-    if (!ok) {
+    if (!ok && clientRef.current === reqClient) {
       setDraft((cur) => (cur?.id === targetId ? { ...cur, enabled: prevEnabled } : cur));
     }
   }
@@ -441,12 +442,35 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
         }
         confirmLabel="删除"
         danger
+        busy={busy}
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
-          if (!deleteTarget) return;
+          if (!client || !deleteTarget) return;
+          const reqClient = client;
           const nextAll = allVoices.filter((v) => v.id !== deleteTarget.id);
-          await persistVoices(nextAll, null, "语音渠道已删除", { rethrow: true });
+          setBusy(true);
+          try {
+            await reqClient.saveVoiceProfiles(nextAll);
+          } catch (e) {
+            if (clientRef.current === reqClient) {
+              setBusy(false);
+              throw e;
+            }
+            return;
+          }
+          if (clientRef.current !== reqClient) return;
           setDeleteTarget(null);
+          setError(null);
+          setNotice("语音渠道已删除");
+          try {
+            await reload(null);
+          } catch (e) {
+            if (clientRef.current === reqClient) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
+          } finally {
+            if (clientRef.current === reqClient) setBusy(false);
+          }
         }}
       />
     </div>

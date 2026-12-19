@@ -144,6 +144,14 @@ class VideoCreationModelTest {
         } finally { Dispatchers.resetMain() }
     }
 
+    @Test fun safeVideoTasksFlowCatchesUpstreamFailureAndPreservesNormalEmissions() = runTest {
+        val sample = listOf(VideoTask("t1", "library", "海浪", "video", VideoPhase.DONE, "", 1L, 0))
+        assertEquals(sample, safeVideoTasksFlow(flowOf(sample)).first())
+
+        val failing: Flow<List<VideoTask>> = flow { throw java.io.IOException("stream dropped") }
+        assertEquals(emptyList<VideoTask>(), safeVideoTasksFlow(failing).first())
+    }
+
     private fun fakeProfiles() = object : VideoProfileRepository {
         override val profiles = flowOf(listOf(VideoProfile("video", "测试", wireId = "ep-test")))
         override suspend fun access(id: String) = null

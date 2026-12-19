@@ -6,7 +6,6 @@ import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerInfoResponse
 import com.mine.mio.core.server.api.ServerNodeProfile
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -15,57 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
-
-interface ServerNodeStore {
-    val nodes: StateFlow<List<ServerNodeProfile>>
-    val activeNodeId: StateFlow<String>
-    suspend fun upsert(profile: ServerNodeProfile)
-    suspend fun delete(id: String)
-    suspend fun setActiveNodeId(id: String)
-}
-
-class InMemoryServerNodeStore(
-    initialNodes: List<ServerNodeProfile> = emptyList(),
-) : ServerNodeStore {
-    private val _nodes = MutableStateFlow(initialNodes)
-    override val nodes: StateFlow<List<ServerNodeProfile>> = _nodes.asStateFlow()
-
-    private val _activeNodeId = MutableStateFlow(LOCAL_NODE_ID)
-    override val activeNodeId: StateFlow<String> = _activeNodeId.asStateFlow()
-
-    override suspend fun upsert(profile: ServerNodeProfile) {
-        if (profile.isLocal) return
-        val cur = _nodes.value.toMutableList()
-        val idx = cur.indexOfFirst { it.id == profile.id }
-        if (idx >= 0) cur[idx] = profile else cur += profile
-        _nodes.value = cur
-    }
-
-    override suspend fun delete(id: String) {
-        if (id == LOCAL_NODE_ID) return
-        _nodes.value = _nodes.value.filterNot { it.id == id }
-        if (_activeNodeId.value == id) _activeNodeId.value = LOCAL_NODE_ID
-    }
-
-    override suspend fun setActiveNodeId(id: String) {
-        _activeNodeId.value = id.ifBlank { LOCAL_NODE_ID }
-    }
-}
-
-enum class BackendStatus { LOCAL, CONNECTING, CONNECTED, ERROR }
-
-data class ActiveBackendState(
-    val profile: ServerNodeProfile = LOCAL_NODE_PROFILE,
-    val status: BackendStatus = BackendStatus.LOCAL,
-    val remoteInfo: ServerInfoResponse? = null,
-    val errorMessage: String? = null,
-) {
-    val isRemote: Boolean get() = !profile.isLocal && status == BackendStatus.CONNECTED
-}
-
-val LOCAL_NODE_PROFILE = ServerNodeProfile(id = LOCAL_NODE_ID, name = "本机", baseUrl = "")
 
 class BackendRouter(
     private val localClientLazy: Lazy<MioClient>,
@@ -105,21 +54,6 @@ class BackendRouter(
 
     internal fun currentGeneration(): Long = switchGeneration.get()
 
-    private data class SwitchCommitOutcome(
-        val superseded: Boolean,
-        val previous: MioClient? = null,
-        val next: ActiveBackendState? = null,
-        val latch: CompletableDeferred<Result<ServerNodeProfile>>? = null,
-    )
-
-    private data class LocalSwitchCommit(
-        val generation: Long,
-        val prevId: String,
-        val previous: MioClient?,
-        val next: ActiveBackendState,
-        val latch: CompletableDeferred<Result<ServerNodeProfile>>?,
-    )
-
     private fun setStateLocked(next: ActiveBackendState) {
         _state.value = next
         if (next.status != BackendStatus.CONNECTING) {
@@ -131,16 +65,24 @@ class BackendRouter(
         gen: Long,
         failLoopbackLatch: Boolean = false,
         error: Throwable? = null,
+        context: String = "abort",
     ) {
         var latch: CompletableDeferred<Result<ServerNodeProfile>>? = null
+        var staleRemote: MioClient? = null
+        var restoredId = LOCAL_NODE_ID
         synchronized(stateLock) {
             if (switchGeneration.get() == gen) {
-                _state.value = lastStableState
+                val restored = lastStableState
+                _state.value = restored
+                restoredId = restored.profile.id
+                staleRemote = detachMismatchedActiveRemote(_activeRemote, restored)
                 if (failLoopbackLatch) {
                     latch = swapLoopbackLatchLocked(null)
                 }
             }
         }
+        closeClientQuietly(staleRemote, TAG, "$context.restore")
+        staleRemote?.let { nodeCacheRegistry.notifyNodeSwitched(it.nodeId, restoredId) }
         if (error != null) {
             latch?.complete(Result.failure(error))
         }
@@ -179,7 +121,7 @@ class BackendRouter(
             }
         }
     } catch (t: Throwable) {
-        closeQuietly(newRemote, "$context.abort")
+        closeClientQuietly(newRemote, TAG, "$context.abort")
         throw t
     }
 
@@ -191,24 +133,24 @@ class BackendRouter(
         return prev
     }
 
-    private fun closeQuietly(client: MioClient?, context: String) {
-        if (client == null) return
-        try {
-            client.close()
-        } catch (c: CancellationException) {
-            throw c
-        } catch (err: Throwable) {
-            MineLog.w(TAG, "关闭旧节点客户端失败 ($context, nodeId=${client.nodeId})", err)
+    private suspend fun finishCommittedSwitch(
+        gen: Long,
+        next: ActiveBackendState,
+        enrichedProfile: ServerNodeProfile?,
+        activeNodeId: String,
+        prevIdForCache: String?,
+    ) {
+        if (enrichedProfile != null && switchGeneration.get() == gen) {
+            nodeStore.upsert(enrichedProfile)
         }
-    }
-
-    private suspend fun invokeOnBackendSwitched(next: ActiveBackendState) {
-        try {
-            onBackendSwitched(next)
-        } catch (c: CancellationException) {
-            throw c
-        } catch (err: Throwable) {
-            MineLog.w(TAG, "节点切换后回调 onBackendSwitched 失败 (nodeId=${next.profile.id})", err)
+        if (switchGeneration.get() == gen) {
+            nodeStore.setActiveNodeId(activeNodeId)
+        }
+        if (switchGeneration.get() == gen) {
+            if (prevIdForCache != null) {
+                nodeCacheRegistry.notifyNodeSwitched(prevIdForCache, activeNodeId)
+            }
+            invokeBackendSwitchedSafely(TAG, next, onBackendSwitched)
         }
     }
 
@@ -223,18 +165,7 @@ class BackendRouter(
     ) {
         val loopback = profile.copy(id = LOCAL_NODE_ID, name = profile.name.ifBlank { "本机 Server" })
         val latch = CompletableDeferred<Result<ServerNodeProfile>>()
-        val built = RemoteMioClientFactory.build(
-            profile = loopback,
-            cacheRoot = cacheRoot,
-            httpClient = httpClientProvider(),
-            prewarmNow = false,
-            autoStartStream = false,
-            awaitReadyProfile = {
-                val outcome = withTimeoutOrNull(bootTimeoutMs) { latch.await() }
-                    ?: throw IOException("等待本机内核启动超时")
-                outcome.getOrThrow()
-            },
-        )
+        val built = buildPrimedLoopbackClient(loopback, cacheRoot, httpClientProvider(), latch, bootTimeoutMs)
         var previous: MioClient? = null
         var obsoleteLatch: CompletableDeferred<Result<ServerNodeProfile>>? = null
         synchronized(stateLock) {
@@ -242,10 +173,13 @@ class BackendRouter(
             obsoleteLatch = swapLoopbackLatchLocked(latch)
             previous = _activeRemote.value
             _activeRemote.value = built
+            if (previous != null) {
+                lastStableState = ActiveBackendState()
+            }
             setStateLocked(ActiveBackendState(profile = loopback, status = BackendStatus.CONNECTING))
         }
         obsoleteLatch?.complete(Result.failure(CancellationException("本机回环启动已重置")))
-        closeQuietly(previous, "primeLoopbackServer")
+        closeClientQuietly(previous, TAG, "primeLoopbackServer")
     }
 
     /**
@@ -298,17 +232,13 @@ class BackendRouter(
                 return Result.failure(err)
             }
         } catch (err: Throwable) {
-            restoreStableOnAbort(gen, failLoopbackLatch = true, error = err)
+            restoreStableOnAbort(gen, failLoopbackLatch = true, error = err, context = "connectLoopbackServer")
             throw err
         }
         if (switchGeneration.get() != gen) {
             return Result.failure(IllegalStateException("本机回环连接已被更新的节点切换取代"))
         }
-        val enriched = loopback.copy(
-            lastNodeId = info.nodeId,
-            lastOsName = info.osName,
-            lastCapabilities = info.capabilities,
-        )
+        val enriched = loopback.enrichedWith(info)
         val newRemote = try {
             RemoteMioClientFactory.createAndPrewarm(
                 profile = enriched,
@@ -317,44 +247,24 @@ class BackendRouter(
                 onCapabilitiesChanged = { refreshActiveCapabilities(LOCAL_NODE_ID) },
             )
         } catch (err: Throwable) {
-            restoreStableOnAbort(gen, failLoopbackLatch = true, error = err)
+            restoreStableOnAbort(gen, failLoopbackLatch = true, error = err, context = "connectLoopbackServer")
             throw err
         }
-        val commit = commitConnectedClient(
-            gen = gen,
-            newRemote = newRemote,
-            enrichedProfile = enriched,
-            info = info,
-            clearLoopbackLatch = true,
-            context = "connectLoopbackServer",
-        )
+        val commit = commitConnectedClient(gen, newRemote, enriched, info, clearLoopbackLatch = true, context = "connectLoopbackServer")
         if (commit.superseded) {
-            closeQuietly(newRemote, "connectLoopbackServer.superseded")
+            closeClientQuietly(newRemote, TAG, "connectLoopbackServer.superseded")
             return Result.failure(IllegalStateException("本机回环连接已被更新的节点切换取代"))
         }
         val next = requireNotNull(commit.next)
         // 先关闭旧占位客户端取消其内部失效流，再放行外部在途请求直达实端口，避免冗余重复请求
-        closeQuietly(commit.previous, "connectLoopbackServer")
+        closeClientQuietly(commit.previous, TAG, "connectLoopbackServer")
         commit.latch?.complete(Result.success(enriched))
-        if (switchGeneration.get() == gen) {
-            nodeStore.setActiveNodeId(LOCAL_NODE_ID)
-        }
-        if (switchGeneration.get() == gen) {
-            nodeCacheRegistry.notifyNodeSwitched(prevId, LOCAL_NODE_ID)
-            invokeOnBackendSwitched(next)
-        }
+        finishCommittedSwitch(gen, next, enrichedProfile = null, activeNodeId = LOCAL_NODE_ID, prevIdForCache = prevId)
         return Result.success(next)
     }
 
-    suspend fun probe(profile: ServerNodeProfile): Result<ServerInfoResponse> = try {
-        require(profile.normalizedBaseUrl().isNotBlank()) { "服务器地址不能为空" }
-        Result.success(RemoteHttpClient(profile, httpClientProvider()).probeInfo())
-    } catch (c: CancellationException) {
-        throw c
-    } catch (err: Throwable) {
-        MineLog.w(TAG, "节点探活失败 (nodeId=${profile.id}, url=${profile.normalizedBaseUrl()}): ${err.message}")
-        Result.failure(err)
-    }
+    suspend fun probe(profile: ServerNodeProfile): Result<ServerInfoResponse> =
+        probeRemoteNode(profile, httpClientProvider(), TAG)
 
     private suspend fun refreshActiveCapabilities(expectedNodeId: String) {
         val (gen, snapshot) = synchronized(stateLock) {
@@ -367,11 +277,7 @@ class BackendRouter(
             if (switchGeneration.get() != gen) return
             val latest = _state.value
             if (latest.profile.id != expectedNodeId || latest.status != BackendStatus.CONNECTED) return
-            val updated = latest.profile.copy(
-                lastNodeId = info.nodeId,
-                lastOsName = info.osName,
-                lastCapabilities = info.capabilities,
-            )
+            val updated = latest.profile.enrichedWith(info)
             setStateLocked(latest.copy(profile = updated, remoteInfo = info))
             updated
         }
@@ -407,10 +313,13 @@ class BackendRouter(
             prevId = _state.value.profile.id
             previous = _activeRemote.value
             _activeRemote.value = built
+            if (previous != null) {
+                lastStableState = ActiveBackendState()
+            }
             setStateLocked(ActiveBackendState(profile = profile, status = BackendStatus.CONNECTING))
             obsoleteLatch = swapLoopbackLatchLocked(null)
         }
-        closeQuietly(previous, "primeRemoteFromCache")
+        closeClientQuietly(previous, TAG, "primeRemoteFromCache")
         obsoleteLatch?.complete(Result.failure(CancellationException("已切换至远端节点")))
         nodeCacheRegistry.notifyNodeSwitched(prevId, profile.id)
     }
@@ -440,17 +349,13 @@ class BackendRouter(
                 return Result.failure(err)
             }
         } catch (err: Throwable) {
-            restoreStableOnAbort(gen)
+            restoreStableOnAbort(gen, context = "reconnectPrimedRemote")
             throw err
         }
         if (switchGeneration.get() != gen) {
             return Result.failure(IllegalStateException("远端重连已被更新的节点切换取代"))
         }
-        val enrichedProfile = profile.copy(
-            lastNodeId = info.nodeId,
-            lastOsName = info.osName,
-            lastCapabilities = info.capabilities,
-        )
+        val enrichedProfile = profile.enrichedWith(info)
         val createdClient = try {
             if (primedClient != null && primedClient.nodeId == profile.id) {
                 RemoteMioClientFactory.triggerBackgroundPrewarm(primedClient)
@@ -465,32 +370,17 @@ class BackendRouter(
                 )
             }
         } catch (err: Throwable) {
-            restoreStableOnAbort(gen)
+            restoreStableOnAbort(gen, context = "reconnectPrimedRemote")
             throw err
         }
-        val commit = commitConnectedClient(
-            gen = gen,
-            newRemote = createdClient,
-            enrichedProfile = enrichedProfile,
-            info = info,
-            clearLoopbackLatch = false,
-            context = "reconnectPrimedRemote",
-        )
+        val commit = commitConnectedClient(gen, createdClient, enrichedProfile, info, clearLoopbackLatch = false, context = "reconnectPrimedRemote")
         if (commit.superseded) {
-            closeQuietly(createdClient, "reconnectPrimedRemote.superseded")
+            closeClientQuietly(createdClient, TAG, "reconnectPrimedRemote.superseded")
             return Result.failure(IllegalStateException("远端重连已被更新的节点切换取代"))
         }
         val next = requireNotNull(commit.next)
-        closeQuietly(commit.previous, "reconnectPrimedRemote")
-        if (switchGeneration.get() == gen) {
-            nodeStore.upsert(enrichedProfile)
-        }
-        if (switchGeneration.get() == gen) {
-            nodeStore.setActiveNodeId(enrichedProfile.id)
-        }
-        if (switchGeneration.get() == gen) {
-            invokeOnBackendSwitched(next)
-        }
+        closeClientQuietly(commit.previous, TAG, "reconnectPrimedRemote")
+        finishCommittedSwitch(gen, next, enrichedProfile, activeNodeId = enrichedProfile.id, prevIdForCache = null)
         return Result.success(next)
     }
 
@@ -505,23 +395,11 @@ class BackendRouter(
             _activeRemote.value = null
             val next = ActiveBackendState(profile = LOCAL_NODE_PROFILE, status = BackendStatus.LOCAL)
             setStateLocked(next)
-            LocalSwitchCommit(
-                generation = nextGen,
-                prevId = prevId,
-                previous = previous,
-                next = next,
-                latch = swapLoopbackLatchLocked(null),
-            )
+            LocalSwitchCommit(nextGen, prevId, previous, next, swapLoopbackLatchLocked(null))
         }
-        closeQuietly(commit.previous, "switchToLocal")
+        closeClientQuietly(commit.previous, TAG, "switchToLocal")
         commit.latch?.complete(Result.failure(CancellationException("已切换至本机模式")))
-        if (switchGeneration.get() == commit.generation) {
-            nodeStore.setActiveNodeId(LOCAL_NODE_ID)
-        }
-        if (switchGeneration.get() == commit.generation) {
-            nodeCacheRegistry.notifyNodeSwitched(commit.prevId, LOCAL_NODE_ID)
-            invokeOnBackendSwitched(commit.next)
-        }
+        finishCommittedSwitch(commit.generation, commit.next, enrichedProfile = null, activeNodeId = LOCAL_NODE_ID, prevIdForCache = commit.prevId)
         return Result.success(commit.next)
     }
 
@@ -535,25 +413,28 @@ class BackendRouter(
         }
         val info = try {
             probe(profile).getOrElse { err ->
+                var staleRemote: MioClient? = null
+                var restoredId = LOCAL_NODE_ID
                 synchronized(stateLock) {
                     if (switchGeneration.get() == gen) {
-                        setStateLocked(lastStableState.copy(errorMessage = err.message ?: "无法连接远端服务器"))
+                        val restored = lastStableState.copy(errorMessage = err.message ?: "无法连接远端服务器")
+                        setStateLocked(restored)
+                        restoredId = restored.profile.id
+                        staleRemote = detachMismatchedActiveRemote(_activeRemote, restored)
                     }
                 }
+                closeClientQuietly(staleRemote, TAG, "switchToRemote.failed")
+                staleRemote?.let { nodeCacheRegistry.notifyNodeSwitched(it.nodeId, restoredId) }
                 return Result.failure(err)
             }
         } catch (err: Throwable) {
-            restoreStableOnAbort(gen)
+            restoreStableOnAbort(gen, context = "switchToRemote")
             throw err
         }
         if (switchGeneration.get() != gen) {
             return Result.failure(IllegalStateException("远端节点切换已被更新的切换请求取代"))
         }
-        val enrichedProfile = profile.copy(
-            lastNodeId = info.nodeId,
-            lastOsName = info.osName,
-            lastCapabilities = info.capabilities,
-        )
+        val enrichedProfile = profile.enrichedWith(info)
         val newRemote = try {
             RemoteMioClientFactory.createAndPrewarm(
                 profile = enrichedProfile,
@@ -562,34 +443,18 @@ class BackendRouter(
                 onCapabilitiesChanged = { refreshActiveCapabilities(enrichedProfile.id) },
             )
         } catch (err: Throwable) {
-            restoreStableOnAbort(gen)
+            restoreStableOnAbort(gen, context = "switchToRemote")
             throw err
         }
-        val commit = commitConnectedClient(
-            gen = gen,
-            newRemote = newRemote,
-            enrichedProfile = enrichedProfile,
-            info = info,
-            clearLoopbackLatch = true,
-            context = "switchToRemote",
-        )
+        val commit = commitConnectedClient(gen, newRemote, enrichedProfile, info, clearLoopbackLatch = true, context = "switchToRemote")
         if (commit.superseded) {
-            closeQuietly(newRemote, "switchToRemote.superseded")
+            closeClientQuietly(newRemote, TAG, "switchToRemote.superseded")
             return Result.failure(IllegalStateException("远端节点切换已被更新的切换请求取代"))
         }
         val next = requireNotNull(commit.next)
-        closeQuietly(commit.previous, "switchToRemote")
+        closeClientQuietly(commit.previous, TAG, "switchToRemote")
         commit.latch?.complete(Result.failure(CancellationException("已切换至远端节点")))
-        if (switchGeneration.get() == gen) {
-            nodeStore.upsert(enrichedProfile)
-        }
-        if (switchGeneration.get() == gen) {
-            nodeStore.setActiveNodeId(enrichedProfile.id)
-        }
-        if (switchGeneration.get() == gen) {
-            nodeCacheRegistry.notifyNodeSwitched(prevId, enrichedProfile.id)
-            invokeOnBackendSwitched(next)
-        }
+        finishCommittedSwitch(gen, next, enrichedProfile, activeNodeId = enrichedProfile.id, prevIdForCache = prevId)
         return Result.success(next)
     }
 

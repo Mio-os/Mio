@@ -106,6 +106,8 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     cfgSeqRef.current += 1;
     loadSeqRef.current += 1;
     setGlobalCfgLoaded(false);
+    setSaving(false);
+    setMoving(false);
     setExtractSaving(false);
     setGlobalCfg({});
     setModels([]);
@@ -220,6 +222,9 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
       setNotice(null);
       return;
     }
+    const reqClient = client;
+    const targetScope = scope;
+    const targetCategory = category;
     const name = draft.name.trim();
     const isNew = draft.isNew;
     setSaving(true);
@@ -227,15 +232,20 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     setError(null);
     setNotice(null);
     try {
-      await client.writeMemoryFile(scope, category, name, draft.content);
-      await reload(scope, name);
-      setNotice(isNew ? `已新建记忆：${name}` : "记忆已保存");
+      await reqClient.writeMemoryFile(targetScope, targetCategory, name, draft.content);
+      if (clientRef.current !== reqClient) return;
+      await reload(targetScope, name);
+      if (clientRef.current === reqClient) {
+        setNotice(isNew ? `已新建记忆：${name}` : "记忆已保存");
+      }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setError(msg);
-      if (isNew) setNameError(msg);
+      if (clientRef.current === reqClient) {
+        const msg = e instanceof Error ? e.message : String(e);
+        setError(msg);
+        if (isNew) setNameError(msg);
+      }
     } finally {
-      setSaving(false);
+      if (clientRef.current === reqClient) setSaving(false);
     }
   }
 
@@ -243,36 +253,55 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     if (!client || moving) return;
     const nextIdx = index + delta;
     if (nextIdx < 0 || nextIdx >= files.length) return;
+    const reqClient = client;
+    const targetScope = scope;
+    const targetCategory = category;
     const ordered = [...files];
     const [picked] = ordered.splice(index, 1);
     ordered.splice(nextIdx, 0, picked);
     setMoving(true);
     setFiles(ordered);
     try {
-      await client.reorderMemoryFiles(
-        scope,
-        category,
+      await reqClient.reorderMemoryFiles(
+        targetScope,
+        targetCategory,
         ordered.map((f) => f.name),
       );
     } catch (e) {
+      if (clientRef.current !== reqClient) return;
       setError(e instanceof Error ? e.message : String(e));
       try {
-        await reload(scope, picked.name, true);
+        await reload(targetScope, picked.name, true);
       } catch (re) {
-        setError(re instanceof Error ? re.message : String(re));
+        if (clientRef.current === reqClient) {
+          setError(re instanceof Error ? re.message : String(re));
+        }
       }
     } finally {
-      setMoving(false);
+      if (clientRef.current === reqClient) setMoving(false);
     }
   }
 
   async function handleDeleteCurrentScope() {
     if (!client || scope.type === "GLOBAL") return;
-    await client.deleteMemoryScope(scope);
-    setScope(GLOBAL_MEMORY_SCOPE);
-    await reload(GLOBAL_MEMORY_SCOPE, null);
+    const reqClient = client;
+    const targetScope = scope;
+    try {
+      await reqClient.deleteMemoryScope(targetScope);
+    } catch (e) {
+      if (clientRef.current !== reqClient) return;
+      throw e;
+    }
+    if (clientRef.current !== reqClient) return;
     setConfirmClearScope(false);
+    setError(null);
     setNotice("已删除该作用域全部记忆");
+    setScope(GLOBAL_MEMORY_SCOPE);
+    await reload(GLOBAL_MEMORY_SCOPE, null).catch((e) => {
+      if (clientRef.current === reqClient) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    });
   }
 
   async function patchExtractCfg(patch: Partial<SessionConfig>) {
@@ -415,12 +444,23 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                       <IconButton
                         label={activeFile.pinned ? "取消常驻注入" : "设为常驻注入"}
                         size="sm"
-                        onClick={() =>
-                          void client
-                            .setMemoryPinned(scope, category, activeFile.name, !activeFile.pinned)
-                            .then(() => reload(scope, activeFile.name, true))
-                            .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-                        }
+                        onClick={() => {
+                          const reqClient = client;
+                          const targetScope = scope;
+                          const targetName = activeFile.name;
+                          void reqClient
+                            .setMemoryPinned(targetScope, category, targetName, !activeFile.pinned)
+                            .then(() =>
+                              clientRef.current === reqClient
+                                ? reload(targetScope, targetName, true)
+                                : undefined,
+                            )
+                            .catch((e) => {
+                              if (clientRef.current === reqClient) {
+                                setError(e instanceof Error ? e.message : String(e));
+                              }
+                            });
+                        }}
                       >
                         {activeFile.pinned ? (
                           <AppIcons.Pin className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
@@ -511,12 +551,24 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
         onClose={() => setDeleteFileTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteFileTarget) return;
+          const reqClient = client;
+          const targetScope = scope;
           const name = deleteFileTarget.name;
           setError(null);
-          await client.deleteMemoryFile(scope, category, name);
-          await reload(scope, null);
+          try {
+            await reqClient.deleteMemoryFile(targetScope, category, name);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
           setDeleteFileTarget(null);
           setNotice(`已删除记忆：${name}`);
+          await reload(targetScope, null).catch((e) => {
+            if (clientRef.current === reqClient) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
+          });
         }}
       />
     </div>

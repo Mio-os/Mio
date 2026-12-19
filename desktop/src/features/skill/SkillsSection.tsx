@@ -53,24 +53,32 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastSignalRef = useRef(createSignal);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const loadSeqRef = useRef(0);
 
   async function selectBundled(b: BundledSkill) {
     if (!client) return;
+    const reqClient = client;
     try {
-      const content = await client.readBundledSkill(b.id);
+      const content = await reqClient.readBundledSkill(b.id);
+      if (clientRef.current !== reqClient) return;
       setSelection({ kind: "bundled", skill: b, content });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
     }
   }
 
   async function reload(preferCustomName?: string | null) {
     if (!client) return;
+    const reqClient = client;
+    const seq = ++loadSeqRef.current;
     const [res, bList, catalog] = await Promise.all([
-      client.listSkills(),
-      client.listBundledSkills(),
-      client.listUnifiedSkillsCatalog().catch(() => [] as UnifiedSkillItem[]),
+      reqClient.listSkills(),
+      reqClient.listBundledSkills(),
+      reqClient.listUnifiedSkillsCatalog().catch(() => [] as UnifiedSkillItem[]),
     ]);
+    if (seq !== loadSeqRef.current || clientRef.current !== reqClient) return;
     setSkills(res.summaries);
     setBundled(bList);
     setUnifiedCatalog(catalog);
@@ -95,13 +103,30 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   }
 
   useEffect(() => {
+    loadSeqRef.current += 1;
+    setSkills([]);
+    setBundled([]);
+    setUnifiedCatalog([]);
+    setSelection(null);
+    setNewName("");
+    setNameError(null);
+    setCreating(false);
+    setDeleteTarget(null);
+    setNotice(null);
+    setError(null);
     if (!client) return;
-    reload(null).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    const reqClient = client;
+    reload(null).catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [client]);
 
   useEffect(() => {
     if (!client || scopeRev === 0) return;
-    reload().catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    const reqClient = client;
+    reload().catch((e) => {
+      if (clientRef.current === reqClient) setError(e instanceof Error ? e.message : String(e));
+    });
   }, [scopeRev]);
 
   useEffect(() => {
@@ -136,13 +161,15 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       setNotice(null);
       return;
     }
+    const reqClient = client;
     const name = newName.trim();
     setCreating(true);
     setNameError(null);
     setError(null);
     setNotice(null);
     try {
-      const ok = await client.createSkill(name);
+      const ok = await reqClient.createSkill(name);
+      if (clientRef.current !== reqClient) return;
       if (!ok) {
         const msg = "创建失败：技能名称可能已存在或格式无效";
         setNameError(msg);
@@ -152,13 +179,15 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       setNewName("");
       setNameError(null);
       await reload(name);
-      setNotice(`已新建技能：${name}`);
+      if (clientRef.current === reqClient) setNotice(`已新建技能：${name}`);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      setNameError(msg);
-      setError(msg);
+      if (clientRef.current === reqClient) {
+        const msg = e instanceof Error ? e.message : String(e);
+        setNameError(msg);
+        setError(msg);
+      }
     } finally {
-      setCreating(false);
+      if (clientRef.current === reqClient) setCreating(false);
     }
   }
 
@@ -410,23 +439,27 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
           const name = deleteTarget.name;
-          setDeleteTarget(null);
           setError(null);
           setNotice(null);
+          try {
+            await reqClient.deleteSkill(name);
+          } catch (e) {
+            if (clientRef.current !== reqClient) return;
+            throw e;
+          }
+          if (clientRef.current !== reqClient) return;
+          setDeleteTarget(null);
           if (selection?.kind === "custom" && selection.skill.name === name) {
             setSelection(null);
           }
-          try {
-            await client.deleteSkill(name);
-            setNotice(`已删除技能：${name}`);
-            await reload(null);
-          } catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
-            await reload(null).catch((err) =>
-              setError(err instanceof Error ? err.message : String(err)),
-            );
-          }
+          setNotice(`已删除技能：${name}`);
+          await reload(null).catch((err) => {
+            if (clientRef.current === reqClient) {
+              setError(err instanceof Error ? err.message : String(err));
+            }
+          });
         }}
       />
     </div>

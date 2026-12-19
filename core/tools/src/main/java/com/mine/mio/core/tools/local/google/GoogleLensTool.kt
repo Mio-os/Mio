@@ -81,8 +81,9 @@ internal class GoogleLensTool(
             val localFile = runSuspendCatching { media?.localCopy(effectiveSource) }.getOrNull()
                 ?.takeIf { it.isFile && it.length() in 1..MAX_LOCAL_BYTES }
                 ?: return fail("图库图片不存在或无法读取：$effectiveSource")
-            val bytes = withContext(Dispatchers.IO) { runSuspendCatching { localFile.readBytes() }.getOrNull() }
-                ?: return fail("无法读取图库图片：$effectiveSource")
+            val bytes = withContext(Dispatchers.IO) { readBoundedBytes(localFile, MAX_LOCAL_BYTES.toInt()) }
+                ?.takeIf { it.isNotEmpty() }
+                ?: return fail("无法读取图库图片或体积超限：$effectiveSource")
             return grabber.uploadAndFormatLens(bytes)
         }
 
@@ -127,16 +128,27 @@ internal class GoogleLensTool(
     }
 
     private fun resolveImageBytes(source: String, call: ToolCallContext): ByteArray? {
-        val b64 = base64Of(source)
-        if (b64 != null) {
-            return runCatching { Base64.getMimeDecoder().decode(b64) }
-                .getOrNull()
-                ?.takeIf { it.isNotEmpty() && it.size <= MAX_LOCAL_BYTES && isSupportedImageMagic(it) }
+        val trimmed = source.trim()
+        if (trimmed.startsWith("data:", ignoreCase = true)) {
+            val b64 = base64Of(trimmed) ?: return null
+            return decodeBoundedImageBase64(b64)
         }
+        val b64 = base64Of(trimmed)
+        if (b64 != null) {
+            return decodeBoundedImageBase64(b64)
+        }
+        if (trimmed.length > MAX_LOCAL_PATH_CHARS) return null
         val permitted = resolvePermittedImage(source, bases, call) ?: return null
         if (!permitted.isFile || permitted.length() !in 1..MAX_LOCAL_BYTES) return null
         val bytes = readBoundedBytes(permitted, MAX_LOCAL_BYTES.toInt()) ?: return null
         return bytes.takeIf(::isSupportedImageMagic)
+    }
+
+    private fun decodeBoundedImageBase64(b64: String): ByteArray? {
+        if (b64.isEmpty() || b64.length > MAX_BASE64_CHARS) return null
+        return runCatching { Base64.getMimeDecoder().decode(b64) }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() && it.size <= MAX_LOCAL_BYTES && isSupportedImageMagic(it) }
     }
 
     private fun readBoundedBytes(file: File, maxBytes: Int): ByteArray? = runCatching {
@@ -158,12 +170,15 @@ internal class GoogleLensTool(
 
     private fun base64Of(source: String): String? {
         val s = source.trim()
-        if (s.startsWith("data:")) {
-            val idx = s.indexOf("base64,")
-            if (idx >= 0) return s.substring(idx + "base64,".length).trim().ifEmpty { null }
+        if (s.startsWith("data:", ignoreCase = true)) {
+            val idx = s.indexOf("base64,", ignoreCase = true)
+            if (idx >= 0) {
+                val payload = s.substring(idx + "base64,".length).trim()
+                return payload.takeIf { it.isNotEmpty() && it.length <= MAX_BASE64_CHARS }
+            }
             return null
         }
-        if (s.length < 128 || s.any { it.isWhitespace() }) return null
+        if (s.length < 128 || s.length > MAX_BASE64_CHARS || s.any { it.isWhitespace() }) return null
         return if (BASE64_RE.matches(s)) s else null
     }
 
@@ -177,6 +192,10 @@ internal class GoogleLensTool(
 
     internal companion object {
         const val MAX_LOCAL_BYTES = 8L * 1024 * 1024
+        // 8 MiB 原图的 Base64 编码上限（含 MIME 每 76 字符换行余量），在解码前即拦截超大载荷防 OOM。
+        const val MAX_BASE64_CHARS = (((MAX_LOCAL_BYTES + 2L) / 3L) * 4L + ((MAX_LOCAL_BYTES / 57L) + 1L) * 2L).toInt()
+        private const val MAX_LOCAL_PATH_CHARS = 4096
+        private val VALID_BMP_DIB_SIZES = setOf(12, 40, 52, 56, 64, 108, 124)
         val BASE64_RE = Regex("^[A-Za-z0-9+/]+={0,2}$")
 
         // 严格魔数校验：仅放行 PNG / JPEG / GIF / WebP / BMP / AVIF，杜绝将文本/密钥文件伪装成图片上传外泄。
@@ -196,8 +215,20 @@ internal class GoogleLensTool(
         private fun isWebp(b: ByteArray): Boolean = b.size >= 12 &&
             matchesAscii(b, 0, "RIFF") && matchesAscii(b, 8, "WEBP")
 
-        private fun isBmp(b: ByteArray): Boolean = b.size >= 2 &&
-            b[0] == 0x42.toByte() && b[1] == 0x4D.toByte()
+        private fun isBmp(b: ByteArray): Boolean {
+            if (b.size < 26 || b[0] != 0x42.toByte() || b[1] != 0x4D.toByte()) return false
+            // BITMAPFILEHEADER reserved1 & reserved2 (bytes 6..9) 必须全 0，阻断以 "BM" 开头的纯文本误判。
+            if (b[6] != 0.toByte() || b[7] != 0.toByte() || b[8] != 0.toByte() || b[9] != 0.toByte()) return false
+            val dataOffset = readLeUInt32(b, 10)
+            val dibSize = readLeUInt32(b, 14)
+            return dibSize in VALID_BMP_DIB_SIZES && dataOffset >= 14 + dibSize
+        }
+
+        private fun readLeUInt32(b: ByteArray, offset: Int): Int =
+            (b[offset].toInt() and 0xFF) or
+                ((b[offset + 1].toInt() and 0xFF) shl 8) or
+                ((b[offset + 2].toInt() and 0xFF) shl 16) or
+                ((b[offset + 3].toInt() and 0xFF) shl 24)
 
         private fun isAvif(b: ByteArray): Boolean {
             if (b.size < 12 || !matchesAscii(b, 4, "ftyp")) return false

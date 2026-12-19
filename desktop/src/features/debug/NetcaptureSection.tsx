@@ -304,15 +304,18 @@ export function NetcaptureSection() {
         onClose={() => setConfirmClear(false)}
         onConfirm={async () => {
           if (!client) return;
+          const reqClient = client;
           setError(null);
           try {
-            await client.clearNetworkLogs();
-            await reload();
-            setConfirmClear(false);
+            await reqClient.clearNetworkLogs();
           } catch (e) {
+            if (clientRef.current !== reqClient) return;
             setError(e instanceof Error ? e.message : String(e));
             throw e;
           }
+          if (clientRef.current !== reqClient) return;
+          setConfirmClear(false);
+          await reload();
         }}
       />
     </div>

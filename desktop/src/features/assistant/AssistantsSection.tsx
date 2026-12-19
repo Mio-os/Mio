@@ -506,14 +506,30 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
           if (!client || !deleteTarget) return;
+          const reqClient = client;
+          const target = deleteTarget;
           setBusy(true);
           try {
-            await client.deleteAssistant(deleteTarget.id);
+            await reqClient.deleteAssistant(target.id);
+          } catch (e) {
+            if (clientRef.current === reqClient) {
+              setBusy(false);
+              throw e;
+            }
+            return;
+          }
+          if (clientRef.current !== reqClient) return;
+          setDeleteTarget(null);
+          setError(null);
+          setNotice("助手已删除");
+          try {
             await reload(null);
-            setDeleteTarget(null);
-            setNotice("助手已删除");
+          } catch (e) {
+            if (clientRef.current === reqClient) {
+              setError(e instanceof Error ? e.message : String(e));
+            }
           } finally {
-            setBusy(false);
+            if (clientRef.current === reqClient) setBusy(false);
           }
         }}
       />

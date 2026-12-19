@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -720,20 +720,150 @@ impl PluginHttpClient {
 pub fn safe_plugin_entry(plugin_dir: &Path, entry_rel: &str) -> Result<PathBuf, String> {
     let trimmed = entry_rel.trim();
     if trimmed.is_empty()
+        || trimmed.contains('\0')
         || trimmed.starts_with('/')
         || trimmed.contains('\\')
         || trimmed.contains("..")
     {
         return Err(format!("非法的插件入口路径：{entry_rel}"));
     }
-    let full = plugin_dir.join(trimmed);
-    if !full.is_file() {
-        return Err(format!("插件入口脚本不存在：{}", full.display()));
+    let rel_path = Path::new(trimmed);
+    if rel_path.is_absolute()
+        || !rel_path
+            .components()
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+    {
+        return Err(format!("非法的插件入口路径：{entry_rel}"));
     }
-    Ok(full)
+    let canon_dir = fs::canonicalize(plugin_dir)
+        .map_err(|e| format!("插件目录不可访问（{}）：{e}", plugin_dir.display()))?;
+    if !canon_dir.is_dir() {
+        return Err(format!("插件目录无效：{}", plugin_dir.display()));
+    }
+    let candidate = canon_dir.join(rel_path);
+    let canon_entry = fs::canonicalize(&candidate).map_err(|_| {
+        if fs::symlink_metadata(&candidate).is_ok() {
+            format!("安全拦截：插件入口包含失效或不可访问的符号链接：{entry_rel}")
+        } else {
+            format!("插件入口脚本不存在：{}", candidate.display())
+        }
+    })?;
+    if !canon_entry.starts_with(&canon_dir) || canon_entry == canon_dir {
+        return Err(format!("安全拦截：插件入口脚本越界逃逸：{entry_rel}"));
+    }
+    if !canon_entry.is_file() {
+        return Err(format!("插件入口脚本不存在：{}", canon_entry.display()));
+    }
+    Ok(canon_entry)
 }
 
 #[allow(dead_code)]
 pub fn error_json(msg: &str) -> Value {
     json!({ "error": msg })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    enum TestEntryLink {
+        File(PathBuf),
+        Dir(PathBuf),
+    }
+
+    impl Drop for TestEntryLink {
+        fn drop(&mut self) {
+            match self {
+                TestEntryLink::File(p) => {
+                    let _ = fs::remove_file(p);
+                }
+                TestEntryLink::Dir(p) => {
+                    let _ = fs::remove_dir(p);
+                }
+            }
+        }
+    }
+
+    fn create_escape_entry_link(
+        plugin_dir: &Path,
+        outside_dir: &Path,
+        outside_file: &Path,
+    ) -> (TestEntryLink, String) {
+        #[cfg(unix)]
+        {
+            let link = plugin_dir.join("escape.js");
+            std::os::unix::fs::symlink(outside_file, &link).expect("create unix symlink");
+            (TestEntryLink::File(link), "escape.js".to_string())
+        }
+        #[cfg(windows)]
+        {
+            let link = plugin_dir.join("escape.js");
+            if std::os::windows::fs::symlink_file(outside_file, &link).is_ok() {
+                return (TestEntryLink::File(link), "escape.js".to_string());
+            }
+            let junc = plugin_dir.join("escape_dir");
+            let out = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&junc)
+                .arg(outside_dir)
+                .output()
+                .expect("spawn mklink /J");
+            assert!(out.status.success(), "mklink /J must succeed on Windows");
+            (TestEntryLink::Dir(junc), "escape_dir/evil.js".to_string())
+        }
+    }
+
+    #[test]
+    fn safe_plugin_entry_accepts_valid_in_dir_script_and_blocks_symlink_or_traversal_escape() {
+        let base =
+            std::env::temp_dir().join(format!("mio_safe_entry_{}", uuid::Uuid::new_v4()));
+        let plugin_dir = base.join("plugin");
+        let outside_dir = base.join("outside");
+        fs::create_dir_all(plugin_dir.join("com.mine.mio")).unwrap();
+        fs::create_dir_all(&outside_dir).unwrap();
+
+        let main_js = plugin_dir.join("main.js");
+        let ns_main_js = plugin_dir.join("com.mine.mio").join("main.js");
+        let evil_js = outside_dir.join("evil.js");
+        fs::write(&main_js, "module.exports = { ok: () => 'in-dir' };").unwrap();
+        fs::write(&ns_main_js, "module.exports = { ok: () => 'ns-dir' };").unwrap();
+        fs::write(&evil_js, "module.exports = { ok: () => 'escaped' };").unwrap();
+
+        // 正例：合法的目录内 main.js 与子目录入口必须放行并返回规范化路径
+        let ok_root = safe_plugin_entry(&plugin_dir, "main.js").expect("valid main.js must pass");
+        assert_eq!(ok_root, fs::canonicalize(&main_js).unwrap());
+        let ok_ns = safe_plugin_entry(&plugin_dir, "com.mine.mio/main.js")
+            .expect("valid nested main.js must pass");
+        assert_eq!(ok_ns, fs::canonicalize(&ns_main_js).unwrap());
+
+        // 反例 1：符号链接 / NTFS Junction 越界逃逸必须被拦截
+        let (link_guard, escape_rel) =
+            create_escape_entry_link(&plugin_dir, &outside_dir, &evil_js);
+        let escape_err = safe_plugin_entry(&plugin_dir, &escape_rel)
+            .expect_err("symlink/junction escaping plugin_dir must be rejected");
+        assert!(
+            escape_err.contains("越界") || escape_err.contains("安全拦截"),
+            "got: {escape_err}"
+        );
+        drop(link_guard);
+
+        // 反例 2：路径穿越、绝对路径、反斜杠、空串、NUL 字节与目录本身必须拒绝
+        for bad in [
+            "",
+            "   ",
+            "../outside/evil.js",
+            "/etc/passwd",
+            r"com.mine.mio\main.js",
+            "main.js\0.txt",
+            ".",
+            "missing.js",
+        ] {
+            assert!(
+                safe_plugin_entry(&plugin_dir, bad).is_err(),
+                "invalid entry '{bad:?}' must be rejected"
+            );
+        }
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }

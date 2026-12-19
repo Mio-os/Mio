@@ -3,7 +3,6 @@ package com.mine.mio.core.server.routes
 import com.mine.mio.core.model.NODE_FILE_READ_MAX_BYTES
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.api.ApiErrorCodes
-import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.response.header
@@ -44,10 +43,12 @@ internal fun Route.installFileRoutes(services: MioServerServices) {
             val file = repo.openLocalCopy(path)?.takeIf { it.isFile }
                 ?: return@get call.respondNotFound("File not accessible: $path")
             val stat = repo.stat(path)
-            val contentType = stat?.mimeType?.let { runCatching { ContentType.parse(it) }.getOrNull() }
-                ?: ContentType.Application.OctetStream
+            val safe = resolveSafeRawFileHeaders(stat?.mimeType, stat?.name?.takeIf { it.isNotBlank() } ?: file.name)
+            val contentType = safe.contentType
             val totalLen = file.length()
             val etag = stat?.etag?.takeIf { it.isNotBlank() } ?: "\"${file.lastModified()}-$totalLen\""
+            call.response.header("X-Content-Type-Options", "nosniff")
+            call.response.header("Content-Security-Policy", FILE_RAW_CSP_HEADER)
             call.response.header(HttpHeaders.AcceptRanges, "bytes")
             call.response.header(HttpHeaders.ETag, etag)
             if (call.request.headers[HttpHeaders.IfNoneMatch] == etag) {
@@ -64,6 +65,9 @@ internal fun Route.installFileRoutes(services: MioServerServices) {
                 }
                 val (start, end) = range
                 val length = end - start + 1
+                if (safe.forceAttachment) {
+                    call.response.header(HttpHeaders.ContentDisposition, "attachment")
+                }
                 call.response.header(HttpHeaders.ContentRange, "bytes $start-$end/$totalLen")
                 call.response.header(HttpHeaders.ContentLength, length.toString())
                 call.respondOutputStream(contentType, HttpStatusCode.PartialContent) {
@@ -83,6 +87,9 @@ internal fun Route.installFileRoutes(services: MioServerServices) {
                     }
                 }
             } else {
+                if (safe.forceAttachment) {
+                    call.response.header(HttpHeaders.ContentDisposition, "attachment")
+                }
                 call.response.header(HttpHeaders.ContentLength, totalLen.toString())
                 call.respondOutputStream(contentType, HttpStatusCode.OK) {
                     withContext(Dispatchers.IO) {
