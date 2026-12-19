@@ -104,6 +104,7 @@ class ChatDrawerViewModel internal constructor(
 
     private var flushJob: Job? = null
     private var workspaceSwitchJob: Job? = null
+    private var browseJob: Job? = null
     @Volatile
     private var deletingWorkspaceId: String? = null
 
@@ -130,6 +131,8 @@ class ChatDrawerViewModel internal constructor(
             selection.activeNodeId.collect { nextNodeId ->
                 if (nextNodeId == activeNodeId) return@collect
                 flushJob?.cancel()
+                browseJob?.cancel()
+                _createWorkspace.value = DrawerCreateWorkspaceState()
                 viewState.writeDrawer(drawerScrollIndex, drawerScrollOffset, activeNodeId)
                 activeNodeId = nextNodeId
                 drawerScrollIndex = viewState.readDrawerIndex(nextNodeId)
@@ -253,8 +256,9 @@ class ChatDrawerViewModel internal constructor(
     // ---- 侧边栏「+」新建工作区（命名 + 真实目录浏览 → 创建并立即切换至空白新会话）----
 
     fun openCreateWorkspace() {
+        browseJob?.cancel()
         _createWorkspace.value = DrawerCreateWorkspaceState(visible = true, loading = true)
-        viewModelScope.launch {
+        browseJob = viewModelScope.launch {
             val roots = runCatching { workEnvRepo.browseRoots("") }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "读取宿主机根目录失败", it) }
                 .getOrDefault(HostDirectoryRoots())
@@ -281,8 +285,9 @@ class ChatDrawerViewModel internal constructor(
     }
 
     fun onBrowseCreateDirectory(path: String) {
+        browseJob?.cancel()
         _createWorkspace.update { it.copy(loading = true, error = null) }
-        viewModelScope.launch {
+        browseJob = viewModelScope.launch {
             val listing = runCatching { workEnvRepo.listDirectories("", path) }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "浏览目录失败: $path", it) }
                 .getOrDefault(HostDirectoryListing(currentPath = path, error = "读取目录失败"))
@@ -306,9 +311,10 @@ class ChatDrawerViewModel internal constructor(
     }
 
     fun onRefreshCreateDirectory() {
+        browseJob?.cancel()
         val activePath = _createWorkspace.value.listing.currentPath.ifBlank { _createWorkspace.value.selectedPath }
         _createWorkspace.update { it.copy(loading = true, error = null) }
-        viewModelScope.launch {
+        browseJob = viewModelScope.launch {
             val roots = runCatching { workEnvRepo.browseRoots("") }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "刷新宿主机根目录失败", it) }
                 .getOrDefault(_createWorkspace.value.roots)
@@ -349,6 +355,7 @@ class ChatDrawerViewModel internal constructor(
     }
 
     fun dismissCreateWorkspace() {
+        browseJob?.cancel()
         _createWorkspace.value = DrawerCreateWorkspaceState()
     }
 

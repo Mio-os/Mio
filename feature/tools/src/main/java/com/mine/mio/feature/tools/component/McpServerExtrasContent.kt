@@ -141,7 +141,7 @@ internal fun McpServerExtrasContent(
                                 previewText = result.getOrElse { err ->
                                     MineLog.w("McpExtras", "读取 MCP 资源失败：${res.uri}", err)
                                     "读取失败：${err.message ?: "未知错误"}"
-                                }.ifBlank { "（空内容）" }
+                                }.ifBlank { "暂无" }
                             } finally {
                                 busyPreview = false
                             }
@@ -162,7 +162,7 @@ internal fun McpServerExtrasContent(
                                 previewTitle = "${skill.name} / ${file.path}"
                                 result.onSuccess { ok ->
                                     previewBadge = if (ok.verified) "SHA-256 校验通过 · ${ok.sha256.take(12)}" else "已读取（无预期哈希）"
-                                    previewText = ok.text.ifBlank { "（空文件）" }
+                                    previewText = ok.text.ifBlank { "暂无" }
                                 }.onFailure { err ->
                                     MineLog.w("McpExtras", "读取 MCP 技能文件失败：$uri", err)
                                     previewBadge = "校验或读取失败"

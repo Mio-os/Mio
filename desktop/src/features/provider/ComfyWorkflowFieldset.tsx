@@ -13,7 +13,12 @@ export function parseComfyWorkflowOrFallback(
 ): ComfyWorkflow | null | undefined {
   const trimmed = rawJson.trim();
   if (!trimmed || trimmed === "{}") return fallback;
-  const parsed = JSON.parse(trimmed);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    throw new Error("工作流 JSON 格式无效");
+  }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("工作流必须是 JSON 对象");
   }

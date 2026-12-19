@@ -198,8 +198,16 @@ export function parseMioPetManifest(
   rawText: string,
   availableFiles: ReadonlySet<string>,
 ): PetPackManifest {
-  const root = JSON.parse(rawText) as Record<string, unknown>;
-  if (!root || typeof root !== "object") throw new Error("manifest.json 格式无效");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error("manifest.json 格式无效");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("manifest.json 格式无效");
+  }
+  const root = parsed as Record<string, unknown>;
   const name = String(root.name || root.id || "").trim();
   if (!name) throw new Error("manifest.json 缺少 name 或 id");
   const id = String(root.id || name).trim();
@@ -310,8 +318,16 @@ export function parseCodexPetManifest(
   rawText: string,
   availableFiles: ReadonlySet<string>,
 ): PetPackManifest {
-  const root = JSON.parse(rawText) as Record<string, unknown>;
-  if (!root || typeof root !== "object") throw new Error("pet.json 格式无效");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error("pet.json 格式无效");
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("pet.json 格式无效");
+  }
+  const root = parsed as Record<string, unknown>;
   const id = String(root.id || "").trim();
   const name = String(root.displayName || root.name || id).trim();
   if (!name) throw new Error("pet.json 缺少 displayName 或 id");
