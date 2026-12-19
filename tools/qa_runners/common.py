@@ -27,7 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_STATE_DIR = REPO_ROOT / "out" / "qa_v3"
 DEFAULT_MAX_STDOUT_LINES = 40
 
-# 18 Tracks across 6 camps mapped into the 4 anti-bias quota buckets:
+# 21 Tracks across 7 camps mapped into the 4 anti-bias quota buckets:
 #   static_security (10%) | logic_core (55%) | resilience_mutation_soak (20%) | ui_perf (15%)
 TRACK_CATALOG: list[dict[str, Any]] = [
     {

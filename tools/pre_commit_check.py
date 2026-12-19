@@ -7,13 +7,14 @@ Enforces:
      - prod .kt/.ts/.tsx/.css <= 600 (warn > 510)
      - prod .rs <= 800 excluding #[cfg(test)] (warn > 680)
      - test files <= 800
-  3. Full `docGate` + `contractGate` + `fullSurfaceGate` + `astGate` + `hygieneGate`.
+  3. Full `docGate` + `contractGate` + `fullSurfaceGate` + `astGate` + `hygieneGate` + `docGardener` (live doc/plugin metric & agent parity).
   4. Gate self-tests (`tools/test_gates.py`) when any `tools/` or `.agents/` config/script is staged.
-  5. Desktop 20 architecture & TS AST gates + DOM/a11y audit when any `desktop/src/` file is staged.
+  5. Desktop 21 architecture & TS AST gates + DOM/a11y audit when any `desktop/src/` file is staged.
 """
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -120,13 +121,25 @@ def main() -> int:
             print(f"✗ {e}", file=sys.stderr)
         return 1
 
-    # Always run docGate + contractGate + fullSurfaceGate + astGate + hygieneGate
+    # Always run docGate + contractGate + fullSurfaceGate + astGate + hygieneGate + docGardener
     res = subprocess.run(
         [sys.executable, str(ROOT / "tools" / "check_docs_and_contracts.py")],
         cwd=ROOT,
     )
     if res.returncode != 0:
         return res.returncode
+
+    gardener_cmd = [sys.executable, str(ROOT / "tools" / "doc_and_harness_gardener.py")]
+    in_ci_or_evolve_wt = (
+        bool(os.environ.get("CI"))
+        or os.environ.get("MIO_SKIP_GLOBAL_PLUGINS", "").strip().lower() in {"1", "true", "yes"}
+        or ".mio-evolver-worktrees" in ROOT.as_posix().lower()
+    )
+    if in_ci_or_evolve_wt:
+        gardener_cmd.append("--repo-only")
+    res_gardener = subprocess.run(gardener_cmd, cwd=ROOT)
+    if res_gardener.returncode != 0:
+        return res_gardener.returncode
 
     # If any gate/tool/hook file changed, run positive & negative gate self-tests
     if any((f.startswith("tools/") or f.startswith(".agents/")) and f.endswith((".py", ".yml", ".json")) for f in files):
@@ -137,7 +150,7 @@ def main() -> int:
         if res_tests.returncode != 0:
             return res_tests.returncode
 
-    # If desktop/src/ changed, run Desktop 20 architecture & TS AST gates + DOM/a11y audit
+    # If desktop/src/ changed, run Desktop 21 architecture & TS AST gates + DOM/a11y audit
     if any(f.startswith("desktop/src/") for f in files):
         res_desk = subprocess.run(
             ["node", str(ROOT / "desktop" / "scripts" / "check-gates.mjs")],

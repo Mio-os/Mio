@@ -2,11 +2,11 @@
   "schemaVersion": 1,
   "description": "100% exhaustive coverage registry for ALL Rust mio-model public types and mio-server HTTP routes. Enforced by tools/full_contract_coverage_gate.py.",
   "summary": {
-    "totalRustModelTypes": 299,
-    "wireTypesGeneratedToTs": 296,
-    "kotlinMappedTypes": 276,
-    "totalRustRoutes": 277,
-    "sharedDualCoreRoutes": 261
+    "totalRustModelTypes": 300,
+    "wireTypesGeneratedToTs": 297,
+    "kotlinMappedTypes": 277,
+    "totalRustRoutes": 279,
+    "sharedDualCoreRoutes": 263
   },
   "modelTypes": {
     "ChatRole": {

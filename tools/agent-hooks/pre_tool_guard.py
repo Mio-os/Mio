@@ -55,8 +55,10 @@ WORKTREE_WRITE_HINT_RE = re.compile(
 GATE_PROTECTED_PREFIXES = (
     "core-rs/clippy.toml",
     "tools/check_docs_and_contracts.py",
+    "tools/doc_and_harness_gardener.py",
     "tools/pre_commit_check.py",
     "tools/test_gates.py",
+    "tools/test_doc_gardener.py",
     "tools/test_qa_v3_gates.py",
     "tools/ast_gate.py",
     "tools/hygiene_gate.py",
