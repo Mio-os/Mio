@@ -67,7 +67,6 @@ fun ServerNodesScreen(
         onSwitchLocal = viewModel::switchToLocal,
         onSwitchNode = viewModel::switchToNode,
         onDeleteNode = viewModel::deleteNode,
-        onToggleRustEngine = viewModel::onToggleRustEngine,
         onToggleLocalServerExposeLan = viewModel::onToggleLocalServerExposeLan,
         onOpenPortEditor = viewModel::openPortEditor,
         onPortTextChange = viewModel::onPortTextChange,
@@ -94,7 +93,6 @@ internal fun ServerNodesScreenContent(
     onSwitchLocal: () -> Unit,
     onSwitchNode: (String) -> Unit,
     onDeleteNode: (String) -> Unit,
-    onToggleRustEngine: (Boolean) -> Unit = {},
     onToggleLocalServerExposeLan: (Boolean) -> Unit = {},
     onOpenPortEditor: () -> Unit = {},
     onPortTextChange: (String) -> Unit = {},
@@ -118,7 +116,7 @@ internal fun ServerNodesScreenContent(
         " · ${formatSandboxBackendLabel(backend)} ($ready)"
     }.orEmpty()
     val localSubtitle = when {
-        uiState.localServer.useRustEngine && uiState.localServer.loopbackUrl.isNotBlank() ->
+        uiState.localServer.rustEngineAvailable && uiState.localServer.loopbackUrl.isNotBlank() ->
             uiState.localServer.loopbackUrl + if (isLocalActive) sandboxSuffix else ""
         isLocalActive -> stringResource(R.string.settings_server_node_active) + sandboxSuffix
         else -> stringResource(R.string.settings_server_node_local_desc)
@@ -149,7 +147,6 @@ internal fun ServerNodesScreenContent(
             LocalNodeServerCard(
                 state = uiState.localServer,
                 busy = uiState.localServerBusy,
-                onSelectRustEngine = onToggleRustEngine,
                 onToggleExposeLan = onToggleLocalServerExposeLan,
                 onOpenPortEditor = onOpenPortEditor,
                 onCopyAddress = onCopyLocalAddress,

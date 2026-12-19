@@ -357,9 +357,7 @@ def _verify_agent_limits(limits: dict[str, int], errors: list[str]) -> None:
         ("Rust DEFAULT_FIRST_BYTE_TIMEOUT", "core-rs/crates/mio-llm/src/retry.rs", r"DEFAULT_FIRST_BYTE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmFirstByteTimeoutSecs"]),
         ("Rust DEFAULT_STREAM_IDLE_TIMEOUT", "core-rs/crates/mio-llm/src/retry.rs", r"DEFAULT_STREAM_IDLE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmStreamIdleTimeoutSecs"]),
         ("Rust RetryPolicy.max_retries", "core-rs/crates/mio-llm/src/retry.rs", r"max_retries:\s*([0-9_]+),", limits["llmMaxRetries"]),
-        ("Kotlin LlmRetryPolicy.MAX_RETRIES", "core/agent/src/main/java/com/mine/mio/core/agent/runtime/LlmRetryPolicy.kt", r"const val MAX_RETRIES\s*=\s*([0-9_]+)", limits["llmMaxRetries"]),
         ("Rust Claude FALLBACK_MAX_TOKENS", "core-rs/crates/mio-llm/src/format/claude.rs", r"FALLBACK_MAX_TOKENS:\s*i32\s*=\s*([0-9_]+)", limits["claudeFallbackMaxTokens"]),
-        ("Kotlin Claude FALLBACK_MAX_TOKENS", "core/network/src/main/java/com/mine/mio/core/network/chat/ClaudeStreamFormat.kt", r"const val FALLBACK_MAX_TOKENS\s*=\s*([0-9_]+)", limits["claudeFallbackMaxTokens"]),
         ("Rust MAX_GREP_LINE_CHARS", "core-rs/crates/mio-tools/src/search.rs", r"MAX_GREP_LINE_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["grepMaxLineChars"]),
         ("Kotlin WorkEnvLimits.MAX_LINE_CHARS", "core/workenv/src/main/java/com/mine/mio/core/workenv/filecore/WorkEnvLimits.kt", r"const val MAX_LINE_CHARS:\s*Int\s*=\s*([0-9_]+)", limits["grepMaxLineChars"]),
     ]
@@ -437,34 +435,9 @@ def _verify_sqlite_tables(tables_spec: dict[str, list[str]], errors: list[str]) 
         errors.append("contractGate: `docs/specs/contracts.json` 缺少 `sqliteTables` 段")
         return
 
-    # mio.db: Rust schema.rs vs Kotlin MioDatabase @Database(entities = [...])
-    mio_db_txt = (
-        ROOT / "core/database/src/commonMain/kotlin/com/mine/mio/core/database/db/MioDatabase.kt"
-    ).read_text(encoding="utf-8")
-    m_ent = re.search(r"entities\s*=\s*\[([^\]]+)\]", mio_db_txt, re.S)
-    mio_classes = set(re.findall(r"([A-Za-z0-9_]+)::class", m_ent.group(1))) if m_ent else set()
-
     compare_sets("Rust mio.db tables", set(tables_spec["mio"]), _extract_rs_tables("core-rs/crates/mio-db/src/schema.rs"), errors)
-    compare_sets(
-        "Kotlin MioDatabase tables",
-        set(tables_spec["mio"]),
-        _extract_kotlin_entity_tables("core/database/src/commonMain/kotlin/com/mine/mio/core/database", mio_classes),
-        errors,
-    )
     compare_sets("Rust knowledge.db tables", set(tables_spec["knowledge"]), _extract_rs_tables("core-rs/crates/mio-knowledge/src/knowledge_schema.rs"), errors)
-    compare_sets(
-        "Kotlin knowledge.db tables",
-        set(tables_spec["knowledge"]),
-        _extract_kotlin_entity_tables("core/knowledge/src/commonMain/kotlin/com/mine/mio/core/knowledge/entity"),
-        errors,
-    )
     compare_sets("Rust memory.db tables", set(tables_spec["memory"]), _extract_rs_tables("core-rs/crates/mio-knowledge/src/memory_format.rs"), errors)
-    compare_sets(
-        "Kotlin memory.db tables",
-        set(tables_spec["memory"]),
-        _extract_kotlin_entity_tables("core/memory/src/commonMain/kotlin/com/mine/mio/core/memory/entity"),
-        errors,
-    )
 
 
 def main() -> int:

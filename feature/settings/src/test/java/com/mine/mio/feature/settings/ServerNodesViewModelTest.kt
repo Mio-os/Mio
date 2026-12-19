@@ -113,14 +113,6 @@ class ServerNodesViewModelTest {
         advanceUntilIdle()
         assertNotEquals(beforeToken, vm.uiState.value.localServer.token)
 
-        vm.onToggleRustEngine(true)
-        advanceUntilIdle()
-        assertTrue(vm.uiState.value.localServer.useRustEngine)
-
-        vm.onToggleRustEngine(false)
-        advanceUntilIdle()
-        assertEquals(false, vm.uiState.value.localServer.useRustEngine)
-
         collectJob.cancel()
     }
 
@@ -163,11 +155,11 @@ class ServerNodesViewModelTest {
         assertEquals("refresh failed", vm.uiState.value.bannerMessage, "init 刷新失败不崩溃且暴露错误横幅")
 
         // 1) 普通异常路径
-        localServer.opError = IllegalStateException("engine boom")
-        vm.onToggleRustEngine(true)
+        localServer.opError = IllegalStateException("lan boom")
+        vm.onToggleLocalServerExposeLan(true)
         advanceUntilIdle()
         assertFalse(vm.uiState.value.localServerBusy)
-        assertEquals("engine boom", vm.uiState.value.bannerMessage)
+        assertEquals("lan boom", vm.uiState.value.bannerMessage)
 
         controller.switchError = IllegalStateException("switch boom")
         vm.switchToNode("n1")
@@ -184,8 +176,8 @@ class ServerNodesViewModelTest {
         assertEquals("probe boom", vm.uiState.value.editor!!.errorMessage)
 
         // 2) 取消路径：CancellationException 也必须经 finally 清理所有忙锁
-        localServer.opError = CancellationException("cancel engine")
-        vm.onToggleRustEngine(true)
+        localServer.opError = CancellationException("cancel lan")
+        vm.onToggleLocalServerExposeLan(true)
         advanceUntilIdle()
         assertFalse(vm.uiState.value.localServerBusy, "取消后 localServerBusy 必须复位")
 
@@ -298,13 +290,6 @@ class ServerNodesViewModelTest {
         private var tokenSeq = 1
         var refreshError: Throwable? = null
         var opError: Throwable? = null
-
-        override suspend fun setRustEngineEnabled(enabled: Boolean): Result<LocalNodeServerState> {
-            opError?.let { throw it }
-            val next = state.value.copy(useRustEngine = enabled)
-            state.value = next
-            return Result.success(next)
-        }
 
         override suspend fun updateConfig(port: Int, exposeLan: Boolean): Result<LocalNodeServerState> {
             opError?.let { throw it }

@@ -1,7 +1,7 @@
 package com.mine.mio.server
 
 import com.mine.mio.core.model.NodeRuntimeMode
-import com.mine.mio.core.repository.security.ApiKeyCipher
+import com.mine.mio.di.ApiKeyCipher
 import java.io.File
 import java.util.Base64
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -29,7 +29,6 @@ class LocalNodeServerConfigStoreTest {
 
         val initial = store.readOrInit()
         assertEquals(NodeRuntimeMode.EMBEDDED, initial.mode)
-        assertTrue(initial.useRustEngine)
         assertEquals(8765, initial.port)
         assertFalse(initial.exposeLan)
         assertEquals("127.0.0.1", initial.bindHost)

@@ -19,34 +19,19 @@ rootProject.name = "Mio"
 
 // ---- 宿主可执行壳 ----
 include(":app")
-include(":server")
 include(":app:baselineprofile") // Baseline Profile 生成模块（2026-10-05 激活：已接线进 :app 依赖，产物并入 release 合并链）
 
-// ---- 领地 1：core/（无头共享内核 = Server 真核，100% 纯 JVM / KMP，零 Android、零 UI、零 DataStore）----
+// ---- 领地 1：core/（客户端契约、协议客户与跨端公共能力；后端真核由 Rust core-rs/ 唯一承载）----
 include(":core:model")
 include(":core:comfy")
 include(":core:domain")
 include(":core:server-api")
-include(":core:database")
-include(":core:knowledge")
-include(":core:memory")
-include(":core:session")
-include(":core:backup")
-include(":core:network")
-include(":core:repository")
-include(":core:agent")
-include(":core:kernel")
-include(":core:runtime")
-include(":core:automation")
 include(":core:tools")
 include(":core:workenv")
 include(":core:device")
 include(":core:plugin")
-include(":core:skill")
 include(":core:browser-core")
-include(":core:server")
 include(":core:remote")
-include(":core:assembly")
 
 // ---- 领地 2：client/（跨 feature 共享 UI 与端侧表现层，Server 绝对禁止依赖）----
 include(":client:designsystem")
@@ -60,11 +45,8 @@ include(":client:highlight")
 include(":client:pets-core")
 include(":client:datastore") // 纯客户端本机 UI 偏好（主题/字体/特效/桌宠/活跃统计）与同步镜像
 
-// ---- 领地 3：platform/android/（Android 宿主机平台适配插头）----
-include(":platform:android:repository-android")
+// ---- 领地 3：platform/android/（Android 宿主机平台适配插头 + 嵌入式 Rust FFI 桥）----
 include(":platform:android:tools-android")
-include(":platform:android:knowledge-android")
-include(":platform:android:plugin-android")
 include(":platform:android:workenv-android")
 include(":platform:android:browser")
 include(":platform:android:mobile")

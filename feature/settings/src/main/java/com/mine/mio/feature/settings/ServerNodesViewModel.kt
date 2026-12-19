@@ -69,27 +69,6 @@ class ServerNodesViewModel(
         }
     }
 
-    fun onToggleRustEngine(enabled: Boolean) {
-        if (!localServerBusy.compareAndSet(false, true)) return
-        viewModelScope.launch {
-            try {
-                localServer.setRustEngineEnabled(enabled)
-                    .onSuccess { bannerMessage.value = null }
-                    .onFailure { err ->
-                        MineLog.w(TAG, "切换内核引擎失败: enabled=$enabled", err)
-                        bannerMessage.value = err.message ?: "切换内核引擎失败"
-                    }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                MineLog.w(TAG, "切换内核引擎异常: enabled=$enabled", e)
-                bannerMessage.value = e.message ?: "切换内核引擎失败"
-            } finally {
-                localServerBusy.value = false
-            }
-        }
-    }
-
     fun onToggleLocalServerExposeLan(exposeLan: Boolean) {
         if (!localServerBusy.compareAndSet(false, true)) return
         val port = localServer.state.value.port

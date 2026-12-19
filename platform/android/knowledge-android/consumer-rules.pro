@@ -1,1 +1,0 @@
--keep class com.mine.mio.core.knowledge.search.ann.USearchJni { native <methods>; }

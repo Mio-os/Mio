@@ -1,6 +1,5 @@
 package com.mine.mio.di
 
-import com.mine.mio.core.repository.di.repositoryModule
 import org.junit.jupiter.api.Test
 import org.koin.core.annotation.KoinInternalApi
 import org.koin.core.module.Module
@@ -70,7 +69,7 @@ class KoinReflectionInjectionGateTest {
             addAll(module.mappings.keys)
             module.includedModules.forEach(::visit)
         }
-        visit(module { includes(appModule, repositoryModule, backendRouterModule) })
+        visit(module { includes(appModule, clientStorageModule, backendRouterModule) })
     }.mapNotNull { it.substringBefore("::").substringBefore("?") }.toSet() +
         // koin-android 在 startKoin(androidContext) 时隐式注册的平台类型——不在任何 module mappings，
         // 静态图看不见但运行期恒可解析（2026-11-10 实证：Context/Application 五处全为此形态）

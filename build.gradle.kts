@@ -113,7 +113,7 @@ tasks.register("lineGate") {
     group = "verification"
     description = "行数门机械校验：生产 .kt ≤600（400 提醒）/ 生产 .rs ≤800（600 提醒，不含 #[cfg(test)]）/ 测试 ≤800"
 
-    val codeRoots = listOf("app", "feature", "core", "client", "platform", "server")
+    val codeRoots = listOf("app", "feature", "core", "client", "platform")
     val rustRoots = listOf("core-rs/crates", "core-rs/platforms")
     val exemptPrefixes = listOf(
         // ops.md §4.1 名册：renderengine vendored（保留上游原包名）
@@ -223,7 +223,7 @@ tasks.register("popoverGate") {
     group = "verification"
     description = "浮层收口门：DropdownMenu 必须与 AppPopover 同文件（禁裸菜单绕过无焦点/拦截层/返回键口径）"
 
-    val codeRoots = listOf("app", "feature", "core", "client", "platform", "server")
+    val codeRoots = listOf("app", "feature", "core", "client", "platform")
     val exemptPrefixes = listOf("client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/")
     val menuRegex = Regex("(?<!Exposed)DropdownMenu\\(")
     val adopter = "AppPopover"
@@ -264,7 +264,7 @@ tasks.register("agentBoundaryGate") {
         val uiImport = Regex("""(?m)^\s*import\s+(androidx\.compose\.|androidx\.activity\.|android\.app\.Activity\b|com\.mine\.mio\.feature\.)""")
         val androidImport = Regex("""(?m)^\s*import\s+android\.""")
 
-        // 1) core/* 与 :server 的完整传递依赖闭包绝不能触碰 client/*、platform/*、feature/*、app
+        // 1) core/* 的完整传递依赖闭包绝不能触碰 client/*、platform/*、feature/*、app
         val headlessSeen = mutableSetOf<String>()
         fun visitHeadless(module: Project) {
             if (!headlessSeen.add(module.path)) return
@@ -274,7 +274,7 @@ tasks.register("agentBoundaryGate") {
                     !module.path.startsWith(":feature:") &&
                     !module.path.startsWith(":app")
             ) {
-                "无头真核/服务端越界依赖客户端或平台模块：${module.path}"
+                "无头契约模块越界依赖客户端或平台模块：${module.path}"
             }
             for (srcDir in listOf("src/main", "src/commonMain", "src/jvmMain")) {
                 val tree = module.fileTree(srcDir) { include("**/*.kt", "**/*.java") }
@@ -293,7 +293,6 @@ tasks.register("agentBoundaryGate") {
                 .flatMap { it.dependencies.withType<ProjectDependency>() }
                 .forEach { visitHeadless(project(it.path)) }
         }
-        visitHeadless(project(":server"))
         subprojects.filter { it.path.startsWith(":core:") }.forEach { visitHeadless(it) }
 
         // 2) feature/* 与 client/* 禁止直连内核/仓储实现，feature/* 之间禁止互依赖

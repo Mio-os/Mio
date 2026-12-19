@@ -65,14 +65,14 @@ class SwitchableAgentInteractions(private val router: BackendRouter) : AgentInte
 
 class SwitchableWorkspaceRebinder(
     private val router: BackendRouter,
-    private val localProvider: () -> WorkspaceRebinder,
+    private val localProvider: (() -> WorkspaceRebinder)? = null,
 ) : WorkspaceRebinder {
     constructor(router: BackendRouter, local: WorkspaceRebinder) : this(router, { local })
 
     override suspend fun bind(sessionId: String, workspaceId: String, projectContext: Boolean) {
         val client = router.current
-        if (!client.isRemote) {
-            localProvider().bind(sessionId, workspaceId, projectContext)
+        if (!client.isRemote && localProvider != null) {
+            localProvider.invoke().bind(sessionId, workspaceId, projectContext)
             return
         }
         val session = client.chat.sessions.getById(sessionId) ?: return
@@ -96,8 +96,8 @@ class SwitchableWorkspaceRebinder(
 
     override suspend fun changeDirectory(sessionId: String, workspaceId: String, path: String): Boolean {
         val client = router.current
-        if (!client.isRemote) {
-            return localProvider().changeDirectory(sessionId, workspaceId, path)
+        if (!client.isRemote && localProvider != null) {
+            return localProvider.invoke().changeDirectory(sessionId, workspaceId, path)
         }
         val session = client.chat.sessions.getById(sessionId) ?: return false
         val inherited = session.config ?: client.chat.config.global()

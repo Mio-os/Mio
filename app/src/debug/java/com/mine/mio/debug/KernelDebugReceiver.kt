@@ -8,70 +8,32 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.util.Base64
 import android.util.Log
-import com.mine.mio.core.domain.api.MioApi
-import com.mine.mio.core.kernel.AgentKernel
-import com.mine.mio.core.kernel.KernelEvent
 import com.mine.mio.core.device.DeviceOpResult
+import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.mobile.VirtualDisplayController
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.Goal
+import com.mine.mio.core.model.ChatSession
 import com.mine.mio.platform.rustcore.AndroidRustHostBridge
 import com.mine.mio.platform.rustcore.MioRustNative
 import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
-import com.mine.mio.server.LocalNodeServerConfigStore
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import kotlinx.coroutines.delay
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.core.context.GlobalContext
 
-// 内核 Debug 广播接收器：不经过 UI，直接从 ADB 调内核全部接口（debug 构建才生效）。
-// 用法：`adb logcat -s KernelDebug` 开着，再 `adb shell am broadcast -a com.mine.mio.DEBUG_*`（各 action 见下方 handle）
+// 内核 Debug 广播接收器：不经过 UI，直接从 ADB 调嵌入式 Rust 内核与 MioApi 接口（debug 构建才生效）。
 class KernelDebugReceiver : BroadcastReceiver() {
 
     companion object {
         const val TAG = "KernelDebug"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        private var eventCollector: kotlinx.coroutines.Job? = null
-
-        fun ensureEventCollector(kernel: AgentKernel) {
-            if (eventCollector?.isActive == true) return
-            eventCollector = scope.launch {
-                kernel.events.collect { event -> logEvent(event) }
-            }
-            Log.i(TAG, "📡 事件流收集器已启动")
-        }
-
-        private fun logEvent(event: KernelEvent) {
-            val sid = event.sessionId.take(8)
-            when (event) {
-                is KernelEvent.TurnStarted -> Log.i(TAG, "▶️ [$sid] TURN_START run=${event.runId.value.take(8)}")
-                is KernelEvent.StepStarted -> Log.i(TAG, "  ⬇️ [$sid] STEP_${event.step}")
-                is KernelEvent.TextDelta -> Log.i(TAG, "  📥 [$sid] TEXT: ${event.text}")
-                is KernelEvent.OutputReady -> Log.i(TAG, "  [$sid] OUTPUT_READY id=${event.outputId} artifacts=${event.artifacts.size}")
-                is KernelEvent.ThinkingDelta -> Log.i(TAG, "  🧠 [$sid] THINK: ${event.text.take(80)}")
-                is KernelEvent.ToolCallStarted -> Log.i(TAG, "  🔧 [$sid] TOOL: ${event.name}(${event.arguments.take(60)})")
-                is KernelEvent.ToolCallResult -> Log.i(TAG, "  🔧 [$sid] RESULT: ${event.name} err=${event.isError} ${event.result.take(80)}")
-                is KernelEvent.StepEnded -> Log.i(TAG, "  ⬆️ [$sid] STEP_${event.step}_END")
-                is KernelEvent.TurnEnded -> Log.i(TAG, "🏁 [$sid] TURN_END messageId=${event.messageId}")
-                is KernelEvent.TurnFailed -> Log.i(TAG, "❌ [$sid] TURN_FAILED ${event.message.take(60)}")
-                is KernelEvent.NodeStarted -> Log.i(TAG, "  🔷 [$sid] NODE_START ${event.name}")
-                is KernelEvent.NodeEnded -> Log.i(TAG, "  🔶 [$sid] NODE_END ${event.name}")
-                is KernelEvent.ActivityStarted -> Log.i(TAG, "  🔌 [$sid] ACTIVITY_START ${event.hookId}/${event.stage}: ${event.label}")
-                is KernelEvent.ActivityEnded -> Log.i(TAG, "  🔌 [$sid] ACTIVITY_END ${event.hookId}/${event.stage}")
-                is KernelEvent.HookExecuted -> Log.i(TAG, "  🪝 [$sid] HOOK ${event.hookId} ${event.event} ${event.outcome} (${event.durationMs}ms)")
-                is KernelEvent.ModelChanged -> Log.i(TAG, "  🔁 [$sid] MODEL ${event.fromModelId.take(12)} → ${event.toModelId.take(12)}")
-                is KernelEvent.PartsSnapshot -> {} // 高频快照，不打日志防刷屏
-                is KernelEvent.PartDeltas -> {} // 高频增量（每 delta 一次），不打日志防刷屏
-                is KernelEvent.LiveStats -> {} // 高频实时统计（每 delta 一次），同上不打
-            }
-        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -81,56 +43,69 @@ class KernelDebugReceiver : BroadcastReceiver() {
         val delivery = goAsync()
         scope.launch {
             try {
-                val action = intent.action ?: ""
-                if (action == "com.mine.mio.DEBUG_RUST_SMOKE") {
-                    runRustSmoke(context)
-                    return@launch
-                }
-                if (action == "com.mine.mio.DEBUG_VIRTUAL_DISPLAY_SMOKE") {
-                    runVirtualDisplaySmoke(context)
-                    return@launch
-                }
-                if (action == "com.mine.mio.DEBUG_SEED_MOCK") {
-                    DebugMockSeeder.seed(context, intent)
-                    return@launch
-                }
-                if (action == "com.mine.mio.DEBUG_HARNESS_INFO") {
-                    DebugMockSeeder.logHarnessInfo()
-                    return@launch
-                }
-                if (action == "com.mine.mio.DEBUG_SET_CLIPBOARD") {
-                    val b64 = intent.getStringExtra("b64")
-                    val text = if (!b64.isNullOrEmpty()) {
-                        String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8)
-                    } else {
-                        intent.getStringExtra("text") ?: ""
+                when (val action = intent.action ?: "") {
+                    "com.mine.mio.DEBUG_RUST_SMOKE" -> runRustSmoke(context)
+                    "com.mine.mio.DEBUG_VIRTUAL_DISPLAY_SMOKE" -> runVirtualDisplaySmoke(context)
+                    "com.mine.mio.DEBUG_SEED_MOCK" -> DebugMockSeeder.seed(context, intent)
+                    "com.mine.mio.DEBUG_HARNESS_INFO" -> DebugMockSeeder.logHarnessInfo()
+                    "com.mine.mio.DEBUG_SET_CLIPBOARD" -> {
+                        val b64 = intent.getStringExtra("b64")
+                        val text = if (!b64.isNullOrEmpty()) {
+                            String(Base64.decode(b64, Base64.DEFAULT), Charsets.UTF_8)
+                        } else {
+                            intent.getStringExtra("text") ?: ""
+                        }
+                        withContext(Dispatchers.Main) {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("mio_qa", text))
+                        }
+                        Log.i(TAG, "✅ SET_CLIPBOARD chars=${text.length}")
                     }
-                    withContext(Dispatchers.Main) {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("mio_qa", text))
+                    "com.mine.mio.DEBUG_SEND_MESSAGE" -> {
+                        val sessionId = intent.getStringExtra("sessionId") ?: ""
+                        val text = intent.getStringExtra("text") ?: ""
+                        if (sessionId.isBlank() || text.isBlank()) {
+                            Log.e(TAG, "❌ 缺少 sessionId 或 text")
+                            return@launch
+                        }
+                        val runId = GlobalContext.get().get<MioApi>().agent.commands
+                            .submitExternal(sessionId, listOf(ChatMessagePart.Text(text)))
+                        Log.i(TAG, "✅ SEND_MESSAGE runId=$runId")
                     }
-                    Log.i(TAG, "✅ SET_CLIPBOARD chars=${text.length}")
-                    return@launch
+                    "com.mine.mio.DEBUG_CREATE_SESSION" -> {
+                        val assistantId = intent.getStringExtra("assistantId") ?: ""
+                        val api = GlobalContext.get().get<MioApi>()
+                        val created = api.chat.sessions.createSession(
+                            ChatSession(id = UUID.randomUUID().toString(), title = "", assistantId = assistantId),
+                        ) { it }
+                        Log.i(TAG, "✅ CREATE_SESSION sessionId=${created.id}")
+                    }
+                    "com.mine.mio.DEBUG_CANCEL" -> {
+                        val sessionId = intent.getStringExtra("sessionId") ?: ""
+                        if (sessionId.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId"); return@launch }
+                        val cancelled = GlobalContext.get().get<MioApi>().agent.commands.cancelSession(sessionId)
+                        Log.i(TAG, if (cancelled) "✅ CANCEL sessionId=$sessionId" else "ℹ️ 没有在飞 run")
+                    }
+                    "com.mine.mio.DEBUG_LIST_ASSISTANTS" -> {
+                        val assistants = GlobalContext.get().get<MioApi>().chat.assistants.assistantsNow()
+                        assistants.forEach { a -> Log.i(TAG, "👤 助手 id=${a.id} name=${a.name}") }
+                    }
+                    "com.mine.mio.DEBUG_GET_TIMELINE" -> {
+                        val sessionId = intent.getStringExtra("sessionId") ?: ""
+                        if (sessionId.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId"); return@launch }
+                        val messages = GlobalContext.get().get<MioApi>().chat.messages.getTimeline(sessionId).messages
+                        messages.takeLast(5).forEach { m ->
+                            val text = m.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }.take(60)
+                            Log.i(TAG, "  ${m.role} id=${m.id.take(8)}: $text")
+                        }
+                    }
+                    else -> Log.w(TAG, "⚠️ 未知 action: $action")
                 }
-                if (action == "com.mine.mio.DEBUG_SEND_MESSAGE") {
-                    val sessionId = intent.getStringExtra("sessionId") ?: ""
-                    val text = intent.getStringExtra("text") ?: ""
-                    if (sessionId.isBlank() || text.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId 或 text"); return@launch }
-                    val runId = GlobalContext.get().get<MioApi>().agent.commands
-                        .submitExternal(sessionId, listOf(ChatMessagePart.Text(text)))
-                    Log.i(TAG, "✅ SEND_MESSAGE runId=$runId")
-                    return@launch
-                }
-                if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(context)) {
-                    Log.w(TAG, "⚠️ 当前运行在嵌入式 Rust 核，跳过仅支持 JVM AgentRuntime 的调试广播：$action")
-                    return@launch
-                }
-                val kernel = GlobalContext.get().get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
-                ensureEventCollector(kernel)
-                handle(action, intent, kernel)
             } catch (e: Exception) {
                 Log.e(TAG, "❌ ${e.message}", e)
-            } finally { delivery.finish() }
+            } finally {
+                delivery.finish()
+            }
         }
     }
 
@@ -227,93 +202,5 @@ class KernelDebugReceiver : BroadcastReceiver() {
         val code = conn.responseCode
         runCatching { conn.inputStream.close() }
         return code
-    }
-
-    private suspend fun handle(action: String, intent: Intent, kernel: AgentKernel) {
-        when (action) {
-            "com.mine.mio.DEBUG_CREATE_SESSION" -> {
-                val assistantId = intent.getStringExtra("assistantId") ?: ""
-                if (assistantId.isBlank()) { Log.e(TAG, "❌ 缺少 assistantId"); return }
-                val sessionId = kernel.createSession(assistantId)
-                if (sessionId != null) {
-                    Log.i(TAG, "✅ CREATE_SESSION sessionId=$sessionId")
-                } else {
-                    Log.e(TAG, "❌ 助手不存在: $assistantId")
-                }
-            }
-
-            "com.mine.mio.DEBUG_SEND_MESSAGE" -> {
-                val sessionId = intent.getStringExtra("sessionId") ?: ""
-                val text = intent.getStringExtra("text") ?: ""
-                if (sessionId.isBlank() || text.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId 或 text"); return }
-                val runId = GlobalContext.get().get<MioApi>().agent.commands
-                    .submitExternal(sessionId, listOf(ChatMessagePart.Text(text)))
-                Log.i(TAG, "✅ SEND_MESSAGE runId=$runId")
-            }
-
-            "com.mine.mio.DEBUG_CANCEL" -> {
-                val sessionId = intent.getStringExtra("sessionId") ?: ""
-                if (sessionId.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId"); return }
-                val cancelled = kernel.cancelSession(sessionId)
-                Log.i(TAG, if (cancelled != null) "✅ CANCEL runId=${cancelled.value.take(8)}" else "ℹ️ 没有在飞 run")
-            }
-
-            "com.mine.mio.DEBUG_STATUS" -> {
-                val sessionId = intent.getStringExtra("sessionId") ?: ""
-                if (sessionId.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId"); return }
-                val view = kernel.observe(sessionId).value
-                Log.i(TAG, "📊 mode=${view.mode} turn=${view.activeTurn} step=${view.activeStep} pending=${view.pendingCount} interrupted=${view.interrupted}")
-            }
-
-            "com.mine.mio.DEBUG_RUNS" -> {
-                val runs = kernel.runs()
-                if (runs.isEmpty()) { Log.i(TAG, "📋 没有 run 记录"); return }
-                runs.takeLast(10).forEach { r ->
-                    Log.i(TAG, "📋 run=${r.runId.value.take(8)} state=${r.state} turn=${r.turn} step=${r.step} result=${r.resultMessageId?.take(8) ?: "null"}")
-                }
-            }
-
-            "com.mine.mio.DEBUG_LIST_ASSISTANTS" -> {
-                val assistants = kernel.listAssistants()
-                if (assistants.isEmpty()) { Log.i(TAG, "📋 没有助手"); return }
-                assistants.forEach { a -> Log.i(TAG, "👤 助手 id=${a.id} name=${a.name}") }
-            }
-
-            "com.mine.mio.DEBUG_LIST_SESSIONS" -> {
-                val assistantId = intent.getStringExtra("assistantId")
-                val sessions = kernel.listSessions(assistantId)
-                if (sessions.isEmpty()) { Log.i(TAG, "📋 没有会话"); return }
-                sessions.forEach { s -> Log.i(TAG, "💬 会话 id=${s.id} title=${s.title.take(20)} type=${s.sessionType} depth=${s.depth}") }
-            }
-
-            "com.mine.mio.DEBUG_GET_TIMELINE" -> {
-                val sessionId = intent.getStringExtra("sessionId") ?: ""
-                if (sessionId.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId"); return }
-                val messages = kernel.getTimeline(sessionId)
-                if (messages.isEmpty()) { Log.i(TAG, "📋 会话没有消息"); return }
-                messages.takeLast(5).forEach { m ->
-                    val text = m.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }.take(60)
-                    Log.i(TAG, "  ${m.role} id=${m.id.take(8)}: $text")
-                }
-            }
-
-            "com.mine.mio.DEBUG_DELETE_SESSION" -> {
-                val sessionId = intent.getStringExtra("sessionId") ?: ""
-                if (sessionId.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId"); return }
-                kernel.deleteSession(sessionId)
-                Log.i(TAG, "✅ DELETE_SESSION $sessionId")
-            }
-
-            "com.mine.mio.DEBUG_SET_GOAL" -> {
-                val sessionId = intent.getStringExtra("sessionId") ?: ""
-                val text = intent.getStringExtra("text") ?: ""
-                val maxTurns = intent.getIntExtra("maxTurns", 10)
-                if (sessionId.isBlank() || text.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId 或 text"); return }
-                kernel.goalFor(sessionId).set(sessionId, Goal(text = text, maxTurns = maxTurns))
-                Log.i(TAG, "✅ SET_GOAL text=$text maxTurns=$maxTurns")
-            }
-
-            else -> Log.w(TAG, "⚠️ 未知 action: $action")
-        }
     }
 }

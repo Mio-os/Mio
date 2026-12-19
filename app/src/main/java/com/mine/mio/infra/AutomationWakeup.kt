@@ -10,9 +10,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import com.mine.mio.core.automation.trigger.TimeTriggerEngine
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.core.runtime.AgentRuntime
 import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
@@ -29,8 +27,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.koin.core.Koin
 import org.koin.core.context.GlobalContext
 
-// 自动化系统级唤醒调度器：AlarmManager（Doze 可穿透）+ 持久化 JobScheduler（跨重启兜底）。
-// 不替代现有 TimeTriggerEngine / AutomationOrchestrator，仅负责在后台或杀进程后把进程叫醒执行 tickNow()。
+// 自动化系统级唤醒调度器：AlarmManager（Doze 可穿透）+ 持久化 JobScheduler（跨重启兜底），
+// 唤醒进程并触发嵌入式 Rust 内核 `/api/v1/automations/tick`。
 internal object AutomationWakeupScheduler {
     const val ACTION_WAKEUP = "com.mine.mio.ACTION_AUTOMATION_WAKEUP"
     private const val ALARM_REQUEST_CODE = 0x415554
@@ -39,13 +37,6 @@ internal object AutomationWakeupScheduler {
     private const val JOB_FLEX_WINDOW_MS = 5 * 60_000L
 
     @Volatile private var lastScheduledAt: Long? = Long.MIN_VALUE
-
-    fun attach(context: Context, engine: TimeTriggerEngine) {
-        val appContext = context.applicationContext
-        engine.setWakeupListener { nextFireAt ->
-            schedule(appContext, nextFireAt)
-        }
-    }
 
     @Synchronized
     fun schedule(context: Context, nextFireAtMs: Long?) {
@@ -93,7 +84,6 @@ internal object AutomationWakeupScheduler {
                 }
             }
         }.onFailure { MineLog.w("AutomationWakeup", "Rust 自动化唤醒 tick 调用失败", it) }
-        // 留出短暂窗口让刚派发的后台协程进入调度，防止系统立即重入 Doze
         delay(500L)
     }
 
@@ -108,7 +98,6 @@ internal object AutomationWakeupScheduler {
     }
 }
 
-// 系统闹钟与开机广播接收器：拉起进程后等待 AgentRuntime 就绪并立即执行一次 TimeTriggerEngine.tickNow()。
 class AutomationWakeupReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
@@ -121,12 +110,7 @@ class AutomationWakeupReceiver : BroadcastReceiver() {
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
                     if (LocalNodeServerConfigStore.isEmbeddedRustFast(appCtx)) {
                         AutomationWakeupScheduler.triggerRustWakeup(koin)
-                        return@withTimeoutOrNull
                     }
-                    if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(appCtx)) return@withTimeoutOrNull
-                    koin.get<AgentRuntime>().awaitReady()
-                    val next = koin.get<TimeTriggerEngine>().tickNow()
-                    AutomationWakeupScheduler.schedule(appCtx, next)
                 }
             } catch (e: Exception) {
                 MineLog.w("AutomationWakeup", "唤醒执行异常", e)
@@ -137,7 +121,6 @@ class AutomationWakeupReceiver : BroadcastReceiver() {
     }
 }
 
-// 持久化 JobService 兜底：进程重启或 Doze 窗口恢复后补偿执行一次定时扫描。
 class AutomationWakeupJob : JobService() {
     private var job: Job? = null
 
@@ -149,12 +132,7 @@ class AutomationWakeupJob : JobService() {
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
                     if (LocalNodeServerConfigStore.isEmbeddedRustFast(appCtx)) {
                         AutomationWakeupScheduler.triggerRustWakeup(koin)
-                        return@withTimeoutOrNull
                     }
-                    if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(appCtx)) return@withTimeoutOrNull
-                    koin.get<AgentRuntime>().awaitReady()
-                    val next = koin.get<TimeTriggerEngine>().tickNow()
-                    AutomationWakeupScheduler.schedule(appCtx, next)
                 }
             } catch (e: Exception) {
                 MineLog.w("AutomationWakeup", "Job 唤醒执行异常", e)

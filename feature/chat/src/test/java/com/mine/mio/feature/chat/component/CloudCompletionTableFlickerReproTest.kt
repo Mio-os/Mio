@@ -34,7 +34,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
-import com.mine.mio.core.repository.di.repositoryModule
 import com.mine.mio.feature.chat.ChatTimelineStore
 import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.LruMap
@@ -82,9 +81,9 @@ class CloudCompletionTableFlickerReproTest {
         val markdown = FinalMarkdownCache(FinalMarkdownDiskStore(files.newFolder()))
         startKoin {
             androidContext(context)
-            modules(repositoryModule, module {
+            modules(module {
                 single { markdown }
-                })
+            })
         }
         compose.mainClock.autoAdvance = false
     }

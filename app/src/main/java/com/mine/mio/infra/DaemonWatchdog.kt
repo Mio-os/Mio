@@ -9,8 +9,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.core.runtime.AgentRuntime
-import com.mine.mio.core.runtime.PluginDaemonRunner
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
 import kotlinx.coroutines.CoroutineScope
@@ -43,7 +41,6 @@ internal object DaemonWatchdogScheduler {
     }
 }
 
-// 开机自启 / 覆盖更新 / 划卡自恢复广播接收器。
 class DaemonBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
@@ -59,11 +56,7 @@ class DaemonBootReceiver : BroadcastReceiver() {
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
                     if (LocalNodeServerConfigStore.isEmbeddedRustFast(appCtx)) {
                         koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
-                        return@withTimeoutOrNull
                     }
-                    if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(appCtx)) return@withTimeoutOrNull
-                    koin.get<AgentRuntime>().awaitReady()
-                    koin.get<PluginDaemonRunner>()
                 }
             } catch (e: Throwable) {
                 MineLog.w("MioDaemon", "开机/自恢复拉起异常：$action", e)
@@ -83,7 +76,6 @@ class DaemonBootReceiver : BroadcastReceiver() {
     }
 }
 
-// 后台巡检 JobService：进程被系统回收或低电量释放后自动唤醒并重建通道与前台服务。
 class DaemonWatchdogJob : JobService() {
     private var job: Job? = null
 
@@ -102,11 +94,7 @@ class DaemonWatchdogJob : JobService() {
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
                     if (LocalNodeServerConfigStore.isEmbeddedRustFast(appCtx)) {
                         koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
-                        return@withTimeoutOrNull
                     }
-                    if (!LocalNodeServerConfigStore.isJvmLocalKernelFast(appCtx)) return@withTimeoutOrNull
-                    koin.get<AgentRuntime>().awaitReady()
-                    koin.get<PluginDaemonRunner>()
                 }
             } catch (e: Throwable) {
                 MineLog.w("MioDaemon", "Watchdog 巡检异常", e)
