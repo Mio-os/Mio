@@ -180,8 +180,7 @@ pub async fn fetch_gemini_voices(
             }
         }
         let resp = http
-            .inner()
-            .get(parsed)
+            .get(parsed.as_str())
             .header("x-goog-api-key", key)
             .timeout(Duration::from_secs(120))
             .send()
@@ -189,11 +188,11 @@ pub async fn fetch_gemini_voices(
             .map_err(|_| "无法连接 Gemini 音色服务".to_string())?;
         if !resp.status().is_success() {
             let code = resp.status().as_u16();
-            let body = resp.text().await.unwrap_or_default();
+            let body = resp.read_error_body().await;
             return Err(gemini_voice_failure_message(code, &body, false));
         }
         let page: Value = resp
-            .json()
+            .json_capped(4 * 1024 * 1024)
             .await
             .map_err(|_| "Gemini 音色响应不完整".to_string())?;
         if let Some(arr) = page.get("voices").and_then(Value::as_array) {
@@ -271,7 +270,6 @@ pub async fn replicate_gemini_voice_http(
     });
     let url = format!("{base}/v1beta/voices");
     let resp = http
-        .inner()
         .post(&url)
         .header("x-goog-api-key", key)
         .timeout(Duration::from_secs(120))
@@ -284,12 +282,16 @@ pub async fn replicate_gemini_voice_http(
     if code >= 500 || code == 408 {
         return Err(GeminiReplicateError::Unconfirmed);
     }
-    let body = resp.text().await.unwrap_or_default();
     if !status.is_success() {
+        let body = resp.read_error_body().await;
         return Err(GeminiReplicateError::Failed(gemini_voice_failure_message(
             code, &body, true,
         )));
     }
+    let body = resp
+        .text_capped(2 * 1024 * 1024)
+        .await
+        .map_err(|_| GeminiReplicateError::Unconfirmed)?;
     let val: Value = serde_json::from_str(&body).map_err(|_| GeminiReplicateError::Unconfirmed)?;
     let obj = val.as_object().ok_or(GeminiReplicateError::Unconfirmed)?;
     let mut voice = parse_gemini_voice_obj(obj).map_err(|_| GeminiReplicateError::Unconfirmed)?;
