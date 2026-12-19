@@ -27,7 +27,14 @@ fun toolCoreModule(
     cacheDir: Scope.() -> File,
 ): Module = module {
     // get() = core:network 注册的共享 OkHttpClient（按类型取，无模块依赖）。
-    single<McpOAuthCoordinator>(named("local_backend")) { McpOAuthCoordinatorImpl(get(), get(localQualifier)) }
+    single<McpOAuthCoordinator>(named("local_backend")) {
+        val servers = getOrNull<com.mine.mio.core.domain.repository.McpServerRepository>(localQualifier)
+        McpOAuthCoordinatorImpl(
+            http = get(),
+            settings = get(localQualifier),
+            serverUrlForId = { serverId -> servers?.getById(serverId)?.url?.trim()?.takeIf { it.isNotEmpty() } },
+        )
+    }
     single<McpOAuthCoordinator> { get<McpOAuthCoordinator>(named("local_backend")) }
     single { McpBackgroundTaskManager(sink = getOrNull()) }
     single { MediaJobProvider(videos = get(localQualifier), comfyImages = get(localQualifier), sink = getOrNull()) }

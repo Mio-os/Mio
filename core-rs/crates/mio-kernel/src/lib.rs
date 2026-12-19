@@ -79,6 +79,7 @@ pub use node_stores::{
 };
 pub use mio_knowledge::{validate_knowledge_base, validate_memory_file_name, KnowledgeError};
 pub use mio_llm::{validate_http_url, validate_optional_http_url};
+pub use mio_plugin::PLUGIN_UI_DISABLED_PREFIX;
 pub use mio_prompt::validate_regex_pattern;
 pub use runner::{now_epoch_ms, ActiveReplyState, ChatTurnRunner, TurnOutcome, TurnSpec};
 pub use subagent::{SubagentManager, MAX_SUBAGENT_DEPTH};

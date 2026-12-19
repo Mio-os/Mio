@@ -741,7 +741,10 @@ mod tests {
         db.upsert_server_setting(NS_USER_PROFILE, "persona", "喜欢简洁大白话").unwrap();
         db.upsert_server_setting(NS_TOOL_SETTINGS, KEY_VERCEL_GATEWAY, "vck_jvm_123").unwrap();
         db.upsert_server_setting(NS_TOOL_SETTINGS, KEY_MCP_LONG_TASK, r#"["srv-1"]"#).unwrap();
-        let enc_oauth = db.cipher().encrypt(r#"{"access_token":"tok_abc"}"#);
+        let enc_oauth = db
+            .cipher()
+            .try_encrypt(r#"{"access_token":"tok_abc"}"#)
+            .unwrap();
         let oauth_json = serde_json::json!({ "srv-1": enc_oauth }).to_string();
         db.upsert_server_setting(NS_TOOL_SETTINGS, KEY_MCP_OAUTH_TOKENS, &oauth_json)
             .unwrap();

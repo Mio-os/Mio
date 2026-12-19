@@ -21,16 +21,21 @@ import com.mine.mio.core.model.KnowledgeDocumentStatus
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -175,8 +180,8 @@ class KnowledgeDocumentLifecycleTest {
 
     @Test
     fun roomKnowledgeDatabaseOpensRustSchemaAndCoexistsWithFts5(@TempDir tempDir: File) = runBlocking {
-        val schemaRs = File("../../core-rs/crates/mio-knowledge/src/knowledge_db.rs")
-        assertTrue(schemaRs.isFile, "knowledge_db.rs not found at ${schemaRs.absolutePath}")
+        val schemaRs = File("../../core-rs/crates/mio-knowledge/src/knowledge_schema.rs")
+        assertTrue(schemaRs.isFile, "knowledge_schema.rs not found at ${schemaRs.absolutePath}")
         val src = schemaRs.readText()
         val ddlMatch = Regex("""const SCHEMA_SQL: &str = r#"([\s\S]*?)"#;""").find(src)
         val rustDdl = requireNotNull(ddlMatch?.groupValues?.get(1))
@@ -220,6 +225,45 @@ class KnowledgeDocumentLifecycleTest {
             assertEquals(1, roomDb.knowledgeChunkDao().getByDoc("doc_jvm").size)
         } finally {
             roomDb.close()
+        }
+    }
+
+    @Test
+    fun cancellingLazyFts4InitDoesNotPoisonInitializedDbsAndNextSearchSucceeds(@TempDir tempDir: File) = runBlocking {
+        // Fresh Room DB WITHOUT KnowledgeFtsIndex.callback() so knowledge_chunk_fts does NOT exist yet
+        val lazyDb = Room.databaseBuilder<KnowledgeDatabase>(name = File(tempDir, "lazy_fts_cancel.db").absolutePath)
+            .setDriver(BundledSQLiteDriver())
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .build()
+        try {
+            lazyDb.knowledgeBaseDao().upsert(KnowledgeBaseEntity("kb1", "LazyKB", embeddingModelId = model.id))
+            lazyDb.knowledgeDocumentDao().insert(
+                KnowledgeDocumentEntity("doc1", "kb1", "manual.txt", "text/plain", 32, 1, "READY", "", 1000L),
+            )
+            lazyDb.knowledgeChunkDao().insertAll(
+                listOf(KnowledgeChunkEntity("chk_cancel_1", "doc1", "kb1", "sentinel_token_xyz987", null, null, null, 1001L)),
+            )
+
+            // First call runs under an already-cancelled Job -> must rethrow CancellationException and NOT poison initializedDbs
+            val cancelledJob = Job().apply { cancel() }
+            assertThrows(CancellationException::class.java) {
+                runBlocking {
+                    withContext(cancelledJob) {
+                        KnowledgeFtsIndex.ensureInitialized(lazyDb)
+                    }
+                }
+            }
+            assertFalse(
+                KnowledgeFtsIndex.isInitializedForTest(lazyDb),
+                "取消懒初始化后绝不可将 db 永久留在 initializedDbs 中",
+            )
+
+            // Subsequent search must lazily initialize FTS4, backfill existing chunk, and return hit
+            val hits = KnowledgeFtsIndex.search(lazyDb, "kb1", "sentinel_token_xyz987", limit = 5)
+            assertEquals(listOf("chk_cancel_1"), hits.map { it.first })
+            assertTrue(KnowledgeFtsIndex.isInitializedForTest(lazyDb))
+        } finally {
+            lazyDb.close()
         }
     }
 

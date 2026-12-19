@@ -14,12 +14,23 @@ import java.util.zip.ZipInputStream
  */
 internal object NodeArchiveExtractor {
 
-    fun extractZip(archive: File, destRoot: File) {
+    fun extractZip(
+        archive: File,
+        destRoot: File,
+        maxEntries: Int = MAX_ENTRIES,
+        maxTotalBytes: Long = MAX_TOTAL_BYTES,
+    ) {
         destRoot.mkdirs()
         val rootCanon = destRoot.canonicalFile
+        var entryCount = 0
+        var totalBytes = 0L
+        val buf = ByteArray(16 * 1024)
         ZipInputStream(archive.inputStream().buffered()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
+                if (++entryCount > maxEntries) {
+                    throw PluginSandboxException("Node.js 归档条目数超过上限（$maxEntries）")
+                }
                 val rel = normalizeEntryPath(entry.name)
                 if (rel != null) {
                     val target = safeResolve(rootCanon, rel)
@@ -27,7 +38,7 @@ internal object NodeArchiveExtractor {
                         target.mkdirs()
                     } else {
                         target.parentFile?.mkdirs()
-                        FileOutputStream(target).use { out -> zip.copyTo(out) }
+                        totalBytes = copyZipEntryBounded(zip, target, buf, totalBytes, maxTotalBytes)
                     }
                 }
                 zip.closeEntry()
@@ -36,7 +47,34 @@ internal object NodeArchiveExtractor {
         }
     }
 
-    fun extractTarGz(archive: File, destRoot: File) {
+    private fun copyZipEntryBounded(
+        zip: ZipInputStream,
+        target: File,
+        buf: ByteArray,
+        currentTotal: Long,
+        maxTotalBytes: Long,
+    ): Long {
+        var total = currentTotal
+        FileOutputStream(target).use { out ->
+            while (true) {
+                val n = zip.read(buf)
+                if (n < 0) break
+                if (n.toLong() > maxTotalBytes - total) {
+                    throw PluginSandboxException("Node.js 归档解压总大小超过上限（$maxTotalBytes bytes）")
+                }
+                total += n
+                out.write(buf, 0, n)
+            }
+        }
+        return total
+    }
+
+    fun extractTarGz(
+        archive: File,
+        destRoot: File,
+        maxEntries: Int = MAX_ENTRIES,
+        maxTotalBytes: Long = MAX_TOTAL_BYTES,
+    ) {
         destRoot.mkdirs()
         val rootCanon = destRoot.canonicalFile
         archive.inputStream().buffered().use { raw ->
@@ -47,9 +85,14 @@ internal object NodeArchiveExtractor {
                 var longLink: String? = null
                 var paxPath: String? = null
                 var paxLink: String? = null
+                var entryCount = 0
+                var totalBytes = 0L
 
                 while (readBlock(gz, block)) {
                     if (block.all { it == 0.toByte() }) break
+                    if (++entryCount > maxEntries) {
+                        throw PluginSandboxException("Node.js tar 归档条目数超过上限（$maxEntries）")
+                    }
                     verifyChecksum(block)
                     val magic = ascii(block, 257, 6)
                     val prefix = if (magic.startsWith("ustar")) ascii(block, 345, 155) else ""
@@ -57,15 +100,21 @@ internal object NodeArchiveExtractor {
                     val rawLink = ascii(block, 157, 100)
                     val type = block[156].toInt().let { if (it == 0) '0' else it.toChar() }
                     val size = parseOctal(block, 124, 12)
+                    if (size < 0L) throw PluginSandboxException("Node.js tar 归档条目大小非法（$size）")
+                    if (size > maxTotalBytes - totalBytes) {
+                        throw PluginSandboxException("Node.js tar 归档解压总大小超过上限（$maxTotalBytes bytes）")
+                    }
                     val mode = parseOctal(block, 100, 8).toInt()
 
                     when (type) {
                         'L' -> {
                             longName = readTextPayload(gz, size).trimEnd('\u0000')
+                            totalBytes += size
                             continue
                         }
                         'K' -> {
                             longLink = readTextPayload(gz, size).trimEnd('\u0000')
+                            totalBytes += size
                             continue
                         }
                         'x', 'X' -> {
@@ -73,10 +122,12 @@ internal object NodeArchiveExtractor {
                                 if (k == "path") paxPath = v
                                 if (k == "linkpath") paxLink = v
                             }
+                            totalBytes += size
                             continue
                         }
                         'g' -> {
                             skipEntryData(gz, size, buf)
+                            totalBytes += size
                             continue
                         }
                     }
@@ -88,6 +139,7 @@ internal object NodeArchiveExtractor {
                     val rel = normalizeEntryPath(name)
                     if (rel == null) {
                         skipEntryData(gz, size, buf)
+                        totalBytes += size
                         continue
                     }
                     val target = safeResolve(rootCanon, rel)
@@ -112,6 +164,7 @@ internal object NodeArchiveExtractor {
                         }
                         else -> skipEntryData(gz, size, buf)
                     }
+                    totalBytes += size
                 }
             }
         }
@@ -230,7 +283,7 @@ internal object NodeArchiveExtractor {
     }
 
     private fun readTextPayload(input: InputStream, size: Long): String {
-        if (size > 1L shl 20) throw PluginSandboxException("tar 扩展头过大")
+        if (size < 0L || size > (1L shl 20)) throw PluginSandboxException("tar 扩展头大小非法（$size）")
         val bytes = ByteArray(size.toInt())
         readFully(input, bytes, 0, bytes.size)
         skipPadding(input, size)
@@ -269,4 +322,6 @@ internal object NodeArchiveExtractor {
         String(b, offset, len, Charsets.UTF_8).trimEnd('\u0000', ' ')
 
     private const val TAR_BLOCK = 512
+    internal const val MAX_ENTRIES = 10_000
+    internal const val MAX_TOTAL_BYTES = 512L * 1024L * 1024L
 }

@@ -205,18 +205,21 @@ async fn file_raw(
     }
 }
 
-const FILE_RAW_CSP_HEADER: &str = "default-src 'none'; sandbox";
+pub(crate) const FILE_RAW_CSP_HEADER: &str = "default-src 'none'; sandbox";
 
-/// 防止 `/api/v1/files/raw` 在 Web Cookie 同源鉴权下成为 Stored XSS 载体：
-/// 对 HTML/SVG/XML/JS 等可执行脚本 MIME 强制降级为 `application/octet-stream` + `attachment`。
-fn resolve_safe_raw_file_headers(raw_mime: &str) -> (&str, bool) {
+/// 防止 `/api/v1/files/raw` 与 `/api/v1/workenvs/{id}/files/raw` 在 Web Cookie 同源鉴权下成为 Stored XSS 载体：
+/// 对 HTML/SVG/XML/JS/PDF 及兜底二进制流（`application/octet-stream`）强制降级为 `application/octet-stream` + `attachment`。
+pub(crate) fn resolve_safe_raw_file_headers(raw_mime: &str) -> (&str, bool) {
     let base = raw_mime.split(';').next().unwrap_or("").trim();
     let lc = base.to_ascii_lowercase();
-    let active_scriptable = lc.contains("html")
+    let force_download = base.is_empty()
+        || lc == "application/pdf"
+        || lc == "application/octet-stream"
+        || lc.contains("html")
         || lc.contains("svg")
         || lc.contains("xml")
         || lc.contains("script");
-    if active_scriptable || base.is_empty() {
+    if force_download {
         ("application/octet-stream", true)
     } else {
         (base, false)

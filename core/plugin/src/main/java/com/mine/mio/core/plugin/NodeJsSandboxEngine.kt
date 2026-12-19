@@ -15,7 +15,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.BufferedReader
 import java.io.BufferedWriter
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
@@ -103,11 +105,9 @@ class NodeJsSandboxEngine private constructor(
 
         val rpcScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val writeLock = Any()
-        val errText = StringBuilder()
+        val errBuf = BoundedStderrBuffer()
         val errJob = rpcScope.launch {
-            runSuspendCatching {
-                proc.errorStream.bufferedReader(Charsets.UTF_8).use { errText.append(it.readText()) }
-            }
+            runSuspendCatching { errBuf.drainFrom(proc.errorStream) }
         }
         try {
             return withTimeout(timeoutMs) {
@@ -161,7 +161,7 @@ class NodeJsSandboxEngine private constructor(
                             }
                             proc.waitFor()
                             if (!finished) {
-                                val stderr = errText.toString().trim()
+                                val stderr = errBuf.snapshot()
                                 val msg = stderr.ifEmpty { "Node.js 沙箱进程异常退出（exit=${proc.exitValue()}）" }
                                 throw PluginSandboxException("插件脚本执行失败（$scriptName）：$msg")
                             }
@@ -265,5 +265,44 @@ class NodeJsSandboxEngine private constructor(
             "if(resp.ok)item.resolve(resp.value===undefined?null:resp.value);" +
             "else item.reject(new Error(resp.error||'宿主桥调用失败'));" +
             "});"
+    }
+}
+
+// 线程安全的有界子进程 stderr 排空器：持续读空管道避免子进程写满阻塞，同时仅保留前 64 KiB 杜绝 console.error 死循环打爆宿主堆内存。
+internal class BoundedStderrBuffer(
+    private val maxBytes: Int = MAX_STDERR_BYTES,
+) {
+    private val lock = Any()
+    private val out = ByteArrayOutputStream(minOf(maxBytes, 4096))
+    private var truncated = false
+
+    fun drainFrom(stream: InputStream) {
+        val chunk = ByteArray(4096)
+        stream.use { input ->
+            while (true) {
+                val n = input.read(chunk)
+                if (n < 0) break
+                if (n == 0) continue
+                synchronized(lock) {
+                    val remaining = maxBytes - out.size()
+                    if (remaining > 0) {
+                        val take = minOf(n, remaining)
+                        out.write(chunk, 0, take)
+                        if (take < n) truncated = true
+                    } else {
+                        truncated = true
+                    }
+                }
+            }
+        }
+    }
+
+    fun snapshot(): String = synchronized(lock) {
+        val text = out.toByteArray().toString(Charsets.UTF_8).trim()
+        if (truncated && text.isNotEmpty()) "$text\n...(stderr 超过 ${maxBytes / 1024} KiB 已截断)" else text
+    }
+
+    companion object {
+        const val MAX_STDERR_BYTES = 64 * 1024
     }
 }

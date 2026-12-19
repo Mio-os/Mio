@@ -11,6 +11,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.File
+import java.io.IOException
+import java.nio.file.FileVisitOption
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.util.EnumSet
 import java.util.zip.ZipInputStream
 
 // 插件管理器：目录扫描 / staging 安装门 / 启停卸载 / zip 暂存 / 生成区扫描 / 私有配置与 KV。
@@ -213,7 +223,12 @@ class PluginManager(
             throw PluginException("插件安装目录越界：${manifest.id}")
         }
         tmp.deleteRecursively()
-        stagingDir.copyRecursively(tmp)
+        try {
+            copyDirRejectingSymlinks(stagingDir, tmp)
+        } catch (e: Throwable) {
+            tmp.deleteRecursively()
+            throw e
+        }
         target.deleteRecursively()
         if (!tmp.renameTo(target)) {
             tmp.deleteRecursively()
@@ -370,6 +385,51 @@ class PluginManager(
 
     override suspend fun invokeUiAction(pluginId: String, fn: String, args: JsonObject): kotlinx.serialization.json.JsonElement =
         invokePluginUiAction(this, _plugins.value.firstOrNull { it.manifest.id == pluginId }, fn, args)
+
+    private fun copyDirRejectingSymlinks(source: File, dest: File) {
+        val sourcePath = source.toPath()
+        val sourceAttrs = Files.readAttributes(sourcePath, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        if (sourceAttrs.isSymbolicLink || sourceAttrs.isOther || Files.isSymbolicLink(sourcePath)) {
+            throw PluginException("插件源目录禁止为符号链接或挂载点：${source.name}")
+        }
+        val sourceReal = sourcePath.toRealPath()
+        val destPath = dest.toPath()
+        Files.walkFileTree(
+            sourcePath,
+            EnumSet.noneOf(FileVisitOption::class.java),
+            Int.MAX_VALUE,
+            object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (attrs.isSymbolicLink || attrs.isOther || Files.isSymbolicLink(dir) ||
+                        !dir.toRealPath().startsWith(sourceReal)
+                    ) {
+                        throw PluginException("插件目录禁止包含符号链接或挂载点：${sourcePath.relativize(dir)}")
+                    }
+                    Files.createDirectories(destPath.resolve(sourcePath.relativize(dir)))
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (attrs.isSymbolicLink || attrs.isOther || Files.isSymbolicLink(file) ||
+                        !file.toRealPath().startsWith(sourceReal)
+                    ) {
+                        throw PluginException("插件目录禁止包含符号链接或挂载点：${sourcePath.relativize(file)}")
+                    }
+                    if (!attrs.isRegularFile) {
+                        throw PluginException("插件目录包含不支持的特殊文件：${sourcePath.relativize(file)}")
+                    }
+                    val targetFile = destPath.resolve(sourcePath.relativize(file))
+                    targetFile.parent?.let(Files::createDirectories)
+                    Files.copy(file, targetFile, StandardCopyOption.REPLACE_EXISTING)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                    throw PluginException("复制插件文件失败（${sourcePath.relativize(file)}）：${exc.message ?: exc.javaClass.simpleName}")
+                }
+            },
+        )
+    }
 
     private fun readState(): PluginState = try {
         val f = File(pluginsDir, STATE_FILE)

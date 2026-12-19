@@ -628,12 +628,12 @@ impl Tool for BrowserScreenshotTool {
         let ext_upper = cap.ext.to_ascii_uppercase();
         let byte_len = cap.bytes.len();
         if let Some((save_path, dest)) = resolved_save {
-            if let Err(err) = dest
-                .parent()
-                .map(std::fs::create_dir_all)
-                .transpose()
-                .and_then(|_| std::fs::write(&dest, &cap.bytes))
-            {
+            if let Some(parent) = dest.parent() {
+                if let Err(err) = tokio::fs::create_dir_all(parent).await {
+                    return ToolResult::err(format!("保存截图至 {save_path} 失败：{err}"));
+                }
+            }
+            if let Err(err) = tokio::fs::write(&dest, &cap.bytes).await {
                 return ToolResult::err(format!("保存截图至 {save_path} 失败：{err}"));
             }
             let dest_str = dest.to_string_lossy().to_string();

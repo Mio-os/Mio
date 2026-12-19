@@ -3,10 +3,12 @@ package com.mine.mio.core.repository
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.attachment.filekind.FileClassifier
 import com.mine.mio.core.domain.attachment.filekind.FileKind
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.repository.NodeFileRepository
 import com.mine.mio.core.model.NodeFileStat
 import com.mine.mio.core.model.NodeFileText
+import com.mine.mio.core.model.log.MineLog
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URI
@@ -80,7 +82,11 @@ class NodeFileRepositoryImpl(
         val baseRoots = buildList {
             add(File(filesDir, AttachmentRepository.UploadDirName))
             add(File(filesDir, "workenv"))
-            addAll(runCatching { allowedRootsProvider() }.getOrDefault(emptyList()))
+            addAll(
+                runSuspendCatching { allowedRootsProvider() }
+                    .onFailure { MineLog.w("NodeFileRepository", "读取允许的文件根目录列表失败", it) }
+                    .getOrDefault(emptyList()),
+            )
         }
         val targetPath = target.path
         return baseRoots.any { root ->

@@ -14,6 +14,7 @@ import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.tools.local.resolvePermittedImage
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
@@ -130,25 +131,30 @@ internal class GoogleLensTool(
         if (b64 != null) {
             return runCatching { Base64.getMimeDecoder().decode(b64) }
                 .getOrNull()
-                ?.takeIf { it.isNotEmpty() && it.size <= MAX_LOCAL_BYTES }
+                ?.takeIf { it.isNotEmpty() && it.size <= MAX_LOCAL_BYTES && isSupportedImageMagic(it) }
         }
-        val permitted = resolvePermittedImage(source, bases, call)
-        if (permitted != null && permitted.isFile && permitted.length() in 1..MAX_LOCAL_BYTES) {
-            return runCatching { permitted.readBytes() }.getOrNull()
-        }
-        val trimmed = source.trim()
-        if (trimmed.isEmpty()) return null
-        val candidates = buildList {
-            add(File(trimmed))
-            bases.forEach { base -> add(File(base, trimmed)) }
-        }
-        for (f in candidates) {
-            if (f.isFile && f.length() in 1..MAX_LOCAL_BYTES) {
-                runCatching { f.readBytes() }.getOrNull()?.let { return it }
+        val permitted = resolvePermittedImage(source, bases, call) ?: return null
+        if (!permitted.isFile || permitted.length() !in 1..MAX_LOCAL_BYTES) return null
+        val bytes = readBoundedBytes(permitted, MAX_LOCAL_BYTES.toInt()) ?: return null
+        return bytes.takeIf(::isSupportedImageMagic)
+    }
+
+    private fun readBoundedBytes(file: File, maxBytes: Int): ByteArray? = runCatching {
+        val out = ByteArrayOutputStream(minOf(file.length().coerceAtLeast(0L), maxBytes.toLong()).toInt())
+        val buf = ByteArray(8 * 1024)
+        var total = 0
+        file.inputStream().use { input ->
+            while (true) {
+                val want = minOf(buf.size, maxBytes + 1 - total)
+                val n = input.read(buf, 0, want)
+                if (n < 0) break
+                total += n
+                if (total > maxBytes) return null
+                out.write(buf, 0, n)
             }
         }
-        return null
-    }
+        out.toByteArray()
+    }.getOrNull()
 
     private fun base64Of(source: String): String? {
         val s = source.trim()
@@ -169,8 +175,52 @@ internal class GoogleLensTool(
 
     private fun fail(message: String): ToolResultContent = ToolResultContent("❌ $message", isError = true)
 
-    private companion object {
+    internal companion object {
         const val MAX_LOCAL_BYTES = 8L * 1024 * 1024
         val BASE64_RE = Regex("^[A-Za-z0-9+/]+={0,2}$")
+
+        // 严格魔数校验：仅放行 PNG / JPEG / GIF / WebP / BMP / AVIF，杜绝将文本/密钥文件伪装成图片上传外泄。
+        fun isSupportedImageMagic(bytes: ByteArray): Boolean =
+            isPng(bytes) || isJpeg(bytes) || isGif(bytes) || isWebp(bytes) || isBmp(bytes) || isAvif(bytes)
+
+        private fun isPng(b: ByteArray): Boolean = b.size >= 8 &&
+            b[0] == 0x89.toByte() && b[1] == 0x50.toByte() && b[2] == 0x4E.toByte() && b[3] == 0x47.toByte() &&
+            b[4] == 0x0D.toByte() && b[5] == 0x0A.toByte() && b[6] == 0x1A.toByte() && b[7] == 0x0A.toByte()
+
+        private fun isJpeg(b: ByteArray): Boolean = b.size >= 3 &&
+            b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() && b[2] == 0xFF.toByte()
+
+        private fun isGif(b: ByteArray): Boolean = b.size >= 6 &&
+            (matchesAscii(b, 0, "GIF87a") || matchesAscii(b, 0, "GIF89a"))
+
+        private fun isWebp(b: ByteArray): Boolean = b.size >= 12 &&
+            matchesAscii(b, 0, "RIFF") && matchesAscii(b, 8, "WEBP")
+
+        private fun isBmp(b: ByteArray): Boolean = b.size >= 2 &&
+            b[0] == 0x42.toByte() && b[1] == 0x4D.toByte()
+
+        private fun isAvif(b: ByteArray): Boolean {
+            if (b.size < 12 || !matchesAscii(b, 4, "ftyp")) return false
+            if (matchesAscii(b, 8, "avif") || matchesAscii(b, 8, "avis")) return true
+            val boxSize = ((b[0].toInt() and 0xFF) shl 24) or
+                ((b[1].toInt() and 0xFF) shl 16) or
+                ((b[2].toInt() and 0xFF) shl 8) or
+                (b[3].toInt() and 0xFF)
+            val limit = minOf(b.size, if (boxSize >= 16) boxSize else b.size)
+            var offset = 16
+            while (offset + 4 <= limit) {
+                if (matchesAscii(b, offset, "avif") || matchesAscii(b, offset, "avis")) return true
+                offset += 4
+            }
+            return false
+        }
+
+        private fun matchesAscii(bytes: ByteArray, offset: Int, expected: String): Boolean {
+            if (offset + expected.length > bytes.size) return false
+            for (i in expected.indices) {
+                if ((bytes[offset + i].toInt() and 0xFF) != expected[i].code) return false
+            }
+            return true
+        }
     }
 }

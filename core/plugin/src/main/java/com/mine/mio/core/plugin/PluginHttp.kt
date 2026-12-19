@@ -190,6 +190,7 @@ object PluginHttp {
     private fun executeWithUrlConnection(request: PluginHttpRequest): PluginHttpResponse {
         var currentUri = validateHttpUrl(request.url, request.allowedDomains)
         var currentMethod = request.method
+        var currentHeaders = request.headers
         val hasMultipart = request.multipart.isNotEmpty()
         val hasBody = (request.body != null || request.resolvedBody != null) && currentMethod != "GET" && currentMethod != "HEAD"
         val boundary = if (hasMultipart) "----MioBoundary${UUID.randomUUID().toString().replace("-", "")}" else ""
@@ -201,7 +202,7 @@ object PluginHttp {
                 requestMethod = currentMethod
                 connectTimeout = request.timeoutMs
                 readTimeout = request.timeoutMs
-                request.headers.forEach { (k, v) ->
+                currentHeaders.forEach { (k, v) ->
                     if (!hasMultipart || !k.equals("Content-Type", ignoreCase = true)) {
                         setRequestProperty(k, v)
                     }
@@ -212,7 +213,7 @@ object PluginHttp {
                         setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
                     } else if (hasBody) {
                         doOutput = true
-                        if (request.headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+                        if (currentHeaders.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
                             setRequestProperty("Content-Type", if (request.resolvedBody != null) "application/octet-stream" else "application/json")
                         }
                         request.resolvedBody?.let { setFixedLengthStreamingMode(it.length) }
@@ -243,6 +244,9 @@ object PluginHttp {
                             throw PluginException("重定向地址非法：$loc")
                         }
                         validateHttpUrl(nextUri.toString(), request.allowedDomains)
+                        if (!sameOrigin(currentUri, nextUri)) {
+                            currentHeaders = stripCrossOriginHeaders(currentHeaders)
+                        }
                         currentUri = nextUri
                         if (code == 303 || ((code == 301 || code == 302) && currentMethod == "POST")) {
                             currentMethod = "GET"
@@ -269,6 +273,24 @@ object PluginHttp {
                 conn.disconnect()
             }
         }
+    }
+
+    fun sameOrigin(a: URI, b: URI): Boolean =
+        a.scheme.equals(b.scheme, ignoreCase = true) &&
+            a.host.equals(b.host, ignoreCase = true) &&
+            effectivePort(a) == effectivePort(b)
+
+    fun stripCrossOriginHeaders(headers: Map<String, String>): Map<String, String> =
+        headers.filterKeys { k ->
+            !k.equals("Authorization", ignoreCase = true) &&
+                !k.equals("Cookie", ignoreCase = true) &&
+                !k.equals("Proxy-Authorization", ignoreCase = true)
+        }
+
+    private fun effectivePort(uri: URI): Int = when {
+        uri.port > 0 -> uri.port
+        uri.scheme.equals("https", ignoreCase = true) -> 443
+        else -> 80
     }
 
     private fun writeMultipart(

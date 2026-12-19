@@ -5,7 +5,8 @@ import com.mine.mio.core.model.log.MineLog
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.InetAddress
+import java.net.URI
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -292,12 +293,44 @@ class ManagedNodeRuntime(
             null
         }
 
+        internal fun validateDownloadUrl(rawUrl: String): URI {
+            val uri = try {
+                URI(rawUrl)
+            } catch (_: Throwable) {
+                throw PluginSandboxException("Node.js 下载地址非法：$rawUrl")
+            }
+            val scheme = uri.scheme?.lowercase().orEmpty()
+            if (scheme != "https") {
+                throw PluginSandboxException("Node.js 归档下载仅允许 https 协议（拒绝降级/非法协议：$rawUrl）")
+            }
+            val host = uri.host?.trim()?.lowercase()?.trim('[', ']')?.trimEnd('.').orEmpty()
+            if (host.isEmpty()) throw PluginSandboxException("Node.js 下载地址缺少合法主机名：$rawUrl")
+            if (PluginNetworkGuard.isMetadataHostName(host) || PluginNetworkGuard.isLocalHostName(host)) {
+                throw PluginSandboxException("SSRF 防护拦截：禁止从本地/保留域名下载 Node.js（$host）")
+            }
+            val addrs = try {
+                InetAddress.getAllByName(host)
+            } catch (e: Throwable) {
+                throw PluginSandboxException("SSRF 防护拦截：Node.js 下载域名解析失败（$host：${e.message ?: e.javaClass.simpleName}）")
+            }
+            if (addrs.isEmpty()) {
+                throw PluginSandboxException("SSRF 防护拦截：Node.js 下载域名未解析出有效地址（$host）")
+            }
+            for (addr in addrs) {
+                if (PluginNetworkGuard.isAlwaysBlockedIp(addr) || PluginNetworkGuard.isPrivateOrLoopbackIp(addr)) {
+                    throw PluginSandboxException("SSRF 防护拦截：禁止向内网/回环/元数据地址下载 Node.js（$host → ${addr.hostAddress}）")
+                }
+            }
+            return uri
+        }
+
         internal suspend fun downloadFile(url: String, dest: File) = withContext(Dispatchers.IO) {
             var currentUrl = url
             var redirects = 0
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                val validatedUri = validateDownloadUrl(currentUrl)
+                val conn = (validatedUri.toURL().openConnection() as HttpURLConnection).apply {
                     instanceFollowRedirects = false
                     connectTimeout = 15_000
                     readTimeout = 60_000
@@ -313,7 +346,9 @@ class ManagedNodeRuntime(
                         val next = conn.getHeaderField("Location")
                             ?: throw IllegalStateException("重定向缺少 Location：$currentUrl")
                         if (++redirects > MAX_REDIRECTS) throw IllegalStateException("重定向次数过多：$url")
-                        currentUrl = URL(URL(currentUrl), next).toString()
+                        val nextUrl = validatedUri.resolve(next).toString()
+                        validateDownloadUrl(nextUrl)
+                        currentUrl = nextUrl
                         continue
                     }
                     if (code !in 200..299) {

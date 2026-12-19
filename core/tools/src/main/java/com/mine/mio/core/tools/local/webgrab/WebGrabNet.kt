@@ -7,16 +7,26 @@ import java.net.URI
 
 // WebGrab SSRF 防护：DNS 实解拦截回环/私网/链路本地/云元数据/CGNAT/ULA 地址，防止模型或 302 重定向探测内网服务。
 object WebGrabSsrfGuard {
-    private val blockedHosts = setOf(
-        "localhost",
-        "localhost.localdomain",
+    private val metadataHosts = setOf(
         "metadata.google.internal",
         "metadata.goog",
         "instance-data",
     )
 
-    // 返回 null 表示通过；返回非空中文错误说明表示被 SSRF 守卫拒绝。
-    fun checkUrl(rawUrl: String): String? {
+    private val localHosts = setOf(
+        "localhost",
+        "localhost.localdomain",
+    )
+
+    internal fun isMetadataHost(host: String): Boolean = host in metadataHosts
+
+    internal fun isLocalHostName(host: String): Boolean =
+        host in localHosts || host.endsWith(".localhost") || host.endsWith(".local")
+
+    // 返回 null 表示通过；返回非空中文错误说明表示被 SSRF 守卫拒绝（解析失败默认 fail-closed）。
+    fun checkUrl(rawUrl: String): String? = checkUrl(rawUrl, InetAddress::getAllByName)
+
+    internal fun checkUrl(rawUrl: String, resolver: (String) -> Array<InetAddress>): String? {
         val uri = try {
             URI(rawUrl)
         } catch (_: Throwable) {
@@ -28,13 +38,16 @@ object WebGrabSsrfGuard {
         }
         val host = uri.host?.trim()?.lowercase()?.trim('[', ']')?.trimEnd('.').orEmpty()
         if (host.isEmpty()) return "URL 缺少合法主机名：$rawUrl"
-        if (host in blockedHosts || host.endsWith(".localhost") || host.endsWith(".local")) {
+        if (isMetadataHost(host) || isLocalHostName(host)) {
             return "SSRF 防护拦截：禁止抓取本地或保留域名「$host」"
         }
         val addrs = try {
-            InetAddress.getAllByName(host)
-        } catch (_: Throwable) {
-            return null
+            resolver(host)
+        } catch (e: Throwable) {
+            return "SSRF 防护拦截：域名解析失败，已默认拒绝（$host：${e.message ?: e.javaClass.simpleName}）"
+        }
+        if (addrs.isEmpty()) {
+            return "SSRF 防护拦截：域名「$host」未解析出有效地址"
         }
         for (addr in addrs) {
             if (isBlockedAddress(addr)) {
@@ -44,30 +57,67 @@ object WebGrabSsrfGuard {
         return null
     }
 
-    internal fun isBlockedAddress(addr: InetAddress): Boolean {
-        if (addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress ||
-            addr.isSiteLocalAddress || addr.isMulticastAddress
-        ) {
+    // 永久禁止地址（即使同源 OAuth 也一律拦截）：0.0.0.0/8、169.254.0.0/16（IMDS/链路本地）、组播、240.0.0.0/4、::、fe80::/10、ff00::/8 及内嵌 IPv4。
+    internal fun isAlwaysBlockedAddress(addr: InetAddress): Boolean {
+        if (addr.isAnyLocalAddress || addr.isLinkLocalAddress || addr.isMulticastAddress) {
             return true
         }
         val bytes = addr.address
         if (addr is Inet4Address && bytes.size == 4) {
             val b0 = bytes[0].toInt() and 0xFF
             val b1 = bytes[1].toInt() and 0xFF
-            // 不拦截 198.18.0.0/15，避免误杀 Clash/Mihomo/Surge TUN Fake-IP 代理用户
-            if (b0 == 0 || (b0 == 100 && b1 in 64..127) || (b0 == 169 && b1 == 254) || b0 >= 240) {
-                return true
-            }
-        } else if (addr is Inet6Address && bytes.size == 16) {
+            return b0 == 0 || (b0 == 169 && b1 == 254) || b0 >= 224
+        }
+        if (addr is Inet6Address && bytes.size == 16) {
             val b0 = bytes[0].toInt() and 0xFF
-            if ((b0 and 0xFE) == 0xFC) return true
-            val isMappedV4 = (0..9).all { bytes[it] == 0.toByte() } &&
-                bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
-            if (isMappedV4) {
-                return isBlockedAddress(InetAddress.getByAddress(bytes.copyOfRange(12, 16)))
-            }
+            val b1 = bytes[1].toInt() and 0xFF
+            if ((b0 == 0xFE && (b1 and 0xC0) == 0x80) || b0 == 0xFF) return true
+            val embeddedV4 = extractEmbeddedIpv4(bytes)
+            if (embeddedV4 != null) return isAlwaysBlockedAddress(embeddedV4)
         }
         return false
+    }
+
+    // 完整 SSRF 拦截（保留 198.18.0.0/15 TUN Fake-IP）：叠加回环、RFC1918 私网、CGNAT 100.64/10、ULA fc00::/7 与 IPv4-mapped/compatible IPv6。
+    internal fun isBlockedAddress(addr: InetAddress): Boolean {
+        if (isAlwaysBlockedAddress(addr)) return true
+        if (addr.isLoopbackAddress || addr.isSiteLocalAddress) return true
+        val bytes = addr.address
+        if (addr is Inet4Address && bytes.size == 4) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            // 显式放行 198.18.0.0/15，避免误杀 Clash/Mihomo/Surge TUN Fake-IP 代理用户
+            if (b0 == 198 && (b1 == 18 || b1 == 19)) return false
+            return b0 == 127 || b0 == 10 ||
+                (b0 == 172 && b1 in 16..31) ||
+                (b0 == 192 && b1 == 168) ||
+                (b0 == 100 && b1 in 64..127)
+        }
+        if (addr is Inet6Address && bytes.size == 16) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if ((b0 and 0xFE) == 0xFC) return true
+            if (b0 == 0xFE && (b1 and 0xC0) == 0xC0) return true
+            val embeddedV4 = extractEmbeddedIpv4(bytes)
+            if (embeddedV4 != null) return isBlockedAddress(embeddedV4)
+        }
+        return false
+    }
+
+    private fun extractEmbeddedIpv4(bytes: ByteArray): InetAddress? {
+        val isMappedV4 = (0..9).all { bytes[it] == 0.toByte() } &&
+            bytes[10] == 0xFF.toByte() && bytes[11] == 0xFF.toByte()
+        val isCompatV4 = (0..11).all { bytes[it] == 0.toByte() } &&
+            !(bytes[12] == 0.toByte() && bytes[13] == 0.toByte() && bytes[14] == 0.toByte() &&
+                (bytes[15] == 0.toByte() || bytes[15] == 1.toByte()))
+        val isNat64 = bytes[0] == 0x00.toByte() && bytes[1] == 0x64.toByte() &&
+            bytes[2] == 0xFF.toByte() && bytes[3] == 0x9B.toByte() &&
+            (4..11).all { bytes[it] == 0.toByte() }
+        return if (isMappedV4 || isCompatV4 || isNat64) {
+            InetAddress.getByAddress(bytes.copyOfRange(12, 16))
+        } else {
+            null
+        }
     }
 }
 

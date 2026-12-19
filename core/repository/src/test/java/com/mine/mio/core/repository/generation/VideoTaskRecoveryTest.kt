@@ -107,75 +107,77 @@ class VideoTaskRecoveryTest {
         val posts = AtomicInteger()
         val gets = AtomicInteger()
         val downloads = AtomicInteger()
-        ImageTestServer(true) { exchange ->
-            check(exchange.requestHeaders.getFirst("Authorization") == null)
-            downloads.incrementAndGet()
-            exchange.reply(200, clip)
-        }.use { cdn ->
-            ImageTestServer { exchange ->
-                check(exchange.requestHeaders.getFirst("Authorization") == "Bearer private-fixture")
-                if (protocol == VideoProtocol.COMFYUI) {
-                    val body = when (exchange.requestURI.path) {
-                        "/prompt" -> { posts.incrementAndGet(); """{"prompt_id":"cgt-1"}""" }
-                        "/history/cgt-1" -> if (gets.incrementAndGet() < 3) "{}" else
-                            """{"cgt-1":{"status":{"status_str":"success"},"outputs":{"2":{"images":[{"filename":"result.mp4","type":"output"}]}}}}"""
-                        "/queue" -> if (gets.get() == 1) """{"queue_pending":[[0,"cgt-1",{},{}]],"queue_running":[]}""" else
-                            """{"queue_pending":[],"queue_running":[[0,"cgt-1",{},{}]]}"""
-                        "/view" -> { downloads.incrementAndGet(); exchange.reply(200, clip); return@ImageTestServer }
-                        else -> error("unexpected route")
-                    }
-                    exchange.reply(200, body.toByteArray())
-                    return@ImageTestServer
+        var serverUrl = ""
+        ImageTestServer(secure = protocol != VideoProtocol.COMFYUI) { exchange ->
+            if (exchange.requestURI.path == "/signed.mp4") {
+                check(exchange.requestHeaders.getFirst("Authorization") == null)
+                downloads.incrementAndGet()
+                exchange.reply(200, clip)
+                return@ImageTestServer
+            }
+            check(exchange.requestHeaders.getFirst("Authorization") == "Bearer private-fixture")
+            if (protocol == VideoProtocol.COMFYUI) {
+                val body = when (exchange.requestURI.path) {
+                    "/prompt" -> { posts.incrementAndGet(); """{"prompt_id":"cgt-1"}""" }
+                    "/history/cgt-1" -> if (gets.incrementAndGet() < 3) "{}" else
+                        """{"cgt-1":{"status":{"status_str":"success"},"outputs":{"2":{"images":[{"filename":"result.mp4","type":"output"}]}}}}"""
+                    "/queue" -> if (gets.get() == 1) """{"queue_pending":[[0,"cgt-1",{},{}]],"queue_running":[]}""" else
+                        """{"queue_pending":[],"queue_running":[[0,"cgt-1",{},{}]]}"""
+                    "/view" -> { downloads.incrementAndGet(); exchange.reply(200, clip); return@ImageTestServer }
+                    else -> error("unexpected route")
                 }
-                val json = if (exchange.requestMethod == "POST") {
-                    posts.incrementAndGet()
-                    if (protocol == VideoProtocol.HAPPYHORSE) """{"output":{"task_id":"cgt-1","task_status":"PENDING"}}"""
-                    else """{"id":"cgt-1"}"""
+                exchange.reply(200, body.toByteArray())
+                return@ImageTestServer
+            }
+            val json = if (exchange.requestMethod == "POST") {
+                posts.incrementAndGet()
+                if (protocol == VideoProtocol.HAPPYHORSE) """{"output":{"task_id":"cgt-1","task_status":"PENDING"}}"""
+                else """{"id":"cgt-1"}"""
+            } else {
+                val index = gets.getAndIncrement()
+                if (protocol == VideoProtocol.HAPPYHORSE) {
+                    check(exchange.requestURI.path == "/api/v1/tasks/cgt-1")
+                    val status = listOf("PENDING", "RUNNING", "SUCCEEDED")[index]
+                    """{"output":{"task_id":"cgt-1","task_status":"$status","video_url":"$serverUrl/signed.mp4"}}"""
                 } else {
-                    val index = gets.getAndIncrement()
-                    if (protocol == VideoProtocol.HAPPYHORSE) {
-                        check(exchange.requestURI.path == "/api/v1/tasks/cgt-1")
-                        val status = listOf("PENDING", "RUNNING", "SUCCEEDED")[index]
-                        """{"output":{"task_id":"cgt-1","task_status":"$status","video_url":"${cdn.url}/signed.mp4"}}"""
-                    } else {
-                        val status = listOf("queued", "running", "succeeded")[index]
-                        """{"id":"cgt-1","status":"$status","content":{"video_url":"${cdn.url}/signed.mp4"}}"""
-                    }
+                    val status = listOf("queued", "running", "succeeded")[index]
+                    """{"id":"cgt-1","status":"$status","content":{"video_url":"$serverUrl/signed.mp4"}}"""
                 }
-                exchange.reply(200, json.toByteArray())
-            }.use { api ->
-                profile = if (protocol == VideoProtocol.HAPPYHORSE) VideoProfile("id", "阿里云", api.url, "happyhorse-1.1-t2v", protocol = protocol)
-                else if (protocol == VideoProtocol.COMFYUI) profile.copy(baseUrl = api.url, protocol = protocol, workflow =
-                    com.mine.mio.core.comfy.WorkflowImport.read("""{"1":{"class_type":"Caption","inputs":{"text":""}},"2":{"class_type":"SaveVideo","inputs":{"video":["1",0]}}}""")
-                        .copy(parameters = listOf(com.mine.mio.core.comfy.ComfyParameter("prompt", "string", listOf(com.mine.mio.core.comfy.ComfyField("1", "text"))))))
-                else profile.copy(baseUrl = api.url + "/api/v3")
-                val (tls, trust) = ImageTestServer.tls
-                val gateway = VideoNetworkGateway(OkHttpClient.Builder().sslSocketFactory(tls.socketFactory, trust).build())
-                var queue = service(gateway)
-                val ids = (1..6).map { async { queue.submit("id", "海浪", "library", "click").id } }.awaitAll()
-                assertEquals(1, ids.distinct().size)
-                repeat(4) {
-                    reopen()
-                    queue = service(gateway)
-                    clock += 15000
-                    queue.processDue()
-                }
-                val task = queue.find(ids.first(), "library")!!
-                assertEquals(VideoPhase.DONE, task.phase)
-                assertEquals("mio-video://v1/${task.id}", task.reference)
-                assertArrayEquals(clip, queue.file(task)!!.readBytes())
-                assertFalse(queue.processDue())
-                assertEquals(1, posts.get())
-                assertEquals(3, gets.get())
-                assertEquals(1, downloads.get())
-                assertNull(queue.find(task.id, "another"))
-                queue.removeWork(task.id)
+            }
+            exchange.reply(200, json.toByteArray())
+        }.use { api ->
+            serverUrl = api.url
+            profile = if (protocol == VideoProtocol.HAPPYHORSE) VideoProfile("id", "阿里云", api.url, "happyhorse-1.1-t2v", protocol = protocol)
+            else if (protocol == VideoProtocol.COMFYUI) profile.copy(baseUrl = api.url, protocol = protocol, workflow =
+                com.mine.mio.core.comfy.WorkflowImport.read("""{"1":{"class_type":"Caption","inputs":{"text":""}},"2":{"class_type":"SaveVideo","inputs":{"video":["1",0]}}}""")
+                    .copy(parameters = listOf(com.mine.mio.core.comfy.ComfyParameter("prompt", "string", listOf(com.mine.mio.core.comfy.ComfyField("1", "text"))))))
+            else profile.copy(baseUrl = api.url + "/api/v3")
+            val (tls, trust) = ImageTestServer.tls
+            val gateway = VideoNetworkGateway(OkHttpClient.Builder().sslSocketFactory(tls.socketFactory, trust).build())
+            var queue = service(gateway)
+            val ids = (1..6).map { async { queue.submit("id", "海浪", "library", "click").id } }.awaitAll()
+            assertEquals(1, ids.distinct().size)
+            repeat(4) {
                 reopen()
                 queue = service(gateway)
+                clock += 15000
                 queue.processDue()
-                assertFalse(root.resolve("works/${task.id}.mp4").exists())
-                assertEquals(0, queue.tasks.first().size)
             }
+            val task = queue.find(ids.first(), "library")!!
+            assertEquals(VideoPhase.DONE, task.phase)
+            assertEquals("mio-video://v1/${task.id}", task.reference)
+            assertArrayEquals(clip, queue.file(task)!!.readBytes())
+            assertFalse(queue.processDue())
+            assertEquals(1, posts.get())
+            assertEquals(3, gets.get())
+            assertEquals(1, downloads.get())
+            assertNull(queue.find(task.id, "another"))
+            queue.removeWork(task.id)
+            reopen()
+            queue = service(gateway)
+            queue.processDue()
+            assertFalse(root.resolve("works/${task.id}.mp4").exists())
+            assertEquals(0, queue.tasks.first().size)
         }
     }
 
@@ -187,6 +189,8 @@ class VideoTaskRecoveryTest {
                 assertEquals("cgt-123", remoteId)
                 return RemoteVideo(VideoPhase.DOWNLOADING, "https://cdn.test/" + ++queries)
             }
+            override suspend fun downloadFor(profile: VideoProfile, key: String, url: String, destination: File) =
+                download(url, destination)
             override suspend fun download(url: String, destination: File) {
                 assertEquals("https://cdn.test/" + ++fetches, url)
                 when (fetches) {

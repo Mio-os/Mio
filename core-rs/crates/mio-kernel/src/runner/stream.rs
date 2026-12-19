@@ -518,12 +518,15 @@ impl DbChatPorts {
         let (step_text, step_calls, step_usage_opt, assistant_msg, paused) = {
             let guard = self.applier.lock().expect("applier lock poisoned");
             let full_text = guard.text();
-            let step_text = if prev_text_len <= full_text.len() {
-                full_text[prev_text_len..].to_string()
-            } else {
-                full_text
-            };
-            let step_calls = guard.tool_calls()[prev_tool_count..].to_vec();
+            let step_text = full_text
+                .get(prev_text_len..)
+                .map(str::to_string)
+                .unwrap_or(full_text);
+            let step_calls = guard
+                .tool_calls()
+                .get(prev_tool_count..)
+                .map(|s| s.to_vec())
+                .unwrap_or_default();
             let assistant_msg = guard
                 .build_step_assistant_message(step_calls.clone(), self.provider.thinking_passback);
             (step_text, step_calls, guard.step_usage(), assistant_msg, guard.paused())

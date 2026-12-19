@@ -47,8 +47,13 @@ pub async fn serve_web_fallback(State(web_dir): State<StaticWebDir>, req: Reques
     if !trimmed.is_empty() {
         if let Some(rel) = sanitize_relative_path(trimmed) {
             let candidate = web_dir.root().join(&rel);
-            if let Ok(canonical) = std::fs::canonicalize(&candidate) {
-                if canonical.starts_with(web_dir.root()) && canonical.is_file() {
+            if let Ok(canonical) = tokio::fs::canonicalize(&candidate).await {
+                if canonical.starts_with(web_dir.root())
+                    && tokio::fs::metadata(&canonical)
+                        .await
+                        .map(|m| m.is_file())
+                        .unwrap_or(false)
+                {
                     let is_immutable_asset = trimmed.starts_with("assets/");
                     return respond_file(&canonical, method == Method::HEAD, is_immutable_asset)
                         .await;

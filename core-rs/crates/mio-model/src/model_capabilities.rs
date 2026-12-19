@@ -238,17 +238,21 @@ fn is_ascii_digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
 }
 
+fn is_ascii_digit_bytes(b: &[u8]) -> bool {
+    !b.is_empty() && b.iter().all(u8::is_ascii_digit)
+}
+
 fn strip_iso_date_suffix(s: &str) -> &str {
     // 严格匹配 `-20YY-MM-DD`（11 字节，对齐 Kotlin `(?:-20\d\d-\d\d-\d\d)?`）
     let b = s.as_bytes();
     if b.len() > 11
         && b[b.len() - 11] == b'-'
+        && &b[b.len() - 10..b.len() - 8] == b"20"
+        && is_ascii_digit_bytes(&b[b.len() - 8..b.len() - 6])
         && b[b.len() - 6] == b'-'
+        && is_ascii_digit_bytes(&b[b.len() - 5..b.len() - 3])
         && b[b.len() - 3] == b'-'
-        && &s[b.len() - 10..b.len() - 8] == "20"
-        && is_ascii_digits(&s[b.len() - 8..b.len() - 6])
-        && is_ascii_digits(&s[b.len() - 5..b.len() - 3])
-        && is_ascii_digits(&s[b.len() - 2..])
+        && is_ascii_digit_bytes(&b[b.len() - 2..])
     {
         return &s[..b.len() - 11];
     }
@@ -263,8 +267,8 @@ fn strip_claude_version_suffix(s: &str) -> &str {
     let b = s.as_bytes();
     if b.len() > 9
         && b[b.len() - 9] == b'-'
-        && &s[b.len() - 8..b.len() - 6] == "20"
-        && is_ascii_digits(&s[b.len() - 6..])
+        && &b[b.len() - 8..b.len() - 6] == b"20"
+        && is_ascii_digit_bytes(&b[b.len() - 6..])
     {
         return &s[..b.len() - 9];
     }
@@ -275,10 +279,10 @@ fn strip_gemini_preview_date_suffix(s: &str) -> &str {
     // 严格匹配 `(?:-preview-\d{2}-\d{2})?`（14 字节，对齐 Kotlin `NativeWebSearch.kt`）
     let b = s.as_bytes();
     if b.len() > 14
-        && &s[b.len() - 14..b.len() - 5] == "-preview-"
+        && &b[b.len() - 14..b.len() - 5] == b"-preview-"
+        && is_ascii_digit_bytes(&b[b.len() - 5..b.len() - 3])
         && b[b.len() - 3] == b'-'
-        && is_ascii_digits(&s[b.len() - 5..b.len() - 3])
-        && is_ascii_digits(&s[b.len() - 2..])
+        && is_ascii_digit_bytes(&b[b.len() - 2..])
     {
         return &s[..b.len() - 14];
     }
@@ -516,5 +520,52 @@ mod tests {
         for bad in ["claude-sonnet-40", "claude-opus-4-5-2026-01-01", "claude-3-5-sonnet"] {
             assert_eq!(provider_native_web_search(&claude, bad), None);
         }
+    }
+
+    #[test]
+    fn non_ascii_model_ids_never_panic_and_valid_suffixes_strip_cleanly() {
+        let google = mk_provider(ProviderType::Google, "");
+        let resp = mk_provider(ProviderType::OpenAIResponses, "");
+        let claude = mk_provider(ProviderType::Claude, "");
+
+        // 反例：多字节非 ASCII 模型 ID 绝不能触发 UTF-8 切片边界 panic
+        for non_ascii in [
+            "深度思考模型",
+            "xx-a你-12-34",
+            "xx-a你b123",
+            "自定义模型-preview-03-25",
+            "模型-2025-04-14",
+            "模型-20241022",
+        ] {
+            assert_eq!(provider_native_web_search(&google, non_ascii), None);
+            assert_eq!(provider_native_web_search(&resp, non_ascii), None);
+            assert_eq!(provider_native_web_search(&claude, non_ascii), None);
+        }
+
+        // 正例：合法 ASCII 日期/预览后缀精准剥离
+        assert_eq!(
+            strip_gemini_preview_date_suffix("gemini-2.5-pro-preview-03-25"),
+            "gemini-2.5-pro"
+        );
+        assert_eq!(
+            provider_native_web_search(&google, "gemini-2.5-pro-preview-03-25"),
+            Some(NativeWebSearch::Gemini)
+        );
+        assert_eq!(
+            strip_claude_version_suffix("claude-3-5-sonnet-20241022"),
+            "claude-3-5-sonnet"
+        );
+        assert_eq!(
+            provider_native_web_search(&claude, "claude-3-7-sonnet-20250219"),
+            Some(NativeWebSearch::Claude)
+        );
+        assert_eq!(
+            strip_iso_date_suffix("gpt-4.1-mini-2025-04-14"),
+            "gpt-4.1-mini"
+        );
+        assert_eq!(
+            provider_native_web_search(&resp, "gpt-4.1-mini-2025-04-14"),
+            Some(NativeWebSearch::OpenAi)
+        );
     }
 }

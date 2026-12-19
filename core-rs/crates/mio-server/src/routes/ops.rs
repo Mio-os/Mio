@@ -237,7 +237,7 @@ async fn serve_media_content(
             }
         }
     };
-    let Ok(file_meta) = std::fs::metadata(&path) else {
+    let Ok(file_meta) = tokio::fs::metadata(&path).await else {
         return not_found(format!("Media '{reference}' file missing"));
     };
     let total_len = file_meta.len();
