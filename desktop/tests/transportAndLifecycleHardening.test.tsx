@@ -1,0 +1,137 @@
+import { render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { HttpTransport } from "@/api/httpTransport";
+import type { MioBackendClient } from "@/api/mioClient";
+import type { ServerEventEnvelope } from "@/api/types";
+import {
+  purgeAssistantAvatarCache,
+  useAssistantAvatarMap,
+} from "@/shared/media/assistantAvatar";
+
+function makeStream(chunks: string[]): ReadableStream<Uint8Array> {
+  const enc = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const c of chunks) {
+        controller.enqueue(enc.encode(c));
+      }
+      controller.close();
+    },
+  });
+}
+
+describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    purgeAssistantAvatarCache();
+  });
+
+  it("subscribeSse stops mid-batch on abort and flushes trailing EOF frame", async () => {
+    const received: number[] = [];
+    let unsub: (() => void) | null = null;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: makeStream([
+        'id: 1\ndata: {"seq":1,"timestampMs":1,"event":{"type":"invalidate","scope":"sessions"}}\n\n' +
+          'id: 2\ndata: {"seq":2,"timestampMs":2,"event":{"type":"invalidate","scope":"messages"}}\n\n',
+      ]),
+    } as unknown as Response);
+
+    const transport = new HttpTransport("http://127.0.0.1:8765", "tok");
+    unsub = transport.subscribeSse(
+      "/events",
+      (env: ServerEventEnvelope) => {
+        received.push(env.seq);
+        if (env.seq === 1) unsub?.();
+      },
+      () => {},
+    );
+
+    await waitFor(() => expect(received.length).toBeGreaterThanOrEqual(1));
+    await new Promise((r) => setTimeout(r, 40));
+    expect(received).toEqual([1]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // EOF 尾帧（无末尾双换行）也必须完整冲刷
+    const eofReceived: number[] = [];
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: makeStream([
+        'id: 7\ndata: {"seq":7,"timestampMs":7,"event":{"type":"invalidate","scope":"sessions"}}',
+      ]),
+    } as unknown as Response);
+
+    let unsub2: (() => void) | null = null;
+    unsub2 = transport.subscribeSse(
+      "/events",
+      (env: ServerEventEnvelope) => {
+        eofReceived.push(env.seq);
+        unsub2?.();
+      },
+      () => {},
+    );
+    await waitFor(() => expect(eofReceived).toEqual([7]));
+  });
+
+  it("subscribeNamedSse flushes trailing EOF frame without losing last event", async () => {
+    const frames: Array<{ event: string; data: string; id?: string }> = [];
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      body: makeStream(['event: flow_snapshot\nid: 9\ndata: {"activeCount":1}']),
+    } as unknown as Response);
+
+    const transport = new HttpTransport("http://127.0.0.1:8765", "tok");
+    let unsub: (() => void) | null = null;
+    unsub = transport.subscribeNamedSse(
+      "/flow/stream",
+      (event, data, id) => {
+        frames.push({ event, data, id });
+        unsub?.();
+      },
+      () => {},
+    );
+
+    await waitFor(() => expect(frames).toHaveLength(1));
+    expect(frames[0]).toEqual({
+      event: "flow_snapshot",
+      data: '{"activeCount":1}',
+      id: "9",
+    });
+  });
+
+  it("assistantAvatar discards in-flight blob and avoids ObjectURL leak after purgeAssistantAvatarCache", async () => {
+    let resolveBlob!: (blob: Blob) => void;
+    const blobPromise = new Promise<Blob>((r) => {
+      resolveBlob = r;
+    });
+    const createUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:stale-avatar");
+    const mockClient = {
+      fetchAssistantAvatarBlob: vi.fn().mockReturnValue(blobPromise),
+    } as unknown as MioBackendClient;
+
+    function Probe() {
+      const map = useAssistantAvatarMap(mockClient, "node-a", [
+        { id: "a1", avatar: "assistant_assets/a1.png" },
+      ]);
+      return <div data-testid="avatar">{map.a1 ?? "none"}</div>;
+    }
+
+    const { getByTestId } = render(<Probe />);
+    await waitFor(() =>
+      expect(mockClient.fetchAssistantAvatarBlob).toHaveBeenCalledTimes(1),
+    );
+
+    // 切节点清理缓存推进代次，此时在飞请求才返回
+    purgeAssistantAvatarCache();
+    resolveBlob(new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" }));
+    await new Promise((r) => setTimeout(r, 30));
+
+    expect(createUrlSpy).not.toHaveBeenCalled();
+    expect(getByTestId("avatar").textContent).toBe("none");
+  });
+});

@@ -7,6 +7,7 @@ const ASSET_PATH_RE = /[\\/]|(?:\.(?:png|jpe?g|webp|gif|svg|avif|bmp|ico)(?:\?.*
 /** 节点隔离的角色头像 ObjectURL 缓存（key = `${nodeId}::${assistantId}::${avatar}`）。 */
 const avatarUrlCache = new Map<string, string>();
 const inflightAvatar = new Map<string, Promise<string | null>>();
+let avatarCacheEpoch = 0;
 
 export function isDirectAvatarUrl(raw?: string | null): boolean {
   if (!raw) return false;
@@ -24,6 +25,7 @@ export function hasUploadedAssistantAvatar(raw?: string | null): boolean {
 }
 
 export function purgeAssistantAvatarCache(nodeId?: string) {
+  avatarCacheEpoch += 1;
   for (const [key, url] of avatarUrlCache.entries()) {
     if (!nodeId || key.startsWith(`${nodeId}::`)) {
       URL.revokeObjectURL(url);
@@ -33,6 +35,7 @@ export function purgeAssistantAvatarCache(nodeId?: string) {
 }
 
 export function invalidateAssistantAvatar(nodeId: string, assistantId: string) {
+  avatarCacheEpoch += 1;
   const prefix = `${nodeId}::${assistantId}::`;
   for (const [key, url] of avatarUrlCache.entries()) {
     if (key.startsWith(prefix)) {
@@ -59,17 +62,22 @@ async function resolveAvatarUrl(
   const existing = inflightAvatar.get(cacheKey);
   if (existing) return existing;
 
+  const requestEpoch = avatarCacheEpoch;
   const task = client
     .fetchAssistantAvatarBlob(assistantId)
     .then((blob) => {
       if (!blob || blob.size === 0) return null;
+      // 切节点或主动失效已推进代次时，严禁创建 ObjectURL 并回写旧缓存（防止 ObjectURL 泄漏与跨节点串台）
+      if (requestEpoch !== avatarCacheEpoch) return null;
       const objUrl = URL.createObjectURL(blob);
       avatarUrlCache.set(cacheKey, objUrl);
       return objUrl;
     })
     .catch(() => null)
     .finally(() => {
-      inflightAvatar.delete(cacheKey);
+      if (inflightAvatar.get(cacheKey) === task) {
+        inflightAvatar.delete(cacheKey);
+      }
     });
 
   inflightAvatar.set(cacheKey, task);
