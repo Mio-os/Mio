@@ -9,8 +9,50 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use rand::RngCore;
 use std::fs;
-use std::path::PathBuf;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+
+const MAX_KEY_FILE_BYTES: u64 = 64 * 1024;
+
+fn read_key_file_bounded(path: &Path) -> Option<Vec<u8>> {
+    let file = fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    file.take(MAX_KEY_FILE_BYTES + 1).read_to_end(&mut buf).ok()?;
+    if buf.len() as u64 > MAX_KEY_FILE_BYTES {
+        return None;
+    }
+    Some(buf)
+}
+
+fn write_key_file_atomic(path: &Path, bytes: &[u8], restrict_owner_only: bool) -> Result<(), String> {
+    let parent = path.parent().ok_or_else(|| "invalid key path".to_string())?;
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("key");
+    let tmp = parent.join(format!("{name}.{}.tmp", uuid::Uuid::new_v4()));
+    let write_res = (|| -> std::io::Result<()> {
+        let mut opts = fs::OpenOptions::new();
+        opts.create_new(true).write(true);
+        #[cfg(unix)]
+        if restrict_owner_only {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = restrict_owner_only;
+        let mut f = opts.open(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()
+    })();
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("persist cipher key failed: {e}"));
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("rename cipher key failed: {e}"));
+    }
+    Ok(())
+}
 
 const PREFIX: &str = "enc:v1:";
 const IV_LEN: usize = 12;
@@ -144,15 +186,16 @@ impl ApiKeyCipher {
             dir.join(RAW_KEY_FILE),
         ];
         for raw_path in raw_candidates {
-            if let Ok(bytes) = fs::read(&raw_path) {
+            if let Some(mut bytes) = read_key_file_bounded(&raw_path) {
                 if bytes.len() == KEY_LEN {
                     let mut key = [0u8; KEY_LEN];
                     key.copy_from_slice(&bytes);
+                    bytes.fill(0);
                     if let Some(ref prot) = st.protector {
                         let dpapi_path = dir.join(DPAPI_KEY_FILE);
                         if !dpapi_path.is_file() {
                             if let Ok(blob) = prot.protect(&key) {
-                                let _ = fs::write(&dpapi_path, blob);
+                                let _ = write_key_file_atomic(&dpapi_path, &blob, true);
                             }
                         }
                     }
@@ -163,14 +206,16 @@ impl ApiKeyCipher {
         }
         // 2. 其次读取 DPAPI 保护主密钥 `master.key.dpapi`
         let dpapi_path = dir.join(DPAPI_KEY_FILE);
-        if let (Some(ref prot), Ok(blob)) = (&st.protector, fs::read(&dpapi_path)) {
-            if let Ok(plain) = prot.unprotect(&blob) {
+        if let (Some(ref prot), Some(blob)) = (&st.protector, read_key_file_bounded(&dpapi_path)) {
+            if let Ok(mut plain) = prot.unprotect(&blob) {
                 if plain.len() == KEY_LEN {
                     let mut key = [0u8; KEY_LEN];
                     key.copy_from_slice(&plain);
+                    plain.fill(0);
                     st.cached_key = Some(key);
                     return Ok(Some(key));
                 }
+                plain.fill(0);
             }
         }
         Ok(None)
@@ -192,20 +237,14 @@ impl ApiKeyCipher {
             let mut saved_protected = false;
             if let Some(ref prot) = st.protector {
                 if let Ok(blob) = prot.protect(&key) {
-                    if fs::write(dir.join(DPAPI_KEY_FILE), blob).is_ok() {
+                    if write_key_file_atomic(&dir.join(DPAPI_KEY_FILE), &blob, true).is_ok() {
                         saved_protected = true;
                     }
                 }
             }
             if !saved_protected {
                 let raw_path = dir.join(RAW_KEY_FILE);
-                fs::write(&raw_path, key)
-                    .map_err(|e| format!("persist cipher key failed: {e}"))?;
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    let _ = fs::set_permissions(&raw_path, fs::Permissions::from_mode(0o600));
-                }
+                write_key_file_atomic(&raw_path, &key, true)?;
             }
         }
         st.cached_key = Some(key);
