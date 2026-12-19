@@ -96,6 +96,12 @@ pub async fn discover_metadata(
 
     let mut prm: Option<Value> = None;
     for url in dedup_vec(prm_candidates) {
+        if mio_llm::validate_outbound_url_async(&url, Some(server_url), "OAuth 元数据")
+            .await
+            .is_err()
+        {
+            continue;
+        }
         if let Some(v) = fetch_json_or_none(http, &url).await {
             prm = Some(v);
             break;
@@ -132,7 +138,10 @@ pub async fn discover_metadata(
             .unwrap_or_default()
     };
 
-    let as_meta = discover_auth_server(http, &auth_server)
+    mio_llm::validate_outbound_url_async(&auth_server, Some(server_url), "OAuth 授权服务器")
+        .await
+        .map_err(|e| e.to_string())?;
+    let as_meta = discover_auth_server(http, &auth_server, server_url)
         .await
         .ok_or_else(|| format!("未能发现该 MCP 服务器的 OAuth 授权配置（{auth_server}）"))?;
     let authorization_endpoint = as_meta
@@ -141,17 +150,34 @@ pub async fn discover_metadata(
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| "授权服务器元数据缺少 authorization_endpoint".to_string())?
         .to_string();
+    mio_llm::validate_outbound_url_sync(
+        &authorization_endpoint,
+        Some(server_url),
+        "authorization_endpoint",
+    )
+    .map_err(|e| e.to_string())?;
     let token_endpoint = as_meta
         .get("token_endpoint")
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
         .ok_or_else(|| "授权服务器元数据缺少 token_endpoint".to_string())?
         .to_string();
-    let registration_endpoint = as_meta
+    mio_llm::validate_outbound_url_async(&token_endpoint, Some(server_url), "token_endpoint")
+        .await
+        .map_err(|e| e.to_string())?;
+    let registration_endpoint = match as_meta
         .get("registration_endpoint")
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
-        .map(ToOwned::to_owned);
+    {
+        Some(raw) => {
+            mio_llm::validate_outbound_url_async(raw, Some(server_url), "registration_endpoint")
+                .await
+                .map_err(|e| e.to_string())?;
+            Some(raw.to_string())
+        }
+        None => None,
+    };
 
     Ok(McpAuthMetadata {
         authorization_endpoint,
@@ -163,7 +189,18 @@ pub async fn discover_metadata(
 }
 
 /// 动态客户端注册（RFC 7591 公共客户端，PKCE 无 client_secret）。
-pub async fn register_client(http: &TracedHttpClient, registration_endpoint: &str) -> Result<String, String> {
+pub async fn register_client(
+    http: &TracedHttpClient,
+    registration_endpoint: &str,
+    allowed_origin: Option<&str>,
+) -> Result<String, String> {
+    mio_llm::validate_outbound_url_async(
+        registration_endpoint,
+        allowed_origin,
+        "registration_endpoint",
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     let payload = json!({
         "client_name": "mio-rs",
         "redirect_uris": [OAUTH_REDIRECT_URI],
@@ -192,8 +229,12 @@ pub fn build_authorize_url(
     client_id: &str,
     pkce: &PkcePair,
 ) -> Result<String, String> {
-    let mut url = reqwest::Url::parse(&meta.authorization_endpoint)
-        .map_err(|_| format!("无效的 authorization_endpoint：{}", meta.authorization_endpoint))?;
+    let mut url = mio_llm::validate_outbound_url_sync(
+        &meta.authorization_endpoint,
+        Some(&meta.resource),
+        "authorization_endpoint",
+    )
+    .map_err(|e| e.to_string())?;
     {
         let mut q = url.query_pairs_mut();
         q.append_pair("response_type", "code");
@@ -216,6 +257,13 @@ pub async fn exchange_code(
     session: &PendingOAuthSession,
     code: &str,
 ) -> Result<Value, String> {
+    mio_llm::validate_outbound_url_async(
+        &session.token_endpoint,
+        Some(&session.resource),
+        "token_endpoint",
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     let form = [
         ("grant_type", "authorization_code"),
         ("client_id", session.client_id.as_str()),
@@ -288,20 +336,27 @@ async fn resolve_access_token_inner(
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
     else {
-        return Some((access, None));
+        return (!force_refresh).then_some((access, None));
     };
     let Some(endpoint) = val
         .get("tokenEndpoint")
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
     else {
-        return Some((access, None));
+        return (!force_refresh).then_some((access, None));
     };
     let client_id = val
         .get("clientId")
         .and_then(Value::as_str)
         .unwrap_or("mio");
     let resource = val.get("resource").and_then(Value::as_str).unwrap_or("");
+    let allowed_origin = (!resource.trim().is_empty()).then_some(resource);
+    if mio_llm::validate_outbound_url_async(endpoint, allowed_origin, "tokenEndpoint")
+        .await
+        .is_err()
+    {
+        return (!force_refresh).then_some((access, None));
+    }
     let mut form = vec![
         ("grant_type", "refresh_token"),
         ("client_id", client_id),
@@ -318,13 +373,13 @@ async fn resolve_access_token_inner(
         .send()
         .await
     else {
-        return Some((access, None));
+        return (!force_refresh).then_some((access, None));
     };
     let Ok(parsed) = parse_oauth_response(resp).await else {
-        return Some((access, None));
+        return (!force_refresh).then_some((access, None));
     };
     let Ok(mut refreshed) = build_stored_token(&parsed, endpoint, client_id, resource) else {
-        return Some((access, None));
+        return (!force_refresh).then_some((access, None));
     };
     if refreshed.get("refreshToken").and_then(Value::as_str).is_none() {
         if let Some(obj) = refreshed.as_object_mut() {
@@ -368,7 +423,11 @@ fn build_stored_token(
     }))
 }
 
-async fn discover_auth_server(http: &TracedHttpClient, issuer_url: &str) -> Option<Value> {
+async fn discover_auth_server(
+    http: &TracedHttpClient,
+    issuer_url: &str,
+    allowed_origin: &str,
+) -> Option<Value> {
     let parsed = reqwest::Url::parse(issuer_url).ok()?;
     let origin = url_origin(&parsed);
     let path = parsed.path().trim_end_matches('/');
@@ -381,6 +440,12 @@ async fn discover_auth_server(http: &TracedHttpClient, issuer_url: &str) -> Opti
     candidates.push(format!("{origin}/.well-known/oauth-authorization-server"));
     candidates.push(format!("{origin}/.well-known/openid-configuration"));
     for url in dedup_vec(candidates) {
+        if mio_llm::validate_outbound_url_async(&url, Some(allowed_origin), "OAuth 授权元数据")
+            .await
+            .is_err()
+        {
+            continue;
+        }
         if let Some(v) = fetch_json_or_none(http, &url).await {
             return Some(v);
         }
@@ -563,7 +628,7 @@ mod tests {
 
         for &(status, ct, body, expected) in cases {
             let url = spawn_one_shot_http(status, ct, body).await;
-            let err = register_client(&http, &url)
+            let err = register_client(&http, &url, Some(&url))
                 .await
                 .expect_err("non-2xx register_client must fail");
             assert_eq!(err, expected, "status={status} body={body}");
@@ -580,10 +645,10 @@ mod tests {
         let url_404 = spawn_one_shot_http(404, "text/plain", "Unknown token path").await;
         let session = PendingOAuthSession {
             server_id: "s1".into(),
-            token_endpoint: url_404,
+            token_endpoint: url_404.clone(),
             client_id: "cid".into(),
             code_verifier: "ver".into(),
-            resource: "http://127.0.0.1/mcp".into(),
+            resource: url_404,
             created_at_ms: 1,
         };
         let err = exchange_code(&http, &session, "code-1")
@@ -601,12 +666,78 @@ mod tests {
         )
         .await;
         let ok_session = PendingOAuthSession {
-            token_endpoint: url_ok,
+            token_endpoint: url_ok.clone(),
+            resource: url_ok,
             ..session
         };
         let tok = exchange_code(&http, &ok_session, "code-1")
             .await
             .expect("200 token endpoint must succeed");
         assert_eq!(tok["accessToken"], "tok-live");
+    }
+
+    #[tokio::test]
+    async fn oauth_blocks_scheme_injection_ssrf_and_dead_401_retry() {
+        let http = TracedHttpClient::from_client(
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .unwrap(),
+        );
+        let pkce = generate_pkce();
+
+        // 1. authorization_endpoint 严禁放行 javascript: 或云元数据地址
+        for bad in [
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "http://169.254.169.254/latest/meta-data/",
+        ] {
+            let meta = McpAuthMetadata {
+                authorization_endpoint: bad.to_string(),
+                token_endpoint: "https://auth.example.com/token".to_string(),
+                registration_endpoint: None,
+                resource: "https://mcp.example.com/rpc".to_string(),
+                scopes: vec![],
+            };
+            assert!(
+                build_authorize_url(&meta, "cid", &pkce).is_err(),
+                "must reject dangerous authorization_endpoint: {bad}"
+            );
+        }
+
+        // 2. register_client / exchange_code 拦截云元数据 SSRF
+        assert!(
+            register_client(
+                &http,
+                "http://169.254.169.254/register",
+                Some("https://mcp.example.com")
+            )
+            .await
+            .is_err()
+        );
+        let bad_session = PendingOAuthSession {
+            server_id: "s-imds".into(),
+            token_endpoint: "http://169.254.169.254/token".into(),
+            client_id: "cid".into(),
+            code_verifier: "ver".into(),
+            resource: "https://mcp.example.com".into(),
+            created_at_ms: 1,
+        };
+        assert!(exchange_code(&http, &bad_session, "c1").await.is_err());
+
+        // 3. 401 强制刷新在缺失 refreshToken 时必须返回 None，绝不回传已失效旧 token 死循环重试
+        let no_rt_json = r#"{"accessToken":"expired-tok","expiresAtMs":1}"#;
+        assert!(
+            force_refresh_access_token(&http, no_rt_json)
+                .await
+                .is_none(),
+            "force_refresh without refreshToken must return None"
+        );
+        // 非强制读取仍可返回现存 token（留待服务端 401 时触发显式重授权）
+        let (tok, updated) = resolve_fresh_access_token(&http, no_rt_json)
+            .await
+            .expect("normal resolve returns stored token");
+        assert_eq!(tok, "expired-tok");
+        assert!(updated.is_none());
     }
 }
