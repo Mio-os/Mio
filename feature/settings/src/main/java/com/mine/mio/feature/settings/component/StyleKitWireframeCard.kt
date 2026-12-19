@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,23 +27,28 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.component.ValuePill
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioPageChrome
 import com.mine.mio.core.designsystem.theme.style.MioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioStyleKits
+import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 
-private val StyleCardCorner = 18.dp
 private val StyleCardPadding = 12.dp
 private val StyleCardSelectedBorder = 2.dp
 private val StyleCardIdleBorder = 1.dp
-private val WireframeHeight = 108.dp
+private const val StyleCardIdleBorderAlpha = 0.55f
+private val StyleCardCheckBadgeSize = 20.dp
+private val StyleCardCheckIconSize = 13.dp
+private val WireframeHeight = 104.dp
 private val WireframeCorner = 12.dp
 private val WireframeTopBarHeight = 20.dp
-private val WireframeCardHeight = 20.dp
+private val WireframeCardHeight = 18.dp
 private val WireframeBottomBarHeight = 16.dp
 private val WireframePillWidth = 64.dp
 private val WireframePillHeight = 14.dp
@@ -54,7 +60,8 @@ private val WireframeActionDotSize = 12.dp
 private val WireframeDotSize = 5.dp
 private val WireframeTinyGap = 2.dp
 
-// 单个 UI 风格骨架预览卡（展示顶栏/底栏/圆角骨架，严禁拿色卡充当风格）
+// 单个 UI 风格骨架预览卡：底色与圆角严格对齐下方 CardGroup（统一 SurfaceBright，绝不用 primaryContainer 糊成黑块），
+// 选中态通过清晰 primary 描边与「当前启用」徽章区分。
 @Composable
 internal fun StyleKitWireframeCard(
     kit: MioStyleKit,
@@ -63,21 +70,16 @@ internal fun StyleKitWireframeCard(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(StyleCardCorner)
+    val shape = RoundedCornerShape(LocalMioStyleKit.current.shapes.groupOuterCorner)
     val border = BorderStroke(
         width = if (selected) StyleCardSelectedBorder else StyleCardIdleBorder,
-        color = if (selected) scheme.primary else scheme.outlineVariant,
+        color = if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = StyleCardIdleBorderAlpha),
     )
-    val containerColor = if (selected) {
-        scheme.primaryContainer
-    } else {
-        scheme.surfaceContainerLow
-    }
 
     Surface(
         modifier = modifier.clip(shape).clickable(onClick = onClick),
         shape = shape,
-        color = containerColor,
+        color = solidColor(SchemeColorSlot.SurfaceBright),
         border = border,
     ) {
         Column(
@@ -88,24 +90,37 @@ internal fun StyleKitWireframeCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
             ) {
                 Text(
                     text = kit.label,
                     style = MaterialTheme.typography.titleSmall,
-                    color = if (selected) scheme.onPrimaryContainer else MaterialTheme.textColors.primary,
+                    color = MaterialTheme.textColors.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (selected) {
-                    ValuePill(text = stringResource(R.string.settings_style_active_badge))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(StyleCardCheckBadgeSize)
+                            .clip(CircleShape)
+                            .background(scheme.primary.copy(alpha = 0.14f)),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Settings_Check,
+                            contentDescription = stringResource(R.string.settings_style_active_badge),
+                            tint = scheme.primary,
+                            modifier = Modifier.size(StyleCardCheckIconSize),
+                        )
+                    }
                 }
             }
             Text(
                 text = kit.description,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (selected) scheme.onPrimaryContainer else MaterialTheme.textColors.secondary,
+                color = MaterialTheme.textColors.secondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -124,8 +139,8 @@ private fun PhoneChromeWireframe(pageChrome: MioPageChrome) {
             .fillMaxWidth()
             .height(WireframeHeight)
             .clip(frameShape)
-            .background(scheme.surface)
-            .border(StyleCardIdleBorder, scheme.outlineVariant, frameShape)
+            .background(scheme.surfaceContainerLow)
+            .border(StyleCardIdleBorder, scheme.outlineVariant.copy(alpha = StyleCardIdleBorderAlpha), frameShape)
             .padding(Dimens.spacingS),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -135,7 +150,7 @@ private fun PhoneChromeWireframe(pageChrome: MioPageChrome) {
                     .fillMaxWidth()
                     .height(WireframeTopBarHeight)
                     .clip(cardShape)
-                    .background(scheme.surfaceContainerHigh)
+                    .background(scheme.surfaceContainerHighest)
                     .padding(horizontal = Dimens.spacingS),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -151,7 +166,7 @@ private fun PhoneChromeWireframe(pageChrome: MioPageChrome) {
                         .width(WireframeTitleWidth)
                         .height(WireframeLineSmall)
                         .clip(CircleShape)
-                        .background(scheme.onSurfaceVariant),
+                        .background(scheme.onSurfaceVariant.copy(alpha = 0.55f)),
                 )
             }
         } else {
@@ -173,7 +188,7 @@ private fun PhoneChromeWireframe(pageChrome: MioPageChrome) {
                     modifier = Modifier
                         .size(WireframeActionDotSize)
                         .clip(CircleShape)
-                        .background(scheme.secondaryContainer),
+                        .background(scheme.surfaceContainerHighest),
                 )
             }
         }
@@ -184,14 +199,14 @@ private fun PhoneChromeWireframe(pageChrome: MioPageChrome) {
                     .fillMaxWidth()
                     .height(WireframeCardHeight)
                     .clip(cardShape)
-                    .background(scheme.surfaceContainerLow),
+                    .background(solidColor(SchemeColorSlot.SurfaceBright)),
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth(0.76f)
                     .height(WireframeCardHeight)
                     .clip(cardShape)
-                    .background(scheme.secondaryContainer),
+                    .background(scheme.surfaceContainerHigh),
             )
         }
 
@@ -201,7 +216,7 @@ private fun PhoneChromeWireframe(pageChrome: MioPageChrome) {
                     .fillMaxWidth()
                     .height(WireframeBottomBarHeight)
                     .clip(cardShape)
-                    .background(scheme.surfaceContainerHigh),
+                    .background(scheme.surfaceContainerHighest),
             )
         } else {
             Box(
@@ -213,7 +228,7 @@ private fun PhoneChromeWireframe(pageChrome: MioPageChrome) {
                         .width(WireframePillWidth)
                         .height(WireframePillHeight)
                         .clip(CircleShape)
-                        .background(scheme.surfaceContainerHighest)
+                        .background(solidColor(SchemeColorSlot.SurfaceBright))
                         .border(StyleCardIdleBorder, scheme.outlineVariant, CircleShape),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,

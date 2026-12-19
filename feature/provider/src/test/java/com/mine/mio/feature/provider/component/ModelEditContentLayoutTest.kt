@@ -78,6 +78,9 @@ class ModelEditContentLayoutTest {
                 useImageUrls = false,
             ),
         )
+        compose.onNodeWithText("基本信息").assertExists()
+        compose.onNodeWithText("对话参数").assertExists()
+        compose.onNodeWithText("多模态与能力").assertExists()
         compose.onNodeWithContentDescription("复制模型 ID").assertIsDisplayed()
         compose.onNodeWithText("未配置中转时回退 Base64").assertDoesNotExist()
         compose.onNodeWithText("未匹配预设，需手动开启").assertExists()
