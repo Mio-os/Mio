@@ -10,6 +10,7 @@ import {
   FieldLabel,
   IconButton,
   ModalDialog,
+  showToast,
   TextInput,
 } from "@/designsystem";
 import { HostDirectoryBrowserPanel } from "@/shared";
@@ -206,11 +207,19 @@ export function WorkspaceSwitcherBar({
 
   function handleAvatarPicked(file: File | undefined) {
     if (!file || !avatarTargetId || !onUpdateWorkspaceAvatar) return;
+    if (file.size > 8 * 1024 * 1024) {
+      showToast("头像图片超过 8 MB 上限", "error");
+      setAvatarTargetId(null);
+      return;
+    }
     const targetId = avatarTargetId;
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = typeof reader.result === "string" ? reader.result : "";
       if (dataUrl) onUpdateWorkspaceAvatar(targetId, dataUrl);
+    };
+    reader.onerror = () => {
+      showToast("读取工作区头像图片失败", "error");
     };
     reader.readAsDataURL(file);
     setAvatarTargetId(null);

@@ -61,6 +61,12 @@ export function VoiceGeminiPanel({
     setFileName: (v: string) => void,
   ) {
     if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      setB64("");
+      setFileName("");
+      onError(`音频文件「${file.name}」超过 20 MB 上限`);
+      return;
+    }
     const reqClient = client;
     const targetDraftId = draft.id;
     const readSeq = ++readSeqRef.current[slot];
