@@ -41,9 +41,10 @@ export function readCachedUserProfile(nodeId?: string): LocalUserProfile {
 }
 
 export function writeCachedUserProfile(profile: LocalUserProfile, nodeId?: string) {
-  const scopeId = nodeId ?? useNodeStore.getState().activeNodeId;
+  const activeNodeId = useNodeStore.getState().activeNodeId;
+  const scopeId = nodeId ?? activeNodeId;
   writeNodeUserProfileRaw(scopeId, JSON.stringify(profile));
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && scopeId === activeNodeId) {
     window.dispatchEvent(new CustomEvent<LocalUserProfile>("mio:user-profile-updated", { detail: profile }));
   }
 }
