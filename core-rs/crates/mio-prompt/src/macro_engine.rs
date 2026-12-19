@@ -535,7 +535,7 @@ fn roll_dice(formula: &str) -> String {
     let (sides_s, modifier): (&str, i64) = if let Some((s, m)) = rest.split_once('+') {
         (s, m.parse().unwrap_or(0))
     } else if let Some((s, m)) = rest.split_once('-') {
-        (s, -m.parse::<i64>().unwrap_or(0))
+        (s, m.parse::<i64>().map(i64::saturating_neg).unwrap_or(0))
     } else {
         (rest, 0)
     };
@@ -548,7 +548,7 @@ fn roll_dice(formula: &str) -> String {
     let mut rng = rand::rng();
     let mut total: i64 = modifier;
     for _ in 0..count {
-        total += rng.random_range(1..=sides) as i64;
+        total = total.saturating_add(rng.random_range(1..=sides) as i64);
     }
     total.to_string()
 }
@@ -578,7 +578,8 @@ fn format_time(now_millis: Option<i64>, offset_arg: Option<&str>) -> String {
         .filter(|s| !s.is_empty())
         .and_then(|spec| UTC_OFFSET_RE.captures(spec))
         .and_then(|cap| cap[1].parse::<i32>().ok())
-        .and_then(|hours| FixedOffset::east_opt(hours * 3600));
+        .and_then(|hours| hours.checked_mul(3600))
+        .and_then(FixedOffset::east_opt);
     if let Some(offset) = parsed_offset {
         let utc = now_millis
             .and_then(DateTime::<Utc>::from_timestamp_millis)

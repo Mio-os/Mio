@@ -15,9 +15,48 @@ use std::path::Path;
 
 const LIST_MAX_ENTRIES: usize = 500;
 const READ_MAX_BYTES: usize = 512 * 1024;
+/// 单行读入缓冲硬上限（64 KiB，足以容纳 4000 个 4 字节 UTF-8 字符，防止无换行巨型文件触发 OOM）。
+const READ_MAX_LINE_BYTES: usize = 64 * 1024;
 pub(crate) const READ_DEFAULT_LIMIT_LINES: usize = 400;
 pub(crate) const READ_MAX_LINE_CHARS: usize = 4_000;
 const WRITE_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+/// 有界读行：仅在 `capture == true` 时最多捕获 `READ_MAX_LINE_BYTES` 字节，超出部分或非目标行零堆分配跳过至 `\n`/EOF。
+fn read_line_bounded(
+    reader: &mut impl BufRead,
+    buf: &mut Vec<u8>,
+    capture: bool,
+) -> std::io::Result<(usize, bool)> {
+    buf.clear();
+    let mut total_bytes = 0usize;
+    let mut truncated = false;
+    loop {
+        let chunk = reader.fill_buf()?;
+        if chunk.is_empty() {
+            break;
+        }
+        let newline_pos = chunk.iter().position(|&b| b == b'\n');
+        let consume_len = newline_pos.map_or(chunk.len(), |pos| pos + 1);
+        total_bytes = total_bytes.saturating_add(consume_len);
+        if capture {
+            let content_len = newline_pos.unwrap_or(chunk.len());
+            if buf.len() < READ_MAX_LINE_BYTES {
+                let take = (READ_MAX_LINE_BYTES - buf.len()).min(content_len);
+                buf.extend_from_slice(&chunk[..take]);
+                if take < content_len {
+                    truncated = true;
+                }
+            } else if content_len > 0 {
+                truncated = true;
+            }
+        }
+        reader.consume(consume_len);
+        if newline_pos.is_some() {
+            break;
+        }
+    }
+    Ok((total_bytes, truncated))
+}
 
 pub(crate) fn truncate_long_line(line: &str) -> std::borrow::Cow<'_, str> {
     if line.len() <= READ_MAX_LINE_CHARS || line.chars().count() <= READ_MAX_LINE_CHARS {
@@ -193,27 +232,33 @@ impl Tool for WorkEnvReadFileTool {
                 let mut raw_buf = Vec::new();
                 let mut byte_capped = false;
                 loop {
-                    raw_buf.clear();
-                    if reader.read_until(b'\n', &mut raw_buf)? == 0 {
+                    let want_capture = line_no + 1 >= start_line && collected < max_lines && !byte_capped;
+                    let (read_n, line_byte_truncated) =
+                        read_line_bounded(&mut reader, &mut raw_buf, want_capture)?;
+                    if read_n == 0 {
                         break;
                     }
                     line_no += 1;
-                    if line_no < start_line {
+                    if !want_capture {
                         continue;
                     }
-                    if collected < max_lines && !byte_capped {
-                        while matches!(raw_buf.last(), Some(b'\n' | b'\r')) {
-                            raw_buf.pop();
-                        }
-                        let line_str = String::from_utf8_lossy(&raw_buf);
-                        let safe_line = truncate_long_line(&line_str);
-                        let formatted = format!("{line_no}: {safe_line}\n");
-                        if out.len() + formatted.len() > READ_MAX_BYTES {
-                            byte_capped = true;
-                        } else {
-                            out.push_str(&formatted);
-                            collected += 1;
-                        }
+                    while matches!(raw_buf.last(), Some(b'\n' | b'\r')) {
+                        raw_buf.pop();
+                    }
+                    let line_str = String::from_utf8_lossy(&raw_buf);
+                    let safe_line = truncate_long_line(&line_str);
+                    let formatted = if line_byte_truncated
+                        && !safe_line.contains("已截断至")
+                    {
+                        format!("{line_no}: {safe_line}...（本行超 {READ_MAX_LINE_BYTES} 字节已截断）\n")
+                    } else {
+                        format!("{line_no}: {safe_line}\n")
+                    };
+                    if out.len() + formatted.len() > READ_MAX_BYTES {
+                        byte_capped = true;
+                    } else {
+                        out.push_str(&formatted);
+                        collected += 1;
                     }
                 }
                 let shown_start = start_line;
@@ -656,4 +701,36 @@ pub fn is_likely_binary(path: &Path) -> bool {
     let mut buf = [0u8; 512];
     let n = std::io::Read::read(&mut f, &mut buf).unwrap_or(0);
     buf[..n].contains(&0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn read_line_bounded_caps_giant_single_line_and_skips_non_target_lines_without_alloc() {
+        let mut payload = vec![b'x'; READ_MAX_LINE_BYTES * 3];
+        payload.push(b'\n');
+        payload.extend_from_slice(b"second-line\n");
+
+        let mut reader = BufReader::new(Cursor::new(payload));
+        let mut buf = Vec::new();
+        let (n1, trunc1) = read_line_bounded(&mut reader, &mut buf, true).unwrap();
+        assert_eq!(n1, READ_MAX_LINE_BYTES * 3 + 1);
+        assert!(trunc1, "giant line must be marked truncated");
+        assert_eq!(buf.len(), READ_MAX_LINE_BYTES, "captured buffer must stay capped at 64 KiB");
+
+        let (n2, trunc2) = read_line_bounded(&mut reader, &mut buf, true).unwrap();
+        assert_eq!(n2, "second-line\n".len());
+        assert!(!trunc2);
+        assert_eq!(buf, b"second-line");
+
+        // Non-capture skip must keep buffer empty
+        let mut reader2 = BufReader::new(Cursor::new(vec![b'y'; READ_MAX_LINE_BYTES * 2]));
+        let (n_skip, trunc_skip) = read_line_bounded(&mut reader2, &mut buf, false).unwrap();
+        assert_eq!(n_skip, READ_MAX_LINE_BYTES * 2);
+        assert!(!trunc_skip);
+        assert!(buf.is_empty());
+    }
 }
