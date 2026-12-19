@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { safeStorageGet, safeStorageSet } from "./safeStorage";
 import { getShellCapabilities } from "@/api/capabilities";
 import type { PetAgentMood } from "@/features/pets/core/petBehaviorEngine";
 import {
@@ -52,7 +53,7 @@ const DEFAULT_SETTINGS: PetSettings = {
 
 function loadSavedSettings(): PetSettings {
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    const raw = safeStorageGet(SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<PetSettings>) };
   } catch {
@@ -61,11 +62,7 @@ function loadSavedSettings(): PetSettings {
 }
 
 function saveSettings(next: PetSettings) {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-  } catch {
-    // 忽略受限存储
-  }
+  safeStorageSet(SETTINGS_KEY, JSON.stringify(next));
 }
 
 export interface PetOverlaySyncPayload {
@@ -123,13 +120,7 @@ interface PetStoreState extends PetSettings {
 
 let inflightInitPacks: Promise<void> | null = null;
 let packOpSeq = 0;
-let petNodeScopeId = (() => {
-  try {
-    return localStorage.getItem("mio.desktop.activeNodeId.v1") || "";
-  } catch {
-    return "";
-  }
-})();
+let petNodeScopeId = safeStorageGet("mio.desktop.activeNodeId.v1") || "";
 
 export const usePetStore = create<PetStoreState>((set, get) => {
   const initialRaw = loadSavedSettings();
