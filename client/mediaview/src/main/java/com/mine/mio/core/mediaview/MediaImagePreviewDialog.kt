@@ -194,9 +194,10 @@ private fun RestoreMediaOriginal(
     val resolver = LocalContext.current.contentResolver
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) run {
-            repository.restoreOriginal(reference, ImageBytes { output ->
-                requireNotNull(resolver.openInputStream(uri)).use { it.copyTo(output) }
-            })
+            val bytes = requireNotNull(resolver.openInputStream(uri)).use { stream ->
+                com.mine.mio.core.model.readStreamBounded(stream, 20 * 1024 * 1024, "原图体积超过 20 MB 上限")
+            }
+            repository.restoreOriginal(reference, ImageBytes { output -> output.write(bytes) })
         }
     }
     MediaPreviewAction(R.string.media_import_original, { launcher.launch(arrayOf("image/*")) })

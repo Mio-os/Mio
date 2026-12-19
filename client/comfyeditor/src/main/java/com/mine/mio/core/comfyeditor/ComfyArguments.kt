@@ -35,6 +35,8 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.attachment.ImageBytes
+import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.readStreamBounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,6 +45,8 @@ import org.koin.compose.koinInject
 
 private val ImagePickerCorner = 12.dp
 private val ImagePickerIconSize = 18.dp
+private const val MAX_COMFY_IMAGE_BYTES = 20 * 1024 * 1024
+private const val COMFY_ARGS_TAG = "ComfyArguments"
 
 @Composable
 fun ComfyArguments(graph: ComfyWorkflow, values: Map<String, String>, update: (String, String) -> Unit) {
@@ -58,11 +62,14 @@ fun ComfyArguments(graph: ComfyWorkflow, values: Map<String, String>, update: (S
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                     if (uri != null) scope.launch {
                         try {
+                            val bytes = withContext(Dispatchers.IO) {
+                                requireNotNull(context.contentResolver.openInputStream(uri)).use { stream ->
+                                    readStreamBounded(stream, MAX_COMFY_IMAGE_BYTES, "图片体积超过 20 MB 上限")
+                                }
+                            }
                             val ref = withContext(Dispatchers.IO) {
                                 media.importImage(
-                                    ImageBytes { out ->
-                                        requireNotNull(context.contentResolver.openInputStream(uri)).use { it.copyTo(out) }
-                                    },
+                                    ImageBytes { out -> out.write(bytes) },
                                     label,
                                 )
                             }
@@ -70,8 +77,9 @@ fun ComfyArguments(graph: ComfyWorkflow, values: Map<String, String>, update: (S
                             error = ""
                         } catch (cancel: CancellationException) {
                             throw cancel
-                        } catch (_: Exception) {
-                            error = "无法读取图片"
+                        } catch (e: Exception) {
+                            MineLog.w(COMFY_ARGS_TAG, "读取 Comfy 参数图片失败: key=${p.key}", e)
+                            error = e.message?.takeIf { it.isNotBlank() } ?: "无法读取图片"
                         }
                     }
                 }
@@ -106,7 +114,7 @@ private fun ImageArgumentRow(label: String, selected: Boolean, onPick: () -> Uni
     Surface(
         modifier = Modifier.fillMaxWidth().clip(shape).clickable(role = Role.Button, onClick = onPick),
         shape = shape,
-        color = colors.surfaceContainerLowest,
+        color = colors.surfaceContainer,
         border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)),
     ) {
         Row(
