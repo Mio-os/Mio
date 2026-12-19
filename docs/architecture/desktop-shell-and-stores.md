@@ -1,4 +1,4 @@
-# 桌面端外壳、Zustand 状态簇与 19 项架构门禁（按功能文件簇映射）
+# 桌面端外壳、Zustand 状态簇与 20 项架构门禁（按功能文件簇映射）
 
 > **状态**：CANONICAL · **最后核对**：2026-12-20 · **覆盖范围**：Desktop / Web（`desktop/src/`、`desktop/src-tauri/`、`desktop/scripts/`）
 
@@ -41,7 +41,7 @@ desktop/src/designsystem/ (纯 UI 原语与令牌系统，零业务/Store 依赖
 ### 2.3 Zustand 状态管理文件簇（`desktop/src/store/`）
 - **主聊天状态簇（16 文件协作）**：[chatStore.ts](../../desktop/src/store/chatStore.ts)（主入口）、[chatStateTypes.ts](../../desktop/src/store/chatStateTypes.ts)、[chatSessionActions.ts](../../desktop/src/store/chatSessionActions.ts)、[chatSessionConfigActions.ts](../../desktop/src/store/chatSessionConfigActions.ts)、[chatSessionManageActions.ts](../../desktop/src/store/chatSessionManageActions.ts)、[chatWorkspaceActions.ts](../../desktop/src/store/chatWorkspaceActions.ts)、[chatMessageActions.ts](../../desktop/src/store/chatMessageActions.ts)、[chatTimelineActions.ts](../../desktop/src/store/chatTimelineActions.ts)、[chatTimelineMerge.ts](../../desktop/src/store/chatTimelineMerge.ts)、[chatPendingActions.ts](../../desktop/src/store/chatPendingActions.ts)、[chatServerEvents.ts](../../desktop/src/store/chatServerEvents.ts)、[chatEventHelpers.ts](../../desktop/src/store/chatEventHelpers.ts)、[chatModelHelpers.ts](../../desktop/src/store/chatModelHelpers.ts)、[chatSnapshotSync.ts](../../desktop/src/store/chatSnapshotSync.ts)、[chatStreamLifecycle.ts](../../desktop/src/store/chatStreamLifecycle.ts)、[chatSyncGuards.ts](../../desktop/src/store/chatSyncGuards.ts)。
   - **关键不变量**：按会话维护 5 域单调版本号防慢 HTTP 快照覆写新鲜 SSE；三层配置草稿严格按 `(nodeId, workspaceId)` 隔离；切节点必经 [nodeScopeReset.ts](../../desktop/src/store/nodeScopeReset.ts) + [epochGuard.ts](../../desktop/src/store/epochGuard.ts) 同步清零并作废在飞回调。
-- **节点、导航与鉴权簇**：[nodeStore.ts](../../desktop/src/store/nodeStore.ts)、[navStore.ts](../../desktop/src/store/navStore.ts)、[layoutStore.ts](../../desktop/src/store/layoutStore.ts)、[webAuthStore.ts](../../desktop/src/store/webAuthStore.ts)（所有异步 `bootstrap`/`unlock`/`lockNow` 均带 `try/catch` 错误回落防状态卡死）。
+- **节点、导航与鉴权簇**：[nodeStore.ts](../../desktop/src/store/nodeStore.ts)、[navStore.ts](../../desktop/src/store/navStore.ts)、[layoutStore.ts](../../desktop/src/store/layoutStore.ts)、[webAuthStore.ts](../../desktop/src/store/webAuthStore.ts)（所有异步 `bootstrap`/`unlock`/`lockNow` 均带 `try/catch` 错误回落防状态卡死）、[safeStorage.ts](../../desktop/src/store/safeStorage.ts)（全 `store/` 唯一受保护 `localStorage` 读写入口，隐私模式/配额满优雅降级内存态）。
 - **外观与持久化簇**：[themeStore.ts](../../desktop/src/store/themeStore.ts)、[preferencesStore.ts](../../desktop/src/store/preferencesStore.ts)、[wallpaperStorage.ts](../../desktop/src/store/wallpaperStorage.ts)（IndexedDB 句柄一律 `try/finally { db.close(); }`）。
 - **可观测与有界缓存簇**：[flowTapStore.ts](../../desktop/src/store/flowTapStore.ts) + [flowTapReducer.ts](../../desktop/src/store/flowTapReducer.ts)（`MAX_STREAM_SAMPLE_FLOWS = 64`、`MAX_PENDING_FLOW_SIGNALS = 2048` 防后台标签 rAF 节流 OOM）、[observerStore.ts](../../desktop/src/store/observerStore.ts) + [observerProjector.ts](../../desktop/src/store/observerProjector.ts)、[pageCacheStore.ts](../../desktop/src/store/pageCacheStore.ts)（会话日志与子代理缓存按 16 会话 LRU 封顶）、[petStore.ts](../../desktop/src/store/petStore.ts)。
 
@@ -53,9 +53,9 @@ desktop/src/designsystem/ (纯 UI 原语与令牌系统，零业务/Store 依赖
 
 ---
 
-## 3. 19 项机械架构门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）
+## 3. 20 项机械架构门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）
 
-运行 `cd desktop; pnpm check` 会串行执行 `tsc --noEmit` + 19 项静态门禁 + 全部 Vitest 单测（含真实 Sidecar 契约互测）：
+运行 `cd desktop; pnpm check` 会串行执行 `tsc --noEmit` + 20 项静态门禁 + 全部 Vitest 单测（含真实 Sidecar 契约互测）：
 - **依赖与纯度门禁**：`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks`、`fetchLeaks`（禁绕过 `MioBackendClient` 裸写 `fetch`）。
 - **视觉与 UI 一致性门禁**：`iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`hardcodedColorLeaks`、`settingsTreeDepthLeaks`、`settingsModalLeaks`、`assetPathLeaks`、`scrollJankLeaks`。
-- **代码质量与状态防呆门禁**：`over600`（生产 `.ts/.tsx` ≤ 600 行）、`cssOver600`（`.css` ≤ 600 行）、`legacyDispatchLeaks`、`wholeStoreLeaks`（禁整库 Zustand 订阅）、`silentCatchLeaks`（`api/` 与 `store/` 零无注释空 `catch`）。
+- **代码质量与状态防呆门禁**：`over600`（生产 `.ts/.tsx` ≤ 600 行）、`cssOver600`（`.css` ≤ 600 行）、`legacyDispatchLeaks`、`wholeStoreLeaks`（禁整库 Zustand 订阅）、`silentCatchLeaks`（`api/` 与 `store/` 零无注释空 `catch`）、`rawStorageLeaks`（`store/` 禁绕过 `safeStorage.ts` 裸调 `localStorage`/`sessionStorage`）。
