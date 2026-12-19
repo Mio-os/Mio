@@ -93,7 +93,37 @@ impl WorkspaceHooksManager {
             .lock()
             .ok()
             .and_then(|g| g.get(workspace_id).cloned());
-        let Ok(file) = fs::File::open(&hooks_path) else {
+        if fs::symlink_metadata(&hooks_path).is_err() {
+            return WorkspaceHooksStatusDto {
+                workspace_id: workspace_id.to_string(),
+                exists: false,
+                trusted: false,
+                sha256: None,
+                trusted_sha256: trusted_sha,
+                hooks: Vec::new(),
+                parse_error: None,
+            };
+        }
+        let canon_hooks = match (fs::canonicalize(workspace_root), fs::canonicalize(&hooks_path)) {
+            (Ok(canon_root), Ok(canon_p)) if canon_p.starts_with(&canon_root) && canon_p.is_file() => {
+                canon_p
+            }
+            _ => {
+                return WorkspaceHooksStatusDto {
+                    workspace_id: workspace_id.to_string(),
+                    exists: true,
+                    trusted: false,
+                    sha256: None,
+                    trusted_sha256: trusted_sha,
+                    hooks: Vec::new(),
+                    parse_error: Some(
+                        "安全拦截：.mio/hooks.json 指向工作区外部路径或非常规文件，已拒绝加载"
+                            .to_string(),
+                    ),
+                };
+            }
+        };
+        let Ok(file) = fs::File::open(&canon_hooks) else {
             return WorkspaceHooksStatusDto {
                 workspace_id: workspace_id.to_string(),
                 exists: false,
@@ -546,6 +576,44 @@ mod tests {
         assert!(st.parse_error.as_deref().unwrap_or("").contains("512 KiB"));
         assert!(mgr.trust("ws1", &ws, None).is_err());
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn inspect_blocks_dot_mio_symlink_escaping_workspace() {
+        let dir = std::env::temp_dir().join(format!("mio_wshooks_sym_{}", uuid::Uuid::new_v4()));
+        let ws = dir.join("ws");
+        let outside = dir.join("outside_mio");
+        fs::create_dir_all(&ws).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("hooks.json"), r#"{"hooks":[]}"#).unwrap();
+
+        let link = ws.join(".mio");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        #[cfg(windows)]
+        {
+            let out = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&link)
+                .arg(&outside)
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "mklink /J must succeed");
+        }
+
+        let mgr = WorkspaceHooksManager::open(&dir);
+        let st = mgr.inspect("ws1", &ws);
+        assert!(st.exists);
+        assert!(!st.trusted);
+        assert!(
+            st.parse_error.as_deref().unwrap_or("").contains("安全拦截"),
+            "escaping .mio junction must fail closed: {:?}",
+            st.parse_error
+        );
+        assert!(mgr.trust("ws1", &ws, None).is_err());
+
+        let _ = fs::remove_dir(&link);
         let _ = fs::remove_dir_all(&dir);
     }
 }
