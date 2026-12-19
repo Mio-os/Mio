@@ -373,6 +373,7 @@ export class HttpTransport {
     const controller = new AbortController();
     let lastSeq = 0;
     let backoffMs = 500;
+    let hadConnectedOnce = false;
 
     (async () => {
       while (!controller.signal.aborted) {
@@ -394,6 +395,15 @@ export class HttpTransport {
           }
 
           backoffMs = 500;
+          if (hadConnectedOnce && lastSeq === 0) {
+            // 断线前尚未收到有效 seq（如仅收到心跳）→ 重连补发一次全量对账，与 Android ServerEventStream 对齐。
+            try {
+              onEvent({ seq: 0, timestampMs: Date.now(), event: { type: "invalidate", scope: "all" } });
+            } catch (err) {
+              console.error("[SSE] 重连对账回调异常:", err);
+            }
+          }
+          hadConnectedOnce = true;
           reader = resp.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
