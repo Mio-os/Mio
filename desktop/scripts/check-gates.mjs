@@ -274,8 +274,8 @@ function walk(dir) {
     if ((rel.startsWith("api/") || rel.startsWith("store/")) && SILENT_CATCH_RE.test(text)) {
       results.silentCatchLeaks.push(rel);
     }
-    // 20. store/ 统一走 safeStorage.ts，禁止裸调 localStorage/sessionStorage（防隐私模式与配额满崩壳）
-    if (rel.startsWith("store/") && rel !== "store/safeStorage.ts" && RAW_STORAGE_RE.test(code)) {
+    // 20. 全仓统一走 store/safeStorage.ts，禁止在 src/ 任意文件裸调 localStorage/sessionStorage（防隐私模式与配额满崩壳）
+    if (rel !== "store/safeStorage.ts" && RAW_STORAGE_RE.test(code)) {
       results.rawStorageLeaks.push(rel);
     }
   }

@@ -4,6 +4,7 @@ import { hasNodeCapability } from "@/api/capabilities";
 import type { MioBackendClient } from "@/api/mioClient";
 import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
+import { safeStorageGet, safeStorageSet } from "@/store/safeStorage";
 import type { PetAgentMood } from "./core/petBehaviorEngine";
 import type { PetTaskSummary } from "./usePetAgentRuntime";
 
@@ -83,7 +84,7 @@ const POS_STORAGE_KEY = "mio.desktop.petPos.v1";
 
 export function loadSavedPetPos(): { x: number; y: number } | null {
   try {
-    const raw = localStorage.getItem(POS_STORAGE_KEY);
+    const raw = safeStorageGet(POS_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown };
     return typeof parsed.x === "number" && typeof parsed.y === "number"
@@ -95,11 +96,7 @@ export function loadSavedPetPos(): { x: number; y: number } | null {
 }
 
 export function savePetPos(x: number, y: number) {
-  try {
-    localStorage.setItem(POS_STORAGE_KEY, JSON.stringify({ x: Math.round(x), y: Math.round(y) }));
-  } catch {
-    // 忽略受限存储
-  }
+  safeStorageSet(POS_STORAGE_KEY, JSON.stringify({ x: Math.round(x), y: Math.round(y) }));
 }
 
 const MOOD_LABELS: Record<PetAgentMood, string> = {

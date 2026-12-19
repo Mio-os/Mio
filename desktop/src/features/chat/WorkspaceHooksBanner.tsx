@@ -9,6 +9,7 @@ import {
   showToast,
   Surface,
 } from "@/designsystem";
+import { useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 
@@ -27,24 +28,39 @@ export function WorkspaceHooksBanner({
   topOffsetClass = "top-[calc(var(--mio-top-bar-inset,54px)+10px)]",
 }: WorkspaceHooksBannerProps) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
   const workspaceRev = useScopeRevision("workspace");
   const [status, setStatus] = useState<WorkspaceHooksStatus | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
 
+  useEffect(() => {
+    setStatus(null);
+    setReviewOpen(false);
+    setDismissedKey(null);
+    setBusy(false);
+    scope.invalidateChannel("hooks");
+  }, [client, workspaceId, scope]);
+
   const loadHooks = useCallback(async () => {
-    if (!client || !workspaceId) {
+    if (!workspaceId) {
+      scope.invalidateChannel("hooks");
+      setStatus(null);
+      return;
+    }
+    const run = scope.beginChannel("hooks");
+    if (!run) {
       setStatus(null);
       return;
     }
     try {
-      const next = await client.getWorkspaceHooks(workspaceId);
-      setStatus(next);
+      const next = await run.client.getWorkspaceHooks(workspaceId);
+      run.apply(() => setStatus(next));
     } catch {
-      setStatus(null);
+      run.apply(() => setStatus(null));
     }
-  }, [client, workspaceId]);
+  }, [scope, workspaceId]);
 
   useEffect(() => {
     void loadHooks();
@@ -77,10 +93,13 @@ export function WorkspaceHooksBanner({
   const hasParseError = Boolean(status.parseError);
 
   async function handleTrust() {
-    if (!client || !status || busy) return;
+    if (!status || busy) return;
+    const run = scope.begin();
+    if (!run) return;
     setBusy(true);
     try {
-      const updated = await client.trustWorkspaceHooks(status.workspaceId, status.sha256);
+      const updated = await run.client.trustWorkspaceHooks(status.workspaceId, status.sha256);
+      if (!run.isCurrent()) return;
       setStatus(updated);
       setReviewOpen(false);
       window.dispatchEvent(
@@ -90,9 +109,10 @@ export function WorkspaceHooksBanner({
       );
       showToast("已信任当前工作区钩子指纹，后续回合将受控放行", "success");
     } catch (e) {
+      if (!run.isCurrent()) return;
       showToast(e instanceof Error ? e.message : String(e), "error");
     } finally {
-      setBusy(false);
+      if (run.isCurrent()) setBusy(false);
     }
   }
 

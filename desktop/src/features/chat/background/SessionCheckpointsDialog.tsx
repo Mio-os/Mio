@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { WorkspaceCheckpoint } from "@/api/runtimeTypes";
 import {
   AppIcons,
@@ -10,6 +10,7 @@ import {
   ModalDialog,
   showToast,
 } from "@/designsystem";
+import { useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { formatShortTime } from "./BackgroundJobCard";
 
@@ -35,14 +36,23 @@ export function SessionCheckpointsDialog({
   onRefresh,
 }: SessionCheckpointsDialogProps) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
   const [restoreTarget, setRestoreTarget] = useState<WorkspaceCheckpoint | null>(null);
   const [restoring, setRestoring] = useState(false);
 
+  useEffect(() => {
+    setRestoreTarget(null);
+    setRestoring(false);
+  }, [client, sessionId]);
+
   async function handleConfirmRestore() {
-    if (!client || !sessionId || !restoreTarget || restoring) return;
+    if (!sessionId || !restoreTarget || restoring) return;
+    const run = scope.begin();
+    if (!run) return;
     setRestoring(true);
     try {
-      const res = await client.restoreSessionCheckpoint(sessionId, restoreTarget.id);
+      const res = await run.client.restoreSessionCheckpoint(sessionId, restoreTarget.id);
+      if (!run.isCurrent()) return;
       setRestoreTarget(null);
       showToast(
         `已回滚 ${res.restoredFiles} 个文件${res.removedFiles > 0 ? `（清理 ${res.removedFiles} 个新增文件）` : ""}，已自动备份回滚前快照`,
@@ -50,9 +60,10 @@ export function SessionCheckpointsDialog({
       );
       onRefresh();
     } catch (e) {
+      if (!run.isCurrent()) return;
       showToast(e instanceof Error ? e.message : String(e), "error");
     } finally {
-      setRestoring(false);
+      if (run.isCurrent()) setRestoring(false);
     }
   }
 

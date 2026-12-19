@@ -1,5 +1,6 @@
 import { AppIcons, IconButton, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
+import { safeStorageGet } from "@/store/safeStorage";
 import { useThemeStore } from "@/store/themeStore";
 import { PetBehaviorEngine, type PetAgentMood } from "./core/petBehaviorEngine";
 import {
@@ -67,7 +68,7 @@ export function PetOverlayWindowApp() {
   // 读取本地设置并监听主窗 Rust 实时广播
   useEffect(() => {
     try {
-      const raw = localStorage.getItem("mio.desktop.petSettings.v1");
+      const raw = safeStorageGet("mio.desktop.petSettings.v1");
       if (raw) {
         const parsed = JSON.parse(raw) as {
           selectedPackId?: string;
