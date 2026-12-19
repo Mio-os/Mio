@@ -20,7 +20,7 @@ import {
   Select,
   TactileSwitch,
 } from "@/designsystem";
-import { UNGROUPED_REGEX_GROUP_ID } from "@/shared";
+import { UNGROUPED_REGEX_GROUP_ID, useClientScope } from "@/shared";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -34,6 +34,7 @@ interface SessionBindingTabProps {
  */
 export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const chat = useChatStore(
     useShallow((s) => ({
@@ -76,6 +77,15 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
 
   useEffect(() => {
     if (!client) {
+      setPresets([]);
+      setRegexGroups([]);
+      setUngroupedRegexCount(0);
+      setKbs([]);
+      setWorkEnvs([]);
+      setImageProfiles([]);
+      setVideoProfiles([]);
+      setHooksStatus(null);
+      setRevokingHooks(false);
       setLoading(false);
       return;
     }
@@ -133,19 +143,24 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   }, [client, activeWorkspaceId]);
 
   async function handleRevokeHooks() {
-    if (!client || !activeWorkspaceId || revokingHooks) return;
+    if (!activeWorkspaceId || revokingHooks) return;
+    const run = scope.begin();
+    if (!run) return;
+    const targetWorkspaceId = activeWorkspaceId;
     setRevokingHooks(true);
     onStatus(null, null);
     try {
-      await client.revokeWorkspaceHooks(activeWorkspaceId);
-      const next = await client.getWorkspaceHooks(activeWorkspaceId);
+      await run.client.revokeWorkspaceHooks(targetWorkspaceId);
+      const next = await run.client.getWorkspaceHooks(targetWorkspaceId);
+      if (!run.isCurrent()) return;
       setHooksStatus(next);
-      window.dispatchEvent(new CustomEvent("mio:workspace-hooks-changed", { detail: { workspaceId: activeWorkspaceId } }));
+      window.dispatchEvent(new CustomEvent("mio:workspace-hooks-changed", { detail: { workspaceId: targetWorkspaceId } }));
       onStatus("已撤销当前工作区 .mio/hooks.json 信任，下次将拦截审核");
     } catch (e) {
+      if (!run.isCurrent()) return;
       onStatus(null, e instanceof Error ? e.message : String(e));
     } finally {
-      setRevokingHooks(false);
+      if (run.isCurrent()) setRevokingHooks(false);
     }
   }
 

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { safeStorageGet, safeStorageSet } from "@/store/safeStorage";
 
 const STORAGE_KEY = "mio.desktop.clientActivity.v1";
 
@@ -43,7 +44,7 @@ let sessionRecorded = false;
 function readStored(): StoredActivity {
   let stored: StoredActivity = { days: [], launches: 0 };
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = safeStorageGet(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<StoredActivity>;
       if (Array.isArray(parsed.days)) stored.days = parsed.days.filter((x) => typeof x === "string");
@@ -56,11 +57,7 @@ function readStored(): StoredActivity {
 }
 
 function persistStored(stored: StoredActivity) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
-  } catch {
-    // 忽略受限环境写入失败
-  }
+  safeStorageSet(STORAGE_KEY, JSON.stringify(stored));
 }
 
 function toSummary(stored: StoredActivity, today: string): ClientActivitySummary {

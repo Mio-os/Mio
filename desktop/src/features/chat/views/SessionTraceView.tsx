@@ -4,9 +4,11 @@ import {
   EntityCard,
   IconButton,
   SegmentedPill,
+  showToast,
   Surface,
 } from "@/designsystem";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 import {
@@ -32,6 +34,7 @@ export function SessionTraceView({
   visible?: boolean;
 }) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const cachedLogs = usePageCacheStore((s) => (sessionId ? s.sessionLogs[sessionId] : undefined));
   const netLogs = usePageCacheStore((s) => s.networkLogs);
@@ -67,14 +70,26 @@ export function SessionTraceView({
     void load(false);
   }, [visible, load]);
 
+  useEffect(() => {
+    setSnapshots({});
+    setExpandedId(null);
+    setLoadingHash(null);
+  }, [client, sessionId]);
+
   async function loadPromptSnapshot(hash: string) {
-    if (!client || snapshots[hash] !== undefined) return;
+    if (snapshots[hash] !== undefined) return;
+    const run = scope.begin();
+    if (!run) return;
     setLoadingHash(hash);
     try {
-      const text = await client.getPromptSnapshot(hash);
-      setSnapshots((prev) => ({ ...prev, [hash]: text ?? "（服务端未保留该快照原文）" }));
+      const text = await run.client.getPromptSnapshot(hash);
+      run.apply(() =>
+        setSnapshots((prev) => ({ ...prev, [hash]: text ?? "（服务端未保留该快照原文）" })),
+      );
+    } catch (e) {
+      run.apply(() => showToast(e instanceof Error ? e.message : String(e), "error"));
     } finally {
-      setLoadingHash(null);
+      run.apply(() => setLoadingHash((prev) => (prev === hash ? null : prev)));
     }
   }
 
