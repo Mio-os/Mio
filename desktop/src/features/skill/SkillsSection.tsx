@@ -55,7 +55,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const scope = useClientScope(client);
 
   async function selectBundled(b: BundledSkill) {
-    const run = scope.begin();
+    const run = scope.beginChannel("select");
     if (!run) return;
     try {
       const content = await run.client.readBundledSkill(b.id);
@@ -101,6 +101,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
 
   useEffect(() => {
     scope.invalidateChannel("load");
+    scope.invalidateChannel("select");
     setSkills([]);
     setBundled([]);
     setUnifiedCatalog([]);
@@ -129,6 +130,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
+      scope.invalidateChannel("select");
       setNewName("");
       setNameError(null);
       setSelection({ kind: "create" });
@@ -136,7 +138,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       setError(null);
     }
     lastSignalRef.current = createSignal;
-  }, [createSignal]);
+  }, [createSignal, scope]);
 
   if (!client) return <DisconnectedCard />;
 
@@ -208,7 +210,10 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                     key={s.name}
                     appearance="grouped"
                     active={selection?.kind === "custom" && selection.skill.name === s.name}
-                    onClick={() => setSelection({ kind: "custom", skill: s })}
+                    onClick={() => {
+                      scope.invalidateChannel("select");
+                      setSelection({ kind: "custom", skill: s });
+                    }}
                     leading={<AppIcons.Skill className="h-4 w-4 text-[var(--mio-accent)]" />}
                     title={<span className="font-mono">{s.name}</span>}
                     subtitle={s.description || undefined}
@@ -226,7 +231,10 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                     key={item.uri}
                     appearance="grouped"
                     active={selection?.kind === "catalog" && selection.item.uri === item.uri}
-                    onClick={() => setSelection({ kind: "catalog", item })}
+                    onClick={() => {
+                      scope.invalidateChannel("select");
+                      setSelection({ kind: "catalog", item });
+                    }}
                     leading={<AppIcons.Layers className="h-4 w-4 text-[var(--mio-accent)]" />}
                     title={<span className="font-mono">{item.name}</span>}
                     badge={item.groupOrServer ? <Badge tone="accent">{item.groupOrServer}</Badge> : undefined}
@@ -245,7 +253,10 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                     key={item.uri}
                     appearance="grouped"
                     active={selection?.kind === "catalog" && selection.item.uri === item.uri}
-                    onClick={() => setSelection({ kind: "catalog", item })}
+                    onClick={() => {
+                      scope.invalidateChannel("select");
+                      setSelection({ kind: "catalog", item });
+                    }}
                     leading={<AppIcons.Plugin className="h-4 w-4 text-[var(--mio-success)]" />}
                     title={<span className="font-mono">{item.name}</span>}
                     badge={item.groupOrServer ? <Badge tone="success">{item.groupOrServer}</Badge> : undefined}

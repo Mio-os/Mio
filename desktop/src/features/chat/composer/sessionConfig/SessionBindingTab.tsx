@@ -154,7 +154,11 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       const next = await run.client.getWorkspaceHooks(targetWorkspaceId);
       if (!run.isCurrent()) return;
       setHooksStatus(next);
-      window.dispatchEvent(new CustomEvent("mio:workspace-hooks-changed", { detail: { workspaceId: targetWorkspaceId } }));
+      window.dispatchEvent(
+        new CustomEvent("mio:workspace-hooks-changed", {
+          detail: { nodeId: useNodeStore.getState().activeNodeId, workspaceId: targetWorkspaceId },
+        }),
+      );
       onStatus("已撤销当前工作区 .mio/hooks.json 信任，下次将拦截审核");
     } catch (e) {
       if (!run.isCurrent()) return;

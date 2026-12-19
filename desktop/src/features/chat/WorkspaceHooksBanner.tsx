@@ -28,6 +28,7 @@ export function WorkspaceHooksBanner({
   topOffsetClass = "top-[calc(var(--mio-top-bar-inset,54px)+10px)]",
 }: WorkspaceHooksBannerProps) {
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const scope = useClientScope(client);
   const workspaceRev = useScopeRevision("workspace");
   const [status, setStatus] = useState<WorkspaceHooksStatus | null>(null);
@@ -68,8 +69,10 @@ export function WorkspaceHooksBanner({
 
   useEffect(() => {
     const onChanged = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ workspaceId?: string; status?: WorkspaceHooksStatus }>)
-        .detail;
+      const detail = (
+        ev as CustomEvent<{ nodeId?: string; workspaceId?: string; status?: WorkspaceHooksStatus }>
+      ).detail;
+      if (detail?.nodeId && detail.nodeId !== activeNodeId) return;
       if (detail?.workspaceId && detail.workspaceId !== workspaceId) return;
       setDismissedKey(null);
       if (detail?.status) {
@@ -80,7 +83,7 @@ export function WorkspaceHooksBanner({
     };
     window.addEventListener("mio:workspace-hooks-changed", onChanged);
     return () => window.removeEventListener("mio:workspace-hooks-changed", onChanged);
-  }, [loadHooks, workspaceId]);
+  }, [activeNodeId, loadHooks, workspaceId]);
 
   if (!status || !status.exists || status.trusted) return null;
 
@@ -104,7 +107,7 @@ export function WorkspaceHooksBanner({
       setReviewOpen(false);
       window.dispatchEvent(
         new CustomEvent("mio:workspace-hooks-changed", {
-          detail: { workspaceId: status.workspaceId, status: updated },
+          detail: { nodeId: activeNodeId, workspaceId: status.workspaceId, status: updated },
         }),
       );
       showToast("已信任当前工作区钩子指纹，后续回合将受控放行", "success");
