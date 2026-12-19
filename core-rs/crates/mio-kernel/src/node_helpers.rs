@@ -401,7 +401,7 @@ pub async fn vercel_gateway_query(
         .await
     {
         Ok(resp) if resp.status().is_success() => {
-            let Ok(v) = resp.json::<serde_json::Value>().await else {
+            let Ok(v) = resp.json_capped::<serde_json::Value>(4 * 1024 * 1024).await else {
                 return VercelGatewayResponseDto {
                     ok: false,
                     text: String::new(),
