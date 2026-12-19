@@ -137,7 +137,8 @@ pub fn upsert_session(conn: &Connection, s: &ChatSession) -> Result<(), DbError>
         .and_then(|c| c.get("workspaceBindingId"))
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    conn.execute(
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
         "INSERT INTO session (id, assistant_id, title, created_at, updated_at, pinned,
                               parent_session_id, origin_message_id, session_type, depth,
                               workspace_cwd, workspace_binding_id)
@@ -165,8 +166,9 @@ pub fn upsert_session(conn: &Connection, s: &ChatSession) -> Result<(), DbError>
         ],
     )?;
     if let Some(cfg) = &s.config {
-        put_agent_config(conn, "SESSION", &s.id, cfg)?;
+        put_agent_config(&tx, "SESSION", &s.id, cfg)?;
     }
+    tx.commit()?;
     Ok(())
 }
 
