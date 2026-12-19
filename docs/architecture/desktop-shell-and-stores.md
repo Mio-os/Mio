@@ -1,4 +1,4 @@
-# 桌面端外壳、Zustand 状态簇与 20 项架构门禁（按功能文件簇映射）
+# 桌面端外壳、Zustand 状态簇与 21 项架构门禁（按功能文件簇映射）
 
 > **状态**：CANONICAL · **最后核对**：2026-12-20 · **覆盖范围**：Desktop / Web（`desktop/src/`、`desktop/src-tauri/`、`desktop/scripts/`）
 
@@ -54,9 +54,9 @@ desktop/src/designsystem/ (纯 UI 原语与令牌系统，零业务/Store 依赖
 
 ---
 
-## 3. 20 项机械架构门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）
+## 3. 21 项机械架构门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）
 
-运行 `cd desktop; pnpm check` 会串行执行 `tsc --noEmit` + 20 项静态门禁 + 全部 Vitest 单测（含真实 Sidecar 契约互测）：
+运行 `cd desktop; pnpm check` 会串行执行 `tsc --noEmit` + 21 项静态门禁 + 全部 Vitest 单测（含真实 Sidecar 契约互测）：
 - **依赖与纯度门禁**：`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks`、`fetchLeaks`（禁绕过 `MioBackendClient` 裸写 `fetch`）。
 - **视觉与 UI 一致性门禁**：`iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`hardcodedColorLeaks`、`settingsTreeDepthLeaks`、`settingsModalLeaks`、`assetPathLeaks`、`scrollJankLeaks`。
-- **代码质量与状态防呆门禁**：`over600`（生产 `.ts/.tsx` ≤ 600 行）、`cssOver600`（`.css` ≤ 600 行）、`legacyDispatchLeaks`、`wholeStoreLeaks`（禁整库 Zustand 订阅）、`silentCatchLeaks`（`api/` 与 `store/` 零无注释空 `catch`）、`rawStorageLeaks`（全 `desktop/src/` 禁绕过 `store/safeStorage.ts` 裸调 `localStorage`/`sessionStorage`）。
+- **代码质量与状态防呆门禁**：`over600`（生产 `.ts/.tsx` ≤ 600 行）、`cssOver600`（`.css` ≤ 600 行）、`legacyDispatchLeaks`、`wholeStoreLeaks`（禁整库 Zustand 订阅）、`silentCatchLeaks`（`api/` 与 `store/` 零无注释空 `catch`）、`rawStorageLeaks`（全 `desktop/src/` 禁绕过 `store/safeStorage.ts` 裸调 `localStorage`/`sessionStorage`）、`numberSnapbackLeaks`（全 `desktop/src/` 禁受控数值输入框 `Number(e.target.value) || N` 退格回弹）。

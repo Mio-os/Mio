@@ -12,6 +12,7 @@ import {
   Popover,
   showToast,
 } from "@/designsystem";
+import { useClientScope } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { BackgroundJobCard, formatShortTime } from "./BackgroundJobCard";
@@ -67,10 +68,16 @@ export function BackgroundCenterPopover({
   const [deleteSubTarget, setDeleteSubTarget] = useState<ChatSession | null>(null);
   const [deletingSub, setDeletingSub] = useState(false);
   const refreshSeqRef = useRef(0);
+  const scope = useClientScope(client);
 
   useEffect(() => {
+    scope.invalidateChannel("jobOutput");
     setJobOutputs({});
-  }, [client]);
+    setExpandedJobId(null);
+    setLoadingOutputId(null);
+    setDeleteSubTarget(null);
+    setDialog(null);
+  }, [client, scope]);
 
   const refresh = useCallback(async () => {
     const seq = ++refreshSeqRef.current;
@@ -153,21 +160,24 @@ export function BackgroundCenterPopover({
 
   const fetchJobOutput = useCallback(
     async (jobId: string) => {
-      if (!client) return;
+      const run = scope.beginChannel("jobOutput");
+      if (!run) return;
       setLoadingOutputId(jobId);
       try {
-        const text = await client.readBackgroundJobOutput(jobId);
-        setJobOutputs((prev) => ({ ...prev, [jobId]: text }));
+        const text = await run.client.readBackgroundJobOutput(jobId);
+        run.apply(() => setJobOutputs((prev) => ({ ...prev, [jobId]: text })));
       } catch (err) {
-        setJobOutputs((prev) => ({
-          ...prev,
-          [jobId]: `读取输出失败：${err instanceof Error ? err.message : String(err)}`,
-        }));
+        run.apply(() =>
+          setJobOutputs((prev) => ({
+            ...prev,
+            [jobId]: `读取输出失败：${err instanceof Error ? err.message : String(err)}`,
+          })),
+        );
       } finally {
-        setLoadingOutputId((cur) => (cur === jobId ? null : cur));
+        run.apply(() => setLoadingOutputId((cur) => (cur === jobId ? null : cur)));
       }
     },
-    [client],
+    [scope],
   );
 
   function toggleJobOutput(jobId: string) {

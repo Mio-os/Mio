@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { resolveSandboxSwitchState } from "@/api/capabilities";
 import type { SessionConfig } from "@/api/types";
 import { Badge, CardGroup, FieldLabel, SwitchRow, TextInput } from "@/designsystem";
@@ -12,6 +13,13 @@ interface GlobalConfigRuntimeCardsProps {
   ) => void;
 }
 
+function parseDraftInt(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? Math.round(n) : null;
+}
+
 /** 通用设置 · 全局配置下区：上下文压缩、自动记忆提取与 OS 沙箱 / Shadow-Git 快照。 */
 export function GlobalConfigRuntimeCards({
   cfg,
@@ -20,6 +28,32 @@ export function GlobalConfigRuntimeCards({
 }: GlobalConfigRuntimeCardsProps) {
   const strictSandboxOn = cfg.sandboxMode === "strict";
   const sandbox = resolveSandboxSwitchState(serverInfo, strictSandboxOn);
+
+  const propPrecompact = cfg.compressPrecompactPercent ?? 50;
+  const propTrigger = cfg.compressTriggerPercent ?? 75;
+  const propKeep = cfg.compressKeepPercent ?? 30;
+  const propRatio = cfg.compressRatio ?? 4;
+
+  const [precompactText, setPrecompactText] = useState(String(propPrecompact));
+  const [triggerText, setTriggerText] = useState(String(propTrigger));
+  const [keepText, setKeepText] = useState(String(propKeep));
+  const [ratioText, setRatioText] = useState(String(propRatio));
+
+  useEffect(() => {
+    setPrecompactText(String(propPrecompact));
+  }, [propPrecompact]);
+
+  useEffect(() => {
+    setTriggerText(String(propTrigger));
+  }, [propTrigger]);
+
+  useEffect(() => {
+    setKeepText(String(propKeep));
+  }, [propKeep]);
+
+  useEffect(() => {
+    setRatioText(String(propRatio));
+  }, [propRatio]);
 
   return (
     <>
@@ -34,10 +68,21 @@ export function GlobalConfigRuntimeCards({
               min={0}
               max={90}
               step={5}
-              value={cfg.compressPrecompactPercent ?? 50}
-              onChange={(e) =>
-                updateField("compressPrecompactPercent", Number(e.target.value) || 0, 500)
-              }
+              value={precompactText}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setPrecompactText(raw);
+                const parsed = parseDraftInt(raw);
+                if (parsed !== null && (parsed === 0 || (parsed >= 30 && parsed <= 90))) {
+                  updateField("compressPrecompactPercent", parsed, 500);
+                }
+              }}
+              onBlur={() => {
+                const parsed = parseDraftInt(precompactText);
+                if (parsed === null || (parsed !== 0 && (parsed < 30 || parsed > 90))) {
+                  setPrecompactText(String(propPrecompact));
+                }
+              }}
             />
           </FieldLabel>
           <FieldLabel
@@ -49,10 +94,21 @@ export function GlobalConfigRuntimeCards({
               min={0}
               max={95}
               step={5}
-              value={cfg.compressTriggerPercent ?? 75}
-              onChange={(e) =>
-                updateField("compressTriggerPercent", Number(e.target.value) || 0, 500)
-              }
+              value={triggerText}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setTriggerText(raw);
+                const parsed = parseDraftInt(raw);
+                if (parsed !== null && (parsed === 0 || (parsed >= 50 && parsed <= 95))) {
+                  updateField("compressTriggerPercent", parsed, 500);
+                }
+              }}
+              onBlur={() => {
+                const parsed = parseDraftInt(triggerText);
+                if (parsed === null || (parsed !== 0 && (parsed < 50 || parsed > 95))) {
+                  setTriggerText(String(propTrigger));
+                }
+              }}
             />
           </FieldLabel>
           <FieldLabel label="保留比例 (%)" hint="范围 5–90">
@@ -61,10 +117,21 @@ export function GlobalConfigRuntimeCards({
               min={5}
               max={90}
               step={5}
-              value={cfg.compressKeepPercent ?? 30}
-              onChange={(e) =>
-                updateField("compressKeepPercent", Number(e.target.value) || 30, 500)
-              }
+              value={keepText}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setKeepText(raw);
+                const parsed = parseDraftInt(raw);
+                if (parsed !== null && parsed >= 5 && parsed <= 90) {
+                  updateField("compressKeepPercent", parsed, 500);
+                }
+              }}
+              onBlur={() => {
+                const parsed = parseDraftInt(keepText);
+                if (parsed === null || parsed < 5 || parsed > 90) {
+                  setKeepText(String(propKeep));
+                }
+              }}
             />
           </FieldLabel>
           <FieldLabel label="压缩比" hint="N:1，范围 2–100">
@@ -72,8 +139,21 @@ export function GlobalConfigRuntimeCards({
               type="number"
               min={2}
               max={100}
-              value={cfg.compressRatio ?? 4}
-              onChange={(e) => updateField("compressRatio", Number(e.target.value) || 4, 500)}
+              value={ratioText}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setRatioText(raw);
+                const parsed = parseDraftInt(raw);
+                if (parsed !== null && parsed >= 2 && parsed <= 100) {
+                  updateField("compressRatio", parsed, 500);
+                }
+              }}
+              onBlur={() => {
+                const parsed = parseDraftInt(ratioText);
+                if (parsed === null || parsed < 2 || parsed > 100) {
+                  setRatioText(String(propRatio));
+                }
+              }}
             />
           </FieldLabel>
         </div>

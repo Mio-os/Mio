@@ -8,11 +8,19 @@ import {
   Select,
   TextInput,
 } from "@/designsystem";
+import { useClientScope } from "@/shared";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface SessionCompressTabProps {
   onStatus: (notice: string | null, error?: string | null) => void;
+}
+
+function parseOptionalInt(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? Math.round(n) : null;
 }
 
 /**
@@ -21,6 +29,7 @@ interface SessionCompressTabProps {
  */
 export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
   const chat = useChatStore(
     useShallow((s) => ({
       activeSessionId: s.activeSessionId,
@@ -39,20 +48,24 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
 
   const [compressModelId, setCompressModelId] = useState(effectiveCfg.compressModelId ?? "");
-  const [precompact, setPrecompact] = useState(effectiveCfg.compressPrecompactPercent ?? 50);
-  const [trigger, setTrigger] = useState(effectiveCfg.compressTriggerPercent ?? 75);
-  const [keep, setKeep] = useState(effectiveCfg.compressKeepPercent ?? 30);
-  const [ratio, setRatio] = useState(effectiveCfg.compressRatio ?? 4);
+  const [precompactText, setPrecompactText] = useState(
+    String(effectiveCfg.compressPrecompactPercent ?? 50),
+  );
+  const [triggerText, setTriggerText] = useState(
+    String(effectiveCfg.compressTriggerPercent ?? 75),
+  );
+  const [keepText, setKeepText] = useState(String(effectiveCfg.compressKeepPercent ?? 30));
+  const [ratioText, setRatioText] = useState(String(effectiveCfg.compressRatio ?? 4));
   const [saving, setSaving] = useState(false);
   const [compressing, setCompressing] = useState(false);
 
   // 点击顶部「跟随全局」或切换会话后同步表单数值
   useEffect(() => {
     setCompressModelId(effectiveCfg.compressModelId ?? "");
-    setPrecompact(effectiveCfg.compressPrecompactPercent ?? 50);
-    setTrigger(effectiveCfg.compressTriggerPercent ?? 75);
-    setKeep(effectiveCfg.compressKeepPercent ?? 30);
-    setRatio(effectiveCfg.compressRatio ?? 4);
+    setPrecompactText(String(effectiveCfg.compressPrecompactPercent ?? 50));
+    setTriggerText(String(effectiveCfg.compressTriggerPercent ?? 75));
+    setKeepText(String(effectiveCfg.compressKeepPercent ?? 30));
+    setRatioText(String(effectiveCfg.compressRatio ?? 4));
   }, [
     effectiveCfg.compressModelId,
     effectiveCfg.compressPrecompactPercent,
@@ -64,23 +77,46 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   const chatModels = chat.models.filter((m) => m.type === "CHAT");
 
   async function handleSave() {
+    const run = scope.begin();
+    if (!run) return;
+    const precompactRaw = parseOptionalInt(precompactText);
+    const triggerRaw = parseOptionalInt(triggerText);
+    const keepRaw = parseOptionalInt(keepText);
+    const ratioRaw = parseOptionalInt(ratioText);
+    if (
+      precompactRaw === null ||
+      (precompactRaw !== 0 && (precompactRaw < 30 || precompactRaw > 90))
+    ) {
+      onStatus(null, "预压缩比例需为 0（关闭）或 30–90 之间的整数");
+      return;
+    }
+    if (triggerRaw === null || (triggerRaw !== 0 && (triggerRaw < 50 || triggerRaw > 95))) {
+      onStatus(null, "触顶压缩比例需为 0（关闭）或 50–95 之间的整数");
+      return;
+    }
+    if (keepRaw === null || keepRaw < 5 || keepRaw > 90) {
+      onStatus(null, "保留比例需为 5–90 之间的整数");
+      return;
+    }
+    if (ratioRaw === null || ratioRaw < 2 || ratioRaw > 100) {
+      onStatus(null, "压缩比需为 2–100 之间的整数");
+      return;
+    }
     setSaving(true);
     onStatus(null, null);
     try {
-      const normPercent = (val: number, min: number, max: number) => {
-        const rounded = Math.round(val);
-        return rounded <= 0 ? 0 : Math.max(min, Math.min(max, rounded));
-      };
-      const saved = await chat.updateSessionConfig(client, {
+      const saved = await chat.updateSessionConfig(run.client, {
         compressModelId,
-        compressPrecompactPercent: normPercent(precompact, 30, 90),
-        compressTriggerPercent: normPercent(trigger, 50, 95),
-        compressKeepPercent: Math.max(5, Math.min(90, Math.round(keep))),
-        compressRatio: Math.max(2, Math.min(100, Math.round(ratio))),
+        compressPrecompactPercent: precompactRaw,
+        compressTriggerPercent: triggerRaw,
+        compressKeepPercent: keepRaw,
+        compressRatio: ratioRaw,
       });
-      if (saved) onStatus("本会话压缩参数已保存");
+      run.apply(() => {
+        if (saved) onStatus("本会话压缩参数已保存");
+      });
     } finally {
-      setSaving(false);
+      run.apply(() => setSaving(false));
     }
   }
 
@@ -89,11 +125,13 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
       onStatus(null, "当前尚无已开始的历史对话，无需压缩");
       return;
     }
+    const run = scope.begin();
+    if (!run) return;
     setCompressing(true);
     onStatus(null, null);
     try {
-      const res = await chat.compressSession(client);
-      if (!res) return;
+      const res = await chat.compressSession(run.client);
+      if (!run.isCurrent() || !res) return;
       if (res.foldedCount > 0) {
         onStatus(`压缩完成：已折叠 ${res.foldedCount} 条消息`);
       } else if ((res.prunedCalls ?? 0) > 0 || (res.freedTokens ?? 0) > 0) {
@@ -104,7 +142,7 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
         onStatus(res.reason || "当前上下文未达到压缩条件");
       }
     } finally {
-      setCompressing(false);
+      run.apply(() => setCompressing(false));
     }
   }
 
@@ -147,8 +185,8 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               min={0}
               max={90}
               step={5}
-              value={precompact}
-              onChange={(e) => setPrecompact(Number(e.target.value) || 0)}
+              value={precompactText}
+              onChange={(e) => setPrecompactText(e.target.value)}
             />
           </FieldLabel>
           <FieldLabel label="触顶压缩（%，0 = 关闭）" hint="50–95，基于模型上下文窗口（未填默认 162K）">
@@ -157,8 +195,8 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               min={0}
               max={95}
               step={5}
-              value={trigger}
-              onChange={(e) => setTrigger(Number(e.target.value) || 0)}
+              value={triggerText}
+              onChange={(e) => setTriggerText(e.target.value)}
             />
           </FieldLabel>
           <FieldLabel label="保留比例（%）">
@@ -167,8 +205,8 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               min={5}
               max={90}
               step={5}
-              value={keep}
-              onChange={(e) => setKeep(Number(e.target.value) || 30)}
+              value={keepText}
+              onChange={(e) => setKeepText(e.target.value)}
             />
           </FieldLabel>
           <FieldLabel label="压缩比（N:1）">
@@ -176,8 +214,8 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               type="number"
               min={2}
               max={100}
-              value={ratio}
-              onChange={(e) => setRatio(Number(e.target.value) || 4)}
+              value={ratioText}
+              onChange={(e) => setRatioText(e.target.value)}
             />
           </FieldLabel>
         </div>
