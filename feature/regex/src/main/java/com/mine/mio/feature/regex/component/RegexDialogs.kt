@@ -7,12 +7,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.CreateImportDialog
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.readStreamBounded
 import com.mine.mio.feature.regex.R
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
@@ -26,22 +32,32 @@ internal fun RegexCreateDialogHost(
 ) {
     if (!visible) return
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var createName by remember { mutableStateOf("") }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?.toString(Charsets.UTF_8) ?: error("无法读取文件")
-                Json.parseToJsonElement(text)
-            }.onSuccess { root ->
-                onImport(root, createName)
-                onDismiss()
-            }.onFailure { err ->
-                MineLog.w("RegexDialogs", "导入显示正则失败: ${err.message}")
-                Toast.makeText(context, "导入失败：${err.message ?: "无效的 JSON 文件"}", Toast.LENGTH_SHORT).show()
+            scope.launch {
+                val parsed = try {
+                    withContext(Dispatchers.IO) {
+                        val text = context.contentResolver.openInputStream(uri)?.use {
+                            readStreamBounded(it, MAX_REGEX_IMPORT_BYTES, "正则脚本")
+                        }?.toString(Charsets.UTF_8) ?: error("无法读取文件")
+                        Json.parseToJsonElement(text)
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (err: Exception) {
+                    MineLog.w("RegexDialogs", "导入显示正则失败: ${err.message}")
+                    Toast.makeText(context, "导入失败：${err.message ?: "无效的 JSON 文件"}", Toast.LENGTH_SHORT).show()
+                    null
+                }
+                if (parsed != null) {
+                    onImport(parsed, createName)
+                    onDismiss()
+                }
             }
         }
     }
@@ -61,3 +77,5 @@ internal fun RegexCreateDialogHost(
         onDismiss = onDismiss,
     )
 }
+
+internal const val MAX_REGEX_IMPORT_BYTES = 8 * 1024 * 1024

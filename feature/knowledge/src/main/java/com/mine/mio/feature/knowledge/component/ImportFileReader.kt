@@ -3,6 +3,7 @@ package com.mine.mio.feature.knowledge.component
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.mine.mio.core.model.readStreamBounded
 
 // SAF 导入文件读取（本页私有）：feature 层只读名称/mime/字节，解析在 core:knowledge；读取失败返回 null
 
@@ -17,12 +18,14 @@ internal val importMimeTypes = arrayOf(
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 )
 
-// 读取 SAF Uri 为 ImportFile；打开失败 / 无权限返回 null
-internal fun Context.readImportFile(uri: Uri): ImportFile? = runCatching {
-    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+// 读取 SAF Uri 为 ImportFile（20 MiB 有界流式读取防 OOM；失败向上抛可读异常供 UI 提示）
+internal fun Context.readImportFile(uri: Uri): ImportFile {
+    val bytes = contentResolver.openInputStream(uri)?.use {
+        readStreamBounded(it, MAX_IMPORT_DOC_BYTES, "文档")
+    } ?: error("无法读取所选文件")
     val name = queryDisplayName(uri) ?: uri.lastPathSegment ?: IMPORT_FALLBACK_NAME
-    ImportFile(name = name, mime = contentResolver.getType(uri) ?: "text/plain", bytes = bytes)
-}.getOrNull()
+    return ImportFile(name = name, mime = contentResolver.getType(uri) ?: "text/plain", bytes = bytes)
+}
 
 // 查 DISPLAY_NAME 显示名，查不到返回 null
 private fun Context.queryDisplayName(uri: Uri): String? =
@@ -32,3 +35,4 @@ private fun Context.queryDisplayName(uri: Uri): String? =
     }
 
 private const val IMPORT_FALLBACK_NAME = "import.txt"
+private const val MAX_IMPORT_DOC_BYTES = 20 * 1024 * 1024
