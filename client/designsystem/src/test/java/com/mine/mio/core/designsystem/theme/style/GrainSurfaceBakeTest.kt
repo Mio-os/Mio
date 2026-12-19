@@ -127,6 +127,16 @@ class GrainSurfaceBakeTest {
     }
 
     @Test
+    fun peekBakedGrainBrushReturnsNullWhenColdAndHitsCacheAfterBake() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val color = Color(0xFF2B303A)
+        assertEquals(null, peekBakedGrainBrush(GrainTextures.softNoise.resId, color, 0.24f))
+        prewarmGrainNoiseSource(context)
+        val baked = bakedGrainBrush(context, GrainTextures.softNoise.resId, color, 0.24f)
+        assertSame(baked, peekBakedGrainBrush(GrainTextures.softNoise.resId, color, 0.24f))
+    }
+
+    @Test
     fun drawGrainFillUsesSrcOverPrebakedTileAndNeverSoftlight() {
         assertEquals(BlendMode.SrcOver, GrainFillBlendMode)
         assertNotEquals(BlendMode.Softlight, GrainFillBlendMode)

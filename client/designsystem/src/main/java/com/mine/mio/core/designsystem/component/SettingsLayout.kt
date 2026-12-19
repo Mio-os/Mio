@@ -28,9 +28,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -108,6 +110,7 @@ internal fun rememberCollapsibleTitleState(largeTitlePx: Float): CollapsibleTitl
 
 // 进阶透明顶栏公共底座（SettingsPage 与 SettingsTabsPage 唯一共享壳）：
 // 统一底色、玻璃采样层、状态栏/导航栏安全区、悬浮顶栏与可选悬浮覆盖层（如底部页签条）。
+// body 返回延迟进度读取 lambda，滚动过程中外层 Scaffold 与顶栏零重组。
 @Composable
 internal fun SettingsFloatingScaffold(
     title: String,
@@ -115,7 +118,7 @@ internal fun SettingsFloatingScaffold(
     topBarActions: @Composable RowScope.() -> Unit,
     bottomBar: (@Composable () -> Unit)? = null,
     overlay: @Composable BoxScope.(glassBackdrop: Backdrop?) -> Unit = {},
-    body: @Composable BoxScope.(topClearance: Dp, bottomInset: Dp, backdropModifier: Modifier) -> Float,
+    body: @Composable BoxScope.(topClearance: Dp, bottomInset: Dp, backdropModifier: Modifier) -> () -> Float,
 ) {
     val pageBg = solidColor(SchemeColorSlot.SurfaceContainer)
     val glassBackdrop = if (LocalSurfaceEngine.current.isGlass) {
@@ -155,20 +158,21 @@ internal fun SettingsFloatingScaffold(
 }
 
 // 共享折叠内容体（SettingsTabsPage 与 SettingsPage(contentScrollable = false, collapsible = true) 共用）：
-// 下发随折叠进度动态收缩的 LocalSettingsTabsTopInset，并在上层同步平移淡出大标题。
+// LocalSettingsTabsTopInset 保持恒定（顶栏 + 大标题总高），滚动仅在 placement 阶段平移容器并经 graphicsLayer
+// 平移淡出常驻大标题，彻底消除每帧重发 CompositionLocal 导致的子树重组与 LazyColumn 重测。
 @Composable
 internal fun SettingsCollapsibleBody(
     title: String,
     topClearance: Dp,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
-) : Float {
+): () -> Float {
     val density = LocalDensity.current
     val largeTitlePx = with(density) { SettingsFloatingLargeTitleHeight.toPx() }.coerceAtLeast(1f)
+    val extraPx = largeTitlePx.roundToInt()
     val titleState = rememberCollapsibleTitleState(largeTitlePx)
-    val collapseProgress = titleState.collapseProgress
-    val remainingTitleInset = with(density) { (largeTitlePx - titleState.scrollPx).toDp() }
-    val effectiveTopInset = topClearance + remainingTitleInset
+    val fixedTopInset = topClearance + SettingsFloatingLargeTitleHeight
+    val progressProvider: () -> Float = remember(titleState) { { titleState.collapseProgress } }
 
     Box(
         modifier = modifier
@@ -176,19 +180,34 @@ internal fun SettingsCollapsibleBody(
             .imePadding()
             .nestedScroll(titleState.nestedScrollConnection),
     ) {
-        CompositionLocalProvider(LocalSettingsTabsTopInset provides effectiveTopInset) {
-            content()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    val childConstraints = if (constraints.hasBoundedHeight) {
+                        val h = constraints.maxHeight + extraPx
+                        constraints.copy(minHeight = h, maxHeight = h)
+                    } else {
+                        constraints
+                    }
+                    val placeable = measurable.measure(childConstraints)
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeable.placeRelative(0, -titleState.scrollPx.roundToInt())
+                    }
+                },
+        ) {
+            CompositionLocalProvider(LocalSettingsTabsTopInset provides fixedTopInset) {
+                content()
+            }
         }
-        if (collapseProgress < 1f) {
-            SettingsFloatingLargeTitle(
-                title = title,
-                collapseProgress = collapseProgress,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = topClearance)
-                    .graphicsLayer { translationY = -titleState.scrollPx },
-            )
-        }
+        SettingsFloatingLargeTitle(
+            title = title,
+            collapseProgress = progressProvider,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(top = topClearance)
+                .graphicsLayer { translationY = -titleState.scrollPx },
+        )
     }
-    return collapseProgress
+    return progressProvider
 }

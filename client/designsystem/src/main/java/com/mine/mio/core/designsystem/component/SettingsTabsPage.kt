@@ -140,7 +140,7 @@ private fun SettingsTabsCollapsibleHost(
     userScrollEnabled: Boolean,
     onWidthMeasured: (Float) -> Unit,
     content: @Composable ColumnScope.(Int) -> Unit,
-): Float = SettingsCollapsibleBody(
+): () -> Float = SettingsCollapsibleBody(
     title = title,
     topClearance = topClearance,
     modifier = Modifier.onSizeChanged { onWidthMeasured(it.width.toFloat()) },

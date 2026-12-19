@@ -24,9 +24,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarState
-import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -37,13 +34,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -56,83 +56,91 @@ import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.channels.Channel
+import kotlin.math.roundToInt
 
 private val SettingsTopBarHeight = 56.dp
 private val SettingsLargeTitleExtra = 44.dp
+private val ClassicLargeTitleStartPadding = 20.dp
+private val ClassicLargeTitleScrollStartPadding = 4.dp
+private val ClassicLargeTitleBottomPadding = 6.dp
+private const val ClassicLargeTitleFadeRate = 1.4f
+private val ClassicAlwaysCollapsed: () -> Float = { 1f }
 
-@Composable
-internal fun rememberSettingsTopAppBarState(): TopAppBarState {
-    val density = LocalDensity.current
-    return rememberTopAppBarState(
-        initialHeightOffsetLimit = -with(density) { SettingsLargeTitleExtra.toPx() },
-    )
-}
-
-// 简洁版折叠顶栏：传统实色返回栏 + 大标题随上滑收进返回栏
+// 简洁版固定高度顶栏：高度恒为状态栏 + 56dp，杜绝在 Scaffold.topBar 内动态改高度引发整页每帧重排；
+// 折叠态小标题透明度仅在绘制期 graphicsLayer 内读取。
 @Composable
 internal fun SettingsCollapsingTopBar(
     title: String,
     onBack: () -> Unit,
-    topAppBarState: TopAppBarState,
+    collapseProgress: () -> Float,
     actions: @Composable RowScope.() -> Unit = {},
     collapsible: Boolean = true,
 ) {
-    val collapsedFraction = if (collapsible) topAppBarState.collapsedFraction else 1f
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .surface(solidStyle(SchemeColorSlot.SurfaceContainer), RectangleShape)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .height(SettingsTopBarHeight),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(SettingsTopBarHeight),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = AppIcons.Back,
-                    contentDescription = stringResource(R.string.settings_back),
-                )
-            }
-            if (collapsible) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.alpha(collapsedFraction),
-                )
-            } else {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            actions()
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = AppIcons.Back,
+                contentDescription = stringResource(R.string.settings_back),
+            )
         }
         if (collapsible) {
-            Box(
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(SettingsLargeTitleExtra * (1f - collapsedFraction)),
-                contentAlignment = Alignment.BottomStart,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier
-                        .padding(start = 20.dp, bottom = 6.dp)
-                        .alpha(1f - collapsedFraction),
-                )
-            }
+                    .weight(1f)
+                    .graphicsLayer { alpha = collapseProgress() },
+            )
+        } else {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
         }
+        actions()
     }
 }
 
-// 简洁版 SettingsPage：原版折叠顶栏 + Scaffold，LocalSettingsTabsTopInset 恒 0dp
+@Composable
+private fun ClassicLargeTitleHeader(
+    title: String,
+    collapseProgress: () -> Float,
+    startPadding: Dp = ClassicLargeTitleStartPadding,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(SettingsLargeTitleExtra),
+        contentAlignment = Alignment.BottomStart,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .padding(start = startPadding, bottom = ClassicLargeTitleBottomPadding)
+                .graphicsLayer {
+                    alpha = (1f - collapseProgress() * ClassicLargeTitleFadeRate).coerceIn(0f, 1f)
+                },
+        )
+    }
+}
+
+// 简洁版 SettingsPage：固定 56dp 顶栏 + 随滚动平滑淡出的大标题（零 Scaffold 高度重排与组合期滚动读取）
 @Composable
 internal fun SimpleSettingsPage(
     title: String,
@@ -143,19 +151,27 @@ internal fun SimpleSettingsPage(
     collapsible: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val topAppBarState = rememberSettingsTopAppBarState()
-    val scrollBehavior = if (collapsible) {
-        TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
-    } else {
-        TopAppBarDefaults.pinnedScrollBehavior(topAppBarState)
+    val density = LocalDensity.current
+    val largeTitlePx = with(density) { SettingsLargeTitleExtra.toPx() }.coerceAtLeast(1f)
+    val extraPx = largeTitlePx.roundToInt()
+    val scrollState = if (contentScrollable) rememberScrollState() else null
+    val titleState = if (!contentScrollable && collapsible) rememberCollapsibleTitleState(largeTitlePx) else null
+    val collapseProgress: () -> Float = remember(scrollState, titleState, collapsible, largeTitlePx) {
+        when {
+            !collapsible -> ClassicAlwaysCollapsed
+            scrollState != null -> ({ (scrollState.value / largeTitlePx).coerceIn(0f, 1f) })
+            titleState != null -> ({ titleState.collapseProgress })
+            else -> ClassicAlwaysCollapsed
+        }
     }
+
     Scaffold(
         containerColor = solidColor(SchemeColorSlot.SurfaceContainer),
         topBar = {
             SettingsCollapsingTopBar(
                 title = title,
                 onBack = onBack,
-                topAppBarState = topAppBarState,
+                collapseProgress = collapseProgress,
                 actions = topBarActions,
                 collapsible = collapsible,
             )
@@ -163,27 +179,86 @@ internal fun SimpleSettingsPage(
         bottomBar = bottomBar ?: {},
     ) { innerPadding ->
         CompositionLocalProvider(LocalSettingsTabsTopInset provides 0.dp) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .consumeWindowInsets(innerPadding)
-                    .imePadding()
-                    .nestedScroll(scrollBehavior.nestedScrollConnection)
-                    .then(if (contentScrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(
-                        start = Dimens.pageSideInset,
-                        end = Dimens.pageSideInset,
-                        bottom = Dimens.pageBottomInset,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-                content = content,
-            )
+            if (scrollState != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
+                        .verticalScroll(scrollState)
+                        .padding(
+                            start = Dimens.pageSideInset,
+                            end = Dimens.pageSideInset,
+                            bottom = Dimens.pageBottomInset,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                ) {
+                    if (collapsible) {
+                        ClassicLargeTitleHeader(
+                            title = title,
+                            collapseProgress = collapseProgress,
+                            startPadding = ClassicLargeTitleScrollStartPadding,
+                        )
+                    }
+                    content()
+                }
+            } else if (titleState != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
+                        .nestedScroll(titleState.nestedScrollConnection)
+                        .clipToBounds(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                layout(constraints.maxWidth, constraints.maxHeight) {
+                                    placeable.placeRelative(0, extraPx - titleState.scrollPx.roundToInt())
+                                }
+                            }
+                            .padding(
+                                start = Dimens.pageSideInset,
+                                end = Dimens.pageSideInset,
+                                bottom = Dimens.pageBottomInset,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                        content = content,
+                    )
+                    ClassicLargeTitleHeader(
+                        title = title,
+                        collapseProgress = collapseProgress,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .graphicsLayer { translationY = -titleState.scrollPx },
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
+                        .imePadding()
+                        .padding(
+                            start = Dimens.pageSideInset,
+                            end = Dimens.pageSideInset,
+                            bottom = Dimens.pageBottomInset,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                    content = content,
+                )
+            }
         }
     }
 }
 
-// 简洁版 SettingsTabsPage：原版折叠顶栏 + 悬浮底部页签条，LocalSettingsTabsTopInset 恒 0dp
+// 简洁版 SettingsTabsPage：固定 56dp 顶栏 + placement 阶段折叠大标题 + 悬浮底部页签条，LocalSettingsTabsTopInset 恒 0dp
 @Composable
 internal fun SimpleSettingsTabsPage(
     title: String,
@@ -198,9 +273,12 @@ internal fun SimpleSettingsTabsPage(
     contentSwipeEnabled: Boolean,
     content: @Composable ColumnScope.(Int) -> Unit,
 ) {
-    val topAppBarState = rememberSettingsTopAppBarState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
-    val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val density = LocalDensity.current
+    val largeTitlePx = with(density) { SettingsLargeTitleExtra.toPx() }.coerceAtLeast(1f)
+    val extraPx = largeTitlePx.roundToInt()
+    val titleState = rememberCollapsibleTitleState(largeTitlePx)
+    val collapseProgress: () -> Float = remember(titleState) { { titleState.collapseProgress } }
+    val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
     val pagerState = tabs?.let { rememberPagerState(initialPage = selectedTab, pageCount = { it.size }) }
     val tabPosition = pagerState?.let { state ->
         remember(state) { derivedStateOf { state.currentPage + state.currentPageOffsetFraction } }
@@ -226,7 +304,7 @@ internal fun SimpleSettingsTabsPage(
             SettingsCollapsingTopBar(
                 title = title,
                 onBack = onBack,
-                topAppBarState = topAppBarState,
+                collapseProgress = collapseProgress,
                 actions = topBarActions,
             )
         },
@@ -238,12 +316,19 @@ internal fun SimpleSettingsTabsPage(
                 .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .onSizeChanged { pageWidthPx = it.width.toFloat() }
-                .nestedScroll(scrollBehavior.nestedScrollConnection),
+                .nestedScroll(titleState.nestedScrollConnection)
+                .clipToBounds(),
         ) {
             CompositionLocalProvider(LocalSettingsTabsTopInset provides 0.dp) {
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                placeable.placeRelative(0, extraPx - titleState.scrollPx.roundToInt())
+                            }
+                        }
                         .then(if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier),
                 ) {
                     if (pagerState == null) {
@@ -261,6 +346,13 @@ internal fun SimpleSettingsTabsPage(
                     }
                 }
             }
+            ClassicLargeTitleHeader(
+                title = title,
+                collapseProgress = collapseProgress,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .graphicsLayer { translationY = -titleState.scrollPx },
+            )
             tabs?.let {
                 TabsBottomBar(
                     tabs = it,

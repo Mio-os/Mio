@@ -436,9 +436,53 @@ const CSS_SLOT_KEYS: Record<SurfaceSlot, string> = {
   codeBlock: "code-block",
 };
 
+const GRAIN_TILE_CACHE = new Map<number, string>();
+
+/**
+ * 在真实浏览器环境一次性用离屏 Canvas 烘焙 128×128 静态噪点 PNG 瓷砖并缓存，
+ * 避免每个细颗粒卡片反复运行 SVG `<feTurbulence>` 实时滤镜导致滚动首帧卡顿；
+ * 无 Canvas 上下文（如 jsdom 单测/SSR）时安全回退 SVG 兜底。
+ */
+function bakeStaticGrainPngUrl(clampedOpacity: number): string | null {
+  if (typeof document === "undefined") return null;
+  if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return null;
+  const alphaByte = Math.max(1, Math.min(255, Math.round(clampedOpacity * 255)));
+  const cached = GRAIN_TILE_CACHE.get(alphaByte);
+  if (cached) return cached;
+  try {
+    const size = 128;
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    const img = ctx.createImageData(size, size);
+    const data = img.data;
+    // 确定性 LCG 伪随机灰阶噪点，保证多次启动与主题切换外观完全一致
+    let seed = 0x5f3759df;
+    for (let i = 0; i < data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const v = (seed >>> 24) & 0xff;
+      data[i] = v;
+      data[i + 1] = v;
+      data[i + 2] = v;
+      data[i + 3] = alphaByte;
+    }
+    ctx.putImageData(img, 0, 0);
+    const url = `url("${canvas.toDataURL("image/png")}")`;
+    if (GRAIN_TILE_CACHE.size > 16) GRAIN_TILE_CACHE.clear();
+    GRAIN_TILE_CACHE.set(alphaByte, url);
+    return url;
+  } catch {
+    return null;
+  }
+}
+
 export function buildSlotGrainImage(opacity: number): string {
   if (opacity <= 0) return "none";
   const clamped = Math.min(1, Math.max(0, Math.round(opacity * 1000) / 1000));
+  const baked = bakeStaticGrainPngUrl(clamped);
+  if (baked) return baked;
   return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='${clamped}'/%3E%3C/svg%3E")`;
 }
 

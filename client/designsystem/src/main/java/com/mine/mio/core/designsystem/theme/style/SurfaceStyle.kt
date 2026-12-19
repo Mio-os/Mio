@@ -1,9 +1,9 @@
 package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -16,11 +16,12 @@ sealed interface SurfaceFill {
     @Immutable
     data class Solid(val color: Color) : SurfaceFill
 
-    // 平色 + 预烘焙柔光噪点颗粒：128×128 瓷砖已一次性按底色烘焙，绘制期仅单次 SrcOver 平铺（零 GPU 帧缓冲回读）
+    // 平色 + 预烘焙柔光噪点颗粒：128×128 瓷砖在后台按底色烘焙（未命中时首帧先画同色 SolidColor，零主线程阻塞），
+    // 绘制期仅单次 SrcOver 平铺（零 GPU 帧缓冲回读）
     @Immutable
     data class Grain(
         val color: Color,
-        val brush: ShaderBrush,
+        val brush: Brush,
         val grainAlpha: Float,
     ) : SurfaceFill
 

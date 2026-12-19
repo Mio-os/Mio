@@ -128,7 +128,9 @@ export function LiveFlowCard({
         borderColor,
         opacity: related ? 1 : 0.42,
       }}
-      slot="card" className={`absolute flex flex-col overflow-hidden rounded-[13px] transition-[opacity,border-color,box-shadow] duration-200 ${
+      slot="card"
+      noBackdrop
+      className={`absolute flex flex-col overflow-hidden rounded-[13px] transition-[opacity,border-color,box-shadow] duration-200 ${
         hasActive ? "shadow-[0_0_22px_-6px_var(--mio-flow-active)]" : ""
       }`}
     >

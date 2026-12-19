@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -268,6 +269,111 @@ class SettingsScrollLayoutTest {
             }.getOrDefault(false)
         }
         assertTrue("上滑后应有行进入悬浮顶栏下方区域全出血展示", anyBehindTopBar)
+    }
+
+    @Test
+    fun `进阶单页标题胶囊首屏常驻上树且滚动期间内容零重组`() {
+        var bodyRecompositions = 0
+        setAdvancedContent {
+            SettingsPage(title = "外观设置", onBack = {}) {
+                SideEffect { bodyRecompositions++ }
+                repeat(12) { i ->
+                    Text("条目 $i", modifier = Modifier.testTag("visual_row_$i").height(90.dp))
+                }
+            }
+        }
+        // 首屏未滚动时，大标题与顶栏标题胶囊必须同时在树（仅靠 graphicsLayer 控显隐，禁止滚动中途冷挂载）
+        assertEquals(2, compose.onAllNodesWithText("外观设置").fetchSemanticsNodes().size)
+        val beforeScroll = bodyRecompositions
+
+        compose.onNodeWithTag("visual_row_1").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        assertEquals(2, compose.onAllNodesWithText("外观设置").fetchSemanticsNodes().size)
+        assertEquals(
+            "滚动折叠大标题不应触发 SettingsPage 内容子树重组",
+            beforeScroll,
+            bodyRecompositions,
+        )
+    }
+
+    @Test
+    fun `经典单页滚动折叠大标题不引起整页重组`() {
+        var settingsRecompositions = 0
+        compose.setContent {
+            MioTheme(styleKit = MioStyleKits.Classic) {
+                SettingsPage(title = "经典设置", onBack = {}) {
+                    SideEffect { settingsRecompositions++ }
+                    repeat(12) { i ->
+                        Text("经典条目 $i", modifier = Modifier.testTag("classic_row_$i").height(90.dp))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val beforeSettings = settingsRecompositions
+        compose.onNodeWithTag("classic_row_1").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertEquals("经典模式滚动折叠顶栏不得触发正文重组", beforeSettings, settingsRecompositions)
+    }
+
+    @Test
+    fun `顶层悬浮页标题胶囊首屏常驻且滚动零重组`() {
+        var topLevelRecompositions = 0
+        compose.setContent {
+            MioTheme(styleKit = MioStyleKits.Floating) {
+                TopLevelPage(title = "设置") { _, _ ->
+                    SideEffect { topLevelRecompositions++ }
+                    repeat(12) { i ->
+                        Text("顶层条目 $i", modifier = Modifier.testTag("top_row_$i").height(90.dp))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(2, compose.onAllNodesWithText("设置").fetchSemanticsNodes().size)
+        val beforeTop = topLevelRecompositions
+        compose.onNodeWithTag("top_row_1").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertEquals("顶层悬浮页滚动折叠顶栏不得触发正文重组", beforeTop, topLevelRecompositions)
+    }
+
+    @Test
+    fun `进阶页签页推收大标题期间保持 LocalSettingsTabsTopInset 恒定且零重组`() {
+        var tabRecompositions = 0
+        setAdvancedContent {
+            SettingsTabsPage(
+                title = "服务商",
+                onBack = {},
+                tabs = listOf("基础", "模型"),
+                selectedTab = 0,
+            ) { page ->
+                val inset = LocalSettingsTabsTopInset.current
+                SideEffect { if (page == 0) tabRecompositions++ }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("tabs_no_recomp_$page")
+                        .verticalScroll(rememberScrollState())
+                        .padding(top = inset, bottom = Dimens.segmentTabClearance),
+                ) {
+                    repeat(10) { i ->
+                        Text("配置 $i", modifier = Modifier.testTag("tabs_item_${page}_$i").height(80.dp))
+                    }
+                }
+            }
+        }
+        val beforeScroll = tabRecompositions
+        val initialTop = nodeTop("tabs_item_0_0")
+        compose.onNodeWithTag("tabs_no_recomp_0").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertTrue("页签内容仍应上移推收大标题", nodeTop("tabs_item_0_0") < initialTop - 20.dp)
+        assertEquals(
+            "推收大标题期间 LocalSettingsTabsTopInset 必须恒定，严禁触发页签内容重组",
+            beforeScroll,
+            tabRecompositions,
+        )
     }
 
     private fun setAdvancedContent(content: @Composable () -> Unit) {

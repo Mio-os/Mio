@@ -38,15 +38,13 @@ internal val TopLevelFloatingBarHeight = TopLevelFloatingBarTopSpacing + TopLeve
 private val TopLevelFloatingTitleShiftY = 8.dp
 private val TopLevelFloatingActionsPadH = 6.dp
 private const val TopLevelTitlePillEnterStart = 0.35f
-internal const val TopLevelTitlePillEpsilon = 0.01f
 
 @Composable
 internal fun TopLevelLargeTitleHeader(
     title: String,
-    collapseProgress: Float,
+    collapseProgress: () -> Float,
     modifier: Modifier = Modifier,
 ) {
-    val alpha = (1f - collapseProgress * 1.4f).coerceIn(0f, 1f)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -60,21 +58,22 @@ internal fun TopLevelLargeTitleHeader(
             color = MaterialTheme.textColors.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.graphicsLayer { this.alpha = alpha },
+            modifier = Modifier.graphicsLayer {
+                alpha = (1f - collapseProgress() * 1.4f).coerceIn(0f, 1f)
+            },
         )
     }
 }
 
+// 顶层页签悬浮顶栏：标题胶囊常驻上树预建图层，滚动进度仅在绘制期 graphicsLayer 读取，零首帧冷挂载与重组
 @Composable
 internal fun TopLevelFloatingOverlayBar(
     title: String,
-    collapseProgress: Float,
+    collapseProgress: () -> Float,
     topBarActions: @Composable RowScope.() -> Unit,
     glassBackdrop: Backdrop?,
     modifier: Modifier = Modifier,
 ) {
-    val pillAlpha = ((collapseProgress - TopLevelTitlePillEnterStart) / (1f - TopLevelTitlePillEnterStart))
-        .coerceIn(0f, 1f)
     val shiftPx = with(LocalDensity.current) { TopLevelFloatingTitleShiftY.toPx() }
     Row(
         modifier = modifier
@@ -92,11 +91,13 @@ internal fun TopLevelFloatingOverlayBar(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (title.isNotBlank() && pillAlpha > TopLevelTitlePillEpsilon) {
+            if (title.isNotBlank()) {
                 Box(
                     modifier = Modifier
                         .height(TopLevelFloatingControlSize)
                         .graphicsLayer {
+                            val pillAlpha = ((collapseProgress() - TopLevelTitlePillEnterStart) /
+                                (1f - TopLevelTitlePillEnterStart)).coerceIn(0f, 1f)
                             alpha = pillAlpha
                             translationY = (1f - pillAlpha) * shiftPx
                         }
