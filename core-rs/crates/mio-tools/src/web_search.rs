@@ -6,7 +6,6 @@ use mio_model::{
     WebSearchService, WebSearchSettings,
 };
 use serde_json::{json, Map, Value};
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -50,10 +49,8 @@ pub struct WebSearchStore {
 impl WebSearchStore {
     pub fn open(file_path: impl Into<PathBuf>) -> Self {
         let file_path = file_path.into();
-        let list: Vec<WebSearchService> = fs::read_to_string(&file_path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let list: Vec<WebSearchService> =
+            crate::workspace::read_json_bounded(&file_path).unwrap_or_default();
         Self::new_inner(Some(file_path), None, list)
     }
 
@@ -474,11 +471,8 @@ fn parse_hits(
 }
 
 fn persist(path: &Path, list: &[WebSearchService]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
     let json = serde_json::to_string_pretty(list).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| e.to_string())
+    crate::workspace::atomic_write_bytes(path, json.as_bytes())
 }
 
 /// 公共联网搜索工具 `web_search`。

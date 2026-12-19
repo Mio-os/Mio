@@ -246,21 +246,17 @@ fn run_git(cwd: &Path, args: &[&str]) -> Result<String, String> {
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| format!("无法执行 git {sub}：{e}"))?;
-    let mut stdout_pipe = child.stdout.take();
-    let mut stderr_pipe = child.stderr.take();
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
     let out_handle = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(ref mut r) = stdout_pipe {
-            let _ = r.read_to_end(&mut buf);
-        }
-        buf
+        stdout_pipe
+            .map(|r| read_pipe_bounded_and_drain(r, MAX_GIT_PIPE_BYTES))
+            .unwrap_or_default()
     });
     let err_handle = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        if let Some(ref mut r) = stderr_pipe {
-            let _ = r.read_to_end(&mut buf);
-        }
-        buf
+        stderr_pipe
+            .map(|r| read_pipe_bounded_and_drain(r, MAX_GIT_PIPE_BYTES))
+            .unwrap_or_default()
     });
     let deadline = Instant::now() + GIT_CMD_TIMEOUT;
     let status = loop {
@@ -292,6 +288,25 @@ fn run_git(cwd: &Path, args: &[&str]) -> Result<String, String> {
         ));
     }
     Ok(String::from_utf8_lossy(&stdout).to_string())
+}
+
+const MAX_GIT_PIPE_BYTES: usize = 2 * 1024 * 1024;
+
+fn read_pipe_bounded_and_drain<R: Read>(mut reader: R, cap: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                if out.len() < cap {
+                    let take = (cap - out.len()).min(n);
+                    out.extend_from_slice(&buf[..take]);
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

@@ -5,7 +5,6 @@ use mio_llm::ToolDefinition;
 use mio_model::{ToolAccess, ToolDefinitionDto, ToolExecutionMode};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
@@ -381,10 +380,8 @@ pub struct ToolDescriptionStore {
 impl ToolDescriptionStore {
     pub fn open(file_path: impl Into<PathBuf>) -> Self {
         let file_path = file_path.into();
-        let map: HashMap<String, String> = fs::read_to_string(&file_path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let map: HashMap<String, String> =
+            crate::workspace::read_json_bounded(&file_path).unwrap_or_default();
         Self {
             file_path: Some(file_path),
             on_write: None,
@@ -416,22 +413,32 @@ impl ToolDescriptionStore {
             return Err("工具名不能为空。".to_string());
         }
         let mut guard = self.overrides.lock().expect("tool desc lock poisoned");
+        let prev = guard.get(&key).cloned();
         if description.trim().is_empty() {
             guard.remove(&key);
         } else {
             guard.insert(key.clone(), description.to_string());
         }
-        if let Some(ref writer) = self.on_write {
-            return writer(&key, description);
-        }
-        if let Some(ref file_path) = self.file_path {
-            if let Some(parent) = file_path.parent() {
-                fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let persist_res = if let Some(ref writer) = self.on_write {
+            writer(&key, description)
+        } else if let Some(ref file_path) = self.file_path {
+            serde_json::to_string_pretty(&*guard)
+                .map_err(|e| e.to_string())
+                .and_then(|json| crate::workspace::atomic_write_bytes(file_path, json.as_bytes()))
+        } else {
+            Ok(())
+        };
+        if persist_res.is_err() {
+            match prev {
+                Some(old) => {
+                    guard.insert(key, old);
+                }
+                None => {
+                    guard.remove(&key);
+                }
             }
-            let json = serde_json::to_string_pretty(&*guard).map_err(|e| e.to_string())?;
-            return fs::write(file_path, json).map_err(|e| e.to_string());
         }
-        Ok(())
+        persist_res
     }
 }
 

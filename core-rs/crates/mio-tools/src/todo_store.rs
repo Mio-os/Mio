@@ -46,8 +46,7 @@ impl TodoDiskStore {
 
     pub fn load(&self, session_id: &str) -> Option<Vec<TodoItem>> {
         let path = self.path_for(session_id);
-        let raw = fs::read_to_string(&path).ok()?;
-        serde_json::from_str::<Vec<TodoItem>>(&raw).ok()
+        crate::workspace::read_json_bounded::<Vec<TodoItem>>(&path)
     }
 
     pub fn save(&self, session_id: &str, items: &[TodoItem]) {
@@ -58,17 +57,10 @@ impl TodoDiskStore {
             self.delete(session_id);
             return;
         }
-        if fs::create_dir_all(&self.root).is_err() {
-            return;
-        }
         let target = self.path_for(session_id);
-        let tmp = self
-            .root
-            .join(format!(".todo_{}.tmp", uuid::Uuid::new_v4().simple()));
         if let Ok(body) = serde_json::to_string_pretty(items) {
-            if fs::write(&tmp, body).is_ok() && fs::rename(&tmp, &target).is_err() {
-                let _ = fs::copy(&tmp, &target);
-                let _ = fs::remove_file(&tmp);
+            if let Err(err) = crate::workspace::atomic_write_bytes(&target, body.as_bytes()) {
+                tracing::warn!(session_id = %session_id, error = %err, "待办清单原子落盘失败");
             }
         }
     }
