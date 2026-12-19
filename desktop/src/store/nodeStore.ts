@@ -332,26 +332,26 @@ export const useNodeStore = create<NodeState>((set, get) => {
 
     async stopLocalSidecar() {
       const wasSidecar = get().activeNodeId === LOCAL_SIDECAR_NODE_ID;
+      let guard: EpochToken | null = null;
       if (wasSidecar) {
-        connectEpoch += 1;
+        guard = nextConnectGuard();
         get().unsubscribeSse?.();
         purgeAssistantAvatarCache();
+        set({
+          sidecarInfo: null,
+          status: "disconnected",
+          serverInfo: null,
+          client: null,
+          unsubscribeSse: null,
+          lastHeartbeatMs: null,
+        });
+        notifyNodeScopeReset("");
       }
       await stopLocalSidecar();
-      set((s) => ({
-        sidecarInfo: null,
-        ...(wasSidecar
-          ? {
-              status: "disconnected" as const,
-              serverInfo: null,
-              client: null,
-              unsubscribeSse: null,
-              lastHeartbeatMs: null,
-            }
-          : { status: s.status }),
-      }));
-      if (wasSidecar) {
-        notifyNodeScopeReset("");
+      if (guard) {
+        guard.apply(() => set({ sidecarInfo: null }));
+      } else if (get().activeNodeId !== LOCAL_SIDECAR_NODE_ID) {
+        set({ sidecarInfo: null });
       }
     },
   };
