@@ -12,6 +12,7 @@ import {
   loadLocalWallpaperBlob,
   saveLocalWallpaperBlob,
 } from "./wallpaperStorage";
+import { captureEpoch } from "./epochGuard";
 import { safeStorageGet, safeStorageSet } from "./safeStorage";
 
 export type ChatBgMode = "default" | "solid" | "gradient" | "image";
@@ -137,6 +138,14 @@ export function resolveEffectiveBgImage(state: {
   return state.bgLocalObjectUrl || state.bgImageUrl.trim();
 }
 
+let wallpaperOpSeq = 0;
+
+function revokeBlobUrl(url: string) {
+  if (url && url.startsWith("blob:")) {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   ...loadPreferences(),
   bgLocalObjectUrl: "",
@@ -150,10 +159,16 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   },
 
   async setLocalWallpaper(file: File) {
-    const prevUrl = get().bgLocalObjectUrl;
+    wallpaperOpSeq += 1;
+    const guard = captureEpoch(() => wallpaperOpSeq);
     const loaded = await saveLocalWallpaperBlob(file);
-    if (prevUrl && prevUrl.startsWith("blob:")) {
-      URL.revokeObjectURL(prevUrl);
+    if (!guard.isFresh()) {
+      revokeBlobUrl(loaded.objectUrl);
+      return;
+    }
+    const prevUrl = get().bgLocalObjectUrl;
+    if (prevUrl !== loaded.objectUrl) {
+      revokeBlobUrl(prevUrl);
     }
     set({
       bgMode: "image",
@@ -168,11 +183,9 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   },
 
   async clearLocalWallpaper() {
-    const prevUrl = get().bgLocalObjectUrl;
-    if (prevUrl && prevUrl.startsWith("blob:")) {
-      URL.revokeObjectURL(prevUrl);
-    }
-    await clearLocalWallpaperBlob();
+    wallpaperOpSeq += 1;
+    const guard = captureEpoch(() => wallpaperOpSeq);
+    revokeBlobUrl(get().bgLocalObjectUrl);
     set({
       bgLocalName: "",
       bgLocalObjectUrl: "",
@@ -182,14 +195,22 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     const next = extractData(get());
     safeStorageSet(STORAGE_KEY, JSON.stringify(next));
     applyPreferencesToDocument(next, "");
+    await clearLocalWallpaperBlob();
+    if (!guard.isFresh()) return;
   },
 
   async hydrateLocalWallpaper() {
+    wallpaperOpSeq += 1;
+    const guard = captureEpoch(() => wallpaperOpSeq);
     const loaded = await loadLocalWallpaperBlob();
     if (!loaded) return;
+    if (!guard.isFresh()) {
+      revokeBlobUrl(loaded.objectUrl);
+      return;
+    }
     const prevUrl = get().bgLocalObjectUrl;
-    if (prevUrl && prevUrl.startsWith("blob:")) {
-      URL.revokeObjectURL(prevUrl);
+    if (prevUrl !== loaded.objectUrl) {
+      revokeBlobUrl(prevUrl);
     }
     set({
       bgLocalObjectUrl: loaded.objectUrl,
@@ -200,10 +221,8 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   },
 
   resetDefaults() {
-    const prevUrl = get().bgLocalObjectUrl;
-    if (prevUrl && prevUrl.startsWith("blob:")) {
-      URL.revokeObjectURL(prevUrl);
-    }
+    wallpaperOpSeq += 1;
+    revokeBlobUrl(get().bgLocalObjectUrl);
     void clearLocalWallpaperBlob();
     set({ ...DEFAULT_PREFS, bgLocalObjectUrl: "", bgLocalSize: 0 });
     safeStorageSet(STORAGE_KEY, JSON.stringify(DEFAULT_PREFS));

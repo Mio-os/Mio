@@ -44,6 +44,7 @@ function openPackDb(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error("无法打开本地动画包数据库"));
+    req.onblocked = () => reject(new Error("本地动画包数据库被其他标签页占用"));
   });
 }
 
@@ -247,6 +248,7 @@ export async function listPetPacks(): Promise<PetPackEntry[]> {
           const req = tx.objectStore(STORE_NAME).getAll();
           req.onsuccess = () => resolve((req.result as StoredZipPack[]) ?? []);
           req.onerror = () => reject(req.error);
+          tx.onabort = () => reject(tx.error ?? new Error("读取动画包列表已中止"));
         }),
     );
     const custom: PetPackEntry[] = stored
@@ -265,6 +267,9 @@ export async function listPetPacks(): Promise<PetPackEntry[]> {
 }
 
 export async function importPetPackZip(file: File): Promise<PetPackEntry> {
+  if (file.size > MAX_PET_ZIP_BYTES) {
+    throw new Error("动画包体积超过 64 MiB 上限");
+  }
   const buffer = await file.arrayBuffer();
   const { manifest } = parsePetPackZipBuffer(buffer);
   const clipCount = Object.keys(manifest.clips).length;
@@ -285,6 +290,7 @@ export async function importPetPackZip(file: File): Promise<PetPackEntry> {
         tx.objectStore(STORE_NAME).put(record);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error ?? new Error("保存动画包失败"));
+        tx.onabort = () => reject(tx.error ?? new Error("保存动画包已中止"));
       }),
   );
 
@@ -306,6 +312,7 @@ export async function deletePetPack(packId: string): Promise<void> {
         tx.objectStore(STORE_NAME).delete(packId);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error ?? new Error("删除动画包已中止"));
       }),
   );
 }
@@ -327,6 +334,7 @@ export async function loadPetPack(packId: string): Promise<LoadedPetPack> {
         const req = tx.objectStore(STORE_NAME).get(packId);
         req.onsuccess = () => resolve(req.result as StoredZipPack | undefined);
         req.onerror = () => reject(req.error);
+        tx.onabort = () => reject(tx.error ?? new Error("读取动画包已中止"));
       }),
   );
   if (!record) return buildBuiltInMioPack();

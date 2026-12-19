@@ -35,6 +35,7 @@ function openAssetsDb(): Promise<IDBDatabase> {
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error("打开本地壁纸存储失败"));
+    req.onblocked = () => reject(new Error("本地壁纸存储被其他标签页占用"));
   });
 }
 
@@ -52,6 +53,7 @@ export async function saveLocalWallpaperBlob(file: File): Promise<LoadedLocalWal
       tx.objectStore(STORE_NAME).put(record, WALLPAPER_KEY);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error("写入本地壁纸失败"));
+      tx.onabort = () => reject(tx.error ?? new Error("写入本地壁纸已中止"));
     });
   } finally {
     db.close();
@@ -73,6 +75,7 @@ export async function loadLocalWallpaperBlob(): Promise<LoadedLocalWallpaper | n
         const req = tx.objectStore(STORE_NAME).get(WALLPAPER_KEY);
         req.onsuccess = () => resolve(req.result as StoredWallpaperRecord | undefined);
         req.onerror = () => reject(req.error ?? new Error("读取本地壁纸失败"));
+        tx.onabort = () => reject(tx.error ?? new Error("读取本地壁纸已中止"));
       });
     } finally {
       db.close();
@@ -97,6 +100,7 @@ export async function clearLocalWallpaperBlob(): Promise<void> {
         tx.objectStore(STORE_NAME).delete(WALLPAPER_KEY);
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error ?? new Error("清理本地壁纸失败"));
+        tx.onabort = () => reject(tx.error ?? new Error("清理本地壁纸已中止"));
       });
     } finally {
       db.close();
