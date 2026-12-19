@@ -11,6 +11,7 @@ import com.mine.mio.core.domain.workenv.AndroidPrivilegeRepository
 import com.mine.mio.core.model.AndroidPrivilegeStatus
 import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,7 @@ class PermissionsViewModel(
         ),
     )
     val uiState: StateFlow<PermissionsUiState> = _uiState.asStateFlow()
+    private var refreshJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -63,7 +65,8 @@ class PermissionsViewModel(
 
     fun refresh() {
         _uiState.update { it.copy(snapshot = gateway.snapshot()) }
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             runSuspendCatching {
                 mobileStatus.refresh()
                 privilegeRepo?.refreshPassive()
@@ -98,8 +101,8 @@ class PermissionsViewModel(
     fun onRootClick() {
         val target = privilegeRepo ?: return
         if (_uiState.value.probingRoot) return
+        _uiState.update { it.copy(probingRoot = true) }
         viewModelScope.launch {
-            _uiState.update { it.copy(probingRoot = true) }
             try {
                 runSuspendCatching {
                     mobileStatus.refresh()
@@ -114,8 +117,11 @@ class PermissionsViewModel(
     fun onSelectPrivilegeTier(tier: AndroidPrivilegeTier) {
         val target = privilegeRepo ?: return
         val probe = tier == AndroidPrivilegeTier.ROOT
+        if (probe) {
+            if (_uiState.value.probingRoot) return
+            _uiState.update { it.copy(probingRoot = true) }
+        }
         viewModelScope.launch {
-            if (probe) _uiState.update { it.copy(probingRoot = true) }
             try {
                 runSuspendCatching { target.setConfiguredTier(tier) }
                     .onFailure { MineLog.w("PermissionsViewModel", "切换特权层级失败: tier=$tier", it) }

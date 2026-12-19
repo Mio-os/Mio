@@ -12,6 +12,7 @@ import com.mine.mio.core.plugin.StagedPlugin
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,12 +45,27 @@ class PluginViewModel(
     // 确认安装并发守卫：防双击同时触发安装并竞态删掉 stagingDir。
     private val _installing = MutableStateFlow(false)
     val installing: StateFlow<Boolean> = _installing.asStateFlow()
+    private var importJob: Job? = null
+    private var scanJob: Job? = null
 
     // zip 导入第一步：解包暂存 + manifest 预检（未落地——等用户在授权弹窗确认）。
     fun importZip(zipBytes: ByteArray) {
-        viewModelScope.launch {
+        if (_installing.value) return
+        importJob?.cancel()
+        importJob = viewModelScope.launch {
             try {
-                _staged.value = withContext(io) { pluginManager.stageFromZip(zipBytes) }
+                val next = withContext(io) { pluginManager.stageFromZip(zipBytes) }
+                val previous = _staged.value
+                _staged.value = next
+                if (previous != null && !previous.keepSource && previous.stagingDir != next.stagingDir) {
+                    try {
+                        withContext(io) { pluginManager.cancelStaged(previous) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w(TAG, "清理被覆盖的旧暂存插件目录失败: id=${previous.manifest.id}", e)
+                    }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -61,7 +77,8 @@ class PluginViewModel(
 
     // 生成区扫描（打开「从工作环境安装」时调）。
     fun scanDevPlugins() {
-        viewModelScope.launch {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
             try {
                 _devPlugins.value = withContext(io) { pluginManager.scanDevPlugins() }
             } catch (e: CancellationException) {
