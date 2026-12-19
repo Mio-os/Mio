@@ -107,8 +107,10 @@ impl WorkspaceStore {
             updated_at: now,
         };
         let mut guard = self.lock.lock().expect("workspace lock poisoned");
-        guard.push(ws.clone());
-        persist_list(&self.meta_file, &guard)?;
+        let mut next = guard.clone();
+        next.push(ws.clone());
+        persist_list(&self.meta_file, &next)?;
+        *guard = next;
         Ok(ws)
     }
 
@@ -250,6 +252,32 @@ mod tests {
         assert_eq!(
             reopened.get(DEFAULT_WORKSPACE_ID).unwrap().avatar.len(),
             big_ok.len()
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn create_does_not_mutate_memory_when_persist_fails() {
+        let root = std::env::temp_dir().join(format!("mio-ws-create-fail-{}", Uuid::new_v4()));
+        let default_dir = root.join("default");
+        let meta_as_dir = root.join("workspaces.json");
+        let new_ws_dir = root.join("project-a");
+        fs::create_dir_all(&new_ws_dir).unwrap();
+        // Pre-seed valid default store, then replace meta_file with a directory so rename fails.
+        let store = WorkspaceStore::open(&meta_as_dir, &default_dir);
+        let before = store.list().len();
+        let _ = fs::remove_file(&meta_as_dir);
+        fs::create_dir_all(&meta_as_dir).unwrap();
+
+        let err = store
+            .create("Project A", &new_ws_dir.to_string_lossy())
+            .expect_err("persist failure must propagate");
+        assert!(!err.is_empty());
+        assert_eq!(
+            store.list().len(),
+            before,
+            "failed create must not leak phantom workspace into memory"
         );
 
         let _ = fs::remove_dir_all(&root);

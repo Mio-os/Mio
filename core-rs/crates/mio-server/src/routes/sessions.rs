@@ -594,6 +594,16 @@ async fn restore_session_checkpoint(
     State(state): State<Arc<AppState>>,
     Path((id, checkpoint_id)): Path<(String, String)>,
 ) -> Response {
+    if state.kernel.is_session_running(&id).await {
+        return (
+            StatusCode::CONFLICT,
+            Json(ApiError::new(
+                error_codes::CONFLICT,
+                "会话正在运行中，无法恢复工作区快照",
+            )),
+        )
+            .into_response();
+    }
     let Some(mgr) = state.kernel.shadow_checkpoints().cloned() else {
         return not_found("当前节点未启用 Shadow-Git 工作区快照".to_string());
     };
