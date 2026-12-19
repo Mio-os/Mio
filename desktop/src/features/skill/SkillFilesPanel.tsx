@@ -8,6 +8,7 @@ import {
   IconButton,
   StatusBanner,
   TextArea,
+  TextInput,
 } from "@/designsystem";
 import { useClientScope, validateSkillEntryRelPath } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
@@ -276,8 +277,9 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
 
           {creatingKind && (
             <div className="flex items-center gap-1 border-b border-[var(--mio-border)]/60 p-2">
-              <input
+              <TextInput
                 autoFocus
+                mono
                 value={creatingName}
                 onChange={(e) => setCreatingName(e.target.value)}
                 onKeyDown={(e) => {
@@ -285,15 +287,11 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                   if (e.key === "Escape") setCreatingKind(null);
                 }}
                 placeholder={creatingKind === "folder" ? "目录名" : "如 notes.md"}
-                className="h-7 min-w-0 flex-1 rounded-md border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2 font-mono text-[11.5px] text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
+                className="h-7 min-w-0 flex-1 px-2 text-[11.5px]"
               />
-              <button
-                type="button"
-                onClick={() => void handleCreateEntry()}
-                className="mio-pressable cursor-pointer rounded-md bg-[var(--mio-accent)] px-2 py-1 text-[11px] font-medium text-[var(--mio-accent-fg)]"
-              >
+              <Button size="sm" variant="primary" onClick={() => void handleCreateEntry()}>
                 建
-              </button>
+              </Button>
             </div>
           )}
 

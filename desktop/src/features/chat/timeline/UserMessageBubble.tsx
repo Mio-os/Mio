@@ -1,10 +1,12 @@
 import {
   AppIcons,
+  Button,
   EntityIcon,
   IconButton,
   ImageWithFallback,
   Surface,
   surfaceSlotClass,
+  TextArea,
 } from "@/designsystem";
 import { memo, useMemo, useState } from "react";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
@@ -112,7 +114,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
 
           {editing ? (
             <Surface slot="float" className="flex w-[min(480px,72vw)] flex-col gap-2 rounded-[16px] p-3">
-              <textarea
+              <TextArea
                 autoFocus
                 rows={3}
                 value={editDraft}
@@ -125,25 +127,25 @@ export const UserMessageBubble = memo(function UserMessageBubble({
                     void commitEdit();
                   }
                 }}
-                className="w-full resize-y rounded-[10px] border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2.5 py-2 text-[13.5px] leading-relaxed text-[var(--mio-text)] outline-none focus:border-[var(--mio-accent)]"
+                className="resize-y text-[13.5px] leading-relaxed"
               />
-              <div className="flex items-center justify-end gap-1.5 text-[12px]">
-                <button
-                  type="button"
+              <div className="flex items-center justify-end gap-1.5">
+                <Button
+                  size="sm"
+                  variant="secondary"
                   disabled={savingEdit}
                   onClick={() => setEditing(false)}
-                  className="mio-tactile cursor-pointer rounded-full border border-[var(--mio-border)] px-3 py-1 text-[var(--mio-text-muted)]"
                 >
                   取消
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
                   disabled={savingEdit || !editDraft.trim()}
                   onClick={() => void commitEdit()}
-                  className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-accent)] px-3 py-1 font-medium text-[var(--mio-accent-fg)] disabled:opacity-45"
                 >
                   {savingEdit ? "保存中…" : "保存修改"}
-                </button>
+                </Button>
               </div>
             </Surface>
           ) : (
