@@ -16,24 +16,41 @@ private val GROUPS_OBJ = Any()
 private const val ERR_TO_PRIMITIVE = "Cannot convert object to primitive value"
 private const val ERR_NOT_A_FUNCTION = "finalString.replaceAll is not a function"
 
+internal class RegexOutputLimitException : RuntimeException(WHY_BUDGET_OUTPUT)
+
 // ST engine.js replace 等价：无 g 只换第一个匹配，有 g 顺序替换全部；手工拼接前后段（$ 字面插入）。
+// 带 maxOutputChars 时在拼接每段前即时熔断，杜绝全局放大正则（如 /a/g -> 1000x）先撑爆堆内存再被事后拦截。
 internal fun applyMatches(
     text: String,
     c: CompiledRegex,
     s: RegexScript,
     macroEval: ((String) -> String)?,
+    maxOutputChars: Int? = null,
 ): String {
     if (!c.global) {
         val m = c.rx.find(text) ?: return text
         val rep = buildReplacement(s, m, text, c, macroEval)
+        val totalLen = m.range.first.toLong() + rep.length + (text.length - (m.range.last + 1))
+        if (maxOutputChars != null && totalLen > maxOutputChars) {
+            throw RegexOutputLimitException()
+        }
         return text.substring(0, m.range.first) + rep + text.substring(m.range.last + 1)
     }
     val sb = StringBuilder()
     var last = 0
     for (m in c.rx.findAll(text)) {
+        val gap = m.range.first - last
+        val rep = buildReplacement(s, m, text, c, macroEval)
+        if (maxOutputChars != null && sb.length.toLong() + gap + rep.length > maxOutputChars) {
+            throw RegexOutputLimitException()
+        }
         sb.append(text, last, m.range.first)
-        sb.append(buildReplacement(s, m, text, c, macroEval))
+        sb.append(rep)
         last = m.range.last + 1
+    }
+    val tail = text.length - last
+    if (maxOutputChars != null && sb.length.toLong() + tail > maxOutputChars) {
+        throw RegexOutputLimitException()
     }
     return sb.append(text, last, text.length).toString()
 }

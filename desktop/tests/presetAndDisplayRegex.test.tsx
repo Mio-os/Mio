@@ -588,4 +588,16 @@ describe("BUG-0034 Chat 渲染端集成：仅换肤展示，绝不篡改原始�
       content: "Hello Mio-Mock",
     });
   });
+
+  it("全局放大显示正则在单次替换期触顶 MAX_OUTPUT_CHARS 即时熔断并返回原文", () => {
+    const bomb = makeScript({
+      id: "rx-bomb",
+      findRegex: "/a/g",
+      replaceString: "X".repeat(2000),
+      placement: ["AI_OUTPUT"],
+    });
+    const input = "a".repeat(1000);
+    const out = applyDisplayRegex(input, [bomb], "AI_OUTPUT", 0);
+    expect(out).toBe(input);
+  });
 });

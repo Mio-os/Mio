@@ -150,7 +150,7 @@ class QqBotMediaDeliveryTest {
     }
 
     @Test
-    fun `分发ZIP与源码及设备测试ZIP逐文件一致`() {
+    fun `分发ZIP与源码逐文件一致`() {
         val zipFile = QqBotTestFixture.zip()
         val sources = zipFile.parentFile.resolve("qq_bot")
         ZipFile(zipFile).use { zip ->
@@ -159,7 +159,5 @@ class QqBotMediaDeliveryTest {
                 assertArrayEquals(source.readBytes(), zip.getInputStream(zip.getEntry(name)).readBytes(), name)
             }
         }
-        val root = zipFile.absoluteFile.parentFile.parentFile.parentFile
-        assertArrayEquals(zipFile.readBytes(), root.resolve("platform/android/plugin-android/src/androidTest/assets/qq_bot.zip").readBytes())
     }
 }

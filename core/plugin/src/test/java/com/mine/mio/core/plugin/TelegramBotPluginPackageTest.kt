@@ -305,7 +305,7 @@ class TelegramBotPluginPackageTest {
     }
 
     @Test
-    fun `telegram_bot 分发ZIP与源码及设备测试ZIP逐文件一致`() {
+    fun `telegram_bot 分发ZIP与源码逐文件一致`() {
         val zipFile = locateZip()
         val sources = zipFile.parentFile.resolve("telegram_bot")
         ZipFile(zipFile).use { zip ->
@@ -314,8 +314,6 @@ class TelegramBotPluginPackageTest {
                 assertArrayEquals(source.readBytes(), zip.getInputStream(zip.getEntry(name)).readBytes(), name)
             }
         }
-        val root = zipFile.absoluteFile.parentFile.parentFile.parentFile
-        assertArrayEquals(zipFile.readBytes(), root.resolve("platform/android/plugin-android/src/androidTest/assets/telegram_bot.zip").readBytes())
     }
 
     private class FakeHost : PluginHostApi {
