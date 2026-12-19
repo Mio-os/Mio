@@ -18,6 +18,18 @@ use std::sync::{LazyLock, Mutex};
 use uuid::Uuid;
 
 const MAX_PLUGIN_RUN_OWNERS: usize = 2048;
+/// `mio.voice.asr` base64 音频负载上限（36 MiB 编码 ≈ 27 MiB 原音频，防止恶意/故障插件撑爆内存）。
+const MAX_PLUGIN_ASR_BASE64_BYTES: usize = 36 * 1024 * 1024;
+
+fn emit_invalidate(kernel: &AgentKernel, scope: &str, id: Option<String>) {
+    let _ = kernel.events_sender().send(ServerEvent::Invalidate {
+        scope: scope.to_string(),
+        id,
+        reply_id: None,
+        message: None,
+        versions: None,
+    });
+}
 
 #[derive(Default)]
 struct PluginRunOwnerCache {
@@ -301,6 +313,12 @@ pub(crate) async fn handle_domain_bridges(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| "mio.voice.asr 缺少 audioBase64".to_string())?;
+            if b64.len() > MAX_PLUGIN_ASR_BASE64_BYTES {
+                return Err(format!(
+                    "mio.voice.asr 音频体积超过上限（最大 {} MiB base64）",
+                    MAX_PLUGIN_ASR_BASE64_BYTES / (1024 * 1024)
+                ));
+            }
             let audio = base64::engine::general_purpose::STANDARD
                 .decode(b64)
                 .map_err(|e| format!("mio.voice.asr base64 解码失败：{e}"))?;
@@ -389,11 +407,15 @@ pub(crate) async fn handle_domain_bridges(
                 .or_else(|| q.get("ifVersion"))
                 .and_then(Value::as_str)
                 .map(ToOwned::to_owned);
+            let scope_id = scope.normalized().id;
             let res = kernel
                 .memory()
                 .run_blocking(move |m| m.write_file(&scope, cat, &name, &content, expected.as_deref()))
                 .await
                 .map_err(|e| e.to_string())?;
+            if matches!(res, mio_model::MemoryWriteResult::Success { .. }) {
+                emit_invalidate(kernel, invalidate_scopes::MEMORY, Some(scope_id));
+            }
             Ok(Some(serde_json::to_string(&res).map_err(|e| e.to_string())?))
         }
         "__mio_memory_delete" => {
@@ -410,11 +432,15 @@ pub(crate) async fn handle_domain_bridges(
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| "mio.memory.delete 缺少 name".to_string())?
                 .to_string();
+            let scope_id = scope.normalized().id;
             let deleted = kernel
                 .memory()
                 .run_blocking(move |m| m.delete_file(&scope, cat, &name, None))
                 .await
                 .map_err(|e| e.to_string())?;
+            if matches!(deleted, mio_model::MemoryWriteResult::Success { .. }) {
+                emit_invalidate(kernel, invalidate_scopes::MEMORY, Some(scope_id));
+            }
             Ok(Some(json!({ "ok": true, "result": deleted }).to_string()))
         }
         "__mio_knowledge_list_docs" => {
@@ -463,20 +489,24 @@ pub(crate) async fn handle_domain_bridges(
                 created_at: crate::runner::now_epoch_ms(),
             };
             let out = kb.clone();
+            let kb_id = kb.id.clone();
             kernel
                 .knowledge()
                 .run_blocking(move |k| k.upsert_base(&kb))
                 .await
                 .map_err(|e| e.to_string())?;
+            emit_invalidate(kernel, invalidate_scopes::KNOWLEDGE, Some(kb_id));
             Ok(Some(serde_json::to_string(&out).map_err(|e| e.to_string())?))
         }
         "__mio_knowledge_delete_base" => {
             let id = req_arg(args, 0, "kbId")?;
+            let id_for_evt = id.clone();
             kernel
                 .knowledge()
                 .run_blocking(move |k| k.delete_base(&id))
                 .await
                 .map_err(|e| e.to_string())?;
+            emit_invalidate(kernel, invalidate_scopes::KNOWLEDGE, Some(id_for_evt));
             Ok(Some("true".to_string()))
         }
         "__mio_knowledge_import_text" => {
@@ -501,6 +531,7 @@ pub(crate) async fn handle_domain_bridges(
                 .knowledge_pipeline()
                 .import_document(&kb_id, file_name, "text/plain", text.as_bytes().to_vec())
                 .await?;
+            emit_invalidate(kernel, invalidate_scopes::KNOWLEDGE, Some(kb_id));
             Ok(Some(serde_json::to_string(&doc).map_err(|e| e.to_string())?))
         }
         "__mio_knowledge_delete_doc" => {
@@ -510,6 +541,7 @@ pub(crate) async fn handle_domain_bridges(
                 .run_blocking(move |k| k.delete_document(&doc_id))
                 .await
                 .map_err(|e| e.to_string())?;
+            emit_invalidate(kernel, invalidate_scopes::KNOWLEDGE, None);
             Ok(Some("true".to_string()))
         }
         "__mio_workenv_list" => {
@@ -590,13 +622,7 @@ pub(crate) async fn handle_domain_bridges(
             if !deleted {
                 return Ok(Some("false".to_string()));
             }
-            let _ = kernel.events_sender().send(ServerEvent::Invalidate {
-                scope: invalidate_scopes::WORKENV.to_string(),
-                id: None,
-                reply_id: None,
-                message: None,
-                versions: None,
-            });
+            emit_invalidate(kernel, invalidate_scopes::WORKENV, None);
             Ok(Some("true".to_string()))
         }
         "__mio_automation_upsert" => {
@@ -608,12 +634,16 @@ pub(crate) async fn handle_domain_bridges(
                 serde_json::from_value(q).map_err(|e| format!("自动化任务参数非法：{e}"))?;
             let saved = kernel.automations().upsert(task)?;
             kernel.automations().sync_next_wakeup();
+            emit_invalidate(kernel, invalidate_scopes::AUTOMATIONS, Some(saved.id.clone()));
             Ok(Some(serde_json::to_string(&saved).map_err(|e| e.to_string())?))
         }
         "__mio_automation_delete" => {
             let id = req_arg(args, 0, "id")?;
             let ok = kernel.automations().delete(&id)?;
             kernel.automations().sync_next_wakeup();
+            if ok {
+                emit_invalidate(kernel, invalidate_scopes::AUTOMATIONS, Some(id));
+            }
             Ok(Some(if ok { "true".into() } else { "false".into() }))
         }
         other => Err(format!("未知领域桥接方法：{other}")),
@@ -687,5 +717,54 @@ mod tests {
         assert_eq!(cache.get("run-2"), None);
         assert_eq!(cache.get("run-1").as_deref(), Some("plugin-1-updated"));
         assert_eq!(cache.get("run-5").as_deref(), Some("plugin-5"));
+    }
+
+    #[tokio::test]
+    async fn domain_bridge_emits_memory_and_knowledge_invalidations_and_caps_asr_base64() {
+        let dir = std::env::temp_dir().join(format!("mio_domain_bridge_{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = mio_db::MioDb::open_in_memory().unwrap();
+        let kernel = AgentKernel::with_data_dir(db, dir.clone());
+        let mut rx = kernel.subscribe_events();
+
+        // 1. Oversized ASR base64 must be rejected before base64 decoding
+        let huge_b64 = "A".repeat(MAX_PLUGIN_ASR_BASE64_BYTES + 4);
+        let asr_arg = json!({ "audioBase64": huge_b64 }).to_string();
+        let err = handle_domain_bridges(&kernel, "__mio_voice_asr", &[asr_arg])
+            .await
+            .unwrap_err();
+        assert!(err.contains("超过上限"), "unexpected error: {err}");
+
+        // 2. Memory write emits MEMORY invalidation
+        let mem_arg = json!({ "name": "note.md", "content": "hello plugin" }).to_string();
+        handle_domain_bridges(&kernel, "__mio_memory_write", &[mem_arg])
+            .await
+            .unwrap();
+        let mut saw_memory = false;
+        while let Ok(ev) = rx.try_recv() {
+            if let ServerEvent::Invalidate { scope, .. } = ev {
+                if scope == invalidate_scopes::MEMORY {
+                    saw_memory = true;
+                }
+            }
+        }
+        assert!(saw_memory, "mio.memory.write must emit MEMORY invalidation");
+
+        // 3. Knowledge base create emits KNOWLEDGE invalidation
+        let kb_arg = json!({ "name": "Plugin KB" }).to_string();
+        handle_domain_bridges(&kernel, "__mio_knowledge_create_base", &[kb_arg])
+            .await
+            .unwrap();
+        let mut saw_kb = false;
+        while let Ok(ev) = rx.try_recv() {
+            if let ServerEvent::Invalidate { scope, .. } = ev {
+                if scope == invalidate_scopes::KNOWLEDGE {
+                    saw_kb = true;
+                }
+            }
+        }
+        assert!(saw_kb, "mio.knowledge.createBase must emit KNOWLEDGE invalidation");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

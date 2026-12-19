@@ -199,7 +199,7 @@ async fn uninstall_plugin(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    state.kernel.stop_plugin(&id);
+    state.kernel.stop_plugin_for_uninstall(&id);
     let store = state.kernel.plugins().clone();
     let target = id.clone();
     match tokio::task::spawn_blocking(move || store.uninstall(&target)).await {

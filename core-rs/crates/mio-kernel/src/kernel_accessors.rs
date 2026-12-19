@@ -190,15 +190,46 @@ impl AgentKernel {
     }
 
     pub fn stop_plugin(&self, plugin_id: &str) {
+        self.invalidate_plugin_mcp_servers(plugin_id, false);
+        self.plugin_runtime.daemon.stop_plugin(plugin_id);
+    }
+
+    pub fn stop_plugin_for_uninstall(&self, plugin_id: &str) {
+        self.invalidate_plugin_mcp_servers(plugin_id, true);
         self.plugin_runtime.daemon.stop_plugin(plugin_id);
     }
 
     pub fn restart_plugin(&self, plugin_id: &str) {
+        self.invalidate_plugin_mcp_servers(plugin_id, false);
         self.plugin_runtime.daemon.restart_plugin(plugin_id);
     }
 
     pub fn stop_all_plugins(&self) {
+        for p in self.plugins.list() {
+            if let Some(m) = p.manifest {
+                for srv in m.mcp_servers {
+                    self.mcp_runtime.invalidate(&srv.id);
+                }
+            }
+        }
         self.plugin_runtime.daemon.stop_all();
+    }
+
+    fn invalidate_plugin_mcp_servers(&self, plugin_id: &str, clear_oauth: bool) {
+        for p in self.plugins.list() {
+            let Some(m) = p.manifest else {
+                continue;
+            };
+            if m.id != plugin_id {
+                continue;
+            }
+            for srv in m.mcp_servers {
+                self.mcp_runtime.invalidate(&srv.id);
+                if clear_oauth {
+                    self.mcp_runtime.clear_oauth(&srv.id);
+                }
+            }
+        }
     }
 
     /// 响应宿主机低内存压力（如 Android `onTrimMemory`）：

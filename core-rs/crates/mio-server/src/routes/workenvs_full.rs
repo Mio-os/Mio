@@ -469,7 +469,17 @@ async fn inspect_workspace_sources(
         Some(state.kernel.workspaces().default_dir().to_path_buf())
     };
     let res = match root {
-        Some(r) => state.kernel.workenvs().inspect_workspace_sources(&r),
+        Some(r) => {
+            let store = state.kernel.workenvs().clone();
+            tokio::task::spawn_blocking(move || store.inspect_workspace_sources(&r))
+                .await
+                .unwrap_or(mio_model::WorkspaceSourcesResponseDto {
+                    available: false,
+                    instructions: Vec::new(),
+                    skills: Vec::new(),
+                    notices: Vec::new(),
+                })
+        }
         None => mio_model::WorkspaceSourcesResponseDto {
             available: false,
             instructions: Vec::new(),
