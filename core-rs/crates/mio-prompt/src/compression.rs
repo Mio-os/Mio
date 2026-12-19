@@ -65,23 +65,20 @@ impl CompressionBudget {
                 other += 1;
             }
         }
-        (cjk + other.div_ceil(CHARS_PER_TOKEN_LATIN)) as i32
+        (cjk.saturating_add(other.div_ceil(CHARS_PER_TOKEN_LATIN))).min(i32::MAX as usize) as i32
     }
 
     pub fn estimate_messages_tokens(messages: &[ChatMessage]) -> i32 {
-        messages
-            .iter()
-            .map(|m| {
-                Self::estimate_tokens(&measurable_text(m))
-                    + PER_MESSAGE_OVERHEAD_TOKENS
-                    + attachment_tokens(m)
-            })
-            .sum()
+        messages.iter().fold(0i32, |acc, m| {
+            acc.saturating_add(Self::estimate_tokens(&measurable_text(m)))
+                .saturating_add(PER_MESSAGE_OVERHEAD_TOKENS)
+                .saturating_add(attachment_tokens(m))
+        })
     }
 
     pub fn window_estimate_tokens(chain: &[ChatMessage], pending_input: &str) -> i32 {
         let window = ChainWindow::prompt_window(chain);
-        Self::estimate_messages_tokens(window) + Self::estimate_tokens(pending_input)
+        Self::estimate_messages_tokens(window).saturating_add(Self::estimate_tokens(pending_input))
     }
 
     pub fn summary_timestamp(msg: &ChatMessage) -> i64 {
@@ -142,11 +139,13 @@ impl CompressionBudget {
                     .filter(|&v| v > 0)
                     .unwrap_or_else(|| Self::estimate_tokens(&trailing_output_text(m)));
                 // 锚点消息上的 `last_usage.promptTokens` 已涵盖该回合全部早期工具回灌结果，禁止再次叠加 `tool_tokens` 双重计费
-                (prompt + output, &window[idx + 1..])
+                (prompt.saturating_add(output), &window[idx + 1..])
             }
         };
 
-        anchor_tokens + Self::estimate_messages_tokens(tail) + Self::estimate_tokens(pending_input)
+        anchor_tokens
+            .saturating_add(Self::estimate_messages_tokens(tail))
+            .saturating_add(Self::estimate_tokens(pending_input))
     }
 }
 
@@ -196,7 +195,8 @@ pub struct CompressionPlanner;
 
 impl CompressionPlanner {
     pub fn ruler_tokens(value: i32, percent: i32) -> i32 {
-        (value as i64 * percent as i64 / 100) as i32
+        ((value as i64).saturating_mul(percent as i64) / 100).clamp(i32::MIN as i64, i32::MAX as i64)
+            as i32
     }
 
     pub fn effective_ratio(configured: i32) -> i32 {
@@ -207,8 +207,8 @@ impl CompressionPlanner {
         if folded_tokens <= 0 {
             return 0;
         }
-        let r = Self::effective_ratio(ratio);
-        (folded_tokens + r - 1) / r
+        let r = Self::effective_ratio(ratio) as i64;
+        ((folded_tokens as i64 + r - 1) / r).min(i32::MAX as i64) as i32
     }
 
     pub fn decide(
@@ -268,10 +268,14 @@ impl CompressionPlanner {
             return CompressDecision::Skip(SkipReason::FoldNotWorthIt);
         }
 
+        let (Some(first), Some(last)) = (folded.first(), folded.last()) else {
+            return CompressDecision::Skip(SkipReason::NothingToFold);
+        };
+
         CompressDecision::Compress(FoldPlan {
             folded_messages: folded.to_vec(),
-            folded_from_id: folded.first().unwrap().id.clone(),
-            folded_to_id: folded.last().unwrap().id.clone(),
+            folded_from_id: first.id.clone(),
+            folded_to_id: last.id.clone(),
             keep_messages: chain[boundary..].to_vec(),
             model_id: config.model_id.clone(),
             target_tokens,
@@ -290,16 +294,17 @@ impl CompressionPlanner {
         if last <= fold_start_index {
             return fold_start_index;
         }
-        let mut acc = CompressionBudget::estimate_messages_tokens(&chain[last..=last]);
+        let budget = keep_budget_tokens as i64;
+        let mut acc = CompressionBudget::estimate_messages_tokens(&chain[last..=last]) as i64;
         let mut i = last - 1;
         while i > fold_start_index {
-            let next = CompressionBudget::estimate_messages_tokens(&chain[i..=i]);
-            if acc + next >= keep_budget_tokens {
-                let keep_it =
-                    (acc + next - keep_budget_tokens).abs() < (acc - keep_budget_tokens).abs();
+            let next = CompressionBudget::estimate_messages_tokens(&chain[i..=i]) as i64;
+            let sum = acc.saturating_add(next);
+            if sum >= budget {
+                let keep_it = sum.abs_diff(budget) < acc.abs_diff(budget);
                 return if keep_it { i } else { i + 1 };
             }
-            acc += next;
+            acc = sum;
             i -= 1;
         }
         fold_start_index
@@ -356,7 +361,8 @@ impl CompressionPlanner {
         if chunk_count == 0 {
             total_target
         } else {
-            (total_target / chunk_count as i32).max(COMPRESS_CHUNK_MIN_TARGET_TOKENS)
+            let divisor = chunk_count.min(i32::MAX as usize) as i32;
+            (total_target / divisor).max(COMPRESS_CHUNK_MIN_TARGET_TOKENS)
         }
     }
 }
@@ -402,7 +408,8 @@ fn extract_prompt_tokens(msg: &ChatMessage) -> i32 {
         .or(msg.usage.as_ref())
         .and_then(|u| u.get("promptTokens"))
         .and_then(|v| v.as_i64())
-        .unwrap_or(0) as i32
+        .map(|v| v.clamp(0, i32::MAX as i64) as i32)
+        .unwrap_or(0)
 }
 
 fn extract_completion_tokens(msg: &ChatMessage) -> Option<i32> {
@@ -411,7 +418,7 @@ fn extract_completion_tokens(msg: &ChatMessage) -> Option<i32> {
         .or(msg.usage.as_ref())
         .and_then(|u| u.get("completionTokens"))
         .and_then(|v| v.as_i64())
-        .map(|v| v as i32)
+        .map(|v| v.clamp(0, i32::MAX as i64) as i32)
 }
 
 fn measurable_text(msg: &ChatMessage) -> String {
@@ -453,14 +460,13 @@ fn trailing_output_text(msg: &ChatMessage) -> String {
 }
 
 fn attachment_tokens(msg: &ChatMessage) -> i32 {
-    msg.parts
-        .iter()
-        .map(|p| match p {
+    msg.parts.iter().fold(0i32, |acc, p| {
+        acc.saturating_add(match p {
             ChatMessagePart::Image { .. } => 256,
             ChatMessagePart::Document { .. } => 32,
             _ => 0,
         })
-        .sum()
+    })
 }
 
 fn is_cjk(ch: char) -> bool {
@@ -474,4 +480,41 @@ fn is_cjk(ch: char) -> bool {
             | 0xF900..=0xFAFF
             | 0xFF00..=0xFF60
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compression_math_does_not_overflow_on_extreme_budgets_or_usage() {
+        assert_eq!(CompressionPlanner::target_tokens_for(10, i32::MAX), 214_748_365);
+        assert_eq!(CompressionPlanner::ruler_tokens(i32::MAX, 100), i32::MAX);
+        assert_eq!(CompressionPlanner::chunk_target_tokens(usize::MAX, 1024), COMPRESS_CHUNK_MIN_TARGET_TOKENS);
+
+        let mut msg = ChatMessage {
+            id: "m1".into(),
+            role: ChatRole::Assistant,
+            parts: vec![ChatMessagePart::Text { content: "hi".into() }],
+            slot_id: Some("sl1".into()),
+            slot_order: 1,
+            version_index: 0,
+            is_selected: true,
+            model_id: None,
+            source: "user".into(),
+            created_at: 1,
+            finished_at: Some(2),
+            usage: Some(serde_json::json!({
+                "promptTokens": 3_000_000_000i64,
+                "completionTokens": 3_000_000_000i64
+            })),
+            last_usage: None,
+            stats: None,
+            receipt_placement: None,
+        };
+        assert_eq!(CompressionBudget::history_tokens(&[msg.clone()], "pending"), i32::MAX);
+        msg.usage = None;
+        let idx = CompressionPlanner::keep_start_index(&[msg.clone(), msg], i32::MIN, 0);
+        assert!(idx <= 1);
+    }
 }
