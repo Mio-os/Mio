@@ -31,8 +31,14 @@ pub fn protect_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
         let result = if output.pbData.is_null() || output.cbData == 0 {
             Vec::new()
         } else {
-            let slice = std::slice::from_raw_parts(output.pbData, output.cbData as usize);
-            slice.to_vec()
+            let len = output.cbData as usize;
+            let slice = std::slice::from_raw_parts(output.pbData, len);
+            let copied = slice.to_vec();
+            // 释放前以 volatile 覆写清零系统分配的明文缓冲，防主密钥残留在堆内存
+            for i in 0..len {
+                std::ptr::write_volatile(output.pbData.add(i), 0);
+            }
+            copied
         };
         if !output.pbData.is_null() {
             let _ = LocalFree(Some(HLOCAL(output.pbData as _)));
@@ -71,8 +77,14 @@ pub fn unprotect_bytes(blob: &[u8]) -> Result<Vec<u8>, String> {
         let result = if output.pbData.is_null() || output.cbData == 0 {
             Vec::new()
         } else {
-            let slice = std::slice::from_raw_parts(output.pbData, output.cbData as usize);
-            slice.to_vec()
+            let len = output.cbData as usize;
+            let slice = std::slice::from_raw_parts(output.pbData, len);
+            let copied = slice.to_vec();
+            // 释放前以 volatile 覆写清零系统分配的明文缓冲，防主密钥残留在堆内存
+            for i in 0..len {
+                std::ptr::write_volatile(output.pbData.add(i), 0);
+            }
+            copied
         };
         if !output.pbData.is_null() {
             let _ = LocalFree(Some(HLOCAL(output.pbData as _)));
