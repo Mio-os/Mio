@@ -47,7 +47,8 @@ desktop/src/designsystem/ (纯 UI 原语与令牌系统，零业务/Store 依赖
 
 ### 2.4 16 个自治业务特征目录（`desktop/src/features/`）
 - **核心对话与创作**：`chat/`（主聊天舞台、回合分组、滚动引擎、A2UI/MCP App 卡片、侧边栏与输入区）、`creation/`（图片/视频/ComfyUI 创作台）、`home/`（仪表盘趋势图与活跃日统计）。
-- **配置与生态**：`provider/`（LLM/图像/视频/语音渠道）、`assistant/`（助手与多开场白）、`prompts/`（预设编辑器与显示正则）、`tools/`（本地工具目录、MCP 服务与 OAuth、插件管理与沙箱 `PluginUiPanel`、联网搜索）、`skill/`（统一技能工作台）、`workenv/`（工作区容器与宿主机文件浏览）。
+- **配置与生态**：`provider/`（LLM/图像/视频/语音渠道，通用提供商状态抽离为 [useProvidersSection.ts](../../desktop/src/features/provider/useProvidersSection.ts)）、`assistant/`（助手与多开场白）、`prompts/`（预设编辑器与显示正则）、`tools/`（本地工具目录 [LocalToolsCatalogPanel.tsx](../../desktop/src/features/tools/LocalToolsCatalogPanel.tsx)、MCP 服务与 OAuth、插件管理与沙箱 [PluginUiPanel.tsx](../../desktop/src/features/tools/PluginUiPanel.tsx) / [PluginConfigPanel.tsx](../../desktop/src/features/tools/PluginConfigPanel.tsx)、联网搜索）、`skill/`（统一技能工作台）、`workenv/`（工作区容器与宿主机文件浏览）。
+  - **多节点凭据与状态隔离不变量**：所有读写远端节点凭据/配置的面板（提供商、工具密钥、插件配置、会话记忆/自动化、用户资料弹窗等）统一经 [useClientScope.ts](../../desktop/src/shared/hooks/useClientScope.ts) 守卫在飞请求，切换 `client` 时同步清空旧节点草稿与 API Key/Cookie/Token，杜绝慢响应回写或跨节点串存。
 - **记忆、知识、自动化与运维**：`knowledge/`（RAG 知识库与检索测试）、`memory/`（长期记忆文件与提取）、`automation/`（Cron 与自动化任务）、`pets/`（应用内桌宠与独立悬浮窗）、`data/`（媒体图库、备份恢复与存储清理）、`debug/`（网络抓包与日志）、`settings/`（通用/全局配置、节点管理与用户资料）。
 
 ---

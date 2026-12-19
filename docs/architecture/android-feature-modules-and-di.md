@@ -31,10 +31,10 @@
 | `client/highlight` | 多语言源码词法高亮引擎（供代码块与内置文件阅读器共用）。 |
 | `client/datastore` | Android 本机客户端 UI 偏好、主题、同步冷启防闪镜像（仅存客户端本机偏好，绝不存业务真相）。 |
 | `client/editor` | 通用全屏/大文本源码与提示词编辑器组件。 |
-| `client/comfyeditor` | ComfyUI 工作流节点参数可视化编辑器。 |
-| `client/mediaview` | 媒体大图灯箱、手势缩放与视频预览视图。 |
+| `client/comfyeditor` | ComfyUI 工作流节点参数可视化编辑器（SAF 工作流与图片参数均走 `Dispatchers.IO` + `readStreamBounded` 封顶读入）。 |
+| `client/mediaview` | 媒体大图灯箱、手势缩放与视频预览视图（SAF 恢复原图走 `readStreamBounded` 20 MiB 上限）。 |
 | `client/pets-core` | 桌宠帧动画包解析、安全流式校验与状态机内核。 |
-| `client/websandbox` | 受控安全 WebView 沙箱容器（供 MCP Apps / A2UI / 富内容安全承载，`SandboxWebViewClient` 失败关闭拦截内网与恶意协议）。 |
+| `client/websandbox` | 受控安全 WebView 沙箱容器（供 MCP Apps / A2UI / 富内容安全承载，`SandboxWebViewClient` 失败关闭拦截回环/私网/IMDS/NAT64 `64:ff9b::/96` & `64:ff9b:1::/48`/6to4 `2002::/16` 与恶意协议）。 |
 
 ---
 
@@ -52,7 +52,7 @@
 
 ## 4. 25 个自治业务功能模块（`feature/*`）
 
-所有 `feature/*` 严格遵循「禁互依赖、禁依赖 `:app`、每模块自持 `NavKey` 路由、四件套（Screen/UiState/ViewModel/component）」红线：
+所有 `feature/*` 严格遵循「禁互依赖、禁依赖 `:app`、每模块自持 `NavKey` 路由、四件套（Screen/UiState/ViewModel/component）」红线；所有 SAF 文件读取/拷贝统一经 `core/model` 的 [BoundedStreamReader.kt](../../core/model/src/main/java/com/mine/mio/core/model/BoundedStreamReader.kt)（`readStreamBounded` / `copyStreamBoundedToFile` / `sanitizeSingleFileName`）在 `Dispatchers.IO` 原子执行，全部 ViewModel 协程统一重抛 `CancellationException` 并在切换实体时即时清态：
 
 | 业务领域 | 模块清单 | 核心职责 |
 |---|---|---|

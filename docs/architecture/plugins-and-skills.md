@@ -32,5 +32,16 @@
 
 ## 3. 工作区零信任钩子与受控 Code Mode（`code_exec`）
 
-- **`.mio/hooks.json` 零信任门**：工作区钩子按 SHA-256 验签托管，超时上限 `120s` 且超时强杀；详见 [permissions-and-safety.md](permissions-and-safety.md) 与 [agent-loop-and-harness.md](agent-loop-and-harness.md)。
+- **`.mio/hooks.json` 零信任门**：工作区钩子按 SHA-256 验签托管，读取文件封顶 `512 KiB`（失败关闭），超时上限 `120s` 且超时强杀；详见 [permissions-and-safety.md](permissions-and-safety.md) 与 [agent-loop-and-harness.md](agent-loop-and-harness.md)。
 - **受控 QuickJS `code_exec`**：注册于 `agent` 工具组（[code_mode_tool.rs](../../core-rs/crates/mio-kernel/src/code_mode_tool.rs) · [code_mode.rs](../../core-rs/crates/mio-plugin/src/code_mode.rs)），在 `64 MiB` 堆 / `256 KiB` 栈的临时 QuickJS 隔离区内执行数据整理/多工具串联脚本（单次上限 `20` 次嵌套调用、禁递归调用 `code_exec`、无宿主机 FS 与网络直连；**严格失败关闭校验当前会话已开放工具集合，且所有嵌套工具输出统一经过 L1 外置膜 `maybe_spill`**）。
+
+---
+
+## 4. 功能文件簇映射表（Feature File-Cluster Map）
+
+| 功能文件簇 | 核心文件落点 | 职责与安全不变量 |
+|---|---|---|
+| **Agent Plugins 运行时与安装簇** | [agent_plugin.rs](../../core-rs/crates/mio-plugin/src/agent_plugin.rs) · [quickjs_engine.rs](../../core-rs/crates/mio-plugin/src/quickjs_engine.rs) · [web_polyfills.rs](../../core-rs/crates/mio-plugin/src/web_polyfills.rs) · [store_fs.rs](../../core-rs/crates/mio-plugin/src/store_fs.rs) · [ws_hub.rs](../../core-rs/crates/mio-plugin/src/ws_hub.rs) · [daemon.rs](../../core-rs/crates/mio-plugin/src/daemon.rs) · [host_bridge.rs](../../core-rs/crates/mio-plugin/src/host_bridge.rs) | 严格解析 Agent Plugins 1.0.0、ZIP 炸弹/符号链接防穿越、QuickJS 隔离池与有界队列（WS `256` / 守护事件 `512`）。 |
+| **插件宿主桥与双端配置隔离簇** | [plugin_host.rs](../../core-rs/crates/mio-kernel/src/plugin_host.rs) · [plugin_host_domain.rs](../../core-rs/crates/mio-kernel/src/plugin_host_domain.rs) · [plugin_host_extra.rs](../../core-rs/crates/mio-kernel/src/plugin_host_extra.rs) · [PluginConfigPanel.tsx](../../desktop/src/features/tools/PluginConfigPanel.tsx) · [PluginUiPanel.tsx](../../desktop/src/features/tools/PluginUiPanel.tsx) · [PluginDetailViewModel.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/PluginDetailViewModel.kt) | 41 项权限校验与密钥脱敏；切换节点或切换插件瞬间同步清空 `values`/`_configValues` 并以 `useClientScope` + `iframe` 身份双向守卫，杜绝跨插件/跨节点凭据与 RPC 回包串味。 |
+| **MCP 运行时、传输与 OAuth 簇** | [mcp.rs](../../core-rs/crates/mio-tools/src/mcp.rs) · [mcp_transport.rs](../../core-rs/crates/mio-tools/src/mcp_transport.rs) · [mcp_skills.rs](../../core-rs/crates/mio-tools/src/mcp_skills.rs) · [mcp_runtime.rs](../../core-rs/crates/mio-kernel/src/mcp_runtime.rs) · [mcp_oauth.rs](../../core-rs/crates/mio-kernel/src/mcp_oauth.rs) · [routes/mcp_runtime.rs](../../core-rs/crates/mio-server/src/routes/mcp_runtime.rs) | Stateless/Streamable/Legacy SSE/Stdio 连接池、9 操作 401 刷新重试与 OAuth 元数据/Token SSRF 协议校验。 |
+| **统一技能目录与受控脚本簇** | [skills.rs](../../core-rs/crates/mio-tools/src/skills.rs) · [unified_skills.rs](../../core-rs/crates/mio-kernel/src/unified_skills.rs) · [code_mode_tool.rs](../../core-rs/crates/mio-kernel/src/code_mode_tool.rs) · [workspace_hooks.rs](../../core-rs/crates/mio-kernel/src/workspace_hooks.rs) · [SkillsSection.tsx](../../desktop/src/features/skill/SkillsSection.tsx) · [SkillListViewModel.kt](../../feature/skill/src/main/java/com/mine/mio/feature/skill/SkillListViewModel.kt) | 统一聚合 `local`/`plugin`/`mcp` 技能供 `skill_list`/`skill` 渐进揭露，UI 严格剥离内置工具组；`code_exec` 与 `.mio/hooks.json` 均失败关闭。 |
