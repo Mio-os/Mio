@@ -15,6 +15,7 @@ import com.mine.mio.platform.rustcore.AndroidRustHostBridge
 import com.mine.mio.platform.rustcore.MioRustNative
 import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,17 +70,18 @@ internal class LocalNodeServerControllerImpl(
     }
 
     override suspend fun updateConfig(port: Int, exposeLan: Boolean): Result<LocalNodeServerState> = mutex.withLock {
-        runCatching {
+        try {
             val prev = withContext(Dispatchers.IO) { configStore.readOrInit() }
             val updated = withContext(Dispatchers.IO) { configStore.updateNetwork(port, exposeLan) }
             if (!MioRustNative.isAvailable()) {
                 val snap = buildState(updated, starting = false)
                 _state.value = snap
-                return@runCatching snap
+                return@withLock Result.success(snap)
             }
             val reloaded = reloadEmbeddedRustLocked(updated)
             if (reloaded.isFailure) {
                 val err = reloaded.exceptionOrNull() ?: IllegalStateException("本机服务重载失败")
+                if (err is CancellationException) throw err
                 MineLog.w(TAG, "局域网/端口重载失败（port=${updated.port}, lan=${updated.exposeLan}），回滚至先前可用配置", err)
                 val rolled = withContext(Dispatchers.IO) { configStore.updateNetwork(prev.port, prev.exposeLan) }
                 val recover = startAndConnectEmbeddedRust(rolled, timeoutMs = RELOAD_WAIT_TIMEOUT_MS)
@@ -87,22 +89,30 @@ internal class LocalNodeServerControllerImpl(
                     val safeLocal = withContext(Dispatchers.IO) { configStore.updateNetwork(rolled.port, false) }
                     startAndConnectEmbeddedRust(safeLocal, timeoutMs = RELOAD_WAIT_TIMEOUT_MS)
                 }
-                throw err
+                return@withLock Result.failure(err)
             }
-            _state.value
+            Result.success(_state.value)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
     }
 
     override suspend fun rotateToken(): Result<LocalNodeServerState> = mutex.withLock {
-        runCatching {
+        try {
             val updated = withContext(Dispatchers.IO) { configStore.rotateToken() }
             if (!MioRustNative.isAvailable()) {
                 val snap = buildState(updated, starting = false)
                 _state.value = snap
-                return@runCatching snap
+                return@withLock Result.success(snap)
             }
             reloadEmbeddedRustLocked(updated).getOrThrow()
-            _state.value
+            Result.success(_state.value)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Result.failure(t)
         }
     }
 
@@ -201,9 +211,9 @@ internal class LocalNodeServerControllerImpl(
         profile: ServerNodeProfile,
         timeoutMs: Long,
     ): Result<Unit> {
-        val deadline = System.currentTimeMillis() + timeoutMs
+        val deadlineNs = System.nanoTime() + timeoutMs * 1_000_000L
         var lastError: Throwable? = null
-        while (System.currentTimeMillis() < deadline) {
+        while (System.nanoTime() < deadlineNs) {
             val probe = router.probe(profile)
             val probedInfo = probe.getOrNull()
             if (probedInfo != null) {

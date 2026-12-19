@@ -155,11 +155,11 @@ class AndroidPrivilegedFileBridge(
     override fun mkdir(path: String): Boolean = exec("mkdir -p -- ${q(path)}").exit == 0
 
     override fun delete(path: String): Int {
-        val normalized = path.trimEnd('/').ifEmpty { "/" }
+        val normalized = normalizeProtectedPath(path)
         if (normalized in PROTECTED_DELETE_ROOTS) {
             throw WorkEnvFileException("拒绝删除系统关键目录: $normalized")
         }
-        val p = q(path)
+        val p = q(normalized)
         val res = exec("cnt=$(find $p 2>/dev/null | wc -l); rm -rf -- $p && printf '%s\\n' \"\${cnt:-1}\"")
         if (res.exit != 0) throw WorkEnvFileException("删除失败: $path (${res.output.trim()})")
         return res.output.lineSequence().mapNotNull { it.trim().toIntOrNull() }.lastOrNull()?.coerceAtLeast(1) ?: 1
@@ -283,5 +283,23 @@ class AndroidPrivilegedFileBridge(
         )
 
         internal fun q(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
+
+        /**
+         * 词法归一化绝对路径：折叠重复 `/`、消解 `.` 与 `..`、剥离尾 `/`（根保留 `/`），
+         * 防止 `//system`、`/system/.`、`/system/app/..` 等变体绕过 `PROTECTED_DELETE_ROOTS` 护栏。
+         */
+        internal fun normalizeProtectedPath(path: String): String {
+            val trimmed = path.trim()
+            if (trimmed.isEmpty()) return "/"
+            val parts = ArrayDeque<String>()
+            for (seg in trimmed.split('/')) {
+                when (seg) {
+                    "", "." -> Unit
+                    ".." -> if (parts.isNotEmpty()) parts.removeLast()
+                    else -> parts.addLast(seg)
+                }
+            }
+            return if (parts.isEmpty()) "/" else "/" + parts.joinToString("/")
+        }
     }
 }

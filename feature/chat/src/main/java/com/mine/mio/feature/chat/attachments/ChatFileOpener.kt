@@ -13,7 +13,9 @@ import androidx.core.content.FileProvider
 import com.mine.mio.core.domain.repository.NodeFileRepository
 import com.mine.mio.feature.chat.R
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.mine.mio.feature.chat.LocalChatRuntimeDeps
 
 // 聊天内置文件阅读页路由桥（由 app 导航壳注入，兼容主聊天与子代理页）。
@@ -54,7 +56,10 @@ internal fun rememberChatFileOpener(): (path: String, displayName: String) -> Un
                     Toast.makeText(context, context.getString(R.string.chat_file_open_failed), Toast.LENGTH_SHORT).show()
                     return@launch
                 }
-                if (!launchExternalFileViewer(context, localFile, stat.mimeType)) {
+                val prepared = withContext(Dispatchers.IO) {
+                    prepareExternalFileUri(context, localFile)
+                }
+                if (prepared == null || !launchExternalFileUri(context, prepared, localFile, stat.mimeType)) {
                     Toast.makeText(context, context.getString(R.string.chat_file_no_external_app), Toast.LENGTH_SHORT).show()
                 }
             }
@@ -62,13 +67,12 @@ internal fun rememberChatFileOpener(): (path: String, displayName: String) -> Un
     }
 }
 
-internal fun launchExternalFileViewer(
+internal fun prepareExternalFileUri(
     context: Context,
     file: File,
-    mimeHint: String? = null,
-): Boolean = runCatching {
+): android.net.Uri? = runCatching {
     val authority = "${context.packageName}.fileprovider"
-    val uri = runCatching {
+    runCatching {
         FileProvider.getUriForFile(context, authority, file)
     }.getOrElse {
         val exportDir = File(context.cacheDir, "workenv_open").apply { mkdirs() }
@@ -76,6 +80,14 @@ internal fun launchExternalFileViewer(
         file.copyTo(exported, overwrite = true)
         FileProvider.getUriForFile(context, authority, exported)
     }
+}.getOrNull()
+
+internal fun launchExternalFileUri(
+    context: Context,
+    uri: android.net.Uri,
+    file: File,
+    mimeHint: String? = null,
+): Boolean = runCatching {
     val mime = mimeHint?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
         ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
         ?: "*/*"
@@ -84,3 +96,12 @@ internal fun launchExternalFileViewer(
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     context.startActivity(Intent.createChooser(intent, null))
 }.isSuccess
+
+internal fun launchExternalFileViewer(
+    context: Context,
+    file: File,
+    mimeHint: String? = null,
+): Boolean {
+    val uri = prepareExternalFileUri(context, file) ?: return false
+    return launchExternalFileUri(context, uri, file, mimeHint)
+}
