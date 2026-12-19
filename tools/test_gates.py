@@ -611,12 +611,14 @@ class GardenerAndEntropyTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    import test_doc_gardener
     import test_qa_v3_gates
 
     loader = unittest.defaultTestLoader
     suite = unittest.TestSuite(
         [
             loader.loadTestsFromModule(sys.modules[__name__]),
+            loader.loadTestsFromModule(test_doc_gardener),
             loader.loadTestsFromModule(test_qa_v3_gates),
         ]
     )

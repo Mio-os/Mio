@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Track 04: Contract & 4-State Dirty-Input Dynamic Route Prober across all 277 routes in full_surface_registry.json."""
+"""Track 04: Contract & 4-State Dirty-Input Dynamic Route Prober across all registered routes in full_surface_registry.json."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 # 标准开发与质量工程手册（Engineering Standards Playbook）
 
-> **状态**：CANONICAL · **最后核对**：2026-12-18 · **覆盖范围**：全仓（Rust / JVM / Android / Desktop / Harness）
+> **状态**：CANONICAL · **最后核对**：2026-12-19 · **覆盖范围**：全仓（Rust / JVM / Android / Desktop / Harness）
 
 本手册是 Mio 跨会话、跨端开发与防细节回归的**永久执行标准**，吸收 OpenAI *Harness Engineering* 与 Anthropic *Claude Code* 官方工程体系，落地为 **「两半切分 × 五层物理防呆」**——将“避免低级错误与偷懒缩水”从**靠提示词祈祷**升级为**Antigravity Hooks + 真 AST + 单源生成 + 100% 覆盖守门 + 零 Mock 实测**五道物理防线。
 
@@ -15,7 +15,7 @@
    - `python tools/full_contract_coverage_gate.py` 机械锁死全仓 **100%** 公开 Rust 结构体/枚举与 HTTP 路由登记覆盖（未登记即红灯），配合 [contracts.json](../specs/contracts.json) 与 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) 锁死三端核心字段与 SQLite 表列。
 3. **入口解析，核心强类型（Parse, Don't Validate）**：外部 JSON、数据库行、工具入参、HTTP 响应必须在**最外层边界**一次性解析为严格类型并归一化，核心逻辑禁止散落裸 `Value` / `any` / 平行字符串 `if` 分发。
 4. **绝不静默吞错与假补丁**：严禁空 `catch {}`、缺 `.onFailure` 的 `runCatching`、`.stderr(Stdio::null())` 与 `.is_ok()` 丢错因；删除死代码直接删干净，不留 `_unused` 兼容补丁。
-5. **全量任务分母守恒 + 独立裁判**：任何“全仓扫描 / 全量治理”必须先建 `docs/exec-plans/active/<slug>.md` 与全量 `manifest.json`（默认全 `false`），收工由 `Stop` Hook 核验归零并交独立只读裁判复审。
+5. **全量任务分母守恒 + 多代理按波次接力**：任何跨模块改造或全仓治理，主代理只做编排不包办，严格走 `repo-explorer` 摸底 → `architect-planner` 规划批判 → `prior-art-auditor` 联网盖章 → 同步落盘 `ExecPlan` + `manifest.json`（默认全 `false`）→ 按 Wave 分波派 `isolated-builder`（大型/并行波次与后台巡检走隔离 `worktree`，日常小改走本地 `main`）→ **每波即刻零上下文 `ruthless-reviewer` 毒舌复审** → `live-evaluator` 实机/真边界验收。
 
 ---
 
@@ -44,7 +44,7 @@
 | 层级 | 职责与确定性卡口 | 权威落点 |
 |---|---|---|
 | **L0 实时钩子（毫秒级）** | Antigravity `SessionStart` / `PreToolUse`（硬拦 `git push`、手改生成物与篡改门禁）/ `PostToolUse`（单文件秒级 `ast-grep` 自愈指路）/ `Stop`（活跃清单未归零拦停） | [.agents/hooks.json](../../.agents/hooks.json) · [tools/agent-hooks/](../../tools/agent-hooks) |
-| **L1 静态 AST、覆盖与文档门禁（秒级）** | `docGate` + `contractGate` + `fullSurfaceGate`（299 Rust DTO / 296 TS 自动生成 / 277 HTTP 路由 100% 覆盖）+ `astGate`（`ast-grep` 三语言规则 + 嵌套深度）+ `hygieneGate` + Desktop 21 项门禁（含单源 DTO 反重复）+ DOM/a11y 门禁 | [tools/check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [tools/ast_gate.py](../../tools/ast_gate.py) · [tools/full_contract_coverage_gate.py](../../tools/full_contract_coverage_gate.py) · [desktop/scripts/check-gates.mjs](../../desktop/scripts/check-gates.mjs) · [desktop/scripts/dom-a11y-gate.mjs](../../desktop/scripts/dom-a11y-gate.mjs) |
+| **L1 静态 AST、覆盖与文档门禁（秒级）** | `docGate` + `contractGate` + `fullSurfaceGate`（300 Rust DTO / 297 TS 自动生成 / 279 HTTP 路由 100% 覆盖）+ `astGate`（`ast-grep` 三语言规则 + 嵌套深度）+ `hygieneGate` + `docGardener`（6 份 `AGENTS.md` + 全局插件接线 + 文档/Skill 实时计数对齐）+ Desktop 21 项门禁（含单源 DTO 反重复）+ DOM/a11y 门禁 | [tools/check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [tools/doc_and_harness_gardener.py](../../tools/doc_and_harness_gardener.py) · [tools/ast_gate.py](../../tools/ast_gate.py) · [tools/full_contract_coverage_gate.py](../../tools/full_contract_coverage_gate.py) · [desktop/scripts/check-gates.mjs](../../desktop/scripts/check-gates.mjs) · [desktop/scripts/dom-a11y-gate.mjs](../../desktop/scripts/dom-a11y-gate.mjs) |
 | **L2 单测 + 属性模糊 + 门禁正反例自测** | 常规单测 + 500+ 组脏输入 PBT + 每条新 AST/Hook/契约门禁必配 1 正 1 反自测 | [tools/test_gates.py](../../tools/test_gates.py) · `core-rs/crates/*` · `core/*/src/test/` · `desktop/tests/` |
 | **L3 黄金快照与熵减体检** | 26 表 238 列 SQLite `PRAGMA table_info` 锁死 + 定期熵减扫描与文档/Harness 体检 | [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) · [tools/entropy_gc_audit.py](../../tools/entropy_gc_audit.py) · [tools/doc_and_harness_gardener.py](../../tools/doc_and_harness_gardener.py) |
 | **L4 零 Mock 真实边界与双端真机互测** | 最新编译 `mio-server-rs` 跨端 Wire 互测、双核 SQLite 乒乓、PC/Android 真机黑盒+白盒巡检 | [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) · [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) |
@@ -65,5 +65,5 @@
 ## 5. 本地物理提交卡口（Git `pre-commit`）与防旧包纪律
 
 - **托管路径**：[tools/git-hooks/pre-commit](../../tools/git-hooks/pre-commit)（通过 `python tools/install_git_hooks.py` 启用）。
-- **每次提交自动秒级拦截**：运行 `python tools/check_docs_and_contracts.py`（全套 `docGate` + `contractGate` + `fullSurfaceGate` + `astGate` + `hygieneGate`）、行数硬门与 85% 预警、敏感/缓存路径封禁；改 `tools/` 自动跑 `tools/test_gates.py`，改 `desktop/src/` 自动跑 `check-gates.mjs` 与 `dom-a11y-gate.mjs`。
+- **每次提交自动秒级拦截**：运行 `python tools/check_docs_and_contracts.py`（全套 `docGate` + `contractGate` + `fullSurfaceGate` + `astGate` + `hygieneGate`）、`python tools/doc_and_harness_gardener.py`（含文档/Skill/全局插件实时数字与角色对齐）、行数硬门与 85% 预警、敏感/缓存路径封禁；改 `tools/` 自动跑 `tools/test_gates.py`，改 `desktop/src/` 自动跑 `check-gates.mjs` 与 `dom-a11y-gate.mjs`。
 - **发包防旧包红线**：构建便携包（[build-portable.ps1](../../desktop/scripts/build-portable.ps1)）与 Android 16KB `.so`（[build-android-so.ps1](../../core-rs/scripts/build-android-so.ps1)）自动校验 Git Commit 戳，拒绝打入过期旧二进制。
