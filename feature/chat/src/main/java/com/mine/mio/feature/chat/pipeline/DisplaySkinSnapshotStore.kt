@@ -191,22 +191,28 @@ internal class DisplaySkinSnapshotStore(
     }
 
     private fun read(file: File): SkinFile = try {
-        json.decodeFromString(SkinFile.serializer(), file.readText(Charsets.UTF_8))
+        if (file.length() > MAX_SNAPSHOT_FILE_BYTES) {
+            MineLog.w(TAG, "快照文件超过 16MB 上限当空（可再生）: ${file.name}")
+            SkinFile()
+        } else {
+            json.decodeFromString(SkinFile.serializer(), file.readText(Charsets.UTF_8))
+        }
     } catch (e: Exception) {
         MineLog.w(TAG, "快照文件读失败当空（可再生）: ${file.name}", e)
         SkinFile()
     }
 
     private fun write(file: File, data: SkinFile) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
         try {
-            val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(json.encodeToString(SkinFile.serializer(), data), Charsets.UTF_8)
             if (!tmp.renameTo(file)) {
-                tmp.delete()
                 MineLog.w(TAG, "快照原子替换失败: ${file.name}")
             }
         } catch (e: Exception) {
             MineLog.w(TAG, "快照写失败（可再生，丢弃）: ${file.name}", e)
+        } finally {
+            if (tmp.exists()) runCatching { tmp.delete() }
         }
     }
 
@@ -253,6 +259,9 @@ internal class DisplaySkinSnapshotStore(
 
         // 每会话字节帽（字符数）：Izumi 级皮肤 77K 字/条时的硬界（≈4MB 文件）。
         const val MAX_FILE_CHARS = 4 * 1024 * 1024
+
+        // 单份快照磁盘体积硬帽（防损坏/外部注入大文件 OOM）。
+        const val MAX_SNAPSHOT_FILE_BYTES = 16L * 1024 * 1024
 
         // 会话文件数帽（sweep 时按 mtime 保留最新）。
         const val MAX_SESSION_FILES = 16
