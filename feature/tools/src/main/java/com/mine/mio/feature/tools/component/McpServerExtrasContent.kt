@@ -5,13 +5,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +36,7 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -52,6 +56,7 @@ private val PreviewBoxCorner = 10.dp
 private val PreviewBoxPad = 10.dp
 
 // MCP 扩展页签：承载 Prompts（提示模板渲染）、Resources（只读预览）与 SEP-2640 Skills（SHA-256 强校验读取）。
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun McpServerExtrasContent(
     enabled: Boolean,
@@ -172,40 +177,38 @@ internal fun McpServerExtrasContent(
     }
 
     previewTitle?.let { title ->
-        AlertDialog(
-            onDismissRequest = { previewTitle = null },
-            title = { Text(title) },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-                ) {
-                    previewBadge?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.textColors.link,
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(PreviewBoxCorner),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = previewText,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.textColors.primary,
-                            modifier = Modifier.padding(PreviewBoxPad),
-                        )
-                    }
+        ModalBottomSheet(onDismissRequest = { previewTitle = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = Dimens.pageSideInset)
+                    .padding(bottom = Dimens.spacingXl),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.textColors.primary,
+                )
+                previewBadge?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.textColors.link,
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { previewTitle = null }) { Text("关闭") }
-            },
-        )
+                SheetDetailSection(title = "内容") {
+                    Text(
+                        text = previewText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.textColors.primary,
+                    )
+                }
+            }
+        }
     }
 }
 
