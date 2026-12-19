@@ -8,6 +8,7 @@ import {
   ListRow,
   TactileSwitch,
 } from "@/designsystem";
+import { useClientScope } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -44,39 +45,66 @@ function summarizeTrigger(triggers: AutomationTrigger[]): string {
  */
 export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
   const activeSessionId = useChatStore((s) => s.activeSessionId);
   const [tasks, setTasks] = useState<AutomationTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [runningId, setRunningId] = useState<string | null>(null);
 
   async function reload() {
-    if (!client) return;
-    const all = await client.listAutomations();
-    setTasks(all);
+    const run = scope.beginChannel("load");
+    if (!run) return;
+    const all = await run.client.listAutomations();
+    run.apply(() => setTasks(all));
   }
 
   useEffect(() => {
-    if (!client) {
+    scope.invalidateChannel("load");
+    setTasks([]);
+    setRunningId(null);
+    const run = scope.beginChannel("load");
+    if (!run) {
       setLoading(false);
       return;
     }
     setLoading(true);
-    reload()
-      .catch((e) => onStatus(null, e instanceof Error ? e.message : String(e)))
-      .finally(() => setLoading(false));
-  }, [client]);
+    run.client
+      .listAutomations()
+      .then((all) => {
+        run.apply(() => setTasks(all));
+      })
+      .catch((e) => {
+        run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+      })
+      .finally(() => {
+        run.apply(() => setLoading(false));
+      });
+  }, [client, scope]);
+
+  async function handleToggle(task: AutomationTask, enabled: boolean) {
+    const run = scope.begin();
+    if (!run) return;
+    try {
+      await run.client.upsertAutomation({ ...task, enabled });
+      if (!run.isCurrent()) return;
+      await reload();
+    } catch (e) {
+      run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+    }
+  }
 
   async function handleRun(task: AutomationTask) {
-    if (!client) return;
+    const run = scope.begin();
+    if (!run) return;
     setRunningId(task.id);
     onStatus(null, null);
     try {
-      const msg = await client.runAutomation(task.id, activeSessionId ?? undefined);
-      onStatus(msg || `已触发自动化任务「${task.title}」`);
+      const msg = await run.client.runAutomation(task.id, activeSessionId ?? undefined);
+      run.apply(() => onStatus(msg || `已触发自动化任务「${task.title}」`));
     } catch (e) {
-      onStatus(null, e instanceof Error ? e.message : String(e));
+      run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
     } finally {
-      setRunningId(null);
+      run.apply(() => setRunningId(null));
     }
   }
 
@@ -139,15 +167,7 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
                   {!isSystem && (
                     <TactileSwitch
                       checked={t.enabled}
-                      onChange={(enabled) =>
-                        client &&
-                        void client
-                          .upsertAutomation({ ...t, enabled })
-                          .then(() => reload())
-                          .catch((e) =>
-                            onStatus(null, e instanceof Error ? e.message : String(e)),
-                          )
-                      }
+                      onChange={(enabled) => void handleToggle(t, enabled)}
                       label={t.title}
                     />
                   )}
