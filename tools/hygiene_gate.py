@@ -19,6 +19,10 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H7. Android dialog files (`feature/**/*Dialog*.kt`) must NOT use `surfaceContainerLowest` inside dialog
       surfaces (nearly pure black in dark mode, clashing with `surfaceContainerHigh`; use `AppDialogInsetSurface`
       or `surfaceContainer` instead).
+  H8. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT construct `reqwest::Client::new()`
+      directly (lacks connect/request timeouts; use `reqwest::Client::builder().connect_timeout(...).timeout(...)`).
+  H9. Kotlin `core/remote/src/main/` production code must NOT wrap suspending `client.*(...)` RPC calls
+      in raw `runCatching { ... }` (swallows `CancellationException`; use `runSuspendCatching { ... }`).
 """
 
 from __future__ import annotations
@@ -35,6 +39,10 @@ RS_RAW_ZERO_CLAMP_RE = re.compile(
     r"(?:arg_usize\s*\([^)]*\)|args\.get\s*\([^)]*\)\s*\.and_then\s*\(\s*Value::as_(?:u64|i64)\s*\))"
     r"\s*(?:\.unwrap_or\s*\([^)]*\)\s*\.(?:clamp\s*\(\s*1\b|max\s*\(\s*1\s*\))|\.map\s*\(\s*\|\s*[A-Za-z_][A-Za-z0-9_]*\s*\|\s*[A-Za-z_][A-Za-z0-9_]*\.clamp\s*\(\s*1\b)",
     re.S,
+)
+RS_REQWEST_CLIENT_NEW_RE = re.compile(r"\breqwest::Client::new\s*\(\s*\)")
+KT_REMOTE_CLIENT_RPC_RE = re.compile(
+    r"\bclient\.(?:get|getOrNull|getBytesOrNull|post|postEmpty|postBytesForJson|put|patch|delete|downloadToFile)\s*(?:<[^()\n]+>)?\s*\("
 )
 
 
@@ -480,6 +488,56 @@ def _check_dialog_lowest_surface(rel: str, text: str, errors: list[str]) -> None
         )
 
 
+def _check_rust_reqwest_client_new(root: Path, errors: list[str]) -> None:
+    for sub in ("crates", "platforms"):
+        scan_dir = root / "core-rs" / sub
+        if not scan_dir.is_dir():
+            continue
+        for p in sorted(scan_dir.rglob("*.rs")):
+            if "target" in p.parts or "tests" in p.parts:
+                continue
+            raw = p.read_text(encoding="utf-8")
+            prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+            rel = p.relative_to(root).as_posix()
+            for m in RS_REQWEST_CLIENT_NEW_RE.finditer(prod):
+                line_start = prod.rfind("\n", 0, m.start()) + 1
+                line_end = prod.find("\n", m.end())
+                line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
+                if line.lstrip().startswith("//"):
+                    continue
+                ln = prod[: m.start()].count("\n") + 1
+                errors.append(
+                    f"hygieneGate[H8]: {rel}:{ln} 禁止在核心/平台生产代码直接调用 `reqwest::Client::new()`（缺少连接与总超时；请用 `Client::builder().connect_timeout(...).timeout(...)`）"
+                )
+
+
+def _check_remote_suspend_run_catching(rel: str, text: str, errors: list[str]) -> None:
+    if not rel.startswith("core/remote/src/main/"):
+        return
+    idx = 0
+    while True:
+        pos = text.find("runCatching", idx)
+        if pos < 0:
+            break
+        idx = pos + len("runCatching")
+        if pos > 0 and (text[pos - 1].isalnum() or text[pos - 1] == "_"):
+            continue
+        j = idx
+        while j < len(text) and text[j] in " \t\r\n":
+            j += 1
+        if j >= len(text) or text[j] != "{":
+            continue
+        close_rc = _find_matching_brace(text, j)
+        if close_rc < 0:
+            continue
+        body = text[j + 1 : close_rc]
+        if KT_REMOTE_CLIENT_RPC_RE.search(body):
+            ln = text[:pos].count("\n") + 1
+            errors.append(
+                f"hygieneGate[H9]: {rel}:{ln} `core/remote` 挂起 RPC 禁止包裹在裸 `runCatching` 中（会吞掉 `CancellationException`；请改用 `runSuspendCatching`）"
+            )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
     for p in _iter_prod_kotlin(root):
@@ -489,6 +547,8 @@ def run_hygiene_gate(root: Path) -> list[str]:
         _check_kotlin_empty_catch(rel, text, errors)
         _check_viewmodel_skeleton_combine(rel, text, errors)
         _check_dialog_lowest_surface(rel, text, errors)
+        _check_remote_suspend_run_catching(rel, text, errors)
     _check_rust_stderr_null(root, errors)
     _check_rust_temp_dir_and_zero_clamp(root, errors)
+    _check_rust_reqwest_client_new(root, errors)
     return errors

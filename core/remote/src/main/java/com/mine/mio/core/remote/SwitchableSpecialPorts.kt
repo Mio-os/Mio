@@ -2,6 +2,7 @@
 
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.InteractionClient
 import com.mine.mio.core.domain.workspace.WorkspaceRebinder
@@ -29,7 +30,7 @@ class SwitchableAgentInteractions(private val router: BackendRouter) : AgentInte
         val currentClient = MutableStateFlow<InteractionClient?>(null)
         val job = localScope.launch {
             router.activeClient.collectLatest { client ->
-                val attached = runCatching { client.agent.interactions.attach(sessionId) }.getOrNull()
+                val attached = runSuspendCatching { client.agent.interactions.attach(sessionId) }.getOrNull()
                 currentClient.value = attached
                 try {
                     awaitCancellation()

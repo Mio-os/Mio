@@ -247,7 +247,7 @@ internal class RemotePluginStore(
     }
 
     suspend fun refreshNow() {
-        runCatching {
+        com.mine.mio.core.domain.coroutines.runSuspendCatching {
             val dto: PluginListResponseDto = client.get("/plugins")
             val parsed = mutableListOf<InstalledPlugin>()
             val broken = dto.broken.mapTo(mutableListOf()) { b ->
@@ -469,7 +469,7 @@ internal class RemotePluginRuntimeStatusProvider(
     }
 
     suspend fun refreshNow() {
-        runCatching {
+        com.mine.mio.core.domain.coroutines.runSuspendCatching {
             val raw: Map<String, PluginRuntimeStatusDto> = client.get("/plugins/runtime-status")
             _statuses.value = raw.mapValues { (_, dto) ->
                 PluginRuntimeStatus(

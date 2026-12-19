@@ -1,5 +1,8 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
+import kotlinx.coroutines.CancellationException
+
 import com.mine.mio.core.domain.attachment.filekind.FileClassifier
 import com.mine.mio.core.domain.attachment.filekind.FileKind
 import com.mine.mio.core.domain.automation.AutomationResultNotices
@@ -149,7 +152,7 @@ internal class RemoteWorkspaceRepository(
             TrustWorkspaceHooksRequestDto(sha256),
         ).also { workspacesFlow.refreshNow() }
     override suspend fun revokeHooks(workspaceId: String): Boolean =
-        runCatching { client.delete<BoolResponseDto>("/workspaces/${enc(workspaceId)}/hooks/trust").ok }
+        runSuspendCatching { client.delete<BoolResponseDto>("/workspaces/${enc(workspaceId)}/hooks/trust").ok }
             .getOrDefault(false)
             .also { if (it) workspacesFlow.refreshNow() }
 }
@@ -285,39 +288,41 @@ internal class RemoteSkillRepository(
         val dto = client.get<SkillListDto>("/skills")
         errorMessage = dto.errorMessage
         ListSkillResult(dto.summaries, dto.errorMessage)
+    } catch (e: CancellationException) {
+        throw e
     } catch (e: Throwable) {
         errorMessage = e.message
         ListSkillResult(emptyList(), e.message)
     }
     override suspend fun create(name: String): Boolean =
-        runCatching { client.post<NameDto, BoolResponseDto>("/skills", NameDto(name)).ok }.getOrDefault(false)
+        runSuspendCatching { client.post<NameDto, BoolResponseDto>("/skills", NameDto(name)).ok }.getOrDefault(false)
     override fun skillMdTemplate(skillName: String): String = "---\nname: $skillName\ndescription: \"\"\n---\n"
     override suspend fun delete(name: String): Boolean =
-        runCatching { client.delete<BoolResponseDto>("/skills/${enc(name)}").ok }.getOrDefault(false)
+        runSuspendCatching { client.delete<BoolResponseDto>("/skills/${enc(name)}").ok }.getOrDefault(false)
     override suspend fun tree(name: String, relPath: String): List<SkillFileEntry>? =
         client.getOrNull("/skills/${enc(name)}/tree?path=${enc(relPath)}")
     override suspend fun readText(name: String, relPath: String): String? =
         client.getOrNull<StringValueDto>("/skills/${enc(name)}/text?path=${enc(relPath)}")?.value
     override suspend fun writeText(name: String, relPath: String, content: String): Boolean =
-        runCatching {
+        runSuspendCatching {
             client.put<SkillTextWriteDto, BoolResponseDto>("/skills/${enc(name)}/text", SkillTextWriteDto(relPath, content)).ok
         }.getOrDefault(false)
     override suspend fun createFolder(name: String, relPath: String): Boolean =
-        runCatching {
+        runSuspendCatching {
             client.post<SkillPathDto, BoolResponseDto>("/skills/${enc(name)}/folder", SkillPathDto(relPath)).ok
         }.getOrDefault(false)
     override suspend fun deleteEntry(name: String, relPath: String): Boolean =
-        runCatching {
+        runSuspendCatching {
             client.delete<BoolResponseDto>("/skills/${enc(name)}/entry?path=${enc(relPath)}").ok
         }.getOrDefault(false)
     override suspend fun listBundled(): List<BundledSkill> =
-        runCatching {
+        runSuspendCatching {
             client.get<List<BundledSkillDto>>("/skills/bundled").map { BundledSkill(it.id, it.name, it.description, it.sourceLabel) }
         }.getOrDefault(emptyList())
     override suspend fun readBundled(id: String): String? =
         client.getOrNull<StringValueDto>("/skills/bundled/${enc(id)}")?.value
     override suspend fun listUnifiedCatalog(): List<UnifiedSkillItem> =
-        runCatching { client.get<List<UnifiedSkillItem>>("/skills/catalog") }.getOrDefault(emptyList())
+        runSuspendCatching { client.get<List<UnifiedSkillItem>>("/skills/catalog") }.getOrDefault(emptyList())
 }
 
 internal class RemoteMcpServerRepository(
