@@ -98,10 +98,13 @@ function buildThemeStyleTag(): string {
 
 function injectIntoHead(html: string, snippet: string): string {
   if (/<head[\s>]/i.test(html)) {
-    return html.replace(/<head([^>]*)>/i, `<head$1>${snippet}`);
+    return html.replace(/<head([^>]*)>/i, (_m, attrs: string) => `<head${attrs}>${snippet}`);
   }
   if (/<html[\s>]/i.test(html)) {
-    return html.replace(/<html([^>]*)>/i, `<html$1><head>${snippet}</head>`);
+    return html.replace(
+      /<html([^>]*)>/i,
+      (_m, attrs: string) => `<html${attrs}><head>${snippet}</head>`,
+    );
   }
   return `<!doctype html><html><head>${snippet}</head><body>${html}</body></html>`;
 }

@@ -104,9 +104,35 @@ export function isVideoTaskActive(task: VideoTask): boolean {
 }
 
 const CREATION_STALE_MS = 15_000;
+const MAX_CREATION_BLOB_URLS = 96;
 let inflightCreationHydrate: Promise<void> | null = null;
 let creationEpoch = 0;
 const inflightCreationBlobs = new Map<string, Promise<string | null>>();
+
+function insertBoundedBlobUrl(
+  prev: Record<string, string>,
+  key: string,
+  nextUrl: string,
+): Record<string, string> {
+  const next = { ...prev };
+  const prevUrl = next[key];
+  if (prevUrl && prevUrl !== nextUrl && prevUrl.startsWith("blob:")) {
+    URL.revokeObjectURL(prevUrl);
+  }
+  delete next[key];
+  next[key] = nextUrl;
+  const keys = Object.keys(next);
+  while (keys.length > MAX_CREATION_BLOB_URLS) {
+    const oldest = keys.shift();
+    if (!oldest || oldest === key) break;
+    const evicted = next[oldest];
+    if (evicted && evicted.startsWith("blob:")) {
+      URL.revokeObjectURL(evicted);
+    }
+    delete next[oldest];
+  }
+  return next;
+}
 
 export const useCreationStore = create<CreationState>((set, get) => ({
   imageModels: [],
@@ -247,13 +273,12 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           const nextUrl = URL.createObjectURL(blob);
           url = nextUrl;
           set((s) => {
-            const prevUrl = s.blobUrls[key];
-            if (prevUrl && prevUrl !== nextUrl && prevUrl.startsWith("blob:")) {
-              URL.revokeObjectURL(prevUrl);
-            }
             const nextFailed = { ...s.failedBlobs };
             delete nextFailed[key];
-            return { blobUrls: { ...s.blobUrls, [key]: nextUrl }, failedBlobs: nextFailed };
+            return {
+              blobUrls: insertBoundedBlobUrl(s.blobUrls, key, nextUrl),
+              failedBlobs: nextFailed,
+            };
           });
         });
         return url;
@@ -288,13 +313,12 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           const nextUrl = URL.createObjectURL(blob);
           url = nextUrl;
           set((s) => {
-            const prevUrl = s.blobUrls[key];
-            if (prevUrl && prevUrl !== nextUrl && prevUrl.startsWith("blob:")) {
-              URL.revokeObjectURL(prevUrl);
-            }
             const nextFailed = { ...s.failedBlobs };
             delete nextFailed[key];
-            return { blobUrls: { ...s.blobUrls, [key]: nextUrl }, failedBlobs: nextFailed };
+            return {
+              blobUrls: insertBoundedBlobUrl(s.blobUrls, key, nextUrl),
+              failedBlobs: nextFailed,
+            };
           });
         });
         return url;

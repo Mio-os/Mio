@@ -255,6 +255,11 @@ export function WorkEnvFilesPanel({
 
   async function handleImportFile(file: File) {
     if (!client || busy) return;
+    const MAX_WORKENV_IMPORT_BYTES = 40 * 1024 * 1024;
+    if (file.size > MAX_WORKENV_IMPORT_BYTES) {
+      setError(`导入文件超过 40 MiB 上限：${file.name}`);
+      return;
+    }
     const reqClient = client;
     const envId = workEnv.id;
     const targetDir = relPath;
@@ -264,9 +269,11 @@ export function WorkEnvFilesPanel({
       const buf = await file.arrayBuffer();
       if (!isCurrent(reqClient, envId)) return;
       const bytes = new Uint8Array(buf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      await reqClient.importWorkEnvFile(envId, targetDir, file.name, btoa(bin));
+      const chunks: string[] = [];
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        chunks.push(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
+      }
+      await reqClient.importWorkEnvFile(envId, targetDir, file.name, btoa(chunks.join("")));
       if (!isCurrent(reqClient, envId)) return;
       showToast(`已导入 ${file.name}`, "success");
       await loadDir(targetDir);
