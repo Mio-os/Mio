@@ -146,6 +146,13 @@ def main() -> int:
         if res_desk.returncode != 0:
             return res_desk.returncode
 
+    # Best-effort automatic Cargo debug cache ceiling guard (never blocks commit, keeps D: safe)
+    subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "prune_dev_cache.py")],
+        cwd=ROOT,
+        check=False,
+    )
+
     print(f"pre-commit ✓ 已放行（{len(files)} 个暂存文件全部通过物理卡口）")
     return 0
 

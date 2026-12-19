@@ -132,6 +132,7 @@ export interface SendChatRequest {
   sessionId: string | null;
   workspaceId?: string;
   draftConfig?: Partial<SessionConfig>;
+  permissionMode?: Generated.SessionPermission;
   assistantId?: string;
   modelId: string;
   text: string;

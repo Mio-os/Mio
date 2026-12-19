@@ -48,6 +48,7 @@ export interface ChatState {
   globalConfig: SessionConfig | null;
   workspaceConfigs: Record<string, WorkspaceConfig>;
   draftConfigByWorkspace: Record<string, Partial<SessionConfig>>;
+  draftPermissionByWorkspace: Record<string, SessionPermission>;
 
   activeSessionId: string | null;
   activeRunId: string | null;

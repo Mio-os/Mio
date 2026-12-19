@@ -125,6 +125,7 @@ data class NewChat(
     val workspace: SessionConfig? = null,
     val workspaceId: String? = null,
     val draftConfig: JsonObject? = null,
+    val permissionMode: com.mine.mio.core.model.SessionPermission? = null,
 )
 
 data class SendChat(

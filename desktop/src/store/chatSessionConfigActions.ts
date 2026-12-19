@@ -1,6 +1,11 @@
 import type { StoreApi } from "zustand";
 import type { MioBackendClient } from "@/api/mioClient";
-import type { CompressResponse, SessionConfig, WorkspaceConfig } from "@/api/types";
+import type {
+  CompressResponse,
+  SessionConfig,
+  SessionPermission,
+  WorkspaceConfig,
+} from "@/api/types";
 import type { ChatState } from "./chatServerEvents";
 import {
   bumpSessionDomain,
@@ -42,9 +47,9 @@ export function getConfigNodeEpoch(): number {
 
 /** 清理已删除工作区的配置与草稿缓存（供 deleteWorkspace 与 SSE workspace 失效复用）。 */
 export function pruneWorkspaceCaches(
-  state: Partial<Pick<ChatState, "workspaceConfigs" | "draftConfigByWorkspace">>,
+  state: Partial<Pick<ChatState, "workspaceConfigs" | "draftConfigByWorkspace" | "draftPermissionByWorkspace">>,
   keepWorkspaceIds: ReadonlySet<string>,
-): Pick<ChatState, "workspaceConfigs" | "draftConfigByWorkspace"> {
+): Pick<ChatState, "workspaceConfigs" | "draftConfigByWorkspace" | "draftPermissionByWorkspace"> {
   const nextConfigs: Record<string, WorkspaceConfig> = {};
   for (const [k, v] of Object.entries(state.workspaceConfigs ?? {})) {
     if (keepWorkspaceIds.has(k)) nextConfigs[k] = v;
@@ -53,7 +58,26 @@ export function pruneWorkspaceCaches(
   for (const [k, v] of Object.entries(state.draftConfigByWorkspace ?? {})) {
     if (keepWorkspaceIds.has(k)) nextDrafts[k] = v;
   }
-  return { workspaceConfigs: nextConfigs, draftConfigByWorkspace: nextDrafts };
+  const nextDraftPerms: Record<string, SessionPermission> = {};
+  for (const [k, v] of Object.entries(state.draftPermissionByWorkspace ?? {})) {
+    if (keepWorkspaceIds.has(k)) nextDraftPerms[k] = v;
+  }
+  return {
+    workspaceConfigs: nextConfigs,
+    draftConfigByWorkspace: nextDrafts,
+    draftPermissionByWorkspace: nextDraftPerms,
+  };
+}
+
+/** 统一解析当前生效会话权限：已建会话读运行态 `sessionPermission`，未落户新会话读当前工作区软配置权限草稿。 */
+export function resolveEffectivePermission(
+  state: Pick<ChatState, "activeSessionId" | "sessionPermission" | "activeWorkspaceId"> & {
+    draftPermissionByWorkspace?: Record<string, SessionPermission>;
+  },
+): SessionPermission {
+  if (state.activeSessionId) return state.sessionPermission;
+  const wsKey = draftKeyOf(state.activeWorkspaceId);
+  return state.draftPermissionByWorkspace?.[wsKey] ?? "GUARDED";
 }
 
 function draftKeyOf(activeWorkspaceId?: string | null): string {
@@ -288,7 +312,14 @@ export function runResetDraftToWorkspaceDefault(set: SetState, get: GetState): v
   set((s) => {
     const nextDrafts = { ...s.draftConfigByWorkspace };
     delete nextDrafts[wsKey];
-    return { draftConfigByWorkspace: nextDrafts };
+    const nextDraftPerms = { ...s.draftPermissionByWorkspace };
+    delete nextDraftPerms[wsKey];
+    return {
+      draftConfigByWorkspace: nextDrafts,
+      draftPermissionByWorkspace: nextDraftPerms,
+      sessionPermission: "GUARDED",
+      permissionChallengeId: null,
+    };
   });
 }
 

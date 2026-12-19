@@ -3,6 +3,7 @@ package com.mine.mio.core.domain
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
 import java.util.concurrent.ConcurrentHashMap
+import com.mine.mio.core.model.SessionPermission
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,8 +47,12 @@ class ChatSelection(
     val activeNodeId: StateFlow<String> = _activeNodeId.asStateFlow()
 
     // 未落户新会话稀疏草稿覆写，按 (nodeId, workspaceId) 严格隔离：
-    // 绝不改写 GLOBAL 或 Workspace 默认；发送落库 / 显式新建会话 / 设为工作区默认后清空。
+    // 绝不改写 GLOBAL 或 Workspace 默认；发送落库 / 显式新建会话 / 重置草稿后清空。
     private val _draftConfigPatches = MutableStateFlow<Map<Pair<String, String>, JsonObject>>(emptyMap())
+
+    // 未落户新会话软配置初始权限（与 _draftConfigPatches 共享 (nodeId, workspaceId) 隔离域与清理生命周期，
+    // 绝不落入 GLOBAL 或 Workspace 默认，仅作用于即将出生的这一个新会话）。
+    private val _draftPermissions = MutableStateFlow<Map<Pair<String, String>, SessionPermission>>(emptyMap())
 
     private fun draftScopeKey(workspaceId: String, nodeId: String = _activeNodeId.value): Pair<String, String> =
         nodeId to workspaceId.trim().ifBlank { DEFAULT_WORKSPACE_ID }
@@ -68,11 +73,39 @@ class ChatSelection(
         _draftConfigPatches.value = next
     }
 
+    fun observeDraftPermission(workspaceId: String): Flow<SessionPermission> =
+        combine(_activeNodeId, _draftPermissions) { nodeId, map ->
+            map[draftScopeKey(workspaceId, nodeId)] ?: SessionPermission.GUARDED
+        }.distinctUntilChanged()
+
+    fun draftPermission(workspaceId: String): SessionPermission =
+        _draftPermissions.value[draftScopeKey(workspaceId)] ?: SessionPermission.GUARDED
+
+    fun setDraftPermission(workspaceId: String, mode: SessionPermission) {
+        val key = draftScopeKey(workspaceId)
+        val next = _draftPermissions.value.toMutableMap()
+        if (mode == SessionPermission.GUARDED) next.remove(key) else next[key] = mode
+        _draftPermissions.value = next
+    }
+
+    /** 仅清 Class A 配方草稿（供「设为工作区默认」调用，避免误清未发会话已选的软权限）。 */
+    fun clearDraftConfigOnly(workspaceId: String) {
+        val key = draftScopeKey(workspaceId)
+        val current = _draftConfigPatches.value
+        if (key in current) {
+            _draftConfigPatches.value = current - key
+        }
+    }
+
     fun clearDraft(workspaceId: String) {
         val key = draftScopeKey(workspaceId)
         val current = _draftConfigPatches.value
         if (key in current) {
             _draftConfigPatches.value = current - key
+        }
+        val currentPerms = _draftPermissions.value
+        if (key in currentPerms) {
+            _draftPermissions.value = currentPerms - key
         }
     }
 
@@ -244,6 +277,7 @@ class ChatSelection(
         writer.enqueue(SelectionWriter.Persist.Reset)
         lastSessionByAssistant.clear()
         _draftConfigPatches.value = emptyMap()
+        _draftPermissions.value = emptyMap()
         _currentWorkspaceId.value = ""
         selectionTouched = true
         primedAssistantId = null

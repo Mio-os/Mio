@@ -108,7 +108,7 @@ class SessionConfigAccess(
         val filtered = JsonObject(draft.filterKeys { it != "workspaceId" })
         if (filtered.isEmpty()) return false
         val saved = configs.updateWorkspaceConfig(wsId, filtered)
-        selection.clearDraft(wsId)
+        selection.clearDraftConfigOnly(wsId)
         if (selection.selectedSessionId.value == null &&
             selection.currentWorkspaceId.value.trim().ifBlank { "default" } == wsId
         ) {

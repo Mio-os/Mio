@@ -79,7 +79,11 @@ fun ChatScreen(
     val configOwner = shell.configOwner
     val effectiveConfig = rememberSessionConfig(configOwner)
     val configMenuController = rememberConfigBoxMenuController()
-    val permissions = ChatPermissions(chrome.sessionId.orEmpty(), enabled = onSessionSelect == null)
+    val permissions = ChatPermissions(
+        sessionId = chrome.sessionId.orEmpty(),
+        workspaceId = configOwner.workspaceId,
+        enabled = onSessionSelect == null,
+    )
     val openSessionConfig = remember(onOpenSessionConfig, configOwner) {
         { target: SessionConfigTarget, config: SessionConfig? ->
             onOpenSessionConfig(SessionConfigRoute(target, configOwner), config)

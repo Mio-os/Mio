@@ -457,14 +457,20 @@ impl AgentKernel {
         )
     }
 
-    /// 懒创建新会话并持久化（三层配置 Copy-on-Create 独立物化快照，详见 `session_birth`）。
+    /// 懒创建新会话并持久化（三层配置 Copy-on-Create 独立物化快照 + 软配置初始权限原子落盘，详见 `session_birth`）。
     pub async fn create_session(&self, req: &NewChatDto) -> Result<ChatSession, String> {
         let now = now_epoch_ms();
         let prep = crate::session_birth::prepare_session_birth(req)?;
+        let initial_perm = prep.initial_permission;
         let db = self.db.clone();
-        db.run_blocking(move |d| crate::session_birth::materialize_and_insert_session(d, prep, now))
+        let session = db
+            .run_blocking(move |d| crate::session_birth::materialize_and_insert_session(d, prep, now))
             .await
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        if let Some(perm) = initial_perm {
+            self.interactions.set_permission_silent(&session.id, perm);
+        }
+        Ok(session)
     }
 
     /// 统一发送入口：若 `session_id` 为空则按 `new_chat` 懒建会话；空闲即刻起流，忙碌自动入排队。

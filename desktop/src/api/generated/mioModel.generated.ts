@@ -1965,6 +1965,7 @@ export interface NewChatDto {
   workspaceId?: string | null;
   draftConfig?: JsonValue | null;
   workspace?: JsonValue | null;
+  permissionMode?: SessionPermission | null;
 }
 export interface NewChatDtoInput {
   assistantId?: string;
@@ -1972,6 +1973,7 @@ export interface NewChatDtoInput {
   workspaceId?: string | null;
   draftConfig?: JsonValue | null;
   workspace?: JsonValue | null;
+  permissionMode?: SessionPermission | null;
 }
 
 // Source: core-rs/crates/mio-model/src/protocol.rs:609

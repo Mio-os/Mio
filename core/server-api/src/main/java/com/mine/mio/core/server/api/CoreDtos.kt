@@ -36,6 +36,7 @@ data class NewChatDto(
     val workspaceId: String? = null,
     val draftConfig: JsonObject? = null,
     val workspace: SessionConfig? = null,
+    val permissionMode: com.mine.mio.core.model.SessionPermission? = null,
 )
 
 @Serializable

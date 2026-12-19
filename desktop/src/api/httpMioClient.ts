@@ -149,6 +149,7 @@ export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendCl
         modelId: req.modelId,
         ...(req.workspaceId ? { workspaceId: req.workspaceId } : {}),
         ...(hasDraft ? { draftConfig: req.draftConfig } : {}),
+        ...(req.permissionMode ? { permissionMode: req.permissionMode } : {}),
       },
       parts,
       requestId: req.requestId,

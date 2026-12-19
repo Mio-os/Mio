@@ -67,7 +67,6 @@
     <string name="chat_permission_plan_desc">文件仅可读取，不可编辑</string>
     <string name="chat_permission_guarded_desc">常规操作放行，危险操作需批准</string>
     <string name="chat_permission_full_desc">常规与变更自动放行（强询问与高危除外）</string>
-    <string name="chat_permission_new_chat">发送首条消息后可更改会话权限。</string>
     <string name="chat_permission_stopping">权限已收回，正在停止先前的操作。</string>
     <string name="chat_permission_confirm_title">要为当前会话启用完全访问吗？</string>
     <string name="chat_permission_confirm_message">启用后，常规与变更类工具调用将自动放行（强制确认类高危操作仍需逐次批准）。切换档位可随时收回权限。</string>

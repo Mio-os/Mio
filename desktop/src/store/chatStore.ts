@@ -44,6 +44,7 @@ import {
 } from "./chatSessionActions";
 import {
   bumpConfigNodeEpoch,
+  resolveEffectivePermission,
   resolveEffectiveSessionConfig,
   runAnswerQuestion,
   runCompressSession,
@@ -75,7 +76,7 @@ export {
   resolveEffectiveModelId,
   resolveThinkingConfig,
 } from "./chatModelHelpers";
-export { resolveBannerRetryMessageId, resolveEffectiveSessionConfig };
+export { resolveBannerRetryMessageId, resolveEffectivePermission, resolveEffectiveSessionConfig };
 export type { BannerErrorRetry, ChatState, LiveReplyOverlay };
 
 let chatEpoch = 0;
@@ -101,6 +102,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     globalConfig: null,
     workspaceConfigs: {},
     draftConfigByWorkspace: {},
+    draftPermissionByWorkspace: {},
 
     activeSessionId: null,
     activeRunId: null,
@@ -146,6 +148,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         globalConfig: null,
         workspaceConfigs: {},
         draftConfigByWorkspace: {},
+        draftPermissionByWorkspace: {},
         selectedModelId: "",
         generatingSessions: {},
         backgroundRevision: 0,
@@ -186,9 +189,12 @@ export const useChatStore = create<ChatState>((set, get) => {
       set((s) => {
         const nextDrafts = { ...s.draftConfigByWorkspace };
         delete nextDrafts[wsKey];
+        const nextDraftPerms = { ...s.draftPermissionByWorkspace };
+        delete nextDraftPerms[wsKey];
         return {
           ...EMPTY_ACTIVE_SESSION_SLICE,
           draftConfigByWorkspace: nextDrafts,
+          draftPermissionByWorkspace: nextDraftPerms,
         };
       });
     },

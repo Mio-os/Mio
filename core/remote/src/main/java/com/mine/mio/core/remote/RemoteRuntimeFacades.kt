@@ -118,6 +118,7 @@ internal class RemoteSessionSendCommands(
             ?: workspace?.workspaceId?.takeIf { it.isNotBlank() },
         draftConfig = draftConfig,
         workspace = if (draftConfig != null || !workspaceId.isNullOrBlank()) null else workspace,
+        permissionMode = permissionMode,
     )
 
     override suspend fun create(input: NewChat): ChatSession =

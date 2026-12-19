@@ -317,4 +317,35 @@ class ChatSelectionTest {
         cs.clearSession()
         assertEquals("ws-empty", cs.currentWorkspaceId.value)
     }
+
+    @Test
+    fun `新建会话软配置权限按节点与工作区隔离且清草稿同步复位`() {
+        val cs = selection()
+        assertEquals(com.mine.mio.core.model.SessionPermission.GUARDED, cs.draftPermission("ws-1"))
+
+        cs.setDraftPermission("ws-1", com.mine.mio.core.model.SessionPermission.PLAN)
+        cs.setDraftPermission("ws-2", com.mine.mio.core.model.SessionPermission.FULL)
+        assertEquals(com.mine.mio.core.model.SessionPermission.PLAN, cs.draftPermission("ws-1"))
+        assertEquals(com.mine.mio.core.model.SessionPermission.FULL, cs.draftPermission("ws-2"))
+
+        // clearDraftConfigOnly 仅清 Class A 配方，不误清已选软权限
+        cs.setDraftPatch(
+            "ws-2",
+            kotlinx.serialization.json.buildJsonObject {
+                put("presetId", kotlinx.serialization.json.JsonPrimitive("p1"))
+            },
+        )
+        cs.clearDraftConfigOnly("ws-2")
+        assertEquals(0, cs.draftPatch("ws-2").size)
+        assertEquals(com.mine.mio.core.model.SessionPermission.FULL, cs.draftPermission("ws-2"))
+
+        // clearDraft 同步清空配置草稿与权限草稿，且不伤其他工作区
+        cs.clearDraft("ws-2")
+        assertEquals(com.mine.mio.core.model.SessionPermission.GUARDED, cs.draftPermission("ws-2"))
+        assertEquals(com.mine.mio.core.model.SessionPermission.PLAN, cs.draftPermission("ws-1"))
+
+        // 切节点清零全部草稿权限
+        cs.reloadFrom(StartupSnapshot(), nodeId = "remote-1")
+        assertEquals(com.mine.mio.core.model.SessionPermission.GUARDED, cs.draftPermission("ws-1"))
+    }
 }

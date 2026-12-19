@@ -252,6 +252,47 @@ class LiveSchemaContractWiringTests(unittest.TestCase):
         self.assertIn("baseline_json", drift_errs[0])
 
 
+class DevCachePrunerTests(unittest.TestCase):
+    def test_prunes_stale_hashes_and_incremental_while_preserving_release(self) -> None:
+        import os
+        import prune_dev_cache as pdc
+
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp)
+            inc = target / "debug" / "incremental" / "mio_server-old"
+            inc.mkdir(parents=True)
+            (inc / "dep-graph.bin").write_bytes(b"x" * 2048)
+
+            old_hash = target / "debug" / "build" / "mio-server" / "1111old"
+            new_hash = target / "debug" / "build" / "mio-server" / "2222new"
+            old_hash.mkdir(parents=True)
+            new_hash.mkdir(parents=True)
+            (old_hash / "test.exe").write_bytes(b"o" * 4096)
+            (new_hash / "test.exe").write_bytes(b"n" * 1024)
+            os.utime(old_hash, (1000, 1000))
+            os.utime(new_hash, (2000, 2000))
+
+            pdb = target / "debug" / "mio_server_rs.pdb"
+            pdb.write_bytes(b"p" * 2048)
+
+            rel = target / "release" / "mio-server-rs.exe"
+            rel.parent.mkdir(parents=True)
+            rel.write_bytes(b"r" * 4096)
+
+            # Threshold slightly above newest hash (1024 B) so step 1-3 clear bloat without wiping debug/
+            res = pdc.prune_dev_cache(
+                target_dir=target,
+                max_debug_gb=2048 / pdc.BYTES_PER_GB,
+                min_free_gb=0.0,
+            )
+            self.assertTrue(res["triggered"])
+            self.assertFalse(inc.exists(), "incremental/ must be wiped")
+            self.assertFalse(old_hash.exists(), "stale crate hash dir must be removed")
+            self.assertTrue(new_hash.exists(), "newest crate hash dir must be preserved")
+            self.assertFalse(pdb.exists(), "stray root .pdb must be removed")
+            self.assertTrue(rel.exists(), "release/ binary must never be touched")
+
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     result = unittest.TextTestRunner(verbosity=2).run(suite)
