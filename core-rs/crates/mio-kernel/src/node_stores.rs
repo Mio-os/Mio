@@ -235,12 +235,20 @@ pub(crate) fn read_json_bounded<T: serde::de::DeserializeOwned>(
     path: &Path,
     max_bytes: u64,
 ) -> Option<T> {
-    let meta = fs::metadata(path).ok()?;
+    use std::io::Read;
+    let file = fs::File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
     if !meta.is_file() || meta.len() > max_bytes {
         return None;
     }
-    let raw = fs::read_to_string(path).ok()?;
-    serde_json::from_str(&raw).ok()
+    let mut bytes = Vec::with_capacity((meta.len() as usize).min(max_bytes as usize));
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if (bytes.len() as u64) > max_bytes {
+        return None;
+    }
+    serde_json::from_slice(&bytes).ok()
 }
 
 fn decrypt_opt(cipher: Option<&ApiKeyCipher>, raw: &str) -> String {

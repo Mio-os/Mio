@@ -252,10 +252,31 @@ fn sanitize_backup_filename(raw: Option<&str>) -> String {
 }
 
 fn read_tail_lines(path: &std::path::Path, limit: usize) -> Vec<String> {
-    let Ok(content) = fs::read_to_string(path) else {
+    use std::io::{Read, Seek, SeekFrom};
+    const MAX_LOG_TAIL_BYTES: u64 = 512 * 1024;
+    let Ok(mut file) = fs::File::open(path) else {
         return Vec::new();
     };
-    let all: Vec<&str> = content.lines().collect();
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let skipped_prefix = len > MAX_LOG_TAIL_BYTES;
+    if skipped_prefix && file.seek(SeekFrom::Start(len - MAX_LOG_TAIL_BYTES)).is_err() {
+        return Vec::new();
+    }
+    let mut buf = Vec::new();
+    if file
+        .take(MAX_LOG_TAIL_BYTES)
+        .read_to_end(&mut buf)
+        .is_err()
+    {
+        return Vec::new();
+    }
+    let content = String::from_utf8_lossy(&buf);
+    let mut iter = content.lines();
+    if skipped_prefix {
+        // 跳过可能从行中间截断的首段残行
+        let _ = iter.next();
+    }
+    let all: Vec<&str> = iter.collect();
     let skip = all.len().saturating_sub(limit);
     all.into_iter().skip(skip).map(ToOwned::to_owned).collect()
 }
