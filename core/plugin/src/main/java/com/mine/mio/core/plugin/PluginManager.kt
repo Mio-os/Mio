@@ -348,7 +348,10 @@ class PluginManager(
 
     private fun readEnvName(envDir: File): String = runCatching {
         val meta = File(envDir, "meta.json").takeIf { it.isFile } ?: return envDir.name
-        (json.parseToJsonElement(meta.readText()) as? JsonObject)?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }
+        val text = meta.inputStream().use {
+            String(com.mine.mio.core.model.readStreamBounded(it, 1024 * 1024, "工作环境元数据"), Charsets.UTF_8)
+        }
+        (json.parseToJsonElement(text) as? JsonObject)?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }
     }.getOrNull() ?: envDir.name
 
     // 预检：清单解析校验（兼容 Agent Plugins 1.0.0 与历史 manifest.json）+ JS 语法与函数在场干跑。
@@ -518,7 +521,14 @@ class PluginManager(
 
     private fun readState(): PluginState = try {
         val f = File(pluginsDir, STATE_FILE)
-        if (f.exists()) json.decodeFromString<PluginState>(f.readText()) else PluginState()
+        if (f.isFile) {
+            val raw = f.inputStream().use {
+                String(com.mine.mio.core.model.readStreamBounded(it, 4 * 1024 * 1024, "插件状态文件"), Charsets.UTF_8)
+            }
+            json.decodeFromString<PluginState>(raw)
+        } else {
+            PluginState()
+        }
     } catch (_: Throwable) {
         PluginState()
     }
@@ -526,7 +536,7 @@ class PluginManager(
     private fun mutateState(block: (PluginState) -> PluginState) {
         val next = block(readState())
         val target = File(pluginsDir, STATE_FILE)
-        val tmp = File(pluginsDir, "$STATE_FILE.tmp")
+        val tmp = File(pluginsDir, "$STATE_FILE.tmp-${java.util.UUID.randomUUID()}")
         try {
             tmp.writeText(json.encodeToString(PluginState.serializer(), next))
             try {

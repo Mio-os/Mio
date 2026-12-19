@@ -116,7 +116,7 @@ object KotlinSearch {
             }
             if (isProbablyBinary(file)) continue
             if (multiline) {
-                truncated = scanMultilineHits(file, relPath, regex, maxResults, hits) || truncated
+                truncated = scanMultilineHits(file, relPath, regex, maxResults, hits, limitBytes) || truncated
             } else {
                 truncated = scanLineHits(file, relPath, regex, maxResults, hits) || truncated
             }
@@ -153,7 +153,7 @@ object KotlinSearch {
             }
             if (isProbablyBinary(file)) continue
             val found = if (multiline) {
-                runCatching { regex.containsMatchIn(file.readText()) }.getOrDefault(false)
+                runCatching { regex.containsMatchIn(readTextBounded(file, limitBytes)) }.getOrDefault(false)
             } else {
                 runCatching {
                     file.useLines { lines -> lines.any { regex.containsMatchIn(it) } }
@@ -199,7 +199,7 @@ object KotlinSearch {
             }
             if (isProbablyBinary(file)) continue
             val count = if (multiline) {
-                runCatching { regex.findAll(file.readText()).count() }.getOrDefault(0)
+                runCatching { regex.findAll(readTextBounded(file, limitBytes)).count() }.getOrDefault(0)
             } else {
                 runCatching {
                     file.useLines { lines -> lines.count { regex.containsMatchIn(it) } }
@@ -397,8 +397,9 @@ object KotlinSearch {
         regex: Regex,
         maxResults: Int,
         hits: MutableList<GrepHit>,
+        limitBytes: Long,
     ): Boolean = try {
-        val text = file.readText()
+        val text = readTextBounded(file, limitBytes)
         var truncated = false
         var lineNo = 1
         var cursor = 0
@@ -427,6 +428,13 @@ object KotlinSearch {
         runCatching {
             root.toPath().normalize().relativize(file.toPath().normalize()).toString().replace(File.separatorChar, '/')
         }.getOrElse { file.name }
+    }
+
+    private fun readTextBounded(file: File, limitBytes: Long): String {
+        val cap = limitBytes.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+        return file.inputStream().use { input ->
+            String(com.mine.mio.core.model.readStreamBounded(input, cap, "工作区搜索文件"), Charsets.UTF_8)
+        }
     }
 
     private const val BINARY_SNIFF_BYTES = 4096
