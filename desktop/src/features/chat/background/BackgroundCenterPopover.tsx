@@ -179,6 +179,26 @@ export function BackgroundCenterPopover({
     void fetchJobOutput(jobId);
   }
 
+  async function handleStopSubagent(subId: string) {
+    if (!client) return;
+    try {
+      await client.stopSession(subId);
+      await refresh();
+    } catch (err) {
+      setLoadError(`停止子代理失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  async function handleCancelJob(jobId: string) {
+    if (!client) return;
+    try {
+      await client.cancelBackgroundJob(jobId);
+      await refresh();
+    } catch (err) {
+      setLoadError(`取消后台作业失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
   return (
     <>
       <Popover open={open} onClose={onClose} align="right" side="bottom" widthClass="w-[260px]">
@@ -339,7 +359,7 @@ export function BackgroundCenterPopover({
                       {running && client && (
                         <button
                           type="button"
-                          onClick={() => void client.stopSession(sub.id).then(() => refresh())}
+                          onClick={() => void handleStopSubagent(sub.id)}
                           className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger-soft)] px-2 py-1 text-[11px] font-medium text-[var(--mio-danger)]"
                         >
                           停止
@@ -448,9 +468,7 @@ export function BackgroundCenterPopover({
                       canCancel={Boolean(client)}
                       onToggleOutput={() => toggleJobOutput(job.id)}
                       onRefreshOutput={() => void fetchJobOutput(job.id)}
-                      onCancel={() =>
-                        client && void client.cancelBackgroundJob(job.id).then(() => refresh())
-                      }
+                      onCancel={() => void handleCancelJob(job.id)}
                     />
                   ))}
                 </div>

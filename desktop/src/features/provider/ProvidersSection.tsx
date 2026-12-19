@@ -192,6 +192,24 @@ export function ProvidersSection({
     return saved;
   }
 
+  async function handleDeleteModel(modelId: string) {
+    if (!client || !draft) return;
+    const targetProviderId = draft.id;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await client.deleteModel(modelId);
+      await reload(targetProviderId);
+      setNoticeTone("info");
+      setNotice("模型已删除");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSaveProvider() {
     if (!client || !draft) return;
     const trimmedName = draft.name.trim();
@@ -528,7 +546,7 @@ export function ProvidersSection({
                   onToggleRemote={(rm) => void handleToggleRemoteModel(rm)}
                   onAddModel={handleAddModel}
                   onEditModel={setEditingModel}
-                  onDeleteModel={(id) => void client.deleteModel(id).then(() => reload(draft.id))}
+                  onDeleteModel={(id) => void handleDeleteModel(id)}
                 />
               )}
             </CardGroup>

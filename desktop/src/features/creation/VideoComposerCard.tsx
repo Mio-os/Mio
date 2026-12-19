@@ -92,9 +92,15 @@ export function VideoComposerCard({
       return;
     }
     let cancelled = false;
-    void loadWorkflow(profileId).then((wf) => {
-      if (!cancelled) setWorkflow(wf);
-    });
+    void loadWorkflow(profileId)
+      .then((wf) => {
+        if (!cancelled) setWorkflow(wf);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.warn("[VideoComposerCard] 加载视频工作流参数失败:", err);
+        }
+      });
     return () => {
       cancelled = true;
     };
