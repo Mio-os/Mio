@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -170,7 +171,7 @@ impl MediaStore {
                 let (w, h) = if r.width.is_some() || r.height.is_some() || !r.mime.starts_with("image/") {
                     (r.width, r.height)
                 } else {
-                    fs::read(self.root.join(&r.reference))
+                    read_head_bounded(&self.root.join(&r.reference), 64 * 1024)
                         .ok()
                         .map(|b| probe_image_dimensions(&b))
                         .unwrap_or((None, None))
@@ -259,18 +260,17 @@ impl MediaStore {
         let key = normalize_media_ref(reference)?;
         let meta = self.get_record(key)?;
         let path = self.root.join(key);
-        if let Ok(bytes) = fs::read(&path) {
-            let sha = sha256_hex(&bytes);
+        if let Ok((sha, size_bytes, head)) = stream_sha256_and_head(&path, 64 * 1024) {
             let (width, height) = if meta.width.is_some() || meta.height.is_some() {
                 (meta.width, meta.height)
             } else {
-                probe_image_dimensions(&bytes)
+                probe_image_dimensions(&head)
             };
             return Some(MediaImageInfoDto {
                 title: meta.name.clone(),
                 sha256: Some(sha),
                 mime: Some(meta.mime),
-                size_bytes: Some(bytes.len() as i64),
+                size_bytes: Some(size_bytes as i64),
                 width,
                 height,
                 time: Some(meta.time),
@@ -416,8 +416,44 @@ fn extension_for(name: &str, mime: &str) -> &'static str {
 }
 
 fn persist_index(path: &Path, map: &HashMap<String, MediaRecord>) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(map).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    crate::creation_workers::atomic_write_json(path, map)
+}
+
+fn read_head_bounded(path: &Path, max_bytes: usize) -> std::io::Result<Vec<u8>> {
+    let file = fs::File::open(path)?;
+    let mut buf = Vec::with_capacity(max_bytes.min(4096));
+    file.take(max_bytes as u64).read_to_end(&mut buf)?;
+    Ok(buf)
+}
+
+/// 64 KiB 分块流式计算文件 SHA-256、总字节数并仅截取前 `head_cap` 字节供图片尺寸嗅探，
+/// 避免查询大媒体文件元数据（`MediaStore::info`）时把整文件一次性读入内存。
+fn stream_sha256_and_head(path: &Path, head_cap: usize) -> std::io::Result<(String, u64, Vec<u8>)> {
+    let mut file = fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut head = Vec::with_capacity(head_cap.min(4096));
+    let mut chunk = [0u8; 64 * 1024];
+    let mut total = 0u64;
+    loop {
+        let n = file.read(&mut chunk)?;
+        if n == 0 {
+            break;
+        }
+        let slice = &chunk[..n];
+        hasher.update(slice);
+        total = total.saturating_add(n as u64);
+        if head.len() < head_cap {
+            let take = (head_cap - head.len()).min(n);
+            head.extend_from_slice(&slice[..take]);
+        }
+    }
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    for b in digest {
+        use std::fmt::Write;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    Ok((hex, total, head))
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -472,4 +508,31 @@ pub fn probe_image_dimensions(bytes: &[u8]) -> (Option<i32>, Option<i32>) {
         }
     }
     (None, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn streaming_info_matches_full_sha256_and_probes_png_dimensions() {
+        let dir = std::env::temp_dir().join(format!("mio-media-stream-{}", uuid::Uuid::new_v4()));
+        let store = MediaStore::open(&dir);
+        // 构造带合法 PNG 头（320x240）且大于 64 KiB 分块窗口的测试负载
+        let mut payload = vec![0u8; 96 * 1024];
+        payload[0..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+        payload[16..20].copy_from_slice(&320u32.to_be_bytes());
+        payload[20..24].copy_from_slice(&240u32.to_be_bytes());
+        for (idx, b) in payload[24..].iter_mut().enumerate() {
+            *b = (idx % 251) as u8;
+        }
+
+        let rec = store.upload("big.png", "image/png", &payload).unwrap();
+        let info = store.info(&rec.reference).expect("info present");
+        assert_eq!(info.sha256.as_deref(), Some(sha256_hex(&payload).as_str()));
+        assert_eq!(info.size_bytes, Some(payload.len() as i64));
+        assert_eq!(info.width, Some(320));
+        assert_eq!(info.height, Some(240));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
