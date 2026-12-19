@@ -63,3 +63,18 @@ flowchart LR
 | **`platform/android/workenv-android`** | 8 | `AndroidWorkEnvFactory.kt` · `AndroidPrivilegeManager.kt` · `AndroidPrivilegedShellExecutor.kt` · `AndroidPrivilegedFileBridge.kt` · `AdbShellBackend.kt` | Android 三层特权（应用/Shizuku/Root）Shell 与文件桥：并发排空 `stdout+stderr` 防管道死锁、路径词法折叠护住系统根目录 |
 | **`platform/android/tools-android`** | 9 | `AndroidToolsBridge.kt` · `AndroidMediaCodec.kt` · `AndroidGoogleTools.kt` · `GoogleLensSession.kt` · `WebGrab{Engine,Session,Tools,ViewFactory}.kt` · `WebViewRelease.kt` | Android 原生图片解码与缩放、无头 WebView 网页抓取（`WebGrab`）与 Google Lens 识图会话 |
 | **`platform/android/audio`** | 9 | `AudioRecorder.kt` · `AudioSource.kt` · `PcmStreamPlayer.kt` · `TtsPlaybackController.kt` · `VoiceInputController.kt` · `PlaybackLevels.kt` | 麦克风 PCM 采集、流式 TTS/音频播放队列、音量波形采样与语音输入生命周期控制 |
+
+---
+
+## 5. Kotlin 公共薄契约与客户端共享核心子文件簇（`core/*`，573 个生产文件）
+
+> 旧 JVM 后端核（`:core:data` / `:core:network` / `:core:server` / `:core:backup`）已正式退役移除；现存 `core/*` 模块仅承载 Android 客户端与宿主插头所需的纯数据模型、端口契约、远程客户层与本地工具/容器桥接原语，严禁含 OS 私有 UI 依赖。
+
+| 模块 | 文件数 | 核心子包与文件簇 | 职责与核心安全边界 |
+|---|---:|---|---|
+| **`core/model`** | 86 | 领域模型 DTO（72）· `generation/`（4）· `text/`（4，`TextCodec`）· `cache/`（2）· `log/`（2，`MineLog`）· `BoundedStreamReader.kt` · `HttpUrlValidation.kt` · `SessionConfigPatch.kt` | 纯 Kotlin 实体、单源能力/限值常量、流式有界读原语（`readStreamBounded`/`copyStreamBoundedToFile`/`sanitizeSingleFileName`）与 `validateHttpUrl` |
+| **`core/domain`** | 267 | `repository/`（46 端口契约）· `tool/`（36）· `session/`（23）· `prompt/{macro/engine,pipeline,preset,regex}`（50+）· `task/`（11）· `workspace/`（9）· `attachment/`（`LocalPathSecurity`/`AttachmentPaths`/`DocumentPromptText`）· `coroutines/RunSuspendCatching.kt` | 客户端与插头共享的 Repository 接口、显示正则/宏/预设纯算法、有界附件文本摘要（256 KiB TOCTOU-free）与 `runSuspendCatching` |
+| **`core/tools`** | 86 | `tools/local/`（28）· `tools/local/appconfig/`（19）· `tools/mcp/`（11）· `tools/local/google/`（8）· `tools/local/webgrab/`（7）· `tools/permission/`（2） | 工具目录元数据、描述/权限契约、参数校验原语与客户端工具展示适配 |
+| **`core/workenv`** | 69 | `linuxenv/`（13，`RootfsDownloader`/`RootfsInstaller`/`RootfsDoctor`）· `tool/`（13）· `env/`（11，`HostDirectoryBrowser`/`PrivilegedFileBridge`）· `filecore/`（8，`KotlinSearch`/`PatchApplier`）· `probe/`（5，`ManagedRipgrepRuntime`）· `process/`（4）· `store/`（4） | Android PRoot rootfs 下载校验（禁 HTTPS→HTTP 降级 + 解压上限）、宿主机目录浏览器、跨 UID 特权文件桥与有界工作区搜索 |
+| **`core/plugin`** | 31 | `PluginManager.kt` · `PluginStorage.kt` · `ManagedNodeRuntime.kt` · `PluginNetworkGuard.kt` · `AgentPluginLoader.kt` | Agent Plugins 1.0.0 校验原语、SSRF 域名拦截、有界元数据读盘与唯一 `.tmp` 原子状态持久化 |
+| **`core/browser-core` · `core/device` · `core/comfy`** | 34 | `browser-core`（18：`browser/cdp/` + 契约）· `device`（11：`device/windows/WindowsPowerShellBridge.kt` + 工具契约）· `comfy`（5：ComfyUI 工作流图解析与校验） | 浏览器/设备控制共享契约、有界 PowerShell 管道排空（4 MiB）与 ComfyUI 节点图模型 |
