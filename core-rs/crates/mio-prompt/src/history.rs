@@ -475,24 +475,42 @@ fn is_mp4(url: &str, file_name: &str) -> bool {
 }
 
 pub(crate) fn render_document_part_for_prompt(url: &str, file_name: &str) -> String {
+    use std::io::Read;
     const MAX_DOC_CHARS: usize = 12_000;
+    const MAX_DOC_READ_BYTES: usize = 128 * 1024;
     let local_str = mio_llm::util::strip_file_uri(url);
     let path = std::path::Path::new(&local_str);
     if path.is_file() {
-        if let Ok(bytes) = std::fs::read(path) {
-            if let Ok(text) = std::str::from_utf8(&bytes) {
-                let trimmed = text.trim();
-                if !trimmed.is_empty() {
-                    let count = trimmed.chars().count();
-                    let body: String = trimmed.chars().take(MAX_DOC_CHARS).collect();
-                    let suffix = if count > MAX_DOC_CHARS {
-                        "\n...(文档较长已截断，完整内容可用工作区文件工具读取)"
-                    } else {
-                        ""
-                    };
-                    return format!(
-                        "<attached_document name=\"{file_name}\" path=\"{local_str}\">\n{body}{suffix}\n</attached_document>"
-                    );
+        if let Ok(file) = std::fs::File::open(path) {
+            let mut bytes = Vec::new();
+            if file
+                .take((MAX_DOC_READ_BYTES as u64) + 1)
+                .read_to_end(&mut bytes)
+                .is_ok()
+            {
+                let hit_byte_cap = bytes.len() > MAX_DOC_READ_BYTES;
+                if hit_byte_cap {
+                    bytes.truncate(MAX_DOC_READ_BYTES);
+                }
+                let valid_len = match std::str::from_utf8(&bytes) {
+                    Ok(_) => bytes.len(),
+                    Err(e) if hit_byte_cap && e.error_len().is_none() => e.valid_up_to(),
+                    Err(_) => 0,
+                };
+                if let Ok(text) = std::str::from_utf8(&bytes[..valid_len]) {
+                    let trimmed = text.trim();
+                    if !trimmed.is_empty() {
+                        let count = trimmed.chars().count();
+                        let body: String = trimmed.chars().take(MAX_DOC_CHARS).collect();
+                        let suffix = if hit_byte_cap || count > MAX_DOC_CHARS {
+                            "\n...(文档较长已截断，完整内容可用工作区文件工具读取)"
+                        } else {
+                            ""
+                        };
+                        return format!(
+                            "<attached_document name=\"{file_name}\" path=\"{local_str}\">\n{body}{suffix}\n</attached_document>"
+                        );
+                    }
                 }
             }
         }
@@ -655,5 +673,30 @@ mod tests {
             ..Default::default()
         }];
         assert!(has_unsigned_claude_tool_history(&unsigned));
+    }
+
+    #[test]
+    fn render_document_part_reads_bounded_utf8_even_when_multibyte_straddles_cap() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("mio-doc-cap-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("big_utf8.txt");
+        // "A" + 60,000 × 3-byte Chinese chars (180,001 bytes > 128 KiB cap, with multibyte char straddling 131072)
+        let mut content = String::with_capacity(180_010);
+        content.push('A');
+        for _ in 0..60_000 {
+            content.push('中');
+        }
+        std::fs::write(&file, &content).unwrap();
+
+        let rendered = render_document_part_for_prompt(file.to_str().unwrap(), "big_utf8.txt");
+        assert!(rendered.contains("<attached_document name=\"big_utf8.txt\""));
+        assert!(rendered.contains("A中中"));
+        assert!(rendered.contains("文档较长已截断"));
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -611,11 +611,19 @@ fn resolve_lens_image_bytes(
         let (_, b64) = rest
             .split_once(";base64,")
             .ok_or_else(|| "data: URI 缺少 ;base64, 段".to_string())?;
+        let trimmed = b64.trim();
+        let max_b64_len = (MAX_BYTES / 3 + 2) * 4;
+        if trimmed.is_empty() || trimmed.len() > max_b64_len {
+            return Err("图片大小不合法或超过 8MB 上限".to_string());
+        }
         let bytes = base64::engine::general_purpose::STANDARD
-            .decode(b64.trim())
+            .decode(trimmed)
             .map_err(|e| format!("图片 Base64 解码失败：{e}"))?;
         if bytes.is_empty() || bytes.len() > MAX_BYTES {
             return Err("图片大小不合法或超过 8MB 上限".to_string());
+        }
+        if mio_llm::multimodal::sniff_valid_image_mime(&bytes).is_none() {
+            return Err("data: URI 内容不是有效的图片格式".to_string());
         }
         return Ok(bytes);
     }
@@ -627,22 +635,36 @@ fn resolve_lens_image_bytes(
         }
     }
     let stripped = mio_llm::util::strip_file_uri(src);
-    let direct = Path::new(&stripped);
-    let candidate = if direct.is_file() {
-        direct.to_path_buf()
+    let raw_path = Path::new(&stripped);
+    let candidate = if raw_path.is_absolute() {
+        raw_path.to_path_buf()
     } else {
-        ctx.workspace_root.join(&stripped)
+        ctx.workspace_root.join(raw_path)
     };
-    if candidate.is_file() {
-        let bytes = std::fs::read(&candidate)
-            .map_err(|e| format!("读取本地图片失败：{e}"))?;
-        if bytes.is_empty() || bytes.len() > MAX_BYTES {
-            return Err("本地图片为空或超过 8MB 上限".to_string());
+    // 严格锁定工作区根目录围栏：canonicalize 消解 .. 与符号链接，禁止读取工作区外任意宿主机文件。
+    if let (Ok(canon_ws), Ok(canon_cand)) = (
+        std::fs::canonicalize(&ctx.workspace_root),
+        std::fs::canonicalize(&candidate),
+    ) {
+        if canon_cand.starts_with(&canon_ws) && canon_cand.is_file() {
+            use std::io::Read;
+            let file = std::fs::File::open(&canon_cand)
+                .map_err(|e| format!("读取工作区图片失败：{e}"))?;
+            let mut bytes = Vec::new();
+            file.take((MAX_BYTES as u64) + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|e| format!("读取工作区图片失败：{e}"))?;
+            if bytes.is_empty() || bytes.len() > MAX_BYTES {
+                return Err("本地图片为空或超过 8MB 上限".to_string());
+            }
+            if mio_llm::multimodal::sniff_valid_image_mime(&bytes).is_none() {
+                return Err("拒绝读取非有效图片魔数的本地文件".to_string());
+            }
+            return Ok(bytes);
         }
-        return Ok(bytes);
     }
     Err(format!(
-        "无法解析图片来源「{src}」（支持公网 URL、latest、图库引用、本地路径或 data:image Base64）"
+        "无法解析图片来源「{src}」（支持公网 URL、latest、图库引用、工作区内图片路径或 data:image Base64）"
     ))
 }
 
@@ -677,5 +699,46 @@ mod tests {
                 "https://cdn.example.com/cat.jpg",
             ]
         );
+    }
+
+    #[test]
+    fn resolve_lens_image_bytes_enforces_workspace_containment_and_magic_bytes() {
+        const MINIMAL_PNG: &[u8] = &[
+            0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, b'I', b'H',
+            b'D', b'R',
+        ];
+        let root = std::env::temp_dir().join(format!("mio-lens-sec-{}", uuid::Uuid::new_v4()));
+        let ws = root.join("ws");
+        std::fs::create_dir_all(&ws).unwrap();
+        let outside_png = root.join("outside.png");
+        let inside_png = ws.join("ok.png");
+        let inside_secret = ws.join("secret.env");
+        std::fs::write(&outside_png, MINIMAL_PNG).unwrap();
+        std::fs::write(&inside_png, MINIMAL_PNG).unwrap();
+        std::fs::write(&inside_secret, b"API_KEY=super-secret-value").unwrap();
+
+        let ctx = ToolCallContext {
+            workspace_root: ws.clone(),
+            ..ToolCallContext::default()
+        };
+
+        // 1. 绝对路径逃逸工作区（哪怕是合法 PNG）必须拒绝
+        assert!(
+            resolve_lens_image_bytes(outside_png.to_str().unwrap(), &ctx, None).is_err(),
+            "outside-workspace absolute path must be rejected"
+        );
+        // 2. 相对路径 `..` 穿越出工作区必须拒绝
+        assert!(
+            resolve_lens_image_bytes("../outside.png", &ctx, None).is_err(),
+            "parent traversal escaping workspace must be rejected"
+        );
+        // 3. 工作区内非图片密钥文件必须因魔数校验拒绝
+        let secret_err = resolve_lens_image_bytes("secret.env", &ctx, None).unwrap_err();
+        assert!(secret_err.contains("魔数"), "unexpected err: {secret_err}");
+        // 4. 工作区内合法 PNG 放行
+        let ok = resolve_lens_image_bytes("ok.png", &ctx, None).expect("valid workspace png");
+        assert_eq!(ok, MINIMAL_PNG);
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

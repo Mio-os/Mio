@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 pub const MAX_HOOK_TIMEOUT_SECS: u64 = 120;
+const MAX_HOOKS_FILE_BYTES: usize = 512 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -95,7 +96,7 @@ impl WorkspaceHooksManager {
             .lock()
             .ok()
             .and_then(|g| g.get(workspace_id).cloned());
-        let Ok(raw) = fs::read_to_string(&hooks_path) else {
+        let Ok(file) = fs::File::open(&hooks_path) else {
             return WorkspaceHooksStatusDto {
                 workspace_id: workspace_id.to_string(),
                 exists: false,
@@ -104,6 +105,45 @@ impl WorkspaceHooksManager {
                 trusted_sha256: trusted_sha,
                 hooks: Vec::new(),
                 parse_error: None,
+            };
+        };
+        let mut raw_bytes = Vec::new();
+        if std::io::Read::read_to_end(
+            &mut std::io::Read::take(file, (MAX_HOOKS_FILE_BYTES as u64) + 1),
+            &mut raw_bytes,
+        )
+        .is_err()
+        {
+            return WorkspaceHooksStatusDto {
+                workspace_id: workspace_id.to_string(),
+                exists: true,
+                trusted: false,
+                sha256: None,
+                trusted_sha256: trusted_sha,
+                hooks: Vec::new(),
+                parse_error: Some(".mio/hooks.json 读取失败".to_string()),
+            };
+        }
+        if raw_bytes.len() > MAX_HOOKS_FILE_BYTES {
+            return WorkspaceHooksStatusDto {
+                workspace_id: workspace_id.to_string(),
+                exists: true,
+                trusted: false,
+                sha256: None,
+                trusted_sha256: trusted_sha,
+                hooks: Vec::new(),
+                parse_error: Some(".mio/hooks.json 体积超过 512 KiB 上限，已拒绝加载".to_string()),
+            };
+        }
+        let Ok(raw) = String::from_utf8(raw_bytes) else {
+            return WorkspaceHooksStatusDto {
+                workspace_id: workspace_id.to_string(),
+                exists: true,
+                trusted: false,
+                sha256: None,
+                trusted_sha256: trusted_sha,
+                hooks: Vec::new(),
+                parse_error: Some(".mio/hooks.json 不是有效的 UTF-8 文本".to_string()),
             };
         };
         let hash = sha256_hex(raw.as_bytes());
@@ -484,6 +524,24 @@ mod tests {
             captured.contains("tool.before|workenv_write_file"),
             "非沙箱工作区钩子必须收到 MIO_HOOK_EVENT/MIO_HOOK_TOOL，实际={captured:?}"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn inspect_rejects_oversized_hooks_json_fail_closed() {
+        let dir = std::env::temp_dir().join(format!("mio_wshooks_big_{}", uuid::Uuid::new_v4()));
+        let ws = dir.join("ws");
+        fs::create_dir_all(ws.join(".mio")).unwrap();
+        let huge = " ".repeat(MAX_HOOKS_FILE_BYTES + 128);
+        fs::write(ws.join(".mio").join("hooks.json"), huge).unwrap();
+
+        let mgr = WorkspaceHooksManager::open(&dir);
+        let st = mgr.inspect("ws1", &ws);
+        assert!(st.exists);
+        assert!(!st.trusted);
+        assert!(st.parse_error.as_deref().unwrap_or("").contains("512 KiB"));
+        assert!(mgr.trust("ws1", &ws, None).is_err());
+
         let _ = fs::remove_dir_all(&dir);
     }
 }

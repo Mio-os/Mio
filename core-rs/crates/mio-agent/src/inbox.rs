@@ -395,21 +395,36 @@ fn build_prompt_message(parts: &[ChatMessagePart]) -> PromptMessage {
 }
 
 fn read_attached_doc_snippet(url: &str, file_name: &str) -> String {
+    use std::io::Read;
+    const MAX_CHARS: usize = 12_000;
+    const MAX_READ_BYTES: usize = 128 * 1024;
     let local = strip_file_uri(url);
-    if let Ok(bytes) = std::fs::read(&local) {
-        if let Ok(raw) = String::from_utf8(bytes) {
-            let trimmed = raw.trim();
-            if !trimmed.is_empty() {
-                let max_chars = 12_000usize;
-                let snippet: String = trimmed.chars().take(max_chars).collect();
-                let trunc = if trimmed.chars().count() > max_chars {
-                    "\n...(文档已截断)"
-                } else {
-                    ""
-                };
-                return format!(
-                    "<attached_document name=\"{file_name}\">\n{snippet}{trunc}\n</attached_document>"
-                );
+    if let Ok(file) = std::fs::File::open(&local) {
+        let mut bytes = Vec::new();
+        if file
+            .take((MAX_READ_BYTES as u64) + 1)
+            .read_to_end(&mut bytes)
+            .is_ok()
+        {
+            let hit_byte_cap = bytes.len() > MAX_READ_BYTES;
+            if hit_byte_cap {
+                bytes.truncate(MAX_READ_BYTES);
+            }
+            let valid_len = match std::str::from_utf8(&bytes) {
+                Ok(_) => bytes.len(),
+                Err(e) if hit_byte_cap && e.error_len().is_none() => e.valid_up_to(),
+                Err(_) => 0,
+            };
+            if let Ok(raw) = std::str::from_utf8(&bytes[..valid_len]) {
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() {
+                    let snippet: String = trimmed.chars().take(MAX_CHARS).collect();
+                    let truncated = hit_byte_cap || trimmed.chars().count() > MAX_CHARS;
+                    let trunc = if truncated { "\n...(文档已截断)" } else { "" };
+                    return format!(
+                        "<attached_document name=\"{file_name}\">\n{snippet}{trunc}\n</attached_document>"
+                    );
+                }
             }
         }
     }
