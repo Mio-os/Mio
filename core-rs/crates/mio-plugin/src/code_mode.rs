@@ -54,10 +54,14 @@ const CODE_MODE_PREAMBLE: &str = r#"
     callTool,
     listTools,
   });
+  function __fmtPart(p) {
+    if (typeof p === "string") return p;
+    try { return JSON.stringify(p); } catch (_) { return String(p); }
+  }
   globalThis.console = Object.freeze({
-    log: (...parts) => __mio_cm_log(parts.map(p => typeof p === "string" ? p : JSON.stringify(p)).join(" ")),
-    warn: (...parts) => __mio_cm_log("[warn] " + parts.map(p => typeof p === "string" ? p : JSON.stringify(p)).join(" ")),
-    error: (...parts) => __mio_cm_log("[error] " + parts.map(p => typeof p === "string" ? p : JSON.stringify(p)).join(" ")),
+    log: (...parts) => __mio_cm_log(parts.map(__fmtPart).join(" ")),
+    warn: (...parts) => __mio_cm_log("[warn] " + parts.map(__fmtPart).join(" ")),
+    error: (...parts) => __mio_cm_log("[error] " + parts.map(__fmtPart).join(" ")),
   });
 })();
 "#;

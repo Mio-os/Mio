@@ -1,7 +1,7 @@
 //! 插件宿主桥公共协议、细粒度域名白名单、私有 KV 仓库、HTTP 执行器与单源 `mio.*` JS 异步代理代码。
 
 pub use crate::kv_store::{PluginKvStore, MAX_KV_TOTAL_BYTES};
-use crate::ssrf::{check_literal_host_ssrf, validate_resolved_dns_ssrf};
+use crate::ssrf::{check_literal_host_ssrf, normalize_ssrf_host, validate_resolved_dns_ssrf};
 use async_trait::async_trait;
 use base64::Engine;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
@@ -43,10 +43,13 @@ pub fn validate_url_permission(
     if !allowed_schemes.iter().any(|s| *s == scheme) {
         return Err(format!("不允许的协议：{scheme}"));
     }
-    let host = parsed
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("SSRF 防护已拦截携带 userinfo 凭据的 URL".to_string());
+    }
+    let host_raw = parsed
         .host_str()
-        .ok_or_else(|| format!("URL 缺少主机名：{raw_url}"))?
-        .to_ascii_lowercase();
+        .ok_or_else(|| format!("URL 缺少主机名：{raw_url}"))?;
+    let host = normalize_ssrf_host(host_raw);
 
     let key_low = perm_key.trim().to_ascii_lowercase();
     let prefix = format!("{key_low}:");
@@ -59,9 +62,9 @@ pub fn validate_url_permission(
             break;
         }
         if let Some(domain) = norm.strip_prefix(&prefix) {
-            let d = domain.trim();
+            let d = normalize_ssrf_host(domain);
             if !d.is_empty() {
-                allowlist.push(d.to_string());
+                allowlist.push(d);
             }
         }
     }
@@ -571,9 +574,10 @@ impl PluginHttpClient {
                     hmap.remove(reqwest::header::CONTENT_LENGTH);
                     hmap.remove(reqwest::header::CONTENT_TYPE);
                 }
-                // 跨源重定向自动剥离 Authorization / Cookie 防凭据泄漏
+                // 跨源重定向自动剥离 Authorization / Proxy-Authorization / Cookie 防凭据泄漏
                 if validated.origin() != current_url.origin() {
                     hmap.remove(reqwest::header::AUTHORIZATION);
+                    hmap.remove(reqwest::header::PROXY_AUTHORIZATION);
                     hmap.remove(reqwest::header::COOKIE);
                 }
                 current_url = validated;
