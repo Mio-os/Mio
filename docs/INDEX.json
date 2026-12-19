@@ -137,6 +137,40 @@
       ]
     },
     {
+      "path": "docs/architecture/chat-render-and-turn-ui.md",
+      "domain": "主聊天渲染、回合展示与极端长文虚拟化（按功能文件簇映射）",
+      "codePrefixes": [
+        "client/contentui",
+        "feature/chat",
+        "desktop/src/features/chat",
+        "desktop/src/shared/render"
+      ]
+    },
+    {
+      "path": "docs/architecture/appearance-shell-and-web-auth.md",
+      "domain": "三层外观引擎、双端外壳、桌宠与 Web 锁屏鉴权（按功能文件簇映射）",
+      "codePrefixes": [
+        "client/designsystem",
+        "desktop/src/designsystem",
+        "desktop/src/shell",
+        "core-rs/crates/mio-server/src/web_auth.rs",
+        "core-rs/crates/mio-server/src/web_static.rs",
+        "feature/pets"
+      ]
+    },
+    {
+      "path": "docs/architecture/android-jni-and-client-remote.md",
+      "domain": "Android 同进程 Rust JNI 桥接与双端远端同步层（按功能文件簇映射）",
+      "codePrefixes": [
+        "core-rs/crates/mio-ffi",
+        "core-rs/platforms/android",
+        "platform/android/rustcore",
+        "core/remote",
+        "desktop/src/api",
+        "desktop/src/store"
+      ]
+    },
+    {
       "path": "docs/specs/api-and-protocol.md",
       "domain": "Client-Server 协议与 API 契约",
       "codePrefixes": [
