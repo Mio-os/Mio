@@ -11,7 +11,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DataBackupInspection
 import com.mine.mio.core.model.DataBackupProgress
@@ -31,7 +31,7 @@ fun ExportConfirmDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.datamanage_export_confirm_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
                 Text(stringResource(R.string.datamanage_export_confirm_message, formatBytes(estimateBytes)))
                 Text(
                     text = stringResource(R.string.datamanage_api_key_notice),
@@ -63,7 +63,7 @@ fun ImportPreviewDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.datamanage_import_preview_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                 Text(
                     stringResource(
                         R.string.datamanage_import_preview_message,
@@ -111,7 +111,7 @@ fun ProgressDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
                 Text(label)
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(

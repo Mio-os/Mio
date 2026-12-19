@@ -1,7 +1,6 @@
 package com.mine.mio.feature.datadetails.component
 
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -9,6 +8,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.feature.datadetails.GalleryDeleteConfirmation
@@ -49,15 +49,10 @@ internal fun GalleryDeleteDialog(
     onDelete: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(stringResource(R.string.image_gallery_delete_count, confirmation.references.size)) },
-        text = { Text(stringResource(R.string.image_gallery_delete_effect, confirmation.sessions)) },
-        confirmButton = {
-            TextButton(onClick = onDelete) { Text(stringResource(R.string.image_gallery_delete)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.image_gallery_cancel)) }
-        },
+    ConfirmDeleteDialog(
+        title = stringResource(R.string.image_gallery_delete_count, confirmation.references.size),
+        message = stringResource(R.string.image_gallery_delete_effect, confirmation.sessions),
+        onDismiss = onCancel,
+        onConfirm = onDelete,
     )
 }

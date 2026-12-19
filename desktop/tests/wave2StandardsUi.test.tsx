@@ -248,7 +248,7 @@ describe("Wave 1 / Wave 2 标准前端适配回归测试", () => {
     expect(screen.getByText("# Audit Playbook")).toBeInTheDocument();
   });
 
-  it("SkillsSection 聚合 4 合 1 统一技能目录（插件 / MCP / 内置工具组）", async () => {
+  it("SkillsSection 聚合插件与 MCP 远端技能，且排除归属工具页的内置工具组", async () => {
     const mockClient = {
       listSkills: vi.fn().mockResolvedValue({ summaries: [] }),
       listBundledSkills: vi.fn().mockResolvedValue([]),
@@ -266,6 +266,7 @@ describe("Wave 1 / Wave 2 标准前端适配回归测试", () => {
           name: "audit",
           description: "SEP-2640 远端审计",
           groupOrServer: "mcp-docs",
+          toolNames: ["mcp_docs_search"],
         },
         {
           uri: "skill://builtin/workenv",
@@ -281,9 +282,11 @@ describe("Wave 1 / Wave 2 标准前端适配回归测试", () => {
     useNodeStore.setState({ client: mockClient });
     render(<SkillsSection createSignal={0} />);
 
-    await waitFor(() => expect(screen.getByText("统一技能目录（3）")).toBeInTheDocument());
-    fireEvent.click(screen.getByText("workenv"));
-    await waitFor(() => expect(screen.getByText("workenv_shell")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("统一技能目录（2）")).toBeInTheDocument());
+    expect(screen.queryByText("内置工具组技能（1）")).not.toBeInTheDocument();
+    expect(screen.queryByText("workenv")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("audit"));
+    await waitFor(() => expect(screen.getByText("mcp_docs_search")).toBeInTheDocument());
   });
 
   it("SessionCheckpointsDialog 展示快照并在二次确认后触发回滚", async () => {

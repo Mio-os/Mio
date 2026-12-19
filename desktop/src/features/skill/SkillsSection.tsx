@@ -29,7 +29,6 @@ type ActiveSkillSelection =
 const SOURCE_LABELS: Record<string, { label: string; tone: "accent" | "success" | "neutral" }> = {
   plugin: { label: "插件附带技能", tone: "accent" },
   mcp: { label: "MCP 远端技能", tone: "success" },
-  builtin: { label: "内置工具组技能", tone: "neutral" },
 };
 
 interface SkillsSectionProps {
@@ -86,7 +85,9 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
         return;
       }
     }
-    const extraCatalog = catalog.filter((item) => item.source !== "local");
+    const extraCatalog = catalog.filter(
+      (item) => item.source === "plugin" || item.source === "mcp",
+    );
     if (res.summaries.length > 0) {
       setSelection({ kind: "custom", skill: res.summaries[0] });
     } else if (bList.length > 0) {
@@ -141,13 +142,11 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
 
   const pluginSkills = unifiedCatalog.filter((x) => x.source === "plugin");
   const mcpSkills = unifiedCatalog.filter((x) => x.source === "mcp");
-  const builtinGroupSkills = unifiedCatalog.filter((x) => x.source === "builtin");
   const totalSkillCount =
     skills.length +
     bundled.length +
     pluginSkills.length +
-    mcpSkills.length +
-    builtinGroupSkills.length;
+    mcpSkills.length;
 
   async function handleCreate() {
     if (creating) return;
@@ -258,7 +257,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
             {bundled.length > 0 && (
               <div className="flex flex-col gap-0.5">
                 <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-[var(--mio-text-muted)]">
-                  内置说明书（{bundled.length}）
+                  内置技能（{bundled.length}）
                 </div>
                 {bundled.map((b) => (
                   <ListRow
@@ -269,24 +268,6 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                     leading={<AppIcons.Skill className="h-4 w-4 text-[var(--mio-text-muted)]" />}
                     title={b.name}
                     subtitle={b.description || undefined}
-                  />
-                ))}
-              </div>
-            )}
-            {builtinGroupSkills.length > 0 && (
-              <div className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-[var(--mio-text-muted)]">
-                  内置工具组技能（{builtinGroupSkills.length}）
-                </div>
-                {builtinGroupSkills.map((item) => (
-                  <ListRow
-                    key={item.uri}
-                    appearance="grouped"
-                    active={selection?.kind === "catalog" && selection.item.uri === item.uri}
-                    onClick={() => setSelection({ kind: "catalog", item })}
-                    leading={<AppIcons.Tool className="h-4 w-4 text-[var(--mio-text-muted)]" />}
-                    title={<span className="font-mono">{item.name}</span>}
-                    subtitle={item.description || undefined}
                   />
                 ))}
               </div>

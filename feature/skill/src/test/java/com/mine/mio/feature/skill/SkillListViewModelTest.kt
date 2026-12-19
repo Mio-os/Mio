@@ -95,19 +95,20 @@ class SkillListViewModelTest {
     }
 
     @Test
-    fun unifiedCatalogLoadsNonLocalSourcesAndExcludesLocalDuplicates() = runTest(dispatcher) {
+    fun unifiedCatalogLoadsOnlyPluginAndMcpSkillsAndExcludesLocalAndBuiltinToolGroups() = runTest(dispatcher) {
         repo.unified = listOf(
             UnifiedSkillItem("skill://local/a", "local", "a", "本地重复项"),
             UnifiedSkillItem("skill://plugin/demo/helper", "plugin", "helper", "插件技能", groupOrServer = "demo"),
             UnifiedSkillItem("skill://mcp/srv1/guide", "mcp", "guide", "MCP 远端技能", groupOrServer = "srv1"),
+            UnifiedSkillItem("skill://builtin/workenv", "builtin", "workenv", "工作环境工具组", toolNames = listOf("workenv_shell")),
             UnifiedSkillItem("skill://tool-group/workenv", "tool_group", "workenv", "工作环境工具组", toolNames = listOf("workenv_shell")),
         )
         val vm = SkillListViewModel(repo)
         advanceUntilIdle()
         val items = vm.uiState.value.catalog
-        assertEquals(3, items.size)
-        assertTrue(items.none { it.source == "local" })
-        assertEquals(listOf("plugin", "mcp", "tool_group"), items.map { it.source })
+        assertEquals(2, items.size)
+        assertTrue(items.none { it.source == "local" || it.source == "builtin" || it.source == "tool_group" })
+        assertEquals(listOf("plugin", "mcp"), items.map { it.source })
     }
 
     @Test
