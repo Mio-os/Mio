@@ -74,12 +74,18 @@ impl BackupEngine {
             let mut files = Vec::new();
             if *dir_name == "databases" {
                 if databases_dir.is_dir() {
-                    let _ = collect_files_prefixed(databases_dir, databases_dir, "databases", &mut files);
+                    let _ = collect_files_bounded(
+                        databases_dir,
+                        databases_dir,
+                        Some("databases"),
+                        &mut files,
+                        0,
+                    );
                 }
             } else {
                 let full = data_dir.join(dir_name);
                 if full.is_dir() {
-                    let _ = collect_files(data_dir, &full, &mut files);
+                    let _ = collect_files_bounded(data_dir, &full, None, &mut files, 0);
                 }
             }
             let filtered: Vec<_> = files
@@ -88,8 +94,10 @@ impl BackupEngine {
                 .collect();
             let mut bytes = 0i64;
             for (_, p) in &filtered {
-                if let Ok(m) = fs::metadata(p) {
-                    bytes += m.len() as i64;
+                if let Ok(m) = fs::symlink_metadata(p) {
+                    if !m.file_type().is_symlink() && m.is_file() {
+                        bytes += m.len() as i64;
+                    }
                 }
             }
             if !filtered.is_empty() {
@@ -276,12 +284,12 @@ fn export_to_writer_with_db_dir<W: Write + Seek>(
         let mut collected = Vec::new();
         if *dir_name == "databases" {
             if databases_dir.is_dir() {
-                collect_files_prefixed(databases_dir, databases_dir, "db", &mut collected)?;
+                collect_files_bounded(databases_dir, databases_dir, Some("db"), &mut collected, 0)?;
             }
         } else {
             let full = data_dir.join(dir_name);
             if full.is_dir() {
-                collect_files_prefixed(data_dir, &full, "files", &mut collected)?;
+                collect_files_bounded(data_dir, &full, Some("files"), &mut collected, 0)?;
             }
         }
         for (rel, path) in collected {
@@ -494,12 +502,18 @@ pub(crate) fn resolve_restore_destination(
     Err(format!("非法备份路径（不在恢复白名单中）：{rel}"))
 }
 
-fn collect_files_prefixed(
+const MAX_BACKUP_COLLECT_DEPTH: usize = 64;
+
+fn collect_files_bounded(
     base: &Path,
     dir: &Path,
-    prefix: &str,
+    prefix: Option<&str>,
     out: &mut Vec<(String, PathBuf)>,
+    depth: usize,
 ) -> Result<(), String> {
+    if depth > MAX_BACKUP_COLLECT_DEPTH || out.len() >= MAX_BACKUP_ENTRIES {
+        return Ok(());
+    }
     if fs::symlink_metadata(dir)
         .map(|m| m.file_type().is_symlink())
         .unwrap_or(false)
@@ -509,6 +523,9 @@ fn collect_files_prefixed(
     let rd = fs::read_dir(dir)
         .map_err(|e| format!("读取备份目录 {} 失败：{e}", dir.display()))?;
     for entry in rd {
+        if out.len() >= MAX_BACKUP_ENTRIES {
+            break;
+        }
         let entry = entry.map_err(|e| format!("遍历备份目录 {} 失败：{e}", dir.display()))?;
         let ft = entry
             .file_type()
@@ -518,40 +535,14 @@ fn collect_files_prefixed(
         }
         let path = entry.path();
         if ft.is_dir() {
-            collect_files_prefixed(base, &path, prefix, out)?;
+            collect_files_bounded(base, &path, prefix, out, depth + 1)?;
         } else if ft.is_file() {
             if let Ok(rel) = path.strip_prefix(base) {
-                let norm = format!("{prefix}/{}", rel.to_string_lossy().replace('\\', "/"));
-                out.push((norm, path));
-            }
-        }
-    }
-    Ok(())
-}
-
-fn collect_files(base: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<(), String> {
-    if fs::symlink_metadata(dir)
-        .map(|m| m.file_type().is_symlink())
-        .unwrap_or(false)
-    {
-        return Ok(());
-    }
-    let rd = fs::read_dir(dir)
-        .map_err(|e| format!("读取备份目录 {} 失败：{e}", dir.display()))?;
-    for entry in rd {
-        let entry = entry.map_err(|e| format!("遍历备份目录 {} 失败：{e}", dir.display()))?;
-        let ft = entry
-            .file_type()
-            .map_err(|e| format!("读取备份条目类型 {} 失败：{e}", entry.path().display()))?;
-        if ft.is_symlink() {
-            continue;
-        }
-        let path = entry.path();
-        if ft.is_dir() {
-            collect_files(base, &path, out)?;
-        } else if ft.is_file() {
-            if let Ok(rel) = path.strip_prefix(base) {
-                let norm = rel.to_string_lossy().replace('\\', "/");
+                let rel_slash = rel.to_string_lossy().replace('\\', "/");
+                let norm = match prefix {
+                    Some(p) => format!("{p}/{rel_slash}"),
+                    None => rel_slash,
+                };
                 out.push((norm, path));
             }
         }
