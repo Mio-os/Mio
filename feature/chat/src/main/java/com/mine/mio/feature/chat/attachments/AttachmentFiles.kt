@@ -6,12 +6,19 @@ import android.provider.OpenableColumns
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.attachment.filekind.FileClassifier
 import com.mine.mio.core.domain.attachment.filekind.FileKind
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.sanitizeSingleFileName
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
+
+private const val MAX_CHAT_ATTACHMENT_BYTES = 100L * 1024 * 1024
 
 // 待发图片单独暂存。写入用户消息时图库登记原件并将暂存引用转为图库引用。
 
@@ -32,7 +39,7 @@ internal suspend fun savePastedText(
     nodeId: String = "local",
 ): ChatMessagePart.Document? =
     withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
             val fileName = "pasted_${System.currentTimeMillis()}.txt"
             val stored = attachmentRepo?.storeDocument(fileName, text.byteInputStream(Charsets.UTF_8))
             if (stored != null) {
@@ -44,7 +51,7 @@ internal suspend fun savePastedText(
                     warmAttachmentMetadata(it, nodeId)
                 }
             }
-        }.getOrNull()
+        }.onFailure { MineLog.w("AttachmentFiles", "保存超长粘贴文本失败", it) }.getOrNull()
     }
 
 internal suspend fun importContentUri(
@@ -54,21 +61,22 @@ internal suspend fun importContentUri(
     nodeId: String = "local",
 ): ChatMessagePart? =
     withContext(Dispatchers.IO) {
-        runCatching {
+        runSuspendCatching {
+            ensureActive()
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val fileName = queryDisplayName(context, uri) ?: "file"
-            val target = copyIntoUpload(context, uri, mime, fileName) ?: return@runCatching null
+            val target = copyIntoUpload(context, uri, mime, fileName) ?: return@runSuspendCatching null
             val part = partOf(target, fileName)
             if (part is ChatMessagePart.Document) {
                 val stored = attachmentRepo?.let { r -> target.inputStream().use { input -> r.storeDocument(fileName, input) } }
                 if (stored != null) {
                     val storedLocal = AttachmentPaths.localPathOf(stored.url)
                     if (storedLocal != target.absolutePath) runCatching { target.delete() }
-                    return@runCatching ChatMessagePart.Document(stored.url, fileName)
+                    return@runSuspendCatching ChatMessagePart.Document(stored.url, fileName)
                 }
             }
             part.also { warmAttachmentMetadata(it, nodeId) }
-        }.getOrNull()
+        }.onFailure { MineLog.w("AttachmentFiles", "导入聊天附件失败：$uri", it) }.getOrNull()
     }
 
 // 相机待拍文件：系统相机往这里写，拍成即是真相文件，无需再复制
@@ -113,22 +121,31 @@ private fun copyIntoUpload(context: Context, uri: Uri, mime: String, fileName: S
     val ext = extensionFor(mime, fileName)
     val dir = uploadDir(context)
     val temp = File(dir, ".tmp_${System.currentTimeMillis()}_${uri.hashCode()}.$ext")
-    val sha = context.contentResolver.openInputStream(uri)?.use { input ->
-        val md = MessageDigest.getInstance("SHA-256")
-        temp.outputStream().use { output ->
-            val buf = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buf)
-                if (read < 0) break
-                md.update(buf, 0, read)
-                output.write(buf, 0, read)
+    val sha = try {
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            val md = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            temp.outputStream().use { output ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buf)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_CHAT_ATTACHMENT_BYTES) {
+                        throw IOException("附件超过 ${MAX_CHAT_ATTACHMENT_BYTES / (1024 * 1024)} MB 上限")
+                    }
+                    md.update(buf, 0, read)
+                    output.write(buf, 0, read)
+                }
             }
-        }
-        md.digest()
-    } ?: run { temp.delete(); return null }
+            md.digest()
+        } ?: run { temp.delete(); return null }
+    } catch (t: Throwable) {
+        temp.delete()
+        throw t
+    }
     if (FileClassifier.classify(temp).kind == FileKind.Image) {
-        val name = fileName.substringAfterLast('/').substringAfterLast('\\').take(120)
-            .ifBlank { "图片.$ext" }
+        val name = sanitizeSingleFileName(fileName, fallback = "图片.$ext").take(120)
         val draft = File(imageDraftDir(context), "${java.util.UUID.randomUUID()}_$name")
         if (temp.renameTo(draft)) return draft
         temp.delete()
@@ -171,9 +188,9 @@ private fun queryDisplayName(context: Context, uri: Uri): String? {
     return name
 }
 
-private fun extensionFor(mime: String, fileName: String): String {
-    val fromName = fileName.substringAfterLast('.', "").takeIf { it.isNotBlank() && it.length <= 5 }
-    if (!fromName.isNullOrBlank()) return fromName.lowercase()
+internal fun extensionFor(mime: String, fileName: String): String {
+    val raw = fileName.substringAfterLast('.', "").lowercase()
+    if (raw.length in 1..6 && raw.all { it in 'a'..'z' || it in '0'..'9' }) return raw
     return when (mime) {
         "image/png" -> "png"
         "image/webp" -> "webp"

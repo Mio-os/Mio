@@ -59,7 +59,9 @@ internal fun rememberAttachmentMetadata(url: String): AttachmentMetadata? {
     LaunchedEffect(nodeId, url) {
         if (metadata == null && repo != null) {
             metadata = withContext(Dispatchers.IO) {
-                runCatching { repo.stat(url) }.getOrNull()?.let { cacheAttachmentMetadata(nodeId, url, it) }
+                com.mine.mio.core.domain.coroutines.runSuspendCatching { repo.stat(url) }
+                    .getOrNull()
+                    ?.let { cacheAttachmentMetadata(nodeId, url, it) }
             }
         }
     }

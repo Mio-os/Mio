@@ -74,7 +74,7 @@ class ChatRunNotificationRouter internal constructor(
     // 启动间隙有界补查：只补查本进程（startedAt >= processStartedAtMs）已落真实终态且尚未被处置的 FAILED，
     // 非终态（QUEUED / RUNNING）绝不提前退出资格；冷启动遗留旧失败保留给查询入口，不自动弹窗。
     internal suspend fun backfillInProcessTerminals() {
-        val snapshot = runCatching { queries.runs() }.getOrElse {
+        val snapshot = com.mine.mio.core.domain.coroutines.runSuspendCatching { queries.runs() }.getOrElse {
             MineLog.w(TAG, "终态补查失败", it)
             return
         }
