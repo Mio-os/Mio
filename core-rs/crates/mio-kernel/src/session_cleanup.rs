@@ -127,6 +127,8 @@ impl AgentKernel {
             .run_blocking(move |db| db.delete_sessions(&owned))
             .await
             .map_err(|e| e.to_string())?;
+        // 同步回收内存中锚定于被删会话的自动化任务与执行错误，防止幽灵任务滞留调度器
+        self.automations.purge_for_deleted_sessions(&deleted_set);
 
         // 6. 清理全部 6 类磁盘 Sidecar（放在阻塞线程池避免拖慢异步调度器）
         let trace = self.trace.clone();
@@ -395,5 +397,125 @@ fn delete_legacy_session_logs(data_dir: &std::path::Path, session_id: &str) {
         if name == exact || (name.starts_with(&prefix) && name.ends_with(".jsonl")) {
             let _ = fs::remove_file(entry.path());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::AgentKernel;
+    use mio_db::MioDb;
+    use mio_model::{
+        AutomationAction, AutomationKind, AutomationPosition, AutomationTask, ChatSession,
+        ExecutionKind, ServerEvent, SessionType,
+    };
+
+    fn test_session(id: &str) -> ChatSession {
+        ChatSession {
+            id: id.to_string(),
+            title: id.to_string(),
+            assistant_id: "a1".to_string(),
+            model_id: None,
+            created_at: 1,
+            updated_at: 1,
+            pinned: false,
+            parent_session_id: None,
+            origin_message_id: None,
+            config: None,
+            session_type: SessionType::Main,
+            depth: 0,
+            dispatched_by_automation: false,
+        }
+    }
+
+    fn test_automation(id: &str, anchor_type: &str, anchor_id: &str) -> AutomationTask {
+        AutomationTask {
+            id: id.to_string(),
+            title: id.to_string(),
+            kind: AutomationKind::User,
+            enabled: true,
+            triggers: Vec::new(),
+            anchor_type: anchor_type.to_string(),
+            anchor_id: anchor_id.to_string(),
+            execution: ExecutionKind::Child,
+            model_id: String::new(),
+            preset_id: String::new(),
+            tool_groups: Vec::new(),
+            recurring: false,
+            max_runs: None,
+            created_at: 1,
+            updated_at: 1,
+            next_fire_at: None,
+            last_run_at: None,
+            run_count: 0,
+            consecutive_misses: 0,
+            action: AutomationAction::Prompt,
+            position: AutomationPosition::AfterReply,
+            return_result: false,
+            preset_binding_required: false,
+            binding_overrides: serde_json::json!({"fields": {}}),
+            resolved_config: None,
+            scope_available: true,
+            recipe: None,
+            prompt: "ping".to_string(),
+            cancel_on_job_id: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn delete_session_clean_purges_session_anchored_automations_from_memory_and_emits_invalidate() {
+        let dir = std::env::temp_dir().join(format!(
+            "mio_sess_cleanup_auto_{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_in_memory().unwrap();
+        let kernel = AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let mut rx = kernel.subscribe_events();
+
+        db.upsert_session(&test_session("sess-del")).unwrap();
+        db.upsert_session(&test_session("sess-keep")).unwrap();
+
+        kernel
+            .automations()
+            .upsert(test_automation("auto-sess-del", "SESSION", "sess-del"))
+            .unwrap();
+        kernel
+            .automations()
+            .upsert(test_automation("auto-sess-keep", "SESSION", "sess-keep"))
+            .unwrap();
+        kernel
+            .automations()
+            .upsert(test_automation("auto-global", "GLOBAL", ""))
+            .unwrap();
+        kernel
+            .automations()
+            .record_session_error("sess-del", "boom".to_string());
+        // 清空 upsert 产生的历史事件
+        while rx.try_recv().is_ok() {}
+
+        kernel.delete_session_clean("sess-del").await.unwrap();
+
+        // 内存自动化列表与错误表均已同步剔除，无幽灵任务残留
+        assert!(kernel.automations().get("auto-sess-del").is_none());
+        assert!(kernel.automations().execution_error("sess-del").is_none());
+        // 其他会话与全局自动化完好保留
+        assert!(kernel.automations().get("auto-sess-keep").is_some());
+        assert!(kernel.automations().get("auto-global").is_some());
+
+        // 验证已发出 invalidate(automations) 通知前端刷新
+        let mut saw_auto_invalidate = false;
+        while let Ok(ev) = rx.try_recv() {
+            if let ServerEvent::Invalidate { scope, .. } = ev {
+                if scope == mio_model::invalidate_scopes::AUTOMATIONS {
+                    saw_auto_invalidate = true;
+                }
+            }
+        }
+        assert!(saw_auto_invalidate, "expected invalidate(automations) after deleting anchored session");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

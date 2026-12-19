@@ -7,7 +7,7 @@ use crate::automation_schedule::{
 };
 use mio_db::MioDb;
 use mio_model::{AutomationTask, AutomationTrigger};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -367,24 +367,61 @@ impl AutomationStore {
 
     pub fn delete(&self, id: &str) -> Result<bool, String> {
         let mut guard = self.tasks.lock().expect("automation lock poisoned");
-        if guard
-            .iter()
-            .any(|t| t.id == id && t.kind == mio_model::AutomationKind::System)
-        {
+        let Some(pos) = guard.iter().position(|t| t.id == id) else {
+            return Ok(false);
+        };
+        if guard[pos].kind == mio_model::AutomationKind::System {
             return Err("SYSTEM_PROTECTED: 系统内置自动化任务不可删除。".to_string());
         }
-        let before = guard.len();
-        guard.retain(|t| t.id != id);
-        if guard.len() != before {
-            self.db
-                .delete_automation_task(id)
-                .map_err(|e| e.to_string())?;
-            drop(guard);
-            self.sync_next_wakeup();
-            self.emit_invalidate(mio_model::invalidate_scopes::AUTOMATIONS, Some(id.to_string()));
-            return Ok(true);
+        self.db
+            .delete_automation_task(id)
+            .map_err(|e| e.to_string())?;
+        guard.remove(pos);
+        drop(guard);
+        if let Ok(mut runs) = self.active_runs.lock() {
+            runs.remove(id);
         }
-        Ok(false)
+        self.sync_next_wakeup();
+        self.emit_invalidate(mio_model::invalidate_scopes::AUTOMATIONS, Some(id.to_string()));
+        Ok(true)
+    }
+
+    /// 会话级联删除后同步清理内存中锚定于被删会话的非系统自动化任务、执行错误与活跃运行占位，
+    /// 防止 SQLite 已删行但 `AutomationStore` 内存幽灵任务继续被列表展示或被调度器误触发。
+    pub fn purge_for_deleted_sessions(&self, deleted_session_ids: &HashSet<String>) -> usize {
+        if deleted_session_ids.is_empty() {
+            return 0;
+        }
+        let mut pruned_ids = Vec::new();
+        {
+            let mut guard = self.tasks.lock().expect("automation lock poisoned");
+            guard.retain(|t| {
+                let anchored_deleted = t.kind != mio_model::AutomationKind::System
+                    && t.anchor_type.eq_ignore_ascii_case("SESSION")
+                    && deleted_session_ids.contains(&t.anchor_id);
+                if anchored_deleted {
+                    pruned_ids.push(t.id.clone());
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        if let Ok(mut errs) = self.execution_errors.lock() {
+            for sid in deleted_session_ids {
+                errs.remove(sid);
+            }
+        }
+        if !pruned_ids.is_empty() {
+            if let Ok(mut runs) = self.active_runs.lock() {
+                for tid in &pruned_ids {
+                    runs.remove(tid);
+                }
+            }
+            self.sync_next_wakeup();
+            self.emit_invalidate(mio_model::invalidate_scopes::AUTOMATIONS, None);
+        }
+        pruned_ids.len()
     }
 
     pub fn record_outcome(&self, id: &str, session_id: Option<&str>, error: Option<String>) {

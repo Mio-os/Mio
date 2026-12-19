@@ -134,6 +134,8 @@ async fn put_mcp_server(
         .await
     {
         Ok(()) => {
+            // 配置更新或停用时主动断开旧 STDIO/SSE 连接并清工具/技能缓存，避免旧进程或陈旧目录常驻
+            state.kernel.mcp_runtime().invalidate(&id);
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MCP, Some(id));
@@ -155,6 +157,9 @@ async fn delete_mcp_server(
         .await
     {
         Ok(()) => {
+            // 删除 MCP 服务同步销毁在飞 STDIO/SSE 句柄、工具/技能缓存与 OAuth 凭据，杜绝孤儿进程与幽灵技能
+            state.kernel.mcp_runtime().invalidate(&id);
+            state.kernel.mcp_runtime().clear_oauth(&id);
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MCP, Some(id));
