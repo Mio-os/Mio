@@ -260,11 +260,13 @@ impl R2MediaStore {
         let enc_sk = self.cipher.try_encrypt(secret.trim())?;
         let dto = {
             let mut g = self.state.lock().expect("r2 state lock");
-            g.r2_endpoint = format!("https://{host}");
-            g.r2_bucket = b.to_string();
-            g.access_key_enc = enc_ak;
-            g.secret_enc = enc_sk;
-            self.persist_locked(&g)?;
+            let mut next = g.clone();
+            next.r2_endpoint = format!("https://{host}");
+            next.r2_bucket = b.to_string();
+            next.access_key_enc = enc_ak;
+            next.secret_enc = enc_sk;
+            self.persist_locked(&next)?;
+            *g = next;
             g.to_dto()
         };
         Ok(dto)
@@ -280,8 +282,10 @@ impl R2MediaStore {
             let _ = self.active_signer()?;
         }
         let mut g = self.state.lock().expect("r2 state lock");
-        g.cloud_output = enabled;
-        self.persist_locked(&g)?;
+        let mut next = g.clone();
+        next.cloud_output = enabled;
+        self.persist_locked(&next)?;
+        *g = next;
         Ok(g.to_dto())
     }
 
@@ -650,6 +654,31 @@ mod tests {
 
         server.abort();
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&blocker);
+    }
+
+    #[test]
+    fn set_cloud_output_preserves_memory_state_when_disk_persist_fails() {
+        let blocker = std::env::temp_dir().join(format!("mio-r2-ro-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&blocker, b"file-blocks-dir").unwrap();
+        let store = R2MediaStore::open(&blocker, ApiKeyCipher::in_memory());
+        {
+            let mut g = store.state.lock().unwrap();
+            g.r2_endpoint =
+                "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com".into();
+            g.r2_bucket = "mio-media".into();
+            g.access_key_enc = "AKIA".into();
+            g.secret_enc = "SECRET".into();
+            g.cloud_output = false;
+        }
+        assert!(
+            store.set_cloud_output(true).is_err(),
+            "persist failure must return Err"
+        );
+        assert!(
+            !store.settings().cloud_output,
+            "failed persist must NOT mutate in-memory cloud_output"
+        );
         let _ = std::fs::remove_file(&blocker);
     }
 }

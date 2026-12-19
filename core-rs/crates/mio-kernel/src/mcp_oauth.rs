@@ -410,7 +410,8 @@ fn build_stored_token(
     let expires_at = obj
         .get("expires_in")
         .and_then(Value::as_i64)
-        .map(|sec| now_epoch_ms() + sec * 1000);
+        .filter(|&sec| sec > 0)
+        .map(|sec| now_epoch_ms().saturating_add(sec.saturating_mul(1000)));
     Ok(json!({
         "accessToken": access,
         "access_token": access,
@@ -538,6 +539,24 @@ mod tests {
         assert!(url.contains("code_challenge_method=S256"));
         assert!(url.contains("client_id=cid-1"));
         assert!(url.contains(&format!("state={}", pkce.state)));
+
+        // 反例：极大 expires_in 不得发生乘法溢出 panic 或回绕为负数
+        let huge = build_stored_token(
+            &json!({ "access_token": "tok", "expires_in": i64::MAX }),
+            "https://auth.example.com/token",
+            "cid-1",
+            "https://mcp.example.com",
+        )
+        .expect("huge expires_in must saturate cleanly");
+        assert!(huge["expiresAtMs"].as_i64().unwrap() > 0);
+        let neg = build_stored_token(
+            &json!({ "access_token": "tok", "expires_in": -10 }),
+            "https://auth.example.com/token",
+            "cid-1",
+            "https://mcp.example.com",
+        )
+        .expect("negative expires_in must be ignored cleanly");
+        assert!(neg["expiresAtMs"].is_null());
     }
 
     async fn spawn_one_shot_http(status: u16, content_type: &'static str, body: &'static str) -> String {
