@@ -59,7 +59,7 @@ fun ModelEditScreen(
     }
 
     LaunchedEffect(providerId, modelId) { viewModel.load(providerId, modelId) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(viewModel) {
         viewModel.events.collect { message -> snackbar.show(message) }
     }
     LaunchedEffect(state.missing) {

@@ -34,7 +34,7 @@ fun ProviderDetailScreen(
     val snackbarState = rememberAppSnackbarState()
 
     LaunchedEffect(providerId) { viewModel.load(providerId) }
-    LaunchedEffect(Unit) { viewModel.events.collect { snackbarState.show(it) } }
+    LaunchedEffect(viewModel) { viewModel.events.collect { snackbarState.show(it) } }
 
     ProviderDetailContent(
         uiState = uiState,

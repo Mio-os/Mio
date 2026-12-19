@@ -21,6 +21,7 @@ import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.RootfsImageInfo
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.LinuxEnvActionRequestDto
@@ -187,7 +188,10 @@ internal class RemoteLinuxEnvRepository(
             } catch (e: RemoteApiException) {
                 if (e.statusCode == 501) unsupported = true
                 ""
-            } catch (_: Throwable) {
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: Throwable) {
+                MineLog.w("RemoteLinuxEnv", "获取容器路径失败 (envId=$envId): ${err.message}")
                 ""
             }.also { if (it.isNotEmpty()) containerPaths[envId] = it }
         }

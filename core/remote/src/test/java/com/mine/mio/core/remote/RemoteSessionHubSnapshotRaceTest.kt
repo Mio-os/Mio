@@ -561,4 +561,47 @@ class RemoteSessionHubSnapshotRaceTest {
             stream.close()
         }
     }
+
+    @Test
+    fun displayEventsTerminatesCleanlyWhenServerEventStreamCloses() = runBlocking {
+        val http = stubHttpClient { null }
+        val stream = ServerEventStream(http, autoStart = false)
+        val hub = RemoteSessionHub(http, stream)
+        val received = mutableListOf<String>()
+        val collector = async(Dispatchers.IO) {
+            hub.displayEvents.collect { ev ->
+                if (ev is com.mine.mio.core.domain.session.AgentDisplayEvent.Started) {
+                    received.add(ev.replyId.orEmpty())
+                }
+            }
+        }
+        delay(30)
+        stream.dispatch(
+            ServerEventEnvelope(
+                seq = 1L,
+                timestampMs = 1L,
+                event = ServerEvent.DisplayStarted(sessionId = "s-close", replyId = "r-1"),
+            ),
+        )
+        repeat(50) {
+            if (received.isNotEmpty()) return@repeat
+            delay(10)
+        }
+        assertEquals(listOf("r-1"), received)
+
+        // 关闭底层 SSE 流后，displayEvents 订阅者必须干净结束，绝不永久挂起泄漏协程
+        stream.close()
+        val finished = kotlinx.coroutines.withTimeoutOrNull(2_000L) {
+            collector.await()
+            true
+        }
+        assertEquals(true, finished, "stream.close() 后 displayEvents 必须立即收口完成")
+
+        // 晚到订阅者同样应立即返回，绝不挂起
+        val lateFinished = kotlinx.coroutines.withTimeoutOrNull(1_000L) {
+            hub.displayEvents.collect {}
+            true
+        }
+        assertEquals(true, lateFinished, "stream 关闭后新订阅 displayEvents 必须立即结束")
+    }
 }
