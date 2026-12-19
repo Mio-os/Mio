@@ -62,7 +62,11 @@ pub fn ops_routes() -> Router<Arc<AppState>> {
 // ── Media ─────────────────────────────────────────────────────────────────────
 
 async fn list_media(State(state): State<Arc<AppState>>) -> Response {
-    Json(state.kernel.media().list()).into_response()
+    let media = state.kernel.media().clone();
+    match tokio::task::spawn_blocking(move || media.list()).await {
+        Ok(list) => Json(list).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
 }
 
 async fn upload_media(

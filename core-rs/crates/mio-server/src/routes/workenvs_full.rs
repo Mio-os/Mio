@@ -70,28 +70,28 @@ async fn create_workenv(
     State(state): State<Arc<AppState>>,
     Json(body): Json<NameDto>,
 ) -> Response {
-    let default_kind = if state.kernel.platform().linux_env.is_some() {
+    let has_linux_env = state.kernel.platform().linux_env.is_some();
+    let default_kind = if has_linux_env {
         WorkEnvKind::AndroidProot
     } else {
         WorkEnvKind::HostSandbox
     };
-    match state
-        .kernel
-        .workenvs()
-        .create_with_kind(&body.name, default_kind)
-    {
-        Ok(env) => {
+    let store = state.kernel.workenvs().clone();
+    let name = body.name;
+    match tokio::task::spawn_blocking(move || store.create_with_kind(&name, default_kind)).await {
+        Ok(Ok(env)) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::WORKENV, Some(env.id.clone()));
-            if state.kernel.platform().linux_env.is_some() {
+            if has_linux_env {
                 state
                     .event_bus
                     .invalidate(invalidate_scopes::LINUX_ENV, Some(env.id.clone()));
             }
             (StatusCode::CREATED, Json(env)).into_response()
         }
-        Err(e) => bad_request(e),
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -99,18 +99,20 @@ async fn create_host_workenv(
     State(state): State<Arc<AppState>>,
     Json(body): Json<CreateHostWorkEnvDto>,
 ) -> Response {
-    match state
-        .kernel
-        .workenvs()
-        .create_host(&body.name, &body.host_path, body.direct_access)
+    let store = state.kernel.workenvs().clone();
+    match tokio::task::spawn_blocking(move || {
+        store.create_host(&body.name, &body.host_path, body.direct_access)
+    })
+    .await
     {
-        Ok(env) => {
+        Ok(Ok(env)) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::WORKENV, Some(env.id.clone()));
             (StatusCode::CREATED, Json(env)).into_response()
         }
-        Err(e) => bad_request(e),
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -129,8 +131,11 @@ async fn rename_workenv(
     if body.name.trim().is_empty() {
         return bad_request("工作环境名称不能为空");
     }
-    match state.kernel.workenvs().rename(&id, &body.name) {
-        Ok(ok) => {
+    let store = state.kernel.workenvs().clone();
+    let target = id.clone();
+    let name = body.name;
+    match tokio::task::spawn_blocking(move || store.rename(&target, &name)).await {
+        Ok(Ok(ok)) => {
             if ok {
                 state
                     .event_bus
@@ -138,13 +143,16 @@ async fn rename_workenv(
             }
             Json(BoolResponseDto { ok }).into_response()
         }
-        Err(e) => internal_error(e),
+        Ok(Err(e)) => internal_error(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
 async fn delete_workenv(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
-    match state.kernel.workenvs().delete(&id) {
-        Ok(ok) => {
+    let store = state.kernel.workenvs().clone();
+    let target = id.clone();
+    match tokio::task::spawn_blocking(move || store.delete(&target)).await {
+        Ok(Ok(ok)) => {
             if ok {
                 state
                     .event_bus
@@ -155,7 +163,8 @@ async fn delete_workenv(State(state): State<Arc<AppState>>, Path(id): Path<Strin
             }
             Json(BoolResponseDto { ok }).into_response()
         }
-        Err(e) => internal_error(e),
+        Ok(Err(e)) => internal_error(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
@@ -174,15 +183,18 @@ async fn put_workenv_extension(
     Path(id): Path<String>,
     Json(ext): Json<WorkEnvExtension>,
 ) -> Response {
-    match state.kernel.workenvs().set_extension(&id, ext) {
-        Ok(true) => {
+    let store = state.kernel.workenvs().clone();
+    let target = id.clone();
+    match tokio::task::spawn_blocking(move || store.set_extension(&target, ext)).await {
+        Ok(Ok(true)) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::WORKENV, Some(id));
             Json(BoolResponseDto { ok: true }).into_response()
         }
-        Ok(false) => not_found(format!("WorkEnv '{id}' not found")),
-        Err(e) => internal_error(e),
+        Ok(Ok(false)) => not_found(format!("WorkEnv '{id}' not found")),
+        Ok(Err(e)) => internal_error(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }
 
