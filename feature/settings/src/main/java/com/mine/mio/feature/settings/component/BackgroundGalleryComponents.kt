@@ -209,16 +209,21 @@ internal fun BackgroundPickerDialog(
     )
 
     if (showUrlDialog) {
+        val urlError = if (url.isNotBlank()) com.mine.mio.core.model.validateHttpUrl(url, "图片链接") else null
         TextInputDialog(
             title = stringResource(R.string.settings_background_url_title),
             value = url,
             onValueChange = { url = it },
             placeholder = stringResource(R.string.settings_background_url_hint),
             confirmLabel = stringResource(R.string.settings_background_save),
-            confirmEnabled = url.isNotBlank(),
+            confirmEnabled = url.isNotBlank() && urlError == null,
+            isError = urlError != null,
+            supportingText = urlError,
             onConfirm = {
-                onConfirmUrl(url.trim())
-                showUrlDialog = false
+                if (com.mine.mio.core.model.validateHttpUrl(url, "图片链接") == null) {
+                    onConfirmUrl(url.trim())
+                    showUrlDialog = false
+                }
             },
             onDismiss = { showUrlDialog = false },
         )
