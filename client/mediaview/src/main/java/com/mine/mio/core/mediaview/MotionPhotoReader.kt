@@ -5,7 +5,9 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.io.StringReader
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 import org.w3c.dom.Element
+import org.xml.sax.EntityResolver
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
 import org.xml.sax.helpers.DefaultHandler
@@ -25,6 +27,8 @@ fun readMotionPhotoVideo(file: File): MotionPhotoVideo? = try {
 } catch (_: IOException) {
     null
 } catch (_: SAXException) {
+    null
+} catch (_: ParserConfigurationException) {
     null
 }
 
@@ -56,10 +60,16 @@ private fun RandomAccessFile.readMotionPhotoVideo(): MotionPhotoVideo? {
 }
 
 private fun parseMotionPhotoXmp(packet: String, fileSize: Long): MotionPhotoVideo? {
-    if ("<!DOCTYPE" in packet) return null
-    val xml = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
-        .newDocumentBuilder().apply { setErrorHandler(DefaultHandler()) }
-        .parse(InputSource(StringReader(packet.trimEnd('\u0000').removePrefix("\uFEFF"))))
+    if (packet.contains("<!DOCTYPE", ignoreCase = true) || packet.contains("<!ENTITY", ignoreCase = true)) return null
+    val factory = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        isExpandEntityReferences = false
+        isXIncludeAware = false
+    }
+    val xml = factory.newDocumentBuilder().apply {
+        setErrorHandler(DefaultHandler())
+        setEntityResolver(EntityResolver { _, _ -> InputSource(StringReader("")) })
+    }.parse(InputSource(StringReader(packet.trimEnd('\u0000').removePrefix("\uFEFF"))))
     val descriptions = xml.getElementsByTagNameNS(RdfNamespace, "Description")
     fun attribute(namespace: String, name: String): String? = (0 until descriptions.length)
         .firstNotNullOfOrNull { (descriptions.item(it) as Element).attribute(namespace, name) }

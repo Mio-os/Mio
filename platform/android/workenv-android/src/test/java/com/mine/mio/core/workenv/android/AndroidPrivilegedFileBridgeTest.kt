@@ -1,11 +1,19 @@
 package com.mine.mio.core.workenv.android
 
+import com.mine.mio.core.domain.workenv.AdbShellExecutor
+import com.mine.mio.core.domain.workenv.AdbShellOutcome
 import com.mine.mio.core.model.AndroidPrivilegeStatus
 import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.workenv.env.HostPrivilegeGateway
 import com.mine.mio.core.workenv.filecore.WorkEnvFileException
+import java.io.BufferedReader
+import java.io.PipedReader
+import java.io.PipedWriter
+import java.io.StringReader
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class AndroidPrivilegedFileBridgeTest {
@@ -52,5 +60,70 @@ class AndroidPrivilegedFileBridgeTest {
                 "expected protected root block for $path",
             )
         }
+    }
+
+    @Test
+    fun `readUntilSentinelBounded caps output while parsing sentinel exit code`() {
+        val sentinel = "__MIO_DONE_test__"
+        val reader = BufferedReader(StringReader("hello\nworld-extra\n${sentinel}0\n"))
+        val (exit, out) = AndroidPrivilegedFileBridge.readUntilSentinelBounded(
+            reader = reader,
+            sentinelPrefix = sentinel,
+            timeoutMs = 2_000L,
+            maxChars = 8,
+            onTimeout = {},
+        )
+        assertEquals(0, exit)
+        assertEquals("hello\nwo", out)
+    }
+
+    @Test
+    fun `readUntilSentinelBounded unblocks hung reader on timeout`() {
+        val pipeOut = PipedWriter()
+        val pipeIn = PipedReader(pipeOut)
+        val reader = BufferedReader(pipeIn)
+        val killed = AtomicBoolean(false)
+        assertThrows(AndroidPrivilegedFileBridge.RootSessionTimeoutException::class.java) {
+            AndroidPrivilegedFileBridge.readUntilSentinelBounded(
+                reader = reader,
+                sentinelPrefix = "__MIO_DONE_never__",
+                timeoutMs = 80L,
+                maxChars = 1024,
+                onTimeout = {
+                    killed.set(true)
+                    runCatching { pipeOut.close() }
+                    runCatching { reader.close() }
+                },
+            )
+        }
+        assertTrue(killed.get(), "watchdog should invoke onTimeout to kill hung process")
+    }
+
+    @Test
+    fun `readBytes clamps negative maxBytes to zero instead of passing negative count to head`() {
+        var capturedCmd = ""
+        val bridge = AndroidPrivilegedFileBridge(
+            privilegeGateway = object : HostPrivilegeGateway {
+                override fun configuredTier() = AndroidPrivilegeTier.ADB
+                override fun defaultShellTrack() = AndroidPrivilegeTier.ADB
+                override fun effectiveTier() = AndroidPrivilegeTier.ADB
+                override fun isAdbReady() = true
+                override fun isRootReady() = false
+                override fun currentStatus() = AndroidPrivilegeStatus()
+            },
+            rootBackend = RootShellBackend(),
+            adbExecutor = object : AdbShellExecutor {
+                override val ready: Boolean = true
+                override val isRootUid: Boolean = false
+                override suspend fun exec(command: String, cwd: String?, timeoutMs: Long): AdbShellOutcome {
+                    capturedCmd = command
+                    return AdbShellOutcome(exitCode = 0, output = "42\n")
+                }
+            },
+        )
+        val (bytes, total) = bridge.readBytes("/data/local/tmp/sample.txt", maxBytes = -100)
+        assertEquals(0, bytes.size)
+        assertEquals(42L, total)
+        assertTrue(capturedCmd.contains("head -c 0 --"), "expected clamped head -c 0, got: $capturedCmd")
     }
 }

@@ -17,6 +17,9 @@ import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 // Android 跨 UID 透明文件桥：
 // ROOT 档走常驻 su -mm 持久会话（毫秒级往返 + stdin heredoc 写入无 ARG_MAX 限制）；
@@ -97,17 +100,26 @@ class AndroidPrivilegedFileBridge(
     }
 
     override fun readBytes(path: String, maxBytes: Int): Pair<ByteArray, Long> {
+        val cap = maxBytes.coerceIn(0, MAX_PRIVILEGED_READ_BYTES)
         val p = q(path)
         val cmd = "sz=$(stat -L -c '%s' -- $p 2>/dev/null) || exit 2; " +
             "printf '%s\\n' \"\$sz\"; " +
-            "head -c $maxBytes -- $p | base64"
+            "head -c $cap -- $p | base64"
         val res = exec(cmd)
         if (res.exit != 0) throw WorkEnvFileException("读取失败: $path")
         val lines = res.output.lineSequence().toList()
         val total = lines.firstOrNull()?.trim()?.toLongOrNull()
             ?: throw WorkEnvFileException("读取文件大小失败: $path")
         val b64 = lines.drop(1).joinToString("") { it.trim() }
-        val bytes = if (b64.isEmpty()) ByteArray(0) else Base64.decode(b64, Base64.DEFAULT)
+        val bytes = if (b64.isEmpty()) {
+            ByteArray(0)
+        } else {
+            try {
+                Base64.decode(b64, Base64.DEFAULT)
+            } catch (e: IllegalArgumentException) {
+                throw WorkEnvFileException("解码文件内容失败: $path (${e.message})")
+            }
+        }
         return bytes to total
     }
 
@@ -218,6 +230,9 @@ class AndroidPrivilegedFileBridge(
     private fun execRoot(command: String): ExecOutcome = synchronized(rootLock) {
         try {
             runInPersistentRootLocked(command)
+        } catch (e: RootSessionTimeoutException) {
+            closeRootLocked()
+            ExecOutcome(exit = 1, output = e.message ?: "Root 会话执行超时")
         } catch (_: Exception) {
             closeRootLocked()
             runCatching { runInPersistentRootLocked(command) }
@@ -227,6 +242,7 @@ class AndroidPrivilegedFileBridge(
 
     private fun runInPersistentRootLocked(command: String): ExecOutcome {
         ensureRootProcessLocked()
+        val proc = rootProcess ?: throw WorkEnvFileException("Root 持久会话未就绪")
         val writer = rootWriter ?: throw WorkEnvFileException("Root 持久会话未就绪")
         val reader = rootReader ?: throw WorkEnvFileException("Root 持久会话未就绪")
         val token = UUID.randomUUID().toString().replace("-", "")
@@ -236,18 +252,17 @@ class AndroidPrivilegedFileBridge(
         writer.write("printf '\\n${sentinelPrefix}%d\\n' \$?")
         writer.newLine()
         writer.flush()
-        val out = StringBuilder()
-        var exitCode = 0
-        while (true) {
-            val line = reader.readLine() ?: throw IllegalStateException("Root 持久会话意外中断")
-            if (line.startsWith(sentinelPrefix)) {
-                exitCode = line.removePrefix(sentinelPrefix).trim().toIntOrNull() ?: 1
-                break
-            }
-            if (out.isNotEmpty()) out.append('\n')
-            out.append(line)
-        }
-        return ExecOutcome(exit = exitCode, output = out.toString())
+        val (exitCode, output) = readUntilSentinelBounded(
+            reader = reader,
+            sentinelPrefix = sentinelPrefix,
+            timeoutMs = IO_TIMEOUT_MS,
+            maxChars = MAX_ROOT_OUTPUT_CHARS,
+            onTimeout = {
+                runCatching { proc.destroyForcibly() }
+                runCatching { reader.close() }
+            },
+        )
+        return ExecOutcome(exit = exitCode, output = output)
     }
 
     private fun ensureRootProcessLocked() {
@@ -273,16 +288,73 @@ class AndroidPrivilegedFileBridge(
         rootProcess = null
     }
 
+    internal class RootSessionTimeoutException(message: String) : RuntimeException(message)
+
     companion object {
         private const val IO_TIMEOUT_MS = 15_000L
+        private const val MAX_PRIVILEGED_READ_BYTES = 16 * 1024 * 1024
+        private const val MAX_ROOT_OUTPUT_CHARS = 8 * 1024 * 1024
         // 32KB base64（24KB 原始字节，必须为 4 的倍数）确保每块合法解码且远低于 Linux ARG_MAX
         private const val ADB_B64_CHUNK = 32 * 1024
+        private val watchdogExecutor = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "mio-root-bridge-watchdog").apply { isDaemon = true }
+        }
         private val PROTECTED_DELETE_ROOTS = setOf(
             "/", "/system", "/vendor", "/product", "/odm", "/data", "/data/data", "/data/adb",
             "/sdcard", "/storage", "/storage/emulated", "/storage/emulated/0",
         )
 
         internal fun q(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"
+
+        internal fun readUntilSentinelBounded(
+            reader: BufferedReader,
+            sentinelPrefix: String,
+            timeoutMs: Long,
+            maxChars: Int,
+            onTimeout: () -> Unit,
+        ): Pair<Int, String> {
+            val timedOut = AtomicBoolean(false)
+            val watchdog = watchdogExecutor.schedule(
+                {
+                    timedOut.set(true)
+                    runCatching { onTimeout() }
+                },
+                timeoutMs.coerceAtLeast(50L),
+                TimeUnit.MILLISECONDS,
+            )
+            try {
+                val out = StringBuilder()
+                val cap = maxChars.coerceAtLeast(0)
+                while (true) {
+                    val line = try {
+                        reader.readLine()
+                    } catch (e: Exception) {
+                        if (timedOut.get()) throw RootSessionTimeoutException("Root 持久会话执行超时（${timeoutMs}ms）")
+                        throw e
+                    }
+                    if (line == null) {
+                        if (timedOut.get()) throw RootSessionTimeoutException("Root 持久会话执行超时（${timeoutMs}ms）")
+                        throw IllegalStateException("Root 持久会话意外中断")
+                    }
+                    if (line.startsWith(sentinelPrefix)) {
+                        val exitCode = line.removePrefix(sentinelPrefix).trim().toIntOrNull() ?: 1
+                        return exitCode to out.toString()
+                    }
+                    val remaining = cap - out.length
+                    if (remaining > 0) {
+                        if (out.isNotEmpty()) {
+                            out.append('\n')
+                        }
+                        val avail = cap - out.length
+                        if (avail > 0) {
+                            if (line.length <= avail) out.append(line) else out.append(line, 0, avail)
+                        }
+                    }
+                }
+            } finally {
+                watchdog.cancel(false)
+            }
+        }
 
         /**
          * 词法归一化绝对路径：折叠重复 `/`、消解 `.` 与 `..`、剥离尾 `/`（根保留 `/`），

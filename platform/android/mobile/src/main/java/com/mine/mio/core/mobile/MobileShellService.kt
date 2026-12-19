@@ -50,8 +50,8 @@ class MobileShellService : IMobileShellService.Stub() {
     }
 
     override fun destroy() {
-        // Shizuku 解绑回调：终止本进程（daemon=false 本就随调用方进程死，此处兜底）
-        thread { Runtime.getRuntime().exit(0) }.start()
+        // Shizuku 解绑回调：终止本进程（kotlin.concurrent.thread 默认 start=true，严禁二次 .start() 抛 IllegalThreadStateException）
+        thread(name = "mobile-shell-exit") { Runtime.getRuntime().exit(0) }
     }
 
     private fun readAll(stream: InputStream): String = runCatching {

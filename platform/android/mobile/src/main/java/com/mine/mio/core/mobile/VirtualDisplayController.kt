@@ -11,7 +11,9 @@ import java.io.BufferedWriter
 import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,6 +76,9 @@ class VirtualDisplayController(
                 val p = pb.start()
                 val writer = BufferedWriter(OutputStreamWriter(p.outputStream, Charsets.UTF_8))
                 val reader = BufferedReader(InputStreamReader(p.inputStream, Charsets.UTF_8))
+                proc = p
+                stdin = writer
+                stdout = reader
 
                 val initReq = JSONObject()
                     .put("width", width)
@@ -84,9 +89,6 @@ class VirtualDisplayController(
                 writer.flush()
 
                 val displayId = readReadyDisplayId(reader, p)
-                proc = p
-                stdin = writer
-                stdout = reader
                 _state.value = VirtualDisplayState.Active(displayId, width, height, dpi)
                 MineLog.w(TAG, "后台虚拟副屏已就绪：displayId=$displayId (${width}x$height @${dpi}dpi)")
                 displayId
@@ -209,43 +211,65 @@ class VirtualDisplayController(
     }
 
     private fun readReadyDisplayId(reader: BufferedReader, p: Process): Int {
-        val deadline = System.currentTimeMillis() + START_TIMEOUT_MS
         val logs = StringBuilder()
-        while (System.currentTimeMillis() < deadline) {
-            val line = reader.readLine() ?: break
-            val trimmed = line.trim()
-            if (trimmed.startsWith(VirtualDisplayBridgeMain.READY_PREFIX)) {
-                val id = trimmed.removePrefix(VirtualDisplayBridgeMain.READY_PREFIX).toIntOrNull()
-                if (id != null && VirtualDisplayPolicy.isValidVirtualDisplayId(id)) return id
+        return withProcessTimeout(
+            timeoutMs = START_TIMEOUT_MS,
+            onTimeout = {
+                runCatching { p.destroyForcibly() }
+                runCatching { reader.close() }
+            },
+            timeoutMessage = { "等待虚拟副屏就绪超时（${START_TIMEOUT_MS}ms）：${logs.toString().take(400)}" },
+        ) {
+            while (true) {
+                val line = reader.readLine() ?: break
+                val trimmed = line.trim()
+                if (trimmed.startsWith(VirtualDisplayBridgeMain.READY_PREFIX)) {
+                    val id = trimmed.removePrefix(VirtualDisplayBridgeMain.READY_PREFIX).toIntOrNull()
+                    if (id != null && VirtualDisplayPolicy.isValidVirtualDisplayId(id)) return@withProcessTimeout id
+                }
+                if (trimmed.startsWith(VirtualDisplayBridgeMain.RES_PREFIX)) {
+                    val err = runCatching {
+                        JSONObject(trimmed.removePrefix(VirtualDisplayBridgeMain.RES_PREFIX)).optString("error")
+                    }.getOrDefault(trimmed)
+                    error("虚拟副屏初始化失败：$err")
+                }
+                if (logs.length < 1000) logs.appendLine(trimmed)
             }
-            if (trimmed.startsWith(VirtualDisplayBridgeMain.RES_PREFIX)) {
-                val err = runCatching {
-                    JSONObject(trimmed.removePrefix(VirtualDisplayBridgeMain.RES_PREFIX)).optString("error")
-                }.getOrDefault(trimmed)
-                error("虚拟副屏初始化失败：$err")
-            }
-            if (logs.length < 1000) logs.appendLine(trimmed)
+            val exitCode = if (p.isAlive) -1 else p.exitValue()
+            error("等待虚拟副屏就绪失败（exit=$exitCode）：${logs.toString().take(400)}")
         }
-        val exitCode = if (p.isAlive) -1 else p.exitValue()
-        error("等待虚拟副屏就绪超时（exit=$exitCode）：${logs.toString().take(400)}")
     }
 
     private fun sendCommandLocked(cmd: JSONObject): Result<JSONObject> = runCatching {
+        val p = proc ?: error("虚拟副屏进程未启动")
         val w = stdin ?: error("虚拟副屏通道未连接")
         val r = stdout ?: error("虚拟副屏输出通道未连接")
-        if (proc?.isAlive != true) error("虚拟副屏进程已退出")
-        w.write(cmd.toString())
-        w.newLine()
-        w.flush()
-        while (true) {
-            val line = r.readLine() ?: error("虚拟副屏进程提前关闭")
-            val trimmed = line.trim()
-            if (trimmed.startsWith(VirtualDisplayBridgeMain.RES_PREFIX)) {
-                return@runCatching JSONObject(trimmed.removePrefix(VirtualDisplayBridgeMain.RES_PREFIX))
+        if (!p.isAlive) error("虚拟副屏进程已退出")
+        withProcessTimeout(
+            timeoutMs = CMD_TIMEOUT_MS,
+            onTimeout = {
+                runCatching { p.destroyForcibly() }
+                runCatching { r.close() }
+            },
+            timeoutMessage = { "虚拟副屏指令执行超时（${CMD_TIMEOUT_MS}ms）" },
+        ) {
+            w.write(cmd.toString())
+            w.newLine()
+            w.flush()
+            while (true) {
+                val line = r.readLine() ?: error("虚拟副屏进程提前关闭")
+                val trimmed = line.trim()
+                if (trimmed.startsWith(VirtualDisplayBridgeMain.RES_PREFIX)) {
+                    return@withProcessTimeout JSONObject(trimmed.removePrefix(VirtualDisplayBridgeMain.RES_PREFIX))
+                }
             }
+            @Suppress("UNREACHABLE_CODE")
+            error("unreachable")
         }
-        @Suppress("UNREACHABLE_CODE")
-        error("unreachable")
+    }.onFailure {
+        if (proc?.isAlive != true) {
+            teardownLocked()
+        }
     }
 
     private fun teardownLocked() {
@@ -288,8 +312,39 @@ class VirtualDisplayController(
 
     private fun shellQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
 
-    private companion object {
-        const val TAG = "VirtualDisplayCtrl"
-        const val START_TIMEOUT_MS = 8_000L
+    internal companion object {
+        private const val TAG = "VirtualDisplayCtrl"
+        private const val START_TIMEOUT_MS = 8_000L
+        private const val CMD_TIMEOUT_MS = 12_000L
+        private val watchdogExecutor = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "mio-vd-watchdog").apply { isDaemon = true }
+        }
+
+        internal fun <T> withProcessTimeout(
+            timeoutMs: Long,
+            onTimeout: () -> Unit,
+            timeoutMessage: () -> String,
+            block: () -> T,
+        ): T {
+            val timedOut = AtomicBoolean(false)
+            val task = watchdogExecutor.schedule(
+                {
+                    timedOut.set(true)
+                    runCatching { onTimeout() }
+                },
+                timeoutMs.coerceAtLeast(50L),
+                TimeUnit.MILLISECONDS,
+            )
+            return try {
+                val result = block()
+                if (timedOut.get()) throw IllegalStateException(timeoutMessage())
+                result
+            } catch (e: Throwable) {
+                if (timedOut.get()) throw IllegalStateException(timeoutMessage(), e)
+                throw e
+            } finally {
+                task.cancel(false)
+            }
+        }
     }
 }

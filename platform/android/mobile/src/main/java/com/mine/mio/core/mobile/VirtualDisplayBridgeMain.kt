@@ -20,7 +20,6 @@ import android.view.Display
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.system.exitProcess
 import org.json.JSONObject
 
@@ -44,7 +43,8 @@ object VirtualDisplayBridgeMain {
     @Volatile
     private var readerThread: HandlerThread? = null
 
-    private val latestFrame = AtomicReference<Bitmap?>(null)
+    private val frameLock = Any()
+    private var latestFrame: Bitmap? = null
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -82,9 +82,12 @@ object VirtualDisplayBridgeMain {
                     img = ir.acquireLatestImage()
                     if (img != null) {
                         val bmp = imageToBitmap(img, width, height)
-                        val old = latestFrame.getAndSet(bmp)
-                        if (old != null && old !== bmp && !old.isRecycled) {
-                            old.recycle()
+                        synchronized(frameLock) {
+                            val old = latestFrame
+                            latestFrame = bmp
+                            if (old != null && old !== bmp && !old.isRecycled) {
+                                old.recycle()
+                            }
                         }
                     }
                 } catch (err: Throwable) {
@@ -259,19 +262,22 @@ object VirtualDisplayBridgeMain {
     private fun handleCapture(cmd: JSONObject, screenW: Int, screenH: Int) {
         val quality = cmd.optInt("quality", 82).coerceIn(30, 95)
         val maxEdge = cmd.optInt("maxEdge", 1280).coerceIn(320, 2160)
-        // 若刚启动应用尚未刷帧，短等最多 800ms 等待首帧到达
-        var bmp = latestFrame.get()
+        // 若刚启动应用尚未刷帧，短等最多 800ms 等待首帧到达；在 frameLock 内拷贝防止后台刷新线程并发 recycle 触发崩溃
+        var copy: Bitmap? = null
         var waitMs = 0
-        while (bmp == null && waitMs < 800) {
+        while (copy == null && waitMs <= 800) {
+            copy = synchronized(frameLock) {
+                val bmp = latestFrame
+                if (bmp == null || bmp.isRecycled) null else bmp.copy(Bitmap.Config.ARGB_8888, false)
+            }
+            if (copy != null || waitMs >= 800) break
             Thread.sleep(50)
             waitMs += 50
-            bmp = latestFrame.get()
         }
-        if (bmp == null || bmp.isRecycled) {
+        if (copy == null) {
             emitRes(JSONObject().put("ok", false).put("error", "NO_FRAME_AVAILABLE"))
             return
         }
-        val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
         val nonBlank = hasNonBlankPixels(copy)
         val scaled = scaleDown(copy, maxEdge)
         val baos = ByteArrayOutputStream()
@@ -390,7 +396,10 @@ object VirtualDisplayBridgeMain {
         retainedDisplay = null
         retainedReader = null
         readerThread = null
-        latestFrame.getAndSet(null)?.let { if (!it.isRecycled) it.recycle() }
+        synchronized(frameLock) {
+            latestFrame?.let { if (!it.isRecycled) it.recycle() }
+            latestFrame = null
+        }
         runCatching { vd?.release() }
         runCatching { ir?.close() }
         runCatching { th?.quitSafely() }
