@@ -29,12 +29,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.TextInputDialog
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.domain.api.MioApi
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.ChatDimens
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.SessionListItem
@@ -186,6 +190,7 @@ private fun DrawerSessionItemRow(
     val api = koinInject<MioApi>()
     val sessionRepo = api.chat.sessions
     val forkRepo = api.chat.sessionFork
+    val snackbar = rememberAppSnackbarState()
     val scope = rememberCoroutineScope()
     DrawerSessionRow(
         session = session,
@@ -205,7 +210,13 @@ private fun DrawerSessionItemRow(
             onMenuDismiss()
         },
         onTogglePin = {
-            scope.launch { sessionRepo.setPinned(session.id, !session.pinned) }
+            scope.launch {
+                runSuspendCatching { sessionRepo.setPinned(session.id, !session.pinned) }
+                    .onFailure { err ->
+                        MineLog.w("SessionDrawer", "切换置顶失败 sessionId=${session.id}", err)
+                        snackbar.show(err.message ?: "切换置顶失败", AppSnackbarType.Error)
+                    }
+            }
             onMenuDismiss()
         },
         onRename = {
@@ -214,7 +225,13 @@ private fun DrawerSessionItemRow(
         },
         onBranch = {
             // 创建分支 = 全量拷贝（会话行 + 配置快照 + 整棵消息树，含压缩前历史）；新行经列表流上屏
-            scope.launch { runCatching { forkRepo.branchSession(session.id) } }
+            scope.launch {
+                runSuspendCatching { forkRepo.branchSession(session.id) }
+                    .onFailure { err ->
+                        MineLog.w("SessionDrawer", "创建会话分支失败 sessionId=${session.id}", err)
+                        snackbar.show(err.message ?: "创建分支失败", AppSnackbarType.Error)
+                    }
+            }
             onMenuDismiss()
         },
         onDelete = {
@@ -236,6 +253,7 @@ private fun SessionRenameDialogHost(
 ) {
     if (targetId == null) return
     val sessionRepo = koinInject<MioApi>().chat.sessions
+    val snackbar = rememberAppSnackbarState()
     val scope = rememberCoroutineScope()
     var renameText by remember(targetId) {
         mutableStateOf(
@@ -249,7 +267,13 @@ private fun SessionRenameDialogHost(
         onConfirm = {
             val title = renameText.trim()
             if (title.isNotEmpty()) {
-                scope.launch { sessionRepo.rename(targetId, title) }
+                scope.launch {
+                    runSuspendCatching { sessionRepo.rename(targetId, title) }
+                        .onFailure { err ->
+                            MineLog.w("SessionDrawer", "重命名会话失败 sessionId=$targetId", err)
+                            snackbar.show(err.message ?: "重命名失败", AppSnackbarType.Error)
+                        }
+                }
             }
             onDismiss()
         },
