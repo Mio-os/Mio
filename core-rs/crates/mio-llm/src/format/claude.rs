@@ -115,7 +115,7 @@ impl ChatStreamFormat for ClaudeFormat {
                         .and_then(Value::as_i64)
                         .unwrap_or(FALLBACK_MAX_TOKENS as i64);
                     if cur_max <= budget {
-                        merged.insert("max_tokens".into(), json!(budget.saturating_add(1024)));
+                        merged.insert("max_tokens".into(), json!(budget.saturating_add(4096)));
                     }
                 }
             }
@@ -671,5 +671,66 @@ mod tests {
         assert_eq!(content[0].get("type").and_then(Value::as_str), Some("server_tool_use"));
         assert_eq!(content[1].get("type").and_then(Value::as_str), Some("web_search_tool_result"));
         assert_eq!(content[2].get("type").and_then(Value::as_str), Some("text"));
+    }
+
+    #[test]
+    fn claude_thinking_budget_boosts_max_tokens_by_4096_and_preserves_higher_or_disabled() {
+        use mio_model::{Provider, ProviderKind};
+
+        let make_req = |max_tokens: Option<i32>, thinking: Value| ChatStreamRequest {
+            messages: vec![PromptMessage::text("user", "hi")],
+            model_id: "claude-sonnet-4-5".into(),
+            provider: Provider {
+                id: "p1".into(),
+                name: "Claude".into(),
+                provider_type: ProviderType::Claude,
+                base_url: "https://api.anthropic.com/v1".into(),
+                api_key: "sk-ant-test".into(),
+                path: String::new(),
+                enabled: true,
+                kind: ProviderKind::Model,
+                thinking_passback: true,
+            },
+            max_tokens,
+            tools: Vec::new(),
+            temperature: Some(0.5),
+            top_p: Some(0.9),
+            extra_body: Some(Map::from_iter([("thinking".to_string(), thinking)])),
+            extra_headers: BTreeMap::new(),
+            video_input_format: None,
+            native_web_search: None,
+            disable_tool_calls: false,
+        };
+
+        // 正例 1：max_tokens < budget_tokens 时自动抬升为 budget + 4096（对齐 JVM ClaudeStreamFormat）
+        let boosted_lt = ClaudeFormat.build_request(&make_req(
+            Some(1024),
+            json!({ "type": "enabled", "budget_tokens": 4096 }),
+        ));
+        assert_eq!(boosted_lt.body["max_tokens"], json!(4096 + 4096));
+        assert!(boosted_lt.body.get("temperature").is_none());
+        assert!(boosted_lt.body.get("top_p").is_none());
+
+        // 正例 2：边界 max_tokens == budget_tokens 也必须抬升为 budget + 4096
+        let boosted_eq = ClaudeFormat.build_request(&make_req(
+            Some(2048),
+            json!({ "type": "enabled", "budget_tokens": 2048 }),
+        ));
+        assert_eq!(boosted_eq.body["max_tokens"], json!(2048 + 4096));
+
+        // 反例 1：已有 max_tokens > budget_tokens 时保留原值不回降
+        let preserved = ClaudeFormat.build_request(&make_req(
+            Some(10_000),
+            json!({ "type": "enabled", "budget_tokens": 4096 }),
+        ));
+        assert_eq!(preserved.body["max_tokens"], json!(10_000));
+
+        // 反例 2：thinking.type = disabled 时不抬升 max_tokens 且不剥离采样参数
+        let disabled = ClaudeFormat.build_request(&make_req(
+            Some(1024),
+            json!({ "type": "disabled", "budget_tokens": 4096 }),
+        ));
+        assert_eq!(disabled.body["max_tokens"], json!(1024));
+        assert!(disabled.body.get("temperature").is_some());
     }
 }

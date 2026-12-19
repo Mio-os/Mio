@@ -2,6 +2,7 @@
 //! 1:1 对齐 JVM `SeedanceAdapter.kt` 与 `HappyHorseAdapter.kt`，从 `multimodal.rs` 拆出以严守单文件 800 行硬门。
 
 use crate::client::classify_reqwest_error;
+use crate::retry::parse_should_retry_header;
 use crate::traced_http::TracedHttpClient;
 use crate::types::LlmError;
 use crate::util::{
@@ -266,11 +267,15 @@ pub async fn poll_video_task_with_protocol(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let should_retry = parse_should_retry_header(resp.headers());
         let detail = resp.read_error_body().await;
+        let message = format_http_error(code, &detail);
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: format_http_error(code, &detail),
+            message,
             retry_after_ms: None,
+            should_retry,
+            body: (!detail.is_empty()).then_some(detail),
         });
     }
     let val: Value = resp
@@ -480,11 +485,15 @@ async fn send_video_json_post(
         .map_err(classify_reqwest_error)?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
+        let should_retry = parse_should_retry_header(resp.headers());
         let detail = resp.read_error_body().await;
+        let message = format_http_error(code, &detail);
         return Err(LlmError::HttpStatus {
             status_code: code,
-            message: format_http_error(code, &detail),
+            message,
             retry_after_ms: None,
+            should_retry,
+            body: (!detail.is_empty()).then_some(detail),
         });
     }
     resp.json::<Value>()

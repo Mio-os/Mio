@@ -1,7 +1,7 @@
 use crate::format::{format_for, StreamDriver};
 use crate::retry::{
-    classify_retry, retry_reason, LlmRetryConfig, RetryDecision, DEFAULT_FIRST_BYTE_TIMEOUT,
-    DEFAULT_STREAM_IDLE_TIMEOUT,
+    classify_retry, parse_should_retry_header, retry_reason, LlmRetryConfig, RetryDecision,
+    DEFAULT_FIRST_BYTE_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT,
 };
 use crate::types::{ChatStreamEvent, ChatStreamRequest, LlmError};
 use crate::util::parse_retry_after_ms;
@@ -400,6 +400,7 @@ impl LlmClient {
                     .get("retry-after")
                     .and_then(|v| v.to_str().ok()),
             );
+            let should_retry = parse_should_retry_header(response.headers());
             let err_body = read_capped_error_body(response).await;
             if let Some(wt) = wire_trace {
                 if let Ok(mut guard) = wt.lock() {
@@ -411,6 +412,8 @@ impl LlmClient {
                 status_code: code,
                 message,
                 retry_after_ms,
+                should_retry,
+                body: (!err_body.is_empty()).then_some(err_body),
             });
         }
 
@@ -483,6 +486,8 @@ impl LlmClient {
                         status_code: code,
                         message,
                         retry_after_ms,
+                        should_retry: None,
+                        body: None,
                     });
                 }
                 ChatStreamEvent::Failed { message, .. } => {
@@ -543,11 +548,297 @@ fn error_to_failed_event(err: &LlmError) -> ChatStreamEvent {
             status_code,
             message,
             retry_after_ms,
+            ..
         } => ChatStreamEvent::Failed {
             message: message.clone(),
             status_code: Some(*status_code),
             retry_after_ms: *retry_after_ms,
         },
         other => ChatStreamEvent::failed(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::PromptMessage;
+    use axum::body::Body;
+    use axum::http::{header, StatusCode};
+    use axum::response::{IntoResponse, Response};
+    use axum::routing::post;
+    use axum::Router;
+    use mio_model::{Provider, ProviderKind, ProviderType};
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use tokio::net::TcpListener;
+
+    fn test_claude_request(base_url: String) -> ChatStreamRequest {
+        ChatStreamRequest {
+            messages: vec![PromptMessage::text("user", "ping")],
+            model_id: "claude-sonnet-4-5".into(),
+            provider: Provider {
+                id: "prov-claude".into(),
+                name: "Claude Mock".into(),
+                provider_type: ProviderType::Claude,
+                base_url,
+                api_key: "sk-ant-mock".into(),
+                path: String::new(),
+                enabled: true,
+                kind: ProviderKind::Model,
+                thinking_passback: true,
+            },
+            max_tokens: Some(128),
+            tools: Vec::new(),
+            temperature: None,
+            top_p: None,
+            extra_body: None,
+            extra_headers: BTreeMap::new(),
+            video_input_format: None,
+            native_web_search: None,
+            disable_tool_calls: false,
+        }
+    }
+
+    fn fast_retry_config() -> LlmRetryConfig {
+        LlmRetryConfig {
+            max_retries: 2,
+            backoff_base_ms: 10,
+            backoff_cap_ms: 30,
+            ..LlmRetryConfig::default()
+        }
+    }
+
+    fn test_client() -> LlmClient {
+        LlmClient::new()
+            .unwrap()
+            .with_timeouts(Duration::from_secs(5), Duration::from_secs(5))
+    }
+
+    #[tokio::test]
+    async fn mock_server_529_with_should_retry_false_stops_without_retry() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let counter = attempts.clone();
+
+        let app = Router::new().route(
+            "/messages",
+            post(move || {
+                let counter = counter.clone();
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    Response::builder()
+                        .status(StatusCode::from_u16(529).unwrap())
+                        .header("x-should-retry", "false")
+                        .body(Body::from(
+                            r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,
+                        ))
+                        .unwrap()
+                }
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let req = test_claude_request(format!("http://{addr}"));
+        let (tx, _rx) = mpsc::channel(16);
+        let mut retry_callbacks = 0u32;
+        let err = test_client()
+            .stream_with_retry(
+                &req,
+                CancellationToken::new(),
+                &fast_retry_config(),
+                &tx,
+                |_, _, _| retry_callbacks += 1,
+            )
+            .await
+            .expect_err("529 with x-should-retry: false must fail immediately");
+        assert!(matches!(
+            err,
+            LlmError::HttpStatus {
+                status_code: 529,
+                should_retry: Some(false),
+                ..
+            }
+        ));
+        assert_eq!(attempts.load(Ordering::SeqCst), 1, "must make exact 1 request");
+        assert_eq!(retry_callbacks, 0, "must perform 0 retries");
+    }
+
+    #[tokio::test]
+    async fn mock_server_529_without_should_retry_retries_and_succeeds() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let counter = attempts.clone();
+
+        let app = Router::new().route(
+            "/messages",
+            post(move || {
+                let counter = counter.clone();
+                async move {
+                    let n = counter.fetch_add(1, Ordering::SeqCst);
+                    if n == 0 {
+                        return Response::builder()
+                            .status(StatusCode::from_u16(529).unwrap())
+                            .body(Body::from(
+                                r#"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#,
+                            ))
+                            .unwrap();
+                    }
+                    let sse = concat!(
+                        "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                        "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"已恢复\"}}\n\n",
+                        "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":3}}\n\n",
+                        "data: {\"type\":\"message_stop\"}\n\n"
+                    );
+                    Response::builder()
+                        .status(StatusCode::OK)
+                        .header(header::CONTENT_TYPE, "text/event-stream")
+                        .body(Body::from(sse))
+                        .unwrap()
+                        .into_response()
+                }
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let req = test_claude_request(format!("http://{addr}"));
+        let (tx, mut rx) = mpsc::channel(16);
+        let mut reasons = Vec::new();
+        test_client()
+            .stream_with_retry(
+                &req,
+                CancellationToken::new(),
+                &fast_retry_config(),
+                &tx,
+                |_, reason, _| reasons.push(reason),
+            )
+            .await
+            .expect("529 without x-should-retry must retry and succeed on attempt 2");
+        drop(tx);
+
+        let mut text = String::new();
+        let mut saw_done = false;
+        while let Some(ev) = rx.recv().await {
+            match ev {
+                ChatStreamEvent::TextDelta(t) => text.push_str(&t),
+                ChatStreamEvent::Done { .. } => saw_done = true,
+                _ => {}
+            }
+        }
+        assert_eq!(attempts.load(Ordering::SeqCst), 2, "must succeed on attempt 2");
+        assert_eq!(reasons, vec!["529 服务过载".to_string()]);
+        assert_eq!(text, "已恢复");
+        assert!(saw_done);
+    }
+
+    #[tokio::test]
+    async fn mock_server_429_spend_limit_stops_even_with_should_retry_true() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let counter = attempts.clone();
+
+        let app = Router::new().route(
+            "/messages",
+            post(move || {
+                let counter = counter.clone();
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    Response::builder()
+                        .status(StatusCode::TOO_MANY_REQUESTS)
+                        .header("x-should-retry", "true")
+                        .header("retry-after", "0")
+                        .body(Body::from(
+                            r#"{"type":"error","error":{"type":"rate_limit_error","code":"enforced_spend_limit_reached","message":"spend limit"}}"#,
+                        ))
+                        .unwrap()
+                }
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let req = test_claude_request(format!("http://{addr}"));
+        let (tx, _rx) = mpsc::channel(16);
+        let mut retry_callbacks = 0u32;
+        let err = test_client()
+            .stream_with_retry(
+                &req,
+                CancellationToken::new(),
+                &fast_retry_config(),
+                &tx,
+                |_, _, _| retry_callbacks += 1,
+            )
+            .await
+            .expect_err("429 enforced_spend_limit_reached must fail without retrying");
+        assert!(matches!(
+            err,
+            LlmError::HttpStatus {
+                status_code: 429,
+                should_retry: Some(true),
+                body: Some(_),
+                ..
+            }
+        ));
+        let displayed = err.to_string();
+        assert!(
+            !displayed.contains('{') && !displayed.contains("enforced_spend_limit_reached"),
+            "Display must not leak raw JSON body: {displayed}"
+        );
+        assert_eq!(attempts.load(Ordering::SeqCst), 1, "must make exact 1 request");
+        assert_eq!(retry_callbacks, 0, "must perform 0 retries");
+    }
+
+    #[tokio::test]
+    async fn mock_server_429_with_should_retry_false_stops_without_retry() {
+        let attempts = Arc::new(AtomicU32::new(0));
+        let counter = attempts.clone();
+
+        let app = Router::new().route(
+            "/messages",
+            post(move || {
+                let counter = counter.clone();
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    Response::builder()
+                        .status(StatusCode::TOO_MANY_REQUESTS)
+                        .header("x-should-retry", "FALSE")
+                        .body(Body::from(
+                            r#"{"type":"error","error":{"type":"rate_limit_error","message":"hard limit"}}"#,
+                        ))
+                        .unwrap()
+                }
+            }),
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let req = test_claude_request(format!("http://{addr}"));
+        let (tx, _rx) = mpsc::channel(16);
+        let err = test_client()
+            .stream_with_retry(
+                &req,
+                CancellationToken::new(),
+                &fast_retry_config(),
+                &tx,
+                |_, _, _| {},
+            )
+            .await
+            .expect_err("429 with x-should-retry: FALSE must fail without retrying");
+        assert!(matches!(err, LlmError::HttpStatus { status_code: 429, .. }));
+        assert_eq!(attempts.load(Ordering::SeqCst), 1, "must make exact 1 request");
     }
 }

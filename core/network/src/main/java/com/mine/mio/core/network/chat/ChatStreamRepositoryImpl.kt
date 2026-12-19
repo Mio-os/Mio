@@ -9,6 +9,7 @@ import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.TokenUsage
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.nativeWebSearch
 import com.mine.mio.core.network.codec.stream.SseFrame
 import com.mine.mio.core.network.codec.stream.SseFrameDecoder
@@ -20,6 +21,7 @@ import com.mine.mio.core.network.http.readUtf8LineOrNullBounded
 import com.mine.mio.core.network.transport.HttpFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -30,12 +32,15 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 // 停滞看门狗阈值（秒）：首字节与流空闲统一 180s（仅测真实活性，对齐 docs/specs/agent-limits.md）
 private const val IdleTimeoutBeforeFirstByteSeconds = 180L
 private const val IdleTimeoutStreamingSeconds = 180L
+private const val MaxErrorBodyBytes = 8L * 1024L
+private const val MaxRetryAfterSeconds = 86_400L * 365L
 
 // 通用流式补全客户端：按 ChatProtocolRegistry 分派协议实现并经 HarnessEvents.LLM_STREAM 开放洋葱中间件；零厂商特判。
 class ChatStreamRepositoryImpl(
@@ -121,8 +126,18 @@ class ChatStreamRepositoryImpl(
             try {
                 call.execute().use { response ->
                     if (!response.isSuccessful) {
-                        // 非 2xx 抛人话并透传状态码 + Retry-After（429 限流重试依据）
-                        deliver(ChatStreamEvent.Failed(httpFailureMessage(response.code), response.code, response.header("Retry-After")?.toLongOrNull()?.times(1000)))
+                        // 非 2xx 抛人话并透传状态码 + Retry-After + x-should-retry + 有界错误体（细粒度重试依据）
+                        val errorBody = readBoundedErrorBody(response, job)
+                        job.ensureActive()
+                        deliver(
+                            ChatStreamEvent.Failed(
+                                message = httpFailureMessage(response.code),
+                                statusCode = response.code,
+                                retryAfterMs = parseRetryAfterMs(response.header("Retry-After")),
+                                shouldRetry = parseShouldRetryHeader(response.headers("x-should-retry")),
+                                errorBody = errorBody,
+                            ),
+                        )
                         return@use
                     }
                     val source = response.body!!.source()
@@ -237,6 +252,33 @@ class ChatStreamRepositoryImpl(
             }
         }
     }.flowOn(Dispatchers.IO)
+}
+
+private fun readBoundedErrorBody(response: Response, job: Job): String? = try {
+    response.peekBody(MaxErrorBodyBytes).string().takeIf { it.isNotBlank() }
+} catch (e: IOException) {
+    if (!job.isActive) throw e
+    MineLog.w("ChatStreamRepositoryImpl", "读取 HTTP ${response.code} 错误体失败，降级为空", e)
+    null
+}
+
+internal fun parseShouldRetryHeader(values: List<String>): Boolean? {
+    var sawTrue = false
+    for (raw in values) {
+        for (token in raw.split(',')) {
+            when (token.trim().lowercase()) {
+                "false" -> return false
+                "true" -> sawTrue = true
+            }
+        }
+    }
+    return if (sawTrue) true else null
+}
+
+internal fun parseRetryAfterMs(raw: String?): Long? {
+    val seconds = raw?.trim()?.toLongOrNull() ?: return null
+    if (seconds < 0L) return null
+    return seconds.coerceAtMost(MaxRetryAfterSeconds) * 1000L
 }
 
 // HTTP 非 2xx → 用户可读文案的 internal 别名（实现在 transport/HttpFailure，全能力共用）

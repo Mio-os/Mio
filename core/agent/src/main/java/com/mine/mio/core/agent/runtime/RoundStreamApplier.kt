@@ -127,7 +127,11 @@ internal class RoundStreamApplier(
             is ChatStreamEvent.Failed -> {
                 flushToParts()
                 throw LlmRetryPolicy.LlmRequestFailed(
-                    event.statusCode, event.retryAfterMs, "生成失败：${event.message}",
+                    statusCode = event.statusCode,
+                    retryAfterMs = event.retryAfterMs,
+                    message = "生成失败：${event.message}",
+                    shouldRetry = event.shouldRetry,
+                    errorBody = event.errorBody,
                 )
             }
         }

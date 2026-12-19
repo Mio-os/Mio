@@ -48,7 +48,7 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
     label: "Gemini",
     name: "Google Gemini",
     type: "Google",
-    baseUrl: "https://generativelanguage.googleapis.com",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     path: "",
   },
   {
@@ -56,7 +56,7 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
     label: "Anthropic",
     name: "Anthropic Claude",
     type: "Claude",
-    baseUrl: "https://api.anthropic.com",
+    baseUrl: "https://api.anthropic.com/v1",
     path: "",
   },
 ];
@@ -64,6 +64,6 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
 export const DEFAULT_BASE_URL_BY_TYPE: Record<ProviderType, string> = {
   OpenAI: "https://api.openai.com/v1",
   OpenAIResponses: "https://api.openai.com/v1",
-  Google: "https://generativelanguage.googleapis.com",
-  Claude: "https://api.anthropic.com",
+  Google: "https://generativelanguage.googleapis.com/v1beta",
+  Claude: "https://api.anthropic.com/v1",
 };
