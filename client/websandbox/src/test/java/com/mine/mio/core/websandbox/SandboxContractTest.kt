@@ -132,13 +132,20 @@ class SandboxContractTest {
         }
         assertNotNull(failClosedResp, "exception in interceptRequest must fail-closed with non-null empty response")
 
-        // 反例：内网/回环/元数据地址返回非空拦截响应
+        // 反例：内网/回环/元数据地址（含 NAT64 64:ff9b::/96、本地 NAT64 64:ff9b:1::/48 与 6to4 2002::/16 绕过）返回非空拦截响应
         assertNotNull(client.evaluateIntercept("https", "127.0.0.1") { null })
         assertNotNull(client.evaluateIntercept("http", "169.254.169.254") { null })
         assertNotNull(client.evaluateIntercept("https", "[::1]") { null })
+        assertNotNull(client.evaluateIntercept("https", "[64:ff9b::127.0.0.1]") { null })
+        assertNotNull(client.evaluateIntercept("http", "[64:ff9b::169.254.169.254]") { null })
+        assertNotNull(client.evaluateIntercept("https", "[64:ff9b:1::8.8.8.8]") { null })
+        assertNotNull(client.evaluateIntercept("https", "[2002:7f00:1::1]") { null })
+        assertNotNull(client.evaluateIntercept("http", "[2002:a9fe:a9fe::1]") { null })
 
-        // 正例：公网 HTTPS 返回 null 交给网络栈放行
+        // 正例：公网 HTTPS（含公网 IPv6 与 NAT64 映射公网 IPv4）返回 null 交给网络栈放行
         assertNull(client.evaluateIntercept("https", "cdn.jsdelivr.net") { null })
+        assertNull(client.evaluateIntercept("https", "[2606:4700:4700::1111]") { null })
+        assertNull(client.evaluateIntercept("https", "[64:ff9b::8.8.8.8]") { null })
 
         // 导航门控：虚拟域同源与 about:blank 放行（返回 false）；外链仅主帧+手势才触发 openExternal
         var opened = 0

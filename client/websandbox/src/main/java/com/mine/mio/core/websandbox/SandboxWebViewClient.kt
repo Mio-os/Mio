@@ -329,5 +329,21 @@ private fun isBlockedIpv6Bytes(bytes: ByteArray): Boolean {
     if (isMappedV4) return isBlockedIpv4Bytes(bytes.copyOfRange(12, 16))
     val isCompatV4 = (0..11).all { bytes[it] == 0.toByte() }
     if (isCompatV4) return isBlockedIpv4Bytes(bytes.copyOfRange(12, 16))
+    val b2 = bytes[2].toInt() and 0xFF
+    val b3 = bytes[3].toInt() and 0xFF
+    val b4 = bytes[4].toInt() and 0xFF
+    val b5 = bytes[5].toInt() and 0xFF
+    // RFC 6052 well-known NAT64 prefix 64:ff9b::/96 -> inspect embedded IPv4
+    val isNat64WellKnown = b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B &&
+        (4..11).all { bytes[it] == 0.toByte() }
+    if (isNat64WellKnown) return isBlockedIpv4Bytes(bytes.copyOfRange(12, 16))
+    // RFC 8215 local-use NAT64 prefix 64:ff9b:1::/48 -> private/local translation, always block
+    if (b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B && b4 == 0x00 && b5 == 0x01) {
+        return true
+    }
+    // RFC 3056 6to4 prefix 2002::/16 -> inspect embedded IPv4 in bytes[2..5]
+    if (b0 == 0x20 && b1 == 0x02) {
+        return isBlockedIpv4Bytes(bytes.copyOfRange(2, 6))
+    }
     return false
 }
