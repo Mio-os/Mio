@@ -12,24 +12,19 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.WheelSheet
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatBackgroundSettings
-import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
-import com.mine.mio.core.model.SurfacePackRecipe
-import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.feature.settings.component.VisualColorGroup
 import com.mine.mio.feature.settings.component.VisualEffectGroup
-import com.mine.mio.feature.settings.component.VisualEnvironmentGroup
 import com.mine.mio.feature.settings.component.VisualPersonalGroup
 import com.mine.mio.feature.settings.component.VisualStyleSection
 import com.mine.mio.feature.settings.component.fontWeightLabelRes
 import org.koin.androidx.compose.koinViewModel
 
-// 偏好·外观子页（与 PC 端 4 层正交外观架构 1:1 对齐）：
-// 1. 外观明暗（全局共用） / 2. UI 风格（骨架预览 + 按风格独立材质微调） / 3. 外置主题配色 / 4. 外置背景与字体 + 动效
+// 偏好·外观子页：UI 风格 / 主题配色 / 背景与字体 / 动效（颜色模式保留在设置主页·通用设置唯一入口）。
 @Composable
 fun PreferenceVisualScreen(
     viewModel: SettingsViewModel = koinViewModel(),
@@ -42,10 +37,7 @@ fun PreferenceVisualScreen(
     var showFontSizeSheet by remember { mutableStateOf(false) }
     var showFontWeightSheet by remember { mutableStateOf(false) }
     PreferenceVisualScreenContent(
-        colorMode = uiState.colorMode,
         styleKitId = uiState.styleKitId,
-        activeSurfaceRecipe = uiState.activeSurfaceRecipe,
-        isSurfaceCustomized = uiState.isSurfaceCustomized,
         dynamicColor = uiState.dynamicColor,
         themeId = uiState.themeId,
         customThemes = uiState.customThemes,
@@ -58,11 +50,7 @@ fun PreferenceVisualScreen(
         messageAnimation = uiState.messageAnimation,
         scrollBounce = uiState.scrollBounce,
         onBack = onBack,
-        onColorModeSelect = viewModel::onColorModeSelect,
         onStyleKitSelect = viewModel::onStyleKitSelect,
-        onSurfacePresetSelect = viewModel::onStyleSurfacePresetSelect,
-        onUpdateStyleSurface = viewModel::onUpdateStyleSurface,
-        onResetStyleSurface = viewModel::onResetStyleSurface,
         onDynamicColorToggle = viewModel::onDynamicColorToggle,
         onAvatarSurgeToggle = viewModel::onAvatarSurgeToggle,
         onMessageAnimationToggle = viewModel::onMessageAnimationToggle,
@@ -103,10 +91,7 @@ fun PreferenceVisualScreen(
 
 @Composable
 private fun PreferenceVisualScreenContent(
-    colorMode: ColorMode = ColorMode.System,
     styleKitId: String = EffectSettings.DEFAULT_STYLE_KIT_ID,
-    activeSurfaceRecipe: SurfacePackRecipe = SurfacePackRecipes.defaultForStyleKit(styleKitId),
-    isSurfaceCustomized: Boolean = false,
     dynamicColor: Boolean,
     themeId: String = ThemeSettings.DEFAULT_THEME_ID,
     customThemes: List<CustomTheme> = emptyList(),
@@ -119,11 +104,7 @@ private fun PreferenceVisualScreenContent(
     messageAnimation: Boolean,
     scrollBounce: Boolean,
     onBack: () -> Unit,
-    onColorModeSelect: (ColorMode) -> Unit = {},
     onStyleKitSelect: (String) -> Unit = {},
-    onSurfacePresetSelect: (String) -> Unit = {},
-    onUpdateStyleSurface: (SurfacePackRecipe) -> Unit = {},
-    onResetStyleSurface: () -> Unit = {},
     onDynamicColorToggle: (Boolean) -> Unit,
     onAvatarSurgeToggle: (Boolean) -> Unit,
     onMessageAnimationToggle: (Boolean) -> Unit,
@@ -138,18 +119,9 @@ private fun PreferenceVisualScreenContent(
         title = stringResource(R.string.settings_group_visual),
         onBack = onBack,
     ) {
-        VisualEnvironmentGroup(
-            colorMode = colorMode,
-            onColorModeSelect = onColorModeSelect,
-        )
         VisualStyleSection(
             styleKitId = styleKitId,
-            activeSurfaceRecipe = activeSurfaceRecipe,
-            isSurfaceCustomized = isSurfaceCustomized,
             onStyleKitSelect = onStyleKitSelect,
-            onSurfacePresetSelect = onSurfacePresetSelect,
-            onUpdateStyleSurface = onUpdateStyleSurface,
-            onResetStyleSurface = onResetStyleSurface,
         )
         VisualColorGroup(
             dynamicColor = dynamicColor,

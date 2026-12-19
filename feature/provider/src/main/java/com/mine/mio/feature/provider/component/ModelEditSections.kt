@@ -5,10 +5,13 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +28,7 @@ import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.PlainToggleRow
 import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.component.SegmentedMultiChoiceRow
+import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.component.modalityLabel
 import com.mine.mio.core.designsystem.component.modelTypeLabel
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
@@ -32,30 +36,33 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DEFAULT_CONTEXT_TOKENS
-import com.mine.mio.core.model.ModelInfo
-import com.mine.mio.core.model.nativeWebSearch
-import com.mine.mio.core.model.nativeWebSearchEnabled
-import com.mine.mio.core.model.withNativeWebSearchEnabled
-import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.Modality
+import com.mine.mio.core.model.ModelInfo
+import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderKind
-import com.mine.mio.core.model.VideoInputFormat
-import com.mine.mio.core.model.VideoInputMode
-import com.mine.mio.core.model.availableVideoInputFormat
-import com.mine.mio.core.model.resolveVideoInput
-import com.mine.mio.core.model.videoInputMode
-import com.mine.mio.core.model.withVideoInputMode
 import com.mine.mio.core.model.SAMPLING_TEMPERATURE_MAX
 import com.mine.mio.core.model.SAMPLING_TEMPERATURE_MIN
 import com.mine.mio.core.model.SAMPLING_TOP_P_MAX
 import com.mine.mio.core.model.SAMPLING_TOP_P_MIN
+import com.mine.mio.core.model.VideoInputFormat
+import com.mine.mio.core.model.VideoInputMode
+import com.mine.mio.core.model.availableVideoInputFormat
+import com.mine.mio.core.model.nativeWebSearch
+import com.mine.mio.core.model.nativeWebSearchEnabled
+import com.mine.mio.core.model.resolveVideoInput
+import com.mine.mio.core.model.videoInputMode
+import com.mine.mio.core.model.withNativeWebSearchEnabled
+import com.mine.mio.core.model.withVideoInputMode
 import com.mine.mio.feature.provider.ModelEditUiState
 import com.mine.mio.feature.provider.R
+import java.util.Locale
 
 private val CopyIconSize = 20.dp
+private const val SubDividerAlpha = 0.45f
 
-// 模型编辑页表单体：基本区 + CHAT 专属参数区；类型始终可改，编辑态 ID 只读（灰态 + 可横滑 + 一键复制）。
+// 模型编辑页「基本配置」表单体：统一收口为 SheetDetailSection 圆角卡片（基本信息 / 对话参数双列网格 / 多模态与能力）；
+// 类型始终可改，编辑态 ID 只读（灰态 + 可横滑 + 一键复制）。
 @Composable
 internal fun ModelEditContent(
     state: ModelEditUiState,
@@ -69,12 +76,14 @@ internal fun ModelEditContent(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
+            .padding(
+                top = LocalSettingsTabsTopInset.current + Dimens.spacingL,
+                bottom = Dimens.segmentTabClearance,
+            ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
-        SectionLabel(stringResource(R.string.model_section_basic))
-        // 模型 ID 与显示名一律不给示例（用户令：不允许举例模型——报什么名就填什么名）
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        SheetDetailSection(stringResource(R.string.model_section_basic)) {
+            // 模型 ID 与显示名一律不给示例（报什么名就填什么名）
             ModelIdField(
                 wireId = model.wireId,
                 locked = state.isEdit,
@@ -85,43 +94,66 @@ internal fun ModelEditContent(
                 value = model.name,
                 onValueChange = onNameChange,
             )
+            SectionSubDivider()
+            ModelTypeSelector(
+                model = model,
+                providerKind = state.providerKind,
+                onDraftChange = onDraftChange,
+            )
         }
-        ModelTypeSelector(
-            model = model,
-            providerKind = state.providerKind,
-            onDraftChange = onDraftChange,
-        )
+
         if (model.type == ModelType.CHAT) {
-            SectionLabel(stringResource(R.string.model_section_chat))
-            // 数值参数组内紧挨 8dp，区块之间保持 16dp
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                ContextTokensField(model = model, onDraftChange = onDraftChange)
-                SamplingFields(model = model, onDraftChange = onDraftChange)
-                MaxOutputTokensField(model, onDraftChange)
+            SheetDetailSection(stringResource(R.string.model_section_chat)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                ) {
+                    ContextTokensField(
+                        model = model,
+                        onDraftChange = onDraftChange,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MaxOutputTokensField(
+                        model = model,
+                        onDraftChange = onDraftChange,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                SamplingFieldsRow(model = model, onDraftChange = onDraftChange)
             }
-            ModalitySelector(
-                title = stringResource(R.string.model_input_modality_label),
-                selected = model.inputModalities,
-                onToggle = { modality, checked ->
-                    onDraftChange {
-                        it.copy(
-                            inputModalities = if (checked) it.inputModalities + modality
-                            else it.inputModalities - modality,
+
+            SheetDetailSection(stringResource(R.string.model_section_capabilities)) {
+                ModalitySelector(
+                    title = stringResource(R.string.model_input_modality_label),
+                    selected = model.inputModalities,
+                    onToggle = { modality, checked ->
+                        onDraftChange {
+                            it.copy(
+                                inputModalities = if (checked) it.inputModalities + modality
+                                else it.inputModalities - modality,
+                            )
+                        }
+                    },
+                )
+                if (state.canUseImageUrls) {
+                    SectionSubDivider()
+                    ImageInputSelector(state.useImageUrls, onImageUrlsChange)
+                }
+                state.provider?.let { provider ->
+                    if (provider.availableVideoInputFormat() != null) {
+                        SectionSubDivider()
+                        VideoInputSelector(provider, model, onDraftChange)
+                    }
+                    provider.nativeWebSearch(model.wireId)?.let { search ->
+                        SectionSubDivider()
+                        PlainToggleRow(
+                            label = stringResource(R.string.model_native_web_search, search.label),
+                            checked = model.nativeWebSearchEnabled,
+                            onCheckedChange = { enabled ->
+                                onDraftChange { it.withNativeWebSearchEnabled(enabled) }
+                            },
                         )
                     }
-                },
-            )
-            if (state.canUseImageUrls) {
-                ImageInputSelector(state.useImageUrls, onImageUrlsChange)
-            }
-            state.provider?.let { provider ->
-                VideoInputSelector(provider, model, onDraftChange)
-                provider.nativeWebSearch(model.wireId)?.let { search ->
-                    PlainToggleRow(
-                        label = stringResource(R.string.model_native_web_search, search.label),
-                        checked = model.nativeWebSearchEnabled,
-                        onCheckedChange = { enabled -> onDraftChange { it.withNativeWebSearchEnabled(enabled) } },
-                    )
                 }
             }
         }
@@ -166,7 +198,7 @@ private fun ModelIdField(
 @Composable
 private fun ImageInputSelector(useUrl: Boolean, onSelect: (Boolean) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        SectionLabel(stringResource(R.string.model_image_input_mode))
+        FieldSubLabel(stringResource(R.string.model_image_input_mode))
         SegmentedChoiceRow(
             options = listOf(false, true),
             selected = useUrl,
@@ -186,6 +218,7 @@ private fun ImageInputSelector(useUrl: Boolean, onSelect: (Boolean) -> Unit) {
 private fun ContextTokensField(
     model: ModelInfo,
     onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     EditorTextField(
         label = stringResource(R.string.model_context_tokens_label),
@@ -193,13 +226,18 @@ private fun ContextTokensField(
         onValueChange = { input ->
             onDraftChange { it.copy(contextTokens = input.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0) }
         },
+        modifier = modifier,
         placeholder = stringResource(R.string.model_context_tokens_placeholder, DEFAULT_CONTEXT_TOKENS),
         keyboardType = KeyboardType.Number,
     )
 }
 
 @Composable
-private fun MaxOutputTokensField(model: ModelInfo, onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit) {
+private fun MaxOutputTokensField(
+    model: ModelInfo,
+    onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     EditorTextField(
         label = stringResource(R.string.model_max_output_tokens_label),
         value = model.maxOutputTokens?.toString().orEmpty(),
@@ -209,48 +247,56 @@ private fun MaxOutputTokensField(model: ModelInfo, onDraftChange: ((ModelInfo) -
                 onDraftChange { it.copy(maxOutputTokens = value) }
             }
         },
+        modifier = modifier,
         placeholder = stringResource(R.string.model_sampling_placeholder),
         keyboardType = KeyboardType.Number,
     )
 }
 
-// 模型级采样双件：小数输入，留空 = 关闭（不进请求体）；越界红框提示区间（两键量程不同，各自校验）。
-// supportingText 必须传 null（不是空串）——M3 只要非 null 就保留支持文本插槽，空串会白撑一段底部空白，
-// 导致「温度→Top P」的视觉间距大于「上下文窗口→温度」。
+// 模型级采样双件并排：小数输入，留空 = 关闭（不进请求体）；越界红框提示区间。
+// supportingText 仅在报错时传非空串，避免空串撑出底部多余留白。
 @Composable
-private fun SamplingFields(
+private fun SamplingFieldsRow(
     model: ModelInfo,
     onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit,
 ) {
     val rangeError = stringResource(R.string.model_sampling_out_of_range)
     val temperatureError = inputError(model.temperature, SAMPLING_TEMPERATURE_MIN..SAMPLING_TEMPERATURE_MAX, rangeError)
-    EditorTextField(
-        label = stringResource(R.string.model_temperature_label),
-        value = model.temperature?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "",
-        onValueChange = { input ->
-            onDraftChange { it.copy(temperature = input.filterDecimal()) }
-        },
-        placeholder = stringResource(R.string.model_sampling_placeholder),
-        keyboardType = KeyboardType.Decimal,
-        isError = temperatureError != null,
-        supportingText = temperatureError,
-    )
     val topPError = inputError(model.topP, SAMPLING_TOP_P_MIN..SAMPLING_TOP_P_MAX, rangeError)
-    EditorTextField(
-        label = stringResource(R.string.model_top_p_label),
-        value = model.topP?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "",
-        onValueChange = { input ->
-            onDraftChange { it.copy(topP = input.filterDecimal()) }
-        },
-        placeholder = stringResource(R.string.model_sampling_placeholder),
-        keyboardType = KeyboardType.Decimal,
-        isError = topPError != null,
-        supportingText = topPError,
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+    ) {
+        EditorTextField(
+            label = stringResource(R.string.model_temperature_label),
+            value = model.temperature?.let { String.format(Locale.US, "%.2f", it) } ?: "",
+            onValueChange = { input ->
+                onDraftChange { it.copy(temperature = input.filterDecimal()) }
+            },
+            modifier = Modifier.weight(1f),
+            placeholder = stringResource(R.string.model_sampling_placeholder),
+            keyboardType = KeyboardType.Decimal,
+            isError = temperatureError != null,
+            supportingText = temperatureError,
+        )
+        EditorTextField(
+            label = stringResource(R.string.model_top_p_label),
+            value = model.topP?.let { String.format(Locale.US, "%.2f", it) } ?: "",
+            onValueChange = { input ->
+                onDraftChange { it.copy(topP = input.filterDecimal()) }
+            },
+            modifier = Modifier.weight(1f),
+            placeholder = stringResource(R.string.model_sampling_placeholder),
+            keyboardType = KeyboardType.Decimal,
+            isError = topPError != null,
+            supportingText = topPError,
+        )
+    }
 }
 
 // 只放行数字与小数点；解析失败 = null = 关闭（草稿值即库值，非法态不阻断输入只标红）
-private fun String.filterDecimal(): Float? = filter { it.isDigit() || it == '.' }.takeIf { it.isNotBlank() }?.toFloatOrNull()
+private fun String.filterDecimal(): Float? =
+    filter { it.isDigit() || it == '.' }.takeIf { it.isNotBlank() }?.toFloatOrNull()
 
 // 越界报错：值在场但超出量程 = 红框；null/合法 = 无提示
 private fun inputError(value: Float?, range: ClosedFloatingPointRange<Float>, rangeError: String): String? {
@@ -266,7 +312,7 @@ private fun ModelTypeSelector(
     onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        SectionLabel(stringResource(R.string.model_type_label))
+        FieldSubLabel(stringResource(R.string.model_type_label))
         SegmentedChoiceRow(
             options = providerKind.modelTypes(),
             selected = model.type,
@@ -284,7 +330,7 @@ private fun ModalitySelector(
     onToggle: (Modality, Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        SectionLabel(title)
+        FieldSubLabel(title)
         SegmentedMultiChoiceRow(
             // AUDIO 仅语音页使用，聊天模型编辑不暴露
             options = listOf(Modality.TEXT, Modality.IMAGE),
@@ -304,7 +350,7 @@ private fun VideoInputSelector(
     val format = provider.availableVideoInputFormat() ?: return
     val selected = model.videoInputMode(provider)
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        SectionLabel(stringResource(R.string.model_video_input))
+        FieldSubLabel(stringResource(R.string.model_video_input))
         SegmentedChoiceRow(
             options = VideoInputMode.entries,
             selected = selected,
@@ -331,11 +377,16 @@ private fun VideoInputSelector(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun SectionSubDivider() {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SubDividerAlpha))
+}
+
+@Composable
+private fun FieldSubLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.textColors.secondary,
     )
 }
 
