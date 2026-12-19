@@ -7,6 +7,7 @@ import {
   ModalDialog,
   StatusBanner,
 } from "@/designsystem";
+import { useClientScope } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { SessionAutomationTab } from "./SessionAutomationTab";
@@ -49,6 +50,7 @@ export function SessionConfigModal({
   onChangeThinking,
 }: SessionConfigModalProps) {
   const client = useNodeStore((s) => s.client);
+  const clientScope = useClientScope(client);
   const activeSessionId = useChatStore((s) => s.activeSessionId);
   const activeWorkspaceId = useChatStore((s) => s.activeWorkspaceId);
   const draftConfigByWorkspace = useChatStore((s) => s.draftConfigByWorkspace);
@@ -65,7 +67,9 @@ export function SessionConfigModal({
   useEffect(() => {
     setNotice(null);
     setError(null);
-  }, [openTab]);
+    setResetting(false);
+    setPromoting(false);
+  }, [openTab, client]);
 
   function handleStatus(n: string | null, e?: string | null) {
     setNotice(n);
@@ -74,32 +78,41 @@ export function SessionConfigModal({
 
   async function handleResetDefault() {
     if (resetting) return;
+    if (!activeSessionId) {
+      setError(null);
+      resetDraftToWorkspaceDefault();
+      setNotice("已恢复当前工作区默认配置");
+      return;
+    }
+    const scope = clientScope.begin();
+    if (!scope) return;
     setResetting(true);
     setError(null);
     try {
-      if (!activeSessionId) {
-        resetDraftToWorkspaceDefault();
-        setNotice("已恢复当前工作区默认配置");
-      } else if (client) {
-        const res = await resetSessionConfig(client);
+      const res = await resetSessionConfig(scope.client);
+      scope.apply(() => {
         if (res) setNotice("已恢复当前工作区默认配置");
         else setError(useChatStore.getState().bannerError || "恢复工作区默认配置失败");
-      }
+      });
     } finally {
-      setResetting(false);
+      scope.apply(() => setResetting(false));
     }
   }
 
   async function handlePromoteWorkspaceDefault() {
-    if (!client || activeSessionId || promoting || draftOverrideCount === 0) return;
+    if (activeSessionId || promoting || draftOverrideCount === 0) return;
+    const scope = clientScope.begin();
+    if (!scope) return;
     setPromoting(true);
     setError(null);
     try {
-      const ok = await promoteDraftToWorkspaceDefault(client);
-      if (ok) setNotice("已设为当前工作区默认配置");
-      else setError(useChatStore.getState().bannerError || "设为工作区默认失败");
+      const ok = await promoteDraftToWorkspaceDefault(scope.client);
+      scope.apply(() => {
+        if (ok) setNotice("已设为当前工作区默认配置");
+        else setError(useChatStore.getState().bannerError || "设为工作区默认失败");
+      });
     } finally {
-      setPromoting(false);
+      scope.apply(() => setPromoting(false));
     }
   }
 
