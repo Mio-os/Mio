@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { InstalledPlugin, PluginSettingSpec } from "@/api/configTypes";
 import { extractPluginSettings } from "@/api/pluginAdapter";
 import {
@@ -9,6 +9,7 @@ import {
   TextInput,
   Button,
 } from "@/designsystem";
+import { useClientScope } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -24,6 +25,7 @@ interface PluginConfigPanelProps {
  */
 export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPanelProps) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
   const assistants = useChatStore((s) => s.assistants);
   const sessions = useChatStore((s) => s.sessions);
 
@@ -34,43 +36,58 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
   const [saving, setSaving] = useState(false);
 
   const pluginId = plugin.manifest.id;
+  const pluginIdRef = useRef(pluginId);
+  pluginIdRef.current = pluginId;
   const schemaSpecs: PluginSettingSpec[] =
     plugin.parsedSettings ?? extractPluginSettings(plugin.manifest);
 
   useEffect(() => {
-    if (!client) return;
-    let cancelled = false;
+    scope.invalidateChannel("load");
+    setValues({});
     setNewKey("");
     setNewVal("");
     setRevealedSecrets({});
-    client
-      .getPluginConfig(pluginId)
+    setSaving(false);
+    const run = scope.beginChannel("load");
+    if (!run) return;
+    const targetPluginId = pluginId;
+    run.client
+      .getPluginConfig(targetPluginId)
       .then((map) => {
-        if (!cancelled) setValues(map);
+        if (run.isCurrent() && pluginIdRef.current === targetPluginId) {
+          setValues(map);
+        }
       })
       .catch((e) => {
-        if (!cancelled) {
+        if (run.isCurrent() && pluginIdRef.current === targetPluginId) {
           setValues({});
           onError(e instanceof Error ? e.message : String(e));
         }
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [client, pluginId, onError]);
+  }, [client, scope, pluginId, onError]);
 
   async function saveKey(key: string, value: string) {
-    if (!client || !pluginId || !key.trim()) return;
+    const run = scope.begin();
+    if (!run || !pluginId || !key.trim()) return;
+    const targetPluginId = pluginId;
+    const trimmedKey = key.trim();
+    const isStillActive = () => run.isCurrent() && pluginIdRef.current === targetPluginId;
     setSaving(true);
     try {
-      await client.setPluginConfig(pluginId, key.trim(), value);
-      const next = await client.getPluginConfig(pluginId);
+      await run.client.setPluginConfig(targetPluginId, trimmedKey, value);
+      if (!isStillActive()) return;
+      const next = await run.client.getPluginConfig(targetPluginId);
+      if (!isStillActive()) return;
       setValues(next);
-      onNotice(`已保存配置项：${key.trim()}`);
+      onNotice(`已保存配置项：${trimmedKey}`);
     } catch (e) {
-      onError(e instanceof Error ? e.message : String(e));
+      if (isStillActive()) {
+        onError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      setSaving(false);
+      if (isStillActive()) {
+        setSaving(false);
+      }
     }
   }
 
