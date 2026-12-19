@@ -1,6 +1,6 @@
 //! 按 `pluginId` 严格隔离的持久化 KV 存储（强制 `validate_plugin_id` 防目录穿越、单插件 512 KiB 总限额、原子落盘）。
 
-use crate::store_fs::validate_plugin_id;
+use crate::store_fs::{atomic_write_bytes, read_to_string_bounded, validate_plugin_id};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -33,7 +33,7 @@ impl PluginKvStore {
         let Ok(p) = self.kv_path(plugin_id) else {
             return BTreeMap::new();
         };
-        fs::read_to_string(&p)
+        read_to_string_bounded(&p, (MAX_KV_TOTAL_BYTES as u64).saturating_mul(2))
             .ok()
             .and_then(|raw| serde_json::from_str(&raw).ok())
             .unwrap_or_default()
@@ -49,12 +49,7 @@ impl PluginKvStore {
                 MAX_KV_TOTAL_BYTES
             ));
         }
-        if let Some(parent) = p.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        let tmp = p.with_extension("json.tmp");
-        fs::write(&tmp, encoded.as_bytes()).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &p).map_err(|e| e.to_string())
+        atomic_write_bytes(&p, encoded.as_bytes())
     }
 
     pub fn get(&self, plugin_id: &str, key: &str) -> Option<String> {

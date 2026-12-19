@@ -381,9 +381,12 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
         })
         .await
         .map_err(|e| format!("校验插件入口路径任务失败：{e}"))??;
-        let script = tokio::fs::read_to_string(&entry_path)
-            .await
-            .map_err(|e| format!("读取插件脚本失败（{}）：{e}", entry_path.display()))?;
+        let script = tokio::task::spawn_blocking(move || {
+            crate::store_fs::read_to_string_bounded(&entry_path, 8 * 1024 * 1024)
+                .map_err(|e| format!("读取插件脚本失败（{}）：{e}", entry_path.display()))
+        })
+        .await
+        .map_err(|e| format!("读取插件脚本任务失败：{e}"))??;
         self.invoke_script_handler(&script, handler, args, config, opts)
             .await
     }

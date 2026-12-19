@@ -544,7 +544,7 @@ impl PluginStore {
 
     fn raw_config_values(&self, id: &str) -> HashMap<String, String> {
         let path = self.data_root.join(id).join("config.json");
-        fs::read_to_string(path)
+        crate::store_fs::read_to_string_bounded(&path, crate::store_fs::MAX_PLUGIN_TEXT_FILE_BYTES)
             .ok()
             .and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default()
@@ -591,7 +591,7 @@ impl PluginStore {
         let mut map = self.raw_config_values(id);
         map.insert(key.to_string(), value);
         let json = serde_json::to_string_pretty(&map).map_err(|e| e.to_string())?;
-        fs::write(dir.join("config.json"), json).map_err(|e| e.to_string())
+        crate::store_fs::atomic_write_bytes(&dir.join("config.json"), json.as_bytes())
     }
 
     pub fn read_ui_asset(&self, id: &str, rel_path: &str) -> Result<(Vec<u8>, &'static str), String> {

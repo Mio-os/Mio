@@ -186,19 +186,33 @@ impl ToolOutputSpillStore {
         let safe_sid = sanitize_seg(session_id);
         let safe_id = sanitize_seg(spill_id);
         let path = self.root.join(safe_sid).join(format!("{safe_id}.txt"));
+        let max_bytes = self.max_total_bytes.max(16 * 1024 * 1024);
+        let meta = fs::metadata(&path).ok()?;
+        if !meta.is_file() || meta.len() > max_bytes {
+            return None;
+        }
         let raw = fs::read_to_string(path).ok()?;
-        let chars: Vec<char> = raw.chars().collect();
-        let total_chars = chars.len();
+        let total_chars = raw.chars().count();
         let total_lines = raw.lines().count();
         let (start, end) = if let Some(tail) = tail_chars.filter(|&v| v > 0) {
             let s = total_chars.saturating_sub(tail);
             (s, total_chars)
         } else {
             let s = offset_chars.min(total_chars);
-            let e = (s + limit_chars).min(total_chars);
+            let e = s.saturating_add(limit_chars).min(total_chars);
             (s, e)
         };
-        let content: String = chars[start..end].iter().collect();
+        let start_byte = raw
+            .char_indices()
+            .nth(start)
+            .map(|(idx, _)| idx)
+            .unwrap_or(raw.len());
+        let end_byte = raw
+            .char_indices()
+            .nth(end)
+            .map(|(idx, _)| idx)
+            .unwrap_or(raw.len());
+        let content = raw[start_byte..end_byte].to_string();
         Some(SpillSlice {
             spill_id: spill_id.to_string(),
             offset_chars: start,
@@ -389,6 +403,27 @@ mod tests {
         assert!(!res.is_error, "unexpected error: {}", res.text);
         assert!(res.text.contains("chars 0..23"), "got: {}", res.text);
         assert!(res.text.contains("HEADER_START_1234567890"), "got: {}", res.text);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn read_saturates_overflowing_limit_and_slices_multibyte_utf8() {
+        let root = std::env::temp_dir().join(format!("mio-spill-utf8-{}", Uuid::new_v4()));
+        let store = ToolOutputSpillStore::open(&root);
+        let payload = format!("甲乙🚀丙丁{}", "z".repeat(33_000));
+        let (spill_id_opt, _) = store.maybe_spill("s1", "shell", &payload).expect("should spill");
+        let spill_id = spill_id_opt.expect("spill file written");
+
+        let slice = store
+            .read("s1", &spill_id, 1, 3, None)
+            .expect("multibyte slice");
+        assert_eq!(slice.content, "乙🚀丙");
+
+        let saturated = store
+            .read("s1", &spill_id, 2, usize::MAX, None)
+            .expect("overflowing limit must saturate");
+        assert!(saturated.content.starts_with("🚀丙丁"));
+        assert!(!saturated.has_more);
         let _ = fs::remove_dir_all(&root);
     }
 }
