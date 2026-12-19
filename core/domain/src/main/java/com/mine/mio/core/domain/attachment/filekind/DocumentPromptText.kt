@@ -43,24 +43,33 @@ object DocumentPromptText {
     private data class Rendered(val text: String, val videoMime: String?)
 
     private fun inline(file: File, fileName: String): String {
-        if (file.length() <= INLINE_CAP_BYTES) {
-            val body = runCatching { file.readText() }.getOrElse { return "[ERROR: 读取文件失败]" }
-            return template(fileName, body)
+        val probeCap = INLINE_CAP_BYTES + 1
+        val (head, overflowed) = runCatching {
+            file.inputStream().use { stream ->
+                val buf = ByteArray(probeCap)
+                var offset = 0
+                while (offset < buf.size) {
+                    val read = stream.read(buf, offset, buf.size - offset)
+                    if (read < 0) break
+                    offset += read
+                }
+                if (offset > INLINE_CAP_BYTES) {
+                    buf.copyOf(INLINE_CAP_BYTES) to true
+                } else {
+                    (if (offset == buf.size) buf else buf.copyOf(offset)) to false
+                }
+            }
+        }.getOrElse { return "[ERROR: 读取文件失败]" }
+
+        val text = String(head, Charsets.UTF_8)
+        if (!overflowed) {
+            return template(fileName, text)
         }
         // 超帽：只内联开头（截断可能切在多字节字符中间，尾部变替换符——有尾注说明，可接受）
-        val head = file.inputStream().use { stream ->
-            val buf = ByteArray(INLINE_CAP_BYTES)
-            var offset = 0
-            while (offset < buf.size) {
-                val read = stream.read(buf, offset, buf.size - offset)
-                if (read < 0) break
-                offset += read
-            }
-            if (offset == buf.size) buf else buf.copyOf(offset)
-        }
-        val note = "\n\n（文件共 ${FileFormats.fmtBytes(file.length())}，超出内联上限 " +
+        val actualSize = maxOf(file.length(), INLINE_CAP_BYTES.toLong() + 1L)
+        val note = "\n\n（文件共 ${FileFormats.fmtBytes(actualSize)}，超出内联上限 " +
             "${FileFormats.fmtBytes(INLINE_CAP_BYTES.toLong())}，仅内联开头部分）"
-        return template(fileName, String(head, Charsets.UTF_8) + note)
+        return template(fileName, text + note)
     }
 
     // 与旧 readDocumentText 模板逐字一致（单行内容形态）；显式拼接不做 trimIndent——

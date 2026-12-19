@@ -281,14 +281,40 @@ class ManagedNodeRuntime(
 
         fun probeNodeVersion(binary: File): String? = try {
             val proc = ProcessBuilder(binary.absolutePath, "-v").redirectErrorStream(true).start()
-            val finished = proc.waitFor(5, TimeUnit.SECONDS)
-            if (!finished) {
-                proc.destroyForcibly()
-                null
-            } else if (proc.exitValue() != 0) {
-                null
-            } else {
-                proc.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText().trim().lineSequence().firstOrNull() }
+            try {
+                runCatching { proc.outputStream.close() }
+                val out = java.io.ByteArrayOutputStream(256)
+                val reader = Thread {
+                    runCatching {
+                        val buf = ByteArray(1024)
+                        var captured = 0
+                        proc.inputStream.use { input ->
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                val keep = minOf(n, 64 * 1024 - captured)
+                                if (keep > 0) {
+                                    out.write(buf, 0, keep)
+                                    captured += keep
+                                }
+                            }
+                        }
+                    }
+                }.apply { isDaemon = true; start() }
+                val finished = proc.waitFor(5, TimeUnit.SECONDS)
+                if (!finished) {
+                    proc.destroyForcibly()
+                    null
+                } else {
+                    reader.join(1_000L)
+                    if (proc.exitValue() != 0) {
+                        null
+                    } else {
+                        String(out.toByteArray(), Charsets.UTF_8).trim().lineSequence().firstOrNull()
+                    }
+                }
+            } finally {
+                if (proc.isAlive) proc.destroyForcibly()
             }
         } catch (_: Throwable) {
             null

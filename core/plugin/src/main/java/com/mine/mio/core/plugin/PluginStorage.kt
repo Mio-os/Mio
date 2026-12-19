@@ -103,7 +103,12 @@ class PluginStorage(private val dataRoot: File) {
 
     private fun readMap(file: File): Map<String, String> {
         if (!file.isFile) return emptyMap()
-        return runCatching { json.decodeFromString(mapSerializer, file.readText()) }.getOrDefault(emptyMap())
+        return runCatching {
+            val raw = file.inputStream().use {
+                String(com.mine.mio.core.model.readStreamBounded(it, 8 * 1024 * 1024, "插件存储文件"), Charsets.UTF_8)
+            }
+            json.decodeFromString(mapSerializer, raw)
+        }.getOrDefault(emptyMap())
     }
 
     private fun writeMap(file: File, map: Map<String, String>) {
@@ -112,7 +117,7 @@ class PluginStorage(private val dataRoot: File) {
 
     private fun writeTextAtomically(file: File, text: String) {
         file.parentFile?.mkdirs()
-        val tmp = File(file.parentFile, "${file.name}.tmp")
+        val tmp = File(file.parentFile, "${file.name}.tmp-${java.util.UUID.randomUUID()}")
         try {
             tmp.writeText(text)
             try {

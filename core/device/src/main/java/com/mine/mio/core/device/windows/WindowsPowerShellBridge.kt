@@ -66,12 +66,12 @@ class ProcessWindowsScriptRunner(
                     val stderrBuf = StringBuilder()
                     val outThread = Thread {
                         runCatching {
-                            proc.inputStream.bufferedReader(StandardCharsets.UTF_8).use { stdoutBuf.append(it.readText()) }
+                            stdoutBuf.append(readBoundedAndDrain(proc.inputStream, MAX_OUTPUT_BYTES))
                         }
                     }.apply { isDaemon = true; start() }
                     val errThread = Thread {
                         runCatching {
-                            proc.errorStream.bufferedReader(StandardCharsets.UTF_8).use { stderrBuf.append(it.readText()) }
+                            stderrBuf.append(readBoundedAndDrain(proc.errorStream, MAX_OUTPUT_BYTES))
                         }
                     }.apply { isDaemon = true; start() }
 
@@ -96,6 +96,25 @@ class ProcessWindowsScriptRunner(
             }
         }
 
+    private fun readBoundedAndDrain(stream: java.io.InputStream, maxBytes: Int): String {
+        val out = java.io.ByteArrayOutputStream(minOf(maxBytes, 16 * 1024))
+        val buf = ByteArray(8 * 1024)
+        var captured = 0
+        stream.use { input ->
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (n == 0) continue
+                val keep = minOf(n, maxBytes - captured)
+                if (keep > 0) {
+                    out.write(buf, 0, keep)
+                    captured += keep
+                }
+            }
+        }
+        return String(out.toByteArray(), StandardCharsets.UTF_8)
+    }
+
     private fun killTree(proc: Process) {
         runCatching { proc.toHandle().descendants().forEach { runCatching { it.destroyForcibly() } } }
         runCatching { proc.destroyForcibly() }
@@ -113,5 +132,9 @@ class ProcessWindowsScriptRunner(
             .replace("&amp;", "&")
             .trim()
         return errorMatches.ifBlank { raw }
+    }
+
+    companion object {
+        private const val MAX_OUTPUT_BYTES = 4 * 1024 * 1024
     }
 }
