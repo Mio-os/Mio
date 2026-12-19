@@ -1,0 +1,52 @@
+# Android 同进程 Rust JNI 桥接与双端远端同步层（按功能文件簇映射）
+
+> **状态**：CANONICAL · **最后核对**：2026-12-20 · **覆盖范围**：Rust / Android / Desktop
+
+本篇按**功能文件簇**梳理 Rust 单核如何通过 `mio-ffi` 同进程直嵌进 Android App 并反向回调宿主机原生能力，以及 Android `core:remote` 与 Desktop `src/api + src/store` 如何经单一 `/api/v1/*` + `/api/v1/events` SSE 协议完成多节点路由、断线续传与状态投影。
+
+---
+
+## 1. Android 同进程直嵌 Rust 与 JNI 反向插头桥簇
+
+解决的问题：**Android 端彻底取消旧 JVM 后端核与独立子进程，改为在主进程内直嵌 `libmio_ffi.so`**，Rust 真核需要访问 Android 硬件密钥链、多标签 WebView、无障碍/Shizuku、PRoot 容器、宿主机目录浏览、图片编解码与闹钟唤醒时，经统一 JSON 信封反向回调 Kotlin 宿主插头。
+
+```mermaid
+flowchart LR
+    App["Android App (MioApp + RustEmbeddedRuntime)"] -->|"JNI nativeStartServer"| FFI["mio-ffi (lib.rs + android_jni.rs)"]
+    FFI -->|"句柄表 (免疫 ARM64 TBI 负指针)"| Server["mio-server (127.0.0.1:0 或 0.0.0.0:port)"]
+    Server -->|"PlatformAdapters 异步 trait"| PlatRs["core-rs/platforms/android (*_bridge.rs)"]
+    PlatRs -->|"spawn_blocking -> JniBridgeDispatcher.call()"| BridgeKt["AndroidRustHostBridge.dispatch(domain, op, payloadJson)"]
+    BridgeKt --> Plugs["Keystore / WebView / Device / PRoot / LinuxEnv / HostFS / Media / Wakeup"]
+```
+
+| 层级 | 文件簇 | 职责与核心安全/稳定性边界 |
+|---|---|---|
+| **Rust FFI 入口** | [mio-ffi/src/lib.rs](../../core-rs/crates/mio-ffi/src/lib.rs) · [mio-ffi/src/android_jni.rs](../../core-rs/crates/mio-ffi/src/android_jni.rs) | `EmbeddedMioServer` 生命周期托管（Drop 优雅停机零僵尸线程）；单调正整数句柄表 `ACTIVE_SERVERS` 免疫 Android 11+ ARM64 Scudo TBI 顶字节负指针；每次 JNI 回调包 `with_local_frame(16)` 并清理挂起 Java 异常防局部引用表溢出 |
+| **Rust Android 平台插头** | [lib.rs](../../core-rs/platforms/android/src/lib.rs) · [browser_bridge.rs](../../core-rs/platforms/android/src/browser_bridge.rs) · [device_bridge.rs](../../core-rs/platforms/android/src/device_bridge.rs) · [host_fs_bridge.rs](../../core-rs/platforms/android/src/host_fs_bridge.rs) · [linux_env_bridge.rs](../../core-rs/platforms/android/src/linux_env_bridge.rs) · [sandbox_bridge.rs](../../core-rs/platforms/android/src/sandbox_bridge.rs) · [tools_bridge.rs](../../core-rs/platforms/android/src/tools_bridge.rs) | 按域将 `PlatformAdapters` + `KeyProtector` 请求经 `tokio::task::spawn_blocking` 序列化为 `BridgeEnvelope { ok, data, error }` 下发 JNI，绝不阻塞 Tokio 工作线程 |
+| **Kotlin 宿主桥与启动器** | [MioRustNative.kt](../../platform/android/rustcore/src/main/java/com/mine/mio/platform/rustcore/MioRustNative.kt) · [RustEmbeddedRuntime.kt](../../platform/android/rustcore/src/main/java/com/mine/mio/platform/rustcore/RustEmbeddedRuntime.kt) · [AndroidRustHostBridge.kt](../../platform/android/rustcore/src/main/java/com/mine/mio/platform/rustcore/AndroidRustHostBridge.kt) | 单例锁保护启停、接收 `onTrimMemory` 转发 Rust `shrink_memory`；`decodeStartServerResult` 免疫 null/脏 JSON；`dispatch` 统一按 `domain` 路由并把所有业务错误折为 `{"ok":false,"error":...}` |
+| **Kotlin 分域桥接实现** | [AndroidKeystoreProtector.kt](../../platform/android/rustcore/src/main/java/com/mine/mio/platform/rustcore/AndroidKeystoreProtector.kt) · [AndroidBrowserHostBridge.kt](../../platform/android/rustcore/src/main/java/com/mine/mio/platform/rustcore/AndroidBrowserHostBridge.kt) · [AndroidHostFsBridge.kt](../../platform/android/rustcore/src/main/java/com/mine/mio/platform/rustcore/AndroidHostFsBridge.kt) · [AndroidLinuxEnvBridge.kt](../../platform/android/rustcore/src/main/java/com/mine/mio/platform/rustcore/AndroidLinuxEnvBridge.kt) · [AndroidProotSandboxBridge.kt](../../platform/android/rustcore/src/main/java/com/mine/mio/platform/rustcore/AndroidProotSandboxBridge.kt) · [AndroidMediaAndToolsHostBridge.kt](../../platform/android/rustcore/src/main/java/com/mine/mio/platform/rustcore/AndroidMediaAndToolsHostBridge.kt) | 硬件 Keystore AES-256-GCM 密钥保护、多标签 WebView 12 工具直通、256 KiB UTF-8 码点截断的 PRoot/ADB 执行、宿主机目录浏览与图片编码/定时唤醒 |
+
+---
+
+## 2. Android `core:remote` 路由、SSE 与状态同步簇
+
+解决的问题：**将全部本机回环与远端节点收敛为同一套 `MioApi` 端口实现**，支持毫秒级切节点、L2 磁盘 SWR 秒开、断线 `Last-Event-ID` 无损续传与 5 域并发快照防覆盖。
+
+| 文件簇 | 职责与核心机制 | 关键不变量 |
+|---|---|---|
+| [BackendRouter.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/BackendRouter.kt) · [BackendRouterState.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/BackendRouterState.kt) · [SwitchablePortFactory.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/SwitchablePortFactory.kt) · [SwitchableSpecialPorts.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/SwitchableSpecialPorts.kt) · [RemoteMioClientFactory.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteMioClientFactory.kt) | 统一维护当前活跃节点与热切换代理端口（UI 层无感知切换本机/远端节点）；冷启动同步从 `RemoteNodeSnapshotStore` 注水首帧 | 纯内存临界区一律 `synchronized(stateLock)` 禁 `runBlocking { Mutex }`；订阅方经单条 `collectLatest` 响应切换 |
+| [RemoteHttpClient.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteHttpClient.kt) · [ServerEventStream.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/ServerEventStream.kt) · [RemoteFlowTelemetrySource.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteFlowTelemetrySource.kt) | 统一 Bearer 鉴权/流式上传（`writeTo` 取消抛 `IOException` 禁 `ensureActive()`）、节点唯一 `/events` SSE（按订阅者隔离队列 + `MAX_SUBSCRIBER_QUEUE = 2048` 溢出折叠 + 指数退避 `500ms→8s`）与外挂 `/flow/stream` 示波器订阅（含取消 TOCTOU 复检、空行复位 `event:` 与 EOF 冲刷） | 心跳 `seq = 0` 绝不覆写 `lastSeq`；共享 `OkHttpClient` 单例严禁在测试清理调用 `dispatcher.executorService.shutdown()` |
+| [RemoteSessionHub.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteSessionHub.kt) · [RemotePartsReconstructor.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemotePartsReconstructor.kt) · [RemoteFlowRegistry.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteFlowRegistry.kt) · [RemoteNodeSnapshotStore.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteNodeSnapshotStore.kt) | 5 域（`interactions`/`pendingQueue`/`todos`/`permission`/`liveState`）单调版本号护航快照合并防旧响应倒灌；单点解码 `DisplayPartsDelta` 热扇出并在 `stream.close()` `finally` 原子关闭全部订阅者通道；按 `nodeId` 隔离 L2 磁盘 SWR 快照 | 严禁在冷 Flow `mapNotNull` 重复调 `applyDelta`；`RemoteCachedFlow` 按活跃订阅计数仅淘汰空闲槽 |
+| [RemoteCoreRepositories.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteCoreRepositories.kt) · [RemoteAssetRepositories.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteAssetRepositories.kt) · [RemoteKnowledgeMediaRepositories.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteKnowledgeMediaRepositories.kt) · [RemoteOpsAndPluginRepositories.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteOpsAndPluginRepositories.kt) · [RemotePlatformRepositories.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemotePlatformRepositories.kt) · [RemoteVoiceAndCreationRepositories.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteVoiceAndCreationRepositories.kt) · [RemoteRuntimeFacades.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteRuntimeFacades.kt) | 分域实现 `core:domain` 全部 Repository 契约并订阅对应 `InvalidateScopes` 自动静默刷新 | 所有 `catch` 必须重抛 `CancellationException` 并输出 `MineLog.w` 诊断日志 |
+
+---
+
+## 3. Desktop / Web 传输与 Zustand Store 文件簇
+
+解决的问题：**全站唯一网络入口 + 按域拆分的 Zustand 状态机，实现与 Android 100% 同构的多节点隔离、SSE 增量补丁与三层工作区配置**。
+
+| 文件簇 | 职责与核心机制 | 关键不变量 |
+|---|---|---|
+| [httpTransport.ts](../../desktop/src/api/httpTransport.ts) · [httpMioClient.ts](../../desktop/src/api/httpMioClient.ts) · [httpMioMediaOps.ts](../../desktop/src/api/httpMioMediaOps.ts) · [httpMioP1Ops.ts](../../desktop/src/api/httpMioP1Ops.ts) · [partPatch.ts](../../desktop/src/api/partPatch.ts) · [sessionGoal.ts](../../desktop/src/api/sessionGoal.ts) | 全站唯一 `fetch()` 入口（受桌面门禁 `fetchLeaks` 锁死）；人类可读错误解析 `MioApiError`；`getOptionalJson` 严格仅吞 404/501；`subscribeSse`/`subscribeNamedSse` 支持批内 `aborted` 中断、EOF 尾帧冲刷、`reader.cancel()` 释放与可中止指数退避 | 除 `httpTransport.ts` 与 `webAuth.ts` 外全站禁直接 `fetch()`；心跳帧禁覆写 `Last-Event-ID` |
+| [chatStore.ts](../../desktop/src/store/chatStore.ts) · [chatServerEvents.ts](../../desktop/src/store/chatServerEvents.ts) · [chatSnapshotSync.ts](../../desktop/src/store/chatSnapshotSync.ts) · [chatStreamLifecycle.ts](../../desktop/src/store/chatStreamLifecycle.ts) · [chatMessageActions.ts](../../desktop/src/store/chatMessageActions.ts) · [chatSessionActions.ts](../../desktop/src/store/chatSessionActions.ts) · [chatSessionConfigActions.ts](../../desktop/src/store/chatSessionConfigActions.ts) · [chatWorkspaceActions.ts](../../desktop/src/store/chatWorkspaceActions.ts) · [chatTimelineActions.ts](../../desktop/src/store/chatTimelineActions.ts) · [chatTimelineMerge.ts](../../desktop/src/store/chatTimelineMerge.ts) | 按职责垂直切分的聊天核心状态与动作：单轨消息乐观更新/回滚、三层工作区/草稿配置隔离、`PartPatch` 流式合成、失败回合重试横幅隔离 | `getWorkspaceConfig` 强失败不毒化缓存；切/删工作区与在途发送校验工作区+节点代次 |
+| [pageCacheStore.ts](../../desktop/src/store/pageCacheStore.ts) · [flowTapStore.ts](../../desktop/src/store/flowTapStore.ts) · [observerStore.ts](../../desktop/src/store/observerStore.ts) · [assistantAvatar.ts](../../desktop/src/shared/media/assistantAvatar.ts) | 按 `nodeId` 隔离的页面 SWR 缓存与 `scopeRev` 失效通知；实时示波器流归约；带单调 `avatarCacheEpoch` 守卫的角色头像 `ObjectURL` 缓存 | 切节点清缓存推进 `avatarCacheEpoch`，在飞头像返回晚到严禁创建孤儿 `ObjectURL` |
