@@ -13,7 +13,6 @@ use mio_llm::multimodal::{
 use mio_llm::LlmClient;
 use mio_model::{invalidate_scopes, ServerEvent, VideoAccessDto, VideoTaskDto};
 use std::collections::HashMap;
-use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -411,9 +410,9 @@ async fn finish_video_download(
     }
     match downloaded {
         Ok(bytes) if !bytes.is_empty() => {
-            let _ = fs::create_dir_all(&deps.videos_dir);
+            let _ = tokio::fs::create_dir_all(&deps.videos_dir).await;
             let out_path = deps.videos_dir.join(format!("{task_id}.mp4"));
-            if let Err(e) = fs::write(&out_path, &bytes) {
+            if let Err(e) = tokio::fs::write(&out_path, &bytes).await {
                 update_video_state_if_current(
                     deps,
                     task_id,
@@ -429,9 +428,15 @@ async fn finish_video_download(
                 return;
             }
             let (duration_ms, width, height) = if let Some(ref codec) = deps.media_codec {
-                match codec.inspect_video(&out_path) {
+                let codec_bg = codec.clone();
+                let path_bg = out_path.clone();
+                let inspected = tokio::task::spawn_blocking(move || codec_bg.inspect_video(&path_bg))
+                    .await
+                    .ok()
+                    .flatten();
+                match inspected {
                     Some(info) if !info.readable => {
-                        let _ = fs::remove_file(&out_path);
+                        let _ = tokio::fs::remove_file(&out_path).await;
                         update_video_state_if_current(
                             deps,
                             task_id,
@@ -452,7 +457,7 @@ async fn finish_video_download(
             } else {
                 let looks_mp4 = bytes.len() >= 12 && &bytes[4..8] == b"ftyp";
                 if !looks_mp4 && bytes.starts_with(b"<") {
-                    let _ = fs::remove_file(&out_path);
+                    let _ = tokio::fs::remove_file(&out_path).await;
                     update_video_state_if_current(
                         deps,
                         task_id,
@@ -589,6 +594,7 @@ fn update_video_state_if_current(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn mk_deps(task_id: &str, phase: &str) -> (VideoWorkerDeps, Arc<CancellationToken>, PathBuf) {
         let dir = std::env::temp_dir().join(format!("mio-vid-wrk-{}", uuid::Uuid::new_v4()));
