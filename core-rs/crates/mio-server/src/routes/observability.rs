@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const DEFAULT_LOG_LIMIT: usize = 2000;
+const MAX_LOG_LIMIT: usize = 5000;
 
 /// 活体数据流探针（Flow Tap）、会话轨迹日志与网络抓包路由：
 /// - `GET /api/v1/flow/snapshot?sessionId=...`
@@ -126,7 +127,7 @@ async fn read_session_logs(
     Path(session_id): Path<String>,
     Query(query): Query<SessionLogQuery>,
 ) -> Response {
-    let limit = query.limit.unwrap_or(DEFAULT_LOG_LIMIT);
+    let limit = query.limit.unwrap_or(DEFAULT_LOG_LIMIT).min(MAX_LOG_LIMIT);
     let trace = state.kernel.trace().clone();
     match tokio::task::spawn_blocking(move || trace.read_tail(&session_id, limit)).await {
         Ok(events) => Json(events).into_response(),
@@ -151,8 +152,9 @@ async fn page_session_logs_before(
     Json(body): Json<SessionLogPageRequestDto>,
 ) -> Response {
     let trace = state.kernel.trace().clone();
+    let limit = body.limit.min(MAX_LOG_LIMIT);
     match tokio::task::spawn_blocking(move || {
-        trace.page_before(&session_id, body.before.as_ref(), body.limit)
+        trace.page_before(&session_id, body.before.as_ref(), limit)
     })
     .await
     {
