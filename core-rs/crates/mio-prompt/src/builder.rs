@@ -1,8 +1,10 @@
-use crate::compression::ChainWindow;
+use crate::history::{
+    history_from_timeline, history_from_timeline_for_target, HistoryReplayContext,
+};
 use crate::macro_engine::{MacroChatMessage, MacroContext, MacroEngine};
 use crate::preset::{ChatHistoryLine, DefaultPresetFactory, PresetExpander, PresetTrace};
-use mio_llm::{NativeBlock, PromptImage, PromptMessage, PromptVideo, ToolCall};
-use mio_model::{Assistant, ChatMessage, ChatMessagePart, ChatRole, ProviderType, TavernPreset};
+use mio_llm::{BlockKind, NativeBlock, PromptImage, PromptMessage, PromptVideo, ToolCall};
+use mio_model::{Assistant, ChatMessage, TavernPreset};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
@@ -84,6 +86,7 @@ pub struct PipelineMessage {
     pub tool_call_id: Option<String>,
     pub tool_name: Option<String>,
     pub native_blocks: Vec<NativeBlock>,
+    pub block_order: Vec<BlockKind>,
 }
 
 #[derive(Debug, Clone)]
@@ -116,7 +119,7 @@ impl PipelineResult {
                 tool_name: m.tool_name.clone(),
                 reasoning: m.reasoning.clone(),
                 native_blocks: m.native_blocks.clone(),
-                ..PromptMessage::default()
+                block_order: m.block_order.clone(),
             })
             .collect()
     }
@@ -215,6 +218,7 @@ impl PromptBuilder {
                     tool_call_id: m.tool_call_id,
                     tool_name: m.tool_name,
                     native_blocks: m.native_blocks,
+                    block_order: m.block_order,
                 })
                 .collect();
             (mapped, expanded.trace)
@@ -238,6 +242,7 @@ impl PromptBuilder {
                     tool_call_id: h.tool_call_id,
                     tool_name: h.tool_name,
                     native_blocks: h.native_blocks,
+                    block_order: h.block_order,
                 });
             }
             (out, Vec::new())
@@ -303,262 +308,21 @@ impl PromptBuilder {
         }
     }
 
-    /// 把 `mio-db` 聊天时间线转换为 `ChatHistoryLine`：
-    /// 原生回放历史 `Tool` 调用与配对 `role: tool` 结果、保留 `Thinking.signature` 专有块及 `A2ui` 卡片摘要。
+    /// 把 `mio-db` 聊天时间线转换为 `ChatHistoryLine`（默认兼容路径，委托 `history.rs`）。
     pub fn history_from_timeline(
         chain: &[ChatMessage],
         thinking_passback: bool,
     ) -> Vec<ChatHistoryLine> {
-        let window = ChainWindow::prompt_window(chain);
-        let mut out: Vec<ChatHistoryLine> = Vec::with_capacity(window.len());
-        for msg in window {
-            if msg.role == ChatRole::User {
-                let mut texts: Vec<String> = Vec::new();
-                let mut images = Vec::new();
-                let mut videos = Vec::new();
-                for part in &msg.parts {
-                    match part {
-                        ChatMessagePart::Text { content } => texts.push(content.clone()),
-                        ChatMessagePart::Summary { content, .. } => texts.push(content.clone()),
-                        ChatMessagePart::Image { url } => images.push(PromptImage {
-                            url: url.clone(),
-                            mime_type: None,
-                            base64_data: None,
-                        }),
-                        ChatMessagePart::Document { url, file_name }
-                            if file_name.to_ascii_lowercase().ends_with(".mp4")
-                                || url.to_ascii_lowercase().ends_with(".mp4") =>
-                        {
-                            videos.push(PromptVideo {
-                                url: url.clone(),
-                                mime: "video/mp4".to_string(),
-                            });
-                        }
-                        ChatMessagePart::Document { url, file_name } => {
-                            texts.push(render_document_part_for_prompt(url, file_name));
-                        }
-                        _ => {}
-                    }
-                }
-                out.push(ChatHistoryLine {
-                    role: "user".to_string(),
-                    content: texts.join("\n"),
-                    images,
-                    videos,
-                    ..ChatHistoryLine::default()
-                });
-                continue;
-            }
-
-            // Assistant 消息：按分段顺序原生回放 Thinking(+signature)、Text、Tool(assistant tool_calls + role:tool 结果)、A2ui
-            let mut seg_texts: Vec<String> = Vec::new();
-            let mut seg_reasoning = String::new();
-            let mut seg_native: Vec<NativeBlock> = Vec::new();
-            let mut seg_images: Vec<PromptImage> = Vec::new();
-            let mut seg_videos: Vec<PromptVideo> = Vec::new();
-            let mut pending_calls: Vec<ToolCall> = Vec::new();
-            let mut pending_results: Vec<(String, String, String)> = Vec::new();
-            let mut tool_seq = 0usize;
-
-            let flush_tool_batch = |out: &mut Vec<ChatHistoryLine>,
-                                    seg_texts: &mut Vec<String>,
-                                    seg_reasoning: &mut String,
-                                    seg_native: &mut Vec<NativeBlock>,
-                                    seg_images: &mut Vec<PromptImage>,
-                                    seg_videos: &mut Vec<PromptVideo>,
-                                    pending_calls: &mut Vec<ToolCall>,
-                                    pending_results: &mut Vec<(String, String, String)>| {
-                if pending_calls.is_empty() {
-                    return;
-                }
-                out.push(ChatHistoryLine {
-                    role: "assistant".to_string(),
-                    content: std::mem::take(seg_texts).join("\n"),
-                    reasoning: std::mem::take(seg_reasoning),
-                    images: std::mem::take(seg_images),
-                    videos: std::mem::take(seg_videos),
-                    tool_calls: std::mem::take(pending_calls),
-                    native_blocks: std::mem::take(seg_native),
-                    ..ChatHistoryLine::default()
-                });
-                for (cid, tname, res_text) in std::mem::take(pending_results) {
-                    out.push(ChatHistoryLine {
-                        role: "tool".to_string(),
-                        content: res_text,
-                        tool_call_id: Some(cid),
-                        tool_name: Some(tname),
-                        ..ChatHistoryLine::default()
-                    });
-                }
-            };
-
-            for part in &msg.parts {
-                match part {
-                    ChatMessagePart::Tool {
-                        name,
-                        arguments,
-                        content,
-                        tool_call_id,
-                        ..
-                    } => {
-                        tool_seq += 1;
-                        let cid = tool_call_id
-                            .as_deref()
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .map(ToOwned::to_owned)
-                            .unwrap_or_else(|| format!("hist_{}_{}", msg.id, tool_seq));
-                        let args_map = serde_json::from_str::<serde_json::Value>(arguments)
-                            .ok()
-                            .and_then(|v| v.as_object().cloned())
-                            .unwrap_or_default();
-                        pending_calls.push(ToolCall {
-                            id: cid.clone(),
-                            name: name.clone(),
-                            arguments: args_map,
-                            thought_signature: None,
-                        });
-                        pending_results.push((cid, name.clone(), content.clone()));
-                    }
-                    other => {
-                        if !pending_calls.is_empty() {
-                            flush_tool_batch(
-                                &mut out,
-                                &mut seg_texts,
-                                &mut seg_reasoning,
-                                &mut seg_native,
-                                &mut seg_images,
-                                &mut seg_videos,
-                                &mut pending_calls,
-                                &mut pending_results,
-                            );
-                        }
-                        match other {
-                            ChatMessagePart::Text { content } => seg_texts.push(content.clone()),
-                            ChatMessagePart::Summary { content, .. } => {
-                                seg_texts.push(content.clone());
-                            }
-                            ChatMessagePart::Thinking {
-                                content, signature, ..
-                            } if thinking_passback => {
-                                if !seg_reasoning.is_empty() {
-                                    seg_reasoning.push('\n');
-                                }
-                                seg_reasoning.push_str(content);
-                                if let Some(sig) =
-                                    signature.as_deref().map(str::trim).filter(|s| !s.is_empty())
-                                {
-                                    let mut payload = serde_json::Map::new();
-                                    payload.insert(
-                                        "type".to_string(),
-                                        serde_json::Value::String("thinking".to_string()),
-                                    );
-                                    payload.insert(
-                                        "thinking".to_string(),
-                                        serde_json::Value::String(content.clone()),
-                                    );
-                                    payload.insert(
-                                        "signature".to_string(),
-                                        serde_json::Value::String(sig.to_string()),
-                                    );
-                                    seg_native.push(NativeBlock {
-                                        protocol: ProviderType::Claude,
-                                        payload,
-                                    });
-                                }
-                            }
-                            ChatMessagePart::Image { url } => seg_images.push(PromptImage {
-                                url: url.clone(),
-                                mime_type: None,
-                                base64_data: None,
-                            }),
-                            ChatMessagePart::Document { url, file_name }
-                                if file_name.to_ascii_lowercase().ends_with(".mp4")
-                                    || url.to_ascii_lowercase().ends_with(".mp4") =>
-                            {
-                                seg_videos.push(PromptVideo {
-                                    url: url.clone(),
-                                    mime: "video/mp4".to_string(),
-                                });
-                            }
-                            ChatMessagePart::Document { url, file_name } => {
-                                seg_texts.push(render_document_part_for_prompt(url, file_name));
-                            }
-                            ChatMessagePart::Deliverable {
-                                description, path, ..
-                            } => {
-                                seg_texts.push(format!("[交付文件: {description} ({path})]"));
-                            }
-                            ChatMessagePart::A2ui { raw } => {
-                                let preview: String = raw.trim().chars().take(400).collect();
-                                if !preview.is_empty() {
-                                    seg_texts.push(format!("[交互卡片 A2UI: {preview}]"));
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-
-            if !pending_calls.is_empty() {
-                flush_tool_batch(
-                    &mut out,
-                    &mut seg_texts,
-                    &mut seg_reasoning,
-                    &mut seg_native,
-                    &mut seg_images,
-                    &mut seg_videos,
-                    &mut pending_calls,
-                    &mut pending_results,
-                );
-            }
-            if !seg_texts.is_empty()
-                || !seg_reasoning.is_empty()
-                || !seg_native.is_empty()
-                || !seg_images.is_empty()
-                || !seg_videos.is_empty()
-                || out.last().is_none_or(|m| m.role != "tool")
-            {
-                out.push(ChatHistoryLine {
-                    role: "assistant".to_string(),
-                    content: seg_texts.join("\n"),
-                    reasoning: seg_reasoning,
-                    images: seg_images,
-                    videos: seg_videos,
-                    native_blocks: seg_native,
-                    ..ChatHistoryLine::default()
-                });
-            }
-        }
-        out
+        history_from_timeline(chain, thinking_passback)
     }
-}
 
-fn render_document_part_for_prompt(url: &str, file_name: &str) -> String {
-    const MAX_DOC_CHARS: usize = 12_000;
-    let local_str = mio_llm::util::strip_file_uri(url);
-    let path = std::path::Path::new(&local_str);
-    if path.is_file() {
-        if let Ok(bytes) = std::fs::read(path) {
-            if let Ok(text) = std::str::from_utf8(&bytes) {
-                let trimmed = text.trim();
-                if !trimmed.is_empty() {
-                    let count = trimmed.chars().count();
-                    let body: String = trimmed.chars().take(MAX_DOC_CHARS).collect();
-                    let suffix = if count > MAX_DOC_CHARS {
-                        "\n...(文档较长已截断，完整内容可用工作区文件工具读取)"
-                    } else {
-                        ""
-                    };
-                    return format!(
-                        "<attached_document name=\"{file_name}\" path=\"{local_str}\">\n{body}{suffix}\n</attached_document>"
-                    );
-                }
-            }
-        }
+    /// 带目标协议/渠道/模型精确身份校验的时间线回放（自动剥离异源 `NativeState` 与跨模型签名）。
+    pub fn history_from_timeline_for_target(
+        chain: &[ChatMessage],
+        ctx: &HistoryReplayContext,
+    ) -> Vec<ChatHistoryLine> {
+        history_from_timeline_for_target(chain, ctx)
     }
-    format!("[附件文档: {file_name} (路径: {local_str})]")
 }
 
 fn squash(msgs: Vec<PipelineMessage>) -> Vec<PipelineMessage> {

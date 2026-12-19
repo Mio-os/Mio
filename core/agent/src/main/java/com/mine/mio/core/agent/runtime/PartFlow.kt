@@ -57,7 +57,13 @@ internal fun bindToolCalls(parts: MutableList<ChatMessagePart>, calls: List<Tool
         }.takeIf { it >= 0 } ?: parts.indexOfFirst {
             it is ChatMessagePart.Tool && it.running && it.toolCallId == null
         }
-        val bound = ChatMessagePart.Tool(call.name, arguments = call.arguments.toString(), running = true, toolCallId = call.id)
+        val bound = ChatMessagePart.Tool(
+            call.name,
+            arguments = call.arguments.toString(),
+            running = true,
+            toolCallId = call.id,
+            thoughtSignature = call.thoughtSignature,
+        )
         if (index >= 0) parts[index] = bound else parts.add(bound)
     }
 }
@@ -98,6 +104,7 @@ suspend fun runToolRound(
             arguments = call.arguments.toString(),
             // 服务商原样调用 id：跨任务回传时 tool_use↔tool_result 的配对键
             toolCallId = call.id,
+            thoughtSignature = call.thoughtSignature,
         )
         val placeholderIndex = parts.indexOfFirst { it is ChatMessagePart.Tool && it.toolCallId == call.id && it.running }
             .takeIf { it >= 0 }

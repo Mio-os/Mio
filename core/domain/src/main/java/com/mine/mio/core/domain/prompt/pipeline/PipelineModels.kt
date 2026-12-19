@@ -2,6 +2,7 @@ package com.mine.mio.core.domain.prompt.pipeline
 
 import com.mine.mio.core.domain.prompt.memory.MemoryPools
 import com.mine.mio.core.domain.prompt.preset.PresetExpander
+import com.mine.mio.core.model.BlockKind
 import com.mine.mio.core.model.NativeBlock
 import com.mine.mio.core.model.PromptImage
 import com.mine.mio.core.model.PromptVideo
@@ -54,6 +55,7 @@ data class HistorySegment(
     val toolName: String? = null,
     val nativeBlocks: List<NativeBlock> = emptyList(),
     val reasoning: String = "",
+    val blockOrder: List<BlockKind> = emptyList(),
 )
 
 // 历史消息：segments/reasoning/thinkingSignatures 一律透传不改写。

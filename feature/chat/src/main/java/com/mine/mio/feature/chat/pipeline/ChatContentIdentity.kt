@@ -20,7 +20,7 @@ sealed interface PartKey {
     data class Attachment(val uri: String, val ordinal: Int) : PartKey
     // 生成物 / 音频 / 其它非文本分片（按类型 + 稳定标识锚定）
     data class Media(val kind: String, val id: String, val ordinal: Int) : PartKey
-    // 流式阶段尚未出现可见字符的暂态空白正文（不占用 Body 序位，避免结算剥离导致后续移位）
+    // 流式阶段尚未出现可见字符的暂态空白正文或 NativeState（不占用可见序位，避免增删导致后续移位）
     data class TransientBlank(val rawIndex: Int) : PartKey
 }
 
@@ -85,6 +85,7 @@ object PartKeyMapper {
                     val ord = mediaCounts.merge("hook:$id", 1, Int::plus)!! - 1
                     PartKey.Media("hook", id, ord)
                 }
+                is ChatMessagePart.NativeState -> PartKey.TransientBlank(rawIndex)
             }
             result += key to part
         }

@@ -3,12 +3,20 @@ package com.mine.mio.core.network.chat
 import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
 import com.mine.mio.core.model.DialectProfile
+import com.mine.mio.core.model.NativeBlock
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.PromptMessage
+import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.ReportedTokens
+import com.mine.mio.core.model.ServerStateMode
+import com.mine.mio.core.model.StreamTransportKind
 import com.mine.mio.core.model.SystemRoleMode
+import com.mine.mio.core.model.ThinkingSummariesMode
+import com.mine.mio.core.model.ThinkingWireMode
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.ToolDefinition
+import java.net.URLEncoder
 import com.mine.mio.core.network.transport.Auth
 import com.mine.mio.core.network.transport.Endpoint
 import com.mine.mio.core.network.util.deepMerge
@@ -28,6 +36,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 // 仅解析 GA steps / step.* / interaction.created / interaction.completed；完整续传与取消在 Wave 5 落地。
 internal object GeminiInteractionsStreamFormat : ChatStreamFormat {
 
+    private const val ANCHOR_BLOCK_INDEX = Int.MAX_VALUE
+
     override val supportsPreParsedFrame: Boolean get() = true
 
     override fun buildRequest(request: ChatStreamRequest): Request {
@@ -43,30 +53,94 @@ internal object GeminiInteractionsStreamFormat : ChatStreamFormat {
             .build()
     }
 
+    internal fun buildResumeStreamRequest(
+        provider: Provider,
+        profile: DialectProfile,
+        interactionId: String,
+        lastEventId: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): Request {
+        val base = Endpoint.url(provider).trimEnd('/')
+        val idEnc = URLEncoder.encode(interactionId.trim(), "UTF-8")
+        val evEnc = URLEncoder.encode(lastEventId.trim(), "UTF-8")
+        val url = if (evEnc.isEmpty()) "$base/$idEnc?stream=true" else "$base/$idEnc?stream=true&last_event_id=$evEnc"
+        return Request.Builder()
+            .url(url)
+            .apply { Auth.headersForProfile(provider, profile).forEach { (k, v) -> addHeader(k, v) } }
+            .apply { extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
+            .addHeader("Accept", "text/event-stream")
+            .get()
+            .build()
+    }
+
+    internal fun buildCancelRequest(
+        provider: Provider,
+        profile: DialectProfile,
+        interactionId: String,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): Request {
+        val base = Endpoint.url(provider).trimEnd('/')
+        val idEnc = URLEncoder.encode(interactionId.trim(), "UTF-8")
+        return Request.Builder()
+            .url("$base/$idEnc/cancel")
+            .apply { Auth.headersForProfile(provider, profile).forEach { (k, v) -> addHeader(k, v) } }
+            .apply { extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
+            .addHeader("Content-Type", "application/json")
+            .post("{}".toRequestBody(jsonMediaType()))
+            .build()
+    }
+
     private fun body(request: ChatStreamRequest, profile: DialectProfile): String {
         val partitioned = partitionLeadingSystem(request.messages)
         val useSearch = request.nativeWebSearch == NativeWebSearch.GEMINI
+        val useServerState = profile.supportsServerState && profile.serverStateMode == ServerStateMode.ChainedIfEligible
+        val resume = request.serverStateResume?.takeIf { useServerState }
+        val convSlice = if (resume != null) {
+            val deltaStart = partitioned.conversation.indexOfLast { it.message.role == "assistant" }
+                .let { if (it >= 0) it + 1 else 0 }
+            partitioned.conversation.drop(deltaStart)
+        } else {
+            partitioned.conversation
+        }
         return buildJsonObject {
             put("model", request.modelId.removePrefix("models/"))
-            put("stream", request.stream)
+            if (profile.transport != StreamTransportKind.WebSocket) put("stream", request.stream)
+            put("store", useServerState)
+            if (resume != null) put("previous_interaction_id", resume.previousId)
             if (partitioned.leadingSystem.isNotEmpty()) {
                 val sysKey = if (profile.systemRoleMode == SystemRoleMode.SystemInstruction) "system_instruction" else "system_input"
                 put(sysKey, partitioned.leadingSystem)
             }
-            put("input", buildInputArray(partitioned.conversation))
-            if (useSearch || request.tools.isNotEmpty()) put("tools", buildToolsArray(useSearch, request.tools))
-            if (request.maxTokens != null || request.temperature != null || request.topP != null) {
-                put("generation_config", buildJsonObject {
-                    request.maxTokens?.let { put("max_output_tokens", it) }
-                    request.temperature?.let { put("temperature", it) }
-                    request.topP?.let { put("top_p", it) }
-                })
+            put("input", buildInputArray(convSlice))
+            val useUrlCtx = profile.enableUrlContext
+            val useCodeExec = profile.enableCodeExecution
+            if (useSearch || useUrlCtx || useCodeExec || request.tools.isNotEmpty()) {
+                put("tools", buildToolsArray(useSearch, useUrlCtx, useCodeExec, request.tools))
             }
+            val genCfg = buildJsonObject {
+                request.maxTokens?.let { put("max_output_tokens", it) }
+                request.temperature?.let { put("temperature", it) }
+                request.topP?.let { put("top_p", it) }
+                if (profile.thinkingWireMode != ThinkingWireMode.Omit && profile.thinkingWireMode != ThinkingWireMode.ExplicitDisabled) {
+                    put("thinking_summaries", if (profile.thinkingSummaries == ThinkingSummariesMode.Auto) "auto" else "none")
+                } else if (profile.thinkingWireMode == ThinkingWireMode.ExplicitDisabled) {
+                    put("thinking_level", "minimal")
+                    put("thinking_summaries", "none")
+                }
+            }
+            if (genCfg.isNotEmpty()) put("generation_config", genCfg)
         }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
     }
 
-    private fun buildToolsArray(useSearch: Boolean, tools: List<ToolDefinition>): JsonArray = buildJsonArray {
+    private fun buildToolsArray(
+        useSearch: Boolean,
+        useUrlContext: Boolean,
+        useCodeExecution: Boolean,
+        tools: List<ToolDefinition>,
+    ): JsonArray = buildJsonArray {
         if (useSearch) add(buildJsonObject { put("type", "google_search") })
+        if (useUrlContext) add(buildJsonObject { put("type", "url_context") })
+        if (useCodeExecution) add(buildJsonObject { put("type", "code_execution") })
         tools.forEach { tool ->
             add(buildJsonObject {
                 put("type", "function"); put("name", tool.name)
@@ -103,6 +177,7 @@ internal object GeminiInteractionsStreamFormat : ChatStreamFormat {
         message.toolCalls.forEach { tc ->
             add(buildJsonObject {
                 put("type", "function_call"); put("id", tc.id); put("name", tc.name); put("arguments", tc.arguments)
+                tc.thoughtSignature?.takeIf { it.isNotBlank() }?.let { put("thought_signature", it) }
             })
         }
     }
@@ -117,6 +192,7 @@ internal object GeminiInteractionsStreamFormat : ChatStreamFormat {
             val slot = acc.getOrPut(frame.int("index") ?: frame.int("step_index") ?: acc.size) { ToolCallAcc() }
             (item.string("id") ?: item.string("call_id"))?.takeIf { it.isNotBlank() }?.let { slot.id = it }
             item.string("name")?.takeIf { it.isNotBlank() }?.let { slot.name = it }
+            (item.string("thought_signature") ?: item.string("signature"))?.takeIf { it.isNotBlank() }?.let { slot.thoughtSignature = it }
             applyToolArguments(item, slot)
             return
         }
@@ -139,6 +215,30 @@ internal object GeminiInteractionsStreamFormat : ChatStreamFormat {
         val argsText = item["arguments_delta"]?.jsonPrimitiveOrNull?.contentOrNull
             ?: item["arguments"]?.jsonPrimitiveOrNull?.contentOrNull
         if (!argsText.isNullOrEmpty()) slot.arguments.append(argsText)
+    }
+
+    override fun accumulateNativeBlocks(payload: String, acc: MutableMap<Int, NativeBlockAcc>) {
+        parseObject(payload)?.let { accumulateNativeBlocks(it, acc) }
+    }
+
+    override fun accumulateNativeBlocks(frame: JsonObject, acc: MutableMap<Int, NativeBlockAcc>) {
+        val interactionId = (frame.obj("interaction")?.string("id") ?: frame.string("interaction_id"))
+            ?.takeIf { it.isNotBlank() }
+        if (interactionId != null) {
+            val slot = acc.getOrPut(ANCHOR_BLOCK_INDEX) { NativeBlockAcc() }
+            slot.type = "server_state_anchor"
+            slot.signature = buildJsonObject {
+                put("kind", "server_state_anchor")
+                put("remoteId", interactionId)
+            }.toString()
+        }
+    }
+
+    override fun buildNativeBlock(acc: NativeBlockAcc): NativeBlock? {
+        if (acc.type != "server_state_anchor") return null
+        val raw = acc.signature?.takeIf { it.isNotBlank() } ?: return null
+        val payload = parseObject(raw) ?: return null
+        return NativeBlock(ProviderType.GeminiInteractions, payload)
     }
 
     override fun parseDelta(payload: String): List<ChatStreamEvent> =

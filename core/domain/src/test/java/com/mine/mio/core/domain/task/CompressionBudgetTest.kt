@@ -8,8 +8,11 @@ import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.ReplyContextBudget
 import com.mine.mio.core.model.TokenUsage
 import java.io.File
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 // CompressionBudget 契约测试（上下文压缩预算尺子）。
@@ -214,5 +217,30 @@ class CompressionBudgetTest {
             finishedAt = 6_000L,
         )
         assertEquals(1_500, CompressionBudget.historyTokens(afterNextTurn))
+    }
+
+    @Test
+    fun `NativeState 不计入压缩预算且绝不泄露到压缩历史文本`() {
+        val hugeNative = ChatMessagePart.NativeState(
+            protocol = "claude",
+            originProviderId = "p1",
+            originModelId = "claude-sonnet-4-6",
+            payload = buildJsonObject {
+                put("secret", "NATIVE_SECRET_NEVER_LEAK_" + "X".repeat(20_000))
+            },
+            blockOrder = listOf("native", "text"),
+        )
+        val plain = ChatMessage(id = "a1", role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text("你好")))
+        val withNative = plain.copy(parts = listOf(ChatMessagePart.Text("你好"), hugeNative))
+
+        assertEquals(0, CompressionBudget.replayTokens(listOf(hugeNative)))
+        assertEquals(CompressionBudget.replayTokens(plain.parts), CompressionBudget.replayTokens(withNative.parts))
+        assertEquals(
+            CompressionBudget.estimateMessagesTokens(listOf(plain)),
+            CompressionBudget.estimateMessagesTokens(listOf(withNative)),
+        )
+        val rendered = renderHistory(listOf(withNative))
+        assertEquals("[Assistant]: 你好", rendered)
+        assertFalse(rendered.contains("NATIVE_SECRET_NEVER_LEAK"))
     }
 }

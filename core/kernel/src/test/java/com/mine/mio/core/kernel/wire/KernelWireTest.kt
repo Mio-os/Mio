@@ -81,7 +81,14 @@ class KernelWireTest {
         val parts = listOf(
             ChatMessagePart.Thinking("想", createdAt = 5, finishedAt = 9, signature = "sig"),
             ChatMessagePart.Text("文"),
-            ChatMessagePart.Tool("read_file", content = "结果", arguments = """{"x":1}""", running = true, toolCallId = "c1"),
+            ChatMessagePart.Tool(
+                "read_file",
+                content = "结果",
+                arguments = """{"x":1}""",
+                running = true,
+                toolCallId = "c1",
+                thoughtSignature = "gem_sig_roundtrip",
+            ),
             ChatMessagePart.Image("file://a.png"),
             ChatMessagePart.Document("file://a.pdf", "a.pdf"),
             ChatMessagePart.Summary("摘要", "f1", "t1", createdAt = 3),
@@ -89,8 +96,68 @@ class KernelWireTest {
             ChatMessagePart.A2ui("<a2ui-json>[1]</a2ui-json>"),
             ChatMessagePart.McpApp("s1", "create_view", "ui://excalidraw/mcp-app.html", "画板", """{"a":1}""", """{"ok":true}"""),
             ChatMessagePart.Hook("plugin.review", "turn/before", "并行审校", "注入上下文", "completed", 35L, false),
+            ChatMessagePart.NativeState(
+                protocol = "claude",
+                originProviderId = "prov|1",
+                originModelId = "claude-sonnet-4-6",
+                payload = buildJsonObject {
+                    put("type", "thinking")
+                    put("signature", "sig_xyz")
+                },
+                blockOrder = listOf("native", "tool", "text"),
+            ),
         )
         assertRoundtrip(KernelEvent.PartsSnapshot(sid, parts))
+    }
+
+    @Test
+    fun `NativeState 与 Tool thoughtSignature 边界与坏载荷容错`() {
+        val noBlockOrder = ChatMessagePart.NativeState(
+            protocol = "openai_responses",
+            payload = buildJsonObject { put("id", "resp_42") },
+        )
+        val noThoughtSig = ChatMessagePart.Tool(name = "ping", content = "pong")
+        val encoded = KernelWire.encodeParts(listOf(noThoughtSig, noBlockOrder))
+        assertEquals(listOf(noThoughtSig, noBlockOrder), KernelWire.decodeParts(encoded))
+
+        // 显式 null 与缺必填 payload / protocol 的坏 native_state 必须安全跳过不炸
+        val dirtyArray = kotlinx.serialization.json.buildJsonArray {
+            add(
+                buildJsonObject {
+                    put("type", "tool")
+                    put("name", "ping")
+                    put("content", "ok")
+                    put("arguments", "{}")
+                    put("thoughtSignature", kotlinx.serialization.json.JsonNull)
+                },
+            )
+            add(buildJsonObject { put("type", "native_state"); put("protocol", "claude") }) // 缺 payload
+            add(buildJsonObject { put("type", "native_state"); put("payload", buildJsonObject { put("x", 1) }) }) // 缺 protocol
+            add(
+                buildJsonObject {
+                    put("type", "native_state")
+                    put("protocol", "gemini")
+                    put("originProviderId", kotlinx.serialization.json.JsonNull)
+                    put("originModelId", kotlinx.serialization.json.JsonNull)
+                    put("payload", buildJsonObject { put("k", "v") })
+                    put("blockOrder", kotlinx.serialization.json.JsonNull)
+                },
+            )
+        }
+        val decoded = KernelWire.decodeParts(dirtyArray)
+        assertEquals(
+            listOf(
+                ChatMessagePart.Tool(name = "ping", content = "ok", arguments = "{}", thoughtSignature = null),
+                ChatMessagePart.NativeState(
+                    protocol = "gemini",
+                    originProviderId = "",
+                    originModelId = "",
+                    payload = buildJsonObject { put("k", "v") },
+                    blockOrder = null,
+                ),
+            ),
+            decoded,
+        )
     }
 
     @Test

@@ -43,6 +43,9 @@ fun List<ChatMessagePart>.groupMessageParts(): List<MessagePartBlock> {
             // 纯空白正文（工具调用前模型常流一个换行 delta）直接丢弃：不产生空容器、也不打断思考链合并
             is ChatMessagePart.Text if part.content.isBlank() -> Unit
 
+            // 跨轮协议原生状态块对 UI 完全不可见：不产生容器、也不打断思考链合并
+            is ChatMessagePart.NativeState -> Unit
+
             else -> {
                 flush()
                 val entryKey = if (part is ChatMessagePart.WebSearch) nextSearch-- else nextBlock++

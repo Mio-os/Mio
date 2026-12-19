@@ -6,11 +6,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 
-// 将领域 ChatMessagePart 无损映射为插件可见的脱敏分片 DTO（覆盖全部 10 类消息分片，绝不静默丢弃）。
+// 将领域 ChatMessagePart 映射为插件可见的脱敏分片 DTO（NativeState 属跨轮协议内部态，向插件隐身返回 null）。
 internal object PluginMessagePartMapper {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
-    fun toDto(part: ChatMessagePart): PluginMessagePartDto = when (part) {
+    fun toDto(part: ChatMessagePart): PluginMessagePartDto? = when (part) {
         is ChatMessagePart.Text -> PluginMessagePartDto(
             type = "text",
             content = part.content,
@@ -75,5 +75,6 @@ internal object PluginMessagePartMapper {
             running = part.running,
             meta = runCatching { json.encodeToJsonElement(part) as? JsonObject }.getOrNull(),
         )
+        is ChatMessagePart.NativeState -> null
     }
 }

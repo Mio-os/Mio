@@ -1,11 +1,13 @@
 use crate::format::{ChatStreamFormat, HttpRequestSpec};
+use crate::headers::auth_headers_for_profile;
 use crate::types::{ChatStreamEvent, ChatStreamRequest, PromptMessage, ReportedTokens, TokenUsage};
 use crate::util::{
-    auth_headers, deep_merge_json, encode_image_inline, encode_videos_for_format, json_i64,
-    json_str, partition_leading_system, stream_end, without_reserved_keys, ToolCallAcc,
+    deep_merge_json, encode_image_inline, encode_videos_for_format, json_i64, json_str,
+    partition_leading_system, stream_end, without_reserved_keys, ToolCallAcc,
 };
 use mio_model::{
-    provider_catalog, provider_native_web_search_allows_tools, NativeWebSearch, VideoInputFormat,
+    provider_catalog, provider_native_web_search_allows_tools, DialectProfile, NativeWebSearch,
+    ThinkingWireMode, VideoInputFormat,
 };
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -22,7 +24,8 @@ impl ChatStreamFormat for GeminiFormat {
     }
 
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
-        let mut headers = auth_headers(&request.provider);
+        let profile = request.effective_profile();
+        let mut headers = auth_headers_for_profile(&request.provider, &profile);
         for (k, v) in &request.extra_headers {
             if !k.trim().is_empty() {
                 headers.push((k.clone(), v.clone()));
@@ -54,10 +57,18 @@ impl ChatStreamFormat for GeminiFormat {
         let allow_tools = !use_search
             || provider_native_web_search_allows_tools(&request.provider, &request.model_id);
         let has_tools = allow_tools && !request.tools.is_empty();
-        if use_search || has_tools {
+        let use_url_ctx = profile.enable_url_context;
+        let use_code_exec = profile.enable_code_execution;
+        if use_search || has_tools || use_url_ctx || use_code_exec {
             let mut tools_arr = Vec::new();
             if use_search {
                 tools_arr.push(json!({ "google_search": {} }));
+            }
+            if use_url_ctx {
+                tools_arr.push(json!({ "url_context": {} }));
+            }
+            if use_code_exec {
+                tools_arr.push(json!({ "code_execution": {} }));
             }
             if has_tools {
                 let decls: Vec<Value> = request
@@ -117,7 +128,8 @@ impl ChatStreamFormat for GeminiFormat {
         body.insert("generationConfig".into(), Value::Object(gen_cfg));
 
         let filtered = request.extra_body.as_ref().map(without_reserved_keys);
-        let merged = deep_merge_json(body, filtered.as_ref());
+        let mut merged = deep_merge_json(body, filtered.as_ref());
+        enforce_gemini_thinking_xor(&mut merged, &profile, is_gemini3_plus);
 
         HttpRequestSpec {
             url,
@@ -298,6 +310,83 @@ impl ChatStreamFormat for GeminiFormat {
             }
             .to_usage(),
         )
+    }
+}
+
+/// 强制 Gemini `thinkingBudget`（2.5 系）与 `thinkingLevel`（3+/4 系，含 `"xhigh"`）严格 XOR，
+/// 且 `ThinkingWireMode::Omit` 绝不误发 `includeThoughts: true`。
+fn enforce_gemini_thinking_xor(
+    body: &mut Map<String, Value>,
+    profile: &DialectProfile,
+    is_gemini3_plus: bool,
+) {
+    let Some(gen_cfg) = body.get_mut("generationConfig").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let explicit_mode = profile.preset_id.is_some()
+        || !matches!(profile.thinking_wire_mode, ThinkingWireMode::Omit);
+    match profile.thinking_wire_mode {
+        ThinkingWireMode::Omit if explicit_mode => {
+            gen_cfg.remove("thinkingConfig");
+            return;
+        }
+        ThinkingWireMode::ExplicitDisabled => {
+            if is_gemini3_plus {
+                gen_cfg.insert(
+                    "thinkingConfig".into(),
+                    json!({ "thinkingLevel": "minimal", "includeThoughts": false }),
+                );
+            } else {
+                gen_cfg.insert(
+                    "thinkingConfig".into(),
+                    json!({ "thinkingBudget": 0, "includeThoughts": false }),
+                );
+            }
+            return;
+        }
+        _ => {}
+    }
+
+    let Some(tc) = gen_cfg.get_mut("thinkingConfig").and_then(Value::as_object_mut) else {
+        if let (ThinkingWireMode::LegacyBudget, Some(budget)) =
+            (profile.thinking_wire_mode, profile.thinking_budget_tokens)
+        {
+            gen_cfg.insert(
+                "thinkingConfig".into(),
+                json!({ "thinkingBudget": budget, "includeThoughts": true }),
+            );
+        }
+        return;
+    };
+
+    let has_level = tc.contains_key("thinkingLevel");
+    let has_budget = tc.contains_key("thinkingBudget");
+    match profile.thinking_wire_mode {
+        ThinkingWireMode::LegacyBudget => {
+            tc.remove("thinkingLevel");
+            if !tc.contains_key("thinkingBudget") {
+                if let Some(budget) = profile.thinking_budget_tokens {
+                    tc.insert("thinkingBudget".into(), json!(budget));
+                }
+            }
+        }
+        ThinkingWireMode::Level => {
+            tc.remove("thinkingBudget");
+        }
+        _ if has_level && has_budget => {
+            if is_gemini3_plus {
+                tc.remove("thinkingBudget");
+            } else {
+                tc.remove("thinkingLevel");
+            }
+        }
+        _ => {}
+    }
+    // 若 thinkingConfig 已空，或显式方言剥离后仅余裸 includeThoughts，则整块移除防部分模型 400
+    let only_bare_include_thoughts =
+        tc.len() == 1 && tc.contains_key("includeThoughts") && profile.preset_id.is_some();
+    if tc.is_empty() || only_bare_include_thoughts {
+        gen_cfg.remove("thinkingConfig");
     }
 }
 

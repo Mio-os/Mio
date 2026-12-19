@@ -132,7 +132,7 @@ private fun hasOnlyTrailingEmptyAssistants(messages: List<ChatMessage>, afterInd
     if (afterIndex >= messages.lastIndex) return true
     for (i in (afterIndex + 1)..messages.lastIndex) {
         val m = messages[i]
-        if (m.role != ChatRole.Assistant || isSummaryMessage(m) || m.parts.isNotEmpty()) return false
+        if (m.role != ChatRole.Assistant || isSummaryMessage(m) || m.parts.any { it !is ChatMessagePart.NativeState }) return false
     }
     return true
 }
@@ -288,7 +288,7 @@ internal fun computeTurnPresentations(
             if (!isEventTriggerMessage(message)) {
                 // 真实用户消息或盘中 Steer 插话：必封旧助手回合，开启新回合界线；每条用户消息独立呈 PC 定向准直角气泡与操作栏。
                 flushAssistantTurn()
-                if (message.parts.isEmpty()) {
+                if (message.parts.none { it !is ChatMessagePart.NativeState }) {
                     out[index] = TurnRowPresentation(
                         showHeader = false,
                         turnEndIndex = index,
@@ -512,7 +512,7 @@ internal fun hasActiveTurnHeaderProcess(
     var idx = messages.lastIndex
     while (idx >= 0) {
         val m = messages[idx]
-        if (m.role == ChatRole.Assistant && !isSummaryMessage(m) && m.parts.isEmpty()) {
+        if (m.role == ChatRole.Assistant && !isSummaryMessage(m) && m.parts.none { it !is ChatMessagePart.NativeState }) {
             idx--
         } else {
             break

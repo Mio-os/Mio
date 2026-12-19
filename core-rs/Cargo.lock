@@ -1463,6 +1463,7 @@ dependencies = [
  "rand 0.9.5",
  "regex",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

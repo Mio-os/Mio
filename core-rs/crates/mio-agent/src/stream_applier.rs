@@ -1,5 +1,6 @@
+use crate::search_report::{canonicalize_search_report, merge_search_reports};
 use mio_llm::{BlockKind, ChatStreamEvent, NativeBlock, PromptMessage, TokenUsage, ToolCall};
-use mio_model::{ChatMessagePart, GenerationStats, PartPatch, WireTokenUsage};
+use mio_model::{ChatMessagePart, GenerationStats, PartPatch, ProviderType, WireTokenUsage};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LIVE_STATS_THROTTLE_MS: i64 = 150;
@@ -34,6 +35,10 @@ pub struct RoundStreamApplier {
     first_token_at_ms: Option<i64>,
     last_stats_emit_ms: i64,
     approx_output_chars: usize,
+    origin_protocol: Option<ProviderType>,
+    origin_provider_id: String,
+    origin_model_id: String,
+    flushed_native_blocks_len: usize,
 }
 
 #[derive(Debug, Default)]
@@ -70,7 +75,85 @@ impl RoundStreamApplier {
             first_token_at_ms: None,
             last_stats_emit_ms: 0,
             approx_output_chars: 0,
+            origin_protocol: None,
+            origin_provider_id: String::new(),
+            origin_model_id: String::new(),
+            flushed_native_blocks_len: 0,
         }
+    }
+
+    /// 绑定当前回合的精确生成身份，供步尾尾插 `ChatMessagePart::NativeState` 持久化防串台。
+    pub fn set_origin(
+        &mut self,
+        protocol: ProviderType,
+        origin_provider_id: impl Into<String>,
+        origin_model_id: impl Into<String>,
+    ) {
+        self.origin_protocol = Some(protocol);
+        self.origin_provider_id = origin_provider_id.into();
+        self.origin_model_id = origin_model_id.into();
+    }
+
+    /// 尾插服务端状态链锚点（不改任何前序下标，零 `PartPatch` 漂移）。
+    pub fn record_server_state_anchor(
+        &mut self,
+        protocol: ProviderType,
+        payload: serde_json::Value,
+    ) {
+        if self.origin_provider_id.is_empty() || self.origin_model_id.is_empty() {
+            return;
+        }
+        self.parts.push(ChatMessagePart::NativeState {
+            protocol: protocol.as_db_str().to_string(),
+            origin_provider_id: self.origin_provider_id.clone(),
+            origin_model_id: self.origin_model_id.clone(),
+            payload,
+            block_order: None,
+        });
+    }
+
+    /// 把本步收到的 `NativeBlock` 尾插为持久化 `ChatMessagePart::NativeState`（零流式下标漂移，完整保活 Claude `display: "omitted"` 空文本签名块）。
+    fn flush_step_native_states(&mut self) {
+        if self.flushed_native_blocks_len >= self.native_blocks.len() {
+            return;
+        }
+        let step_order: Option<Vec<String>> = if self.step_block_order.is_empty() {
+            None
+        } else {
+            Some(
+                self.step_block_order
+                    .iter()
+                    .map(|k| match k {
+                        BlockKind::Native => "NATIVE".to_string(),
+                        BlockKind::Text => "TEXT".to_string(),
+                        BlockKind::Tool => "TOOL".to_string(),
+                    })
+                    .collect(),
+            )
+        };
+        let mut order_attached = false;
+        for nb in &self.native_blocks[self.flushed_native_blocks_len..] {
+            let proto = self.origin_protocol.unwrap_or(nb.protocol);
+            let is_anchor = nb
+                .payload
+                .get("kind")
+                .and_then(|v| v.as_str())
+                .is_some_and(|k| k == "server_state_anchor");
+            let block_order = if !is_anchor && !order_attached {
+                order_attached = true;
+                step_order.clone()
+            } else {
+                None
+            };
+            self.parts.push(ChatMessagePart::NativeState {
+                protocol: proto.as_db_str().to_string(),
+                origin_provider_id: self.origin_provider_id.clone(),
+                origin_model_id: self.origin_model_id.clone(),
+                payload: serde_json::Value::Object(nb.payload.clone()),
+                block_order,
+            });
+        }
+        self.flushed_native_blocks_len = self.native_blocks.len();
     }
 
     /// 开始新一轮 LLM 请求步：记录步边界偏移、累计请求次数并重置步级状态。
@@ -167,6 +250,7 @@ impl RoundStreamApplier {
         self.step_texts_start = 0;
         self.step_thinking_start = 0;
         self.step_native_blocks_start = 0;
+        self.flushed_native_blocks_len = 0;
         self.step_block_order.clear();
         self.started_at_ms = now_ms();
         std::mem::take(&mut self.parts)
@@ -292,6 +376,7 @@ impl RoundStreamApplier {
                     arguments: String::new(),
                     running: true,
                     tool_call_id: None,
+                    thought_signature: None,
                 };
                 self.parts.push(part.clone());
                 out.patches.push(PartPatch::AppendPart { part });
@@ -321,6 +406,7 @@ impl RoundStreamApplier {
                             arguments: args_str,
                             running: true,
                             tool_call_id: Some(call.id.clone()),
+                            thought_signature: call.thought_signature.clone(),
                         };
                         out.patches.push(PartPatch::ReplacePart {
                             index: idx,
@@ -333,6 +419,7 @@ impl RoundStreamApplier {
                             arguments: args_str,
                             running: true,
                             tool_call_id: Some(call.id.clone()),
+                            thought_signature: call.thought_signature.clone(),
                         };
                         self.parts.push(part.clone());
                         out.patches.push(PartPatch::AppendPart { part });
@@ -383,6 +470,7 @@ impl RoundStreamApplier {
                 if let Some(close_patch) = self.close_open_thinking(now) {
                     out.patches.push(close_patch);
                 }
+                self.flush_step_native_states();
                 self.paused = paused;
                 if let Some(u) = usage {
                     self.last_step_usage = Some(u);
@@ -524,108 +612,6 @@ impl RoundStreamApplier {
     }
 }
 
-fn canonicalize_search_report(val: &mut serde_json::Value) {
-    let Some(obj) = val.as_object_mut() else {
-        return;
-    };
-    if !obj.contains_key("channel") {
-        let provider = obj
-            .get("provider")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let channel = match provider.as_str() {
-            "claude" | "anthropic" => "CLAUDE",
-            "gemini" | "google" => "GEMINI",
-            _ => "OPENAI",
-        };
-        obj.insert(
-            "channel".to_string(),
-            serde_json::Value::String(channel.to_string()),
-        );
-    }
-    if !obj.contains_key("used") {
-        obj.insert("used".to_string(), serde_json::Value::Bool(true));
-    }
-    let status = obj
-        .get("status")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    if !status.is_empty() || !obj.contains_key("running") {
-        let running = status == "searching" || status == "running";
-        obj.insert("running".to_string(), serde_json::Value::Bool(running));
-    }
-    // 同步 sources → canonical citations，确保 Kotlin `NativeSearchReport` 与桌面端均可零损耗解析。
-    if let Some(sources) = obj.get("sources").and_then(|v| v.as_array()).cloned() {
-        let citations: Vec<serde_json::Value> = sources
-            .iter()
-            .filter_map(|item| {
-                let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("").trim();
-                let title = item
-                    .get("title")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or(url)
-                    .trim();
-                if url.is_empty() && title.is_empty() {
-                    return None;
-                }
-                let mut m = serde_json::Map::new();
-                m.insert("url".to_string(), serde_json::Value::String(url.to_string()));
-                m.insert(
-                    "title".to_string(),
-                    serde_json::Value::String(if title.is_empty() { url } else { title }.to_string()),
-                );
-                if let Some(q) = item.get("quote").and_then(|v| v.as_str()) {
-                    m.insert("quote".to_string(), serde_json::Value::String(q.to_string()));
-                }
-                Some(serde_json::Value::Object(m))
-            })
-            .collect();
-        obj.insert("citations".to_string(), serde_json::Value::Array(citations));
-    } else if !obj.contains_key("citations") {
-        obj.insert("citations".to_string(), serde_json::Value::Array(Vec::new()));
-    }
-}
-
-fn merge_search_reports(dst: &mut serde_json::Value, src: &serde_json::Value) {
-    let (Some(d), Some(s)) = (dst.as_object_mut(), src.as_object()) else {
-        return;
-    };
-    if let Some(st) = s.get("status").and_then(|v| v.as_str()) {
-        d.insert("status".to_string(), serde_json::Value::String(st.to_string()));
-    }
-    if let Some(in_q) = s.get("queries").and_then(|v| v.as_array()) {
-        let entry = d
-            .entry("queries".to_string())
-            .or_insert_with(|| serde_json::Value::Array(Vec::new()));
-        if let Some(arr) = entry.as_array_mut() {
-            for q in in_q {
-                if !arr.contains(q) {
-                    arr.push(q.clone());
-                }
-            }
-        }
-    }
-    if let Some(in_src) = s.get("sources").and_then(|v| v.as_array()) {
-        let entry = d
-            .entry("sources".to_string())
-            .or_insert_with(|| serde_json::Value::Array(Vec::new()));
-        if let Some(arr) = entry.as_array_mut() {
-            for item in in_src {
-                let url = item.get("url").and_then(|v| v.as_str()).unwrap_or("");
-                let dup = !url.is_empty()
-                    && arr
-                        .iter()
-                        .any(|e| e.get("url").and_then(|v| v.as_str()) == Some(url));
-                if !dup {
-                    arr.push(item.clone());
-                }
-            }
-        }
-    }
-}
-
 fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -655,5 +641,45 @@ mod tests {
         applier.step_thinking_start = "深度".len();
         let ok_msg = applier.build_step_assistant_message(Vec::new(), true);
         assert_eq!(ok_msg.reasoning, "思考推理内容");
+    }
+
+    #[test]
+    fn tool_calls_propagate_thought_signature_and_tool_result_preserves_it() {
+        let mut applier = RoundStreamApplier::new(Vec::new());
+        applier
+            .apply(ChatStreamEvent::ToolCallStart("read_file".into()))
+            .unwrap();
+        let calls = vec![
+            ToolCall {
+                id: "tc_1".into(),
+                name: "read_file".into(),
+                arguments: serde_json::Map::new(),
+                thought_signature: Some("sig-slot-1".into()),
+            },
+            ToolCall {
+                id: "tc_2".into(),
+                name: "search".into(),
+                arguments: serde_json::Map::new(),
+                thought_signature: Some("sig-append-2".into()),
+            },
+        ];
+        applier.apply(ChatStreamEvent::ToolCalls(calls)).unwrap();
+        let patch = applier.apply_tool_result("tc_1", "read_file", "file-body");
+        assert!(patch.is_some());
+
+        let sigs: Vec<Option<String>> = applier
+            .parts()
+            .iter()
+            .map(|p| match p {
+                ChatMessagePart::Tool {
+                    thought_signature, ..
+                } => thought_signature.clone(),
+                other => panic!("unexpected part: {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            sigs,
+            vec![Some("sig-slot-1".into()), Some("sig-append-2".into())]
+        );
     }
 }

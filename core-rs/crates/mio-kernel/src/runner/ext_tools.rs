@@ -695,6 +695,7 @@ mod mcp_kill_switch_tests {
             turn_cancel: CancellationToken::new(),
             hook_prompt_additions: Vec::new(),
             current_reply_id: Arc::new(Mutex::new("rep-sched-ext".into())),
+            assembled_chain: Arc::new(Mutex::new(Vec::new())),
         };
 
         // 反例 1：无在线客户端的定时任务在 GUARDED 模式下调用 MCP 工具必须快速失败（<500ms），绝不死等

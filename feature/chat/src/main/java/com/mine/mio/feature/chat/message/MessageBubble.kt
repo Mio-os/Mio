@@ -91,7 +91,7 @@ internal fun MessageBubble(
     val isUser = message.role == ChatRole.User
     if (turn != null && !turn.renderRow) return
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
-    if (message.parts.isEmpty()) return
+    if (message.parts.none { it !is ChatMessagePart.NativeState }) return
     val providedPhase = LocalMessagePhase.current
     val phase = when {
         isUser -> if (message.createdAt == 0L) MessagePhase.Pending else MessagePhase.Settled

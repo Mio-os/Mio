@@ -628,7 +628,8 @@ pub fn project_turn_activity(kernel: &AgentKernel, label: &str) {
 /// 解析 `mio.agent.send` / `mio.agent.steer` 入参（支持 `parts`、`text`/`content` 与 `images` 数组）。
 pub fn parse_agent_send_parts(input: &Value) -> Result<Vec<mio_model::ChatMessagePart>, String> {
     if let Some(parts_val) = input.get("parts") {
-        if let Ok(parts) = serde_json::from_value::<Vec<mio_model::ChatMessagePart>>(parts_val.clone()) {
+        if let Ok(mut parts) = serde_json::from_value::<Vec<mio_model::ChatMessagePart>>(parts_val.clone()) {
+            parts.retain(|p| !matches!(p, mio_model::ChatMessagePart::NativeState { .. }));
             if !parts.is_empty() {
                 return Ok(parts);
             }

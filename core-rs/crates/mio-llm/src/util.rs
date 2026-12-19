@@ -102,7 +102,6 @@ const RESERVED_REQUEST_KEYS: &[&str] = &[
     "model",
     "messages",
     "stream",
-    "stream_options",
     "input",
     "contents",
     "system",

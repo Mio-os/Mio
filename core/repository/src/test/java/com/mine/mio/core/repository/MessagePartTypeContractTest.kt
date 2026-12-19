@@ -22,6 +22,7 @@ class MessagePartTypeContractTest {
         assertEquals("a2ui", MessagePartType.A2UI)
         assertEquals("mcp_app", MessagePartType.MCP_APP)
         assertEquals("hook", MessagePartType.HOOK)
+        assertEquals("native_state", MessagePartType.NATIVE_STATE)
     }
 
     @Test
@@ -51,5 +52,19 @@ class MessagePartTypeContractTest {
         // 反例：损坏 JSON 必须安全降级返回 null，绝不抛异常崩掉整段聊天记录
         val broken = MessagePartEntity(id = "p3", messageId = "m1", type = MessagePartType.HOOK, index = 2, content = "{broken")
         assertNull(broken.toPart())
+
+        val rustTaggedNative = MessagePartEntity(
+            id = "p4",
+            messageId = "m1",
+            type = MessagePartType.NATIVE_STATE,
+            index = 3,
+            content = """{"type":"native_state","protocol":"claude","originProviderId":"p1","originModelId":"m1","payload":{"sig":"s"},"blockOrder":["native","text"]}""",
+        )
+        val nativeState = rustTaggedNative.toPart() as ChatMessagePart.NativeState
+        assertEquals("claude", nativeState.protocol)
+        assertEquals(listOf("native", "text"), nativeState.blockOrder)
+
+        val brokenNative = MessagePartEntity(id = "p5", messageId = "m1", type = MessagePartType.NATIVE_STATE, index = 4, content = "{broken")
+        assertNull(brokenNative.toPart())
     }
 }

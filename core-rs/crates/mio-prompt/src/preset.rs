@@ -2,7 +2,7 @@ use crate::builtin_presets::{
     ENTRY_GEN_UI, ENTRY_GEN_UI_NAME, ENTRY_PLUGIN_DEV, ENTRY_PLUGIN_DEV_NAME, GEN_UI_TEXT,
     PLUGIN_DEV_TEXT,
 };
-use mio_llm::{NativeBlock, PromptImage, PromptVideo, ToolCall};
+use mio_llm::{BlockKind, NativeBlock, PromptImage, PromptVideo, ToolCall};
 use mio_model::{PresetEntry, TavernPreset};
 use std::collections::{HashMap, HashSet};
 
@@ -110,6 +110,7 @@ pub struct ChatHistoryLine {
     pub tool_call_id: Option<String>,
     pub tool_name: Option<String>,
     pub native_blocks: Vec<NativeBlock>,
+    pub block_order: Vec<BlockKind>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -124,6 +125,7 @@ pub struct PresetMsg {
     pub tool_call_id: Option<String>,
     pub tool_name: Option<String>,
     pub native_blocks: Vec<NativeBlock>,
+    pub block_order: Vec<BlockKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -292,6 +294,7 @@ fn inject_history(
                 tool_call_id: h.tool_call_id.clone(),
                 tool_name: h.tool_name.clone(),
                 native_blocks: h.native_blocks.clone(),
+                block_order: h.block_order.clone(),
             });
             trace.push(PresetTrace {
                 idx: slot_entry.entry_index,

@@ -101,6 +101,8 @@ pub enum ChatMessagePart {
         running: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         tool_call_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thought_signature: Option<String>,
     },
     #[serde(rename = "image", rename_all = "camelCase")]
     Image { url: String },
@@ -146,6 +148,24 @@ pub enum ChatMessagePart {
         #[serde(default)]
         running: bool,
     },
+    #[serde(rename = "native_state", rename_all = "camelCase")]
+    NativeState {
+        protocol: String,
+        #[serde(default)]
+        origin_provider_id: String,
+        #[serde(default)]
+        origin_model_id: String,
+        payload: serde_json::Value,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        block_order: Option<Vec<String>>,
+    },
+}
+
+/// 构造供跨轮 `NativeState` 精确来源匹配使用的规范化 Provider 标识（与 Kotlin `canonicalProviderOrigin` 字节级一致）。
+pub fn canonical_provider_origin(provider_id: &str, base_url: &str) -> String {
+    let id = provider_id.trim();
+    let norm_url = base_url.trim().trim_end_matches('/').to_ascii_lowercase();
+    format!("{}:{id}@{norm_url}", id.len())
 }
 
 fn default_hook_status() -> String {
@@ -156,17 +176,32 @@ impl ChatMessagePart {
     pub fn preview_text(parts: &[Self]) -> String {
         for part in parts {
             match part {
-                Self::Text { content } if !content.trim().is_empty() => {
-                    return truncate_chars(content.trim(), 120);
+                Self::Text { content } => {
+                    let trimmed = content.trim();
+                    if !trimmed.is_empty() {
+                        return truncate_chars(trimmed, 120);
+                    }
                 }
-                Self::Summary { content, .. } if !content.trim().is_empty() => {
-                    return truncate_chars(content.trim(), 120);
+                Self::Summary { content, .. } => {
+                    let trimmed = content.trim();
+                    if !trimmed.is_empty() {
+                        return truncate_chars(trimmed, 120);
+                    }
                 }
-                Self::Document { file_name, .. } if !file_name.trim().is_empty() => {
-                    return format!("[文件] {file_name}");
+                Self::Document { file_name, .. } => {
+                    if !file_name.trim().is_empty() {
+                        return format!("[文件] {file_name}");
+                    }
                 }
                 Self::Image { .. } => return "[图片]".to_string(),
-                _ => {}
+                Self::Thinking { .. }
+                | Self::Tool { .. }
+                | Self::Deliverable { .. }
+                | Self::WebSearch { .. }
+                | Self::A2ui { .. }
+                | Self::McpApp { .. }
+                | Self::Hook { .. }
+                | Self::NativeState { .. } => {}
             }
         }
         String::new()
@@ -370,5 +405,114 @@ mod tests {
         assert_eq!(message_source::normalize(Some(" USER ")), "user");
         assert_eq!(message_source::normalize(Some("  GOAL ")), "goal");
         assert_eq!(message_source::normalize(Some("SubAgent")), "subagent");
+    }
+
+    #[test]
+    fn canonical_provider_origin_is_trimmed_lowercased_and_collision_safe() {
+        assert_eq!(
+            canonical_provider_origin("  prov-1  ", "  HTTPS://API.OpenAI.COM/v1///  "),
+            "6:prov-1@https://api.openai.com/v1"
+        );
+        // 长度前缀彻底杜绝 provider_id / base_url 含 `@` 或 `|` 时的拼接碰撞
+        assert_ne!(
+            canonical_provider_origin("a@b", "c"),
+            canonical_provider_origin("a", "b@c")
+        );
+        assert_eq!(canonical_provider_origin("a@b", "c"), "3:a@b@c");
+        assert_eq!(canonical_provider_origin("a", "b@c"), "1:a@b@c");
+        assert_eq!(canonical_provider_origin("", "   "), "0:@");
+    }
+
+    #[test]
+    fn tool_thought_signature_serde_roundtrip_and_legacy_omission() {
+        let legacy_json = serde_json::json!({
+            "type": "tool",
+            "name": "read_file",
+            "content": "ok",
+            "arguments": "{}",
+            "running": false,
+            "toolCallId": "call_legacy"
+        });
+        let parsed: ChatMessagePart = serde_json::from_value(legacy_json).unwrap();
+        assert_eq!(
+            parsed,
+            ChatMessagePart::Tool {
+                name: "read_file".into(),
+                content: "ok".into(),
+                arguments: "{}".into(),
+                running: false,
+                tool_call_id: Some("call_legacy".into()),
+                thought_signature: None,
+            }
+        );
+        let serialized_none = serde_json::to_value(&parsed).unwrap();
+        assert!(serialized_none.get("thoughtSignature").is_none());
+
+        let signed = ChatMessagePart::Tool {
+            name: "read_file".into(),
+            content: "ok".into(),
+            arguments: "{}".into(),
+            running: false,
+            tool_call_id: Some("call_signed".into()),
+            thought_signature: Some("sig-gemini-123".into()),
+        };
+        let v = serde_json::to_value(&signed).unwrap();
+        assert_eq!(v["thoughtSignature"], "sig-gemini-123");
+        let rt: ChatMessagePart = serde_json::from_value(v).unwrap();
+        assert_eq!(rt, signed);
+    }
+
+    #[test]
+    fn native_state_serde_roundtrip_and_preview_text_isolation() {
+        let state = ChatMessagePart::NativeState {
+            protocol: "claude".into(),
+            origin_provider_id: "5:p|1\"a@https://api.anthropic.com/v1".into(),
+            origin_model_id: "claude-opus-4-6".into(),
+            payload: serde_json::json!({
+                "type": "thinking",
+                "thinking": "",
+                "signature": "enc\n\"|中文"
+            }),
+            block_order: Some(vec!["native".into(), "text".into()]),
+        };
+        let v = serde_json::to_value(&state).unwrap();
+        assert_eq!(v["type"], "native_state");
+        assert_eq!(v["protocol"], "claude");
+        assert_eq!(v["originProviderId"], "5:p|1\"a@https://api.anthropic.com/v1");
+        assert_eq!(v["originModelId"], "claude-opus-4-6");
+        assert_eq!(v["blockOrder"], serde_json::json!(["native", "text"]));
+        let rt: ChatMessagePart = serde_json::from_value(v).unwrap();
+        assert_eq!(rt, state);
+
+        // 省略可选字段（originProviderId/originModelId/blockOrder）时安全反序列化
+        let minimal_json = serde_json::json!({
+            "type": "native_state",
+            "protocol": "openai_responses",
+            "payload": { "type": "reasoning", "encrypted_content": "abc" }
+        });
+        let minimal: ChatMessagePart = serde_json::from_value(minimal_json).unwrap();
+        assert_eq!(
+            minimal,
+            ChatMessagePart::NativeState {
+                protocol: "openai_responses".into(),
+                origin_provider_id: String::new(),
+                origin_model_id: String::new(),
+                payload: serde_json::json!({ "type": "reasoning", "encrypted_content": "abc" }),
+                block_order: None,
+            }
+        );
+        assert!(serde_json::to_value(&minimal).unwrap().get("blockOrder").is_none());
+
+        // preview_text 必须完全忽略 NativeState，零泄露
+        assert_eq!(ChatMessagePart::preview_text(&[state.clone()]), "");
+        assert_eq!(
+            ChatMessagePart::preview_text(&[
+                state,
+                ChatMessagePart::Text {
+                    content: "可见正文".into(),
+                },
+            ]),
+            "可见正文"
+        );
     }
 }

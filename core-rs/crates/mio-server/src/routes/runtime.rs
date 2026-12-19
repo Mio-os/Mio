@@ -253,6 +253,9 @@ async fn edit_session_message(
             let mut next_parts = Vec::new();
             let mut replaced_text = false;
             for p in existing.parts {
+                if matches!(p, ChatMessagePart::NativeState { .. }) {
+                    continue;
+                }
                 if matches!(p, ChatMessagePart::Text { .. }) {
                     if !replaced_text {
                         next_parts.push(ChatMessagePart::Text {

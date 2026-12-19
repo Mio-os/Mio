@@ -98,7 +98,8 @@ class OpenAiResponsesStreamFormatTest {
             ),
         )
         val items = body["input"]!!.jsonArray
-        assertEquals("system", items[0].jsonObject["role"]!!.jsonPrimitive.content)
+        // Responses 默认 systemRoleMode = Developer，system 映射为 developer 并保留在 input 首项
+        assertEquals("developer", items[0].jsonObject["role"]!!.jsonPrimitive.content)
         assertEquals("user", items[1].jsonObject["role"]!!.jsonPrimitive.content)
     }
 

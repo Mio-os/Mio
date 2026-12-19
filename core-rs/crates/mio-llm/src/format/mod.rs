@@ -1,9 +1,12 @@
 pub mod claude;
+pub mod claude_request;
 pub mod gemini;
 pub mod gemini_interactions;
+pub mod gemini_interactions_ops;
 pub mod openai;
 pub mod registry;
 pub mod responses;
+pub mod responses_ext;
 pub mod transport;
 
 pub use registry::ProtocolRegistry;

@@ -107,9 +107,10 @@ class MergeJsonTest {
     fun `封口剥掉顶层请求骨架键`() {
         val fragment = obj(
             "stream" to JsonPrimitive(false),
-            "stream_options" to JsonNull,
             "model" to JsonPrimitive("evil"),
             "messages" to JsonPrimitive("x"),
+            "input" to JsonPrimitive("y"),
+            "system_input" to JsonPrimitive("z"),
             "reasoning_effort" to JsonPrimitive("high"),
         )
 

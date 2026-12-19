@@ -708,6 +708,7 @@ mod tests {
                 arguments: "{}".into(),
                 content: big_out,
                 running: false,
+                thought_signature: None,
             }],
             None,
         ));
@@ -807,6 +808,7 @@ mod tests {
                         arguments: "{}".into(),
                         content: big.clone(),
                         running: false,
+                        thought_signature: None,
                     }],
                     None,
                 )

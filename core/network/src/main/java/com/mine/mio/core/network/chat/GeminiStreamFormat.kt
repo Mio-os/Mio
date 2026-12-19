@@ -2,11 +2,13 @@ package com.mine.mio.core.network.chat
 
 import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
+import com.mine.mio.core.model.DialectProfile
 import com.mine.mio.core.model.NativeBlock
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.ProviderCatalogGenerated
 import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.ThinkingWireMode
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.ToolCall
 import com.mine.mio.core.model.ToolDefinition
@@ -44,38 +46,97 @@ internal fun isGemini3PlusModel(modelId: String): Boolean =
 internal object GeminiStreamFormat : ChatStreamFormat {
     override val readsPastCompletion = true
 
-    override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
-        // 模型名进路径段 + ?alt=sse 是协议开关，能力专有拼法留在能力侧
-        .url("${Endpoint.baseUrl(request.provider)}${Endpoint.path(request.provider)}/${request.modelId.removePrefix("models/")}:streamGenerateContent?alt=sse")
-        .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
-        .apply { request.extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
-        .tag(NativeWebSearch::class.java, request.nativeWebSearch)
-        .addHeader("Content-Type", "application/json")
-        .post(body(request).toRequestBody(jsonMediaType()))
-        .build()
+    override fun buildRequest(request: ChatStreamRequest): Request {
+        val profile = request.effectiveProfile()
+        return Request.Builder()
+            .url("${Endpoint.baseUrl(request.provider)}${Endpoint.path(request.provider)}/${request.modelId.removePrefix("models/")}:streamGenerateContent?alt=sse")
+            .apply { Auth.headersForProfile(request.provider, profile).forEach { (k, v) -> addHeader(k, v) } }
+            .apply { request.extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
+            .tag(NativeWebSearch::class.java, request.nativeWebSearch)
+            .addHeader("Content-Type", "application/json")
+            .post(body(request, profile).toRequestBody(jsonMediaType()))
+            .build()
+    }
 
     // 组装 Gemini 请求体（leading system→systemInstruction、尾部 system 就地保位、tools→functionDeclarations、采样→generationConfig）
-    private fun body(request: ChatStreamRequest): String = buildJsonObject {
-        val partitioned = partitionLeadingSystem(request.messages)
-        if (partitioned.leadingSystem.isNotEmpty()) {
-            put("systemInstruction", buildSystemInstruction(partitioned.leadingSystem))
-        }
-        val useSearch = request.nativeWebSearch == NativeWebSearch.GEMINI
-        val allowTools = !useSearch || request.provider.nativeWebSearchAllowsTools(request.modelId)
-        val hasTools = allowTools && request.tools.isNotEmpty()
-        if (useSearch || hasTools) {
-            put("tools", buildToolsArray(useSearch, hasTools, request.tools))
-        }
-        val includeServerSide = useSearch && hasTools
-        val disableFc = request.disableToolCalls && (useSearch || hasTools)
-        if (includeServerSide || disableFc) {
-            put("toolConfig", buildToolConfig(includeServerSide, disableFc))
-        }
+    private fun body(request: ChatStreamRequest, profile: DialectProfile): String {
         val isGemini3Plus = isGemini3PlusModel(request.modelId)
-        val videos = request.encodeVideos(VideoInputFormat.GeminiInline)
-        put("contents", buildContentsArray(partitioned.conversation, useSearch, isGemini3Plus, videos))
-        put("generationConfig", buildGenerationConfig(request))
-    }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
+        val merged = buildJsonObject {
+            val partitioned = partitionLeadingSystem(request.messages)
+            if (partitioned.leadingSystem.isNotEmpty()) {
+                put("systemInstruction", buildSystemInstruction(partitioned.leadingSystem))
+            }
+            val useSearch = request.nativeWebSearch == NativeWebSearch.GEMINI
+            val allowTools = !useSearch || request.provider.nativeWebSearchAllowsTools(request.modelId)
+            val hasTools = allowTools && request.tools.isNotEmpty()
+            val useUrlCtx = profile.enableUrlContext
+            val useCodeExec = profile.enableCodeExecution
+            if (useSearch || hasTools || useUrlCtx || useCodeExec) {
+                put("tools", buildToolsArray(useSearch, useUrlCtx, useCodeExec, hasTools, request.tools))
+            }
+            val includeServerSide = useSearch && hasTools
+            val disableFc = request.disableToolCalls && (useSearch || hasTools)
+            if (includeServerSide || disableFc) {
+                put("toolConfig", buildToolConfig(includeServerSide, disableFc))
+            }
+            val videos = request.encodeVideos(VideoInputFormat.GeminiInline)
+            put("contents", buildContentsArray(partitioned.conversation, useSearch, isGemini3Plus, videos))
+            put("generationConfig", buildGenerationConfig(request))
+        }.deepMerge(request.extraBody?.withoutReservedKeys())
+        return enforceThinkingXor(merged, profile, isGemini3Plus).toString()
+    }
+
+    private fun enforceThinkingXor(obj: JsonObject, profile: DialectProfile, isGemini3Plus: Boolean): JsonObject {
+        val genCfg = obj["generationConfig"]?.jsonObjectOrNull ?: return obj
+        val genMut = genCfg.toMutableMap()
+        val explicitOmit = profile.thinkingWireMode == ThinkingWireMode.Omit && profile.presetId != null
+        when (profile.thinkingWireMode) {
+            ThinkingWireMode.Omit -> if (explicitOmit) {
+                genMut.remove("thinkingConfig")
+                return JsonObject(obj.toMutableMap().apply { put("generationConfig", JsonObject(genMut)) })
+            }
+            ThinkingWireMode.ExplicitDisabled -> {
+                genMut["thinkingConfig"] = buildJsonObject {
+                    if (isGemini3Plus) put("thinkingLevel", "minimal") else put("thinkingBudget", 0)
+                    put("includeThoughts", false)
+                }
+                return JsonObject(obj.toMutableMap().apply { put("generationConfig", JsonObject(genMut)) })
+            }
+            else -> Unit
+        }
+        val tc = genMut["thinkingConfig"]?.jsonObjectOrNull
+        if (tc == null) {
+            if (profile.thinkingWireMode == ThinkingWireMode.LegacyBudget && profile.thinkingBudgetTokens != null) {
+                genMut["thinkingConfig"] = buildJsonObject {
+                    put("thinkingBudget", profile.thinkingBudgetTokens)
+                    put("includeThoughts", true)
+                }
+                return JsonObject(obj.toMutableMap().apply { put("generationConfig", JsonObject(genMut)) })
+            }
+            return obj
+        }
+        val tcMut = tc.toMutableMap()
+        when (profile.thinkingWireMode) {
+            ThinkingWireMode.LegacyBudget -> {
+                tcMut.remove("thinkingLevel")
+                if (!tcMut.containsKey("thinkingBudget") && profile.thinkingBudgetTokens != null) {
+                    tcMut["thinkingBudget"] = kotlinx.serialization.json.JsonPrimitive(profile.thinkingBudgetTokens)
+                }
+            }
+            ThinkingWireMode.Level -> tcMut.remove("thinkingBudget")
+            else -> if (tcMut.containsKey("thinkingLevel") && tcMut.containsKey("thinkingBudget")) {
+                if (isGemini3Plus) tcMut.remove("thinkingBudget") else tcMut.remove("thinkingLevel")
+            }
+        }
+        val onlyBareIncludeThoughts =
+            tcMut.size == 1 && tcMut.containsKey("includeThoughts") && profile.presetId != null
+        if (tcMut.isEmpty() || onlyBareIncludeThoughts) {
+            genMut.remove("thinkingConfig")
+        } else {
+            genMut["thinkingConfig"] = JsonObject(tcMut)
+        }
+        return JsonObject(obj.toMutableMap().apply { put("generationConfig", JsonObject(genMut)) })
+    }
 
     private fun buildSystemInstruction(leadingSystem: String): JsonObject = buildJsonObject {
         put("parts", buildJsonArray { add(textPart(leadingSystem)) })
@@ -83,10 +144,14 @@ internal object GeminiStreamFormat : ChatStreamFormat {
 
     private fun buildToolsArray(
         useSearch: Boolean,
+        useUrlContext: Boolean,
+        useCodeExecution: Boolean,
         hasTools: Boolean,
         tools: List<ToolDefinition>,
     ): JsonArray = buildJsonArray {
         if (useSearch) add(buildJsonObject { put("google_search", buildJsonObject {}) })
+        if (useUrlContext) add(buildJsonObject { put("url_context", buildJsonObject {}) })
+        if (useCodeExecution) add(buildJsonObject { put("code_execution", buildJsonObject {}) })
         if (hasTools) add(buildFunctionDeclarationsEntry(tools))
     }
 

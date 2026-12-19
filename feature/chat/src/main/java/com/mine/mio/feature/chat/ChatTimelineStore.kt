@@ -436,7 +436,7 @@ internal class ChatTimelineStore(
         active.parts = parts
         active.usage = usage
         active.stats = stats
-        if (parts.isNotEmpty()) {
+        if (parts.any { it !is ChatMessagePart.NativeState }) {
             active.hasBubble = true
         }
         if (active.hasBubble && st.newerCount == 0) {

@@ -128,7 +128,7 @@ internal class AdaptiveDeltaDepot(
         entry.backlog.clear()
         entry.backlogChars = 0
         entry.backlog.addLast(QueuedOp.Structural(PartDelta.Reset(parts)))
-        val tail = parts.lastOrNull()
+        val tail = parts.lastOrNull { it !is ChatMessagePart.NativeState }
         entry.lastTailThinking = tail is ChatMessagePart.Thinking && tail.finishedAt == null
         scheduleIfNeeded(key, entry)
     }
@@ -202,13 +202,13 @@ internal class AdaptiveDeltaDepot(
                 entry.backlog.clear()
                 entry.backlogChars = 0
                 entry.backlog.addLast(QueuedOp.Structural(op))
-                val tail = op.parts.lastOrNull()
+                val tail = op.parts.lastOrNull { it !is ChatMessagePart.NativeState }
                 entry.lastTailThinking = tail is ChatMessagePart.Thinking && tail.finishedAt == null
             }
             is PartDelta.AppendPart -> {
                 entry.backlog.addLast(QueuedOp.Structural(op))
                 val part = op.part
-                entry.lastTailThinking = part is ChatMessagePart.Thinking && part.finishedAt == null
+                if (part !is ChatMessagePart.NativeState) entry.lastTailThinking = part is ChatMessagePart.Thinking && part.finishedAt == null
             }
             is PartDelta.ReplacePart -> {
                 entry.backlog.addLast(QueuedOp.Structural(op))

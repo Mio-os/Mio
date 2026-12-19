@@ -285,7 +285,8 @@ pub fn compute_storage_stats(
             "SELECT COALESCE(s.assistant_id, ''), mp.content
              FROM message_part mp
              INNER JOIN message m ON mp.message_id = m.id
-             INNER JOIN session s ON m.session_id = s.id",
+             INNER JOIN session s ON m.session_id = s.id
+             WHERE mp.type != 'native_state'",
         )?;
         let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for (aid, content) in rows.flatten() {
@@ -521,5 +522,43 @@ mod tests {
         assert_eq!(sparse.daily_series[26].user_messages, 0);
         assert_eq!(sparse.last7_days.user_messages, 1);
         assert_eq!(sparse.last7_days.assistant_messages, 1);
+    }
+
+    #[test]
+    fn storage_stats_excludes_native_state_parts() {
+        let conn = Connection::open_in_memory().unwrap();
+        ensure_core_schema(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO assistant(id, name, avatar, description, personality, scenario, first_message, mes_examples, alternate_greetings, sort_order, created_at, updated_at)
+             VALUES('a1', 'Mio', '', '', '', '', '', '', '[]', 0, 100, 100)",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO session(id, assistant_id, title, created_at, updated_at, pinned, session_type, depth, workspace_cwd, workspace_binding_id)
+             VALUES('s1', 'a1', 'test', 100, 100, 0, 'MAIN', 0, '', '')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO message(id, session_id, role, slot_id, slot_order, version_index, is_selected, preview, created_at, stats_json)
+             VALUES('m1', 's1', 'Assistant', 'slot1', 0, 0, 1, 'hello', 100, '')",
+            [],
+        )
+        .unwrap();
+        let big_native = format!(r#"{{"protocol":"claude","payload":{{"signature":"{}"}}}}"#, "z".repeat(4096));
+        conn.execute(
+            "INSERT INTO message_part(id, message_id, type, part_index, content)
+             VALUES('p1', 'm1', 'text', 0, 'hello'),
+                   ('p2', 'm1', 'native_state', 1, ?1)",
+            rusqlite::params![big_native],
+        )
+        .unwrap();
+
+        let stats = compute_storage_stats(&conn, 0, 0, 0, 0).unwrap();
+        assert_eq!(stats.text_bytes, 5);
+        assert_eq!(stats.text_char_count, 5);
+        assert_eq!(stats.assistant_usages.len(), 1);
+        assert_eq!(stats.assistant_usages[0].text_bytes, 5);
     }
 }

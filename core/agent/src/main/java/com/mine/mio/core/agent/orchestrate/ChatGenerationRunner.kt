@@ -380,7 +380,7 @@ class ChatGenerationRunner(
                 runId = runId,
                 enabledHooks = enabledHooks,
             )
-            if (final.none { it !is ChatMessagePart.Hook }) return@withContext false
+            if (final.none { it !is ChatMessagePart.Hook && it !is ChatMessagePart.NativeState }) return@withContext false
             persist(
                 final, model.id, stats.usage(), ports.lastRoundUsage,
                 ports.persistenceStats().copy(interrupted = true), ports.segmentStartedAt, System.currentTimeMillis(),

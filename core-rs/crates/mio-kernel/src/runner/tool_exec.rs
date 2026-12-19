@@ -832,6 +832,7 @@ mod tests {
                     content: String::new(),
                     running: true,
                     tool_call_id: Some("tc-1".into()),
+                    thought_signature: None,
                 },
             ])))
         };

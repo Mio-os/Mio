@@ -3,10 +3,12 @@
 pub mod builder;
 pub mod builtin_presets;
 pub mod compression;
+pub mod history;
 pub mod macro_engine;
 mod macro_vars;
 pub mod preset;
 pub mod regex_engine;
+pub mod server_state;
 
 pub use builder::{PipelineCard, PipelineConfig, PipelineMessage, PipelineResult, PromptBuilder};
 pub use builtin_presets::{
@@ -18,12 +20,21 @@ pub use compression::{
     SkipReason, COMPRESS_CHUNK_MAX_MESSAGES, DEFAULT_CONTEXT_WINDOW_TOKENS,
     FALLBACK_CONTEXT_WINDOW_TOKENS,
 };
+pub use history::{
+    has_unsigned_claude_tool_history, history_from_timeline, history_from_timeline_for_target,
+    HistoryReplayContext, GEMINI_SKIP_THOUGHT_SIGNATURE,
+};
 pub use macro_engine::{MacroChatMessage, MacroContext, MacroEngine};
 pub use preset::{
     ChatHistoryLine, DefaultPresetFactory, ExpansionResult, PresetExpander, PresetMsg, PresetTrace,
 };
 pub use regex_engine::{
     validate_regex_pattern, RegexApplied, RegexEngine, RegexRunBudget, RegexRunResult,
+};
+pub use server_state::{
+    build_server_state_anchor_payload, compute_ancestor_hash, is_server_state_anchor,
+    resolve_server_state_resume, server_state_ttl_ms, GEMINI_SERVER_STATE_TTL_MS,
+    OPENAI_SERVER_STATE_TTL_MS, SERVER_STATE_ANCHOR_KIND,
 };
 
 pub const CRATE_NAME: &str = "mio-prompt";
@@ -475,5 +486,37 @@ mod tests {
             .trace
             .iter()
             .any(|t| t.identifier == "chatHistory" && t.result == "展开·user 2字符"));
+    }
+
+    #[test]
+    fn compression_budget_and_preview_text_completely_ignore_native_state() {
+        let base_msg = make_msg("a1", ChatRole::Assistant, "你好世界", 100);
+        let mut with_native = base_msg.clone();
+        with_native.parts.push(ChatMessagePart::NativeState {
+            protocol: "openai_responses".into(),
+            origin_provider_id: "2:p1@https://api.openai.com/v1".into(),
+            origin_model_id: "gpt-5.4".into(),
+            payload: json!({
+                "type": "reasoning",
+                "encrypted_content": "z".repeat(40_000)
+            }),
+            block_order: Some(vec!["native".into(), "text".into()]),
+        });
+
+        assert_eq!(
+            CompressionBudget::estimate_messages_tokens(std::slice::from_ref(&with_native)),
+            CompressionBudget::estimate_messages_tokens(std::slice::from_ref(&base_msg))
+        );
+        assert_eq!(ChatMessagePart::preview_text(&with_native.parts), "你好世界");
+
+        let only_native = ChatMessage {
+            parts: vec![with_native.parts.pop().unwrap()],
+            ..make_msg("a2", ChatRole::Assistant, "", 200)
+        };
+        assert_eq!(
+            CompressionBudget::estimate_messages_tokens(std::slice::from_ref(&only_native)),
+            compression::PER_MESSAGE_OVERHEAD_TOKENS
+        );
+        assert_eq!(ChatMessagePart::preview_text(&only_native.parts), "");
     }
 }

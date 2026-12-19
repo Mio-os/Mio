@@ -509,6 +509,7 @@ mod tests {
                     arguments: "{}".into(),
                     content: huge,
                     running: false,
+                    thought_signature: None,
                 }],
                 None,
             ),
