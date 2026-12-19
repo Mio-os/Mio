@@ -124,10 +124,13 @@ pub(crate) fn build_memory_file(
 
 pub fn parse_memory_frontmatter(raw: &str) -> (String, Vec<String>, String) {
     let trimmed = raw.trim_start();
-    if let Some(rest) = trimmed.strip_prefix("---") {
-        if let Some(end) = rest.find("\n---") {
+    let rest = trimmed
+        .strip_prefix("---\r\n")
+        .or_else(|| trimmed.strip_prefix("---\n"));
+    if let Some(rest) = rest {
+        if let Some((end, close_len)) = find_frontmatter_close(rest) {
             let header = &rest[..end];
-            let body = rest[end + 4..].trim_start_matches(['\r', '\n']).to_string();
+            let body = rest[end + close_len..].trim_start_matches(['\r', '\n']).to_string();
             let mut description = String::new();
             let mut aliases = Vec::new();
             for line in header.lines() {
@@ -152,11 +155,24 @@ pub fn parse_memory_frontmatter(raw: &str) -> (String, Vec<String>, String) {
     (String::new(), Vec::new(), raw.to_string())
 }
 
+fn find_frontmatter_close(rest: &str) -> Option<(usize, usize)> {
+    let mut offset = 0;
+    for segment in rest.split_inclusive('\n') {
+        let line = segment.trim_end_matches(['\r', '\n']);
+        if line == "---" {
+            return Some((offset, segment.len()));
+        }
+        offset += segment.len();
+    }
+    None
+}
+
 pub fn compose_memory_content(description: &str, aliases: &[String], body: &str) -> String {
-    let desc = description.trim();
-    let clean_aliases: Vec<&str> = aliases
+    let desc = description.replace(['\r', '\n'], " ");
+    let desc = desc.trim();
+    let clean_aliases: Vec<String> = aliases
         .iter()
-        .map(|s| s.trim())
+        .map(|s| s.replace(['\r', '\n'], " ").trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
     if desc.is_empty() && clean_aliases.is_empty() {
@@ -231,4 +247,28 @@ pub(crate) fn now_epoch_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frontmatter_sanitizes_newlines_and_ignores_markdown_horizontal_rules() {
+        let composed = compose_memory_content(
+            "line1\n---\ninjected",
+            &["alias1\n---".to_string(), "alias2".to_string()],
+            "real body content",
+        );
+        let (desc, aliases, body) = parse_memory_frontmatter(&composed);
+        assert_eq!(desc, "line1 --- injected");
+        assert_eq!(aliases, vec!["alias1 ---", "alias2"]);
+        assert_eq!(body, "real body content");
+
+        // 四连横线 Markdown 分隔线绝不误解析为 frontmatter
+        let hr_doc = "----\nsection one\n----\nsection two";
+        let (d2, a2, b2) = parse_memory_frontmatter(hr_doc);
+        assert!(d2.is_empty() && a2.is_empty());
+        assert_eq!(b2, hr_doc);
+    }
 }
