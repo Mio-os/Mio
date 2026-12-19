@@ -9,11 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -21,10 +23,15 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.KnowledgeDocument
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.knowledge.component.KnowledgeConfigTab
 import com.mine.mio.feature.knowledge.component.KnowledgeFilesTab
 import com.mine.mio.feature.knowledge.component.importMimeTypes
 import com.mine.mio.feature.knowledge.component.readImportFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 
 // 知识库详情页薄壳：「文件 / 配置」两页签，添加文件 = 顶栏右上「+」（仅文件页签）；
@@ -45,12 +52,26 @@ fun KnowledgeDetailScreen(
     val snackbar = rememberAppSnackbarState()
     LaunchedEffect(viewModel, snackbar) { viewModel.events.collect { snackbar.show(it) } }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
-        uris.forEach { uri ->
-            context.readImportFile(uri)?.let { file ->
-                viewModel.onImportFile(file.name, file.mime, file.bytes)
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                for (uri in uris) {
+                    val file = try {
+                        withContext(Dispatchers.IO) { context.readImportFile(uri) }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        MineLog.w("KnowledgeDetail", "导入知识库文档失败: uri=$uri", e)
+                        snackbar.show(e.message ?: "读取导入文档失败", AppSnackbarType.Error)
+                        null
+                    }
+                    if (file != null) {
+                        viewModel.onImportFile(file.name, file.mime, file.bytes)
+                    }
+                }
             }
         }
     }

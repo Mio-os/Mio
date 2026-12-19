@@ -19,11 +19,14 @@ import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.component.SegmentTabAction
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.model.readStreamBounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+
+private const val MAX_COMFY_WORKFLOW_BYTES = 16 * 1024 * 1024
 
 @Composable
 internal fun ComfyEditorActions(state: ComfyEditorState, definitions: JsonObject) {
@@ -38,7 +41,8 @@ internal fun ComfyEditorActions(state: ComfyEditorState, definitions: JsonObject
                 val before = state.doc
                 val loaded = withContext(Dispatchers.IO) {
                     val json = requireNotNull(context.contentResolver.openInputStream(uri))
-                        .bufferedReader().use { it.readText() }
+                        .use { readStreamBounded(it, MAX_COMFY_WORKFLOW_BYTES, "工作流文件") }
+                        .toString(Charsets.UTF_8)
                     if (pairing) WorkflowImport.pair(before, json)
                     else ComfyGraphLayout.importDocument(json, definitions)
                 }
