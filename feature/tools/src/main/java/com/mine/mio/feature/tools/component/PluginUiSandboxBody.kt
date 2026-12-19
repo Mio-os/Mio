@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.websandbox.SandboxBridgeDispatcher
 import com.mine.mio.core.websandbox.SandboxBridgeException
@@ -88,10 +89,16 @@ internal fun PluginUiSandboxBody(
                 networkPolicy = SandboxNetworkPolicy.Offline,
                 interceptRequest = { req -> interceptPluginAsset(req, host, pluginId, entryPath, themeTag, pluginManager) },
                 openExternal = { uri ->
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }.onFailure { e ->
-                        MineLog.w("PluginUiClient", "打开插件外链失败（$uri）：${e.message}")
+                    val raw = uri.toString()
+                    val urlErr = validateHttpUrl(raw, "插件外链")
+                    if (urlErr != null) {
+                        MineLog.w("PluginUiClient", "拦截非法插件外链（$raw）：$urlErr")
+                    } else {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }.onFailure { e ->
+                            MineLog.w("PluginUiClient", "打开插件外链失败（$raw）：${e.message}")
+                        }
                     }
                 },
                 processGone = { onCrashed(); true },
