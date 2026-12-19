@@ -1,12 +1,16 @@
 package com.mine.mio.core.remote
 
 import com.mine.mio.core.domain.observability.FlowTelemetrySource
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.observability.FlowSignal
 import com.mine.mio.core.model.observability.FlowSnapshot
 import com.mine.mio.core.model.observability.FlowStreamEvent
 import com.mine.mio.core.server.api.ServerProtocol
 import java.io.IOException
 import java.net.URLEncoder
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -34,7 +38,8 @@ internal class RemoteFlowTelemetrySource(
         val query = sessionId?.takeIf { it.isNotBlank() }?.let {
             "?sessionId=${URLEncoder.encode(it, "UTF-8")}"
         }.orEmpty()
-        val callRef = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>(null)
+        val closed = AtomicBoolean(false)
+        val callRef = AtomicReference<okhttp3.Call?>(null)
         val job = launch(Dispatchers.IO) {
             try {
                 val req = http.awaitRequestBuilder("/flow/stream$query")
@@ -43,6 +48,10 @@ internal class RemoteFlowTelemetrySource(
                     .build()
                 val call = http.sseClient.newCall(req)
                 callRef.set(call)
+                if (closed.get() || !isActive) {
+                    call.cancel()
+                    return@launch
+                }
                 call.execute().use { resp ->
                     if (!resp.isSuccessful) {
                         throw IOException("Flow stream HTTP ${resp.code}")
@@ -50,7 +59,26 @@ internal class RemoteFlowTelemetrySource(
                     val source = resp.body.source()
                     var currentEvent = ""
                     val dataBuf = StringBuilder()
-                    while (isActive) {
+                    fun flushFrame() {
+                        val ev = currentEvent
+                        currentEvent = ""
+                        if (dataBuf.isEmpty()) return
+                        val raw = dataBuf.toString()
+                        dataBuf.setLength(0)
+                        when (ev) {
+                            "flow_snapshot" -> runCatching {
+                                ServerProtocol.json.decodeFromString(FlowSnapshot.serializer(), raw)
+                            }.onFailure { err ->
+                                MineLog.w(TAG, "flow_snapshot 解码失败: ${err.message}")
+                            }.getOrNull()?.let { trySend(FlowStreamEvent.Snapshot(it)) }
+                            "flow_signal" -> runCatching {
+                                ServerProtocol.json.decodeFromString(FlowSignal.serializer(), raw)
+                            }.onFailure { err ->
+                                MineLog.w(TAG, "flow_signal 解码失败: ${err.message}")
+                            }.getOrNull()?.let { trySend(FlowStreamEvent.Signal(it)) }
+                        }
+                    }
+                    while (isActive && !closed.get()) {
                         val line = source.readUtf8Line() ?: break
                         when {
                             line.startsWith("event:") -> currentEvent = line.substringAfter("event:").trim()
@@ -58,34 +86,31 @@ internal class RemoteFlowTelemetrySource(
                                 if (dataBuf.isNotEmpty()) dataBuf.append('\n')
                                 dataBuf.append(line.substringAfter("data:").trimStart())
                             }
-                            line.isEmpty() -> {
-                                if (dataBuf.isNotEmpty()) {
-                                    val raw = dataBuf.toString()
-                                    dataBuf.setLength(0)
-                                    val ev = currentEvent
-                                    currentEvent = ""
-                                    when (ev) {
-                                        "flow_snapshot" -> runCatching {
-                                            ServerProtocol.json.decodeFromString(FlowSnapshot.serializer(), raw)
-                                        }.getOrNull()?.let { trySend(FlowStreamEvent.Snapshot(it)) }
-                                        "flow_signal" -> runCatching {
-                                            ServerProtocol.json.decodeFromString(FlowSignal.serializer(), raw)
-                                        }.getOrNull()?.let { trySend(FlowStreamEvent.Signal(it)) }
-                                    }
-                                }
-                            }
+                            line.isEmpty() -> flushFrame()
                         }
                     }
+                    if (!closed.get() && isActive) flushFrame()
                 }
-            } catch (_: Throwable) {
-                // 连接取消或服务端关闭时安静收口，由上层按需重连。
+            } catch (ce: CancellationException) {
+                callRef.get()?.cancel()
+                throw ce
+            } catch (err: Throwable) {
+                if (!closed.get()) {
+                    MineLog.w(TAG, "Flow SSE 连接断开 (${err.javaClass.simpleName}: ${err.message})")
+                }
             } finally {
+                callRef.set(null)
                 close()
             }
         }
         awaitClose {
-            callRef.get()?.cancel()
+            closed.set(true)
+            callRef.getAndSet(null)?.cancel()
             job.cancel()
         }
     }.flowOn(Dispatchers.IO)
+
+    private companion object {
+        const val TAG = "RemoteFlowTelemetry"
+    }
 }

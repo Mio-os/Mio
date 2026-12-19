@@ -101,15 +101,29 @@ internal class RemoteSessionHub(
     // 单点解码后热扇出到全部展示事件订阅者（ChatGenerationHost、AgentLiveUpdateCoordinator、子代理等）：
     // 绝不在冷 Flow 的 mapNotNull 里按订阅者重复调 partsReconstructor.applyDelta，彻底根除多订阅者互相吞帧（Duplicate）。
     private val displaySubscribers = CopyOnWriteArrayList<Channel<AgentDisplayEvent>>()
+    private val displayClosed = AtomicBoolean(false)
     internal val displayEvents: Flow<AgentDisplayEvent> = flow {
+        if (displayClosed.get()) return@flow
         val ch = Channel<AgentDisplayEvent>(Channel.UNLIMITED)
         displaySubscribers.add(ch)
+        if (displayClosed.get()) {
+            displaySubscribers.remove(ch)
+            ch.close()
+            return@flow
+        }
         try {
             for (event in ch) emit(event)
         } finally {
             displaySubscribers.remove(ch)
             ch.close()
         }
+    }
+
+    private fun closeDisplaySubscribers() {
+        displayClosed.set(true)
+        val active = displaySubscribers.toList()
+        displaySubscribers.clear()
+        active.forEach { it.close() }
     }
 
     private fun broadcastDisplay(event: AgentDisplayEvent) {
@@ -123,7 +137,8 @@ internal class RemoteSessionHub(
 
     init {
         stream.scope.launch {
-            stream.events.collect { env ->
+            try {
+                stream.events.collect { env ->
                 when (val ev = env.event) {
                     is ServerEvent.DisplayStarted -> {
                         val b = box(ev.sessionId)
@@ -278,6 +293,9 @@ internal class RemoteSessionHub(
                     }
                     is ServerEvent.Heartbeat -> Unit
                 }
+            }
+            } finally {
+                closeDisplaySubscribers()
             }
         }
     }
