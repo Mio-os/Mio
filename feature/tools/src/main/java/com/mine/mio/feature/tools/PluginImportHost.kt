@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
@@ -25,12 +27,11 @@ import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.readStreamBounded
 import com.mine.mio.core.plugin.DevPlugin
 import com.mine.mio.core.plugin.PluginManifest
 import com.mine.mio.core.plugin.PluginToolSpec
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,7 +62,7 @@ internal fun PluginImportHost(
                 try {
                     val bytes = withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.use { stream ->
-                            readBoundedPluginZip(stream, MAX_PLUGIN_ZIP_BYTES)
+                            readStreamBounded(stream, MAX_PLUGIN_ZIP_BYTES, "插件压缩包超过 32 MiB 上限")
                         }
                     }
                     if (bytes == null) {
@@ -137,7 +138,7 @@ internal fun PluginImportHost(
     }
 }
 
-// 生成区候选选择：空 = 可读提示（去工作环境写 manifest.json + main.js）。
+// 生成区候选选择：空 = 可读提示（去工作环境写 plugin.json + com.mine.mio/main.js）。
 @Composable
 private fun PluginDevPickerDialog(
     candidates: List<DevPlugin>,
@@ -154,7 +155,7 @@ private fun PluginDevPickerDialog(
                     scrollable = false,
                 )
             } else {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     candidates.forEach { dev ->
                         ListItem(
                             headlineContent = { Text(dev.manifest.name) },
@@ -169,22 +170,6 @@ private fun PluginDevPickerDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.tools_plugin_cancel)) }
         },
     )
-}
-
-private fun readBoundedPluginZip(stream: InputStream, maxBytes: Int): ByteArray {
-    val out = ByteArrayOutputStream()
-    val buf = ByteArray(16 * 1024)
-    var total = 0L
-    while (true) {
-        val read = stream.read(buf)
-        if (read <= 0) break
-        total += read
-        if (total > maxBytes) {
-            throw IllegalArgumentException("插件压缩包超过 32 MiB 上限")
-        }
-        out.write(buf, 0, read)
-    }
-    return out.toByteArray()
 }
 
 @Preview(showBackground = true)

@@ -138,7 +138,10 @@ fn pet_open_overlay(
     size_px: Option<f64>,
 ) -> Result<(), String> {
     require_main_window_label(window.label())?;
-    let pet_size = size_px.unwrap_or(148.0).clamp(96.0, 220.0);
+    let pet_size = size_px
+        .filter(|v| v.is_finite())
+        .unwrap_or(148.0)
+        .clamp(96.0, 220.0);
     let win_w = pet_size + 76.0;
     let win_h = pet_size + 96.0;
 

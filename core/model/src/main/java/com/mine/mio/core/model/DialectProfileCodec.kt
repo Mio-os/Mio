@@ -172,7 +172,7 @@ fun validateStrictModelCapabilityDialect(raw: String): Result<Unit> {
     if (dialectElem !is JsonObject) {
         return Result.failure(IllegalArgumentException("capabilityConfig.dialect 必须为 JSON 对象"))
     }
-    return validateStrictDialectObject(dialectElem).map { Unit }
+    return validateStrictDialectObject(dialectElem).map {}
 }
 
 private fun validateStrictDialectObject(element: JsonObject): Result<ProtocolDialectPatch> {
