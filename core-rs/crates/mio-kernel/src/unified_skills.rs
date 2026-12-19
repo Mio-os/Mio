@@ -46,7 +46,8 @@ pub fn build_prompt_available_skills_catalog(
         if !skill_md.is_file() {
             continue;
         }
-        let raw = fs::read_to_string(&skill_md).unwrap_or_default();
+        let raw = read_bounded_skill_text(&skill_md, MAX_SKILL_FRONTMATTER_BYTES, true)
+            .unwrap_or_default();
         let (_parsed_name, desc) = parse_skill_frontmatter(&raw, &skill_name);
         let desc = desc.trim();
         if desc.is_empty() {
@@ -152,7 +153,8 @@ pub fn build_unified_skill_catalog(
         if !skill_md.is_file() {
             continue;
         }
-        let raw = fs::read_to_string(&skill_md).unwrap_or_default();
+        let raw = read_bounded_skill_text(&skill_md, MAX_SKILL_FRONTMATTER_BYTES, true)
+            .unwrap_or_default();
         let (_parsed_name, desc) = parse_skill_frontmatter(&raw, &skill_name);
         out.push(UnifiedSkillItemDto {
             uri: format!("skill://plugin/{plugin_id}/{skill_name}"),
@@ -426,7 +428,7 @@ impl Tool for UnifiedSkillTool {
             for base in candidate_bases.into_iter().flatten() {
                 if let Ok(path) = resolve_safe_path(&base, rel_file) {
                     if path.is_file() {
-                        if let Ok(text) = fs::read_to_string(&path) {
+                        if let Some(text) = read_bounded_skill_text(&path, MAX_SKILL_FULL_BYTES, false) {
                             let loc = path
                                 .strip_prefix(&ctx.workspace_root)
                                 .ok()
@@ -483,7 +485,7 @@ impl Tool for UnifiedSkillTool {
         for (pid, sname, sdir) in self.plugins.enabled_plugin_skill_dirs() {
             if sname == raw_name {
                 if let Ok(target) = resolve_safe_path(&sdir, rel_file) {
-                    if let Ok(text) = fs::read_to_string(&target) {
+                    if let Some(text) = read_bounded_skill_text(&target, MAX_SKILL_FULL_BYTES, false) {
                         let note = self.reveal_allowed_tools(&text, ctx, Some(&pid)).await;
                         return ToolResult::ok(format!(
                             "已加载插件技能「skill://plugin/{pid}/{sname}」（{rel_file}）：\n\n{text}{note}"
@@ -570,7 +572,7 @@ impl UnifiedSkillTool {
                 let Ok(target) = resolve_safe_path(&dir, rel_file) else {
                     return ToolResult::err(format!("非法附属文件路径：{rel_file}"));
                 };
-                if let Ok(text) = fs::read_to_string(&target) {
+                if let Some(text) = read_bounded_skill_text(&target, MAX_SKILL_FULL_BYTES, false) {
                     let note = self.reveal_allowed_tools(&text, ctx, Some(&p)).await;
                     return ToolResult::ok(format!(
                         "已加载插件技能「skill://plugin/{p}/{s}」（{rel_file}）：\n\n{text}{note}"
@@ -746,4 +748,28 @@ pub(crate) fn sanitize_mcp_skill_rel_file(rel: &str) -> Result<String, String> {
         parts.push(seg);
     }
     Ok(parts.join("/"))
+}
+
+const MAX_SKILL_FRONTMATTER_BYTES: usize = 64 * 1024;
+const MAX_SKILL_FULL_BYTES: usize = 2 * 1024 * 1024;
+
+fn read_bounded_skill_text(path: &std::path::Path, max_bytes: usize, truncate_ok: bool) -> Option<String> {
+    use std::io::Read;
+    let file = fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    file.take((max_bytes as u64).saturating_add(1))
+        .read_to_end(&mut buf)
+        .ok()?;
+    if buf.len() > max_bytes {
+        if !truncate_ok {
+            return None;
+        }
+        buf.truncate(max_bytes);
+        if let Err(e) = std::str::from_utf8(&buf) {
+            if e.error_len().is_none() {
+                buf.truncate(e.valid_up_to());
+            }
+        }
+    }
+    Some(String::from_utf8_lossy(&buf).into_owned())
 }

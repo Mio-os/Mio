@@ -133,24 +133,39 @@ pub(super) async fn resolve_turn_target(
     .map_err(|e| format!("读取会话配置失败：{e}"))?
 }
 
-/// 从工作区根目录读取 `AGENTS.md`（次选 `CLAUDE.md`），截断至 16 KB 以注入 `{{project_instructions}}`。
+/// 从工作区根目录读取 `AGENTS.md`（次选 `CLAUDE.md`），流式有界读入并截断至 48 KiB 以注入 `{{project_instructions}}`。
 pub(super) fn read_project_instructions(workspace_root: &Path) -> Option<String> {
+    use std::io::Read;
     for candidate in ["AGENTS.md", "CLAUDE.md"] {
         let p = workspace_root.join(candidate);
-        if let Ok(raw) = std::fs::read_to_string(&p) {
-            let trimmed = raw.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            if trimmed.len() <= MAX_PROJECT_INSTRUCTIONS_BYTES {
-                return Some(trimmed.to_string());
-            }
-            let mut end = MAX_PROJECT_INSTRUCTIONS_BYTES;
-            while end > 0 && !trimmed.is_char_boundary(end) {
-                end -= 1;
-            }
-            return Some(format!("{}\n...(规范文档已截断)", &trimmed[..end]));
+        let Ok(file) = std::fs::File::open(&p) else {
+            continue;
+        };
+        // 最多读取 48 KiB + 4 字节，防止超大文件或符号链接指向巨文件把内存打爆
+        let cap = MAX_PROJECT_INSTRUCTIONS_BYTES + 4;
+        let mut buf = Vec::new();
+        if file.take(cap as u64).read_to_end(&mut buf).is_err() {
+            continue;
         }
+        let truncated = buf.len() > MAX_PROJECT_INSTRUCTIONS_BYTES;
+        if truncated {
+            buf.truncate(MAX_PROJECT_INSTRUCTIONS_BYTES);
+        }
+        // 若截断点落在多字节 UTF-8 字符中间，剥离末尾不完整续字节
+        if let Err(e) = std::str::from_utf8(&buf) {
+            if e.error_len().is_none() {
+                buf.truncate(e.valid_up_to());
+            }
+        }
+        let raw = String::from_utf8_lossy(&buf);
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !truncated {
+            return Some(trimmed.to_string());
+        }
+        return Some(format!("{trimmed}\n...(规范文档已截断)"));
     }
     None
 }
@@ -678,5 +693,18 @@ mod tests {
             vec!["search".to_string(), "schedule".to_string()]
         );
         assert_eq!(overridden.knowledge_base_id.as_deref(), Some("kb-override"));
+    }
+
+    #[test]
+    fn read_project_instructions_bounds_oversized_multibyte_file() {
+        let dir = std::env::temp_dir().join(format!("mio-target-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = "规范条文。".repeat(20_000);
+        std::fs::write(dir.join("AGENTS.md"), &big).unwrap();
+        let out = read_project_instructions(&dir).expect("should read truncated AGENTS.md");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(out.ends_with("\n...(规范文档已截断)"));
+        assert!(out.len() <= MAX_PROJECT_INSTRUCTIONS_BYTES + 64);
+        assert!(!out.contains('\u{FFFD}'));
     }
 }

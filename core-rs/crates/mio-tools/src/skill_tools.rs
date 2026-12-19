@@ -141,7 +141,7 @@ impl Tool for SkillTool {
             ];
             for path in candidates.into_iter().flatten() {
                 if path.is_file() {
-                    if let Ok(text) = std::fs::read_to_string(&path) {
+                    if let Some(text) = read_bounded_project_skill(&path) {
                         let note = self.reveal_allowed_tools(&text, ctx);
                         let loc = path
                             .parent()
@@ -246,4 +246,18 @@ pub fn parse_allowed_tools(raw: &str) -> Vec<String> {
         }
     }
     out
+}
+
+fn read_bounded_project_skill(path: &std::path::Path) -> Option<String> {
+    use std::io::Read;
+    const MAX_PROJECT_SKILL_BYTES: usize = 2 * 1024 * 1024;
+    let file = std::fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    file.take((MAX_PROJECT_SKILL_BYTES as u64) + 1)
+        .read_to_end(&mut buf)
+        .ok()?;
+    if buf.len() > MAX_PROJECT_SKILL_BYTES {
+        return None;
+    }
+    String::from_utf8(buf).ok()
 }

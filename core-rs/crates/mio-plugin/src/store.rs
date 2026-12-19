@@ -646,7 +646,16 @@ impl PluginStore {
             safe_join(&canon_root.join("ui"), rel)?,
         ];
         let target = resolve_safe_ui_asset_target(&canon_root, &candidates, rel)?;
-        let bytes = fs::read(&target).map_err(|e| e.to_string())?;
+        const MAX_PLUGIN_UI_ASSET_BYTES: usize = 16 * 1024 * 1024;
+        use std::io::Read;
+        let file = fs::File::open(&target).map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        file.take((MAX_PLUGIN_UI_ASSET_BYTES as u64) + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        if bytes.len() > MAX_PLUGIN_UI_ASSET_BYTES {
+            return Err("插件 UI 资源超过 16 MiB 安全上限。".to_string());
+        }
         let mime = plugin_ui_asset_mime(&target);
         Ok((bytes, mime))
     }

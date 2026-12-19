@@ -476,7 +476,17 @@ impl Tool for WorkEnvEditFileTool {
         let target_bg = target.clone();
 
         let local = tokio::task::spawn_blocking(move || -> Result<ToolResult, std::io::Error> {
-            let content = fs::read_to_string(&target_bg)?;
+            use std::io::Read;
+            let file = fs::File::open(&target_bg)?;
+            let mut raw = Vec::new();
+            file.take((WRITE_MAX_BYTES as u64).saturating_add(1))
+                .read_to_end(&mut raw)?;
+            if raw.len() > WRITE_MAX_BYTES {
+                return Ok(ToolResult::err("原文件超过 2MB 编辑上限，请改用命令行分段处理。"));
+            }
+            let content = String::from_utf8(raw).map_err(|e| {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, format!("非 UTF-8 文件：{e}"))
+            })?;
             let matches = content.matches(&old_owned).count();
             if matches == 0 {
                 return Ok(ToolResult::err(format!(
