@@ -28,9 +28,15 @@ pub fn protect_bytes(plain: &[u8]) -> Result<Vec<u8>, String> {
             &mut output,
         )
         .map_err(|e| format!("Windows DPAPI CryptProtectData failed: {e}"))?;
-        let slice = std::slice::from_raw_parts(output.pbData, output.cbData as usize);
-        let result = slice.to_vec();
-        let _ = LocalFree(Some(HLOCAL(output.pbData as _)));
+        let result = if output.pbData.is_null() || output.cbData == 0 {
+            Vec::new()
+        } else {
+            let slice = std::slice::from_raw_parts(output.pbData, output.cbData as usize);
+            slice.to_vec()
+        };
+        if !output.pbData.is_null() {
+            let _ = LocalFree(Some(HLOCAL(output.pbData as _)));
+        }
         Ok(result)
     }
 }
@@ -62,9 +68,15 @@ pub fn unprotect_bytes(blob: &[u8]) -> Result<Vec<u8>, String> {
             &mut output,
         )
         .map_err(|e| format!("Windows DPAPI CryptUnprotectData failed: {e}"))?;
-        let slice = std::slice::from_raw_parts(output.pbData, output.cbData as usize);
-        let result = slice.to_vec();
-        let _ = LocalFree(Some(HLOCAL(output.pbData as _)));
+        let result = if output.pbData.is_null() || output.cbData == 0 {
+            Vec::new()
+        } else {
+            let slice = std::slice::from_raw_parts(output.pbData, output.cbData as usize);
+            slice.to_vec()
+        };
+        if !output.pbData.is_null() {
+            let _ = LocalFree(Some(HLOCAL(output.pbData as _)));
+        }
         Ok(result)
     }
 }

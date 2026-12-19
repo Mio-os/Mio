@@ -8,7 +8,7 @@ mod imp {
     use image::RgbImage;
     use mio_tools::DeviceScreenshot;
     use std::fs::{self, File};
-    use std::io::BufWriter;
+    use std::io::{BufWriter, Write};
     use std::path::Path;
     use std::time::{SystemTime, UNIX_EPOCH};
     use windows::Win32::Graphics::Gdi::{
@@ -89,6 +89,9 @@ mod imp {
         encoder
             .encode_image(&final_img)
             .map_err(|e| format!("截图 JPEG 编码失败: {e}"))?;
+        writer
+            .flush()
+            .map_err(|e| format!("截图写入刷盘失败: {e}"))?;
 
         let uri = format!(
             "file:///{}",
