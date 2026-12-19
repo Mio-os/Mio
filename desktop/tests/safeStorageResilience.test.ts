@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useLayoutStore } from "@/store/layoutStore";
 import { hadPreviousNodeConnection, useNodeStore } from "@/store/nodeStore";
+import { useObserverStore } from "@/store/observerStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 
@@ -46,5 +47,25 @@ describe("Desktop stores survive localStorage QuotaExceeded / SecurityError", ()
     expect(useNodeStore.getState().status).toBe("disconnected");
 
     expect(warnSpy).toHaveBeenCalled();
+  });
+
+  it("observerStore caps tracked sessions to 32 with LRU eviction", () => {
+    useObserverStore.getState().resetAll();
+    for (let i = 0; i < 45; i += 1) {
+      useObserverStore.getState().ingestServerEvent({
+        seq: i + 1,
+        timestampMs: 1000 + i,
+        event: {
+          type: "display_started",
+          sessionId: `sess-${i}`,
+          replyId: `r-${i}`,
+        },
+      });
+    }
+    const keys = Object.keys(useObserverStore.getState().bySession);
+    expect(keys.length).toBe(32);
+    expect(keys).not.toContain("sess-0");
+    expect(keys).toContain("sess-44");
+    useObserverStore.getState().resetAll();
   });
 });

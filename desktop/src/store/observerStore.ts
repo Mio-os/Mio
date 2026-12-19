@@ -32,6 +32,24 @@ interface ObserverStore {
   resetAll: () => void;
 }
 
+const MAX_OBSERVER_SESSIONS = 32;
+
+function putObserverBounded(
+  map: Record<string, SessionObserverState>,
+  sid: string,
+  value: SessionObserverState,
+): Record<string, SessionObserverState> {
+  const next: Record<string, SessionObserverState> = {};
+  const keys = Object.keys(map).filter((k) => k !== sid);
+  const keepFrom = Math.max(0, keys.length - (MAX_OBSERVER_SESSIONS - 1));
+  for (let i = keepFrom; i < keys.length; i += 1) {
+    const k = keys[i];
+    next[k] = map[k];
+  }
+  next[sid] = value;
+  return next;
+}
+
 export const useObserverStore = create<ObserverStore>((set) => ({
   bySession: {},
 
@@ -42,19 +60,17 @@ export const useObserverStore = create<ObserverStore>((set) => ({
     set((state) => {
       const prev = state.bySession[sid] ?? createEmptyObserverSession();
       return {
-        bySession: {
-          ...state.bySession,
-          [sid]: projectObserverEvent(prev, env),
-        },
+        bySession: putObserverBounded(state.bySession, sid, projectObserverEvent(prev, env)),
       };
     });
   },
 
   hydrateHistorical(sessionId, messages, logs, subagents, jobs, permissionMode) {
     set((state) => ({
-      bySession: {
-        ...state.bySession,
-        [sessionId]: hydrateHistoricalObserver(
+      bySession: putObserverBounded(
+        state.bySession,
+        sessionId,
+        hydrateHistoricalObserver(
           state.bySession[sessionId],
           sessionId,
           messages,
@@ -63,7 +79,7 @@ export const useObserverStore = create<ObserverStore>((set) => ({
           jobs,
           permissionMode,
         ),
-      },
+      ),
     }));
   },
 
