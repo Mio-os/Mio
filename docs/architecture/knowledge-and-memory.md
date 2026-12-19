@@ -21,7 +21,7 @@ flowchart LR
 
 ### 核心参数与不变量
 - **文档解析与分片存储**：拒绝未知二进制/PDF 防止乱码污染；DOCX 解包采用有界流式读防炸弹（[docx.rs](../../core-rs/crates/mio-knowledge/src/docx.rs)），提取 UTF-8 原文按 `512 KiB`/片存入 `knowledge_source_chunk`。
-- **分块与嵌入批**：滑窗 `600` 字符 / `80` 字符重叠（按 `\n\n` → `\n` → 句末标点 → 空白 4 档自然切界）；Embedding 自动每批 `32` 条（`60s` 超时），远端嵌入服务不可用时透明降级为纯 FTS5 检索并将文档标记为 `READY`。
+- **分块、单文档重试与嵌入批**：滑窗 `600` 字符 / `80` 字符重叠（按 `\n\n` → `\n` → 句末标点 → 空白 4 档自然切界）；单文档重试（`retry_document`）仅调用 `KnowledgeStore::rebuild_document_fts(doc_id)` 增量重建目标文档 FTS5 索引而不锁表重扫整库；Embedding 自动每批 `32` 条（`60s` 超时），远端嵌入服务不可用时透明降级为纯 FTS5 检索并将文档标记为 `READY`。
 - **零分配向量检索**：`knowledge_chunk_fts5` 负责 CJK 1+2-gram 词法打分；向量检索直接借用 SQLite `f32` BLOB 切片流式维护 Top-K（`f64` 点积累加），绝不将全表文本与向量物化进内存（防 OOM，见 [pitfalls.md](../guides/pitfalls.md) §8）。
 - **混合融合与重排**：加权 RRF `K = 60`（向量 `0.65` / 词法 `0.35`），启用 Rerank 时取 `max(3k, 12)` 候选重排（`45s` 超时 + 越界索引校验）。
 

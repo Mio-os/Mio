@@ -44,7 +44,7 @@ flowchart TD
 
 - **调度拍与 Android Doze 唤醒**：每 `5s` 后台轮询 + 平台 `WakeupSchedulerBackend`（Android `WorkManager` / `AlarmManager`）+ `POST /api/v1/automations/tick` 唤醒即刻补跑。
 - **单飞互斥与全局并发护栏**：同任务单飞互斥 + 全局最大并发 **`4`**（经 `AutomationRunGuard` RAII 保护）；仅 `RunSource::Schedule` 运行结束才清理自动化活跃标，避免手动/普通聊天误清状态；`AutomationKind::System` 系统内置任务禁止编辑或删除（返 `403 FORBIDDEN`）。
-- **Cron 时区与 `ROUNDS` 游标**：内置 `chrono-tz` IANA 时区与真夏令时（DST）推进计算；`cancel_on_job_id` 统一小写状态比对；`automation_round_cursors` 记录已消费回合 `run_id`，`round_auto_tx` 有界队列（`256`）防高频触发爆内存。
+- **Cron 时区、`ROUNDS` 游标与删除联清**：内置 `chrono-tz` IANA 时区与真夏令时（DST）推进计算；`cancel_on_job_id` 统一小写状态比对；`automation_round_cursors` 记录已消费回合 `run_id`，`round_auto_tx` 有界队列（`256`）防高频触发爆内存；`AutomationStore::delete` 先落库再改内存并清活跃槽；删除会话（[session_cleanup.rs](../../core-rs/crates/mio-kernel/src/session_cleanup.rs)）必调 `purge_for_deleted_sessions` 级联清扫内存态非系统会话锚定任务并广播 `AUTOMATIONS` 失效。
 
 ---
 
