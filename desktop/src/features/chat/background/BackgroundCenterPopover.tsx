@@ -76,6 +76,7 @@ export function BackgroundCenterPopover({
     setExpandedJobId(null);
     setLoadingOutputId(null);
     setDeleteSubTarget(null);
+    setDeletingSub(false);
     setDialog(null);
   }, [client, scope]);
 
@@ -190,22 +191,30 @@ export function BackgroundCenterPopover({
   }
 
   async function handleStopSubagent(subId: string) {
-    if (!client) return;
+    const run = scope.begin();
+    if (!run) return;
     try {
-      await client.stopSession(subId);
+      await run.client.stopSession(subId);
+      if (!run.isCurrent()) return;
       await refresh();
     } catch (err) {
-      setLoadError(`停止子代理失败：${err instanceof Error ? err.message : String(err)}`);
+      run.apply(() =>
+        setLoadError(`停止子代理失败：${err instanceof Error ? err.message : String(err)}`),
+      );
     }
   }
 
   async function handleCancelJob(jobId: string) {
-    if (!client) return;
+    const run = scope.begin();
+    if (!run) return;
     try {
-      await client.cancelBackgroundJob(jobId);
+      await run.client.cancelBackgroundJob(jobId);
+      if (!run.isCurrent()) return;
       await refresh();
     } catch (err) {
-      setLoadError(`取消后台作业失败：${err instanceof Error ? err.message : String(err)}`);
+      run.apply(() =>
+        setLoadError(`取消后台作业失败：${err instanceof Error ? err.message : String(err)}`),
+      );
     }
   }
 
@@ -531,14 +540,25 @@ export function BackgroundCenterPopover({
         busy={deletingSub}
         onClose={() => setDeleteSubTarget(null)}
         onConfirm={async () => {
-          if (!client || !deleteSubTarget) return;
+          if (!deleteSubTarget || deletingSub) return;
+          const run = scope.begin();
+          if (!run) return;
+          const targetId = deleteSubTarget.id;
           setDeletingSub(true);
           try {
-            await deleteSession(client, deleteSubTarget.id);
+            await deleteSession(run.client, targetId);
+            if (!run.isCurrent()) return;
             setDeleteSubTarget(null);
             await refresh();
+          } catch (err) {
+            run.apply(() =>
+              showToast(
+                `删除子代理失败：${err instanceof Error ? err.message : String(err)}`,
+                "error",
+              ),
+            );
           } finally {
-            setDeletingSub(false);
+            run.apply(() => setDeletingSub(false));
           }
         }}
       />

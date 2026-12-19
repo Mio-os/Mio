@@ -50,19 +50,20 @@ export function SessionTraceView({
 
   const load = useCallback(
     async (force = false) => {
-      if (!client) return;
+      const run = scope.beginChannel("load");
+      if (!run) return;
       const hasWarmData = Boolean(cachedLogs) || netLogs.length > 0;
       if (force || !hasWarmData) setLoading(true);
       try {
-        await ensureSessionInsights(client, activeNodeId, sessionId, {
+        await ensureSessionInsights(run.client, activeNodeId, sessionId, {
           includeNet: true,
           force,
         });
       } finally {
-        setLoading(false);
+        run.apply(() => setLoading(false));
       }
     },
-    [client, activeNodeId, sessionId, cachedLogs, netLogs.length, ensureSessionInsights],
+    [scope, activeNodeId, sessionId, cachedLogs, netLogs.length, ensureSessionInsights],
   );
 
   useEffect(() => {
@@ -71,10 +72,12 @@ export function SessionTraceView({
   }, [visible, load]);
 
   useEffect(() => {
+    scope.invalidateChannel("load");
     setSnapshots({});
     setExpandedId(null);
     setLoadingHash(null);
-  }, [client, sessionId]);
+    setLoading(false);
+  }, [client, sessionId, scope]);
 
   async function loadPromptSnapshot(hash: string) {
     if (snapshots[hash] !== undefined) return;
