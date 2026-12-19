@@ -1,5 +1,7 @@
 package com.mine.mio.feature.knowledge
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.KnowledgeIndexRepository
 import com.mine.mio.core.domain.repository.ModelRepository
@@ -12,7 +14,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -24,6 +29,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 // KnowledgeDetailViewModel 契约单测（纯 JVM，仓库全 fake）：load 灌入、topK 钳位、维度过滤、
 // 300ms 防抖落库、空名保原名、模型选择立即落库。
@@ -231,5 +237,44 @@ class KnowledgeDetailViewModelTest {
         advanceUntilIdle()
         assertEquals("", kbRepo.upserts[2].embeddingModelId, "清嵌入模型立即落库")
         assertEquals(3, kbRepo.upserts.size, "每次操作恰一笔，无防抖残留")
+    }
+
+    @Test
+    fun `反例：文档操作与文档流异常全收容弹错不崩溃`() = runTest(mainDispatcher) {
+        val kbRepo = FakeKnowledgeBaseRepository().apply { stored["kb1"] = kb() }
+        val failingIndex = object : KnowledgeIndexRepository {
+            override fun documents(kbId: String): Flow<List<KnowledgeDocument>> = flow { throw IOException("docs broken") }
+            override suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray) { throw IOException("import boom") }
+            override suspend fun retryDocument(docId: String) { throw IOException("retry boom") }
+            override suspend fun readDocumentSource(docId: String) = null
+            override suspend fun renameDocument(docId: String, name: String) { throw IOException("rename boom") }
+            override suspend fun deleteDocument(docId: String) { throw IOException("delete boom") }
+            override suspend fun search(kbId: String, query: String): KnowledgeSearchResult = TODO()
+            override suspend fun rebuild(kbId: String) { throw IOException("rebuild boom") }
+            override suspend fun staleCount(kbId: String): Int = throw IOException("stale boom")
+        }
+        val vm = KnowledgeDetailViewModel(kbRepo, failingIndex, FakeModelRepository())
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        vm.load("kb1")
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.docsLoaded, "文档流失败后仍标记 docsLoaded 脱离骨架态")
+
+        vm.onImportFile("a.txt", "text/plain", byteArrayOf(1))
+        vm.onRenameDocument("d1", "b.txt")
+        vm.onRetryDocument("d1")
+        vm.onDeleteDocument("d1")
+        vm.onRebuildClick()
+        advanceUntilIdle()
+
+        val messages = notices.map { it.message }
+        assertTrue(notices.all { it.type == AppSnackbarType.Error })
+        assertTrue(messages.any { it.contains("docs broken") })
+        assertTrue(messages.any { it.contains("import boom") })
+        assertTrue(messages.any { it.contains("rename boom") })
+        assertTrue(messages.any { it.contains("retry boom") })
+        assertTrue(messages.any { it.contains("delete boom") })
+        assertTrue(messages.any { it.contains("rebuild boom") })
     }
 }

@@ -15,6 +15,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -41,16 +44,29 @@ class UserProfileViewModelTest {
     }
 
     // 只实现档案快照/流与三个档案 setter；流用冷 SharedFlow（无发射 = 可测 loaded=false 首帧窗口）
-    private class FakeSettingsRepository(private val snapshot: UserProfile) : SettingsRepository {
+    private class FakeSettingsRepository(
+        private val snapshot: UserProfile,
+        private val customFlow: Flow<UserProfile>? = null,
+    ) : SettingsRepository {
         val emissions = MutableSharedFlow<UserProfile>()
         val nameCalls = mutableListOf<String>()
         val personaCalls = mutableListOf<String>()
         val avatarCalls = mutableListOf<String>()
-        override val userProfile: Flow<UserProfile> get() = emissions
+        var saveFailure: Exception? = null
+        override val userProfile: Flow<UserProfile> get() = customFlow ?: emissions
         override fun userProfileSnapshot(): UserProfile = snapshot
-        override suspend fun setProfileName(name: String) { nameCalls += name }
-        override suspend fun setProfilePersona(persona: String) { personaCalls += persona }
-        override suspend fun setProfileAvatar(avatar: String) { avatarCalls += avatar }
+        override suspend fun setProfileName(name: String) {
+            saveFailure?.let { throw it }
+            nameCalls += name
+        }
+        override suspend fun setProfilePersona(persona: String) {
+            saveFailure?.let { throw it }
+            personaCalls += persona
+        }
+        override suspend fun setProfileAvatar(avatar: String) {
+            saveFailure?.let { throw it }
+            avatarCalls += avatar
+        }
         override val themeSettings: Flow<ThemeSettings> get() = TODO()
         override fun themeSettingsSnapshot(): ThemeSettings = TODO()
         override val effectSettings: Flow<EffectSettings> get() = TODO()
@@ -157,5 +173,69 @@ class UserProfileViewModelTest {
         vm.saveIfDirty()
         assertEquals(listOf("Alice"), fake.nameCalls)
         assertEquals(1, fake.personaCalls.size, "persona 未编辑也随冲刷整体落盘（对齐离开冲刷语义）")
+    }
+
+    @Test
+    fun `未脏状态下档案回流跨节点切换同步名称与人设`() = runTest {
+        val fake = FakeSettingsRepository(UserProfile(name = "NodeA", persona = "A人设", avatar = "a.png"))
+        val vm = UserProfileViewModel(fake)
+        fake.emissions.emit(UserProfile(name = "NodeA", persona = "A人设", avatar = "a.png"))
+        assertTrue(vm.uiState.value.loaded)
+        assertFalse(vm.uiState.value.dirty)
+
+        // 切至节点 B 触发新档案发射，未脏态必须全量同步，防节点 A 数据串染到节点 B
+        fake.emissions.emit(UserProfile(name = "NodeB", persona = "B人设", avatar = "b.png"))
+
+        val s = vm.uiState.value
+        assertEquals("NodeB", s.name)
+        assertEquals("B人设", s.persona)
+        assertEquals("b.png", s.avatar)
+    }
+
+    @Test
+    fun `saveIfDirty与onAvatarPicked失败捕获并发射错误不崩且保留dirty`() = runTest {
+        val fake = FakeSettingsRepository(UserProfile(name = "N")).apply {
+            saveFailure = IllegalStateException("disk busy")
+        }
+        val vm = UserProfileViewModel(fake)
+        val errors = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.errors.toList(errors) }
+
+        vm.onNameChange("NewName")
+        assertFalse(vm.saveIfDirty())
+        assertTrue(vm.uiState.value.dirty, "保存失败保留 dirty 标记")
+        assertEquals("disk busy", vm.uiState.value.errorMessage, "保存失败记录错误供页面展示放弃出口")
+        assertFalse(vm.onAvatarPicked("/avatars/new.png"))
+        assertEquals(listOf("disk busy", "disk busy"), errors)
+
+        // 用户继续编辑清除旧 errorMessage
+        vm.onNameChange("RetryName")
+        assertEquals(null, vm.uiState.value.errorMessage)
+    }
+
+    @Test
+    fun `首帧未装载完成前抢先编辑不被首个档案发射冲掉`() = runTest {
+        val fake = FakeSettingsRepository(UserProfile(name = "镜像旧名", persona = "旧人设", avatar = "a1"))
+        val vm = UserProfileViewModel(fake)
+        assertFalse(vm.uiState.value.loaded)
+        vm.onNameChange("首帧抢先输入")
+
+        fake.emissions.emit(UserProfile(name = "远端旧名", persona = "远端人设", avatar = "a2"))
+
+        val s = vm.uiState.value
+        assertEquals("首帧抢先输入", s.name, "首帧脏编辑不被首个发射覆盖")
+        assertEquals("a2", s.avatar, "头像照常刷新")
+        assertTrue(s.loaded)
+        assertTrue(s.dirty)
+    }
+
+    @Test
+    fun `userProfile上游流异常不崩溃`() = runTest {
+        val failing = FakeSettingsRepository(
+            snapshot = UserProfile(name = "Fallback"),
+            customFlow = flow { throw IllegalStateException("stream broken") },
+        )
+        val vm = UserProfileViewModel(failing)
+        assertEquals("Fallback", vm.uiState.value.name)
     }
 }

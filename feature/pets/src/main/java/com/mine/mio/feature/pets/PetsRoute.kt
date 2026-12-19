@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ConfirmDialog
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.pets.engine.PetSpriteFrameState
 import com.mine.mio.core.pets.pack.LoadedPetPack
 import com.mine.mio.core.pets.pack.PetClipId
@@ -29,6 +30,7 @@ import com.mine.mio.feature.pets.overlay.PetOverlayPhase
 import com.mine.mio.feature.pets.pack.PetPackStore
 import com.mine.mio.feature.pets.runtime.InteractiveClips
 import com.mine.mio.feature.pets.runtime.PetRuntime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.koin.compose.koinInject
@@ -120,7 +122,14 @@ private fun rememberPetPreviewState(store: PetPackStore, packPath: String?, acti
     var frameState by remember { mutableStateOf(PetSpriteFrameState<Bitmap>()) }
 
     LaunchedEffect(packPath) {
-        val next = runCatching { store.load(packPath, PreviewEdgePx) }.getOrNull()
+        val next = try {
+            store.load(packPath, PreviewEdgePx)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w("Pets", "加载桌宠预览动画包失败: path=$packPath", e)
+            null
+        }
         val old = loaded
         // 先切断旧帧引用再回收旧 Bitmap，避免 Android 10 HWUI 在过渡帧绘制已 recycle 位图崩溃
         val initialFrame = next?.clipFor(PetClipId.Idle)?.frames?.firstOrNull()

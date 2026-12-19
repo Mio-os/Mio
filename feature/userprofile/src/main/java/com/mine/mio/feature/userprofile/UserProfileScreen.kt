@@ -9,9 +9,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,16 +25,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.UserProfileSharedKeys
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.component.sharedElementTransition
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -46,19 +54,51 @@ fun UserProfileScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val snackbarState = rememberAppSnackbarState()
+    var exiting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.errors.collect { message ->
+            snackbarState.show(message, AppSnackbarType.Error)
+        }
+    }
+
     // 点头像 → 相册选图 → 复制到私有目录 → 立即落盘
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             scope.launch {
-                copyImageToProfileInternal(context, uri, "avatars", "user_")?.let { viewModel.onAvatarPicked(it) }
+                val copied = copyImageToProfileInternal(context, uri, "avatars", "user_")
+                if (copied != null) {
+                    viewModel.onAvatarPicked(copied)
+                } else {
+                    snackbarState.show("读取头像图片失败", AppSnackbarType.Error)
+                }
             }
         }
     }
 
-    // 返回 = 先冲刷草稿再出栈（dirty 判断在 VM 内，无改动直接过）
+    // 返回 = 先冲刷草稿，保存成功才出栈；失败停留当前页并在顶栏提供「放弃」出口（exiting 防连点连弹）
     val saveAndBack: () -> Unit = {
-        scope.launch {
-            viewModel.saveIfDirty()
+        if (!exiting) {
+            exiting = true
+            scope.launch {
+                val ok = try {
+                    viewModel.saveIfDirty()
+                } catch (e: CancellationException) {
+                    exiting = false
+                    throw e
+                }
+                if (ok) {
+                    onBack()
+                } else {
+                    exiting = false
+                }
+            }
+        }
+    }
+    val discardAndBack: () -> Unit = {
+        if (!exiting) {
+            exiting = true
             onBack()
         }
     }
@@ -68,6 +108,7 @@ fun UserProfileScreen(
     UserProfileContent(
         uiState = uiState,
         onBack = saveAndBack,
+        onDiscard = discardAndBack,
         onNameChange = viewModel::onNameChange,
         onPersonaChange = viewModel::onPersonaChange,
         onAvatarClick = { galleryLauncher.launch("image/*") },
@@ -78,6 +119,7 @@ fun UserProfileScreen(
 private fun UserProfileContent(
     uiState: UserProfileUiState,
     onBack: () -> Unit,
+    onDiscard: () -> Unit = onBack,
     onNameChange: (String) -> Unit,
     onPersonaChange: (String) -> Unit,
     onAvatarClick: () -> Unit,
@@ -85,6 +127,13 @@ private fun UserProfileContent(
     SettingsPage(
         title = stringResource(R.string.user_profile_title),
         onBack = onBack,
+        topBarActions = {
+            if (uiState.errorMessage != null) {
+                TextButton(onClick = onDiscard) {
+                    Text(stringResource(R.string.user_profile_discard))
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

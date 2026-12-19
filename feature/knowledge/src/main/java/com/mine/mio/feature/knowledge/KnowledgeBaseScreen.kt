@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -35,6 +37,8 @@ fun KnowledgeBaseScreen(
     onKnowledgeBaseClick: (KnowledgeBase) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(viewModel, snackbar) { viewModel.events.collect { snackbar.show(it) } }
     KnowledgeBaseScreenContent(
         uiState = uiState,
         onBack = onBack,

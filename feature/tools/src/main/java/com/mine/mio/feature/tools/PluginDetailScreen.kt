@@ -14,6 +14,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.DaemonState
@@ -46,9 +47,11 @@ fun PluginDetailScreen(
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
     val runtimeStatuses by viewModel.runtimeStatuses.collectAsStateWithLifecycle()
     val daemonState by viewModel.daemonState.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
     val plugin = plugins.firstOrNull { it.manifest.id == pluginId }
 
     LaunchedEffect(pluginId) { viewModel.loadConfig(pluginId) }
+    LaunchedEffect(viewModel, snackbar) { viewModel.events.collect { snackbar.show(it) } }
     LifecycleResumeEffect(pluginId) {
         viewModel.refreshKeepAliveStatus()
         onPauseOrDispose {}

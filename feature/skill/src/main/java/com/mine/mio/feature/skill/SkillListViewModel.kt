@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.model.SkillSummary
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,10 +26,29 @@ class SkillListViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            val result = repo.list()
-            val unified = runCatching { repo.listUnifiedCatalog() }
-                .getOrDefault(emptyList())
-                .filterNot { it.source.equals("local", ignoreCase = true) }
+            val result = try {
+                repo.list()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "list skills failed", e)
+                _uiState.update {
+                    it.copy(
+                        loading = false,
+                        error = formatSkillError(e, "加载技能列表失败"),
+                    )
+                }
+                return@launch
+            }
+            val unified = try {
+                repo.listUnifiedCatalog()
+                    .filterNot { it.source.equals("local", ignoreCase = true) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "list unified skill catalog failed", e)
+                emptyList()
+            }
             _uiState.update {
                 it.copy(
                     summaries = result.summaries,
@@ -52,7 +73,15 @@ class SkillListViewModel(
         val name = _uiState.value.createName.trim()
         if (name.isEmpty()) return
         viewModelScope.launch {
-            val ok = repo.create(name)
+            val ok = try {
+                repo.create(name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "create skill failed: name=$name", e)
+                _uiState.update { it.copy(error = formatSkillError(e, "创建失败")) }
+                return@launch
+            }
             if (ok) {
                 _uiState.update { it.copy(showCreateDialog = false, createName = "", error = null) }
                 refresh()
@@ -67,9 +96,40 @@ class SkillListViewModel(
     fun onDeleteConfirm() {
         val target = _uiState.value.deleteTarget ?: return
         viewModelScope.launch {
-            repo.delete(target.name)
-            _uiState.update { it.copy(deleteTarget = null) }
-            refresh()
+            val ok = try {
+                repo.delete(target.name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "delete skill failed: name=${target.name}", e)
+                _uiState.update {
+                    it.copy(
+                        deleteTarget = null,
+                        error = formatSkillError(e, "删除失败"),
+                    )
+                }
+                return@launch
+            }
+            if (ok) {
+                _uiState.update { it.copy(deleteTarget = null, error = null) }
+                refresh()
+            } else {
+                _uiState.update {
+                    it.copy(
+                        deleteTarget = null,
+                        error = repo.errorMessage ?: "删除失败",
+                    )
+                }
+            }
         }
     }
+
+    private companion object {
+        const val TAG = "SkillListViewModel"
+    }
+}
+
+internal fun formatSkillError(error: Throwable, fallback: String): String {
+    val detail = error.message?.replace(Regex("\\s+"), " ")?.trim().orEmpty()
+    return detail.ifEmpty { fallback }
 }

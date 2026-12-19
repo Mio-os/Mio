@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,6 +17,7 @@ import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.LoadableListContent
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.formatFileSize
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -35,6 +37,8 @@ fun WorkEnvScreen(
     onWorkEnvClick: (WorkEnv) -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(viewModel, snackbar) { viewModel.events.collect { snackbar.show(it) } }
     WorkEnvScreenContent(
         uiState = uiState,
         onBack = onBack,

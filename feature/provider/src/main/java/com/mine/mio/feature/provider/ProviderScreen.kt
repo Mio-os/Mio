@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.model.Provider
 import com.mine.mio.feature.provider.component.ProviderListContent
 import org.koin.androidx.compose.koinViewModel
@@ -16,6 +17,8 @@ fun ProviderScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val pendingProvider by viewModel.pendingOpenProvider.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+    LaunchedEffect(viewModel, snackbar) { viewModel.events.collect { snackbar.show(it) } }
     LaunchedEffect(pendingProvider) {
         pendingProvider?.let { provider ->
             viewModel.onPendingOpenConsumed()

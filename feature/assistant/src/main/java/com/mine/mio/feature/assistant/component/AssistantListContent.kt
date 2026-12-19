@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +26,7 @@ import com.mine.mio.core.designsystem.component.sharedBoundsTransition
 import com.mine.mio.core.designsystem.component.sharedElementTransition
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.assistant.AssistantActionSheet
 import com.mine.mio.feature.assistant.AssistantListItem
 import com.mine.mio.feature.assistant.AssistantUiState
@@ -32,19 +34,37 @@ import com.mine.mio.feature.assistant.AssistantViewModel
 import com.mine.mio.feature.assistant.R
 import com.mine.mio.feature.assistant.navigation.assistantAvatarSharedKey
 import com.mine.mio.feature.assistant.navigation.assistantNameSharedKey
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val ASSISTANT_EXPORT_TAG = "AssistantCardExport"
 
 @Composable
 internal fun rememberAssistantCardExport(viewModel: AssistantViewModel): (String) -> Unit {
     val context = LocalContext.current
     val snackbar = rememberAppSnackbarState()
+    val scope = rememberCoroutineScope()
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
         if (uri != null) {
-            val ok = runCatching { viewModel.writePendingExport(context.contentResolver, uri) }.getOrDefault(false)
-            val message = if (ok) R.string.assistant_export_success else R.string.assistant_export_failed
-            val type = if (ok) AppSnackbarType.Success else AppSnackbarType.Error
-            snackbar.show(context.getString(message), type)
+            scope.launch {
+                val ok = try {
+                    withContext(Dispatchers.IO) {
+                        viewModel.writePendingExport(context.contentResolver, uri)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(ASSISTANT_EXPORT_TAG, "export character card failed: uri=$uri", e)
+                    false
+                }
+                val message = if (ok) R.string.assistant_export_success else R.string.assistant_export_failed
+                val type = if (ok) AppSnackbarType.Success else AppSnackbarType.Error
+                snackbar.show(context.getString(message), type)
+            }
         }
     }
     return { id -> viewModel.onExport(id) { fileName -> launcher.launch(fileName) } }

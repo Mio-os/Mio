@@ -10,6 +10,7 @@ import com.mine.mio.core.domain.repository.VideoProfileRepository
 import com.mine.mio.core.model.generation.VideoProfile
 import com.mine.mio.core.model.generation.VideoProtocol
 import com.mine.mio.core.model.generation.defaultPath
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -27,11 +28,18 @@ internal class VideoForm(
 )
 
 class VideoProfilesViewModel(private val repository: VideoProfileRepository) : ViewModel() {
-    val profiles = repository.profiles
     private val choosing = MutableStateFlow(false)
     val choosingTemplate = choosing.asStateFlow()
     private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
     val events = _events.asSharedFlow()
+    val profiles: StateFlow<List<VideoProfile>?> = repository.profiles
+        .catch { e ->
+            MineLog.w(TAG, "observe video profiles failed", e)
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "加载视频配置失败"
+            _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Error))
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     fun openTemplates() { choosing.value = true }
     fun closeTemplates() { choosing.value = false }
     fun selectTemplate(protocol: VideoProtocol, open: (String) -> Unit) {
@@ -107,6 +115,7 @@ class VideoProfilesViewModel(private val repository: VideoProfileRepository) : V
                 operation.value = msg
                 _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Error))
             } catch (failure: Exception) {
+                MineLog.w(TAG, "video profile action failed", failure)
                 val detail = failure.message?.trim().orEmpty()
                 val msg = when {
                     detail.isEmpty() -> "配置操作失败，请重试"
@@ -119,5 +128,9 @@ class VideoProfilesViewModel(private val repository: VideoProfileRepository) : V
                 working.value = false
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "VideoProfilesViewModel"
     }
 }

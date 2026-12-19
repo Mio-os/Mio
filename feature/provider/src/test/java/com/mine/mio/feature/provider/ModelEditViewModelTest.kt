@@ -1,5 +1,7 @@
 package com.mine.mio.feature.provider
 
+import com.mine.mio.core.designsystem.component.AppSnackbarNotice
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.model.ModelInfo
@@ -7,10 +9,12 @@ import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.defaultThinking
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -18,9 +22,12 @@ import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.util.UUID
 
 // ModelEditViewModel 契约单测（纯 JVM，仓库 fake）：草稿回填 / 保存 / 脏判定 / ID 镜像。
@@ -41,9 +48,15 @@ class ModelEditViewModelTest {
         override val models: Flow<List<ModelInfo>> = MutableStateFlow(emptyList())
         val stored = mutableListOf<ModelInfo>()
         val upserts = mutableListOf<ModelInfo>()
+        var getByIdError: Throwable? = null
+        var onGetById: (suspend (String) -> ModelInfo?)? = null
 
         override fun modelsSnapshot(): List<ModelInfo> = stored.toList()
-        override suspend fun getById(id: String): ModelInfo? = stored.firstOrNull { it.id == id }
+        override suspend fun getById(id: String): ModelInfo? {
+            onGetById?.let { return it(id) }
+            getByIdError?.let { throw it }
+            return stored.firstOrNull { it.id == id }
+        }
         override suspend fun getByProvider(providerId: String): List<ModelInfo> =
             stored.filter { it.providerId == providerId }
 
@@ -62,8 +75,12 @@ class ModelEditViewModelTest {
     private class FakeProviderRepository : ProviderRepository {
         override val providers: Flow<List<Provider>> = MutableStateFlow(emptyList())
         val stored = mutableMapOf<String, Provider>()
+        var getByIdError: Throwable? = null
 
-        override suspend fun getById(id: String): Provider? = stored[id]
+        override suspend fun getById(id: String): Provider? {
+            getByIdError?.let { throw it }
+            return stored[id]
+        }
         override suspend fun upsert(provider: Provider) {
             stored[provider.id] = provider
         }
@@ -246,5 +263,88 @@ class ModelEditViewModelTest {
         assertFalse(vm.isDirty())
         vm.onDraftChange { it.copy(name = "改名") }
         assertTrue(vm.isDirty())
+    }
+
+    @Test
+    fun `反例：编辑load遇瞬时网络异常置loadError不置missing且发Error提示`() = runTest {
+        val repo = FakeModelRepository().apply {
+            getByIdError = IOException("503 service unavailable")
+        }
+        val vm = newVm(repo)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        vm.load("p1", "m1")
+        val state = vm.uiState.value
+        assertTrue(state.loaded)
+        assertFalse(state.missing, "瞬时网络/API 异常绝不能伪装为 missing 踢出编辑页")
+        assertNotNull(state.loadError, "必须保留可读错误态")
+        assertTrue(state.loadError!!.contains("503 service unavailable"))
+        assertFalse(state.canSave, "存在加载错误时禁点保存")
+        assertFalse(vm.isDirty(), "加载失败返回时不误弹放弃确认框")
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+
+        // 重试恢复正常后 loadError 清空且数据正常回填
+        repo.getByIdError = null
+        repo.stored += model("m1", "p1")
+        vm.load("p1", "m1")
+        assertNull(vm.uiState.value.loadError)
+        assertFalse(vm.uiState.value.missing)
+        assertEquals("gpt-5.1", vm.uiState.value.draft.wireId)
+    }
+
+    @Test
+    fun `正反例：快速切模型load取消旧任务防止旧结果污染当前编辑页`() = runTest {
+        val gateM1 = CompletableDeferred<ModelInfo?>()
+        val m2 = ModelInfo(id = "m2", wireId = "gpt-5.2", name = "GPT-5.2", providerId = "p1")
+        val repo = FakeModelRepository().apply {
+            stored += m2
+            onGetById = { id -> if (id == "m1") gateM1.await() else stored.firstOrNull { it.id == id } }
+        }
+        val vm = newVm(repo)
+
+        vm.load("p1", "m1")
+        vm.load("p1", "m2")
+        gateM1.complete(model("m1", "p1"))
+
+        assertEquals("m2", vm.uiState.value.modelId)
+        assertEquals("gpt-5.2", vm.uiState.value.draft.wireId)
+    }
+
+    @Test
+    fun `反例：新增态provider拉取失败置loadError不静默回退默认且阻断编辑直到重试恢复`() = runTest {
+        val providerRepo = FakeProviderRepository().apply {
+            getByIdError = IOException("provider 502 bad gateway")
+        }
+        val vm = ModelEditViewModel(modelRepo = FakeModelRepository(), providerRepo = providerRepo)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { notices += it } }
+
+        vm.load("p1", null)
+        val failed = vm.uiState.value
+        assertTrue(failed.loaded)
+        assertFalse(failed.isEdit)
+        assertFalse(failed.missing)
+        assertNotNull(failed.loadError, "新增态拉取提供商失败必须置 loadError 而非静默回退")
+        assertTrue(failed.loadError!!.contains("provider 502 bad gateway"))
+        assertFalse(failed.canSave)
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+
+        // 错误态下所有草稿编辑操作均被拦下
+        vm.onWireIdChange("gpt-x")
+        vm.onNameChange("GPT-X")
+        vm.onDraftChange { it.copy(type = ModelType.IMAGE) }
+        assertEquals("", vm.uiState.value.draft.wireId)
+        assertEquals("", vm.uiState.value.draft.name)
+
+        // 重试成功后恢复正常新增态
+        providerRepo.getByIdError = null
+        providerRepo.stored["p1"] = Provider(id = "p1", name = "OpenAI", type = ProviderType.OpenAI)
+        vm.load("p1", null)
+        assertNull(vm.uiState.value.loadError)
+        assertEquals(ProviderType.OpenAI, vm.uiState.value.providerType)
+        vm.onWireIdChange("gpt-5.1")
+        assertEquals("gpt-5.1", vm.uiState.value.draft.wireId)
+        assertTrue(vm.uiState.value.canSave)
     }
 }

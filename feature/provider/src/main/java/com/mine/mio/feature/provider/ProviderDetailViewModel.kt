@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.domain.repository.ModelRepository
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -60,7 +62,8 @@ class ProviderDetailViewModel(
     private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
     val events: SharedFlow<AppSnackbarNotice> = _events.asSharedFlow()
 
-    // 归属模型热订阅：编辑子页改动后本页列表立即跟上。
+    // 加载与归属模型热订阅：编辑子页改动后本页列表立即跟上。
+    private var loadJob: Job? = null
     private var modelsJob: Job? = null
 
     private fun notify(text: String, type: AppSnackbarType) {
@@ -68,18 +71,37 @@ class ProviderDetailViewModel(
     }
 
     fun load(providerId: String) {
+        loadJob?.cancel()
         modelsJob?.cancel()
-        viewModelScope.launch {
-            val provider = providerRepo.getById(providerId) ?: return@launch
+        loadJob = viewModelScope.launch {
+            val provider = try {
+                providerRepo.getById(providerId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "加载提供商失败: providerId=$providerId", e)
+                val detail = e.message?.trim().orEmpty()
+                notify(if (detail.isNotEmpty()) "加载失败：$detail" else "加载提供商失败，请重试", AppSnackbarType.Error)
+                null
+            } ?: return@launch
             // 先挂热订阅再落初始值，避免空表发射覆盖归属列表。
             modelsJob = viewModelScope.launch {
-                modelRepo.models.collect { all ->
-                    _uiState.update { state ->
-                        state.copy(models = all.filter { it.providerId == providerId })
+                modelRepo.models
+                    .catch { e -> MineLog.w(TAG, "观察提供商模型流失败: providerId=$providerId", e) }
+                    .collect { all ->
+                        _uiState.update { state ->
+                            state.copy(models = all.filter { it.providerId == providerId })
+                        }
                     }
-                }
             }
-            val loadedModels = modelRepo.getByProvider(provider.id)
+            val loadedModels = try {
+                modelRepo.getByProvider(provider.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "读取归属模型失败: providerId=${provider.id}", e)
+                emptyList()
+            }
             _uiState.update { prev ->
                 val sameProvider = prev.providerId == provider.id
                 ProviderDetailUiState(
@@ -125,6 +147,7 @@ class ProviderDetailViewModel(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (failure: Exception) {
+            MineLog.w(TAG, "拉取远端模型失败: providerId=$requestProviderId", failure)
             val message = formatFetchModelsError(failure)
             var isCurrentProvider = false
             _uiState.update { state ->
@@ -182,6 +205,11 @@ class ProviderDetailViewModel(
                     is ProviderConnectionResult.Failed ->
                         notify("连接失败：${result.reason ?: "未知错误"}", AppSnackbarType.Error)
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "连接测试异常: providerId=${s.providerId}", e)
+                notify("连接失败：${e.message?.takeIf { it.isNotBlank() } ?: "未知错误"}", AppSnackbarType.Error)
             } finally {
                 _uiState.update { it.copy(testing = false) }
             }
@@ -200,35 +228,69 @@ class ProviderDetailViewModel(
         it.copy(path = value.singleLine(), pathError = false)
     }
 
-    // 启用切换：即时落库，只改 enabled，不写表单草稿。
+    // 启用切换：即时落库，只改 enabled，不写表单草稿；失败自动回滚并提示。
     fun onToggleEnabled() {
         val s = _uiState.value
         if (s.providerId.isBlank()) return
-        val next = !s.enabled
+        val previous = s.enabled
+        val next = !previous
         _uiState.update { it.copy(enabled = next) }
         viewModelScope.launch {
-            val stored = providerRepo.getById(s.providerId) ?: return@launch
-            providerRepo.upsert(stored.copy(enabled = next))
+            try {
+                val stored = providerRepo.getById(s.providerId) ?: return@launch
+                providerRepo.upsert(stored.copy(enabled = next))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "切换提供商启用状态失败: providerId=${s.providerId}", e)
+                _uiState.update { cur ->
+                    if (cur.providerId == s.providerId && cur.enabled == next) cur.copy(enabled = previous) else cur
+                }
+                notify("更新启用状态失败：${e.message?.takeIf { it.isNotBlank() } ?: "请重试"}", AppSnackbarType.Error)
+            }
         }
     }
 
-    // 思考回传切换：即时落库，只改 thinkingPassback，不写表单草稿。
+    // 思考回传切换：即时落库，只改 thinkingPassback，不写表单草稿；失败自动回滚并提示。
     fun onToggleThinkingPassback() {
         val s = _uiState.value
         if (s.providerId.isBlank()) return
-        val next = !s.thinkingPassback
+        val previous = s.thinkingPassback
+        val next = !previous
         _uiState.update { it.copy(thinkingPassback = next) }
         viewModelScope.launch {
-            val stored = providerRepo.getById(s.providerId) ?: return@launch
-            providerRepo.upsert(stored.copy(thinkingPassback = next))
+            try {
+                val stored = providerRepo.getById(s.providerId) ?: return@launch
+                providerRepo.upsert(stored.copy(thinkingPassback = next))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "切换思考回传开关失败: providerId=${s.providerId}", e)
+                _uiState.update { cur ->
+                    if (cur.providerId == s.providerId && cur.thinkingPassback == next) {
+                        cur.copy(thinkingPassback = previous)
+                    } else {
+                        cur
+                    }
+                }
+                notify("更新思考回传设置失败：${e.message?.takeIf { it.isNotBlank() } ?: "请重试"}", AppSnackbarType.Error)
+            }
         }
     }
 
     fun onDeleteModel(id: String) {
         viewModelScope.launch {
             val providerId = _uiState.value.providerId
-            modelRepo.delete(id)
-            _uiState.update { it.copy(models = modelRepo.getByProvider(providerId)) }
+            try {
+                modelRepo.delete(id)
+                val updated = modelRepo.getByProvider(providerId)
+                _uiState.update { if (it.providerId == providerId) it.copy(models = updated) else it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "删除模型失败: providerId=$providerId, modelId=$id", e)
+                notify("删除失败：${e.message?.takeIf { it.isNotBlank() } ?: "请重试"}", AppSnackbarType.Error)
+            }
         }
     }
 
@@ -236,18 +298,33 @@ class ProviderDetailViewModel(
         viewModelScope.launch {
             val providerId = _uiState.value.providerId
             // id 空 = 新挂载：仓库按 (providerId, wireId) 查重复用主键；种类守卫拒绝时收成 Snackbar。
-            val added = runCatching { modelRepo.upsert(model.copy(providerId = providerId)) }
-                .onFailure { notify("添加失败：${it.message ?: "模型类型与提供商不匹配"}", AppSnackbarType.Error) }
-                .isSuccess
+            val added = try {
+                modelRepo.upsert(model.copy(providerId = providerId))
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "添加模型失败: providerId=$providerId, wireId=${model.wireId}", e)
+                notify("添加失败：${e.message ?: "模型类型与提供商不匹配"}", AppSnackbarType.Error)
+                false
+            }
             if (added) {
-                _uiState.update { it.copy(models = modelRepo.getByProvider(providerId)) }
+                try {
+                    val updated = modelRepo.getByProvider(providerId)
+                    _uiState.update { if (it.providerId == providerId) it.copy(models = updated) else it }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "添加后重拉模型列表失败: providerId=$providerId", e)
+                }
             }
         }
     }
 
-    // 保存连接配置：前置校验名称、URL 格式与路径；通过后 trim 写库并回写 savedName。
+    // 保存连接配置：防重入 + 前置校验名称、URL 格式与路径；通过后 trim 写库并回写 savedName。
     fun onSave(): Boolean {
         val s = _uiState.value
+        if (s.saving) return false
         if (s.providerId.isBlank()) {
             notify("保存失败：提供商未加载", AppSnackbarType.Error)
             return false
@@ -277,6 +354,7 @@ class ProviderDetailViewModel(
             notify(notice, AppSnackbarType.Error)
             return false
         }
+        _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {
             try {
                 providerRepo.upsert(
@@ -309,6 +387,7 @@ class ProviderDetailViewModel(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
+                MineLog.w(TAG, "保存提供商失败: providerId=${s.providerId}", failure)
                 val detail = failure.message?.trim().orEmpty()
                 val notice = when {
                     detail.isEmpty() -> "保存失败，请重试"
@@ -332,9 +411,15 @@ class ProviderDetailViewModel(
                     }
                 }
                 notify(notice, AppSnackbarType.Error)
+            } finally {
+                _uiState.update { it.copy(saving = false) }
             }
         }
         return true
+    }
+
+    private companion object {
+        const val TAG = "ProviderDetailViewModel"
     }
 }
 

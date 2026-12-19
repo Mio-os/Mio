@@ -104,4 +104,16 @@ class PluginDetailViewModelTest {
         advanceUntilIdle()
         assertEquals("true", manager.configValues("weather")["auto_sync"])
     }
+
+    @Test
+    fun `正例：300ms内连改两条插件工具描述按工具名独立防抖均落盘`() = runTest(mainDispatcher) {
+        val repo = FakeDescriptionRepo()
+        val vm = vm(repo)
+        advanceUntilIdle()
+        vm.onDescriptionChange("tool_a", "A 描述")
+        advanceTimeBy(100)
+        vm.onDescriptionChange("tool_b", "B 描述")
+        advanceUntilIdle()
+        assertEquals(mapOf("tool_a" to "A 描述", "tool_b" to "B 描述"), repo.setCalls.toMap())
+    }
 }

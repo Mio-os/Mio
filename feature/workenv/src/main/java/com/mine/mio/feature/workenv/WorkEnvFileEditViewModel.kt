@@ -14,6 +14,7 @@ import com.mine.mio.core.editor.ui.ReadOnlyViewerUiState
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.text.WindowedTextSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,6 +51,7 @@ class WorkEnvFileEditViewModel(
     // 也不能把「记得打开、改完却存不进去」变成常态（那是更确定的损失）。
     private var loadedSize: Long? = null
     private var loadedMtime: Long? = null
+    private var loadJob: Job? = null
 
     private fun clearReadOnly() {
         windowed?.close()
@@ -57,100 +59,125 @@ class WorkEnvFileEditViewModel(
         _readOnlyState.value = null
     }
 
-    fun load(envId: String, relPath: String) = viewModelScope.launch {
-        _uiState.update { it.copy(loading = true) }
-        val entry = runCatching {
-            fileRepo.listDir(envId, relPath.substringBeforeLast('/', ""))
-                ?.firstOrNull { it.relPath == relPath }
-        }.getOrNull()
-        val name = relPath.substringAfterLast('/')
-        // 用文件真实字节数判定容量档；列表查不到就按 0 估（此时 readText 会给出真值）
-        val bytes = entry?.sizeBytes ?: 0L
-        val heap = Runtime.getRuntime().maxMemory()
-        val policy = EditorLimits.policyFor(fileBytes = bytes, maxHeapBytes = heap)
-        if (policy == OpenPolicy.ExternalOnly) {
+    fun load(envId: String, relPath: String): Job {
+        loadJob?.cancel()
+        val job = viewModelScope.launch {
+            _uiState.update { it.copy(loading = true) }
+            val entry = try {
+                fileRepo.listDir(envId, relPath.substringBeforeLast('/', ""))
+                    ?.firstOrNull { it.relPath == relPath }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "列目录读取基线失败 path=$relPath", e)
+                null
+            }
+            val name = relPath.substringAfterLast('/')
+            // 用文件真实字节数判定容量档；列表查不到就按 0 估（此时 readText 会给出真值）
+            val bytes = entry?.sizeBytes ?: 0L
+            val heap = Runtime.getRuntime().maxMemory()
+            val policy = EditorLimits.policyFor(fileBytes = bytes, maxHeapBytes = heap)
+            if (policy == OpenPolicy.ExternalOnly) {
+                clearReadOnly()
+                _uiState.update {
+                    it.copy(
+                        loading = false,
+                        document = null,
+                        dirty = false,
+                        title = name,
+                        relPath = relPath,
+                        errorText = "文件过大（${formatBytes(bytes)}），超出编辑器上限 ${formatBytes(EditorLimits.MAX_READONLY_BYTES)}",
+                    )
+                }
+                return@launch
+            }
+            // 只读档（M1.5）：超可编辑上限的文件**不读进内存**，改走窗口化分页只读浏览。
+            // 200MB 以内都能打开；超出才是真正的外部打开。
+            if (policy == OpenPolicy.ReadOnly) {
+                // 就地执行（不再 launch 一层）：load 自己已在协程里，
+                // 再套一层会让"打开完成"与"调用返回"脱钩，宿主拿到的还是空状态。
+                openReadOnly(envId, relPath, name, bytes, heap)
+                return@launch
+            }
+            // 读上限必须按本机可编辑档给出：用仓库缺省的 512KB 会让 1MB 文件一打开就截断 = 被迫只读。
+            val editableCap = EditorLimits.editableBytes(heap).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            var readError: Exception? = null
+            val read = try {
+                fileRepo.readText(envId, relPath, maxBytes = editableCap)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "读取文本文件失败 path=$relPath", e)
+                readError = e
+                null
+            }
+            if (read == null) {
+                clearReadOnly()
+                val detail = readError?.message?.trim().orEmpty()
+                val errorMsg = when {
+                    readError == null -> "读取失败（文件不存在或无权限）"
+                    detail.isNotEmpty() -> "读取失败：$detail"
+                    else -> "读取失败（网络或 IO 异常）"
+                }
+                _uiState.update {
+                    it.copy(
+                        loading = false,
+                        document = null,
+                        dirty = false,
+                        title = name,
+                        relPath = relPath,
+                        errorText = errorMsg,
+                    )
+                }
+                return@launch
+            }
+            if (read.binary) {
+                clearReadOnly()
+                _uiState.update {
+                    it.copy(
+                        loading = false,
+                        document = null,
+                        dirty = false,
+                        title = name,
+                        relPath = relPath,
+                        errorText = "二进制文件不支持文本编辑",
+                    )
+                }
+                return@launch
+            }
+            // 读完才知道真实字节数（列表可能查不到条目）：容量档按真值重判，
+            // 避免「列表不命中就当 0 字节 ⇒ 判可编辑 ⇒ 实际截断」的误判。
+            val realPolicy = EditorLimits.policyFor(fileBytes = read.totalBytes, maxHeapBytes = heap)
+            val doc = EditorDocument.of(read.text)
+            loadedSize = entry?.sizeBytes ?: read.totalBytes
+            loadedMtime = entry?.lastModified
+            val readOnlyReason = when {
+                read.truncated -> "只读 · 文件超过读取上限（${formatBytes(read.totalBytes)}），保存会截断原文件"
+                realPolicy == OpenPolicy.ReadOnly ->
+                    "只读 · 文件过大（${formatBytes(read.totalBytes)}），本机可编辑上限 ${formatBytes(EditorLimits.editableBytes(heap))}"
+                else -> null
+            }
             clearReadOnly()
             _uiState.update {
                 it.copy(
                     loading = false,
-                    document = null,
-                    dirty = false,
+                    errorText = null,
+                    document = doc,
                     title = name,
                     relPath = relPath,
-                    errorText = "文件过大（${formatBytes(bytes)}），超出编辑器上限 ${formatBytes(EditorLimits.MAX_READONLY_BYTES)}",
-                )
-            }
-            return@launch
-        }
-        // 只读档（M1.5）：超可编辑上限的文件**不读进内存**，改走窗口化分页只读浏览。
-        // 200MB 以内都能打开；超出才是真正的外部打开。
-        if (policy == OpenPolicy.ReadOnly) {
-            // 就地执行（不再 launch 一层）：load 自己已在协程里，
-            // 再套一层会让"打开完成"与"调用返回"脱钩，宿主拿到的还是空状态。
-            openReadOnly(envId, relPath, name, bytes, heap)
-            return@launch
-        }
-        // 读上限必须按本机可编辑档给出：用仓库缺省的 512KB 会让 1MB 文件一打开就截断 = 被迫只读。
-        val editableCap = EditorLimits.editableBytes(heap).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        val read = runCatching { fileRepo.readText(envId, relPath, maxBytes = editableCap) }.getOrNull()
-        if (read == null) {
-            clearReadOnly()
-            _uiState.update {
-                it.copy(
-                    loading = false,
-                    document = null,
+                    kind = FileKindResolver.resolve(name),
+                    encodingName = read.encoding,
+                    readOnly = readOnlyReason != null,
+                    readOnlyReason = readOnlyReason,
+                    wrap = !EditorLimits.wrapOffByDefault(read.totalBytes),
+                    lineCount = doc.lineCount,
+                    charCount = doc.length,
                     dirty = false,
-                    title = name,
-                    relPath = relPath,
-                    errorText = "读取失败（文件不存在或无权限）",
                 )
             }
-            return@launch
         }
-        if (read.binary) {
-            clearReadOnly()
-            _uiState.update {
-                it.copy(
-                    loading = false,
-                    document = null,
-                    dirty = false,
-                    title = name,
-                    relPath = relPath,
-                    errorText = "二进制文件不支持文本编辑",
-                )
-            }
-            return@launch
-        }
-        // 读完才知道真实字节数（列表可能查不到条目）：容量档按真值重判，
-        // 避免「列表不命中就当 0 字节 ⇒ 判可编辑 ⇒ 实际截断」的误判。
-        val realPolicy = EditorLimits.policyFor(fileBytes = read.totalBytes, maxHeapBytes = heap)
-        val doc = EditorDocument.of(read.text)
-        loadedSize = entry?.sizeBytes ?: read.totalBytes
-        loadedMtime = entry?.lastModified
-        val readOnlyReason = when {
-            read.truncated -> "只读 · 文件超过读取上限（${formatBytes(read.totalBytes)}），保存会截断原文件"
-            realPolicy == OpenPolicy.ReadOnly ->
-                "只读 · 文件过大（${formatBytes(read.totalBytes)}），本机可编辑上限 ${formatBytes(EditorLimits.editableBytes(heap))}"
-            else -> null
-        }
-        clearReadOnly()
-        _uiState.update {
-            it.copy(
-                loading = false,
-                errorText = null,
-                document = doc,
-                title = name,
-                relPath = relPath,
-                kind = FileKindResolver.resolve(name),
-                encodingName = read.encoding,
-                readOnly = readOnlyReason != null,
-                readOnlyReason = readOnlyReason,
-                wrap = !EditorLimits.wrapOffByDefault(read.totalBytes),
-                lineCount = doc.lineCount,
-                charCount = doc.length,
-                dirty = false,
-            )
-        }
+        loadJob = job
+        return job
     }
 
     // 块回灌：整块替换（行数可能变，整段替换语义最清楚）
@@ -233,10 +260,16 @@ class WorkEnvFileEditViewModel(
             // 任一缺失就跳过守卫——把「能打开、改完存不进去」变成常态是更确定的损失。
             val baseSize = loadedSize
             val baseMtime = loadedMtime
-            val current = runCatching {
+            val current = try {
                 fileRepo.listDir(envId, state.relPath.substringBeforeLast('/', ""))
                     ?.firstOrNull { it.relPath == state.relPath }
-            }.getOrNull()
+            } catch (e: CancellationException) {
+                _uiState.update { it.copy(saving = false) }
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "保存前核对磁盘基线失败 path=${state.relPath}", e)
+                null
+            }
             val changed = current != null && baseSize != null && baseMtime != null &&
                 (current.sizeBytes != baseSize || current.lastModified != baseMtime)
             if (changed) {
@@ -244,29 +277,49 @@ class WorkEnvFileEditViewModel(
                 _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("磁盘文件已被改动，请返回重新打开后再编辑", AppSnackbarType.Error)) }
                 return@launch
             }
-            val ok = runCatching {
+            var writeError: Exception? = null
+            val ok = try {
                 fileRepo.writeText(
                     envId = envId,
                     relPath = state.relPath,
                     content = doc.text(),
                     encodingName = state.encodingName,
                 )
-            }.getOrDefault(false)
+            } catch (e: CancellationException) {
+                _uiState.update { it.copy(saving = false) }
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "写入文件异常 path=${state.relPath}", e)
+                writeError = e
+                false
+            }
             if (ok) {
                 doc.markSaved()
                 // 写完刷新磁盘基线：否则连存两次会被守卫③误判「磁盘已变」。
                 // 注意 mtime 可能因文件系统精度不变、size 一定变——两个都取，取不到就置 -1
                 // 让下一次把它当「无基线」而非「已变化」（宁可放过一次误判，也不误拒正常保存）。
-                val after = runCatching {
+                val after = try {
                     fileRepo.listDir(envId, state.relPath.substringBeforeLast('/', ""))
                         ?.firstOrNull { it.relPath == state.relPath }
-                }.getOrNull()
+                } catch (e: CancellationException) {
+                    _uiState.update { it.copy(saving = false) }
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "保存后刷新磁盘基线失败 path=${state.relPath}", e)
+                    null
+                }
                 loadedSize = after?.sizeBytes
                 loadedMtime = after?.lastModified
                 _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success), dirty = false) }
             } else {
-                MineLog.w(TAG, "保存失败 path=${state.relPath}")
-                _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("保存失败（超出写入上限或无权限）", AppSnackbarType.Error)) }
+                val detail = writeError?.message?.trim().orEmpty()
+                val errorMsg = when {
+                    writeError == null -> "保存失败（超出写入上限或无权限）"
+                    detail.isNotEmpty() -> "保存失败：$detail"
+                    else -> "保存失败（网络或 IO 异常）"
+                }
+                MineLog.w(TAG, "保存失败 path=${state.relPath}, reason=$errorMsg")
+                _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice(errorMsg, AppSnackbarType.Error)) }
             }
         }
     }

@@ -12,10 +12,12 @@ import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.workenv.component.WorkEnvImportFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -56,8 +58,13 @@ class WorkEnvDetailViewModel(
         },
     )
 
+    private val _exporting = MutableStateFlow(false)
+    val exporting: StateFlow<Boolean> = _exporting.asStateFlow()
+
     private var pendingExportBytes: ByteArray? = null
     private var seeded = false
+    private var loadJob: Job? = null
+    private var capabilitiesJob: Job? = null
     private var observeContainerJob: Job? = null
     private var observeFailuresJob: Job? = null
 
@@ -74,8 +81,16 @@ class WorkEnvDetailViewModel(
     }
 
     fun load(envId: String) {
-        viewModelScope.launch {
-            val env = runCatching { workEnvRepo.getById(envId) }.getOrNull() ?: return@launch
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val env = try {
+                workEnvRepo.getById(envId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "加载工作环境失败: envId=$envId", e)
+                null
+            } ?: return@launch
             val status = linuxEnvRepo?.statusOf(env.id) ?: LinuxEnvStatus.NotInstalled
             val path = linuxEnvRepo?.containerPath(env.id).orEmpty()
             _uiState.update {
@@ -91,8 +106,16 @@ class WorkEnvDetailViewModel(
             browseController.refreshDir()
             browseController.refreshStats()
         }
-        viewModelScope.launch {
-            val capability = runCatching { fileRepo.capabilities() }.getOrNull() ?: return@launch
+        capabilitiesJob?.cancel()
+        capabilitiesJob = viewModelScope.launch {
+            val capability = try {
+                fileRepo.capabilities()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                MineLog.w(TAG, "加载工作环境能力档案失败", e)
+                null
+            } ?: return@launch
             _uiState.update { it.copy(capability = capability) }
         }
     }
@@ -103,30 +126,38 @@ class WorkEnvDetailViewModel(
         observeFailuresJob?.cancel()
         observeContainerJob = viewModelScope.launch {
             var wasReady = _uiState.value.containerReady
-            repo.status.collect { latest ->
-                val status = latest[envId] ?: repo.statusOf(envId)
-                val nowReady = status is LinuxEnvStatus.Installed
-                _uiState.update {
-                    it.copy(
-                        containerStatus = status,
-                        containerPath = repo.containerPath(envId),
-                    )
+            repo.status
+                .catch { e -> MineLog.w(TAG, "观察容器状态流失败: envId=$envId", e) }
+                .collect { latest ->
+                    val status = latest[envId] ?: repo.statusOf(envId)
+                    val nowReady = status is LinuxEnvStatus.Installed
+                    _uiState.update {
+                        it.copy(
+                            containerStatus = status,
+                            containerPath = repo.containerPath(envId),
+                        )
+                    }
+                    if (nowReady != wasReady) {
+                        wasReady = nowReady
+                        browseController.refreshDir()
+                        browseController.refreshStats()
+                    }
                 }
-                if (nowReady != wasReady) {
-                    wasReady = nowReady
-                    browseController.refreshDir()
-                    browseController.refreshStats()
-                }
-            }
         }
         observeFailuresJob = viewModelScope.launch {
-            repo.installFailures.collect { failures ->
-                val text = failures[envId]
-                if (text != null) {
-                    _uiState.update { it.copy(containerError = text) }
-                    repo.clearInstallFailure(envId)
+            repo.installFailures
+                .catch { e -> MineLog.w(TAG, "观察容器安装失败流失败: envId=$envId", e) }
+                .collect { failures ->
+                    val text = failures[envId]
+                    if (text != null) {
+                        _uiState.update { it.copy(containerError = text) }
+                        try {
+                            repo.clearInstallFailure(envId)
+                        } catch (e: Exception) {
+                            MineLog.w(TAG, "清理容器安装失败记录异常: envId=$envId", e)
+                        }
+                    }
                 }
-            }
         }
     }
 
@@ -187,15 +218,27 @@ class WorkEnvDetailViewModel(
     }
 
     fun onExportClick(onReady: (String?) -> Unit) {
+        if (!_exporting.compareAndSet(false, true)) return
         viewModelScope.launch {
-            val state = _uiState.value
-            val bytes = fileRepo.exportZip(state.envId)
-            if (bytes == null) {
-                onReady(null)
-            } else {
-                pendingExportBytes = bytes
-                val base = state.name.trim().ifBlank { EXPORT_FALLBACK_NAME }
-                onReady("$base.zip")
+            try {
+                val state = _uiState.value
+                val bytes = try {
+                    fileRepo.exportZip(state.envId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "导出工作环境 zip 失败: envId=${state.envId}", e)
+                    null
+                }
+                if (bytes == null) {
+                    onReady(null)
+                } else {
+                    pendingExportBytes = bytes
+                    val base = state.name.trim().ifBlank { EXPORT_FALLBACK_NAME }
+                    onReady("$base.zip")
+                }
+            } finally {
+                _exporting.value = false
             }
         }
     }

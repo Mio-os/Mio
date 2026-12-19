@@ -6,14 +6,19 @@ import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.model.VoiceKind
 import com.mine.mio.core.model.VoiceProfile
 import com.mine.mio.core.model.VoiceProtocol
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -26,6 +31,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 
 // 语音配置列表页 VM 契约测试：增删不丢配置、新建只落名称、新建后抛详情 id、两方向互不串。
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -42,8 +48,15 @@ class VoiceViewModelTest {
     private class FakeRepo(initial: List<VoiceProfile> = emptyList()) : VoiceProfilesRepository {
         val state = MutableStateFlow(initial)
         var saveError: Throwable? = null
-        override val profiles: Flow<List<VoiceProfile>> = state
+        var profilesError: Throwable? = null
+        var firstSaveGate: CompletableDeferred<Unit>? = null
+        var saveCount: Int = 0
+        override val profiles: Flow<List<VoiceProfile>>
+            get() = profilesError?.let { err -> flow { throw err } } ?: state
+
         override suspend fun save(profiles: List<VoiceProfile>) {
+            saveCount++
+            if (saveCount == 1) firstSaveGate?.await()
             saveError?.let { throw it }
             state.value = profiles
         }
@@ -309,5 +322,125 @@ class VoiceViewModelTest {
         advanceUntilIdle()
         assertEquals("保存失败，请重试", notices.last().message)
         collectJob.cancel()
+    }
+
+    @Test
+    fun `列表新建切换删除远端失败不崩溃且发射错误提示`() = runTest(dispatcher) {
+        val repo = FakeRepo(listOf(profile("t1", VoiceKind.TTS)))
+        val vm = VoiceViewModel(repo)
+        val notices = mutableListOf<AppSnackbarNotice>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.events.collect { notices += it }
+        }
+        advanceUntilIdle()
+
+        repo.saveError = IOException("PUT 500")
+
+        vm.onCreateClick(VoiceKind.TTS)
+        vm.onCreateProtocolPick(VoiceProtocol.OpenAICompat)
+        advanceUntilIdle()
+        assertNull(vm.pendingOpenProfile.value, "新建远端失败不得导航进不存在的详情页")
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertTrue(notices.last().message.contains("PUT 500"))
+
+        vm.onToggleEnabled(repo.state.value.single())
+        advanceUntilIdle()
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertFalse(repo.state.value.single().enabled)
+
+        vm.onDeleteRequest(repo.state.value.single())
+        vm.onDeleteConfirm()
+        advanceUntilIdle()
+        assertEquals(AppSnackbarType.Error, notices.last().type)
+        assertEquals(1, repo.state.value.size)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `并发快速切换不同方向启用状态串行落库不丢更新`() = runTest(dispatcher) {
+        val a1 = profile("a1", VoiceKind.ASR).copy(enabled = false)
+        val t1 = profile("t1", VoiceKind.TTS).copy(enabled = false)
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeRepo(listOf(a1, t1)).apply { firstSaveGate = gate }
+        val vm = VoiceViewModel(repo)
+        advanceUntilIdle()
+
+        // 连续发起两次修改：第一次 save 挂起期间，第二次等待 Mutex 后基于最新结果再修改
+        vm.onToggleEnabled(a1)
+        vm.onToggleEnabled(t1)
+        advanceUntilIdle()
+        assertEquals(1, repo.saveCount, "Mutex 应串行化保存，第一次完成前第二次不得并发读旧缓存")
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2, repo.saveCount)
+        assertTrue(repo.state.value.single { it.id == "a1" }.enabled, "ASR 切换不得被并发写回覆盖")
+        assertTrue(repo.state.value.single { it.id == "t1" }.enabled, "TTS 切换同样生效")
+    }
+
+    @Test
+    fun `详情加载网络异常不误报notFound且默认字段回写失败弹出错误提示`() = runTest(dispatcher) {
+        val failingRepo = FakeRepo().apply { profilesError = IOException("load 502") }
+        val failingDetail = VoiceDetailViewModel(failingRepo)
+        val loadNotices = mutableListOf<AppSnackbarNotice>()
+        val loadJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            failingDetail.events.collect { loadNotices += it }
+        }
+        failingDetail.load("t1")
+        advanceUntilIdle()
+        assertFalse(failingDetail.uiState.value.notFound, "网络异常不得误判为配置已删除")
+        assertEquals(AppSnackbarType.Error, loadNotices.last().type)
+        assertTrue(loadNotices.last().message.contains("load 502"))
+        loadJob.cancel()
+
+        // 老数据缺 baseUrl/path 时触发回写默认值，回写失败须上报错误提示而非静默吞掉
+        val legacy = profile("legacy", VoiceKind.TTS).copy(baseUrl = "", path = "")
+        val backfillRepo = FakeRepo(listOf(legacy)).apply { saveError = IOException("backfill 500") }
+        val backfillDetail = VoiceDetailViewModel(backfillRepo)
+        val backfillNotices = mutableListOf<AppSnackbarNotice>()
+        val backfillJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            backfillDetail.events.collect { backfillNotices += it }
+        }
+        backfillDetail.load("legacy")
+        advanceUntilIdle()
+        assertEquals(AppSnackbarType.Error, backfillNotices.last().type)
+        assertTrue(backfillNotices.last().message.contains("backfill 500"))
+        backfillJob.cancel()
+    }
+
+    @Test
+    fun `未种入草稿时加载失败或超时置loadError且禁止保存`() = runTest(dispatcher) {
+        // 1) 未 seed 时网络失败
+        val failingDetail = VoiceDetailViewModel(FakeRepo().apply { profilesError = IOException("network down") })
+        failingDetail.load("t1")
+        advanceUntilIdle()
+        assertFalse(failingDetail.uiState.value.notFound)
+        assertFalse(failingDetail.uiState.value.canSave, "未种入草稿且加载失败时必须禁止保存")
+        assertNotNull(failingDetail.uiState.value.loadError)
+        assertTrue(failingDetail.uiState.value.loadError!!.contains("network down"))
+
+        // 2) 未 seed 时 5 秒超时
+        val hangingRepo = object : VoiceProfilesRepository {
+            override val profiles: Flow<List<VoiceProfile>> = flow { awaitCancellation() }
+            override suspend fun save(profiles: List<VoiceProfile>) = Unit
+        }
+        val timeoutDetail = VoiceDetailViewModel(hangingRepo)
+        timeoutDetail.load("t1")
+        advanceTimeBy(6_000L)
+        advanceUntilIdle()
+        assertFalse(timeoutDetail.uiState.value.notFound)
+        assertFalse(timeoutDetail.uiState.value.canSave, "未种入草稿且加载超时时必须禁止保存")
+        assertEquals("加载配置超时，请重试", timeoutDetail.uiState.value.loadError)
+    }
+
+    @Test
+    fun `init加载失败先于页面订阅events时缓冲事件不得丢失`() = runTest(dispatcher) {
+        val vm = VoiceViewModel(FakeRepo().apply { profilesError = IOException("init 503") })
+        // 模拟 init 协程先失败，Compose LaunchedEffect 随后才开始 collect events
+        advanceUntilIdle()
+
+        val notice = vm.events.first()
+        assertEquals(AppSnackbarType.Error, notice.type)
+        assertTrue(notice.message.contains("init 503"))
     }
 }

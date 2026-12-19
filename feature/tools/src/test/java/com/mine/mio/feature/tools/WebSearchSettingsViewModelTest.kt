@@ -12,8 +12,10 @@ import com.mine.mio.core.model.WebSearchSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -132,6 +134,31 @@ class WebSearchSettingsViewModelTest {
         assertNull(vm.state.value.status)
         assertEquals(1, settings.saved.size)
         assertEquals("https://searx.example.com", settings.saved.single().connection.instanceUrl)
+    }
+
+    @Test
+    fun `反例：load遇网络异常显式报错而非静默伪装服务已删除`() = runTest(mainDispatcher) {
+        val failingRepo = object : WebSearchSettingsRepository {
+            override val settings: Flow<WebSearchSettings> = flow { throw IOException("503 upstream") }
+            override suspend fun save(service: WebSearchService, creating: Boolean) = Unit
+            override suspend fun setServiceEnabled(id: String, enabled: Boolean) = Unit
+            override suspend fun remove(id: String) = Unit
+        }
+        val vm = WebSearchSettingsViewModel(
+            failingRepo,
+            WebSearchRepository { _, query, _ -> WebSearchQueryResult(query) },
+            object : ToolCatalog {
+                override fun all(): List<Tool> = emptyList()
+                override fun findByName(name: String): Tool? = null
+                override suspend fun refreshMCP(serverIds: List<String>) = Unit
+            },
+        )
+        vm.load("s", null)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.loading)
+        assertNull(vm.state.value.draft)
+        assertNotNull(vm.state.value.status, "网络异常必须透传可读错误状态")
+        assertTrue(vm.state.value.status!!.contains("503 upstream"))
     }
 
     private fun viewModel(settings: Settings) = WebSearchSettingsViewModel(

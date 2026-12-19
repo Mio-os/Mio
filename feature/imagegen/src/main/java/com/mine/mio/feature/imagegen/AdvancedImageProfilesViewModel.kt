@@ -13,17 +13,25 @@ import com.mine.mio.core.domain.generation.ImageConfigurationError
 import com.mine.mio.core.model.generation.AdvancedImageProfile
 import com.mine.mio.core.model.generation.AdvancedImageProtocol
 import com.mine.mio.core.model.generation.defaultPath
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfileRepository,
     private val service: AdvancedImageGenerationService) : ViewModel() {
-    val profiles = repository.profiles
     private val choosing = MutableStateFlow(false)
     val choosingTemplate = choosing.asStateFlow()
     private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
     val events = _events.asSharedFlow()
+    val profiles: StateFlow<List<AdvancedImageProfile>?> = repository.profiles
+        .catch { e ->
+            MineLog.w(TAG, "observe advanced image profiles failed", e)
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "加载图片配置失败"
+            _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Error))
+            emit(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     fun openTemplates() { choosing.value = true }
     fun closeTemplates() { choosing.value = false }
     fun selectTemplate(protocol: AdvancedImageProtocol, open: (String) -> Unit) {
@@ -146,6 +154,7 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
                 operation.value = msg
                 _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Error))
             } catch (failure: Exception) {
+                MineLog.w(TAG, "advanced image profile action failed", failure)
                 val msg = failure.message?.takeIf { it.isNotBlank() } ?: "操作失败，请重试"
                 operation.value = msg
                 _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Error))
@@ -154,5 +163,9 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
                 working.value = false
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "AdvancedImageProfilesVM"
     }
 }

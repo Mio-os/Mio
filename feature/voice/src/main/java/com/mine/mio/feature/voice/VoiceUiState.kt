@@ -37,7 +37,9 @@ data class VoiceDetailUiState(
     val loaded: Boolean = false,
     // 引用的配置已不存在。
     val notFound: Boolean = false,
+    // 未种入草稿时的加载失败/超时错误（阻断空白表单与保存）。
+    val loadError: String? = null,
     val saving: Boolean = false,
 ) {
-    val canSave: Boolean get() = !saving && draft.name.isNotBlank()
+    val canSave: Boolean get() = !saving && draft.id.isNotBlank() && loadError == null && draft.name.isNotBlank()
 }

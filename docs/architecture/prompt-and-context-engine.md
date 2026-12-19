@@ -23,7 +23,7 @@ flowchart LR
 
 - **宏注入防护（OWASP LLM01）**：双核在阶段 6 均跳过对不可信 `chatHistory·*` 用户/历史消息内容的宏求值（仅对受信任系统提示与预设槽位求值），同时将 `{{roll}}` 骰子上限双核统一封顶 `1..100` 颗 × `1..10,000` 面防 CPU/内存 DoS（[macro_engine.rs](../../core-rs/crates/mio-prompt/src/macro_engine.rs) · [PromptBuilder.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/pipeline/PromptBuilder.kt) · [DiceRoll.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/macro/engine/DiceRoll.kt)）。
 - **KV-Cache 稳定性**：`AgentLoop` 缓存 `prefixRevision` 与 `prefixLen`，回合内默认严格 Append-Only；软着陆禁调工具时双核均保持 `tools[]` 与提示词工具段不变，触发步间压缩/遮蔽后置 `prefixFrozen = true` 防止反复重装前缀。
-- **内置 3 套预设**：`builtin_default`、`builtin_zcode`（Code）、`builtin_memory`（整理记忆）。*差异注：Rust `PLUGIN_DEV_TEXT` 为 Agent Plugins 1.0.0 + QuickJS，JVM [PluginDevInstructions.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/preset/PluginDevInstructions.kt) 仍为旧 `manifest.json` + V8。*
+- **内置 3 套预设**：`builtin_default`、`builtin_zcode`（Code）、`builtin_memory`（整理记忆）；双核 `pluginDev` 指南已统一对齐 Agent Plugins 1.0.0 + QuickJS（[builtin_presets.rs](../../core-rs/crates/mio-prompt/src/builtin_presets.rs) · [PluginDevInstructions.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/preset/PluginDevInstructions.kt)）。
 
 ---
 
