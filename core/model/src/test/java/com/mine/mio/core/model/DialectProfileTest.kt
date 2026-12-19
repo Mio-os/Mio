@@ -309,6 +309,10 @@ class DialectProfileTest {
 
     @Test
     fun `protocol defaults, all 11 builtin presets, and GeminiInteractions helpers align 1 to 1`() {
+        val openai = DialectProfile.defaultFor(ProviderType.OpenAI)
+        assertEquals(MaxTokensField.MaxCompletionTokens, openai.maxTokensField)
+        assertEquals(SystemRoleMode.System, openai.systemRoleMode)
+
         val resp = DialectProfile.defaultFor(ProviderType.OpenAIResponses)
         assertEquals(MaxTokensField.MaxOutputTokens, resp.maxTokensField)
         assertEquals(SystemRoleMode.Developer, resp.systemRoleMode)

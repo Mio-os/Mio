@@ -44,7 +44,6 @@ internal fun ProviderDetailContent(
     // 打开挑选器；若无缓存且无已捕获错误则触发拉取，否则直接展示当前目录或失败重试态。
     onOpenModelPicker: () -> Unit,
     onRetryFetchModels: () -> Unit = {},
-    onProtocolConfigChange: (String) -> Unit = {},
 ) {
     SettingsTabsPage(
         title = uiState.savedName.ifBlank { stringResource(R.string.provider_title) },
@@ -95,7 +94,6 @@ internal fun ProviderDetailContent(
                 onPathChange = onPathChange,
                 onToggleThinkingPassback = onToggleThinkingPassback,
                 onToggleEnabled = onToggleEnabled,
-                onProtocolConfigChange = onProtocolConfigChange,
                 // 高度交给页签内容区
                 modifier = Modifier
                     .weight(1f)

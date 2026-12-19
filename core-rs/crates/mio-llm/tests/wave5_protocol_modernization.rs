@@ -8,9 +8,9 @@ use mio_llm::format::responses_ext::{build_compact_request, build_ws_response_cr
 use mio_llm::format::{format_for, ChatStreamFormat, StreamDriver};
 use mio_llm::{ChatStreamEvent, ChatStreamRequest, NativeBlock, PromptMessage, ServerStateResume};
 use mio_model::{
-    ClaudeWebSearchVersion, DialectProfile, MaxTokensField, NativeWebSearch, PromptCacheRetention,
-    PromptCacheTtl, Provider, ProviderType, ReasoningSummaryMode, ServerStateMode, SystemRoleMode,
-    ThinkingDisplayMode, ThinkingWireMode, TruncationMode,
+    ClaudeWebSearchVersion, DialectProfile, NativeWebSearch, PromptCacheRetention, PromptCacheTtl,
+    Provider, ProviderType, ReasoningSummaryMode, ServerStateMode, ThinkingDisplayMode,
+    ThinkingWireMode, TruncationMode,
 };
 use serde_json::{json, Map};
 use std::collections::BTreeMap;
@@ -28,13 +28,9 @@ fn make_provider(ptype: ProviderType, protocol_config: &str) -> Provider {
 
 #[test]
 fn openai_chat_respects_stream_false_max_completion_tokens_developer_and_reasoning_usage() {
-    let mut profile = DialectProfile::default_for(ProviderType::OpenAI);
-    profile.max_tokens_field = MaxTokensField::MaxCompletionTokens;
-    profile.system_role_mode = SystemRoleMode::Developer;
-    profile.send_stream_options = true;
-
     let req = ChatStreamRequest {
         messages: vec![
+            PromptMessage::text("developer", "dev rule from macro engine"),
             PromptMessage::text("system", "sys rule"),
             PromptMessage::text("user", "hi"),
         ],
@@ -42,15 +38,16 @@ fn openai_chat_respects_stream_false_max_completion_tokens_developer_and_reasoni
         provider: make_provider(ProviderType::OpenAI, ""),
         max_tokens: Some(4096),
         stream: false,
-        resolved_profile: Some(profile),
         ..Default::default()
     };
     let spec = OpenAiFormat.build_request(&req);
     assert_eq!(spec.body["stream"], false);
     assert!(spec.body.get("stream_options").is_none(), "stream=false 必须省略 stream_options");
     assert_eq!(spec.body["max_completion_tokens"], 4096);
-    assert!(spec.body.get("max_tokens").is_none());
+    assert!(spec.body.get("max_tokens").is_none(), "现代 OpenAI Chat 绝不发送旧 max_tokens");
+    // 角色完全透传宏引擎/预设产物，不在提供商层改写
     assert_eq!(spec.body["messages"][0]["role"], "developer");
+    assert_eq!(spec.body["messages"][1]["role"], "system");
 
     let frame: Map<String, serde_json::Value> = serde_json::from_value(json!({
         "usage": {

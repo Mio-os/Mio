@@ -92,31 +92,4 @@
     <string name="model_video_auto_supported">默认开启</string>
     <string name="model_video_auto_unknown">未匹配预设，需手动开启</string>
     <string name="model_native_web_search">%1$s 内置搜索</string>
-
-    <!-- 高级协议方言配置（内联可折叠） -->
-    <string name="provider_dialect_section">高级协议方言</string>
-    <string name="provider_dialect_expand">展开</string>
-    <string name="provider_dialect_collapse">收起</string>
-    <string name="provider_dialect_current_label">当前策略</string>
-    <string name="provider_dialect_default_badge">协议默认</string>
-    <string name="provider_dialect_custom_badge">已自定义</string>
-    <string name="provider_dialect_invalid">JSON 无效</string>
-    <string name="provider_dialect_invalid_hint">已存协议方言 JSON 无效，请重新选择预设或恢复默认。</string>
-    <string name="provider_dialect_preset_label">方言预设</string>
-    <string name="provider_dialect_reset">恢复协议默认</string>
-    <string name="provider_dialect_max_tokens_field">输出上限字段</string>
-    <string name="provider_dialect_system_role">系统提示角色</string>
-    <string name="provider_dialect_stream_options">流式附带 stream_options</string>
-    <string name="provider_dialect_cache_retention">缓存保留策略</string>
-    <string name="provider_dialect_server_state">服务端会话状态</string>
-    <string name="provider_dialect_encrypted_reasoning">回传加密推理状态</string>
-    <string name="provider_dialect_server_compaction">启用服务端自动压缩</string>
-    <string name="provider_dialect_thinking_summaries">思考摘要模式</string>
-    <string name="provider_dialect_auth_style">鉴权方式</string>
-    <string name="provider_dialect_url_context">启用原生 URL Context</string>
-    <string name="provider_dialect_code_execution">启用原生代码执行</string>
-    <string name="provider_dialect_anthropic_version">Anthropic 版本</string>
-    <string name="provider_dialect_prompt_cache_ttl">提示词缓存 TTL</string>
-    <string name="provider_dialect_strict_claude_2026_10">2026-10-21 严格模式</string>
-    <string name="provider_dialect_cache_block_fallback">Bedrock / 代理块级缓存回退</string>
 </resources>
