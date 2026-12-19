@@ -80,7 +80,11 @@ internal class AgentLiveUpdateAvatarCache(
             filePath,
             BitmapFactory.Options().apply { inSampleSize = sample },
         ) ?: return null
-        return cropCircle(raw, AVATAR_SIZE_PX).also { if (it !== raw) raw.recycle() }
+        return try {
+            cropCircle(raw, AVATAR_SIZE_PX)
+        } finally {
+            raw.recycle()
+        }
     }
 
     private fun cropCircle(source: Bitmap, size: Int): Bitmap {

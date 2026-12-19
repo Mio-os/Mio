@@ -1,6 +1,7 @@
 package com.mine.mio.di
 
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.remote.LocalNodeServerController
 import com.mine.mio.core.domain.remote.NodeCacheRegistry
 import com.mine.mio.core.domain.remote.NodeStorageLayout
@@ -69,7 +70,7 @@ internal val backendRouterModule = module {
             httpClientProvider = { koin.get<OkHttpClient>() },
             onBackendSwitched = { next ->
                 val active = koin.get<BackendRouter>().current
-                val fallbackAssistant = runCatching { active.chat.assistants.assistantsNow().firstOrNull()?.id.orEmpty() }
+                val fallbackAssistant = runSuspendCatching { active.chat.assistants.assistantsNow().firstOrNull()?.id.orEmpty() }
                     .getOrDefault("")
                 koin.get<ChatSelection>().reloadFrom(
                     snapshot = active.chat.selection.startupSnapshot(),

@@ -5,6 +5,7 @@ import androidx.appfunctions.AppFunctionDeclaration
 import androidx.appfunctions.AppFunctionService
 import androidx.appfunctions.AppFunctionServiceEntryPoint
 import com.mine.mio.core.domain.api.MioApi
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatSession
 import java.util.UUID
@@ -13,7 +14,7 @@ import kotlinx.coroutines.withContext
 import org.koin.core.context.GlobalContext
 
 // Mio 内核的 AppFunctions 服务：系统代理/其他 app/语音助手经平台 API 发现并调用，不开 UI；
-// 全部操作统一经 MioApi 单总插座路由至当前活动内核（主进程 Rust / JVM / 远端节点），严禁偷碰 JVM AgentRuntime。
+// 全部操作统一经 MioApi 单总插座路由至当前活动内核（主进程嵌入式 Rust / 远端节点）。
 @RequiresApi(36)
 @AppFunctionServiceEntryPoint(
     serviceName = "MioKernelService",
@@ -41,7 +42,7 @@ abstract class BaseMioKernelService : AppFunctionService() {
         if (normalizedId.isNotBlank() && assistant == null) {
             throw IllegalArgumentException("Assistant not found: $assistantId")
         }
-        val globalCfg = runCatching { mio.chat.config.global() }.getOrNull()
+        val globalCfg = runSuspendCatching { mio.chat.config.global() }.getOrNull()
         val created = mio.chat.sessions.createSession(
             ChatSession(
                 id = UUID.randomUUID().toString(),
