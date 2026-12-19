@@ -129,9 +129,9 @@ pub async fn comfy_submit_prompt_auth(
         });
     }
     let val: Value = resp
-        .json()
+        .json_capped(16 * 1024 * 1024)
         .await
-        .map_err(|e| LlmError::Protocol(e.to_string()))?;
+        .map_err(LlmError::Protocol)?;
     val.get("prompt_id")
         .and_then(Value::as_str)
         .map(ToOwned::to_owned)
@@ -201,9 +201,9 @@ async fn comfy_poll_history_with_limits(
         });
     }
     let val: Value = resp
-        .json()
+        .json_capped(16 * 1024 * 1024)
         .await
-        .map_err(|e| LlmError::Protocol(e.to_string()))?;
+        .map_err(LlmError::Protocol)?;
     let Some(entry) = val.get(prompt_id) else {
         return Ok(ComfyPollResult {
             done: false,

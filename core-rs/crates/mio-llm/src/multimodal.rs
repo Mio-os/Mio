@@ -400,9 +400,9 @@ pub async fn transcribe_audio(
         });
     }
     let text_raw = resp
-        .text()
+        .text_capped(8 * 1024 * 1024)
         .await
-        .map_err(|e| LlmError::Network(e.to_string()))?;
+        .map_err(LlmError::Network)?;
     if let Ok(json_val) = serde_json::from_str::<Value>(&text_raw) {
         if let Some(t) = json_val.get("text").and_then(Value::as_str) {
             return Ok(t.to_string());
