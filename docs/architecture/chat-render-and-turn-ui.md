@@ -77,3 +77,16 @@ flowchart LR
 |---|---|---|
 | **Android** | [A2uiEnvelopeReader.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/a2ui/A2uiEnvelopeReader.kt) · [McpAppDialog.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/McpAppDialog.kt) · [RichContent.kt](../../client/contentui/src/main/java/com/mine/mio/core/contentui/RichContent.kt) | 流式增量解析 A2UI 协议信封；`McpAppDialog` 以无同源隔离 `WebView` + CSP 承载 MCP Apps |
 | **Desktop** | [A2uiCard.tsx](../../desktop/src/shared/render/A2uiCard.tsx) · [McpAppCard.tsx](../../desktop/src/features/chat/timeline/McpAppCard.tsx) | 接入 Google 官方 `@a2ui/lit` / `@a2ui/react` v0.9 渲染器，并在入口施加载荷字节数、嵌套深度与数组长度 DoS 防护；`McpAppCard` 以严格无 `allow-same-origin` 沙箱 `iframe` 隔离 |
+
+---
+
+## 6. Android 内容渲染底座子文件簇总表（`client/contentui` 90 · `client/renderengine` 103 · `client/highlight` 23）
+
+| 模块 / 子簇 | 文件数 | 代表文件 | 解决的问题与边界 |
+|---|---:|---|---|
+| **`contentui` 会话与编排** | 11 | `ContentSession.kt` · `ContentState.kt` · `ContentGeometry.kt` · `ContentUiNodeCaches.kt` · `LoadedCodeCompiler.kt` | 统一持有单条消息的解析快照、布局几何与按节点清理缓存，隔离跨会话脏排版 |
+| **`contentui/document` + `html`** | 26 | `ChatDocument.kt` · `ChatDocumentCompiler.kt` · `ActiveTailPreparation.kt` · `HtmlDisplaySanitizer.kt` · `HtmlCssParser.kt` · `HtmlSourceDocument.kt` | 将 Markdown 与内嵌 HTML 编译为不可变块树，流式尾段仅增量重编激活块；HTML 展示经过严格消毒与样式子集解析 |
+| **`contentui/render`** | 47 | `SettledProseRun.kt` · `SettledProseBatcher.kt` · `SettledProseViewportCullNode.kt` · `VirtualizedMarkdownColumn.kt` · `FenwickHeightIndex.kt` · `MarkdownTable.kt` · `TableViewportCullNode.kt` · `CodeBlockLayoutCache.kt` · `ContentRenderMemoryGate.kt` | Compose 原生块级绘制引擎（5 段合批、树状数组虚拟化、表格行列裁剪、代码块排版与内存压力回收） |
+| **`contentui/cache` + `diagnostics`** | 6 | `FinalMarkdownCodec.kt` · `FinalMarkdownDiskStore.kt` · `BodyBuildProbe.kt` · `RichPerfProbe.kt` · `InlineContentSelection.kt` | 终态 `.mdpack` 磁盘持久化与帧耗时诊断探针（冷进复用磁盘预编译树免重复解析） |
+| **`renderengine`（Markdown + LaTeX）** | 103 | `org/intellij/markdown/{ast,flavours/gfm,html,lexer,parser}/*` · `core/renderengine/latex/{LatexEngine.kt,LatexEnvironment.kt}` | 内置 CommonMark + GFM（表格/GitHub Alert/删除线）+ SFM 解析器与独立 LaTeX 数学排版引擎 |
+| **`highlight`** | 23 | `client/highlight/` 词法高亮器与多语言语法表 | 面向移动端低延迟代码块着色的轻量词法分词器，与 `CodeHighlightText` 协作零主线程阻塞 |
