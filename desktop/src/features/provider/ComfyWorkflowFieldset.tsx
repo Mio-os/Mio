@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ComfyWorkflow } from "@/api/creationTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import { Button, Surface, TextArea } from "@/designsystem";
+import { useClientScope } from "@/shared";
 
 /**
  * 解析 ComfyUI 工作流 JSON 文本：空串或 `{}` 返回 `fallback`，非法 JSON 或非对象则抛中文错误。
@@ -45,25 +46,37 @@ export function ComfyWorkflowFieldset({
   onChange,
   onError,
 }: ComfyWorkflowFieldsetProps) {
+  const scope = useClientScope(client);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    setBusy(false);
+    setMsg(null);
+  }, [client]);
+
   async function handleFetchDefs() {
+    const run = scope.begin();
+    if (!run) return;
     setBusy(true);
     setMsg(null);
     onError(null);
     try {
-      const defs = await client.fetchComfyDefinitions(baseUrl, apiKey);
+      const defs = await run.client.fetchComfyDefinitions(baseUrl, apiKey);
+      if (!run.isCurrent()) return;
       const count = defs && typeof defs === "object" ? Object.keys(defs).length : 0;
       setMsg(`连通成功：读取到 ${count} 个 ComfyUI 节点定义`);
     } catch (e) {
+      if (!run.isCurrent()) return;
       onError(`拉取 ComfyUI 节点定义失败：${e instanceof Error ? e.message : String(e)}`);
     } finally {
-      setBusy(false);
+      if (run.isCurrent()) setBusy(false);
     }
   }
 
   async function handleVerify() {
+    const run = scope.begin();
+    if (!run) return;
     let graph: Record<string, unknown>;
     try {
       const parsed = JSON.parse(value || "{}");
@@ -79,7 +92,8 @@ export function ComfyWorkflowFieldset({
     setMsg(null);
     onError(null);
     try {
-      const res = await client.verifyComfyProfile(baseUrl, apiKey, graph, {}, video);
+      const res = await run.client.verifyComfyProfile(baseUrl, apiKey, graph, {}, video);
+      if (!run.isCurrent()) return;
       const summary =
         typeof res === "string"
           ? res
@@ -88,9 +102,10 @@ export function ComfyWorkflowFieldset({
             : "通过";
       setMsg(`工作流校验完成：${summary}`);
     } catch (e) {
+      if (!run.isCurrent()) return;
       onError(`ComfyUI 工作流校验失败：${e instanceof Error ? e.message : String(e)}`);
     } finally {
-      setBusy(false);
+      if (run.isCurrent()) setBusy(false);
     }
   }
 
