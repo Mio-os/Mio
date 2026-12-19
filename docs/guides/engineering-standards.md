@@ -24,7 +24,7 @@
 3. **先跑零 Mock 跨端真载荷测试**：更新并运行 [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) 与 [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts)，必须同时覆盖**正常态、空库冷启态、解绑 `null` 态、错误信封态**；
 4. **若改动 Rust 生产代码**：发包或交付前必须同步重编最新 `mio-server-rs` 与 16KB 对齐 Release [libmio_ffi.so](../../platform/android/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so)，杜绝测旧包/打旧包。
 
-### 2.2 新增或修改 Agent 工具（Rust / JVM 通用）
+### 2.2 新增或修改 Agent 工具（Rust 真核）
 1. **入参强类型化与四件套防呆**：入参结构体必须加 `#[serde(deny_unknown_fields)]`、可选字段使用 `Option<T>` 宽容显式 `null`，正整数可选参数统一走 `opt_positive_usize()`（`<= 0` 视同 `None`），并必须通过「LLM 脏入参四件套」（省略、全 `null`、`0`/空串、未知探测字段）契约测试；
 2. **统一入场膜与活性超时**：严禁在单个工具里私自写小截断或拍脑袋总超时，统一遵循 [agent-limits.md](../specs/agent-limits.md)（32K 外置、尾多头少、Shell 30s 无缝转后台）；
 3. **子进程诊断与资源 RAII 守卫**：任何外部子进程（Chrome CDP、MCP Stdio、PRoot、Hook、沙箱命令）禁止 `.stderr(Stdio::null())`，必须捕获有界尾部 `stderr` 并在非零退出或超时时附入报错；并发槽位/租约类成对资源一律采用 RAII `Drop` 守卫自动回滚。
@@ -43,7 +43,7 @@
 | **L1 静态与契约门禁（秒级）** | 目录/断链、三端能力/作用域/错误码/限值/DTO 字段/SQLite 表与列、反静默吞错、行数硬门、桌面 18 项架构门禁 | [tools/check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [tools/hygiene_gate.py](../../tools/hygiene_gate.py) · [desktop/scripts/check-gates.mjs](../../desktop/scripts/check-gates.mjs) |
 | **L2 单元测试 + 属性模糊测试（PBT）** | 常规行为 + 对高危底座（路径越界、配置 `null` 归一化、Spill/压缩/旧图逐出）用固定种子随机轰炸 500+ 组脏输入 | `core-rs/crates/*` 单测 · `core/*/src/test/` |
 | **L3 黄金快照测试（Golden）** | 对真实运行期 `PRAGMA table_info` 锁死 19 张 `mio.db` 表的列名、类型、`notnull` 与主键 | [docs/specs/sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) · `core-rs/crates/mio-db/src/schema.rs` |
-| **L4 零 Mock 真实边界互测** | 拉起本机**最新编译**的真实 `mio-server-rs`，测 Kotlin 严格解码、桌面端 Sidecar CRUD、双核 SQLite 乒乓互认、父子代理 `FULL` 权限真实写文件、真实 Chrome CDP | [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) · [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) · [real_chrome_cdp_e2e.rs](../../core-rs/crates/mio-server/tests/real_chrome_cdp_e2e.rs) |
+| **L4 零 Mock 真实边界互测** | 拉起本机**最新编译**的真实 `mio-server-rs`，测 Kotlin 严格解码、桌面端 Sidecar CRUD、父子代理 `FULL` 权限真实写文件、真实 Chrome CDP | [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) · [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) · [real_chrome_cdp_e2e.rs](../../core-rs/crates/mio-server/tests/real_chrome_cdp_e2e.rs) |
 
 > **禁止用 Mock 替代真边界**：跨语言序列化、数据库迁移、浏览器拉起、权限继承、打包产物，必须至少有一条零 Mock 真进程测试覆盖。
 

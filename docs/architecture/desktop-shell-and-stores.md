@@ -1,0 +1,60 @@
+# 桌面端外壳、Zustand 状态簇与 19 项架构门禁（按功能文件簇映射）
+
+> **状态**：CANONICAL · **最后核对**：2026-12-20 · **覆盖范围**：Desktop / Web（`desktop/src/`、`desktop/src-tauri/`、`desktop/scripts/`）
+
+本文按**功能文件簇**映射桌面与 Web 共享前端（Tauri 2 + React + TypeScript）的外壳层、Zustand 状态域、16 个独立业务特征目录及 Tauri Rust Sidecar 宿主层的职责边界与机械门禁；协议传输细节见 [android-jni-and-client-remote.md](android-jni-and-client-remote.md)，设计令牌与外观合成见 [appearance-shell-and-web-auth.md](appearance-shell-and-web-auth.md)。
+
+---
+
+## 1. 分层与单向依赖地图
+
+```text
+desktop/src-tauri/        (Tauri 2 原生宿主：Sidecar RAII 托管、便携模式、系统托盘与桌宠透明窗)
+        ▲ invoke / Tauri Events（可选，Web 浏览器部署时自动降级跳过）
+desktop/src/shell/        (双端外壳：AppShell / DesktopFolderFrame / MobileShellFrame / SettingsPage / AuthLockGate)
+        │
+desktop/src/features/*    (16 个自治业务域，严禁 features/<A> 直接 import features/<B>)
+        │
+desktop/src/store/*       (按领域拆分的 Zustand 状态簇，严禁整库订阅)
+        │
+desktop/src/api/*         (唯一后端传输门面 HttpTransport + HttpMioClient + 能力/协议类型)
+        │
+desktop/src/shared/*      (跨业务纯工具/校验/渲染/语音/媒体，严禁反向依赖 shell 或 features)
+        │
+desktop/src/designsystem/ (纯 UI 原语与令牌系统，零业务/Store 依赖)
+```
+
+---
+
+## 2. 功能文件簇明细
+
+### 2.1 Tauri 原生宿主与 Sidecar 托管簇（`desktop/src-tauri/src/`）
+- **[sidecar.rs](../../desktop/src-tauri/src/sidecar.rs)**：管理随包运行的 `mio-server-rs` 进程生命周期。
+  - **关键不变量**：随机 64 位十六进制 Token 仅通过环境变量 `MIO_SERVER_TOKEN` 传入（绝不进命令行）；`ChildKillGuard` RAII 守卫确保任何握手超时、错误或并发 `stop()`/`shutdown()` 必杀必回收子进程；`read_lossy_line_bounded` 对 `stdout`/`stderr` 按上限宽容排空防 UTF-8 崩断与管道死锁；支持 `portable.flag` / `data/` 绿色便携数据目录。
+- **[lib.rs](../../desktop/src-tauri/src/lib.rs)**：Tauri 命令注册、窗口状态、系统托盘与独立透明桌宠覆盖窗桥接。
+
+### 2.2 外壳与双端响应路由簇（`desktop/src/shell/`）
+- **[AppShell.tsx](../../desktop/src/shell/AppShell.tsx)** + **[ShellFrameHost.tsx](../../desktop/src/shell/ShellFrameHost.tsx)** + **[useWindowTier.ts](../../desktop/src/shell/useWindowTier.ts)**：按窗口宽度断点自动切换桌面端文件夹式框架（[DesktopFolderFrame.tsx](../../desktop/src/shell/DesktopFolderFrame.tsx)）与窄屏移动框架（[MobileShellFrame.tsx](../../desktop/src/shell/MobileShellFrame.tsx)），并由 [routeRegistry.ts](../../desktop/src/shell/routeRegistry.ts) 维护统一路由登记表。
+- **[SettingsPage.tsx](../../desktop/src/shell/SettingsPage.tsx)** + **[SettingsTreeNav.tsx](../../desktop/src/shell/SettingsTreeNav.tsx)**：设置页统一主从导航树（支持收折为极简图标窄条、键盘快捷键与两层深链，受 `settingsTreeDepthLeaks=0` 与 `settingsModalLeaks=0` 门禁保护）。
+- **[AuthLockGate.tsx](../../desktop/src/shell/AuthLockGate.tsx)**：外置 Web 托管专用锁屏闸门，未登录阻断主壳挂载并响应传输层 `401` 自动回锁清态。
+
+### 2.3 Zustand 状态管理文件簇（`desktop/src/store/`）
+- **主聊天状态簇（16 文件协作）**：[chatStore.ts](../../desktop/src/store/chatStore.ts)（主入口）、[chatStateTypes.ts](../../desktop/src/store/chatStateTypes.ts)、[chatSessionActions.ts](../../desktop/src/store/chatSessionActions.ts)、[chatSessionConfigActions.ts](../../desktop/src/store/chatSessionConfigActions.ts)、[chatSessionManageActions.ts](../../desktop/src/store/chatSessionManageActions.ts)、[chatWorkspaceActions.ts](../../desktop/src/store/chatWorkspaceActions.ts)、[chatMessageActions.ts](../../desktop/src/store/chatMessageActions.ts)、[chatTimelineActions.ts](../../desktop/src/store/chatTimelineActions.ts)、[chatTimelineMerge.ts](../../desktop/src/store/chatTimelineMerge.ts)、[chatPendingActions.ts](../../desktop/src/store/chatPendingActions.ts)、[chatServerEvents.ts](../../desktop/src/store/chatServerEvents.ts)、[chatEventHelpers.ts](../../desktop/src/store/chatEventHelpers.ts)、[chatModelHelpers.ts](../../desktop/src/store/chatModelHelpers.ts)、[chatSnapshotSync.ts](../../desktop/src/store/chatSnapshotSync.ts)、[chatStreamLifecycle.ts](../../desktop/src/store/chatStreamLifecycle.ts)、[chatSyncGuards.ts](../../desktop/src/store/chatSyncGuards.ts)。
+  - **关键不变量**：按会话维护 5 域单调版本号防慢 HTTP 快照覆写新鲜 SSE；三层配置草稿严格按 `(nodeId, workspaceId)` 隔离；切节点必经 [nodeScopeReset.ts](../../desktop/src/store/nodeScopeReset.ts) + [epochGuard.ts](../../desktop/src/store/epochGuard.ts) 同步清零并作废在飞回调。
+- **节点、导航与鉴权簇**：[nodeStore.ts](../../desktop/src/store/nodeStore.ts)、[navStore.ts](../../desktop/src/store/navStore.ts)、[layoutStore.ts](../../desktop/src/store/layoutStore.ts)、[webAuthStore.ts](../../desktop/src/store/webAuthStore.ts)（所有异步 `bootstrap`/`unlock`/`lockNow` 均带 `try/catch` 错误回落防状态卡死）。
+- **外观与持久化簇**：[themeStore.ts](../../desktop/src/store/themeStore.ts)、[preferencesStore.ts](../../desktop/src/store/preferencesStore.ts)、[wallpaperStorage.ts](../../desktop/src/store/wallpaperStorage.ts)（IndexedDB 句柄一律 `try/finally { db.close(); }`）。
+- **可观测与有界缓存簇**：[flowTapStore.ts](../../desktop/src/store/flowTapStore.ts) + [flowTapReducer.ts](../../desktop/src/store/flowTapReducer.ts)（`MAX_STREAM_SAMPLE_FLOWS = 64`、`MAX_PENDING_FLOW_SIGNALS = 2048` 防后台标签 rAF 节流 OOM）、[observerStore.ts](../../desktop/src/store/observerStore.ts) + [observerProjector.ts](../../desktop/src/store/observerProjector.ts)、[pageCacheStore.ts](../../desktop/src/store/pageCacheStore.ts)（会话日志与子代理缓存按 16 会话 LRU 封顶）、[petStore.ts](../../desktop/src/store/petStore.ts)。
+
+### 2.4 16 个自治业务特征目录（`desktop/src/features/`）
+- **核心对话与创作**：`chat/`（主聊天舞台、回合分组、滚动引擎、A2UI/MCP App 卡片、侧边栏与输入区）、`creation/`（图片/视频/ComfyUI 创作台）、`home/`（仪表盘趋势图与活跃日统计）。
+- **配置与生态**：`provider/`（LLM/图像/视频/语音渠道）、`assistant/`（助手与多开场白）、`prompts/`（预设编辑器与显示正则）、`tools/`（本地工具目录、MCP 服务与 OAuth、插件管理与沙箱 `PluginUiPanel`、联网搜索）、`skill/`（统一技能工作台）、`workenv/`（工作区容器与宿主机文件浏览）。
+- **记忆、知识、自动化与运维**：`knowledge/`（RAG 知识库与检索测试）、`memory/`（长期记忆文件与提取）、`automation/`（Cron 与自动化任务）、`pets/`（应用内桌宠与独立悬浮窗）、`data/`（媒体图库、备份恢复与存储清理）、`debug/`（网络抓包与日志）、`settings/`（通用/全局配置、节点管理与用户资料）。
+
+---
+
+## 3. 19 项机械架构门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）
+
+运行 `cd desktop; pnpm check` 会串行执行 `tsc --noEmit` + 19 项静态门禁 + 全部 Vitest 单测（含真实 Sidecar 契约互测）：
+- **依赖与纯度门禁**：`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks`、`fetchLeaks`（禁绕过 `MioBackendClient` 裸写 `fetch`）。
+- **视觉与 UI 一致性门禁**：`iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`hardcodedColorLeaks`、`settingsTreeDepthLeaks`、`settingsModalLeaks`、`assetPathLeaks`、`scrollJankLeaks`。
+- **代码质量与状态防呆门禁**：`over600`（生产 `.ts/.tsx` ≤ 600 行）、`cssOver600`（`.css` ≤ 600 行）、`legacyDispatchLeaks`、`wholeStoreLeaks`（禁整库 Zustand 订阅）、`silentCatchLeaks`（`api/` 与 `store/` 零无注释空 `catch`）。

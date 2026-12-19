@@ -1,6 +1,6 @@
 # 构建、门禁与运维手册
 
-> **状态**：CANONICAL · **最后核对**：2026-12-18 · **覆盖范围**：Android / JVM / Rust / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-20 · **覆盖范围**：Android / Rust / Desktop
 
 ---
 
@@ -52,27 +52,23 @@
 ## 5. `MIO_*` 运行时环境变量速查表
 
 ### 服务端启动、鉴权与 Web 托管
-| 环境变量 | 生效核 | 说明（CLI 参数优先级高于环境变量） |
+| 环境变量 | 生效范围 | 说明（CLI 参数优先级高于环境变量） |
 |---|---|---|
-| `MIO_DATA_DIR` | Rust / JVM | 节点数据根目录（存 `databases/`、`workenv/`、`skills/` 等；对应 `--data-dir`） |
-| `MIO_HOST` | Rust / JVM | 监听地址，默认 `127.0.0.1`（对应 `--host` / `--expose-lan`） |
-| `MIO_PORT` | Rust / JVM | 监听端口，默认 `8765`；`0` 表示由 OS 分配随机端口（对应 `--port`） |
-| `MIO_SERVER_TOKEN` | Rust / JVM | API Bearer 鉴权令牌（对应 `--token`；沙箱子进程会自动剥离防泄漏） |
-| `MIO_NODE_NAME` | Rust / JVM | 节点展示名称（对应 `--name`） |
-| `MIO_WEB_DIR` | Rust | 同端口托管的外置静态 Web UI `dist` 目录（对应 `--web-dir`） |
-| `MIO_WEB_PASSWORD` | Rust | 外置 Web UI 专用锁屏口令；未设置时复用服务端 Token（对应 `--web-password`） |
-| `MIO_HIDE_LOCK_PROFILE` | Rust | 设为 `1`/`true`/`yes` 时在未登录锁屏界面隐藏用户头像与昵称（公网隐身部署） |
-| `MIO_TRUST_PROXY` | Rust | 设为 `1`/`true`/`TRUE`/`yes` 时信任反代头（`X-Forwarded-Proto`/`Forwarded`/`X-Forwarded-For`/`X-Real-IP`），用于 `Secure` Cookie 与防爆破限流键判定 |
-| `MIO_CORS_ALLOWED_ORIGINS` | Rust | 额外允许跨域访问的来源白名单（逗号分隔，如 `https://mio.example.com`）；默认仅放行本机回环、Tauri 壳与同 `Host` 来源 |
+| `MIO_DATA_DIR` | Rust 服务端 | 节点数据根目录（存 `databases/`、`workenv/`、`skills/` 等；对应 `--data-dir`） |
+| `MIO_HOST` | Rust 服务端 | 监听地址，默认 `127.0.0.1`（对应 `--host` / `--expose-lan`） |
+| `MIO_PORT` | Rust 服务端 | 监听端口，默认 `8765`；`0` 表示由 OS 分配随机端口（对应 `--port`） |
+| `MIO_SERVER_TOKEN` | Rust 服务端 | API Bearer 鉴权令牌（对应 `--token`；沙箱子进程会自动剥离防泄漏） |
+| `MIO_NODE_NAME` | Rust 服务端 | 节点展示名称（对应 `--name`） |
+| `MIO_WEB_DIR` | Rust 服务端 | 同端口托管的外置静态 Web UI `dist` 目录（对应 `--web-dir`） |
+| `MIO_WEB_PASSWORD` | Rust 服务端 | 外置 Web UI 专用锁屏口令；未设置时复用服务端 Token（对应 `--web-password`） |
+| `MIO_HIDE_LOCK_PROFILE` | Rust 服务端 | 设为 `1`/`true`/`yes` 时在未登录锁屏界面隐藏用户头像与昵称（公网隐身部署） |
+| `MIO_TRUST_PROXY` | Rust 服务端 | 设为 `1`/`true`/`TRUE`/`yes` 时信任反代头（`X-Forwarded-Proto`/`Forwarded`/`X-Forwarded-For`/`X-Real-IP`），用于 `Secure` Cookie 与防爆破限流键判定 |
+| `MIO_CORS_ALLOWED_ORIGINS` | Rust 服务端 | 额外允许跨域访问的来源白名单（逗号分隔，如 `https://mio.example.com`）；默认仅放行本机回环、Tauri 壳与同 `Host` 来源 |
 
-### 运行时装配、调试与主密钥互通
-| 环境变量 | 生效核 | 说明 |
+### 调试与内循环测试
+| 环境变量 | 生效范围 | 说明 |
 |---|---|---|
-| `MIO_AUTO_RUNTIME` | JVM | 托管运行时自动下载开关；设为 `0`/`false`/`no`/`off` 关闭（对应 `--no-auto-runtime`） |
-| `MIO_WORKSPACE_DIR` | JVM | 默认宿主机工作区根目录（对应 `--workspace-dir`） |
-| `MIO_PLATFORM` | JVM | 覆盖宿主机平台识别（`linux` 或 `windows`；对应 `--platform`） |
-| `MIO_ENABLE_TOOL_HARNESS` | Rust | 严格等于 `1` 时向隔离调试/测试实例开放 `/api/v1/debug/tools*` 内循环直调桥（未开启一律 `404`） |
-| `MIO_DPAPI_KEY_FILE` | JVM (Windows) | JVM 桌面节点调用 PowerShell DPAPI 解封 Rust `master.key.dpapi` 时内部传入的密文路径 |
+| `MIO_ENABLE_TOOL_HARNESS` | Rust 服务端 | 严格等于 `1` 时向隔离调试/测试实例开放 `/api/v1/debug/tools*` 内循环直调桥（未开启一律 `404`） |
 
 ### 沙箱隔离与工作区 `.mio/hooks.json` 注入变量（内核写入、子进程只读）
 | 环境变量 | 注入方 | 说明 |
