@@ -398,51 +398,40 @@ fn read_attached_doc_snippet(url: &str, file_name: &str) -> String {
     use std::io::Read;
     const MAX_CHARS: usize = 12_000;
     const MAX_READ_BYTES: usize = 128 * 1024;
-    let local = strip_file_uri(url);
-    if let Ok(file) = std::fs::File::open(&local) {
-        let mut bytes = Vec::new();
-        if file
-            .take((MAX_READ_BYTES as u64) + 1)
-            .read_to_end(&mut bytes)
-            .is_ok()
-        {
-            let hit_byte_cap = bytes.len() > MAX_READ_BYTES;
-            if hit_byte_cap {
-                bytes.truncate(MAX_READ_BYTES);
-            }
-            let valid_len = match std::str::from_utf8(&bytes) {
-                Ok(_) => bytes.len(),
-                Err(e) if hit_byte_cap && e.error_len().is_none() => e.valid_up_to(),
-                Err(_) => 0,
-            };
-            if let Ok(raw) = std::str::from_utf8(&bytes[..valid_len]) {
-                let trimmed = raw.trim();
-                if !trimmed.is_empty() {
-                    let snippet: String = trimmed.chars().take(MAX_CHARS).collect();
-                    let truncated = hit_byte_cap || trimmed.chars().count() > MAX_CHARS;
-                    let trunc = if truncated { "\n...(文档已截断)" } else { "" };
-                    return format!(
-                        "<attached_document name=\"{file_name}\">\n{snippet}{trunc}\n</attached_document>"
-                    );
+    if let Some(path) = mio_llm::util::parse_safe_local_media_path(url) {
+        if path.is_file() {
+            if let Ok(file) = std::fs::File::open(&path) {
+                let mut bytes = Vec::new();
+                if file
+                    .take((MAX_READ_BYTES as u64) + 1)
+                    .read_to_end(&mut bytes)
+                    .is_ok()
+                {
+                    let hit_byte_cap = bytes.len() > MAX_READ_BYTES;
+                    if hit_byte_cap {
+                        bytes.truncate(MAX_READ_BYTES);
+                    }
+                    let valid_len = match std::str::from_utf8(&bytes) {
+                        Ok(_) => bytes.len(),
+                        Err(e) if hit_byte_cap && e.error_len().is_none() => e.valid_up_to(),
+                        Err(_) => 0,
+                    };
+                    if let Ok(raw) = std::str::from_utf8(&bytes[..valid_len]) {
+                        let trimmed = raw.trim();
+                        if !trimmed.is_empty() {
+                            let snippet: String = trimmed.chars().take(MAX_CHARS).collect();
+                            let truncated = hit_byte_cap || trimmed.chars().count() > MAX_CHARS;
+                            let trunc = if truncated { "\n...(文档已截断)" } else { "" };
+                            return format!(
+                                "<attached_document name=\"{file_name}\">\n{snippet}{trunc}\n</attached_document>"
+                            );
+                        }
+                    }
                 }
             }
         }
     }
     format!("<attached_document name=\"{file_name}\" uri=\"{url}\" />")
-}
-
-fn strip_file_uri(raw: &str) -> String {
-    if let Some(rest) = raw.strip_prefix("file:///") {
-        let b = rest.as_bytes();
-        if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
-            return rest.to_string();
-        }
-        return format!("/{rest}");
-    }
-    if let Some(rest) = raw.strip_prefix("file://") {
-        return rest.to_string();
-    }
-    raw.to_string()
 }
 
 #[cfg(test)]
@@ -589,5 +578,23 @@ mod tests {
             full_count,
             "满队拒收不得触发伪变更回调"
         );
+    }
+
+    #[test]
+    fn read_attached_doc_snippet_rejects_relative_unc_traversal_and_ads_paths() {
+        for bad in [
+            "Cargo.toml",
+            "../../Cargo.toml",
+            "file://attacker.local/share/secret.txt",
+            "//attacker.local/share/secret.txt",
+            r"\\attacker.local\share\secret.txt",
+            r"C:\secret.txt:ads",
+        ] {
+            let rendered = read_attached_doc_snippet(bad, "doc.txt");
+            assert!(
+                rendered.starts_with("<attached_document name=\"doc.txt\" uri="),
+                "unsafe doc path must not be read from disk: {bad} -> {rendered}"
+            );
+        }
     }
 }

@@ -362,10 +362,8 @@ impl AgentPorts for DbChatPorts {
             let seg_started_at = guard.started_at_ms();
             let (usage, stats) = guard.current_stats(now);
             let last_usage = guard.last_wire_usage();
-            let mut copy = RoundStreamApplier::new(guard.parts().to_vec());
-            let _ = copy.apply(mio_llm::ChatStreamEvent::done());
             (
-                copy.into_parts(),
+                guard.snapshot_parts_for_persist(),
                 seg_started_at,
                 encode_stats_json(usage, last_usage, stats),
             )
@@ -520,10 +518,8 @@ impl AgentPorts for DbChatPorts {
             let now = now_epoch_ms();
             let (usage, stats) = guard.current_stats(now);
             let last_usage = guard.last_wire_usage();
-            let mut copy = RoundStreamApplier::new(guard.parts().to_vec());
-            let _ = copy.apply(mio_llm::ChatStreamEvent::done());
             (
-                copy.into_parts(),
+                guard.snapshot_parts_for_persist(),
                 guard.started_at_ms(),
                 encode_stats_json(usage, last_usage, stats),
             )
