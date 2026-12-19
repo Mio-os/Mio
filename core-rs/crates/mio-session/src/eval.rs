@@ -8,7 +8,7 @@ use mio_model::SessionEvent;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
+use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -303,9 +303,20 @@ pub fn score_events(sessions_scanned: usize, events: &[SessionEvent]) -> EvalSum
 
 fn parse_jsonl_file(path: &Path, out: &mut Vec<SessionEvent>) -> Result<(), String> {
     let file = File::open(path).map_err(|e| format!("打开轨迹文件失败（{}）：{e}", path.display()))?;
-    let reader = BufReader::new(file);
-    for line in reader.lines().map_while(Result::ok) {
-        let trimmed = line.trim();
+    let mut reader = BufReader::new(file);
+    let mut line_buf = Vec::new();
+    while let Ok(Some((_, truncated))) = crate::jsonl_log::read_jsonl_line_bounded(
+        &mut reader,
+        &mut line_buf,
+        crate::jsonl_log::MAX_LOG_LINE_BYTES,
+    ) {
+        if truncated {
+            continue;
+        }
+        let Ok(text) = std::str::from_utf8(&line_buf) else {
+            continue;
+        };
+        let trimmed = text.trim();
         if trimmed.is_empty() {
             continue;
         }

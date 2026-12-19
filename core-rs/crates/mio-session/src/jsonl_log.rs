@@ -1,6 +1,6 @@
 use mio_model::SessionEvent;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -10,6 +10,48 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const DEFAULT_MAX_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_ROTATED_SEGMENTS: usize = 5;
 const TAIL_BYTES: u64 = 64 * 1024;
+pub(crate) const MAX_LOG_LINE_BYTES: usize = 4 * 1024 * 1024;
+
+/// 有界读取一行 JSONL 字节（不含 OOM 风险）：
+/// 返回 `Ok(None)` 表示 EOF；`Ok(Some((total_bytes, truncated)))` 给出该行在文件中占用的精确字节数
+/// （含换行符），当行长超过 `max_bytes` 时零分配跳过剩余字节直至 `\n`，保证后续行 `offset` 依然精确。
+pub(crate) fn read_jsonl_line_bounded<R: BufRead>(
+    reader: &mut R,
+    buf: &mut Vec<u8>,
+    max_bytes: usize,
+) -> std::io::Result<Option<(usize, bool)>> {
+    buf.clear();
+    let mut total = 0usize;
+    let mut truncated = false;
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            return if total == 0 {
+                Ok(None)
+            } else {
+                Ok(Some((total, truncated)))
+            };
+        }
+        let (consume, found_nl) = match available.iter().position(|&b| b == b'\n') {
+            Some(pos) => (pos + 1, true),
+            None => (available.len(), false),
+        };
+        if !truncated {
+            let remaining = max_bytes.saturating_sub(buf.len());
+            if consume <= remaining {
+                buf.extend_from_slice(&available[..consume]);
+            } else {
+                buf.clear();
+                truncated = true;
+            }
+        }
+        reader.consume(consume);
+        total = total.saturating_add(consume);
+        if found_nl {
+            return Ok(Some((total, truncated)));
+        }
+    }
+}
 
 #[derive(Default)]
 struct SessionLogEntry {
@@ -127,6 +169,9 @@ impl JsonlSessionLog {
         let Some(safe_id) = sanitize_session_id(session_id) else {
             return Vec::new();
         };
+        if limit == 0 {
+            return Vec::new();
+        }
         let mut files = self.segments(&safe_id);
         files.sort_by_key(|(_, n)| *n);
         let mut paths: Vec<PathBuf> = files.into_iter().map(|(p, _)| p).collect();
@@ -135,28 +180,35 @@ impl JsonlSessionLog {
             paths.push(active);
         }
 
-        let mut all = Vec::new();
+        let mut ring = VecDeque::with_capacity(limit.min(4096));
+        let mut line_buf = Vec::new();
         for path in paths {
             let Ok(file) = File::open(&path) else {
                 continue;
             };
-            for line in BufReader::new(file).lines().map_while(Result::ok) {
-                let trimmed = line.trim();
+            let mut reader = BufReader::new(file);
+            while let Ok(Some((_, truncated))) =
+                read_jsonl_line_bounded(&mut reader, &mut line_buf, MAX_LOG_LINE_BYTES)
+            {
+                if truncated {
+                    continue;
+                }
+                let Ok(text) = std::str::from_utf8(&line_buf) else {
+                    continue;
+                };
+                let trimmed = text.trim();
                 if trimmed.is_empty() {
                     continue;
                 }
                 if let Ok(ev) = serde_json::from_str::<SessionEvent>(trimmed) {
-                    all.push(ev);
+                    if ring.len() == limit {
+                        ring.pop_front();
+                    }
+                    ring.push_back(ev);
                 }
             }
         }
-        if limit == 0 {
-            return Vec::new();
-        }
-        if all.len() > limit {
-            all.drain(0..(all.len() - limit));
-        }
-        all
+        ring.into_iter().collect()
     }
 
     /// 读取带分段与字节偏移索引的会话事件（对齐 JVM `SessionLogStore.observe` / `pageBefore` / `detail`）。
@@ -176,33 +228,32 @@ impl JsonlSessionLog {
         }
 
         let mut out = Vec::new();
+        let mut line_buf = Vec::new();
         for (path, segment) in ordered {
             let Ok(file) = File::open(&path) else {
                 continue;
             };
             let mut reader = BufReader::new(file);
             let mut offset = 0i64;
-            let mut line = String::new();
-            loop {
-                line.clear();
-                let Ok(read_bytes) = reader.read_line(&mut line) else {
-                    break;
-                };
-                if read_bytes == 0 {
-                    break;
-                }
-                let trimmed = line.trim();
-                if !trimmed.is_empty() {
-                    if let Ok(event) = serde_json::from_str::<SessionEvent>(trimmed) {
-                        out.push(mio_model::IndexedSessionEventDto {
-                            event,
-                            segment,
-                            offset,
-                            bytes: read_bytes as i32,
-                        });
+            while let Ok(Some((read_bytes, truncated))) =
+                read_jsonl_line_bounded(&mut reader, &mut line_buf, MAX_LOG_LINE_BYTES)
+            {
+                if !truncated {
+                    if let Ok(text) = std::str::from_utf8(&line_buf) {
+                        let trimmed = text.trim();
+                        if !trimmed.is_empty() {
+                            if let Ok(event) = serde_json::from_str::<SessionEvent>(trimmed) {
+                                out.push(mio_model::IndexedSessionEventDto {
+                                    event,
+                                    segment,
+                                    offset,
+                                    bytes: read_bytes.min(i32::MAX as usize) as i32,
+                                });
+                            }
+                        }
                     }
                 }
-                offset += read_bytes as i64;
+                offset = offset.saturating_add(read_bytes as i64);
             }
         }
         out
@@ -407,4 +458,74 @@ fn now_epoch_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn bounded_jsonl_reader_skips_oversized_line_and_preserves_subsequent_offsets() {
+        let dir = std::env::temp_dir().join(format!(
+            "mio_jsonl_bounded_{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let log = JsonlSessionLog::open(&dir);
+        let ev1 = log
+            .append("s-bound", "turn/start", serde_json::json!({"i": 1}))
+            .expect("ev1");
+        // 手动注入一条超过 MAX_LOG_LINE_BYTES 的超大损坏行（5 MiB）
+        let active = dir.join("s-bound.jsonl");
+        {
+            let mut f = OpenOptions::new().append(true).open(&active).unwrap();
+            let giant = vec![b'x'; MAX_LOG_LINE_BYTES + 128];
+            f.write_all(&giant).unwrap();
+            f.write_all(b"\n").unwrap();
+        }
+        let ev2 = log
+            .append("s-bound", "turn/end", serde_json::json!({"i": 2}))
+            .expect("ev2");
+
+        let indexed = log.read_indexed("s-bound");
+        assert_eq!(indexed.len(), 2);
+        assert_eq!(indexed[0].event.seq, ev1.seq);
+        assert_eq!(indexed[1].event.seq, ev2.seq);
+        // 校验后续行字节偏移精确，read_detail 可直接按 offset 命中
+        let detail = log.read_detail("s-bound", &indexed[1]).expect("detail");
+        assert_eq!(detail.seq, ev2.seq);
+        assert_eq!(detail.event_type, "turn/end");
+
+        let tail = log.read_tail("s-bound", 1);
+        assert_eq!(tail.len(), 1);
+        assert_eq!(tail[0].seq, ev2.seq);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_jsonl_line_bounded_tracks_exact_bytes_when_truncated() {
+        let data = b"1234567890\nabc\n";
+        let mut cursor = Cursor::new(&data[..]);
+        let mut buf = Vec::new();
+        let (n1, trunc1) = read_jsonl_line_bounded(&mut cursor, &mut buf, 5)
+            .unwrap()
+            .unwrap();
+        assert_eq!(n1, 11);
+        assert!(trunc1);
+        assert!(buf.is_empty());
+
+        let (n2, trunc2) = read_jsonl_line_bounded(&mut cursor, &mut buf, 5)
+            .unwrap()
+            .unwrap();
+        assert_eq!(n2, 4);
+        assert!(!trunc2);
+        assert_eq!(&buf, b"abc\n");
+        assert!(read_jsonl_line_bounded(&mut cursor, &mut buf, 5)
+            .unwrap()
+            .is_none());
+    }
 }
