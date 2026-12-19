@@ -6,6 +6,7 @@ import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerEventEnvelope
 import com.mine.mio.core.server.api.ServerProtocol
 import com.mine.mio.core.server.api.coalesceServerEventTail
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -253,12 +254,18 @@ class ServerEventStream(
     companion object {
         private const val TAG = "ServerEventStream"
         private const val MAX_SUBSCRIBER_QUEUE = 2048
+        internal const val MAX_SSE_EVENT_BYTES = 16L * 1024L * 1024L
 
-        // 直读 Okio BufferedSource，绕过 Java InputStreamReader/BufferedReader 双层 8KB 缓冲，实现逐帧零延迟投递
-        private suspend fun readSseLines(source: BufferedSource, onData: suspend (String) -> Unit) {
+        // 直读 Okio BufferedSource，绕过 Java InputStreamReader/BufferedReader 双层 8KB 缓冲，实现逐帧零延迟投递；
+        // 对齐桌面端 httpTransport.ts 16 MiB 单行/单帧上限，防止异常/恶意远端流无限拼接引发 OOM。
+        internal suspend fun readSseLines(
+            source: BufferedSource,
+            maxEventBytes: Long = MAX_SSE_EVENT_BYTES,
+            onData: suspend (String) -> Unit,
+        ) {
             val dataBuf = StringBuilder()
             while (true) {
-                val line = source.readUtf8Line() ?: break
+                val line = readBoundedUtf8Line(source, maxEventBytes) ?: break
                 when {
                     line.isEmpty() -> {
                         if (dataBuf.isNotEmpty()) {
@@ -267,12 +274,36 @@ class ServerEventStream(
                         }
                     }
                     line.startsWith("data:") -> {
+                        val payload = line.removePrefix("data:").trimStart()
+                        val extra = payload.length + if (dataBuf.isNotEmpty()) 1 else 0
+                        if (dataBuf.length.toLong() + extra.toLong() > maxEventBytes) {
+                            dataBuf.setLength(0)
+                            throw IOException("SSE event frame exceeded $maxEventBytes bytes limit")
+                        }
                         if (dataBuf.isNotEmpty()) dataBuf.append('\n')
-                        dataBuf.append(line.removePrefix("data:").trimStart())
+                        dataBuf.append(payload)
                     }
                 }
             }
             if (dataBuf.isNotEmpty()) onData(dataBuf.toString())
+        }
+
+        private fun readBoundedUtf8Line(source: BufferedSource, maxBytes: Long): String? {
+            if (source.exhausted()) return null
+            val nl = source.indexOf('\n'.code.toByte(), 0L, maxBytes + 1L)
+            if (nl != -1L) {
+                if (nl > maxBytes) {
+                    throw IOException("SSE line exceeded $maxBytes bytes limit")
+                }
+                val raw = source.readUtf8(nl)
+                source.skip(1L)
+                return if (raw.endsWith('\r')) raw.dropLast(1) else raw
+            }
+            if (source.buffer.size > maxBytes) {
+                throw IOException("SSE line exceeded $maxBytes bytes limit")
+            }
+            val rest = source.readUtf8()
+            return if (rest.endsWith('\r')) rest.dropLast(1) else rest
         }
     }
 }
