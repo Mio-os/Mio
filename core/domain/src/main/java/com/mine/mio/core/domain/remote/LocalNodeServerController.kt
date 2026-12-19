@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.StateFlow
 
 data class LocalNodeServerState(
     val mode: NodeRuntimeMode = NodeRuntimeMode.EMBEDDED,
-    val useRustEngine: Boolean = false,
     val rustEngineAvailable: Boolean = false,
     val running: Boolean = false,
     val starting: Boolean = false,
@@ -30,7 +29,6 @@ data class LocalNodeServerState(
 interface LocalNodeServerController {
     val state: StateFlow<LocalNodeServerState>
 
-    suspend fun setRustEngineEnabled(enabled: Boolean): Result<LocalNodeServerState>
     suspend fun updateConfig(port: Int, exposeLan: Boolean): Result<LocalNodeServerState>
     suspend fun rotateToken(): Result<LocalNodeServerState>
     suspend fun refreshStatus()

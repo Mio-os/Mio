@@ -362,23 +362,10 @@ def verify_sqlite_column_golden(root: Path, errors: list[str]) -> None:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))["databases"]
 
     pairs = [
-        (
-            "mio",
-            "core/database/schemas/com.mine.mio.core.database.db.MioDatabase/2.json",
-            "core-rs/crates/mio-db/src/schema.rs",
-        ),
-        (
-            "knowledge",
-            "core/knowledge/schemas/com.mine.mio.core.knowledge.db.KnowledgeDatabase/1.json",
-            "core-rs/crates/mio-knowledge/src/knowledge_schema.rs",
-        ),
-        (
-            "memory",
-            "core/memory/schemas/com.mine.mio.core.memory.db.MemoryDatabase/1.json",
-            "core-rs/crates/mio-knowledge/src/memory_format.rs",
-        ),
+        ("mio", "core-rs/crates/mio-db/src/schema.rs"),
+        ("knowledge", "core-rs/crates/mio-knowledge/src/knowledge_schema.rs"),
+        ("memory", "core-rs/crates/mio-knowledge/src/memory_format.rs"),
     ]
-    for db_key, room_rel, rs_rel in pairs:
+    for db_key, rs_rel in pairs:
         exp = golden.get(db_key, {})
-        _compare_db_columns(f"Room({db_key}.db)", exp, _load_room_columns(root, room_rel), errors)
         _compare_db_columns(f"Rust({db_key}.db)", exp, _load_rust_columns_from_ddl(root, rs_rel), errors)

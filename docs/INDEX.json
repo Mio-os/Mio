@@ -9,8 +9,7 @@
         "core-rs/crates/mio-kernel",
         "core-rs/crates/mio-ffi",
         "core/domain",
-        "core/agent",
-        "core/kernel",
+        "core/remote",
         "feature/chat",
         "desktop/src/store"
       ]
@@ -23,10 +22,8 @@
         "core-rs/crates/mio-kernel/src/runner",
         "core-rs/crates/mio-kernel/src/actor.rs",
         "core-rs/crates/mio-kernel/src/workspace_hooks.rs",
-        "core/agent",
         "core/domain/src/main/java/com/mine/mio/core/domain/harness",
-        "core/domain/src/main/java/com/mine/mio/core/domain/lifecycle",
-        "core/kernel"
+        "core/domain/src/main/java/com/mine/mio/core/domain/lifecycle"
       ]
     },
     {
@@ -38,8 +35,7 @@
         "core-rs/crates/mio-db/src/cipher.rs",
         "core-rs/crates/mio-server/src/auth.rs",
         "core-rs/crates/mio-server/src/web_auth.rs",
-        "core/tools/src/main/java/com/mine/mio/core/tools/permission",
-        "core/repository/src/main/java/com/mine/mio/core/repository/security"
+        "core/tools/src/main/java/com/mine/mio/core/tools/permission"
       ]
     },
     {
@@ -74,7 +70,6 @@
         "core-rs/crates/mio-llm",
         "core-rs/crates/mio-kernel/src/creation.rs",
         "core-rs/crates/mio-kernel/src/r2_media.rs",
-        "core/network",
         "core/comfy"
       ]
     },
@@ -96,9 +91,8 @@
         "core-rs/crates/mio-session",
         "core-rs/crates/mio-server/src/event_bus.rs",
         "core-rs/crates/mio-model/src/part_patch.rs",
-        "core/session",
-        "core/server",
-        "core/server-api"
+        "core/server-api",
+        "core/remote"
       ]
     },
     {
@@ -109,8 +103,7 @@
         "core-rs/crates/mio-kernel/src/kernel_subagent_ops.rs",
         "core-rs/crates/mio-kernel/src/automation.rs",
         "core-rs/crates/mio-kernel/src/job_goal_tools.rs",
-        "core/automation",
-        "core/runtime"
+        "feature/automation"
       ]
     },
     {
@@ -120,8 +113,8 @@
         "core-rs/crates/mio-knowledge",
         "core-rs/crates/mio-kernel/src/knowledge_ops.rs",
         "core-rs/crates/mio-kernel/src/memory_extractor.rs",
-        "core/knowledge",
-        "core/memory"
+        "feature/knowledge",
+        "feature/memory"
       ]
     },
     {
@@ -130,7 +123,7 @@
       "codePrefixes": [
         "core-rs/crates/mio-plugin",
         "core/plugin",
-        "core/skill",
+        "feature/skill",
         "examples/plugins"
       ]
     },
@@ -140,11 +133,7 @@
       "codePrefixes": [
         "core-rs/crates/mio-db",
         "core-rs/crates/mio-knowledge",
-        "core/database",
-        "core/knowledge",
-        "core/memory",
-        "core/remote",
-        "core/backup"
+        "core/remote"
       ]
     },
     {
@@ -154,7 +143,7 @@
         "core-rs/crates/mio-model",
         "core-rs/crates/mio-server",
         "core/server-api",
-        "core/server",
+        "core/remote",
         "desktop/src/api"
       ]
     },
@@ -169,7 +158,6 @@
         "core-rs/crates/mio-plugin",
         "core-rs/crates/mio-knowledge",
         "core-rs/crates/mio-session",
-        "core/agent",
         "core/tools"
       ]
     },

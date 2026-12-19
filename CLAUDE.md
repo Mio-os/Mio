@@ -1,6 +1,6 @@
 # AGENTS.md — Mio 全局工程规约
 
-> `AGENTS.md` 为指向本文件的符号链接，每次会话自动加载。只保留命令、硬红线与路由指针；各端细则见 `core-rs/AGENTS.md`、`desktop/AGENTS.md` 与 `docs/guides/`。
+各端细则见 `core-rs/AGENTS.md`、`desktop/AGENTS.md` 与 `docs/guides/`。
 
 ## 1. 验证命令（改完必跑）
 
@@ -8,14 +8,14 @@
 |---|---|---|
 | **文档、契约与卫生** | `python tools/check_docs_and_contracts.py` · `python tools/test_gates.py` | `./gradlew docGate contractGate hygieneGate`（`pre-commit` 自动跑） |
 | **Rust 真核** | `cd core-rs; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
-| **Android / JVM** | `./gradlew :app:compileDebugKotlin :server:compileKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
+| **Android** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
 | **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（18 项门禁 + 真 Sidecar 契约互测） |
 
 ## 2. 硬红线
 
 1. **三端 UI 全能力共集 + 能力双表分离**：Android、桌面端与 Web 外壳均实现全平台能力共集，按当前所连节点 `/api/v1/info` 的 `nodeCapabilities` 动态适配显隐，绝不按客户端自身设备写死阉割；窗口/托盘/桌宠/流体云等仅听本机 `shellCapabilities`，绝不混用。
 2. **公共核零平台分支**：`core/*` 与 `core-rs/crates/*` 禁止 OS 特例业务；宿主机私有能力一律下沉至 `platform/<os>/*` 与 `core-rs/platforms/<os>/`，启动时经插槽注入。
-3. **数据安全与多节点隔离**：五库（`mio.db` / `usage.db` / `knowledge.db` / `memory.db` / `runtime.db`）禁止静默清库，任何 schema 变更必写正式 `Migration` 并单测验证；除 L0 纯内容哈希缓存外，所有状态、缓存与流必须按 `nodeId` 隔离。
+3. **数据安全与多节点隔离**：三库（`mio.db` / `knowledge.db` / `memory.db`）禁止静默清库，任何 schema 变更必写正式 `Migration` 并单测验证；除 L0 纯内容哈希缓存外，所有状态、缓存与流必须按 `nodeId` 隔离。
 4. **权威文档唯一真相**：查当前真实实现只读 `docs/`（见 [docs/README.md](docs/README.md)）；`docs/plans/` 为临时草案区，**严禁作为现态依据或长期参考**。凡改动架构、协议、能力表、数据结构或核心状态机，**必须同提交同步更新对应 `docs/` 文档并通过 `docGate` + `contractGate`**。
 5. **代码与交付纪律**：
    - 纯本地 `main` 开发（不建/不推远端，`keystore/` 绝不入库）；指令即授权，一次做到产物落地 + 机器验证 + 文档同步 + 本地提交（破坏性操作或需拍板处停手）；解释一律**大白话 + 具体例子**，空态默认「暂无」。
@@ -27,11 +27,11 @@
 
 | 目录 | 职责（模块唯一清单：`settings.gradle.kts`、`core-rs/Cargo.toml`） |
 |---|---|
-| `core-rs/crates/*`、`core/*` | Rust 正式无头真核 + JVM 先锋无头核（同 `/api/v1/*` 协议与 5 库 SQLite 互通） |
-| `core-rs/platforms/*`、`platform/*` | 宿主机私有插头（PRoot/无障碍/CDP 浏览器/OS 沙箱/Win32 UIA/密钥链） |
+| `core-rs/crates/*` | Rust 唯一正式无头真核（`/api/v1/*` HTTP/SSE + `mio.db`/`knowledge.db`/`memory.db` + 独立服务 / Sidecar / Android `libmio_ffi.so`） |
+| `core/*` | Android 客户端薄契约与远程客户层（`model`/`domain`/`server-api`/`remote` 及硬件插头契约；旧 JVM 后端核已正式退役） |
+| `core-rs/platforms/*`、`platform/*` | 宿主机私有插头（PRoot/无障碍/CDP 浏览器/OS 沙箱/Win32 UIA/密钥链/JNI 桥） |
 | `app/`、`client/`、`feature/` | Android Compose 外壳（`feature/*` 禁互依赖、禁依赖 `:app`） |
-| `desktop/` | Win / macOS / Linux 桌面与 Web 外壳（Tauri 2 + React + TS，优先托管 Sidecar） |
-| `server/`、`examples/plugins/` | JVM 独立服务端壳 + 官方可运行 Agent Plugins 1.0.0 样例 |
+| `desktop/`、`examples/plugins/` | Win / macOS / Linux 桌面与 Web 外壳（Tauri 2 + React + TS，托管 Rust Sidecar）+ 官方 Agent Plugins 1.0.0 样例 |
 | `docs/`、`tools/` | 权威现态文档、架构决策录（ADR）、机器契约与门禁脚本 |
 
 ## 4. 按需深读（渐进披露）
@@ -40,4 +40,4 @@
 - 权威文档总入口与达成现状：[docs/README.md](docs/README.md)
 - 权威协议与机器契约：[docs/specs/api-and-protocol.md](docs/specs/api-and-protocol.md)、[docs/specs/contracts.json](docs/specs/contracts.json)
 - 工程指南：[标准开发手册](docs/guides/engineering-standards.md) · [踩坑防呆手册](docs/guides/pitfalls.md) · [架构规则](docs/guides/architecture-rules.md) · [UI 规范](docs/guides/ui-rules.md) · [构建与运维](docs/guides/ops-and-build.md) · [文档治理](docs/guides/docs-governance.md)
-- 子领地规约：[core-rs/AGENTS.md](core-rs/AGENTS.md) · [desktop/AGENTS.md](desktop/AGENTS.md) · `client/{renderengine,highlight}/CLAUDE.md` · `core/{knowledge,workenv}/CLAUDE.md`
+- 子领地规约：[core-rs/AGENTS.md](core-rs/AGENTS.md) · [desktop/AGENTS.md](desktop/AGENTS.md) · `client/{renderengine,highlight}/CLAUDE.md` · `core/workenv/CLAUDE.md`

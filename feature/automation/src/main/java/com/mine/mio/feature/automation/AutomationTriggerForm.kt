@@ -1,7 +1,7 @@
 package com.mine.mio.feature.automation
 
 import com.mine.mio.core.model.AutomationTrigger
-import com.mine.mio.core.automation.trigger.CronExpression
+import com.mine.mio.core.domain.automation.CronExpression
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime

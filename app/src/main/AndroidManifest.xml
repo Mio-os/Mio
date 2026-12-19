@@ -48,8 +48,6 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.Mio">
-        <service android:name=".generation.VideoQueueJob" android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".infra.AutomationWakeupJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service

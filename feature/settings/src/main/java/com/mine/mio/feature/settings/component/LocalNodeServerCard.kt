@@ -27,12 +27,11 @@ import com.mine.mio.feature.settings.R
 
 private val LocalServerCardCorner = 12.dp
 
-// 本机控制大卡片：单进程运行引擎（Rust 默认 / JVM 备用）+ 主进程内热切换局域网开放（端口/令牌），复用公共 CardGroup。
+// 本机控制大卡片：纯 Rust 单进程内热切换局域网开放（端口/令牌），复用公共 CardGroup。
 @Composable
 internal fun LocalNodeServerCard(
     state: LocalNodeServerState,
     busy: Boolean,
-    onSelectRustEngine: (Boolean) -> Unit = {},
     onToggleExposeLan: (Boolean) -> Unit,
     onOpenPortEditor: () -> Unit,
     onCopyAddress: (String) -> Unit,
@@ -41,14 +40,8 @@ internal fun LocalNodeServerCard(
     modifier: Modifier = Modifier,
     showTitle: Boolean = true,
 ) {
-    val engineSupporting = if (!state.rustEngineAvailable && !state.useRustEngine) {
-        stringResource(R.string.settings_local_engine_rust_unavailable)
-    } else {
-        stringResource(R.string.settings_local_engine_desc)
-    }
-
     val lanSupporting = when {
-        !state.useRustEngine -> stringResource(R.string.settings_local_server_expose_lan_jvm_hint)
+        !state.rustEngineAvailable -> stringResource(R.string.settings_local_engine_rust_unavailable)
         state.starting -> stringResource(R.string.settings_local_server_mode_embedded_rust_starting)
         !state.lastError.isNullOrBlank() && !state.running -> state.lastError.orEmpty()
         !state.exposeLan && state.loopbackUrl.isNotBlank() ->
@@ -57,6 +50,7 @@ internal fun LocalNodeServerCard(
         state.lanUrls.isNotEmpty() -> state.lanUrls.joinToString(" · ")
         else -> stringResource(R.string.settings_local_server_lan_pending)
     }
+    val showDangerStatus = !state.rustEngineAvailable || (!state.lastError.isNullOrBlank() && !state.running)
 
     CardGroup(
         modifier = modifier,
@@ -64,20 +58,8 @@ internal fun LocalNodeServerCard(
         outerCorner = LocalServerCardCorner,
     ) {
         item(
-            headlineContent = { Text(stringResource(R.string.settings_local_engine_title)) },
-            supportingContent = { Text(engineSupporting) },
-            trailingContent = {
-                LocalEngineChip(
-                    useRustEngine = state.useRustEngine,
-                    rustAvailable = state.rustEngineAvailable,
-                    enabled = !busy && !state.starting,
-                    onSelectRustEngine = onSelectRustEngine,
-                )
-            },
-        )
-        item(
             onClick = when {
-                !state.useRustEngine -> null
+                !state.rustEngineAvailable -> null
                 state.exposeLan && state.lanUrls.isNotEmpty() -> ({ onCopyAddress(state.lanUrls.first()) })
                 !busy && !state.starting -> ({ onToggleExposeLan(!state.exposeLan) })
                 else -> null
@@ -86,7 +68,7 @@ internal fun LocalNodeServerCard(
             supportingContent = {
                 Text(
                     text = lanSupporting,
-                    color = if (state.useRustEngine && !state.lastError.isNullOrBlank() && !state.running) {
+                    color = if (showDangerStatus) {
                         MaterialTheme.textColors.danger
                     } else {
                         MaterialTheme.textColors.secondary
@@ -95,13 +77,13 @@ internal fun LocalNodeServerCard(
             },
             trailingContent = {
                 Switch(
-                    checked = state.useRustEngine && state.exposeLan,
+                    checked = state.rustEngineAvailable && state.exposeLan,
                     onCheckedChange = onToggleExposeLan,
-                    enabled = state.useRustEngine && !busy && !state.starting,
+                    enabled = state.rustEngineAvailable && !busy && !state.starting,
                 )
             },
         )
-        if (state.useRustEngine && state.exposeLan) {
+        if (state.rustEngineAvailable && state.exposeLan) {
             item(
                 onClick = if (!busy && !state.starting) onOpenPortEditor else null,
                 headlineContent = { Text(stringResource(R.string.settings_local_server_port)) },
@@ -184,7 +166,6 @@ private fun LocalNodeServerCardPreview() {
             LocalNodeServerCard(
                 state = LocalNodeServerState(
                     mode = NodeRuntimeMode.EMBEDDED,
-                    useRustEngine = true,
                     rustEngineAvailable = true,
                     running = true,
                     port = 8765,

@@ -83,9 +83,8 @@ class ServerNodesScreenLayoutTest {
     }
 
     @Test
-    fun localSectionOrder_engineThenServerModeThenLocalNode_andSwitchesJvmAndRust() {
-        var useRust by mutableStateOf(false)
-        val callbacks = mutableListOf<Boolean>()
+    fun localSectionOrder_lanSwitchThenLocalNode_withoutLegacyJvmEngineToggle() {
+        var lanToggledTo: Boolean? = null
 
         rule.setContent {
             MioTheme {
@@ -94,8 +93,8 @@ class ServerNodesScreenLayoutTest {
                         activeState = ActiveServerState(),
                         localServer = LocalNodeServerState(
                             mode = NodeRuntimeMode.EMBEDDED,
-                            useRustEngine = useRust,
                             rustEngineAvailable = true,
+                            loopbackUrl = "http://127.0.0.1:8765",
                         ),
                     ),
                     onBack = {},
@@ -104,10 +103,7 @@ class ServerNodesScreenLayoutTest {
                     onSwitchLocal = {},
                     onSwitchNode = {},
                     onDeleteNode = {},
-                    onToggleRustEngine = { target ->
-                        callbacks.add(target)
-                        useRust = target
-                    },
+                    onToggleLocalServerExposeLan = { lanToggledTo = it },
                     onEditorNameChange = {},
                     onEditorUrlChange = {},
                     onEditorTokenChange = {},
@@ -118,42 +114,25 @@ class ServerNodesScreenLayoutTest {
             }
         }
 
-        // 只有「本机」与「远端节点」两分区，不额外拆出「本机内核」分区
+        // 纯 Rust 单核：不再展示已退役的「运行引擎」与「JVM」切换开关
         rule.onNodeWithText("本机内核").assertDoesNotExist()
+        rule.onNodeWithText("运行引擎").assertDoesNotExist()
+        rule.onNodeWithText("JVM").assertDoesNotExist()
+        rule.onNodeWithText("独立 Server 模式").assertDoesNotExist()
         rule.onNodeWithText("远端节点").performScrollTo().assertExists()
 
-        // 本机分区内部顺序：1. 运行引擎 → 2. 允许局域网连接 → 3. 选用本机
-        val engineTop = rule.onNodeWithText("运行引擎").getUnclippedBoundsInRoot().top
+        // 本机分区内部顺序：允许局域网连接 → 本机节点卡
         val lanModeTop = rule.onNodeWithText("允许局域网连接").getUnclippedBoundsInRoot().top
         val localCardTop = rule.onNodeWithContentDescription("切换本机").getUnclippedBoundsInRoot().top
-        assertTrue("运行引擎应排在允许局域网连接上方", engineTop < lanModeTop)
         assertTrue("允许局域网连接应排在本机节点卡上方", lanModeTop < localCardTop)
-        rule.onNodeWithText("独立 Server 模式").assertDoesNotExist()
 
-        // 运行引擎副标题始终只显示「数据相互共用」
-        rule.onNodeWithText("数据相互共用").assertExists()
-        rule.onNodeWithText("JVM").assertIsSelected()
-        rule.onNodeWithText("Rust").assertIsNotSelected()
-
-        // 点击已选中项不重复触发切换
-        rule.onNodeWithText("JVM").performClick()
-        assertTrue(callbacks.isEmpty())
-
-        // 点击 Rust 切到 Rust，再点 JVM 切回 JVM，副标题保持「数据相互共用」
-        rule.onNodeWithText("Rust").performClick()
-        assertEquals(listOf(true), callbacks)
-        rule.onNodeWithText("Rust").assertIsSelected()
-        rule.onNodeWithText("JVM").assertIsNotSelected()
-        rule.onNodeWithText("数据相互共用").assertExists()
-
-        rule.onNodeWithText("JVM").performClick()
-        assertEquals(listOf(true, false), callbacks)
-        rule.onNodeWithText("JVM").assertIsSelected()
+        rule.onNodeWithText("允许局域网连接").performClick()
+        assertEquals(true, lanToggledTo)
     }
 
     @Test
-    fun localEngineDisablesRustWhenNativeLibUnavailable() {
-        var rustToggledTo: Boolean? = null
+    fun localServerShowsUnavailableHintAndDisablesLanWhenRustNativeLibMissing() {
+        var lanToggledTo: Boolean? = null
 
         rule.setContent {
             MioTheme {
@@ -162,7 +141,6 @@ class ServerNodesScreenLayoutTest {
                         activeState = ActiveServerState(),
                         localServer = LocalNodeServerState(
                             mode = NodeRuntimeMode.EMBEDDED,
-                            useRustEngine = false,
                             rustEngineAvailable = false,
                         ),
                     ),
@@ -172,7 +150,7 @@ class ServerNodesScreenLayoutTest {
                     onSwitchLocal = {},
                     onSwitchNode = {},
                     onDeleteNode = {},
-                    onToggleRustEngine = { rustToggledTo = it },
+                    onToggleLocalServerExposeLan = { lanToggledTo = it },
                     onEditorNameChange = {},
                     onEditorUrlChange = {},
                     onEditorTokenChange = {},
@@ -184,9 +162,8 @@ class ServerNodesScreenLayoutTest {
         }
 
         rule.onNodeWithText("未包含 Rust 原生库").assertExists()
-        rule.onNodeWithText("Rust").assertIsNotEnabled()
-        rule.onNodeWithText("Rust").performClick()
-        assertNull(rustToggledTo)
+        rule.onNodeWithText("允许局域网连接").performClick()
+        assertNull(lanToggledTo)
     }
 
     @Test
@@ -199,7 +176,6 @@ class ServerNodesScreenLayoutTest {
                         activeState = ActiveServerState(),
                         localServer = LocalNodeServerState(
                             mode = NodeRuntimeMode.EMBEDDED,
-                            useRustEngine = true,
                             rustEngineAvailable = true,
                             running = true,
                             port = 8765,

@@ -55,7 +55,6 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
 
-    androidTestImplementation(project(":core:network"))
     androidTestImplementation(libs.okhttp)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.runner)

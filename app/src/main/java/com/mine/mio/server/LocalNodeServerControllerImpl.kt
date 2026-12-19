@@ -1,11 +1,7 @@
 package com.mine.mio.server
 
 import android.content.Context
-import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import android.os.Process
-import com.mine.mio.core.backup.BackupPaths
 import com.mine.mio.core.domain.remote.LocalNodeServerController
 import com.mine.mio.core.domain.remote.LocalNodeServerState
 import com.mine.mio.core.model.NodeRuntimeMode
@@ -13,14 +9,12 @@ import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerNodeProfile
-import com.mine.mio.feature.datamanage.RestartActivity
 import com.mine.mio.infra.DaemonWatchdogScheduler
 import com.mine.mio.infra.MioDaemonService
 import com.mine.mio.platform.rustcore.AndroidRustHostBridge
 import com.mine.mio.platform.rustcore.MioRustNative
 import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import java.io.File
-import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,11 +25,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * Android 单进程主进程内核与局域网服务控制器（已收口下线独立 `:mio_server` 子进程）：
- * - 默认运行「主进程直嵌 Rust（`libmio_ffi.so`）」：原生无障碍、截屏、Shizuku、WebView 浏览器与特权档位 100% 同进程直通；
+ * Android 单进程主进程 Rust 内核与局域网服务控制器（纯 Rust 单核）：
+ * - 主进程直嵌 Rust 内核（`libmio_ffi.so`）：原生无障碍、截屏、Shizuku、WebView 浏览器与特权档位 100% 同进程直通；
  * - 平时监听 `127.0.0.1:0`（随机空闲端口），开启「允许局域网连接」时在同进程内热切换为 `0.0.0.0:<port>` + `MioDaemonService` 前台保活，
- *   无需重启整个 App，也无需跨进程代理；
- * - 仍保留 `JVM ↔ Rust` 引擎切换能力（切核时先优雅关闭旧引擎刷盘 SQLite WAL，再经 `:restart` 跳板洁净重启）。
+ *   无需重启整个 App，也无需跨进程代理。
  */
 internal class LocalNodeServerControllerImpl(
     private val context: Context,
@@ -58,7 +51,7 @@ internal class LocalNodeServerControllerImpl(
         if (cfg.mode.isServer) {
             cfg = withContext(Dispatchers.IO) { configStore.updateMode(NodeRuntimeMode.EMBEDDED) }
         }
-        if (cfg.useRustEngine && MioRustNative.isAvailable()) {
+        if (MioRustNative.isAvailable()) {
             if (rustRuntime.isRunning) {
                 syncLanKeepAlive(cfg)
                 _state.value = buildState(cfg, starting = false, runningOverride = true)
@@ -67,53 +60,19 @@ internal class LocalNodeServerControllerImpl(
             startAndConnectEmbeddedRust(cfg)
             return@withLock
         }
-        _state.value = buildState(cfg, starting = false)
-    }
-
-    override suspend fun setRustEngineEnabled(enabled: Boolean): Result<LocalNodeServerState> = mutex.withLock {
-        runCatching {
-            if (enabled && !MioRustNative.isAvailable()) {
-                val reason = MioRustNative.lastLoadError()?.message
-                error("当前安装包未包含可用的 Rust 内核动态库${reason?.let { "：$it" }.orEmpty()}")
-            }
-            val current = withContext(Dispatchers.IO) { configStore.readOrInit() }
-            if (current.useRustEngine == enabled) {
-                val snap = buildState(current, starting = false)
-                _state.value = snap
-                return@runCatching snap
-            }
-
-            val updated = withContext(Dispatchers.IO) {
-                configStore.updateUseRustEngine(enabled).let {
-                    if (it.mode.isServer) configStore.updateMode(NodeRuntimeMode.EMBEDDED) else it
-                }
-            }
-            _state.value = buildState(updated, starting = true, errorOverride = null)
-
-            if (rustRuntime.isRunning) {
-                withContext(Dispatchers.IO) { rustRuntime.stop() }
-            }
-            runCatching {
-                kotlinx.coroutines.withTimeoutOrNull(1_500L) {
-                    org.koin.core.context.GlobalContext.getOrNull()
-                        ?.getOrNull<com.mine.mio.core.mobile.VirtualDisplayController>()
-                        ?.release()
-                }
-            }
-            MioDaemonService.reconcile(context)
-
-            val next = buildState(updated, starting = true, errorOverride = null)
-            _state.value = next
-            restartAppProcess()
-            next
-        }
+        val err = IllegalStateException(
+            "当前安装包未包含可用的 Rust 内核动态库${MioRustNative.lastLoadError()?.message?.let { "：$it" }.orEmpty()}",
+        )
+        MineLog.e(TAG, err.message.orEmpty(), err)
+        router.failLoopbackBootstrap(err)
+        _state.value = buildState(cfg, starting = false, runningOverride = false, errorOverride = err.message)
     }
 
     override suspend fun updateConfig(port: Int, exposeLan: Boolean): Result<LocalNodeServerState> = mutex.withLock {
         runCatching {
             val prev = withContext(Dispatchers.IO) { configStore.readOrInit() }
             val updated = withContext(Dispatchers.IO) { configStore.updateNetwork(port, exposeLan) }
-            if (!updated.useRustEngine || !MioRustNative.isAvailable()) {
+            if (!MioRustNative.isAvailable()) {
                 val snap = buildState(updated, starting = false)
                 _state.value = snap
                 return@runCatching snap
@@ -137,7 +96,7 @@ internal class LocalNodeServerControllerImpl(
     override suspend fun rotateToken(): Result<LocalNodeServerState> = mutex.withLock {
         runCatching {
             val updated = withContext(Dispatchers.IO) { configStore.rotateToken() }
-            if (!updated.useRustEngine || !MioRustNative.isAvailable()) {
+            if (!MioRustNative.isAvailable()) {
                 val snap = buildState(updated, starting = false)
                 _state.value = snap
                 return@runCatching snap
@@ -149,7 +108,7 @@ internal class LocalNodeServerControllerImpl(
 
     override suspend fun refreshStatus() {
         val cfg = withContext(Dispatchers.IO) { configStore.readOrInit() }
-        val reachable = if (cfg.useRustEngine && rustRuntime.isRunning) {
+        val reachable = if (rustRuntime.isRunning) {
             val info = rustRuntime.currentInfo
             if (info != null && info.baseUrl.isNotBlank()) {
                 router.probe(
@@ -185,7 +144,7 @@ internal class LocalNodeServerControllerImpl(
         timeoutMs: Long = STARTUP_WAIT_TIMEOUT_MS,
     ): Result<Unit> {
         _state.value = buildState(cfg, starting = true, errorOverride = null)
-        val databasesDir = context.getDatabasePath(BackupPaths.MAIN_DB).parentFile
+        val databasesDir = context.getDatabasePath(MAIN_DB_NAME).parentFile
             ?: File(context.filesDir.parentFile, "databases")
         val bindHost = if (cfg.exposeLan) "0.0.0.0" else "127.0.0.1"
         val bindPort = if (cfg.exposeLan) cfg.port else 0
@@ -267,10 +226,9 @@ internal class LocalNodeServerControllerImpl(
         errorOverride: String? = null,
     ): LocalNodeServerState {
         val rustAvailable = MioRustNative.isAvailable()
-        val effectiveRust = cfg.useRustEngine && rustAvailable
-        val embeddedRustInfo = if (effectiveRust) rustRuntime.currentInfo else null
-        val running = runningOverride ?: (effectiveRust && rustRuntime.isRunning)
-        val lanUrls = if (effectiveRust && cfg.exposeLan) {
+        val embeddedRustInfo = if (rustAvailable) rustRuntime.currentInfo else null
+        val running = runningOverride ?: (rustAvailable && rustRuntime.isRunning)
+        val lanUrls = if (rustAvailable && cfg.exposeLan) {
             LocalNodeServerConfigStore.detectLanIpv4Addresses().map { "http://$it:${cfg.port}" }
         } else {
             emptyList()
@@ -278,7 +236,6 @@ internal class LocalNodeServerControllerImpl(
         val loopbackUrl = embeddedRustInfo?.baseUrl.orEmpty()
         return LocalNodeServerState(
             mode = NodeRuntimeMode.EMBEDDED,
-            useRustEngine = effectiveRust,
             rustEngineAvailable = rustAvailable,
             running = running,
             starting = starting,
@@ -294,17 +251,9 @@ internal class LocalNodeServerControllerImpl(
         )
     }
 
-    private fun restartAppProcess() {
-        val intent = Intent(context, RestartActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(RestartActivity.EXTRA_OLD_PID, Process.myPid())
-        }
-        runCatching { context.startActivity(intent) }
-        Handler(Looper.getMainLooper()).postDelayed({ exitProcess(0) }, 450L)
-    }
-
     companion object {
         private const val TAG = "LocalNodeServerCtrl"
+        private const val MAIN_DB_NAME = "mio.db"
         private const val STARTUP_WAIT_TIMEOUT_MS = 20_000L
         private const val RELOAD_WAIT_TIMEOUT_MS = 10_000L
         private const val POLL_INTERVAL_MS = 180L

@@ -130,37 +130,22 @@ androidComponents {
 }
 
 dependencies {
-    implementation(project(":core:assembly"))
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
-    implementation(project(":core:kernel"))
-    implementation(project(":core:runtime"))
-    implementation(project(":core:agent"))
-    implementation(project(":core:repository"))
-    implementation(project(":platform:android:repository-android"))
-    implementation(project(":core:database"))
     implementation(project(":core:server-api"))
-    implementation(project(":core:server"))
     implementation(project(":core:remote"))
     implementation(project(":core:tools"))
     implementation(project(":platform:android:tools-android"))
     implementation(project(":platform:android:browser"))
     implementation(project(":core:plugin"))
-    implementation(project(":platform:android:plugin-android"))
-    implementation(project(":core:knowledge"))
-    implementation(project(":platform:android:knowledge-android"))
     implementation(project(":core:workenv"))
     implementation(project(":platform:android:workenv-android"))
     // 通用文本编辑页（输入框放大 → 全屏编辑器路由装配）
     implementation(project(":client:editor"))
-    implementation(project(":core:memory"))
     implementation(project(":core:device"))
     implementation(project(":platform:android:mobile"))
     implementation(project(":platform:android:rustcore"))
-    implementation(project(":core:skill"))
-    implementation(project(":core:automation"))
     implementation(project(":feature:automation"))
-    implementation(project(":core:backup"))
     implementation(project(":client:datastore"))
     implementation(project(":client:designsystem"))
 
@@ -237,16 +222,4 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
-}
-
-tasks.withType<KotlinCompile>().matching { it.name.endsWith("UnitTestKotlin") }.configureEach {
-    source(project(":core:network").file("src/test/java/com/mine/mio/core/network/imagegen/advanced/ImageTestServer.kt"))
-}
-tasks.withType<Test>().configureEach {
-    val clip = project(":core:network").file("src/test/resources/seedance/sample.mp4")
-    inputs.file(clip)
-    val comfy = rootProject.file("core/network/src/test/resources/comfy/t2v.json")
-    inputs.file(comfy)
-    systemProperty("mio.fixture.comfy", comfy.absolutePath)
-    systemProperty("mio.fixture.mp4", clip.absolutePath)
 }

@@ -17,11 +17,9 @@ import com.mine.mio.MainActivity
 import com.mine.mio.R
 import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.core.runtime.PluginDaemonRunner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.koin.core.context.GlobalContext
 
 // 强力后台保活前台服务：
 // 当存在已启用的通道扩展插件时拉起（specialUse 前台服务 + 单色矢量小图标 + PARTIAL_WAKE_LOCK + START_STICKY +
@@ -53,9 +51,6 @@ class MioDaemonService : Service() {
             publishNotification(activeCount, exposeLan)
             acquireWakeLock()
             _state.value = DaemonState(running = true, lastError = null)
-            if (com.mine.mio.server.LocalNodeServerConfigStore.isJvmLocalKernelFast(this)) {
-                GlobalContext.getOrNull()?.get<PluginDaemonRunner>()
-            }
         } catch (e: Throwable) {
             val msg = "${e.javaClass.simpleName}: ${e.message ?: "启动失败"}"
             MineLog.w("MioDaemon", "启动后台保活通知失败：$msg", e)

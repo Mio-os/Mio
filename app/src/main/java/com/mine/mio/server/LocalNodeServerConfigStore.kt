@@ -5,7 +5,7 @@ import android.os.Build
 import com.mine.mio.core.domain.remote.LocalNodeServerState
 import com.mine.mio.core.model.HostPlatform
 import com.mine.mio.core.model.NodeRuntimeMode
-import com.mine.mio.core.repository.security.ApiKeyCipher
+import com.mine.mio.di.ApiKeyCipher
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerNodeProfile
 import com.mine.mio.core.server.api.ServerProtocol
@@ -28,7 +28,6 @@ internal data class StoredLocalServerConfig(
     val nodeId: String = "",
     val nodeName: String = "",
     val encryptedToken: String = "",
-    val useRustEngine: Boolean = true,
 )
 
 internal data class ResolvedLocalServerConfig(
@@ -38,7 +37,6 @@ internal data class ResolvedLocalServerConfig(
     val nodeId: String,
     val nodeName: String,
     val token: String,
-    val useRustEngine: Boolean = true,
 ) {
     val bindHost: String get() = if (exposeLan) "0.0.0.0" else "127.0.0.1"
     val loopbackUrl: String get() = "http://127.0.0.1:$port"
@@ -87,7 +85,6 @@ internal class LocalNodeServerConfigStore(
             nodeId = nodeId,
             nodeName = nodeName,
             token = token,
-            useRustEngine = raw?.useRustEngine ?: true,
         )
         if (raw == null || raw.nodeId.isBlank() || raw.nodeName.isBlank() || existingToken == null) {
             writeConfig(resolved)
@@ -98,13 +95,6 @@ internal class LocalNodeServerConfigStore(
     @Synchronized
     fun updateMode(mode: NodeRuntimeMode): ResolvedLocalServerConfig {
         val next = readOrInit().copy(mode = mode)
-        writeConfig(next)
-        return next
-    }
-
-    @Synchronized
-    fun updateUseRustEngine(enabled: Boolean): ResolvedLocalServerConfig {
-        val next = readOrInit().copy(useRustEngine = enabled)
         writeConfig(next)
         return next
     }
@@ -139,7 +129,6 @@ internal class LocalNodeServerConfigStore(
             nodeId = config.nodeId,
             nodeName = config.nodeName,
             encryptedToken = cipher.encrypt(config.token),
-            useRustEngine = config.useRustEngine,
         )
         writeAtomic(configFile, ServerProtocol.json.encodeToString(stored))
     }
@@ -162,17 +151,10 @@ internal class LocalNodeServerConfigStore(
         }
 
         /**
-         * 启动最早期免 Koin / 免 Keystore 快速读取内核引擎选择（Android 默认 `true` = 主进程 Rust；
-         * 无原生 `.so` 或用户手动切回 JVM 时返回 `false`）。
+         * 当前主进程是否运行「单进程直嵌 Rust 内核」（JVM 内核已退役，Rust 为唯一本地真核）。
          */
-        fun readUseRustEngineFast(context: Context): Boolean {
-            val file = configFile(context)
-            if (!file.isFile) return true
-            val stored = runCatching {
-                ServerProtocol.json.decodeFromString<StoredLocalServerConfig>(file.readText())
-            }.getOrNull()
-            return stored?.useRustEngine ?: true
-        }
+        fun isEmbeddedRustFast(context: Context): Boolean =
+            com.mine.mio.platform.rustcore.MioRustNative.isAvailable()
 
         /** 快速读取是否启用主进程 Rust 局域网开放（供开机自启与保活服务免 Koin 判定）。 */
         fun readExposeLanFast(context: Context): Boolean {
@@ -184,21 +166,6 @@ internal class LocalNodeServerConfigStore(
             }.getOrNull()
             return stored?.exposeLan == true
         }
-
-        /**
-         * 当前主进程是否运行「单进程 JVM 内核」——后台广播与 Job 唯一守卫，
-         * 处于主进程 Rust 核时严禁触碰 JVM `AgentRuntime` / Room 5 库。
-         */
-        fun isJvmLocalKernelFast(context: Context): Boolean {
-            val useRust = readUseRustEngineFast(context) &&
-                com.mine.mio.platform.rustcore.MioRustNative.isAvailable()
-            return !useRust
-        }
-
-        /** 当前主进程是否运行「单进程直嵌 Rust 内核」。 */
-        fun isEmbeddedRustFast(context: Context): Boolean =
-            readUseRustEngineFast(context) &&
-                com.mine.mio.platform.rustcore.MioRustNative.isAvailable()
 
         fun generateSecureToken(): String {
             val bytes = ByteArray(32)

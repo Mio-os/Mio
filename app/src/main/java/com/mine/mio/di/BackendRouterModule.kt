@@ -1,7 +1,5 @@
 package com.mine.mio.di
 
-import com.mine.mio.core.assembly.embeddedMioClientFromKoin
-import com.mine.mio.core.assembly.mioClientPortBindingsModule
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.remote.LocalNodeServerController
 import com.mine.mio.core.domain.remote.NodeCacheRegistry
@@ -26,17 +24,17 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
-// 单总插座热切换装配：须在 appModule + repositoryModule 之后加载，
-// 将全部节点归属端口统一投影至 `BackendRouter.socket`；客户端外观与交互偏好永留本机，仅用户资料随节点热切。
+// 单总插座热切换装配（Rust 单核架构）：将全部节点归属端口统一投影至 `BackendRouter.socket`；
+// 客户端外观与交互偏好永留本机，仅用户资料随节点热切。
 internal val backendRouterModule = module {
-    includes(mioClientPortBindingsModule(localQualifier = named("local_backend")))
+    includes(mioClientPortBindingsModule())
 
     single {
         val api = get<com.mine.mio.core.domain.api.MioApi>()
         com.mine.mio.core.domain.voice.SpeechService(
             tts = api.media.tts,
             asr = api.media.asr,
-            cache = com.mine.mio.core.repository.SpeechSoundCacheImpl(androidContext().cacheDir),
+            cache = SpeechSoundCacheImpl(androidContext().cacheDir),
         )
     }
 
@@ -61,7 +59,9 @@ internal val backendRouterModule = module {
     }
     single {
         val koin = getKoin()
-        val localClientLazy = lazy { embeddedMioClientFromKoin(koin, localQualifier = named("local_backend")) }
+        val localClientLazy = lazy<com.mine.mio.core.remote.MioClient> {
+            error("JVM 本地内核已退役：Android 端仅通过嵌入式 Rust 内核（libmio_ffi.so）或远端节点运行")
+        }
         BackendRouter(
             localClientLazy = localClientLazy,
             nodeStore = get(),
@@ -79,22 +79,18 @@ internal val backendRouterModule = module {
             },
             loopbackServerProfileProvider = {
                 val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
-                if (cfg.useRustEngine && com.mine.mio.platform.rustcore.MioRustNative.isAvailable()) {
-                    val rt = koin.get<RustEmbeddedRuntime>()
-                    val info = rt.currentInfo
-                    if (rt.isRunning && info != null && info.baseUrl.isNotBlank()) {
-                        ServerNodeProfile(
-                            id = LOCAL_NODE_ID,
-                            name = info.nodeName.ifBlank { cfg.nodeName },
-                            baseUrl = info.baseUrl,
-                            token = info.token,
-                            lastNodeId = info.nodeId,
-                        )
-                    } else {
-                        cfg.toLoopbackProfile()
-                    }
+                val rt = koin.get<RustEmbeddedRuntime>()
+                val info = rt.currentInfo
+                if (rt.isRunning && info != null && info.baseUrl.isNotBlank()) {
+                    ServerNodeProfile(
+                        id = LOCAL_NODE_ID,
+                        name = info.nodeName.ifBlank { cfg.nodeName },
+                        baseUrl = info.baseUrl,
+                        token = info.token,
+                        lastNodeId = info.nodeId,
+                    )
                 } else {
-                    null
+                    cfg.toLoopbackProfile()
                 }
             },
             nodeCacheRegistry = get(),

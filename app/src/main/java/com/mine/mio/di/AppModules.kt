@@ -1,24 +1,11 @@
 package com.mine.mio.di
 
-import com.mine.mio.core.assembly.LOCAL_BACKEND_QUALIFIER
-import com.mine.mio.core.assembly.MioCoreScopes
-import com.mine.mio.core.assembly.sharedCoreServicesAndToolsModule
-import com.mine.mio.core.automation.di.automationModule
 import com.mine.mio.core.browser.AndroidBrowserBackend
 import com.mine.mio.core.browser.BrowserSession
-import com.mine.mio.core.browser.browserTools
 import com.mine.mio.core.domain.api.MioApi
-import com.mine.mio.core.knowledge.di.knowledgeModule
-import com.mine.mio.core.memory.di.memoryModule
 import com.mine.mio.core.mobile.AndroidDeviceBackend
 import com.mine.mio.core.mobile.di.mobileModule
-import com.mine.mio.core.mobile.tool.mobileTools
 import com.mine.mio.core.model.HostPlatform
-import com.mine.mio.platform.rustcore.AndroidRustHostBridge
-import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
-import com.mine.mio.core.tools.android.toolAndroidModule
-import com.mine.mio.core.tools.local.google.googleTools
-import com.mine.mio.core.tools.local.webgrab.webGrabTools
 import com.mine.mio.core.workenv.android.workenvAndroidModule
 import com.mine.mio.feature.assistant.di.assistantModule
 import com.mine.mio.feature.automation.di.automationFeatureModule
@@ -45,19 +32,19 @@ import com.mine.mio.feature.userprofile.di.userProfileModule
 import com.mine.mio.feature.videogen.VideoProfilesViewModel
 import com.mine.mio.feature.voice.di.voiceModule
 import com.mine.mio.feature.workenv.di.workenvFeatureModule
-import com.mine.mio.infra.BootstrapService
 import com.mine.mio.notify.AgentLiveUpdateCoordinator
 import com.mine.mio.notify.AgentLiveUpdateRenderer
+import com.mine.mio.platform.rustcore.AndroidRustHostBridge
+import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import java.io.File
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val appModule = module {
-    val localBackend = LOCAL_BACKEND_QUALIFIER
     single<HostPlatform> { HostPlatform.ANDROID }
     viewModel {
         val api = get<MioApi>()
@@ -86,7 +73,7 @@ val appModule = module {
         )
     }
     viewModel { VideoProfilesViewModel(repository = get<MioApi>().media.videoProfiles) }
-    // Android WebView 浏览器会话（工具面经 platformTools 接入）
+    // Android WebView 浏览器会话（供 Rust AndroidRustHostBridge 回调）
     single { BrowserSession() }
     // Android 原生内嵌 Rust 内核运行时与宿主平台插头回调桥
     single { RustEmbeddedRuntime() }
@@ -176,57 +163,14 @@ val appModule = module {
             scope = notifyScope,
         ).also { coordinatorRef = it }
     }
-    // 启动引导：首次播种内置服务商/助手/默认预设/系统任务 + 恢复上次选中 + Rounds 冷启补评（幂等）；
-    // 全部仓储固定绑定本机后端，避免切远端节点时把本地种子或清理打到远端。
-    single {
-        val koin = getKoin()
-        BootstrapService(
-            providerRepo = get(localBackend),
-            assistantRepo = get(localBackend),
-            presetRepo = get(localBackend),
-            sessionRepo = get(localBackend),
-            settingsRepo = get(localBackend),
-            selection = get(),
-            selectionStore = get(localBackend),
-            memoryExtraction = get(),
-            automationRepo = get(localBackend),
-            automationOrchestrator = get(),
-            timeTriggerEngine = get(),
-            runtime = get(),
-            subagentSupervisor = get(),
-            startBackgroundDelivery = {
-                koin.get<com.mine.mio.core.runtime.RuntimeBackgroundDelivery>()
-                koin.get<com.mine.mio.core.runtime.SubagentSupervisor>()
-                    .start(koin.get<MioCoreScopes>().runtimeScope)
-            },
-        )
-    }
-    // 各 feature 的 ViewModel 装配 + 跨平台统一内核/工具/插件装配
+    // 各 feature 的 ViewModel 装配 + Android 原生硬件插头（PRoot 工作区、无障碍/截屏设备、保活与权限网关）
     includes(
-        sharedCoreServicesAndToolsModule(
-            filesDir = { androidContext().filesDir },
-            cacheDir = { androidContext().cacheDir },
-            platformTools = { fDir, uploadDir, cDir ->
-                googleTools(
-                    context = androidContext(),
-                    bases = listOf(fDir, uploadDir),
-                    media = get(localBackend),
-                    messages = get(localBackend),
-                ) +
-                    webGrabTools(androidContext()) +
-                    browserTools(get(), androidContext()) +
-                    mobileTools(get(), get(), get(), File(cDir, "mobile_screenshot"), getOrNull(), getOrNull())
-            },
-            localQualifier = localBackend,
-        ),
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,
-        toolAndroidModule(localBackend), knowledgeModule, workenvAndroidModule, memoryModule, mobileModule, toolsModule,
+        workenvAndroidModule, mobileModule, toolsModule,
         netcaptureModule, logcatModule, presetModule, regexModule, userProfileModule,
         knowledgeFeatureModule, workenvFeatureModule, memoryFeatureModule, homeModule, petsModule,
-        dataBackupAndroidModule, globalConfigModule, voiceModule,
-        automationModule(localBackend, managedScope = { get<com.mine.mio.core.assembly.MioCoreScopes>().runtimeScope }),
-        agentRuntimeModule(localBackend),
-        pluginRuntimeModule(localBackend),
+        globalConfigModule, voiceModule,
+        agentRuntimeModule,
         automationFeatureModule,
         skillFeatureModule,
     )

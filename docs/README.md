@@ -9,12 +9,12 @@
 
 | 领域 | 权威文档 | 当前达成状态 |
 |---|---|---|
-| **系统总览与运行时** | [system-overview.md](architecture/system-overview.md) | ✅ 双核同协议 + 三端 UI 共集 + Android 单进程默认主进程 Rust 与 Desktop Sidecar 已落地 |
+| **系统总览与运行时** | [system-overview.md](architecture/system-overview.md) | ✅ Rust 单核唯一真核（原 JVM 后端核已物理退役）+ 三端 UI 共集 + Android 主进程直嵌 `libmio_ffi.so` 与 Desktop Sidecar 已落地 |
 | **Agent 循环与 Harness** | [agent-loop-and-harness.md](architecture/agent-loop-and-harness.md) | ✅ 双核无硬步数循环 + 软着陆 + DoomLoop + Steer 已落地（双核在并行工具批、Harness 形态与恢复链存在差异，见正文核对表） |
 | **权限、审批与零信任安全** | [permissions-and-safety.md](architecture/permissions-and-safety.md) | ✅ 双核三档权限格（`ALWAYS_ASK` 优先于 `FULL`）+ `config_patch` 防提权 + `.mio/hooks.json` SHA-256 零信任 + 双核插件 `confirmHighRisk`/SSRF/白名单/密钥脱敏 + 全字段 `enc:v1:` 已落地 |
 | **工具管线与内置工具生态** | [tools-pipeline-and-builtins.md](architecture/tools-pipeline-and-builtins.md) | ✅ 25 组默认关闭 + 渐进揭示 `search_tools` + L1 32K 外置膜 + 97/96 内置工具已落地 |
 | **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](architecture/workspace-and-workenv.md) | ✅ Rust 全平台 OS 沙箱、PRoot `rootfs/`、`HostFsBackend`、特权文件桥与 Shadow-Git 已落地（JVM 未接线 `sandboxMode` 与 Shadow-Git） |
-| **LLM 协议、多模态与语音** | [llm-and-multimodal.md](architecture/llm-and-multimodal.md) | ✅ 4 大 LLM 线协议、180s/5× 重试、6/10→4 视觉窗口、Rust ComfyUI Canvas 图编译与原生搜索 `SearchUpdate`、6 ASR / 11 TTS 已落地 |
+| **LLM 协议、多模态与语音** | [llm-and-multimodal.md](architecture/llm-and-multimodal.md) | ✅ 5 大 LLM 线协议（含 Gemini Interactions GA + Claude 2026-10）、声明式 `DialectProfile` 与单源 `provider_catalog.json`、跨商无损 `NativeState`/`thought_signature` 回放、180s/5×（含 `529`/`x-should-retry`）重试、10→4 视觉窗口、ComfyUI Canvas 图编译与原生搜索 `SearchUpdate`、6 ASR / 11 TTS 已落地 |
 | **提示词、宏正则与上下文漏斗** | [prompt-and-context-engine.md](architecture/prompt-and-context-engine.md) | ✅ 单轨预设装配（免对 `chatHistory` 求值宏）+ 默认 `162K` 窗口（实配真实窗口不硬截断）+ 动态 `50%` 零成本 L2 观察遮蔽 / `75%` L3 摘要与按会话熔断已落地 |
 | **会话模型、SSE 与可观测性** | [session-timeline-and-events.md](architecture/session-timeline-and-events.md) | ✅ 单轨 Agent 时间线（开场白发消息前可切、发消息即锁死清废稿，重试双端截断下游、编辑原地更新）+ Blob 外置 + 单连接 SSE/32 作用域 + 6 类磁盘 Sidecar 级联清理 + `spawn_blocking` 可观测/FlowHub/`mio_eval` 已落地 |
 | **子代理、目标与自动化调度** | [subagents-and-automation.md](architecture/subagents-and-automation.md) | ✅ 双核真 3 层 `SUBAGENT`（12/父、24/树、异步并行扇出、Worktree RAII、停滞监控）+ 无顶 `Goal` + IANA DST Cron 与统一后台作业中心已落地 |
