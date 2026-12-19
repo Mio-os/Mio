@@ -419,7 +419,12 @@ export function MediaSection() {
           const run = scope.begin();
           if (!run) return;
           const target = deleteTarget;
-          await run.client.deleteMediaImages([target.reference]);
+          try {
+            await run.client.deleteMediaImages([target.reference]);
+          } catch (e) {
+            if (!run.isCurrent()) return;
+            throw e;
+          }
           if (
             !run.apply(() => {
               setDeleteTarget(null);
