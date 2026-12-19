@@ -175,20 +175,22 @@ class ServerEventStream(
         var hadConnectedOnce = false
         while (scope.isActive) {
             val resumeSeq = if (hadConnectedOnce) lastSeq.get().takeIf { it > 0L } else null
-            val builder = client.newRequestBuilder("/events")
-                .header("Accept", "text/event-stream")
-                .header("Cache-Control", "no-cache")
-            if (resumeSeq != null) {
-                builder.header("Last-Event-ID", resumeSeq.toString())
-            }
-            val call = client.sseClient.newCall(builder.get().build())
-            activeCall.set(call)
-            if (closed.get()) {
-                activeCall.compareAndSet(call, null)
-                call.cancel()
-                break
-            }
+            var activeForLoop: Call? = null
             try {
+                val builder = client.awaitRequestBuilder("/events")
+                    .header("Accept", "text/event-stream")
+                    .header("Cache-Control", "no-cache")
+                if (resumeSeq != null) {
+                    builder.header("Last-Event-ID", resumeSeq.toString())
+                }
+                val call = client.sseClient.newCall(builder.get().build())
+                activeForLoop = call
+                activeCall.set(call)
+                if (closed.get()) {
+                    activeCall.compareAndSet(call, null)
+                    call.cancel()
+                    break
+                }
                 val resp = call.execute()
                 resp.use {
                     if (!it.isSuccessful) {
@@ -224,15 +226,15 @@ class ServerEventStream(
                     }
                 }
             } catch (c: CancellationException) {
-                call.cancel()
+                activeForLoop?.cancel()
                 throw c
             } catch (error: Throwable) {
-                call.cancel()
+                activeForLoop?.cancel()
                 if (!closed.get()) {
                     MineLog.w(TAG, "SSE 连接中断，${backoffMs}ms 后重连 (${error.javaClass.simpleName}: ${error.message})")
                 }
             } finally {
-                activeCall.compareAndSet(call, null)
+                activeForLoop?.let { activeCall.compareAndSet(it, null) }
             }
             if (closed.get() || !scope.isActive) break
             _status.value = RemoteConnectionStatus.RECONNECTING

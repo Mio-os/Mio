@@ -196,14 +196,8 @@ internal class RemoteToolCatalog(
     override fun findByName(name: String): Tool? = state.value.firstOrNull { it.definition.name == name }
 
     override suspend fun currentTools(): List<Tool> {
-        val loaded = runSuspendCatching {
-            client.get<List<ToolDefinitionDto>>("/tools/catalog").map { RemoteMetadataTool(it.toDomain()) }
-        }.getOrNull()
-        if (loaded != null) {
-            toolsFlow.refreshNow()
-            return loaded
-        }
-        return state.value
+        toolsFlow.refreshNow()
+        return toolsFlow.currentOrNull() ?: state.value
     }
 
     override suspend fun resolveTool(name: String): Tool? =

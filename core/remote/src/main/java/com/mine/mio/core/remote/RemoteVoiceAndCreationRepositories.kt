@@ -373,26 +373,37 @@ internal class RemoteVideoGenerationService(
         tasksFlow.refreshNow()
     }
 
+    private fun cachedVideoFile(taskId: String): File {
+        val safeId = taskId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "video" }
+        return File(videoCacheDir, "$safeId.mp4")
+    }
+
     override suspend fun removeWork(id: String) {
         client.delete<BoolResponseDto>("/creation/videos/${enc(id)}")
-        val safeId = id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        File(videoCacheDir, "$safeId.mp4").delete()
+        cachedVideoFile(id).delete()
         tasksFlow.refreshNow()
     }
 
     override fun file(task: VideoTask): File? {
         if (task.phase != VideoPhase.DONE) return null
-        val safeId = task.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val cached = File(videoCacheDir, "$safeId.mp4")
+        val cached = cachedVideoFile(task.id)
         if (cached.isFile && cached.length() > 0L) return cached
         return runCatching {
             videoCacheDir.mkdirs()
-            val tmp = File(videoCacheDir, "$safeId.mp4.tmp")
-            client.openGetStreamBlocking("/creation/videos/${enc(task.id)}/file").use { input ->
-                tmp.outputStream().use { input.copyTo(it) }
+            val tmp = File(videoCacheDir, "${cached.name}.${System.nanoTime()}.tmp")
+            try {
+                client.openGetStreamBlocking("/creation/videos/${enc(task.id)}/file").use { input ->
+                    tmp.outputStream().use { input.copyTo(it) }
+                }
+                if (!tmp.renameTo(cached)) {
+                    tmp.copyTo(cached, overwrite = true)
+                    tmp.delete()
+                }
+                cached
+            } catch (t: Throwable) {
+                tmp.delete()
+                throw t
             }
-            if (cached.exists()) cached.delete()
-            if (tmp.renameTo(cached)) cached else tmp
         }.getOrNull()
     }
 

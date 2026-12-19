@@ -10,7 +10,10 @@ import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +49,7 @@ class KnowledgeDetailViewModel(
     private var loadJob: Job? = null
     private var docsJob: Job? = null
     private var saveJob: Job? = null
+    private var hasPendingSave = false
     private var seeded = false
 
     private fun notifyError(error: Throwable, fallback: String) {
@@ -74,6 +78,9 @@ class KnowledgeDetailViewModel(
     // 进入页面加载：库配置 + 模型清单 + 文档流订阅 + 陈旧块统计
     fun load(kbId: String) {
         loadJob?.cancel()
+        saveJob?.cancel()
+        saveJob = null
+        hasPendingSave = false
         loadJob = viewModelScope.launch {
             val kb = try {
                 knowledgeBaseRepo.getById(kbId)
@@ -232,6 +239,7 @@ class KnowledgeDetailViewModel(
     }
 
     private fun scheduleSave() {
+        hasPendingSave = true
         saveJob?.cancel()
         saveJob = viewModelScope.launch {
             delay(SAVE_DEBOUNCE_MS)
@@ -240,6 +248,7 @@ class KnowledgeDetailViewModel(
     }
 
     private fun saveNow() {
+        hasPendingSave = true
         saveJob?.cancel()
         saveJob = null
         viewModelScope.launch { persist() }
@@ -249,7 +258,11 @@ class KnowledgeDetailViewModel(
     private suspend fun persist() {
         saveMutex.withLock {
             val s = _uiState.value
-            if (s.kbId.isBlank()) return
+            if (s.kbId.isBlank()) {
+                hasPendingSave = false
+                return
+            }
+            hasPendingSave = false
             try {
                 val kb = knowledgeBaseRepo.getById(s.kbId) ?: return
                 knowledgeBaseRepo.upsert(
@@ -272,6 +285,38 @@ class KnowledgeDetailViewModel(
         }
     }
 
+    override fun onCleared() {
+        val pending = hasPendingSave
+        hasPendingSave = false
+        saveJob?.cancel()
+        saveJob = null
+        val snapshot = _uiState.value
+        if (pending && snapshot.kbId.isNotBlank()) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                saveMutex.withLock {
+                    try {
+                        val kb = knowledgeBaseRepo.getById(snapshot.kbId) ?: return@withLock
+                        knowledgeBaseRepo.upsert(
+                            kb.copy(
+                                name = snapshot.name.trim().ifBlank { kb.name },
+                                embeddingModelId = snapshot.embeddingModelId,
+                                rerankModelId = snapshot.rerankModelId,
+                                topK = snapshot.topK,
+                                threshold = snapshot.threshold,
+                                dimensions = snapshot.dimensionsText.toIntOrNull()?.takeIf { it > 0 },
+                            ),
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w(TAG, "onCleared 冲刷知识库配置失败: kbId=${snapshot.kbId}", e)
+                    }
+                }
+            }
+        }
+        super.onCleared()
+    }
+
     private suspend fun refreshStaleCount() {
         val kbId = _uiState.value.kbId
         if (kbId.isBlank()) return
@@ -283,7 +328,7 @@ class KnowledgeDetailViewModel(
             MineLog.w(TAG, "统计陈旧分块失败: kbId=$kbId", e)
             return
         }
-        _uiState.update { it.copy(staleCount = count) }
+        _uiState.update { if (it.kbId == kbId) it.copy(staleCount = count) else it }
     }
 
     private companion object {
