@@ -64,7 +64,10 @@ internal class ComfyEditorState(initial: ComfyWorkflow) {
         val minY = cards.minOf { position(it.id).y }
         val maxX = cards.maxOf { position(it.id).x+it.width }
         val maxY = cards.maxOf { position(it.id).y+it.height }
-        zoom = minOf((viewport.width-32)/(maxX-minX),(viewport.height-110)/(maxY-minY),1.1f).coerceIn(.12f,2.5f)
+        val spanW = (maxX - minX).coerceAtLeast(1f)
+        val spanH = (maxY - minY).coerceAtLeast(1f)
+        val rawZoom = minOf((viewport.width - 32f) / spanW, (viewport.height - 110f) / spanH, 1.1f)
+        zoom = (if (rawZoom.isFinite()) rawZoom else .9f).coerceIn(.12f, 2.5f)
         var center = Offset((minX+maxX)/2,(minY+maxY)/2)
         if (initial && zoom < .75f) {
             val card = cards.first()
@@ -90,7 +93,8 @@ internal class ComfyEditorState(initial: ComfyWorkflow) {
             }
         }
         val location = candidates.filter { p -> occupied.none { it.overlaps(Rect(p, extent)) } }
-            .minBy { (it - wanted).getDistanceSquared() }
+            .minByOrNull { (it - wanted).getDistanceSquared() }
+            ?: wanted
         doc = added.copy(positions = added.positions + (id to NodePoint(location.x, location.y)))
         selected = id
         addingAt = null

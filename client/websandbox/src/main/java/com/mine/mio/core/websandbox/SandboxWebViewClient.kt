@@ -170,8 +170,8 @@ internal fun isBlockedSandboxExternalHost(rawHost: String?): Boolean {
         return true
     }
     if (host.contains(':')) {
-        val bare = host.substringBefore('%')
-        val bytes = parseIpv6LiteralBytes(bare) ?: return true
+        if (host.contains('%')) return true
+        val bytes = parseIpv6LiteralBytes(host) ?: return true
         return isBlockedIpv6Bytes(bytes)
     }
     val v4 = parseIpv4LiteralBytes(host)

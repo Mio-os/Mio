@@ -204,8 +204,8 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         val captureLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.StartActivityForResult(),
         ) { result ->
-            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-                MobileCaptureController.start(context, result.resultCode, result.data!!)
+            if (result.resultCode == Activity.RESULT_OK) {
+                result.data?.let { MobileCaptureController.start(context, result.resultCode, it) }
             }
         }
         PermissionsScreen(
