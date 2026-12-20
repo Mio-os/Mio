@@ -45,9 +45,9 @@ flowchart TD
 1. **默认无硬步数锁 + 软着陆保缓存**：`max_steps` 默认 `None`；显式指定上限撞线时保留 `tools[]` 定义并经协议级 `tool_choice: none` 禁调工具，统一返回 `steps = limit`。
 2. **平时 Append-Only**：只要 `prefixRevision` 未变且未触发步内压缩/改写，历史消息列表严格只追加，最大化 KV-Cache 命中率。
 3. **两阶段 Steer 插话**：中途用户补充输入先 `peek_steers` → 按正确 `started_at_ms` 切段提交当前段（`finish_segment`）并重置新段 `rev = 0` → 写入新用户消息 → 成功后 `confirm_steers`，避免中途崩溃丢消息。
-4. **工具批处理与串行屏障**：按显式 `ToolExecutionMode`（`AUTO` / `PARALLEL` / `EXCLUSIVE`）驱动批调度：仅 `ToolAccess::Read && effective_execution_mode() == Parallel` 的连续只读工具按 `Semaphore(6)` 并发并保原序回写；写/审批/外部工具及显式 `EXCLUSIVE` 有状态/阻塞只读工具（`context_manage`/`search_tools`/`skill`/`read_tool_output`/`ask_user_question`/`browser_screenshot`/`browser_wait`/`device_wait_for`）作串行屏障；开放工具白名单门 + 外层超时（默认 `120s`、长等待工具 `330s`、豁免 `agent_run`）。
+4. **工具批处理、占用边界与串行屏障**（完整契约见 [tool-execution-semantics.md](tool-execution-semantics.md)）：按声明式 `ToolOccupancy`（`ForegroundParallel` / `ForegroundExclusive` / `BackgroundCapable`）与 `ToolExecutionMode` 驱动批调度：仅只读可并发工具按 `Semaphore(6)` 并发并保原序回写；写/审批/外部工具及有状态/阻塞只读工具按互斥资源槽作串行屏障；开放工具白名单门 + 外层超时（默认 `120s`、长等待工具 `330s`、豁免 `agent_run`）。
 5. **死循环熔断（`DoomLoopDetector`）**：滑窗 `8`，FNV-1a 哈希含 `(name, args, is_error, output[..256])`，连续 `3` 次同批或 `2` 周期 `A↔B` 震荡 → 第 1 次注入 `Nudge` 提醒，第 2 次终止 `DoomLoopTripped`（落 `FAILED` + `failureCode="doom_loop_tripped"`）。
-6. **中断与收尾原子性**：取消或出错时始终按 `current_reply_id` 落盘半成品，并自动把所有 `running = true` 工具卡置 `running = false`；`SessionActor::Snapshot.running` 严格取自 `live.running`，避免终态后复活运行态；Claude `pause_turn` 原样保留 `server_tool_use`/`web_search_tool_result` 块并设连续 `8` 次硬上限。
+6. **中断与收尾原子性**：取消或出错时始终按 `current_reply_id` 落盘半成品，并按 [tool-execution-semantics.md](tool-execution-semantics.md) 准确收口每张未完成工具卡状态（生成入参断流落 `INTERRUPTED`、审批/执行被停落 `CANCELLED`，绝不洗白为空白成功态）；`SessionActor::Snapshot.running` 严格取自 `live.running`，避免终态后复活运行态；Claude `pause_turn` 原样保留 `server_tool_use`/`web_search_tool_result` 块并设连续 `8` 次硬上限。
 
 ---
 

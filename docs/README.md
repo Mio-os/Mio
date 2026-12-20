@@ -13,6 +13,7 @@
 | **Agent 循环与 Harness** | [agent-loop-and-harness.md](architecture/agent-loop-and-harness.md) | ✅ Rust 无硬步数循环 + 可选上限软着陆 + DoomLoop + Steer + 钩子总线 + 恢复链已落地 |
 | **权限、审批与零信任安全** | [permissions-and-safety.md](architecture/permissions-and-safety.md) | ✅ 三档权限格（`ALWAYS_ASK` 优先于 `FULL`）+ `config_patch` 防提权 + `.mio/hooks.json` SHA-256 零信任 + 插件 `confirmHighRisk`/SSRF/白名单/密钥脱敏 + 全字段 `enc:v1:` 已落地 |
 | **工具管线与内置工具生态** | [tools-pipeline-and-builtins.md](architecture/tools-pipeline-and-builtins.md) | ✅ 25 组默认关闭 + 渐进揭示 `search_tools` + L1 32K 外置膜 + 97 内置工具已落地 |
+| **工具执行语义与可观测性** | [tool-execution-semantics.md](architecture/tool-execution-semantics.md) | 🚧 顶层语义总契约已立档：三档前台/后台占用边界、`ToolCallStatus` 九态、`AppendToolArguments` 流式入参与后台异步回执回填 |
 | **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](architecture/workspace-and-workenv.md) | ✅ 全平台 OS 沙箱、PRoot `rootfs/`、`HostFsBackend`、特权文件桥与 Shadow-Git 已落地 |
 | **LLM 协议、多模态与语音** | [llm-and-multimodal.md](architecture/llm-and-multimodal.md) | ✅ 5 大 LLM 线协议（含 Gemini Interactions GA + Claude 2026-10）、声明式 `DialectProfile` 与单源 `provider_catalog.json`、跨商无损 `NativeState`/`thought_signature` 回放、180s/5×（含 `529`/`x-should-retry`）重试、10→4 视觉窗口、ComfyUI Canvas 图编译与原生搜索 `SearchUpdate`、6 ASR / 11 TTS 已落地 |
 | **提示词、宏正则与上下文漏斗** | [prompt-and-context-engine.md](architecture/prompt-and-context-engine.md) | ✅ 单轨预设装配（免对 `chatHistory` 求值宏）+ 默认 `162K` 窗口（实配真实窗口不硬截断）+ 动态 `50%` 零成本 L2 观察遮蔽 / `75%` L3 摘要与按会话熔断已落地 |
@@ -40,6 +41,7 @@
 - [Agent 执行循环与 Harness 架构](architecture/agent-loop-and-harness.md)
 - [权限控制、审批流与零信任安全围栏](architecture/permissions-and-safety.md)
 - [工具管线、渐进披露与内置工具生态](architecture/tools-pipeline-and-builtins.md)
+- [工具执行语义、生命周期状态机与可观测性总契约](architecture/tool-execution-semantics.md)
 - [工作区、工作环境与 OS 级沙箱](architecture/workspace-and-workenv.md)
 - [LLM 协议适配、流式解析与多模态/语音通道](architecture/llm-and-multimodal.md)
 - [提示词组装、宏/正则管线与三层上下文漏斗](architecture/prompt-and-context-engine.md)

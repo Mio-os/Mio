@@ -2,7 +2,7 @@
 
 > **状态**：CANONICAL · **最后核对**：2026-12-20 · **覆盖范围**：Rust 真核（`mio-tools` / `mio-kernel`）与客户端目录适配
 
-本篇定义 Mio Rust 真核的**工具注册与声明式描述符、统一准入与自动延迟暴露（`ToolAccessPolicy` / `ToolExposureTier`）、按需渐进揭示（`ToolRevealRegistry`）、入参防御契约、L1 输出外置膜（Spill）与内置工具家族全景**；限值总表见 [agent-limits.md](../specs/agent-limits.md)。
+本篇定义 Mio Rust 真核的**工具注册与声明式描述符、统一准入与自动延迟暴露（`ToolAccessPolicy` / `ToolExposureTier`）、按需渐进揭示（`ToolRevealRegistry`）、入参防御契约、L1 输出外置膜（Spill）与内置工具家族全景**；工具前台/后台占用边界、生命周期状态机、流式入参可观测与后台异步回执见顶层总契约 [tool-execution-semantics.md](tool-execution-semantics.md)，限值总表见 [agent-limits.md](../specs/agent-limits.md)。
 
 ---
 

@@ -29,7 +29,7 @@ Rust 真核通过动态 `Arc<ProtocolRegistry>` 统一驱动 5 种原生协议�
 
 | 机制 | 权威标准值 | 行为不变量与源码落点 |
 |---|---|---|
-| **活性超时** | 首字节 **`180s`** · 流空闲 **`180s`**（不设总时长硬顶） | 仅测真实网络/推理活性；EOF 未收协议终态标记一律报 `Failed`，且全部工具 JSON 参数仅在合法终态后批量校验（[retry.rs](../../core-rs/crates/mio-llm/src/retry.rs) · [client.rs](../../core-rs/crates/mio-llm/src/client.rs)） |
+| **活性超时** | 首字节 **`180s`** · 流空闲 **`180s`**（不设总时长硬顶） | 仅测真实网络/推理活性；EOF 未收协议终态标记一律报 `Failed`；工具参数流式期间实时透出 `ToolCallArgsDelta` 供观测（见 [tool-execution-semantics.md](tool-execution-semantics.md)），完整 JSON 校验统一在合法终态后批量执行（[retry.rs](../../core-rs/crates/mio-llm/src/retry.rs) · [client.rs](../../core-rs/crates/mio-llm/src/client.rs)） |
 | **瞬时错误重试** | 最多 **`5`** 次 · 指数退避 `1s..30s` + `70–130%` 抖动 + 尊重 `Retry-After` 与 `x-should-retry` | 仅在 `emitted_content == false` 时重试 `408/429/500/502/503/504/529`/IO 错；`x-should-retry: false` 与 `429 enforced_spend_limit_reached` 一票否决立即停试；`400/401/402/403/404/422` 立即停试（[retry.rs](../../core-rs/crates/mio-llm/src/retry.rs)） |
 | **历史视觉窗口** | 滞回批量逐出（高水位 **`10`** → 低水位 **`4`**）· 内联视频 `<= 4 MiB` | 无条件保留末条 `user` 全部图片；历史旧图 `<= 10` 张期间前缀零变异保 KV-Cache，超 `10` 张批量回落至最近 `4` 张（[mio-llm/src/util.rs](../../core-rs/crates/mio-llm/src/util.rs)） |
 | **HTTP 线级抓包与分域错误** | `256 KiB` 文本 / `64 KiB` 错误 + 脱敏 8 头 & 10 查询参数；全外部响应经 `text_capped`/`json_capped` 封顶 | `format_http_error_for_domain` 按 `LlmProvider` / `McpServer` / `OAuth` 严格分域隔离错误文案，绝不向用户横幅裸露原始 JSON/HTML（[traced_http.rs](../../core-rs/crates/mio-llm/src/traced_http.rs) · [wire_trace.rs](../../core-rs/crates/mio-llm/src/wire_trace.rs)） |
