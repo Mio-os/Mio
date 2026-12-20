@@ -496,4 +496,35 @@ class AndroidRustCoreBridgeHardeningTest {
 
         assertEquals(listOf(2500L, 4000L, 15_000L, 15_000L, 15_000L, 15_000L, 500L), seenTimeouts)
     }
+
+    @Test
+    fun `bridge clamps swipe distance and rejects non-http webgrab url`() {
+        var seenSwipe: Float? = null
+        var webGrabCalled = false
+        val bridge = AndroidRustHostBridge(
+            deviceProvider = {
+                object : DeviceBackend by HeadlessDeviceBackend(HostPlatform.ANDROID) {
+                    override suspend fun swipe(direction: String, distance: Float): DeviceOpResult<String> {
+                        seenSwipe = distance
+                        return DeviceOpResult.Ok("ok")
+                    }
+                }
+            },
+            webGrabPageFetcher = { _, _ ->
+                webGrabCalled = true
+                Result.success("ok")
+            },
+        )
+        val swipeResp = json.parseToJsonElement(
+            bridge.dispatch("device", "swipe", """{"direction":"up","distance":99.0}"""),
+        ).jsonObject
+        assertTrue(swipeResp["ok"]!!.jsonPrimitive.boolean)
+        assertEquals(1.0f, seenSwipe)
+
+        val badUrlResp = json.parseToJsonElement(
+            bridge.dispatch("webgrab", "fetch_page", """{"url":"file:///etc/passwd"}"""),
+        ).jsonObject
+        assertFalse(badUrlResp["ok"]!!.jsonPrimitive.boolean)
+        assertFalse(webGrabCalled, "non-http URL must be rejected before invoking pageFetcher")
+    }
 }

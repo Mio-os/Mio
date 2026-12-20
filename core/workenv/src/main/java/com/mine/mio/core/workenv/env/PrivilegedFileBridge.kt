@@ -220,7 +220,22 @@ object PrivilegedFileOps {
 
     fun readAllLinesOrNull(file: File, bridge: PrivilegedFileBridge?): List<String>? {
         if (file.isFile && file.canRead()) {
-            return runCatching { file.readLines(Charsets.UTF_8) }.getOrNull()
+            return runCatching {
+                val cap = WorkEnvLimits.READ_MAX_BYTES
+                val bytes = file.inputStream().use { input ->
+                    val buf = java.io.ByteArrayOutputStream()
+                    val chunk = ByteArray(8192)
+                    var left = cap
+                    while (left > 0) {
+                        val n = input.read(chunk, 0, minOf(chunk.size, left))
+                        if (n <= 0) break
+                        buf.write(chunk, 0, n)
+                        left -= n
+                    }
+                    buf.toByteArray()
+                }
+                String(bytes, Charsets.UTF_8).lineSequence().toList()
+            }.getOrNull()
         }
         if (bridge?.isActive() != true) return null
         return runCatching {

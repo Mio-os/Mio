@@ -43,6 +43,9 @@ interface AndroidHostFsDelegate {
 
 internal object AndroidHostFsBridge {
 
+    private const val MAX_PRIV_WRITE_BYTES = 16 * 1024 * 1024
+    private const val MAX_PRIV_WRITE_BASE64_CHARS = ((MAX_PRIV_WRITE_BYTES + 2) / 3) * 4
+
     private val wireJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -113,7 +116,14 @@ internal object AndroidHostFsBridge {
                 }
             }
             "priv_write_bytes" -> {
-                val bytes = Base64.getDecoder().decode(payload.str("bytesBase64"))
+                val raw = payload.str("bytesBase64").trim()
+                if (raw.length > MAX_PRIV_WRITE_BASE64_CHARS) {
+                    error("priv_write_bytes 载荷超过 16 MiB 上限")
+                }
+                val bytes = Base64.getDecoder().decode(raw)
+                if (bytes.size > MAX_PRIV_WRITE_BYTES) {
+                    error("priv_write_bytes 载荷超过 16 MiB 上限")
+                }
                 delegate.privilegedWriteBytes(payload.str("path"), bytes)
                 JsonPrimitive(true)
             }
