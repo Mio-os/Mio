@@ -30,7 +30,7 @@ class AndroidPrivilegedFileBridge(
     private val adbExecutor: AdbShellExecutor? = null,
 ) : PrivilegedFileBridge {
 
-    private data class ExecOutcome(val exit: Int, val output: String)
+    private data class ExecOutcome(val exit: Int, val output: String, val truncated: Boolean = false)
 
     private val rootLock = Any()
     private var rootProcess: Process? = null
@@ -102,11 +102,13 @@ class AndroidPrivilegedFileBridge(
     override fun readBytes(path: String, maxBytes: Int): Pair<ByteArray, Long> {
         val cap = maxBytes.coerceIn(0, MAX_PRIVILEGED_READ_BYTES)
         val p = q(path)
-        val cmd = "sz=$(stat -L -c '%s' -- $p 2>/dev/null) || exit 2; " +
+        val cmd = "[ -r $p ] || exit 3; " +
+            "sz=$(stat -L -c '%s' -- $p 2>/dev/null) || exit 2; " +
             "printf '%s\\n' \"\$sz\"; " +
             "head -c $cap -- $p | base64"
         val res = exec(cmd)
         if (res.exit != 0) throw WorkEnvFileException("读取失败: $path")
+        if (res.truncated) throw WorkEnvFileException("读取输出超出上限: $path")
         val lines = res.output.lineSequence().toList()
         val total = lines.firstOrNull()?.trim()?.toLongOrNull()
             ?: throw WorkEnvFileException("读取文件大小失败: $path")
@@ -252,7 +254,7 @@ class AndroidPrivilegedFileBridge(
         writer.write("printf '\\n${sentinelPrefix}%d\\n' \$?")
         writer.newLine()
         writer.flush()
-        val (exitCode, output) = readUntilSentinelBounded(
+        val (exitCode, output, truncated) = readUntilSentinelBounded(
             reader = reader,
             sentinelPrefix = sentinelPrefix,
             timeoutMs = IO_TIMEOUT_MS,
@@ -262,7 +264,7 @@ class AndroidPrivilegedFileBridge(
                 runCatching { reader.close() }
             },
         )
-        return ExecOutcome(exit = exitCode, output = output)
+        return ExecOutcome(exit = exitCode, output = output, truncated = truncated)
     }
 
     private fun ensureRootProcessLocked() {
@@ -290,10 +292,17 @@ class AndroidPrivilegedFileBridge(
 
     internal class RootSessionTimeoutException(message: String) : RuntimeException(message)
 
+    internal data class SentinelReadResult(
+        val exitCode: Int,
+        val output: String,
+        val truncated: Boolean,
+    )
+
     companion object {
         private const val IO_TIMEOUT_MS = 15_000L
-        private const val MAX_PRIVILEGED_READ_BYTES = 16 * 1024 * 1024
-        private const val MAX_ROOT_OUTPUT_CHARS = 8 * 1024 * 1024
+        internal const val MAX_PRIVILEGED_READ_BYTES = 16 * 1024 * 1024
+        // 16 MiB 原始字节经 base64（含 76 列换行与首行 size）约 22.7 MiB 字符，上限须覆盖满额读取避免半路截断
+        internal const val MAX_ROOT_OUTPUT_CHARS = 24 * 1024 * 1024
         // 32KB base64（24KB 原始字节，必须为 4 的倍数）确保每块合法解码且远低于 Linux ARG_MAX
         private const val ADB_B64_CHUNK = 32 * 1024
         private val watchdogExecutor = Executors.newSingleThreadScheduledExecutor { r ->
@@ -312,7 +321,7 @@ class AndroidPrivilegedFileBridge(
             timeoutMs: Long,
             maxChars: Int,
             onTimeout: () -> Unit,
-        ): Pair<Int, String> {
+        ): SentinelReadResult {
             val timedOut = AtomicBoolean(false)
             val watchdog = watchdogExecutor.schedule(
                 {
@@ -325,6 +334,7 @@ class AndroidPrivilegedFileBridge(
             try {
                 val out = StringBuilder()
                 val cap = maxChars.coerceAtLeast(0)
+                var truncated = false
                 while (true) {
                     val line = try {
                         reader.readLine()
@@ -338,7 +348,7 @@ class AndroidPrivilegedFileBridge(
                     }
                     if (line.startsWith(sentinelPrefix)) {
                         val exitCode = line.removePrefix(sentinelPrefix).trim().toIntOrNull() ?: 1
-                        return exitCode to out.toString()
+                        return SentinelReadResult(exitCode = exitCode, output = out.toString(), truncated = truncated)
                     }
                     val remaining = cap - out.length
                     if (remaining > 0) {
@@ -347,8 +357,17 @@ class AndroidPrivilegedFileBridge(
                         }
                         val avail = cap - out.length
                         if (avail > 0) {
-                            if (line.length <= avail) out.append(line) else out.append(line, 0, avail)
+                            if (line.length <= avail) {
+                                out.append(line)
+                            } else {
+                                out.append(line, 0, avail)
+                                truncated = true
+                            }
+                        } else if (line.isNotEmpty()) {
+                            truncated = true
                         }
+                    } else if (line.isNotEmpty()) {
+                        truncated = true
                     }
                 }
             } finally {

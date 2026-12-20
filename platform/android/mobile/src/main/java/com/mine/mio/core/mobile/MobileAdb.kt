@@ -33,6 +33,8 @@ class MobileAdb(private val appContext: Context) : AdbShellExecutor {
     @Volatile
     private var shell: IMobileShellService? = null
 
+    private val bindLock = Any()
+
     @Volatile
     private var binding = false
 
@@ -99,34 +101,50 @@ class MobileAdb(private val appContext: Context) : AdbShellExecutor {
                     FAILED_EXIT,
                     "ADB 命令服务未接上（Shizuku 会话可能已断开，请重启 Shizuku 后重试）",
                 )
-            val timeout = timeoutMs.coerceAtLeast(1_000L).toInt()
+            val timeout = clampTimeoutMs(timeoutMs)
             val raw = runCatching {
                 if (cwd.isNullOrBlank()) service.exec(command, timeout) else service.execInDir(command, cwd, timeout)
-            }.getOrElse { return@withContext AdbShellOutcome(FAILED_EXIT, "ADB 调用失败：${it.message}") }
+            }.getOrElse { err ->
+                if (err is android.os.DeadObjectException) {
+                    synchronized(bindLock) {
+                        if (shell === service) shell = null
+                        binding = false
+                    }
+                }
+                return@withContext AdbShellOutcome(FAILED_EXIT, "ADB 调用失败：${err.message}")
+            }
             val exit = raw.removePrefix("exit=").substringBefore('\n').toIntOrNull() ?: FAILED_EXIT
             val output = raw.substringAfter('\n', "")
             AdbShellOutcome(exit, output, timedOut = exit == FAILED_EXIT && output.startsWith("[超时 已强杀]"))
         }
 
     private fun ensureBound() {
-        if (shell != null || binding || !ready) return
-        binding = true
+        synchronized(bindLock) {
+            if (shell != null || binding || !ready) return
+            binding = true
+        }
         runCatching {
             Shizuku.bindUserService(
                 userServiceArgs,
                 object : ServiceConnection {
                     override fun onServiceConnected(name: ComponentName, service: IBinder) {
-                        shell = IMobileShellService.Stub.asInterface(service)
-                        binding = false
+                        synchronized(bindLock) {
+                            shell = IMobileShellService.Stub.asInterface(service)
+                            binding = false
+                        }
                     }
 
                     override fun onServiceDisconnected(name: ComponentName) {
-                        shell = null
-                        binding = false
+                        synchronized(bindLock) {
+                            shell = null
+                            binding = false
+                        }
                     }
                 },
             )
-        }.onFailure { binding = false }
+        }.onFailure {
+            synchronized(bindLock) { binding = false }
+        }
     }
 
     data class AdbResult(val exitCode: Int, val output: String)
@@ -138,5 +156,8 @@ class MobileAdb(private val appContext: Context) : AdbShellExecutor {
         private const val DEFAULT_TIMEOUT_MS = 15_000L
         private const val BIND_WAIT_MS = 3_000L
         private const val BIND_POLL_MS = 50L
+
+        internal fun clampTimeoutMs(timeoutMs: Long): Int =
+            timeoutMs.coerceIn(1_000L, Int.MAX_VALUE.toLong()).toInt()
     }
 }

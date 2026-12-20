@@ -18,4 +18,13 @@ class MobileShellServiceBoundTest {
         // Entire stream must be drained to EOF so child stdout pipe never blocks
         assertEquals(0, input.available())
     }
+
+    @Test
+    fun `clampTimeoutMs prevents int overflow on huge timeouts and enforces minimum`() {
+        assertEquals(1_000, MobileAdb.clampTimeoutMs(-50L))
+        assertEquals(1_000, MobileAdb.clampTimeoutMs(0L))
+        assertEquals(15_000, MobileAdb.clampTimeoutMs(15_000L))
+        assertEquals(Int.MAX_VALUE, MobileAdb.clampTimeoutMs(Long.MAX_VALUE))
+        assertEquals(Int.MAX_VALUE, MobileAdb.clampTimeoutMs(Int.MAX_VALUE.toLong() + 10_000L))
+    }
 }

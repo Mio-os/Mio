@@ -6,10 +6,14 @@ import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
 import com.mine.mio.core.model.WorkEnvStats
 import com.mine.mio.core.editor.format.FileKind
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
@@ -29,6 +33,7 @@ class WorkEnvFileEditViewModelTest {
         var entries: List<WorkEnvFileEntry> = emptyList()
         var readResult: WorkEnvFileText? = null
         var writeOk = true
+        var writeGate: CompletableDeferred<Unit>? = null
         val writes = mutableListOf<Triple<String, String, String>>() // relPath, content, encoding
         var statsCalls = 0
 
@@ -44,6 +49,7 @@ class WorkEnvFileEditViewModelTest {
             content: String,
             encodingName: String,
         ): Boolean {
+            writeGate?.await()
             writes += Triple(relPath, content, encodingName)
             return writeOk
         }
@@ -197,6 +203,42 @@ class WorkEnvFileEditViewModelTest {
         assertTrue(vm.uiState.value.dirty, "改过就该是脏的")
         assertTrue(vm.uiState.value.canSave, "有修改且非只读就该可保存")
         assertEquals(5, vm.uiState.value.charCount, "字符数必须同步进 UiState（\"abcd\\n\" 共 5 字符）")
+    }
+
+    @Test
+    fun `保存期间继续编辑保留脏标记且双击保存不并发双写`() {
+        val dispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        runTest(dispatcher) {
+            val repo = FakeRepo()
+            val gate = CompletableDeferred<Unit>()
+            repo.writeGate = gate
+            repo.entries = listOf(entry(10))
+            repo.readResult = WorkEnvFileText(text = "v0", totalBytes = 10)
+            val vm = WorkEnvFileEditViewModel(repo)
+            vm.load("env", "workspace/a.md")
+            advanceUntilIdle()
+
+            vm.onCommitBlock(0, 0, "v1")
+            assertTrue(vm.uiState.value.dirty)
+
+            // 连续双击保存：第二次在协程尚未调度前也必须被 saving=true 拦截
+            vm.save("env")
+            assertTrue(vm.uiState.value.saving, "saving 必须同步置位防并发双写")
+            vm.save("env")
+            runCurrent()
+
+            // 保存尚未返回期间用户继续编辑
+            vm.onCommitBlock(0, 0, "v2")
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(1, repo.writes.size, "双击保存只允许落盘一次")
+            assertEquals("v1", repo.writes[0].second, "写入内容应是触发保存时的快照")
+            assertFalse(vm.uiState.value.saving)
+            assertTrue(vm.uiState.value.dirty, "保存期间发生的新编辑不得被旧保存回调清空 dirty")
+            assertTrue(vm.uiState.value.document?.dirty == true)
+        }
     }
 
 }

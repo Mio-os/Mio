@@ -12,6 +12,7 @@ import java.io.PipedWriter
 import java.io.StringReader
 import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -66,7 +67,7 @@ class AndroidPrivilegedFileBridgeTest {
     fun `readUntilSentinelBounded caps output while parsing sentinel exit code`() {
         val sentinel = "__MIO_DONE_test__"
         val reader = BufferedReader(StringReader("hello\nworld-extra\n${sentinel}0\n"))
-        val (exit, out) = AndroidPrivilegedFileBridge.readUntilSentinelBounded(
+        val (exit, out, truncated) = AndroidPrivilegedFileBridge.readUntilSentinelBounded(
             reader = reader,
             sentinelPrefix = sentinel,
             timeoutMs = 2_000L,
@@ -75,6 +76,31 @@ class AndroidPrivilegedFileBridgeTest {
         )
         assertEquals(0, exit)
         assertEquals("hello\nwo", out)
+        assertTrue(truncated, "output exceeding maxChars must report truncated=true")
+
+        val exactReader = BufferedReader(StringReader("hello\n${sentinel}0\n"))
+        val exact = AndroidPrivilegedFileBridge.readUntilSentinelBounded(
+            reader = exactReader,
+            sentinelPrefix = sentinel,
+            timeoutMs = 2_000L,
+            maxChars = 64,
+            onTimeout = {},
+        )
+        assertEquals(0, exact.exitCode)
+        assertEquals("hello", exact.output)
+        assertFalse(exact.truncated, "output within maxChars must report truncated=false")
+    }
+
+    @Test
+    fun `MAX_ROOT_OUTPUT_CHARS accommodates full base64 expansion of MAX_PRIVILEGED_READ_BYTES`() {
+        val rawCap = AndroidPrivilegedFileBridge.MAX_PRIVILEGED_READ_BYTES.toLong()
+        val b64Chars = ((rawCap + 2) / 3) * 4
+        val wrappedNewlines = (b64Chars / 76) + 2
+        val worstCaseChars = b64Chars + wrappedNewlines + 64 // size header
+        assertTrue(
+            AndroidPrivilegedFileBridge.MAX_ROOT_OUTPUT_CHARS.toLong() >= worstCaseChars,
+            "MAX_ROOT_OUTPUT_CHARS (${AndroidPrivilegedFileBridge.MAX_ROOT_OUTPUT_CHARS}) must cover full 16 MiB base64 ($worstCaseChars)",
+        )
     }
 
     @Test
