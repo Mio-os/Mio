@@ -53,8 +53,12 @@ pub fn register_appconfig_tools(
 
 fn mask_provider(mut p: Provider) -> Value {
     if !p.api_key.is_empty() {
-        let prefix: String = p.api_key.chars().take(4).collect();
-        p.api_key = format!("{prefix}***");
+        p.api_key = if p.api_key.chars().count() <= 4 {
+            "***".to_string()
+        } else {
+            let prefix: String = p.api_key.chars().take(4).collect();
+            format!("{prefix}***")
+        };
     }
     serde_json::to_value(p).unwrap_or(Value::Null)
 }
@@ -522,6 +526,9 @@ impl Tool for ConfigPatchTool {
                 }
                 "session_config" => {
                     let sid = id.unwrap_or(fallback_sid);
+                    if sid.trim().is_empty() {
+                        return Ok(Err("session_config 需要有效的会话 id。".into()));
+                    }
                     let mut cur = if reset {
                         json!({})
                     } else {
@@ -942,6 +949,51 @@ mod tests {
             .await;
         assert!(bad_model.is_error, "invalid model dialect must fail: {}", bad_model.text);
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn short_api_key_is_fully_masked_and_empty_session_config_patch_is_rejected() {
+        let dir = std::env::temp_dir().join(format!("mio-appconfig-mask-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).expect("db");
+        let (tx, _rx) = broadcast::channel(16);
+
+        let short_prov = Provider {
+            id: "p-short".into(),
+            name: "ShortKey".into(),
+            api_key: "abcd".into(),
+            ..Provider::default()
+        };
+        let masked = mask_provider(short_prov);
+        assert_eq!(masked["apiKey"].as_str(), Some("***"));
+
+        let long_prov = Provider {
+            id: "p-long".into(),
+            name: "LongKey".into(),
+            api_key: "sk-1234567890".into(),
+            ..Provider::default()
+        };
+        let masked_long = mask_provider(long_prov);
+        assert_eq!(masked_long["apiKey"].as_str(), Some("sk-1***"));
+
+        let patch = ConfigPatchTool { db, events_tx: tx };
+        let empty_ctx = ToolCallContext {
+            session_id: "   ".into(),
+            ..test_ctx()
+        };
+        let err = patch
+            .invoke(
+                json!({
+                    "domain": "session_config",
+                    "fields": { "regexEnabled": true }
+                })
+                .as_object()
+                .unwrap(),
+                &empty_ctx,
+            )
+            .await;
+        assert!(err.is_error, "empty session_id must fail: {}", err.text);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

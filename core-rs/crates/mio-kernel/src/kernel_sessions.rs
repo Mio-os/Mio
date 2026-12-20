@@ -284,24 +284,22 @@ impl AgentKernel {
         }
     }
 
-    /// 获取会话权限状态（若内存尚未加载则静默从 SQLite 恢复持久化档位，不触发写事件）。
+    /// 获取会话权限状态（仅内存尚未加载时静默从 SQLite 恢复持久化档位，绝不覆盖刚变更的内存态）。
     pub async fn permission_state(&self, session_id: &str) -> SessionPermissionState {
-        let current = self.interactions.permission_state(session_id);
-        if current.challenge_id.is_some() || current.mode != SessionPermission::Guarded {
-            return current;
+        if let Some(loaded) = self.interactions.permission_state_if_loaded(session_id) {
+            return loaded;
         }
         let sid = session_id.to_string();
-        if let Ok(persisted) = self
+        match self
             .db
             .run_blocking(move |d| d.get_session_permission(&sid))
             .await
         {
-            if persisted != current.mode {
-                self.interactions.set_permission_silent(session_id, persisted);
-                return self.interactions.permission_state(session_id);
-            }
+            Ok(persisted) => self
+                .interactions
+                .set_permission_if_unloaded(session_id, persisted),
+            Err(_) => self.interactions.permission_state(session_id),
         }
-        current
     }
 
     pub async fn request_permission_change(

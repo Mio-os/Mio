@@ -10,8 +10,9 @@ use ignore::WalkBuilder;
 use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::fs;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -38,6 +39,28 @@ fn read_bounded_patch_text(path: &Path, display: &str) -> Result<String, String>
         .map_err(|_| format!("文件 {display} 不是有效 UTF-8 文本，无法应用补丁。"))
 }
 
+/// 有界读取本地原始字节（用于回滚备份，≤2 MiB）：区分文件不存在（`Ok(None)`）与超大/不可读（`Err`），防回滚误删原文件。
+fn read_bounded_backup_bytes(path: &Path) -> Result<Option<Vec<u8>>, String> {
+    let file = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("备份文件 {} 失败：{e}", path.display())),
+    };
+    if let Ok(meta) = file.metadata() {
+        if meta.len() > MAX_PATCH_FILE_BYTES as u64 {
+            return Err(format!("目标文件 {} 超过 2MB 补丁上限，拒绝覆盖/删除。", path.display()));
+        }
+    }
+    let mut buf = Vec::new();
+    file.take((MAX_PATCH_FILE_BYTES + 1) as u64)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("备份文件 {} 失败：{e}", path.display()))?;
+    if buf.len() > MAX_PATCH_FILE_BYTES {
+        return Err(format!("目标文件 {} 超过 2MB 补丁上限，拒绝覆盖/删除。", path.display()));
+    }
+    Ok(Some(buf))
+}
+
 enum PlannedWrite {
     Write(PathBuf, String),
     MoveWrite {
@@ -50,7 +73,7 @@ enum PlannedWrite {
 
 struct PatchBackup {
     path: PathBuf,
-    prev: Option<String>,
+    prev: Option<Vec<u8>>,
     via_priv: bool,
 }
 
@@ -112,9 +135,10 @@ pub fn apply_unified_patch_atomic(workspace_root: &Path, raw: &str) -> Result<St
     if file_patches.is_empty() {
         return Err("未解析到任何有效的文件补丁块（需要 --- / +++ 与 @@ hunk，或 *** Begin Patch）。".into());
     }
+    let mut virtual_fs: HashMap<PathBuf, Option<String>> = HashMap::new();
     let mut plans: Vec<(String, PlannedWrite)> = Vec::with_capacity(file_patches.len());
     for fp in file_patches {
-        plans.push(plan_single_patch_sync(workspace_root, fp)?);
+        plans.push(plan_single_patch_sync(workspace_root, fp, &mut virtual_fs)?);
     }
     commit_plans_sync(plans)
 }
@@ -125,9 +149,10 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
         return Err("未解析到任何有效的文件补丁块（需要 --- / +++ 与 @@ hunk，或 *** Begin Patch）。".into());
     }
     let priv_fs = active_privileged(ctx);
+    let mut virtual_fs: HashMap<PathBuf, Option<String>> = HashMap::new();
     let mut plans: Vec<(String, PlannedWrite)> = Vec::with_capacity(file_patches.len());
 
-    // 阶段 1：全量内存校验与演算，绝不提前改写磁盘
+    // 阶段 1：全量内存校验与演算（维护虚拟叠加态，支持同文件连续补丁/移动后修改），绝不提前改写磁盘
     for fp in file_patches {
         let is_delete = fp.new_path.is_none();
         let is_create = fp.old_path.is_none();
@@ -146,22 +171,32 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
             if is_protected_delete_root(&src_resolved, &ctx.workspace_root) {
                 return Err(format!("拒绝删除受保护目录/根路径：{src_rel}"));
             }
-            let original = read_text_with_priv(&src_resolved, src_rel, priv_fs.as_deref()).await?;
+            let original = match virtual_fs.get(&src_resolved) {
+                Some(Some(cached)) => cached.clone(),
+                Some(None) => return Err(format!("待删除文件 {src_rel} 已在前序补丁中被删除。")),
+                None => read_text_with_priv(&src_resolved, src_rel, priv_fs.as_deref()).await?,
+            };
             if !fp.hunks.is_empty() {
                 let _ = apply_hunks(&original, &fp.hunks, src_rel)?;
             }
+            virtual_fs.insert(src_resolved.clone(), None);
             plans.push((format!("D {src_rel}"), PlannedWrite::Delete(src_resolved)));
         } else if is_create {
             let next = apply_hunks("", &fp.hunks, dst_rel)?;
             if next.len() > MAX_PATCH_FILE_BYTES {
                 return Err(format!("补丁产物 {dst_rel} 超过单文件 2MB 上限。"));
             }
+            virtual_fs.insert(dst_resolved.clone(), Some(next.clone()));
             plans.push((
                 format!("A {dst_rel}"),
                 PlannedWrite::Write(dst_resolved, next),
             ));
         } else {
-            let original = read_text_with_priv(&src_resolved, src_rel, priv_fs.as_deref()).await?;
+            let original = match virtual_fs.get(&src_resolved) {
+                Some(Some(cached)) => cached.clone(),
+                Some(None) => return Err(format!("源文件 {src_rel} 已在前序补丁中被删除。")),
+                None => read_text_with_priv(&src_resolved, src_rel, priv_fs.as_deref()).await?,
+            };
             let next = apply_hunks(&original, &fp.hunks, src_rel)?;
             if next.len() > MAX_PATCH_FILE_BYTES {
                 return Err(format!("补丁产物 {dst_rel} 超过单文件 2MB 上限。"));
@@ -170,6 +205,8 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
                 if is_protected_delete_root(&src_resolved, &ctx.workspace_root) {
                     return Err(format!("拒绝移走受保护目录/根路径：{src_rel}"));
                 }
+                virtual_fs.insert(src_resolved.clone(), None);
+                virtual_fs.insert(dst_resolved.clone(), Some(next.clone()));
                 plans.push((
                     format!("R {src_rel} -> {dst_rel}"),
                     PlannedWrite::MoveWrite {
@@ -179,6 +216,7 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
                     },
                 ));
             } else {
+                virtual_fs.insert(dst_resolved.clone(), Some(next.clone()));
                 plans.push((
                     format!("M {dst_rel}"),
                     PlannedWrite::Write(dst_resolved, next),
@@ -187,7 +225,7 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
         }
     }
 
-    // 阶段 2：备份原始内容并落盘，任一失败立即按原通道回滚
+    // 阶段 2：按原始字节备份原内容并落盘，任一失败立即按原通道回滚
     let mut backups: Vec<PatchBackup> = Vec::with_capacity(plans.len() * 2);
     let mut report = Vec::with_capacity(plans.len());
     let mut used_priv_any = false;
@@ -195,7 +233,14 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
     for (label, action) in plans {
         match action {
             PlannedWrite::Write(path, content) => {
-                let (prev, _) = read_optional_with_priv(&path, priv_fs.as_deref()).await;
+                let (prev, _) = match read_optional_bytes_with_priv(&path, priv_fs.as_deref()).await
+                {
+                    Ok(v) => v,
+                    Err(e) => {
+                        rollback_backups_async(&backups, priv_fs.as_deref()).await;
+                        return Err(e);
+                    }
+                };
                 let via_priv = match write_text_with_priv(&path, &content, priv_fs.as_deref()).await
                 {
                     Ok(p) => p,
@@ -212,7 +257,14 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
                 });
             }
             PlannedWrite::MoveWrite { src, dst, content } => {
-                let (prev_dst, _) = read_optional_with_priv(&dst, priv_fs.as_deref()).await;
+                let (prev_dst, _) =
+                    match read_optional_bytes_with_priv(&dst, priv_fs.as_deref()).await {
+                        Ok(v) => v,
+                        Err(e) => {
+                            rollback_backups_async(&backups, priv_fs.as_deref()).await;
+                            return Err(e);
+                        }
+                    };
                 let dst_priv = match write_text_with_priv(&dst, &content, priv_fs.as_deref()).await
                 {
                     Ok(p) => p,
@@ -227,7 +279,14 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
                     prev: prev_dst,
                     via_priv: dst_priv,
                 });
-                let (prev_src, _) = read_optional_with_priv(&src, priv_fs.as_deref()).await;
+                let (prev_src, _) =
+                    match read_optional_bytes_with_priv(&src, priv_fs.as_deref()).await {
+                        Ok(v) => v,
+                        Err(e) => {
+                            rollback_backups_async(&backups, priv_fs.as_deref()).await;
+                            return Err(e);
+                        }
+                    };
                 let src_priv = match delete_file_with_priv(&src, priv_fs.as_deref()).await {
                     Ok(p) => p,
                     Err(e) => {
@@ -243,7 +302,14 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
                 });
             }
             PlannedWrite::Delete(path) => {
-                let (prev, _) = read_optional_with_priv(&path, priv_fs.as_deref()).await;
+                let (prev, _) = match read_optional_bytes_with_priv(&path, priv_fs.as_deref()).await
+                {
+                    Ok(v) => v,
+                    Err(e) => {
+                        rollback_backups_async(&backups, priv_fs.as_deref()).await;
+                        return Err(e);
+                    }
+                };
                 let via_priv = match delete_file_with_priv(&path, priv_fs.as_deref()).await {
                     Ok(p) => p,
                     Err(e) => {
@@ -298,26 +364,59 @@ async fn read_text_with_priv(
     }
 }
 
-async fn read_optional_with_priv(
+async fn read_optional_bytes_with_priv(
     path: &Path,
     priv_fs: Option<&dyn PrivilegedFileBackend>,
-) -> (Option<String>, bool) {
-    if let Ok(s) = read_bounded_patch_text(path, &path.display().to_string()) {
-        return (Some(s), false);
-    }
-    if let Some(backend) = priv_fs {
-        if let Ok((bytes, total)) = backend
-            .read_bytes(&path.to_string_lossy(), MAX_PATCH_FILE_BYTES)
-            .await
-        {
-            if total <= MAX_PATCH_FILE_BYTES as u64 && bytes.len() as u64 == total {
-                if let Ok(s) = String::from_utf8(bytes) {
-                    return (Some(s), true);
+) -> Result<(Option<Vec<u8>>, bool), String> {
+    match read_bounded_backup_bytes(path) {
+        Ok(Some(bytes)) => Ok((Some(bytes), false)),
+        Ok(None) => {
+            if let Some(backend) = priv_fs {
+                if let Ok((bytes, total)) = backend
+                    .read_bytes(&path.to_string_lossy(), MAX_PATCH_FILE_BYTES)
+                    .await
+                {
+                    if total > MAX_PATCH_FILE_BYTES as u64 || bytes.len() as u64 != total {
+                        return Err(format!(
+                            "目标文件 {} 超过 2MB 补丁上限，拒绝覆盖/删除。",
+                            path.display()
+                        ));
+                    }
+                    return Ok((Some(bytes), true));
                 }
             }
+            Ok((None, false))
+        }
+        Err(local_err) => {
+            if local_err.contains("超过 2MB 补丁上限") {
+                return Err(local_err);
+            }
+            if let Some(backend) = priv_fs {
+                match backend
+                    .read_bytes(&path.to_string_lossy(), MAX_PATCH_FILE_BYTES)
+                    .await
+                {
+                    Ok((bytes, total)) => {
+                        if total > MAX_PATCH_FILE_BYTES as u64 || bytes.len() as u64 != total {
+                            return Err(format!(
+                                "目标文件 {} 超过 2MB 补丁上限，拒绝覆盖/删除。",
+                                path.display()
+                            ));
+                        }
+                        return Ok((Some(bytes), true));
+                    }
+                    Err(_) if fs::symlink_metadata(path).is_err() => return Ok((None, false)),
+                    Err(pe) => {
+                        return Err(format!(
+                            "无法备份现有文件 {}（本地：{local_err}；特权通道：{pe}），已中止以防回滚丢数据。",
+                            path.display()
+                        ))
+                    }
+                }
+            }
+            Err(local_err)
         }
     }
-    (None, false)
 }
 
 async fn write_text_with_priv(
@@ -386,7 +485,7 @@ async fn rollback_backups_async(
                 match &b.prev {
                     Some(content) => {
                         let _ = backend
-                            .write_bytes(&b.path.to_string_lossy(), content.as_bytes())
+                            .write_bytes(&b.path.to_string_lossy(), content)
                             .await;
                     }
                     None => {
@@ -410,6 +509,7 @@ async fn rollback_backups_async(
 fn plan_single_patch_sync(
     workspace_root: &Path,
     fp: FilePatch,
+    virtual_fs: &mut HashMap<PathBuf, Option<String>>,
 ) -> Result<(String, PlannedWrite), String> {
     let is_delete = fp.new_path.is_none();
     let is_create = fp.old_path.is_none();
@@ -424,30 +524,50 @@ fn plan_single_patch_sync(
     let dst_resolved = resolve_safe_path(workspace_root, dst_rel)?;
 
     if is_delete {
-        if !src_resolved.exists() {
-            return Err(format!("待删除文件不存在：{src_rel}"));
+        if is_protected_delete_root(&src_resolved, workspace_root) {
+            return Err(format!("拒绝删除受保护目录/根路径：{src_rel}"));
         }
-        let original = read_bounded_patch_text(&src_resolved, src_rel)?;
+        let original = match virtual_fs.get(&src_resolved) {
+            Some(Some(cached)) => cached.clone(),
+            Some(None) => return Err(format!("待删除文件 {src_rel} 已在前序补丁中被删除。")),
+            None => {
+                if !src_resolved.exists() {
+                    return Err(format!("待删除文件不存在：{src_rel}"));
+                }
+                read_bounded_patch_text(&src_resolved, src_rel)?
+            }
+        };
         if !fp.hunks.is_empty() {
             let _ = apply_hunks(&original, &fp.hunks, src_rel)?;
         }
+        virtual_fs.insert(src_resolved.clone(), None);
         Ok((format!("D {src_rel}"), PlannedWrite::Delete(src_resolved)))
     } else if is_create {
         let next = apply_hunks("", &fp.hunks, dst_rel)?;
         if next.len() > MAX_PATCH_FILE_BYTES {
             return Err(format!("补丁产物 {dst_rel} 超过单文件 2MB 上限。"));
         }
+        virtual_fs.insert(dst_resolved.clone(), Some(next.clone()));
         Ok((
             format!("A {dst_rel}"),
             PlannedWrite::Write(dst_resolved, next),
         ))
     } else {
-        let original = read_bounded_patch_text(&src_resolved, src_rel)?;
+        let original = match virtual_fs.get(&src_resolved) {
+            Some(Some(cached)) => cached.clone(),
+            Some(None) => return Err(format!("源文件 {src_rel} 已在前序补丁中被删除。")),
+            None => read_bounded_patch_text(&src_resolved, src_rel)?,
+        };
         let next = apply_hunks(&original, &fp.hunks, src_rel)?;
         if next.len() > MAX_PATCH_FILE_BYTES {
             return Err(format!("补丁产物 {dst_rel} 超过单文件 2MB 上限。"));
         }
         if is_move {
+            if is_protected_delete_root(&src_resolved, workspace_root) {
+                return Err(format!("拒绝移走受保护目录/根路径：{src_rel}"));
+            }
+            virtual_fs.insert(src_resolved.clone(), None);
+            virtual_fs.insert(dst_resolved.clone(), Some(next.clone()));
             Ok((
                 format!("R {src_rel} -> {dst_rel}"),
                 PlannedWrite::MoveWrite {
@@ -457,6 +577,7 @@ fn plan_single_patch_sync(
                 },
             ))
         } else {
+            virtual_fs.insert(dst_resolved.clone(), Some(next.clone()));
             Ok((
                 format!("M {dst_rel}"),
                 PlannedWrite::Write(dst_resolved, next),
@@ -466,12 +587,18 @@ fn plan_single_patch_sync(
 }
 
 fn commit_plans_sync(plans: Vec<(String, PlannedWrite)>) -> Result<String, String> {
-    let mut backups: Vec<(PathBuf, Option<String>)> = Vec::with_capacity(plans.len() * 2);
+    let mut backups: Vec<(PathBuf, Option<Vec<u8>>)> = Vec::with_capacity(plans.len() * 2);
     let mut report = Vec::with_capacity(plans.len());
     for (label, action) in plans {
         match action {
             PlannedWrite::Write(path, content) => {
-                let prev = read_bounded_patch_text(&path, &path.display().to_string()).ok();
+                let prev = match read_bounded_backup_bytes(&path) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        rollback_backups(&backups);
+                        return Err(e);
+                    }
+                };
                 backups.push((path.clone(), prev));
                 if let Some(parent) = path.parent() {
                     if let Err(e) = fs::create_dir_all(parent) {
@@ -485,7 +612,13 @@ fn commit_plans_sync(plans: Vec<(String, PlannedWrite)>) -> Result<String, Strin
                 }
             }
             PlannedWrite::MoveWrite { src, dst, content } => {
-                let prev_dst = read_bounded_patch_text(&dst, &dst.display().to_string()).ok();
+                let prev_dst = match read_bounded_backup_bytes(&dst) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        rollback_backups(&backups);
+                        return Err(e);
+                    }
+                };
                 backups.push((dst.clone(), prev_dst));
                 if let Some(parent) = dst.parent() {
                     if let Err(e) = fs::create_dir_all(parent) {
@@ -497,7 +630,13 @@ fn commit_plans_sync(plans: Vec<(String, PlannedWrite)>) -> Result<String, Strin
                     rollback_backups(&backups);
                     return Err(format!("写入文件 {} 失败：{e}", dst.display()));
                 }
-                let prev_src = read_bounded_patch_text(&src, &src.display().to_string()).ok();
+                let prev_src = match read_bounded_backup_bytes(&src) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        rollback_backups(&backups);
+                        return Err(e);
+                    }
+                };
                 backups.push((src.clone(), prev_src));
                 if let Err(e) = fs::remove_file(&src) {
                     rollback_backups(&backups);
@@ -505,7 +644,13 @@ fn commit_plans_sync(plans: Vec<(String, PlannedWrite)>) -> Result<String, Strin
                 }
             }
             PlannedWrite::Delete(path) => {
-                let prev = read_bounded_patch_text(&path, &path.display().to_string()).ok();
+                let prev = match read_bounded_backup_bytes(&path) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        rollback_backups(&backups);
+                        return Err(e);
+                    }
+                };
                 backups.push((path.clone(), prev));
                 if let Err(e) = fs::remove_file(&path) {
                     rollback_backups(&backups);
@@ -522,7 +667,7 @@ fn commit_plans_sync(plans: Vec<(String, PlannedWrite)>) -> Result<String, Strin
     ))
 }
 
-fn rollback_backups(backups: &[(PathBuf, Option<String>)]) {
+fn rollback_backups(backups: &[(PathBuf, Option<Vec<u8>>)]) {
     for (path, prev) in backups.iter().rev() {
         match prev {
             Some(content) => {
@@ -620,6 +765,46 @@ mod tests {
         let small = dir.join("ok.txt");
         fs::write(&small, "hello\n").unwrap();
         assert_eq!(read_bounded_patch_text(&small, "ok.txt").unwrap(), "hello\n");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn apply_unified_patch_atomic_composes_chained_same_file_patches_and_preserves_binary_backup_on_rollback() {
+        let dir = std::env::temp_dir().join(format!(
+            "mio_patch_chain_{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("note.txt");
+        fs::write(&target, "alpha\nbeta\ngamma\n").unwrap();
+
+        // 1. 同一补丁包内连续修改同一文件：第二次修改必须基于第一次的虚拟态而非磁盘旧态
+        let chained = "*** Begin Patch\n*** Update File: note.txt\n@@\n-alpha\n+ALPHA\n beta\n*** Update File: note.txt\n@@\n ALPHA\n-beta\n+BETA\n*** End Patch\n";
+        apply_unified_patch_atomic(&dir, chained).expect("chained same-file patch must compose");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "ALPHA\nBETA\ngamma\n");
+
+        // 2. 覆盖已有非 UTF-8 文件后若后续步骤失败，回滚必须原样恢复二进制字节而非误删原文件
+        let bin_file = dir.join("raw.bin");
+        let raw_bytes = vec![0x89, 0x50, 0x4E, 0x47, 0xFF, 0x00, 0xFE];
+        fs::write(&bin_file, &raw_bytes).unwrap();
+        let big_file = dir.join("too_big.bin");
+        fs::File::create(&big_file)
+            .unwrap()
+            .set_len((MAX_PATCH_FILE_BYTES + 1024) as u64)
+            .unwrap();
+        let rollback_patch = "*** Begin Patch\n*** Add File: raw.bin\n+replaced\n*** Add File: too_big.bin\n+cannot overwrite\n*** End Patch\n";
+        let err = apply_unified_patch_atomic(&dir, rollback_patch)
+            .expect_err("oversized pre-existing target must fail and roll back");
+        assert!(err.contains("超过 2MB"), "got {err}");
+        assert_eq!(
+            fs::read(&bin_file).unwrap(),
+            raw_bytes,
+            "pre-existing non-UTF8 file must be restored verbatim on rollback"
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }
