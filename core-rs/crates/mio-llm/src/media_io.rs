@@ -169,6 +169,19 @@ pub fn read_authorized_local_document_snippet(
     Some((canonical, snippet, truncated))
 }
 
+/// 将受信内置截屏工具（`browser_screenshot` / `device_screenshot`）产出的本地截图路径即时编码为内联 `(mime_type, base64)`：
+/// - 经 `parse_safe_local_media_path` 拦截 UNC / ADS / 路径穿越，再 `canonicalize` 校验绝非内部敏感文件；
+/// - 经 `encode_image_file` 校验魔数头、20 MiB 上限并缩放重编码，确保临时/缓存/工作区截图发往视觉模型时不会被 `MediaResolver` 白名单误拦，
+///   同时无需放宽用户消息/历史附件的 `allowed_roots` 边界。
+pub fn encode_trusted_local_image_for_tool(raw: &str) -> Option<(String, String)> {
+    let candidate = parse_safe_local_media_path(raw)?;
+    let canonical = std::fs::canonicalize(&candidate).ok()?;
+    if is_denied_internal_file(&canonical) {
+        return None;
+    }
+    crate::util::encode_image_file(&canonical, None)
+}
+
 pub(crate) fn read_file_header(path: &Path, max_bytes: usize) -> Option<Vec<u8>> {
     use std::io::Read;
     let file = std::fs::File::open(path).ok()?;

@@ -22,15 +22,20 @@ use mio_tools::{BrowserBackend, DeviceBackend, PlatformAdapters, SandboxExecutor
 use std::path::Path;
 use std::sync::Arc;
 
-fn default_device_backend() -> Option<Arc<dyn DeviceBackend>> {
+fn default_device_backend(data_dir: Option<&Path>) -> Option<Arc<dyn DeviceBackend>> {
     #[cfg(target_os = "windows")]
     {
-        Some(Arc::new(
-            mio_platform_windows::WindowsDeviceBackend::with_default_shot_dir(),
-        ))
+        let backend = match data_dir {
+            Some(dir) => {
+                mio_platform_windows::WindowsDeviceBackend::new(dir.join("device_screenshots"))
+            }
+            None => mio_platform_windows::WindowsDeviceBackend::with_default_shot_dir(),
+        };
+        Some(Arc::new(backend))
     }
     #[cfg(not(target_os = "windows"))]
     {
+        let _ = data_dir;
         None
     }
 }
@@ -95,7 +100,7 @@ pub fn desktop_adapters_with_data_dir(data_dir: &Path) -> PlatformAdapters {
     PlatformAdapters {
         platform_name: format!("desktop-{}", std::env::consts::OS),
         browser,
-        device: default_device_backend(),
+        device: default_device_backend(Some(data_dir)),
         sandbox_executor: default_sandbox_executor_with_data_dir(Some(data_dir)),
         linux_env: None,
         host_fs: None,
@@ -114,7 +119,7 @@ pub fn desktop_adapters() -> PlatformAdapters {
     PlatformAdapters {
         platform_name: format!("desktop-{}", std::env::consts::OS),
         browser,
-        device: default_device_backend(),
+        device: default_device_backend(None),
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
         host_fs: None,
@@ -127,7 +132,7 @@ pub fn desktop_adapters_with_cdp_url(debug_base_url: impl Into<String>) -> Platf
     PlatformAdapters {
         platform_name: format!("desktop-{}", std::env::consts::OS),
         browser: Some(Arc::new(CdpBrowserBackend::with_debug_url(debug_base_url))),
-        device: default_device_backend(),
+        device: default_device_backend(None),
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
         host_fs: None,

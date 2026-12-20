@@ -23,6 +23,17 @@ impl AndroidLinuxEnvBridge {
     }
 }
 
+fn validate_optional_mirror_url(url: &str) -> Result<String, String> {
+    if url.chars().any(char::is_control) {
+        return Err("镜像下载地址不能包含控制字符".to_string());
+    }
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    mio_tools::validate_http_url(trimmed, "url")
+}
+
 #[async_trait]
 impl LinuxEnvBackend for AndroidLinuxEnvBridge {
     fn workenv_capability(&self) -> Option<WorkEnvCapability> {
@@ -60,31 +71,34 @@ impl LinuxEnvBackend for AndroidLinuxEnvBridge {
     }
 
     async fn install(&self, env_id: &str, url: &str) -> Result<Option<String>, String> {
+        let checked = validate_optional_mirror_url(url)?;
         call_bridge(
             &self.dispatcher,
             "linux_env",
             "install",
-            json!({ "envId": env_id, "url": url }),
+            json!({ "envId": env_id, "url": checked }),
         )
         .await
     }
 
     async fn start_install(&self, env_id: &str, url: &str) -> Result<bool, String> {
+        let checked = validate_optional_mirror_url(url)?;
         call_bridge(
             &self.dispatcher,
             "linux_env",
             "start_install",
-            json!({ "envId": env_id, "url": url }),
+            json!({ "envId": env_id, "url": checked }),
         )
         .await
     }
 
     async fn reinstall(&self, env_id: &str, url: &str) -> Result<Option<String>, String> {
+        let checked = validate_optional_mirror_url(url)?;
         call_bridge(
             &self.dispatcher,
             "linux_env",
             "reinstall",
-            json!({ "envId": env_id, "url": url }),
+            json!({ "envId": env_id, "url": checked }),
         )
         .await
     }
@@ -128,5 +142,47 @@ impl LinuxEnvBackend for AndroidLinuxEnvBridge {
         )
         .await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingDispatcher(AtomicUsize);
+    impl AndroidBridgeDispatcher for CountingDispatcher {
+        fn call(&self, _domain: &str, op: &str, _payload_json: &str) -> Result<String, String> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            let data = if op == "start_install" {
+                json!(true)
+            } else {
+                json!(null)
+            };
+            Ok(json!({ "ok": true, "data": data }).to_string())
+        }
+    }
+
+    #[tokio::test]
+    async fn linux_env_bridge_allows_empty_default_url_and_rejects_non_http_schemes() {
+        let host = Arc::new(CountingDispatcher(AtomicUsize::new(0)));
+        let bridge = AndroidLinuxEnvBridge::new(host.clone());
+        for bad in [
+            "file:///data/local/tmp/rootfs.tar.gz",
+            "javascript:alert(1)",
+            "https://example.com/\nfoo",
+        ] {
+            assert!(bridge.install("env-1", bad).await.is_err());
+            assert!(bridge.start_install("env-1", bad).await.is_err());
+            assert!(bridge.reinstall("env-1", bad).await.is_err());
+        }
+        assert_eq!(host.0.load(Ordering::SeqCst), 0);
+
+        assert!(bridge.start_install("env-1", "").await.unwrap());
+        assert!(bridge
+            .install("env-1", "https://mirrors.example.com/alpine.tar.gz")
+            .await
+            .is_ok());
+        assert_eq!(host.0.load(Ordering::SeqCst), 2);
     }
 }
