@@ -2,6 +2,7 @@
 //! 从 `voice_tts.rs` 拆出，1:1 对齐 JVM `TtsAudioResponse` / `GeminiTtsResponse` / `MiMoPcmStream` / `TtsWave`。
 
 use crate::util::{decode_sse_line, SseFrame};
+use crate::voice_tts::MAX_TTS_STREAM_PCM_BYTES;
 use base64::Engine;
 use futures_util::StreamExt;
 use serde_json::Value;
@@ -20,6 +21,7 @@ where
 {
     let mut byte_buf: Vec<u8> = Vec::new();
     let mut has_audio = false;
+    let mut total_pcm_bytes: usize = 0;
     while let Some(item) = stream.next().await {
         let chunk = item.map_err(|e| format!("小米 MiMo：语音连接失败或响应提前断开（{e}）"))?;
         let slice = chunk.as_ref();
@@ -34,7 +36,7 @@ where
                 raw_line.pop();
             }
             let line = String::from_utf8_lossy(&raw_line);
-            if process_mimo_sse_line(&line, &mut has_audio, tx).await? {
+            if process_mimo_sse_line(&line, &mut has_audio, &mut total_pcm_bytes, tx).await? {
                 return Ok(());
             }
         }
@@ -42,7 +44,7 @@ where
     if !byte_buf.is_empty() {
         let tail = String::from_utf8_lossy(&byte_buf);
         if !tail.trim().is_empty()
-            && process_mimo_sse_line(tail.trim(), &mut has_audio, tx).await?
+            && process_mimo_sse_line(tail.trim(), &mut has_audio, &mut total_pcm_bytes, tx).await?
         {
             return Ok(());
         }
@@ -53,6 +55,7 @@ where
 async fn process_mimo_sse_line(
     line: &str,
     has_audio: &mut bool,
+    total_pcm_bytes: &mut usize,
     tx: &mpsc::Sender<Result<Vec<u8>, String>>,
 ) -> Result<bool, String> {
     match decode_sse_line(line) {
@@ -100,6 +103,10 @@ async fn process_mimo_sse_line(
                 if pcm.len() % 2 != 0 {
                     return Err("MiMo PCM 音频块未按采样帧对齐".to_string());
                 }
+                *total_pcm_bytes = total_pcm_bytes.saturating_add(pcm.len());
+                if *total_pcm_bytes > MAX_TTS_STREAM_PCM_BYTES {
+                    return Err("MiMo 流式语音累计音频超过 64 MiB 安全上限".to_string());
+                }
                 *has_audio = true;
                 if tx.send(Ok(pcm)).await.is_err() {
                     return Ok(true);
@@ -128,6 +135,7 @@ where
     let mut data_buf = String::new();
     let mut carry_byte: Option<u8> = None;
     let mut has_audio = false;
+    let mut total_pcm_bytes: usize = 0;
 
     while let Some(item) = stream.next().await {
         let chunk = item.map_err(|e| format!("Gemini TTS：语音连接失败或响应提前断开（{e}）"))?;
@@ -157,7 +165,15 @@ where
                 continue;
             }
             let event_raw = std::mem::take(&mut data_buf);
-            if process_gemini_sse_event(&event_raw, &mut carry_byte, &mut has_audio, tx).await? {
+            if process_gemini_sse_event(
+                &event_raw,
+                &mut carry_byte,
+                &mut has_audio,
+                &mut total_pcm_bytes,
+                tx,
+            )
+            .await?
+            {
                 return Ok(());
             }
         }
@@ -165,6 +181,9 @@ where
     if !byte_buf.is_empty() {
         let tail = String::from_utf8_lossy(&byte_buf);
         if let Some(rest) = tail.trim_end_matches('\r').strip_prefix("data:") {
+            if data_buf.len().saturating_add(rest.len()) > MAX_SSE_BUFFER_BYTES {
+                return Err("Gemini TTS 事件载荷超过 16 MiB 安全上限".to_string());
+            }
             if !data_buf.is_empty() {
                 data_buf.push('\n');
             }
@@ -172,7 +191,14 @@ where
         }
     }
     if !data_buf.is_empty()
-        && process_gemini_sse_event(&data_buf, &mut carry_byte, &mut has_audio, tx).await?
+        && process_gemini_sse_event(
+            &data_buf,
+            &mut carry_byte,
+            &mut has_audio,
+            &mut total_pcm_bytes,
+            tx,
+        )
+        .await?
     {
         return Ok(());
     }
@@ -183,6 +209,7 @@ async fn process_gemini_sse_event(
     raw: &str,
     carry_byte: &mut Option<u8>,
     has_audio: &mut bool,
+    total_pcm_bytes: &mut usize,
     tx: &mpsc::Sender<Result<Vec<u8>, String>>,
 ) -> Result<bool, String> {
     let event: Value =
@@ -232,6 +259,10 @@ async fn process_gemini_sse_event(
                 joined.truncate(aligned);
             }
             if !joined.is_empty() {
+                *total_pcm_bytes = total_pcm_bytes.saturating_add(joined.len());
+                if *total_pcm_bytes > MAX_TTS_STREAM_PCM_BYTES {
+                    return Err("Gemini 流式语音累计音频超过 64 MiB 安全上限".to_string());
+                }
                 *has_audio = true;
                 if tx.send(Ok(joined)).await.is_err() {
                     return Ok(true);
