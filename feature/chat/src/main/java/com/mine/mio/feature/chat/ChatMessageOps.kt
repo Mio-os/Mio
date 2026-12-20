@@ -22,6 +22,18 @@ internal class ChatMessageOps(
     private val onReload: suspend (String) -> Unit = {},
     private val onError: (String) -> Unit = {},
 ) {
+    private val inFlightMessageOps = HashSet<String>()
+
+    private inline fun launchMessageOp(messageId: String, crossinline block: suspend () -> Unit) {
+        if (!inFlightMessageOps.add(messageId)) return
+        scope.launch {
+            try {
+                block()
+            } finally {
+                inFlightMessageOps.remove(messageId)
+            }
+        }
+    }
 
     // 开场白左右切换：仅允许首条用户消息前且非生成态切换，已有用户消息后锁死。
     fun onSwipeVersion(messageId: String, delta: Int) {
@@ -32,7 +44,7 @@ internal class ChatMessageOps(
         val sid = state.sessionId ?: return
         val versions = state.versions[messageId] ?: return
         val target = versions.getOrNull(versions.indexOf(messageId) + delta) ?: return
-        scope.launch {
+        launchMessageOp(messageId) {
             runSuspendCatching { commands.selectVersion(sid, target) }
                 .onFailure { error ->
                     MineLog.w("ChatMessageOps", "切换消息版本失败: $target", error)
@@ -46,7 +58,7 @@ internal class ChatMessageOps(
         if (isGenerating(state.sessionId)) return
         if (greetings.dismissIfVirtual(messageId)) return
         val sid = state.sessionId ?: return
-        scope.launch {
+        launchMessageOp(messageId) {
             runSuspendCatching { commands.deleteMessage(sid, messageId) }
                 .onFailure { error ->
                     MineLog.w("ChatMessageOps", "删除消息失败: $messageId", error)
@@ -60,7 +72,7 @@ internal class ChatMessageOps(
         if (isGenerating(state.sessionId)) return
         if (greetings.editIfVirtual(messageId, newText)) return
         val sid = state.sessionId ?: return
-        scope.launch {
+        launchMessageOp(messageId) {
             runSuspendCatching { commands.edit(sid, messageId, newText) }
                 .onFailure { error ->
                     MineLog.w("ChatMessageOps", "编辑消息失败: $messageId", error)
@@ -73,7 +85,7 @@ internal class ChatMessageOps(
         val state = uiState.value
         if (isGenerating(state.sessionId)) return
         val sid = state.sessionId ?: return
-        scope.launch {
+        launchMessageOp(summaryId) {
             try {
                 messageRepo.unfoldSummary(summaryId)
                 onReload(sid)

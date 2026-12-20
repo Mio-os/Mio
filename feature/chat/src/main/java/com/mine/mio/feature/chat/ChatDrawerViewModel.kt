@@ -131,6 +131,7 @@ class ChatDrawerViewModel internal constructor(
             selection.activeNodeId.collect { nextNodeId ->
                 if (nextNodeId == activeNodeId) return@collect
                 flushJob?.cancel()
+                workspaceSwitchJob?.cancel()
                 browseJob?.cancel()
                 _createWorkspace.value = DrawerCreateWorkspaceState()
                 viewState.writeDrawer(drawerScrollIndex, drawerScrollOffset, activeNodeId)
@@ -205,10 +206,11 @@ class ChatDrawerViewModel internal constructor(
 
     fun deleteWorkspace(workspaceId: String) {
         val target = workspaceId.trim()
-        if (target.isEmpty()) return
+        if (target.isEmpty() || deletingWorkspaceId == target) return
+        val nodeAtStart = activeNodeId
         val wasActive = selection.currentWorkspaceId.value == target
+        deletingWorkspaceId = target
         viewModelScope.launch {
-            if (wasActive) deletingWorkspaceId = target
             try {
                 try {
                     workspaceRepo.delete(target)
@@ -218,6 +220,7 @@ class ChatDrawerViewModel internal constructor(
                     MineLog.w("ChatDrawerViewModel", "删除工作区失败: $target", e)
                     return@launch
                 }
+                if (activeNodeId != nodeAtStart) return@launch
                 selection.clearDraft(target)
                 try {
                     configRepo?.deleteWorkspaceConfig(target)
@@ -233,7 +236,7 @@ class ChatDrawerViewModel internal constructor(
                 } catch (e: Exception) {
                     MineLog.w("ChatDrawerViewModel", "清理工作区记忆文件失败: $target", e)
                 }
-                if (wasActive) {
+                if (wasActive && activeNodeId == nodeAtStart) {
                     workspaceSwitchJob?.cancel()
                     val remaining = readWorkspacesLogged("删除工作区回落($target)")
                         .filter { it.id != target }
@@ -364,10 +367,12 @@ class ChatDrawerViewModel internal constructor(
         val name = state.name.trim()
         val path = state.selectedPath.trim()
         if (name.isEmpty() || path.isEmpty() || state.creating) return
+        val nodeAtStart = activeNodeId
         _createWorkspace.update { it.copy(creating = true, error = null) }
         viewModelScope.launch {
             val result = runCatching { workspaceRepo.create(name = name, path = path) }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "新建工作区失败: $name", it) }
+            if (activeNodeId != nodeAtStart) return@launch
             val created = result.getOrNull()
             if (created != null) {
                 workspaceSwitchJob?.cancel()
