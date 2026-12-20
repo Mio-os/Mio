@@ -8,6 +8,7 @@ mod appconfig_validate;
 pub mod automation;
 mod automation_runs;
 mod automation_schedule;
+pub mod bg_receipts;
 pub mod bootstrap;
 pub mod code_mode_tool;
 pub mod compressor;

@@ -6,9 +6,12 @@ use crate::process::{
 use crate::sandbox::{SandboxError, SandboxSpawned};
 use std::collections::HashMap;
 use std::future::Future;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
+use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 use tokio::sync::Notify;
+use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 pub(crate) const MAX_LOG_BYTES: usize = 4 * 1024 * 1024;
@@ -180,6 +183,10 @@ pub(crate) struct ManagedProcess {
     pub(crate) started_at: i64,
     pub(crate) finished_at: Mutex<Option<i64>>,
     pub(crate) status: Mutex<ProcessStatus>,
+    /// 是否已正式进入后台托管态（严格在 `status` 锁内读写，保证与退出回调线性化，杜绝重复/漏发回执）。
+    pub(crate) backgrounded: AtomicBool,
+    /// `daemon = true` 静默守护进程标记：仅回填工具卡与后台作业中心，不主动唤醒空闲会话。
+    pub(crate) silent: bool,
     pub(crate) output: Mutex<OutputBuffer>,
     pub(crate) stdin_tx: Mutex<Option<tokio::sync::mpsc::Sender<Vec<u8>>>>,
     pub(crate) kill_tx: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
@@ -242,6 +249,32 @@ impl ManagedProcess {
             base.saturating_add(rel_end),
         )
     }
+}
+
+pub(crate) fn spawn_pipe_reader<R>(
+    mut reader: R,
+    managed: Arc<ManagedProcess>,
+) -> JoinHandle<()>
+where
+    R: AsyncRead + Unpin + Send + 'static,
+{
+    tokio::spawn(async move {
+        let mut buf = [0u8; 4096];
+        let mut decoder = Utf8StreamDecoder::default();
+        while let Ok(n) = reader.read(&mut buf).await {
+            if n == 0 {
+                break;
+            }
+            let text = decoder.push(&buf[..n]);
+            if !text.is_empty() {
+                managed.append_output(&text);
+            }
+        }
+        let tail = decoder.finish();
+        if !tail.is_empty() {
+            managed.append_output(&tail);
+        }
+    })
 }
 
 pub(crate) fn trigger_managed_kill(proc: &ManagedProcess) -> bool {
@@ -472,6 +505,8 @@ mod tests {
             started_at: 0,
             finished_at: Mutex::new(None),
             status: Mutex::new(ProcessStatus::Running),
+            backgrounded: AtomicBool::new(false),
+            silent: false,
             output: Mutex::new(OutputBuffer::default()),
             stdin_tx: Mutex::new(None),
             kill_tx: Mutex::new(None),

@@ -576,8 +576,9 @@ impl AgentKernel {
         }
     }
 
-    /// 启动后台 Cron / 定时自动化与轮次触发（ROUNDS）调度协程。
+    /// 启动后台 Cron / 定时自动化、轮次触发（ROUNDS）与后台作业异步完成回执总线。
     pub fn spawn_automation_scheduler(&self) {
+        self.spawn_background_receipt_dispatcher();
         let kernel = self.clone();
         tokio::spawn(async move {
             let mut ticker = tokio::time::interval(std::time::Duration::from_secs(5));

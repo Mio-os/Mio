@@ -133,7 +133,7 @@ impl Tool for GenerateImageAdvancedTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "向 ComfyUI 提交画布或 API 工作流（支持直接传 profile_id 复用已保存高级绘图配置与密钥，或传 base_url + workflow），返回任务 ID 供 get_image_task 轮询。".into(),
+            description: "向 ComfyUI 提交画布或 API 工作流（支持直接传 profile_id 复用已保存高级绘图配置与密钥，或传 base_url + workflow），后台执行完成后会自动推送结果回执，无需循环轮询。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -256,9 +256,17 @@ impl Tool for GenerateImageAdvancedTool {
             )
             .await
         {
-            Ok(task) => ToolResult::ok(
-                serde_json::to_string_pretty(&task).unwrap_or(task.task_id),
-            ),
+            Ok(task) => {
+                let job_id = task.task_id.clone();
+                let is_async = task.status.eq_ignore_ascii_case("running");
+                let body = serde_json::to_string_pretty(&task).unwrap_or_else(|_| job_id.clone());
+                let res = ToolResult::ok(body);
+                if is_async {
+                    res.with_background_job(job_id)
+                } else {
+                    res
+                }
+            }
             Err(e) => ToolResult::err(format!("提交 ComfyUI 失败：{e}")),
         }
     }

@@ -399,7 +399,7 @@ impl Tool for JobOutputTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
-            description: "按 job_id 分片读取当前会话后台作业的输出正文或状态回执，支持 offset+limit、tail_chars 与 wait_seconds。".into(),
+            description: "按 job_id 按需查看当前会话后台作业的增量日志或当前进度（常规后台任务完成后会自动推送结果回执，请勿为等待完成而循环轮询）。".into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {

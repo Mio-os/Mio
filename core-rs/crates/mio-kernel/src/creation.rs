@@ -406,7 +406,7 @@ impl CreationService {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
-        Ok(self.save_task(CreationTaskDto {
+        let saved = self.save_task(CreationTaskDto {
             task_id,
             kind: "comfy".into(),
             status: "running".into(),
@@ -420,7 +420,65 @@ impl CreationService {
             session_id,
             created_at: now,
             updated_at: now,
-        }))
+        });
+        if saved.status == "running" && tokio::runtime::Handle::try_current().is_ok() {
+            let svc = self.clone();
+            let tid = saved.task_id.clone();
+            tokio::spawn(async move {
+                svc.poll_comfy_task_until_terminal(&tid).await;
+            });
+        }
+        Ok(saved)
+    }
+
+    async fn poll_comfy_task_until_terminal(&self, task_id: &str) {
+        let mut consecutive_errors = 0u32;
+        for attempt in 1..=180u32 {
+            let delay_ms = if attempt <= 5 { 1500 } else { 3000 };
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+            let Some(cur) = self.get_task(task_id) else {
+                return;
+            };
+            if is_terminal_creation_status(&cur.status) {
+                return;
+            }
+            match self.poll_comfy_task(task_id).await {
+                Ok(updated) => {
+                    consecutive_errors = 0;
+                    if is_terminal_creation_status(&updated.status) {
+                        return;
+                    }
+                }
+                Err(_) => {
+                    consecutive_errors += 1;
+                    if consecutive_errors >= 6 {
+                        if let Some(mut cur) = self.get_task(task_id) {
+                            if !is_terminal_creation_status(&cur.status) {
+                                cur.status = "failed".into();
+                                cur.error = Some("ComfyUI 后台轮询连续失败".into());
+                                cur.updated_at = now_epoch_ms();
+                                let tid = cur.task_id.clone();
+                                self.save_task(cur);
+                                self.emit_image_gen_invalidate(&tid);
+                            }
+                        }
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    fn emit_image_gen_invalidate(&self, task_id: &str) {
+        if let Some(tx) = &self.events_tx {
+            let _ = tx.send(mio_model::ServerEvent::Invalidate {
+                scope: mio_model::invalidate_scopes::IMAGE_GEN.to_string(),
+                id: Some(task_id.to_string()),
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
+        }
     }
 
     pub async fn poll_comfy_task(&self, task_id: &str) -> Result<CreationTaskDto, String> {
@@ -462,7 +520,9 @@ impl CreationService {
             task.status = "failed".into();
             task.error = polled.error;
             task.updated_at = now_epoch_ms();
-            return Ok(self.save_task(task));
+            let saved = self.save_task(task);
+            self.emit_image_gen_invalidate(&saved.task_id);
+            return Ok(saved);
         }
         if polled.done {
             let mut refs = Vec::new();
@@ -506,7 +566,9 @@ impl CreationService {
             task.media_refs = refs;
             task.status = "completed".into();
             task.updated_at = now_epoch_ms();
-            return Ok(self.save_task(task));
+            let saved = self.save_task(task);
+            self.emit_image_gen_invalidate(&saved.task_id);
+            return Ok(saved);
         }
         Ok(task)
     }
