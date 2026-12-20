@@ -14,6 +14,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 pub const MAX_HTTP_BODY_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_MULTIPART_PAYLOAD_BYTES: usize = 10 * 1024 * 1024;
 pub const DEFAULT_HTTP_TIMEOUT_MS: u64 = 20_000;
 pub const MIN_HTTP_TIMEOUT_MS: u64 = 1_000;
 pub const MAX_HTTP_TIMEOUT_MS: u64 = 60_000;
@@ -522,24 +523,7 @@ impl PluginHttpClient {
                 }
                 builder = builder.body(bytes.clone());
             } else if let Some(parts) = pending_multipart.as_ref() {
-                let mut form = reqwest::multipart::Form::new();
-                for p in parts {
-                    if let Some(b64) = &p.base64 {
-                        let data = base64::engine::general_purpose::STANDARD
-                            .decode(b64.trim())
-                            .map_err(|e| format!("multipart base64 解码失败：{e}"))?;
-                        let mut part = reqwest::multipart::Part::bytes(data)
-                            .file_name(p.file_name.clone().unwrap_or_else(|| "file.bin".to_string()));
-                        if let Some(ct) = &p.content_type {
-                            part = part
-                                .mime_str(ct)
-                                .map_err(|e| format!("multipart MIME 非法：{e}"))?;
-                        }
-                        form = form.part(p.name.clone(), part);
-                    } else {
-                        form = form.text(p.name.clone(), p.value.clone().unwrap_or_default());
-                    }
-                }
+                let form = build_bounded_multipart_form(parts)?;
                 builder = builder.multipart(form);
             } else if let Some(body) = pending_body.as_ref() {
                 builder = builder.body(body.clone());
@@ -574,11 +558,12 @@ impl PluginHttpClient {
                     hmap.remove(reqwest::header::CONTENT_LENGTH);
                     hmap.remove(reqwest::header::CONTENT_TYPE);
                 }
-                // 跨源重定向自动剥离 Authorization / Proxy-Authorization / Cookie 防凭据泄漏
+                // 跨源重定向自动剥离 Authorization / Proxy-Authorization / Cookie / Host 防凭据泄漏与 Host 伪造
                 if validated.origin() != current_url.origin() {
                     hmap.remove(reqwest::header::AUTHORIZATION);
                     hmap.remove(reqwest::header::PROXY_AUTHORIZATION);
                     hmap.remove(reqwest::header::COOKIE);
+                    hmap.remove(reqwest::header::HOST);
                 }
                 current_url = validated;
                 continue;
@@ -720,6 +705,63 @@ pub fn error_json(msg: &str) -> Value {
     json!({ "error": msg })
 }
 
+fn build_bounded_multipart_form(
+    parts: &[PluginHttpMultipartPart],
+) -> Result<reqwest::multipart::Form, String> {
+    const MAX_MULTIPART_PARTS: usize = 64;
+    if parts.len() > MAX_MULTIPART_PARTS {
+        return Err(format!(
+            "multipart 分段数过多（{} > {}）",
+            parts.len(),
+            MAX_MULTIPART_PARTS
+        ));
+    }
+    let mut total_bytes: usize = 0;
+    let mut form = reqwest::multipart::Form::new();
+    for p in parts {
+        if let Some(b64) = &p.base64 {
+            let trimmed = b64.trim();
+            // base64 解码上限近似为 len * 3 / 4，先按编码长度粗检防超大字符串分配 OOM
+            let estimated = (trimmed.len() / 4).saturating_mul(3);
+            if total_bytes.saturating_add(estimated) > MAX_MULTIPART_PAYLOAD_BYTES {
+                return Err(format!(
+                    "multipart 上传总大小超过上限（{} 字节）",
+                    MAX_MULTIPART_PAYLOAD_BYTES
+                ));
+            }
+            let data = base64::engine::general_purpose::STANDARD
+                .decode(trimmed)
+                .map_err(|e| format!("multipart base64 解码失败：{e}"))?;
+            total_bytes = total_bytes.saturating_add(data.len());
+            if total_bytes > MAX_MULTIPART_PAYLOAD_BYTES {
+                return Err(format!(
+                    "multipart 上传总大小超过上限（{} 字节）",
+                    MAX_MULTIPART_PAYLOAD_BYTES
+                ));
+            }
+            let mut part = reqwest::multipart::Part::bytes(data)
+                .file_name(p.file_name.clone().unwrap_or_else(|| "file.bin".to_string()));
+            if let Some(ct) = &p.content_type {
+                part = part
+                    .mime_str(ct)
+                    .map_err(|e| format!("multipart MIME 非法：{e}"))?;
+            }
+            form = form.part(p.name.clone(), part);
+        } else {
+            let text = p.value.clone().unwrap_or_default();
+            total_bytes = total_bytes.saturating_add(text.len());
+            if total_bytes > MAX_MULTIPART_PAYLOAD_BYTES {
+                return Err(format!(
+                    "multipart 上传总大小超过上限（{} 字节）",
+                    MAX_MULTIPART_PAYLOAD_BYTES
+                ));
+            }
+            form = form.text(p.name.clone(), text);
+        }
+    }
+    Ok(form)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -823,5 +865,32 @@ mod tests {
         }
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn build_bounded_multipart_form_rejects_oversized_base64_and_too_many_parts() {
+        let huge_b64 = "AAAA".repeat((MAX_MULTIPART_PAYLOAD_BYTES / 3) + 16);
+        let err = build_bounded_multipart_form(&[PluginHttpMultipartPart {
+            name: "file".into(),
+            value: None,
+            base64: Some(huge_b64),
+            file_name: Some("huge.bin".into()),
+            content_type: None,
+        }])
+        .expect_err("oversized base64 multipart must fail closed");
+        assert!(err.contains("上限"), "got: {err}");
+
+        let many: Vec<PluginHttpMultipartPart> = (0..65)
+            .map(|i| PluginHttpMultipartPart {
+                name: format!("k{i}"),
+                value: Some("v".into()),
+                base64: None,
+                file_name: None,
+                content_type: None,
+            })
+            .collect();
+        let many_err = build_bounded_multipart_form(&many)
+            .expect_err("over 64 multipart parts must fail closed");
+        assert!(many_err.contains("过多"), "got: {many_err}");
     }
 }

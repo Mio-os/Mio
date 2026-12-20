@@ -426,11 +426,19 @@ impl MemoryAutoExtractor {
             server_state_resume: None,
         };
 
-        let raw = self
-            .llm
-            .collect_text(&req, CancellationToken::new(), &self.retry)
-            .await
-            .map_err(|e| e.to_string())?;
+        let cancel = CancellationToken::new();
+        let raw = match tokio::time::timeout(
+            std::time::Duration::from_secs(120),
+            self.llm.collect_text(&req, cancel.clone(), &self.retry),
+        )
+        .await
+        {
+            Ok(res) => res.map_err(|e| e.to_string())?,
+            Err(_) => {
+                cancel.cancel();
+                return Err("后台记忆提炼模型响应超时（>120s），已中止并释放会话锁".to_string());
+            }
+        };
 
         // 解析失败时严禁推进 EXTRACT_CURSOR 游标，避免因单次模型格式失误永久漏提记忆
         let Some(env) = parse_extraction_json(&raw) else {
