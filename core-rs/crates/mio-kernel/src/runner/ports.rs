@@ -205,12 +205,23 @@ impl AgentPorts for DbChatPorts {
                 );
             }
         }
-        let skill_catalog = crate::unified_skills::build_prompt_available_skills_catalog(
-            &self.skills,
-            &self.plugins,
-            &self.mcp_runtime,
-            &visibility_plan.deferred,
-        );
+        let skills_for_blocking = Arc::clone(&self.skills);
+        let plugins_for_blocking = Arc::clone(&self.plugins);
+        let mcp_for_blocking = self.mcp_runtime.clone();
+        let deferred_for_blocking = visibility_plan.deferred.clone();
+        let ws_root_for_blocking = self.workspace_root.clone();
+        let (skill_catalog, project_instructions) = tokio::task::spawn_blocking(move || {
+            let catalog = crate::unified_skills::build_prompt_available_skills_catalog(
+                &skills_for_blocking,
+                &plugins_for_blocking,
+                &mcp_for_blocking,
+                &deferred_for_blocking,
+            );
+            let proj = read_project_instructions(&ws_root_for_blocking);
+            (catalog, proj)
+        })
+        .await
+        .unwrap_or_default();
         let skill_catalog_bytes = skill_catalog.len() as i64;
         if !skill_catalog.is_empty() {
             extra_macros.insert("skill".to_string(), skill_catalog);
@@ -233,7 +244,7 @@ impl AgentPorts for DbChatPorts {
                 },
             ),
         );
-        if let Some(proj) = read_project_instructions(&self.workspace_root) {
+        if let Some(proj) = project_instructions {
             extra_macros.insert("project_instructions".to_string(), proj);
         }
         if step == 0 && preset_uses_knowledge_retrieval(&self.card, self.preset.as_ref()) {
@@ -611,7 +622,7 @@ fn preset_uses_knowledge_retrieval(card: &PipelineCard, preset: Option<&TavernPr
         return p
             .entries
             .iter()
-            .any(|e| e.enabled && !e.marker && e.content.contains(NEEDLE));
+            .any(|e| e.mounted && e.enabled && !e.marker && e.content.contains(NEEDLE));
     }
     false
 }
