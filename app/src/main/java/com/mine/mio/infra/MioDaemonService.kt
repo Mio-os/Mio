@@ -42,6 +42,11 @@ class MioDaemonService : Service() {
         lastActiveCount = activeCount
         val exposeLan = com.mine.mio.server.LocalNodeServerConfigStore.readExposeLanFast(this)
         if (!shouldKeepAlive(this) && activeCount <= 0 && !exposeLan) {
+            // 若经 startForegroundService 拉起但竞态下已无需保活，先满足 Android 8-16 startForeground 契约再立即退出，避免 ForegroundServiceDidNotStartInTimeException。
+            runCatching {
+                publishNotification(0, false)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            }
             releaseWakeLock()
             _state.value = DaemonState(running = false)
             stopSelf()
@@ -119,11 +124,7 @@ class MioDaemonService : Service() {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val contentText = when {
-            activeCount > 0 && exposeLan -> "已托管 $activeCount 个后台扩展通道 · 局域网服务运行中"
-            exposeLan -> "本机局域网服务运行中"
-            else -> "已托管 ${activeCount.coerceAtLeast(1)} 个后台扩展通道"
-        }
+        val contentText = formatNotificationText(activeCount, exposeLan)
         // 必须用单色扁平矢量资源（ic_launcher_monochrome），禁止传 adaptive-icon mipmap（Android 14+ 会导致通知构建失败）。
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
@@ -174,9 +175,16 @@ class MioDaemonService : Service() {
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getInt(KEY_ACTIVE_COUNT, 0)
 
+        internal fun formatNotificationText(activeCount: Int, exposeLan: Boolean): String = when {
+            activeCount > 0 && exposeLan -> "已托管 $activeCount 个后台扩展通道 · 局域网服务运行中"
+            exposeLan -> "本机局域网服务运行中"
+            activeCount > 0 -> "已托管 $activeCount 个后台扩展通道"
+            else -> "后台服务运行中"
+        }
+
         fun ensureRunningIfNeeded(context: Context) {
             if (shouldKeepAlive(context) && !isRunning) {
-                startSafe(context, savedActiveCount(context).coerceAtLeast(1))
+                startSafe(context, savedActiveCount(context).coerceAtLeast(0))
             }
         }
 
@@ -213,7 +221,7 @@ class MioDaemonService : Service() {
             }
         }
 
-        fun startSafe(context: Context, activeCount: Int = savedActiveCount(context).coerceAtLeast(1)) {
+        fun startSafe(context: Context, activeCount: Int = savedActiveCount(context).coerceAtLeast(0)) {
             val app = context.applicationContext
             val intent = Intent(app, MioDaemonService::class.java)
                 .putExtra(EXTRA_ACTIVE_COUNT, activeCount)

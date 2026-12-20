@@ -22,9 +22,10 @@ internal class ChatCompressor(
     // 手动压缩成功的轻提示。
     private val noticeEvents: MutableSharedFlow<String>,
 ) {
+    private val inFlightSessions = HashSet<String>()
 
     // 手动档（配置窗「立即压缩」）：压当前显示会话，每条 Skip/失败都给 Snackbar（自动档静默）。
-    // 生成中不受理（链正在追加，压缩边界当场作废）。
+    // 生成中不受理（链正在追加，压缩边界当场作废）；同一会话压缩在飞时防连点重入。
     fun compressNow(sessionId: String?) {
         if (sessionId.isNullOrBlank()) {
             errorEvents.tryEmit("当前会话还没有可压缩的历史")
@@ -34,20 +35,25 @@ internal class ChatCompressor(
             errorEvents.tryEmit("正在生成回复，等这轮结束后再压缩")
             return
         }
+        if (!inFlightSessions.add(sessionId)) return
         scope.launch {
-            noticeEvents.tryEmit("正在压缩上下文…")
-            val outcome = runSuspendCatching { commands.compress(sessionId) }
-                .onFailure { err ->
-                    MineLog.w("ChatCompressor", "手动压缩上下文失败: $sessionId", err)
-                    notifyFailure(Trigger.Manual, err.message)
+            try {
+                noticeEvents.tryEmit("正在压缩上下文…")
+                val outcome = runSuspendCatching { commands.compress(sessionId) }
+                    .onFailure { err ->
+                        MineLog.w("ChatCompressor", "手动压缩上下文失败: $sessionId", err)
+                        notifyFailure(Trigger.Manual, err.message)
+                    }
+                    .getOrNull() ?: return@launch
+                when (outcome) {
+                    is BudgetOutcome.Compressed -> {
+                        noticeEvents.tryEmit("已压缩历史：${outcome.foldedCount} 条折叠为摘要")
+                    }
+                    is BudgetOutcome.Skipped -> notifySkip(Trigger.Manual, outcome.reason)
+                    is BudgetOutcome.Failed -> notifyFailure(Trigger.Manual, outcome.reason)
                 }
-                .getOrNull() ?: return@launch
-            when (outcome) {
-                is BudgetOutcome.Compressed -> {
-                    noticeEvents.tryEmit("已压缩历史：${outcome.foldedCount} 条折叠为摘要")
-                }
-                is BudgetOutcome.Skipped -> notifySkip(Trigger.Manual, outcome.reason)
-                is BudgetOutcome.Failed -> notifyFailure(Trigger.Manual, outcome.reason)
+            } finally {
+                inFlightSessions.remove(sessionId)
             }
         }
     }

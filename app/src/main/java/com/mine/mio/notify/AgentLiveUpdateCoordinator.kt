@@ -53,7 +53,7 @@ class AgentLiveUpdateCoordinator internal constructor(
         var liveJob: Job? = null,
         var metaJob: Job? = null,
         var interactionClient: InteractionClient? = null,
-        var attachingInteraction: Boolean = false,
+        var attachJob: Job? = null,
         var approvalJob: Job? = null,
         var questionJob: Job? = null,
     ) {
@@ -315,9 +315,8 @@ class AgentLiveUpdateCoordinator internal constructor(
     }
 
     private fun requestAttachInteractionLocked(track: SessionTrack) {
-        if (track.interactionClient != null || track.attachingInteraction) return
-        track.attachingInteraction = true
-        scope.launch {
+        if (track.interactionClient != null || track.attachJob?.isActive == true) return
+        track.attachJob = scope.launch {
             val client = try {
                 interactions.attach(track.sessionId)
             } catch (cancel: CancellationException) {
@@ -327,7 +326,7 @@ class AgentLiveUpdateCoordinator internal constructor(
                 null
             }
             mutex.withLock {
-                track.attachingInteraction = false
+                track.attachJob = null
                 if (client == null) return@withLock
                 if (tracks[track.sessionId] !== track || !enabled || dismissedByUser) {
                     runCatching { client.close() }
@@ -355,6 +354,8 @@ class AgentLiveUpdateCoordinator internal constructor(
     }
 
     private fun detachInteractionLocked(track: SessionTrack) {
+        track.attachJob?.cancel()
+        track.attachJob = null
         track.approvalJob?.cancel()
         track.approvalJob = null
         track.questionJob?.cancel()

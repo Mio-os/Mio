@@ -90,7 +90,7 @@ internal object AndroidHostFsBridge {
             "priv_list_dir" -> {
                 val items = delegate.privilegedListDir(
                     path = payload.str("path"),
-                    maxEntries = payload.optInt("maxEntries") ?: 500,
+                    maxEntries = (payload.optInt("maxEntries") ?: 500).coerceIn(1, 5_000),
                 )
                 buildJsonArray {
                     items.forEach { item ->
@@ -105,7 +105,7 @@ internal object AndroidHostFsBridge {
             "priv_read_bytes" -> {
                 val (bytes, total) = delegate.privilegedReadBytes(
                     path = payload.str("path"),
-                    maxBytes = payload.optInt("maxBytes") ?: (512 * 1024),
+                    maxBytes = (payload.optInt("maxBytes") ?: (512 * 1024)).coerceIn(1, 16 * 1024 * 1024),
                 )
                 buildJsonObject {
                     put("bytesBase64", Base64.getEncoder().encodeToString(bytes))
