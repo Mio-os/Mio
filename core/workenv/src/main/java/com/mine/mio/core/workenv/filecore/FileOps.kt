@@ -180,6 +180,11 @@ object FileOps {
             throw WorkEnvFileException("不能移动工作区根目录")
         }
         if (src.canonicalFile == dst.canonicalFile) throw WorkEnvFileException("源与目标相同")
+        val srcNorm = src.toPath().toAbsolutePath().normalize()
+        val dstNorm = dst.toPath().toAbsolutePath().normalize()
+        if (dstNorm.startsWith(srcNorm)) {
+            throw WorkEnvFileException("不能将目录移动到自身子目录下: $destination")
+        }
         if (!Files.exists(src.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
             throw WorkEnvFileException("源不存在: $source")
         }
@@ -190,9 +195,12 @@ object FileOps {
         try {
             Files.move(src.toPath(), dst.toPath())
         } catch (e: Exception) {
-            // 同树内 rename 失败罕见（跨挂载点等）；目录退化为递归复制+删源，文件退化为复制
+            if (isSymlinkOrReparsePoint(src.toPath())) {
+                throw WorkEnvFileException("不支持跨卷移动符号链接或目录联接: $source")
+            }
+            // 同树内 rename 失败罕见（跨挂载点等）；目录退化为无符号链接跟随复制+删源，文件退化为复制
             if (src.isDirectory) {
-                if (!src.copyRecursively(dst, overwrite = false)) {
+                if (!copyTreeNoFollow(src, dst)) {
                     deleteTreeNoFollow(dst)
                     throw WorkEnvFileException("移动失败: ${e.message ?: e.javaClass.simpleName}")
                 }
@@ -205,6 +213,26 @@ object FileOps {
                     throw WorkEnvFileException("移动失败: ${e2.message ?: e2.javaClass.simpleName}")
                 }
             }
+        }
+    }
+
+    private fun copyTreeNoFollow(src: File, dst: File, depth: Int = 0): Boolean {
+        if (depth > 32) return false
+        val srcPath = src.toPath()
+        if (isSymlinkOrReparsePoint(srcPath)) return false
+        if (src.isDirectory) {
+            if (!dst.exists() && !dst.mkdirs()) return false
+            val children = src.listFiles() ?: return true
+            for (child in children) {
+                if (!copyTreeNoFollow(child, File(dst, child.name), depth + 1)) return false
+            }
+            return true
+        }
+        return try {
+            Files.copy(srcPath, dst.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 
