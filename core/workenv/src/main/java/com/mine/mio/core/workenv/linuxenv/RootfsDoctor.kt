@@ -1,6 +1,7 @@
 package com.mine.mio.core.workenv.linuxenv
 
 import com.mine.mio.core.model.LinuxEnvStatus
+import com.mine.mio.core.workenv.filecore.FileOps
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -90,7 +91,7 @@ internal object RootfsSwapper {
             Files.move(stagingMeta.toPath(), metaFile.toPath())
         } catch (e: Exception) {
             // 回滚：新树挪走、旧树与旧 meta 复位
-            rootfsDir.deleteRecursively()
+            FileOps.deleteTreeNoFollow(rootfsDir)
             val rollbackTree = oldTree
             if (rollbackTree != null && !rollbackTree.renameTo(rootfsDir)) {
                 throw IOException("换位失败且旧树回滚失败：${e.message ?: e.javaClass.simpleName}", e)
@@ -101,7 +102,7 @@ internal object RootfsSwapper {
             }
             throw e
         }
-        oldTree?.deleteRecursively()
+        oldTree?.let { FileOps.deleteTreeNoFollow(it) }
         oldMeta?.delete()
     }
 }

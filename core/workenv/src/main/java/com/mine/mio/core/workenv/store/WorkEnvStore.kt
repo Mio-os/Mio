@@ -3,6 +3,7 @@ package com.mine.mio.core.workenv.store
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvExtension
 import com.mine.mio.core.model.WorkEnvKind
+import com.mine.mio.core.workenv.filecore.FileOps
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -115,7 +116,7 @@ class WorkEnvStore(private val baseDir: File) {
     @Synchronized
     fun delete(id: String) {
         val envDir = envDirFor(id) ?: return
-        envDir.deleteRecursively()
+        FileOps.deleteTreeNoFollow(envDir)
         bump()
     }
 
