@@ -42,6 +42,7 @@ export function WorkspaceHooksBanner({
     setDismissedKey(null);
     setBusy(false);
     scope.invalidateChannel("hooks");
+    scope.invalidateChannel("trust");
   }, [client, workspaceId, scope]);
 
   const loadHooks = useCallback(async () => {
@@ -97,7 +98,7 @@ export function WorkspaceHooksBanner({
 
   async function handleTrust() {
     if (!status || busy) return;
-    const run = scope.begin();
+    const run = scope.beginChannel("trust");
     if (!run) return;
     setBusy(true);
     try {

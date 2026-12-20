@@ -41,13 +41,14 @@ export function SessionCheckpointsDialog({
   const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
+    scope.invalidateChannel("restore");
     setRestoreTarget(null);
     setRestoring(false);
-  }, [client, sessionId]);
+  }, [client, sessionId, scope]);
 
   async function handleConfirmRestore() {
     if (!sessionId || !restoreTarget || restoring) return;
-    const run = scope.begin();
+    const run = scope.beginChannel("restore");
     if (!run) return;
     setRestoring(true);
     try {

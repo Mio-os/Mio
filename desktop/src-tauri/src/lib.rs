@@ -130,6 +130,23 @@ fn sidecar_status(
     Ok(manager.status(&app))
 }
 
+fn compute_pet_overlay_position(
+    monitor_w: u32,
+    monitor_h: u32,
+    scale_factor: f64,
+    win_w: f64,
+    win_h: f64,
+) -> (f64, f64) {
+    let scale = if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    };
+    let sw = monitor_w as f64 / scale;
+    let sh = monitor_h as f64 / scale;
+    ((sw - win_w - 36.0).max(24.0), (sh - win_h - 68.0).max(24.0))
+}
+
 /// 打开或复用无边框透明置顶 Windows 桌宠小窗（仅允许主窗口调用）。
 #[tauri::command]
 fn pet_open_overlay(
@@ -171,10 +188,14 @@ fn pet_open_overlay(
     }
 
     if let Ok(Some(monitor)) = app.primary_monitor() {
-        let scale = monitor.scale_factor();
-        let sw = monitor.size().width as f64 / scale;
-        let sh = monitor.size().height as f64 / scale;
-        builder = builder.position((sw - win_w - 36.0).max(24.0), (sh - win_h - 68.0).max(24.0));
+        let (x, y) = compute_pet_overlay_position(
+            monitor.size().width,
+            monitor.size().height,
+            monitor.scale_factor(),
+            win_w,
+            win_h,
+        );
+        builder = builder.position(x, y);
     }
 
     let overlay_win = builder.build().map_err(|e| e.to_string())?;
@@ -327,5 +348,18 @@ mod tests {
         assert!(require_known_window_label("main").is_ok());
         assert!(require_known_window_label(PET_OVERLAY_LABEL).is_ok());
         assert!(require_known_window_label("evil_win").is_err());
+    }
+
+    #[test]
+    fn pet_overlay_position_guards_zero_and_non_finite_scale() {
+        let (x0, y0) = compute_pet_overlay_position(1920, 1080, 0.0, 224.0, 244.0);
+        assert!(x0.is_finite() && y0.is_finite());
+        assert_eq!((x0, y0), (1920.0 - 224.0 - 36.0, 1080.0 - 244.0 - 68.0));
+
+        let (xn, yn) = compute_pet_overlay_position(1920, 1080, f64::NAN, 224.0, 244.0);
+        assert_eq!((xn, yn), (x0, y0));
+
+        let (xs, ys) = compute_pet_overlay_position(3840, 2160, 2.0, 224.0, 244.0);
+        assert_eq!((xs, ys), (x0, y0));
     }
 }
