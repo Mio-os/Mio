@@ -18,6 +18,8 @@ use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 const MAX_EXPORT_ZIP_BYTES: u64 = 20 * 1024 * 1024;
+const MAX_EXPORT_ZIP_FILES: usize = 10_000;
+const MAX_EXPORT_ZIP_DEPTH: usize = 32;
 const MAX_PATCH_FILE_BYTES: usize = 2 * 1024 * 1024;
 
 /// 有界读取本地待打补丁文本文件（≤2 MiB）：先查 metadata 长度再流式 `.take(MAX + 1)`，防超大文件或 TOCTOU 涨盘导致 OOM。
@@ -689,10 +691,12 @@ pub fn export_workspace_zip(root: &Path) -> Result<Vec<u8>, String> {
     let mut zip = ZipWriter::new(&mut buf);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut total_bytes: u64 = 0;
+    let mut file_count: usize = 0;
 
     let walker = WalkBuilder::new(root)
         .hidden(false)
         .git_ignore(true)
+        .max_depth(Some(MAX_EXPORT_ZIP_DEPTH))
         .filter_entry(|entry| {
             if entry.depth() == 0 {
                 return true;
@@ -714,6 +718,12 @@ pub fn export_workspace_zip(root: &Path) -> Result<Vec<u8>, String> {
         let Ok(rel) = path.strip_prefix(root) else {
             continue;
         };
+        file_count += 1;
+        if file_count > MAX_EXPORT_ZIP_FILES {
+            return Err(format!(
+                "工作区文件数超过 {MAX_EXPORT_ZIP_FILES} 个导出上限。"
+            ));
+        }
         let remaining = MAX_EXPORT_ZIP_BYTES.saturating_sub(total_bytes);
         if meta.len() > remaining {
             return Err(format!(
