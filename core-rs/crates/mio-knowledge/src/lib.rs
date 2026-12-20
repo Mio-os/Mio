@@ -4,6 +4,7 @@ pub mod chunker;
 pub mod docx;
 pub mod knowledge_db;
 mod knowledge_schema;
+mod knowledge_search;
 pub mod memory_db;
 pub mod memory_format;
 pub mod tools;
