@@ -5,8 +5,10 @@ import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +33,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ToolCallStatus
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.ListTouchFlag
 import com.mine.mio.feature.chat.message.parts.richtext.LocalContentDocumentKey
@@ -140,7 +143,7 @@ private fun FoldThinkRow(
     )
 }
 
-// 工具行：MCP 图标 + 工具名（+ diff 徽章）+ 点开参数/结果/diff/回显图（行内，不开弹窗）
+// 工具行：MCP 图标 + 工具名 + 紧凑状态徽章（+ diff 徽章）+ 点开实时入参/结果/diff/回显图（行内，不开弹窗）
 @Composable
 private fun FoldToolRow(
     part: ChatMessagePart.Tool,
@@ -149,20 +152,32 @@ private fun FoldToolRow(
     timeline: StepTimelineLinks,
     topSpacing: Dp,
 ) {
+    val status = part.effectiveStatus()
     val diffResult = com.mine.mio.core.contentui.rememberStablePrepared<LoadedToolDiff>(
         ownerKey = part.toolCallId ?: part.name,
-        part.name, part.arguments,
-        enabled = isDiffTool(part.name),
+        part.name, part.arguments, status,
+        enabled = status != ToolCallStatus.STREAMING_ARGS && isDiffTool(part.name),
         prepare = { LoadedToolDiff(loadToolDiff(part.name, part.arguments)) },
     )
     val diff = diffResult?.value
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val statusLabel = toolStatusBadgeText(status, part.arguments)
+    val iconTint = when {
+        status.isActive -> MaterialTheme.colorScheme.primary
+        status.isErrorLike -> MaterialTheme.textColors.danger
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val labelColor = when {
+        status.isActive -> MaterialTheme.colorScheme.primary
+        status.isErrorLike -> MaterialTheme.textColors.danger
+        else -> MaterialTheme.textColors.secondary
+    }
     ThinkingStepRow(
         icon = {
             Icon(
                 imageVector = AppIcons.Settings_Mcp,
                 contentDescription = null,
-                tint = if (part.running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = iconTint,
                 modifier = Modifier.size(ChatPartsDimens.stepIconSize),
             )
         },
@@ -170,11 +185,29 @@ private fun FoldToolRow(
             Text(
                 text = stringResource(R.string.chat_tool_prefix, part.name),
                 style = MaterialTheme.typography.titleSmall,
-                color = if (part.running) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.secondary,
+                color = labelColor,
             )
         },
-        extra = if (diff != null) {
-            { ToolDiffBadge(diff) }
+        extra = if (diff != null || statusLabel != null) {
+            {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (diff != null) ToolDiffBadge(diff)
+                    if (statusLabel != null) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when {
+                                status.isActive -> MaterialTheme.colorScheme.primary
+                                status.isErrorLike -> MaterialTheme.textColors.danger
+                                else -> MaterialTheme.textColors.tertiary
+                            },
+                        )
+                    }
+                }
+            }
         } else {
             null
         },
@@ -185,17 +218,39 @@ private fun FoldToolRow(
         timeline = timeline,
         topSpacing = topSpacing,
         content = {
-            FoldToolDetail(part, diff, images, hazeState)
+            FoldToolDetail(part, status, diff, images, hazeState)
         },
     )
 }
 
+@Composable
+private fun toolStatusBadgeText(status: ToolCallStatus, arguments: String): String? = when (status) {
+    ToolCallStatus.STREAMING_ARGS -> {
+        val bytes = arguments.toByteArray().size
+        if (bytes > 0) {
+            stringResource(R.string.chat_tool_status_streaming_args_bytes, formatToolArgBytes(bytes))
+        } else {
+            stringResource(R.string.chat_tool_status_streaming_args)
+        }
+    }
+    ToolCallStatus.AWAITING_APPROVAL -> stringResource(R.string.chat_tool_status_awaiting_approval)
+    ToolCallStatus.RUNNING -> stringResource(R.string.chat_tool_status_running)
+    ToolCallStatus.BACKGROUNDED -> stringResource(R.string.chat_tool_status_backgrounded)
+    ToolCallStatus.SUCCEEDED -> null
+    ToolCallStatus.FAILED -> stringResource(R.string.chat_tool_status_failed)
+    ToolCallStatus.TIMED_OUT -> stringResource(R.string.chat_tool_status_timed_out)
+    ToolCallStatus.CANCELLED -> stringResource(R.string.chat_tool_status_cancelled)
+    ToolCallStatus.DENIED -> stringResource(R.string.chat_tool_status_denied)
+    ToolCallStatus.INTERRUPTED -> stringResource(R.string.chat_tool_status_interrupted)
+}
+
 private class LoadedToolDiff(val value: ToolDiff?)
 
-// 工具行内详情：diff 预览置顶 + 请求参数 + 响应内容 + 回显图（组件全复用旧弹窗同源）
+// 工具行内详情：diff 预览置顶 + 中断/后台提示 + 请求参数（流式实时可见）+ 响应内容 + 回显图
 @Composable
 private fun FoldToolDetail(
     part: ChatMessagePart.Tool,
+    status: ToolCallStatus,
     diff: ToolDiff?,
     images: List<ChatMessagePart.Image>,
     hazeState: HazeState?,
@@ -206,18 +261,42 @@ private fun FoldToolDetail(
                 ToolDiffBlock(diff, hazeState = hazeState)
             }
         }
+        if (status == ToolCallStatus.INTERRUPTED && part.content.isBlank()) {
+            Text(
+                text = stringResource(R.string.chat_tool_interrupted_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.tertiary,
+            )
+        }
+        if (status == ToolCallStatus.BACKGROUNDED && !part.jobId.isNullOrBlank()) {
+            Text(
+                text = stringResource(R.string.chat_tool_background_job_hint, part.jobId.orEmpty()),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         when (mediaTaskCardKind(part)) {
             MediaTaskCardKind.VIDEO -> VideoTaskCard(part.content)
             MediaTaskCardKind.COMFY_IMAGE -> ComfyImageTaskCard(part.content, showImage = images.isEmpty())
             null -> Unit
         }
         if (part.arguments.isNotBlank()) {
-            ToolJsonSection(title = stringResource(R.string.chat_tool_request), body = part.arguments,
-                hazeState = hazeState, documentKey = "${part.toolCallId ?: part.name}/request", sourceFinished = !part.running)
+            ToolJsonSection(
+                title = stringResource(R.string.chat_tool_request),
+                body = part.arguments,
+                hazeState = hazeState,
+                documentKey = "${part.toolCallId ?: part.name}/request",
+                sourceFinished = status != ToolCallStatus.STREAMING_ARGS,
+            )
         }
         if (part.content.isNotBlank()) {
-            ToolJsonSection(title = stringResource(R.string.chat_tool_response), body = part.content,
-                hazeState = hazeState, documentKey = "${part.toolCallId ?: part.name}/response", sourceFinished = !part.running)
+            ToolJsonSection(
+                title = stringResource(R.string.chat_tool_response),
+                body = part.content,
+                hazeState = hazeState,
+                documentKey = "${part.toolCallId ?: part.name}/response",
+                sourceFinished = !status.isActive,
+            )
         }
         images.forEach { image -> ImageAttachment(image.url) }
     }

@@ -47,8 +47,10 @@ pub(crate) fn is_parallel_safe_read_tool(ports: &DbChatPorts, name: &str) -> boo
     ports.tools.get(name).is_some_and(|t| {
         t.access() == ToolAccess::Read
             && t.effective_execution_mode() == ToolExecutionMode::Parallel
-            && mio_tools::tool_occupancy(name) == mio_tools::ToolOccupancy::ForegroundParallel
-            && mio_tools::tool_resource_lock(name) == mio_tools::ToolResourceLock::None
+            && mio_tools::descriptor_for_tool(name).is_none_or(|_| {
+                mio_tools::tool_occupancy(name) == mio_tools::ToolOccupancy::ForegroundParallel
+                    && mio_tools::tool_resource_lock(name) == mio_tools::ToolResourceLock::None
+            })
     })
 }
 
@@ -635,6 +637,7 @@ impl super::ChatTurnRunner {
             let (usage, stats) = guard.current_stats(now);
             let last_usage = guard.last_wire_usage();
             let mut done_parts = guard.snapshot_parts_for_persist();
+            crate::bg_receipts::reconcile_background_tool_parts(&self.processes, &mut done_parts);
             // 取消/异常中断时按状态机精准收口未完成工具卡，绝不把断流/取消洗白成空白成功态，也不误杀已转后台的健康作业
             for p in &mut done_parts {
                 if let ChatMessagePart::Tool {
@@ -890,6 +893,7 @@ mod tests {
             events_tx: kernel.events_sender().clone(),
             live_state: Arc::new(std::sync::Mutex::new(crate::ActiveReplyState::default())),
             inbox: mio_agent::SessionInbox::new(),
+            processes: kernel.processes.clone(),
             tools: kernel.tools().clone(),
             tool_reveal: kernel.tool_reveal.clone(),
             context_views: kernel.context_views.clone(),

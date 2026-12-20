@@ -275,6 +275,25 @@ def run_contract_gate() -> list[str]:
         errors,
     )
 
+    # 4.5 ToolCallStatus 10-state wire enum parity across Rust / Kotlin / Desktop TS
+    exp_tool_statuses = set(spec["wireEnums"].get("toolCallStatus", []))
+    if exp_tool_statuses:
+        rs_chat = (ROOT / "core-rs/crates/mio-model/src/chat.rs").read_text(encoding="utf-8")
+        rs_tc_impl = extract_block(rs_chat, "impl ToolCallStatus")
+        rs_tc_block = extract_block(rs_tc_impl, "pub fn as_db_str")
+        rs_tc = set(re.findall(r'"([A-Z_]+)"', rs_tc_block))
+        kt_part = (
+            ROOT / "core/model/src/main/java/com/mine/mio/core/model/ChatMessagePart.kt"
+        ).read_text(encoding="utf-8")
+        kt_tc_block = extract_block(kt_part, "enum class ToolCallStatus")
+        kt_tc = set(re.findall(r'@SerialName\("([A-Z_]+)"\)', kt_tc_block))
+        ts_gen = (ROOT / "desktop/src/api/generated/mioModel.generated.ts").read_text(encoding="utf-8")
+        m_tc = re.search(r"export type ToolCallStatus\s*=([^;]+);", ts_gen, re.S)
+        ts_tc = set(re.findall(r'"([A-Z_]+)"', m_tc.group(1))) if m_tc else set()
+        compare_sets("Rust ToolCallStatus", exp_tool_statuses, rs_tc, errors)
+        compare_sets("Kotlin ToolCallStatus", exp_tool_statuses, kt_tc, errors)
+        compare_sets("Desktop ToolCallStatus", exp_tool_statuses, ts_tc, errors)
+
     # 5. Single-source agentLimits constants across Rust / JVM / Desktop
     _verify_agent_limits(spec.get("agentLimits", {}), errors)
 

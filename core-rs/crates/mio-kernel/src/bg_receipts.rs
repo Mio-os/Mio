@@ -7,12 +7,141 @@
 
 use crate::actor::SessionCommand;
 use crate::AgentKernel;
+use mio_db::MioDb;
 use mio_model::{invalidate_scopes, message_source, ChatMessagePart, ServerEvent, ToolCallStatus};
-use mio_tools::{ProcessStatus, ProcessTerminalEvent};
+use mio_tools::{ProcessManager, ProcessStatus, ProcessTerminalEvent};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
+use tokio::sync::broadcast;
 
 const MAX_SEEN_TERMINAL_JOBS: usize = 2048;
+
+/// 在回合落库前将同一回合内已结束的后台工具卡（`BACKGROUNDED`）同步对账为终态，
+/// 彻底消除“后台任务在落库前就已退出导致 DB 仍残留 `running=true`”的竞态窗口。
+pub(crate) fn reconcile_background_tool_parts(
+    processes: &ProcessManager,
+    parts: &mut [ChatMessagePart],
+) {
+    let needs_check = parts.iter().any(|p| {
+        matches!(
+            p,
+            ChatMessagePart::Tool {
+                running: true,
+                status: Some(ToolCallStatus::Backgrounded),
+                job_id: Some(_),
+                ..
+            }
+        )
+    });
+    if !needs_check {
+        return;
+    }
+    let jobs = processes.snapshot_jobs();
+    for p in parts.iter_mut() {
+        if let ChatMessagePart::Tool {
+            running,
+            status,
+            job_id: Some(jid),
+            ..
+        } = p
+        {
+            if !*running && *status != Some(ToolCallStatus::Backgrounded) {
+                continue;
+            }
+            if let Some(job) = jobs.iter().find(|j| j.id == *jid) {
+                let term = match job.state.as_str() {
+                    "finished" => Some(ToolCallStatus::Succeeded),
+                    "failed" => Some(ToolCallStatus::Failed),
+                    "cancelled" => Some(ToolCallStatus::Cancelled),
+                    _ => None,
+                };
+                if let Some(st) = term {
+                    *running = false;
+                    *status = Some(st);
+                }
+            }
+        }
+    }
+}
+
+/// 落库后复核：若某后台作业恰好在 `save_assistant_reply` 写盘期间进入终态，立即补刷 SQLite。
+pub(crate) async fn reconcile_persisted_background_tools(
+    db: &MioDb,
+    processes: &ProcessManager,
+    events_tx: &broadcast::Sender<ServerEvent>,
+    session_id: &str,
+    parts: &[ChatMessagePart],
+) {
+    let pending_ids: Vec<String> = parts
+        .iter()
+        .filter_map(|p| match p {
+            ChatMessagePart::Tool {
+                running: true,
+                status: Some(ToolCallStatus::Backgrounded),
+                job_id: Some(jid),
+                ..
+            } => Some(jid.clone()),
+            _ => None,
+        })
+        .collect();
+    if pending_ids.is_empty() {
+        return;
+    }
+    let jobs = processes.snapshot_jobs();
+    let mut changed = false;
+    for jid in pending_ids {
+        let Some(job) = jobs.iter().find(|j| j.id == jid) else {
+            continue;
+        };
+        let term = match job.state.as_str() {
+            "finished" => Some(ToolCallStatus::Succeeded),
+            "failed" => Some(ToolCallStatus::Failed),
+            "cancelled" => Some(ToolCallStatus::Cancelled),
+            _ => None,
+        };
+        let Some(st) = term else { continue };
+        let sid = session_id.to_string();
+        let jid_db = jid.clone();
+        if db
+            .run_blocking(move |d| d.update_tool_part_by_job_id(&sid, &jid_db, st, None))
+            .await
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            changed = true;
+        }
+    }
+    if changed {
+        let _ = events_tx.send(ServerEvent::Invalidate {
+            scope: invalidate_scopes::MESSAGES.to_string(),
+            id: Some(session_id.to_string()),
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
+    }
+}
+
+/// 在 `AgentKernel` 构造期直接挂载后台 Shell 终态回调（无需等待 `spawn_automation_scheduler`，同步构造安全）。
+pub(crate) fn bind_process_terminal_callback(
+    processes: &Arc<ProcessManager>,
+    upgrader: Arc<dyn Fn() -> Option<AgentKernel> + Send + Sync>,
+) {
+    let seen = Arc::new(Mutex::new(HashSet::<String>::new()));
+    processes.set_on_terminal(Arc::new(move |evt| {
+        if !record_terminal_once(&seen, &evt.id) {
+            return;
+        }
+        let Some(kernel) = upgrader() else { return };
+        let completion = shell_event_to_completion(evt);
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                kernel.handle_background_job_completion(completion).await;
+            });
+        }
+    }));
+}
 
 /// 统一后台作业终态描述（Shell / Video / ComfyUI 归一到此结构）。
 #[derive(Debug, Clone)]
@@ -28,31 +157,12 @@ pub struct BackgroundJobCompletion {
 }
 
 impl AgentKernel {
-    /// 启动统一后台作业完成回执分发器：
-    /// 1. 绑定 `ProcessManager::set_on_terminal` 接收后台 Shell 终态；
-    /// 2. 订阅 `events_tx` 的 `VIDEO_GEN` / `IMAGE_GEN` 失效事件识别视频与 ComfyUI 终态。
+    /// 启动视频 / ComfyUI 终态事件监听协程（Shell 后台终态回调已在 `AgentKernel` 构造期自动绑定）。
     pub fn spawn_background_receipt_dispatcher(&self) {
-        let seen = Arc::new(Mutex::new(HashSet::<String>::new()));
+        let seen_media = Arc::new(Mutex::new(HashSet::<String>::new()));
 
-        // 1. 后台 Shell 终态回调
-        let kernel_shell = self.clone();
-        let seen_shell = Arc::clone(&seen);
-        self.processes.set_on_terminal(Arc::new(move |evt| {
-            if !record_terminal_once(&seen_shell, &evt.id) {
-                return;
-            }
-            let completion = shell_event_to_completion(evt);
-            let k = kernel_shell.clone();
-            if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                handle.spawn(async move {
-                    k.handle_background_job_completion(completion).await;
-                });
-            }
-        }));
-
-        // 2. 视频 / ComfyUI 终态监听协程
+        // 视频 / ComfyUI 终态监听协程
         let kernel_media = self.clone();
-        let seen_media = Arc::clone(&seen);
         let mut rx = self.events_tx.subscribe();
         tokio::spawn(async move {
             loop {

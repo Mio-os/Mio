@@ -4,6 +4,33 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
+// 工具调用全生命周期显式状态（与 Rust `mio_model::ToolCallStatus` 1:1 对齐，严禁把中断洗白成空白成功）。
+@Serializable
+enum class ToolCallStatus {
+    @SerialName("STREAMING_ARGS") STREAMING_ARGS,
+    @SerialName("AWAITING_APPROVAL") AWAITING_APPROVAL,
+    @SerialName("RUNNING") RUNNING,
+    @SerialName("BACKGROUNDED") BACKGROUNDED,
+    @SerialName("SUCCEEDED") SUCCEEDED,
+    @SerialName("FAILED") FAILED,
+    @SerialName("TIMED_OUT") TIMED_OUT,
+    @SerialName("CANCELLED") CANCELLED,
+    @SerialName("DENIED") DENIED,
+    @SerialName("INTERRUPTED") INTERRUPTED;
+
+    val isActive: Boolean
+        get() = this == STREAMING_ARGS || this == AWAITING_APPROVAL || this == RUNNING || this == BACKGROUNDED
+
+    val isForegroundActive: Boolean
+        get() = this == STREAMING_ARGS || this == AWAITING_APPROVAL || this == RUNNING
+
+    val isErrorLike: Boolean
+        get() = this == FAILED || this == TIMED_OUT || this == DENIED
+
+    val isInterruptedLike: Boolean
+        get() = this == CANCELLED || this == INTERRUPTED
+}
+
 // 消息内容块（多段式）：一条消息由多个 part 按序组成，每个 part 对应一种「渲染容器」
 @Serializable
 sealed interface ChatMessagePart {
@@ -24,7 +51,9 @@ sealed interface ChatMessagePart {
     @SerialName("text")
     data class Text(val content: String) : ChatMessagePart
 
-    // 工具调用/结果块：渲染为「工具容器」；running == true 表示已发起但响应未回（仅流式过程中）。
+    // 工具调用/结果块：渲染为「工具容器」；running == true 表示仍处于活跃态（含参数流式生成/审批/执行/后台托管）。
+    // status = 显式 10 态生命周期（null 兼容旧行，由 effectiveStatus() 推导）；
+    // jobId = 后台托管作业 ID（Shell process_id / 视频或 ComfyUI task_id），终态后用于原地回填；
     // toolCallId = 服务商原样调用 id（tool_use ↔ tool_result 配对键），null = 老行/未回报；
     // thoughtSignature = Gemini 等协议工具调用的加密思考签名（复用 message_part.signature 列持久化）。
     @Serializable
@@ -34,9 +63,17 @@ sealed interface ChatMessagePart {
         val content: String = "",
         val arguments: String = "",
         val running: Boolean = false,
+        val status: ToolCallStatus? = null,
+        val jobId: String? = null,
         val toolCallId: String? = null,
         val thoughtSignature: String? = null,
-    ) : ChatMessagePart
+    ) : ChatMessagePart {
+        fun effectiveStatus(): ToolCallStatus = status ?: if (running) {
+            ToolCallStatus.RUNNING
+        } else {
+            ToolCallStatus.SUCCEEDED
+        }
+    }
 
     // 图片附件：file:// 地址（base64 压缩与编码在 network 层进行）
     @Serializable

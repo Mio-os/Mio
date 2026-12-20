@@ -10,6 +10,7 @@ import com.mine.mio.core.domain.generation.videoReceiptId
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ReceiptPlacement
+import com.mine.mio.core.model.ToolCallStatus
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.pipeline.ChainStep
 import com.mine.mio.feature.chat.pipeline.MessagePartBlock
@@ -72,12 +73,16 @@ internal fun hasVisibleAssistantBody(parts: List<ChatMessagePart>): Boolean {
 // 过程活动态（回合顶栏流程胶囊与执行过程抽屉头部共用数据源）：running 工具/钩子 > 未完思考 > 完成定格。
 internal sealed interface SegmentActivity {
     data object Thinking : SegmentActivity
-    data class Tooling(val name: String) : SegmentActivity
+    data class Tooling(
+        val name: String,
+        val status: ToolCallStatus = ToolCallStatus.RUNNING,
+        val argsBytes: Int = 0,
+    ) : SegmentActivity
     data class Hooking(val title: String) : SegmentActivity
     data class Done(val seconds: Float, val tools: Int, val hooks: Int = 0) : SegmentActivity
 }
 
-// 过程活动推导（纯函数）：最后一个 running 工具/钩子优先，其次未完成思考，否则按思考时长与工具/钩子数定格。
+// 过程活动推导（纯函数）：最后一个前台活跃工具/钩子优先，其次未完成思考，否则按思考时长与工具/钩子数定格。
 internal fun segmentActivityOf(steps: List<ChatMessagePart>): SegmentActivity {
     var firstThinking: ChatMessagePart.Thinking? = null
     var lastThinking: ChatMessagePart.Thinking? = null
@@ -87,7 +92,10 @@ internal fun segmentActivityOf(steps: List<ChatMessagePart>): SegmentActivity {
     for (index in steps.indices.reversed()) {
         when (val step = steps[index]) {
             is ChatMessagePart.Tool -> {
-                if (step.running) return SegmentActivity.Tooling(step.name)
+                val st = step.effectiveStatus()
+                if (st.isForegroundActive) {
+                    return SegmentActivity.Tooling(step.name, st, step.arguments.toByteArray().size)
+                }
                 toolCount++
             }
             is ChatMessagePart.Hook -> {
@@ -262,7 +270,12 @@ internal fun extractTurnProcessTimeline(
                         }
                         is ChatMessagePart.Tool -> {
                             toolCount++
-                            if (isTurnActive && step.running) runningToolName = step.name
+                            val st = step.effectiveStatus()
+                            if (isTurnActive && st.isForegroundActive) {
+                                runningToolName = step.name
+                            } else if (st.isErrorLike || st.isInterruptedLike) {
+                                hasFailedStep = true
+                            }
                         }
                         is ChatMessagePart.Hook -> {
                             hookCount++
@@ -363,7 +376,12 @@ private fun resolveTimelineActivity(
     if (isTurnActive) {
         for (index in allSteps.indices.reversed()) {
             when (val step = allSteps[index]) {
-                is ChatMessagePart.Tool -> if (step.running) return SegmentActivity.Tooling(step.name)
+                is ChatMessagePart.Tool -> {
+                    val st = step.effectiveStatus()
+                    if (st.isForegroundActive) {
+                        return SegmentActivity.Tooling(step.name, st, step.arguments.toByteArray().size)
+                    }
+                }
                 is ChatMessagePart.Hook -> if (step.running) return SegmentActivity.Hooking(step.title.ifBlank { step.hookId })
                 else -> Unit
             }
@@ -400,7 +418,15 @@ internal fun List<ProcessTimelineEntry>.timelineLinksAt(index: Int): StepTimelin
 @Composable
 internal fun processTimelineLabel(timeline: AssistantProcessTimeline): String = when (val act = timeline.activity) {
     SegmentActivity.Thinking -> stringResource(R.string.chat_process_thinking)
-    is SegmentActivity.Tooling -> stringResource(R.string.chat_process_tooling, act.name)
+    is SegmentActivity.Tooling -> when (act.status) {
+        ToolCallStatus.STREAMING_ARGS -> if (act.argsBytes > 0) {
+            stringResource(R.string.chat_process_tooling_streaming_bytes, act.name, formatToolArgBytes(act.argsBytes))
+        } else {
+            stringResource(R.string.chat_process_tooling_streaming, act.name)
+        }
+        ToolCallStatus.AWAITING_APPROVAL -> stringResource(R.string.chat_process_tooling_approval, act.name)
+        else -> stringResource(R.string.chat_process_tooling, act.name)
+    }
     is SegmentActivity.Hooking -> stringResource(R.string.chat_process_hooking, act.title)
     is SegmentActivity.Done -> {
         if (timeline.thinkingCount == 0 && act.tools == 0 && act.hooks == 0 && timeline.eventCount > 0) {
@@ -435,7 +461,11 @@ internal fun processTimelineLabel(timeline: AssistantProcessTimeline): String = 
 @Composable
 internal fun turnProcessPillLabel(timeline: AssistantProcessTimeline): String = when (val act = timeline.activity) {
     SegmentActivity.Thinking -> stringResource(R.string.chat_process_pill_thinking)
-    is SegmentActivity.Tooling -> stringResource(R.string.chat_process_pill_tooling, act.name)
+    is SegmentActivity.Tooling -> when (act.status) {
+        ToolCallStatus.STREAMING_ARGS -> stringResource(R.string.chat_process_pill_tooling_streaming, act.name)
+        ToolCallStatus.AWAITING_APPROVAL -> stringResource(R.string.chat_process_pill_tooling_approval, act.name)
+        else -> stringResource(R.string.chat_process_pill_tooling, act.name)
+    }
     is SegmentActivity.Hooking -> stringResource(R.string.chat_process_pill_hooking, act.title)
     is SegmentActivity.Done -> {
         val totalNonThinking = act.tools + act.hooks + timeline.eventCount
@@ -475,4 +505,9 @@ internal fun processTimelineIcon(timeline: AssistantProcessTimeline): ImageVecto
         timeline.thinkingCount == 0 && timeline.eventCount > 0 -> AppIcons.Model_TagArrow
         else -> AppIcons.Model_Thinking
     }
+}
+
+internal fun formatToolArgBytes(bytes: Int): String = when {
+    bytes < 1024 -> "$bytes B"
+    else -> String.format("%.1f KB", bytes / 1024f)
 }

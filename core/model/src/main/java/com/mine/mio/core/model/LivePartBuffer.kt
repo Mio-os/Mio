@@ -53,6 +53,7 @@ sealed interface PartDelta {
         val delta: String,
         val finishedAt: Long? = null,
     ) : PartDelta
+    data class AppendToolArguments(val index: Int, val delta: String) : PartDelta
 }
 
 /**
@@ -96,8 +97,18 @@ object PartDeltaMerge {
                     finishedAt = incoming.finishedAt ?: last.finishedAt,
                 )
             }
+            last is PartDelta.AppendToolArguments && incoming is PartDelta.AppendToolArguments && last.index == incoming.index -> {
+                acc[acc.lastIndex] = PartDelta.AppendToolArguments(last.index, last.delta + incoming.delta)
+            }
             last is PartDelta.ReplacePart && incoming is PartDelta.ReplacePart && last.index == incoming.index -> {
                 acc[acc.lastIndex] = incoming
+            }
+            last is PartDelta.ReplacePart && incoming is PartDelta.AppendToolArguments &&
+                last.index == incoming.index && last.part is ChatMessagePart.Tool -> {
+                acc[acc.lastIndex] = PartDelta.ReplacePart(
+                    last.index,
+                    last.part.copy(arguments = last.part.arguments + incoming.delta),
+                )
             }
             last is PartDelta.ReplacePart && incoming is PartDelta.AppendText &&
                 last.index == incoming.index && last.part is ChatMessagePart.Text -> {
@@ -172,6 +183,18 @@ class LivePartBuffer(initial: List<ChatMessagePart> = emptyList()) {
                 signature = signature,
             ).also {
                 MonotonicTextStamps.record(it.content, chainId, appendVersion)
+                cached = it
+            }
+    }
+
+    private class ToolSlot(
+        var base: ChatMessagePart.Tool,
+        val argsBuf: StringBuilder,
+        var cached: ChatMessagePart.Tool? = null,
+    ) : Slot {
+        override fun materialize(): ChatMessagePart.Tool =
+            cached ?: base.copy(arguments = argsBuf.toString()).also {
+                base = it
                 cached = it
             }
     }
@@ -306,6 +329,13 @@ class LivePartBuffer(initial: List<ChatMessagePart> = emptyList()) {
                         slot.cached = null
                     }
                 }
+                is PartDelta.AppendToolArguments -> {
+                    val slot = slots.getOrNull(op.index) as? ToolSlot ?: return false
+                    if (op.delta.isNotEmpty()) {
+                        slot.argsBuf.append(op.delta)
+                        slot.cached = null
+                    }
+                }
             }
         }
         return true
@@ -333,6 +363,11 @@ class LivePartBuffer(initial: List<ChatMessagePart> = emptyList()) {
             createdAt = part.createdAt,
             finishedAt = part.finishedAt,
             signature = part.signature,
+            cached = part,
+        )
+        is ChatMessagePart.Tool -> ToolSlot(
+            base = part,
+            argsBuf = StringBuilder(part.arguments),
             cached = part,
         )
         else -> StaticSlot(part)

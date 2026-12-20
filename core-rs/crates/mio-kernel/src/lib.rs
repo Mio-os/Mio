@@ -672,6 +672,7 @@ impl AgentKernel {
             })
         };
         plugin_runtime.bind_upgrader(kernel_upgrader.clone());
+        bg_receipts::bind_process_terminal_callback(&processes, kernel_upgrader.clone());
         agent_tools::register_agent_and_session_tools(
             &mut registry,
             db.clone(),

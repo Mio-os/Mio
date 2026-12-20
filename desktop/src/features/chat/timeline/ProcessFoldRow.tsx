@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from "react";
-import type { ChatMessagePart } from "@/api/types";
+import type { ChatMessagePart, ToolCallStatus } from "@/api/types";
 import { AppIcons, ContentReveal, Surface } from "@/designsystem";
 import { useListAnchor } from "./ListAnchorContext";
 
@@ -7,6 +7,7 @@ export type ProcessPart = Extract<
   ChatMessagePart,
   { type: "thinking" | "tool" | "hook" }
 >;
+type ToolPart = Extract<ChatMessagePart, { type: "tool" }>;
 
 interface ProcessFoldRowProps {
   parts: ProcessPart[];
@@ -15,23 +16,93 @@ interface ProcessFoldRowProps {
 
 type SegmentActivity =
   | { kind: "thinking" }
-  | { kind: "tooling"; name: string }
+  | { kind: "tooling"; name: string; status: ToolCallStatus; argsBytes: number }
   | { kind: "hooking"; title: string }
-  | { kind: "done"; seconds: number; thinkingCount: number; tools: number; hooks: number };
+  | { kind: "done"; seconds: number; thinkingCount: number; tools: number; hooks: number; backgroundTools: number };
 
-/** 1:1 对齐安卓 `ProcessFoldRow.kt#segmentActivityOf`：末个在途工具/钩子优先，其次未完思考，否则按思考时长与工具/钩子数定格。 */
+const FOREGROUND_ACTIVE_STATUSES: ReadonlySet<ToolCallStatus> = new Set([
+  "STREAMING_ARGS",
+  "AWAITING_APPROVAL",
+  "RUNNING",
+]);
+
+const ERROR_LIKE_STATUSES: ReadonlySet<ToolCallStatus> = new Set([
+  "FAILED",
+  "TIMED_OUT",
+  "DENIED",
+]);
+
+function utf8ByteLength(text: string): number {
+  if (!text) return 0;
+  return new TextEncoder().encode(text).length;
+}
+
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+/** 统一推导工具生命周期状态（兼容老数据，且后台托管态 `BACKGROUNDED` 跨回合结束不误判为中断）。 */
+export function resolveToolCallStatus(part: ToolPart, streaming: boolean): ToolCallStatus {
+  if (part.status) {
+    if (!streaming && FOREGROUND_ACTIVE_STATUSES.has(part.status)) {
+      return part.status === "STREAMING_ARGS" ? "INTERRUPTED" : "CANCELLED";
+    }
+    return part.status;
+  }
+  if (part.running) {
+    return streaming ? "RUNNING" : "INTERRUPTED";
+  }
+  return "SUCCEEDED";
+}
+
+function formatToolRowBadge(
+  status: ToolCallStatus,
+  argsBytes: number,
+  detailOpen: boolean,
+): string {
+  switch (status) {
+    case "STREAMING_ARGS":
+      return argsBytes > 0 ? `准备参数 · ${formatByteSize(argsBytes)}` : "正在准备参数…";
+    case "AWAITING_APPROVAL":
+      return "等待审批";
+    case "RUNNING":
+      return "执行中";
+    case "BACKGROUNDED":
+      return "后台运行中";
+    case "FAILED":
+      return "失败";
+    case "TIMED_OUT":
+      return "超时";
+    case "DENIED":
+      return "已拒绝";
+    case "CANCELLED":
+      return "已取消";
+    case "INTERRUPTED":
+      return "已中断";
+    case "SUCCEEDED":
+      return detailOpen ? "收起" : "展开";
+  }
+}
+
+/** 1:1 对齐安卓 `AssistantProcessModel.kt#segmentActivityOf`：末个前台活跃工具/钩子优先，其次未完思考，否则按思考时长与工具/钩子数定格。 */
 function resolveSegmentActivity(parts: ProcessPart[], streaming: boolean): SegmentActivity {
   let firstThinkStart = 0;
   let lastThinkEnd = 0;
   let thinkingCount = 0;
   let hasActiveThinking = false;
   let toolCount = 0;
+  let backgroundTools = 0;
   let hookCount = 0;
 
   for (let i = parts.length - 1; i >= 0; i--) {
     const p = parts[i];
     if (p.type === "tool") {
-      if (streaming && p.running) return { kind: "tooling", name: p.name };
+      const st = resolveToolCallStatus(p, streaming);
+      if (streaming && FOREGROUND_ACTIVE_STATUSES.has(st)) {
+        return { kind: "tooling", name: p.name, status: st, argsBytes: utf8ByteLength(p.arguments) };
+      }
+      if (st === "BACKGROUNDED") backgroundTools += 1;
       toolCount += 1;
     } else if (p.type === "hook") {
       if (streaming && p.running) return { kind: "hooking", title: p.title || p.hookId };
@@ -52,12 +123,22 @@ function resolveSegmentActivity(parts: ProcessPart[], streaming: boolean): Segme
     firstThinkStart > 0 && lastThinkEnd >= firstThinkStart
       ? Math.max(0, (lastThinkEnd - firstThinkStart) / 1000)
       : 0;
-  return { kind: "done", seconds, thinkingCount, tools: toolCount, hooks: hookCount };
+  return { kind: "done", seconds, thinkingCount, tools: toolCount, hooks: hookCount, backgroundTools };
 }
 
 function formatActivityLabel(activity: SegmentActivity, totalCount: number): string {
   if (activity.kind === "thinking") return "正在思考…";
-  if (activity.kind === "tooling") return `正在调用 ${activity.name}…`;
+  if (activity.kind === "tooling") {
+    if (activity.status === "STREAMING_ARGS") {
+      return activity.argsBytes > 0
+        ? `正在准备 ${activity.name} 参数 · ${formatByteSize(activity.argsBytes)}`
+        : `正在准备 ${activity.name} 参数…`;
+    }
+    if (activity.status === "AWAITING_APPROVAL") {
+      return `等待确认 ${activity.name}…`;
+    }
+    return `正在调用 ${activity.name}…`;
+  }
   if (activity.kind === "hooking") return `正在执行 ${activity.title}…`;
 
   const secLabel = activity.seconds >= 0.1 ? `${activity.seconds.toFixed(1)} 秒` : "";
@@ -66,6 +147,7 @@ function formatActivityLabel(activity: SegmentActivity, totalCount: number): str
     bits.push(secLabel ? `已思考 ${secLabel}` : "思考过程");
   }
   if (activity.tools > 0) bits.push(`${activity.tools} 次工具`);
+  if (activity.backgroundTools > 0) bits.push(`${activity.backgroundTools} 项后台运行中`);
   if (activity.hooks > 0) bits.push(`${activity.hooks} 个钩子`);
   return bits.join(" · ") || `${totalCount} 步过程`;
 }
@@ -188,17 +270,26 @@ function TimelineStepRow({
   const [detailOpen, setDetailOpen] = useState(part.type === "thinking");
   const anchor = useListAnchor();
 
+  const toolStatus: ToolCallStatus | null =
+    part.type === "tool" ? resolveToolCallStatus(part, streaming) : null;
+  const toolArgsBytes = part.type === "tool" ? utf8ByteLength(part.arguments) : 0;
   const rawIncomplete =
     (part.type === "thinking" && !part.finishedAt) ||
-    (part.type === "tool" && part.running) ||
     (part.type === "hook" && part.running);
-  const isRunning = streaming && rawIncomplete;
-  const isInterrupted = !streaming && rawIncomplete;
+  const isToolActive =
+    toolStatus !== null &&
+    (FOREGROUND_ACTIVE_STATUSES.has(toolStatus) || toolStatus === "BACKGROUNDED");
+  const isToolError = toolStatus !== null && ERROR_LIKE_STATUSES.has(toolStatus);
+  const isToolInterrupted = toolStatus === "INTERRUPTED" || toolStatus === "CANCELLED";
+
+  const isRunning = part.type === "tool" ? isToolActive : streaming && rawIncomplete;
+  const isInterrupted = part.type === "tool" ? isToolInterrupted : !streaming && rawIncomplete;
   const hookStatus = part.type === "hook" ? String(part.status ?? "").toLowerCase() : "";
   const isHookError =
     part.type === "hook" &&
     !isRunning &&
     /(fail|error|deny|block|reject|timeout)/.test(hookStatus);
+  const isErrorLike = isToolError || isHookError;
   const hookDurationLabel =
     part.type === "hook" && typeof part.durationMs === "number" && part.durationMs >= 0
       ? part.durationMs < 1000
@@ -239,7 +330,7 @@ function TimelineStepRow({
           className={`flex h-5 w-5 items-center justify-center ${
             isRunning
               ? "text-[var(--mio-accent)]"
-              : isHookError
+              : isErrorLike
                 ? "text-[var(--mio-danger)]"
                 : isInterrupted
                   ? "text-[var(--mio-text-muted)]/60"
@@ -270,7 +361,7 @@ function TimelineStepRow({
           className={`flex h-5 w-full cursor-pointer select-none items-center justify-between gap-2 text-left text-[12.5px] font-medium transition-colors ${
             isRunning
               ? "text-[var(--mio-accent)]"
-              : isHookError
+              : isErrorLike
                 ? "text-[var(--mio-danger)]"
                 : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
           }`}
@@ -278,16 +369,22 @@ function TimelineStepRow({
           <span className="truncate font-mono">{title}</span>
           <span
             className={`shrink-0 text-[11px] font-normal ${
-              isHookError ? "text-[var(--mio-danger)]" : "text-[var(--mio-text-muted)]"
+              isRunning
+                ? "text-[var(--mio-accent)]"
+                : isErrorLike
+                  ? "text-[var(--mio-danger)]"
+                  : "text-[var(--mio-text-muted)]"
             }`}
           >
-            {isRunning
-              ? "进行中"
-              : isHookError
-                ? `${hookDurationLabel ? `${hookDurationLabel} · ` : ""}失败/拦截`
-                : isInterrupted
-                  ? "已中断"
-                  : `${hookDurationLabel ? `${hookDurationLabel} · ` : ""}${detailOpen ? "收起" : "展开"}`}
+            {part.type === "tool" && toolStatus
+              ? formatToolRowBadge(toolStatus, toolArgsBytes, detailOpen)
+              : isRunning
+                ? "进行中"
+                : isHookError
+                  ? `${hookDurationLabel ? `${hookDurationLabel} · ` : ""}失败/拦截`
+                  : isInterrupted
+                    ? "已中断"
+                    : `${hookDurationLabel ? `${hookDurationLabel} · ` : ""}${detailOpen ? "收起" : "展开"}`}
           </span>
         </button>
 
@@ -311,6 +408,16 @@ function TimelineStepRow({
             )}
             {part.type === "tool" && (
               <>
+                {toolStatus === "INTERRUPTED" && !part.content && (
+                  <div className="py-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+                    参数生成中途中断，该工具未执行（已保留已生成入参供排查）。
+                  </div>
+                )}
+                {toolStatus === "BACKGROUNDED" && part.jobId && (
+                  <div className="py-0.5 text-[11.5px] text-[var(--mio-accent)]">
+                    后台作业 {part.jobId} · 完成后自动回传结果
+                  </div>
+                )}
                 {part.arguments && (
                   <Surface as="pre" slot="codeBlock" className="m-0 select-text overflow-x-auto rounded-[9px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
                     {part.arguments}

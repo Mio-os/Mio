@@ -23,6 +23,7 @@ export type {
   SessionPermission,
   SessionPermissionState,
   ThinkingConfig,
+  ToolCallStatus,
   Workspace,
 } from "./generated/mioModel.generated";
 

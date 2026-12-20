@@ -184,6 +184,7 @@ impl SessionActor {
             events_tx: self.events_tx.clone(),
             live_state: self.live_state.clone(),
             inbox: self.inbox.clone(),
+            processes: self.processes.clone(),
             tools: self.tools.clone(),
             tool_reveal: self.tool_reveal.clone(),
             context_views: self.context_views.clone(),
