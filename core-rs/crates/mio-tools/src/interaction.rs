@@ -55,6 +55,7 @@ struct PendingQuestion {
 #[derive(Default)]
 struct SessionInteractionState {
     permission: SessionPermissionState,
+    permission_loaded: bool,
     remembered_patterns: HashSet<String>,
     approvals: Vec<PendingApproval>,
     questions: Vec<PendingQuestion>,
@@ -94,6 +95,30 @@ impl InteractionHub {
             .unwrap_or_default()
     }
 
+    pub fn permission_state_if_loaded(&self, session_id: &str) -> Option<SessionPermissionState> {
+        let guard = self.sessions.lock().expect("interaction lock poisoned");
+        guard
+            .get(session_id)
+            .filter(|s| s.permission_loaded)
+            .map(|s| s.permission.clone())
+    }
+
+    /// 仅当内存尚未初始化该会话权限时，用 SQLite 持久化值回填；绝不覆盖已加载或刚降级的内存态。
+    pub fn set_permission_if_unloaded(
+        &self,
+        session_id: &str,
+        mode: SessionPermission,
+    ) -> SessionPermissionState {
+        let mut guard = self.sessions.lock().expect("interaction lock poisoned");
+        let entry = guard.entry(session_id.to_string()).or_default();
+        if !entry.permission_loaded {
+            entry.permission.mode = mode;
+            entry.permission.challenge_id = None;
+            entry.permission_loaded = true;
+        }
+        entry.permission.clone()
+    }
+
     /// 切换会话权限模式：升至 `Full` 自动进入两步二次确认（返回 `challenge_id`），其余直接生效。
     pub fn request_permission_change(
         &self,
@@ -103,6 +128,7 @@ impl InteractionHub {
         let state = {
             let mut guard = self.sessions.lock().expect("interaction lock poisoned");
             let entry = guard.entry(session_id.to_string()).or_default();
+            entry.permission_loaded = true;
             if target == SessionPermission::Full && entry.permission.mode != SessionPermission::Full
             {
                 entry.permission.challenge_id = Some(Uuid::new_v4().to_string());
@@ -146,6 +172,7 @@ impl InteractionHub {
             if matched {
                 entry.permission.mode = SessionPermission::Full;
                 entry.permission.challenge_id = None;
+                entry.permission_loaded = true;
             }
             (entry.permission.clone(), matched)
         };
@@ -185,16 +212,26 @@ impl InteractionHub {
     pub fn set_permission_silent(&self, session_id: &str, mode: SessionPermission) {
         let mut guard = self.sessions.lock().expect("interaction lock poisoned");
         let entry = guard.entry(session_id.to_string()).or_default();
+        let prev = entry.permission.mode;
         entry.permission.mode = mode;
         entry.permission.challenge_id = None;
+        entry.permission_loaded = true;
+        if permission_rank(mode) < permission_rank(prev) {
+            entry.remembered_patterns.clear();
+        }
     }
 
     pub fn set_permission_direct(&self, session_id: &str, mode: SessionPermission) {
         let state = {
             let mut guard = self.sessions.lock().expect("interaction lock poisoned");
             let entry = guard.entry(session_id.to_string()).or_default();
+            let prev = entry.permission.mode;
             entry.permission.mode = mode;
             entry.permission.challenge_id = None;
+            entry.permission_loaded = true;
+            if permission_rank(mode) < permission_rank(prev) {
+                entry.remembered_patterns.clear();
+            }
             entry.permission.clone()
         };
         let _ = self.events_tx.send(ServerEvent::PermissionState {
@@ -775,5 +812,15 @@ mod tests {
             .check_and_approve(sid, "workenv_shell", ToolAccess::Shell, "rm -rf build".into(), None, CancellationToken::new())
             .await
             .is_ok());
+
+        // 4. 降级（set_permission_direct / set_permission_silent）必须清空已记住放行规则，
+        // 且已加载权限不能被 set_permission_if_unloaded 用过期持久态回写
+        hub.set_permission_direct(sid, SessionPermission::Guarded);
+        assert!(
+            hub.would_wait_for_approval(sid, ToolAccess::Shell, Some(&rem)),
+            "downgrade via set_permission_direct must clear remembered patterns"
+        );
+        let kept = hub.set_permission_if_unloaded(sid, SessionPermission::Full);
+        assert_eq!(kept.mode, SessionPermission::Guarded);
     }
 }
