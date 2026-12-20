@@ -151,6 +151,9 @@ impl Tool for WorkEnvGlobTool {
 
         match local {
             Ok(Ok(outcome)) => {
+                if ctx.cancel.is_cancelled() {
+                    return ToolResult::err("搜索已取消。");
+                }
                 if outcome.hits.is_empty() && outcome.visited_files == 0 && outcome.io_errors > 0 {
                     if let Some(priv_fs) = active_privileged(ctx) {
                         return priv_glob(
@@ -182,6 +185,9 @@ impl Tool for WorkEnvGlobTool {
                 )
             }
             Ok(Err(err_msg)) => {
+                if ctx.cancel.is_cancelled() {
+                    return ToolResult::err("搜索已取消。");
+                }
                 if let Some(priv_fs) = active_privileged(ctx) {
                     return priv_glob(
                         priv_fs.as_ref(),
@@ -338,6 +344,9 @@ impl Tool for WorkEnvGrepTool {
 
         match local {
             Ok(Ok(outcome)) => {
+                if ctx.cancel.is_cancelled() {
+                    return ToolResult::err("搜索已取消。");
+                }
                 if outcome.results.is_empty() && outcome.files_scanned == 0 && outcome.io_errors > 0
                 {
                     if let Some(priv_fs) = active_privileged(ctx) {
@@ -360,6 +369,9 @@ impl Tool for WorkEnvGrepTool {
                 format_grep_result(outcome, &cfg, false)
             }
             Ok(Err(err_msg)) => {
+                if ctx.cancel.is_cancelled() {
+                    return ToolResult::err("搜索已取消。");
+                }
                 if let Some(priv_fs) = active_privileged(ctx) {
                     return priv_grep(
                         priv_fs.as_ref(),

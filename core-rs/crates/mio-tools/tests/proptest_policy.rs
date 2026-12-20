@@ -51,9 +51,19 @@ proptest! {
         group in "[a-z]{3,10}",
         tool in "[a-z]{3,10}",
     ) {
-        let policy = ToolAccessPolicy::from_optional_fail_closed(Some(vec![]), vec![tool.clone()]);
-        prop_assert!(!policy.is_authorized(ToolSourceKind::Local, &group, &tool));
-        prop_assert!(policy.is_allowed_with_revealed(ToolSourceKind::Local, &group, &tool));
+        prop_assume!(!tool.eq_ignore_ascii_case("read_tool_output") && !tool.eq_ignore_ascii_case("search_tools") && !group.eq_ignore_ascii_case("tool_search"));
+        // 无 search_tools 授权时，旧回合残留的未授权本地工具必须被拒绝，而插件/MCP 与 read_tool_output 经揭示集放行
+        let no_search = ToolAccessPolicy::from_optional_fail_closed(Some(vec![]), vec![tool.clone(), "read_tool_output".to_string()]);
+        prop_assert!(!no_search.is_authorized(ToolSourceKind::Local, &group, &tool));
+        prop_assert!(!no_search.is_allowed_with_revealed(ToolSourceKind::Local, &group, &tool));
+        prop_assert!(no_search.is_allowed_with_revealed(ToolSourceKind::Local, "tool_output", "read_tool_output"));
+        prop_assert!(no_search.is_allowed_with_revealed(ToolSourceKind::Plugin, &group, &tool));
+        prop_assert!(no_search.is_allowed_with_revealed(ToolSourceKind::Mcp, &group, &tool));
+
+        // 授权 search_tools 后，已揭示的本地工具仅经 is_allowed_with_revealed 放行（is_authorized 仍为 false）
+        let with_search = ToolAccessPolicy::from_optional_fail_closed(Some(vec!["search_tools".to_string()]), vec![tool.clone()]);
+        prop_assert!(!with_search.is_authorized(ToolSourceKind::Local, &group, &tool));
+        prop_assert!(with_search.is_allowed_with_revealed(ToolSourceKind::Local, &group, &tool));
     }
 
     #[test]

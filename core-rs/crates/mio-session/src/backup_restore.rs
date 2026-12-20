@@ -677,6 +677,21 @@ pub(crate) fn apply_staged_files_with_rollback(
             let is_db_rel = rel.starts_with("databases/") || rel.starts_with("db/");
             let expected_root = if is_db_rel { &canon_dbs } else { &canon_target };
             if let Some(parent) = dst.parent() {
+                // 先对最近已存在祖先目录校验包含关系，防止借助既有符号链接在 expected_root 外新建空目录
+                let mut probe = parent;
+                while !probe.exists() {
+                    let Some(up) = probe.parent() else { break };
+                    probe = up;
+                }
+                if probe.exists() {
+                    let canon_probe = fs::canonicalize(probe)
+                        .map_err(|e| format!("校验恢复目标祖先目录 {rel} 失败：{e}"))?;
+                    if !canon_probe.starts_with(expected_root) {
+                        return Err(format!(
+                            "安全拦截：恢复目标父目录包含越界符号链接，拒绝写入：{rel}"
+                        ));
+                    }
+                }
                 fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 let canon_parent = fs::canonicalize(parent)
                     .map_err(|e| format!("校验恢复目标父目录 {rel} 失败：{e}"))?;

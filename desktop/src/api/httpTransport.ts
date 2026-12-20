@@ -472,6 +472,8 @@ function dispatchSseFrame(
       state.pendingResume = null;
     } else if (frameSeq !== null && frameSeq > 0) {
       if (frameSeq <= state.pendingResume || frameSeq > state.pendingResume + 1) {
+        // 对齐 Android ServerEventStream.dispatch(Invalidate(ALL))：先归零水位再让同帧推进至新 frameSeq，防止重启回卷后 lastSeq 永久卡高位。
+        state.lastSeq = 0;
         try {
           onEvent({
             seq: 0,
