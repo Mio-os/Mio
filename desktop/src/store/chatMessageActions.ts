@@ -25,6 +25,11 @@ import {
   getLifecycleTick,
   isRunOrReplyTerminated,
 } from "./chatStreamLifecycle";
+import {
+  bumpTimelineFetchSeq,
+  getTimelineFetchSeq,
+  markFullTimelineApplied,
+} from "./chatSyncGuards";
 import { reconcileServerTimeline } from "./chatTimelineMerge";
 import { captureEpoch } from "./epochGuard";
 
@@ -109,10 +114,12 @@ export async function runEditMessage(
   try {
     await client.editMessage(sid, messageId, clean);
     if (!guard.isFresh()) return false;
+    const fetchSeq = bumpTimelineFetchSeq();
     const tl = await client.getTimeline(sid);
     return guard.apply(() => {
-      if (get().activeSessionId === sid) {
+      if (get().activeSessionId === sid && getTimelineFetchSeq() === fetchSeq) {
         set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
+        markFullTimelineApplied(fetchSeq);
       }
     });
   } catch (err) {
@@ -139,10 +146,12 @@ export async function runResetAfterMessage(
   try {
     await client.resetAfterMessage(messageId);
     if (!guard.isFresh()) return;
+    const fetchSeq = bumpTimelineFetchSeq();
     const tl = await client.getTimeline(sid);
     guard.apply(() => {
-      if (get().activeSessionId === sid) {
+      if (get().activeSessionId === sid && getTimelineFetchSeq() === fetchSeq) {
         set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
+        markFullTimelineApplied(fetchSeq);
       }
     });
   } catch (err) {
@@ -168,10 +177,12 @@ export async function runUnfoldSummary(
   try {
     await client.unfoldSummary(summaryId);
     if (!guard.isFresh()) return;
+    const fetchSeq = bumpTimelineFetchSeq();
     const tl = await client.getTimeline(sid);
     guard.apply(() => {
-      if (get().activeSessionId === sid) {
+      if (get().activeSessionId === sid && getTimelineFetchSeq() === fetchSeq) {
         set({ messages: tl.messages, versions: tl.versions, bannerError: null, bannerErrorRetry: null });
+        markFullTimelineApplied(fetchSeq);
       }
     });
   } catch (err) {

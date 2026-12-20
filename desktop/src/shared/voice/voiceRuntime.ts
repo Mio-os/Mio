@@ -207,10 +207,14 @@ async function playStreamingPcm(
     (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   if (!AudioCtx) return false;
   const ctx = new AudioCtx({ sampleRate: STREAM_PCM_RATE });
+  if (ctx.state === "suspended") {
+    await ctx.resume().catch(() => {});
+  }
   const reader = stream.getReader();
-  const sources: AudioBufferSourceNode[] = [];
+  const sources = new Set<AudioBufferSourceNode>();
   let stopped = false;
   let scheduledAny = false;
+  let streamFinished = false;
   let nextStart = 0;
   let leftoverByte: number | null = null;
 
@@ -227,12 +231,12 @@ async function playStreamingPcm(
           // ignore already stopped source
         }
       }
+      sources.clear();
       void ctx.close().catch(() => {});
     },
   };
 
   try {
-    let lastSource: AudioBufferSourceNode | null = null;
     while (!stopped && gen === speechGen) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -261,10 +265,15 @@ async function playStreamingPcm(
       src.buffer = buf;
       src.connect(ctx.destination);
       const startAt = Math.max(ctx.currentTime + 0.02, nextStart);
+      sources.add(src);
+      src.onended = () => {
+        sources.delete(src);
+        if (streamFinished && sources.size === 0 && !stopped && gen === speechGen) {
+          stopActiveSpeech();
+        }
+      };
       src.start(startAt);
       nextStart = startAt + buf.duration;
-      sources.push(src);
-      lastSource = src;
       scheduledAny = true;
     }
     if (!scheduledAny) {
@@ -274,11 +283,8 @@ async function playStreamingPcm(
       }
       return false;
     }
-    if (lastSource && !stopped && gen === speechGen) {
-      lastSource.onended = () => {
-        if (gen === speechGen) stopActiveSpeech();
-      };
-    } else if (gen === speechGen) {
+    streamFinished = true;
+    if (sources.size === 0 && !stopped && gen === speechGen) {
       stopActiveSpeech();
     }
     return true;

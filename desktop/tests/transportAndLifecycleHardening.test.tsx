@@ -11,6 +11,12 @@ import {
   purgeAssistantAvatarCache,
   useAssistantAvatarMap,
 } from "@/shared/media/assistantAvatar";
+import {
+  bumpConfigNodeEpoch,
+  runCompressSession,
+  runSetSessionAssistant,
+} from "@/store/chatSessionConfigActions";
+import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 import { useWebAuthStore } from "@/store/webAuthStore";
@@ -367,5 +373,66 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
     });
     expect(result.current.draft?.enabled).toBe(true);
     expect(result.current.error).toContain("toggle save denied");
+  });
+
+  it("runCompressSession deduplicates rapid calls and runSetSessionAssistant ignores stale rollback", async () => {
+    bumpConfigNodeEpoch();
+    useChatStore.setState({
+      activeSessionId: "s-race",
+      sessions: [
+        {
+          id: "s-race",
+          title: "Race",
+          assistantId: "a-init",
+          pinned: false,
+          createdAt: 1,
+          updatedAt: 1,
+          sessionType: "MAIN",
+        },
+      ],
+      activeSubagents: [],
+      viewedSubagent: null,
+      bannerError: null,
+    });
+
+    let resolveCompress!: (r: { outcome: string; foldedCount: number; prunedCalls: number; freedTokens: number; chain: [] }) => void;
+    const compressSession = vi.fn().mockImplementation(
+      () =>
+        new Promise((res) => {
+          resolveCompress = res;
+        }),
+    );
+    let rejectFirstAssistant!: (err: Error) => void;
+    const setSessionAssistant = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((_res, rej) => {
+            rejectFirstAssistant = rej;
+          }),
+      )
+      .mockResolvedValueOnce(undefined);
+
+    const mockClient = {
+      compressSession,
+      setSessionAssistant,
+      getTimeline: vi.fn().mockResolvedValue({ messages: [], versions: {} }),
+    } as unknown as MioBackendClient;
+
+    // Double-tap compress must only trigger one RPC
+    const c1 = runCompressSession(useChatStore.setState, useChatStore.getState, mockClient);
+    const c2 = runCompressSession(useChatStore.setState, useChatStore.getState, mockClient);
+    expect(compressSession).toHaveBeenCalledTimes(1);
+    resolveCompress({ outcome: "SKIPPED", foldedCount: 0, prunedCalls: 0, freedTokens: 0, chain: [] });
+    await Promise.all([c1, c2]);
+
+    // Rapid switch a-init -> a-fail (slow reject) -> a-ok (fast resolve): stale reject must NOT revert a-ok
+    const a1 = runSetSessionAssistant(useChatStore.setState, useChatStore.getState, mockClient, "a-fail");
+    const a2 = runSetSessionAssistant(useChatStore.setState, useChatStore.getState, mockClient, "a-ok");
+    await a2;
+    expect(useChatStore.getState().sessions[0].assistantId).toBe("a-ok");
+    rejectFirstAssistant(new Error("stale fail"));
+    await a1;
+    expect(useChatStore.getState().sessions[0].assistantId).toBe("a-ok");
   });
 });

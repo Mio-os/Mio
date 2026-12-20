@@ -36,10 +36,14 @@ export type EffectiveSessionConfigInput = Pick<
 
 let configNodeEpoch = 0;
 const sessionConfigQueues = new Map<string, Promise<void>>();
+const compressInFlight = new Set<string>();
+const assistantSeqBySession = new Map<string, number>();
 
 export function bumpConfigNodeEpoch(): void {
   configNodeEpoch += 1;
   sessionConfigQueues.clear();
+  compressInFlight.clear();
+  assistantSeqBySession.clear();
 }
 
 export function getConfigNodeEpoch(): number {
@@ -395,6 +399,8 @@ export async function runSetSessionAssistant(
   }
   if (!client) return;
   const guard = captureEpoch(getConfigNodeEpoch);
+  const seq = (assistantSeqBySession.get(sid) ?? 0) + 1;
+  assistantSeqBySession.set(sid, seq);
   const prevState = get();
   const prevAssistantId =
     prevState.sessions.find((item) => item.id === sid)?.assistantId ??
@@ -422,7 +428,7 @@ export async function runSetSessionAssistant(
   } catch (err) {
     guard.apply(() => {
       set((s) => ({
-        ...patchAssistant(s, prevAssistantId),
+        ...(assistantSeqBySession.get(sid) === seq ? patchAssistant(s, prevAssistantId) : {}),
         bannerError: `切换会话助手失败：${err instanceof Error ? err.message : String(err)}`,
         bannerErrorRetry: null,
       }));
@@ -436,8 +442,9 @@ export async function runCompressSession(
   client: MioBackendClient | null,
 ): Promise<CompressResponse | null> {
   const sid = get().activeSessionId;
-  if (!client || !sid) return null;
+  if (!client || !sid || compressInFlight.has(sid)) return null;
   const guard = captureEpoch(getConfigNodeEpoch);
+  compressInFlight.add(sid);
   try {
     const res = await client.compressSession(sid);
     if (!guard.isFresh()) return null;
@@ -470,6 +477,10 @@ export async function runCompressSession(
       });
     });
     return null;
+  } finally {
+    if (guard.isFresh()) {
+      compressInFlight.delete(sid);
+    }
   }
 }
 
