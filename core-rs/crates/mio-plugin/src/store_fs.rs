@@ -270,16 +270,58 @@ pub(crate) fn save_bool_map(path: &Path, map: &HashMap<String, bool>) {
     }
 }
 
+const MAX_DEV_PLUGIN_DEPTH: usize = 16;
+const MAX_DEV_PLUGIN_FILES: usize = 2_000;
+const MAX_DEV_PLUGIN_TOTAL_BYTES: u64 = 64 * 1024 * 1024;
+
 pub(crate) fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
-    let canon_src_root = fs::canonicalize(src).map_err(|e| e.to_string())?;
-    copy_dir_recursive_inner(src, dst, &canon_src_root)
+    copy_dir_recursive_with_limits(
+        src,
+        dst,
+        MAX_DEV_PLUGIN_DEPTH,
+        MAX_DEV_PLUGIN_FILES,
+        MAX_DEV_PLUGIN_TOTAL_BYTES,
+    )
 }
 
+fn copy_dir_recursive_with_limits(
+    src: &Path,
+    dst: &Path,
+    max_depth: usize,
+    max_files: usize,
+    max_total_bytes: u64,
+) -> Result<(), String> {
+    let canon_src_root = fs::canonicalize(src).map_err(|e| e.to_string())?;
+    let mut file_count = 0usize;
+    let mut total_bytes = 0u64;
+    copy_dir_recursive_inner(
+        src,
+        dst,
+        &canon_src_root,
+        0,
+        max_depth,
+        max_files,
+        max_total_bytes,
+        &mut file_count,
+        &mut total_bytes,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn copy_dir_recursive_inner(
     src: &Path,
     dst: &Path,
     canon_src_root: &Path,
+    depth: usize,
+    max_depth: usize,
+    max_files: usize,
+    max_total_bytes: u64,
+    file_count: &mut usize,
+    total_bytes: &mut u64,
 ) -> Result<(), String> {
+    if depth > max_depth {
+        return Err(format!("安全拦截：插件目录嵌套深度超过上限（>{max_depth} 层）"));
+    }
     fs::create_dir_all(dst).map_err(|e| e.to_string())?;
     let rd = fs::read_dir(src).map_err(|e| e.to_string())?;
     for entry_res in rd {
@@ -302,10 +344,55 @@ fn copy_dir_recursive_inner(
         }
         let to = dst.join(entry.file_name());
         if ft.is_dir() {
-            copy_dir_recursive_inner(&from, &to, canon_src_root)?;
+            copy_dir_recursive_inner(
+                &from,
+                &to,
+                canon_src_root,
+                depth + 1,
+                max_depth,
+                max_files,
+                max_total_bytes,
+                file_count,
+                total_bytes,
+            )?;
         } else if ft.is_file() {
+            *file_count += 1;
+            if *file_count > max_files {
+                return Err(format!("安全拦截：插件目录文件数超过上限（>{max_files}）"));
+            }
+            *total_bytes = total_bytes.saturating_add(meta.len());
+            if *total_bytes > max_total_bytes {
+                return Err(format!(
+                    "安全拦截：插件目录总大小超过上限（>{max_total_bytes} 字节）"
+                ));
+            }
             fs::copy(&from, &to).map_err(|e| e.to_string())?;
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copy_dir_recursive_enforces_depth_file_count_and_byte_caps() {
+        let base = std::env::temp_dir().join(format!("mio-plg-copy-{}", uuid::Uuid::new_v4()));
+        let src = base.join("src");
+        let dst = base.join("dst");
+        fs::create_dir_all(src.join("a").join("b").join("c")).unwrap();
+        fs::write(src.join("a").join("b").join("c").join("x.txt"), b"123456").unwrap();
+
+        assert!(copy_dir_recursive_with_limits(&src, &dst, 2, 100, 1024).is_err());
+        let _ = fs::remove_dir_all(&dst);
+        assert!(copy_dir_recursive_with_limits(&src, &dst, 5, 100, 4).is_err());
+        let _ = fs::remove_dir_all(&dst);
+        fs::write(src.join("one.txt"), b"1").unwrap();
+        assert!(copy_dir_recursive_with_limits(&src, &dst, 5, 1, 1024).is_err());
+        let _ = fs::remove_dir_all(&dst);
+        assert!(copy_dir_recursive_with_limits(&src, &dst, 5, 10, 1024).is_ok());
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }
