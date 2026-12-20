@@ -8,6 +8,7 @@ mod kv_store;
 pub mod manifest;
 pub mod preamble;
 pub mod quickjs_engine;
+mod quickjs_helpers;
 mod ssrf;
 pub mod store;
 mod store_fs;

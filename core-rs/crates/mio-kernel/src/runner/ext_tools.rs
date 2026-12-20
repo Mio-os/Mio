@@ -29,12 +29,16 @@ impl DbChatPorts {
         let policy = ToolAccessPolicy::for_session(self.local_tools.clone(), revealed);
 
         let local_metas = self.tools.catalog_metas();
-        let plugin_dtos = plugin_tool_catalog(&self.plugins);
+        let plugins = self.plugins.clone();
+        let (plugin_dtos, plugin_mcp_servers) = tokio::task::spawn_blocking(move || {
+            let tools = plugin_tool_catalog(&plugins);
+            let servers = plugins.enabled_plugin_mcp_servers();
+            (tools, servers)
+        })
+        .await
+        .unwrap_or_default();
         let db_servers = self.db.run_blocking(|d| d.list_mcp_servers()).await;
-        let enabled_mcp_servers = enabled_mcp_server_allowlist(
-            db_servers,
-            self.plugins.enabled_plugin_mcp_servers(),
-        );
+        let enabled_mcp_servers = enabled_mcp_server_allowlist(db_servers, plugin_mcp_servers);
         let mcp_dtos = filter_enabled_mcp_dtos(
             self.mcp_runtime.snapshot().cached_tools,
             &enabled_mcp_servers,
@@ -111,7 +115,11 @@ impl DbChatPorts {
         if cancel.is_cancelled() {
             return Err(AgentLoopError::Cancelled);
         }
-        if let Some((plugin, spec)) = find_plugin_tool(&self.plugins, tool_name) {
+        let plugins = self.plugins.clone();
+        let name_owned = tool_name.to_string();
+        if let Ok(Some((plugin, spec))) =
+            tokio::task::spawn_blocking(move || find_plugin_tool(&plugins, &name_owned)).await
+        {
             return self
                 .invoke_plugin_tool(&plugin, &spec, args, cancel)
                 .await;
@@ -183,8 +191,14 @@ impl DbChatPorts {
         } else {
             spec.handler.as_str()
         };
-        let config = serde_json::to_value(self.plugins.config_values(&manifest.id))
-            .unwrap_or(Value::Object(Map::new()));
+        let plugins = self.plugins.clone();
+        let mid_owned = manifest.id.clone();
+        let config = tokio::task::spawn_blocking(move || {
+            serde_json::to_value(plugins.config_values(&mid_owned))
+                .unwrap_or(Value::Object(Map::new()))
+        })
+        .await
+        .unwrap_or(Value::Object(Map::new()));
         let exec_flow = self.trace.flow.begin_meta(
             flow_modules::TOOLS,
             flow_modules::RUNTIME,

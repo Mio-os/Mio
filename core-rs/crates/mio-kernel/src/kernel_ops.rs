@@ -17,7 +17,12 @@ impl AgentKernel {
             .run_blocking(|db| db.list_mcp_servers())
             .await
             .unwrap_or_default();
-        servers.extend(self.plugins.enabled_plugin_mcp_servers());
+        let plugins = self.plugins.clone();
+        if let Ok(plugin_servers) =
+            tokio::task::spawn_blocking(move || plugins.enabled_plugin_mcp_servers()).await
+        {
+            servers.extend(plugin_servers);
+        }
 
         let filter_all = server_ids.is_empty();
         let active_ids: std::collections::HashSet<String> = servers
@@ -87,11 +92,13 @@ impl AgentKernel {
     }
 
     pub async fn compute_storage_stats(&self) -> Result<mio_model::StorageStats, String> {
-        let media = self.media.storage_summary();
-        let (doc_count, doc_bytes) = self.attachments.storage_totals();
+        let media = self.media.clone();
+        let attachments = self.attachments.clone();
         self.db
             .run_blocking(move |db| {
-                db.compute_storage_stats(media.count, media.local_bytes, doc_count, doc_bytes)
+                let media_sum = media.storage_summary();
+                let (doc_count, doc_bytes) = attachments.storage_totals();
+                db.compute_storage_stats(media_sum.count, media_sum.local_bytes, doc_count, doc_bytes)
             })
             .await
             .map_err(|e| e.to_string())
@@ -283,16 +290,21 @@ impl AgentKernel {
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or("unknown");
-        let perms = self
-            .plugins
-            .list()
-            .into_iter()
-            .find_map(|p| {
-                p.manifest
-                    .filter(|m| m.id == plugin_id)
-                    .map(|m| m.permissions)
-            })
-            .unwrap_or_default();
+        let plugin_id_owned = plugin_id.to_string();
+        let plugins = self.plugins.clone();
+        let perms = tokio::task::spawn_blocking(move || {
+            plugins
+                .list()
+                .into_iter()
+                .find_map(|p| {
+                    p.manifest
+                        .filter(|m| m.id == plugin_id_owned)
+                        .map(|m| m.permissions)
+                })
+                .unwrap_or_default()
+        })
+        .await
+        .unwrap_or_default();
         crate::plugin_bridge::invoke_plugin_with_tracking(
             &self.plugins,
             &self.plugin_runtime.quickjs,

@@ -8,11 +8,14 @@ use crate::host_bridge::{
     granted_bridge_names, safe_plugin_entry, PluginHostDispatcher, StandalonePluginDispatcher,
 };
 use crate::preamble::MIO_JS_PREAMBLE;
+use crate::quickjs_helpers::{
+    compute_fingerprint, format_js_error, is_forbidden_handler_name, spawn_cancel_watchdog,
+    IsolateRunGuard,
+};
 use crate::web_polyfills::WEB_API_POLYFILLS;
 use rquickjs::function::Async as JsAsync;
 use rquickjs::{AsyncContext, AsyncRuntime, Function, Promise};
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -659,136 +662,6 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
             Err(err)
         }
     }
-}
-
-struct IsolateRunGuard {
-    abort_flag: Arc<AtomicBool>,
-    deadline_rel_ms: Arc<AtomicU64>,
-    watchdog_done: Arc<AtomicBool>,
-    watchdog: Option<tokio::task::JoinHandle<()>>,
-    disarmed: bool,
-}
-
-impl IsolateRunGuard {
-    fn new(
-        abort_flag: Arc<AtomicBool>,
-        deadline_rel_ms: Arc<AtomicU64>,
-        watchdog_done: Arc<AtomicBool>,
-        watchdog: tokio::task::JoinHandle<()>,
-    ) -> Self {
-        Self {
-            abort_flag,
-            deadline_rel_ms,
-            watchdog_done,
-            watchdog: Some(watchdog),
-            disarmed: false,
-        }
-    }
-
-    fn disarm(mut self) {
-        self.disarmed = true;
-        self.watchdog_done.store(true, Ordering::Relaxed);
-        if let Some(handle) = self.watchdog.take() {
-            handle.abort();
-        }
-        self.deadline_rel_ms.store(u64::MAX, Ordering::Relaxed);
-    }
-}
-
-impl Drop for IsolateRunGuard {
-    fn drop(&mut self) {
-        self.watchdog_done.store(true, Ordering::Relaxed);
-        if let Some(handle) = self.watchdog.take() {
-            handle.abort();
-        }
-        if !self.disarmed {
-            self.abort_flag.store(true, Ordering::Relaxed);
-            self.deadline_rel_ms.store(u64::MAX, Ordering::Relaxed);
-        }
-    }
-}
-
-fn spawn_cancel_watchdog(
-    cancel: CancellationToken,
-    watchdog_done: Arc<AtomicBool>,
-    cancelled: Arc<AtomicBool>,
-    abort_flag: Arc<AtomicBool>,
-) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        cancel.cancelled().await;
-        if !watchdog_done.load(Ordering::Relaxed) {
-            cancelled.store(true, Ordering::Relaxed);
-            abort_flag.store(true, Ordering::Relaxed);
-        }
-    })
-}
-
-fn is_forbidden_handler_name(name: &str) -> bool {
-    let trimmed = name.trim();
-    trimmed.is_empty()
-        || matches!(
-            trimmed,
-            "__proto__"
-                | "constructor"
-                | "prototype"
-                | "toString"
-                | "valueOf"
-                | "hasOwnProperty"
-                | "isPrototypeOf"
-                | "propertyIsEnumerable"
-                | "toLocaleString"
-                | "eval"
-                | "Function"
-                | "globalThis"
-                | "mio"
-                | "__mio_call"
-                | "__mio_call_raw"
-                | "__mio_has"
-                | "__mio_builtin_globals"
-        )
-}
-
-fn compute_fingerprint(script: &str, granted: &BTreeSet<String>, permissions: &[String]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(script.as_bytes());
-    hasher.update(b"\0");
-    for g in granted {
-        hasher.update(g.as_bytes());
-        hasher.update(b",");
-    }
-    // 同时把规范化后的细粒度权限列表纳入指纹：避免 `http` 降权为 `http:a.com` 时命中旧 Isolate 闭包缓存
-    hasher.update(b"\0");
-    let normalized_perms: BTreeSet<String> = permissions
-        .iter()
-        .map(|p| p.trim().to_ascii_lowercase())
-        .filter(|p| !p.is_empty())
-        .collect();
-    for p in normalized_perms {
-        hasher.update(p.as_bytes());
-        hasher.update(b",");
-    }
-    format!("{:x}", hasher.finalize())
-}
-
-fn format_js_error(ctx: &rquickjs::Ctx<'_>, prefix: &str, err: rquickjs::Error) -> String {
-    if matches!(err, rquickjs::Error::Exception) {
-        let exc = ctx.catch();
-        if let Some(obj) = exc.as_object() {
-            let msg: String = obj.get("message").unwrap_or_default();
-            let stack: String = obj.get("stack").unwrap_or_default();
-            if !msg.is_empty() {
-                return if stack.is_empty() {
-                    format!("{prefix}：{msg}")
-                } else {
-                    format!("{prefix}：{msg} ({})", stack.lines().next().unwrap_or(""))
-                };
-            }
-        }
-        if let Ok(s) = exc.get::<String>() {
-            return format!("{prefix}：{s}");
-        }
-    }
-    format!("{prefix}：{err}")
 }
 
 #[cfg(test)]
