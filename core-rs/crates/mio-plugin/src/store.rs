@@ -435,16 +435,19 @@ impl PluginStore {
             }
         }
 
-        // 先拷贝到同目录临时 .installing 目录，成功后再替换目标，杜绝源目标相同或拷贝半途失败时删毁插件
-        let install_tmp = self.staging_root.join(format!(".install_{}", Uuid::new_v4()));
+        // 先拷贝到同目录隐藏临时 `.install_*` 目录，再把旧版本挪至 `.backup_*` 后原子换位，
+        // 杜绝源目标相同或落盘失败时删毁既有已装插件。
+        let install_tmp = self.root.join(format!(".install_{}", Uuid::new_v4()));
+        let backup_dir = self.root.join(format!(".backup_{}", Uuid::new_v4()));
         if let Err(e) = copy_dir_recursive(&canon_target, &install_tmp) {
             let _ = fs::remove_dir_all(&install_tmp);
             return Err(e);
         }
-        if target_dir.exists() {
-            if let Err(e) = fs::remove_dir_all(&target_dir) {
+        let had_prev = fs::symlink_metadata(&target_dir).is_ok();
+        if had_prev {
+            if let Err(e) = fs::rename(&target_dir, &backup_dir) {
                 let _ = fs::remove_dir_all(&install_tmp);
-                return Err(e.to_string());
+                return Err(format!("备份旧版插件目录失败：{e}"));
             }
         }
         if let Err(e) = fs::rename(&install_tmp, &target_dir).or_else(|_| {
@@ -453,7 +456,19 @@ impl PluginStore {
             Ok::<(), String>(())
         }) {
             let _ = fs::remove_dir_all(&install_tmp);
+            if had_prev {
+                let _ = fs::rename(&backup_dir, &target_dir);
+            }
             return Err(e);
+        }
+        if had_prev {
+            if let Ok(m) = fs::symlink_metadata(&backup_dir) {
+                if m.file_type().is_symlink() {
+                    let _ = fs::remove_file(&backup_dir).or_else(|_| fs::remove_dir(&backup_dir));
+                } else {
+                    let _ = fs::remove_dir_all(&backup_dir);
+                }
+            }
         }
         if remove_source {
             // 仅允许清理 staging_root 下的暂存目录，严防任意宿主机路径被删
@@ -517,18 +532,26 @@ impl PluginStore {
     pub fn uninstall(&self, id: &str) -> Result<bool, String> {
         validate_plugin_id(id)?;
         let dir = self.root.join(id);
-        let is_real_dir = fs::symlink_metadata(&dir)
-            .map(|m| m.file_type().is_dir())
-            .unwrap_or(false);
-        if is_real_dir {
-            fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
-        }
+        let removed = match fs::symlink_metadata(&dir) {
+            Ok(m) if m.file_type().is_symlink() => {
+                fs::remove_file(&dir)
+                    .or_else(|_| fs::remove_dir(&dir))
+                    .map_err(|e| e.to_string())?;
+                true
+            }
+            Ok(m) if m.file_type().is_dir() => {
+                fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+                true
+            }
+            _ => false,
+        };
         let data_dir = self.data_root.join(id);
-        if fs::symlink_metadata(&data_dir)
-            .map(|m| m.file_type().is_dir())
-            .unwrap_or(false)
-        {
-            let _ = fs::remove_dir_all(&data_dir);
+        if let Ok(m) = fs::symlink_metadata(&data_dir) {
+            if m.file_type().is_symlink() {
+                let _ = fs::remove_file(&data_dir).or_else(|_| fs::remove_dir(&data_dir));
+            } else if m.file_type().is_dir() {
+                let _ = fs::remove_dir_all(&data_dir);
+            }
         }
         let mut guard = self.state_lock.lock().expect("plugin lock poisoned");
         guard.remove(id);
@@ -539,7 +562,7 @@ impl PluginStore {
         if let Ok(mut rt) = self.runtime_lock.lock() {
             rt.remove(id);
         }
-        Ok(is_real_dir)
+        Ok(removed)
     }
 
     fn raw_config_values(&self, id: &str) -> HashMap<String, String> {
