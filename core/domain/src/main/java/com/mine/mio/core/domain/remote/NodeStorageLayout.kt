@@ -1,5 +1,6 @@
 package com.mine.mio.core.domain.remote
 
+import com.mine.mio.core.model.deleteTreeNoFollow
 import java.io.File
 
 /**
@@ -29,10 +30,10 @@ class NodeStorageLayout(
         val normalized = normalizeNodeId(nodeId)
         if (normalized == LOCAL_SERVER_NODE_ID) return
         val safe = safeNodeId(normalized)
-        runCatching { nodeCacheDir(normalized).deleteRecursively() }
-        runCatching { nodeFilesDir(normalized).deleteRecursively() }
+        runCatching { deleteTreeNoFollow(nodeCacheDir(normalized)) }
+        runCatching { deleteTreeNoFollow(nodeFilesDir(normalized)) }
         for (legacyPrefix in LEGACY_REMOTE_CACHE_DIRS) {
-            runCatching { File(cacheRoot, "$legacyPrefix/$safe").deleteRecursively() }
+            runCatching { deleteTreeNoFollow(File(cacheRoot, "$legacyPrefix/$safe")) }
         }
     }
 

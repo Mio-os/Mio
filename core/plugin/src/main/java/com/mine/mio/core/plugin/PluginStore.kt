@@ -1,5 +1,6 @@
 package com.mine.mio.core.plugin
 
+import com.mine.mio.core.model.deleteTreeNoFollow
 import java.io.File
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonElement
@@ -22,7 +23,7 @@ interface PluginStore {
         confirmHighRisk: Boolean = false,
     ): PluginManifest
     fun cancelStaged(staged: StagedPlugin) {
-        if (!staged.keepSource) staged.stagingDir.deleteRecursively()
+        if (!staged.keepSource) deleteTreeNoFollow(staged.stagingDir)
     }
     suspend fun setEnabled(id: String, enabled: Boolean)
     suspend fun setUiEnabled(id: String, enabled: Boolean)

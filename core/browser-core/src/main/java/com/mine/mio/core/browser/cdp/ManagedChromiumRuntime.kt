@@ -1,6 +1,7 @@
 package com.mine.mio.core.browser.cdp
 
 import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.model.deleteTreeNoFollow
 import com.mine.mio.core.model.log.MineLog
 import java.io.BufferedInputStream
 import java.io.File
@@ -150,11 +151,11 @@ class ManagedChromiumRuntime(
                 )
             }
 
-            staging.deleteRecursively()
+            deleteTreeNoFollow(staging)
             extractZipSafely(tmpZip, staging)
             val extractedRoot = staging.listFiles()?.singleOrNull { it.isDirectory } ?: staging
             installDir.parentFile?.mkdirs()
-            if (installDir.exists()) installDir.deleteRecursively()
+            if (installDir.exists()) deleteTreeNoFollow(installDir)
             if (!extractedRoot.renameTo(installDir)) {
                 extractedRoot.copyRecursively(installDir, overwrite = true)
             }
@@ -171,7 +172,7 @@ class ManagedChromiumRuntime(
             throw e
         } finally {
             tmpZip.delete()
-            staging.deleteRecursively()
+            deleteTreeNoFollow(staging)
         }
     }
 

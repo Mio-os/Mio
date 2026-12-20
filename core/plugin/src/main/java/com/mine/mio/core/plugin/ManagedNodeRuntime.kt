@@ -1,6 +1,7 @@
 package com.mine.mio.core.plugin
 
 import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.model.deleteTreeNoFollow
 import com.mine.mio.core.model.log.MineLog
 import java.io.File
 import java.io.FileOutputStream
@@ -146,7 +147,7 @@ class ManagedNodeRuntime(
                 )
             }
 
-            stagingDir.deleteRecursively()
+            deleteTreeNoFollow(stagingDir)
             if (spec.isZip) {
                 NodeArchiveExtractor.extractZip(tmpArchive, stagingDir)
             } else {
@@ -162,10 +163,10 @@ class ManagedNodeRuntime(
                 throw PluginSandboxException("解压后的 Node.js 校验失败（版本：${ver ?: "无法执行"}）")
             }
 
-            installDir.deleteRecursively()
+            deleteTreeNoFollow(installDir)
             if (!stagingDir.renameTo(installDir)) {
                 stagingDir.copyRecursively(installDir, overwrite = true)
-                stagingDir.deleteRecursively()
+                deleteTreeNoFollow(stagingDir)
             }
             val finalBin = findNodeExecutable(installDir)
                 ?: throw PluginSandboxException("Node.js 安装落地后未找到可执行文件")
@@ -181,7 +182,7 @@ class ManagedNodeRuntime(
             throw wrapped
         } finally {
             tmpArchive.delete()
-            stagingDir.deleteRecursively()
+            deleteTreeNoFollow(stagingDir)
         }
     }
 
