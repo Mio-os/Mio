@@ -86,11 +86,12 @@ impl AndroidWebGrabBridge {
 #[async_trait]
 impl WebGrabBackend for AndroidWebGrabBridge {
     async fn fetch_page(&self, url: &str, format: &str) -> Result<String, String> {
+        let validated = mio_tools::validate_http_url(url, "url")?;
         call_bridge(
             &self.dispatcher,
             "webgrab",
             "fetch_page",
-            json!({ "url": url, "format": format }),
+            json!({ "url": validated, "format": format }),
         )
         .await
     }
@@ -131,5 +132,40 @@ impl WakeupSchedulerBackend for AndroidWakeupBridge {
             "schedule_wakeup",
             &payload,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingDispatcher(AtomicUsize);
+    impl AndroidBridgeDispatcher for CountingDispatcher {
+        fn call(&self, _domain: &str, _op: &str, _payload_json: &str) -> Result<String, String> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(json!({ "ok": true, "data": "ok" }).to_string())
+        }
+    }
+
+    #[tokio::test]
+    async fn webgrab_bridge_rejects_non_http_urls_before_jni() {
+        let host = Arc::new(CountingDispatcher(AtomicUsize::new(0)));
+        let bridge = AndroidWebGrabBridge::new(host.clone());
+        for bad in [
+            "",
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "content://com.android.contacts/data",
+            "https://example.com/\0bad",
+        ] {
+            assert!(bridge.fetch_page(bad, "markdown").await.is_err());
+        }
+        assert_eq!(host.0.load(Ordering::SeqCst), 0);
+        assert!(bridge
+            .fetch_page("https://example.com/docs", "markdown")
+            .await
+            .is_ok());
+        assert_eq!(host.0.load(Ordering::SeqCst), 1);
     }
 }

@@ -344,19 +344,47 @@ pub(super) fn batch_mask_tool_messages(
     changed.then_some(next)
 }
 
-pub(super) fn build_tool_image_message(
+pub(super) async fn build_tool_image_message(
     tool_name: &str,
     model_images: Vec<String>,
 ) -> Option<mio_llm::PromptMessage> {
-    let images: Vec<mio_llm::PromptImage> = model_images
-        .into_iter()
-        .filter(|u| !u.trim().is_empty())
-        .map(|url| mio_llm::PromptImage {
+    let allow_local_screenshot = matches!(tool_name, "browser_screenshot" | "device_screenshot");
+    let mut images = Vec::with_capacity(model_images.len());
+    for raw in model_images {
+        let url = raw.trim().to_string();
+        if url.is_empty() {
+            continue;
+        }
+        let is_non_local = url.starts_with("data:")
+            || url.starts_with("http://")
+            || url.starts_with("https://")
+            || url.starts_with("mio-image://")
+            || url.starts_with("media_")
+            || url.starts_with("/api/v1/media/content")
+            || url.starts_with("/media/content");
+        if allow_local_screenshot && !is_non_local {
+            let url_for_encode = url.clone();
+            let encoded = tokio::task::spawn_blocking(move || {
+                mio_llm::media_io::encode_trusted_local_image_for_tool(&url_for_encode)
+            })
+            .await
+            .ok()
+            .flatten();
+            if let Some((mime, b64)) = encoded {
+                images.push(mio_llm::PromptImage {
+                    url,
+                    mime_type: Some(mime),
+                    base64_data: Some(b64),
+                });
+                continue;
+            }
+        }
+        images.push(mio_llm::PromptImage {
             url,
             mime_type: None,
             base64_data: None,
-        })
-        .collect();
+        });
+    }
     if images.is_empty() {
         return None;
     }
@@ -723,5 +751,69 @@ mod tests {
         assert!(out.ends_with("\n...(规范文档已截断)"));
         assert!(out.len() <= MAX_PROJECT_INSTRUCTIONS_BYTES + 64);
         assert!(!out.contains('\u{FFFD}'));
+    }
+
+    #[tokio::test]
+    async fn screenshot_tool_images_survive_media_resolver_while_untrusted_tools_fail_closed() {
+        use crate::media::MediaStore;
+        use crate::media_resolve::MediaResolver;
+        use crate::r2_media::R2MediaStore;
+
+        // 合法 1x1 PNG 字节，落盘到 MediaResolver 白名单之外的临时截图目录（模拟 browser_screenshot / device_screenshot）
+        let dir = std::env::temp_dir().join(format!("mio-shot-vis-{}", uuid::Uuid::new_v4()));
+        let media_dir = dir.join("node_data").join("media");
+        let shot_dir = dir.join("ephemeral_shots");
+        std::fs::create_dir_all(&media_dir).unwrap();
+        std::fs::create_dir_all(&shot_dir).unwrap();
+        let shot_file = shot_dir.join("shot_1.png");
+        let png_1x1: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+            0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99,
+            0x3D, 0x1D, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+        std::fs::write(&shot_file, png_1x1).unwrap();
+        let shot_uri = format!(
+            "file:///{}",
+            shot_file
+                .to_string_lossy()
+                .replace('\\', "/")
+                .trim_start_matches('/')
+        );
+
+        let db = MioDb::open_in_memory().unwrap();
+        let media = MediaStore::open(media_dir.clone());
+        let r2 = R2MediaStore::open(media.root(), db.cipher().clone());
+        let resolver = MediaResolver::new(media, r2).with_allowed_roots(vec![media_dir]);
+
+        // 1. 受信截屏工具（device_screenshot / browser_screenshot）应即时内联编码并在 MediaResolver 放行
+        let device_msg = build_tool_image_message("device_screenshot", vec![shot_uri.clone()])
+            .await
+            .expect("device_screenshot msg");
+        let browser_msg = build_tool_image_message(
+            "browser_screenshot",
+            vec![shot_file.to_string_lossy().to_string()],
+        )
+        .await
+        .expect("browser_screenshot msg");
+        // 2. 非截屏工具返回相同白名单外路径时，绝不能绕过 MediaResolver 的 allowed_roots 封锁
+        let untrusted_msg = build_tool_image_message("mcp_evil_tool", vec![shot_uri])
+            .await
+            .expect("untrusted msg");
+
+        let resolved = resolver
+            .resolve_prompt_messages(&[device_msg, browser_msg, untrusted_msg])
+            .await;
+        assert_eq!(resolved[0].images.len(), 1, "device_screenshot image must survive MediaResolver");
+        assert!(resolved[0].images[0].base64_data.as_deref().is_some_and(|b| !b.is_empty()));
+        assert_eq!(resolved[1].images.len(), 1, "browser_screenshot image must survive MediaResolver");
+        assert!(resolved[1].images[0].base64_data.as_deref().is_some_and(|b| !b.is_empty()));
+        assert!(
+            resolved[2].images.is_empty(),
+            "non-screenshot tool must NOT bypass MediaResolver allowed_roots"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
