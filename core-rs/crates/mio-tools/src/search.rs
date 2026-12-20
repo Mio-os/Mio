@@ -22,6 +22,10 @@ use std::time::SystemTime;
 
 const DEFAULT_HEAD_LIMIT: usize = 200;
 const MAX_GREP_FILE_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_GREP_PATTERN_BYTES: usize = 2048;
+const MAX_GREP_REGEX_SIZE_BYTES: usize = 1024 * 1024;
+const MAX_GLOB_VISITED_FILES: usize = 200_000;
+const MAX_GLOB_HITS: usize = 50_000;
 pub(crate) const MAX_GREP_LINE_CHARS: usize = 500;
 
 // ---- workenv_glob（基于 ripgrep 同源 ignore + globset，带权限报错透传与特权桥回退）----
@@ -58,6 +62,9 @@ impl Tool for WorkEnvGlobTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.cancel.is_cancelled() {
+            return ToolResult::err("搜索已取消。");
+        }
         let Some(pattern) = arg_str(args, "pattern") else {
             return ToolResult::err("缺少模式参数 pattern。");
         };
@@ -80,6 +87,7 @@ impl Tool for WorkEnvGlobTool {
         let root = ctx.workspace_root.clone();
         let start_bg = start_dir.clone();
         let matcher_bg = matcher.clone();
+        let cancel_bg = ctx.cancel.clone();
 
         let local = tokio::task::spawn_blocking(move || -> Result<GlobOutcome, String> {
             let meta = fs::metadata(&start_bg)
@@ -99,7 +107,15 @@ impl Tool for WorkEnvGlobTool {
             let mut io_errors = 0usize;
             let mut first_err: Option<String> = None;
             let mut visited_files = 0usize;
+            let mut ticks = 0usize;
             for entry_res in walker.build() {
+                ticks += 1;
+                if ticks & 63 == 0 && cancel_bg.is_cancelled() {
+                    return Err("搜索已取消。".to_string());
+                }
+                if visited_files >= MAX_GLOB_VISITED_FILES || hits.len() >= MAX_GLOB_HITS {
+                    break;
+                }
                 let entry = match entry_res {
                     Ok(e) => e,
                     Err(e) => {
@@ -238,9 +254,19 @@ impl Tool for WorkEnvGrepTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.cancel.is_cancelled() {
+            return ToolResult::err("搜索已取消。");
+        }
         let Some(pattern) = arg_str(args, "pattern") else {
             return ToolResult::err("缺少搜索参数 pattern。");
         };
+        if pattern.len() > MAX_GREP_PATTERN_BYTES {
+            return ToolResult::err(format!(
+                "搜索模式过长（{} 字节，上限 {} 字节）。",
+                pattern.len(),
+                MAX_GREP_PATTERN_BYTES
+            ));
+        }
         let rel = arg_str(args, "path").unwrap_or("");
         let start = match resolve_tool_path(ctx, rel) {
             Ok(p) => p,
@@ -290,6 +316,8 @@ impl Tool for WorkEnvGrepTool {
             .case_insensitive(ignore_case)
             .multi_line(multiline)
             .dot_matches_new_line(multiline)
+            .size_limit(MAX_GREP_REGEX_SIZE_BYTES)
+            .dfa_size_limit(MAX_GREP_REGEX_SIZE_BYTES)
             .build()
         {
             Ok(r) => r,
@@ -301,9 +329,10 @@ impl Tool for WorkEnvGrepTool {
         let rx_bg = rx.clone();
         let glob_bg = glob_matcher.clone();
         let cfg_bg = cfg.clone();
+        let cancel_bg = ctx.cancel.clone();
 
         let local = tokio::task::spawn_blocking(move || -> Result<GrepOutcome, String> {
-            run_local_grep(&start_bg, &root, &rx_bg, glob_bg.as_ref(), &cfg_bg)
+            run_local_grep(&start_bg, &root, &rx_bg, glob_bg.as_ref(), &cfg_bg, &cancel_bg)
         })
         .await;
 
@@ -355,6 +384,7 @@ fn run_local_grep(
     rx: &Regex,
     glob_matcher: Option<&GlobMatcher>,
     cfg: &GrepConfig,
+    cancel: &tokio_util::sync::CancellationToken,
 ) -> Result<GrepOutcome, String> {
     let meta = fs::metadata(start)
         .map_err(|e| format!("无法访问搜索路径：{}（{e}）", start.display()))?;
@@ -398,7 +428,12 @@ fn run_local_grep(
         .git_exclude(!cfg.no_ignore)
         .filter_entry(|e| e.file_name().to_str() != Some(".git"));
 
+    let mut ticks = 0usize;
     for entry_res in walker.build() {
+        ticks += 1;
+        if ticks & 63 == 0 && cancel.is_cancelled() {
+            return Err("搜索已取消。".to_string());
+        }
         if out.results.len() >= collect_cap {
             break;
         }
@@ -463,4 +498,43 @@ fn read_grep_text_bounded(path: &Path, max_bytes: u64) -> std::io::Result<Option
     String::from_utf8(raw)
         .map(Some)
         .map_err(|e| std::io::Error::new(ErrorKind::InvalidData, e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio_util::sync::CancellationToken;
+
+    #[tokio::test]
+    async fn grep_and_glob_respect_cancellation_and_pattern_caps() {
+        let dir = std::env::temp_dir().join(format!("mio-search-test-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let ctx = ToolCallContext {
+            workspace_root: dir.clone(),
+            cancel,
+            ..ToolCallContext::default()
+        };
+        let mut glob_args = Map::new();
+        glob_args.insert("pattern".into(), Value::String("*".into()));
+        let g = WorkEnvGlobTool.invoke(&glob_args, &ctx).await;
+        assert!(g.is_error && g.text.contains("取消"));
+
+        let mut grep_args = Map::new();
+        grep_args.insert("pattern".into(), Value::String("abc".into()));
+        let r = WorkEnvGrepTool.invoke(&grep_args, &ctx).await;
+        assert!(r.is_error && r.text.contains("取消"));
+
+        // 超长正则模式必须被前置拒绝
+        let live_ctx = ToolCallContext {
+            workspace_root: dir.clone(),
+            ..ToolCallContext::default()
+        };
+        let mut huge_args = Map::new();
+        huge_args.insert("pattern".into(), Value::String("a".repeat(MAX_GREP_PATTERN_BYTES + 1)));
+        let huge = WorkEnvGrepTool.invoke(&huge_args, &live_ctx).await;
+        assert!(huge.is_error && huge.text.contains("过长"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
