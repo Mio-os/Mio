@@ -134,16 +134,29 @@ impl SkillStore {
             return Ok(false);
         }
         let target = resolve_safe_path(&base, rel_path)?;
-        if target == base || fs::symlink_metadata(&target).is_err() {
+        if target == base {
             return Ok(false);
         }
-        if fs::symlink_metadata(&target)
-            .map(|m| m.file_type().is_dir())
-            .unwrap_or(false)
-        {
-            fs::remove_dir_all(target).map_err(|e| e.to_string())?;
+        let meta = match fs::symlink_metadata(&target) {
+            Ok(m) => m,
+            Err(_) => return Ok(false),
+        };
+        let ft = meta.file_type();
+        if ft.is_symlink() {
+            #[cfg(windows)]
+            {
+                if let Err(file_err) = fs::remove_file(&target) {
+                    fs::remove_dir(&target).map_err(|_| file_err.to_string())?;
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                fs::remove_file(&target).map_err(|e| e.to_string())?;
+            }
+        } else if ft.is_dir() {
+            fs::remove_dir_all(&target).map_err(|e| e.to_string())?;
         } else {
-            fs::remove_file(target).map_err(|e| e.to_string())?;
+            fs::remove_file(&target).map_err(|e| e.to_string())?;
         }
         Ok(true)
     }
@@ -163,10 +176,26 @@ impl SkillStore {
     pub fn delete(&self, name: &str) -> Result<bool, String> {
         let safe = sanitize_skill_name(name)?;
         let dir = self.root.join(&safe);
-        if !dir.exists() {
+        let Ok(meta) = fs::symlink_metadata(&dir) else {
             return Ok(false);
+        };
+        let ft = meta.file_type();
+        if ft.is_symlink() {
+            #[cfg(windows)]
+            {
+                if let Err(file_err) = fs::remove_file(&dir) {
+                    fs::remove_dir(&dir).map_err(|_| file_err.to_string())?;
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                fs::remove_file(&dir).map_err(|e| e.to_string())?;
+            }
+        } else if ft.is_dir() {
+            fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
+        } else {
+            fs::remove_file(&dir).map_err(|e| e.to_string())?;
         }
-        fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
         Ok(true)
     }
 
@@ -340,6 +369,9 @@ mod tests {
 
         let text = store.read_text("audit-skill", "SKILL.md").unwrap();
         assert_eq!(text.len(), MAX_SKILL_TEXT_BYTES);
+
+        assert!(!store.delete_entry("audit-skill", ".").unwrap());
+        assert!(dir.join("audit-skill").is_dir());
 
         let _ = fs::remove_dir_all(&dir);
     }
