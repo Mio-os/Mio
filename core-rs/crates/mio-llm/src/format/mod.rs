@@ -199,12 +199,25 @@ impl StreamDriver {
             }
         }
 
-        // 工具开始行必须晚于本帧正文/思考增量，且每个调用只发一次。
-        for acc in self.tool_calls_acc.values_mut() {
+        // 工具开始行与参数增量必须晚于本帧正文/思考增量，且按字节偏移 O(delta) 透出、流期绝不做 JSON.parse。
+        for (&idx, acc) in self.tool_calls_acc.iter_mut() {
             if let Some(name) = acc.name.as_ref().filter(|n| !n.is_empty()) {
                 if !acc.start_emitted {
                     acc.start_emitted = true;
-                    out.push(ChatStreamEvent::ToolCallStart(name.clone()));
+                    out.push(ChatStreamEvent::ToolCallStart {
+                        index: idx,
+                        id: acc.id.clone(),
+                        name: name.clone(),
+                    });
+                }
+                if acc.arguments.len() > acc.emitted_args_len {
+                    let delta = acc.arguments[acc.emitted_args_len..].to_string();
+                    acc.emitted_args_len = acc.arguments.len();
+                    out.push(ChatStreamEvent::ToolCallArgsDelta {
+                        index: idx,
+                        id: acc.id.clone(),
+                        delta,
+                    });
                 }
             }
         }

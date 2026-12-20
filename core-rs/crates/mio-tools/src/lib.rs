@@ -54,8 +54,9 @@ pub use checkpoint::{
 };
 pub use descriptors::{
     builtin_group_summary, descriptor_for_tool, group_descriptor, infer_default_catalog_meta,
-    tool_invalidate_scopes, tool_timeout_class, ToolDescriptor, ToolExposureTier,
-    ToolGroupDescriptor, ToolTimeoutClass, TOOL_DESCRIPTORS, TOOL_GROUPS,
+    tool_invalidate_scopes, tool_occupancy, tool_resource_lock, tool_timeout_class, ToolDescriptor,
+    ToolExposureTier, ToolGroupDescriptor, ToolOccupancy, ToolResourceLock, ToolTimeoutClass,
+    TOOL_DESCRIPTORS, TOOL_GROUPS,
 };
 pub use policy::{
     resolve_tool_visibility, DeferredToolInfo, ToolAccessPolicy, ToolSourceKind,

@@ -105,6 +105,8 @@ pub struct ToolResult {
     pub model_images: Vec<String>,
     pub mcp_app: Option<mio_model::ChatMessagePart>,
     pub required_receipt_id: Option<String>,
+    /// 若本次调用已转为后台托管（如 Shell 超时转后台/显式后台/视频或 ComfyUI 异步任务），携带对应 `job_id` 供工具卡标 `BACKGROUNDED` 及终态原地回填。
+    pub background_job_id: Option<String>,
 }
 
 impl ToolResult {
@@ -116,6 +118,7 @@ impl ToolResult {
             model_images: Vec::new(),
             mcp_app: None,
             required_receipt_id: None,
+            background_job_id: None,
         }
     }
 
@@ -131,6 +134,7 @@ impl ToolResult {
             model_images: Vec::new(),
             mcp_app: None,
             required_receipt_id: None,
+            background_job_id: None,
         }
     }
 
@@ -149,6 +153,11 @@ impl ToolResult {
         self
     }
 
+    pub fn with_background_job(mut self, job_id: impl Into<String>) -> Self {
+        self.background_job_id = Some(job_id.into());
+        self
+    }
+
     pub fn err(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
@@ -157,6 +166,7 @@ impl ToolResult {
             model_images: Vec::new(),
             mcp_app: None,
             required_receipt_id: None,
+            background_job_id: None,
         }
     }
 }

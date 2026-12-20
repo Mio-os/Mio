@@ -16,6 +16,8 @@ pub enum PartPatch {
         #[serde(skip_serializing_if = "Option::is_none")]
         finished_at: Option<i64>,
     },
+    #[serde(rename = "append_tool_arguments", rename_all = "camelCase")]
+    AppendToolArguments { index: usize, delta: String },
     #[serde(rename = "append_part", rename_all = "camelCase")]
     AppendPart { part: ChatMessagePart },
     #[serde(rename = "replace_part", rename_all = "camelCase")]
@@ -120,6 +122,11 @@ impl PartPatchCodec {
                         }
                     }
                 }
+                PartPatch::AppendToolArguments { index, delta } => {
+                    if let Some(ChatMessagePart::Tool { arguments, .. }) = parts.get_mut(*index) {
+                        arguments.push_str(delta);
+                    }
+                }
             }
         }
     }
@@ -214,6 +221,30 @@ fn append_merged(acc: &mut Vec<PartPatch>, incoming: PartPatch) {
                 *finished_at = f2;
             }
         }
+        (
+            Some(PartPatch::AppendToolArguments {
+                index: idx1,
+                delta: d1,
+            }),
+            PartPatch::AppendToolArguments {
+                index: idx2,
+                delta: d2,
+            },
+        ) if *idx1 == idx2 => {
+            d1.push_str(&d2);
+        }
+        (
+            Some(PartPatch::ReplacePart {
+                index: idx1,
+                part: ChatMessagePart::Tool { arguments, .. },
+            }),
+            PartPatch::AppendToolArguments {
+                index: idx2,
+                delta,
+            },
+        ) if *idx1 == idx2 => {
+            arguments.push_str(&delta);
+        }
         (_, other) => acc.push(other),
     }
 }
@@ -246,6 +277,42 @@ fn diff_single_part(index: usize, old_part: &ChatMessagePart, new_part: &ChatMes
             delta: new[old.len()..].to_string(),
             finished_at: (*f2 != *f1).then_some(*f2).flatten(),
         },
+        (
+            ChatMessagePart::Tool {
+                name: n1,
+                content: c1,
+                arguments: a1,
+                running: r1,
+                tool_call_id: id1,
+                thought_signature: s1,
+                status: st1,
+                job_id: j1,
+            },
+            ChatMessagePart::Tool {
+                name: n2,
+                content: c2,
+                arguments: a2,
+                running: r2,
+                tool_call_id: id2,
+                thought_signature: s2,
+                status: st2,
+                job_id: j2,
+            },
+        ) if n1 == n2
+            && c1 == c2
+            && r1 == r2
+            && id1 == id2
+            && s1 == s2
+            && st1 == st2
+            && j1 == j2
+            && a2.starts_with(a1.as_str())
+            && a2.len() > a1.len() =>
+        {
+            PartPatch::AppendToolArguments {
+                index,
+                delta: a2[a1.len()..].to_string(),
+            }
+        }
         _ => PartPatch::ReplacePart {
             index,
             part: new_part.clone(),

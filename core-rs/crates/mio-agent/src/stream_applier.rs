@@ -1,6 +1,7 @@
 use crate::search_report::{canonicalize_search_report, merge_search_reports};
 use mio_llm::{BlockKind, ChatStreamEvent, NativeBlock, PromptMessage, TokenUsage, ToolCall};
 use mio_model::{ChatMessagePart, GenerationStats, PartPatch, ProviderType, WireTokenUsage};
+use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const LIVE_STATS_THROTTLE_MS: i64 = 150;
@@ -11,10 +12,10 @@ pub const LIVE_STATS_THROTTLE_MS: i64 = 150;
 /// - 记录每步局部切片，保证多步工具调用向 Claude/DeepSeek/Responses 完整回放思考签名与块序。
 #[derive(Debug)]
 pub struct RoundStreamApplier {
-    parts: Vec<ChatMessagePart>,
+    pub(crate) parts: Vec<ChatMessagePart>,
     texts: Vec<String>,
     thinking: String,
-    tool_calls: Vec<ToolCall>,
+    pub(crate) tool_calls: Vec<ToolCall>,
     native_blocks: Vec<NativeBlock>,
     block_order: Vec<BlockKind>,
     step_texts_start: usize,
@@ -42,6 +43,8 @@ pub struct RoundStreamApplier {
     /// 待落库尾插的协议专有块（如 Claude thinking 签名 / Responses 加密推理 / 服务端状态锚点）。
     /// 严禁在多步流式期间直接插入 `self.parts`，否则会与未收到该块 `PartPatch` 的客户端产生下标偏移。
     native_state_parts: Vec<ChatMessagePart>,
+    /// 本步流式生成中的工具槽位映射（协议 `index -> self.parts 下标`），流尾 `ToolCalls` 或下一步 `begin_step` 清空。
+    pub(crate) streaming_tool_slots: HashMap<i32, usize>,
 }
 
 #[derive(Debug, Default)]
@@ -83,6 +86,7 @@ impl RoundStreamApplier {
             origin_model_id: String::new(),
             flushed_native_blocks_len: 0,
             native_state_parts: Vec::new(),
+            streaming_tool_slots: HashMap::new(),
         }
     }
 
@@ -218,6 +222,7 @@ impl RoundStreamApplier {
         self.step_thinking_start = self.thinking.len();
         self.step_native_blocks_start = self.native_blocks.len();
         self.step_block_order.clear();
+        self.streaming_tool_slots.clear();
         self.step_started_at_ms = now_ms();
         self.step_first_token_at_ms = None;
         self.last_step_usage = None;
@@ -435,66 +440,25 @@ impl RoundStreamApplier {
                 out.patches.push(self.append_text(&delta));
                 out.stats_update = self.maybe_stats(now, false);
             }
-            ChatStreamEvent::ToolCallStart(name) => {
+            ChatStreamEvent::ToolCallStart { index, id, name } => {
                 self.note_first_token(now);
                 if let Some(close_patch) = self.close_open_thinking(now) {
                     out.patches.push(close_patch);
                 }
-                let part = ChatMessagePart::Tool {
-                    name,
-                    content: String::new(),
-                    arguments: String::new(),
-                    running: true,
-                    tool_call_id: None,
-                    thought_signature: None,
-                };
-                self.parts.push(part.clone());
-                out.patches.push(PartPatch::AppendPart { part });
+                out.patches.push(self.apply_tool_call_start(index, id, name));
+            }
+            ChatStreamEvent::ToolCallArgsDelta { index, id, delta } => {
+                if !delta.is_empty() {
+                    self.note_first_token(now);
+                    self.approx_output_chars += delta.chars().count();
+                    if let Some(p) = self.apply_tool_call_args_delta(index, id.as_deref(), delta) {
+                        out.patches.push(p);
+                    }
+                    out.stats_update = self.maybe_stats(now, false);
+                }
             }
             ChatStreamEvent::ToolCalls(calls) => {
-                self.tool_calls.extend(calls.iter().cloned());
-                for call in &calls {
-                    let args_str = serde_json::to_string(&serde_json::Value::Object(
-                        call.arguments.clone(),
-                    ))
-                    .unwrap_or_else(|_| "{}".to_string());
-                    if let Some((idx, slot)) =
-                        self.parts.iter_mut().enumerate().find(|(_, p)| {
-                            matches!(
-                                p,
-                                ChatMessagePart::Tool {
-                                    running: true,
-                                    tool_call_id: None,
-                                    ..
-                                }
-                            )
-                        })
-                    {
-                        *slot = ChatMessagePart::Tool {
-                            name: call.name.clone(),
-                            content: String::new(),
-                            arguments: args_str,
-                            running: true,
-                            tool_call_id: Some(call.id.clone()),
-                            thought_signature: call.thought_signature.clone(),
-                        };
-                        out.patches.push(PartPatch::ReplacePart {
-                            index: idx,
-                            part: slot.clone(),
-                        });
-                    } else {
-                        let part = ChatMessagePart::Tool {
-                            name: call.name.clone(),
-                            content: String::new(),
-                            arguments: args_str,
-                            running: true,
-                            tool_call_id: Some(call.id.clone()),
-                            thought_signature: call.thought_signature.clone(),
-                        };
-                        self.parts.push(part.clone());
-                        out.patches.push(PartPatch::AppendPart { part });
-                    }
-                }
+                out.patches.extend(self.apply_tool_calls_final(&calls));
             }
             ChatStreamEvent::NativeBlockReceived(nb) => {
                 if let Some(sig) = nb.payload.get("signature").and_then(|v| v.as_str()) {
@@ -565,64 +529,6 @@ impl RoundStreamApplier {
         }
 
         Ok(out)
-    }
-
-    /// 把工具执行结果回写到对应 `ChatMessagePart::Tool`，产出 `ReplacePart` 补丁。
-    /// 优先匹配仍在运行中的精确 `tool_call_id` 槽位，避免 Gemini 等缺唯一 ID 协议在多步同名调用时误覆写前序已完成卡片。
-    pub fn apply_tool_result(
-        &mut self,
-        call_id: &str,
-        tool_name: &str,
-        output: &str,
-    ) -> Option<PartPatch> {
-        let pos = self
-            .parts
-            .iter()
-            .position(|p| {
-                matches!(
-                    p,
-                    ChatMessagePart::Tool {
-                        running: true,
-                        tool_call_id: Some(id),
-                        ..
-                    } if id == call_id
-                )
-            })
-            .or_else(|| {
-                self.parts.iter().position(|p| {
-                    matches!(
-                        p,
-                        ChatMessagePart::Tool {
-                            name,
-                            running: true,
-                            tool_call_id: None,
-                            ..
-                        } if name == tool_name
-                    )
-                })
-            })
-            .or_else(|| {
-                self.parts.iter().rposition(|p| {
-                    matches!(
-                        p,
-                        ChatMessagePart::Tool {
-                            tool_call_id: Some(id),
-                            ..
-                        } if id == call_id
-                    )
-                })
-            })?;
-        if let ChatMessagePart::Tool {
-            content, running, ..
-        } = &mut self.parts[pos]
-        {
-            *content = output.to_string();
-            *running = false;
-        }
-        Some(PartPatch::ReplacePart {
-            index: pos,
-            part: self.parts[pos].clone(),
-        })
     }
 
     /// 尾部追加任意展示分片（如 `present` 产出的 `ChatMessagePart::Deliverable` 交付卡）。
@@ -740,7 +646,11 @@ mod tests {
     fn tool_calls_propagate_thought_signature_and_tool_result_preserves_it() {
         let mut applier = RoundStreamApplier::new(Vec::new());
         applier
-            .apply(ChatStreamEvent::ToolCallStart("read_file".into()))
+            .apply(ChatStreamEvent::ToolCallStart {
+                index: 0,
+                id: Some("tc_1".into()),
+                name: "read_file".into(),
+            })
             .unwrap();
         let calls = vec![
             ToolCall {
@@ -777,6 +687,61 @@ mod tests {
     }
 
     #[test]
+    fn streaming_tool_args_emit_incremental_patches_and_interrupt_preserves_partial_args() {
+        let mut applier = RoundStreamApplier::new(Vec::new());
+        let mut client_parts: Vec<ChatMessagePart> = Vec::new();
+        applier.begin_step();
+        let d0 = applier
+            .apply(ChatStreamEvent::ToolCallStart {
+                index: 0,
+                id: Some("tc_stream".into()),
+                name: "workenv_write_file".into(),
+            })
+            .unwrap();
+        mio_model::PartPatchCodec::apply(&mut client_parts, &d0.patches);
+        let d1 = applier
+            .apply(ChatStreamEvent::ToolCallArgsDelta {
+                index: 0,
+                id: Some("tc_stream".into()),
+                delta: r#"{"path":"a.rs","content":"fn "#.into(),
+            })
+            .unwrap();
+        assert!(matches!(
+            d1.patches.as_slice(),
+            [PartPatch::AppendToolArguments { index: 0, .. }]
+        ));
+        let d2 = applier
+            .apply(ChatStreamEvent::ToolCallArgsDelta {
+                index: 0,
+                id: Some("tc_stream".into()),
+                delta: "main()".into(),
+            })
+            .unwrap();
+        let merged = mio_model::PartPatchCodec::merge(d1.patches, d2.patches);
+        assert_eq!(merged.len(), 1);
+        mio_model::PartPatchCodec::apply(&mut client_parts, &merged);
+
+        // 模拟流中途断开：定格为 INTERRUPTED 并完整保留已吐出的半截原始参数
+        let intr = applier.finalize_interrupted_streaming_tools("流式生成中断，未执行");
+        mio_model::PartPatchCodec::apply(&mut client_parts, &intr);
+        match &client_parts[0] {
+            ChatMessagePart::Tool {
+                arguments,
+                running,
+                status,
+                content,
+                ..
+            } => {
+                assert_eq!(arguments, r#"{"path":"a.rs","content":"fn main()"#);
+                assert!(!*running);
+                assert_eq!(*status, Some(mio_model::ToolCallStatus::Interrupted));
+                assert!(content.contains("中断"));
+            }
+            other => panic!("expected tool part, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn native_state_flush_does_not_shift_part_patch_indices_across_multistep_turn() {
         let mut applier = RoundStreamApplier::new(Vec::new());
         applier.set_origin(ProviderType::Claude, "p-claude", "claude-sonnet");
@@ -789,7 +754,11 @@ mod tests {
             .unwrap();
         mio_model::PartPatchCodec::apply(&mut client_parts, &d1.patches);
         let d2 = applier
-            .apply(ChatStreamEvent::ToolCallStart("read_file".into()))
+            .apply(ChatStreamEvent::ToolCallStart {
+                index: 0,
+                id: Some("tc_1".into()),
+                name: "read_file".into(),
+            })
             .unwrap();
         mio_model::PartPatchCodec::apply(&mut client_parts, &d2.patches);
         let d3 = applier

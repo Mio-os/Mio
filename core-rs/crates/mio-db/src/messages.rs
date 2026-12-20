@@ -437,19 +437,34 @@ fn decode_part(
             signature: row.signature.clone(),
         }),
         "text" => Some(ChatMessagePart::Text { content: raw() }),
-        "tool" => Some(ChatMessagePart::Tool {
-            name: row.name.clone().unwrap_or_default(),
-            content: raw(),
-            arguments: row.arguments.clone().unwrap_or_default(),
-            running: false,
-            tool_call_id: row.tool_call_id.clone(),
-            thought_signature: row
-                .signature
+        "tool" => {
+            let status = row
+                .folded_from_id
+                .as_deref()
+                .and_then(mio_model::ToolCallStatus::parse_db);
+            let job_id = row
+                .folded_to_id
                 .as_deref()
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned),
-        }),
+                .map(ToOwned::to_owned);
+            let running = status.is_some_and(mio_model::ToolCallStatus::is_active);
+            Some(ChatMessagePart::Tool {
+                name: row.name.clone().unwrap_or_default(),
+                content: raw(),
+                arguments: row.arguments.clone().unwrap_or_default(),
+                running,
+                tool_call_id: row.tool_call_id.clone(),
+                thought_signature: row
+                    .signature
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned),
+                status,
+                job_id,
+            })
+        }
         "image" => Some(ChatMessagePart::Image {
             url: row.content.clone(),
         }),

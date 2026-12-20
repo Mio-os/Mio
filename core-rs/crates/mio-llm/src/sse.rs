@@ -141,6 +141,7 @@ pub struct ToolCallAcc {
     pub name: Option<String>,
     pub arguments: String,
     pub start_emitted: bool,
+    pub emitted_args_len: usize,
     pub thought_signature: Option<String>,
 }
 

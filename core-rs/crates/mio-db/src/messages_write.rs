@@ -584,6 +584,66 @@ pub fn insert_summary_after(
     })
 }
 
+/// 按 `(session_id, job_id)` 原地回填处于后台托管态（`BACKGROUNDED`）的历史工具卡状态与终态摘要，
+/// 返回被更新的消息 ID（若找不到匹配项返回 `None`）。
+pub fn update_tool_part_by_job_id(
+    conn: &Connection,
+    session_id: &str,
+    job_id: &str,
+    next_status: mio_model::ToolCallStatus,
+    append_summary: Option<&str>,
+    blob_store: Option<&MessagePartBlobStore>,
+) -> Result<Option<String>, DbError> {
+    let clean_job = job_id.trim();
+    if session_id.trim().is_empty() || clean_job.is_empty() {
+        return Ok(None);
+    }
+    let tx = conn.unchecked_transaction()?;
+    let target: Option<(String, String, String)> = tx
+        .query_row(
+            "SELECT p.id, p.message_id, p.content
+             FROM message_part p
+             JOIN message m ON m.id = p.message_id
+             WHERE m.session_id = ?1 AND p.type = 'tool' AND p.folded_to_id = ?2
+             ORDER BY m.slot_order DESC, p.part_index DESC
+             LIMIT 1",
+            params![session_id, clean_job],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()?;
+    let Some((part_id, message_id, raw_content)) = target else {
+        return Ok(None);
+    };
+    let next_content = match append_summary.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(extra) => {
+            let decoded = match blob_store {
+                Some(store) => store.decode_if_sentinel(&raw_content),
+                None => raw_content,
+            };
+            let merged = if decoded.trim().is_empty() {
+                extra.to_string()
+            } else {
+                format!("{decoded}\n\n{extra}")
+            };
+            match blob_store {
+                Some(store) => store.encode_if_overflow(&merged)?,
+                None => merged,
+            }
+        }
+        None => raw_content,
+    };
+    tx.execute(
+        "UPDATE message_part SET folded_from_id = ?1, content = ?2 WHERE id = ?3",
+        params![next_status.as_db_str(), next_content, part_id],
+    )?;
+    tx.execute(
+        "UPDATE session SET updated_at = ?1 WHERE id = ?2",
+        params![now_ms(), session_id],
+    )?;
+    tx.commit()?;
+    Ok(Some(message_id))
+}
+
 fn next_slot_order(conn: &Connection, session_id: &str) -> Result<i64, DbError> {
     let max_order: Option<i64> = conn.query_row(
         "SELECT MAX(slot_order) FROM message WHERE session_id = ?1",

@@ -70,6 +70,8 @@ mod tests {
             running: false,
             tool_call_id: Some("call_1".to_string()),
             thought_signature: None,
+            status: Some(ToolCallStatus::Succeeded),
+            job_id: None,
         };
         let v: serde_json::Value = serde_json::to_value(&part).unwrap();
         assert_eq!(v["type"], "tool");
