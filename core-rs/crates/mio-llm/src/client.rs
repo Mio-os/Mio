@@ -200,14 +200,22 @@ impl LlmClient {
                 .await
         });
         let mut out = String::new();
+        let mut stream_err: Option<String> = None;
         while let Some(ev) = rx.recv().await {
-            if let ChatStreamEvent::TextDelta(t) = ev {
-                out.push_str(&t);
+            match ev {
+                ChatStreamEvent::TextDelta(t) => out.push_str(&t),
+                ChatStreamEvent::Failed { message, .. } => {
+                    stream_err = Some(message);
+                }
+                _ => {}
             }
         }
         handle
             .await
             .map_err(|e| LlmError::Network(e.to_string()))??;
+        if let Some(msg) = stream_err {
+            return Err(LlmError::Protocol(msg));
+        }
         Ok(out)
     }
 
@@ -1099,6 +1107,45 @@ mod tests {
         assert!(
             recorded.contains("Quota exceeded on proxy"),
             "expected wire_trace to capture non-SSE body, got: {recorded}"
+        );
+    }
+
+    #[tokio::test]
+    async fn collect_text_returns_err_when_sse_stream_emits_partial_text_then_failed_event() {
+        let sse_body = concat!(
+            "event: content_block_delta\n",
+            "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"partial summary\"}}\n\n",
+            "event: message_delta\n",
+            "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\"}}\n\n",
+            "event: message_stop\n",
+            "data: {\"type\":\"message_stop\"}\n\n"
+        );
+        let app = Router::new().route(
+            "/messages",
+            post(move || async move {
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "text/event-stream")
+                    .body(Body::from(sse_body))
+                    .unwrap()
+                    .into_response()
+            }),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let client = test_client();
+        let req = test_claude_request(format!("http://{addr}"));
+        let err = client
+            .collect_text(&req, CancellationToken::new(), &fast_retry_config())
+            .await
+            .expect_err("truncated max_tokens SSE stream must fail collect_text instead of returning partial text");
+        assert!(
+            err.to_string().contains("max_tokens"),
+            "expected max_tokens reason, got: {err}"
         );
     }
 }
