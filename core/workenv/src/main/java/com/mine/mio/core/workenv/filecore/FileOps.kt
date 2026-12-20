@@ -145,7 +145,7 @@ object FileOps {
         return deleteTreeNoFollow(target)
     }
 
-    private fun deleteTreeNoFollow(dir: File): Int {
+    internal fun deleteTreeNoFollow(dir: File): Int {
         var deleted = 0
         val children = dir.listFiles() ?: emptyArray()
         for (child in children) {
@@ -193,10 +193,10 @@ object FileOps {
             // 同树内 rename 失败罕见（跨挂载点等）；目录退化为递归复制+删源，文件退化为复制
             if (src.isDirectory) {
                 if (!src.copyRecursively(dst, overwrite = false)) {
-                    dst.deleteRecursively()
+                    deleteTreeNoFollow(dst)
                     throw WorkEnvFileException("移动失败: ${e.message ?: e.javaClass.simpleName}")
                 }
-                src.deleteRecursively()
+                deleteTreeNoFollow(src)
             } else {
                 try {
                     src.copyTo(dst, overwrite = false)

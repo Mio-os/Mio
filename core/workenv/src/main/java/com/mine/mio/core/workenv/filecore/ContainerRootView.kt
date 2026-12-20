@@ -208,18 +208,20 @@ internal class ContainerRootView(
         }
     }
 
-    // 删除（文件或目录递归）；挂载点根（workspace/tmp/ext）一律拒绝，返回 0
+    // 删除（文件或目录递归且不跟随符号链接/目录联接）；挂载点根（workspace/tmp/ext）一律拒绝，返回 0
     override fun delete(relPath: String): Int {
         if (relPath.trim('/').isEmpty() || isMountRoot(relPath)) return 0
         val target = resolve(relPath)
-        if (!target.exists()) return 0
-        val count = walkCount(target)
-        if (!target.deleteRecursively()) throw WorkEnvFileException("删除失败: $relPath")
-        return count
+        val targetPath = target.toPath()
+        if (!java.nio.file.Files.exists(targetPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return 0
+        if (FileOps.isSymlinkOrReparsePoint(targetPath) || !target.isDirectory) {
+            if (!java.nio.file.Files.deleteIfExists(targetPath)) {
+                throw WorkEnvFileException("删除失败: $relPath")
+            }
+            return 1
+        }
+        return FileOps.deleteTreeNoFollow(target)
     }
-
-    private fun walkCount(file: File): Int =
-        if (file.isDirectory) 1 + (file.listFiles()?.sumOf { walkCount(it) } ?: 0) else 1
 
     // 是否二进制：读头若干字节，出现 NUL 即判二进制；纯文本绝无 NUL，空文件按文本处理
     private fun File.looksBinary(): Boolean {

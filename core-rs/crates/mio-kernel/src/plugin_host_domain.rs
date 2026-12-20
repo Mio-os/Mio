@@ -619,7 +619,9 @@ pub(crate) async fn handle_domain_bridges(
                     return Ok(false);
                 };
                 if meta.file_type().is_symlink() {
-                    std::fs::remove_file(&target).map_err(|e| format!("删除符号链接失败：{e}"))?;
+                    std::fs::remove_file(&target)
+                        .or_else(|_| std::fs::remove_dir(&target))
+                        .map_err(|e| format!("删除符号链接失败：{e}"))?;
                     Ok(true)
                 } else if meta.is_dir() {
                     std::fs::remove_dir_all(&target).map_err(|e| format!("删除目录失败：{e}"))?;
