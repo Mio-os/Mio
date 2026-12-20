@@ -65,6 +65,7 @@ export function SessionMemoryTab({
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
   const [editing, setEditing] = useState<{ name: string; content: string } | null>(null);
+  const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MemoryFile | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -89,6 +90,7 @@ export function SessionMemoryTab({
     setFiles([]);
     setPresets([]);
     setEditing(null);
+    setSaving(false);
     setCreating(false);
     setNewName("");
     setDeleteTarget(null);
@@ -128,11 +130,13 @@ export function SessionMemoryTab({
   }, [client, clientScope]);
 
   async function handleCreate() {
+    if (saving) return;
     const run = clientScope.begin();
     if (!run || !newName.trim()) return;
     const name = newName.trim();
     const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
     const targetCategory = category;
+    setSaving(true);
     try {
       await run.client.writeMemoryFile(targetScope, targetCategory, name, "");
       if (!run.isCurrent()) return;
@@ -142,15 +146,19 @@ export function SessionMemoryTab({
       run.apply(() => onStatus(`已新建工作区记忆：${name}`));
     } catch (e) {
       run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+    } finally {
+      run.apply(() => setSaving(false));
     }
   }
 
   async function handleSaveEdit() {
+    if (saving) return;
     const run = clientScope.begin();
     if (!run || !editing) return;
     const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
     const targetCategory = category;
     const targetEdit = editing;
+    setSaving(true);
     try {
       await run.client.writeMemoryFile(targetScope, targetCategory, targetEdit.name, targetEdit.content);
       if (!run.isCurrent()) return;
@@ -159,10 +167,13 @@ export function SessionMemoryTab({
       run.apply(() => onStatus("工作区记忆已保存"));
     } catch (e) {
       run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+    } finally {
+      run.apply(() => setSaving(false));
     }
   }
 
   async function handleConfirmDelete() {
+    if (deleting) return;
     const run = clientScope.begin();
     if (!run || !deleteTarget) return;
     const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };

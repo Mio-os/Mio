@@ -100,6 +100,7 @@ export function LocalToolsCatalogPanel({
   }, [client, scope, scopeRev]);
 
   async function handleSaveDesc() {
+    if (saving) return;
     const run = scope.begin();
     if (!run || !editingTool) return;
     const targetName = editingTool.name;
@@ -124,6 +125,7 @@ export function LocalToolsCatalogPanel({
   }
 
   async function handleSaveGroupSecret(kind: "vercel" | "hanime") {
+    if (savingSecret) return;
     const run = scope.begin();
     if (!run) return;
     const vercelVal = vercelKeyDraft.trim();

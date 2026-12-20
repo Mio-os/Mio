@@ -1,9 +1,10 @@
-import { render, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpTransport } from "@/api/httpTransport";
 import type { MioBackendClient } from "@/api/mioClient";
-import type { InstalledPluginRecord, ServerEventEnvelope } from "@/api/types";
+import type { InstalledPluginRecord, Provider, ServerEventEnvelope } from "@/api/types";
 import { InAppFilesModal } from "@/features/chat/composer/InAppFilesModal";
+import { useProvidersSection } from "@/features/provider/useProvidersSection";
 import { SkillsSection } from "@/features/skill/SkillsSection";
 import { PluginUiPanel } from "@/features/tools/PluginUiPanel";
 import {
@@ -312,5 +313,59 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
 
     const { findByText } = render(<SkillsSection createSignal={0} />);
     expect(await findByText(/统一技能目录加载失败.*mcp catalog timeout/)).toBeTruthy();
+  });
+
+  it("useProvidersSection deduplicates rapid save clicks and rolls back failed enabled toggle", async () => {
+    const prov: Provider = {
+      id: "p1",
+      name: "OpenAI",
+      type: "OPENAI",
+      kind: "MODEL",
+      baseUrl: "https://api.openai.com/v1",
+      path: "/chat/completions",
+      apiKey: "sk-test",
+      enabled: true,
+      sortOrder: 0,
+    };
+    let resolveSave!: (p: Provider) => void;
+    const upsertProvider = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<Provider>((res) => {
+            resolveSave = res;
+          }),
+      )
+      .mockRejectedValueOnce(new Error("toggle save denied"));
+    const mockClient = {
+      listProviders: vi.fn().mockResolvedValue([prov]),
+      listModels: vi.fn().mockResolvedValue([]),
+      upsertProvider,
+    } as unknown as MioBackendClient;
+    useNodeStore.setState({ activeNodeId: "node-prov", client: mockClient });
+
+    const { result } = renderHook(() => useProvidersSection(0));
+    await waitFor(() => expect(result.current.draft?.id).toBe("p1"));
+
+    // Synchronous double-click on save must only issue 1 upsertProvider call
+    let p1Promise!: Promise<void>;
+    let p2Promise!: Promise<void>;
+    act(() => {
+      p1Promise = result.current.handleSaveProvider();
+      p2Promise = result.current.handleSaveProvider();
+    });
+    expect(upsertProvider).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveSave(prov);
+      await Promise.all([p1Promise, p2Promise]);
+    });
+    expect(result.current.busy).toBe(false);
+
+    // Failed handleToggleEnabled must roll back optimistic draft.enabled
+    await act(async () => {
+      await result.current.handleToggleEnabled(false);
+    });
+    expect(result.current.draft?.enabled).toBe(true);
+    expect(result.current.error).toContain("toggle save denied");
   });
 });

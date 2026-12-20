@@ -45,6 +45,19 @@ export function useProvidersSection(
   selectedIdRef.current = selectedId;
   const draftRef = useRef<Provider | null>(draft);
   draftRef.current = draft;
+  const busyRef = useRef(false);
+
+  function acquireBusy(): boolean {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    return true;
+  }
+
+  function releaseBusy(run: { apply: (fn: () => void) => void }) {
+    busyRef.current = false;
+    run.apply(() => setBusy(false));
+  }
 
   async function reload(preferProviderId?: string | null) {
     const run = scope.beginChannel("load");
@@ -95,6 +108,7 @@ export function useProvidersSection(
     setRemoteModels([]);
     setPickerOpen(false);
     setConfirmDeleteOpen(false);
+    busyRef.current = false;
     setBusy(false);
     setNotice(null);
     setNoticeTone("info");
@@ -214,9 +228,8 @@ export function useProvidersSection(
 
   async function handleDeleteModel(modelId: string) {
     const run = scope.begin();
-    if (!run || !draft) return;
+    if (!run || !draft || !acquireBusy()) return;
     const targetProviderId = draft.id;
-    setBusy(true);
     setError(null);
     setNotice(null);
     try {
@@ -230,13 +243,13 @@ export function useProvidersSection(
     } catch (e) {
       run.apply(() => setError(formatError(e)));
     } finally {
-      run.apply(() => setBusy(false));
+      releaseBusy(run);
     }
   }
 
   async function handleSaveProvider() {
     const run = scope.begin();
-    if (!run || !draft) return;
+    if (!run || !draft || busyRef.current) return;
     const trimmedName = draft.name.trim();
     if (!trimmedName) {
       setError("请填写提供商名称");
@@ -249,7 +262,7 @@ export function useProvidersSection(
       setNotice(null);
       return;
     }
-    setBusy(true);
+    if (!acquireBusy()) return;
     setError(null);
     setNotice(null);
     setNoticeTone("info");
@@ -270,7 +283,7 @@ export function useProvidersSection(
     } catch (e) {
       run.apply(() => setError(formatError(e)));
     } finally {
-      run.apply(() => setBusy(false));
+      releaseBusy(run);
     }
   }
 
@@ -286,14 +299,18 @@ export function useProvidersSection(
         setProviders((prev) => prev.map((p) => (p.id === persisted.id ? { ...p, enabled } : p)));
       });
     } catch (e) {
-      run.apply(() => setError(formatError(e)));
+      run.apply(() => {
+        setDraft((prev) =>
+          prev && prev.id === persisted.id ? { ...prev, enabled: persisted.enabled } : prev,
+        );
+        setError(formatError(e));
+      });
     }
   }
 
   async function handleDeleteProvider(id: string) {
     const run = scope.begin();
-    if (!run) return;
-    setBusy(true);
+    if (!run || !acquireBusy()) return;
     setError(null);
     setNotice(null);
     try {
@@ -306,7 +323,7 @@ export function useProvidersSection(
     } catch (e) {
       run.apply(() => setError(formatError(e)));
     } finally {
-      run.apply(() => setBusy(false));
+      releaseBusy(run);
     }
   }
 
@@ -332,14 +349,14 @@ export function useProvidersSection(
 
   async function handleTest() {
     const run = scope.begin();
-    if (!run || !draft) return;
+    if (!run || !draft || busyRef.current) return;
     const urlErr = validateHttpUrl(draft.baseUrl ?? "", "Base URL");
     if (urlErr) {
       setError(urlErr);
       setNotice(null);
       return;
     }
-    setBusy(true);
+    if (!acquireBusy()) return;
     setError(null);
     setNotice(null);
     const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -368,20 +385,20 @@ export function useProvidersSection(
         setError(reason.startsWith("连通失败") ? reason : `连通失败：${reason}`);
       });
     } finally {
-      run.apply(() => setBusy(false));
+      releaseBusy(run);
     }
   }
 
   async function handleFetchRemote() {
     const run = scope.begin();
-    if (!run || !draft) return;
+    if (!run || !draft || busyRef.current) return;
     const urlErr = validateHttpUrl(draft.baseUrl ?? "", "Base URL");
     if (urlErr) {
       setError(urlErr);
       setNotice(null);
       return;
     }
-    setBusy(true);
+    if (!acquireBusy()) return;
     setError(null);
     setNotice(null);
     setNoticeTone("info");
@@ -402,14 +419,13 @@ export function useProvidersSection(
         setError(reason.startsWith("获取远端模型失败") ? reason : `获取远端模型失败：${reason}`);
       });
     } finally {
-      run.apply(() => setBusy(false));
+      releaseBusy(run);
     }
   }
 
   async function handleAddModel(wireId: string, name: string, type: ModelType) {
     const run = scope.begin();
-    if (!run || !draft || !wireId.trim()) return;
-    setBusy(true);
+    if (!run || !draft || !wireId.trim() || !acquireBusy()) return;
     setError(null);
     try {
       const savedProv = await ensureProviderSaved(run.client, run.isCurrent, draft);
@@ -431,7 +447,7 @@ export function useProvidersSection(
     } catch (e) {
       run.apply(() => setError(formatError(e)));
     } finally {
-      run.apply(() => setBusy(false));
+      releaseBusy(run);
     }
   }
 
@@ -440,8 +456,8 @@ export function useProvidersSection(
     if (!run || !draft) return;
     const existing = addedWireMap.get(rm.wireId);
     if (existing) {
+      if (!acquireBusy()) return;
       const targetProviderId = draft.id;
-      setBusy(true);
       try {
         await run.client.deleteModel(existing.id);
         if (!run.isCurrent()) return;
@@ -450,7 +466,7 @@ export function useProvidersSection(
       } catch (e) {
         run.apply(() => setError(formatError(e)));
       } finally {
-        run.apply(() => setBusy(false));
+        releaseBusy(run);
       }
       return;
     }
@@ -462,8 +478,7 @@ export function useProvidersSection(
 
   async function handleSaveModel(next: ModelInfo) {
     const run = scope.begin();
-    if (!run || !draft) return;
-    setBusy(true);
+    if (!run || !draft || !acquireBusy()) return;
     setError(null);
     setNotice(null);
     try {
@@ -481,7 +496,7 @@ export function useProvidersSection(
     } catch (e) {
       run.apply(() => setError(formatError(e)));
     } finally {
-      run.apply(() => setBusy(false));
+      releaseBusy(run);
     }
   }
 
