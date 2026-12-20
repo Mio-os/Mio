@@ -11,6 +11,7 @@ import android.content.Intent
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -58,6 +59,8 @@ class DaemonBootReceiver : BroadcastReceiver() {
                         koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Throwable) {
                 MineLog.w("MioDaemon", "开机/自恢复拉起异常：$action", e)
             } finally {
@@ -84,6 +87,7 @@ class DaemonWatchdogJob : JobService() {
             DaemonWatchdogScheduler.cancel(applicationContext)
             return false
         }
+        job?.cancel()
         job = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 if (!MioDaemonService.isRunning) {
@@ -96,6 +100,8 @@ class DaemonWatchdogJob : JobService() {
                         koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Throwable) {
                 MineLog.w("MioDaemon", "Watchdog 巡检异常", e)
             } finally {

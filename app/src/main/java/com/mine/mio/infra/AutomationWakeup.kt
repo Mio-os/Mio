@@ -10,16 +10,19 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -77,10 +80,12 @@ internal object AutomationWakeupScheduler {
             .header("Authorization", "Bearer ${info.token}")
             .post(ByteArray(0).toRequestBody(null))
             .build()
-        runCatching {
-            http.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    MineLog.w("AutomationWakeup", "Rust 自动化唤醒 tick 返回 HTTP ${resp.code}")
+        runSuspendCatching {
+            withContext(Dispatchers.IO) {
+                http.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        MineLog.w("AutomationWakeup", "Rust 自动化唤醒 tick 返回 HTTP ${resp.code}")
+                    }
                 }
             }
         }.onFailure { MineLog.w("AutomationWakeup", "Rust 自动化唤醒 tick 调用失败", it) }
@@ -112,6 +117,8 @@ class AutomationWakeupReceiver : BroadcastReceiver() {
                         AutomationWakeupScheduler.triggerRustWakeup(koin)
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 MineLog.w("AutomationWakeup", "唤醒执行异常", e)
             } finally {
@@ -125,6 +132,7 @@ class AutomationWakeupJob : JobService() {
     private var job: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
+        job?.cancel()
         job = CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 withTimeoutOrNull(60_000L) {
@@ -134,6 +142,8 @@ class AutomationWakeupJob : JobService() {
                         AutomationWakeupScheduler.triggerRustWakeup(koin)
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
                 MineLog.w("AutomationWakeup", "Job 唤醒执行异常", e)
             } finally {
