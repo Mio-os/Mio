@@ -34,12 +34,12 @@
 flowchart LR
     Runner["TurnRunner / Route 写操作"] --> Bus["ServerEventBus (1024 槽环形缓冲 + 单调 seq)"]
     Bus -->|"GET /api/v1/events (Last-Event-ID)"| Client["客户端单一 SSE 连接"]
-    Bus -.->|"PartPatch (5 op, base_rev/rev)"| Client
+    Bus -.->|"PartPatch (6 op, base_rev/rev)"| Client
     Bus -.->|"Invalidate(scope, id) + committedMessage"| Client
     Bus -.->|"断线跨圈 / 重启 -> Invalidate(ALL)"| Client
 ```
 
-- **16 类事件 × 32 个 `InvalidateScopes`**：严格对齐 [contracts.json](../specs/contracts.json)，`PartPatch` 统一 5 种操作（`append_text`、`append_thinking`、`append_part`、`replace_part`、`reset`）与 `MAX_INPLACE_PATCHES = 3`（[part_patch.rs](../../core-rs/crates/mio-model/src/part_patch.rs) · [PartPatchCodec.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/PartPatchCodec.kt)）。
+- **16 类事件 × 32 个 `InvalidateScopes`**：严格对齐 [contracts.json](../specs/contracts.json)，`PartPatch` 统一 6 种操作（`append_text`、`append_thinking`、`append_tool_arguments`、`append_part`、`replace_part`、`reset`，其中工具入参流式增量与 `ToolCallStatus` 状态机详见 [tool-execution-semantics.md](tool-execution-semantics.md)）与 `MAX_INPLACE_PATCHES = 3`（[part_patch.rs](../../core-rs/crates/mio-model/src/part_patch.rs) · [PartPatchCodec.kt](../../core/server-api/src/main/java/com/mine/mio/core/server/api/PartPatchCodec.kt)）。
 - **0ms 原位升格**：回复终态提交时在 `Invalidate(MESSAGES, Some(sessionId))` 中附带完整 `committedMessage` 与 `versions`，客户端原地替换在飞气泡，零闪烁。
 - **心跳与五域版本防覆写**：SSE 心跳帧严禁携带 `.id("0")` 避免覆写客户端 `Last-Event-ID`；客户端（Android `RemoteSessionHub` 与 Desktop `chatStreamLifecycle`/`chatSnapshotSync`）均维护五域单调版本号（`interactions`/`pendingQueue`/`todos`/`permission`/`liveState`），防止慢 HTTP `watchSession` 快照倒写更新鲜的 SSE 态。
 

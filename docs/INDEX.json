@@ -52,6 +52,19 @@
       ]
     },
     {
+      "path": "docs/architecture/tool-execution-semantics.md",
+      "domain": "工具执行语义、生命周期状态机与可观测性总契约",
+      "codePrefixes": [
+        "core-rs/crates/mio-tools/src/descriptors.rs",
+        "core-rs/crates/mio-tools/src/process.rs",
+        "core-rs/crates/mio-agent/src/stream_applier.rs",
+        "core-rs/crates/mio-agent/src/inbox.rs",
+        "core-rs/crates/mio-model/src/chat.rs",
+        "core-rs/crates/mio-model/src/part_patch.rs",
+        "core-rs/crates/mio-kernel/src/runner"
+      ]
+    },
+    {
       "path": "docs/architecture/workspace-and-workenv.md",
       "domain": "工作区、工作环境与 OS 级沙箱",
       "codePrefixes": [

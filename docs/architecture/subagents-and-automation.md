@@ -32,9 +32,9 @@ flowchart TD
 
 - **长期目标（`goal_set` / `goal_complete`）**：
   - 默认 `max_turns = 0`（无硬轮次封顶，持续推演直至模型调用 `goal_complete`、死循环熔断或用户中止）；用户任意停止/取消立即终止自动续跑。
-- **统一后台作业中心（`/api/v1/background-jobs*` & `job_*`）**：
+- **统一后台作业中心与异步回执（`/api/v1/background-jobs*` & `job_*`）**：
   - 统一全小写状态枚举：`running` / `finished` / `failed` / `cancelled`（子代理不入作业中心）；
-  - `job_list` 与 HTTP `/api/v1/background-jobs*` 统一聚合 **`SHELL` + `Video` + `ComfyUI`** 后台作业视图；支持输出查看与单作业取消。
+  - `job_list` 与 HTTP `/api/v1/background-jobs*` 统一聚合 **`SHELL` + `Video` + `ComfyUI`** 后台作业视图；终态通过统一回执总线推送 `SessionInbox`（运行中步边界注入 / 空闲自动唤醒汇报）并按 `job_id` 原地回填工具卡，`job_output` 仅作按需日志查询（详见 [tool-execution-semantics.md](tool-execution-semantics.md)）。
 
 ---
 
