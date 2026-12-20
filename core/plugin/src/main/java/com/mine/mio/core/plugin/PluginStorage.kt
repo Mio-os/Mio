@@ -3,6 +3,7 @@ package com.mine.mio.core.plugin
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import com.mine.mio.core.model.deleteTreeNoFollow
 import java.io.File
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -85,7 +86,7 @@ class PluginStorage(private val dataRoot: File) {
         val rootReal = runCatching { dataRoot.toPath().toRealPath() }.getOrNull() ?: return@synchronized
         val dirReal = runCatching { path.toRealPath() }.getOrNull() ?: return@synchronized
         if (dirReal.startsWith(rootReal) && dirReal != rootReal) {
-            dirReal.toFile().deleteRecursively()
+            deleteTreeNoFollow(dirReal.toFile())
         }
     }
 

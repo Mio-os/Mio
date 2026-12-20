@@ -3,6 +3,7 @@ package com.mine.mio.core.plugin
 import com.mine.mio.core.domain.attachment.LocalPathSecurity
 import com.mine.mio.core.domain.tool.PluginHostApi
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.model.deleteTreeNoFollow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -188,16 +189,16 @@ class PluginManager(
             }
             AgentPluginLoader.normalizeExtractedDir(stagingDir)
         } catch (e: PluginException) {
-            stagingDir.deleteRecursively()
+            deleteTreeNoFollow(stagingDir)
             throw e
         } catch (e: Throwable) {
-            stagingDir.deleteRecursively()
+            deleteTreeNoFollow(stagingDir)
             throw PluginException("解压插件 ZIP 失败：${e.message ?: e.javaClass.simpleName}")
         }
         val manifest = try {
             precheck(stagingDir)
         } catch (e: PluginException) {
-            stagingDir.deleteRecursively()
+            deleteTreeNoFollow(stagingDir)
             throw e
         }
         runCatching { stagingDir.toPath().toRealPath() }.getOrNull()?.let { trackedStagedDirs.add(it) }
@@ -215,7 +216,7 @@ class PluginManager(
         if (LocalPathSecurity.hasUnsafeUncOrDevicePrefix(rawPath) || LocalPathSecurity.hasNtfsAdsColon(rawPath)) return
         val real = runCatching { staged.stagingDir.toPath().toRealPath() }.getOrNull() ?: return
         if (isControlledStagingDir(real)) {
-            real.toFile().deleteRecursively()
+            deleteTreeNoFollow(real.toFile())
             trackedStagedDirs.remove(real)
         }
     }
@@ -245,20 +246,27 @@ class PluginManager(
         }
         val target = targetPath.toFile()
         val tmp = tmpPath.toFile()
-        tmp.deleteRecursively()
+        val backup = rootReal.resolve("${manifest.id}.backup-${java.util.UUID.randomUUID()}").normalize().toFile()
+        deleteTreeNoFollow(tmp)
         try {
             copyDirRejectingSymlinks(stagingReal.toFile(), tmp)
         } catch (e: Throwable) {
-            tmp.deleteRecursively()
+            deleteTreeNoFollow(tmp)
             throw e
         }
-        target.deleteRecursively()
+        val hadPrev = Files.exists(targetPath, LinkOption.NOFOLLOW_LINKS)
+        if (hadPrev && !target.renameTo(backup)) {
+            deleteTreeNoFollow(tmp)
+            throw PluginException("安装落地失败（无法备份旧版 ${target.name}）")
+        }
         if (!tmp.renameTo(target)) {
-            tmp.deleteRecursively()
+            if (hadPrev) backup.renameTo(target)
+            deleteTreeNoFollow(tmp)
             throw PluginException("安装落地失败（无法写入 ${target.name}）")
         }
+        if (hadPrev) deleteTreeNoFollow(backup)
         if (removeSource && isControlledStagingDir(stagingReal)) {
-            stagingReal.toFile().deleteRecursively()
+            deleteTreeNoFollow(stagingReal.toFile())
             trackedStagedDirs.remove(stagingReal)
         }
         jsEngine?.evict(manifest.id)
@@ -397,7 +405,7 @@ class PluginManager(
             } else if (attrs != null && attrs.isDirectory) {
                 val targetReal = runCatching { targetPath.toRealPath() }.getOrNull()
                 if (targetReal != null && targetReal.startsWith(rootReal) && targetReal != rootReal) {
-                    targetReal.toFile().deleteRecursively()
+                    deleteTreeNoFollow(targetReal.toFile())
                 }
             }
         }

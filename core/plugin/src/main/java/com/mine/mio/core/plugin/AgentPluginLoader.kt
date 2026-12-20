@@ -2,6 +2,7 @@ package com.mine.mio.core.plugin
 
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
+import com.mine.mio.core.model.deleteTreeNoFollow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -74,10 +75,10 @@ internal object AgentPluginLoader {
             val dst = File(stageDir, item.name)
             if (!item.renameTo(dst)) {
                 item.copyRecursively(dst, overwrite = true)
-                item.deleteRecursively()
+                deleteTreeNoFollow(item)
             }
         }
-        wrapper.deleteRecursively()
+        deleteTreeNoFollow(wrapper)
     }
 
     fun looksLikePlugin(dir: File): Boolean =

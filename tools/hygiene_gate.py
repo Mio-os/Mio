@@ -84,6 +84,7 @@ RS_RAW_LOCAL_MEDIA_ALLOWLIST = {
 }
 KT_SHOULD_OVERRIDE_URL_RE = re.compile(r"\boverride\s+fun\s+shouldOverrideUrlLoading\s*\([^)]*\)\s*:\s*Boolean\s*\{")
 KT_BLOCKING_DNS_RE = re.compile(r"\b(?:WebGrabSsrfGuard\.checkUrl|InetAddress\.getAllByName)\s*\(")
+KT_DELETE_RECURSIVELY_RE = re.compile(r"\.deleteRecursively\s*\(\s*\)")
 
 
 def _find_matching_brace(text: str, open_pos: int) -> int:
@@ -640,6 +641,19 @@ def _check_webview_override_blocking_dns(rel: str, text: str, errors: list[str])
             )
 
 
+def _check_kotlin_delete_recursively(rel: str, text: str, errors: list[str]) -> None:
+    for m in KT_DELETE_RECURSIVELY_RE.finditer(text):
+        line_start = text.rfind("\n", 0, m.start()) + 1
+        line_end = text.find("\n", m.end())
+        line = text[line_start : (line_end if line_end >= 0 else len(text))]
+        if line.lstrip().startswith("//") or line.lstrip().startswith("*"):
+            continue
+        ln = text[: m.start()].count("\n") + 1
+        errors.append(
+            f"hygieneGate[H17]: {rel}:{ln} 禁止在生产 Kotlin 中调用 `File.deleteRecursively()`（会跟随符号链接与 Windows NTFS 目录联接误删外部文件；请改用 `com.mine.mio.core.model.deleteTreeNoFollow` 或 `FileOps.deleteTreeNoFollow`）"
+        )
+
+
 def _check_rust_unbounded_channel_and_bare_win_shell(root: Path, errors: list[str]) -> None:
     for sub in ("crates", "platforms"):
         scan_dir = root / "core-rs" / sub
@@ -707,6 +721,7 @@ def run_hygiene_gate(root: Path) -> list[str]:
         _check_latest_run_catching(rel, text, errors)
         _check_kotlin_thread_double_start(rel, text, errors)
         _check_webview_override_blocking_dns(rel, text, errors)
+        _check_kotlin_delete_recursively(rel, text, errors)
     _check_rust_stderr_null(root, errors)
     _check_rust_temp_dir_and_zero_clamp(root, errors)
     _check_rust_reqwest_client_new(root, errors)

@@ -428,6 +428,23 @@ class HygieneH11ToH13Tests(unittest.TestCase):
         hg._check_webview_override_blocking_dns("platform/android/tools-android/Good.kt", good, ok_errs)
         self.assertEqual(ok_errs, [])
 
+    def test_h17_blocks_kotlin_delete_recursively_and_allows_delete_tree_no_follow(self) -> None:
+        import hygiene_gate as hg
+
+        bad = "fun clean(dir: File) { dir.deleteRecursively() }\n"
+        errs: list[str] = []
+        hg._check_kotlin_delete_recursively("core/plugin/Bad.kt", bad, errs)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("hygieneGate[H17]", errs[0])
+
+        good = (
+            "// 替代 File.deleteRecursively()\n"
+            "fun clean(dir: File) { deleteTreeNoFollow(dir) }\n"
+        )
+        ok_errs: list[str] = []
+        hg._check_kotlin_delete_recursively("core/plugin/Good.kt", good, ok_errs)
+        self.assertEqual(ok_errs, [])
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])

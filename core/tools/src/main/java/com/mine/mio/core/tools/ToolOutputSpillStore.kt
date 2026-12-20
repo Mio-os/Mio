@@ -1,5 +1,6 @@
 package com.mine.mio.core.tools
 
+import com.mine.mio.core.model.deleteTreeNoFollow
 import com.mine.mio.core.model.log.MineLog
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -117,7 +118,7 @@ class ToolOutputSpillStore(
     fun deleteSession(sessionId: String) {
         val safeSession = safeSegment(sessionId)
         synchronized(lock) {
-            runCatching { File(rootDir, safeSession).deleteRecursively() }
+            runCatching { deleteTreeNoFollow(File(rootDir, safeSession)) }
         }
     }
 

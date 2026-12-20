@@ -1,6 +1,7 @@
 package com.mine.mio.core.workenv.probe
 
 import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.model.deleteTreeNoFollow
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.core.workenv.env.PlatformWorkEnvProfile
@@ -105,7 +106,7 @@ class ManagedRipgrepRuntime(
                 null
             } finally {
                 archiveFile.delete()
-                stagingRoot.deleteRecursively()
+                deleteTreeNoFollow(stagingRoot)
             }
         }
     }

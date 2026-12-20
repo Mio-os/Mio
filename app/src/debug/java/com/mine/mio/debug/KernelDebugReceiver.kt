@@ -13,6 +13,7 @@ import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.mobile.VirtualDisplayController
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.deleteTreeNoFollow
 import com.mine.mio.platform.rustcore.AndroidRustHostBridge
 import com.mine.mio.platform.rustcore.MioRustNative
 import com.mine.mio.platform.rustcore.RustEmbeddedRuntime
@@ -143,7 +144,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
             Log.i(TAG, "✅ RUST_SMOKE_PASS port=${started.port} elapsedMs=$elapsed")
         } finally {
             runtime.stop()
-            smokeDir.deleteRecursively()
+            deleteTreeNoFollow(smokeDir)
         }
     }
 
