@@ -64,6 +64,27 @@ class TarGzExtractorTest {
     }
 
     @Test
+    fun `PAX 多字节 UTF-8 路径按字节长度准确解析且畸形短 len 不崩溃`() {
+        val utf8Path = "docs/中文目录/系统配置说明.txt"
+        val dest = extractTo(TarTestUtil.buildTarGz(TarTestUtil.paxFile(utf8Path, "ok-utf8")))
+        assertEquals("ok-utf8", File(dest, utf8Path).readText())
+
+        // 反例：畸形 PAX 记录 "2 \n"（len == space + 1）不得触发 StringIndexOutOfBoundsException
+        val malformedPax = "2 \n".toByteArray(Charsets.UTF_8)
+        val content = "fallback".toByteArray(Charsets.UTF_8)
+        val rawTar = ByteArrayOutputStream()
+        GZIPOutputStream(rawTar).use { gz ->
+            gz.write(TarTestUtil.header("PaxHeaders.0/bad", malformedPax.size.toLong(), 'x'))
+            gz.write(malformedPax.copyOf(512))
+            gz.write(TarTestUtil.header("fallback.txt", content.size.toLong(), '0'))
+            gz.write(content.copyOf(512))
+            gz.write(ByteArray(1024))
+        }
+        val dest2 = extractTo(rawTar.toByteArray())
+        assertEquals("fallback", File(dest2, "fallback.txt").readText())
+    }
+
+    @Test
     fun `点点逃逸条目拒收`() {
         val bytes = TarTestUtil.buildTarGz(TarTestUtil.file("../evil.txt", "x"))
         val e = assertThrows<TarExtractException> { extractTo(bytes) }

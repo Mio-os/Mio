@@ -1,6 +1,7 @@
 package com.mine.mio.core.workenv.store
 
 import com.mine.mio.core.model.Workspace
+import com.mine.mio.core.model.readStreamBounded
 import com.mine.mio.core.workenv.env.HostDirectoryPathPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -110,7 +111,8 @@ class WorkspaceStore(
             return seed
         }
         return runCatching {
-            json.decodeFromString<List<Workspace>>(file.readText())
+            val text = file.inputStream().use { readStreamBounded(it, MAX_STORE_BYTES) }.toString(Charsets.UTF_8)
+            json.decodeFromString<List<Workspace>>(text)
                 .sortedBy { it.createdAt }
         }.getOrDefault(emptyList())
     }
@@ -130,5 +132,6 @@ class WorkspaceStore(
     companion object {
         const val DEFAULT_WORKSPACE_ID = "default"
         const val DEFAULT_WORKSPACE_NAME = "默认工作区"
+        private const val MAX_STORE_BYTES = 4 * 1024 * 1024
     }
 }

@@ -3,6 +3,8 @@ package com.mine.mio.core.domain.tool
 import com.mine.mio.core.model.TodoItem
 import com.mine.mio.core.model.TodoPriority
 import com.mine.mio.core.model.TodoStatus
+import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.readStreamBounded
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +98,8 @@ class TodoListStore(
         val target = file(sessionId) ?: return
         if (sessionId in loaded) return
         val json = if (target.isFile) runCatching {
-            Json.parseToJsonElement(target.readText()).jsonObject
+            val text = target.inputStream().use { readStreamBounded(it, MAX_TODO_FILE_BYTES) }.toString(Charsets.UTF_8)
+            Json.parseToJsonElement(text).jsonObject
         }.getOrNull() else null
         val items = json?.let { runCatching { parse(it) }.getOrNull() }.orEmpty()
         val complete = items.isComplete()
@@ -115,7 +118,11 @@ class TodoListStore(
         if (items.isNotEmpty()) lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }.value = items
     }
 
-    private fun file(sessionId: String): File? = dir?.resolve("${sessionId.ifBlank { "default" }}.json")
+    private fun file(sessionId: String): File? {
+        val base = dir ?: return null
+        val safe = sanitizeSessionFileId(sessionId)
+        return File(base, "$safe.json")
+    }
 
     private fun List<TodoItem>.isComplete(): Boolean =
         isNotEmpty() && all { it.status == TodoStatus.COMPLETED || it.status == TodoStatus.SKIPPED }
@@ -144,6 +151,8 @@ class TodoListStore(
                 target.delete()
                 tmp.renameTo(target)
             }
+        }.onFailure { err ->
+            MineLog.w(TAG, "persist todo list failed: sessionId=$sessionId", err)
         }
     }
 
@@ -158,4 +167,19 @@ class TodoListStore(
                 ?.let { runCatching { TodoPriority.valueOf(it) }.getOrNull() } ?: TodoPriority.MEDIUM
             TodoItem(text = text, status = status, priority = priority)
         }.orEmpty()
+
+    companion object {
+        private const val TAG = "TodoListStore"
+        private const val MAX_TODO_FILE_BYTES = 4 * 1024 * 1024
+
+        internal fun sanitizeSessionFileId(raw: String): String {
+            val cleaned = raw.trim()
+                .map { ch -> if (ch.isLetterOrDigit() || ch == '_' || ch == '-' || ch == '.') ch else '_' }
+                .joinToString("")
+                .trimStart('.')
+                .trimEnd('.')
+                .take(128)
+            return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "default" else cleaned
+        }
+    }
 }

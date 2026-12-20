@@ -118,7 +118,7 @@ internal object NodeArchiveExtractor {
                             continue
                         }
                         'x', 'X' -> {
-                            parsePax(readTextPayload(gz, size)) { k, v ->
+                            parsePax(readBytesPayload(gz, size)) { k, v ->
                                 if (k == "path") paxPath = v
                                 if (k == "linkpath") paxLink = v
                             }
@@ -282,25 +282,35 @@ internal object NodeArchiveExtractor {
         }
     }
 
-    private fun readTextPayload(input: InputStream, size: Long): String {
+    private fun readBytesPayload(input: InputStream, size: Long): ByteArray {
         if (size < 0L || size > (1L shl 20)) throw PluginSandboxException("tar 扩展头大小非法（$size）")
         val bytes = ByteArray(size.toInt())
         readFully(input, bytes, 0, bytes.size)
         skipPadding(input, size)
-        return String(bytes, Charsets.UTF_8)
+        return bytes
     }
 
-    private fun parsePax(payload: String, onPair: (String, String) -> Unit) {
-        var rest = payload
-        while (rest.isNotEmpty()) {
-            val sp = rest.indexOf(' ')
-            if (sp <= 0) return
-            val len = rest.substring(0, sp).toIntOrNull() ?: return
-            if (len <= sp || len > rest.length) return
-            val body = rest.substring(sp + 1, len - 1)
+    private fun readTextPayload(input: InputStream, size: Long): String =
+        String(readBytesPayload(input, size), Charsets.UTF_8)
+
+    internal fun parsePax(payload: ByteArray, onPair: (String, String) -> Unit) {
+        var pos = 0
+        while (pos < payload.size) {
+            var sp = pos
+            while (sp < payload.size && payload[sp] != 0x20.toByte()) sp++
+            if (sp <= pos || sp >= payload.size) return
+            val len = String(payload, pos, sp - pos, Charsets.US_ASCII).toIntOrNull() ?: return
+            val headerLen = sp - pos + 1
+            if (len <= headerLen || pos + len > payload.size) return
+            val bodyStart = sp + 1
+            var bodyEnd = pos + len
+            if (bodyEnd > bodyStart && payload[bodyEnd - 1] == '\n'.code.toByte()) {
+                bodyEnd--
+            }
+            val body = String(payload, bodyStart, bodyEnd - bodyStart, Charsets.UTF_8)
             val eq = body.indexOf('=')
-            if (eq > 0) onPair(body.substring(0, eq), body.substring(eq + 1).removeSuffix("\n"))
-            rest = rest.substring(len)
+            if (eq > 0) onPair(body.substring(0, eq), body.substring(eq + 1))
+            pos += len
         }
     }
 

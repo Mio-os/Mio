@@ -41,7 +41,7 @@ class TarReader(private val input: InputStream) {
             when (raw.type) {
                 'L' -> { pendingLongName = readPayload(raw.size).trimEnd(NUL); continue }
                 'K' -> { pendingLongLink = readPayload(raw.size).trimEnd(NUL); continue }
-                'x', 'X' -> { applyPax(readPayload(raw.size)); continue }
+                'x', 'X' -> { applyPax(readPayloadBytes(raw.size)); continue }
                 'g' -> { skipPendingData(raw.size); continue } // 全局 PAX：无需消费，跳过
             }
             pendingData = raw.size
@@ -105,13 +105,18 @@ class TarReader(private val input: InputStream) {
         }
     }
 
-    private fun readPayload(size: Long): String {
-        if (size > MAX_META_PAYLOAD) throw TarExtractException("tar 扩展头过大（$size 字节），拒绝解析")
+    private fun readPayloadBytes(size: Long): ByteArray {
+        if (size < 0L || size > MAX_META_PAYLOAD) {
+            throw TarExtractException("tar 扩展头过大或非法（$size 字节），拒绝解析")
+        }
         val bytes = ByteArray(size.toInt())
         readFully(bytes, 0, bytes.size)
         skipPadding(size)
-        return String(bytes, Charsets.UTF_8)
+        return bytes
     }
+
+    private fun readPayload(size: Long): String =
+        String(readPayloadBytes(size), Charsets.UTF_8)
 
     // 从 offset 起读满 want 字节；中途 EOF = 归档截断
     private fun readFully(buffer: ByteArray, offset: Int, want: Int) {
@@ -176,24 +181,31 @@ class TarReader(private val input: InputStream) {
     private fun ascii(b: ByteArray, offset: Int, length: Int) =
         String(b, offset, length, Charsets.UTF_8).trimEnd(NUL, ' ')
 
-    // PAX 记录流：`<len> <key>=<value>\n` 串接；只消费 path / linkpath 两键
-    private fun applyPax(payload: String) {
-        var rest = payload
-        while (rest.isNotEmpty()) {
-            val space = rest.indexOf(' ')
-            if (space <= 0) return
-            val len = rest.substring(0, space).toIntOrNull() ?: return
-            if (len <= space || len > rest.length) return
-            val body = rest.substring(space + 1, len - 1) // 掐掉尾部 '\n'
+    // PAX 记录流：`<byte_len> <key>=<value>\n` 按 UTF-8 字节长度串接；只消费 path / linkpath 两键
+    private fun applyPax(payload: ByteArray) {
+        var pos = 0
+        while (pos < payload.size) {
+            var space = pos
+            while (space < payload.size && payload[space] != SPACE.toByte()) space++
+            if (space <= pos || space >= payload.size) return
+            val len = String(payload, pos, space - pos, Charsets.US_ASCII).toIntOrNull() ?: return
+            val headerLen = space - pos + 1
+            if (len <= headerLen || pos + len > payload.size) return
+            val bodyStart = space + 1
+            var bodyEnd = pos + len
+            if (bodyEnd > bodyStart && payload[bodyEnd - 1] == '\n'.code.toByte()) {
+                bodyEnd--
+            }
+            val body = String(payload, bodyStart, bodyEnd - bodyStart, Charsets.UTF_8)
             val eq = body.indexOf('=')
             if (eq > 0) {
-                val value = body.substring(eq + 1).removeSuffix("\n")
+                val value = body.substring(eq + 1)
                 when (body.substring(0, eq)) {
                     "path" -> pendingPaxPath = value
                     "linkpath" -> pendingPaxLink = value
                 }
             }
-            rest = rest.substring(len)
+            pos += len
         }
     }
 
