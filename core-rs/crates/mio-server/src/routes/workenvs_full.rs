@@ -10,7 +10,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
-use base64::Engine;
 use mio_model::{
     invalidate_scopes, BoolResponseDto, CreateHostWorkEnvDto, NameDto, StringValueDto,
     WorkEnvCreateEntryDto, WorkEnvExtension, WorkEnvImportDto, WorkEnvKind, WorkEnvWriteTextDto,
@@ -369,13 +368,23 @@ async fn create_workenv_entry(
     Json(BoolResponseDto { ok }).into_response()
 }
 
+const MAX_WORKENV_IMPORT_BYTES: usize = 20 * 1024 * 1024;
+
 async fn import_workenv_file(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Json(body): Json<WorkEnvImportDto>,
 ) -> Response {
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
-        return bad_request("Invalid base64 payload");
+    let bytes = match super::decode_base64_bounded(
+        body.base64,
+        MAX_WORKENV_IMPORT_BYTES,
+        "Invalid base64 payload",
+    )
+    .await
+    {
+        Ok(b) => b,
+        Err((StatusCode::BAD_REQUEST, msg)) => return bad_request(msg),
+        Err((_, msg)) => return internal_error(msg),
     };
     let store = state.kernel.workenvs().clone();
     let id_c = id.clone();

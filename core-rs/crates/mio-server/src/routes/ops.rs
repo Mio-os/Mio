@@ -12,7 +12,6 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
-use base64::Engine;
 use mio_kernel::{parse_single_byte_range, MediaStore};
 use mio_model::{
     invalidate_scopes, BoolResponseDto, CloudOutputDto, ConnectR2Dto, IdListDto, IntValueDto,
@@ -69,13 +68,23 @@ async fn list_media(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
+const MAX_MEDIA_UPLOAD_BYTES: usize = 32 * 1024 * 1024;
+
 async fn upload_media(
     State(state): State<Arc<AppState>>,
     Extension(web_auth): Extension<Arc<WebAuthManager>>,
     Json(body): Json<MediaUploadDto>,
 ) -> Response {
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
-        return bad_request("Invalid base64 payload");
+    let bytes = match super::decode_base64_bounded(
+        body.base64,
+        MAX_MEDIA_UPLOAD_BYTES,
+        "Invalid base64 payload",
+    )
+    .await
+    {
+        Ok(b) => b,
+        Err((StatusCode::BAD_REQUEST, msg)) => return bad_request(msg),
+        Err((_, msg)) => return internal_error(msg),
     };
     if bytes.is_empty() {
         return bad_request("Empty media payload");
@@ -112,8 +121,16 @@ async fn publish_creation_media(
     Extension(web_auth): Extension<Arc<WebAuthManager>>,
     Json(body): Json<MediaPublishCreationDto>,
 ) -> Response {
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
-        return bad_request("Invalid base64 payload");
+    let bytes = match super::decode_base64_bounded(
+        body.base64,
+        MAX_MEDIA_UPLOAD_BYTES,
+        "Invalid base64 payload",
+    )
+    .await
+    {
+        Ok(b) => b,
+        Err((StatusCode::BAD_REQUEST, msg)) => return bad_request(msg),
+        Err((_, msg)) => return internal_error(msg),
     };
     if bytes.is_empty() {
         return bad_request("Empty media payload");

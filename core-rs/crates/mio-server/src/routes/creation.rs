@@ -8,7 +8,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
-use base64::Engine;
 use mio_model::{
     invalidate_scopes, AdvancedImageAccessDto, AdvancedImageGenRequestDto, ApiError,
     AsrTranscribeRequestDto, BoolResponseDto, ComfyDefinitionsRequestDto, ComfyImageJobSubmitDto,
@@ -115,13 +114,22 @@ async fn save_voice_profiles(
     }
 }
 
+const MAX_AUDIO_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
+
 async fn asr_transcribe(
     State(state): State<Arc<AppState>>,
     Json(body): Json<AsrTranscribeRequestDto>,
 ) -> Response {
-    let Ok(audio) = base64::engine::general_purpose::STANDARD.decode(body.audio_base64.trim())
-    else {
-        return bad_request("Invalid audioBase64 payload");
+    let audio = match super::decode_base64_bounded(
+        body.audio_base64,
+        MAX_AUDIO_UPLOAD_BYTES,
+        "Invalid audioBase64 payload",
+    )
+    .await
+    {
+        Ok(b) => b,
+        Err((StatusCode::BAD_REQUEST, msg)) => return bad_request(msg),
+        Err((_, msg)) => return internal_error(msg),
     };
     if audio.is_empty() {
         return bad_request("Empty audioBase64 payload");
@@ -221,12 +229,27 @@ async fn gemini_replicate_voice(
     State(state): State<Arc<AppState>>,
     Json(body): Json<GeminiVoiceReplicateRequestDto>,
 ) -> Response {
-    let dec = base64::engine::general_purpose::STANDARD;
-    let Ok(sample) = dec.decode(body.sample_base64.trim()) else {
-        return bad_request("Invalid sampleBase64 payload");
+    let sample = match super::decode_base64_bounded(
+        body.sample_base64,
+        MAX_AUDIO_UPLOAD_BYTES,
+        "Invalid sampleBase64 payload",
+    )
+    .await
+    {
+        Ok(b) => b,
+        Err((StatusCode::BAD_REQUEST, msg)) => return bad_request(msg),
+        Err((_, msg)) => return internal_error(msg),
     };
-    let Ok(consent) = dec.decode(body.consent_base64.trim()) else {
-        return bad_request("Invalid consentBase64 payload");
+    let consent = match super::decode_base64_bounded(
+        body.consent_base64,
+        MAX_AUDIO_UPLOAD_BYTES,
+        "Invalid consentBase64 payload",
+    )
+    .await
+    {
+        Ok(b) => b,
+        Err((StatusCode::BAD_REQUEST, msg)) => return bad_request(msg),
+        Err((_, msg)) => return internal_error(msg),
     };
     match state
         .kernel

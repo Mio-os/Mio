@@ -4,7 +4,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, patch, post};
 use axum::{Json, Router};
-use base64::Engine;
 use mio_model::{
     invalidate_scopes, BoolResponseDto, IntValueDto, KnowledgeBase, KnowledgeSearchQueryDto,
     KnowledgeUploadDto, MemoryAppendDto, MemoryCategory, MemoryDeleteDto, MemoryFieldsDto,
@@ -142,29 +141,22 @@ async fn list_documents(
 }
 
 const MAX_KNOWLEDGE_UPLOAD_BYTES: usize = 20 * 1024 * 1024;
-const MAX_KNOWLEDGE_UPLOAD_B64_LEN: usize = (MAX_KNOWLEDGE_UPLOAD_BYTES / 3 + 1) * 4 + 64;
 
 async fn upload_document(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Json(body): Json<KnowledgeUploadDto>,
 ) -> Response {
-    let trimmed_b64 = body.base64.trim();
-    if trimmed_b64.len() > MAX_KNOWLEDGE_UPLOAD_B64_LEN {
-        return bad_request("上传文档超出安全上限（最大 20 MiB）");
-    }
-    let b64_owned = trimmed_b64.to_string();
-    let bytes = match tokio::task::spawn_blocking(move || {
-        base64::engine::general_purpose::STANDARD.decode(&b64_owned)
-    })
+    let bytes = match super::decode_base64_bounded(
+        body.base64,
+        MAX_KNOWLEDGE_UPLOAD_BYTES,
+        "Invalid base64 payload",
+    )
     .await
     {
-        Ok(Ok(b)) if b.len() > MAX_KNOWLEDGE_UPLOAD_BYTES => {
-            return bad_request("上传文档超出安全上限（最大 20 MiB）");
-        }
-        Ok(Ok(b)) => b,
-        Ok(Err(_)) => return bad_request("Invalid base64 payload"),
-        Err(e) => return internal_error(e.to_string()),
+        Ok(b) => b,
+        Err((StatusCode::BAD_REQUEST, msg)) => return bad_request(msg),
+        Err((_, msg)) => return internal_error(msg),
     };
     match state
         .kernel
