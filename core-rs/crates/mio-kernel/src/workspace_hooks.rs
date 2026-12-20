@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex};
 
 pub const MAX_HOOK_TIMEOUT_SECS: u64 = 120;
 const MAX_HOOKS_FILE_BYTES: usize = 512 * 1024;
+/// `MIO_HOOK_PAYLOAD` 环境变量字节上限（16 KiB，严守 Windows `CreateProcessW` 32 KiB 环境块硬限，防大工具输出触发 E2BIG 误杀）。
+const MAX_HOOK_ENV_PAYLOAD_BYTES: usize = 16 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -334,7 +336,13 @@ impl AgentHook for WorkspaceHookRunner {
             return HookVerdict::Allow;
         }
         let (ws_id, root, sandbox_mode) = self.resolve_session_workspace(sid).await;
-        let status = self.manager.inspect(&ws_id, &root);
+        let mgr = self.manager.clone();
+        let ws_id_bg = ws_id.clone();
+        let root_bg = root.clone();
+        let Ok(status) = tokio::task::spawn_blocking(move || mgr.inspect(&ws_id_bg, &root_bg)).await
+        else {
+            return HookVerdict::Allow;
+        };
         // 零信任铁律：不存在、解析失败或未通过 SHA-256 信任确认一律跳过执行
         if !status.exists || !status.trusted {
             return HookVerdict::Allow;
@@ -362,7 +370,7 @@ impl AgentHook for WorkspaceHookRunner {
                 .on_error
                 .as_deref()
                 .is_some_and(|v| v.eq_ignore_ascii_case("deny") || v.eq_ignore_ascii_case("block"));
-            let event_json = serde_json::to_string(event).unwrap_or_else(|_| "{}".to_string());
+            let event_json = encode_bounded_hook_payload(event);
             let mut extra_env = BTreeMap::new();
             extra_env.insert("MIO_HOOK_EVENT".to_string(), event.signal_name().to_string());
             extra_env.insert("MIO_HOOK_PAYLOAD".to_string(), event_json);
@@ -455,6 +463,20 @@ impl AgentHook for WorkspaceHookRunner {
         }
         HookVerdict::Allow
     }
+}
+
+fn encode_bounded_hook_payload(event: &HookEvent) -> String {
+    let raw = serde_json::to_string(event).unwrap_or_else(|_| "{}".to_string());
+    if raw.len() <= MAX_HOOK_ENV_PAYLOAD_BYTES {
+        return raw;
+    }
+    serde_json::json!({
+        "truncated": true,
+        "event": event.signal_name(),
+        "sessionId": event.session_id(),
+        "originalBytes": raw.len(),
+    })
+    .to_string()
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
@@ -615,5 +637,22 @@ mod tests {
 
         let _ = fs::remove_dir(&link);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn encode_bounded_hook_payload_caps_oversized_events_to_valid_json() {
+        let huge = HookEvent::ToolAfter {
+            session_id: "s1".into(),
+            run_id: "r1".into(),
+            call_id: "c1".into(),
+            tool_name: "workenv_apply_patch".into(),
+            output_preview: "x".repeat(MAX_HOOK_ENV_PAYLOAD_BYTES * 3),
+            is_error: false,
+        };
+        let encoded = encode_bounded_hook_payload(&huge);
+        assert!(encoded.len() <= MAX_HOOK_ENV_PAYLOAD_BYTES);
+        let parsed: Value = serde_json::from_str(&encoded).expect("must be valid JSON");
+        assert_eq!(parsed["truncated"], true);
+        assert_eq!(parsed["sessionId"], "s1");
     }
 }
