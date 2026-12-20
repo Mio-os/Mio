@@ -495,15 +495,19 @@ export async function runStopCurrent(
         ...(s.activeSessionId === sid ? { activeGoal: null } : {}),
       }));
       if (typeof client.getTimeline === "function") {
+        const fetchSeq = bumpTimelineFetchSeq();
         const tl = await client
           .getTimeline(sid)
           .catch(warnFallback("stopCurrent.getTimeline", null, guard.isFresh));
         guard.apply(() => {
-          if (tl && ctx.get().activeSessionId === sid) {
+          if (tl && ctx.get().activeSessionId === sid && getTimelineFetchSeq() === fetchSeq) {
+            let didReconcile = false;
             ctx.set((s) => {
               const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
+              didReconcile = rec.reconciled;
               return rec.reconciled ? { messages: rec.messages, versions: rec.versions } : {};
             });
+            if (didReconcile) markFullTimelineApplied(fetchSeq);
           }
         });
       }

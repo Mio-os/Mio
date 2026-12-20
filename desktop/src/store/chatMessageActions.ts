@@ -429,9 +429,11 @@ export async function runSendMessage(
         get().activeSessionId === targetSid &&
         (runEnded || get().messages.some((m) => m.id.startsWith("optimistic-")))
       ) {
+        const fetchSeq = bumpTimelineFetchSeq();
         const tl = await client.getTimeline(targetSid).catch(() => null);
         guard.apply(() => {
-          if (tl && get().activeSessionId === targetSid) {
+          if (tl && get().activeSessionId === targetSid && getTimelineFetchSeq() === fetchSeq) {
+            let didReconcile = false;
             set((s) => {
               const reconciled = reconcileServerTimeline(
                 s.messages,
@@ -440,10 +442,12 @@ export async function runSendMessage(
                 tl.versions,
                 expectedUserMsgId,
               );
+              didReconcile = reconciled.reconciled;
               return reconciled.reconciled
                 ? { messages: reconciled.messages, versions: reconciled.versions }
                 : {};
             });
+            if (didReconcile) markFullTimelineApplied(fetchSeq);
           }
         });
       }
