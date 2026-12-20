@@ -36,6 +36,10 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H14. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT use
        `while let Ok(Some(...)) = ...chunk().await` (silently truncates HTTP/SSE responses on mid-stream
        network error; propagate `chunk().await?` or match `Err(e)` explicitly).
+  H15. Rust `core-rs/crates/` & `core-rs/platforms/` production code outside `mio-llm/src/{media_io.rs,util.rs}`
+       must NOT call `parse_safe_local_media_path(...)` directly (it only validates path syntax, NOT
+       authorized `allowed_roots` containment or `is_denied_internal_file`; use `MediaResolver` or
+       `read_authorized_local_document_snippet` instead).
 """
 
 from __future__ import annotations
@@ -69,6 +73,11 @@ RS_BARE_WIN_SHELL_RE = re.compile(
 RS_SILENT_CHUNK_LOOP_RE = re.compile(
     r"\bwhile\s+let\s+Ok\s*\(\s*Some\s*\([^)]*\)\s*\)\s*=\s*[^\n;{}]*\.chunk\s*\(\s*\)\s*\.await\b"
 )
+RS_RAW_LOCAL_MEDIA_PATH_RE = re.compile(r"\bparse_safe_local_media_path\s*\(")
+RS_RAW_LOCAL_MEDIA_ALLOWLIST = {
+    "core-rs/crates/mio-llm/src/media_io.rs",
+    "core-rs/crates/mio-llm/src/util.rs",
+}
 
 
 def _find_matching_brace(text: str, open_pos: int) -> int:
@@ -646,6 +655,17 @@ def _check_rust_unbounded_channel_and_bare_win_shell(root: Path, errors: list[st
                 errors.append(
                     f"hygieneGate[H14]: {rel}:{ln} 禁止使用 `while let Ok(Some(...)) = ...chunk().await`（网络中断会被静默吞掉导致截断响应体或误报 EOF；请用 `chunk().await?` 或显式 `match Err`）"
                 )
+            if rel not in RS_RAW_LOCAL_MEDIA_ALLOWLIST:
+                for m in RS_RAW_LOCAL_MEDIA_PATH_RE.finditer(prod):
+                    line_start = prod.rfind("\n", 0, m.start()) + 1
+                    line_end = prod.find("\n", m.end())
+                    line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
+                    if line.lstrip().startswith("//"):
+                        continue
+                    ln = prod[: m.start()].count("\n") + 1
+                    errors.append(
+                        f"hygieneGate[H15]: {rel}:{ln} 禁止在 `mio-llm` 外直接调用 `parse_safe_local_media_path(...)` 读盘（仅校语法不含目录围栏与内部敏感文件黑名单；请经 `MediaResolver` 或 `read_authorized_local_document_snippet`）"
+                    )
 
 
 def run_hygiene_gate(root: Path) -> list[str]:

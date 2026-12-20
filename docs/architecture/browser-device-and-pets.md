@@ -15,7 +15,7 @@
 | [cdp_process.rs](../../core-rs/platforms/desktop/src/cdp_process.rs) | 探测并拉起本机 Chrome/Edge 调试进程（支持无头/可视切换与独立用户目录） | 启动带超时与 `stderr` 诊断留存；`Drop` 自动清理子进程；WebSocket 建连与关闭均设显式超时 |
 | [cdp_guard.rs](../../core-rs/platforms/desktop/src/cdp_guard.rs) | 进程守卫与僵尸调试浏览器进程清理 | 阻塞扫描/清理一律经 `tokio::task::spawn_blocking` 卸载，不卡 Tokio 工作线程 |
 | [cdp_ops.rs](../../core-rs/platforms/desktop/src/cdp_ops.rs) | 底层 CDP JSON-RPC 帧收发、HTTP 探测与标签页列表查询 | WebSocket `send`/`read` 均设 `10s` 超时与帧体积上限；HTTP 客户端复用带连接/总超时的单例 |
-| [cdp_browser.rs](../../core-rs/platforms/desktop/src/cdp_browser.rs) | 实现 `BrowserBackend` 插头（打开/导航/点击/输入/滚动/截图/提纯正文/Cookie） | 导航与新开页入口强制 `validate_http_url` 失败关闭（拒 `javascript:`/`file:`/`data:`） |
+| [cdp_browser.rs](../../core-rs/platforms/desktop/src/cdp_browser.rs) · [cdp_ops.rs](../../core-rs/platforms/desktop/src/cdp_ops.rs) | 实现 `BrowserBackend` 插头（打开/导航/点击/输入/滚动/截图/提纯正文/Cookie）与纯 CDP HTTP/解析原语 | 导航与新开页入口强制 `validate_http_url` 失败关闭（拒 `javascript:`/`file:`/`data:`），外接标签页操作强制校验 `validate_cdp_tab_id` |
 | [cdp_cursor.rs](../../core-rs/platforms/desktop/src/cdp_cursor.rs) | 可视化光标指示与平滑指针动画注入 | 仅注入轻量只读 DOM 覆盖层，不阻塞页面主事件循环 |
 
 ### 1.2 Android 原生 WebView 浏览器簇（`platform/android/browser/` + `core-rs/platforms/android/src/`）
