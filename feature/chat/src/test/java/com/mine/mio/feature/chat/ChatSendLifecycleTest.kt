@@ -48,7 +48,7 @@ class ChatSendLifecycleTest {
             override fun startupSnapshot() = StartupSnapshot(assistantId = "assistant", sessionId = "A")
         }
         private val sessionsRepo = unused<SessionRepository>()
-        private val selection = ChatSelection(store, sessionsRepo)
+        val selection = ChatSelection(store, sessionsRepo)
         private val assistant = unused<AssistantRepository>()
         private val settings = unused<SettingsRepository>()
         private val messages = unused<MessageRepository>()
@@ -168,6 +168,44 @@ class ChatSendLifecycleTest {
         testScheduler.runCurrent()
         assertEquals(0, f.regenCalls)
         assertFalse(f.timelineStore.isGenerating("A"))
+    }
+
+    @Test fun staleSendAndRegenerateResponsesAfterNodeSwitchAreDiscarded() = runTest {
+        val f = Fixture(backgroundScope)
+        f.state.value = ChatUiState(sessionId = null, draft = "hello old node")
+        f.sender.send()
+        testScheduler.runCurrent()
+
+        // 在发送回包到达前切换到新节点
+        f.selection.reloadFrom(StartupSnapshot(assistantId = "assistant", sessionId = ""), nodeId = "remote-2")
+        f.sessions.resetForBackendSwitch("remote-2")
+        f.state.value = ChatUiState(sessionId = null, draft = "fresh new node")
+
+        f.accepted.complete(SendChatResult.Accepted(sessionId = "old-node-sid", runId = "run-old", queued = false))
+        testScheduler.runCurrent()
+        assertNull("stale old-node session must not be selected on new node", f.selection.selectedSessionId.value)
+        assertEquals("fresh new node", f.state.value.draft)
+        assertTrue(f.errors.replayCache.isEmpty())
+
+        // 同样验证重生成在途切节点后，旧节点异常不会污染新节点错误横幅
+        f.timelineStore.applyWindow(
+            "S2",
+            SessionCache(
+                listOf(
+                    ChatMessage("u", ChatRole.User, listOf(ChatMessagePart.Text("hi"))),
+                    ChatMessage("m", ChatRole.Assistant, emptyList()),
+                ),
+                emptyMap(),
+            ),
+        )
+        f.state.value = f.state.value.copy(sessionId = "S2")
+        f.regenerator.regenerate("m")
+        testScheduler.runCurrent()
+        f.selection.reloadFrom(StartupSnapshot(assistantId = "assistant", sessionId = ""), nodeId = "remote-3")
+        f.sessions.resetForBackendSwitch("remote-3")
+        f.regenerate.completeExceptionally(IllegalStateException("old node failed"))
+        testScheduler.runCurrent()
+        assertTrue("stale old-node regenerate error must not pollute new node", f.errors.replayCache.isEmpty())
     }
 
     private companion object {
