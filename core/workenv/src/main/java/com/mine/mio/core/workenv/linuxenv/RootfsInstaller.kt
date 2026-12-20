@@ -2,6 +2,7 @@ package com.mine.mio.core.workenv.linuxenv
 
 import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.model.RootfsImageInfo
+import com.mine.mio.core.workenv.filecore.FileOps
 import com.mine.mio.core.workenv.store.WorkEnvMetaIo
 import com.mine.mio.core.workenv.store.WorkEnvStore
 import kotlinx.coroutines.CancellationException
@@ -92,7 +93,10 @@ class RootfsInstaller(
                     ?.takeIf { File(it, WorkEnvMetaIo.META_FILE_NAME).isFile }
                     ?: return@withContext "工作环境不存在或已删除"
                 val dir = RootfsDoctor.envRootfsDir(envDir)
-                val ok = !dir.isDirectory || dir.deleteRecursively()
+                if (dir.exists() || FileOps.isSymlinkOrReparsePoint(dir.toPath())) {
+                    FileOps.deleteTreeNoFollow(dir)
+                }
+                val ok = !dir.exists() && !FileOps.isSymlinkOrReparsePoint(dir.toPath())
                 RootfsDoctor.envMetaFile(envDir).delete()
                 envDir.listFiles()?.forEach { f ->
                     if (f.name.startsWith("${RootfsDoctor.ROOTFS_DIR_NAME}.staging-") ||
@@ -100,7 +104,7 @@ class RootfsInstaller(
                         f.name.startsWith("${RootfsDoctor.META_FILE_NAME}.staging-") ||
                         f.name.startsWith("${RootfsDoctor.META_FILE_NAME}.old-")
                     ) {
-                        if (f.isDirectory) f.deleteRecursively() else f.delete()
+                        FileOps.deleteTreeNoFollow(f)
                     }
                 }
                 doRefresh(envId)
@@ -196,7 +200,9 @@ class RootfsInstaller(
             return "安装失败：${e.message ?: e.javaClass.simpleName}"
         } finally {
             pkg.delete()
-            if (staging.exists()) staging.deleteRecursively()
+            if (staging.exists() || FileOps.isSymlinkOrReparsePoint(staging.toPath())) {
+                FileOps.deleteTreeNoFollow(staging)
+            }
             stagingMeta.delete()
         }
     }

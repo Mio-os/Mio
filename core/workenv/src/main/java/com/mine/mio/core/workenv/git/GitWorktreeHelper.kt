@@ -1,6 +1,7 @@
 package com.mine.mio.core.workenv.git
 
 import com.mine.mio.core.domain.tool.WorktreeFinishOutcome
+import com.mine.mio.core.workenv.filecore.FileOps
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -119,7 +120,7 @@ object GitWorktreeHelper {
     ): Boolean = withContext(Dispatchers.IO) {
         val removeRes = runGit(repoRoot, listOf("worktree", "remove", "--force", worktreeDir.path))
         if (removeRes.exitCode != 0 && worktreeDir.exists()) {
-            worktreeDir.deleteRecursively()
+            FileOps.deleteTreeNoFollow(worktreeDir)
         }
         cleanupBranchAndPrune(repoRoot, branchName)
         val parentDir = File(repoRoot, WORKTREE_PARENT_DIR)

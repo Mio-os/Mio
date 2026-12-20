@@ -5,6 +5,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 
 /**
@@ -55,7 +58,7 @@ class PetPackFileRepository(private val root: File) {
             check(staging.renameTo(File(root, id))) { "无法安装动画包" }
             "$id/$selected"
         } finally {
-            if (staging.exists()) staging.deleteRecursively()
+            if (staging.exists() || isSymlinkOrReparsePoint(staging)) deleteTreeNoFollow(staging)
         }
     }
 
@@ -64,14 +67,14 @@ class PetPackFileRepository(private val root: File) {
         val directory = root.canonicalFile
         val target = File(directory, entry.id).canonicalFile
         require(target.parentFile == directory && target.isDirectory) { "动画包目录无效" }
-        check(target.deleteRecursively()) { "无法删除动画包" }
+        check(deleteTreeNoFollow(target)) { "无法删除动画包" }
     }
 
     private fun scanPackDir(packRoot: File, dir: File): PetPackEntry? = try {
-        val descriptors = dir.walkTopDown().filter { file ->
-            file.isFile && (file.name == ManifestFileName || file.name == CodexManifestFileName) &&
+        val descriptors = collectFilesNoFollow(dir).filter { file ->
+            (file.name == ManifestFileName || file.name == CodexManifestFileName) &&
                 !file.relativeTo(dir).invariantSeparatorsPath.startsWith("__MACOSX/")
-        }.toList()
+        }
         val manifestFile = descriptors.firstOrNull { it.name == ManifestFileName }
             ?: descriptors.singleOrNull { it.name == CodexManifestFileName }
             ?: return null
@@ -81,5 +84,47 @@ class PetPackFileRepository(private val root: File) {
     } catch (e: Exception) {
         MineLog.w("Pets", "无法读取已导入的桌宠动画包", e)
         null
+    }
+
+    private fun isSymlinkOrReparsePoint(file: File): Boolean = try {
+        val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        attrs.isSymbolicLink || attrs.isOther
+    } catch (_: Exception) {
+        Files.isSymbolicLink(file.toPath())
+    }
+
+    private fun deleteTreeNoFollow(target: File): Boolean {
+        val path = target.toPath()
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return true
+        if (isSymlinkOrReparsePoint(target)) {
+            return Files.deleteIfExists(path)
+        }
+        if (target.isDirectory) {
+            target.listFiles()?.forEach { child -> deleteTreeNoFollow(child) }
+        }
+        return Files.deleteIfExists(path)
+    }
+
+    private fun collectFilesNoFollow(rootDir: File, maxDepth: Int = 16, maxEntries: Int = 2048): List<File> {
+        val out = ArrayList<File>()
+        val stack = ArrayDeque<Pair<File, Int>>()
+        stack.addLast(rootDir to 0)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < maxEntries) {
+            val (dir, depth) = stack.removeLast()
+            if (isSymlinkOrReparsePoint(dir)) continue
+            val children = dir.listFiles() ?: continue
+            for (child in children) {
+                visited++
+                if (visited > maxEntries) break
+                if (isSymlinkOrReparsePoint(child)) continue
+                if (child.isDirectory) {
+                    if (depth + 1 <= maxDepth) stack.addLast(child to (depth + 1))
+                } else if (child.isFile) {
+                    out.add(child)
+                }
+            }
+        }
+        return out
     }
 }
