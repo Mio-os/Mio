@@ -7,6 +7,7 @@ pub mod loop_runner;
 pub mod ports;
 mod search_report;
 pub mod stream_applier;
+mod stream_applier_tools;
 
 pub use doom_loop::{DoomLoopAction, DoomLoopDetector};
 pub use hooks::{AgentHook, AgentHookBus, HookEvent, HookVerdict};

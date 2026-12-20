@@ -28,6 +28,29 @@ impl ToolExposureTier {
     }
 }
 
+/// 工具运行占用档位（权威契约见 `docs/architecture/tool-execution-semantics.md`）：
+/// - `ForegroundParallel`：前台可并发短平快只读工具；
+/// - `ForegroundExclusive`：前台独占串行屏障工具（写/审批/状态变更/宿主机唯一界面）；
+/// - `BackgroundCapable`：可转后台异步托管的长耗时工具（释放前台占用并通过回执回传）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ToolOccupancy {
+    ForegroundParallel,
+    #[default]
+    ForegroundExclusive,
+    BackgroundCapable,
+}
+
+/// 前台独占工具的互斥资源槽（同槽工具绝不并发冲突）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ToolResourceLock {
+    #[default]
+    None,
+    WorkspaceWrite,
+    Browser,
+    Device,
+    SessionState,
+}
+
 /// 工具外层兜底超时档位（替代分散硬编码；已彻底清除历史幽灵 `"job_wait"`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ToolTimeoutClass {
@@ -262,6 +285,55 @@ pub fn tool_timeout_class(tool_name: &str) -> ToolTimeoutClass {
         .unwrap_or(ToolTimeoutClass::Default)
 }
 
+/// 声明式推导工具的前台/后台运行占用档位（单一真相源，替代散落 `if` 分支）。
+pub fn tool_occupancy(tool_name: &str) -> ToolOccupancy {
+    let Some(desc) = descriptor_for_tool(tool_name) else {
+        return ToolOccupancy::ForegroundExclusive;
+    };
+    if matches!(
+        desc.name,
+        "workenv_shell" | "agent_run" | "generate_video" | "comfy_generate" | "generate_image_advanced"
+    ) {
+        return ToolOccupancy::BackgroundCapable;
+    }
+    if desc.mutates_workspace || !desc.invalidate_scopes.is_empty() {
+        return ToolOccupancy::ForegroundExclusive;
+    }
+    match desc.group_id {
+        g::BROWSER | g::DEVICE | g::INTERACTION | g::APPCONFIG | g::SEARCH | g::SKILL | g::CONTEXT_VIEW | g::GOAL | g::SCHEDULE | g::TODO => {
+            ToolOccupancy::ForegroundExclusive
+        }
+        _ if matches!(desc.name, "read_tool_output" | "code_exec" | "workenv_process" | "job_cancel" | "agent_send" | "agent_cancel") => {
+            ToolOccupancy::ForegroundExclusive
+        }
+        _ => ToolOccupancy::ForegroundParallel,
+    }
+}
+
+/// 声明式推导工具的互斥资源槽（同槽工具串行执行防竞态）。
+pub fn tool_resource_lock(tool_name: &str) -> ToolResourceLock {
+    let Some(desc) = descriptor_for_tool(tool_name) else {
+        if tool_name.starts_with("browser_") {
+            return ToolResourceLock::Browser;
+        }
+        if tool_name.starts_with("device_") || tool_name.starts_with("mobile_") {
+            return ToolResourceLock::Device;
+        }
+        return ToolResourceLock::None;
+    };
+    if desc.mutates_workspace {
+        return ToolResourceLock::WorkspaceWrite;
+    }
+    match desc.group_id {
+        g::BROWSER => ToolResourceLock::Browser,
+        g::DEVICE => ToolResourceLock::Device,
+        g::SEARCH | g::SKILL | g::CONTEXT_VIEW | g::TODO | g::GOAL | g::APPCONFIG => {
+            ToolResourceLock::SessionState
+        }
+        _ => ToolResourceLock::None,
+    }
+}
+
 pub fn infer_default_catalog_meta(name: &str) -> ToolCatalogMeta {
     if let Some(desc) = descriptor_for_tool(name) {
         let group_title = group_descriptor(desc.group_id)
@@ -363,5 +435,15 @@ mod tests {
         );
         assert_eq!(tool_invalidate_scopes("generate_image"), &[invalidate_scopes::MEDIA]);
         assert!(tool_invalidate_scopes("workenv_read_file").is_empty());
+        // 占用档位与互斥资源槽单源契约校验
+        assert_eq!(tool_occupancy("workenv_read_file"), ToolOccupancy::ForegroundParallel);
+        assert_eq!(tool_occupancy("workenv_write_file"), ToolOccupancy::ForegroundExclusive);
+        assert_eq!(tool_occupancy("workenv_shell"), ToolOccupancy::BackgroundCapable);
+        assert_eq!(tool_occupancy("agent_run"), ToolOccupancy::BackgroundCapable);
+        assert_eq!(tool_occupancy("generate_video"), ToolOccupancy::BackgroundCapable);
+        assert_eq!(tool_resource_lock("workenv_write_file"), ToolResourceLock::WorkspaceWrite);
+        assert_eq!(tool_resource_lock("browser_open"), ToolResourceLock::Browser);
+        assert_eq!(tool_resource_lock("device_tap"), ToolResourceLock::Device);
+        assert_eq!(tool_resource_lock("workenv_read_file"), ToolResourceLock::None);
     }
 }

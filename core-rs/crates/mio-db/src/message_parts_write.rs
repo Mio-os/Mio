@@ -95,12 +95,19 @@ where
             arguments,
             tool_call_id,
             thought_signature,
+            status,
+            job_id,
             ..
         } => PartRow {
             kind: "tool",
             content: store_text(content)?,
             name: Some(name.as_str()),
             arguments: (!arguments.trim().is_empty()).then_some(arguments.as_str()),
+            folded_from_id: status.map(mio_model::ToolCallStatus::as_db_str),
+            folded_to_id: job_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty()),
             tool_call_id: tool_call_id.as_deref().filter(|s| !s.trim().is_empty()),
             signature: thought_signature
                 .as_deref()
@@ -261,6 +268,8 @@ mod tests {
                 running: false,
                 tool_call_id: Some("call_1".into()),
                 thought_signature: Some("  sig-gemini-42  ".into()),
+                status: Some(mio_model::ToolCallStatus::Succeeded),
+                job_id: None,
             },
             ChatMessagePart::Tool {
                 name: "list_files".into(),
@@ -269,14 +278,18 @@ mod tests {
                 running: false,
                 tool_call_id: Some("call_2".into()),
                 thought_signature: Some("   \t\n ".into()),
+                status: Some(mio_model::ToolCallStatus::Interrupted),
+                job_id: None,
             },
             ChatMessagePart::Tool {
                 name: "search".into(),
                 content: "hits".into(),
                 arguments: "{}".into(),
-                running: false,
+                running: true,
                 tool_call_id: Some("call_3".into()),
                 thought_signature: None,
+                status: Some(mio_model::ToolCallStatus::Backgrounded),
+                job_id: Some("job_bg_1".into()),
             },
         ];
 

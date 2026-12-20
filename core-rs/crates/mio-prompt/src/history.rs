@@ -278,8 +278,13 @@ fn append_assistant_history_lines(
                 content,
                 tool_call_id,
                 thought_signature,
+                status,
                 ..
             } => {
+                // 流式参数中途断流/损坏的工具卡仅作 UI 留痕，严禁编码成孤儿 tool_use 送往上游 API
+                if *status == Some(mio_model::ToolCallStatus::Interrupted) {
+                    continue;
+                }
                 tool_seq += 1;
                 let cid = tool_call_id
                     .as_deref()
@@ -605,6 +610,8 @@ mod tests {
                 running: false,
                 tool_call_id: Some("call_1".into()),
                 thought_signature: None,
+                status: None,
+                job_id: None,
             }],
         );
         let gemini_ctx = HistoryReplayContext::for_target(
@@ -646,6 +653,8 @@ mod tests {
                 running: false,
                 tool_call_id: Some("t1".into()),
                 thought_signature: None,
+                status: None,
+                job_id: None,
             }],
         );
         let ds_ctx = HistoryReplayContext::for_target(
@@ -657,6 +666,33 @@ mod tests {
         );
         let lines = history_from_timeline_for_target(&[m1, m2], &ds_ctx);
         assert_eq!(lines[0].reasoning, "step 1 thought");
+    }
+
+    #[test]
+    fn interrupted_streaming_tool_is_never_replayed_as_orphan_tool_use() {
+        let msg = asst_msg(
+            "m-intr",
+            vec![
+                ChatMessagePart::Text {
+                    content: "准备写文件".into(),
+                },
+                ChatMessagePart::Tool {
+                    name: "workenv_write_file".into(),
+                    content: "流式生成中断，未执行".into(),
+                    arguments: r#"{"path":"broken"#.into(),
+                    running: false,
+                    tool_call_id: Some("tc_intr".into()),
+                    thought_signature: None,
+                    status: Some(mio_model::ToolCallStatus::Interrupted),
+                    job_id: None,
+                },
+            ],
+        );
+        let lines = history_from_timeline(&[msg], true);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].role, "assistant");
+        assert!(lines[0].tool_calls.is_empty());
+        assert_eq!(lines[0].content, "准备写文件");
     }
 
     #[test]

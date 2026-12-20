@@ -510,6 +510,8 @@ mod tests {
                     content: huge,
                     running: false,
                     thought_signature: None,
+                    status: None,
+                    job_id: None,
                 }],
                 None,
             ),

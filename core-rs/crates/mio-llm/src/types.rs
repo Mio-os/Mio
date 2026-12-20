@@ -253,7 +253,16 @@ impl ChatStreamRequest {
 pub enum ChatStreamEvent {
     ThinkingDelta(String),
     TextDelta(String),
-    ToolCallStart(String),
+    ToolCallStart {
+        index: i32,
+        id: Option<String>,
+        name: String,
+    },
+    ToolCallArgsDelta {
+        index: i32,
+        id: Option<String>,
+        delta: String,
+    },
     ToolCalls(Vec<ToolCall>),
     ContentOrder(Vec<BlockKind>),
     NativeBlockReceived(NativeBlock),
@@ -292,7 +301,8 @@ impl ChatStreamEvent {
             self,
             Self::ThinkingDelta(_)
                 | Self::TextDelta(_)
-                | Self::ToolCallStart(_)
+                | Self::ToolCallStart { .. }
+                | Self::ToolCallArgsDelta { .. }
                 | Self::ToolCalls(_)
         )
     }

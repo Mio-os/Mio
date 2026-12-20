@@ -709,6 +709,8 @@ mod tests {
                 content: big_out,
                 running: false,
                 thought_signature: None,
+                status: None,
+                job_id: None,
             }],
             None,
         ));
@@ -809,6 +811,8 @@ mod tests {
                         content: big.clone(),
                         running: false,
                         thought_signature: None,
+                        status: None,
+                        job_id: None,
                     }],
                     None,
                 )

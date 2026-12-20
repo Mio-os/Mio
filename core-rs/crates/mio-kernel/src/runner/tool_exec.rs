@@ -47,6 +47,8 @@ pub(crate) fn is_parallel_safe_read_tool(ports: &DbChatPorts, name: &str) -> boo
     ports.tools.get(name).is_some_and(|t| {
         t.access() == ToolAccess::Read
             && t.effective_execution_mode() == ToolExecutionMode::Parallel
+            && mio_tools::tool_occupancy(name) == mio_tools::ToolOccupancy::ForegroundParallel
+            && mio_tools::tool_resource_lock(name) == mio_tools::ToolResourceLock::None
     })
 }
 
@@ -54,6 +56,7 @@ struct ExecutedCall {
     call: ToolCall,
     tool_result: ToolResult,
     duration_ms: i64,
+    final_status: mio_model::ToolCallStatus,
 }
 
 /// 后台无人值守定时任务无在线客户端时，对需交互审批的工具快速失败，避免永久死等。
@@ -214,15 +217,20 @@ impl DbChatPorts {
                     call,
                     tool_result,
                     duration_ms: tool_dur_ms,
+                    final_status,
                 } = exec;
                 total_result_bytes += tool_result.text.len() as i64;
                 let mut patches = Vec::new();
                 {
                     let mut guard = self.applier.lock().expect("applier lock poisoned");
                     guard.record_tool_duration(tool_dur_ms);
-                    if let Some(p) =
-                        guard.apply_tool_result(&call.id, &call.name, &tool_result.text)
-                    {
+                    if let Some(p) = guard.apply_tool_result_with_status(
+                        &call.id,
+                        &call.name,
+                        &tool_result.text,
+                        final_status,
+                        tool_result.background_job_id.as_deref(),
+                    ) {
                         patches.push(p);
                     }
                     for (path, description) in &tool_result.deliverables {
@@ -315,7 +323,9 @@ impl DbChatPorts {
             }),
         );
 
+        let mut explicit_status: Option<mio_model::ToolCallStatus> = None;
         let mut tool_result = if !self.is_tool_offered_now(offered, &call.name) {
+            explicit_status = Some(mio_model::ToolCallStatus::Denied);
             ToolResult::err(format!(
                 "工具 '{}' 未在本会话当前工具集中开放；如需使用请先调用 search_tools 检索或在会话设置中开启对应工具组。",
                 call.name
@@ -336,6 +346,7 @@ impl DbChatPorts {
             }
 
             if let HookVerdict::Block(reason) = verdict {
+                explicit_status = Some(mio_model::ToolCallStatus::Denied);
                 ToolResult::err(format!("插件钩子已拦截工具调用：{reason}"))
             } else {
                 let effective_args = match verdict {
@@ -377,8 +388,25 @@ impl DbChatPorts {
                         ) {
                             Err(denied) => Err(denied),
                             Ok(()) => {
-                                if !matches!(tool.access(), ToolAccess::Read) {
+                                let needs_wait = self.interactions.would_wait_for_approval(
+                                    &self.spec.session_id,
+                                    tool.access(),
+                                    remember.as_ref(),
+                                );
+                                if needs_wait {
                                     guard_flow.mark_waiting(&format!("等待权限裁决 · {}", call.name), None);
+                                    if let Some(p) = self
+                                        .applier
+                                        .lock()
+                                        .expect("applier lock poisoned")
+                                        .set_tool_status(
+                                            &call.id,
+                                            &call.name,
+                                            mio_model::ToolCallStatus::AwaitingApproval,
+                                        )
+                                    {
+                                        self.emit_patches(vec![p]);
+                                    }
                                 }
                                 self.interactions
                                     .check_and_approve(
@@ -398,9 +426,22 @@ impl DbChatPorts {
                         match approval {
                             Err(denied) => {
                                 guard_flow.finish_deny(Some(&format!("拒绝 · {}", call.name)), &denied);
+                                explicit_status = Some(mio_model::ToolCallStatus::Denied);
                                 ToolResult::err(denied)
                             }
                             Ok(()) => {
+                                if let Some(p) = self
+                                    .applier
+                                    .lock()
+                                    .expect("applier lock poisoned")
+                                    .set_tool_status(
+                                        &call.id,
+                                        &call.name,
+                                        mio_model::ToolCallStatus::Running,
+                                    )
+                                {
+                                    self.emit_patches(vec![p]);
+                                }
                                 guard_flow.finish_ok(Some(&format!("放行 · {}", call.name)), None, None);
                                 let sub_target = classify_tool_sub_target(&call.name);
                                 let target_mod = match sub_target.as_str() {
@@ -510,10 +551,25 @@ impl DbChatPorts {
             })
             .await;
 
+        let final_status = if let Some(st) = explicit_status {
+            st
+        } else if tool_result.background_job_id.is_some() {
+            mio_model::ToolCallStatus::Backgrounded
+        } else if tool_result.is_error {
+            if tool_result.text.contains("执行超过外层兜底超时") {
+                mio_model::ToolCallStatus::TimedOut
+            } else {
+                mio_model::ToolCallStatus::Failed
+            }
+        } else {
+            mio_model::ToolCallStatus::Succeeded
+        };
+
         Ok(ExecutedCall {
             call,
             tool_result,
             duration_ms,
+            final_status,
         })
     }
 }
@@ -579,10 +635,41 @@ impl super::ChatTurnRunner {
             let (usage, stats) = guard.current_stats(now);
             let last_usage = guard.last_wire_usage();
             let mut done_parts = guard.snapshot_parts_for_persist();
-            // 取消/异常中断时将未收口的运行中工具卡统一置为 running=false，杜绝 SQLite 残留永久转圈
+            // 取消/异常中断时按状态机精准收口未完成工具卡，绝不把断流/取消洗白成空白成功态，也不误杀已转后台的健康作业
             for p in &mut done_parts {
-                if let ChatMessagePart::Tool { running, .. } = p {
-                    *running = false;
+                if let ChatMessagePart::Tool {
+                    content,
+                    running,
+                    status,
+                    ..
+                } = p
+                {
+                    let eff = mio_model::ToolCallStatus::effective(*status, *running);
+                    match eff {
+                        mio_model::ToolCallStatus::StreamingArgs => {
+                            *status = Some(mio_model::ToolCallStatus::Interrupted);
+                            *running = false;
+                            if content.trim().is_empty() {
+                                *content = "流式生成中断，未执行".to_string();
+                            }
+                        }
+                        mio_model::ToolCallStatus::AwaitingApproval
+                        | mio_model::ToolCallStatus::Running => {
+                            *status = Some(mio_model::ToolCallStatus::Cancelled);
+                            *running = false;
+                            if content.trim().is_empty() {
+                                *content = "执行已取消".to_string();
+                            }
+                        }
+                        mio_model::ToolCallStatus::Backgrounded => {
+                            *status = Some(mio_model::ToolCallStatus::Backgrounded);
+                            *running = true;
+                        }
+                        terminal => {
+                            *status = Some(terminal);
+                            *running = false;
+                        }
+                    }
                 }
             }
             (
@@ -837,6 +924,8 @@ mod tests {
                     running: true,
                     tool_call_id: Some("tc-1".into()),
                     thought_signature: None,
+                    status: Some(mio_model::ToolCallStatus::Running),
+                    job_id: None,
                 },
             ])))
         };

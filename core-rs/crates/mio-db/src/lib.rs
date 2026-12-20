@@ -428,6 +428,25 @@ impl MioDb {
     pub fn get_message_session_id(&self, message_id: &str) -> Result<Option<String>, DbError> {
         self.with_conn(|c| messages::get_message_session_id(c, message_id))
     }
+    pub fn update_tool_part_by_job_id(
+        &self,
+        session_id: &str,
+        job_id: &str,
+        next_status: mio_model::ToolCallStatus,
+        append_summary: Option<&str>,
+    ) -> Result<Option<String>, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| {
+            messages_write::update_tool_part_by_job_id(
+                c,
+                session_id,
+                job_id,
+                next_status,
+                append_summary,
+                bs,
+            )
+        })
+    }
     #[allow(clippy::too_many_arguments)]
     pub fn save_assistant_reply(
         &self,

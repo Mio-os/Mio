@@ -274,6 +274,7 @@ impl Tool for WorkEnvShellTool {
                         model_images: Vec::new(),
                         mcp_app: None,
                         required_receipt_id: None,
+                        background_job_id: None,
                     }
                 }
                 Err(e) => ToolResult::err(e),
@@ -323,11 +324,13 @@ fn format_spawn_result(
                 model_images: Vec::new(),
                 mcp_app: None,
                 required_receipt_id: None,
+                background_job_id: None,
             }
         }
         Ok((id, ProcessStatus::Running, tail)) => ToolResult::ok(format!(
-            "命令已转后台运行：process_id={id}（可用 workenv_process read/input/stop 控制）\n当前输出：\n{tail}"
-        )),
+            "命令已转后台运行：process_id={id}（完成后系统会自动推送结果回执，无需循环轮询；如需提前查看或控制可用 workenv_process / job_output）\n当前输出：\n{tail}"
+        ))
+        .with_background_job(id),
         Ok((id, ProcessStatus::Killed, tail)) => {
             ToolResult::err(format!("进程 {id} 已终止。\n{tail}"))
         }

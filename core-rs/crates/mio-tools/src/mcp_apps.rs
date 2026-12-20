@@ -264,6 +264,7 @@ pub fn parse_tool_call_result(resp: &Value) -> ToolResult {
         model_images,
         mcp_app: None,
         required_receipt_id: None,
+        background_job_id: None,
     }
 }
 

@@ -152,7 +152,22 @@ mod tests {
             events[1],
             ChatStreamEvent::TextDelta("好的，我来查天气。".into())
         );
-        assert_eq!(events[2], ChatStreamEvent::ToolCallStart("get_".into()));
+        assert_eq!(
+            events[2],
+            ChatStreamEvent::ToolCallStart {
+                index: 0,
+                id: Some("call_1".into()),
+                name: "get_".into(),
+            }
+        );
+        let streamed_args: String = events
+            .iter()
+            .filter_map(|e| match e {
+                ChatStreamEvent::ToolCallArgsDelta { index: 0, delta, .. } => Some(delta.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(streamed_args, r#"{"city":"Beijing"}"#);
         let calls = events.iter().find_map(|e| match e {
             ChatStreamEvent::ToolCalls(c) => Some(c.clone()),
             _ => None,
@@ -197,9 +212,14 @@ mod tests {
         assert!(events
             .iter()
             .any(|e| matches!(e, ChatStreamEvent::TextDelta(t) if t == "正在查询")));
-        assert!(events
-            .iter()
-            .any(|e| matches!(e, ChatStreamEvent::ToolCallStart(n) if n == "get_weather")));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            ChatStreamEvent::ToolCallStart { name, .. } if name == "get_weather"
+        )));
+        assert!(events.iter().any(|e| matches!(
+            e,
+            ChatStreamEvent::ToolCallArgsDelta { delta, .. } if delta.contains("Shanghai")
+        )));
         let nb = events.iter().find_map(|e| match e {
             ChatStreamEvent::NativeBlockReceived(b) => Some(b.clone()),
             _ => None,
@@ -300,7 +320,11 @@ mod tests {
         assert_eq!(events[1], ChatStreamEvent::TextDelta("准备查天气".into()));
         assert_eq!(
             events[2],
-            ChatStreamEvent::ToolCallStart("get_weather".into())
+            ChatStreamEvent::ToolCallStart {
+                index: 0,
+                id: Some("g_call_1".into()),
+                name: "get_weather".into(),
+            }
         );
         let calls = events
             .iter()

@@ -428,7 +428,8 @@ impl DbChatPorts {
                     reply_bytes += n;
                     Some("REPLY")
                 }
-                mio_llm::ChatStreamEvent::ToolCallStart(_)
+                mio_llm::ChatStreamEvent::ToolCallStart { .. }
+                | mio_llm::ChatStreamEvent::ToolCallArgsDelta { .. }
                 | mio_llm::ChatStreamEvent::ToolCalls(_) => Some("TOOL"),
                 _ => None,
             };
@@ -536,6 +537,13 @@ impl DbChatPorts {
                     drop(rx);
                     shutdown_stream_task(&stream_cancel, stream_task).await;
                     stream_guard.disarm();
+                    let interrupt_patches = {
+                        let mut guard = self.applier.lock().expect("applier lock poisoned");
+                        guard.finalize_interrupted_streaming_tools(&format!("流式生成中断，未执行：{msg}"))
+                    };
+                    if !interrupt_patches.is_empty() {
+                        self.emit_patches(interrupt_patches);
+                    }
                     finish_flows_err(thinking_stream_flow, reply_stream_flow, llm_flow, "思考流中断", "推流中断", "推理失败", &msg);
                     self.record_request_end(&req_id, step, req_started_ms, first_token_ms, streamed_bytes, &wire_trace, "FAILED", Some(&msg));
                     return Err(AgentLoopError::Failed(msg));
@@ -549,6 +557,13 @@ impl DbChatPorts {
             }
             Ok(Err(mio_llm::LlmError::Cancelled)) => {
                 stream_guard.disarm();
+                let interrupt_patches = {
+                    let mut guard = self.applier.lock().expect("applier lock poisoned");
+                    guard.finalize_interrupted_streaming_tools("流式生成已取消，未执行")
+                };
+                if !interrupt_patches.is_empty() {
+                    self.emit_patches(interrupt_patches);
+                }
                 drop(thinking_stream_flow);
                 drop(reply_stream_flow);
                 drop(llm_flow);
@@ -558,6 +573,13 @@ impl DbChatPorts {
             Ok(Err(e)) => {
                 stream_guard.disarm();
                 let err_str = e.to_string();
+                let interrupt_patches = {
+                    let mut guard = self.applier.lock().expect("applier lock poisoned");
+                    guard.finalize_interrupted_streaming_tools(&format!("流式生成中断，未执行：{err_str}"))
+                };
+                if !interrupt_patches.is_empty() {
+                    self.emit_patches(interrupt_patches);
+                }
                 finish_flows_err(thinking_stream_flow, reply_stream_flow, llm_flow, "思考流中断", "推流中断", "推理失败", &err_str);
                 self.record_request_end(&req_id, step, req_started_ms, first_token_ms, streamed_bytes, &wire_trace, "FAILED", Some(&err_str));
                 return Err(AgentLoopError::Failed(err_str));

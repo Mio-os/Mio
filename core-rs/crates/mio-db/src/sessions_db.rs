@@ -365,14 +365,20 @@ pub fn branch_session(conn: &Connection, source_id: &str) -> Result<Option<Strin
             }
         }
         for (ptype, part_index, content, name, p_created, p_finished, arguments, folded_from, folded_to, tool_call_id, signature) in parts {
-            let remapped_from = folded_from
-                .as_ref()
-                .and_then(|id| msg_id_map.get(id).cloned())
-                .or(folded_from);
-            let remapped_to = folded_to
-                .as_ref()
-                .and_then(|id| msg_id_map.get(id).cloned())
-                .or(folded_to);
+            let (remapped_from, remapped_to) = if ptype == "summary" {
+                (
+                    folded_from
+                        .as_ref()
+                        .and_then(|id| msg_id_map.get(id).cloned())
+                        .or(folded_from),
+                    folded_to
+                        .as_ref()
+                        .and_then(|id| msg_id_map.get(id).cloned())
+                        .or(folded_to),
+                )
+            } else {
+                (folded_from, folded_to)
+            };
             tx.execute(
                 "INSERT INTO message_part (id, message_id, type, part_index, content, name, created_at, finished_at, arguments, folded_from_id, folded_to_id, tool_call_id, signature)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",

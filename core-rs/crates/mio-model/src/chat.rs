@@ -75,6 +75,71 @@ impl ReceiptPlacement {
     }
 }
 
+/// 工具调用完整生命周期状态机（权威总契约见 `docs/architecture/tool-execution-semantics.md`）。
+/// 旧库或旧客户端省略该字段时，按 `running ? Running : Succeeded` 兼容推导。
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ToolCallStatus {
+    StreamingArgs,
+    AwaitingApproval,
+    Running,
+    Backgrounded,
+    Succeeded,
+    Failed,
+    TimedOut,
+    Cancelled,
+    Denied,
+    Interrupted,
+}
+
+impl ToolCallStatus {
+    pub fn is_active(self) -> bool {
+        matches!(
+            self,
+            Self::StreamingArgs | Self::AwaitingApproval | Self::Running | Self::Backgrounded
+        )
+    }
+
+    pub fn is_terminal(self) -> bool {
+        !self.is_active()
+    }
+
+    pub fn as_db_str(self) -> &'static str {
+        match self {
+            Self::StreamingArgs => "STREAMING_ARGS",
+            Self::AwaitingApproval => "AWAITING_APPROVAL",
+            Self::Running => "RUNNING",
+            Self::Backgrounded => "BACKGROUNDED",
+            Self::Succeeded => "SUCCEEDED",
+            Self::Failed => "FAILED",
+            Self::TimedOut => "TIMED_OUT",
+            Self::Cancelled => "CANCELLED",
+            Self::Denied => "DENIED",
+            Self::Interrupted => "INTERRUPTED",
+        }
+    }
+
+    pub fn parse_db(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "STREAMING_ARGS" => Some(Self::StreamingArgs),
+            "AWAITING_APPROVAL" => Some(Self::AwaitingApproval),
+            "RUNNING" => Some(Self::Running),
+            "BACKGROUNDED" => Some(Self::Backgrounded),
+            "SUCCEEDED" => Some(Self::Succeeded),
+            "FAILED" => Some(Self::Failed),
+            "TIMED_OUT" => Some(Self::TimedOut),
+            "CANCELLED" => Some(Self::Cancelled),
+            "DENIED" => Some(Self::Denied),
+            "INTERRUPTED" => Some(Self::Interrupted),
+            _ => None,
+        }
+    }
+
+    pub fn effective(status: Option<Self>, running: bool) -> Self {
+        status.unwrap_or(if running { Self::Running } else { Self::Succeeded })
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "type")]
 pub enum ChatMessagePart {
@@ -103,6 +168,10 @@ pub enum ChatMessagePart {
         tool_call_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         thought_signature: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        status: Option<ToolCallStatus>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        job_id: Option<String>,
     },
     #[serde(rename = "image", rename_all = "camelCase")]
     Image { url: String },
@@ -443,10 +512,14 @@ mod tests {
                 running: false,
                 tool_call_id: Some("call_legacy".into()),
                 thought_signature: None,
+                status: None,
+                job_id: None,
             }
         );
         let serialized_none = serde_json::to_value(&parsed).unwrap();
         assert!(serialized_none.get("thoughtSignature").is_none());
+        assert!(serialized_none.get("status").is_none());
+        assert!(serialized_none.get("jobId").is_none());
 
         let signed = ChatMessagePart::Tool {
             name: "read_file".into(),
@@ -455,9 +528,13 @@ mod tests {
             running: false,
             tool_call_id: Some("call_signed".into()),
             thought_signature: Some("sig-gemini-123".into()),
+            status: Some(ToolCallStatus::Succeeded),
+            job_id: Some("job-1".into()),
         };
         let v = serde_json::to_value(&signed).unwrap();
         assert_eq!(v["thoughtSignature"], "sig-gemini-123");
+        assert_eq!(v["status"], "SUCCEEDED");
+        assert_eq!(v["jobId"], "job-1");
         let rt: ChatMessagePart = serde_json::from_value(v).unwrap();
         assert_eq!(rt, signed);
     }
