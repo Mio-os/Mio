@@ -85,13 +85,25 @@ pub fn resolve_video_submit_url(provider: &Provider, protocol: VideoProtocolKind
     }
 }
 
-/// 按视频协议解析异步任务状态轮询 URL。
+fn encode_url_path_segment(seg: &str) -> String {
+    seg.bytes()
+        .flat_map(|b| {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+                vec![b as char]
+            } else {
+                format!("%{b:02X}").chars().collect()
+            }
+        })
+        .collect()
+}
+
+/// 按视频协议解析异步任务状态轮询 URL（对 `remote_task_id` 做单段百分号编码防路径穿越与参数注入）。
 pub fn resolve_video_poll_url(
     provider: &Provider,
     protocol: VideoProtocolKind,
     remote_task_id: &str,
 ) -> String {
-    let id = remote_task_id.trim().trim_start_matches('/');
+    let id = encode_url_path_segment(remote_task_id.trim().trim_start_matches('/'));
     match protocol {
         VideoProtocolKind::Seedance => {
             let submit = resolve_seedance_submit_url(provider);
@@ -251,7 +263,11 @@ pub async fn poll_video_task_with_protocol(
     protocol: VideoProtocolKind,
     remote_task_id: &str,
 ) -> Result<VideoTaskPoll, LlmError> {
-    let url = resolve_video_poll_url(provider, protocol, remote_task_id);
+    let trimmed_id = remote_task_id.trim();
+    if trimmed_id.is_empty() || trimmed_id == "." || trimmed_id == ".." {
+        return Err(LlmError::Protocol("视频任务 ID 无效".into()));
+    }
+    let url = resolve_video_poll_url(provider, protocol, trimmed_id);
     let mut req = http.get(&url).timeout(VIDEO_HTTP_TIMEOUT);
     for (k, v) in auth_headers(provider) {
         if let (Ok(name), Ok(val)) = (
@@ -580,6 +596,10 @@ mod tests {
         assert_eq!(
             resolve_video_poll_url(&compat_v3, VideoProtocolKind::OpenAiCompat, "vid-7"),
             "https://proxy.example.com/api/v3/videos/generations/vid-7"
+        );
+        assert_eq!(
+            resolve_video_poll_url(&compat_v3, VideoProtocolKind::OpenAiCompat, "../billing?all=1"),
+            "https://proxy.example.com/api/v3/videos/generations/..%2Fbilling%3Fall%3D1"
         );
     }
 
