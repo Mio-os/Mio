@@ -343,9 +343,10 @@ private fun McpPromptRenderDialog(
             TextButton(
                 enabled = !rendering,
                 onClick = {
+                    if (rendering) return@TextButton
+                    rendering = true
+                    errText = null
                     scope.launch {
-                        rendering = true
-                        errText = null
                         try {
                             runSuspendCatching { onRender(argMap.toMap()) }
                                 .fold(onSuccess = { it }, onFailure = { Result.failure(it) })
