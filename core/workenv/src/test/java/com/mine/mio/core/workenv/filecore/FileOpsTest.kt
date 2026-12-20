@@ -130,6 +130,7 @@ class FileOpsTest {
         File(root, "other.txt").writeText("o")
         assertTrue(assertThrows(WorkEnvFileException::class.java) { FileOps.move(root, "other.txt", "nested/new.txt") }.message!!.contains("已存在"))
         assertTrue(assertThrows(WorkEnvFileException::class.java) { FileOps.move(root, "ghost", "g2") }.message!!.contains("源不存在"))
+        assertTrue(assertThrows(WorkEnvFileException::class.java) { FileOps.move(root, "nested", "nested/inside") }.message!!.contains("子目录"))
     }
 
     @Test
