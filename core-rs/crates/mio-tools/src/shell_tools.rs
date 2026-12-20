@@ -32,6 +32,8 @@ struct WorkEnvShellArgs {
     #[serde(default)]
     run_in_background: Option<bool>,
     #[serde(default)]
+    daemon: Option<bool>,
+    #[serde(default)]
     target: Option<String>,
 }
 
@@ -100,7 +102,8 @@ impl Tool for WorkEnvShellTool {
                     "description": { "type": "string", "description": "简短说明（审批卡片展示用）" },
                     "cwd": { "type": "string", "description": "工作目录（相对工作区，省略 = 根目录）" },
                     "wait_seconds": { "type": "integer", "description": "前台等待秒数（默认 30，上限 300；超时自动转后台不杀进程）" },
-                    "run_in_background": { "type": "boolean", "description": "true = 立即转后台返回 process_id" },
+                    "run_in_background": { "type": "boolean", "description": "true = 立即转后台返回 process_id（完成后自动推送结果回执）" },
+                    "daemon": { "type": "boolean", "description": "true = 静默后台常驻服务（隐含 run_in_background=true；退出时仅回填卡片与后台中心，不打断空闲会话）" },
                     "target": {
                         "type": "string",
                         "enum": ["auto", "native", "sandbox", "container", "adb", "root"],
@@ -163,7 +166,7 @@ impl Tool for WorkEnvShellTool {
             Ok(v) => v,
             Err(e) => {
                 return ToolResult::err(format!(
-                    "workenv_shell 参数格式错误：{e}（支持参数：command, description, cwd, wait_seconds, run_in_background, target）"
+                    "workenv_shell 参数格式错误：{e}（支持参数：command, description, cwd, wait_seconds, run_in_background, daemon, target）"
                 ))
             }
         };
@@ -176,7 +179,8 @@ impl Tool for WorkEnvShellTool {
             .wait_seconds
             .filter(|&v| v > 0)
             .unwrap_or(DEFAULT_WAIT_SECONDS);
-        let bg = parsed.run_in_background.unwrap_or(false);
+        let silent = parsed.daemon.unwrap_or(false);
+        let bg = silent || parsed.run_in_background.unwrap_or(false);
         let resolved_target = match self.resolve_effective_target(parsed.target.as_deref()) {
             Ok(t) => t,
             Err(e) => return ToolResult::err(e),
@@ -214,12 +218,14 @@ impl Tool for WorkEnvShellTool {
             let spec = make_spec();
             return format_spawn_result(
                 command,
+                silent,
                 self.manager
-                    .spawn_sandboxed_exec_cancellable(
+                    .spawn_sandboxed_exec_inner(
                         &ctx.session_id,
                         &spec,
                         wait_secs,
                         bg,
+                        silent,
                         Some(&ctx.cancel),
                     )
                     .await,
@@ -241,12 +247,14 @@ impl Tool for WorkEnvShellTool {
             let spec = make_spec();
             return format_spawn_result(
                 command,
+                silent,
                 self.manager
-                    .spawn_container_exec_cancellable(
+                    .spawn_container_exec_inner(
                         &ctx.session_id,
                         &spec,
                         wait_secs,
                         bg,
+                        silent,
                         Some(&ctx.cancel),
                     )
                     .await,
@@ -289,13 +297,15 @@ impl Tool for WorkEnvShellTool {
 
         format_spawn_result(
             command,
+            silent,
             self.manager
-                .spawn_shell_with_env_cancellable(
+                .spawn_shell_inner(
                     &ctx.session_id,
                     command,
                     cwd,
                     wait_secs,
                     bg,
+                    silent,
                     false,
                     Some(&ctx.workspace_root),
                     &BTreeMap::new(),
@@ -308,6 +318,7 @@ impl Tool for WorkEnvShellTool {
 
 fn format_spawn_result(
     command: &str,
+    silent: bool,
     spawn_result: Result<(String, ProcessStatus, String), String>,
 ) -> ToolResult {
     match spawn_result {
@@ -327,10 +338,17 @@ fn format_spawn_result(
                 background_job_id: None,
             }
         }
-        Ok((id, ProcessStatus::Running, tail)) => ToolResult::ok(format!(
-            "命令已转后台运行：process_id={id}（完成后系统会自动推送结果回执，无需循环轮询；如需提前查看或控制可用 workenv_process / job_output）\n当前输出：\n{tail}"
-        ))
-        .with_background_job(id),
+        Ok((id, ProcessStatus::Running, tail)) => {
+            let notice = if silent {
+                "静默常驻模式：退出时仅更新卡片与后台中心，不打断空闲会话；可随时用 workenv_process / job_output 查看或停止"
+            } else {
+                "完成后系统会自动推送结果回执，无需循环轮询；如需提前查看或控制可用 workenv_process / job_output"
+            };
+            ToolResult::ok(format!(
+                "命令已转后台运行：process_id={id}（{notice}）\n当前输出：\n{tail}"
+            ))
+            .with_background_job(id)
+        }
         Ok((id, ProcessStatus::Killed, tail)) => {
             ToolResult::err(format!("进程 {id} 已终止。\n{tail}"))
         }

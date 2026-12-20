@@ -323,6 +323,26 @@ impl SessionInbox {
         claimed
     }
 
+    /// 原子认领队列中不属于 `excluded` 集合的全部自发后台回执（如后台 Shell/视频/ComfyUI 完成通知），
+    /// 供运行中的 `AgentLoop` 在步边界即时感知结果，避免轮询死等。
+    pub fn claim_unsolicited_receipts(&self, excluded: &HashSet<String>) -> Vec<PendingInput> {
+        let mut q = self.inner.lock().expect("session inbox lock poisoned");
+        let mut claimed = Vec::new();
+        let mut keep = VecDeque::with_capacity(q.len());
+        while let Some(item) = q.pop_front() {
+            if item.kind == PendingKind::Receipt && !excluded.contains(&item.id) {
+                claimed.push(item);
+            } else {
+                keep.push_back(item);
+            }
+        }
+        *q = keep;
+        if !claimed.is_empty() {
+            self.emit_change_locked(&q);
+        }
+        claimed
+    }
+
     pub fn has_any_receipt(&self, wanted: &HashSet<String>) -> bool {
         if wanted.is_empty() {
             return false;
@@ -617,5 +637,24 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&root);
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn claim_unsolicited_receipts_takes_background_receipts_without_touching_required_or_turns() {
+        let inbox = SessionInbox::new();
+        let t1 = inbox.offer_turn(text_part("queued-turn"), "user");
+        let r_req = inbox.offer_receipt("sub-1".into(), text_part("required"), "subagent");
+        let r_bg = inbox.offer_receipt("bgjob:proc_1".into(), text_part("bg done"), "system");
+
+        let excluded: HashSet<String> = [r_req.id.clone()].into_iter().collect();
+        let claimed = inbox.claim_unsolicited_receipts(&excluded);
+        assert_eq!(claimed.len(), 1);
+        assert_eq!(claimed[0].id, r_bg.id);
+
+        // 其余项完整保留
+        let remaining = inbox.snapshot_dtos();
+        assert_eq!(remaining.len(), 2);
+        assert_eq!(remaining[0].id, t1.id);
+        assert_eq!(remaining[1].id, r_req.id);
     }
 }

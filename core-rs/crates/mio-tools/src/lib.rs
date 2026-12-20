@@ -88,7 +88,8 @@ pub use platform::{
     PrivilegedFileBackend, VideoInspection, WakeupSchedulerBackend, WebGrabBackend,
 };
 pub use process::{
-    ProcessManager, ProcessStatus, ProcessStopOutcome, WorkEnvProcessTool, WorkEnvShellTool,
+    ProcessManager, ProcessStatus, ProcessStopOutcome, ProcessTerminalEvent, WorkEnvProcessTool,
+    WorkEnvShellTool,
 };
 pub use registry::{
     opt_positive_f64, opt_positive_u64, opt_positive_usize, resolve_safe_path, tool_groups,

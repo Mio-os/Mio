@@ -101,13 +101,16 @@ impl<P: AgentPorts> AgentLoop<P> {
                 }
             }
 
-            // 1.5 步边界拉取已就绪的子代理/后台必需回执
+            // 1.5 步边界拉取已就绪的子代理必需回执与后台作业自发完成回执
             if !required_receipts.is_empty() {
                 let arrived = self.inbox.claim_receipts(&required_receipts);
                 for item in arrived {
                     required_receipts.remove(&item.id);
                     messages.push(item.message);
                 }
+            }
+            for item in self.inbox.claim_unsolicited_receipts(&required_receipts) {
+                messages.push(item.message);
             }
 
             // 2. 单回合 KV 静态前缀锁定：仅当指纹变化或未提供指纹时重拼前缀，保留在飞尾巴

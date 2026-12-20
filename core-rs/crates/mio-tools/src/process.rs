@@ -1,16 +1,17 @@
 use crate::process_os::{
-    build_os_shell, prune_finished_processes, spawn_via_executor, trigger_managed_kill,
-    CapacitySlotGuard, ForegroundKillGuard, ManagedProcess, OutputBuffer, ProcessMapState,
-    Utf8StreamDecoder,
+    build_os_shell, prune_finished_processes, spawn_pipe_reader, spawn_via_executor,
+    trigger_managed_kill, CapacitySlotGuard, ForegroundKillGuard, ManagedProcess, OutputBuffer,
+    ProcessMapState,
 };
 use crate::sandbox::{
     apply_scrubbed_env, PrivilegedExecOutcome, SandboxExecSpec, SandboxExecutor, SandboxSpawned,
 };
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -57,7 +58,19 @@ pub enum ProcessStopOutcome {
     NotFound,
 }
 
+/// 已转入后台托管的进程终态事件（由 `ProcessManager` 线性化发射，供内核回填工具卡并投递异步完成回执）。
+#[derive(Debug, Clone)]
+pub struct ProcessTerminalEvent {
+    pub id: String,
+    pub session_id: String,
+    pub command: String,
+    pub status: ProcessStatus,
+    pub output_tail: String,
+    pub silent: bool,
+}
+
 type ProcessChangeCb = Arc<dyn Fn() + Send + Sync>;
+type ProcessTerminalCb = Arc<dyn Fn(ProcessTerminalEvent) + Send + Sync>;
 
 /// 跨平台异步终端进程管理器（支持宿主机原生终端 + 统一平台沙箱插头 `SandboxExecutor`，前台限时等待 + 自动后台晋升）。
 #[derive(Default)]
@@ -65,6 +78,7 @@ pub struct ProcessManager {
     state: Arc<Mutex<ProcessMapState>>,
     sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
     on_change: Option<ProcessChangeCb>,
+    on_terminal: Arc<Mutex<Option<ProcessTerminalCb>>>,
 }
 
 impl ProcessManager {
@@ -75,12 +89,18 @@ impl ProcessManager {
             state: Arc::new(Mutex::new(ProcessMapState::default())),
             sandbox_executor: executor,
             on_change: None,
+            on_terminal: Arc::new(Mutex::new(None)),
         }
     }
 
     pub fn with_on_change(mut self, cb: ProcessChangeCb) -> Self {
         self.on_change = Some(cb);
         self
+    }
+
+    /// 绑定后台进程终态回调（仅对已正式进入后台托管态的进程在进入终态时触发一次，支持在 `Arc<ProcessManager>` 构建后挂载）。
+    pub fn set_on_terminal(&self, cb: ProcessTerminalCb) {
+        *self.on_terminal.lock().expect("on_terminal lock poisoned") = Some(cb);
     }
 
     pub fn check_running_capacity(&self, session_id: &str) -> Result<(), String> {
@@ -110,16 +130,7 @@ impl ProcessManager {
         wait_seconds: u64,
         run_in_background: bool,
     ) -> Result<(String, ProcessStatus, String), String> {
-        self.spawn_shell_with_options(
-            session_id,
-            command,
-            cwd,
-            wait_seconds,
-            run_in_background,
-            false,
-            None,
-        )
-        .await
+        self.spawn_shell_with_options(session_id, command, cwd, wait_seconds, run_in_background, false, None).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -133,17 +144,8 @@ impl ProcessManager {
         sandboxed: bool,
         workspace_root: Option<&std::path::Path>,
     ) -> Result<(String, ProcessStatus, String), String> {
-        self.spawn_shell_with_env(
-            session_id,
-            command,
-            cwd,
-            wait_seconds,
-            run_in_background,
-            sandboxed,
-            workspace_root,
-            &std::collections::BTreeMap::new(),
-        )
-        .await
+        let empty = std::collections::BTreeMap::new();
+        self.spawn_shell_with_env(session_id, command, cwd, wait_seconds, run_in_background, sandboxed, workspace_root, &empty).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -158,18 +160,7 @@ impl ProcessManager {
         workspace_root: Option<&std::path::Path>,
         extra_env: &std::collections::BTreeMap<String, String>,
     ) -> Result<(String, ProcessStatus, String), String> {
-        self.spawn_shell_with_env_cancellable(
-            session_id,
-            command,
-            cwd,
-            wait_seconds,
-            run_in_background,
-            sandboxed,
-            workspace_root,
-            extra_env,
-            None,
-        )
-        .await
+        self.spawn_shell_with_env_cancellable(session_id, command, cwd, wait_seconds, run_in_background, sandboxed, workspace_root, extra_env, None).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -180,6 +171,23 @@ impl ProcessManager {
         cwd: PathBuf,
         wait_seconds: u64,
         run_in_background: bool,
+        sandboxed: bool,
+        workspace_root: Option<&std::path::Path>,
+        extra_env: &std::collections::BTreeMap<String, String>,
+        cancel: Option<&CancellationToken>,
+    ) -> Result<(String, ProcessStatus, String), String> {
+        self.spawn_shell_inner(session_id, command, cwd, wait_seconds, run_in_background, false, sandboxed, workspace_root, extra_env, cancel).await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn spawn_shell_inner(
+        &self,
+        session_id: &str,
+        command: &str,
+        cwd: PathBuf,
+        wait_seconds: u64,
+        run_in_background: bool,
+        silent: bool,
         sandboxed: bool,
         workspace_root: Option<&std::path::Path>,
         extra_env: &std::collections::BTreeMap<String, String>,
@@ -212,7 +220,6 @@ impl ProcessManager {
         if sandboxed {
             apply_scrubbed_env(&mut cmd, workspace_root.unwrap_or(&cwd), "env_scrubbed");
         }
-
         let child = cmd
             .spawn()
             .map_err(|e| format!("启动命令失败：{e}"))?;
@@ -224,6 +231,7 @@ impl ProcessManager {
             slot_guard,
             wait_seconds,
             run_in_background,
+            silent,
             cancel,
         )
         .await
@@ -249,6 +257,18 @@ impl ProcessManager {
         run_in_background: bool,
         cancel: Option<&CancellationToken>,
     ) -> Result<(String, ProcessStatus, String), String> {
+        self.spawn_sandboxed_exec_inner(session_id, spec, wait_seconds, run_in_background, false, cancel).await
+    }
+
+    pub(crate) async fn spawn_sandboxed_exec_inner(
+        &self,
+        session_id: &str,
+        spec: &SandboxExecSpec,
+        wait_seconds: u64,
+        run_in_background: bool,
+        silent: bool,
+        cancel: Option<&CancellationToken>,
+    ) -> Result<(String, ProcessStatus, String), String> {
         if cancel.is_some_and(CancellationToken::is_cancelled) {
             return Err("命令执行已取消。".to_string());
         }
@@ -259,16 +279,7 @@ impl ProcessManager {
         };
         let slot_guard = self.reserve_running_slot(session_id)?;
         let spawned = spawn_via_executor(executor.spawn_sandboxed(spec), cancel).await?;
-        self.attach_spawned(
-            session_id,
-            &spec.command,
-            spawned,
-            slot_guard,
-            wait_seconds,
-            run_in_background,
-            cancel,
-        )
-        .await
+        self.attach_spawned(session_id, &spec.command, spawned, slot_guard, wait_seconds, run_in_background, silent, cancel).await
     }
 
     /// 显式容器执行（如非严格模式下 `target="container"` 进入 Android PRoot）。
@@ -291,6 +302,18 @@ impl ProcessManager {
         run_in_background: bool,
         cancel: Option<&CancellationToken>,
     ) -> Result<(String, ProcessStatus, String), String> {
+        self.spawn_container_exec_inner(session_id, spec, wait_seconds, run_in_background, false, cancel).await
+    }
+
+    pub(crate) async fn spawn_container_exec_inner(
+        &self,
+        session_id: &str,
+        spec: &SandboxExecSpec,
+        wait_seconds: u64,
+        run_in_background: bool,
+        silent: bool,
+        cancel: Option<&CancellationToken>,
+    ) -> Result<(String, ProcessStatus, String), String> {
         if cancel.is_some_and(CancellationToken::is_cancelled) {
             return Err("命令执行已取消。".to_string());
         }
@@ -301,16 +324,7 @@ impl ProcessManager {
         };
         let slot_guard = self.reserve_running_slot(session_id)?;
         let spawned = spawn_via_executor(executor.spawn_container(spec), cancel).await?;
-        self.attach_spawned(
-            session_id,
-            &spec.command,
-            spawned,
-            slot_guard,
-            wait_seconds,
-            run_in_background,
-            cancel,
-        )
-        .await
+        self.attach_spawned(session_id, &spec.command, spawned, slot_guard, wait_seconds, run_in_background, silent, cancel).await
     }
 
     /// 平台特权执行轨（`target = "adb"` 或 `"root"`，委托平台插头完成权限校验与防变砖护栏）。
@@ -366,6 +380,7 @@ impl ProcessManager {
         slot_guard: CapacitySlotGuard,
         wait_seconds: u64,
         run_in_background: bool,
+        silent: bool,
         cancel: Option<&CancellationToken>,
     ) -> Result<(String, ProcessStatus, String), String> {
         let proc_id = format!("proc_{}", &Uuid::new_v4().to_string()[..8]);
@@ -383,6 +398,8 @@ impl ProcessManager {
             started_at: now_ms,
             finished_at: Mutex::new(None),
             status: Mutex::new(ProcessStatus::Running),
+            backgrounded: AtomicBool::new(false),
+            silent,
             output: Mutex::new(OutputBuffer::default()),
             stdin_tx: Mutex::new(Some(stdin_tx)),
             kill_tx: Mutex::new(Some(kill_tx)),
@@ -408,47 +425,14 @@ impl ProcessManager {
             });
         }
 
-        let stdout_task = spawned.stdout.take().map(|mut stdout| {
-            let m = managed.clone();
-            tokio::spawn(async move {
-                let mut buf = [0u8; 4096];
-                let mut decoder = Utf8StreamDecoder::default();
-                while let Ok(n) = stdout.read(&mut buf).await {
-                    if n == 0 {
-                        break;
-                    }
-                    let text = decoder.push(&buf[..n]);
-                    if !text.is_empty() {
-                        m.append_output(&text);
-                    }
-                }
-                let tail = decoder.finish();
-                if !tail.is_empty() {
-                    m.append_output(&tail);
-                }
-            })
-        });
-
-        let stderr_task = spawned.stderr.take().map(|mut stderr| {
-            let m = managed.clone();
-            tokio::spawn(async move {
-                let mut buf = [0u8; 4096];
-                let mut decoder = Utf8StreamDecoder::default();
-                while let Ok(n) = stderr.read(&mut buf).await {
-                    if n == 0 {
-                        break;
-                    }
-                    let text = decoder.push(&buf[..n]);
-                    if !text.is_empty() {
-                        m.append_output(&text);
-                    }
-                }
-                let tail = decoder.finish();
-                if !tail.is_empty() {
-                    m.append_output(&tail);
-                }
-            })
-        });
+        let stdout_task = spawned
+            .stdout
+            .take()
+            .map(|stdout| spawn_pipe_reader(stdout, managed.clone()));
+        let stderr_task = spawned
+            .stderr
+            .take()
+            .map(|stderr| spawn_pipe_reader(stderr, managed.clone()));
 
         // 必须在 spawn 等待协程前注册 Notify 监听，彻底消除极快命令（<1ms）先退出导致的丢唤醒卡死竞态。
         let done_fut = managed.done_notify.notified();
@@ -458,6 +442,7 @@ impl ProcessManager {
         let m_wait = managed.clone();
         let child_handle = spawned.handle;
         let on_change = self.on_change.clone();
+        let on_terminal = self.on_terminal.clone();
         tokio::spawn(async move {
             let final_status = tokio::select! {
                 biased;
@@ -490,7 +475,11 @@ impl ProcessManager {
                     h.abort();
                 }
             }
-            *m_wait.status.lock().unwrap() = final_status;
+            let emit_terminal = {
+                let mut st = m_wait.status.lock().unwrap();
+                *st = final_status.clone();
+                m_wait.backgrounded.load(Ordering::SeqCst)
+            };
             *m_wait.finished_at.lock().unwrap() = Some(
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -501,6 +490,18 @@ impl ProcessManager {
             // 先发射 background_jobs 失效事件再唤醒前台等待者，保证 Terminal(CANCELLED) 前状态与通知均已落定。
             if let Some(cb) = on_change {
                 cb();
+            }
+            if emit_terminal {
+                if let Some(cb) = on_terminal.lock().ok().and_then(|g| g.clone()) {
+                    cb(ProcessTerminalEvent {
+                        id: m_wait.id.clone(),
+                        session_id: m_wait.session_id.clone(),
+                        command: m_wait.command.clone(),
+                        status: final_status,
+                        output_tail: m_wait.snapshot_tail(4000),
+                        silent: m_wait.silent,
+                    });
+                }
             }
             m_wait.done_notify.notify_waiters();
         });
@@ -546,7 +547,14 @@ impl ProcessManager {
             }
         }
 
-        let status = managed.status.lock().unwrap().clone();
+        let status = {
+            let guard = managed.status.lock().unwrap();
+            let st = guard.clone();
+            if matches!(st, ProcessStatus::Running) {
+                managed.backgrounded.store(true, Ordering::SeqCst);
+            }
+            st
+        };
         let tail = managed.snapshot_tail(8000);
         Ok((proc_id, status, tail))
     }

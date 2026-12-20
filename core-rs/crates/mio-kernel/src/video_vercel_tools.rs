@@ -144,9 +144,10 @@ impl Tool for GenerateVideoTool {
         };
         match self.profiles.submit_video_task(req) {
             Ok(task) => ToolResult::ok(format!(
-                "✅ 已提交后台视频生成任务。\ntask_id: {}\nprofile: {}\nphase: {}\n可使用 get_video_task(task_id=\"{}\") 查询进度。",
-                task.id, task.profile_name, task.phase, task.id
-            )),
+                "✅ 已提交后台视频生成任务（完成后系统会自动推送结果回执，无需循环轮询；如需提前查看状态可用 get_video_task）。\ntask_id: {}\nprofile: {}\nphase: {}",
+                task.id, task.profile_name, task.phase
+            ))
+            .with_background_job(task.id),
             Err(err) => ToolResult::err(format!("提交视频任务失败：{err}")),
         }
     }
