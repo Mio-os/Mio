@@ -197,13 +197,18 @@ impl ChatStreamFormat for GeminiInteractionsFormat {
             slot.thought_signature = Some(sig.to_string());
         }
         if let Some(obj) = item.get("arguments").and_then(Value::as_object) {
-            if let Ok(serialized) = serde_json::to_string(&Value::Object(obj.clone())) {
-                slot.arguments = serialized;
+            if !obj.is_empty() {
+                if let Ok(serialized) = serde_json::to_string(&Value::Object(obj.clone())) {
+                    slot.arguments = serialized;
+                }
             }
         } else if let Some(chunk) = json_str(item, "arguments_delta")
             .or_else(|| json_str(item, "arguments"))
             .filter(|s| !s.is_empty())
         {
+            if slot.arguments == "{}" {
+                slot.arguments.clear();
+            }
             slot.arguments.push_str(chunk);
         }
     }
@@ -618,5 +623,39 @@ mod tests {
         evs4.extend(driver.finish());
         assert!(evs4.iter().any(|e| matches!(e, ChatStreamEvent::NativeBlockReceived(nb) if nb.payload["kind"] == "server_state_anchor" && nb.payload["remoteId"] == "int_live_7")));
         assert!(evs4.iter().any(|e| matches!(e, ChatStreamEvent::Done { usage: Some(u), .. } if u.completion_tokens == 25)));
+    }
+
+    #[test]
+    fn step_start_empty_arguments_object_does_not_corrupt_streaming_arguments_delta() {
+        let mut driver = StreamDriver::new(format_for(ProviderType::GeminiInteractions));
+        driver.feed_sse_event(
+            Some("step.start"),
+            None,
+            r#"{"index":0,"step":{"type":"function_call","id":"call_1","name":"search","arguments":{}}}"#,
+        );
+        driver.feed_sse_event(
+            Some("step.delta"),
+            None,
+            r#"{"index":0,"delta":{"type":"function_call","arguments_delta":"{\"query\":"}}"#,
+        );
+        driver.feed_sse_event(
+            Some("step.delta"),
+            None,
+            r#"{"index":0,"delta":{"type":"function_call","arguments_delta":"\"rust\"}"}}"#,
+        );
+        let (mut evs, _) = driver.feed_sse_event(
+            Some("interaction.completed"),
+            None,
+            r#"{"interaction":{"id":"int_fc_1","status":"completed"}}"#,
+        );
+        evs.extend(driver.finish());
+        let calls = evs.iter().find_map(|e| match e {
+            ChatStreamEvent::ToolCalls(c) => Some(c),
+            _ => None,
+        });
+        let calls = calls.expect("expected valid ToolCalls event");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].name, "search");
+        assert_eq!(calls[0].arguments.get("query").and_then(Value::as_str), Some("rust"));
     }
 }
