@@ -129,18 +129,46 @@ object FileOps {
         }
     }
 
-    // 删文件或目录（递归）；返回删除条目数；拒绝删根
+    // 删文件或目录（递归且不跟随符号链接/Windows 目录联接，杜绝经目录软链误删工作区外文件）；返回删除条目数；拒绝删根
     fun delete(root: File, relPath: String): Int {
         val target = resolveOrThrow(root, relPath)
-        if (target.canonicalFile == root.canonicalFile) throw WorkEnvFileException("不能删除工作区根目录")
-        if (!target.exists()) throw WorkEnvFileException("路径不存在: $relPath")
-        return if (target.isDirectory) {
-            val count = target.walkBottomUp().count { it.delete() }
-            count
-        } else {
-            if (!target.delete()) throw WorkEnvFileException("删除失败: $relPath")
-            1
+        val rootCanon = root.canonicalFile
+        if (target.canonicalFile == rootCanon) throw WorkEnvFileException("不能删除工作区根目录")
+        val targetPath = target.toPath()
+        if (!Files.exists(targetPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw WorkEnvFileException("路径不存在: $relPath")
         }
+        if (isSymlinkOrReparsePoint(targetPath) || !target.isDirectory) {
+            if (!Files.deleteIfExists(targetPath)) throw WorkEnvFileException("删除失败: $relPath")
+            return 1
+        }
+        return deleteTreeNoFollow(target)
+    }
+
+    private fun deleteTreeNoFollow(dir: File): Int {
+        var deleted = 0
+        val children = dir.listFiles() ?: emptyArray()
+        for (child in children) {
+            val childPath = child.toPath()
+            if (isSymlinkOrReparsePoint(childPath) || !child.isDirectory) {
+                if (Files.deleteIfExists(childPath)) deleted++
+            } else {
+                deleted += deleteTreeNoFollow(child)
+            }
+        }
+        if (Files.deleteIfExists(dir.toPath())) deleted++
+        return deleted
+    }
+
+    internal fun isSymlinkOrReparsePoint(path: java.nio.file.Path): Boolean = try {
+        val attrs = Files.readAttributes(
+            path,
+            java.nio.file.attribute.BasicFileAttributes::class.java,
+            java.nio.file.LinkOption.NOFOLLOW_LINKS,
+        )
+        attrs.isSymbolicLink || attrs.isOther
+    } catch (_: Throwable) {
+        Files.isSymbolicLink(path)
     }
 
     // 移动/重命名：目标已存在拒绝（防误覆盖）；自动建目标父目录；拒绝搬动根本身
@@ -152,8 +180,12 @@ object FileOps {
             throw WorkEnvFileException("不能移动工作区根目录")
         }
         if (src.canonicalFile == dst.canonicalFile) throw WorkEnvFileException("源与目标相同")
-        if (!src.exists()) throw WorkEnvFileException("源不存在: $source")
-        if (dst.exists()) throw WorkEnvFileException("目标已存在（不覆盖）: $destination")
+        if (!Files.exists(src.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw WorkEnvFileException("源不存在: $source")
+        }
+        if (Files.exists(dst.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            throw WorkEnvFileException("目标已存在（不覆盖）: $destination")
+        }
         dst.parentFile?.mkdirs()
         try {
             Files.move(src.toPath(), dst.toPath())
@@ -195,14 +227,25 @@ object FileOps {
         return PathGuard.relativeTo(root, target)
     }
 
-    // 体量快照：递归实算文件数与字节和（目录不计入 fileCount）
+    // 体量快照：递归实算文件数与字节和（目录不计入 fileCount，不跟随符号链接且限深防环）
     fun stats(root: File): WorkEnvStats {
         if (!root.isDirectory) return WorkEnvStats(0, 0L)
         var count = 0
         var bytes = 0L
-        root.walkTopDown().forEach {
-            if (it.isFile) { count++; bytes += it.length() }
+        fun walk(dir: File, depth: Int) {
+            if (depth > 64) return
+            val children = dir.listFiles() ?: return
+            for (child in children) {
+                if (isSymlinkOrReparsePoint(child.toPath())) continue
+                if (child.isDirectory) {
+                    walk(child, depth + 1)
+                } else if (child.isFile) {
+                    count++
+                    bytes += child.length()
+                }
+            }
         }
+        walk(root, 0)
         return WorkEnvStats(count, bytes)
     }
 

@@ -85,15 +85,20 @@ internal class ChatMessageOps(
         val state = uiState.value
         if (isGenerating(state.sessionId)) return
         val sid = state.sessionId ?: return
+        val gen = selection.backendGeneration.value
         launchMessageOp(summaryId) {
             try {
                 messageRepo.unfoldSummary(summaryId)
-                onReload(sid)
+                if (selection.backendGeneration.value == gen) {
+                    onReload(sid)
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Throwable) {
                 MineLog.w("ChatMessageOps", "展开摘要原文失败: $summaryId", error)
-                onError(error.message ?: "恢复原文失败")
+                if (selection.backendGeneration.value == gen) {
+                    onError(error.message ?: "恢复原文失败")
+                }
             }
         }
     }
@@ -102,12 +107,15 @@ internal class ChatMessageOps(
         if (modelId.isBlank()) return
         val sid = uiState.value.sessionId ?: selection.selectedSessionId.value
         val assistantId = selection.currentAssistantId.value
+        val gen = selection.backendGeneration.value
         selection.selectModel(modelId)
         scope.launch {
             runSuspendCatching { commands.chooseModel(sid, assistantId, modelId) }
                 .onFailure { error ->
                     MineLog.w("ChatMessageOps", "切换模型失败: $modelId", error)
-                    onError(error.message ?: "切换模型失败")
+                    if (selection.backendGeneration.value == gen) {
+                        onError(error.message ?: "切换模型失败")
+                    }
                 }
         }
     }
