@@ -672,13 +672,13 @@ impl Tool for WorkEnvMoveFileTool {
         let src_bg = src.clone();
         let dst_bg = dst.clone();
         let local = tokio::task::spawn_blocking(move || -> Result<ToolResult, std::io::Error> {
-            if !src_bg.exists() {
+            if fs::symlink_metadata(&src_bg).is_err() {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::NotFound,
                     "源路径不存在。",
                 ));
             }
-            if dst_bg.exists() {
+            if fs::symlink_metadata(&dst_bg).is_ok() {
                 return Ok(ToolResult::err("目标路径已存在，已拒绝覆盖。"));
             }
             if let Some(parent) = dst_bg.parent() {
