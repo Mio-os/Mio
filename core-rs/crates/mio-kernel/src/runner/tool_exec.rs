@@ -96,13 +96,7 @@ impl DbChatPorts {
     }
 
     fn is_tool_offered_now(&self, base_offered: &HashSet<String>, name: &str) -> bool {
-        if base_offered.contains(name) {
-            return true;
-        }
-        self.tool_reveal
-            .revealed(&self.spec.session_id)
-            .iter()
-            .any(|r| r == name)
+        base_offered.contains(name)
     }
 
     pub(super) async fn execute_tools_batch(
@@ -132,12 +126,13 @@ impl DbChatPorts {
             },
         );
 
-        let offered: HashSet<String> = self
+        let mut offered: HashSet<String> = self
             .active_tool_definitions()
             .await
             .into_iter()
             .map(|d| d.name)
             .collect();
+        let mut offered_reveal_rev = self.tool_reveal.revision(&self.spec.session_id);
 
         let mut outcomes = Vec::with_capacity(calls.len());
         let mut messages = Vec::with_capacity(calls.len());
@@ -154,6 +149,18 @@ impl DbChatPorts {
         while idx < calls.len() {
             if cancel.is_cancelled() {
                 return Err(AgentLoopError::Cancelled);
+            }
+            // 同批中若前序串行工具（如 Exclusive 的 search_tools / skill）推进了揭示版本号，
+            // 立刻按 resolve_tool_visibility 单源重算 offered，既支持同批揭示即调，又杜绝绕过禁用组。
+            let cur_reveal_rev = self.tool_reveal.revision(&self.spec.session_id);
+            if cur_reveal_rev != offered_reveal_rev {
+                offered = self
+                    .active_tool_definitions()
+                    .await
+                    .into_iter()
+                    .map(|d| d.name)
+                    .collect();
+                offered_reveal_rev = cur_reveal_rev;
             }
             // 收集连续可并发只读段（>= 2 个时并发执行；单个或写/外部工具作串行屏障）
             let run_start = idx;

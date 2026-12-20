@@ -110,14 +110,24 @@ impl ToolAccessPolicy {
             .any(|r| r.eq_ignore_ascii_case(tool_name))
     }
 
-    /// 授权集 ∪ 已合法揭示集（用于 `code_exec` 嵌套调用门与运行时已激活集合校验）。
+    /// 授权集 ∪ 合规揭示集（与 `resolve_tool_visibility` 严格同源，用于 `code_exec` 嵌套调用门与运行时校验）：
+    /// 未在 `localTools` 中的本地内置工具，仅当属于 `read_tool_output`（L1 溢出自动揭示）或会话已授权 `search_tools` 时才可经揭示集放行；
+    /// 严禁把旧回合遗留在 `ToolRevealRegistry` 中的未授权本地工具放行给已关闭对应组的会话。
     pub fn is_allowed_with_revealed(
         &self,
         source: ToolSourceKind,
         group_id: &str,
         tool_name: &str,
     ) -> bool {
-        self.is_authorized(source, group_id, tool_name) || self.is_revealed(tool_name)
+        if self.is_authorized(source, group_id, tool_name) {
+            return true;
+        }
+        if !self.is_revealed(tool_name) {
+            return false;
+        }
+        tool_name.eq_ignore_ascii_case("read_tool_output")
+            || self.is_authorized(ToolSourceKind::Local, "tool_search", "search_tools")
+            || matches!(source, ToolSourceKind::Plugin | ToolSourceKind::Mcp)
     }
 
     /// 技能 `allowed-tools` 揭示判定：
@@ -357,5 +367,42 @@ mod tests {
         assert_eq!(compat.authorized_count, 16);
         assert_eq!(compat.exposed_names.len(), 16);
         assert!(compat.deferred.is_empty());
+
+        // 5. 反例：is_allowed_with_revealed 与 resolve_tool_visibility 严格同源：
+        // 未授权本地工具 config_delete 即使残留在 revealed 中（且未开 search_tools），也必被拒绝；
+        // 但 read_tool_output、已开 search_tools 时揭示的工具、以及外部插件/MCP 工具按规放行。
+        assert!(!revealed_policy.is_allowed_with_revealed(
+            ToolSourceKind::Local,
+            "appconfig",
+            "config_delete"
+        ));
+        assert!(revealed_policy.is_allowed_with_revealed(
+            ToolSourceKind::Local,
+            "browser",
+            "browser_op_07"
+        ));
+        let with_spill = ToolAccessPolicy::for_session(
+            vec!["workenv".into()],
+            vec!["read_tool_output".into(), "config_delete".into()],
+        );
+        assert!(with_spill.is_allowed_with_revealed(
+            ToolSourceKind::Local,
+            "context",
+            "read_tool_output"
+        ));
+        assert!(!with_spill.is_allowed_with_revealed(
+            ToolSourceKind::Local,
+            "appconfig",
+            "config_delete"
+        ));
+        let with_search = ToolAccessPolicy::for_session(
+            vec!["search_tools".into()],
+            vec!["config_delete".into()],
+        );
+        assert!(with_search.is_allowed_with_revealed(
+            ToolSourceKind::Local,
+            "appconfig",
+            "config_delete"
+        ));
     }
 }

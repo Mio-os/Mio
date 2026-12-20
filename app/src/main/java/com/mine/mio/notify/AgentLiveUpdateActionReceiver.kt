@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,6 +47,8 @@ class AgentLiveUpdateActionReceiver : BroadcastReceiver() {
                         else -> MineLog.w(TAG, "忽略未知流体云通知动作：$action")
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 MineLog.w(TAG, "流体云通知动作执行失败：$action", t)
             } finally {
