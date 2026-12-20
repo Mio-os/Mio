@@ -38,7 +38,7 @@
 |---|---|---|
 | [uia.rs](../../core-rs/platforms/windows/src/uia.rs) | 专用 STA 线程封装 Win32 UI Automation（控件树抓取、按名/自动化 ID 查找与调用） | COM STA 单线程隔离，跨线程通过通道派发 |
 | [apps.rs](../../core-rs/platforms/windows/src/apps.rs) · [input.rs](../../core-rs/platforms/windows/src/input.rs) · [clipboard.rs](../../core-rs/platforms/windows/src/clipboard.rs) · [dpi.rs](../../core-rs/platforms/windows/src/dpi.rs) | 应用枚举/启动、URL 打开、键鼠合成输入、剪贴板读写与 DPI 坐标换算 | `open_url` 强制 `validate_http_url` 失败关闭防 `ShellExecuteW` 注入 |
-| [screenshot.rs](../../core-rs/platforms/windows/src/screenshot.rs) · [background.rs](../../core-rs/platforms/windows/src/background.rs) | 前台全屏与后台 `PrintWindow` 窗口截屏编码 JPEG | `BufWriter` 显式校验 `flush()`；窗口宽高上限 `16,384 px` 防巨额 BGRA 分配 |
+| [screenshot.rs](../../core-rs/platforms/windows/src/screenshot.rs) · [background.rs](../../core-rs/platforms/windows/src/background.rs) · [platforms/desktop/src/lib.rs](../../core-rs/platforms/desktop/src/lib.rs) | 前台全屏与后台 `PrintWindow` 窗口截屏编码 JPEG；按节点 `data_dir/device_screenshots` 隔离落盘 | `BufWriter` 显式校验 `flush()`；窗口宽高上限 `16,384 px` + `64M` 像素预算防巨额 BGRA 分配；截屏结果在进入模型前经 `encode_trusted_local_image_for_tool` 内联编码防被 `MediaResolver::allowed_roots` 过滤 |
 | [job.rs](../../core-rs/platforms/windows/src/job.rs) · [dpapi.rs](../../core-rs/platforms/windows/src/dpapi.rs) · [sandbox.rs](../../core-rs/platforms/windows/src/sandbox.rs) · [appcontainer.rs](../../core-rs/platforms/windows/src/appcontainer.rs) | JobObject 子进程树强杀、DPAPI 主密钥保护、AppContainer/受限令牌沙箱 | 授/撤 `.mio-sandbox-tmp` ACL 前必检非符号链接/NTFS 联接点并严格收口 `sandbox_root` |
 
 ### 2.2 Android 无障碍、特权 Shell 与虚拟副屏簇（`platform/android/mobile/` + `core-rs/platforms/android/src/`）
