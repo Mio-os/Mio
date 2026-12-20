@@ -67,6 +67,7 @@ async fn browse_roots(
     let workspaces = state.kernel.workspaces().list();
     let workenv_id = query.workenv_id;
     match tokio::task::spawn_blocking(move || {
+        let _ = fs::create_dir_all(&default_dir);
         build_host_roots(&default_dir, &workenv_id, &workspaces)
     })
     .await
@@ -110,6 +111,7 @@ async fn list_directories(
     let raw_path = query.path;
     let include_files = query.include_files;
     let listing = tokio::task::spawn_blocking(move || {
+        let _ = fs::create_dir_all(&default_dir);
         build_directory_listing(&default_dir, &raw_path, include_files)
     })
     .await
@@ -144,6 +146,7 @@ async fn create_directory(
     }
     let default_dir = resolve_base_dir(&state, &body.workenv_id);
     let created = tokio::task::spawn_blocking(move || {
+        let _ = fs::create_dir_all(&default_dir);
         create_host_directory(&default_dir, &body.parent_path, &body.name)
     })
     .await
@@ -186,13 +189,15 @@ async fn resolve_default_dir(
             }
         }
     };
-    let display = canonical_or_normalized(&target);
-    Json(StringValueDto::some(display)).into_response()
+    match tokio::task::spawn_blocking(move || canonical_or_normalized(&target)).await {
+        Ok(display) => Json(StringValueDto::some(display)).into_response(),
+        Err(e) => crate::internal_error(e.to_string()),
+    }
 }
 
 fn resolve_base_dir(state: &AppState, workenv_id: &str) -> PathBuf {
     let trimmed = workenv_id.trim();
-    let dir = if trimmed.is_empty() {
+    if trimmed.is_empty() {
         state.kernel.workspaces().default_dir().to_path_buf()
     } else if state.kernel.workspaces().get(trimmed).is_some() {
         state.kernel.workspaces().resolve_dir(Some(trimmed))
@@ -200,9 +205,7 @@ fn resolve_base_dir(state: &AppState, workenv_id: &str) -> PathBuf {
         root
     } else {
         state.kernel.workspaces().default_dir().to_path_buf()
-    };
-    let _ = fs::create_dir_all(&dir);
-    dir
+    }
 }
 
 fn build_host_roots(
