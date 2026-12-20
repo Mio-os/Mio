@@ -8,7 +8,7 @@ use crate::registry::{
 use async_trait::async_trait;
 use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
 use mio_model::ToolAccess;
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 use serde_json::{json, Map, Value};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -305,11 +305,19 @@ impl Tool for MoegirlSectionsTool {
                 results.push(buf.join("\n"));
             }
         }
-        for tn in &template_names {
-            let pat = format!(r"(?s)\{{\{{\s*{}.*?\}}\}}", regex::escape(tn));
-            if let Ok(re) = Regex::new(&pat) {
+        for tn in template_names.iter().take(32) {
+            let trimmed = tn.trim();
+            if trimmed.is_empty() || trimmed.len() > 256 {
+                continue;
+            }
+            let pat = format!(r"(?s)\{{\{{\s*{}.*?\}}\}}", regex::escape(trimmed));
+            if let Ok(re) = RegexBuilder::new(&pat)
+                .size_limit(256 * 1024)
+                .dfa_size_limit(256 * 1024)
+                .build()
+            {
                 for m in re.find_iter(content) {
-                    results.push(format!("🔧 模板: {tn}\n====================\n\n{}", m.as_str()));
+                    results.push(format!("🔧 模板: {trimmed}\n====================\n\n{}", m.as_str()));
                 }
             }
         }
@@ -551,8 +559,13 @@ async fn hanime_get(
         .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
         .header("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
         .header("Referer", format!("{HANIME_BASE_URL}/"));
-    if !cookie.trim().is_empty() {
-        req = req.header("Cookie", cookie.trim());
+    let clean_cookie: String = cookie
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '\r' | '\n' | '\0'))
+        .collect();
+    if !clean_cookie.is_empty() {
+        req = req.header("Cookie", clean_cookie);
     }
     let resp = req.send().await.map_err(|e| e.to_string())?;
     let status = resp.status().as_u16();
