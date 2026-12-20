@@ -26,20 +26,20 @@ object WebGrabSsrfGuard {
     // 返回 null 表示通过；返回非空中文错误说明表示被 SSRF 守卫拒绝（解析失败默认 fail-closed）。
     fun checkUrl(rawUrl: String): String? = checkUrl(rawUrl, InetAddress::getAllByName)
 
+    // 纯词法 + 字面量 IP 校验（零 DNS 阻塞，可在 Android 主线程 shouldOverrideUrlLoading 中安全调用）。
+    // 域名解析与 DNS 重绑定仍由后台 I/O 线程的 checkUrl / shouldInterceptRequest 兜底拦截。
+    fun checkUrlLexical(rawUrl: String): String? {
+        val parsed = parseAndValidateLexical(rawUrl)
+        return when (parsed) {
+            is LexicalCheck.Blocked -> parsed.reason
+            is LexicalCheck.Ok -> null
+        }
+    }
+
     internal fun checkUrl(rawUrl: String, resolver: (String) -> Array<InetAddress>): String? {
-        val uri = try {
-            URI(rawUrl)
-        } catch (_: Throwable) {
-            return "非法 URL：$rawUrl"
-        }
-        val scheme = uri.scheme?.lowercase().orEmpty()
-        if (scheme != "http" && scheme != "https") {
-            return "仅允许 http/https 协议，已拒绝：$scheme"
-        }
-        val host = uri.host?.trim()?.lowercase()?.trim('[', ']')?.trimEnd('.').orEmpty()
-        if (host.isEmpty()) return "URL 缺少合法主机名：$rawUrl"
-        if (isMetadataHost(host) || isLocalHostName(host)) {
-            return "SSRF 防护拦截：禁止抓取本地或保留域名「$host」"
+        val host = when (val lexical = parseAndValidateLexical(rawUrl)) {
+            is LexicalCheck.Blocked -> return lexical.reason
+            is LexicalCheck.Ok -> lexical.host
         }
         val addrs = try {
             resolver(host)
@@ -55,6 +55,122 @@ object WebGrabSsrfGuard {
             }
         }
         return null
+    }
+
+    private sealed interface LexicalCheck {
+        data class Ok(val host: String) : LexicalCheck
+        data class Blocked(val reason: String) : LexicalCheck
+    }
+
+    private fun parseAndValidateLexical(rawUrl: String): LexicalCheck {
+        val uri = try {
+            URI(rawUrl)
+        } catch (_: Throwable) {
+            return LexicalCheck.Blocked("非法 URL：$rawUrl")
+        }
+        val scheme = uri.scheme?.lowercase().orEmpty()
+        if (scheme != "http" && scheme != "https") {
+            return LexicalCheck.Blocked("仅允许 http/https 协议，已拒绝：$scheme")
+        }
+        if (!uri.rawUserInfo.isNullOrEmpty()) {
+            return LexicalCheck.Blocked("SSRF 防护拦截：禁止 URL 携带 userinfo 凭据")
+        }
+        val host = uri.host?.trim()?.lowercase()?.trim('[', ']')?.trimEnd('.').orEmpty()
+        if (host.isEmpty()) return LexicalCheck.Blocked("URL 缺少合法主机名：$rawUrl")
+        if (host.contains('%')) {
+            return LexicalCheck.Blocked("SSRF 防护拦截：禁止包含 IPv6 区域标识（%）：$host")
+        }
+        if (isMetadataHost(host) || isLocalHostName(host)) {
+            return LexicalCheck.Blocked("SSRF 防护拦截：禁止抓取本地或保留域名「$host」")
+        }
+        val literalIp = parseNumericIpLiteral(host)
+        if (literalIp != null && isBlockedAddress(literalIp)) {
+            return LexicalCheck.Blocked("SSRF 防护拦截：禁止抓取内网/回环/元数据地址（$host → ${literalIp.hostAddress}）")
+        }
+        return LexicalCheck.Ok(host)
+    }
+
+    private fun parseNumericIpLiteral(host: String): InetAddress? {
+        // 纯十进制或 0x 十六进制整数 IPv4 形式（如 2130706433 / 0x7f000001）
+        if (host.startsWith("0x") && host.length > 2 && host.substring(2).all { it in '0'..'9' || it in 'a'..'f' }) {
+            val v = host.substring(2).toLongOrNull(16) ?: return null
+            if (v in 0L..0xFFFF_FFFFL) return ipv4FromUInt(v)
+        }
+        if (host.all { it in '0'..'9' }) {
+            val v = host.toLongOrNull(10) ?: return null
+            if (v in 0L..0xFFFF_FFFFL) return ipv4FromUInt(v)
+        }
+        parseDottedIpv4(host)?.let { return InetAddress.getByAddress(it) }
+        if (host.contains(':')) {
+            parseIpv6Bytes(host)?.let { return InetAddress.getByAddress(it) }
+        }
+        return null
+    }
+
+    private fun ipv4FromUInt(v: Long): InetAddress = InetAddress.getByAddress(
+        byteArrayOf(
+            ((v ushr 24) and 0xFF).toByte(),
+            ((v ushr 16) and 0xFF).toByte(),
+            ((v ushr 8) and 0xFF).toByte(),
+            (v and 0xFF).toByte(),
+        ),
+    )
+
+    private fun parseDottedIpv4(s: String): ByteArray? {
+        val parts = s.split('.')
+        if (parts.size != 4) return null
+        val out = ByteArray(4)
+        for (i in 0 until 4) {
+            val p = parts[i]
+            if (p.isEmpty() || p.length > 4) return null
+            val v = when {
+                p.startsWith("0x") -> p.substring(2).toIntOrNull(16)
+                p.length > 1 && p[0] == '0' && p.all { it in '0'..'7' } -> p.toIntOrNull(8)
+                p.all { it in '0'..'9' } -> p.toIntOrNull(10)
+                else -> null
+            } ?: return null
+            if (v !in 0..255) return null
+            out[i] = v.toByte()
+        }
+        return out
+    }
+
+    private fun parseIpv6Bytes(raw: String): ByteArray? {
+        val halves = raw.split("::")
+        if (halves.size > 2) return null
+        fun parseGroups(segment: String): List<Int>? {
+            if (segment.isEmpty()) return emptyList()
+            val tokens = segment.split(':')
+            val groups = ArrayList<Int>(tokens.size + 1)
+            for ((idx, tok) in tokens.withIndex()) {
+                if (tok.contains('.')) {
+                    if (idx != tokens.lastIndex) return null
+                    val v4 = parseDottedIpv4(tok) ?: return null
+                    groups.add(((v4[0].toInt() and 0xFF) shl 8) or (v4[1].toInt() and 0xFF))
+                    groups.add(((v4[2].toInt() and 0xFF) shl 8) or (v4[3].toInt() and 0xFF))
+                } else {
+                    if (tok.isEmpty() || tok.length > 4 || !tok.all { it in '0'..'9' || it in 'a'..'f' }) return null
+                    groups.add(tok.toInt(16))
+                }
+            }
+            return groups
+        }
+        val left = parseGroups(halves[0]) ?: return null
+        val groups: List<Int> = if (halves.size == 1) {
+            if (left.size != 8) return null
+            left
+        } else {
+            val right = parseGroups(halves[1]) ?: return null
+            val missing = 8 - left.size - right.size
+            if (missing < 1) return null
+            left + List(missing) { 0 } + right
+        }
+        val bytes = ByteArray(16)
+        for (i in 0 until 8) {
+            bytes[i * 2] = ((groups[i] ushr 8) and 0xFF).toByte()
+            bytes[i * 2 + 1] = (groups[i] and 0xFF).toByte()
+        }
+        return bytes
     }
 
     // 永久禁止地址（即使同源 OAuth 也一律拦截）：0.0.0.0/8、169.254.0.0/16（IMDS/链路本地）、组播、240.0.0.0/4、::、fe80::/10、ff00::/8、本地 NAT64 64:ff9b:1::/48 及内嵌 IPv4。

@@ -75,13 +75,13 @@ internal class WebGrabSession(
     }
 
     override fun onHttpError(view: WebView, status: Int) {
-        if (finished) return
+        if (finished || view !== webView) return
         retry.onMainFrameStatus(status)
         if (WebGrabHeaders.isRejected(status)) MineLog.w(TAG, "主文档被拒 HTTP $status")
     }
 
     override fun onLoadError(view: WebView, description: String, code: Int) {
-        if (finished) return
+        if (finished || view !== webView) return
         finishFail("网页加载失败：$description（错误码 $code）")
     }
 

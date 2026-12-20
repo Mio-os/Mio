@@ -58,7 +58,10 @@ internal class PlaybackLevelBins(
     private var count = 0
 
     fun addPcm16(bytes: ByteArray, start: Int, size: Int) {
-        for (offset in start until start + size step 2) {
+        if (start < 0 || size < 2 || start >= bytes.size) return
+        val end = minOf(bytes.size, start + size)
+        val alignedEnd = start + ((end - start) and 1.inv())
+        for (offset in start until alignedEnd step 2) {
             val sample = (((bytes[offset + 1].toInt() shl 8) or (bytes[offset].toInt() and 0xff))).toShort()
             add(sample / 32768f)
         }

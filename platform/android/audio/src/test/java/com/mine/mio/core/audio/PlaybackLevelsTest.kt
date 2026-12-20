@@ -42,4 +42,29 @@ class PlaybackLevelsTest {
         volume.publish(0.3f)
         assertEquals(0.3f, volume.current())
     }
+
+    @Test
+    fun `addPcm16 ignores trailing odd byte without out-of-bounds crash`() {
+        val output = mutableListOf<Float>()
+        val levels = PlaybackLevelBins(100, 1, output::add)
+        levels.addPcm16(byteArrayOf(0, 127, 42), 0, 3)
+        levels.flush()
+        assertEquals(1, output.size)
+        assertTrue(output.single() > 0.9f)
+    }
+
+    @Test
+    fun `PcmFrameAligner reassembles odd mono and 2-byte stereo chunks across boundaries`() {
+        val stereo = PcmFrameAligner(frameBytes = 4)
+        assertEquals(0, stereo.push(byteArrayOf(1, 2)).size)
+        val first = stereo.push(byteArrayOf(3, 4, 5, 6))
+        assertEquals(listOf<Byte>(1, 2, 3, 4), first.toList())
+        val second = stereo.push(byteArrayOf(7, 8))
+        assertEquals(listOf<Byte>(5, 6, 7, 8), second.toList())
+
+        val mono = PcmFrameAligner(frameBytes = 2)
+        assertEquals(0, mono.push(byteArrayOf(9)).size)
+        assertEquals(listOf<Byte>(9, 10), mono.push(byteArrayOf(10, 11)).toList())
+        assertEquals(listOf<Byte>(11, 12), mono.push(byteArrayOf(12)).toList())
+    }
 }
