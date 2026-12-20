@@ -14,7 +14,6 @@ import {
   AppIcons,
   ImageWithFallback,
   ModelBrandIcon,
-  Popover,
   showToast,
   Surface,
 } from "@/designsystem";
@@ -22,6 +21,7 @@ import { useNodeStore } from "@/store/nodeStore";
 import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import { ChatInteractionDock } from "./ChatInteractionDock";
 import { ChatStatusStrip } from "./ChatStatusStrip";
+import { ComposerAttachMenu } from "./ComposerAttachMenu";
 import {
   MAX_ATTACHMENT_UPLOAD_BYTES,
   makeAttachmentId,
@@ -494,66 +494,15 @@ export function ComposerBar({
               </button>
             )}
 
-            <div className="relative">
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => setAttachMenuOpen((v) => !v)}
-                aria-label="添加图片、文件或应用内资源"
-                title="添加图片、文件或应用内资源"
-                className={`mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
-                  attachMenuOpen
-                    ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent)]"
-                    : "bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text-muted)]"
-                }`}
-              >
-                <AppIcons.Add className="h-[19px] w-[19px]" />
-              </button>
-
-              <Popover
-                open={attachMenuOpen}
-                onClose={() => setAttachMenuOpen(false)}
-                align="right"
-                side="top"
-                widthClass="w-auto"
-              >
-                <div className="flex items-center gap-1 p-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      imageInputRef.current?.click();
-                    }}
-                    className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-[12px] py-2 text-[var(--mio-text)]"
-                  >
-                    <AppIcons.Image className="h-[20px] w-[20px] text-[var(--mio-text-muted)]" />
-                    <span className="text-[11.5px]">图库</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      fileInputRef.current?.click();
-                    }}
-                    className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-[12px] py-2 text-[var(--mio-text)]"
-                  >
-                    <AppIcons.Attach className="h-[20px] w-[20px] text-[var(--mio-text-muted)]" />
-                    <span className="text-[11.5px]">文件</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      setInAppModalOpen(true);
-                    }}
-                    className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-[12px] py-2 text-[var(--mio-text)]"
-                  >
-                    <AppIcons.ViewTrace className="h-[20px] w-[20px] text-[var(--mio-text-muted)]" />
-                    <span className="text-[11.5px]">应用内</span>
-                  </button>
-                </div>
-              </Popover>
-            </div>
+            <ComposerAttachMenu
+              disabled={disabled}
+              open={attachMenuOpen}
+              onToggle={() => setAttachMenuOpen((v) => !v)}
+              onClose={() => setAttachMenuOpen(false)}
+              onPickImage={() => imageInputRef.current?.click()}
+              onPickFile={() => fileInputRef.current?.click()}
+              onOpenInApp={() => setInAppModalOpen(true)}
+            />
             {generating ? (
               <button
                 type="button"
