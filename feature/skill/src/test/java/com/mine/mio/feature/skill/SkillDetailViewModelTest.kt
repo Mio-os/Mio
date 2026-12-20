@@ -130,6 +130,24 @@ class SkillDetailViewModelTest {
     }
 
     @Test
+    fun deleteConfirmDoubleTapOnlyDeletesOnce() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        repo.deleteGate = gate
+        val vm = SkillDetailViewModel(repo)
+        vm.load("a")
+        advanceUntilIdle()
+        val target = vm.uiState.value.entries.first()
+        vm.onDeleteRequest(target)
+        vm.onDeleteConfirm()
+        vm.onDeleteConfirm()
+        runCurrent()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, repo.deleteCalls, "连点两次删除确认只能发一次删除请求")
+        assertNull(vm.uiState.value.deleteTarget)
+    }
+
+    @Test
     fun fileEditorLoadsEditsAndSavesThroughGlobalEditorDocument() = runTest(dispatcher) {
         val vm = SkillFileEditViewModel(repo)
         vm.load("a", "references/api.md")
@@ -200,6 +218,8 @@ private class FakeTreeRepo : SkillRepository {
     var lastWriteContent: String? = null
     private val folders = mutableListOf<SkillFileEntry>()
     var lastDeletedPath: String? = null
+    var deleteCalls = 0
+    var deleteGate: CompletableDeferred<Unit>? = null
     var writeGate: CompletableDeferred<Unit>? = null
     val treeGateForPath = mutableMapOf<String, CompletableDeferred<Unit>>()
 
@@ -240,6 +260,8 @@ private class FakeTreeRepo : SkillRepository {
     }
 
     override suspend fun deleteEntry(name: String, relPath: String): Boolean {
+        deleteCalls++
+        deleteGate?.await()
         lastDeletedPath = relPath
         return true
     }

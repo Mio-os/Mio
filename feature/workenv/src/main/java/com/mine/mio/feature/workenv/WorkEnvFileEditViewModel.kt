@@ -245,6 +245,7 @@ class WorkEnvFileEditViewModel(
                 MineLog.w(TAG, "只读分页读取失败 page=$page", e)
                 emptyList()
             }
+            if (windowed !== src) return@launch
             _readOnlyState.update { it?.copy(pageCache = it.pageCache + (page to lines)) }
         }
     }
@@ -253,73 +254,84 @@ class WorkEnvFileEditViewModel(
         val state = _uiState.value
         val doc = state.document ?: return
         if (state.readOnly || state.saving || !state.dirty) return
+        val savedRevision = doc.revision
+        val contentToWrite = doc.text()
+        _uiState.update { it.copy(saving = true) }
         viewModelScope.launch {
-            _uiState.update { it.copy(saving = true) }
-            // 守卫③：磁盘已被他方（AI 工作流 / 另一端编辑）改动 ⇒ 不静默覆盖。
-            // 只在「基线完整（size+mtime 都拿到了）且此刻仍查得到该条目」时判；
-            // 任一缺失就跳过守卫——把「能打开、改完存不进去」变成常态是更确定的损失。
-            val baseSize = loadedSize
-            val baseMtime = loadedMtime
-            val current = try {
-                fileRepo.listDir(envId, state.relPath.substringBeforeLast('/', ""))
-                    ?.firstOrNull { it.relPath == state.relPath }
-            } catch (e: CancellationException) {
-                _uiState.update { it.copy(saving = false) }
-                throw e
-            } catch (e: Exception) {
-                MineLog.w(TAG, "保存前核对磁盘基线失败 path=${state.relPath}", e)
-                null
-            }
-            val changed = current != null && baseSize != null && baseMtime != null &&
-                (current.sizeBytes != baseSize || current.lastModified != baseMtime)
-            if (changed) {
-                MineLog.w(TAG, "保存中止：磁盘已变化 path=${state.relPath}")
-                _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("磁盘文件已被改动，请返回重新打开后再编辑", AppSnackbarType.Error)) }
-                return@launch
-            }
-            var writeError: Exception? = null
-            val ok = try {
-                fileRepo.writeText(
-                    envId = envId,
-                    relPath = state.relPath,
-                    content = doc.text(),
-                    encodingName = state.encodingName,
-                )
-            } catch (e: CancellationException) {
-                _uiState.update { it.copy(saving = false) }
-                throw e
-            } catch (e: Exception) {
-                MineLog.w(TAG, "写入文件异常 path=${state.relPath}", e)
-                writeError = e
-                false
-            }
-            if (ok) {
-                doc.markSaved()
-                // 写完刷新磁盘基线：否则连存两次会被守卫③误判「磁盘已变」。
-                // 注意 mtime 可能因文件系统精度不变、size 一定变——两个都取，取不到就置 -1
-                // 让下一次把它当「无基线」而非「已变化」（宁可放过一次误判，也不误拒正常保存）。
-                val after = try {
+            try {
+                // 守卫③：磁盘已被他方（AI 工作流 / 另一端编辑）改动 ⇒ 不静默覆盖。
+                // 只在「基线完整（size+mtime 都拿到了）且此刻仍查得到该条目」时判；
+                // 任一缺失就跳过守卫——把「能打开、改完存不进去」变成常态是更确定的损失。
+                val baseSize = loadedSize
+                val baseMtime = loadedMtime
+                val current = try {
                     fileRepo.listDir(envId, state.relPath.substringBeforeLast('/', ""))
                         ?.firstOrNull { it.relPath == state.relPath }
                 } catch (e: CancellationException) {
-                    _uiState.update { it.copy(saving = false) }
                     throw e
                 } catch (e: Exception) {
-                    MineLog.w(TAG, "保存后刷新磁盘基线失败 path=${state.relPath}", e)
+                    MineLog.w(TAG, "保存前核对磁盘基线失败 path=${state.relPath}", e)
                     null
                 }
-                loadedSize = after?.sizeBytes
-                loadedMtime = after?.lastModified
-                _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success), dirty = false) }
-            } else {
-                val detail = writeError?.message?.trim().orEmpty()
-                val errorMsg = when {
-                    writeError == null -> "保存失败（超出写入上限或无权限）"
-                    detail.isNotEmpty() -> "保存失败：$detail"
-                    else -> "保存失败（网络或 IO 异常）"
+                val changed = current != null && baseSize != null && baseMtime != null &&
+                    (current.sizeBytes != baseSize || current.lastModified != baseMtime)
+                if (changed) {
+                    MineLog.w(TAG, "保存中止：磁盘已变化 path=${state.relPath}")
+                    _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("磁盘文件已被改动，请返回重新打开后再编辑", AppSnackbarType.Error)) }
+                    return@launch
                 }
-                MineLog.w(TAG, "保存失败 path=${state.relPath}, reason=$errorMsg")
-                _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice(errorMsg, AppSnackbarType.Error)) }
+                var writeError: Exception? = null
+                val ok = try {
+                    fileRepo.writeText(
+                        envId = envId,
+                        relPath = state.relPath,
+                        content = contentToWrite,
+                        encodingName = state.encodingName,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "写入文件异常 path=${state.relPath}", e)
+                    writeError = e
+                    false
+                }
+                if (ok) {
+                    if (doc.revision == savedRevision) {
+                        doc.markSaved()
+                    }
+                    // 写完刷新磁盘基线：否则连存两次会被守卫③误判「磁盘已变」。
+                    // 注意 mtime 可能因文件系统精度不变、size 一定变——两个都取，取不到就置 null
+                    // 让下一次把它当「无基线」而非「已变化」（宁可放过一次误判，也不误拒正常保存）。
+                    val after = try {
+                        fileRepo.listDir(envId, state.relPath.substringBeforeLast('/', ""))
+                            ?.firstOrNull { it.relPath == state.relPath }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w(TAG, "保存后刷新磁盘基线失败 path=${state.relPath}", e)
+                        null
+                    }
+                    loadedSize = after?.sizeBytes
+                    loadedMtime = after?.lastModified
+                    _uiState.update {
+                        it.copy(
+                            saving = false,
+                            snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success),
+                            dirty = doc.revision != savedRevision || doc.dirty,
+                        )
+                    }
+                } else {
+                    val detail = writeError?.message?.trim().orEmpty()
+                    val errorMsg = when {
+                        writeError == null -> "保存失败（超出写入上限或无权限）"
+                        detail.isNotEmpty() -> "保存失败：$detail"
+                        else -> "保存失败（网络或 IO 异常）"
+                    }
+                    MineLog.w(TAG, "保存失败 path=${state.relPath}, reason=$errorMsg")
+                    _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice(errorMsg, AppSnackbarType.Error)) }
+                }
+            } finally {
+                _uiState.update { cur -> if (cur.saving) cur.copy(saving = false) else cur }
             }
         }
     }

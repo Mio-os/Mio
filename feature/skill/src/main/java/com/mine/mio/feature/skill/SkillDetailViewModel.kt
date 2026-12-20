@@ -79,6 +79,7 @@ class SkillDetailViewModel(
     fun onDeleteConfirm() {
         val state = _uiState.value
         val target = state.deleteTarget ?: return
+        _uiState.update { it.copy(deleteTarget = null) }
         viewModelScope.launch {
             val ok = try {
                 repo.deleteEntry(state.skillName, target.relPath)
@@ -86,24 +87,14 @@ class SkillDetailViewModel(
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "delete skill entry failed: skill=${state.skillName} path=${target.relPath}", e)
-                _uiState.update {
-                    it.copy(
-                        deleteTarget = null,
-                        error = formatSkillError(e, "删除失败"),
-                    )
-                }
+                _uiState.update { it.copy(error = formatSkillError(e, "删除失败")) }
                 return@launch
             }
             if (ok) {
-                _uiState.update { it.copy(deleteTarget = null, error = null) }
+                _uiState.update { it.copy(error = null) }
                 reload()
             } else {
-                _uiState.update {
-                    it.copy(
-                        deleteTarget = null,
-                        error = repo.errorMessage ?: "删除失败",
-                    )
-                }
+                _uiState.update { it.copy(error = repo.errorMessage ?: "删除失败") }
             }
         }
     }

@@ -133,9 +133,12 @@ class VirtualDisplayController(
                 }
                 val b64 = resp.optString("jpegBase64", "")
                 if (b64.isBlank()) return@withContext DeviceOpResult.Err("虚拟副屏返回空图像数据")
-                val bytes = Base64.decode(b64, Base64.DEFAULT)
-                outFile.parentFile?.mkdirs()
-                outFile.writeBytes(bytes)
+                val bytes = runCatching { Base64.decode(b64, Base64.DEFAULT) }
+                    .getOrElse { return@withContext DeviceOpResult.Err("虚拟副屏图像数据解码失败：${it.message}") }
+                runCatching {
+                    outFile.parentFile?.mkdirs()
+                    outFile.writeBytes(bytes)
+                }.getOrElse { return@withContext DeviceOpResult.Err("虚拟副屏截图落盘失败：${it.message}") }
                 _state.value = active.copy(lastFramePath = outFile.absolutePath)
                 DeviceOpResult.Ok(
                     DeviceScreenshot(
