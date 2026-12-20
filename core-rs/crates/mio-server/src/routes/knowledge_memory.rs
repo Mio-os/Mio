@@ -141,13 +141,30 @@ async fn list_documents(
     }
 }
 
+const MAX_KNOWLEDGE_UPLOAD_BYTES: usize = 20 * 1024 * 1024;
+const MAX_KNOWLEDGE_UPLOAD_B64_LEN: usize = (MAX_KNOWLEDGE_UPLOAD_BYTES / 3 + 1) * 4 + 64;
+
 async fn upload_document(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
     Json(body): Json<KnowledgeUploadDto>,
 ) -> Response {
-    let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(body.base64.trim()) else {
-        return bad_request("Invalid base64 payload");
+    let trimmed_b64 = body.base64.trim();
+    if trimmed_b64.len() > MAX_KNOWLEDGE_UPLOAD_B64_LEN {
+        return bad_request("上传文档超出安全上限（最大 20 MiB）");
+    }
+    let b64_owned = trimmed_b64.to_string();
+    let bytes = match tokio::task::spawn_blocking(move || {
+        base64::engine::general_purpose::STANDARD.decode(&b64_owned)
+    })
+    .await
+    {
+        Ok(Ok(b)) if b.len() > MAX_KNOWLEDGE_UPLOAD_BYTES => {
+            return bad_request("上传文档超出安全上限（最大 20 MiB）");
+        }
+        Ok(Ok(b)) => b,
+        Ok(Err(_)) => return bad_request("Invalid base64 payload"),
+        Err(e) => return internal_error(e.to_string()),
     };
     match state
         .kernel
