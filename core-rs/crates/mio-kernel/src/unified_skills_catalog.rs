@@ -1,0 +1,258 @@
+//! 统一渐进式技能目录拼装与路径/文本读取工具（从 `unified_skills.rs` 拆出）。
+
+use crate::mcp_runtime::McpRuntimeManager;
+use mio_model::UnifiedSkillItemDto;
+use mio_plugin::PluginStore;
+use mio_tools::{
+    builtin_group_summary, parse_skill_frontmatter, resolve_safe_path, DeferredToolInfo,
+    SkillStore, ToolRegistry, ToolSourceKind,
+};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Read;
+
+pub(crate) const MAX_SKILL_FRONTMATTER_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_SKILL_FULL_BYTES: usize = 2 * 1024 * 1024;
+
+/// 拼装 Batch-1 系统提示词中的 `<available_skills>` 统一目录：
+/// 同时呈现本地技能（`skill://local/...`）、已启用插件技能（`skill://plugin/...`）、
+/// 已连接 MCP SEP-2640 远端技能（`skill://mcp/...`）以及因自动延迟暴露折叠的已授权工具组（`skill://builtin/<group>` / 外部延迟工具）。
+pub fn build_prompt_available_skills_catalog(
+    skills: &SkillStore,
+    plugins: &PluginStore,
+    mcp_runtime: &McpRuntimeManager,
+    deferred_tools: &[DeferredToolInfo],
+) -> String {
+    let mut entries: Vec<String> = Vec::new();
+
+    for s in skills.list().into_iter().filter(|s| s.has_skill_md) {
+        let desc = s.description.trim();
+        if desc.is_empty() {
+            entries.push(format!("- skill://local/{}", s.name));
+        } else {
+            entries.push(format!("- skill://local/{}: {desc}", s.name));
+        }
+    }
+
+    for (plugin_id, skill_name, dir) in plugins.enabled_plugin_skill_dirs() {
+        let Ok(skill_md) = resolve_safe_path(&dir, "SKILL.md") else {
+            continue;
+        };
+        if !skill_md.is_file() {
+            continue;
+        }
+        let raw = read_bounded_skill_text(&skill_md, MAX_SKILL_FRONTMATTER_BYTES, true)
+            .unwrap_or_default();
+        let (_parsed_name, desc) = parse_skill_frontmatter(&raw, &skill_name);
+        let desc = desc.trim();
+        if desc.is_empty() {
+            entries.push(format!("- skill://plugin/{plugin_id}/{skill_name}"));
+        } else {
+            entries.push(format!("- skill://plugin/{plugin_id}/{skill_name}: {desc}"));
+        }
+    }
+
+    for (server_id, entry) in mcp_runtime.cached_skills_all() {
+        let uri = if entry.uri.starts_with("skill://") {
+            entry.uri.clone()
+        } else {
+            format!("skill://mcp/{server_id}/{}", entry.name)
+        };
+        let desc = entry.description.trim();
+        if desc.is_empty() {
+            entries.push(format!("- {uri}"));
+        } else {
+            entries.push(format!("- {uri}: {desc}"));
+        }
+    }
+
+    // 将自动延迟的已授权内置工具按组汇总为 `skill://builtin/<group>`，外部延迟工具按插件/MCP 分组
+    let mut deferred_builtin: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut deferred_external: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for item in deferred_tools {
+        match item.source {
+            ToolSourceKind::Local => {
+                deferred_builtin
+                    .entry(item.group_id.clone())
+                    .or_default()
+                    .push(item.name.clone());
+            }
+            ToolSourceKind::Plugin => {
+                deferred_external
+                    .entry(("plugin".to_string(), item.group_id.clone()))
+                    .or_default()
+                    .push(item.name.clone());
+            }
+            ToolSourceKind::Mcp => {
+                deferred_external
+                    .entry(("mcp".to_string(), item.group_id.clone()))
+                    .or_default()
+                    .push(item.name.clone());
+            }
+        }
+    }
+    for (group_id, mut names) in deferred_builtin {
+        names.sort();
+        names.dedup();
+        let summary = builtin_group_summary(&group_id);
+        entries.push(format!(
+            "- skill://builtin/{group_id}: {summary}（已授权待展开 {} 件：{}；调用 skill(\"skill://builtin/{group_id}\") 或 search_tools 按需激活）",
+            names.len(),
+            names.join(", ")
+        ));
+    }
+    for ((kind, group_id), mut names) in deferred_external {
+        names.sort();
+        names.dedup();
+        entries.push(format!(
+            "- deferred://{kind}/{group_id}: 已授权外部工具 {} 件（{}；调用 search_tools 按需激活）",
+            names.len(),
+            names.join(", ")
+        ));
+    }
+
+    if entries.is_empty() {
+        return String::new();
+    }
+    let mut lines = Vec::with_capacity(entries.len() + 2);
+    lines.push("<available_skills>".to_string());
+    lines.extend(entries);
+    lines.push("</available_skills>".to_string());
+    lines.join("\n")
+}
+
+/// 汇总 4 大来源的统一渐进式技能目录（供 `GET /api/v1/skills/catalog` 与 `skill_list` 共用）。
+pub fn build_unified_skill_catalog(
+    skills: &SkillStore,
+    plugins: &PluginStore,
+    mcp_runtime: &McpRuntimeManager,
+    registry: Option<&ToolRegistry>,
+) -> Vec<UnifiedSkillItemDto> {
+    let mut out = Vec::new();
+
+    // 1. 本地用户技能（`<data_dir>/skills/<name>/SKILL.md`）
+    for s in skills.list().into_iter().filter(|s| s.has_skill_md) {
+        out.push(UnifiedSkillItemDto {
+            uri: format!("skill://local/{}", s.name),
+            source: "local".to_string(),
+            name: s.name,
+            description: s.description,
+            group_or_server: None,
+            tool_names: Vec::new(),
+        });
+    }
+
+    // 2. 已启用 Agent Plugin 1.0.0 内附技能（`<plugin>/skills/<name>/SKILL.md`）
+    for (plugin_id, skill_name, dir) in plugins.enabled_plugin_skill_dirs() {
+        let Ok(skill_md) = resolve_safe_path(&dir, "SKILL.md") else {
+            continue;
+        };
+        if !skill_md.is_file() {
+            continue;
+        }
+        let raw = read_bounded_skill_text(&skill_md, MAX_SKILL_FRONTMATTER_BYTES, true)
+            .unwrap_or_default();
+        let (_parsed_name, desc) = parse_skill_frontmatter(&raw, &skill_name);
+        out.push(UnifiedSkillItemDto {
+            uri: format!("skill://plugin/{plugin_id}/{skill_name}"),
+            source: "plugin".to_string(),
+            name: skill_name,
+            description: desc,
+            group_or_server: Some(plugin_id),
+            tool_names: Vec::new(),
+        });
+    }
+
+    // 3. 已连接 MCP 服务暴露的 SEP-2640 远端技能
+    for (server_id, entry) in mcp_runtime.cached_skills_all() {
+        let uri = if entry.uri.starts_with("skill://") {
+            entry.uri.clone()
+        } else {
+            format!("skill://mcp/{server_id}/{}", entry.name)
+        };
+        out.push(UnifiedSkillItemDto {
+            uri,
+            source: "mcp".to_string(),
+            name: entry.name,
+            description: entry.description,
+            group_or_server: Some(server_id),
+            tool_names: Vec::new(),
+        });
+    }
+
+    // 4. 内置 25 组工具合成的渐进式技能（`skill://builtin/<group_id>`）
+    if let Some(reg) = registry {
+        let empty = std::collections::HashMap::new();
+        let mut by_group: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for dto in reg.catalog(&empty) {
+            if dto.source != "LOCAL" || dto.group.trim().is_empty() {
+                continue;
+            }
+            by_group.entry(dto.group).or_default().push(dto.name);
+        }
+        for (group_id, mut names) in by_group {
+            names.sort();
+            let summary = builtin_group_summary(&group_id);
+            out.push(UnifiedSkillItemDto {
+                uri: format!("skill://builtin/{group_id}"),
+                source: "builtin".to_string(),
+                name: group_id.clone(),
+                description: format!("{summary}（含 {} 个内置工具）", names.len()),
+                group_or_server: Some(group_id),
+                tool_names: names,
+            });
+        }
+    }
+
+    out
+}
+
+pub(crate) fn sanitize_mcp_skill_rel_file(rel: &str) -> Result<String, String> {
+    let trimmed = rel.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("://")
+        || trimmed.contains('?')
+        || trimmed.contains('#')
+        || trimmed.contains('\0')
+    {
+        return Err(format!("安全拦截：非法 MCP 技能子文件路径 '{rel}'"));
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") {
+        return Err(format!("安全拦截：MCP 技能子路径禁止编码穿越 '{rel}'"));
+    }
+    let mut parts = Vec::new();
+    for seg in trimmed.split('/') {
+        if seg.is_empty() || seg == "." || seg == ".." {
+            return Err(format!("安全拦截：MCP 技能子路径包含越界片段 '{rel}'"));
+        }
+        parts.push(seg);
+    }
+    Ok(parts.join("/"))
+}
+
+pub(crate) fn read_bounded_skill_text(
+    path: &std::path::Path,
+    max_bytes: usize,
+    truncate_ok: bool,
+) -> Option<String> {
+    let file = fs::File::open(path).ok()?;
+    let mut buf = Vec::new();
+    file.take((max_bytes as u64).saturating_add(1))
+        .read_to_end(&mut buf)
+        .ok()?;
+    if buf.len() > max_bytes {
+        if !truncate_ok {
+            return None;
+        }
+        buf.truncate(max_bytes);
+        if let Err(e) = std::str::from_utf8(&buf) {
+            if e.error_len().is_none() {
+                buf.truncate(e.valid_up_to());
+            }
+        }
+    }
+    Some(String::from_utf8_lossy(&buf).into_owned())
+}
