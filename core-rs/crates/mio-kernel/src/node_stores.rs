@@ -396,7 +396,11 @@ impl AttachmentDocumentStore {
         let id_prefix = &Uuid::new_v4().to_string()[..8];
         let file_name = format!("{id_prefix}_{clean_name}");
         let target = self.root.join(&file_name);
-        fs::write(&target, bytes).map_err(|e| e.to_string())?;
+        let tmp = self.root.join(format!(".tmp-{}.part", Uuid::new_v4()));
+        if let Err(e) = fs::write(&tmp, bytes).and_then(|_| fs::rename(&tmp, &target)) {
+            let _ = fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
         let last_modified = now_ms();
         Ok(StoredDocumentDto {
             url: path_to_file_uri(&target),
@@ -407,17 +411,24 @@ impl AttachmentDocumentStore {
     }
 
     pub fn list_documents(&self) -> Vec<StoredDocumentDto> {
+        const MAX_LIST_ENTRIES: usize = 10_000;
         let Ok(rd) = fs::read_dir(&self.root) else {
             return Vec::new();
         };
         let mut out = Vec::new();
         for entry in rd.flatten() {
+            if out.len() >= MAX_LIST_ENTRIES {
+                break;
+            }
             let path = entry.path();
-            let Ok(meta) = entry.metadata() else { continue };
-            if !meta.is_file() {
+            let raw = entry.file_name().to_string_lossy().to_string();
+            if raw.starts_with(".tmp-") {
                 continue;
             }
-            let raw = entry.file_name().to_string_lossy().to_string();
+            let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+            if meta.file_type().is_symlink() || !meta.is_file() {
+                continue;
+            }
             let display_name = raw
                 .split_once('_')
                 .map(|(_, rest)| rest.to_string())
