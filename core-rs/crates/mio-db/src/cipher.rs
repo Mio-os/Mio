@@ -229,6 +229,26 @@ impl ApiKeyCipher {
         if let Some(k) = st.cached_key {
             return Ok(k);
         }
+        if let Some(ref dir) = st.key_dir {
+            // 若磁盘已存在非空主密钥文件却无法解密/读取（如切换 OS 用户致 DPAPI 失败或文件受损），
+            // 绝不静默生成新密钥覆盖旧文件，防止历史加密 API Key 永久不可恢复。
+            for existing_path in [
+                dir.join(DPAPI_KEY_FILE),
+                dir.join(JVM_PROVIDER_KEY_SUBDIR).join(JVM_PROVIDER_KEY_FILE),
+                dir.join(RAW_KEY_FILE),
+            ] {
+                if existing_path
+                    .metadata()
+                    .map(|m| m.is_file() && m.len() > 0)
+                    .unwrap_or(false)
+                {
+                    return Err(format!(
+                        "检测到既有主密钥文件 {} 但无法读取或解密，已拒绝覆盖以保护历史密文。",
+                        existing_path.display()
+                    ));
+                }
+            }
+        }
         let mut key = [0u8; KEY_LEN];
         rand::rng().fill_bytes(&mut key);
         if let Some(ref dir) = st.key_dir {
@@ -361,5 +381,36 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_dir_all(&bad_dir);
+    }
+
+    struct FailingUnprotectProtector;
+    impl KeyProtector for FailingUnprotectProtector {
+        fn protect(&self, plain: &[u8]) -> Result<Vec<u8>, String> {
+            Ok(plain.to_vec())
+        }
+        fn unprotect(&self, _protected: &[u8]) -> Result<Vec<u8>, String> {
+            Err("DPAPI user mismatch".to_string())
+        }
+    }
+
+    #[test]
+    fn load_or_create_key_refuses_to_overwrite_unreadable_existing_master_key() {
+        let dir = std::env::temp_dir().join(format!("mio-dpapi-preserve-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let dpapi_path = dir.join(DPAPI_KEY_FILE);
+        let original_blob = b"precious-dpapi-blob-from-other-session";
+        fs::write(&dpapi_path, original_blob).unwrap();
+
+        let cipher = ApiKeyCipher::open(dir.clone(), Some(Arc::new(FailingUnprotectProtector)));
+        let err = cipher
+            .try_encrypt("sk-new-key")
+            .expect_err("must refuse to clobber existing unreadable dpapi key");
+        assert!(err.contains("已拒绝覆盖"), "err={err}");
+        assert_eq!(
+            fs::read(&dpapi_path).unwrap(),
+            original_blob,
+            "existing master.key.dpapi must remain untouched"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -762,8 +762,10 @@ impl ChatTurnRunner {
     }
 
     fn clear_live_reply(&self, session_id: &str) {
-        let mut guard = self.live_state.lock().expect("live_state lock poisoned");
-        guard.clear();
+        {
+            let mut guard = self.live_state.lock().expect("live_state lock poisoned");
+            guard.clear();
+        }
         self.goals.update_live_view(session_id, None);
         let _ = self.events_tx.send(ServerEvent::LiveState {
             session_id: session_id.to_string(),

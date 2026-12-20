@@ -4,14 +4,14 @@
 //! - 也支持通过 `CdpBrowserBackend::with_debug_url(http_url)` 直接挂载既有 CDP 调试端（便于外部托管或自动化测试）。
 
 use crate::cdp_ops::{
-    apply_emulation_on_stream, build_cdp_http_client, filter_cookies_for_delete, format_cdp_cookies,
-    rpc_on_stream, targets_to_tabs, CdpWsStream, MOBILE_UA,
+    apply_emulation_on_stream, build_cdp_http_client, decode_cdp_screenshot, extract_target_ws,
+    fetch_page_targets, filter_cookies_for_delete, format_cdp_cookies, open_blank_target,
+    parse_eval_result, rpc_on_stream, targets_to_tabs, validate_cdp_tab_id, CdpWsStream, MOBILE_UA,
 };
 use crate::cdp_process::{
     detect_chrome_binary, spawn_chrome_cdp, CdpLaunchConfig, CdpProcessHandle,
 };
 use async_trait::async_trait;
-use base64::Engine;
 use mio_tools::{BrowserBackend, BrowserSessionStatus, BrowserTabInfo};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -123,20 +123,7 @@ impl CdpBrowserBackend {
     }
 
     async fn fetch_targets_from_base(&self, base: &str) -> Result<Vec<Value>, String> {
-        let resp = self
-            .http
-            .get(format!("{base}/json/list"))
-            .send()
-            .await
-            .map_err(|e| format!("查询 CDP 标签页失败：{e}"))?;
-        let arr: Vec<Value> = resp
-            .json()
-            .await
-            .map_err(|e| format!("解析 CDP 标签页列表失败：{e}"))?;
-        Ok(arr
-            .into_iter()
-            .filter(|t| t["type"].as_str().unwrap_or("page") == "page")
-            .collect())
+        fetch_page_targets(&self.http, base).await
     }
 
     async fn fetch_raw_targets(&self) -> Result<Vec<Value>, String> {
@@ -164,11 +151,7 @@ impl CdpBrowserBackend {
                     .ok_or_else(|| "没有可用的浏览器标签页。".to_string())?
             }
         };
-        let id = picked["id"].as_str().unwrap_or("").to_string();
-        let ws = picked["webSocketDebuggerUrl"]
-            .as_str()
-            .ok_or_else(|| format!("标签页 {id} 缺少 webSocketDebuggerUrl"))?
-            .to_string();
+        let (id, ws) = extract_target_ws(picked)?;
         self.state.lock().await.active_tab_id = Some(id.clone());
         Ok((id, ws))
     }
@@ -179,12 +162,7 @@ impl CdpBrowserBackend {
             .and_then(|wid| targets.iter().find(|t| t["id"].as_str() == Some(wid)))
             .or_else(|| targets.first())
             .ok_or_else(|| "没有可用的浏览器标签页。".to_string())?;
-        let id = picked["id"].as_str().unwrap_or("").to_string();
-        let ws = picked["webSocketDebuggerUrl"]
-            .as_str()
-            .ok_or_else(|| format!("标签页 {id} 缺少 webSocketDebuggerUrl"))?
-            .to_string();
-        Ok((id, ws))
+        extract_target_ws(picked)
     }
 
     async fn send_cdp(
@@ -278,15 +256,7 @@ impl CdpBrowserBackend {
                 }),
             )
             .await?;
-        if let Some(exc) = res.get("exceptionDetails") {
-            return Err(format!("页面脚本异常：{exc}"));
-        }
-        let val = res.pointer("/result/value").cloned().unwrap_or(Value::Null);
-        match val {
-            Value::String(s) => Ok(s),
-            Value::Null => Ok("null".into()),
-            other => Ok(other.to_string()),
-        }
+        parse_eval_result(&res)
     }
 
     async fn apply_desktop_emulation(&self, tab_id: &str, desktop: bool) {
@@ -442,7 +412,7 @@ impl BrowserBackend for CdpBrowserBackend {
                     .await
                     .unwrap_or_default();
                 for t in &tabs {
-                    if let Some(tid) = t["id"].as_str() {
+                    if let Some(tid) = t["id"].as_str().and_then(|id| validate_cdp_tab_id(id).ok()) {
                         let _ = self
                             .http
                             .get(format!("{}/json/close/{tid}", handle.debug_base_url))
@@ -469,24 +439,7 @@ impl BrowserBackend for CdpBrowserBackend {
             ));
         }
         // 统一先建空白页再经 CDP `Page.navigate` 跳转目标 URL，彻底避开 `/json/new?{url}` 在 `#`/`&`/`%`/非 ASCII 时的编码截断
-        let resp = self
-            .http
-            .put(format!("{base}/json/new?about:blank"))
-            .send()
-            .await
-            .map_err(|e| format!("新建标签页失败：{e}"))?;
-        let val: Value = if resp.status().is_success() {
-            resp.json().await.map_err(|e| e.to_string())?
-        } else {
-            self.http
-                .get(format!("{base}/json/new?about:blank"))
-                .send()
-                .await
-                .map_err(|e| e.to_string())?
-                .json()
-                .await
-                .map_err(|e| e.to_string())?
-        };
+        let val = open_blank_target(&self.http, &base).await?;
         let tab_id = val["id"].as_str().unwrap_or("").to_string();
         self.state.lock().await.active_tab_id = Some(tab_id.clone());
         if let (false, Some(target)) = (tab_id.is_empty(), validated.as_deref()) {
@@ -671,13 +624,7 @@ impl BrowserBackend for CdpBrowserBackend {
             None => (json!({ "format": "png" }), "png"),
         };
         let res = self.send_cdp(tab_id, "Page.captureScreenshot", params).await?;
-        let b64 = res
-            .get("data")
-            .and_then(Value::as_str)
-            .ok_or_else(|| "CDP 截图响应缺少 data 字段".to_string())?;
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(b64.trim())
-            .map_err(|e| format!("解码截图 base64 失败：{e}"))?;
+        let bytes = decode_cdp_screenshot(&res)?;
         Ok((bytes, ext))
     }
 
