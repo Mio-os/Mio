@@ -1,5 +1,6 @@
 //! CDP 协议辅助函数（HTTP/WS 传输、标签页转换、设备视口仿真与 Cookie 读写清理），减轻 `cdp_browser.rs` 体积。
 
+use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use mio_tools::BrowserTabInfo;
 use serde_json::{json, Value};
@@ -192,6 +193,71 @@ pub fn filter_cookies_for_delete(
         out.push((name.to_string(), domain.to_string(), path.to_string()));
     }
     out
+}
+
+pub async fn fetch_page_targets(http: &reqwest::Client, base: &str) -> Result<Vec<Value>, String> {
+    let resp = http
+        .get(format!("{base}/json/list"))
+        .send()
+        .await
+        .map_err(|e| format!("查询 CDP 标签页失败：{e}"))?;
+    let arr: Vec<Value> = resp
+        .json()
+        .await
+        .map_err(|e| format!("解析 CDP 标签页列表失败：{e}"))?;
+    Ok(arr
+        .into_iter()
+        .filter(|t| t["type"].as_str().unwrap_or("page") == "page")
+        .collect())
+}
+
+pub async fn open_blank_target(http: &reqwest::Client, base: &str) -> Result<Value, String> {
+    let resp = http
+        .put(format!("{base}/json/new?about:blank"))
+        .send()
+        .await
+        .map_err(|e| format!("新建标签页失败：{e}"))?;
+    if resp.status().is_success() {
+        resp.json().await.map_err(|e| e.to_string())
+    } else {
+        http.get(format!("{base}/json/new?about:blank"))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?
+            .json()
+            .await
+            .map_err(|e| e.to_string())
+    }
+}
+
+pub fn parse_eval_result(res: &Value) -> Result<String, String> {
+    if let Some(exc) = res.get("exceptionDetails") {
+        return Err(format!("页面脚本异常：{exc}"));
+    }
+    match res.pointer("/result/value").cloned().unwrap_or(Value::Null) {
+        Value::String(s) => Ok(s),
+        Value::Null => Ok("null".into()),
+        other => Ok(other.to_string()),
+    }
+}
+
+pub fn decode_cdp_screenshot(res: &Value) -> Result<Vec<u8>, String> {
+    let b64 = res
+        .get("data")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "CDP 截图响应缺少 data 字段".to_string())?;
+    base64::engine::general_purpose::STANDARD
+        .decode(b64.trim())
+        .map_err(|e| format!("解码截图 base64 失败：{e}"))
+}
+
+pub fn extract_target_ws(picked: &Value) -> Result<(String, String), String> {
+    let id = picked["id"].as_str().unwrap_or("").to_string();
+    let ws = picked["webSocketDebuggerUrl"]
+        .as_str()
+        .ok_or_else(|| format!("标签页 {id} 缺少 webSocketDebuggerUrl"))?
+        .to_string();
+    Ok((id, ws))
 }
 
 #[cfg(test)]
