@@ -233,7 +233,12 @@ impl CdpBrowserBackend {
             let entry = cache.as_mut().expect("ws_cache populated");
             rpc_on_stream(&self.rpc_id, &mut entry.stream, method, params.clone()).await
         };
-        if res.is_ok() {
+        if res.is_ok()
+            || need_reconnect
+            || res
+                .as_ref()
+                .is_err_and(|e| crate::cdp_ops::is_cdp_rpc_application_error(e))
+        {
             return res;
         }
 

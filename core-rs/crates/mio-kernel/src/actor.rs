@@ -569,7 +569,15 @@ impl SessionActor {
                         prune_terminal_runs(&mut runs, MAX_TERMINAL_RUNS_IN_MEMORY);
                     }
                     if let Some(rec) = terminal_rec {
-                        let _ = self.db.save_run_terminal(&rec);
+                        let db = self.db.clone();
+                        if let Err(err) = db.run_blocking(move |d| d.save_run_terminal(&rec)).await {
+                            tracing::warn!(
+                                run_id = %run_id,
+                                session_id = %self.session_id,
+                                error = %err,
+                                "持久化运行终态失败"
+                            );
+                        }
                     }
                     let effective_task_id = automation_task_id.or_else(|| {
                         self.active_run
