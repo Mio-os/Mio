@@ -107,7 +107,7 @@ impl SubagentWorktreeManager {
             .filter(|c| c.is_ascii_alphanumeric())
             .take(12)
             .collect();
-        let slug = if short.is_empty() {
+        let base_slug = if short.is_empty() {
             uuid::Uuid::new_v4()
                 .simple()
                 .to_string()
@@ -120,14 +120,27 @@ impl SubagentWorktreeManager {
 
         fs::create_dir_all(&self.root_dir)
             .map_err(|e| format!("创建 worktrees 目录失败：{e}"))?;
+        // 先修剪已失效的陈旧 worktree 元数据，但绝不删除尚存的目录或既有分支，避免同前缀并发子代理互踩丢改动
+        let _ = run_git(&repo_root, &["worktree", "prune"]);
+        let mut slug = base_slug.clone();
+        for _ in 0..8 {
+            let candidate_dir = self.root_dir.join(&slug);
+            let candidate_branch = format!("mio/subagent/{slug}");
+            let branch_ref = format!("refs/heads/{candidate_branch}");
+            let branch_exists = run_git(&repo_root, &["show-ref", "--verify", "--quiet", &branch_ref]).is_ok();
+            if !candidate_dir.exists() && !branch_exists {
+                break;
+            }
+            let suffix: String = uuid::Uuid::new_v4()
+                .simple()
+                .to_string()
+                .chars()
+                .take(6)
+                .collect();
+            slug = format!("{base_slug}-{suffix}");
+        }
         let worktree_dir = self.root_dir.join(&slug);
         let branch_name = format!("mio/subagent/{slug}");
-        if worktree_dir.exists() {
-            let _ = fs::remove_dir_all(&worktree_dir);
-        }
-        // 先修剪陈旧 worktree 元数据并清理上次异常遗留的同名孤儿分支，避免 git worktree add 冲突
-        let _ = run_git(&repo_root, &["worktree", "prune"]);
-        let _ = run_git(&repo_root, &["branch", "-D", &branch_name]);
         let wt_str = worktree_dir.to_string_lossy().to_string();
         run_git(
             &repo_root,
@@ -275,6 +288,8 @@ fn run_git(cwd: &Path, args: &[&str]) -> Result<String, String> {
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                let _ = out_handle.join();
+                let _ = err_handle.join();
                 return Err(format!("等待 git {sub} 失败：{e}"));
             }
         }
@@ -363,6 +378,17 @@ mod tests {
         assert!(sum2.has_changes);
         assert!(!cleaned2, "dirty worktree must be kept for review");
         assert!(sum2.status_short.contains("new_feature.rs"));
+
+        // 3. 同前 12 位前缀的并发/后续子代理绝不能覆盖或删除已有脏 worktree 与分支
+        let lease3 = mgr.create_for_subagent(&repo, "agent-dirty-2-sibling").unwrap();
+        assert_ne!(lease3.worktree_dir, lease2.worktree_dir);
+        assert_ne!(lease3.branch_name, lease2.branch_name);
+        assert!(
+            lease2.worktree_dir.join("new_feature.rs").is_file(),
+            "existing dirty worktree must remain intact when sibling shares 12-char prefix"
+        );
+        let (_, cleaned3) = SubagentWorktreeManager::finalize_lease(&lease3, true);
+        assert!(cleaned3);
 
         // 强制清理测试收尾
         let (_, forced_cleaned) = SubagentWorktreeManager::finalize_lease(&lease2, false);
