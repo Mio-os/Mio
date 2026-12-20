@@ -86,25 +86,27 @@ private class PcmTrackSession(
     private val preloadFrames = if (Build.VERSION.SDK_INT >= 31) {
         track.setStartThresholdInFrames(minOf(desiredFrames, track.bufferSizeInFrames))
     } else track.bufferSizeInFrames
+    private val aligner = PcmFrameAligner(frameBytes)
     private var submittedFrames = 0L
     private var playing = false
 
     suspend fun write(pcm: ByteArray) {
-        check(pcm.size % frameBytes == 0) { "流式音频块不完整" }
+        val aligned = aligner.push(pcm)
+        if (aligned.isEmpty()) return
         var offset = 0
-        while (offset < pcm.size) {
+        while (offset < aligned.size) {
             coroutineContext.ensureActive()
-            val count = if (playing) pcm.size - offset else {
-                minOf(pcm.size - offset, ((preloadFrames - submittedFrames) * frameBytes).toInt())
+            val count = if (playing) aligned.size - offset else {
+                minOf(aligned.size - offset, ((preloadFrames - submittedFrames) * frameBytes).toInt())
             }
-            val written = track.write(pcm, offset, count, AudioTrack.WRITE_NON_BLOCKING)
+            val written = track.write(aligned, offset, count, AudioTrack.WRITE_NON_BLOCKING)
             check(written >= 0) { "流式播放器写入失败（$written）" }
             if (written == 0) {
                 meter?.update()
                 delay(5)
                 continue
             }
-            meter?.append(pcm, offset, written)
+            meter?.append(aligned, offset, written)
             offset += written
             submittedFrames += written / frameBytes
             if (!playing && submittedFrames >= preloadFrames) start()
@@ -169,5 +171,34 @@ private class StreamPlaybackLevels(
         if (bin == lastBin || bin < endBin - ring.size) return
         lastBin = bin
         publish(if (bin < endBin) ring[(bin % ring.size).toInt()] else 0f)
+    }
+}
+
+internal class PcmFrameAligner(private val frameBytes: Int) {
+    private val carry = ByteArray(frameBytes.coerceAtLeast(1))
+    private var carryLen = 0
+
+    fun push(chunk: ByteArray): ByteArray {
+        if (chunk.isEmpty()) return ByteArray(0)
+        if (frameBytes <= 1) return chunk
+        val total = carryLen + chunk.size
+        val alignedLen = (total / frameBytes) * frameBytes
+        if (alignedLen == 0) {
+            chunk.copyInto(carry, destinationOffset = carryLen)
+            carryLen = total
+            return ByteArray(0)
+        }
+        val out = ByteArray(alignedLen)
+        if (carryLen > 0) {
+            carry.copyInto(out, destinationOffset = 0, startIndex = 0, endIndex = carryLen)
+        }
+        val takeFromChunk = alignedLen - carryLen
+        chunk.copyInto(out, destinationOffset = carryLen, startIndex = 0, endIndex = takeFromChunk)
+        val rem = chunk.size - takeFromChunk
+        if (rem > 0) {
+            chunk.copyInto(carry, destinationOffset = 0, startIndex = takeFromChunk, endIndex = chunk.size)
+        }
+        carryLen = rem
+        return out
     }
 }

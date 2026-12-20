@@ -95,7 +95,7 @@ internal class GoogleLensSession(
     }
 
     override fun onHttpError(view: WebView, status: Int) {
-        if (finished) return
+        if (finished || view !== webView) return
         if (WebGrabHeaders.isRejected(status)) {
             MineLog.w(TAG, "Lens 主文档被拒 HTTP $status")
             finishFail(WebGrabHeaders.rejectionHint(status))
@@ -103,7 +103,7 @@ internal class GoogleLensSession(
     }
 
     override fun onLoadError(view: WebView, description: String, code: Int) {
-        if (finished) return
+        if (finished || view !== webView) return
         finishFail("网页加载失败：$description（错误码 $code）")
     }
 

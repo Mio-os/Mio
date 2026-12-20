@@ -61,7 +61,9 @@ internal object WebGrabViewFactory {
         view.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
                 val target = req.url?.toString().orEmpty()
-                val blocked = WebGrabSsrfGuard.checkUrl(target)
+                // 主线程仅跑零 DNS 词法与字面量 IP 校验（防 NetworkOnMainThreadException 误杀所有重定向）；
+                // 完整 DNS 解析与重绑定校验由后台 I/O 线程的 shouldInterceptRequest 强制拦截。
+                val blocked = WebGrabSsrfGuard.checkUrlLexical(target)
                 if (blocked != null) {
                     events.onLoadError(v, blocked, -1)
                     return true
