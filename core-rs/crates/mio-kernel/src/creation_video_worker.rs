@@ -410,9 +410,40 @@ async fn finish_video_download(
     }
     match downloaded {
         Ok(bytes) if !bytes.is_empty() => {
-            let _ = tokio::fs::create_dir_all(&deps.videos_dir).await;
+            if deps.media_codec.is_none()
+                && mio_llm::media_io::sniff_valid_video_mime(&bytes).is_none()
+            {
+                update_video_state_if_current(
+                    deps,
+                    task_id,
+                    cancel,
+                    Some(remote_id),
+                    "FAILED",
+                    "下载的内容不是有效 MP4/MOV/WebM 视频（魔数头校验未通过）",
+                    0,
+                    0,
+                    0,
+                    1,
+                );
+                return;
+            }
+            if let Err(e) = tokio::fs::create_dir_all(&deps.videos_dir).await {
+                update_video_state_if_current(
+                    deps,
+                    task_id,
+                    cancel,
+                    Some(remote_id),
+                    "FAILED",
+                    &format!("创建视频目录失败：{e}"),
+                    0,
+                    0,
+                    0,
+                    1,
+                );
+                return;
+            }
             let out_path = deps.videos_dir.join(format!("{task_id}.mp4"));
-            if let Err(e) = tokio::fs::write(&out_path, &bytes).await {
+            if let Err(e) = atomic_write_video_bytes(&out_path, &bytes).await {
                 update_video_state_if_current(
                     deps,
                     task_id,
@@ -455,23 +486,6 @@ async fn finish_video_download(
                     None => (0, 0, 0),
                 }
             } else {
-                let looks_mp4 = bytes.len() >= 12 && &bytes[4..8] == b"ftyp";
-                if !looks_mp4 && bytes.starts_with(b"<") {
-                    let _ = tokio::fs::remove_file(&out_path).await;
-                    update_video_state_if_current(
-                        deps,
-                        task_id,
-                        cancel,
-                        Some(remote_id),
-                        "FAILED",
-                        "下载的内容不是有效 MP4 视频（收到非媒体响应）",
-                        0,
-                        0,
-                        0,
-                        1,
-                    );
-                    return;
-                }
                 (0, 0, 0)
             };
             update_video_state_if_current(
@@ -516,6 +530,23 @@ async fn finish_video_download(
             );
         }
     }
+}
+
+async fn atomic_write_video_bytes(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    let fname = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("video.mp4");
+    let tmp = path.with_file_name(format!(".{fname}.{}.tmp", uuid::Uuid::new_v4()));
+    if let Err(e) = tokio::fs::write(&tmp, bytes).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(e);
+    }
+    if let Err(e) = tokio::fs::rename(&tmp, path).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(e);
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -671,5 +702,69 @@ mod tests {
         assert!(!ok, "stale worker transition must be rejected");
         assert_eq!(deps.video_tasks.lock().unwrap()[0].phase, "PAUSED");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn finish_video_download_rejects_json_error_payload_without_writing_corrupt_mp4() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            for _ in 0..2 {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let mut req_buf = [0u8; 1024];
+                let n = stream.read(&mut req_buf).await.unwrap_or(0);
+                let req = String::from_utf8_lossy(&req_buf[..n]);
+                let body: Vec<u8> = if req.contains("GET /good.mp4") {
+                    b"\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2".to_vec()
+                } else {
+                    br#"{"error":"url expired"}"#.to_vec()
+                };
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(header.as_bytes()).await;
+                let _ = stream.write_all(&body).await;
+            }
+        });
+
+        let base = format!("http://{addr}");
+        let (deps, cancel, dir) = mk_deps("vt-json", "RUNNING");
+        finish_video_download(
+            &deps,
+            "vt-json",
+            "rem-json",
+            &format!("{base}/bad.mp4"),
+            &base,
+            "",
+            &cancel,
+        )
+        .await;
+        assert_eq!(deps.video_tasks.lock().unwrap()[0].phase, "FAILED");
+        assert!(
+            !deps.videos_dir.join("vt-json.mp4").exists(),
+            "corrupt JSON response must never be written to disk"
+        );
+        let _ = fs::remove_dir_all(&dir);
+
+        let (deps2, cancel2, dir2) = mk_deps("vt-ok", "RUNNING");
+        finish_video_download(
+            &deps2,
+            "vt-ok",
+            "rem-ok",
+            &format!("{base}/good.mp4"),
+            &base,
+            "",
+            &cancel2,
+        )
+        .await;
+        assert_eq!(deps2.video_tasks.lock().unwrap()[0].phase, "DONE");
+        assert!(deps2.videos_dir.join("vt-ok.mp4").exists());
+        let _ = fs::remove_dir_all(&dir2);
     }
 }

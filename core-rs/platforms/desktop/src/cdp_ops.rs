@@ -47,6 +47,11 @@ pub fn build_cdp_http_client() -> reqwest::Client {
         .expect("cdp reqwest client")
 }
 
+/// 判断错误是否来自健康 CDP WebSocket 返回的 JSON-RPC 应用层报错（此类报错不应断开重连并重放非幂等命令）。
+pub fn is_cdp_rpc_application_error(err: &str) -> bool {
+    err.starts_with("CDP ") && err.contains("报错：")
+}
+
 pub async fn rpc_on_stream(
     rpc_id: &AtomicU64,
     ws_stream: &mut CdpWsStream,
@@ -216,5 +221,12 @@ mod tests {
             "9A3F12B4_C5-D6"
         );
         assert_eq!(validate_cdp_tab_id(&"F".repeat(128)).unwrap().len(), 128);
+    }
+
+    #[test]
+    fn cdp_rpc_application_error_distinguishes_protocol_errors_from_transport_drops() {
+        assert!(is_cdp_rpc_application_error("CDP Runtime.evaluate 报错：{\"code\":-32000}"));
+        assert!(!is_cdp_rpc_application_error("读取 CDP 响应失败：Connection reset"));
+        assert!(!is_cdp_rpc_application_error("CDP 连接在收到 Page.navigate 回执前关闭"));
     }
 }
