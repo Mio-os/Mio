@@ -12,6 +12,7 @@ use crate::server_state::is_server_state_anchor;
 use mio_llm::{BlockKind, NativeBlock, PromptImage, PromptMessage, PromptVideo, ToolCall};
 use mio_model::{ChatMessage, ChatMessagePart, ChatRole, ProviderType};
 use serde_json::Value;
+use std::path::PathBuf;
 
 /// Gemini 跨模型/跨协议历史函数调用缺失 `thoughtSignature` 时的官方绕过哨兵。
 pub const GEMINI_SKIP_THOUGHT_SIGNATURE: &str = "skip_thought_signature_validator";
@@ -24,6 +25,8 @@ pub struct HistoryReplayContext {
     pub target_model_id: String,
     pub has_tools: bool,
     pub thinking_passback: bool,
+    /// 允许内联读取本地文档附件的受控根目录白名单（为空时 Fail-Closed，绝不读盘）。
+    pub allowed_attachment_roots: Vec<PathBuf>,
 }
 
 impl HistoryReplayContext {
@@ -34,6 +37,7 @@ impl HistoryReplayContext {
             target_model_id: String::new(),
             has_tools: false,
             thinking_passback,
+            allowed_attachment_roots: Vec::new(),
         }
     }
 
@@ -50,7 +54,13 @@ impl HistoryReplayContext {
             target_model_id: model_id.into(),
             has_tools,
             thinking_passback,
+            allowed_attachment_roots: Vec::new(),
         }
+    }
+
+    pub fn with_allowed_attachment_roots(mut self, roots: Vec<PathBuf>) -> Self {
+        self.allowed_attachment_roots = roots;
+        self
     }
 
     fn matches_origin(&self, protocol: &str, provider_origin: &str, model_id: &str) -> bool {
@@ -126,7 +136,7 @@ pub fn history_from_timeline_for_target(
 
     for msg in window {
         if msg.role == ChatRole::User {
-            out.push(build_user_history_line(msg));
+            out.push(build_user_history_line(msg, &ctx.allowed_attachment_roots));
             continue;
         }
         append_assistant_history_lines(msg, ctx, keep_reasoning, &mut out);
@@ -140,7 +150,7 @@ fn is_deepseek_like(ctx: &HistoryReplayContext) -> bool {
     model_low.contains("deepseek") || origin_low.contains("deepseek")
 }
 
-fn build_user_history_line(msg: &ChatMessage) -> ChatHistoryLine {
+fn build_user_history_line(msg: &ChatMessage, allowed_roots: &[PathBuf]) -> ChatHistoryLine {
     let mut texts: Vec<String> = Vec::new();
     let mut images = Vec::new();
     let mut videos = Vec::new();
@@ -161,7 +171,11 @@ fn build_user_history_line(msg: &ChatMessage) -> ChatHistoryLine {
                 });
             }
             ChatMessagePart::Document { url, file_name } => {
-                texts.push(render_document_part_for_prompt(url, file_name));
+                texts.push(render_document_part_for_prompt(
+                    url,
+                    file_name,
+                    allowed_roots,
+                ));
             }
             _ => {}
         }
@@ -396,8 +410,11 @@ fn append_assistant_history_lines(
                         });
                     }
                     ChatMessagePart::Document { url, file_name } => {
-                        acc.texts
-                            .push(render_document_part_for_prompt(url, file_name));
+                        acc.texts.push(render_document_part_for_prompt(
+                            url,
+                            file_name,
+                            &ctx.allowed_attachment_roots,
+                        ));
                     }
                     ChatMessagePart::Deliverable {
                         description, path, ..
@@ -474,48 +491,28 @@ fn is_mp4(url: &str, file_name: &str) -> bool {
     file_name.to_ascii_lowercase().ends_with(".mp4") || url.to_ascii_lowercase().ends_with(".mp4")
 }
 
-pub(crate) fn render_document_part_for_prompt(url: &str, file_name: &str) -> String {
-    use std::io::Read;
+pub(crate) fn render_document_part_for_prompt(
+    url: &str,
+    file_name: &str,
+    allowed_roots: &[PathBuf],
+) -> String {
     const MAX_DOC_CHARS: usize = 12_000;
     const MAX_DOC_READ_BYTES: usize = 128 * 1024;
-    if let Some(path) = mio_llm::util::parse_safe_local_media_path(url) {
-        let local_str = path.to_string_lossy();
-        if path.is_file() {
-            if let Ok(file) = std::fs::File::open(&path) {
-                let mut bytes = Vec::new();
-                if file
-                    .take((MAX_DOC_READ_BYTES as u64) + 1)
-                    .read_to_end(&mut bytes)
-                    .is_ok()
-                {
-                    let hit_byte_cap = bytes.len() > MAX_DOC_READ_BYTES;
-                    if hit_byte_cap {
-                        bytes.truncate(MAX_DOC_READ_BYTES);
-                    }
-                    let valid_len = match std::str::from_utf8(&bytes) {
-                        Ok(_) => bytes.len(),
-                        Err(e) if hit_byte_cap && e.error_len().is_none() => e.valid_up_to(),
-                        Err(_) => 0,
-                    };
-                    if let Ok(text) = std::str::from_utf8(&bytes[..valid_len]) {
-                        let trimmed = text.trim();
-                        if !trimmed.is_empty() {
-                            let count = trimmed.chars().count();
-                            let body: String = trimmed.chars().take(MAX_DOC_CHARS).collect();
-                            let suffix = if hit_byte_cap || count > MAX_DOC_CHARS {
-                                "\n...(文档较长已截断，完整内容可用工作区文件工具读取)"
-                            } else {
-                                ""
-                            };
-                            return format!(
-                                "<attached_document name=\"{file_name}\" path=\"{local_str}\">\n{body}{suffix}\n</attached_document>"
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        return format!("[附件文档: {file_name} (路径: {local_str})]");
+    if let Some((canonical, body, truncated)) = mio_llm::util::read_authorized_local_document_snippet(
+        url,
+        allowed_roots,
+        MAX_DOC_READ_BYTES,
+        MAX_DOC_CHARS,
+    ) {
+        let local_str = canonical.to_string_lossy();
+        let suffix = if truncated {
+            "\n...(文档较长已截断，完整内容可用工作区文件工具读取)"
+        } else {
+            ""
+        };
+        return format!(
+            "<attached_document name=\"{file_name}\" path=\"{local_str}\">\n{body}{suffix}\n</attached_document>"
+        );
     }
     format!("[附件文档: {file_name} (路径: {url})]")
 }
@@ -694,15 +691,49 @@ mod tests {
         }
         std::fs::write(&file, &content).unwrap();
 
-        let rendered = render_document_part_for_prompt(file.to_str().unwrap(), "big_utf8.txt");
+        let allowed = vec![dir.clone()];
+        let rendered =
+            render_document_part_for_prompt(file.to_str().unwrap(), "big_utf8.txt", &allowed);
         assert!(rendered.contains("<attached_document name=\"big_utf8.txt\""));
         assert!(rendered.contains("A中中"));
         assert!(rendered.contains("文档较长已截断"));
 
-        // 反例：相对路径、UNC 与 traversal 绝不从磁盘读取
-        let rel = render_document_part_for_prompt("Cargo.toml", "Cargo.toml");
+        // 反例 1：未配置允许根目录时必须 Fail-Closed，绝不读取任意绝对路径
+        let empty_roots =
+            render_document_part_for_prompt(file.to_str().unwrap(), "big_utf8.txt", &[]);
+        assert!(empty_roots.starts_with("[附件文档: big_utf8.txt"));
+
+        // 反例 2：白名单之外的宿主机文件与内部敏感文件（.key/.env/server.json）一律禁止读盘
+        let outside_dir = std::env::temp_dir().join(format!(
+            "mio-doc-outside-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&outside_dir).unwrap();
+        let outside_file = outside_dir.join("secret.txt");
+        std::fs::write(&outside_file, "TOP_SECRET_OUTSIDE").unwrap();
+        let outside_rendered = render_document_part_for_prompt(
+            outside_file.to_str().unwrap(),
+            "secret.txt",
+            &allowed,
+        );
+        assert!(!outside_rendered.contains("TOP_SECRET_OUTSIDE"));
+        assert!(outside_rendered.starts_with("[附件文档: secret.txt"));
+
+        let denied_inside = dir.join("api_key.key");
+        std::fs::write(&denied_inside, "SECRET_KEY_MATERIAL").unwrap();
+        let denied_rendered = render_document_part_for_prompt(
+            denied_inside.to_str().unwrap(),
+            "api_key.key",
+            &allowed,
+        );
+        assert!(!denied_rendered.contains("SECRET_KEY_MATERIAL"));
+        assert!(denied_rendered.starts_with("[附件文档: api_key.key"));
+
+        // 反例 3：相对路径、UNC 与 traversal 绝不从磁盘读取
+        let rel = render_document_part_for_prompt("Cargo.toml", "Cargo.toml", &allowed);
         assert!(rel.starts_with("[附件文档: Cargo.toml"));
 
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outside_dir);
     }
 }

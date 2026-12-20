@@ -1,6 +1,7 @@
 use mio_llm::{PromptImage, PromptMessage, PromptVideo};
 use mio_model::{ChatMessagePart, PendingMessageDto, RunSource};
 use std::collections::{HashSet, VecDeque};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -62,6 +63,7 @@ pub struct SessionInbox {
     inner: Arc<Mutex<VecDeque<PendingInput>>>,
     notify: Arc<Notify>,
     on_change: Option<InboxChangeCallback>,
+    allowed_attachment_roots: Arc<Vec<PathBuf>>,
 }
 
 impl std::fmt::Debug for SessionInbox {
@@ -88,7 +90,14 @@ impl SessionInbox {
             inner: Arc::new(Mutex::new(VecDeque::new())),
             notify: Arc::new(Notify::new()),
             on_change: Some(Arc::new(on_change)),
+            allowed_attachment_roots: Arc::new(Vec::new()),
         }
+    }
+
+    /// 配置允许读取聊天文档附件摘要的受控根目录白名单（为空时 Fail-Closed，绝不读盘）。
+    pub fn with_allowed_attachment_roots(mut self, roots: Vec<PathBuf>) -> Self {
+        self.allowed_attachment_roots = Arc::new(roots);
+        self
     }
 
     fn emit_change_locked(&self, q: &VecDeque<PendingInput>) {
@@ -158,7 +167,7 @@ impl SessionInbox {
             ));
         }
         let preview = ChatMessagePart::preview_text(&parts);
-        let message = build_prompt_message(&parts);
+        let message = build_prompt_message(&parts, &self.allowed_attachment_roots);
         let item = PendingInput {
             id: explicit_id.unwrap_or_else(|| Uuid::new_v4().to_string()),
             kind,
@@ -182,7 +191,7 @@ impl SessionInbox {
         explicit_id: Option<String>,
     ) -> PendingInput {
         let preview = ChatMessagePart::preview_text(&parts);
-        let message = build_prompt_message(&parts);
+        let message = build_prompt_message(&parts, &self.allowed_attachment_roots);
         let item = PendingInput {
             id: explicit_id.unwrap_or_else(|| Uuid::new_v4().to_string()),
             kind,
@@ -342,7 +351,7 @@ impl SessionInbox {
     }
 }
 
-fn build_prompt_message(parts: &[ChatMessagePart]) -> PromptMessage {
+fn build_prompt_message(parts: &[ChatMessagePart], allowed_roots: &[PathBuf]) -> PromptMessage {
     let mut texts = Vec::new();
     let mut images = Vec::new();
     let mut videos = Vec::new();
@@ -376,7 +385,7 @@ fn build_prompt_message(parts: &[ChatMessagePart]) -> PromptMessage {
                         },
                     });
                 } else {
-                    texts.push(read_attached_doc_snippet(url, file_name));
+                    texts.push(read_attached_doc_snippet(url, file_name, allowed_roots));
                 }
             }
             _ => {}
@@ -394,42 +403,17 @@ fn build_prompt_message(parts: &[ChatMessagePart]) -> PromptMessage {
     }
 }
 
-fn read_attached_doc_snippet(url: &str, file_name: &str) -> String {
-    use std::io::Read;
+fn read_attached_doc_snippet(url: &str, file_name: &str, allowed_roots: &[PathBuf]) -> String {
     const MAX_CHARS: usize = 12_000;
     const MAX_READ_BYTES: usize = 128 * 1024;
-    if let Some(path) = mio_llm::util::parse_safe_local_media_path(url) {
-        if path.is_file() {
-            if let Ok(file) = std::fs::File::open(&path) {
-                let mut bytes = Vec::new();
-                if file
-                    .take((MAX_READ_BYTES as u64) + 1)
-                    .read_to_end(&mut bytes)
-                    .is_ok()
-                {
-                    let hit_byte_cap = bytes.len() > MAX_READ_BYTES;
-                    if hit_byte_cap {
-                        bytes.truncate(MAX_READ_BYTES);
-                    }
-                    let valid_len = match std::str::from_utf8(&bytes) {
-                        Ok(_) => bytes.len(),
-                        Err(e) if hit_byte_cap && e.error_len().is_none() => e.valid_up_to(),
-                        Err(_) => 0,
-                    };
-                    if let Ok(raw) = std::str::from_utf8(&bytes[..valid_len]) {
-                        let trimmed = raw.trim();
-                        if !trimmed.is_empty() {
-                            let snippet: String = trimmed.chars().take(MAX_CHARS).collect();
-                            let truncated = hit_byte_cap || trimmed.chars().count() > MAX_CHARS;
-                            let trunc = if truncated { "\n...(文档已截断)" } else { "" };
-                            return format!(
-                                "<attached_document name=\"{file_name}\">\n{snippet}{trunc}\n</attached_document>"
-                            );
-                        }
-                    }
-                }
-            }
-        }
+    if let Some((_, snippet, truncated)) = mio_llm::util::read_authorized_local_document_snippet(
+        url,
+        allowed_roots,
+        MAX_READ_BYTES,
+        MAX_CHARS,
+    ) {
+        let trunc = if truncated { "\n...(文档已截断)" } else { "" };
+        return format!("<attached_document name=\"{file_name}\">\n{snippet}{trunc}\n</attached_document>");
     }
     format!("<attached_document name=\"{file_name}\" uri=\"{url}\" />")
 }
@@ -581,7 +565,28 @@ mod tests {
     }
 
     #[test]
-    fn read_attached_doc_snippet_rejects_relative_unc_traversal_and_ads_paths() {
+    fn read_attached_doc_snippet_rejects_unsafe_outside_and_denied_files_and_allows_root() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!("mio-inbox-root-{}-{nanos}", std::process::id()));
+        let outside = std::env::temp_dir().join(format!("mio-inbox-out-{}-{nanos}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let allowed_doc = root.join("note.txt");
+        let outside_doc = outside.join("host_secret.txt");
+        let denied_doc = root.join(".env");
+        std::fs::write(&allowed_doc, "ALLOWED_DOC_BODY").unwrap();
+        std::fs::write(&outside_doc, "HOST_SECRET_BODY").unwrap();
+        std::fs::write(&denied_doc, "DOTENV_SECRET").unwrap();
+
+        let allowed = vec![root.clone()];
+        // 正例：受控目录内普通文档正常内联
+        let ok = read_attached_doc_snippet(allowed_doc.to_str().unwrap(), "note.txt", &allowed);
+        assert!(ok.contains("ALLOWED_DOC_BODY"));
+
+        // 反例：空白名单 Fail-Closed、根目录外文件、敏感黑名单文件、相对/UNC/ADS 路径均不得读盘
         for bad in [
             "Cargo.toml",
             "../../Cargo.toml",
@@ -589,12 +594,19 @@ mod tests {
             "//attacker.local/share/secret.txt",
             r"\\attacker.local\share\secret.txt",
             r"C:\secret.txt:ads",
+            outside_doc.to_str().unwrap(),
+            denied_doc.to_str().unwrap(),
         ] {
-            let rendered = read_attached_doc_snippet(bad, "doc.txt");
+            let rendered = read_attached_doc_snippet(bad, "doc.txt", &allowed);
             assert!(
                 rendered.starts_with("<attached_document name=\"doc.txt\" uri="),
-                "unsafe doc path must not be read from disk: {bad} -> {rendered}"
+                "unsafe or unauthorized doc path must not be read from disk: {bad} -> {rendered}"
             );
         }
+        let fail_closed = read_attached_doc_snippet(allowed_doc.to_str().unwrap(), "note.txt", &[]);
+        assert!(fail_closed.starts_with("<attached_document name=\"note.txt\" uri="));
+
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 }

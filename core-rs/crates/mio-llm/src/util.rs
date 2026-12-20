@@ -2,7 +2,10 @@ pub use crate::headers::{
     auth_headers, auth_headers_for_profile, http_failure_message, parse_retry_after_ms,
     ANTHROPIC_VERSION,
 };
-pub use crate::media_io::{parse_safe_local_media_path, sniff_valid_video_mime, strip_file_uri};
+pub use crate::media_io::{
+    is_denied_internal_file, parse_safe_local_media_path, read_authorized_local_document_snippet,
+    sniff_valid_video_mime, strip_file_uri,
+};
 pub use crate::sse::{
     assemble_sse_events, completed_tool_calls, decode_sse_line, incomplete_stream, stream_end,
     NativeBlockAcc, SseEvent, SseFrame, SseLineAssembler, ToolCallAcc,

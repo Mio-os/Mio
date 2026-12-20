@@ -48,6 +48,127 @@ pub fn parse_safe_local_media_path(raw: &str) -> Option<PathBuf> {
     is_safe_local_media_path(&path).then_some(path)
 }
 
+fn has_ntfs_ads_colon(path: &Path) -> bool {
+    path.components().any(|c| match c {
+        Component::Normal(seg) => seg.to_string_lossy().contains(':'),
+        _ => false,
+    })
+}
+
+/// 单源内部敏感文件黑名单：严禁通过 `/api/v1/files/*`、`/assistants/{id}/asset`、本地媒体解析
+/// 或聊天附件文档读取任何位于资产/工作区子目录内的凭据、密钥、SQLite 数据库、临时文件、NTFS ADS 或内部索引元数据文件。
+pub fn is_denied_internal_file(path: &Path) -> bool {
+    if has_ntfs_ads_colon(path) {
+        return true;
+    }
+    let Some(raw_name) = path.file_name().and_then(|s| s.to_str()) else {
+        return true;
+    };
+    let clean = raw_name
+        .trim()
+        .trim_end_matches(['.', ' '])
+        .to_ascii_lowercase();
+    if clean.is_empty() {
+        return true;
+    }
+    if matches!(
+        clean.as_str(),
+        "r2_settings.json"
+            | "media-credentials.json"
+            | "index.json"
+            | "web_auth.json"
+            | "state.json"
+            | "enabled.json"
+            | "ui_enabled.json"
+            | "server_settings.json"
+            | "comfy_jobs.json"
+            | "comfy_jobs_meta.json"
+            | "video_tasks.json"
+            | "server.json"
+            | "trusted_workspace_hooks.json"
+            | "creation_tasks.json"
+            | "voice_profiles.json"
+            | "image_profiles.json"
+            | "video_profiles.json"
+    ) || clean.starts_with(".env.")
+    {
+        return true;
+    }
+    const DENIED_SUFFIXES: &[&str] = &[
+        ".db",
+        ".db-wal",
+        ".db-shm",
+        ".db-journal",
+        ".sqlite",
+        ".sqlite3",
+        ".key",
+        ".pem",
+        ".p12",
+        ".jks",
+        ".keystore",
+        ".dpapi",
+        ".tmp",
+        ".env",
+    ];
+    DENIED_SUFFIXES.iter().any(|sfx| clean.ends_with(sfx))
+}
+
+/// 严格在受控附件根目录内有界读取本地文本附件摘要（Fail-Closed）：
+/// - `allowed_roots` 为空时一律拒绝读盘；
+/// - `fs::canonicalize` 消解符号链接后校验严格落于受控根目录内部，且命中内部敏感文件黑名单一律拒绝；
+/// - 最多读取 `max_read_bytes` 字节，按合法 UTF-8 字符边界截断并最多返回 `max_chars` 字符。
+pub fn read_authorized_local_document_snippet(
+    url: &str,
+    allowed_roots: &[PathBuf],
+    max_read_bytes: usize,
+    max_chars: usize,
+) -> Option<(PathBuf, String, bool)> {
+    use std::io::Read;
+    if allowed_roots.is_empty() || max_read_bytes == 0 || max_chars == 0 {
+        return None;
+    }
+    let candidate = parse_safe_local_media_path(url)?;
+    let canonical = std::fs::canonicalize(&candidate).ok()?;
+    if is_denied_internal_file(&canonical) {
+        return None;
+    }
+    let in_allowed = allowed_roots.iter().any(|root| {
+        std::fs::canonicalize(root)
+            .map(|cr| canonical.starts_with(&cr) && canonical != cr)
+            .unwrap_or(false)
+    });
+    if !in_allowed {
+        return None;
+    }
+    let meta = std::fs::metadata(&canonical).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let file = std::fs::File::open(&canonical).ok()?;
+    let mut bytes = Vec::new();
+    file.take((max_read_bytes as u64).saturating_add(1))
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let hit_byte_cap = bytes.len() > max_read_bytes;
+    if hit_byte_cap {
+        bytes.truncate(max_read_bytes);
+    }
+    let valid_len = match std::str::from_utf8(&bytes) {
+        Ok(_) => bytes.len(),
+        Err(e) if hit_byte_cap && e.error_len().is_none() => e.valid_up_to(),
+        Err(_) => return None,
+    };
+    let raw = std::str::from_utf8(&bytes[..valid_len]).ok()?;
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let count = trimmed.chars().count();
+    let snippet: String = trimmed.chars().take(max_chars).collect();
+    let truncated = hit_byte_cap || count > max_chars;
+    Some((canonical, snippet, truncated))
+}
+
 pub(crate) fn read_file_header(path: &Path, max_bytes: usize) -> Option<Vec<u8>> {
     use std::io::Read;
     let file = std::fs::File::open(path).ok()?;
