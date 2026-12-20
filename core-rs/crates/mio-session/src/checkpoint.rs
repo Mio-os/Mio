@@ -149,11 +149,30 @@ impl CheckpointStore {
 fn sanitize_id(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
+        || trimmed.len() > 128
+        || trimmed == "."
         || trimmed.contains('/')
         || trimmed.contains('\\')
         || trimmed.contains("..")
+        || trimmed.contains(':')
+        || trimmed.contains('\0')
+        || trimmed.ends_with('.')
+        || trimmed.chars().any(char::is_control)
     {
         return Err(format!("非法检查点 ID：{raw}"));
     }
     Ok(trimmed.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_id_blocks_ads_nul_control_and_dot_ids() {
+        for bad in ["", ".", "..", "a/b", "a\\b", "run:ads", "run\0id", "run.", "a\nb"] {
+            assert!(sanitize_id(bad).is_err(), "must reject {bad:?}");
+        }
+        assert_eq!(sanitize_id("run-123_abc").unwrap(), "run-123_abc");
+    }
 }
