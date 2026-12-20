@@ -643,7 +643,11 @@ impl WorkEnvStore {
         if target == root {
             return false;
         }
-        if meta.file_type().is_dir() {
+        if meta.file_type().is_symlink() {
+            fs::remove_file(&target)
+                .or_else(|_| fs::remove_dir(&target))
+                .is_ok()
+        } else if meta.file_type().is_dir() {
             fs::remove_dir_all(target).is_ok()
         } else {
             fs::remove_file(target).is_ok()
