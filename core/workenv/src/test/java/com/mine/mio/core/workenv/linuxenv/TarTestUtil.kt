@@ -61,13 +61,15 @@ object TarTestUtil {
         )
     }
 
-    // PAX 记录 `<len> key=value\n`（len 含自身位数，迭代到不动点）
+    // PAX 记录 `<byte_len> key=value\n`（POSIX.1-2001 按 UTF-8 字节数含自身位数，迭代到不动点）
     fun paxRecord(key: String, value: String): String {
-        var len = key.length + value.length + 3
+        val bodyBytes = "$key=$value\n".toByteArray(Charsets.UTF_8).size
+        var len = bodyBytes + 2
         while (true) {
             val candidate = "$len $key=$value\n"
-            if (candidate.length == len) return candidate
-            len = candidate.length
+            val actual = candidate.toByteArray(Charsets.UTF_8).size
+            if (actual == len) return candidate
+            len = actual
         }
     }
 

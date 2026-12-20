@@ -115,4 +115,18 @@ class TodoListStoreTest {
         runCurrent()
         assertFalse(legacy.exists())
     }
+
+    @Test
+    fun `畸形含路径穿越的 sessionId 不得读写或误删目录外文件`() = runBlocking {
+        val root = createTempDirectory("todo-traversal").toFile()
+        val todoDir = File(root, "todos").apply { mkdirs() }
+        val outside = File(root, "escape.json").apply { writeText("""{"secret":true}""") }
+        val persisted = TodoListStore(todoDir)
+
+        persisted.replace("../escape", items("safe" to TodoStatus.PENDING))
+        assertEquals("""{"secret":true}""", outside.readText(), "目录外文件不得被覆写")
+
+        persisted.delete("../escape")
+        assertTrue(outside.isFile, "目录外文件不得被 delete 误删")
+    }
 }
