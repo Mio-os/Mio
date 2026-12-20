@@ -332,13 +332,18 @@ export function SessionMemoryTab({
                     <IconButton
                       label={f.pinned ? "取消常驻" : "设为常驻"}
                       size="sm"
-                      onClick={() =>
-                        client &&
-                        void client
+                      onClick={() => {
+                        const run = clientScope.begin();
+                        if (!run) return;
+                        void run.client
                           .setMemoryPinned(scope, category, f.name, !f.pinned)
-                          .then(() => reload())
-                          .catch((e) => onStatus(null, e instanceof Error ? e.message : String(e)))
-                      }
+                          .then(() => {
+                            if (run.isCurrent()) void reload();
+                          })
+                          .catch((e) =>
+                            run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e))),
+                          );
+                      }}
                     >
                       {f.pinned ? (
                         <AppIcons.Pin className="h-3.5 w-3.5 text-[var(--mio-accent)]" />

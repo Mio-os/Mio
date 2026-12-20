@@ -342,11 +342,13 @@ class ChatDrawerViewModel internal constructor(
     fun onCreateSubdirectory(folderName: String, onCreated: () -> Unit = {}) {
         val parent = _createWorkspace.value.listing.currentPath.ifBlank { _createWorkspace.value.selectedPath }
         if (parent.isBlank() || folderName.isBlank() || _createWorkspace.value.creatingDir) return
+        val nodeAtStart = activeNodeId
         _createWorkspace.update { it.copy(creatingDir = true, error = null) }
         viewModelScope.launch {
             val created = runCatching { workEnvRepo.createDirectory("", parent, folderName.trim()) }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "新建子目录失败: $parent/$folderName", it) }
                 .getOrNull()
+            if (activeNodeId != nodeAtStart || !_createWorkspace.value.visible) return@launch
             if (created != null) {
                 _createWorkspace.update { it.copy(creatingDir = false) }
                 onBrowseCreateDirectory(created)
