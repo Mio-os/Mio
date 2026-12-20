@@ -68,16 +68,24 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   async function reload(preferCustomName?: string | null) {
     const run = scope.beginChannel("load");
     if (!run) return;
+    let catalogError: string | null = null;
     const [res, bList, catalog] = await Promise.all([
       run.client.listSkills(),
       run.client.listBundledSkills(),
-      run.client.listUnifiedSkillsCatalog().catch(() => [] as UnifiedSkillItem[]),
+      run.client.listUnifiedSkillsCatalog().catch((e) => {
+        catalogError = `统一技能目录加载失败：${e instanceof Error ? e.message : String(e)}`;
+        return [] as UnifiedSkillItem[];
+      }),
     ]);
     if (!run.isCurrent()) return;
     setSkills(res.summaries);
     setBundled(bList);
     setUnifiedCatalog(catalog);
-    if (res.errorMessage) setError(res.errorMessage);
+    if (res.errorMessage) {
+      setError(res.errorMessage);
+    } else if (catalogError) {
+      setError(catalogError);
+    }
     if (preferCustomName) {
       const hit = res.summaries.find((s) => s.name === preferCustomName);
       if (hit) {

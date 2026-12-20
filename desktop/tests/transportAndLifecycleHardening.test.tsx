@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpTransport } from "@/api/httpTransport";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { InstalledPluginRecord, ServerEventEnvelope } from "@/api/types";
+import { InAppFilesModal } from "@/features/chat/composer/InAppFilesModal";
+import { SkillsSection } from "@/features/skill/SkillsSection";
 import { PluginUiPanel } from "@/features/tools/PluginUiPanel";
 import {
   purgeAssistantAvatarCache,
@@ -285,5 +287,30 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
     expect(keys.length).toBeLessThanOrEqual(16);
     expect(keys).toContain("sess-19");
     usePageCacheStore.getState().switchNode("");
+  });
+
+  it("InAppFilesModal surfaces backend list failures instead of pretending empty", async () => {
+    const mockClient = {
+      listMediaImages: vi.fn().mockRejectedValue(new Error("media db locked")),
+      listAttachmentDocuments: vi.fn().mockResolvedValue([]),
+    } as unknown as MioBackendClient;
+    useNodeStore.setState({ activeNodeId: "node-err", client: mockClient });
+
+    const { findByText } = render(
+      <InAppFilesModal open onClose={() => {}} onConfirm={() => {}} />,
+    );
+    expect(await findByText(/图片列表加载失败.*media db locked/)).toBeTruthy();
+  });
+
+  it("SkillsSection surfaces unified skill catalog failures instead of silently swallowing", async () => {
+    const mockClient = {
+      listSkills: vi.fn().mockResolvedValue({ summaries: [], errorMessage: null }),
+      listBundledSkills: vi.fn().mockResolvedValue([]),
+      listUnifiedSkillsCatalog: vi.fn().mockRejectedValue(new Error("mcp catalog timeout")),
+    } as unknown as MioBackendClient;
+    useNodeStore.setState({ activeNodeId: "node-skill-err", client: mockClient });
+
+    const { findByText } = render(<SkillsSection createSignal={0} />);
+    expect(await findByText(/统一技能目录加载失败.*mcp catalog timeout/)).toBeTruthy();
   });
 });

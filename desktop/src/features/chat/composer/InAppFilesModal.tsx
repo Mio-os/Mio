@@ -68,14 +68,32 @@ function InAppFilesModalContent({
     setFailedThumbs({});
     setBlobs({});
 
-    Promise.all([
-      client.listMediaImages().catch(() => [] as MediaImageEntry[]),
-      client.listAttachmentDocuments().catch(() => [] as StoredDocumentInfo[]),
+    Promise.allSettled([
+      client.listMediaImages(),
+      client.listAttachmentDocuments(),
     ])
-      .then(async ([imgList, docList]) => {
+      .then(async ([imgRes, docRes]) => {
         if (cancelled) return;
+        const errors: string[] = [];
+        const imgList =
+          imgRes.status === "fulfilled"
+            ? imgRes.value
+            : (errors.push(
+                `图片列表加载失败：${imgRes.reason instanceof Error ? imgRes.reason.message : String(imgRes.reason)}`,
+              ),
+              [] as MediaImageEntry[]);
+        const docList =
+          docRes.status === "fulfilled"
+            ? docRes.value
+            : (errors.push(
+                `文档列表加载失败：${docRes.reason instanceof Error ? docRes.reason.message : String(docRes.reason)}`,
+              ),
+              [] as StoredDocumentInfo[]);
         setImages(imgList);
         setDocs(docList);
+        if (errors.length > 0) {
+          setError(errors.join("；"));
+        }
         setLoading(false);
 
         // 分批拉取前 36 张图缩略图，避免阻塞弹窗首帧
@@ -96,12 +114,6 @@ function InAppFilesModalContent({
             }
           }),
         );
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          setError(`读取应用内文件失败：${e instanceof Error ? e.message : String(e)}`);
-          setLoading(false);
-        }
       });
 
     return () => {
