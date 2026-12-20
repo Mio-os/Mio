@@ -131,7 +131,7 @@ class AndroidRustHostBridge(
                     id = payload.optStr("id"),
                     desc = payload.optStr("desc"),
                     exact = payload.optBool("exact") ?: false,
-                    limit = payload.optInt("limit") ?: 10,
+                    limit = (payload.optInt("limit") ?: 10).coerceIn(1, 200),
                 ).unwrap()
                 buildJsonObject {
                     put("hits", buildJsonArray { hits.forEach { add(hitJson(it)) } })
@@ -168,13 +168,17 @@ class AndroidRustHostBridge(
                 backend.longPress(
                     x = payload.optInt("x") ?: 0,
                     y = payload.optInt("y") ?: 0,
-                    durationMs = payload.optLong("durationMs") ?: 800L,
+                    durationMs = (payload.optLong("durationMs") ?: 800L).coerceIn(100L, 10_000L),
                 ).unwrap(),
             )
             "swipe" -> JsonPrimitive(
                 backend.swipe(
                     direction = payload.optStr("direction") ?: "up",
-                    distance = (payload.optDouble("distance") ?: 0.5).toFloat(),
+                    distance = payload.optDouble("distance")
+                        ?.takeIf { it.isFinite() }
+                        ?.toFloat()
+                        ?.coerceIn(0.05f, 1.0f)
+                        ?: 0.5f,
                 ).unwrap(),
             )
             "system_action" -> JsonPrimitive(
@@ -197,7 +201,7 @@ class AndroidRustHostBridge(
                     id = payload.optStr("id"),
                     desc = payload.optStr("desc"),
                     direction = payload.optStr("direction") ?: "down",
-                    maxSwipes = payload.optInt("maxSwipes") ?: 6,
+                    maxSwipes = (payload.optInt("maxSwipes") ?: 6).coerceIn(1, 30),
                 ).unwrap(),
             )
             "get_current_app" -> {
@@ -211,7 +215,7 @@ class AndroidRustHostBridge(
             "list_apps" -> {
                 val list = backend.listApps(
                     filter = payload.optStr("filter"),
-                    limit = payload.optInt("limit") ?: 40,
+                    limit = (payload.optInt("limit") ?: 40).coerceIn(1, 500),
                 ).unwrap()
                 buildJsonArray {
                     list.forEach {
@@ -238,13 +242,13 @@ class AndroidRustHostBridge(
                 backend.waitFor(
                     element = payload.optStr("element"),
                     appId = payload.optStr("appId"),
-                    durationMs = payload.optInt("durationMs"),
-                    timeoutMs = payload.optInt("timeoutMs") ?: 5_000,
+                    durationMs = payload.optInt("durationMs")?.coerceIn(0, 60_000),
+                    timeoutMs = (payload.optInt("timeoutMs") ?: 5_000).coerceIn(200, 120_000),
                 ).unwrap(),
             )
             "read_notifications" -> {
                 val items = backend.readNotifications(
-                    limit = payload.optInt("limit") ?: 10,
+                    limit = (payload.optInt("limit") ?: 10).coerceIn(1, 200),
                     onlyToast = payload.optBool("onlyToast") ?: false,
                 ).unwrap()
                 buildJsonArray {
@@ -260,7 +264,7 @@ class AndroidRustHostBridge(
             "run_adb_shell" -> {
                 val res = backend.runAdbShell(
                     command = payload.str("command"),
-                    timeoutMs = payload.optLong("timeoutMs") ?: 15_000L,
+                    timeoutMs = (payload.optLong("timeoutMs") ?: 15_000L).coerceIn(500L, 120_000L),
                 ).unwrap()
                 buildJsonObject {
                     put("exitCode", res.exitCode)

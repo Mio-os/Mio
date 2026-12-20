@@ -3,6 +3,7 @@ package com.mine.mio.platform.rustcore
 import android.media.MediaMetadataRetriever
 import com.mine.mio.core.domain.media.PlatformMediaCodec
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.validateHttpUrl
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.CancellationException
@@ -19,6 +20,9 @@ import kotlinx.serialization.json.put
  */
 internal object AndroidMediaAndToolsHostBridge {
 
+    private const val MAX_LENS_IMAGE_BYTES = 20 * 1024 * 1024
+    private const val MAX_LENS_IMAGE_BASE64_CHARS = ((MAX_LENS_IMAGE_BYTES + 2) / 3) * 4
+
     fun handleMedia(
         op: String,
         payload: JsonObject,
@@ -31,9 +35,9 @@ internal object AndroidMediaAndToolsHostBridge {
             "encode_image" -> {
                 val path = payload.str("path")
                 val file = File(path)
-                val maxEdge = payload.optInt("maxEdge") ?: 1568
-                val maxPixels = payload.optLong("maxPixels") ?: 2_000_000L
-                val quality = payload.optInt("quality") ?: 85
+                val maxEdge = (payload.optInt("maxEdge") ?: 1568).coerceIn(64, 8192)
+                val maxPixels = (payload.optLong("maxPixels") ?: 2_000_000L).coerceIn(4096L, 64_000_000L)
+                val quality = (payload.optInt("quality") ?: 85).coerceIn(10, 100)
                 val encoded = codec.encodeJpeg(
                     file = file,
                     maxEdge = maxEdge,
@@ -78,12 +82,21 @@ internal object AndroidMediaAndToolsHostBridge {
         "available" -> JsonPrimitive(pageFetcher != null || lensUploader != null)
         "fetch_page" -> {
             val fn = pageFetcher ?: error("Android WebGrabEngine 未注入")
-            val text = fn(payload.str("url"), payload.str("format").ifBlank { "markdown" }).getOrThrow()
+            val rawUrl = payload.str("url")
+            validateHttpUrl(rawUrl, "url")?.let { error(it) }
+            val text = fn(rawUrl.trim(), payload.str("format").ifBlank { "markdown" }).getOrThrow()
             JsonPrimitive(text)
         }
         "google_lens_upload" -> {
             val fn = lensUploader ?: error("Android GoogleLensUploader 未注入")
-            val bytes = Base64.getDecoder().decode(payload.str("imageBase64").trim())
+            val raw = payload.str("imageBase64").trim()
+            if (raw.length > MAX_LENS_IMAGE_BASE64_CHARS) {
+                error("Google Lens 图片超过 20 MiB 上限")
+            }
+            val bytes = Base64.getDecoder().decode(raw)
+            if (bytes.size > MAX_LENS_IMAGE_BYTES) {
+                error("Google Lens 图片超过 20 MiB 上限")
+            }
             val text = fn(bytes).getOrThrow()
             JsonPrimitive(text)
         }
