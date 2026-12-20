@@ -4,6 +4,11 @@ import type { ChatMessage } from "@/api/types";
 import { makeClientId, type BannerErrorRetry, type ChatState } from "./chatServerEvents";
 import { getConfigNodeEpoch } from "./chatSessionConfigActions";
 import { bumpSessionDomain } from "./chatStreamLifecycle";
+import {
+  bumpTimelineFetchSeq,
+  getTimelineFetchSeq,
+  markFullTimelineApplied,
+} from "./chatSyncGuards";
 
 type SetState = StoreApi<ChatState>["setState"];
 type GetState = StoreApi<ChatState>["getState"];
@@ -133,10 +138,12 @@ export async function runDeleteMessage(
   try {
     await client.deleteMessage(sid, messageId);
     if (getConfigNodeEpoch() !== startNodeEpoch) return;
+    const fetchSeq = bumpTimelineFetchSeq();
     const tl = await client.getTimeline(sid);
     if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    if (get().activeSessionId === sid) {
+    if (get().activeSessionId === sid && getTimelineFetchSeq() === fetchSeq) {
       set({ messages: tl.messages, versions: tl.versions, bannerErrorRetry: null });
+      markFullTimelineApplied(fetchSeq);
     }
   } catch (err) {
     if (getConfigNodeEpoch() !== startNodeEpoch) return;
@@ -161,9 +168,10 @@ export async function runSelectVersion(
   try {
     const ok = await client.selectVersion(sid, versionId);
     if (getConfigNodeEpoch() !== startNodeEpoch) return;
+    const fetchSeq = bumpTimelineFetchSeq();
     const tl = await client.getTimeline(sid);
     if (getConfigNodeEpoch() !== startNodeEpoch) return;
-    if (get().activeSessionId === sid) {
+    if (get().activeSessionId === sid && getTimelineFetchSeq() === fetchSeq) {
       set({
         messages: tl.messages,
         versions: tl.versions,
@@ -171,6 +179,7 @@ export async function runSelectVersion(
           ? { bannerError: "首条消息发出后开场白版本已锁定，无法继续切换", bannerErrorRetry: null }
           : {}),
       });
+      markFullTimelineApplied(fetchSeq);
     }
   } catch (err) {
     if (getConfigNodeEpoch() !== startNodeEpoch) return;
