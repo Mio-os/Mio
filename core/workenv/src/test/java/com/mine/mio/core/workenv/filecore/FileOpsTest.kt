@@ -235,4 +235,51 @@ class FileOpsTest {
         val e = assertThrows(WorkEnvFileException::class.java) { FileOps.readText(root, "pic.png") }
         assertTrue(e.message!!.contains("图片文件"), e.message)
     }
+
+    @Test
+    fun `delete_stats_和_ZipExporter_均不跟随目录符号链接或联接逃逸删除外部文件`() {
+        val outside = kotlin.io.path.createTempDirectory("mio-outside-").toFile()
+        try {
+            val secret = File(outside, "secret.txt").apply { writeText("KEEP_ME") }
+            val sub = File(root, "sub").apply { mkdirs() }
+            File(sub, "local.txt").writeText("ok")
+            val linkDir = File(sub, "escape_dir")
+            val created = try {
+                java.nio.file.Files.createSymbolicLink(linkDir.toPath(), outside.toPath())
+                true
+            } catch (_: Throwable) {
+                val proc = ProcessBuilder("cmd", "/C", "mklink", "/J", linkDir.absolutePath, outside.absolutePath)
+                    .redirectErrorStream(true)
+                    .start()
+                proc.inputStream.readBytes()
+                proc.waitFor() == 0
+            }
+            assertTrue(created, "symlink or junction must be created")
+
+            // 1. stats 必须跳过联接/软链，不把外部 secret.txt 计入工作区体量
+            val st = FileOps.stats(root)
+            assertEquals(1, st.fileCount)
+            assertEquals(2L, st.totalBytes)
+
+            // 2. ZipExporter 必须跳过联接/软链，不把外部 secret.txt 打包泄漏
+            val zipBytes = com.mine.mio.core.workenv.store.ZipExporter.export(root)
+            val entryNames = mutableListOf<String>()
+            java.util.zip.ZipInputStream(zipBytes.inputStream()).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    entryNames += entry.name
+                }
+            }
+            assertTrue(entryNames.contains("sub/local.txt"))
+            assertFalse(entryNames.any { it.contains("secret.txt") || it.contains("escape_dir") })
+
+            // 3. FileOps.delete 删除 sub 时仅卸载联接本身，外部 secret.txt 必须完好无损
+            FileOps.delete(root, "sub")
+            assertFalse(sub.exists())
+            assertTrue(secret.isFile, "outside secret must survive delete of directory containing symlink/junction")
+            assertEquals("KEEP_ME", secret.readText())
+        } finally {
+            outside.deleteRecursively()
+        }
+    }
 }

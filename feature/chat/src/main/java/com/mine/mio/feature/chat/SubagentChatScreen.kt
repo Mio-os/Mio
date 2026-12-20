@@ -15,8 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.mine.mio.core.designsystem.component.AppSnackbarType
-import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
+import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
@@ -54,29 +54,24 @@ fun SubagentChatScreen(
     val voiceProfiles = api.media.voiceProfiles
     val scope = rememberCoroutineScope()
 
-    val session by produceState<ChatSession?>(null, subagentId) {
-        value = runSuspendCatching { sessions.getById(subagentId) }
+    val sessionLoad by produceState<Pair<Boolean, ChatSession?>>(false to null, subagentId) {
+        val loaded = runSuspendCatching { sessions.getById(subagentId) }
             .onFailure { MineLog.w("SubagentChat", "加载子代理会话失败: id=$subagentId", it) }
             .getOrNull()
+        value = true to loaded
     }
-    val current = session
-    if (current == null) {
-        com.mine.mio.core.designsystem.component.LoadableContent(
+    val (loaded, current) = sessionLoad
+    if (!loaded) {
+        LoadableContent(
             loaded = false,
             modifier = Modifier.fillMaxSize(),
             placeholder = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } },
         ) {}
         return
     }
-
-    if (current.dispatchedByAutomation) {
-        val automation = api.automation.automations
-        val snackbar = rememberAppSnackbarState()
-        LaunchedEffect(current.id) {
-            automation.observeExecutionError(current.id).distinctUntilChanged().collect { reason ->
-                if (reason != null) snackbar.show(reason, AppSnackbarType.Error)
-            }
-        }
+    if (current == null) {
+        EmptyStateHint("暂无", Modifier.fillMaxSize())
+        return
     }
 
     // 页面作用域选中态：固定在本子代理会话，模型/助手只在本页内存变化不落全局
@@ -95,6 +90,14 @@ fun SubagentChatScreen(
     }
     val scopedHost = remember(current.id, scopedSelection) { factories.create(current.id, scopedSelection) }
     val host = scopedHost.host
+    if (current.dispatchedByAutomation) {
+        val automation = api.automation.automations
+        LaunchedEffect(current.id, host) {
+            automation.observeExecutionError(current.id).distinctUntilChanged().collect { reason ->
+                if (!reason.isNullOrBlank()) host.postErrorInternal(reason)
+            }
+        }
+    }
     // 宿主是进程级缓存（按会话 getOrPut）：外派轮落库后重进本页仍是旧快照，进场补读一次时间线
     LaunchedEffect(current.id) { host.reloadDisplayed() }
     val activeSelection = scopedHost.selection

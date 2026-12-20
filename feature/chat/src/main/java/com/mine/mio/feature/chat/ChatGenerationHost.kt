@@ -219,6 +219,7 @@ internal class ChatGenerationHost(
             if (replyId != null && store.isReplySettled(sid, replyId)) {
                 return@KernelEventProjection
             }
+            val gen = selection.backendGeneration.value
             scope.launch {
                 try {
                     sessions.reload(sid)
@@ -226,12 +227,16 @@ internal class ChatGenerationHost(
                     throw cancel
                 } catch (error: Throwable) {
                     MineLog.w("ChatGenerationHost", "回合结束重载失败", error)
-                    _errorEvents.tryEmit(error.message ?: "刷新消息失败")
+                    if (selection.backendGeneration.value == gen) {
+                        _errorEvents.tryEmit(error.message ?: "刷新消息失败")
+                    }
                 } finally {
-                    if (replyId != null) {
-                        store.finishReply(sid, replyId)
-                    } else if (!commands.busy(sid)) {
-                        store.clearSessionLive(sid)
+                    if (selection.backendGeneration.value == gen) {
+                        if (replyId != null) {
+                            store.finishReply(sid, replyId)
+                        } else if (!commands.busy(sid)) {
+                            store.clearSessionLive(sid)
+                        }
                     }
                 }
             }
@@ -284,6 +289,7 @@ internal class ChatGenerationHost(
                 }
                 // 兼容旧版服务端 / 外部修改 / 断线超窗全量对账：先刷尾帧再异步重载。
                 replyId?.let(store::flush)
+                val gen = selection.backendGeneration.value
                 scope.launch {
                     try {
                         sessions.reload(update.sessionId)
@@ -291,13 +297,17 @@ internal class ChatGenerationHost(
                         throw cancel
                     } catch (error: Throwable) {
                         MineLog.w("ChatGenerationHost", "时间线失效重载失败", error)
-                        _errorEvents.tryEmit(error.message ?: "刷新消息失败")
+                        if (selection.backendGeneration.value == gen) {
+                            _errorEvents.tryEmit(error.message ?: "刷新消息失败")
+                        }
                     }
+                    if (selection.backendGeneration.value != gen) return@launch
                     if (replyId != null) {
                         store.finishReply(update.sessionId, replyId)
                         if (scopedSessionId == null) {
                             com.mine.mio.core.domain.coroutines.runSuspendCatching {
                                 val prefs = settingsRepo.preferenceSettingsSnapshot()
+                                if (selection.backendGeneration.value != gen) return@runSuspendCatching
                                 if (prefs.markdown) finalMarkdown.complete(update.sessionId, replyId, update.parts, prefs.latex)
                                 if (!prefs.liveUpdateNotification) {
                                     notifier.notifyDone(update.sessionId, update.parts)
@@ -344,6 +354,7 @@ internal class ChatGenerationHost(
         val target = assistantId?.trim().orEmpty()
         val sid = uiState.value.sessionId ?: selection.selectedSessionId.value
         val previous = selection.currentAssistantId.value
+        val gen = selection.backendGeneration.value
         selection.syncAssistantForSession(target)
         scope.launch {
             if (!sid.isNullOrBlank()) {
@@ -351,13 +362,20 @@ internal class ChatGenerationHost(
                     sessionRepo.setAssistant(sid, target.ifBlank { null })
                 }.onFailure { err ->
                     MineLog.w("ChatGenerationHost", "切换会话助手失败: sessionId=$sid, assistant=$target", err)
-                    if (selection.currentAssistantId.value == target) {
+                    if (selection.backendGeneration.value == gen &&
+                        (uiState.value.sessionId ?: selection.selectedSessionId.value) == sid &&
+                        selection.currentAssistantId.value == target
+                    ) {
                         selection.syncAssistantForSession(previous)
                     }
-                    _errorEvents.tryEmit(err.message ?: "切换助手失败")
+                    if (selection.backendGeneration.value == gen) {
+                        _errorEvents.tryEmit(err.message ?: "切换助手失败")
+                    }
                 }.isSuccess
                 if (!ok) return@launch
             }
+            if (selection.backendGeneration.value != gen) return@launch
+            if ((uiState.value.sessionId ?: selection.selectedSessionId.value) != sid) return@launch
             val empty = uiState.value.messages.none { !greetings.isVirtual(it.id) }
             greetings.onSessionChanged(sid, empty = empty)
         }
