@@ -241,6 +241,7 @@ impl SessionActor {
                     items,
                 });
             })
+            .with_allowed_attachment_roots(media_resolver.allowed_roots().to_vec())
         };
         let actor = Self {
             session_id,

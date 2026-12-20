@@ -175,7 +175,8 @@ impl AgentPorts for DbChatPorts {
             &self.provider,
             &self.model,
             !active_tools.is_empty(),
-        );
+        )
+        .with_allowed_attachment_roots(self.media_resolver.allowed_roots().to_vec());
         let history_lines =
             PromptBuilder::history_from_timeline_for_target(&projected, &replay_ctx);
         let mut extra_macros = BTreeMap::new();

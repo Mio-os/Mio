@@ -182,6 +182,10 @@ impl MediaResolver {
         self
     }
 
+    pub fn allowed_roots(&self) -> &[PathBuf] {
+        &self.allowed_roots
+    }
+
     /// 发往 LLM 前的唯一多模态图片预备流水线（主推理流与步内 KV 复用压缩共用）：
     /// 1. 模型未开启 `Modality::Image` 时剥离图片并替换为文本占位；
     /// 2. 按滞回高低水位批量逐出超量历史旧图（保护 KV-Cache 前缀）；
@@ -444,71 +448,8 @@ fn validate_authorized_local_media_path_with_cap(
     in_allowed.then_some(canonical)
 }
 
-fn has_ntfs_ads_colon(path: &Path) -> bool {
-    path.components().any(|c| match c {
-        std::path::Component::Normal(seg) => seg.to_string_lossy().contains(':'),
-        _ => false,
-    })
-}
-
-/// 单源内部敏感文件黑名单：严禁通过 `/api/v1/files/*`、`/assistants/{id}/asset` 或本地媒体解析读取
-/// 任何位于资产/工作区子目录内的凭据、密钥、SQLite 数据库、临时文件、NTFS ADS 或内部索引元数据文件
-/// （1:1 对齐 JVM `LocalPathSecurity.kt::isDeniedInternalAssetFile`）。
-pub fn is_denied_internal_file(path: &Path) -> bool {
-    if has_ntfs_ads_colon(path) {
-        return true;
-    }
-    let Some(raw_name) = path.file_name().and_then(|s| s.to_str()) else {
-        return true;
-    };
-    let clean = raw_name
-        .trim()
-        .trim_end_matches(['.', ' '])
-        .to_ascii_lowercase();
-    if clean.is_empty() {
-        return true;
-    }
-    if matches!(
-        clean.as_str(),
-        "r2_settings.json"
-            | "media-credentials.json"
-            | "index.json"
-            | "web_auth.json"
-            | "state.json"
-            | "enabled.json"
-            | "ui_enabled.json"
-            | "server_settings.json"
-            | "comfy_jobs.json"
-            | "comfy_jobs_meta.json"
-            | "video_tasks.json"
-            | "server.json"
-            | "trusted_workspace_hooks.json"
-            | "creation_tasks.json"
-            | "voice_profiles.json"
-            | "image_profiles.json"
-            | "video_profiles.json"
-    ) || clean.starts_with(".env.")
-    {
-        return true;
-    }
-    const DENIED_SUFFIXES: &[&str] = &[
-        ".db",
-        ".db-wal",
-        ".db-shm",
-        ".db-journal",
-        ".sqlite",
-        ".sqlite3",
-        ".key",
-        ".pem",
-        ".p12",
-        ".jks",
-        ".keystore",
-        ".dpapi",
-        ".tmp",
-        ".env",
-    ];
-    DENIED_SUFFIXES.iter().any(|sfx| clean.ends_with(sfx))
-}
+/// 单源内部敏感文件黑名单（复用 `mio_llm::util::is_denied_internal_file`，消除跨 crate 漂移）。
+pub use mio_llm::util::is_denied_internal_file;
 
 fn is_denied_local_media_file(path: &Path) -> bool {
     if is_denied_internal_file(path) {
