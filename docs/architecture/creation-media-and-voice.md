@@ -29,7 +29,7 @@
 ### 2.2 媒体库、R2 与 LLM 多模态预备簇（`media*.rs` / `r2_media.rs`）
 - **[media.rs](../../core-rs/crates/mio-kernel/src/media.rs)**：本地内容寻址媒体仓库，支持去重落盘、索引维护与存储清理。
 - **[r2_media.rs](../../core-rs/crates/mio-kernel/src/r2_media.rs)**：Cloudflare R2 S3 SigV4 签名与双向同步；凭据走 `enc:v1:` 加密存储。
-- **[media_resolve.rs](../../core-rs/crates/mio-kernel/src/media_resolve.rs)**：唯一发往 LLM 前的多模态预备流水线（`prepare_outgoing_messages`）：先按模型 `Modality::Image` 过滤，再执行 `10 -> 4` 历史旧图滞回逐出保护 KV-Cache 前缀，最后经 `allowed_roots` 目录围栏 + 20 MiB 硬上限 + 完整图片魔数嗅探内联 Base64，严禁任意路径透传读盘。
+- **[media_io.rs](../../core-rs/crates/mio-llm/src/media_io.rs) · [media_resolve.rs](../../core-rs/crates/mio-kernel/src/media_resolve.rs)**：唯一发往 LLM 前的多模态与本地附件文档预备流水线（`prepare_outgoing_messages` + `read_authorized_local_document_snippet`）：先按模型 `Modality::Image` 过滤，再执行 `10 -> 4` 历史旧图滞回逐出保护 KV-Cache 前缀，最后经 `allowed_roots` 目录围栏 + 单源 `is_denied_internal_file` 敏感文件黑名单 + 20 MiB 图片硬上限 / 128 KiB 文本附件上限与完整魔数嗅探安全读取，严禁任意路径透传读盘（由 `hygieneGate[H15]` 机械锁死）。
 
 ### 2.3 语音 ASR/TTS 与端侧音轨簇
 - **Rust 内核**：[voice_asr.rs](../../core-rs/crates/mio-llm/src/voice_asr.rs)（6 类 ASR）、[voice_tts.rs](../../core-rs/crates/mio-llm/src/voice_tts.rs) 与 [voice_tts_parse.rs](../../core-rs/crates/mio-llm/src/voice_tts_parse.rs)（11 类 TTS + 流式音频分块）统一走声明式 `VoiceProtocol`（见 [voice_protocol.rs](../../core-rs/crates/mio-model/src/voice_protocol.rs)）。
