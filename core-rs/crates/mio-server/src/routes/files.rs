@@ -89,10 +89,16 @@ async fn file_stat(State(state): State<Arc<AppState>>, Query(q): Query<FileQuery
     if q.path.trim().is_empty() {
         return bad_request("Missing query param 'path'");
     }
-    let Some(file) = resolve_authorized_file(&state, &q.path) else {
-        return not_found(format!("File not accessible: {}", q.path));
-    };
-    match build_stat(&file) {
+    let state_bg = state.clone();
+    let path_bg = q.path.clone();
+    let resolved = tokio::task::spawn_blocking(move || {
+        let file = resolve_authorized_file(&state_bg, &path_bg)?;
+        build_stat(&file)
+    })
+    .await
+    .ok()
+    .flatten();
+    match resolved {
         Some(stat) => Json(stat).into_response(),
         None => not_found(format!("File not accessible: {}", q.path)),
     }
@@ -103,29 +109,29 @@ async fn file_text(State(state): State<Arc<AppState>>, Query(q): Query<FileQuery
     if q.path.trim().is_empty() {
         return bad_request("Missing query param 'path'");
     }
-    let Some(file) = resolve_authorized_file(&state, &q.path) else {
-        return not_found(format!("Text file not accessible: {}", q.path));
-    };
-    let Some(stat) = build_stat(&file) else {
-        return not_found(format!("Text file not accessible: {}", q.path));
-    };
     let max_bytes = q
         .max_bytes
         .filter(|&v| v > 0)
         .unwrap_or(NODE_FILE_READ_MAX_BYTES)
         .min(NODE_FILE_READ_MAX_BYTES);
-    let file_clone = file.clone();
-    let Ok(Ok((buf, truncated))) = tokio::task::spawn_blocking(move || -> std::io::Result<(Vec<u8>, bool)> {
-        let f = fs::File::open(&file_clone)?;
-        let mut raw = Vec::new();
-        f.take((max_bytes as u64).saturating_add(1)).read_to_end(&mut raw)?;
-        let trunc = raw.len() > max_bytes;
-        if trunc {
-            raw.truncate(max_bytes);
-        }
-        Ok((raw, trunc))
-    })
-    .await
+    let state_bg = state.clone();
+    let path_bg = q.path.clone();
+    let Ok(Some((file, stat, buf, truncated))) =
+        tokio::task::spawn_blocking(move || -> Option<(PathBuf, NodeFileStat, Vec<u8>, bool)> {
+            let file = resolve_authorized_file(&state_bg, &path_bg)?;
+            let stat = build_stat(&file)?;
+            let f = fs::File::open(&file).ok()?;
+            let mut raw = Vec::new();
+            f.take((max_bytes as u64).saturating_add(1))
+                .read_to_end(&mut raw)
+                .ok()?;
+            let trunc = raw.len() > max_bytes;
+            if trunc {
+                raw.truncate(max_bytes);
+            }
+            Some((file, stat, raw, trunc))
+        })
+        .await
     else {
         return not_found(format!("Text file not accessible: {}", q.path));
     };
@@ -159,10 +165,17 @@ async fn file_raw(
     if q.path.trim().is_empty() {
         return bad_request("Missing query param 'path'");
     }
-    let Some(file) = resolve_authorized_file(&state, &q.path) else {
-        return not_found(format!("File not accessible: {}", q.path));
-    };
-    let Some(stat) = build_stat(&file) else {
+    let state_bg = state.clone();
+    let path_bg = q.path.clone();
+    let Some((file, stat)) = tokio::task::spawn_blocking(move || {
+        let file = resolve_authorized_file(&state_bg, &path_bg)?;
+        let stat = build_stat(&file)?;
+        Some((file, stat))
+    })
+    .await
+    .ok()
+    .flatten()
+    else {
         return not_found(format!("File not accessible: {}", q.path));
     };
     let total_len = stat.size_bytes.max(0) as u64;
@@ -341,11 +354,18 @@ async fn upload_assistant_asset(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0);
-    let out = base_dir.join(format!("{safe_id}_{kind}_{ts}.{ext}"));
+    let suffix = &uuid::Uuid::new_v4().simple().to_string()[..6];
+    let out = base_dir.join(format!("{safe_id}_{kind}_{ts}_{suffix}.{ext}"));
+    let tmp = base_dir.join(format!("{safe_id}_{kind}_{ts}_{suffix}.{ext}.tmp"));
     if let Err(e) = tokio::fs::create_dir_all(&base_dir).await {
         return internal_error(e.to_string());
     }
-    if let Err(e) = tokio::fs::write(&out, &body).await {
+    if let Err(e) = tokio::fs::write(&tmp, &body).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return internal_error(e.to_string());
+    }
+    if let Err(e) = tokio::fs::rename(&tmp, &out).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
         return internal_error(e.to_string());
     }
     Json(NameDto {
@@ -385,41 +405,68 @@ async fn get_assistant_asset(
         )
             .into_response();
     };
-    let Ok(resolved) = fs::canonicalize(raw_avatar) else {
-        return not_found(format!("Assistant {kind} file missing"));
-    };
-    let data_dir = state.kernel.data_dir();
-    let allowed_avatar_roots = [
-        data_dir.join("assistant_assets"),
-        data_dir.join("avatars"),
-        data_dir.join("media"),
-    ];
-    let allowed = allowed_avatar_roots.iter().any(|root| {
-        fs::canonicalize(root)
-            .map(|cr| resolved.starts_with(&cr))
-            .unwrap_or(false)
-    });
-    if !allowed {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(ApiError::new("FORBIDDEN", "Avatar path outside allowed asset directories")),
-        )
-            .into_response();
+    let data_dir = state.kernel.data_dir().to_path_buf();
+    let kind_for_err = kind.clone();
+    enum AvatarReadOutcome {
+        Missing,
+        Forbidden,
+        TooLarge,
+        Ok(PathBuf, Vec<u8>),
+        Err(String),
     }
-    if !resolved.is_file() || mio_kernel::is_denied_internal_file(&resolved) {
-        return not_found(format!("Assistant {kind} file missing"));
-    }
-    let resolved_for_read = resolved.clone();
-    let read_res = tokio::task::spawn_blocking(move || -> std::io::Result<Vec<u8>> {
-        let file = fs::File::open(&resolved_for_read)?;
+    let outcome = tokio::task::spawn_blocking(move || {
+        let Ok(resolved) = fs::canonicalize(raw_avatar) else {
+            return AvatarReadOutcome::Missing;
+        };
+        let allowed_avatar_roots = [
+            data_dir.join("assistant_assets"),
+            data_dir.join("avatars"),
+            data_dir.join("media"),
+        ];
+        let allowed = allowed_avatar_roots.iter().any(|root| {
+            fs::canonicalize(root)
+                .map(|cr| resolved.starts_with(&cr))
+                .unwrap_or(false)
+        });
+        if !allowed {
+            return AvatarReadOutcome::Forbidden;
+        }
+        if !resolved.is_file() || mio_kernel::is_denied_internal_file(&resolved) {
+            return AvatarReadOutcome::Missing;
+        }
+        let file = match fs::File::open(&resolved) {
+            Ok(f) => f,
+            Err(e) => return AvatarReadOutcome::Err(e.to_string()),
+        };
         let mut buf = Vec::new();
-        file.take((mio_kernel::MAX_AVATAR_BYTES as u64) + 1)
-            .read_to_end(&mut buf)?;
-        Ok(buf)
+        if let Err(e) = file
+            .take((mio_kernel::MAX_AVATAR_BYTES as u64) + 1)
+            .read_to_end(&mut buf)
+        {
+            return AvatarReadOutcome::Err(e.to_string());
+        }
+        if buf.len() > mio_kernel::MAX_AVATAR_BYTES {
+            return AvatarReadOutcome::TooLarge;
+        }
+        AvatarReadOutcome::Ok(resolved, buf)
     })
     .await;
-    let bytes = match read_res {
-        Ok(Ok(b)) if b.len() > mio_kernel::MAX_AVATAR_BYTES => {
+    let (resolved, bytes) = match outcome {
+        Ok(AvatarReadOutcome::Ok(r, b)) => (r, b),
+        Ok(AvatarReadOutcome::Missing) => {
+            return not_found(format!("Assistant {kind_for_err} file missing"))
+        }
+        Ok(AvatarReadOutcome::Forbidden) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(ApiError::new(
+                    "FORBIDDEN",
+                    "Avatar path outside allowed asset directories",
+                )),
+            )
+                .into_response()
+        }
+        Ok(AvatarReadOutcome::TooLarge) => {
             return (
                 StatusCode::PAYLOAD_TOO_LARGE,
                 Json(ApiError::new(
@@ -427,10 +474,9 @@ async fn get_assistant_asset(
                     "Assistant asset exceeds 10 MiB limit",
                 )),
             )
-                .into_response();
+                .into_response()
         }
-        Ok(Ok(b)) => b,
-        Ok(Err(e)) => return internal_error(e.to_string()),
+        Ok(AvatarReadOutcome::Err(e)) => return internal_error(e),
         Err(e) => return internal_error(e.to_string()),
     };
     let (_, ext_attachment) = resolve_safe_raw_file_headers(guess_mime(&resolved));

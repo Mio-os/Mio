@@ -383,7 +383,8 @@ impl AgentHookBus {
         }
     }
 
-    /// 拦截型钩子分发：遇首个 `Block(reason)` 立即阻断；多钩子 `Modify(val)` 顺序串联，使后续钩子看见前序改写结果。
+    /// 拦截型钩子分发：遇首个 `Block(reason)` 立即阻断；多钩子 `Modify(val)` 顺序串联，使后续钩子看见前序改写结果，
+    /// 并合并同类增量修改（如 `TurnBefore.promptAdditions`、`TurnAfter` 连续 `append`/`replace`），避免后序钩子静默覆盖前序结果。
     pub async fn dispatch_intercept(&self, mut event: HookEvent) -> HookVerdict {
         let snapshot = self.hooks.read().expect("hook bus poisoned").clone();
         let mut modified: Option<Value> = None;
@@ -395,13 +396,7 @@ impl AgentHookBus {
             match verdict {
                 HookVerdict::Allow => {}
                 HookVerdict::Modify(v) => {
-                    if let HookEvent::ToolBefore {
-                        ref mut arguments, ..
-                    } = event
-                    {
-                        *arguments = v.clone();
-                    }
-                    modified = Some(v);
+                    apply_hook_modification(&mut event, &mut modified, v);
                 }
                 HookVerdict::Block(reason) => return HookVerdict::Block(reason),
             }
@@ -409,6 +404,203 @@ impl AgentHookBus {
         match modified {
             Some(v) => HookVerdict::Modify(v),
             None => HookVerdict::Allow,
+        }
+    }
+}
+
+fn apply_hook_modification(event: &mut HookEvent, acc: &mut Option<Value>, next: Value) {
+    match event {
+        HookEvent::ToolBefore {
+            ref mut arguments, ..
+        } => {
+            *arguments = next.clone();
+            *acc = Some(next);
+        }
+        HookEvent::PromptTransform {
+            ref mut payload, ..
+        } => {
+            *payload = next.clone();
+            *acc = Some(next);
+        }
+        HookEvent::PromptMacros { ref mut macros, .. } => {
+            *macros = next.clone();
+            *acc = Some(next);
+        }
+        HookEvent::TurnBefore { .. } => {
+            if let (Some(Value::Object(prev_obj)), Value::Object(mut next_obj)) =
+                (acc.as_mut(), next.clone())
+            {
+                if let Some(Value::Array(next_adds)) = next_obj.remove("promptAdditions") {
+                    let entry = prev_obj
+                        .entry("promptAdditions".to_string())
+                        .or_insert_with(|| Value::Array(Vec::new()));
+                    if let Value::Array(prev_adds) = entry {
+                        prev_adds.extend(next_adds);
+                    } else {
+                        *entry = Value::Array(next_adds);
+                    }
+                }
+                for (k, v) in next_obj {
+                    prev_obj.insert(k, v);
+                }
+            } else {
+                *acc = Some(next);
+            }
+        }
+        HookEvent::TurnAfter {
+            ref mut candidate_text,
+            ..
+        } => {
+            let next_action = next.get("action").and_then(Value::as_str).unwrap_or("");
+            let next_text = next.get("text").and_then(Value::as_str).unwrap_or("");
+            match next_action {
+                "replace" if !next_text.is_empty() => {
+                    *candidate_text = next_text.to_string();
+                    *acc = Some(next);
+                }
+                "append" if !next_text.is_empty() => {
+                    candidate_text.push_str(next_text);
+                    if let Some(Value::Object(prev_obj)) = acc.as_mut() {
+                        let prev_action = prev_obj
+                            .get("action")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string();
+                        if prev_action == "append" || prev_action == "replace" {
+                            let prev_text = prev_obj
+                                .get("text")
+                                .and_then(Value::as_str)
+                                .unwrap_or("");
+                            let combined = format!("{prev_text}{next_text}");
+                            prev_obj.insert("text".to_string(), Value::String(combined));
+                            return;
+                        }
+                    }
+                    *acc = Some(next);
+                }
+                _ => {
+                    *acc = Some(next);
+                }
+            }
+        }
+        _ => {
+            *acc = Some(next);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::sync::Mutex;
+
+    struct FnHook {
+        id: String,
+        seen: Arc<Mutex<Vec<HookEvent>>>,
+        verdict: HookVerdict,
+    }
+
+    #[async_trait]
+    impl AgentHook for FnHook {
+        fn id(&self) -> &str {
+            &self.id
+        }
+
+        async fn on_event(&self, event: &HookEvent) -> HookVerdict {
+            self.seen.lock().expect("seen lock").push(event.clone());
+            self.verdict.clone()
+        }
+    }
+
+    #[tokio::test]
+    async fn dispatch_intercept_merges_turn_before_prompt_additions_across_hooks() {
+        let bus = AgentHookBus::new();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        bus.register(Arc::new(FnHook {
+            id: "h1".into(),
+            seen: seen.clone(),
+            verdict: HookVerdict::Modify(json!({ "promptAdditions": ["rule-a"] })),
+        }));
+        bus.register(Arc::new(FnHook {
+            id: "h2".into(),
+            seen: seen.clone(),
+            verdict: HookVerdict::Modify(json!({ "promptAdditions": ["rule-b"] })),
+        }));
+        let res = bus
+            .dispatch_intercept(HookEvent::TurnBefore {
+                session_id: "s1".into(),
+                run_id: "r1".into(),
+                input_text: "hi".into(),
+            })
+            .await;
+        assert_eq!(
+            res,
+            HookVerdict::Modify(json!({ "promptAdditions": ["rule-a", "rule-b"] }))
+        );
+    }
+
+    #[tokio::test]
+    async fn dispatch_intercept_chains_turn_after_replace_and_append_with_updated_candidate() {
+        let bus = AgentHookBus::new();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        bus.register(Arc::new(FnHook {
+            id: "h1".into(),
+            seen: seen.clone(),
+            verdict: HookVerdict::Modify(json!({ "action": "replace", "text": "clean" })),
+        }));
+        bus.register(Arc::new(FnHook {
+            id: "h2".into(),
+            seen: seen.clone(),
+            verdict: HookVerdict::Modify(json!({ "action": "append", "text": " + footer" })),
+        }));
+        let res = bus
+            .dispatch_intercept(HookEvent::TurnAfter {
+                session_id: "s1".into(),
+                run_id: "r1".into(),
+                state: "COMPLETED".into(),
+                candidate_text: "raw".into(),
+            })
+            .await;
+        assert_eq!(
+            res,
+            HookVerdict::Modify(json!({ "action": "replace", "text": "clean + footer" }))
+        );
+        let events = seen.lock().expect("seen lock");
+        assert_eq!(events.len(), 2);
+        match &events[1] {
+            HookEvent::TurnAfter { candidate_text, .. } => assert_eq!(candidate_text, "clean"),
+            other => panic!("unexpected event: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn dispatch_intercept_propagates_prompt_transform_payload_to_next_hook() {
+        let bus = AgentHookBus::new();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        bus.register(Arc::new(FnHook {
+            id: "h1".into(),
+            seen: seen.clone(),
+            verdict: HookVerdict::Modify(json!({ "step": 1 })),
+        }));
+        bus.register(Arc::new(FnHook {
+            id: "h2".into(),
+            seen: seen.clone(),
+            verdict: HookVerdict::Allow,
+        }));
+        let res = bus
+            .dispatch_intercept(HookEvent::PromptTransform {
+                session_id: "s1".into(),
+                run_id: "r1".into(),
+                step: 1,
+                payload: json!({ "step": 0 }),
+            })
+            .await;
+        assert_eq!(res, HookVerdict::Modify(json!({ "step": 1 })));
+        let events = seen.lock().expect("seen lock");
+        match &events[1] {
+            HookEvent::PromptTransform { payload, .. } => assert_eq!(*payload, json!({ "step": 1 })),
+            other => panic!("unexpected event: {other:?}"),
         }
     }
 }
