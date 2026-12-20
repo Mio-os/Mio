@@ -345,6 +345,7 @@ pub(crate) async fn handle_media_voice_tools_data(
             ))
         }
         "__mio_media_import_image" => {
+            const MAX_PLUGIN_IMG_B64_BYTES: usize = (MAX_PLUGIN_FS_BYTES as usize).div_ceil(3) * 4 + 4;
             let v: Value = args
                 .first()
                 .and_then(|s| serde_json::from_str(s).ok())
@@ -355,6 +356,12 @@ pub(crate) async fn handle_media_voice_tools_data(
                 .unwrap_or("")
                 .trim()
                 .to_string();
+            if b64.is_empty() {
+                return Err("mio.media.importImage 缺少 base64 图片数据".to_string());
+            }
+            if b64.len() > MAX_PLUGIN_IMG_B64_BYTES {
+                return Err("导入图片 base64 大小超过插件单次安全上限（最大 16 MiB）".to_string());
+            }
             let name = v
                 .get("name")
                 .and_then(Value::as_str)
@@ -366,7 +373,9 @@ pub(crate) async fn handle_media_voice_tools_data(
                     .decode(&b64)
                     .map_err(|e| format!("base64 解码失败：{e}"))?;
                 ensure_bounded_file_size(bytes.len() as u64, "导入图片")?;
-                let rec = k_bg.media().upload(&name, "image/png", &bytes)?;
+                let mime = mio_llm::multimodal::sniff_valid_image_mime(&bytes)
+                    .ok_or_else(|| "导入图片格式无效或非受支持图片魔数头".to_string())?;
+                let rec = k_bg.media().upload(&name, mime, &bytes)?;
                 Ok::<String, String>(rec.reference)
             })
             .await
@@ -378,7 +387,10 @@ pub(crate) async fn handle_media_voice_tools_data(
                 .first()
                 .and_then(|s| serde_json::from_str(s).ok())
                 .unwrap_or_default();
-            let deleted = kernel.media().delete(&refs);
+            let k_bg = kernel.clone();
+            let deleted = tokio::task::spawn_blocking(move || k_bg.media().delete(&refs))
+                .await
+                .map_err(|e| format!("删除媒体线程异常：{e}"))?;
             Ok(Some(deleted.to_string()))
         }
         "__mio_voice_profiles" => {
@@ -461,14 +473,19 @@ pub(crate) async fn handle_media_voice_tools_data(
             Ok(Some(serde_json::to_string(&hits).map_err(|e| e.to_string())?))
         }
         "__mio_skills_list" => {
-            let list = kernel.skills().list();
+            let skills = kernel.skills().clone();
+            let list = tokio::task::spawn_blocking(move || skills.list())
+                .await
+                .map_err(|e| format!("列举技能线程异常：{e}"))?;
             Ok(Some(serde_json::to_string(&list).map_err(|e| e.to_string())?))
         }
         "__mio_skills_read" => {
             let name = req_arg(args, 0, "name")?;
-            let body = kernel
-                .skills()
-                .read_text(&name, "SKILL.md")
+            let skills = kernel.skills().clone();
+            let name_bg = name.clone();
+            let body = tokio::task::spawn_blocking(move || skills.read_text(&name_bg, "SKILL.md"))
+                .await
+                .map_err(|e| format!("读取技能线程异常：{e}"))?
                 .ok_or_else(|| format!("技能 '{}' 不存在", name))?;
             Ok(Some(json!({ "name": name, "content": body }).to_string()))
         }
@@ -663,6 +680,21 @@ mod tests {
         )
         .await;
         assert!(read_huge.is_err(), "reading >16 MiB file must be rejected");
+
+        // 3. 反例：插件导入图片必须先验 base64 上限与图片魔数头，拒绝伪造文本/脚本负载
+        let bad_img = handle_media_voice_tools_data(
+            &kernel,
+            "plg-img",
+            &["media.write".into()],
+            "__mio_media_import_image",
+            &[json!({
+                "name": "evil.png",
+                "base64": base64::engine::general_purpose::STANDARD.encode(b"<script>alert(1)</script>")
+            })
+            .to_string()],
+        )
+        .await;
+        assert!(bad_img.is_err(), "non-image payload must be rejected by magic header check");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

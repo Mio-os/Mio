@@ -402,6 +402,10 @@ pub(crate) async fn handle_domain_bridges(
                 .and_then(Value::as_str)
                 .unwrap_or("")
                 .to_string();
+            crate::plugin_host_helpers::ensure_bounded_file_size(
+                content.len() as u64,
+                "记忆写入内容",
+            )?;
             let expected = q
                 .get("expectedVersion")
                 .or_else(|| q.get("ifVersion"))
@@ -527,6 +531,10 @@ pub(crate) async fn handle_domain_bridges(
                 .or_else(|| q.get("content"))
                 .and_then(Value::as_str)
                 .ok_or_else(|| "mio.knowledge.importText 缺少 text/content".to_string())?;
+            crate::plugin_host_helpers::ensure_bounded_file_size(
+                text.len() as u64,
+                "知识库导入文本",
+            )?;
             let doc = kernel
                 .knowledge_pipeline()
                 .import_document(&kb_id, file_name, "text/plain", text.as_bytes().to_vec())

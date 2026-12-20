@@ -183,6 +183,9 @@ impl GoalStore {
         if let Ok(mut g) = self.by_session.lock() {
             g.remove(session_id);
         }
+        if let Ok(mut live) = self.active_live.lock() {
+            live.remove(session_id);
+        }
     }
 
     fn broadcast(&self, session_id: &str, goal: Option<&SessionGoal>) {
@@ -717,5 +720,40 @@ impl Tool for GoalCompleteTool {
             },
             None => ToolResult::ok("当前没有活跃目标，无需 complete。"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn goal_store_clear_session_evicts_both_goal_and_active_live() {
+        let (tx, mut rx) = broadcast::channel(8);
+        let store = GoalStore::new(tx);
+        store.set_active("s-del", "long task".into(), 3);
+        store.update_live_view(
+            "s-del",
+            Some(mio_model::LiveViewDto {
+                run_id: Some("r1".into()),
+                reply_id: None,
+                phase: "STREAMING".into(),
+                flow_node: None,
+                output: None,
+                awaiting_confirmation: false,
+                retry: None,
+                activity: None,
+            }),
+        );
+        // Drain set_active broadcast
+        let _ = rx.try_recv();
+
+        store.clear_session("s-del");
+        assert!(store.get("s-del").is_none());
+        store.report_activity("plugin ping");
+        assert!(
+            rx.try_recv().is_err(),
+            "deleted session must not receive live activity broadcasts"
+        );
     }
 }
