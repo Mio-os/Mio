@@ -38,6 +38,7 @@ class DataManageViewModel(
 
     @Volatile
     private var operationJob: Job? = null
+    private var refreshJob: Job? = null
     private var pickedImportUri: Uri? = null
     internal var pendingImportUriKey: String? = null
         private set
@@ -47,7 +48,8 @@ class DataManageViewModel(
     }
 
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             try {
                 val estimate = repository.estimate()
                 _uiState.update {

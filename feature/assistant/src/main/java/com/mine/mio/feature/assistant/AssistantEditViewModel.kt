@@ -38,6 +38,7 @@ class AssistantEditViewModel(
     private var persistedRevision = 0L
     private var pendingSave: Assistant? = null
     private var flushing = false
+    private var loadJob: kotlinx.coroutines.Job? = null
 
     private fun hasUnsavedLocked(): Boolean =
         flushing || pendingSave != null || editRevision > persistedRevision
@@ -47,7 +48,8 @@ class AssistantEditViewModel(
             if (hasUnsavedLocked()) return
             editRevision
         }
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             try {
                 val loaded = assistantRepo.getById(assistantId)
                 val canApply = synchronized(stateLock) {

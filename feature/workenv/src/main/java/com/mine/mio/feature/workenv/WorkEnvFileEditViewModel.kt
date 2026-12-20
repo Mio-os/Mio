@@ -52,8 +52,10 @@ class WorkEnvFileEditViewModel(
     private var loadedSize: Long? = null
     private var loadedMtime: Long? = null
     private var loadJob: Job? = null
+    private val inFlightReadOnlyPages = HashSet<Int>()
 
     private fun clearReadOnly() {
+        inFlightReadOnlyPages.clear()
         windowed?.close()
         windowed = null
         _readOnlyState.value = null
@@ -203,6 +205,7 @@ class WorkEnvFileEditViewModel(
             null
         }
         if (src == null) {
+            inFlightReadOnlyPages.clear()
             windowed?.close()
             windowed = null
             _uiState.update { it.copy(loading = false, document = null, errorText = null, dirty = false) }
@@ -214,6 +217,7 @@ class WorkEnvFileEditViewModel(
             )
             return
         }
+        inFlightReadOnlyPages.clear()
         windowed?.close()
         windowed = src
         _uiState.update { it.copy(loading = false, document = null, errorText = null, dirty = false) }
@@ -231,22 +235,25 @@ class WorkEnvFileEditViewModel(
         )
     }
 
-    // 只读视图页加载：把该页的行读出来进缓存（按页号去重，重复请求直接忽略）
+    // 只读视图页加载：把该页的行读出来进缓存（按页号去重，在途/已缓存均忽略；临时读失败不写空洞污染缓存）
     fun loadReadOnlyPage(page: Int, fromLine: Int, toLine: Int) {
         val src = windowed ?: return
         val cur = _readOnlyState.value ?: return
-        if (cur.pageCache.containsKey(page)) return
+        if (cur.pageCache.containsKey(page) || !inFlightReadOnlyPages.add(page)) return
         viewModelScope.launch {
-            val lines = try {
-                src.readLines(fromLine, toLine)
+            try {
+                val lines = src.readLines(fromLine, toLine)
+                if (windowed !== src) return@launch
+                _readOnlyState.update { it?.copy(pageCache = it.pageCache + (page to lines)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "只读分页读取失败 page=$page", e)
-                emptyList()
+            } finally {
+                if (windowed === src) {
+                    inFlightReadOnlyPages.remove(page)
+                }
             }
-            if (windowed !== src) return@launch
-            _readOnlyState.update { it?.copy(pageCache = it.pageCache + (page to lines)) }
         }
     }
 

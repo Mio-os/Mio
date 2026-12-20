@@ -160,11 +160,14 @@ impl SessionInbox {
         source: String,
         explicit_id: Option<String>,
     ) -> Result<PendingInput, String> {
-        let mut q = self.inner.lock().expect("session inbox lock poisoned");
-        if q.len() >= MAX_INBOX_ITEMS {
-            return Err(format!(
-                "当前会话待处理队列已满（上限 {MAX_INBOX_ITEMS} 条），请等待或撤回部分排队消息后再发送。"
-            ));
+        // 先快速判满，避免队列已满时白做附件读盘；同时绝不在持有 inbox 锁期间读盘阻塞其他协程。
+        {
+            let q = self.inner.lock().expect("session inbox lock poisoned");
+            if q.len() >= MAX_INBOX_ITEMS {
+                return Err(format!(
+                    "当前会话待处理队列已满（上限 {MAX_INBOX_ITEMS} 条），请等待或撤回部分排队消息后再发送。"
+                ));
+            }
         }
         let preview = ChatMessagePart::preview_text(&parts);
         let message = build_prompt_message(&parts, &self.allowed_attachment_roots);
@@ -176,6 +179,12 @@ impl SessionInbox {
             message,
             parts,
         };
+        let mut q = self.inner.lock().expect("session inbox lock poisoned");
+        if q.len() >= MAX_INBOX_ITEMS {
+            return Err(format!(
+                "当前会话待处理队列已满（上限 {MAX_INBOX_ITEMS} 条），请等待或撤回部分排队消息后再发送。"
+            ));
+        }
         q.push_back(item.clone());
         self.emit_change_locked(&q);
         drop(q);
