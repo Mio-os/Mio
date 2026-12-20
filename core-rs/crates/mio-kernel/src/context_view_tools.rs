@@ -16,7 +16,6 @@ use mio_prompt::ChainWindow;
 use mio_tools::{resolve_safe_path, Tool, ToolCallContext, ToolRegistry, ToolResult};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::fs;
 use std::sync::{Arc, Mutex};
 
 const COMPACTION_BREAKER_THRESHOLD: u32 = 3;
@@ -493,15 +492,19 @@ impl Tool for ContextExportFileTool {
         if content.len() > MAX_EXPORT_BYTES {
             return ToolResult::err("导出内容超过 4MB 上限，请缩小范围。");
         }
-        if dest.is_dir() {
+        if tokio::fs::metadata(&dest)
+            .await
+            .map(|m| m.is_dir())
+            .unwrap_or(false)
+        {
             return ToolResult::err(format!("目标是目录，无法导出为文件：{target}。"));
         }
         if let Some(parent) = dest.parent() {
-            if let Err(e) = fs::create_dir_all(parent) {
+            if let Err(e) = tokio::fs::create_dir_all(parent).await {
                 return ToolResult::err(format!("创建目录失败：{e}"));
             }
         }
-        if let Err(e) = fs::write(&dest, content.as_bytes()) {
+        if let Err(e) = tokio::fs::write(&dest, content.as_bytes()).await {
             return ToolResult::err(format!("导出文件失败：{e}"));
         }
         ToolResult::ok(format!(
