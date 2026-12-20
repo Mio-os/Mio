@@ -115,7 +115,7 @@ mod imp {
     }
 
     pub fn swipe(direction: &str, distance: f64) -> Result<String, String> {
-        let d = distance.clamp(0.1, 1.0);
+        let d = (if distance.is_finite() { distance } else { 0.5 }).clamp(0.1, 1.0);
         let ticks = ((d * 6.0).round() as i32).clamp(1, 12);
         let wheel = 120 * ticks;
         match direction {

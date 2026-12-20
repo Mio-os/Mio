@@ -13,6 +13,7 @@ mod imp {
     };
 
     const CF_UNICODETEXT: u32 = 13;
+    const MAX_CLIPBOARD_UTF16_UNITS: usize = 4 * 1024 * 1024; // 8 MiB UTF-16 上限防外部巨型剪贴板 OOM
 
     struct ClipboardGuard;
 
@@ -49,7 +50,7 @@ mod imp {
                 .map_err(|e| format!("读取剪贴板失败: {e}"))?;
             let hglobal = HGLOBAL(handle.0);
             let byte_size = GlobalSize(hglobal);
-            let max_u16 = byte_size / std::mem::size_of::<u16>();
+            let max_u16 = (byte_size / std::mem::size_of::<u16>()).min(MAX_CLIPBOARD_UTF16_UNITS);
             let ptr = GlobalLock(hglobal) as *const u16;
             if ptr.is_null() {
                 return Ok(None);
