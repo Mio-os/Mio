@@ -437,24 +437,8 @@ pub async fn stream_tts_pcm_protocol(
     tokio::spawn(async move {
         let mut byte_stream = resp.bytes_stream();
         if protocol == VoiceProtocol::OpenAICompat {
-            let mut any = false;
-            while let Some(item) = byte_stream.next().await {
-                match item {
-                    Ok(chunk) if !chunk.is_empty() => {
-                        any = true;
-                        if tx.send(Ok(chunk.to_vec())).await.is_err() {
-                            return;
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(e) => {
-                        let _ = tx.send(Err(format!("OpenAI 兼容流式音频中断：{e}"))).await;
-                        return;
-                    }
-                }
-            }
-            if !any {
-                let _ = tx.send(Err("OpenAI 兼容未返回音频数据".to_string())).await;
+            if let Err(e) = pump_raw_pcm_stream(&mut byte_stream, &tx).await {
+                let _ = tx.send(Err(e)).await;
             }
             return;
         }
@@ -470,6 +454,51 @@ pub async fn stream_tts_pcm_protocol(
     });
 
     Ok(rx)
+}
+
+/// OpenAI 兼容原始 16-bit PCM 流帧对齐泵：保留跨 TCP 分包的奇字节尾数 `carry_byte`，
+/// 确保下游 AudioTrack / Web Audio `Int16Array` 收到的每个分片严格 2 字节对齐，杜绝声道错位爆音。
+async fn pump_raw_pcm_stream<S, B, E>(
+    stream: &mut S,
+    tx: &mpsc::Sender<Result<Vec<u8>, String>>,
+) -> Result<(), String>
+where
+    S: futures_util::Stream<Item = Result<B, E>> + Unpin,
+    B: AsRef<[u8]>,
+    E: std::fmt::Display,
+{
+    let mut carry_byte: Option<u8> = None;
+    let mut any = false;
+    while let Some(item) = stream.next().await {
+        let chunk = item.map_err(|e| format!("OpenAI 兼容流式音频中断：{e}"))?;
+        let slice = chunk.as_ref();
+        if slice.is_empty() {
+            continue;
+        }
+        let mut joined = Vec::with_capacity(slice.len() + usize::from(carry_byte.is_some()));
+        if let Some(b) = carry_byte.take() {
+            joined.push(b);
+        }
+        joined.extend_from_slice(slice);
+        let aligned = joined.len() & !1;
+        if joined.len() > aligned {
+            carry_byte = Some(joined[aligned]);
+            joined.truncate(aligned);
+        }
+        if !joined.is_empty() {
+            any = true;
+            if tx.send(Ok(joined)).await.is_err() {
+                return Ok(());
+            }
+        }
+    }
+    if !any {
+        return Err("OpenAI 兼容未返回音频数据".to_string());
+    }
+    if carry_byte.is_some() {
+        return Err("OpenAI 兼容流式音频尾帧未按 16-bit 采样对齐".to_string());
+    }
+    Ok(())
 }
 
 async fn send_traced_post(
@@ -673,5 +702,30 @@ mod tests {
             .await
             .expect_err("oversized audio stream must be rejected");
         assert!(err.contains("安全上限"), "unexpected error: {err}");
+    }
+
+    #[tokio::test]
+    async fn raw_pcm_stream_aligns_odd_chunk_boundaries_and_rejects_dangling_byte() {
+        let mut stream = futures_util::stream::iter(vec![
+            Ok::<Vec<u8>, &str>(vec![1, 2, 3]),
+            Ok(vec![4, 5, 6]),
+        ]);
+        let (tx, mut rx) = mpsc::channel(8);
+        pump_raw_pcm_stream(&mut stream, &tx)
+            .await
+            .expect("even total bytes split across odd TCP chunks must align cleanly");
+        drop(tx);
+        let mut chunks = Vec::new();
+        while let Some(item) = rx.recv().await {
+            chunks.push(item.unwrap());
+        }
+        assert_eq!(chunks, vec![vec![1, 2], vec![3, 4, 5, 6]]);
+
+        let mut odd_stream = futures_util::stream::iter(vec![Ok::<Vec<u8>, &str>(vec![1, 2, 3])]);
+        let (tx2, _rx2) = mpsc::channel(8);
+        let err = pump_raw_pcm_stream(&mut odd_stream, &tx2)
+            .await
+            .expect_err("dangling odd trailing byte must fail");
+        assert!(err.contains("16-bit"), "unexpected error: {err}");
     }
 }

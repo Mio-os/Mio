@@ -174,8 +174,13 @@ async fn comfy_poll_history_with_limits(
     max_output_images: usize,
 ) -> Result<ComfyPollResult, LlmError> {
     let base = base_url.trim().trim_end_matches('/');
+    let trimmed_id = prompt_id.trim();
+    if trimmed_id.is_empty() || trimmed_id == "." || trimmed_id == ".." {
+        return Err(LlmError::Protocol("ComfyUI prompt_id 无效".into()));
+    }
+    let encoded_id = encode_url_path_segment(trimmed_id);
     let key_clean = api_key.map(str::trim).filter(|s| !s.is_empty());
-    let url = format!("{base}/history/{prompt_id}");
+    let url = format!("{base}/history/{encoded_id}");
     let mut req = http.get(&url).timeout(COMFY_HTTP_TIMEOUT);
     if let Some(k) = key_clean {
         req = req.bearer_auth(k);
@@ -352,6 +357,18 @@ async fn comfy_poll_history_with_limits(
     })
 }
 
+fn encode_url_path_segment(seg: &str) -> String {
+    seg.bytes()
+        .flat_map(|b| {
+            if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+                vec![b as char]
+            } else {
+                format!("%{b:02X}").chars().collect()
+            }
+        })
+        .collect()
+}
+
 fn detect_comfy_media_mime(bytes: &[u8]) -> Option<&'static str> {
     if let Some(img_mime) = sniff_valid_image_mime(bytes) {
         return Some(img_mime);
@@ -450,5 +467,12 @@ mod tests {
             err.to_string().contains("安全上限"),
             "unexpected ComfyUI cap error: {err}"
         );
+
+        // 反例：非法 prompt_id（空或路径穿越）必须被拒绝且不会发往任意路径
+        let dot_err = comfy_poll_history(&http, &base, "..")
+            .await
+            .expect_err(".. prompt_id must be rejected");
+        assert!(dot_err.to_string().contains("无效"));
+        assert_eq!(encode_url_path_segment("../secret?k=1"), "..%2Fsecret%3Fk%3D1");
     }
 }
