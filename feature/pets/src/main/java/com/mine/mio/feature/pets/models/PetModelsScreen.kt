@@ -79,18 +79,43 @@ internal fun PetModelsScreen(
     }
 
     actionTarget?.let { pack ->
-        EntityActionSheet(
-            title = pack.name,
-            actions = listOf(
+        val actions = buildList {
+            add(
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
-                    label = stringResource(DesignR.string.common_delete),
-                    destructive = true,
+                    icon = AppIcons.Home_Pets,
+                    label = "预览动作",
                 ) {
                     actionTarget = null
-                    deleteTarget = pack
+                    inspectTarget = pack
                 },
-            ),
+            )
+            if (pack != state.selected) {
+                add(
+                    SheetAction(
+                        icon = AppIcons.Settings_Check,
+                        label = "设为当前桌宠",
+                    ) {
+                        actionTarget = null
+                        onUse(pack)
+                    },
+                )
+            }
+            if (!pack.builtIn) {
+                add(
+                    SheetAction(
+                        icon = AppIcons.Settings_Delete,
+                        label = stringResource(DesignR.string.common_delete),
+                        destructive = true,
+                    ) {
+                        actionTarget = null
+                        deleteTarget = pack
+                    },
+                )
+            }
+        }
+        EntityActionSheet(
+            title = pack.name,
+            actions = actions,
             onDismiss = { actionTarget = null },
         )
     }
@@ -147,7 +172,7 @@ private fun PetModelList(
                         onSelect = { if (!selected) onSelect(pack) },
                     )
                 },
-                onMore = if (pack.builtIn) null else { { onMore(pack) } },
+                onMore = { onMore(pack) },
             )
         }
     }
