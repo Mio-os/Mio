@@ -122,12 +122,23 @@ export function SessionViewPopover({
   }
 
   async function createDir(folderName: string) {
+    if (creating) return;
     const scope = clientScope.begin();
     if (!scope || !listing.currentPath) return;
     setCreating(true);
+    setError(null);
     try {
       const created = await scope.client.createHostDirectory(listing.currentPath, folderName, "");
-      if (created && scope.isCurrent()) await browse(created);
+      if (!scope.isCurrent()) return;
+      if (created) {
+        await browse(created);
+      } else {
+        scope.apply(() => setError("创建目录失败，请检查名称与权限"));
+      }
+    } catch (e) {
+      scope.apply(() => {
+        setError(e instanceof Error ? e.message : "创建目录失败");
+      });
     } finally {
       scope.apply(() => setCreating(false));
     }
