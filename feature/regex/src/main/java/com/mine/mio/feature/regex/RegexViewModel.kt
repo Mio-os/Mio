@@ -68,18 +68,24 @@ class RegexViewModel(
         _errorMessage.value = null
     }
 
+    private var groupLoadJob: kotlinx.coroutines.Job? = null
+
     fun load(ownerAssistantId: String?, groupId: String?) {
+        groupLoadJob?.cancel()
         ownership.value = Ownership(ownerAssistantId, groupId)
         if (groupId == null) {
             groupName.value = ""
             return
         }
-        viewModelScope.launch {
-            groupName.value = guardedRegexCall(TAG, "load group(id=$groupId)", { e ->
+        groupLoadJob = viewModelScope.launch {
+            val loadedName = guardedRegexCall(TAG, "load group(id=$groupId)", { e ->
                 reportError(formatRegexError(e, "读取正则组信息失败"))
                 ""
             }) {
                 groupRepo.getById(groupId)?.name.orEmpty()
+            }
+            if (ownership.value.groupId == groupId) {
+                groupName.value = loadedName
             }
         }
     }

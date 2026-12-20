@@ -46,12 +46,15 @@ class MobileSettingsViewModel(
     val privilegeStatus: StateFlow<AndroidPrivilegeStatus> =
         privilegeRepo?.status ?: MutableStateFlow(AndroidPrivilegeStatus()).asStateFlow()
 
+    private var refreshJob: kotlinx.coroutines.Job? = null
+
     init {
         refresh()
     }
 
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             try {
                 repo.refresh()
             } catch (e: CancellationException) {
