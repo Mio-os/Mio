@@ -359,11 +359,16 @@ export const INVALIDATE_DISPATCH: Record<string, InvalidateHandler> = {
         .getTimeline(activeSid)
         .then((tl) => {
           if (!isStale() && get().activeSessionId === activeSid && getTimelineFetchSeq() === fetchSeq) {
-            markFullTimelineApplied(fetchSeq);
+            let didReconcile = false;
             set((s) => {
               const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
-              return rec.reconciled ? { messages: rec.messages, versions: rec.versions } : {};
+              if (!rec.reconciled) return {};
+              didReconcile = true;
+              return { messages: rec.messages, versions: rec.versions };
             });
+            if (didReconcile) {
+              markFullTimelineApplied(fetchSeq);
+            }
           }
         })
         .catch((err) => {

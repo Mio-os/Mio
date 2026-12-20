@@ -380,6 +380,7 @@ export async function runSendMessage(
       const expectedUserMsgId = `user_${requestId}`;
       const shouldFetchInitialTimeline =
         !activeSid || alreadyTerminated || get().messages.some((m) => m.id.startsWith("optimistic-"));
+      const initialTlSeq = shouldFetchInitialTimeline ? bumpTimelineFetchSeq() : null;
       const domainVersions = captureSessionDomainVersions(targetSid);
       const [snap, sessions, initialTl] = await Promise.all([
         client.watchSession(targetSid).catch(() => null),
@@ -390,6 +391,7 @@ export async function runSendMessage(
       ]);
       if (!guard.isFresh()) return;
       const lateErr = consumePendingSessionError(targetSid, resp.runId, sendStartTick);
+      let didInitialReconcile = false;
       set((s) => {
         const patch: Partial<ChatState> = {
           ...(sessions ? { sessions } : {}),
@@ -406,7 +408,12 @@ export async function runSendMessage(
               }
             : {}),
         };
-        if (initialTl && s.activeSessionId === targetSid) {
+        if (
+          initialTl &&
+          initialTlSeq !== null &&
+          s.activeSessionId === targetSid &&
+          getTimelineFetchSeq() === initialTlSeq
+        ) {
           const reconciled = reconcileServerTimeline(
             s.messages,
             s.versions,
@@ -415,12 +422,16 @@ export async function runSendMessage(
             expectedUserMsgId,
           );
           if (reconciled.reconciled) {
+            didInitialReconcile = true;
             patch.messages = reconciled.messages;
             patch.versions = reconciled.versions;
           }
         }
         return patch;
       });
+      if (didInitialReconcile && initialTlSeq !== null) {
+        markFullTimelineApplied(initialTlSeq);
+      }
       const runEnded =
         alreadyTerminated ||
         !get().generatingSessions[targetSid] ||
