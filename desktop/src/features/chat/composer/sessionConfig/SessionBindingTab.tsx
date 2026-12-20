@@ -91,20 +91,35 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
     }
     let cancelled = false;
     setLoading(true);
-    Promise.all([
-      client.listAssistants().catch(() => useChatStore.getState().assistants),
-      client.listPresets().catch(() => []),
-      client.listRegexGroups().catch(() => []),
+    Promise.allSettled([
+      client.listAssistants(),
+      client.listPresets(),
+      client.listRegexGroups(),
       typeof client.listRegexScripts === "function"
-        ? client.listRegexScripts().catch(() => [] as RegexScript[])
+        ? client.listRegexScripts()
         : Promise.resolve([] as RegexScript[]),
-      client.listKnowledgeBases().catch(() => []),
-      client.listWorkEnvs().catch(() => []),
-      client.listImageProfiles().catch(() => [] as AdvancedImageProfile[]),
-      client.listVideoProfiles().catch(() => [] as VideoProfile[]),
+      client.listKnowledgeBases(),
+      client.listWorkEnvs(),
+      client.listImageProfiles(),
+      client.listVideoProfiles(),
     ])
-      .then(([a, p, rg, rxScripts, k, w, imgs, vids]) => {
+      .then(([aRes, pRes, rgRes, rxRes, kRes, wRes, imgRes, vidRes]) => {
         if (cancelled) return;
+        const failedLabels: string[] = [];
+        const take = <T,>(res: PromiseSettledResult<T>, label: string, fallback: T): T => {
+          if (res.status === "fulfilled") return res.value;
+          failedLabels.push(label);
+          return fallback;
+        };
+        const a = take(aRes, "助手", useChatStore.getState().assistants);
+        const p = take(pRes, "预设", []);
+        const rg = take(rgRes, "正则分组", []);
+        const rxScripts = take(rxRes, "正则脚本", [] as RegexScript[]);
+        const k = take(kRes, "知识库", []);
+        const w = take(wRes, "工作环境", []);
+        const imgs = take(imgRes, "生图配置", [] as AdvancedImageProfile[]);
+        const vids = take(vidRes, "生视频配置", [] as VideoProfile[]);
+
         useChatStore.setState({ assistants: a });
         setPresets(p);
         setRegexGroups(rg);
@@ -115,8 +130,10 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         setWorkEnvs(w.filter((env) => env.kind !== "HOST_DIRECT"));
         setImageProfiles(imgs);
         setVideoProfiles(vids);
+        if (failedLabels.length > 0) {
+          onStatus(null, `部分配置列表加载失败（${failedLabels.join("、")}），请稍后重试`);
+        }
       })
-      .catch((e) => !cancelled && onStatus(null, e instanceof Error ? e.message : String(e)))
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
