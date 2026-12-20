@@ -600,7 +600,9 @@ impl KnowledgeStore {
         let Some(kb) = self.get_base(kb_id)? else {
             return Ok(KnowledgeSearchResult::default());
         };
-        let top_k = override_top_k.unwrap_or_else(|| kb.top_k.max(1) as usize).max(1);
+        let top_k = override_top_k
+            .unwrap_or_else(|| kb.top_k.max(1) as usize)
+            .clamp(1, 200);
 
         self.ensure_fts_reconciled()?;
 
