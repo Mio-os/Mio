@@ -102,7 +102,7 @@ class AndroidPrivilegedFileBridge(
     override fun readBytes(path: String, maxBytes: Int): Pair<ByteArray, Long> {
         val cap = maxBytes.coerceIn(0, MAX_PRIVILEGED_READ_BYTES)
         val p = q(path)
-        val cmd = "[ -r $p ] || exit 3; " +
+        val cmd = "[ -f $p ] && [ -r $p ] || exit 3; " +
             "sz=$(stat -L -c '%s' -- $p 2>/dev/null) || exit 2; " +
             "printf '%s\\n' \"\$sz\"; " +
             "head -c $cap -- $p | base64"
