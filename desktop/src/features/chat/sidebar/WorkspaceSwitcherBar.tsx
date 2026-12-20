@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
 import type { Workspace } from "@/api/types";
 import {
@@ -13,7 +13,7 @@ import {
   showToast,
   TextInput,
 } from "@/designsystem";
-import { HostDirectoryBrowserPanel } from "@/shared";
+import { HostDirectoryBrowserPanel, useClientScope } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -58,6 +58,7 @@ export function WorkspaceSwitcherBar({
   onDeleteWorkspace,
 }: WorkspaceSwitcherBarProps) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
   const allSessions = useChatStore((s) => s.sessions);
 
   const [switcherOpen, setSwitcherOpen] = useState(false);
@@ -83,6 +84,21 @@ export function WorkspaceSwitcherBar({
   const [submittingWs, setSubmittingWs] = useState(false);
   const [dirError, setDirError] = useState<string | null>(null);
 
+  useEffect(() => {
+    scope.invalidateChannel("browse");
+    scope.invalidateChannel("createDir");
+    scope.invalidateChannel("submit");
+    setSwitcherOpen(false);
+    setCreateOpen(false);
+    setEditingId(null);
+    setDeleteTarget(null);
+    setAvatarTargetId(null);
+    setDirLoading(false);
+    setDirCreating(false);
+    setSubmittingWs(false);
+    setDirError(null);
+  }, [client, scope]);
+
   // 对齐安卓 ChatDrawerViewModel：按各工作区最近会话活跃度降序排列
   const sortedWorkspaces = useMemo(() => {
     const latestMap = new Map<string, number>();
@@ -102,17 +118,20 @@ export function WorkspaceSwitcherBar({
     setWsName("");
     setSelectedPath("");
     setDirLoaded(false);
-    setDirLoading(true);
     setDirError(null);
-    if (!client) {
+    const run = scope.beginChannel("browse");
+    if (!run) {
       setDirLoading(false);
       setDirError("未连接节点");
       return;
     }
+    setDirLoading(true);
     try {
-      const r = await client.browseHostRoots("");
+      const r = await run.client.browseHostRoots("");
+      if (!run.isCurrent()) return;
       const start = r.defaultPath || r.roots[0]?.path || "";
-      const ls = await client.listHostDirectories(start, "", false);
+      const ls = await run.client.listHostDirectories(start, "", false);
+      if (!run.isCurrent()) return;
       const resolved = ls.currentPath || start;
       setRoots(r);
       setListing(ls);
@@ -120,18 +139,20 @@ export function WorkspaceSwitcherBar({
       setDirLoaded(true);
       setDirError(ls.error ?? null);
     } catch (e) {
-      setDirError(e instanceof Error ? e.message : "读取目录失败");
+      run.apply(() => setDirError(e instanceof Error ? e.message : "读取目录失败"));
     } finally {
-      setDirLoading(false);
+      run.apply(() => setDirLoading(false));
     }
   }
 
   async function browseDir(path: string) {
-    if (!client) return;
+    const run = scope.beginChannel("browse");
+    if (!run) return;
     setDirLoading(true);
     setDirError(null);
     try {
-      const ls = await client.listHostDirectories(path, "", false);
+      const ls = await run.client.listHostDirectories(path, "", false);
+      if (!run.isCurrent()) return;
       const resolved = ls.currentPath || path;
       setListing(ls);
       setSelectedPath(resolved);
@@ -141,49 +162,54 @@ export function WorkspaceSwitcherBar({
         setWsName(tailFolderName(resolved));
       }
     } catch (e) {
-      setDirError(e instanceof Error ? e.message : "读取目录失败");
+      run.apply(() => setDirError(e instanceof Error ? e.message : "读取目录失败"));
     } finally {
-      setDirLoading(false);
+      run.apply(() => setDirLoading(false));
     }
   }
 
   async function handleCreateSubdir(folderName: string) {
-    if (!client) return;
+    if (dirCreating) return;
     const parent = listing.currentPath || selectedPath;
     if (!parent) return;
+    const run = scope.beginChannel("createDir");
+    if (!run) return;
     setDirCreating(true);
     setDirError(null);
     try {
-      const createdPath = await client.createHostDirectory(parent, folderName, "");
+      const createdPath = await run.client.createHostDirectory(parent, folderName, "");
+      if (!run.isCurrent()) return;
       if (createdPath) {
         await browseDir(createdPath);
       } else {
         setDirError("新建文件夹失败");
       }
     } catch (e) {
-      setDirError(e instanceof Error ? e.message : "新建文件夹失败");
+      run.apply(() => setDirError(e instanceof Error ? e.message : "新建文件夹失败"));
     } finally {
-      setDirCreating(false);
+      run.apply(() => setDirCreating(false));
     }
   }
 
   async function handleRefreshDir() {
-    if (!client) return;
+    const run = scope.beginChannel("browse");
+    if (!run) return;
     setDirLoading(true);
     setDirError(null);
     try {
       const [r, ls] = await Promise.all([
-        client.browseHostRoots(""),
-        client.listHostDirectories(listing.currentPath || selectedPath, "", false),
+        run.client.browseHostRoots(""),
+        run.client.listHostDirectories(listing.currentPath || selectedPath, "", false),
       ]);
+      if (!run.isCurrent()) return;
       setRoots(r);
       setListing(ls);
       setSelectedPath(ls.currentPath || selectedPath);
       setDirError(ls.error ?? null);
     } catch (e) {
-      setDirError(e instanceof Error ? e.message : "刷新目录失败");
+      run.apply(() => setDirError(e instanceof Error ? e.message : "刷新目录失败"));
     } finally {
-      setDirLoading(false);
+      run.apply(() => setDirLoading(false));
     }
   }
 
@@ -191,17 +217,21 @@ export function WorkspaceSwitcherBar({
     const cleanName = wsName.trim();
     const cleanPath = selectedPath.trim();
     if (!cleanName || !cleanPath || submittingWs) return;
+    const run = scope.beginChannel("submit");
+    if (!run) return;
     setSubmittingWs(true);
     setDirError(null);
     try {
       const err = await onCreateWorkspace(cleanName, cleanPath);
-      if (err) {
-        setDirError(err);
-      } else {
-        setCreateOpen(false);
-      }
+      run.apply(() => {
+        if (err) {
+          setDirError(err);
+        } else {
+          setCreateOpen(false);
+        }
+      });
     } finally {
-      setSubmittingWs(false);
+      run.apply(() => setSubmittingWs(false));
     }
   }
 
