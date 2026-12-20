@@ -116,6 +116,57 @@ impl RoundStreamApplier {
         });
     }
 
+    /// 为本步刚落入 `native_state_parts` 的最新 `server_state_anchor` 补齐 `createdAtMs` 与 `ancestorHash`，
+    /// 并剔除同回合更早步留下的旧锚点，确保落盘锚点与跨回合续传校验契约 100% 匹配。
+    pub fn stamp_latest_server_state_anchor(
+        &mut self,
+        created_at_ms: i64,
+        ancestor_hash: &str,
+    ) -> bool {
+        if created_at_ms <= 0 || ancestor_hash.is_empty() {
+            return false;
+        }
+        let Some(latest_idx) = self.native_state_parts.iter().rposition(|p| {
+            matches!(
+                p,
+                ChatMessagePart::NativeState { payload, .. }
+                    if payload
+                        .get("kind")
+                        .and_then(|v| v.as_str())
+                        .is_some_and(|k| k == "server_state_anchor")
+            )
+        }) else {
+            return false;
+        };
+        if let ChatMessagePart::NativeState { payload, .. } = &mut self.native_state_parts[latest_idx] {
+            if let Some(obj) = payload.as_object_mut() {
+                obj.insert("createdAtMs".to_string(), serde_json::json!(created_at_ms));
+                obj.insert(
+                    "ancestorHash".to_string(),
+                    serde_json::Value::String(ancestor_hash.to_string()),
+                );
+            }
+        }
+        let mut idx = 0usize;
+        self.native_state_parts.retain(|p| {
+            let keep = if idx == latest_idx {
+                true
+            } else {
+                !matches!(
+                    p,
+                    ChatMessagePart::NativeState { payload, .. }
+                        if payload
+                            .get("kind")
+                            .and_then(|v| v.as_str())
+                            .is_some_and(|k| k == "server_state_anchor")
+                )
+            };
+            idx += 1;
+            keep
+        });
+        true
+    }
+
     /// 把本步收到的 `NativeBlock` 尾插为持久化 `ChatMessagePart::NativeState`（零流式下标漂移，完整保活 Claude `display: "omitted"` 空文本签名块）。
     fn flush_step_native_states(&mut self) {
         if self.flushed_native_blocks_len >= self.native_blocks.len() {

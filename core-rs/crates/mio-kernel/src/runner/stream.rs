@@ -275,23 +275,31 @@ impl DbChatPorts {
             &self.model,
             &outgoing_messages,
         );
-        let server_state_resume = if disable_server_state || step > 0 {
-            None
+        let server_state_resume =
+            if !super::dialect_prep::should_attempt_server_state_resume(disable_server_state, step) {
+                None
+            } else {
+                let chain_snapshot = self
+                    .assembled_chain
+                    .lock()
+                    .map(|g| g.clone())
+                    .unwrap_or_default();
+                super::dialect_prep::try_resolve_server_state(
+                    &guarded_profile,
+                    &self.provider,
+                    &self.model,
+                    &chain_snapshot,
+                    &outgoing_messages,
+                    &tools,
+                    req_started_ms,
+                )
+            };
+        let anchor_prefix_ctx = if guarded_profile.supports_server_state
+            && guarded_profile.server_state_mode == mio_model::ServerStateMode::ChainedIfEligible
+        {
+            Some((outgoing_messages.clone(), tools.clone()))
         } else {
-            let chain_snapshot = self
-                .assembled_chain
-                .lock()
-                .map(|g| g.clone())
-                .unwrap_or_default();
-            super::dialect_prep::try_resolve_server_state(
-                &guarded_profile,
-                &self.provider,
-                &self.model,
-                &chain_snapshot,
-                &outgoing_messages,
-                &tools,
-                req_started_ms,
-            )
+            None
         };
         let req = ChatStreamRequest {
             messages: outgoing_messages,
@@ -564,7 +572,7 @@ impl DbChatPorts {
         }
 
         let (step_text, step_calls, step_usage_opt, assistant_msg, paused) = {
-            let guard = self.applier.lock().expect("applier lock poisoned");
+            let mut guard = self.applier.lock().expect("applier lock poisoned");
             let full_text = guard.text();
             let step_text = full_text
                 .get(prev_text_len..)
@@ -577,6 +585,14 @@ impl DbChatPorts {
                 .unwrap_or_default();
             let assistant_msg = guard
                 .build_step_assistant_message(step_calls.clone(), self.provider.thinking_passback);
+            if let Some((ref base_msgs, ref base_tools)) = anchor_prefix_ctx {
+                let hash = super::dialect_prep::compute_completed_prefix_hash(
+                    base_msgs,
+                    &assistant_msg,
+                    base_tools,
+                );
+                guard.stamp_latest_server_state_anchor(now_epoch_ms(), &hash);
+            }
             (step_text, step_calls, guard.step_usage(), assistant_msg, guard.paused())
         };
 
