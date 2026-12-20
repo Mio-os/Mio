@@ -67,17 +67,35 @@ pub fn inject_comfy_placeholders(workflow: &mut Value, vars: &HashMap<String, St
                     return;
                 }
             }
-            let mut next = s.clone();
-            for (k, v) in vars {
-                let token = format!("{{{{{k}}}}}");
-                if next.contains(&token) {
-                    next = next.replace(&token, v);
-                }
-            }
-            *s = next;
+            *s = substitute_placeholders_single_pass(s, vars);
         }
         _ => {}
     }
+}
+
+/// 单遍扫描 `{{key}}` 占位符替换，避免 `HashMap` 迭代顺序非确定性以及用户 `prompt` 内含 `{{seed}}` 等被二次注入。
+fn substitute_placeholders_single_pass(input: &str, vars: &HashMap<String, String>) -> String {
+    if !input.contains("{{") || vars.is_empty() {
+        return input.to_string();
+    }
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(open) = rest.find("{{") {
+        out.push_str(&rest[..open]);
+        let after_open = &rest[open + 2..];
+        if let Some(close) = after_open.find("}}") {
+            let key = &after_open[..close];
+            if let Some(val) = vars.get(key) {
+                out.push_str(val);
+                rest = &after_open[close + 2..];
+                continue;
+            }
+        }
+        out.push_str("{{");
+        rest = after_open;
+    }
+    out.push_str(rest);
+    out
 }
 
 /// 提交 ComfyUI 工作流到 `POST {base_url}/prompt`，返回 `prompt_id`（无鉴权便捷包装）。
@@ -209,7 +227,7 @@ async fn comfy_poll_history_with_limits(
         .json_capped(16 * 1024 * 1024)
         .await
         .map_err(LlmError::Protocol)?;
-    let Some(entry) = val.get(prompt_id) else {
+    let Some(entry) = val.get(trimmed_id) else {
         return Ok(ComfyPollResult {
             done: false,
             failed: false,
@@ -474,5 +492,23 @@ mod tests {
             .expect_err(".. prompt_id must be rejected");
         assert!(dot_err.to_string().contains("无效"));
         assert_eq!(encode_url_path_segment("../secret?k=1"), "..%2Fsecret%3Fk%3D1");
+
+        // 正例：带首尾空白的 prompt_id 与 URL 编码口路径一致，能查回对应条目
+        let trimmed_res = comfy_poll_history(&http, &base, "  many  ").await.unwrap();
+        assert!(trimmed_res.done && !trimmed_res.failed);
+        assert_eq!(trimmed_res.images.len(), MAX_COMFY_OUTPUT_IMAGES);
+    }
+
+    #[test]
+    fn inject_comfy_placeholders_is_single_pass_and_does_not_reinterpolate_values() {
+        let mut wf = json!({
+            "1": { "inputs": { "text": "prefix {{prompt}} suffix", "seed": "{{seed}}" } }
+        });
+        let mut vars = HashMap::new();
+        vars.insert("prompt".to_string(), "literal {{seed}} text".to_string());
+        vars.insert("seed".to_string(), "42".to_string());
+        inject_comfy_placeholders(&mut wf, &vars);
+        assert_eq!(wf["1"]["inputs"]["text"], "prefix literal {{seed}} text suffix");
+        assert_eq!(wf["1"]["inputs"]["seed"], 42);
     }
 }

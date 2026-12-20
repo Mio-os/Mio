@@ -22,6 +22,8 @@ use uuid::Uuid;
 const TTS_TIMEOUT: Duration = Duration::from_secs(60);
 /// TTS 语音下载字节硬上限（20 MiB，防恶意超大响应 OOM）。
 const MAX_TTS_AUDIO_BYTES: usize = 20 * 1024 * 1024;
+/// 流式 PCM 累计发射字节硬上限（64 MiB，防异常/恶意无限流耗尽内存或磁盘缓存）。
+pub(crate) const MAX_TTS_STREAM_PCM_BYTES: usize = 64 * 1024 * 1024;
 
 pub(crate) fn resolve_voice_url(
     provider: &Provider,
@@ -469,11 +471,16 @@ where
 {
     let mut carry_byte: Option<u8> = None;
     let mut any = false;
+    let mut total_bytes: usize = 0;
     while let Some(item) = stream.next().await {
         let chunk = item.map_err(|e| format!("OpenAI 兼容流式音频中断：{e}"))?;
         let slice = chunk.as_ref();
         if slice.is_empty() {
             continue;
+        }
+        total_bytes = total_bytes.saturating_add(slice.len());
+        if total_bytes > MAX_TTS_STREAM_PCM_BYTES {
+            return Err("OpenAI 兼容流式音频超过 64 MiB 安全上限".to_string());
         }
         let mut joined = Vec::with_capacity(slice.len() + usize::from(carry_byte.is_some()));
         if let Some(b) = carry_byte.take() {
