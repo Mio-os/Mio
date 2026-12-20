@@ -155,6 +155,8 @@ internal class ChatSessionManager(
         skin: com.mine.mio.feature.chat.pipeline.DisplaySkinHandle?,
     ) {
         if (sid.isBlank() || sid in deletedSessions) return
+        val startGen = selection.backendGeneration.value
+        val startEpoch = sessionEpochs[sid]
         val saved = savedScrolls[sid]
         val existing = cacheBySession[sid]
         val cache = existing ?: run {
@@ -165,9 +167,17 @@ internal class ChatSessionManager(
             )
             SessionCache.from(messageRepo.getWindow(sid, request)).also { loaded ->
                 prepare(sid, loaded)
-                if (sid !in deletedSessions) cacheBySession[sid] = loaded
+                if (selection.backendGeneration.value != startGen ||
+                    sid in deletedSessions ||
+                    sessionEpochs[sid] != startEpoch ||
+                    cacheBySession[sid] != null
+                ) {
+                    return
+                }
+                cacheBySession[sid] = loaded
             }
         }
+        if (selection.backendGeneration.value != startGen) return
         if ((markdownEnabled || skin?.scripts?.isNotEmpty() == true) && cache.messages.isNotEmpty()) {
             val range = com.mine.mio.feature.chat.pipeline.firstPreparedRange(cache.messages, saved)
             if (!range.isEmpty()) {
@@ -201,6 +211,7 @@ internal class ChatSessionManager(
     }
 
     private suspend fun runReloadLoop(sessionId: String) {
+        val myJob = currentCoroutineContext().job
         try {
             while (reloadDirty.remove(sessionId)) {
                 val batchWaiters = reloadWaiters.remove(sessionId).orEmpty()
@@ -223,10 +234,12 @@ internal class ChatSessionManager(
                 }
             }
         } finally {
-            reloadJobs.remove(sessionId)
-            // 极端竞态下若循环退出瞬间又收到新请求，立即续起避免 waiter 永久悬空。
-            if (sessionId in reloadDirty && reloadWaiters[sessionId]?.isNotEmpty() == true) {
-                reloadJobs[sessionId] = scope.launch { runReloadLoop(sessionId) }
+            // 仅当槽位仍指向自身协程时清理/续跑，防旧节点被取消协程误删新节点已挂起的 reloadJob。
+            if (reloadJobs[sessionId] === myJob) {
+                reloadJobs.remove(sessionId)
+                if (sessionId in reloadDirty && reloadWaiters[sessionId]?.isNotEmpty() == true) {
+                    reloadJobs[sessionId] = scope.launch { runReloadLoop(sessionId) }
+                }
             }
         }
     }
@@ -325,9 +338,17 @@ internal class ChatSessionManager(
         val current = cacheBySession[sid] ?: return
         if (current.newerCount == 0) return
         cancelPage()
+        val startGen = selection.backendGeneration.value
+        val jumpEpoch = nextEpoch(sid)
         val cache = SessionCache.from(messageRepo.getWindow(sid, TimelineWindowRequest()))
         prepare(sid, cache)
-        if (_uiState.value.sessionId != sid) return
+        if (selection.backendGeneration.value != startGen ||
+            sessionEpochs[sid] != jumpEpoch ||
+            sid in deletedSessions ||
+            _uiState.value.sessionId != sid
+        ) {
+            return
+        }
         cacheBySession[sid] = cache
         store.applyWindow(sid, cache)
     }

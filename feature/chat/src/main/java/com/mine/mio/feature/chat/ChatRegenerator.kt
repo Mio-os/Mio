@@ -27,6 +27,7 @@ internal class ChatRegenerator(
         // 单轨语义：首条用户消息前的纯开场白禁止重生成（直接左右切换即可）。
         val hasUser = view.hasOlder || view.messages.any { it.role == ChatRole.User }
         if (target.role == ChatRole.Assistant && !hasUser) return
+        val regenGen = selection.backendGeneration.value
         val replyId = UUID.randomUUID().toString()
         val replace = target.takeIf { it.role == ChatRole.Assistant }
         onTruncateCache(sid)
@@ -50,9 +51,13 @@ internal class ChatRegenerator(
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {
-                onError(error.message ?: "重新生成失败")
+                if (selection.backendGeneration.value == regenGen) {
+                    onError(error.message ?: "重新生成失败")
+                }
             } finally {
-                if (!accepted) store.rollbackRegenerate(sid, replyId)
+                if (!accepted && selection.backendGeneration.value == regenGen) {
+                    store.rollbackRegenerate(sid, replyId)
+                }
             }
         }
     }

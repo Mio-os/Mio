@@ -64,6 +64,7 @@ internal class ChatSendCoordinator(
         val modelId = request.newChat.modelId.ifBlank { null }
         val now = System.currentTimeMillis()
         val message = ChatMessage(request.messageId, ChatRole.User, parts, slotId = request.messageId, createdAt = now)
+        val sendGen = selection.backendGeneration.value
         sessions.cancelPage()
         if (!sid.isNullOrBlank()) sessions.sessionDrafts.remove(sid)
         // 只追用户行 + 置独立 PendingSend 回合态，不往消息表塞空壳假助手气泡。
@@ -76,6 +77,8 @@ internal class ChatSendCoordinator(
             } catch (e: Exception) {
                 SendChatResult.Rejected(e.message ?: "发送失败")
             }
+            // 发送在途发生节点热切：彻底丢弃旧节点回包，绝不污染新节点会话选择、草稿或错误横幅。
+            if (selection.backendGeneration.value != sendGen) return@launch
             when (result) {
                 is SendChatResult.Accepted -> {
                     if (sid == null) {
