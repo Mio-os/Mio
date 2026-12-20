@@ -123,7 +123,11 @@ async fn install_plugin(
                 .as_ref()
                 .map(|m| m.id.clone())
                 .unwrap_or_default();
-            state.kernel.reconcile_plugins();
+            if pid.is_empty() {
+                state.kernel.reconcile_plugins();
+            } else {
+                state.kernel.restart_plugin(&pid);
+            }
             state
                 .event_bus
                 .invalidate(invalidate_scopes::PLUGINS, Some(pid));

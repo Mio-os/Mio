@@ -61,8 +61,10 @@ struct CachedIsolate {
     /// 相对 `created_at` 的截止毫秒数（`u64::MAX` 表示无截止）；由 QuickJS 字节码循环直接检查，零线程依赖、永不饿死。
     deadline_rel_ms: Arc<AtomicU64>,
     abort_flag: Arc<AtomicBool>,
+    /// 单调驱逐标记（置 true 后永不复位）：防止等待 `exec_lock` 的并发调用在旧 Isolate 已被取消/超时/OOM/驱逐后清除 `abort_flag` 并继续在脏实例上执行。
+    evicted: AtomicBool,
     /// 每插件串行执行锁：同一插件内顺序执行防竞态，不同插件完全并行。
-    exec_lock: AsyncMutex<()>,
+    exec_lock: Arc<AsyncMutex<()>>,
 }
 
 /// 内嵌常驻 QuickJS 插件运行时池。
@@ -138,6 +140,7 @@ impl QuickJsPluginRuntime {
         let mut evicted = 0;
         for key in stale_keys {
             if let Some(old) = guard.remove(&key) {
+                old.evicted.store(true, Ordering::Release);
                 old.abort_flag.store(true, Ordering::Relaxed);
                 evicted += 1;
             }
@@ -158,6 +161,7 @@ impl QuickJsPluginRuntime {
         let mut evicted = 0;
         for key in idle_keys {
             if let Some(old) = guard.remove(&key) {
+                old.evicted.store(true, Ordering::Release);
                 old.abort_flag.store(true, Ordering::Relaxed);
                 evicted += 1;
             }
@@ -184,7 +188,19 @@ impl QuickJsPluginRuntime {
     pub fn evict(&self, plugin_id: &str) {
         if let Ok(mut guard) = self.isolates.lock() {
             if let Some(old) = guard.remove(plugin_id) {
+                old.evicted.store(true, Ordering::Release);
                 old.abort_flag.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+
+    /// 仅当缓存槽位仍指向同一 Isolate 实例时才驱逐，防止旧调用失败时误删并发重建的新 Isolate。
+    fn evict_if_same(&self, plugin_id: &str, target: &Arc<CachedIsolate>) {
+        target.evicted.store(true, Ordering::Release);
+        target.abort_flag.store(true, Ordering::Relaxed);
+        if let Ok(mut guard) = self.isolates.lock() {
+            if guard.get(plugin_id).is_some_and(|cur| Arc::ptr_eq(cur, target)) {
+                guard.remove(plugin_id);
             }
         }
     }
@@ -192,6 +208,7 @@ impl QuickJsPluginRuntime {
     pub fn evict_all(&self) {
         if let Ok(mut guard) = self.isolates.lock() {
             for (_, old) in guard.drain() {
+                old.evicted.store(true, Ordering::Release);
                 old.abort_flag.store(true, Ordering::Relaxed);
             }
         }
@@ -215,7 +232,10 @@ impl QuickJsPluginRuntime {
 
         if let Ok(guard) = self.isolates.lock() {
             if let Some(existing) = guard.get(plugin_id) {
-                if existing.fingerprint == fp && !existing.abort_flag.load(Ordering::Relaxed) {
+                if existing.fingerprint == fp
+                    && !existing.evicted.load(Ordering::Acquire)
+                    && !existing.abort_flag.load(Ordering::Relaxed)
+                {
                     existing.last_used_ms.store(now_ms, Ordering::Relaxed);
                     return Ok(Arc::clone(existing));
                 }
@@ -237,6 +257,7 @@ impl QuickJsPluginRuntime {
                     break;
                 };
                 if let Some(old) = guard.remove(&key) {
+                    old.evicted.store(true, Ordering::Release);
                     old.abort_flag.store(true, Ordering::Relaxed);
                 }
             }
@@ -410,7 +431,8 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
             last_used_ms: AtomicU64::new(self.now_rel_ms()),
             deadline_rel_ms,
             abort_flag,
-            exec_lock: AsyncMutex::new(()),
+            evicted: AtomicBool::new(false),
+            exec_lock: Arc::new(AsyncMutex::new(())),
         })
     }
 
@@ -458,24 +480,35 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
         }
         let timeout_ms = opts.timeout_ms.clamp(50, MAX_TIMEOUT_MS);
         let timeout = Duration::from_millis(timeout_ms);
-        let isolate = self
-            .get_or_create_isolate(
-                &opts.plugin_id,
-                script,
-                &opts.permissions,
-                timeout_ms,
-                &opts.cancel,
-            )
-            .await?;
-
-        let _serial_guard = tokio::select! {
-            guard = isolate.exec_lock.lock() => guard,
-            _ = opts.cancel.cancelled() => {
-                return Err("插件执行已取消".to_string());
+        let mut attempts = 0usize;
+        let (isolate, _serial_guard) = loop {
+            attempts += 1;
+            let iso = self
+                .get_or_create_isolate(
+                    &opts.plugin_id,
+                    script,
+                    &opts.permissions,
+                    timeout_ms,
+                    &opts.cancel,
+                )
+                .await?;
+            let guard = tokio::select! {
+                guard = Arc::clone(&iso.exec_lock).lock_owned() => guard,
+                _ = opts.cancel.cancelled() => {
+                    return Err("插件执行已取消".to_string());
+                }
+                _ = tokio::time::sleep(timeout) => {
+                    return Err(format!("插件执行超时（>{}ms）", opts.timeout_ms));
+                }
+            };
+            if iso.evicted.load(Ordering::Acquire) {
+                drop(guard);
+                if attempts >= 3 {
+                    return Err("插件运行实例正在重建，请稍后重试".to_string());
+                }
+                continue;
             }
-            _ = tokio::time::sleep(timeout) => {
-                return Err(format!("插件执行超时（>{}ms）", opts.timeout_ms));
-            }
+            break (iso, guard);
         };
         isolate.abort_flag.store(false, Ordering::Relaxed);
 
@@ -579,13 +612,15 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
             .store(self.now_rel_ms(), Ordering::Relaxed);
 
         if cancelled.load(Ordering::Relaxed) {
+            isolate.evicted.store(true, Ordering::Release);
             drop(_serial_guard);
-            self.evict(&opts.plugin_id);
+            self.evict_if_same(&opts.plugin_id, &isolate);
             return Err("插件执行已取消".to_string());
         }
         if timed_out_flag || (result.is_err() && hit_deadline) {
+            isolate.evicted.store(true, Ordering::Release);
             drop(_serial_guard);
-            self.evict(&opts.plugin_id);
+            self.evict_if_same(&opts.plugin_id, &isolate);
             return Err(format!("插件执行超时（>{}ms）", opts.timeout_ms));
         }
 
@@ -593,8 +628,9 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
             Ok(s) => s,
             Err(e) => {
                 // OOM / 引擎级中断后驱逐旧 Isolate，保障下次调用干净重建
+                isolate.evicted.store(true, Ordering::Release);
                 drop(_serial_guard);
-                self.evict(&opts.plugin_id);
+                self.evict_if_same(&opts.plugin_id, &isolate);
                 return Err(e);
             }
         };
@@ -616,8 +652,9 @@ globalThis.__mio_builtin_globals = __mio_builtin_globals;
             if err.to_ascii_lowercase().contains("out of memory")
                 || err.to_ascii_lowercase().contains("interrupted")
             {
+                isolate.evicted.store(true, Ordering::Release);
                 drop(_serial_guard);
-                self.evict(&opts.plugin_id);
+                self.evict_if_same(&opts.plugin_id, &isolate);
             }
             Err(err)
         }
@@ -962,5 +999,45 @@ mod pool_tests {
             .await
             .expect("narrow http call must succeed with updated perms");
         assert_eq!(out_narrow, "http:only.example.com");
+    }
+
+    #[tokio::test]
+    async fn queued_caller_rebuilds_fresh_isolate_after_previous_call_timeout_eviction() {
+        let dir = std::env::temp_dir().join(format!("mio-qjs-evict-race-{}", uuid::Uuid::new_v4()));
+        let rt = QuickJsPluginRuntime::standalone(&dir);
+        let script = r#"
+            globalThis.__poisoned = false;
+            module.exports = {
+                hang: () => { globalThis.__poisoned = true; while (true) {} },
+                check: () => (globalThis.__poisoned ? "POISONED" : "CLEAN")
+            };
+        "#;
+        let args = Map::new();
+        // 先预热 Isolate，确保两个并发调用拿到同一个初始 Arc<CachedIsolate>
+        let warm = rt
+            .invoke_script_handler(script, "check", &args, &json!({}), &PluginInvokeOptions::basic("race-p", vec![]))
+            .await
+            .unwrap();
+        assert_eq!(warm, "CLEAN");
+
+        let rt1 = rt.clone();
+        let rt2 = rt.clone();
+        let mut hang_opts = PluginInvokeOptions::basic("race-p", vec![]);
+        hang_opts.timeout_ms = 120;
+        let check_opts = PluginInvokeOptions::basic("race-p", vec![]);
+
+        let h1 = tokio::spawn(async move {
+            rt1.invoke_script_handler(script, "hang", &Map::new(), &json!({}), &hang_opts).await
+        });
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let h2 = tokio::spawn(async move {
+            rt2.invoke_script_handler(script, "check", &Map::new(), &json!({}), &check_opts).await
+        });
+
+        let err1 = h1.await.unwrap().expect_err("hang call must time out");
+        assert!(err1.contains("超时"), "got: {err1}");
+        let res2 = h2.await.unwrap().expect("queued call must rebuild cleanly instead of reusing poisoned isolate");
+        assert_eq!(res2, "CLEAN", "queued waiter must never run on an evicted/poisoned isolate");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

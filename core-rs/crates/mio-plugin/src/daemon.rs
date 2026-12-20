@@ -113,6 +113,40 @@ struct RunningPluginWorker {
     event_tx: mpsc::Sender<PluginSignalEvent>,
     permissions: Vec<String>,
     subscriptions: Vec<String>,
+    worker_fingerprint: String,
+}
+
+fn compute_worker_fingerprint(plugin: &InstalledPluginDto, spec: &PluginRuntimeSpec) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(plugin.dir_path.as_bytes());
+    h.update(b"\0");
+    h.update(plugin.script.as_bytes());
+    h.update(b"\0");
+    if let Some(ref m) = plugin.manifest {
+        h.update(m.entry.as_bytes());
+        h.update(b"\0");
+        let mut perms = m.permissions.clone();
+        perms.sort();
+        for p in perms {
+            h.update(p.as_bytes());
+            h.update(b",");
+        }
+    }
+    h.update(b"\0");
+    for opt in [&spec.on_start, &spec.on_poll, &spec.on_event] {
+        if let Some(s) = opt {
+            h.update(s.as_bytes());
+        }
+        h.update(b"\0");
+    }
+    h.update(spec.poll_interval_ms.unwrap_or(0).to_le_bytes());
+    h.update(b"\0");
+    for ev in &spec.events {
+        h.update(ev.as_bytes());
+        h.update(b",");
+    }
+    format!("{:x}", h.finalize())
 }
 
 /// 插件后台守护与事件队列总控器。
@@ -276,13 +310,22 @@ impl PluginDaemonRunner {
         }
 
         for (pid, (plugin, spec)) in desired {
-            let already_running = self
+            let next_fp = compute_worker_fingerprint(&plugin, &spec);
+            let existing_fp = self
                 .workers
                 .lock()
                 .expect("plugin daemon lock poisoned")
-                .contains_key(&pid);
-            if !already_running {
-                self.start_plugin(plugin, spec);
+                .get(&pid)
+                .map(|w| w.worker_fingerprint.clone());
+            match existing_fp {
+                Some(cur_fp) if cur_fp == next_fp => {}
+                Some(_) => {
+                    self.stop_plugin(&pid);
+                    self.start_plugin(plugin, spec, next_fp);
+                }
+                None => {
+                    self.start_plugin(plugin, spec, next_fp);
+                }
             }
         }
     }
@@ -317,7 +360,12 @@ impl PluginDaemonRunner {
         }
     }
 
-    fn start_plugin(&self, plugin: InstalledPluginDto, spec: PluginRuntimeSpec) {
+    fn start_plugin(
+        &self,
+        plugin: InstalledPluginDto,
+        spec: PluginRuntimeSpec,
+        worker_fingerprint: String,
+    ) {
         let Some(manifest) = plugin.manifest.clone() else {
             return;
         };
@@ -337,6 +385,7 @@ impl PluginDaemonRunner {
                     event_tx,
                     permissions: perms.clone(),
                     subscriptions: spec.events.clone(),
+                    worker_fingerprint,
                 },
             );
         }
@@ -462,5 +511,76 @@ impl PluginDaemonRunner {
                 }
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod daemon_reconcile_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn reconcile_restarts_running_worker_when_permissions_or_subscriptions_change() {
+        let base = std::env::temp_dir().join(format!("mio-daemon-reconcile-{}", uuid::Uuid::new_v4()));
+        let plugins_root = base.join("plugins");
+        let pdir = plugins_root.join("reconcile-demo");
+        let ns_dir = pdir.join(mio_model::MIO_PLUGIN_NAMESPACE);
+        std::fs::create_dir_all(&ns_dir).unwrap();
+        std::fs::write(
+            pdir.join("plugin.json"),
+            json!({
+                "$schema": mio_model::AGENT_PLUGINS_SCHEMA_V1,
+                "name": "Reconcile Demo",
+                "version": "1.0.0"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let write_ext = |perms: &[&str], events: &[&str]| {
+            std::fs::write(
+                ns_dir.join("extension.json"),
+                json!({
+                    "id": "reconcile-demo",
+                    "entry": "main.js",
+                    "permissions": perms,
+                    "runtime": {
+                        "onEvent": "onEvent",
+                        "events": events
+                    }
+                })
+                .to_string(),
+            )
+            .unwrap();
+        };
+        std::fs::write(ns_dir.join("main.js"), "module.exports = { onEvent: () => 'ok' };").unwrap();
+        write_ext(&["runtime", "messages.read"], &["turn.*"]);
+
+        let store = Arc::new(PluginStore::open(&plugins_root));
+        let rt = QuickJsPluginRuntime::standalone(&base);
+        let ws = PluginWebSocketHub::new();
+        let daemon = PluginDaemonRunner::new(store, rt, ws);
+
+        daemon.reconcile();
+        {
+            let guard = daemon.workers.lock().unwrap();
+            let w = guard.get("reconcile-demo").expect("worker must start");
+            assert!(w.permissions.iter().any(|p| p == "messages.read"));
+            assert_eq!(w.subscriptions, vec!["turn.*".to_string()]);
+        }
+
+        // 热升级降权：撤回 messages.read 并修改订阅列表，调用 reconcile 必须重启 worker 立刻生效
+        write_ext(&["runtime"], &["custom.ping"]);
+        daemon.reconcile();
+        {
+            let guard = daemon.workers.lock().unwrap();
+            let w = guard.get("reconcile-demo").expect("worker must restart");
+            assert!(
+                !w.permissions.iter().any(|p| p == "messages.read"),
+                "revoked permission must not survive hot upgrade reconcile"
+            );
+            assert_eq!(w.subscriptions, vec!["custom.ping".to_string()]);
+        }
+
+        daemon.stop_all();
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
