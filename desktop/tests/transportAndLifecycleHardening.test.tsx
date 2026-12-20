@@ -175,9 +175,13 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
         // intentionally never closes to simulate half-open dead TCP socket
       },
     });
-    // 2nd conn: must send Last-Event-ID: 10; server simulates restart with seq=1 -> must synthesize invalidate(all) before seq=1!
+    // 2nd conn: must send Last-Event-ID: 10; server simulates restart with seq=1 -> must synthesize invalidate(all) before seq=1 and reset lastSeq to 1 (not stuck at 10)!
     const restartedStream = makeStream([
       'id: 1\ndata: {"seq":1,"timestampMs":3,"event":{"type":"invalidate","scope":"sessions"}}\n\n',
+    ]);
+    // 3rd conn: must send Last-Event-ID: 1 (proving lastSeq was reset on rollback, not stuck at 10)
+    const resumedAfterRestartStream = makeStream([
+      'id: 2\ndata: {"seq":2,"timestampMs":4,"event":{"type":"invalidate","scope":"sessions"}}\n\n',
     ]);
 
     vi.spyOn(globalThis, "fetch")
@@ -188,6 +192,10 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
       .mockImplementationOnce(async (_url, init) => {
         seenLastEventIds.push((init?.headers as Record<string, string> | undefined)?.["Last-Event-ID"]);
         return { ok: true, status: 200, body: restartedStream } as unknown as Response;
+      })
+      .mockImplementationOnce(async (_url, init) => {
+        seenLastEventIds.push((init?.headers as Record<string, string> | undefined)?.["Last-Event-ID"]);
+        return { ok: true, status: 200, body: resumedAfterRestartStream } as unknown as Response;
       });
 
     const transport = new HttpTransport("http://127.0.0.1:8765", "tok", {
@@ -198,15 +206,15 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
       "/events",
       (env) => {
         events.push(env);
-        if (env.seq === 1) {
+        if (env.seq === 2) {
           unsub?.();
         }
       },
       (err) => errors.push(err.message),
     );
 
-    await waitFor(() => expect(events.some((e) => e.seq === 1)).toBe(true), { timeout: 3000 });
-    expect(seenLastEventIds).toEqual([undefined, "10"]);
+    await waitFor(() => expect(events.some((e) => e.seq === 2)).toBe(true), { timeout: 5000 });
+    expect(seenLastEventIds).toEqual([undefined, "10", "1"]);
     expect(errors.some((m) => m.includes("超时"))).toBe(true);
     const invIdx = events.findIndex((e) => e.event.type === "invalidate" && e.event.scope === "all");
     const seq1Idx = events.findIndex((e) => e.seq === 1);

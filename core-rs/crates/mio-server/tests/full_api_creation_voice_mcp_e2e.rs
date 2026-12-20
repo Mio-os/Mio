@@ -14,6 +14,8 @@ use serde_json::{json, Value};
 use std::time::Duration;
 use tokio::net::TcpListener;
 
+const SAMPLE_MP4_BYTES: &[u8] = b"\x00\x00\x00\x14ftypisom\x00\x00\x02\x00isom";
+
 async fn spawn_mock_creation_server() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -84,7 +86,12 @@ async fn spawn_mock_creation_server() -> String {
         )
         .route(
             "/dl/sample.mp4",
-            get(|| async { ([(axum::http::header::CONTENT_TYPE, "video/mp4")], b"FAKE_MP4_DATA".to_vec()) }),
+            get(|| async {
+                (
+                    [(axum::http::header::CONTENT_TYPE, "video/mp4")],
+                    SAMPLE_MP4_BYTES.to_vec(),
+                )
+            }),
         );
 
     tokio::spawn(async move {
@@ -445,7 +452,7 @@ async fn full_api_creation_voice_and_mcp_runtime_on_fresh_db() {
         .send_raw(Method::GET, &format!("/api/v1/creation/videos/{vid}/file"), None, &[])
         .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(vbytes, b"FAKE_MP4_DATA");
+    assert_eq!(vbytes, SAMPLE_MP4_BYTES);
 
     // 验证视频文件直链 200 OK 与 206 Partial Content 均输出 nosniff + sandbox CSP
     let v_ok_resp = tower::ServiceExt::oneshot(
