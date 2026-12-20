@@ -157,6 +157,63 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
     });
   });
 
+  it("subscribeSse preserves monotonic lastSeq across seq=0 events, synthesizes invalidate(all) on seq rollback, and recovers hung streams via idle timeout", async () => {
+    const events: ServerEventEnvelope[] = [];
+    const seenLastEventIds: Array<string | undefined> = [];
+    const errors: string[] = [];
+
+    // 1st conn: receives seq=10, then synthetic seq=0 event (must NOT regress lastSeq), then hangs silently -> idle timeout!
+    const hungStream = new ReadableStream<Uint8Array>({
+      start(ctrl) {
+        const enc = new TextEncoder();
+        ctrl.enqueue(
+          enc.encode(
+            'id: 10\ndata: {"seq":10,"timestampMs":1,"event":{"type":"invalidate","scope":"sessions"}}\n\n' +
+              'data: {"seq":0,"timestampMs":2,"event":{"type":"display_stats","sessionId":"s1","usage":{},"stats":{}}}\n\n',
+          ),
+        );
+        // intentionally never closes to simulate half-open dead TCP socket
+      },
+    });
+    // 2nd conn: must send Last-Event-ID: 10; server simulates restart with seq=1 -> must synthesize invalidate(all) before seq=1!
+    const restartedStream = makeStream([
+      'id: 1\ndata: {"seq":1,"timestampMs":3,"event":{"type":"invalidate","scope":"sessions"}}\n\n',
+    ]);
+
+    vi.spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async (_url, init) => {
+        seenLastEventIds.push((init?.headers as Record<string, string> | undefined)?.["Last-Event-ID"]);
+        return { ok: true, status: 200, body: hungStream } as unknown as Response;
+      })
+      .mockImplementationOnce(async (_url, init) => {
+        seenLastEventIds.push((init?.headers as Record<string, string> | undefined)?.["Last-Event-ID"]);
+        return { ok: true, status: 200, body: restartedStream } as unknown as Response;
+      });
+
+    const transport = new HttpTransport("http://127.0.0.1:8765", "tok", {
+      sseIdleTimeoutMs: 60,
+    });
+    let unsub: (() => void) | null = null;
+    unsub = transport.subscribeSse(
+      "/events",
+      (env) => {
+        events.push(env);
+        if (env.seq === 1) {
+          unsub?.();
+        }
+      },
+      (err) => errors.push(err.message),
+    );
+
+    await waitFor(() => expect(events.some((e) => e.seq === 1)).toBe(true), { timeout: 3000 });
+    expect(seenLastEventIds).toEqual([undefined, "10"]);
+    expect(errors.some((m) => m.includes("超时"))).toBe(true);
+    const invIdx = events.findIndex((e) => e.event.type === "invalidate" && e.event.scope === "all");
+    const seq1Idx = events.findIndex((e) => e.seq === 1);
+    expect(invIdx).toBeGreaterThanOrEqual(0);
+    expect(invIdx).toBeLessThan(seq1Idx);
+  });
+
   it("assistantAvatar discards in-flight blob and avoids ObjectURL leak after purgeAssistantAvatarCache", async () => {
     let resolveBlob!: (blob: Blob) => void;
     const blobPromise = new Promise<Blob>((r) => {
