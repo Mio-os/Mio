@@ -205,6 +205,10 @@ sealed interface PartPatch {
     data class AppendThinking(val index: Int, val delta: String, val finishedAt: Long? = null) : PartPatch
 
     @Serializable
+    @SerialName("append_tool_arguments")
+    data class AppendToolArguments(val index: Int, val delta: String) : PartPatch
+
+    @Serializable
     @SerialName("append_part")
     data class AppendPart(val part: ChatMessagePart) : PartPatch
 

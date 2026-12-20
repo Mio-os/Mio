@@ -109,6 +109,18 @@
       "CANCELLED",
       "INTERRUPTED"
     ],
+    "toolCallStatus": [
+      "STREAMING_ARGS",
+      "AWAITING_APPROVAL",
+      "RUNNING",
+      "BACKGROUNDED",
+      "SUCCEEDED",
+      "FAILED",
+      "TIMED_OUT",
+      "CANCELLED",
+      "DENIED",
+      "INTERRUPTED"
+    ],
     "runSource": [
       "USER",
       "SCHEDULE",

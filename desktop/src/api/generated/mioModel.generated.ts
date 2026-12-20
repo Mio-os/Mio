@@ -17,11 +17,24 @@ export type ChatRole = "User" | "Assistant";
 // Source: core-rs/crates/mio-model/src/chat.rs:53
 export type ReceiptPlacement = "SAME_RUN" | "NEW_RUN";
 
+// Source: core-rs/crates/mio-model/src/chat.rs:64
+export type ToolCallStatus =
+  | "STREAMING_ARGS"
+  | "AWAITING_APPROVAL"
+  | "RUNNING"
+  | "BACKGROUNDED"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "TIMED_OUT"
+  | "CANCELLED"
+  | "DENIED"
+  | "INTERRUPTED";
+
 // Source: core-rs/crates/mio-model/src/chat.rs:80
 export type ChatMessagePart =
   | { type: "thinking"; content: string; createdAt: number; finishedAt?: number | null; signature?: string | null }
   | { type: "text"; content: string }
-  | { type: "tool"; name: string; content: string; arguments: string; running: boolean; toolCallId?: string | null; thoughtSignature?: string | null }
+  | { type: "tool"; name: string; content: string; arguments: string; running: boolean; status?: ToolCallStatus | null; jobId?: string | null; toolCallId?: string | null; thoughtSignature?: string | null }
   | { type: "image"; url: string }
   | { type: "document"; url: string; fileName: string }
   | { type: "summary"; content: string; foldedFromId: string; foldedToId: string; createdAt: number }
@@ -1631,6 +1644,7 @@ export interface HostDirectoryCreateDtoInput {
 export type PartPatch =
   | { type: "append_text"; index: number; delta: string }
   | { type: "append_thinking"; index: number; delta: string; finishedAt?: number | null }
+  | { type: "append_tool_arguments"; index: number; delta: string }
   | { type: "append_part"; part: ChatMessagePart }
   | { type: "replace_part"; index: number; part: ChatMessagePart }
   | { type: "reset"; parts: ChatMessagePart[] };

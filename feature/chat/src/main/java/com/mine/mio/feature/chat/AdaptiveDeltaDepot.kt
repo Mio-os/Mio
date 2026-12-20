@@ -245,6 +245,22 @@ internal class AdaptiveDeltaDepot(
                     entry.arrivalSinceLastTick += op.delta.length
                 }
             }
+            is PartDelta.AppendToolArguments -> {
+                entry.lastTailThinking = false
+                if (op.delta.isEmpty()) return
+                val tail = entry.backlog.lastOrNull()
+                if (tail is QueuedOp.Structural &&
+                    tail.op is PartDelta.AppendToolArguments &&
+                    tail.op.index == op.index
+                ) {
+                    entry.backlog.removeLast()
+                    entry.backlog.addLast(
+                        QueuedOp.Structural(PartDelta.AppendToolArguments(op.index, tail.op.delta + op.delta)),
+                    )
+                } else {
+                    entry.backlog.addLast(QueuedOp.Structural(op))
+                }
+            }
         }
     }
 

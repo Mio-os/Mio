@@ -56,6 +56,16 @@ export function applyPartPatches(
         }
         break;
       }
+      case "append_tool_arguments": {
+        const target = next[op.index];
+        if (target && target.type === "tool") {
+          next[op.index] = {
+            ...target,
+            arguments: `${target.arguments}${op.delta}`,
+          };
+        }
+        break;
+      }
     }
   }
 

@@ -43,6 +43,7 @@ pub(super) struct DbChatPorts {
     pub provider: Provider,
     pub card: PipelineCard,
     pub preset: Option<TavernPreset>,
+    pub processes: Arc<mio_tools::ProcessManager>,
     pub tools: Arc<ToolRegistry>,
     pub tool_reveal: ToolRevealRegistry,
     pub context_views: ContextViewStore,
@@ -381,6 +382,8 @@ impl AgentPorts for DbChatPorts {
             )
         };
         let finished_at = Some(now_epoch_ms());
+        let mut parts = parts;
+        crate::bg_receipts::reconcile_background_tool_parts(&self.processes, &mut parts);
         let seg_id = self.active_reply_id();
         let next_reply_id = Uuid::new_v4().to_string();
         let db = self.db.clone();
@@ -537,6 +540,9 @@ impl AgentPorts for DbChatPorts {
             )
         };
         let finished_at = Some(now_epoch_ms());
+        let mut parts = parts;
+        crate::bg_receipts::reconcile_background_tool_parts(&self.processes, &mut parts);
+        let parts_post_check = parts.clone();
         let db = self.db.clone();
         let sid = self.spec.session_id.clone();
         let rid = self.active_reply_id();
@@ -597,6 +603,14 @@ impl AgentPorts for DbChatPorts {
             message: Some(saved),
             versions: Some(versions),
         });
+        crate::bg_receipts::reconcile_persisted_background_tools(
+            &self.db,
+            &self.processes,
+            &self.events_tx,
+            &self.spec.session_id,
+            &parts_post_check,
+        )
+        .await;
         Ok(())
     }
     async fn on_doom_loop(
@@ -726,6 +740,7 @@ mod tests {
             },
             card: mio_prompt::PipelineCard::default(),
             preset: None,
+            processes: kernel.processes.clone(),
             tools: kernel.tools().clone(),
             tool_reveal: kernel.tool_reveal().clone(),
             context_views: kernel.context_views().clone(),

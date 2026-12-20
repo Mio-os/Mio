@@ -69,8 +69,18 @@ object PartPatchCodec {
                     finishedAt = incoming.finishedAt ?: last.finishedAt,
                 )
             }
+            last is PartPatch.AppendToolArguments && incoming is PartPatch.AppendToolArguments && last.index == incoming.index -> {
+                acc[acc.lastIndex] = PartPatch.AppendToolArguments(last.index, last.delta + incoming.delta)
+            }
             last is PartPatch.ReplacePart && incoming is PartPatch.ReplacePart && last.index == incoming.index -> {
                 acc[acc.lastIndex] = incoming
+            }
+            last is PartPatch.ReplacePart && incoming is PartPatch.AppendToolArguments &&
+                last.index == incoming.index && last.part is ChatMessagePart.Tool -> {
+                acc[acc.lastIndex] = PartPatch.ReplacePart(
+                    last.index,
+                    last.part.copy(arguments = last.part.arguments + incoming.delta),
+                )
             }
             last is PartPatch.ReplacePart && incoming is PartPatch.AppendText &&
                 last.index == incoming.index && last.part is ChatMessagePart.Text -> {
@@ -104,6 +114,17 @@ object PartPatchCodec {
                 delta = newPart.content.substring(oldPart.content.length),
                 finishedAt = newPart.finishedAt.takeIf { it != oldPart.finishedAt },
             )
+        oldPart is ChatMessagePart.Tool && newPart is ChatMessagePart.Tool &&
+            oldPart.name == newPart.name &&
+            oldPart.content == newPart.content &&
+            oldPart.running == newPart.running &&
+            oldPart.status == newPart.status &&
+            oldPart.jobId == newPart.jobId &&
+            oldPart.toolCallId == newPart.toolCallId &&
+            oldPart.thoughtSignature == newPart.thoughtSignature &&
+            newPart.arguments.startsWith(oldPart.arguments) &&
+            newPart.arguments.length > oldPart.arguments.length ->
+            PartPatch.AppendToolArguments(index, newPart.arguments.substring(oldPart.arguments.length))
         else -> PartPatch.ReplacePart(index, newPart)
     }
 
@@ -116,6 +137,7 @@ object PartPatchCodec {
             is com.mine.mio.core.model.PartDelta.ReplacePart -> PartPatch.ReplacePart(op.index, op.part)
             is com.mine.mio.core.model.PartDelta.AppendText -> PartPatch.AppendText(op.index, op.delta)
             is com.mine.mio.core.model.PartDelta.AppendThinking -> PartPatch.AppendThinking(op.index, op.delta, op.finishedAt)
+            is com.mine.mio.core.model.PartDelta.AppendToolArguments -> PartPatch.AppendToolArguments(op.index, op.delta)
         }
     }
 
@@ -126,6 +148,7 @@ object PartPatchCodec {
             is PartPatch.ReplacePart -> com.mine.mio.core.model.PartDelta.ReplacePart(op.index, op.part)
             is PartPatch.AppendText -> com.mine.mio.core.model.PartDelta.AppendText(op.index, op.delta)
             is PartPatch.AppendThinking -> com.mine.mio.core.model.PartDelta.AppendThinking(op.index, op.delta, op.finishedAt)
+            is PartPatch.AppendToolArguments -> com.mine.mio.core.model.PartDelta.AppendToolArguments(op.index, op.delta)
         }
     }
 }

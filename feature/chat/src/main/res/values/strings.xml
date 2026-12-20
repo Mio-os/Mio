@@ -358,4 +358,21 @@
     <string name="drawer_workspace_delete_message">仅移除工作区「%1$s」的登记与工作区记忆，不会删除磁盘上的目录与文件。</string>
     <string name="drawer_empty">暂无</string>
     <string name="chat_inject_assistant_pick">选择助手</string>
+    <string name="chat_tool_status_streaming_args">正在准备参数…</string>
+    <string name="chat_tool_status_streaming_args_bytes">正在准备参数 · %1$s</string>
+    <string name="chat_tool_status_awaiting_approval">等待审批</string>
+    <string name="chat_tool_status_running">执行中</string>
+    <string name="chat_tool_status_backgrounded">后台运行中</string>
+    <string name="chat_tool_status_failed">失败</string>
+    <string name="chat_tool_status_timed_out">超时</string>
+    <string name="chat_tool_status_cancelled">已取消</string>
+    <string name="chat_tool_status_denied">已拒绝</string>
+    <string name="chat_tool_status_interrupted">已中断</string>
+    <string name="chat_tool_interrupted_hint">参数生成中途中断，该工具未执行（已保留已生成入参供排查）。</string>
+    <string name="chat_tool_background_job_hint">后台作业 %1$s · 完成后自动回传结果</string>
+    <string name="chat_process_tooling_streaming">正在准备 %1$s 参数…</string>
+    <string name="chat_process_tooling_streaming_bytes">正在准备 %1$s 参数 · %2$s</string>
+    <string name="chat_process_tooling_approval">等待确认 %1$s…</string>
+    <string name="chat_process_pill_tooling_streaming">准备 %1$s…</string>
+    <string name="chat_process_pill_tooling_approval">待确认 %1$s</string>
 </resources>

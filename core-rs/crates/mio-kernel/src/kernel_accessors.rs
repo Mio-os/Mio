@@ -380,6 +380,7 @@ impl AgentKernel {
             self.runs.clone(),
             std::sync::Arc::downgrade(&self.sessions),
             idle_ttl,
+            self.processes.clone(),
             self.tools.clone(),
             self.tool_reveal.clone(),
             self.context_views.clone(),

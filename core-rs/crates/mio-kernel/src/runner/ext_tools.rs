@@ -678,6 +678,7 @@ mod mcp_kill_switch_tests {
             },
             card: mio_prompt::PipelineCard::default(),
             preset: None,
+            processes: kernel.processes.clone(),
             tools: kernel.tools().clone(),
             tool_reveal: kernel.tool_reveal().clone(),
             context_views: kernel.context_views().clone(),

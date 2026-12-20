@@ -142,4 +142,40 @@ class PartPatchCodecTest {
             "Delta 总字节($deltaBytes) 应低于全量快照($fullBytes) 的 5%",
         )
     }
+
+    @Test
+    fun streamsToolArgumentsIncrementallyAndRoundTripsExplicitStatusAndJobId() {
+        val t0 = ChatMessagePart.Tool(
+            name = "workenv_write_file",
+            arguments = "{\"path\":",
+            running = true,
+            status = com.mine.mio.core.model.ToolCallStatus.STREAMING_ARGS,
+            toolCallId = "call-stream-1",
+        )
+        val t1 = t0.copy(arguments = "{\"path\":\"a.txt\"}")
+        val ops = PartPatchCodec.compute(listOf(t0), listOf(t1))
+        assertEquals(listOf(PartPatch.AppendToolArguments(0, "\"a.txt\"}")), ops)
+
+        val merged = PartPatchCodec.merge(
+            listOf(PartPatch.AppendToolArguments(0, "\"a.")),
+            listOf(PartPatch.AppendToolArguments(0, "txt\"}")),
+        )
+        assertEquals(listOf(PartPatch.AppendToolArguments(0, "\"a.txt\"}")), merged)
+        assertEquals(listOf(t1), replay(listOf(t0), merged))
+
+        val evt = ServerEvent.DisplayPartsDelta("s1", "r1", 1L, 2L, ops)
+        val wire = ServerProtocol.json.encodeToString(ServerEvent.serializer(), evt)
+        assertTrue(wire.contains("\"append_tool_arguments\""), "wire=$wire")
+        val decoded = ServerProtocol.json.decodeFromString(ServerEvent.serializer(), wire) as ServerEvent.DisplayPartsDelta
+        assertEquals(ops, decoded.ops)
+
+        val bg = t1.copy(
+            status = com.mine.mio.core.model.ToolCallStatus.BACKGROUNDED,
+            jobId = "proc_abc123",
+        )
+        val bgWire = ServerProtocol.json.encodeToString(ChatMessagePart.serializer(), bg)
+        assertTrue(bgWire.contains("\"BACKGROUNDED\""), "bgWire=$bgWire")
+        assertTrue(bgWire.contains("\"proc_abc123\""), "bgWire=$bgWire")
+        assertEquals(bg, ServerProtocol.json.decodeFromString(ChatMessagePart.serializer(), bgWire))
+    }
 }
