@@ -11,6 +11,8 @@ export { extractApiErrorMessage, MioApiError, type MioApiErrorMeta };
 
 const DEV_PROXY_PREFIX = "/__mio_proxy";
 const MAX_SSE_BUFFER_CHARS = 8 * 1024 * 1024;
+/** 对齐 Android OkHttp sseClient 45s 空闲读超时（服务端 15s 心跳，超 45s 无字节视为半开死连接触发重连）。 */
+const DEFAULT_SSE_IDLE_TIMEOUT_MS = 45_000;
 
 type UnauthorizedListener = () => void;
 let unauthorizedListener: UnauthorizedListener | null = null;
@@ -36,10 +38,15 @@ function isSameOriginUrl(url: string): boolean {
 export class HttpTransport {
   readonly baseUrl: string;
   private readonly token: string;
+  private readonly sseIdleTimeoutMs: number;
 
-  constructor(baseUrl: string, token: string) {
+  constructor(baseUrl: string, token: string, opts?: { sseIdleTimeoutMs?: number }) {
     this.baseUrl = baseUrl.trim().replace(/\/+$/, "");
     this.token = token.trim();
+    this.sseIdleTimeoutMs =
+      opts?.sseIdleTimeoutMs && opts.sseIdleTimeoutMs > 0
+        ? opts.sseIdleTimeoutMs
+        : DEFAULT_SSE_IDLE_TIMEOUT_MS;
   }
 
   private shouldUseDevProxy(): boolean {
@@ -194,9 +201,15 @@ export class HttpTransport {
     (async () => {
       while (!controller.signal.aborted) {
         let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+        const resumeState: SseResumeState = {
+          lastSeq,
+          pendingResume: hadConnectedOnce && lastSeq > 0 ? lastSeq : null,
+        };
         try {
           const headers = this.headers(true, undefined, "text/event-stream");
-          if (lastSeq > 0) headers["Last-Event-ID"] = String(lastSeq);
+          if (resumeState.pendingResume !== null) {
+            headers["Last-Event-ID"] = String(resumeState.pendingResume);
+          }
 
           const url = this.resolveUrl(path);
           const resp = await fetch(url, {
@@ -211,7 +224,7 @@ export class HttpTransport {
           }
 
           backoffMs = 500;
-          if (hadConnectedOnce && lastSeq === 0) {
+          if (hadConnectedOnce && resumeState.pendingResume === null) {
             // 断线前尚未收到有效 seq（如仅收到心跳）→ 重连补发一次全量对账，与 Android ServerEventStream 对齐。
             try {
               onEvent({ seq: 0, timestampMs: Date.now(), event: { type: "invalidate", scope: "all" } });
@@ -225,7 +238,11 @@ export class HttpTransport {
           let buffer = "";
 
           while (!controller.signal.aborted) {
-            const { done, value } = await reader.read();
+            const { done, value } = await readChunkWithIdleTimeout(
+              reader,
+              this.sseIdleTimeoutMs,
+              controller.signal,
+            );
             if (done) {
               buffer += decoder.decode();
               break;
@@ -238,18 +255,17 @@ export class HttpTransport {
             buffer = frames.pop() ?? "";
             for (const frame of frames) {
               if (controller.signal.aborted) break;
-              const nextSeq = dispatchSseFrame(frame, lastSeq, onEvent);
-              if (nextSeq !== null) lastSeq = nextSeq;
+              dispatchSseFrame(frame, resumeState, onEvent);
             }
           }
           if (!controller.signal.aborted && buffer.trim().length > 0) {
-            const nextSeq = dispatchSseFrame(buffer, lastSeq, onEvent);
-            if (nextSeq !== null) lastSeq = nextSeq;
+            dispatchSseFrame(buffer, resumeState, onEvent);
           }
         } catch (err) {
           if (controller.signal.aborted) return;
           onError(err instanceof Error ? err : new Error(String(err)));
         } finally {
+          lastSeq = resumeState.lastSeq;
           if (reader) {
             void reader.cancel().catch(() => {});
           }
@@ -299,7 +315,11 @@ export class HttpTransport {
           let buffer = "";
 
           while (!controller.signal.aborted) {
-            const { done, value } = await reader.read();
+            const { done, value } = await readChunkWithIdleTimeout(
+              reader,
+              this.sseIdleTimeoutMs,
+              controller.signal,
+            );
             if (done) {
               buffer += decoder.decode();
               break;
@@ -374,39 +394,108 @@ function dispatchNamedSseFrame(
   }
 }
 
+interface SseResumeState {
+  lastSeq: number;
+  pendingResume: number | null;
+}
+
+/** 为 SSE 单次 reader.read() 增加空闲超时看门狗，休眠唤醒或 NAT 半开死连接时主动断开重连。 */
+function readChunkWithIdleTimeout(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  timeoutMs: number,
+  signal: AbortSignal,
+): Promise<ReadableStreamReadResult<Uint8Array>> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+      fn();
+    };
+    const onAbort = () => {
+      void reader.cancel().catch(() => {});
+      finish(() => reject(new Error("SSE aborted")));
+    };
+    const timer = setTimeout(() => {
+      void reader.cancel().catch(() => {});
+      finish(() => reject(new Error("SSE 空闲读超时，准备重连")));
+    }, timeoutMs);
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener("abort", onAbort, { once: true });
+    reader.read().then(
+      (res) => finish(() => resolve(res)),
+      (err) => finish(() => reject(err)),
+    );
+  });
+}
+
 function dispatchSseFrame(
   frame: string,
-  lastSeq: number,
+  state: SseResumeState,
   onEvent: (env: ServerEventEnvelope) => void,
-): number | null {
+): void {
   const lines = frame.split(/\r?\n/);
   const idLine = lines.find((line) => line.startsWith("id:"));
   const dataLines = lines
     .filter((line) => line.startsWith("data:"))
     .map((line) => line.slice(5).trim());
-  if (dataLines.length === 0) return null;
+  if (dataLines.length === 0) return;
   let env: ServerEventEnvelope;
   try {
     env = JSON.parse(dataLines.join("\n")) as ServerEventEnvelope;
   } catch {
     // 忽略非 JSON 心跳或注释帧
-    return null;
+    return;
   }
-  let nextSeq: number | null = null;
-  // 心跳帧（seq=0 且不带 id:）严禁覆写 lastSeq，避免每 15s 清零 Last-Event-ID 破坏断线续传；
-  // 非心跳事件（含服务端重启后的 Invalidate(all)）按服务端 id:/seq 同步水位。
-  if (env.event?.type !== "heartbeat") {
-    if (idLine) {
-      const parsedId = Number(idLine.slice(3).trim());
-      if (Number.isFinite(parsedId) && parsedId >= 0) nextSeq = parsedId;
-    } else if (typeof env.seq === "number" && env.seq >= 0) {
-      nextSeq = env.seq;
+  const evType = env.event?.type;
+  const isInvalidateAll = evType === "invalidate" && env.event?.scope === "all";
+  let frameSeq: number | null = null;
+  if (idLine) {
+    const parsedId = Number(idLine.slice(3).trim());
+    if (Number.isFinite(parsedId) && parsedId >= 0) frameSeq = parsedId;
+  } else if (typeof env.seq === "number" && Number.isFinite(env.seq) && env.seq >= 0) {
+    frameSeq = env.seq;
+  }
+
+  // 与 Android ServerEventStream.dispatchFromNetwork 对齐：
+  // - 服务端首帧 heartbeat(resumed=true) 或 invalidate(all) 已接管权威续传；
+  // - 若连到重启后序号回卷或跳号的老服务端，先补发一次 invalidate(all) 触发全量快照对账。
+  if (state.pendingResume !== null) {
+    if (evType === "heartbeat" && Boolean((env.event as { resumed?: unknown }).resumed)) {
+      state.pendingResume = null;
+    } else if (isInvalidateAll) {
+      state.pendingResume = null;
+    } else if (frameSeq !== null && frameSeq > 0) {
+      if (frameSeq <= state.pendingResume || frameSeq > state.pendingResume + 1) {
+        try {
+          onEvent({
+            seq: 0,
+            timestampMs: Date.now(),
+            event: { type: "invalidate", scope: "all" },
+          });
+        } catch (err) {
+          console.error("[SSE] 重连补发对账回调异常:", err);
+        }
+      }
+      state.pendingResume = null;
     }
   }
+
+  // 仅 invalidate(all) 可重置 lastSeq（应对服务端重启回卷）；其余非心跳事件严格单调递增，防止 seq=0 回退水位。
+  if (isInvalidateAll) {
+    state.lastSeq = Math.max(0, frameSeq ?? 0);
+  } else if (evType !== "heartbeat" && frameSeq !== null && frameSeq > state.lastSeq) {
+    state.lastSeq = frameSeq;
+  }
+
   try {
     onEvent(env);
   } catch (err) {
     console.error("[SSE] 事件回调执行异常:", err);
   }
-  return nextSeq ?? lastSeq;
 }
