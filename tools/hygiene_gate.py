@@ -40,6 +40,10 @@ Prevents recurring small detail regressions across Rust & Kotlin:
        must NOT call `parse_safe_local_media_path(...)` directly (it only validates path syntax, NOT
        authorized `allowed_roots` containment or `is_denied_internal_file`; use `MediaResolver` or
        `read_authorized_local_document_snippet` instead).
+  H16. Kotlin `shouldOverrideUrlLoading(...) { ... }` (runs on Android Main Thread) must NOT call blocking DNS
+       (`WebGrabSsrfGuard.checkUrl(...)` or `InetAddress.getAllByName(...)`), which throws
+       `NetworkOnMainThreadException` and breaks redirects; use zero-DNS `WebGrabSsrfGuard.checkUrlLexical(...)`
+       on the main thread and run full DNS resolution in background `shouldInterceptRequest`.
 """
 
 from __future__ import annotations
@@ -78,6 +82,8 @@ RS_RAW_LOCAL_MEDIA_ALLOWLIST = {
     "core-rs/crates/mio-llm/src/media_io.rs",
     "core-rs/crates/mio-llm/src/util.rs",
 }
+KT_SHOULD_OVERRIDE_URL_RE = re.compile(r"\boverride\s+fun\s+shouldOverrideUrlLoading\s*\([^)]*\)\s*:\s*Boolean\s*\{")
+KT_BLOCKING_DNS_RE = re.compile(r"\b(?:WebGrabSsrfGuard\.checkUrl|InetAddress\.getAllByName)\s*\(")
 
 
 def _find_matching_brace(text: str, open_pos: int) -> int:
@@ -614,6 +620,26 @@ def _check_kotlin_thread_double_start(rel: str, text: str, errors: list[str]) ->
             )
 
 
+def _check_webview_override_blocking_dns(rel: str, text: str, errors: list[str]) -> None:
+    for m in KT_SHOULD_OVERRIDE_URL_RE.finditer(text):
+        open_b = m.end() - 1
+        close_b = _find_matching_brace(text, open_b)
+        if close_b < 0:
+            continue
+        body = text[open_b + 1 : close_b]
+        for dm in KT_BLOCKING_DNS_RE.finditer(body):
+            abs_pos = open_b + 1 + dm.start()
+            line_start = text.rfind("\n", 0, abs_pos) + 1
+            line_end = text.find("\n", abs_pos)
+            line = text[line_start : (line_end if line_end >= 0 else len(text))]
+            if line.lstrip().startswith("//"):
+                continue
+            ln = text[:abs_pos].count("\n") + 1
+            errors.append(
+                f"hygieneGate[H16]: {rel}:{ln} `shouldOverrideUrlLoading` 运行在 Android 主线程，禁止调用同步 DNS（`WebGrabSsrfGuard.checkUrl` / `InetAddress.getAllByName`，会触发 `NetworkOnMainThreadException` 误杀重定向；请改用零 DNS 的 `WebGrabSsrfGuard.checkUrlLexical`，完整 DNS 校验放后台 `shouldInterceptRequest`）"
+            )
+
+
 def _check_rust_unbounded_channel_and_bare_win_shell(root: Path, errors: list[str]) -> None:
     for sub in ("crates", "platforms"):
         scan_dir = root / "core-rs" / sub
@@ -680,6 +706,7 @@ def run_hygiene_gate(root: Path) -> list[str]:
         _check_remote_suspend_run_catching(rel, text, errors)
         _check_latest_run_catching(rel, text, errors)
         _check_kotlin_thread_double_start(rel, text, errors)
+        _check_webview_override_blocking_dns(rel, text, errors)
     _check_rust_stderr_null(root, errors)
     _check_rust_temp_dir_and_zero_clamp(root, errors)
     _check_rust_reqwest_client_new(root, errors)

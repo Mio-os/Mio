@@ -400,6 +400,34 @@ class HygieneH11ToH13Tests(unittest.TestCase):
             self.assertIn("hygieneGate[H14]", joined)
             self.assertIn("hygieneGate[H15]", joined)
 
+    def test_h16_blocks_main_thread_dns_in_should_override_url_loading_and_allows_lexical_or_intercept(self) -> None:
+        import hygiene_gate as hg
+
+        bad = """
+        override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
+            val blocked = WebGrabSsrfGuard.checkUrl(req.url.toString())
+            return blocked != null
+        }
+        """
+        errs: list[str] = []
+        hg._check_webview_override_blocking_dns("platform/android/tools-android/Bad.kt", bad, errs)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("hygieneGate[H16]", errs[0])
+
+        good = """
+        override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {
+            val blocked = WebGrabSsrfGuard.checkUrlLexical(req.url.toString())
+            return blocked != null
+        }
+        override fun shouldInterceptRequest(v: WebView, req: WebResourceRequest): WebResourceResponse? {
+            val blocked = WebGrabSsrfGuard.checkUrl(req.url.toString())
+            return if (blocked != null) empty403() else null
+        }
+        """
+        ok_errs: list[str] = []
+        hg._check_webview_override_blocking_dns("platform/android/tools-android/Good.kt", good, ok_errs)
+        self.assertEqual(ok_errs, [])
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
