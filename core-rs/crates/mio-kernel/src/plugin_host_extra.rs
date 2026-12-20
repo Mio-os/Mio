@@ -73,7 +73,20 @@ pub(crate) async fn handle_system_extra_bridges(
                 if let Some(parent) = write_path.parent() {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
-                fs::write(&write_path, &zip_bytes).map_err(|e| e.to_string())
+                let fname = write_path
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("backup.zip");
+                let tmp = write_path.with_file_name(format!(".{fname}.{}.tmp", uuid::Uuid::new_v4()));
+                if let Err(e) = fs::write(&tmp, &zip_bytes) {
+                    let _ = fs::remove_file(&tmp);
+                    return Err(e.to_string());
+                }
+                if let Err(e) = fs::rename(&tmp, &write_path) {
+                    let _ = fs::remove_file(&tmp);
+                    return Err(e.to_string());
+                }
+                Ok::<(), String>(())
             })
             .await
             .map_err(|e| e.to_string())??;
@@ -242,7 +255,8 @@ fn sanitize_backup_filename(raw: Option<&str>) -> String {
                 .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
                 .collect::<String>()
         })
-        .filter(|s| !s.is_empty() && !s.contains(".."))
+        .map(|s| s.trim_start_matches('.').to_string())
+        .filter(|s| !s.is_empty() && !s.contains("..") && !s.eq_ignore_ascii_case("zip"))
         .unwrap_or_else(|| format!("mio-backup-{}.zip", crate::runner::now_epoch_ms()));
     if base.ends_with(".zip") {
         base
@@ -335,5 +349,14 @@ mod tests {
         ));
         assert_eq!(fail_mode, SandboxMode::Strict);
         assert!(!fail_net);
+    }
+
+    #[test]
+    fn sanitize_backup_filename_rejects_dot_only_and_leading_dot_names() {
+        assert!(sanitize_backup_filename(Some(".")).starts_with("mio-backup-"));
+        assert!(sanitize_backup_filename(Some("..")).starts_with("mio-backup-"));
+        assert!(sanitize_backup_filename(Some("...")).starts_with("mio-backup-"));
+        assert_eq!(sanitize_backup_filename(Some(".hidden")), "hidden.zip");
+        assert_eq!(sanitize_backup_filename(Some("my-snap.zip")), "my-snap.zip");
     }
 }
