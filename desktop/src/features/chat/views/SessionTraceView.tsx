@@ -73,6 +73,7 @@ export function SessionTraceView({
 
   useEffect(() => {
     scope.invalidateChannel("load");
+    scope.invalidateChannel("snapshot");
     setSnapshots({});
     setExpandedId(null);
     setLoadingHash(null);
@@ -81,7 +82,7 @@ export function SessionTraceView({
 
   async function loadPromptSnapshot(hash: string) {
     if (snapshots[hash] !== undefined) return;
-    const run = scope.begin();
+    const run = scope.beginChannel("snapshot");
     if (!run) return;
     setLoadingHash(hash);
     try {
