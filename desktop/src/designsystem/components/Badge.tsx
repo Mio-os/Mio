@@ -13,8 +13,8 @@ const TONE_CLS: Record<BadgeTone, string> = {
 };
 
 const SIZE_CLS: Record<BadgeSize, string> = {
-  xs: "px-1.5 py-0.5 text-[var(--mio-text-2xs)] leading-tight",
-  sm: "px-2.5 py-0.5 text-[var(--mio-text-xs)] leading-snug",
+  xs: "px-1.5 py-0.5 text-[length:var(--mio-text-2xs)] leading-tight",
+  sm: "px-2.5 py-0.5 text-[length:var(--mio-text-xs)] leading-snug",
 };
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {

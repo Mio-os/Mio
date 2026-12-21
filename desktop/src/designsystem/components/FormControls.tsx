@@ -10,7 +10,7 @@ export {
   type SelectVariant,
 } from "./Select";
 
-const FIELD_BASE_CLS = "mio-field px-3 py-[7px] text-[var(--mio-text-base)] leading-[1.45]";
+const FIELD_BASE_CLS = "mio-field px-3 py-[7px] text-[length:var(--mio-text-base)] leading-[1.45]";
 
 /** 标准表单字段标签容器（清晰字阶与行距，杜绝表单糊成一片）。 */
 export function FieldLabel({
@@ -88,11 +88,13 @@ export function SettingRow({
     >
       <div className="min-w-[180px] flex-1">
         <div className="flex items-center gap-2">
-          <span className="text-[13.5px] font-medium text-[var(--mio-text)]">{label}</span>
+          <span className="text-[length:var(--mio-text-base)] font-medium text-[var(--mio-text)]">
+            {label}
+          </span>
           {badge}
         </div>
         {description && (
-          <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--mio-text-muted)]">
+          <div className="mt-0.5 text-[length:var(--mio-text-xs)] leading-relaxed text-[var(--mio-text-muted)]">
             {description}
           </div>
         )}
@@ -219,9 +221,9 @@ export function SwitchRow({
   return (
     <div className={`flex items-center justify-between gap-4 py-1.5 ${className}`.trim()}>
       <div className="min-w-0">
-        <div className="text-[var(--mio-text-base)] font-medium text-[var(--mio-text)]">{label}</div>
+        <div className="text-[length:var(--mio-text-base)] font-medium text-[var(--mio-text)]">{label}</div>
         {description && (
-          <div className="mt-0.5 text-[var(--mio-text-xs)] leading-relaxed text-[var(--mio-text-muted)]">
+          <div className="mt-0.5 text-[length:var(--mio-text-xs)] leading-relaxed text-[var(--mio-text-muted)]">
             {description}
           </div>
         )}
@@ -258,7 +260,7 @@ export function StatusBanner({
       role="status"
       aria-live="polite"
       data-status={status}
-      className={`flex items-start justify-between gap-2.5 rounded-[var(--mio-radius-sm)] px-3.5 py-2 text-[var(--mio-text-sm)] ${toneCls}`}
+      className={`flex items-start justify-between gap-2.5 rounded-[var(--mio-radius-sm)] px-3.5 py-2 text-[length:var(--mio-text-sm)] ${toneCls}`}
     >
       <span className="min-w-0 flex-1 break-words">{error || notice}</span>
       {onDismiss && (

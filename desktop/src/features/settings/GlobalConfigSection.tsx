@@ -389,12 +389,13 @@ export function GlobalConfigSection() {
           />
         </SettingRow>
 
-        <div className="border-b border-[var(--mio-hairline)] py-2">
+        <div className="border-b border-[var(--mio-hairline)] py-3">
           <SwitchRow
             label="启用显示正则"
             description="仅对聊天界面展示文本生效，不改写原始消息与编辑草稿"
             checked={cfg.regexEnabled ?? true}
             onChange={(v) => updateField("regexEnabled", v, 150)}
+            className="py-0"
           />
           <div className="mt-2 flex flex-col gap-1.5">
             <span className="text-[12px] font-medium text-[var(--mio-text-muted)]">
