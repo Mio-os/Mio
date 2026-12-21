@@ -295,6 +295,7 @@ impl AgentKernel {
                 max_steps: req.max_steps,
                 turn_config_override: None,
                 automation_task_id: None,
+                initiated_by_plugin_id: None,
                 reply: reply_tx,
             })
             .await

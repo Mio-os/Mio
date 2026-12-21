@@ -93,12 +93,21 @@ incremental = false
 [profile.dev.package."*"]
 debug = 0
 
+# QuickJS C 内核（quickjs.c::JS_CallInternal）在 -O0 下不复用 240 个字节码分支的栈槽，
+# 单帧膨胀至 ~36 KiB（比 -O2 大 ~18 倍），会令 9~14 层正常异步 JS 插件调用在 dev/test 下误报栈溢出；
+# 仅对 rquickjs-sys 开启 opt-level = 2，与 release 栈帧密度和执行行为对齐，且不影响 Rust 业务 crate 编译速度。
+[profile.dev.package.rquickjs-sys]
+opt-level = 2
+
 [profile.test]
 debug = 0
 incremental = false
 
 [profile.test.package."*"]
 debug = 0
+
+[profile.test.package.rquickjs-sys]
+opt-level = 2
 
 [profile.release]
 opt-level = "z"

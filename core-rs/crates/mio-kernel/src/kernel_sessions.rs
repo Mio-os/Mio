@@ -479,8 +479,7 @@ impl AgentKernel {
         parts: Vec<ChatMessagePart>,
         source: &str,
     ) -> Result<(String, SubmitReply), String> {
-        self.send_chat_with_request_id(session_id, new_chat, parts, source, None)
-            .await
+        self.send_chat_with_options(session_id, new_chat, parts, source, None, None, None, None, None).await
     }
 
     /// 带客户端确定性 `request_id` 的发送入口（对齐 JVM `SendChat` 协议：`user_{requestId}` / `replyId = requestId`）。
@@ -492,8 +491,7 @@ impl AgentKernel {
         source: &str,
         request_id: Option<String>,
     ) -> Result<(String, SubmitReply), String> {
-        self.send_chat_with_greeting(session_id, new_chat, parts, source, request_id, None)
-            .await
+        self.send_chat_with_options(session_id, new_chat, parts, source, request_id, None, None, None, None).await
     }
 
     /// 完整发送入口：对齐 JVM `UserTurnPreparation`，对空会话按 `greeting` 预览（或助手默认开场白）首发落库。
@@ -506,17 +504,7 @@ impl AgentKernel {
         request_id: Option<String>,
         greeting: Option<GreetingPreviewDto>,
     ) -> Result<(String, SubmitReply), String> {
-        self.send_chat_with_options(
-            session_id,
-            new_chat,
-            parts,
-            source,
-            request_id,
-            greeting,
-            None,
-            None,
-        )
-        .await
+        self.send_chat_with_options(session_id, new_chat, parts, source, request_id, greeting, None, None, None).await
     }
 
     /// 供自动化 `SessionWake` / `Inject` 透传单回合配置覆写与精确 `automation_task_id` 的内部发送入口。
@@ -529,17 +517,18 @@ impl AgentKernel {
         turn_config_override: Option<serde_json::Value>,
         automation_task_id: Option<String>,
     ) -> Result<(String, SubmitReply), String> {
-        self.send_chat_with_options(
-            session_id,
-            new_chat,
-            parts,
-            source,
-            None,
-            None,
-            turn_config_override,
-            automation_task_id,
-        )
-        .await
+        self.send_chat_with_options(session_id, new_chat, parts, source, None, None, turn_config_override, automation_task_id, None).await
+    }
+
+    /// 供插件 `mio.agent.send` 原子登记 `initiated_by_plugin_id` 的发送入口（消除与 `UnifiedSignalBridge` 的竞态与排队归属丢失）。
+    pub(crate) async fn send_chat_from_plugin(
+        &self,
+        session_id: Option<String>,
+        new_chat: &NewChatDto,
+        parts: Vec<ChatMessagePart>,
+        plugin_id: &str,
+    ) -> Result<(String, SubmitReply), String> {
+        self.send_chat_with_options(session_id, new_chat, parts, "external", None, None, None, None, Some(plugin_id.to_string())).await
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -553,6 +542,7 @@ impl AgentKernel {
         greeting: Option<GreetingPreviewDto>,
         turn_config_override: Option<serde_json::Value>,
         automation_task_id: Option<String>,
+        initiated_by_plugin_id: Option<String>,
     ) -> Result<(String, SubmitReply), String> {
         if parts.is_empty() {
             return Err("消息内容不能为空".to_string());
@@ -671,6 +661,7 @@ impl AgentKernel {
                 max_steps: None,
                 turn_config_override,
                 automation_task_id,
+                initiated_by_plugin_id,
                 reply: reply_tx,
             })
             .await
@@ -682,11 +673,20 @@ impl AgentKernel {
     /// 单轨重新生成：
     /// - 目标为用户消息：截断该用户消息之后的全部旧回复与下文，再重答（绝不多出第 3 条）；
     /// - 目标为助手消息：若尚无用户消息（纯开场白）则拒收（开场白仅允许首条用户消息前左右切换），否则删掉该助手消息及全部下文后重答。
-    pub async fn regenerate(
+    pub async fn regenerate(&self, session_id: &str, message_id: &str, reply_id: &str) -> Result<Option<String>, String> {
+        self.regenerate_inner(session_id, message_id, reply_id, None).await
+    }
+
+    pub(crate) async fn regenerate_from_plugin(&self, session_id: &str, message_id: &str, reply_id: &str, plugin_id: &str) -> Result<Option<String>, String> {
+        self.regenerate_inner(session_id, message_id, reply_id, Some(plugin_id.to_string())).await
+    }
+
+    async fn regenerate_inner(
         &self,
         session_id: &str,
         message_id: &str,
         reply_id: &str,
+        initiated_by_plugin_id: Option<String>,
     ) -> Result<Option<String>, String> {
         let db = self.db.clone();
         let mid = message_id.trim().to_string();
@@ -740,6 +740,7 @@ impl AgentKernel {
                 truncate,
                 truncate_after_message_id: truncate_after,
                 reply_id: reply_id.to_string(),
+                initiated_by_plugin_id,
                 reply: reply_tx,
             })
             .await

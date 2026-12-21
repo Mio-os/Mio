@@ -77,6 +77,7 @@ pub(super) struct DbChatPorts {
     pub hook_prompt_additions: Vec<String>,
     pub current_reply_id: Arc<Mutex<String>>,
     pub assembled_chain: Arc<Mutex<Vec<mio_model::ChatMessage>>>,
+    pub emitted_artifact_refs: Arc<Mutex<std::collections::HashSet<String>>>,
 }
 
 impl DbChatPorts {
@@ -773,6 +774,7 @@ mod tests {
             hook_prompt_additions: Vec::new(),
             current_reply_id: Arc::new(Mutex::new("rep-seg-1".into())),
             assembled_chain: Arc::new(Mutex::new(Vec::new())),
+            emitted_artifact_refs: Arc::new(Mutex::new(std::collections::HashSet::new())),
         };
 
         let dummy_res = AgentRunResult {

@@ -296,9 +296,8 @@ async fn handle_agent_llm_bridges(
             let parts = crate::plugin_host_domain::parse_agent_send_parts(&input)?;
             let new_chat = NewChatDto::default();
             let (resolved_sid, reply) = kernel
-                .send_chat(Some(sid), &new_chat, parts, "external")
+                .send_chat_from_plugin(Some(sid), &new_chat, parts, plugin_id)
                 .await?;
-            crate::plugin_host_domain::record_plugin_run_owner(&reply.run_id, plugin_id);
             Ok(Some(
                 json!({
                     "ok": true,
@@ -354,10 +353,9 @@ async fn handle_agent_llm_bridges(
                 }
             };
             let reply_id = uuid::Uuid::new_v4().to_string();
-            let run_id = kernel.regenerate(&sid, &target_mid, &reply_id).await?;
-            if let Some(ref rid) = run_id {
-                crate::plugin_host_domain::record_plugin_run_owner(rid, plugin_id);
-            }
+            let run_id = kernel
+                .regenerate_from_plugin(&sid, &target_mid, &reply_id, plugin_id)
+                .await?;
             let started = run_id.is_some();
             Ok(Some(
                 json!({ "ok": started, "started": started, "runId": run_id }).to_string(),

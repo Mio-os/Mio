@@ -272,6 +272,8 @@ impl DbChatPorts {
             }
         }
         messages.extend(pending_image_messages);
+        // 工具批落盘后立即检查并广播新增生图/生视频成品信号，确保 TG/QQ 等外部渠道绝不漏收工具产物
+        self.emit_unseen_output_ready(String::new()).await;
 
         batch_flow.finish_ok(
             Some("工具批执行完成"),
@@ -357,8 +359,11 @@ impl DbChatPorts {
                 };
                 match self.tools.get(&call.name) {
                     None => {
-                        self.invoke_external_tool(&call.name, &effective_args, cancel.clone())
-                            .await?
+                        let (ext_res, ext_status) = self
+                            .invoke_external_tool(&call.id, &call.name, &effective_args, cancel.clone())
+                            .await?;
+                        explicit_status = ext_status;
+                        ext_res
                     }
                     Some(tool) => {
                         if let Err(arg_err) =
@@ -762,6 +767,13 @@ impl super::ChatTurnRunner {
             reply_id: Some(spec.reply_id.clone()),
             message: Some(message.clone()),
         });
+        self.hooks
+            .emit(HookEvent::TurnError {
+                session_id: spec.session_id.clone(),
+                run_id: spec.run_id.clone(),
+                error: message.clone(),
+            })
+            .await;
         self.hooks
             .emit(HookEvent::TurnAfter {
                 session_id: spec.session_id.clone(),
