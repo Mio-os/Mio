@@ -272,6 +272,7 @@ export const MessageBubble = memo(function MessageBubble({
                 modelWireId={modelWireId}
                 size={24}
                 shape="circle"
+                bareBrand
               />
             ) : (
               <EntityIcon name={assistantName || "默认助手"} size={24} shape="circle" accent />

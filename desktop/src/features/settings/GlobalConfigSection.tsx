@@ -9,9 +9,10 @@ import type {
   WorkEnv,
 } from "@/api/configTypes";
 import type { Assistant, ModelInfo, SessionConfig } from "@/api/types";
-import { CardGroup, FieldLabel, Select, StatusBanner } from "@/designsystem";
+import { CardGroup, Select, SettingRow, StatusBanner, SwitchRow } from "@/designsystem";
 import {
   DisconnectedCard,
+  ModelSelect,
   UNGROUPED_REGEX_GROUP_ID,
   useClientScope,
   type ClientRunScope,
@@ -50,8 +51,9 @@ function readGlobalConfigScopeRev(revs: Record<string, number>): number {
 
 /**
  * 通用设置 · 全局配置（直连总插座 `/api/v1/config`，对齐安卓 GLOBAL 基线）：
- * - 按语义拆为 4 组满格分区卡片（对话与模型 2×2、默认挂载资源 2 列、多媒体创作 3 列、上下文压缩与记忆）；
- * - 修改后防抖自动同步当前节点，告别滚到底部手动点保存。
+ * - 按语义拆为 4 组横向设置卡片：默认对话基线、上下文压缩、默认挂载资源与多媒体、安全沙箱与代码快照；
+ * - 记忆提取策略统一收归「记忆」页（`MemoryExtractPolicyCard`），避免重复配置打架；
+ * - 修改后防抖自动同步当前节点。
  */
 export function GlobalConfigSection() {
   const client = useNodeStore((s) => s.client);
@@ -287,197 +289,219 @@ export function GlobalConfigSection() {
     <div className="flex flex-col gap-5">
       <StatusBanner error={error} />
 
-      <CardGroup
-        title="对话与模型"
-        titleAction={
-          syncState !== "idle" ? (
-            <span className="text-[11.5px] text-[var(--mio-text-muted)]">
-              {syncState === "saving" ? "正在同步…" : "已自动保存"}
-            </span>
-          ) : undefined
-        }
-        bodyClassName="grid grid-cols-1 gap-3.5 sm:grid-cols-2"
-      >
-        <FieldLabel label="默认聊天模型">
-          <Select
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[12.5px] text-[var(--mio-text-muted)]">
+        <span>
+          以下配置作为新建工作区与会话的默认基线，不影响已创建的历史会话；记忆自动提取策略位于「记忆」页。
+        </span>
+        {syncState !== "idle" && (
+          <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--mio-accent-soft-fg)]">
+            {syncState === "saving" ? "正在同步…" : "已自动保存"}
+          </span>
+        )}
+      </div>
+
+      <CardGroup title="默认对话基线" bodyClassName="flex flex-col">
+        <SettingRow
+          label="默认聊天模型"
+          description="新会话未单独指定模型时默认采用"
+        >
+          <ModelSelect
+            aria-label="默认聊天模型"
+            variant="inline"
+            models={chatModels}
             value={cfg.chatModelId ?? ""}
-            onChange={(e) => updateField("chatModelId", e.target.value)}
-          >
-            <option value="">不指定</option>
-            {chatModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name || m.wireId}
-              </option>
-            ))}
-          </Select>
-        </FieldLabel>
+            emptyOption={{ value: "", label: "不指定" }}
+            onValueChange={(v) => updateField("chatModelId", v)}
+          />
+        </SettingRow>
 
-        <FieldLabel label="压缩模型">
+        <SettingRow
+          label="默认提示预设"
+          description="系统提示词与对话结构模板"
+        >
           <Select
-            value={cfg.compressModelId ?? ""}
-            onChange={(e) => updateField("compressModelId", e.target.value)}
-          >
-            <option value="">跟随聊天模型</option>
-            {chatModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name || m.wireId}
-              </option>
-            ))}
-          </Select>
-        </FieldLabel>
-
-        <FieldLabel label="默认提示预设">
-          <Select
+            aria-label="默认提示预设"
+            variant="inline"
             value={cfg.presetId ?? ""}
-            onChange={(e) => updateField("presetId", e.target.value)}
-          >
-            <option value="">默认</option>
-            {presets.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-        </FieldLabel>
+            onValueChange={(v) => updateField("presetId", v)}
+            options={[
+              { value: "", label: "系统默认" },
+              ...presets.map((p) => ({ value: p.id, label: p.name })),
+            ]}
+          />
+        </SettingRow>
 
-        <FieldLabel label="默认挂载助手">
+        <SettingRow
+          label="默认挂载助手"
+          description="新建会话时自动绑定的角色卡或助手"
+        >
           <Select
+            aria-label="默认挂载助手"
+            variant="inline"
             value={cfg.defaultAssistantId ?? ""}
-            onChange={(e) => updateField("defaultAssistantId", e.target.value)}
-          >
-            <option value="">无（纯 Agent）</option>
-            {assistants.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </Select>
-        </FieldLabel>
+            onValueChange={(v) => updateField("defaultAssistantId", v)}
+            options={[
+              { value: "", label: "无（纯 Agent）" },
+              ...assistants.map((a) => ({ value: a.id, label: a.name })),
+            ]}
+          />
+        </SettingRow>
       </CardGroup>
 
-      <CardGroup title="默认挂载资源" bodyClassName="flex flex-col gap-3.5">
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <FieldLabel label="默认知识库">
-            <Select
-              value={cfg.knowledgeBaseId ?? ""}
-              onChange={(e) => updateField("knowledgeBaseId", e.target.value)}
-            >
-              <option value="">未绑定</option>
-              {kbs.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.name}
-                </option>
-              ))}
-            </Select>
-          </FieldLabel>
+      <GlobalConfigRuntimeCards
+        cfg={cfg}
+        chatModels={chatModels}
+        serverInfo={serverInfo}
+        updateField={updateField}
+        section="compress"
+      />
 
-          <FieldLabel label="默认脚本容器">
-            <Select
-              value={cfg.workenvId ?? ""}
-              onChange={(e) => updateField("workenvId", e.target.value)}
-            >
-              <option value="">宿主机原生环境</option>
-              {workEnvs.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </Select>
-          </FieldLabel>
-        </div>
+      <CardGroup title="默认挂载资源与多媒体" bodyClassName="flex flex-col">
+        <SettingRow
+          label="默认知识库"
+          description="新会话默认挂载的向量检索知识库"
+        >
+          <Select
+            aria-label="默认知识库"
+            variant="inline"
+            value={cfg.knowledgeBaseId ?? ""}
+            onValueChange={(v) => updateField("knowledgeBaseId", v)}
+            options={[
+              { value: "", label: "未绑定" },
+              ...kbs.map((k) => ({ value: k.id, label: k.name })),
+            ]}
+          />
+        </SettingRow>
 
-        <div className="flex flex-col gap-1.5 border-t border-[var(--mio-hairline)] pt-3">
-          <span className="text-[12px] font-medium text-[var(--mio-text)]/80">
-            默认显示正则分组（已选 {selectedRegexIds.length}）
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {(() => {
-              const ungroupedActive = selectedRegexIds.includes(UNGROUPED_REGEX_GROUP_ID);
-              return (
-                <button
-                  type="button"
-                  aria-pressed={ungroupedActive}
-                  onClick={() => toggleRegexGroup(UNGROUPED_REGEX_GROUP_ID)}
-                  className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
-                    ungroupedActive
-                      ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                      : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
-                  }`}
-                >
-                  未分组 ({ungroupedRegexCount})
-                </button>
-              );
-            })()}
-            {regexGroups.map((g) => {
-              const active = selectedRegexIds.includes(g.id);
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => toggleRegexGroup(g.id)}
-                  className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
-                    active
-                      ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                      : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
-                  }`}
-                >
-                  {g.name} ({g.scriptCount})
-                </button>
-              );
-            })}
+        <SettingRow
+          label="默认脚本容器"
+          description="执行工具脚本时的默认隔离运行环境"
+        >
+          <Select
+            aria-label="默认脚本容器"
+            variant="inline"
+            value={cfg.workenvId ?? ""}
+            onValueChange={(v) => updateField("workenvId", v)}
+            options={[
+              { value: "", label: "宿主机原生环境" },
+              ...workEnvs.map((w) => ({ value: w.id, label: w.name })),
+            ]}
+          />
+        </SettingRow>
+
+        <div className="border-b border-[var(--mio-hairline)] py-2">
+          <SwitchRow
+            label="启用显示正则"
+            description="仅对聊天界面展示文本生效，不改写原始消息与编辑草稿"
+            checked={cfg.regexEnabled ?? true}
+            onChange={(v) => updateField("regexEnabled", v, 150)}
+          />
+          <div className="mt-2 flex flex-col gap-1.5">
+            <span className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+              默认显示正则分组（已选 {selectedRegexIds.length}）
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {(() => {
+                const ungroupedActive = selectedRegexIds.includes(UNGROUPED_REGEX_GROUP_ID);
+                return (
+                  <button
+                    type="button"
+                    aria-pressed={ungroupedActive}
+                    onClick={() => toggleRegexGroup(UNGROUPED_REGEX_GROUP_ID)}
+                    className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
+                      ungroupedActive
+                        ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                        : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
+                    }`}
+                  >
+                    未分组 ({ungroupedRegexCount})
+                  </button>
+                );
+              })()}
+              {regexGroups.map((g) => {
+                const active = selectedRegexIds.includes(g.id);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleRegexGroup(g.id)}
+                    className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
+                      active
+                        ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
+                        : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
+                    }`}
+                  >
+                    {g.name} ({g.scriptCount})
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </CardGroup>
 
-      <CardGroup
-        title="多媒体创作"
-        bodyClassName="grid grid-cols-1 gap-3.5 sm:grid-cols-3"
-      >
-        <FieldLabel label="默认生图模型">
-          <Select
+        <SettingRow
+          label="默认生图模型"
+          description="简单图像生成工具默认调用的模型"
+        >
+          <ModelSelect
+            aria-label="默认生图模型"
+            variant="inline"
+            models={imageModels}
             value={cfg.imageModelId ?? ""}
-            onChange={(e) => updateField("imageModelId", e.target.value)}
-          >
-            <option value="">未绑定</option>
-            {imageModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name || m.wireId}
-              </option>
-            ))}
-          </Select>
-        </FieldLabel>
+            emptyOption={{ value: "", label: "未绑定" }}
+            onValueChange={(v) => updateField("imageModelId", v)}
+          />
+        </SettingRow>
 
-        <FieldLabel label="默认高级图片配置">
+        <SettingRow
+          label="默认高级图片配置"
+          description="高级图像与工作流（如 ComfyUI）默认方案"
+        >
           <Select
+            aria-label="默认高级图片配置"
+            variant="inline"
             value={cfg.advancedImageProfileId ?? ""}
-            onChange={(e) => updateField("advancedImageProfileId", e.target.value)}
-          >
-            <option value="">未绑定</option>
-            {imageProfiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name || p.wireId}
-              </option>
-            ))}
-          </Select>
-        </FieldLabel>
+            onValueChange={(v) => updateField("advancedImageProfileId", v)}
+            options={[
+              { value: "", label: "未绑定" },
+              ...imageProfiles.map((p) => ({
+                value: p.id,
+                label: p.name || p.wireId,
+                description: p.name && p.wireId && p.name !== p.wireId ? p.wireId : undefined,
+              })),
+            ]}
+          />
+        </SettingRow>
 
-        <FieldLabel label="默认视频生成配置">
+        <SettingRow
+          label="默认视频生成配置"
+          description="视频生成工具默认采用的渠道配置"
+        >
           <Select
+            aria-label="默认视频生成配置"
+            variant="inline"
             value={cfg.videoProfileId ?? ""}
-            onChange={(e) => updateField("videoProfileId", e.target.value)}
-          >
-            <option value="">未绑定</option>
-            {videoProfiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name || p.wireId}
-              </option>
-            ))}
-          </Select>
-        </FieldLabel>
+            onValueChange={(v) => updateField("videoProfileId", v)}
+            options={[
+              { value: "", label: "未绑定" },
+              ...videoProfiles.map((p) => ({
+                value: p.id,
+                label: p.name || p.wireId,
+                description: p.name && p.wireId && p.name !== p.wireId ? p.wireId : undefined,
+              })),
+            ]}
+          />
+        </SettingRow>
       </CardGroup>
 
-      <GlobalConfigRuntimeCards cfg={cfg} serverInfo={serverInfo} updateField={updateField} />
+      <GlobalConfigRuntimeCards
+        cfg={cfg}
+        chatModels={chatModels}
+        serverInfo={serverInfo}
+        updateField={updateField}
+        section="security"
+      />
     </div>
   );
 }

@@ -414,7 +414,7 @@ describe("Wave 5B [GlobalConfigSection] 切节点取消防抖定时器与丢弃�
       .mockImplementationOnce(() => put1.promise)
       .mockImplementationOnce(() => put2.promise);
     const client = makeCfgClient({
-      getGlobalConfig: vi.fn().mockResolvedValue({ regexEnabled: true, memoryAutoExtract: false }),
+      getGlobalConfig: vi.fn().mockResolvedValue({ regexEnabled: true, autoCheckpoints: false }),
       updateGlobalConfig,
     });
 
@@ -423,27 +423,27 @@ describe("Wave 5B [GlobalConfigSection] 切节点取消防抖定时器与丢弃�
     await waitFor(() => expect(client.getGlobalConfig).toHaveBeenCalledTimes(1));
 
     const regexSw = screen.getByRole("switch", { name: "启用显示正则" });
-    const memSw = screen.getByRole("switch", { name: "每轮自动提取记忆" });
+    const cpSw = screen.getByRole("switch", { name: "回合自动代码快照（Shadow-Git）" });
 
     // 触发 PUT #1（delay=150ms）
     fireEvent.click(regexSw);
     await waitFor(() => expect(updateGlobalConfig).toHaveBeenCalledTimes(1), { timeout: 1000 });
 
     // 在 PUT #1 尚未返回时，触发 PUT #2
-    fireEvent.click(memSw);
+    fireEvent.click(cpSw);
     await waitFor(() => expect(updateGlobalConfig).toHaveBeenCalledTimes(2), { timeout: 1000 });
 
     // PUT #2 先成功返回
     await act(async () => {
-      put2.resolve({ regexEnabled: false, memoryAutoExtract: true });
+      put2.resolve({ regexEnabled: false, autoCheckpoints: true });
     });
-    await waitFor(() => expect(memSw).toHaveAttribute("aria-checked", "true"));
+    await waitFor(() => expect(cpSw).toHaveAttribute("aria-checked", "true"));
 
-    // 迟到的旧 PUT #1 返回 memoryAutoExtract=false，必须被丢弃
+    // 迟到的旧 PUT #1 返回 autoCheckpoints=false，必须被丢弃
     await act(async () => {
-      put1.resolve({ regexEnabled: false, memoryAutoExtract: false });
+      put1.resolve({ regexEnabled: false, autoCheckpoints: false });
     });
-    expect(memSw).toHaveAttribute("aria-checked", "true");
+    expect(cpSw).toHaveAttribute("aria-checked", "true");
   });
 });
 

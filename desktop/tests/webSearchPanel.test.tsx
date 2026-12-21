@@ -27,6 +27,15 @@ function renderPanel(createSignal = 0) {
   );
 }
 
+function selectByLabelAndValue(label: string, value: string) {
+  fireEvent.click(screen.getByLabelText(label));
+  const opt = screen
+    .getAllByRole("option")
+    .find((el) => el.getAttribute("data-value") === value);
+  expect(opt).toBeDefined();
+  fireEvent.click(opt!);
+}
+
 describe("WebSearchPanel [BUG-0012] SearXNG 实例地址校验、检索测试拦截、引擎切换清洗与异常兜底", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -55,7 +64,7 @@ describe("WebSearchPanel [BUG-0012] SearXNG 实例地址校验、检索测试拦
 
     const nameInput = await screen.findByLabelText("显示名称");
     fireEvent.change(nameInput, { target: { value: "测试SearXNG" } });
-    fireEvent.change(screen.getByLabelText("搜索引擎类型"), { target: { value: "SEARXNG" } });
+    selectByLabelAndValue("搜索引擎类型", "SEARXNG");
 
     const urlInput = await screen.findByLabelText("SearXNG 实例地址");
 
@@ -115,7 +124,7 @@ describe("WebSearchPanel [BUG-0012] SearXNG 实例地址校验、检索测试拦
     );
 
     fireEvent.change(await screen.findByLabelText("显示名称"), { target: { value: "测试SearXNG" } });
-    fireEvent.change(screen.getByLabelText("搜索引擎类型"), { target: { value: "SEARXNG" } });
+    selectByLabelAndValue("搜索引擎类型", "SEARXNG");
     fireEvent.change(await screen.findByLabelText("SearXNG 实例地址"), {
       target: { value: "invalid-url" },
     });
@@ -161,7 +170,7 @@ describe("WebSearchPanel [BUG-0012] SearXNG 实例地址校验、检索测试拦
     );
 
     fireEvent.change(await screen.findByLabelText("显示名称"), { target: { value: "智谱搜索" } });
-    fireEvent.change(screen.getByLabelText("搜索引擎类型"), { target: { value: "SEARXNG" } });
+    selectByLabelAndValue("搜索引擎类型", "SEARXNG");
     fireEvent.change(await screen.findByLabelText("SearXNG 实例地址"), {
       target: { value: "invalid-url" },
     });
@@ -169,7 +178,7 @@ describe("WebSearchPanel [BUG-0012] SearXNG 实例地址校验、检索测试拦
     expect(await screen.findByRole("status")).toHaveAttribute("data-status", "error");
 
     // 切换为 ZHIPU：清空错误横幅与隐藏的陈旧 instanceUrl
-    fireEvent.change(screen.getByLabelText("搜索引擎类型"), { target: { value: "ZHIPU" } });
+    selectByLabelAndValue("搜索引擎类型", "ZHIPU");
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "保存服务" }));
@@ -202,7 +211,7 @@ describe("WebSearchPanel [BUG-0012] SearXNG 实例地址校验、检索测试拦
     );
 
     fireEvent.change(await screen.findByLabelText("显示名称"), { target: { value: "测试SearXNG" } });
-    fireEvent.change(screen.getByLabelText("搜索引擎类型"), { target: { value: "SEARXNG" } });
+    selectByLabelAndValue("搜索引擎类型", "SEARXNG");
     fireEvent.change(await screen.findByLabelText("SearXNG 实例地址"), {
       target: { value: "invalid-url" },
     });

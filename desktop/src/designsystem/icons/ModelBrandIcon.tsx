@@ -79,6 +79,8 @@ interface ModelBrandIconProps {
   wireId?: string;
   name?: string;
   className?: string;
+  /** 为 true 时无品牌图标回落仅渲染纯首字，避免外层按钮自带圆形底盘时形成两层叠加。 */
+  bareFallback?: boolean;
 }
 
 /**
@@ -90,14 +92,27 @@ export function ModelBrandIcon({
   wireId,
   name,
   className = "h-[18px] w-[18px]",
+  bareFallback = false,
 }: ModelBrandIconProps) {
   const asset = resolveModelBrandAsset(wireId, name);
   if (!asset) {
     const letter = modelFallbackLetter(wireId, name);
+    if (bareFallback) {
+      return (
+        <span
+          aria-hidden="true"
+          data-model-icon-fallback="bare"
+          className={`inline-flex shrink-0 select-none items-center justify-center text-[13px] font-semibold leading-none text-current ${className}`}
+        >
+          {letter}
+        </span>
+      );
+    }
     return (
       <span
         aria-hidden="true"
-        className={`inline-flex shrink-0 select-none items-center justify-center rounded-full border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/80 text-[10px] font-semibold leading-none text-[var(--mio-text)] ${className}`}
+        data-model-icon-fallback="badge"
+        className={`inline-flex shrink-0 select-none items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-[10px] font-semibold leading-none text-[var(--mio-accent-soft-fg)] ${className}`}
       >
         {letter}
       </span>

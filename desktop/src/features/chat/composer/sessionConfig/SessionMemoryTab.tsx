@@ -17,7 +17,7 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
-import { useClientScope } from "@/shared";
+import { ModelSelect, useClientScope } from "@/shared";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -211,20 +211,15 @@ export function SessionMemoryTab({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <FieldLabel label="提取模型">
-            <Select
+            <ModelSelect
+              models={chatModels}
               value={effectiveCfg.memoryExtractModelId ?? ""}
-              onChange={(e) => {
+              emptyOption={{ value: "", label: "跟随当前聊天模型" }}
+              onValueChange={(v) => {
                 onStatus(null, null);
-                void chat.updateSessionConfig(client, { memoryExtractModelId: e.target.value });
+                void chat.updateSessionConfig(client, { memoryExtractModelId: v });
               }}
-            >
-              <option value="">跟随当前聊天模型</option>
-              {chatModels.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name || m.wireId}
-                </option>
-              ))}
-            </Select>
+            />
           </FieldLabel>
           <FieldLabel label="提取预设">
             <Select

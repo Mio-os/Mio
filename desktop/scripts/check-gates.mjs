@@ -17,6 +17,7 @@ const DS_SUBPATH_RE = /from\s+["']@\/designsystem\/[^"']+["']/;
 const SHARED_SUBPATH_RE = /from\s+["']@\/shared\/[^"']+["']/;
 const LEGACY_CLS_RE =
   /\b(?:PRIMARY_BTN_CLS|GHOST_BTN_CLS|DANGER_BTN_CLS|DANGER_SOLID_BTN_CLS|FIELD_CLS)\b/;
+const RAW_NATIVE_SELECT_RE = /<select(?:\s|>)/;
 const RAW_SLOT_CLASS_RE = /(?<!var\(--)\bmio-slot-(?:panel|card|float|inset|assistant-bubble|user-bubble|pill|thinking|code-block)\b/;
 const WHOLE_STORE_RE = /\buse[A-Z][A-Za-z]+Store\s*\(\s*\)/;
 const HARDCODED_ASSET_PATH_RE = /["'`]\/(?:icons|pet_packs)\//;
@@ -260,8 +261,11 @@ function walk(dir) {
     if (!rel.startsWith("shared/") && SHARED_SUBPATH_RE.test(code)) {
       results.sharedBarrelLeaks.push(rel);
     }
-    // 14. 外部模块禁止绕过标准派发组件手写旧 *_CLS 常量或裸 mio-slot-* 类名
-    if (!rel.startsWith("designsystem/") && (LEGACY_CLS_RE.test(code) || RAW_SLOT_CLASS_RE.test(code))) {
+    // 14. 外部模块禁止绕过标准派发组件手写旧 *_CLS 常量、裸 mio-slot-* 类名，且全仓禁止原生 <select>
+    if (
+      RAW_NATIVE_SELECT_RE.test(code) ||
+      (!rel.startsWith("designsystem/") && (LEGACY_CLS_RE.test(code) || RAW_SLOT_CLASS_RE.test(code)))
+    ) {
       results.legacyDispatchLeaks.push(rel);
     }
     // 16. 禁止无 selector 裸调 useXxxStore() 全量订阅引发流式整壳重渲染

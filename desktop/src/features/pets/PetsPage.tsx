@@ -341,16 +341,17 @@ export function PetsPage({ visible = true }: PetsPageProps) {
             <CardGroup title="绑定会话与外观尺寸" bodyClassName="flex flex-col gap-4">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <FieldLabel label="Agent 联动目标">
-                  <Select
+                  <SegmentedPill<PetBindKind>
                     value={pet.bindKind}
-                    onChange={(e) =>
-                      pet.updateSettings({ bindKind: e.target.value as PetBindKind, bindId: "" })
-                    }
-                  >
-                    <option value="active">跟随当前打开的对话</option>
-                    <option value="session">固定绑定某个会话</option>
-                    <option value="assistant">固定绑定某个角色卡</option>
-                  </Select>
+                    onChange={(bindKind) => pet.updateSettings({ bindKind, bindId: "" })}
+                    size="md"
+                    fullWidth
+                    options={[
+                      { value: "active", label: "当前对话" },
+                      { value: "session", label: "指定会话" },
+                      { value: "assistant", label: "指定角色卡" },
+                    ]}
+                  />
                 </FieldLabel>
 
                 {pet.bindKind === "session" && (

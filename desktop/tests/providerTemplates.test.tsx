@@ -226,10 +226,13 @@ describe("Wave 3 / M11: providerTemplates 与单源 provider_catalog.json 及 Ru
 describe("Wave 3 / M11: ProviderConfigForm 友好协议名、9 套单源快捷模板与方言 Preset 注入", () => {
   it("渲染 5 种友好协议标签、隐藏裸枚举名，且切换选项与快捷模板均输出精确 wire ProviderType、版本 URL 与 protocolConfig", () => {
     const catalog = loadProviderCatalog();
-    const onChangeDraft = vi.fn();
-    render(
+    let currentDraft = makeDraftProvider({ protocolConfig: '{"presetId":"claude_2026_10"}' });
+    const onChangeDraft = vi.fn((next: Provider) => {
+      currentDraft = next;
+    });
+    const { rerender } = render(
       <ProviderConfigForm
-        draft={makeDraftProvider({ protocolConfig: '{"presetId":"claude_2026_10"}' })}
+        draft={currentDraft}
         isSavedProvider={false}
         busy={false}
         onChangeDraft={onChangeDraft}
@@ -241,18 +244,20 @@ describe("Wave 3 / M11: ProviderConfigForm 友好协议名、9 套单源快捷�
       />,
     );
 
-    const select = screen.getByLabelText("API 协议格式") as HTMLSelectElement;
-    const options = Array.from(select.options);
+    const select = screen.getByLabelText("API 协议格式");
+    fireEvent.click(select);
+    const options = screen.getAllByRole("option");
 
     expect(options).toHaveLength(ALL_PROVIDER_TYPES.length);
     for (let i = 0; i < ALL_PROVIDER_TYPES.length; i++) {
       const wireType = ALL_PROVIDER_TYPES[i];
       const expectedLabel = catalog.protocolMeta[wireType].label;
-      expect(options[i].value).toBe(wireType);
+      expect(options[i]).toHaveAttribute("data-value", wireType);
       expect(options[i].textContent).toBe(expectedLabel);
       // 反例：可见选项文本不得回退为原始 wire 枚举名
       expect(options[i].textContent).not.toBe(wireType);
     }
+    fireEvent.keyDown(select, { key: "Escape" });
 
     // 全部 9 套模板按钮均渲染
     for (const tpl of PROVIDER_TEMPLATES) {
@@ -268,7 +273,12 @@ describe("Wave 3 / M11: ProviderConfigForm 友好协议名、9 套单源快捷�
       "OpenAI",
     ] as const) {
       onChangeDraft.mockClear();
-      fireEvent.change(select, { target: { value: nextType } });
+      fireEvent.click(select);
+      const opt = screen
+        .getAllByRole("option")
+        .find((el) => el.getAttribute("data-value") === nextType);
+      expect(opt).toBeDefined();
+      fireEvent.click(opt!);
       expect(onChangeDraft).toHaveBeenCalledTimes(1);
       expect(onChangeDraft).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -276,6 +286,19 @@ describe("Wave 3 / M11: ProviderConfigForm 友好协议名、9 套单源快捷�
           baseUrl: DEFAULT_BASE_URL_BY_TYPE[nextType],
           protocolConfig: "",
         }),
+      );
+      rerender(
+        <ProviderConfigForm
+          draft={currentDraft}
+          isSavedProvider={false}
+          busy={false}
+          onChangeDraft={onChangeDraft}
+          onToggleEnabled={vi.fn()}
+          onRequestDelete={vi.fn()}
+          onCancel={vi.fn()}
+          onTest={vi.fn()}
+          onSave={vi.fn()}
+        />,
       );
     }
 
@@ -350,9 +373,9 @@ describe("Wave 3 / M11: ProviderConfigForm 友好协议名、9 套单源快捷�
       />,
     );
 
-    const select = screen.getByLabelText("API 协议格式") as HTMLSelectElement;
+    const select = screen.getByLabelText("API 协议格式");
     expect(select).toBeDisabled();
-    expect(select.value).toBe("Claude");
+    expect(select).toHaveAttribute("data-value", "Claude");
     for (const tpl of PROVIDER_TEMPLATES) {
       expect(screen.queryByRole("button", { name: tpl.label })).not.toBeInTheDocument();
     }

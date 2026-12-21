@@ -497,7 +497,12 @@ describe("Wave 3 [P1 #17 + P2 #28/#26/#27] 记忆路径安全与取消、自动�
     rerender(<AutomationSection createSignal={1} />);
 
     fireEvent.change(await screen.findByLabelText("任务标题"), { target: { value: "QA定时任务" } });
-    fireEvent.change(screen.getByLabelText("触发器类型"), { target: { value: "cron" } });
+    fireEvent.click(screen.getByLabelText("触发器类型"));
+    const cronOpt = screen
+      .getAllByRole("option")
+      .find((el) => el.getAttribute("data-value") === "cron");
+    expect(cronOpt).toBeDefined();
+    fireEvent.click(cronOpt!);
     fireEvent.change(screen.getByLabelText("Cron 表达式（5 段）"), {
       target: { value: "invalid-cron" },
     });

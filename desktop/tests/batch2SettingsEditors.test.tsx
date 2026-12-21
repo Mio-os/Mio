@@ -48,8 +48,19 @@ describe("Batch 2 设置页四大核心编辑器真数据测试", () => {
     fireEvent.click(screen.getByRole("tab", { name: "知识库配置" }));
 
     const selects = screen.getAllByRole("combobox");
-    fireEvent.change(selects[0], { target: { value: "m-emb" } });
-    fireEvent.change(selects[1], { target: { value: "m-rr" } });
+    fireEvent.click(selects[0]);
+    const embOpt = screen
+      .getAllByRole("option")
+      .find((el) => el.getAttribute("data-value") === "m-emb");
+    expect(embOpt).toBeDefined();
+    fireEvent.click(embOpt!);
+
+    fireEvent.click(selects[1]);
+    const rrOpt = screen
+      .getAllByRole("option")
+      .find((el) => el.getAttribute("data-value") === "m-rr");
+    expect(rrOpt).toBeDefined();
+    fireEvent.click(rrOpt!);
     fireEvent.click(screen.getByRole("button", { name: "保存配置" }));
 
     await waitFor(() =>

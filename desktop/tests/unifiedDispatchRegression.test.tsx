@@ -104,7 +104,8 @@ describe("桌面端 UI 统一资源派发与 P0 逻辑修复回归测试", () =>
     expect(ico.getAttribute("class")).toContain("h-[var(--mio-icon-md)]");
 
     expect(screen.getByLabelText("地址").className).toContain("mio-field");
-    expect(screen.getByLabelText("协议").className).toContain("mio-field");
+    expect(screen.getByLabelText("协议").className).toContain("mio-select-field");
+    expect(screen.getByLabelText("协议").tagName).toBe("BUTTON");
     expect(screen.getByLabelText("脚本").className).toContain("mio-field");
 
     fireEvent.change(screen.getByLabelText("字号"), { target: { value: "16" } });
