@@ -501,7 +501,8 @@ private fun RunViewDto.toDomain(): AgentRunView = AgentRunView(
     runId = runId,
     sessionId = sessionId,
     source = source,
-    state = AgentRunView.State.entries.firstOrNull { it.name == state } ?: AgentRunView.State.FAILED,
+    state = AgentRunView.State.entries.firstOrNull { it.name.equals(state.trim(), ignoreCase = true) }
+        ?: AgentRunView.State.FAILED,
     resultMessageId = resultMessageId,
     failureCode = failureCode,
     startedAt = startedAt,

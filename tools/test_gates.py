@@ -445,6 +445,41 @@ class HygieneH11ToH13Tests(unittest.TestCase):
         hg._check_kotlin_delete_recursively("core/plugin/Good.kt", good, ok_errs)
         self.assertEqual(ok_errs, [])
 
+    def test_h18_blocks_case_sensitive_env_scheme_git_and_ext_and_allows_primitives(self) -> None:
+        import hygiene_gate as hg
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad = root / "core-rs/crates/demo/src/bad.rs"
+            good = root / "core-rs/crates/demo/src/good.rs"
+            bad.parent.mkdir(parents=True)
+            bad.write_text(
+                'fn f(s: &str, p: &std::path::Path, n: &str) -> bool {\n'
+                '    let _a = std::env::var("MIO_FLAG").map(|v| v == "true").unwrap_or(false);\n'
+                '    let _b = s.starts_with("https://");\n'
+                '    let _c = n == ".git";\n'
+                '    p.extension().and_then(|e| e.to_str()) == Some("json")\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            good.write_text(
+                'fn g(s: &str, p: &std::path::Path, n: &str) -> bool {\n'
+                '    let _a = mio_model::parse_env_bool("MIO_FLAG");\n'
+                '    let _b = mio_model::has_http_scheme(s);\n'
+                '    let _c = mio_model::is_git_dir_name(n);\n'
+                '    mio_model::path_has_ext_ignore_ascii_case(p, "json")\n'
+                '}\n'
+                '#[cfg(test)]\n'
+                'mod tests { fn t(s: &str) -> bool { s.starts_with("https://") } }\n',
+                encoding="utf-8",
+            )
+            errs: list[str] = []
+            hg._check_rust_case_sensitivity_boundaries(root, errs)
+            self.assertEqual(len(errs), 4, f"expected 4 H18 errors, got: {errs}")
+            for e in errs:
+                self.assertIn("hygieneGate[H18]", e)
+                self.assertIn("bad.rs", e)
+
 
 class DocGateModularTests(unittest.TestCase):
     def test_modular_section_requires_module_readme_and_child_indexing(self) -> None:

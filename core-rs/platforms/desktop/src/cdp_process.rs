@@ -599,7 +599,7 @@ pub fn parse_devtools_ws_url(line: &str) -> Option<String> {
     let idx = line.find("DevTools listening on ")?;
     let rest = line[idx + "DevTools listening on ".len()..].trim();
     let url = rest.split_whitespace().next()?;
-    if url.starts_with("ws://") || url.starts_with("wss://") {
+    if mio_model::has_ws_scheme(url) {
         Some(url.to_string())
     } else {
         None
@@ -625,10 +625,10 @@ pub fn read_devtools_active_port(path: &Path) -> Option<String> {
 
 /// 从 `ws://host:port/devtools/...` 提取对应的 `http://host:port`。
 pub fn ws_to_http_base(ws_url: &str) -> Option<String> {
-    let (scheme, rest) = if let Some(r) = ws_url.strip_prefix("ws://") {
+    let (scheme, rest) = if let Some(r) = mio_model::strip_prefix_ignore_ascii_case(ws_url, "ws://") {
         ("http://", r)
     } else {
-        let r = ws_url.strip_prefix("wss://")?;
+        let r = mio_model::strip_prefix_ignore_ascii_case(ws_url, "wss://")?;
         ("https://", r)
     };
     let authority = rest.split('/').next()?;

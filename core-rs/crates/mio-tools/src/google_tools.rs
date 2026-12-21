@@ -414,7 +414,7 @@ impl Tool for GoogleSearchTool {
             (page - 1) * num
         );
         if let Some(tr) = arg_str(args, "time_range") {
-            let tbs = match tr {
+            let tbs = match tr.trim().to_ascii_lowercase().as_str() {
                 "past_hour" => Some("qdr:h"),
                 "past_day" => Some("qdr:d"),
                 "past_week" => Some("qdr:w"),
@@ -568,7 +568,7 @@ impl Tool for GoogleLensTool {
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let raw_src = arg_str(args, "image_source").unwrap_or("latest");
-        if raw_src.starts_with("http://") || raw_src.starts_with("https://") {
+        if mio_model::has_http_scheme(raw_src) {
             let url = format!(
                 "https://lens.google.com/uploadbyurl?url={}",
                 url_encode(raw_src)
@@ -607,9 +607,8 @@ fn resolve_lens_image_bytes(
     resolver: Option<&LensImageResolver>,
 ) -> Result<Vec<u8>, String> {
     const MAX_BYTES: usize = 8 * 1024 * 1024;
-    if let Some(rest) = src.strip_prefix("data:") {
-        let (_, b64) = rest
-            .split_once(";base64,")
+    if let Some(rest) = mio_model::strip_prefix_ignore_ascii_case(src, "data:") {
+        let (_, b64) = mio_model::split_once_ignore_ascii_case(rest, ";base64,")
             .ok_or_else(|| "data: URI 缺少 ;base64, 段".to_string())?;
         let trimmed = b64.trim();
         let max_b64_len = (MAX_BYTES / 3 + 2) * 4;
@@ -651,7 +650,7 @@ fn resolve_lens_image_bytes(
         std::fs::canonicalize(&ctx.workspace_root),
         std::fs::canonicalize(&candidate),
     ) {
-        if canon_cand.starts_with(&canon_ws) && canon_cand.is_file() {
+        if mio_model::path_starts_with_os(&canon_cand, &canon_ws) && canon_cand.is_file() {
             use std::io::Read;
             let file = std::fs::File::open(&canon_cand)
                 .map_err(|e| format!("读取工作区图片失败：{e}"))?;

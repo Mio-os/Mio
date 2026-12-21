@@ -34,7 +34,7 @@ enum OfficialVideoChannel {
 }
 
 fn parse_https_host_and_path(endpoint: &str) -> Option<(String, String)> {
-    let rest = endpoint.strip_prefix("https://")?;
+    let rest = crate::strip_prefix_ignore_ascii_case(endpoint.trim(), "https://")?;
     if rest.contains('@') {
         return None;
     }
@@ -112,9 +112,14 @@ pub fn model_video_input_mode(model: &ModelInfo, provider: &Provider) -> VideoIn
     {
         return VideoInputMode::Auto;
     }
-    match setting.get("mode").and_then(Value::as_str) {
-        Some("Enabled") => VideoInputMode::Enabled,
-        Some("Disabled") => VideoInputMode::Disabled,
+    match setting
+        .get("mode")
+        .and_then(Value::as_str)
+        .map(|s| s.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("enabled") => VideoInputMode::Enabled,
+        Some("disabled") => VideoInputMode::Disabled,
         _ => VideoInputMode::Auto,
     }
 }

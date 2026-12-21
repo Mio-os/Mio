@@ -391,10 +391,10 @@ impl Tool for WorkEnvProcessTool {
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
-        let Some(action) = arg_str(args, "action") else {
+        let Some(action) = arg_str(args, "action").map(|s| s.trim().to_ascii_lowercase()) else {
             return ToolResult::err("缺少参数 action。");
         };
-        match action {
+        match action.as_str() {
             "list" => {
                 let list = self.manager.list_for_session(&ctx.session_id);
                 if list.is_empty() {
@@ -427,8 +427,8 @@ impl Tool for WorkEnvProcessTool {
                 let Some(pid) = arg_str(args, "process_id") else {
                     return ToolResult::err("缺少 process_id。");
                 };
-                let sig = arg_str(args, "signal");
-                if sig == Some("ctrl_c") {
+                let sig = arg_str(args, "signal").map(|s| s.trim().to_ascii_lowercase());
+                if sig.as_deref() == Some("ctrl_c") {
                     return match self.manager.stop(&ctx.session_id, pid) {
                         ProcessStopOutcome::Signalled => {
                             ToolResult::ok(format!("已向进程 {pid} 发送中断/终止信号。"))
@@ -443,11 +443,16 @@ impl Tool for WorkEnvProcessTool {
                         ProcessStopOutcome::NotFound => ToolResult::err(format!("未找到进程 {pid}。")),
                     };
                 }
-                let (bytes, close) = match sig {
+                let (bytes, close) = match sig.as_deref() {
                     Some("eof") => (Vec::new(), true),
-                    _ => {
+                    None => {
                         let raw = arg_raw_str(args, "input").unwrap_or("");
                         (format!("{raw}\n").into_bytes(), false)
+                    }
+                    Some(other) => {
+                        return ToolResult::err(format!(
+                            "不支持的 signal：{other}（支持：ctrl_c / eof）。"
+                        ));
                     }
                 };
                 match self
@@ -725,5 +730,24 @@ mod tests {
         assert!(res.is_error, "unknown target must error, got: {}", res.text);
         assert!(!marker.exists(), "unknown target must never execute native command");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn workenv_process_normalizes_action_and_signal_case() {
+        let tool = WorkEnvProcessTool {
+            manager: Arc::new(ProcessManager::new()),
+        };
+        let ctx = ToolCallContext {
+            session_id: "s-case-proc".into(),
+            call_id: "c-case-proc".into(),
+            ..ToolCallContext::default()
+        };
+        let list_args = json!({ "action": "LIST" });
+        let res = tool.invoke(list_args.as_object().unwrap(), &ctx).await;
+        assert!(!res.is_error, "LIST should succeed: {}", res.text);
+
+        let bad_sig = json!({ "action": "INPUT", "process_id": "p1", "signal": "SIGFOO" });
+        let res_bad = tool.invoke(bad_sig.as_object().unwrap(), &ctx).await;
+        assert!(res_bad.is_error && res_bad.text.contains("不支持的 signal"));
     }
 }

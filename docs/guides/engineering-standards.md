@@ -40,7 +40,7 @@
 
 | 层级 | 职责与标准 | 权威落点 |
 |---|---|---|
-| **L1 静态与契约门禁（秒级）** | 目录/断链、三端能力/作用域/错误码/限值/DTO 字段/SQLite 表与列、17 条 `hygieneGate`(H1–H17)、行数硬门、桌面 **21 项**架构门禁 | [tools/check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [tools/hygiene_gate.py](../../tools/hygiene_gate.py) · [desktop/scripts/check-gates.mjs](../../desktop/scripts/check-gates.mjs) |
+| **L1 静态与契约门禁（秒级）** | 目录/断链、三端能力/作用域/错误码/限值/DTO 字段/SQLite 表与列、18 条 `hygieneGate`(H1–H18)、行数硬门、桌面 **21 项**架构门禁 | [tools/check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [tools/hygiene_gate.py](../../tools/hygiene_gate.py) · [desktop/scripts/check-gates.mjs](../../desktop/scripts/check-gates.mjs) |
 | **L2 单元测试 + 属性模糊测试（PBT）** | 常规行为 + 对高危底座（路径越界、配置 `null` 归一化、Spill/压缩/旧图逐出）用固定种子随机轰炸 500+ 组脏输入 | `core-rs/crates/*` 单测 · `core/*/src/test/` |
 | **L3 黄金快照测试（Golden）** | 对真实运行期 `PRAGMA table_info` 锁死 19 张 `mio.db` 表的列名、类型、`notnull` 与主键 | [docs/specs/sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) · `core-rs/crates/mio-db/src/schema.rs` |
 | **L4 零 Mock 真实边界互测** | 拉起本机**最新编译**的真实 `mio-server-rs`，测 Kotlin 严格解码、桌面端 Sidecar CRUD、父子代理 `FULL` 权限真实写文件、真实 Chrome CDP | [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) · [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) · [real_chrome_cdp_e2e.rs](../../core-rs/crates/mio-server/tests/real_chrome_cdp_e2e.rs) |

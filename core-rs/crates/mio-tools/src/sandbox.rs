@@ -265,7 +265,9 @@ pub fn verify_contained_cwd(sandbox_root: &Path, cwd: &Path) -> Result<(PathBuf,
             cwd_canon.display()
         )));
     }
-    if cwd_canon != root_canon && !cwd_canon.starts_with(&root_canon) {
+    if !mio_model::path_eq_os(&cwd_canon, &root_canon)
+        && !mio_model::path_starts_with_os(&cwd_canon, &root_canon)
+    {
         return Err(SandboxError::LaunchFailed(format!(
             "沙箱拒绝越出边界的工作目录：{}（根：{}）",
             cwd_canon.display(),

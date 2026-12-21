@@ -1,6 +1,7 @@
 //! HTTP 鉴权头、版本头与重试响应头解析原语（支持声明式 `DialectProfile` 方言）。
 
 use mio_model::{AuthStyle, DialectProfile, Provider, ProviderType};
+use std::collections::BTreeMap;
 
 /// Anthropic API 版本号：唯一权威常量。
 pub const ANTHROPIC_VERSION: &str = "2023-06-01";
@@ -32,6 +33,29 @@ pub fn auth_headers_for_profile(
         headers.push(("anthropic-version".to_string(), ANTHROPIC_VERSION.to_string()));
     }
     headers
+}
+
+/// 按大小写不敏感规则插入或覆盖 HTTP 头（RFC 9110 头名大小写不敏感，防止 `Authorization`/`authorization` 或 `Content-Type`/`content-type` 重复发送）。
+pub fn upsert_header_ci(headers: &mut Vec<(String, String)>, name: &str, value: String) {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if let Some(existing) = headers.iter_mut().find(|(k, _)| k.eq_ignore_ascii_case(trimmed)) {
+        existing.1 = value;
+    } else {
+        headers.push((trimmed.to_string(), value));
+    }
+}
+
+/// 将用户/方言自定义 `extra_headers` 按大小写不敏感规则合并进请求头列表（后写覆盖先写，保留原顺序）。
+pub fn merge_extra_headers_ci(
+    headers: &mut Vec<(String, String)>,
+    extra_headers: &BTreeMap<String, String>,
+) {
+    for (k, v) in extra_headers {
+        upsert_header_ci(headers, k, v.clone());
+    }
 }
 
 /// 按协议族默认方言生成鉴权 HTTP 头（密钥自动 trim；向后兼容既有全部调用点）。
@@ -140,5 +164,18 @@ mod tests {
         assert_eq!(parse_retry_after_ms(None), None);
         assert_eq!(parse_retry_after_ms(Some("-1")), None);
         assert_eq!(parse_retry_after_ms(Some("invalid")), None);
+    }
+
+    #[test]
+    fn merge_extra_headers_ci_deduplicates_across_casing() {
+        let mut headers = vec![("Authorization".to_string(), "Bearer default".to_string())];
+        let mut extra = BTreeMap::new();
+        extra.insert("authorization".to_string(), "Bearer override".to_string());
+        extra.insert("content-type".to_string(), "application/json; charset=utf-8".to_string());
+        merge_extra_headers_ci(&mut headers, &extra);
+        upsert_header_ci(&mut headers, "Content-Type", "application/json".to_string());
+        assert_eq!(headers.len(), 2);
+        assert_eq!(headers[0].1, "Bearer override");
+        assert_eq!(headers[1].1, "application/json");
     }
 }

@@ -12,7 +12,7 @@ pub async fn ws_exchange(
     outbound_text: Option<&str>,
     timeout_ms: u64,
 ) -> Result<Option<String>, String> {
-    if !url.starts_with("ws://") && !url.starts_with("wss://") {
+    if !mio_model::has_ws_scheme(url) {
         return Err("仅允许 ws:// 或 wss:// 协议。".into());
     }
     let timeout = Duration::from_millis(timeout_ms.clamp(500, 30_000));

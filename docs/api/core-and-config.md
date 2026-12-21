@@ -35,7 +35,7 @@
 |---|---|---|
 | `GET /api/v1/auth/status` | `auth_status_handler` | `Cache-Control: no-store`；返回登录态与节点资料（`--hide-lock-profile` 强制返回 `"Mio"` 且隐藏头像；否则校验磁盘头像有效且 ≤10 MiB） |
 | `GET /api/v1/auth/lock-avatar` | `auth_lock_avatar_handler` | 经 `UserProfileStore::read_avatar_bytes`（拦截 UNC/ADS/`avatars/` 越界 + 10 MiB 上限）+ 严格位图魔数白名单（PNG/JPEG/GIF/WebP；SVG/HTML 一律降级 `application/octet-stream` + `attachment` + `CSP: default-src 'none'; sandbox`） |
-| `POST /api/v1/auth/unlock` | `auth_unlock_handler` | ① 来源 IP 解析（仅 `MIO_TRUST_PROXY` 为真时取最右侧 XFF/X-Real-IP，注意该变量当前大小写敏感仅认 `1/true/TRUE/yes`）；② **指数退避防爆破**：连错 5 次锁定 `60s → 120s → 240s → 480s → 900s`（返 HTTP 429 `RATE_LIMITED` + `retryAfterSeconds`），满 1024 项优先淘汰未锁项；③ 口令校验同时接受 `--web-password` 与 `--token`（恒定时间）；④ 签发 `HttpOnly; SameSite=Lax` Cookie（`remember=true` 7 天，否则 12h 会话 Cookie；单客户端上限 **16**、全局上限 **256**，超限淘汰最老/最多户防洪水） |
+| `POST /api/v1/auth/unlock` | `auth_unlock_handler` | ① 来源 IP 解析（仅 `MIO_TRUST_PROXY` 为真时取最右侧 XFF/X-Real-IP，经 `parse_env_bool` 忽略大小写识别 `1/true/yes/on`）；② **指数退避防爆破**：连错 5 次锁定 `60s → 120s → 240s → 480s → 900s`（返 HTTP 429 `RATE_LIMITED` + `retryAfterSeconds`），满 1024 项优先淘汰未锁项；③ 口令校验同时接受 `--web-password` 与 `--token`（恒定时间）；④ 签发 `HttpOnly; SameSite=Lax` Cookie（`remember=true` 7 天，否则 12h 会话 Cookie；单客户端上限 **16**、全局上限 **256**，超限淘汰最老/最多户防洪水） |
 | `POST /api/v1/auth/logout` | `auth_logout_handler` | `?all=true` 需先鉴权再清空全部内存会话；否则仅删当前 `mio_session` 并下发 `Max-Age=0`。<br>**【已确认 Bug】**：后端 `Query<LogoutQuery { all: bool }>` 仅认 `true`/`false`，而 Desktop [webAuth.ts:118](../../desktop/src/api/webAuth.ts#L118) 发 `?all=1`，导致「登出所有设备」必报 **HTTP 400** |
 
 ---

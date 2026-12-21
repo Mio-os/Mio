@@ -1,5 +1,5 @@
 use crate::format::{ChatStreamFormat, HttpRequestSpec};
-use crate::headers::auth_headers_for_profile;
+use crate::headers::{auth_headers_for_profile, merge_extra_headers_ci, upsert_header_ci};
 use crate::types::{ChatStreamEvent, ChatStreamRequest, ReportedTokens, TokenUsage};
 use crate::util::{
     deep_merge_json, encode_videos_for_format, image_url_for_openai, json_i32, json_i64, json_str,
@@ -22,12 +22,8 @@ impl ChatStreamFormat for OpenAiFormat {
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
         let profile = request.effective_profile();
         let mut headers = auth_headers_for_profile(&request.provider, &profile);
-        for (k, v) in &request.extra_headers {
-            if !k.trim().is_empty() {
-                headers.push((k.clone(), v.clone()));
-            }
-        }
-        headers.push(("Content-Type".to_string(), "application/json".to_string()));
+        merge_extra_headers_ci(&mut headers, &request.extra_headers);
+        upsert_header_ci(&mut headers, "Content-Type", "application/json".to_string());
 
         let mut body = Map::new();
         body.insert("model".into(), Value::String(request.model_id.clone()));

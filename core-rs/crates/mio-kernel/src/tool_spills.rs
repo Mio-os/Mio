@@ -116,7 +116,7 @@ impl ToolOutputSpillStore {
             .flatten()
             .filter_map(|e| {
                 let p = e.path();
-                if p.extension().and_then(|s| s.to_str()) != Some("txt") {
+                if !mio_model::path_has_ext_ignore_ascii_case(&p, "txt") {
                     return None;
                 }
                 let m = e.metadata().ok()?;
@@ -148,7 +148,7 @@ impl ToolOutputSpillStore {
             if let Ok(files) = fs::read_dir(&d) {
                 for f in files.flatten() {
                     let p = f.path();
-                    if p.extension().and_then(|s| s.to_str()) != Some("txt") {
+                    if !mio_model::path_has_ext_ignore_ascii_case(&p, "txt") {
                         continue;
                     }
                     if let Ok(m) = f.metadata() {

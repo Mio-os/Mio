@@ -600,9 +600,7 @@ pub fn extract_session_cookie(headers: &HeaderMap) -> Option<String> {
 }
 
 pub fn is_trust_proxy_enabled() -> bool {
-    std::env::var("MIO_TRUST_PROXY")
-        .map(|v| matches!(v.trim(), "1" | "true" | "TRUE" | "yes"))
-        .unwrap_or(false)
+    mio_model::parse_env_bool("MIO_TRUST_PROXY")
 }
 
 pub fn is_secure_request(headers: &HeaderMap) -> bool {

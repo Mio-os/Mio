@@ -1,7 +1,7 @@
 //! OpenAI Responses 扩展端点与离线 WebSocket 帧构造（`/v1/responses/compact` 与 WS `response.create`）。
 
 use crate::format::{ChatStreamFormat, HttpRequestSpec};
-use crate::headers::auth_headers_for_profile;
+use crate::headers::{auth_headers_for_profile, merge_extra_headers_ci, upsert_header_ci};
 use crate::types::ChatStreamRequest;
 use mio_model::{DialectProfile, Provider};
 use serde_json::{json, Map, Value};
@@ -17,12 +17,8 @@ pub fn build_compact_request(
 ) -> HttpRequestSpec {
     let profile = DialectProfile::resolve(provider, "");
     let mut headers = auth_headers_for_profile(provider, &profile);
-    for (k, v) in extra_headers {
-        if !k.trim().is_empty() {
-            headers.push((k.clone(), v.clone()));
-        }
-    }
-    headers.push(("Content-Type".to_string(), "application/json".to_string()));
+    merge_extra_headers_ci(&mut headers, extra_headers);
+    upsert_header_ci(&mut headers, "Content-Type", "application/json".to_string());
 
     let base_raw = provider.request_base_url();
     let path_raw = provider.request_path();

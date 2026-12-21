@@ -702,7 +702,7 @@ pub fn export_workspace_zip(root: &Path) -> Result<Vec<u8>, String> {
                 return true;
             }
             let name = entry.file_name().to_string_lossy();
-            name != ".git" && name != "node_modules" && name != "target"
+            !mio_model::is_ignored_repo_dir(&name)
         })
         .build();
 

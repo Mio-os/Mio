@@ -1,7 +1,7 @@
 //! Google Gemini Interactions API GA 辅助端点构造：断线续传（`GET /interactions/{id}?stream=true&last_event_id=...`）与主动取消（`POST /interactions/{id}/cancel`）。
 
 use crate::format::HttpRequestSpec;
-use crate::headers::auth_headers_for_profile;
+use crate::headers::{auth_headers_for_profile, merge_extra_headers_ci, upsert_header_ci};
 use mio_model::{DialectProfile, Provider};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -15,12 +15,8 @@ pub fn build_resume_stream_request(
     extra_headers: &BTreeMap<String, String>,
 ) -> HttpRequestSpec {
     let mut headers = auth_headers_for_profile(provider, profile);
-    for (k, v) in extra_headers {
-        if !k.trim().is_empty() {
-            headers.push((k.clone(), v.clone()));
-        }
-    }
-    headers.push(("Accept".to_string(), "text/event-stream".to_string()));
+    merge_extra_headers_ci(&mut headers, extra_headers);
+    upsert_header_ci(&mut headers, "Accept", "text/event-stream".to_string());
 
     let endpoint = provider.request_endpoint();
     let trimmed = endpoint.trim_end_matches('/');
@@ -46,12 +42,8 @@ pub fn build_cancel_request(
     extra_headers: &BTreeMap<String, String>,
 ) -> HttpRequestSpec {
     let mut headers = auth_headers_for_profile(provider, profile);
-    for (k, v) in extra_headers {
-        if !k.trim().is_empty() {
-            headers.push((k.clone(), v.clone()));
-        }
-    }
-    headers.push(("Content-Type".to_string(), "application/json".to_string()));
+    merge_extra_headers_ci(&mut headers, extra_headers);
+    upsert_header_ci(&mut headers, "Content-Type", "application/json".to_string());
 
     let endpoint = provider.request_endpoint();
     let trimmed = endpoint.trim_end_matches('/');

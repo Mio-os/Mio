@@ -332,7 +332,7 @@ impl WorkEnvStore {
             if !is_direct {
                 let canon_base = fs::canonicalize(&base).unwrap_or_else(|_| base.clone());
                 let canon_cand = fs::canonicalize(cand).ok()?;
-                if !canon_cand.starts_with(&canon_base) {
+                if !mio_model::path_starts_with_os(&canon_cand, &canon_base) {
                     return None;
                 }
                 canon_cand
@@ -391,7 +391,11 @@ impl WorkEnvStore {
                 if let Ok(m) = fs::symlink_metadata(&p) {
                     let ft = m.file_type();
                     if !ft.is_symlink() && ft.is_dir() {
-                        if item.file_name() != ".git" && item.file_name() != "node_modules" {
+                        let fname = item.file_name();
+                        let skip = fname.to_str().is_some_and(|n| {
+                            mio_model::is_git_dir_name(n) || n.eq_ignore_ascii_case("node_modules")
+                        });
+                        if !skip {
                             stack.push(p);
                         }
                     } else {
@@ -427,7 +431,7 @@ impl WorkEnvStore {
             let (is_directory, size_bytes) = if ft.is_symlink() {
                 // 容器内软链不越界追踪：仅当规范化后仍在 root 内且为目录才标目录，悬空/绝对软链按只读条目展示
                 match fs::canonicalize(&path) {
-                    Ok(real) if real.starts_with(&canon_root) => {
+                    Ok(real) if mio_model::path_starts_with_os(&real, &canon_root) => {
                         let real_is_dir = real.is_dir();
                         let sz = if real_is_dir {
                             0

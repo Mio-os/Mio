@@ -469,10 +469,7 @@ pub async fn vercel_gateway_query(
                             .pointer("/url_citation/url")
                             .and_then(|x| x.as_str())
                             .map(str::trim)
-                            .filter(|s| {
-                                (s.starts_with("http://") || s.starts_with("https://"))
-                                    && !s.contains('@')
-                            })
+                            .filter(|s| mio_model::has_http_scheme(s) && !s.contains('@'))
                         {
                             if !urls.iter().any(|e| e == u) {
                                 urls.push(u.to_string());

@@ -68,7 +68,7 @@ impl CheckpointStore {
         let mut out = Vec::new();
         for entry in rd.flatten() {
             let path = entry.path();
-            if path.extension().and_then(|s| s.to_str()) != Some("json") {
+            if !mio_model::path_has_ext_ignore_ascii_case(&path, "json") {
                 continue;
             }
             if let Some(cp) = read_checkpoint_bounded(&path) {

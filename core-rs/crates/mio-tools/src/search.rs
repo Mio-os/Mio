@@ -101,7 +101,7 @@ impl Tool for WorkEnvGlobTool {
                 .git_ignore(!no_ignore)
                 .git_global(!no_ignore)
                 .git_exclude(!no_ignore)
-                .filter_entry(|e| e.file_name().to_str() != Some(".git"));
+                .filter_entry(|e| !e.file_name().to_str().is_some_and(mio_model::is_git_dir_name));
 
             let mut hits: Vec<(String, SystemTime)> = Vec::new();
             let mut io_errors = 0usize;
@@ -297,7 +297,9 @@ impl Tool for WorkEnvGrepTool {
         let multiline = arg_bool(args, "multiline");
         let ctx_both = arg_usize(args, "context").unwrap_or(0).min(10);
         let cfg = GrepConfig {
-            output_mode: arg_str(args, "output_mode").unwrap_or("content").to_string(),
+            output_mode: arg_str(args, "output_mode")
+                .map(|s| s.trim().to_ascii_lowercase())
+                .unwrap_or_else(|| "content".to_string()),
             multiline,
             include_hidden: arg_bool(args, "hidden"),
             no_ignore: arg_bool(args, "no_ignore"),
@@ -438,7 +440,7 @@ fn run_local_grep(
         .git_ignore(!cfg.no_ignore)
         .git_global(!cfg.no_ignore)
         .git_exclude(!cfg.no_ignore)
-        .filter_entry(|e| e.file_name().to_str() != Some(".git"));
+        .filter_entry(|e| !e.file_name().to_str().is_some_and(mio_model::is_git_dir_name));
 
     let mut ticks = 0usize;
     for entry_res in walker.build() {

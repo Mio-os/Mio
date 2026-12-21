@@ -481,8 +481,9 @@ internal class RemotePluginRuntimeStatusProvider(
             _statuses.value = raw.mapValues { (_, dto) ->
                 PluginRuntimeStatus(
                     pluginId = dto.pluginId,
-                    state = PluginRuntimeStatus.State.entries.firstOrNull { it.name == dto.state }
-                        ?: PluginRuntimeStatus.State.IDLE,
+                    state = PluginRuntimeStatus.State.entries.firstOrNull {
+                        it.name.equals(dto.state.trim(), ignoreCase = true)
+                    } ?: PluginRuntimeStatus.State.IDLE,
                     detail = dto.detail,
                     lastActivityAt = dto.lastActivityAt,
                 )

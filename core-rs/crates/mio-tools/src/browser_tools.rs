@@ -133,7 +133,14 @@ impl Tool for BrowserSessionTool {
             Err(e) => return ToolResult::err(e),
         };
         let reveal = parsed.reveal.unwrap_or(false);
-        match parsed.action.as_deref().unwrap_or("").trim() {
+        match parsed
+            .action
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
             "status" => match self.0.session_status().await {
                 Ok(st) => ToolResult::ok(
                     serde_json::to_string_pretty(&json!({
@@ -210,11 +217,16 @@ impl Tool for BrowserTabsTool {
                 ))
             }
         };
-        let Some(action) = parsed.action.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+        let Some(action) = parsed
+            .action
+            .as_deref()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+        else {
             return ToolResult::err("缺少参数 action（支持：list / new / switch / close）。");
         };
         let tab_id = parsed.tab_id.as_deref().map(str::trim).filter(|s| !s.is_empty());
-        match action {
+        match action.as_str() {
             "list" => match self.0.session_status().await {
                 Ok(st) => ToolResult::ok(serde_json::to_string_pretty(&st.tabs).unwrap_or_default()),
                 Err(e) => ToolResult::err(e),

@@ -194,7 +194,10 @@ mod imp {
             .filter(|e| {
                 e.file_name()
                     .to_str()
-                    .map(|n| (n.starts_with("shot_") || n.starts_with("win_")) && n.ends_with(".jpg"))
+                    .map(|n| {
+                        let low = n.to_ascii_lowercase();
+                        (low.starts_with("shot_") || low.starts_with("win_")) && low.ends_with(".jpg")
+                    })
                     .unwrap_or(false)
             })
             .collect();

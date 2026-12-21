@@ -47,6 +47,11 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H17. Kotlin production code must NOT call `File.deleteRecursively()` (follows symlinks and Windows NTFS
        junctions outside the target tree; use `com.mine.mio.core.model.deleteTreeNoFollow` or
        `FileOps.deleteTreeNoFollow`).
+  H18. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT write case-sensitive comparisons
+       on RFC-case-insensitive schemes/prefixes (`http://`, `https://`, `file://`, `ws://`, `wss://`, `bytes=`,
+       `Bearer `, `Basic `), boolean `std::env::var(...)` switches, `.git` directory names, or `path.extension()`
+       equality (use `mio_model::text_case` primitives: `parse_env_bool`, `has_http_scheme`, `has_ws_scheme`,
+       `strip_prefix_ignore_ascii_case`, `is_git_dir_name`, `path_has_ext_ignore_ascii_case`).
 """
 
 from __future__ import annotations
@@ -81,6 +86,17 @@ RS_SILENT_CHUNK_LOOP_RE = re.compile(
     r"\bwhile\s+let\s+Ok\s*\(\s*Some\s*\([^)]*\)\s*\)\s*=\s*[^\n;{}]*\.chunk\s*\(\s*\)\s*\.await\b"
 )
 RS_RAW_LOCAL_MEDIA_PATH_RE = re.compile(r"\bparse_safe_local_media_path\s*\(")
+RS_H18_ENV_VAR_RE = re.compile(r'\bstd::env::var\s*\(\s*"([^"]+)"\s*\)')
+RS_H18_RFC_PREFIX_RE = re.compile(
+    r'\.(?:starts_with|strip_prefix)\s*\(\s*"(https?://|ws://|wss://|file:///|file://|bytes=|Bearer\s+|Basic\s+)"\s*\)'
+)
+RS_H18_GIT_EQ_RE = re.compile(r'(?:==|!=)\s*(?:Some\s*\(\s*)?"\.git"\s*\)?')
+RS_H18_EXT_EQ_RE = re.compile(
+    r'\.extension\s*\(\s*\)\s*\.and_then\s*\([^;\n]*?\)\s*(?:==|!=)\s*Some\s*\(\s*"[a-zA-Z0-9]+"\s*\)'
+)
+RS_H18_ALLOWLIST = {
+    "core-rs/crates/mio-model/src/text_case.rs",
+}
 RS_RAW_LOCAL_MEDIA_ALLOWLIST = {
     "core-rs/crates/mio-llm/src/media_io.rs",
     "core-rs/crates/mio-llm/src/util.rs",
@@ -711,6 +727,76 @@ def _check_rust_unbounded_channel_and_bare_win_shell(root: Path, errors: list[st
                     )
 
 
+def _check_rust_case_sensitivity_boundaries(root: Path, errors: list[str]) -> None:
+    for sub in ("crates", "platforms"):
+        scan_dir = root / "core-rs" / sub
+        if not scan_dir.is_dir():
+            continue
+        for p in sorted(scan_dir.rglob("*.rs")):
+            if "target" in p.parts or "tests" in p.parts:
+                continue
+            rel = p.relative_to(root).as_posix()
+            if rel in RS_H18_ALLOWLIST:
+                continue
+            raw = p.read_text(encoding="utf-8")
+            prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+            lines = prod.splitlines()
+
+            for m in RS_H18_ENV_VAR_RE.finditer(prod):
+                ln = prod[: m.start()].count("\n") + 1
+                line = lines[ln - 1]
+                if line.lstrip().startswith("//") or "case-sensitive-ok:" in line:
+                    continue
+                ctx = "\n".join(lines[ln - 1 : min(len(lines), ln + 4)])
+                if any(tok in ctx for tok in ('"true"', '"false"', '"yes"', '"no"', '"on"', '"off"')):
+                    if not any(
+                        k in ctx
+                        for k in (
+                            "parse_env_bool",
+                            "parse_bool_flag",
+                            "to_ascii_lowercase",
+                            "to_lowercase",
+                            "eq_ignore_ascii_case",
+                        )
+                    ):
+                        errors.append(
+                            f"hygieneGate[H18]: {rel}:{ln} 禁止对环境变量布尔开关做大小写敏感比对（请改用 `mio_model::parse_env_bool`）"
+                        )
+
+            for m in RS_H18_RFC_PREFIX_RE.finditer(prod):
+                ln = prod[: m.start()].count("\n") + 1
+                line = lines[ln - 1]
+                if line.lstrip().startswith("//") or "case-sensitive-ok:" in line:
+                    continue
+                prev = "\n".join(lines[max(0, ln - 7) : ln])
+                if any(k in prev for k in ("to_ascii_lowercase", "to_lowercase")):
+                    continue
+                errors.append(
+                    f"hygieneGate[H18]: {rel}:{ln} 禁止对 RFC 大小写无关前缀 `{m.group(1)}` 使用裸 `starts_with`/`strip_prefix`（请改用 `mio_model::has_http_scheme` / `has_ws_scheme` / `strip_prefix_ignore_ascii_case`）"
+                )
+
+            for m in RS_H18_GIT_EQ_RE.finditer(prod):
+                ln = prod[: m.start()].count("\n") + 1
+                line = lines[ln - 1]
+                if line.lstrip().startswith("//") or "case-sensitive-ok:" in line:
+                    continue
+                prev = "\n".join(lines[max(0, ln - 4) : ln])
+                if any(k in prev for k in ("to_ascii_lowercase", "to_lowercase")):
+                    continue
+                errors.append(
+                    f"hygieneGate[H18]: {rel}:{ln} 禁止对 `.git` 目录名做大小写敏感判等（Windows NTFS 上 `.GIT` 可绕过保护；请改用 `mio_model::is_git_dir_name`）"
+                )
+
+            for m in RS_H18_EXT_EQ_RE.finditer(prod):
+                ln = prod[: m.start()].count("\n") + 1
+                line = lines[ln - 1]
+                if line.lstrip().startswith("//") or "case-sensitive-ok:" in line:
+                    continue
+                errors.append(
+                    f"hygieneGate[H18]: {rel}:{ln} 禁止对 `path.extension()` 做大小写敏感判等（请改用 `mio_model::path_has_ext_ignore_ascii_case`）"
+                )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
     for p in _iter_prod_kotlin(root):
@@ -729,4 +815,5 @@ def run_hygiene_gate(root: Path) -> list[str]:
     _check_rust_temp_dir_and_zero_clamp(root, errors)
     _check_rust_reqwest_client_new(root, errors)
     _check_rust_unbounded_channel_and_bare_win_shell(root, errors)
+    _check_rust_case_sensitivity_boundaries(root, errors)
     return errors

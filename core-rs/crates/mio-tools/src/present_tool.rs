@@ -75,7 +75,7 @@ fn resolve_deliverable_path(
     let trimmed = raw.trim();
     let cand = if strict {
         crate::registry::resolve_safe_path(ws, trimmed).ok()?
-    } else if let Some(s) = trimmed.strip_prefix("file://") {
+    } else if let Some(s) = mio_model::strip_prefix_ignore_ascii_case(trimmed, "file://") {
         let p = std::path::PathBuf::from(s.trim_start_matches('/'));
         if p.is_file() {
             p

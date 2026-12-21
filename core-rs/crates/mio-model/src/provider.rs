@@ -12,11 +12,13 @@ pub enum ProviderType {
 
 impl ProviderType {
     pub fn parse_db(raw: &str) -> Self {
-        match raw.trim() {
-            "OpenAIResponses" => Self::OpenAIResponses,
-            "Google" => Self::Google,
-            "GeminiInteractions" => Self::GeminiInteractions,
-            "Claude" => Self::Claude,
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "openairesponses" | "openai_responses" | "openai-responses" => Self::OpenAIResponses,
+            "google" | "gemini" => Self::Google,
+            "geminiinteractions" | "gemini_interactions" | "gemini-interactions" => {
+                Self::GeminiInteractions
+            }
+            "claude" | "anthropic" => Self::Claude,
             _ => Self::OpenAI,
         }
     }
@@ -364,7 +366,18 @@ mod tests {
             "/interactions"
         );
 
-        // 反例：未知数据库值仍回退 OpenAI，不误判为 GeminiInteractions
+        // 大小写与下划线变体均可宽容解析，未知值仍安全回退 OpenAI
+        assert_eq!(ProviderType::parse_db("claude"), ProviderType::Claude);
+        assert_eq!(ProviderType::parse_db("CLAUDE"), ProviderType::Claude);
+        assert_eq!(
+            ProviderType::parse_db("openai_responses"),
+            ProviderType::OpenAIResponses
+        );
+        assert_eq!(
+            ProviderType::parse_db("GEMINI_INTERACTIONS"),
+            ProviderType::GeminiInteractions
+        );
+        assert_eq!(ProviderType::parse_db("google"), ProviderType::Google);
         assert_eq!(ProviderType::parse_db("UnknownProto"), ProviderType::OpenAI);
 
         let p = Provider {

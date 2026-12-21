@@ -645,7 +645,11 @@ fn is_safe_shadow_rel_path(rel: &str) -> bool {
     for comp in p.components() {
         match comp {
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => return false,
-            Component::Normal(os) if os == ".git" => return false,
+            Component::Normal(os)
+                if os.to_str().is_some_and(mio_model::is_git_dir_name) =>
+            {
+                return false
+            }
             _ => {}
         }
     }
@@ -654,7 +658,7 @@ fn is_safe_shadow_rel_path(rel: &str) -> bool {
 
 fn prune_empty_parents(root: &Path, mut current: Option<&Path>) {
     while let Some(dir) = current {
-        if dir == root || !dir.starts_with(root) {
+        if mio_model::path_eq_os(dir, root) || !mio_model::path_starts_with_os(dir, root) {
             break;
         }
         let is_empty = fs::read_dir(dir)

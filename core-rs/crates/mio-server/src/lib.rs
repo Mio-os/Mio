@@ -314,7 +314,7 @@ async fn normalize_extractor_error(resp: Response) -> Response {
         .headers()
         .get(axum::http::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
-        .map(|ct| ct.starts_with("text/plain"))
+        .map(|ct| mio_model::starts_with_ignore_ascii_case(ct.trim(), "text/plain"))
         .unwrap_or(false);
     if !is_plain_text {
         return resp;
