@@ -1,5 +1,5 @@
 import { AppIcons, Surface } from "@/designsystem";
-import { useMemo, type CSSProperties, type MutableRefObject } from "react";
+import { useMemo, useRef, type CSSProperties, type MutableRefObject } from "react";
 import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
@@ -103,17 +103,64 @@ export function MessageTimeline({
     [displayRegexScripts],
   );
 
+  // 乐观用户消息（optimistic-*）对账升格为服务端真 ID（user_<reqId>）时复用原 React key，
+  // 杜绝用户气泡 DOM 销毁重建导致选中态、复制态与过渡动画瞬断。
+  const keyScopeRef = useRef<{
+    sessionId: string | null;
+    prevIds: Set<string>;
+    prevOptimisticUserKeys: string[];
+    adoptedKeys: Map<string, string>;
+  }>({
+    sessionId,
+    prevIds: new Set(),
+    prevOptimisticUserKeys: [],
+    adoptedKeys: new Map(),
+  });
+
   const allItems = useMemo<TimelineRenderItem[]>(() => {
+    const scope = keyScopeRef.current;
+    const isCrossSessionSwitch =
+      (scope.sessionId !== null && scope.sessionId !== sessionId) ||
+      (sessionId === null && messages.length === 0);
+    if (isCrossSessionSwitch) {
+      scope.adoptedKeys.clear();
+      scope.prevIds = new Set();
+      scope.prevOptimisticUserKeys = [];
+    }
+    scope.sessionId = sessionId;
+
+    const currentIds = new Set(messages.map((m) => m.id));
+    if (scope.prevOptimisticUserKeys.length > 0) {
+      const vanishedOptKeys = scope.prevOptimisticUserKeys.filter((id) => !currentIds.has(id));
+      if (vanishedOptKeys.length > 0) {
+        const newlyAddedRealUsers = messages.filter(
+          (m) =>
+            m.role === "User" &&
+            !m.id.startsWith("optimistic-") &&
+            !scope.prevIds.has(m.id) &&
+            !scope.adoptedKeys.has(m.id),
+        );
+        const pairCount = Math.min(vanishedOptKeys.length, newlyAddedRealUsers.length);
+        for (let i = 0; i < pairCount; i++) {
+          scope.adoptedKeys.set(newlyAddedRealUsers[i].id, vanishedOptKeys[i]);
+        }
+      }
+    }
+    scope.prevIds = currentIds;
+    scope.prevOptimisticUserKeys = messages
+      .filter((m) => m.role === "User" && m.id.startsWith("optimistic-"))
+      .map((m) => m.id);
+
     const out: TimelineRenderItem[] = messages.map((m) => ({
-      key: m.id,
+      key: scope.adoptedKeys.get(m.id) ?? m.id,
       message: m,
       streaming: false,
     }));
     if (liveReply) {
       const existingIdx = out.findIndex(
         (i) =>
-          i.key === liveReply.replyId ||
-          (Boolean(liveReply.replacingMessageId) && i.key === liveReply.replacingMessageId),
+          i.message.id === liveReply.replyId ||
+          (Boolean(liveReply.replacingMessageId) && i.message.id === liveReply.replacingMessageId),
       );
       const liveMsg: ChatMessage = {
         id: liveReply.replyId,
@@ -136,7 +183,7 @@ export function MessageTimeline({
       }
     }
     return out;
-  }, [messages, liveReply, selectedModelId]);
+  }, [sessionId, messages, liveReply, selectedModelId]);
 
   const scroll = useTimelineScroll({
     sessionId,

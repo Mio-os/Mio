@@ -245,4 +245,151 @@ describe("桌面端主聊天滚动底座与防跳约束（Phase 1 + Phase 2）",
     expect(screen.queryByText(/加载更早消息/)).not.toBeInTheDocument();
     expect(screen.getByText("第 0 条消息")).toBeInTheDocument();
   });
+
+  it("懒建新会话首发转正（null -> s-new）保留置顶舞台且不重建乐观用户气泡 DOM", () => {
+    vi.useFakeTimers();
+    const rafCallbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    usePreferencesStore.setState({ pinUserMessage: true, autoScroll: true });
+
+    const scrollRef = { current: null as HTMLDivElement | null };
+    const optimisticUser = makeMsg("optimistic-1", "User", "你好，第一条消息");
+    const persistedUser = makeMsg("user_req-1", "User", "你好，第一条消息");
+
+    const commonProps = {
+      models: [],
+      versions: {},
+      liveReply: null,
+      loading: false,
+      autoFollow: true,
+      bottomInset: 100,
+      scrollElementRef: scrollRef,
+      onRegenerate: () => {},
+      onEditMessage: async () => true,
+      onResetAfter: () => {},
+      onUnfoldSummary: () => {},
+      onDelete: () => {},
+      onSelectVersion: () => {},
+      onA2uiAction: () => {},
+    };
+
+    // 1. 新会话首发：sessionId = null + optimistic-1 + sendSignal = 1 + sessionBusy = true
+    const { container, rerender } = render(
+      <MessageTimeline
+        {...commonProps}
+        sessionId={null}
+        messages={[optimisticUser]}
+        sendSignal={1}
+        sessionBusy={true}
+      />,
+    );
+
+    const scrollEl = scrollRef.current!;
+    Object.defineProperty(scrollEl, "clientHeight", { value: 700, configurable: true });
+    Object.defineProperty(scrollEl, "scrollHeight", { value: 900, configurable: true });
+    const scrollToSpy = vi.fn();
+    scrollEl.scrollTo = scrollToSpy;
+
+    // 触发一次真实高度就绪后的发送信号（模拟容器已测量 clientHeight=700）
+    rerender(
+      <MessageTimeline
+        {...commonProps}
+        sessionId={null}
+        messages={[optimisticUser]}
+        sendSignal={2}
+        sessionBusy={true}
+      />,
+    );
+
+    const rowBefore = container.querySelector<HTMLElement>('[data-message-id="optimistic-1"]');
+    expect(rowBefore).not.toBeNull();
+    expect(rowBefore!.style.minHeight).toBe("600px");
+
+    // 仅存在 1 个复制按钮、0 个重试按钮，且点击复制让组件持有局部状态 copied=true
+    expect(screen.getAllByRole("button", { name: "复制" })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "重新生成" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "复制" }));
+    expect(writeText).toHaveBeenCalledWith("你好，第一条消息");
+
+    // 2. 服务端回包转正：sessionId: null -> "s-adopted-1"（绝不能清掉 600px 置顶舞台）
+    rerender(
+      <MessageTimeline
+        {...commonProps}
+        sessionId="s-adopted-1"
+        messages={[optimisticUser]}
+        sendSignal={2}
+        sessionBusy={true}
+      />,
+    );
+    const rowAfterAdopt = container.querySelector<HTMLElement>('[data-message-id="optimistic-1"]');
+    expect(rowAfterAdopt).toBe(rowBefore);
+    expect(rowAfterAdopt!.style.minHeight).toBe("600px");
+
+    // 3. initialTl 对账：optimistic-1 -> user_req-1 发生在 rAF / 260ms 回调之前
+    rerender(
+      <MessageTimeline
+        {...commonProps}
+        sessionId="s-adopted-1"
+        messages={[persistedUser]}
+        sendSignal={2}
+        sessionBusy={true}
+      />,
+    );
+    const rowAfterReconcile = container.querySelector<HTMLElement>('[data-message-id="user_req-1"]');
+    // React key 复用，DOM 节点严格同一实例（零卸载重建），且舞台高度保持 600px
+    expect(rowAfterReconcile).toBe(rowBefore);
+    expect(rowAfterReconcile!.style.minHeight).toBe("600px");
+
+    // rAF 仍能通过接管后的真实 ID（user_req-1）命中行并平滑滚至置顶位
+    Object.defineProperty(rowAfterReconcile!, "offsetTop", { value: 48, configurable: true });
+    Object.defineProperty(rowAfterReconcile!, "offsetHeight", { value: 64, configurable: true });
+    while (rafCallbacks.length > 0) {
+      rafCallbacks.shift()!(16);
+    }
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 36, behavior: "smooth" });
+    vi.advanceTimersByTime(300);
+    expect(rowAfterReconcile!.style.minHeight).toBe("600px");
+    vi.useRealTimers();
+  });
+
+  it("空草稿新会话（null）切往已有历史会话（s-old）仍按正常跨会话恢复 SavedScroll", () => {
+    writeSavedScroll("s-old", { kind: "anchor", messageId: "m-old-1", offsetPx: 40 });
+    const scrollRef = { current: null as HTMLDivElement | null };
+    const oldMsg = makeMsg("m-old-1", "User", "旧会话历史消息");
+
+    const baseProps = {
+      models: [],
+      versions: {},
+      liveReply: null,
+      autoFollow: true,
+      sendSignal: 0,
+      scrollElementRef: scrollRef,
+      onRegenerate: () => {},
+      onEditMessage: async () => true,
+      onResetAfter: () => {},
+      onUnfoldSummary: () => {},
+      onDelete: () => {},
+      onSelectVersion: () => {},
+      onA2uiAction: () => {},
+    };
+
+    const { container, rerender } = render(
+      <MessageTimeline {...baseProps} sessionId={null} messages={[]} loading={false} />,
+    );
+    rerender(
+      <MessageTimeline {...baseProps} sessionId="s-old" messages={[oldMsg]} loading={false} />,
+    );
+    const row = container.querySelector<HTMLElement>('[data-message-id="m-old-1"]');
+    expect(row).not.toBeNull();
+    expect(row!.style.minHeight).toBe("");
+    expect(screen.getByText("旧会话历史消息")).toBeInTheDocument();
+  });
 });

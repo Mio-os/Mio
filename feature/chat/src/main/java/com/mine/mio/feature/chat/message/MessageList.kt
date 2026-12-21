@@ -96,32 +96,34 @@ internal fun MessageList(
     innerPadding: PaddingValues = PaddingValues(0.dp),
     config: MessageDisplayConfig = MessageDisplayConfig(),
     sessionId: String? = null,
+    // 逻辑槽位实例键：新会话首发转正（null → realId）沿用同一 instanceKey，避免重建 LazyListState 与闪烁；普通切会话自动换键。
+    instanceKey: Any? = sessionId,
     savedScroll: SavedScrollStore? = null,
     contentTopInset: Dp = 0.dp,
     readOnly: Boolean = false,
     restoreCold: Boolean = false,
     sentMessageId: String? = null,
-) = key(sessionId) {
+) = key(instanceKey) {
     val generating = generation.generating
     val newerCount = paging.newerCount
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
-    val interaction = remember(sid, readOnly) { if (readOnly) null else MessageInteractionState() }
+    val interaction = remember(instanceKey, readOnly) { if (readOnly) null else MessageInteractionState() }
     if (interaction != null) KeepInlineSelectionOnCurrentMessage(interaction, messages)
-    val saved = remember(sid) { savedScroll?.get(sid) }
+    val saved = remember(instanceKey) { savedScroll?.get(sid) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
     val restoreBlock = saved?.block
     val readOffset = if (anchorDataIndex != null) saved.offset else 0
     val positions = remember { BodyReadPositions() }
     // 首挂即锁定初始化模式：冷恢复或跟底离场返程（SavedScroll.Bottom）直接以最新底构造 LazyListState，
     // 不复用 5 秒前的 SaveableState 旧偏移；切勿随 LocalNavForeground 在线切分支。
-    val mountRestoreBottom = remember(sid) { restoreCold || (saved != null && saved.anchorId.isEmpty() && newerCount == 0) }
+    val mountRestoreBottom = remember(instanceKey) { restoreCold || (saved != null && saved.anchorId.isEmpty() && newerCount == 0) }
     val coldTail = mountRestoreBottom && newerCount == 0 && anchorDataIndex == null
     val rows = remember(messages.size) { List(messages.size) { MessageReadRow(it) } }
     val readIndex = anchorDataIndex
     val initial = initialMessageListPosition(rows.size, readIndex, readOffset, coldTail)
     val listState = if (mountRestoreBottom) {
-        remember(sid) { LazyListState(initial.index, initial.offset) }
+        remember(instanceKey) { LazyListState(initial.index, initial.offset) }
     } else {
         rememberLazyListState(initial.index, initial.offset)
     }
@@ -167,7 +169,7 @@ internal fun MessageList(
     ChatScrollProbe.padding(bottomPaddingPx)
     MessageListScrollEffects(
         scroll = scroll,
-        sid = sid, savedScroll = savedScroll, probeSlot = probeSlot,
+        sid = sid, instanceKey = instanceKey, savedScroll = savedScroll, probeSlot = probeSlot,
         bottomPaddingPx = bottomPaddingPx,
         sentMessageId = sentMessageId,
         hasNewer = newerCount > 0,
@@ -182,7 +184,7 @@ internal fun MessageList(
     val compactingStatus = compactingStatusOf(generation.activityLabel)
     val awaiting = generation.awaitingFirstToken || generation.retrying != null || compactingStatus != null
     val awaitingRetry = generation.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
-    val turnCache = remember(sid) { TurnPresentationCache() }
+    val turnCache = remember(instanceKey) { TurnPresentationCache() }
     val turnPresentations = remember(
         turnCache, messages, preparedMessages, generating, newerCount,
         config.assistantHeader, config.userAvatar, config.avatarSurge, config.modelName, config.modelWireName,
@@ -207,7 +209,7 @@ internal fun MessageList(
     val suppressTailIndicator = liveProcessActive && awaitingRetry == null && compactingStatus == null
 
     val hasUserMessage = paging.hasOlder || messages.any { it.role == ChatRole.User }
-    var pendingRegenerateId by remember(sid) { mutableStateOf<String?>(null) }
+    var pendingRegenerateId by remember(instanceKey) { mutableStateOf<String?>(null) }
     val gatedActions = remember(actions, messages, turnPresentations, newerCount) {
         actions.copy(
             onRegenerate = { messageId ->
@@ -272,7 +274,7 @@ internal fun MessageList(
         )
     }
 
-    val initialColdTail = remember(sid) { initial.offset == TailScrollOffset }
+    val initialColdTail = remember(instanceKey) { initial.offset == TailScrollOffset }
     MessageListBody(
         scroll = scroll,
         innerPadding = innerPadding, contentTopInset = contentTopInset,
