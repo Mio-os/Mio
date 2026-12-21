@@ -89,8 +89,7 @@ export function DesktopFolderFrame({
     handleMinimize,
     handleToggleMaximize,
     handleClose,
-    handleDragStart,
-    handleHeaderDoubleClick,
+    handleHeaderMouseDown,
   } = useDesktopWindowChrome(activePage, onPrefetchPage);
   const petRunning = usePetStore((s) => s.running);
   const togglePetRunning = usePetStore((s) => s.toggleRunning);
@@ -234,18 +233,15 @@ export function DesktopFolderFrame({
       <div ref={stageRef} className={`relative ${Z_CLASS.content} min-h-0 flex-1`}>
         <ClippedCanvasStage geometry={clipGeo}>{children}</ClippedCanvasStage>
 
-        {/* Layer 5：透明悬浮顶栏（绝对定位浮于双凸耳与凹槽正上方，不截断下方内容区的双凸耳显示范围） */}
+        {/* Layer 5：透明悬浮顶栏（单一 onMouseDown 托管拖拽阈值与双击还原，彻底避开 data-tauri-drag-region 双重触发） */}
         <header
-          data-tauri-drag-region
-          onMouseDown={(e) => void handleDragStart(e)}
-          onDoubleClick={handleHeaderDoubleClick}
+          onMouseDown={handleHeaderMouseDown}
           style={{ height: `${chrome.topBarHeightPx}px` }}
           className={`absolute inset-x-0 top-0 ${Z_CLASS.header} flex w-full select-none items-end`}
         >
           {/* 左侧凸耳交互区（宽度按窗口总宽锁死，常规/全屏严格 25%，切换页面与字数变化 0px 晃动） */}
           <div
             ref={leftEarRef}
-            data-tauri-drag-region
             style={{
               height: `${chrome.topBarHeightPx}px`,
               width: `${fluid.leftEarWidth}px`,
@@ -293,14 +289,12 @@ export function DesktopFolderFrame({
           {/* 左侧动态 S 曲线占位宽度（与 clipPath 严格一致） */}
           <span
             aria-hidden="true"
-            data-tauri-drag-region
             style={{ width: `${cw}px` }}
             className="block h-full shrink-0"
           />
 
           {/* 中间凹槽：5 枚流体导航胶囊（与底层画布同源镂空剪裁，仅胶囊周围空余处露槽底） */}
           <nav
-            data-tauri-drag-region
             aria-label="主功能导航"
             className="flex min-w-0 flex-1 items-center justify-center px-1 pb-[8px]"
           >
@@ -393,7 +387,6 @@ export function DesktopFolderFrame({
           {/* 右侧动态 S 曲线占位宽度 */}
           <span
             aria-hidden="true"
-            data-tauri-drag-region
             style={{ width: `${cw}px` }}
             className="block h-full shrink-0"
           />
@@ -401,7 +394,6 @@ export function DesktopFolderFrame({
           {/* 右侧凸耳交互区（宽度按窗口总宽锁死，常规/全屏严格 25% 与左耳完全对称，切页 0px 晃动） */}
           <div
             ref={rightEarRef}
-            data-tauri-drag-region
             style={{
               height: `${chrome.topBarHeightPx}px`,
               width: `${fluid.rightEarWidth}px`,
