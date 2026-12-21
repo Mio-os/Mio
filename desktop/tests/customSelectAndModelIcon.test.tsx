@@ -9,6 +9,8 @@ import { ComposerBar } from "@/features/chat/composer/ComposerBar";
 import { ListAnchorProvider } from "@/features/chat/timeline/ListAnchorContext";
 import { MessageBubble } from "@/features/chat/timeline/MessageBubble";
 import { GlobalConfigSection } from "@/features/settings/GlobalConfigSection";
+import { LocalToolsCatalogPanel } from "@/features/tools/LocalToolsCatalogPanel";
+import { McpToolsTab } from "@/features/tools/McpToolsTab";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 
@@ -322,5 +324,64 @@ describe("方案 A+C 自定义 Select、模型图标去双层底盘与全局配�
       .filter(([key]) => !defined.has(key))
       .map(([key, locs]) => `${key} (${[...new Set(locs)].join(", ")})`);
     expect(undefinedTokens).toEqual([]);
+  });
+
+  it("统一 ToolDescriptionCard（对齐安卓）：本地工具与 MCP 工具共用直编卡片、失焦自动保存与一键恢复默认", async () => {
+    const setToolDescription = vi.fn().mockResolvedValue(undefined);
+    const mockClient = {
+      getToolDescriptions: vi.fn().mockResolvedValue({}),
+      getToolSettings: vi.fn().mockResolvedValue({}),
+      setToolDescription,
+    } as unknown as MioBackendClient;
+
+    useNodeStore.setState({ client: mockClient, activeNodeId: "n-ui" });
+    render(
+      <LocalToolsCatalogPanel
+        catalog={[
+          {
+            name: "device_clipboard_get",
+            description: "读取系统剪贴板文本。",
+            source: "LOCAL",
+            group: "device",
+          },
+        ]}
+      />,
+    );
+
+    // 切到 Device use 工具组，直接呈现可编辑 ToolDescriptionCard，无需先点铅笔图标
+    fireEvent.click(await screen.findByText("Device use 工具"));
+    const editor = await screen.findByLabelText("device_clipboard_get 描述");
+    expect(editor).toHaveValue("读取系统剪贴板文本。");
+
+    fireEvent.change(editor, { target: { value: "自定义剪贴板说明" } });
+    fireEvent.blur(editor);
+    await waitFor(() =>
+      expect(setToolDescription).toHaveBeenCalledWith("device_clipboard_get", "自定义剪贴板说明"),
+    );
+    expect(await screen.findByText("已自定义")).toBeInTheDocument();
+
+    // 一键恢复默认清空覆盖
+    fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
+    await waitFor(() =>
+      expect(setToolDescription).toHaveBeenCalledWith("device_clipboard_get", ""),
+    );
+    expect(editor).toHaveValue("读取系统剪贴板文本。");
+
+    // MCP 工具页签使用同一张可编辑 ToolDescriptionCard
+    render(
+      <McpToolsTab
+        tools={[{ name: "mcp_docs_search", description: "检索文档", source: "mcp-1", group: "mcp-1" }]}
+        isSaved={true}
+        checking={false}
+        onRediscover={vi.fn()}
+      />,
+    );
+    const mcpEditor = await screen.findByLabelText("mcp_docs_search 描述");
+    expect(mcpEditor).toHaveValue("检索文档");
+    fireEvent.change(mcpEditor, { target: { value: "优先搜中文文档" } });
+    fireEvent.blur(mcpEditor);
+    await waitFor(() =>
+      expect(setToolDescription).toHaveBeenCalledWith("mcp_docs_search", "优先搜中文文档"),
+    );
   });
 });

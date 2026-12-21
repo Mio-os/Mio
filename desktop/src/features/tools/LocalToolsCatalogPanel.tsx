@@ -5,9 +5,7 @@ import {
   Button,
   CardGroup,
   DetailPanelHeader,
-  EmptyState,
   FieldLabel,
-  IconButton,
   ListRow,
   MasterDetailLayout,
   showToast,
@@ -18,6 +16,7 @@ import {
 import { groupLocalToolCatalog, useClientScope, type GroupedToolSet } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
+import { ToolDescriptionList } from "./ToolDescriptionCard";
 
 interface LocalToolsCatalogPanelProps {
   catalog: ToolCatalogItem[];
@@ -48,8 +47,6 @@ export function LocalToolsCatalogPanel({
   const [toolSettings, setToolSettings] = useState<ToolSettings | null>(null);
   const [vercelKeyDraft, setVercelKeyDraft] = useState("");
   const [hanimeCookieDraft, setHanimeCookieDraft] = useState("");
-  const [editingTool, setEditingTool] = useState<{ name: string; value: string } | null>(null);
-  const [saving, setSaving] = useState(false);
   const [savingSecret, setSavingSecret] = useState(false);
   const [testingVercel, setTestingVercel] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -72,8 +69,6 @@ export function LocalToolsCatalogPanel({
     setToolSettings(null);
     setVercelKeyDraft("");
     setHanimeCookieDraft("");
-    setEditingTool(null);
-    setSaving(false);
     setSavingSecret(false);
     setTestingVercel(false);
     setNotice(null);
@@ -98,31 +93,6 @@ export function LocalToolsCatalogPanel({
         });
       });
   }, [client, scope, scopeRev]);
-
-  async function handleSaveDesc() {
-    if (saving) return;
-    const run = scope.begin();
-    if (!run || !editingTool) return;
-    const targetName = editingTool.name;
-    const targetVal = editingTool.value.trim();
-    setSaving(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await run.client.setToolDescription(targetName, targetVal);
-      if (!run.isCurrent()) return;
-      const next = await run.client.getToolDescriptions();
-      run.apply(() => {
-        setOverrides(next);
-        setEditingTool(null);
-        setNotice(`已更新工具「${targetName}」的描述`);
-      });
-    } catch (e) {
-      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
-    } finally {
-      run.apply(() => setSaving(false));
-    }
-  }
 
   async function handleSaveGroupSecret(kind: "vercel" | "hanime") {
     if (savingSecret) return;
@@ -220,7 +190,6 @@ export function LocalToolsCatalogPanel({
                       active={active}
                       onClick={() => {
                         setSelectedGroupId(meta.id);
-                        setEditingTool(null);
                         setNotice(null);
                         setError(null);
                       }}
@@ -323,77 +292,15 @@ export function LocalToolsCatalogPanel({
                 </div>
               )}
 
-              {activeGroup.tools.length === 0 ? (
-                <EmptyState className="py-8" />
-              ) : (
-                <div className="divide-y divide-[var(--mio-hairline)] overflow-hidden rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)]">
-                  {activeGroup.tools.map((tool) => {
-                    const customDesc = overrides[tool.name];
-                    const shownDesc =
-                      customDesc !== undefined && customDesc.length > 0
-                        ? customDesc
-                        : tool.description;
-                    const isEditing = editingTool?.name === tool.name;
-                    return (
-                      <div key={tool.name} className="flex flex-col gap-2 px-3.5 py-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate font-mono text-[12.5px] font-semibold text-[var(--mio-text)]">
-                              {tool.name}
-                            </span>
-                            {customDesc && (
-                              <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-[10px] font-medium text-[var(--mio-accent-soft-fg)]">
-                                已自定义
-                              </span>
-                            )}
-                          </div>
-                          {!isEditing && (
-                            <IconButton
-                              label="编辑工具描述"
-                              size="sm"
-                              onClick={() => setEditingTool({ name: tool.name, value: shownDesc })}
-                            >
-                              <AppIcons.Edit className="h-3.5 w-3.5" />
-                            </IconButton>
-                          )}
-                        </div>
-
-                        {isEditing ? (
-                          <div className="flex flex-col gap-2">
-                            <TextArea
-                              rows={3}
-                              value={editingTool.value}
-                              onChange={(e) =>
-                                setEditingTool({ ...editingTool, value: e.target.value })
-                              }
-                              placeholder="留空保存可恢复默认描述"
-                            />
-                            <div className="flex justify-end gap-2">
-                              <Button
-                                onClick={() => setEditingTool(null)}
-                                variant="secondary"
-                              >
-                                取消
-                              </Button>
-                              <Button
-                                disabled={saving}
-                                onClick={() => void handleSaveDesc()}
-                                variant="primary"
-                              >
-                                {saving ? "保存中…" : "保存描述"}
-                              </Button>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-[12px] leading-relaxed text-[var(--mio-text-muted)]">
-                            {shownDesc || "无描述"}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+              <ToolDescriptionList
+                items={activeGroup.tools.map((t) => ({
+                  name: t.name,
+                  defaultDescription: t.description,
+                }))}
+                overrides={overrides}
+                onOverridesChange={setOverrides}
+                onError={setError}
+              />
             </CardGroup>
           )
         }

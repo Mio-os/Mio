@@ -476,6 +476,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                   isSaved={isSaved}
                   checking={checkingId === draft.id}
                   onRediscover={() => void handleCheckAndDiscover(draft)}
+                  onError={setError}
                 />
               )}
 

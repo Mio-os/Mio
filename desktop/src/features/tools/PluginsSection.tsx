@@ -23,6 +23,7 @@ import { useScopeRevision } from "@/store/pageCacheStore";
 import { PluginConfigPanel } from "./PluginConfigPanel";
 import { PluginStagePreviewCard, tierMetaOf } from "./PluginStagePreviewCard";
 import { PluginUiPanel } from "./PluginUiPanel";
+import { ToolDescriptionList } from "./ToolDescriptionCard";
 
 type PluginDetailTab = "overview" | "config" | "ui";
 
@@ -367,6 +368,21 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                   {activePlugin.manifest?.description && (
                     <div className="text-[12.5px] leading-relaxed text-[var(--mio-text-muted)]">
                       {activePlugin.manifest.description}
+                    </div>
+                  )}
+
+                  {(activePlugin.manifest?.tools?.length ?? 0) > 0 && (
+                    <div className="flex flex-col gap-2">
+                      <span className="text-[length:var(--mio-text-xs)] font-medium text-[var(--mio-text-muted)]">
+                        插件工具（{activePlugin.manifest.tools.length}）
+                      </span>
+                      <ToolDescriptionList
+                        items={activePlugin.manifest.tools.map((t) => ({
+                          name: t.name,
+                          defaultDescription: t.description ?? "",
+                        }))}
+                        onError={setError}
+                      />
                     </div>
                   )}
 
