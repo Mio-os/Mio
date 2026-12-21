@@ -145,7 +145,7 @@ pub(super) fn read_project_instructions(workspace_root: &Path) -> Option<String>
         let Ok(canon_p) = std::fs::canonicalize(&p) else {
             continue;
         };
-        if !canon_p.starts_with(&canon_root) {
+        if !mio_model::path_starts_with_os(&canon_p, &canon_root) {
             tracing::warn!(
                 path = %p.display(),
                 "安全拦截：工作区项目规范文档指向工作区外部路径，已拒绝注入提示词"
@@ -355,10 +355,9 @@ pub(super) async fn build_tool_image_message(
         if url.is_empty() {
             continue;
         }
-        let is_non_local = url.starts_with("data:")
-            || url.starts_with("http://")
-            || url.starts_with("https://")
-            || url.starts_with("mio-image://")
+        let is_non_local = mio_model::starts_with_ignore_ascii_case(&url, "data:")
+            || mio_model::has_http_scheme(&url)
+            || mio_model::starts_with_ignore_ascii_case(&url, "mio-image://")
             || url.starts_with("media_")
             || url.starts_with("/api/v1/media/content")
             || url.starts_with("/media/content");

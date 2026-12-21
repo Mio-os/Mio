@@ -342,7 +342,10 @@ pub fn parse_single_byte_range(header: &str, total_len: u64) -> Option<(u64, u64
     if total_len == 0 {
         return None;
     }
-    let spec = header.strip_prefix("bytes=")?.split(',').next()?.trim();
+    let spec = mio_model::strip_prefix_ignore_ascii_case(header.trim(), "bytes=")?
+        .split(',')
+        .next()?
+        .trim();
     let (start_str, end_str) = spec.split_once('-')?;
     let start_s = start_str.trim();
     let end_s = end_str.trim();
@@ -533,5 +536,12 @@ mod tests {
         assert_eq!(info.width, Some(320));
         assert_eq!(info.height, Some(240));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_single_byte_range_accepts_case_insensitive_unit() {
+        assert_eq!(parse_single_byte_range("BYTES=0-9", 100), Some((0, 9)));
+        assert_eq!(parse_single_byte_range("  Bytes=10- ", 100), Some((10, 99)));
+        assert_eq!(parse_single_byte_range("items=0-9", 100), None);
     }
 }

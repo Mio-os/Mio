@@ -615,7 +615,7 @@ async fn get_video_task_file(
     if let Some(range_header) = headers
         .get(axum::http::header::RANGE)
         .and_then(|v| v.to_str().ok())
-        .filter(|s| s.starts_with("bytes="))
+        .filter(|s| mio_model::starts_with_ignore_ascii_case(s.trim(), "bytes="))
     {
         let Some((start, end)) = mio_kernel::parse_single_byte_range(range_header, total_len)
         else {

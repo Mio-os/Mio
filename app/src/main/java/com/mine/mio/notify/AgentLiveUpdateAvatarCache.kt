@@ -71,7 +71,7 @@ internal class AgentLiveUpdateAvatarCache(
 
     private fun decodeCircular(rawPath: String): Bitmap? {
         val filePath = when {
-            rawPath.startsWith("file://") -> rawPath.toUri().path ?: return null
+            rawPath.startsWith("file://", ignoreCase = true) -> rawPath.toUri().path ?: return null
             rawPath.startsWith("/") -> rawPath
             else -> return null
         }

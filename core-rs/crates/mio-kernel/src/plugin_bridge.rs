@@ -525,7 +525,7 @@ fn hook_event_target_name(event: &HookEvent) -> Option<&str> {
 }
 
 fn hook_matches_scope(mh: &MatchedHook, session_id: &str, assistant_id: Option<&str>) -> bool {
-    match mh.scope.as_str() {
+    match mh.scope.trim().to_ascii_lowercase().as_str() {
         "session" => mh.scope_id.as_deref().is_some_and(|id| id == session_id),
         "assistant" => mh
             .scope_id

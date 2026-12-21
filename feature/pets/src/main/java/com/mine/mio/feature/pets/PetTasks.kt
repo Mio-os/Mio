@@ -75,7 +75,7 @@ internal class PetTasks(
             }
             .mapLatest { runs ->
                 val recent = runs.sortedByDescending { it.time }.take(RecentTaskLimit).map { run ->
-                    val failure = if (run.state == "failed") {
+                    val failure = if (run.state.trim().equals("failed", ignoreCase = true)) {
                         try {
                             queries.run(run.id)?.failureCode?.let(::petFailureLabel)
                         } catch (e: CancellationException) {
@@ -99,8 +99,11 @@ internal class PetTasks(
                     }
                     PetTask(run.id, run.state, taskReply, failure)
                 }
-                val terminal = runs.filter { it.state != "running" && it.state != "queued" }.map { it.id }.toSet()
-                Triple(runs.count { it.state == "queued" }, recent, terminal)
+                val terminal = runs.filter {
+                    val s = it.state.trim().lowercase()
+                    s != "running" && s != "queued"
+                }.map { it.id }.toSet()
+                Triple(runs.count { it.state.trim().equals("queued", ignoreCase = true) }, recent, terminal)
             },
     ) { live, (queued, recent, terminal) ->
         val active = live?.takeUnless { it.runId in terminal }?.toPetActiveTask()
@@ -135,14 +138,15 @@ internal fun AgentLiveView.toPetActiveTask(): PetActiveTask? {
 }
 
 internal fun PetTasksSnapshot.labelFor(task: PetTask): String =
-    active?.takeIf { it.runId == task.id && task.state == "running" }?.progress?.label ?: petStateLabel(task.state)
+    active?.takeIf { it.runId == task.id && task.state.trim().equals("running", ignoreCase = true) }?.progress?.label
+        ?: petStateLabel(task.state)
 
-internal fun petStateLabel(state: String): String = when (state) {
+internal fun petStateLabel(state: String): String = when (state.trim().lowercase()) {
     "queued" -> "排队中"
     "running" -> "执行中"
     "completed" -> "已完成"
     "failed" -> "失败"
-    "cancelled" -> "已取消"
+    "cancelled", "canceled" -> "已取消"
     "interrupted" -> "已中断"
     "skipped" -> "已跳过"
     else -> state

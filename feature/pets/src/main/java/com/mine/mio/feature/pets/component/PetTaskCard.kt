@@ -46,8 +46,14 @@ internal fun PetTaskPanel(
         val trace: PetTaskTrace? by traceFlow.collectAsStateWithLifecycle(initialValue = null)
         val latest = state.tasks.recent.firstOrNull { it.id == task.id } ?: task
         val displayed = latest.copy(state = trace?.state ?: latest.state)
-        PetTaskTraceCard(trace, state.tasks.labelFor(displayed), displayed.state == "running", displayed.failure,
-            { selected = null }, close)
+        PetTaskTraceCard(
+            trace,
+            state.tasks.labelFor(displayed),
+            displayed.state.trim().equals("running", ignoreCase = true),
+            displayed.failure,
+            { selected = null },
+            close,
+        )
     }
 }
 

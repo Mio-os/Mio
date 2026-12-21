@@ -7,7 +7,7 @@
 
 use crate::format::transport::allows_stream_field;
 use crate::format::{ChatStreamFormat, HttpRequestSpec};
-use crate::headers::auth_headers_for_profile;
+use crate::headers::{auth_headers_for_profile, merge_extra_headers_ci, upsert_header_ci};
 use crate::sse::{incomplete_stream, NativeBlockAcc, ToolCallAcc};
 use crate::types::{
     ChatStreamEvent, ChatStreamRequest, NativeBlock, PromptMessage, ReportedTokens, TokenUsage,
@@ -32,12 +32,8 @@ impl ChatStreamFormat for GeminiInteractionsFormat {
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
         let profile = request.effective_profile();
         let mut headers = auth_headers_for_profile(&request.provider, &profile);
-        for (k, v) in &request.extra_headers {
-            if !k.trim().is_empty() {
-                headers.push((k.clone(), v.clone()));
-            }
-        }
-        headers.push(("Content-Type".to_string(), "application/json".to_string()));
+        merge_extra_headers_ci(&mut headers, &request.extra_headers);
+        upsert_header_ci(&mut headers, "Content-Type", "application/json".to_string());
 
         let partitioned = partition_leading_system(&request.messages);
         let mut body = Map::new();

@@ -20,7 +20,10 @@ impl StaticWebDir {
     pub fn new(dir: &Path) -> Option<Self> {
         let canonical = std::fs::canonicalize(dir).ok()?;
         let index_canon = std::fs::canonicalize(canonical.join("index.html")).ok()?;
-        if !canonical.is_dir() || !index_canon.starts_with(&canonical) || !index_canon.is_file() {
+        if !canonical.is_dir()
+            || !mio_model::path_starts_with_os(&index_canon, &canonical)
+            || !index_canon.is_file()
+        {
             return None;
         }
         Some(Self {
@@ -53,7 +56,7 @@ pub async fn serve_web_fallback(State(web_dir): State<StaticWebDir>, req: Reques
         if let Some(rel) = sanitize_relative_path(trimmed) {
             let candidate = web_dir.root().join(&rel);
             if let Ok(canonical) = tokio::fs::canonicalize(&candidate).await {
-                if canonical.starts_with(web_dir.root())
+                if mio_model::path_starts_with_os(&canonical, web_dir.root())
                     && tokio::fs::metadata(&canonical)
                         .await
                         .map(|m| m.is_file())
@@ -77,7 +80,7 @@ pub async fn serve_web_fallback(State(web_dir): State<StaticWebDir>, req: Reques
     let Ok(canon_index) = tokio::fs::canonicalize(&index_candidate).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    if !canon_index.starts_with(web_dir.root())
+    if !mio_model::path_starts_with_os(&canon_index, web_dir.root())
         || !tokio::fs::metadata(&canon_index)
             .await
             .map(|m| m.is_file())

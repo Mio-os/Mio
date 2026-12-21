@@ -33,25 +33,22 @@ internal fun formatSpeed(tokPerSec: Double?): String =
 internal fun formatPercent(ratio: Double?): String =
     ratio?.let { String.format(Locale.getDefault(), "%.1f%%", it * 100.0) } ?: "—"
 
-internal fun stateName(value: String?): String = when (value) {
+internal fun stateName(value: String?): String = when (value?.trim()?.lowercase()) {
     "completed" -> "完成"
     "failed" -> "失败"
-    "cancelled", "aborted" -> "取消"
+    "cancelled", "canceled", "aborted" -> "取消"
     "skipped" -> "跳过"
     "running" -> "运行中"
     "queued" -> "排队"
     "interrupted" -> "中断"
-    "doom_loop_tripped", "DOOM_LOOP_TRIPPED" -> "死循环已熔断"
+    "doom_loop_tripped" -> "死循环已熔断"
     else -> value ?: "—"
 }
 
-internal fun isErrorStatus(status: String?): Boolean =
-    status == "failed" ||
-        status == "cancelled" ||
-        status == "aborted" ||
-        status == "interrupted" ||
-        status == "doom_loop_tripped" ||
-        status == "DOOM_LOOP_TRIPPED"
+internal fun isErrorStatus(status: String?): Boolean = when (status?.trim()?.lowercase()) {
+    "failed", "cancelled", "canceled", "aborted", "interrupted", "doom_loop_tripped" -> true
+    else -> false
+}
 
 internal fun TraceActor.displayLabel(): String = when (this) {
     TraceActor.User -> "用户"

@@ -41,7 +41,7 @@ internal class WorkEnvContainerController(
             update { it.copy(containerError = "下载链接不能为空") }
             return
         }
-        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) {
             update { it.copy(containerError = "下载链接需以 http:// 或 https:// 开头") }
             return
         }

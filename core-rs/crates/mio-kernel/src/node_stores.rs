@@ -528,7 +528,7 @@ pub(crate) fn path_to_file_uri(path: &Path) -> String {
 
 pub(crate) fn file_uri_to_path(raw: &str) -> PathBuf {
     let trimmed = raw.trim();
-    if let Some(rest) = trimmed.strip_prefix("file:///") {
+    if let Some(rest) = mio_model::strip_prefix_ignore_ascii_case(trimmed, "file:///") {
         // Windows 盘符路径 file:///D:/... -> D:/...；POSIX file:///tmp/... -> /tmp/...
         let bytes = rest.as_bytes();
         if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
@@ -536,7 +536,7 @@ pub(crate) fn file_uri_to_path(raw: &str) -> PathBuf {
         }
         return PathBuf::from(format!("/{rest}"));
     }
-    if let Some(rest) = trimmed.strip_prefix("file://") {
+    if let Some(rest) = mio_model::strip_prefix_ignore_ascii_case(trimmed, "file://") {
         return PathBuf::from(rest);
     }
     PathBuf::from(trimmed)

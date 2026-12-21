@@ -151,7 +151,7 @@ pub(crate) fn resolve_safe_ui_asset_target(
         }
         let canon = fs::canonicalize(candidate)
             .map_err(|_| format!("安全拦截：插件静态资源不可访问或包含失效符号链接：{rel}"))?;
-        if !canon.starts_with(canon_root) {
+        if !mio_model::path_starts_with_os(&canon, canon_root) {
             return Err(format!("安全拦截：插件静态资源越界逃逸：{rel}"));
         }
         let rel_inside = canon
@@ -336,7 +336,7 @@ fn copy_dir_recursive_inner(
             ));
         }
         let canon_from = fs::canonicalize(&from).map_err(|e| e.to_string())?;
-        if !canon_from.starts_with(canon_src_root) {
+        if !mio_model::path_starts_with_os(&canon_from, canon_src_root) {
             return Err(format!(
                 "安全拦截：插件目录包含越界链接 '{}'",
                 entry.file_name().to_string_lossy()

@@ -1,7 +1,7 @@
 //! Anthropic Claude Messages 请求构造（从 `claude.rs` 抽离，覆盖 `2026-10-21` 严格模式、400 思考矩阵、5m/1h 缓存与压缩 Beta）。
 
 use crate::format::HttpRequestSpec;
-use crate::headers::auth_headers_for_profile;
+use crate::headers::{auth_headers_for_profile, upsert_header_ci};
 use crate::types::{BlockKind, ChatStreamRequest, NativeBlock, PromptMessage};
 use crate::util::{
     deep_merge_json, encode_image_inline, json_str, partition_leading_system, without_reserved_keys,
@@ -40,7 +40,7 @@ pub(crate) fn build_claude_request(
                 push_beta(tok);
             }
         } else {
-            headers.push((k.clone(), v.clone()));
+            upsert_header_ci(&mut headers, k, v.clone());
         }
     }
     if let Some(beta) = claude_beta_header(request.extra_body.as_ref()) {

@@ -136,7 +136,7 @@ pub(crate) fn grep_text_into(
     collect_cap: usize,
     out: &mut Vec<String>,
 ) {
-    match cfg.output_mode.as_str() {
+    match cfg.output_mode.trim().to_ascii_lowercase().as_str() {
         "files_with_matches" => {
             if rx.is_match(text) {
                 out.push(rel_path.to_string());
@@ -305,7 +305,9 @@ pub(crate) async fn priv_glob(
             }
         };
         for item in entries {
-            if item.name == ".git" || (!include_hidden && is_hidden_name(&item.name)) {
+            if mio_model::is_git_dir_name(&item.name)
+                || (!include_hidden && is_hidden_name(&item.name))
+            {
                 continue;
             }
             let child = dir.join(&item.name);
@@ -385,7 +387,9 @@ pub(crate) async fn priv_grep(
                     {
                         break;
                     }
-                    if item.name == ".git" || (!cfg.include_hidden && is_hidden_name(&item.name)) {
+                    if mio_model::is_git_dir_name(&item.name)
+                        || (!cfg.include_hidden && is_hidden_name(&item.name))
+                    {
                         continue;
                     }
                     let child = dir.join(&item.name);

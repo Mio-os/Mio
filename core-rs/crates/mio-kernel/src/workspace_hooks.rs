@@ -107,7 +107,9 @@ impl WorkspaceHooksManager {
             };
         }
         let canon_hooks = match (fs::canonicalize(workspace_root), fs::canonicalize(&hooks_path)) {
-            (Ok(canon_root), Ok(canon_p)) if canon_p.starts_with(&canon_root) && canon_p.is_file() => {
+            (Ok(canon_root), Ok(canon_p))
+                if mio_model::path_starts_with_os(&canon_p, &canon_root) && canon_p.is_file() =>
+            {
                 canon_p
             }
             _ => {

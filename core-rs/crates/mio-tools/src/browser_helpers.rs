@@ -235,11 +235,12 @@ pub fn build_observe_js(args: &Map<String, Value>) -> String {
 
 /// 构造 `browser_touch` 的真实触控/指针手势脚本（支持 `tap` / `double_tap` / `long_press` / 2D `swipe`）。
 pub fn build_touch_js(action: &str, args: &Map<String, Value>) -> Result<String, String> {
-    match action {
+    let action_norm = action.trim().to_ascii_lowercase();
+    match action_norm.as_str() {
         "tap" | "double_tap" => {
             let x = require_normalized_coord(args, "x")?;
             let y = require_normalized_coord(args, "y")?;
-            let is_double = action == "double_tap";
+            let is_double = action_norm == "double_tap";
             Ok(format!(
                 r#"(function(){{
   const px = Math.round(window.innerWidth * {x} / 1000);
@@ -543,5 +544,14 @@ mod tests {
             .count();
         assert!(count <= 20, "ephemeral screenshot dir must prune to <= 20 files, got {count}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn build_touch_js_accepts_uppercase_actions() {
+        let args = serde_json::json!({ "x": 500, "y": 500 });
+        let map = args.as_object().unwrap();
+        assert!(build_touch_js("TAP", map).is_ok());
+        assert!(build_touch_js("Double_Tap", map).is_ok());
+        assert!(build_touch_js("UNKNOWN", map).is_err());
     }
 }

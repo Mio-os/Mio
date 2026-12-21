@@ -59,16 +59,34 @@ pub fn generate_pkce() -> PkcePair {
     }
 }
 
-/// 解析 `WWW-Authenticate` 中的 `resource_metadata` 与 `scope` 字段。
+/// 解析 `WWW-Authenticate` 中的 `resource_metadata` 与 `scope` 字段（RFC 9110 参数名大小写不敏感，兼容带引号与无引号值）。
 pub fn parse_www_authenticate(header: Option<&str>) -> (Option<String>, Option<String>) {
     let Some(h) = header.map(str::trim).filter(|s| !s.is_empty()) else {
         return (None, None);
     };
     let extract = |key: &str| -> Option<String> {
-        let needle = format!("{key}=\"");
-        let rest = h.split(&needle).nth(1)?;
-        let val = rest.split('"').next()?.trim();
-        (!val.is_empty()).then(|| val.to_string())
+        let needle = format!("{key}=");
+        let mut cursor = h;
+        while let Some((before, after)) = mio_model::split_once_ignore_ascii_case(cursor, &needle) {
+            let boundary_ok = before
+                .chars()
+                .next_back()
+                .is_none_or(|c| c.is_ascii_whitespace() || c == ',');
+            if boundary_ok {
+                let after = after.trim_start();
+                let val = if let Some(quoted) = after.strip_prefix('"') {
+                    quoted.split('"').next()?.trim()
+                } else {
+                    after
+                        .split(|c: char| c == ',' || c.is_ascii_whitespace())
+                        .next()?
+                        .trim()
+                };
+                return (!val.is_empty()).then(|| val.to_string());
+            }
+            cursor = after;
+        }
+        None
     };
     (extract("resource_metadata"), extract("scope"))
 }
@@ -758,5 +776,17 @@ mod tests {
             .expect("normal resolve returns stored token");
         assert_eq!(tok, "expired-tok");
         assert!(updated.is_none());
+    }
+
+    #[test]
+    fn parse_www_authenticate_handles_uppercase_and_unquoted_params() {
+        let (meta, scope) = parse_www_authenticate(Some(
+            r#"Bearer RESOURCE_METADATA="https://mcp.example.com/.well-known/oauth", Scope=read"#,
+        ));
+        assert_eq!(
+            meta.as_deref(),
+            Some("https://mcp.example.com/.well-known/oauth")
+        );
+        assert_eq!(scope.as_deref(), Some("read"));
     }
 }

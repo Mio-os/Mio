@@ -374,7 +374,10 @@ fn resolve_contained_avatar_path(avatar_dir: &Path, raw_path: &str, action: &str
         }
         return None;
     };
-    if !resolved.starts_with(&canon_dir) || resolved == canon_dir || !resolved.is_file() {
+    if !mio_model::path_starts_with_os(&resolved, &canon_dir)
+        || mio_model::path_eq_os(&resolved, &canon_dir)
+        || !resolved.is_file()
+    {
         tracing::warn!(
             action = action,
             path = %resolved.display(),

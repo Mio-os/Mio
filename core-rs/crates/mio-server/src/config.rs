@@ -104,9 +104,7 @@ impl LaunchOptions {
         let mut web_password = std::env::var("MIO_WEB_PASSWORD")
             .ok()
             .filter(|s| !s.trim().is_empty());
-        let mut hide_lock_profile = std::env::var("MIO_HIDE_LOCK_PROFILE")
-            .ok()
-            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+        let mut hide_lock_profile = mio_model::parse_env_bool("MIO_HIDE_LOCK_PROFILE");
 
         let mut iter = args.into_iter();
         while let Some(arg) = iter.next() {

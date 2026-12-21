@@ -474,7 +474,7 @@ fn verify_contained_under_root(joined: &Path, canon_root: &Path, raw: &str) -> R
                 return Err(format!("路径规范化失败，已拒绝访问（{raw}）：{e}"));
             }
         };
-        if !canon_probe.starts_with(canon_root) {
+        if !mio_model::path_starts_with_os(&canon_probe, canon_root) {
             return Err(format!("符号链接越界，禁止访问工作区外目录：{raw}"));
         }
         return Ok(());

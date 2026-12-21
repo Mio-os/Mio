@@ -673,7 +673,9 @@ pub fn safe_plugin_entry(plugin_dir: &Path, entry_rel: &str) -> Result<PathBuf, 
             format!("插件入口脚本不存在：{}", candidate.display())
         }
     })?;
-    if !canon_entry.starts_with(&canon_dir) || canon_entry == canon_dir {
+    if !mio_model::path_starts_with_os(&canon_entry, &canon_dir)
+        || mio_model::path_eq_os(&canon_entry, &canon_dir)
+    {
         return Err(format!("安全拦截：插件入口脚本越界逃逸：{entry_rel}"));
     }
     if canon_entry

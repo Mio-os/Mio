@@ -48,7 +48,7 @@ python tools/test_gates.py
 2. **`contractGate`（[check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) + [schema_contract_gate.py](../../tools/schema_contract_gate.py)）**：
    - 以 [contracts.json](../specs/contracts.json) 与 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) 为真相源；
    - 机械比对 **19** `nodeCapabilities`、**32** `invalidateScopes`、**6** `errorCodes`、**10** 态 `ToolCallStatus`、**14** 项 `agentLimits`、**7 大核心 DTO（99 字段）**与 **3 库 26 表 239 列**。
-3. **`hygieneGate`（[hygiene_gate.py](../../tools/hygiene_gate.py)，共 17 条规则 H1–H17）**：
+3. **`hygieneGate`（[hygiene_gate.py](../../tools/hygiene_gate.py)，共 18 条规则 H1–H18）**：
    - **H1–H2**：禁 Kotlin 静默吞错（缺 `.onFailure` 的 `runCatching.onSuccess` 与空 `catch`）；
    - **H3**：禁 Rust `crates/` 与 `platforms/` 丢弃子进程 `.stderr(Stdio::null())`；
    - **H4**：禁 Android `ViewModel` 无兜底辅助流接入骨架屏 `combine(...)`；
@@ -57,5 +57,6 @@ python tools/test_gates.py
    - **H8–H11**：禁裸 `reqwest::Client::new()`、远程层 `runCatching`、`mapLatest` 裸 `runCatching` 与线程双启动；
    - **H12–H15**：禁 Rust 无界通道 `unbounded_channel`、Windows 裸 Shell 调用等；
    - **H16**：禁 Android WebView `shouldOverrideUrlLoading` 主线程阻塞 DNS；
-   - **H17**：禁 Kotlin 生产代码裸用 `deleteRecursively()`（须用不跟随符号链接的 `deleteTreeNoFollow`）。
+   - **H17**：禁 Kotlin 生产代码裸用 `deleteRecursively()`（须用不跟随符号链接的 `deleteTreeNoFollow`）；
+   - **H18**：禁 Rust 生产代码对环境变量开关、RFC 协议前缀（`http(s)://`/`ws(s)://`/`file://`/`bytes=`/`Bearer `）、`.git` 目录名与 `path.extension()` 做大小写敏感比对（须统一走 `mio_model::text_case` 原语）。
 4. **Desktop 21 项门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**与 **Android Gradle 门禁（`lineGate` / `architectureBoundaryGate` / `popoverGate`）**：连同 `pre-commit`（禁暂存 `keystore/`/`__pycache__`/`*.pyc`/`*.tsbuildinfo`，超 85% 行数预警，改 `tools/` 自动跑 `test_gates.py`）构成全栈防线。

@@ -129,7 +129,7 @@ pub fn evaluate_data_dir(
             .map_err(|e| format!("读取轨迹目录失败：{e}"))?
             .flatten()
             .map(|e| e.path())
-            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("jsonl"))
+            .filter(|p| mio_model::path_has_ext_ignore_ascii_case(p, "jsonl"))
             .collect();
         files.sort();
         for path in files {

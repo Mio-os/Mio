@@ -326,7 +326,7 @@ async fn serve_media_content(
     if let Some(range_header) = headers
         .get(RANGE)
         .and_then(|v| v.to_str().ok())
-        .filter(|s| s.starts_with("bytes="))
+        .filter(|s| mio_model::starts_with_ignore_ascii_case(s.trim(), "bytes="))
     {
         let Some((start, end)) = parse_single_byte_range(range_header, total_len) else {
             return axum::response::Response::builder()

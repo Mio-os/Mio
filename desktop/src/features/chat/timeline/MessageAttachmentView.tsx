@@ -5,16 +5,11 @@ import { useNodeStore } from "@/store/nodeStore";
 import { useListAnchor } from "./ListAnchorContext";
 
 function isDirectImageSrc(url: string): boolean {
-  return (
-    url.startsWith("data:") ||
-    url.startsWith("http://") ||
-    url.startsWith("https://") ||
-    url.startsWith("blob:")
-  );
+  return /^(?:data:|https?:\/\/|blob:)/i.test(url);
 }
 
 function fileUriToNodePath(raw: string): string {
-  if (!raw.startsWith("file://")) return raw;
+  if (!/^file:\/\//i.test(raw)) return raw;
   let rest = raw.slice("file://".length);
   if (/^\/[A-Za-z]:/.test(rest)) rest = rest.slice(1);
   try {
@@ -51,7 +46,7 @@ export function MessageImageAttachment({ url }: { url: string }) {
     let objectUrl: string | null = null;
     setResolvedSrc(null);
     setLoadState("loading");
-    const loader = url.startsWith("file://")
+    const loader = /^file:\/\//i.test(url)
       ? client.fetchNodeFileRaw(fileUriToNodePath(url))
       : client.fetchMediaBlob(url);
     loader

@@ -176,9 +176,10 @@ internal class RemoteAssistantRepository(
     }
 
     private suspend fun syncOutgoingAsset(assistantId: String, kind: String, value: String): String {
-        if (value.isBlank() || value.startsWith("http://") || value.startsWith("https://")) return value
+        if (value.isBlank() || value.startsWith("http://", ignoreCase = true) || value.startsWith("https://", ignoreCase = true)) return value
         cachedToServerPath[value]?.let { return it }
-        val file = java.io.File(value.removePrefix("file://"))
+        val localPath = if (value.startsWith("file://", ignoreCase = true)) value.substring("file://".length) else value
+        val file = java.io.File(localPath)
         if (!file.isFile || file.length() <= 0L) return value
         val ext = file.extension.lowercase().ifBlank { "jpg" }
         val bytes = runSuspendCatching {
@@ -206,8 +207,8 @@ internal class RemoteAssistantRepository(
     private suspend fun resolveIncomingAsset(assistantId: String, kind: String, serverPath: String): String {
         if (
             serverPath.isBlank() ||
-            serverPath.startsWith("http://") ||
-            serverPath.startsWith("https://") ||
+            serverPath.startsWith("http://", ignoreCase = true) ||
+            serverPath.startsWith("https://", ignoreCase = true) ||
             ('/' !in serverPath && '\\' !in serverPath)
         ) return serverPath
         val target = assetCacheFile(assistantId, kind, serverPath) ?: return serverPath

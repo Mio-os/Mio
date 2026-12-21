@@ -381,7 +381,9 @@ impl PluginStore {
             fs::canonicalize(&self.staging_root),
             fs::canonicalize(staging_path),
         ) {
-            if canon_target.starts_with(&canon_root) && canon_target != canon_root {
+            if mio_model::path_starts_with_os(&canon_target, &canon_root)
+                && !mio_model::path_eq_os(&canon_target, &canon_root)
+            {
                 let _ = fs::remove_dir_all(canon_target);
             }
         }
@@ -405,7 +407,9 @@ impl PluginStore {
         if remove_source {
             let canon_stage = fs::canonicalize(&self.staging_root)
                 .map_err(|e| format!("暂存根目录不可访问：{e}"))?;
-            if !canon_target.starts_with(&canon_stage) || canon_target == canon_stage {
+            if !mio_model::path_starts_with_os(&canon_target, &canon_stage)
+                || mio_model::path_eq_os(&canon_target, &canon_stage)
+            {
                 return Err("非法暂存路径：仅允许从插件暂存区安装。".to_string());
             }
         }

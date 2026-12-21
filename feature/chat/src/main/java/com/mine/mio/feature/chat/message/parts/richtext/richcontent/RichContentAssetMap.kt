@@ -49,8 +49,8 @@ internal object RichContentAssetMap {
     // 本地资产的 MIME：WebViewAssetLoader 的扩展名猜表缺 woff2 等（兜底 text/plain 会被字体校验拒），
     // 本地供给必须自己给 MIME。
     fun mimeOfAsset(path: String): String {
-        // 先剥查询串与锚点（CDN 常带 ?v= 与 #fragment），不依赖调用方已剥干净
-        val clean = path.substringBefore('?').substringBefore('#')
+        // 先剥查询串与锚点并折叠小写（CDN/本地文件常带大写扩展名如 .PNG / .JPG）
+        val clean = path.substringBefore('?').substringBefore('#').lowercase()
         return when {
             clean.endsWith(".woff2") -> "font/woff2"
             clean.endsWith(".woff") -> "font/woff"

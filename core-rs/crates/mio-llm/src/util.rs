@@ -268,8 +268,8 @@ pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
             return None;
         }
     }
-    if let Some(rest) = img.url.strip_prefix("data:") {
-        if let Some((meta, data)) = rest.split_once(";base64,") {
+    if let Some(rest) = mio_model::strip_prefix_ignore_ascii_case(&img.url, "data:") {
+        if let Some((meta, data)) = mio_model::split_once_ignore_ascii_case(rest, ";base64,") {
             let media_type = meta.split(';').next().unwrap_or("").trim();
             let mime_ok = media_type.is_empty()
                 || media_type
@@ -322,7 +322,7 @@ fn sniff_image_mime(bytes: &[u8]) -> Option<String> {
 
 /// 把 `PromptImage` 规范化为 OpenAI `image_url`（远程 HTTP(S) URL 直接透传；`data:` 与本地路径统一经 `encode_image_inline` 校验 MIME 与 20 MiB 上限）。
 pub fn image_url_for_openai(img: &PromptImage) -> Option<String> {
-    if img.url.starts_with("http://") || img.url.starts_with("https://") {
+    if mio_model::has_http_scheme(&img.url) {
         return Some(img.url.clone());
     }
     let (mime, b64) = encode_image_inline(img)?;

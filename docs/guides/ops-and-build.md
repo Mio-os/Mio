@@ -63,8 +63,8 @@
 | `MIO_NODE_NAME` | Rust 服务端 | 节点展示名称（对应 `--name`） |
 | `MIO_WEB_DIR` | Rust 服务端 | 同端口托管的外置静态 Web UI `dist` 目录（对应 `--web-dir`） |
 | `MIO_WEB_PASSWORD` | Rust 服务端 | 外置 Web UI 专用锁屏口令；未设置时复用服务端 Token（对应 `--web-password`） |
-| `MIO_HIDE_LOCK_PROFILE` | Rust 服务端 | 设为 `1`/`true`/`yes`（不区分大小写）隐藏未登录锁屏头像与昵称 |
-| `MIO_TRUST_PROXY` | Rust 服务端 | 设为 `1`/`true`/`TRUE`/`yes`（当前大小写敏感）信任反代头用于 `Secure` Cookie 与限流键 |
+| `MIO_HIDE_LOCK_PROFILE` | Rust 服务端 | 设为 `1`/`true`/`yes`/`on`（大小写不敏感，经 `parse_env_bool`）隐藏未登录锁屏头像与昵称 |
+| `MIO_TRUST_PROXY` | Rust 服务端 | 设为 `1`/`true`/`yes`/`on`（大小写不敏感，经 `parse_env_bool`）信任反代头用于 `Secure` Cookie 与限流键 |
 | `MIO_CORS_ALLOWED_ORIGINS` | Rust 服务端 | 额外允许跨域 Origin 白名单（逗号分隔，自动剥离 `*`） |
 
 ### 宿主机、测试与调试

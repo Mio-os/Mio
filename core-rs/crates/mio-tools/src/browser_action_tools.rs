@@ -130,11 +130,17 @@ impl Tool for BrowserWaitTool {
                 ))
             }
         };
-        let Some(cond) = parsed.condition.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+        let Some(cond) = parsed
+            .condition
+            .as_deref()
+            .map(|s| s.trim().to_ascii_lowercase())
+            .filter(|s| !s.is_empty())
+        else {
             return ToolResult::err(
                 "缺少参数 condition（支持：text_appear / text_disappear / selector_appear / selector_disappear / url_contains / ms）。",
             );
         };
+        let cond = cond.as_str();
         if !matches!(
             cond,
             "text_appear"
@@ -253,9 +259,11 @@ impl Tool for BrowserActTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(action) = arg_str(args, "action") else {
+        let Some(raw_action) = arg_str(args, "action") else {
             return ToolResult::err("缺少参数 action。");
         };
+        let action_norm = raw_action.trim().to_ascii_lowercase();
+        let action = action_norm.as_str();
         if !matches!(
             action,
             "click"
@@ -270,7 +278,7 @@ impl Tool for BrowserActTool {
                 | "forward"
                 | "reload"
         ) {
-            return ToolResult::err(format!("不支持的 browser_act action：{action}"));
+            return ToolResult::err(format!("不支持的 browser_act action：{raw_action}"));
         }
         let scroll_dir = if action == "scroll" {
             match parse_opt_enum(args, "direction", &["up", "down", "top", "bottom"], Some("down")) {
@@ -289,7 +297,12 @@ impl Tool for BrowserActTool {
             None
         };
         let tab = opt_tab(args);
-        if let Some(res) = self.0.native_act(tab, args).await {
+        let mut native_args = args.clone();
+        native_args.insert("action".to_string(), Value::String(action_norm.clone()));
+        if let Some(ref dir) = scroll_dir {
+            native_args.insert("direction".to_string(), Value::String(dir.clone()));
+        }
+        if let Some(res) = self.0.native_act(tab, &native_args).await {
             return map_res(res);
         }
         let selector = match resolve_act_target_selector(self.0.as_ref(), tab, args).await {
@@ -406,14 +419,17 @@ impl Tool for BrowserTouchTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(action) = arg_str(args, "action") else {
+        let Some(raw_action) = arg_str(args, "action") else {
             return ToolResult::err("缺少参数 action。");
         };
-        let js = match build_touch_js(action, args) {
+        let action = raw_action.trim().to_ascii_lowercase();
+        let js = match build_touch_js(&action, args) {
             Ok(s) => s,
             Err(e) => return ToolResult::err(e),
         };
-        if let Some(res) = self.0.native_touch(opt_tab(args), args).await {
+        let mut native_args = args.clone();
+        native_args.insert("action".to_string(), Value::String(action));
+        if let Some(res) = self.0.native_touch(opt_tab(args), &native_args).await {
             return map_res(res);
         }
         match self.0.eval_js(opt_tab(args), &js).await {
@@ -521,7 +537,11 @@ impl Tool for BrowserCookiesTool {
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
         let tab = opt_tab(args);
         let domain = arg_str(args, "domain");
-        match arg_str(args, "action").unwrap_or("list") {
+        let action = arg_str(args, "action")
+            .unwrap_or("list")
+            .trim()
+            .to_ascii_lowercase();
+        match action.as_str() {
             "list" => map_res(self.0.list_cookies(tab, domain).await),
             "clear_domain" => map_res(self.0.clear_cookies(tab, domain).await),
             other => ToolResult::err(format!("不支持的 browser_cookies action：{other}")),

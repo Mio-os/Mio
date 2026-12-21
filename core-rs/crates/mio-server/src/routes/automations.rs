@@ -198,13 +198,14 @@ async fn set_automation_scope(
     Path(id): Path<String>,
     Json(body): Json<AutomationScopeDto>,
 ) -> Response {
-    if body.anchor_type != "GLOBAL" && body.anchor_type != "SESSION" {
+    let anchor_type = body.anchor_type.trim().to_ascii_uppercase();
+    if anchor_type != "GLOBAL" && anchor_type != "SESSION" {
         return bad_request(format!("Unknown anchorType '{}'", body.anchor_type));
     }
     if state.kernel.automations().get(&id).is_none() {
         return Json(StringValueDto::some("MISSING_TASK")).into_response();
     }
-    if body.anchor_type == "SESSION" {
+    if anchor_type == "SESSION" {
         let sid = body.anchor_id.clone();
         let sess = state
             .kernel
@@ -224,7 +225,7 @@ async fn set_automation_scope(
     match state
         .kernel
         .automations()
-        .set_scope(&id, &body.anchor_type, &body.anchor_id)
+        .set_scope(&id, &anchor_type, &body.anchor_id)
     {
         Ok(res) => {
             if res == "APPLIED" {

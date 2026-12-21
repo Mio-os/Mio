@@ -16,6 +16,15 @@ use tokio::sync::broadcast;
 
 const MAX_SEEN_TERMINAL_JOBS: usize = 2048;
 
+fn terminal_tool_status_for_job_state(state: &str) -> Option<ToolCallStatus> {
+    match state.trim().to_ascii_lowercase().as_str() {
+        "finished" | "completed" | "succeeded" => Some(ToolCallStatus::Succeeded),
+        "failed" => Some(ToolCallStatus::Failed),
+        "cancelled" | "canceled" => Some(ToolCallStatus::Cancelled),
+        _ => None,
+    }
+}
+
 /// 在回合落库前将同一回合内已结束的后台工具卡（`BACKGROUNDED`）同步对账为终态，
 /// 彻底消除“后台任务在落库前就已退出导致 DB 仍残留 `running=true`”的竞态窗口。
 pub(crate) fn reconcile_background_tool_parts(
@@ -49,13 +58,7 @@ pub(crate) fn reconcile_background_tool_parts(
                 continue;
             }
             if let Some(job) = jobs.iter().find(|j| j.id == *jid) {
-                let term = match job.state.as_str() {
-                    "finished" => Some(ToolCallStatus::Succeeded),
-                    "failed" => Some(ToolCallStatus::Failed),
-                    "cancelled" => Some(ToolCallStatus::Cancelled),
-                    _ => None,
-                };
-                if let Some(st) = term {
+                if let Some(st) = terminal_tool_status_for_job_state(&job.state) {
                     *running = false;
                     *status = Some(st);
                 }
@@ -93,13 +96,9 @@ pub(crate) async fn reconcile_persisted_background_tools(
         let Some(job) = jobs.iter().find(|j| j.id == jid) else {
             continue;
         };
-        let term = match job.state.as_str() {
-            "finished" => Some(ToolCallStatus::Succeeded),
-            "failed" => Some(ToolCallStatus::Failed),
-            "cancelled" => Some(ToolCallStatus::Cancelled),
-            _ => None,
+        let Some(st) = terminal_tool_status_for_job_state(&job.state) else {
+            continue;
         };
-        let Some(st) = term else { continue };
         let sid = session_id.to_string();
         let jid_db = jid.clone();
         if db
