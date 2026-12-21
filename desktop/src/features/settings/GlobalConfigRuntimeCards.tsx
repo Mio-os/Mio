@@ -46,22 +46,22 @@ function ContextBudgetBar({
   return (
     <div
       data-context-budget-bar="true"
-      className="my-2 rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]/45 px-3.5 py-2.5"
+      className="my-2.5 rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]/45 px-3.5 py-2.5"
     >
-      <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+      <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--mio-text)]/10">
         <div
-          className="absolute inset-y-0 left-0 rounded-l-full bg-[var(--mio-accent)]/75 transition-all duration-200"
+          className="absolute inset-y-0 left-0 bg-[var(--mio-accent)]/85 transition-all duration-200"
           style={{ width: `${keepPct}%` }}
         />
         {prePct > keepPct && (
           <div
-            className="absolute inset-y-0 bg-[var(--mio-warning)]/45 transition-all duration-200"
+            className="absolute inset-y-0 bg-[var(--mio-flow-wait)]/75 transition-all duration-200"
             style={{ left: `${keepPct}%`, width: `${Math.max(0, prePct - keepPct)}%` }}
           />
         )}
         {trigPct > Math.max(keepPct, prePct) && (
           <div
-            className="absolute inset-y-0 bg-[var(--mio-danger)]/40 transition-all duration-200"
+            className="absolute inset-y-0 bg-[var(--mio-danger)]/75 transition-all duration-200"
             style={{
               left: `${Math.max(keepPct, prePct)}%`,
               width: `${Math.max(0, trigPct - Math.max(keepPct, prePct))}%`,
@@ -76,7 +76,7 @@ function ContextBudgetBar({
           <span>保留 {keep}%</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--mio-warning)]" />
+          <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-wait)]" />
           <span>预压缩 {precompact > 0 ? `${precompact}%` : "关闭"}</span>
         </span>
         <span className="inline-flex items-center gap-1.5">

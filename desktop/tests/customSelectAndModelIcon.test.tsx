@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MioBackendClient } from "@/api/mioClient";
@@ -284,5 +286,41 @@ describe("方案 A+C 自定义 Select、模型图标去双层底盘与全局配�
     );
     expect(screen.getByLabelText("输入框").className).toContain("text-[length:var(--mio-text-base)]");
     expect(screen.getByRole("status").className).toContain("text-[length:var(--mio-text-sm)]");
+  });
+
+  it("全仓 CSS 变量防呆：所有引用的 --mio-* Token 必须在主题系统中真实定义，禁止未定义幽灵变量（如 --mio-warning）", () => {
+    const srcRoot = path.resolve(__dirname, "../src");
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.(css|ts|tsx)$/.test(entry.name)) files.push(full);
+      }
+    };
+    walk(srcRoot);
+
+    const defined = new Set<string>();
+    const used = new Map<string, string[]>();
+    for (const file of files) {
+      const txt = fs.readFileSync(file, "utf8");
+      for (const m of txt.matchAll(/(--mio-[a-z0-9-]+)\s*:/g)) defined.add(m[1]);
+      for (const m of txt.matchAll(/setProperty\(\s*["'](--mio-[a-z0-9-]+)["']/g)) {
+        defined.add(m[1]);
+      }
+      for (const m of txt.matchAll(/["'](--mio-[a-z0-9-]+)["']\s*:/g)) defined.add(m[1]);
+      for (const m of txt.matchAll(/var\(\s*(--mio-[a-z0-9-]+)/g)) {
+        const key = m[1];
+        // surfaceEngine / inkEngine 动态注入的槽位变量由运行期统一写入
+        if (key.startsWith("--mio-slot-") || key.startsWith("--mio-ink-")) continue;
+        const rel = path.relative(srcRoot, file).replace(/\\/g, "/");
+        used.set(key, [...(used.get(key) ?? []), rel]);
+      }
+    }
+
+    const undefinedTokens = [...used.entries()]
+      .filter(([key]) => !defined.has(key))
+      .map(([key, locs]) => `${key} (${[...new Set(locs)].join(", ")})`);
+    expect(undefinedTokens).toEqual([]);
   });
 });
