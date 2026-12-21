@@ -28,7 +28,7 @@ impl ToolExposureTier {
     }
 }
 
-/// 工具运行占用档位（权威契约见 `docs/architecture/tool-execution-semantics.md`）：
+/// 工具运行占用档位（权威契约见 `docs/tools/execution-semantics.md`）：
 /// - `ForegroundParallel`：前台可并发短平快只读工具；
 /// - `ForegroundExclusive`：前台独占串行屏障工具（写/审批/状态变更/宿主机唯一界面）；
 /// - `BackgroundCapable`：可转后台异步托管的长耗时工具（释放前台占用并通过回执回传）。

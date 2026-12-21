@@ -1,0 +1,66 @@
+> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：Android 3 层主题与 3 模玻璃 GPU 管线、`MotionPhotoReader`、`client/editor`、`client/comfyeditor`、`BrowserBridge`、`VirtualDisplay` Root `app_process` 与桌宠引擎
+
+# Android 视觉玻璃管线、共享编辑器与宿主机能力插头
+
+本篇补齐 Android 客户端中最重型、此前几乎零文档的 5 块原生引擎：`client/designsystem`（259 文件 / 28K 行）、`client/{editor,comfyeditor,mediaview}`、`platform/android/browser`、`platform/android/mobile`（虚拟屏）与 `feature/pets`（桌宠悬浮窗）。
+
+---
+
+## 一、设计系统与 3 模玻璃 GPU 管线（`client/designsystem` + `client/mediaview`）
+
+核心源码：[StaticBlurredBackdrop.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StaticBlurredBackdrop.kt) · [ViewportClampedGlassSurface.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/ViewportClampedGlassSurface.kt) · [MotionPhotoReader.kt](../../client/mediaview/src/main/java/com/mine/mio/core/mediaview/MotionPhotoReader.kt)
+
+1. **三层正交外观架构**：
+   - **`MioStyleKit`**（2 套内置：`Classic` / `Floating`，控制 13 个 `SurfaceSlot` 拓扑） × **`SurfacePackRecipe`**（材质与玻璃层级） × **Material Color Utilities HCT（2021 / 2025 / 2026）**；
+   - 内置 5 套主题预设（`Claude`、`Holst`、`Indigo`、`Inkstone`、`PineInk`）与 96 个自定义 `ImageVector`（`AppIcons`）；
+   - **`AppPopover`**：采用无焦点蒙层（focusless-scrim）架构，结合 `LocalNavForeground` 切页自动收起，严禁在 `feature/*` 裸用 `DropdownMenu`。
+2. **3 模玻璃 GPU 渲染分级（消除长列表掉帧）**：
+   - **`PassthroughTint`（~0.01ms GPU）**：纯色或静态 Mesh 渐变背景直接透传半透明着色，零离屏模糊。
+   - **`PreBlurredImage`（~0.05ms GPU）**：静态壁纸在离屏按 **1/4 分辨率 3 趟可分离盒式模糊**一次性烘焙成缓存位图，绘制阶段单次 `blit` 裁切采样；`ViewportClampedGlassSurface` 配合 `256px / 128px / 64px` 尺寸量化与滞回防滚动重分配纹理。
+   - **`Dynamic`**：仅当背景是正在播放的实况照片（`MotionPhotoBackground` + `MotionPhotoTextureView`，由 `MotionPhotoReader` 解析 XMP 尾部视频轨）时才启用实时 Haze 动态模糊。
+   - **嵌套玻璃防叠加**：通过 `LocalInsideGlassSurface` CompositionLocal，一旦某组件已处于玻璃气泡内部，嵌套子卡片自动降级为 `0.48f` 实色半透明，杜绝双重模糊爆显存。
+3. **偏好零闪屏存储（`client/datastore`）**：
+   - 使用 Preferences DataStore + `SyncMirrorPrefs`（同步 SharedPreferences 镜像）保证冷启第一帧即命中用户主题与深浅色模式（注：该模块当前同时承载了部分 `com.mine.mio.core.{model,domain}.*` 类）。
+
+---
+
+## 二、共享原生编辑与媒体引擎
+
+| 模块 | 规模 | 核心机制 |
+|---|---|---|
+| **`client/editor`** | 17 文件 / 1,272 行 | 自研文本编辑引擎：基于 **Gap Buffer（间隙缓冲）** + `LineIndex` 行号索引 + 块级虚拟化渲染 + `EditorSessionRegistry` 跨页状态保持，避免 Compose 原生大文本框输入卡顿 |
+| **`client/comfyeditor`** | 18 文件 / 3,334 行 | ComfyUI 可视化节点图编辑器：支持缩放平移画布、贝塞尔端口连线手势、缩略图 Minimap 与参数实时编辑，产出 JSON 直接交给 Rust `comfy_graph` 编译器转 API Prompt |
+| **`client/mediaview`** | 9 文件 / 1,370 行 | 大图手势缩放查看器、视频播放与 `MotionPhotoReader`（提取手机实况照片内嵌 MP4 片段） |
+| **`platform/android/audio`** | 9 文件 / 1,035 行 | `AudioRecorder` + `VoiceInputController` + `VoiceSampleDecoder`；播放端按后端返回协议自动分流 **`PcmStreamPlayer`**（低延迟流式 PCM）与 **`SegmentPlayer`**（分段音频），配合 `feature/creation` 的 `SketchComposer` |
+
+---
+
+## 三、Android 浏览器双世界桥与悬浮窗（`platform/android/browser` + `feature/browser`）
+
+- **`BrowserBridge` 双世界协议**：
+  - 优先在安全**隔离世界**执行 DOM 观察、深读与语义定位（生成 `documentId:id` 稳定句柄），防止页面 JS 污染钩子；对不兼容隔离世界的旧 WebView / 特定站点降级到兼容主世界并通过**轮换 Token/Slot** 隔离通信；
+  - `browser_handoff` 唤起 `feature/browser` 悬浮浏览窗口并置位 `manual_control` 人工接管态，避免人工输密码/过验证码时与 AI 自动点击打架。
+
+---
+
+## 四、Android 设备操控特权分级与 `VirtualDisplay` Root `app_process` IPC
+
+源码：`platform/android/mobile/`（16 `.kt` + 1 `.aidl` `IMobileShellService.aidl`，2,364 行）
+
+1. **三级特权回退链（`AndroidDeviceBackend`）**：
+   - 截图：`VirtualDisplay.captureFrame` → Root/Shizuku `screencap -p`（穿透 `FLAG_SECURE`）→ `MediaProjection`；
+   - 点击/滑动/按键：`VirtualDisplay` 虚拟屏注入 → 无障碍服务手势 → Root/Shizuku `input` 命令；
+   - UI 树：`via_adb=true` 或无障碍未开走 `uiautomator dump` → 无障碍多窗口节点树。
+2. **`VirtualDisplay` 后台虚拟副屏架构（`VirtualDisplayController.kt` + `VirtualDisplayBridgeMain.kt`，739 行）**：
+   - 通过 `su -c "CLASSPATH=<apk> app_process /system/bin ... VirtualDisplayBridgeMain"` 在 Root 进程内独立拉起高权 Java 桥进程；
+   - 创建离屏虚拟显示器，让 AI 在后台副屏启动与操控目标 App（不抢占用户主屏幕）；
+   - 主进程与 Root `app_process` 通过标准输入输出管道收发 JSON 控制帧与 Base64 图像帧。
+
+---
+
+## 五、桌宠行为状态机与全局悬浮窗（`client/pets-core` + `feature/pets`）
+
+源码：`client/pets-core/`（8 文件 / 1,274 行）+ `feature/pets/`（46 文件 / 6,146 行，含 `overlay/` 11 文件）
+
+- **`PetBehaviorEngine` 8 态行为机**：根据会话状态（空闲、思考、工具运行、等待审批、成功、报错、拖拽、休眠）驱动立绘表情、台词气泡与动作过渡；
+- **`feature/pets/overlay` 悬浮窗生命周期**：基于 `SYSTEM_ALERT_WINDOW` 独立承载 Compose 悬浮窗，自动监听系统软键盘（IME）高度做动态避让、贴边吸附、点击直达对话/审批，并在服务销毁或权限撤销时完整释放 `WindowManager` 视图。

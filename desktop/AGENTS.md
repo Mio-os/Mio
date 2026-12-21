@@ -13,7 +13,7 @@ pnpm build      # 生产构建校验
 ## 硬红线
 
 1. **单一总插座**：所有后端请求与 SSE 订阅统一走 `MioBackendClient`（优先连接本地 Sidecar `mio-server-rs`，也支持热切远端节点）；禁止在组件或 store 中裸写 `fetch`。
-2. **能力双表分离**：业务模块与工具显隐只听后端 `nodeCapabilities`；窗口标题栏、系统托盘、桌宠悬浮窗、开机自启等只听本机 `shellCapabilities`，禁止混用。
+2. **能力双表分离**：业务模块与工具显隐只听后端 `nodeCapabilities`；外壳本机特性（`isTauri`、`os`、`framelessWindow`、`windowControlsSide`、`desktopPetOverlay`、`sidecarSupported`）只听本机 `shellCapabilities`，禁止混用。
 3. **21 条架构门禁（`pnpm gates`，见 `scripts/check-gates.mjs`）**：
    - `designsystem/` 绝对纯净：禁引 `shell`/`store`/`features`/`api`/`shared` 及 `@tauri-apps/*`。
    - `shared/` 禁反向依赖 `shell/` 或 `features/`；`features/<A>` 严禁跨模块引用 `features/<B>`。

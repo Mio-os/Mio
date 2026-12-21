@@ -446,6 +446,64 @@ class HygieneH11ToH13Tests(unittest.TestCase):
         self.assertEqual(ok_errs, [])
 
 
+class DocGateModularTests(unittest.TestCase):
+    def test_modular_section_requires_module_readme_and_child_indexing(self) -> None:
+        import check_docs_and_contracts as cdc
+        import json
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "CLAUDE.md").write_text("# CLAUDE\n", encoding="utf-8")
+            header = "> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：test\n\n"
+            for rel in (
+                "docs/tools",
+                "docs/api",
+                "docs/plugins",
+                "docs/core",
+                "docs/clients",
+                "docs/specs",
+                "docs/guides",
+                "core-rs",
+            ):
+                (root / rel).mkdir(parents=True, exist_ok=True)
+            readme_lines = ["# Docs"]
+            index_docs = []
+            for mod in ("tools", "api", "plugins", "core", "clients"):
+                readme_lines.append(f"- [{mod}]({mod}/README.md)")
+                (root / f"docs/{mod}/README.md").write_text(
+                    header + f"# {mod}\n" + ("- [A](a.md)\n" if mod == "tools" else ""),
+                    encoding="utf-8",
+                )
+                index_docs.append({"path": f"docs/{mod}/README.md", "codePrefixes": ["core-rs"]})
+            (root / "docs/README.md").write_text("\n".join(readme_lines) + "\n", encoding="utf-8")
+            (root / "docs/tools/a.md").write_text(header + "# A\n", encoding="utf-8")
+            (root / "docs/tools/orphan.md").write_text(header + "# Orphan\n", encoding="utf-8")
+            index_docs.append({"path": "docs/tools/a.md", "codePrefixes": ["core-rs"]})
+            index_docs.append({"path": "docs/tools/orphan.md", "codePrefixes": ["core-rs"]})
+            (root / "docs/INDEX.json").write_text(
+                json.dumps({"canonicalDocs": index_docs}),
+                encoding="utf-8",
+            )
+            errs = cdc.run_doc_gate(root)
+            self.assertEqual(len(errs), 1, f"expected 1 unindexed child error, got: {errs}")
+            self.assertIn("docs/tools/orphan.md", errs[0])
+
+            # Link orphan in tools/README.md -> passes completely
+            (root / "docs/tools/README.md").write_text(
+                header + "# Tools\n- [A](a.md)\n- [Orphan](orphan.md)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(cdc.run_doc_gate(root), [])
+
+            # Legacy docs/architecture/ revival must be blocked
+            (root / "docs/architecture").mkdir()
+            arch_errs = cdc.run_doc_gate(root)
+            self.assertTrue(
+                any("architecture" in e for e in arch_errs),
+                f"expected legacy docs/architecture/ to be rejected, got: {arch_errs}",
+            )
+
+
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
     result = unittest.TextTestRunner(verbosity=2).run(suite)

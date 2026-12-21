@@ -75,7 +75,7 @@ impl ReceiptPlacement {
     }
 }
 
-/// 工具调用完整生命周期状态机（权威总契约见 `docs/architecture/tool-execution-semantics.md`）。
+/// 工具调用完整生命周期状态机（权威总契约见 `docs/tools/execution-semantics.md`）。
 /// 旧库或旧客户端省略该字段时，按 `running ? Running : Succeeded` 兼容推导。
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]

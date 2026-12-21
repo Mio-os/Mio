@@ -1,6 +1,6 @@
 # UI 开发规范（跨端通用 + Android Compose）
 
-> **状态**：CANONICAL · **最后核对**：2026-12-20 · **覆盖范围**：Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：Android / Desktop
 
 桌面端专属 21 条架构门禁见 [desktop/AGENTS.md](../../desktop/AGENTS.md)；全端全局视觉与微交互设计语言见 [DESIGN.md](../../DESIGN.md)（仅含全局视觉原则，严禁写入页面 UI 结构）。UI 改动默认交付代码、机器验证与简明验收清单，由用户自行检验；仅在用户明确要求时接管实测。
 
@@ -32,4 +32,5 @@
 - **唯一原语**：列表卡用 `EntityCard`（同列表内只读项亦须保持三点 `onMore` 菜单视觉一致，按权限仅省略删除等破坏性动作而非裸删按钮）；空态用 `EmptyStateHint`（整页空态传 `contentScrollable = items.isNotEmpty()`）；单行并排输入框用 `CompactTextField`，其余表单用 `EditorTextField`；锚点浮层统一走 `AppPopover`（受 `./gradlew popoverGate` 校验）；无焦点弹窗统一走 `FocuslessScrimDialog` + `AppDialogSurface`。
 - **弹窗与底抽屉收口**：通用确认/删除/单行新建输入/单选弹窗一律复用 `ConfirmDialog` / `ConfirmDeleteDialog` / `TextInputDialog` / `SingleOptionPickerDialog`（禁止在 `feature/*` 手搓重复 `AlertDialog`）；动作菜单一律走 `EntityActionSheet`；只读实体详情统一走 `ModalBottomSheet` + `SheetDetailSection` / `ReadOnlyFieldRow`（或独立 `NavKey` 详情页），禁止用裸 Material `AlertDialog` 堆叠只读属性。
 - **图标 / 尺寸 / 文字色**：图标统一走 `AppIcons.*`（24×24 自绘 `ImageVector`），品牌 SVG 放 `assets/icons/{provider,model,tools}/`；尺寸放 `Dimens` 禁止内联魔法数；`Text` 颜色只准用 `MaterialTheme.textColors.*`、`on*Container` 或默认 `LocalContentColor`。
-- **流式与动效**：`animateContentSize` 挂在拥有圆角的 `Surface`/`Card` 内侧内容列；仅前台观察期新块走流式增长，切回前台或复入一律先按快照直出正常字号与读位。
+- **玻璃前景与转场防闪**：顶栏/底栏覆盖玻璃材质层时通过 `LocalNavForeground` 与 `LocalInsideGlassSurface` 传递前景色并由玻璃层单点处理对比度；详情页导航通过 `DetailSnapshotSlots` 预存首帧快照防空屏闪烁；非可拖底抽屉手柄用 `InertSheetDragHandle`，内容显隐过渡与无波纹点击统一复用 `ContentReveal` / `NoRippleClickable`（详见 [android-appearance-and-platform.md](../clients/android-appearance-and-platform.md)）。
+- **流式与动效**：`animateContentSize` 挂在拥有圆角的 `Surface`/`Card` 内侧内容列；仅前台观察期新块走流式增长，切回前台或复入一律先按快照直出正常字号与读位（详见 [chat-render-and-playout.md](../clients/chat-render-and-playout.md)）。
