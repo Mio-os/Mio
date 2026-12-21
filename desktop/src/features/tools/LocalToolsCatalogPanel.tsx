@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
+import { hasNodeCapability } from "@/api/capabilities";
 import type { ToolCatalogItem, ToolSettings } from "@/api/configTypes";
 import {
   AppIcons,
   Button,
   CardGroup,
   DetailPanelHeader,
+  EmptyState,
   FieldLabel,
   ListRow,
   MasterDetailLayout,
+  SegmentedPill,
   showToast,
   StatusBanner,
   TextArea,
@@ -17,10 +20,15 @@ import { groupLocalToolCatalog, useClientScope, type GroupedToolSet } from "@/sh
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
 import { ToolDescriptionList } from "./ToolDescriptionCard";
+import { WebSearchPanel } from "./WebSearchPanel";
+
+type WebSearchGroupTab = "tools" | "services";
 
 interface LocalToolsCatalogPanelProps {
   catalog: ToolCatalogItem[];
   onCatalogChanged?: () => void;
+  initialGroupId?: string | null;
+  initialWebSearchTab?: WebSearchGroupTab;
 }
 
 /**
@@ -30,8 +38,11 @@ interface LocalToolsCatalogPanelProps {
 export function LocalToolsCatalogPanel({
   catalog,
   onCatalogChanged,
+  initialGroupId,
+  initialWebSearchTab = "tools",
 }: LocalToolsCatalogPanelProps) {
   const client = useNodeStore((s) => s.client);
+  const serverInfo = useNodeStore((s) => s.serverInfo);
   const scope = useClientScope(client);
   const scopeRev = useScopeRevision("tools", "tool_catalog", "mcp", "mcp_runtime", "plugins", "web_search");
   const sections = useMemo(
@@ -41,8 +52,10 @@ export function LocalToolsCatalogPanel({
   const allGroups = useMemo(() => sections.flatMap((s) => s.groups), [sections]);
 
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(
-    () => allGroups[0]?.meta.id ?? null,
+    () => initialGroupId ?? allGroups[0]?.meta.id ?? null,
   );
+  const [webSearchTab, setWebSearchTab] = useState<WebSearchGroupTab>(initialWebSearchTab);
+  const [webSearchCreateSignal, setWebSearchCreateSignal] = useState(0);
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [toolSettings, setToolSettings] = useState<ToolSettings | null>(null);
   const [vercelKeyDraft, setVercelKeyDraft] = useState("");
@@ -51,6 +64,15 @@ export function LocalToolsCatalogPanel({
   const [testingVercel, setTestingVercel] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (initialGroupId) {
+      setSelectedGroupId(initialGroupId);
+      if (initialGroupId === "web_search_api") {
+        setWebSearchTab(initialWebSearchTab);
+      }
+    }
+  }, [initialGroupId, initialWebSearchTab]);
 
   useEffect(() => {
     if (!selectedGroupId && allGroups.length > 0) {
@@ -163,6 +185,8 @@ export function LocalToolsCatalogPanel({
   }
 
   const ActiveIcon = activeGroup ? AppIcons[activeGroup.meta.icon] : AppIcons.Tool;
+  const isWebSearchGroup =
+    activeGroup?.meta.id === "web_search_api" && hasNodeCapability(serverInfo, "web_search");
 
   return (
     <div className="flex flex-col gap-3.5">
@@ -223,6 +247,19 @@ export function LocalToolsCatalogPanel({
                 }
                 title={`${activeGroup.meta.name}（${activeGroup.tools.length}）`}
                 subtitle={activeGroup.meta.subtitle}
+                actions={
+                  isWebSearchGroup ? (
+                    <SegmentedPill
+                      size="sm"
+                      value={webSearchTab}
+                      onChange={setWebSearchTab}
+                      options={[
+                        { value: "tools", label: `已注册工具（${activeGroup.tools.length}）` },
+                        { value: "services", label: "搜索服务" },
+                      ]}
+                    />
+                  ) : undefined
+                }
               />
 
               {activeGroup.meta.id === "vercel_gateway" && (
@@ -292,15 +329,41 @@ export function LocalToolsCatalogPanel({
                 </div>
               )}
 
-              <ToolDescriptionList
-                items={activeGroup.tools.map((t) => ({
-                  name: t.name,
-                  defaultDescription: t.description,
-                }))}
-                overrides={overrides}
-                onOverridesChange={setOverrides}
-                onError={setError}
-              />
+              {isWebSearchGroup && webSearchTab === "services" ? (
+                <WebSearchPanel
+                  embedded
+                  createSignal={webSearchCreateSignal}
+                  onChanged={onCatalogChanged}
+                />
+              ) : isWebSearchGroup && activeGroup.tools.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 py-6">
+                  <EmptyState className="py-2" />
+                  <p className="text-[length:var(--mio-text-xs)] text-[var(--mio-text-muted)]">
+                    添加并启用联网搜索服务后，每条服务会自动动态注册为本分组下的独立工具
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => {
+                      setWebSearchTab("services");
+                      setWebSearchCreateSignal((s) => s + 1);
+                    }}
+                  >
+                    <AppIcons.Add className="h-3.5 w-3.5" />
+                    添加搜索服务
+                  </Button>
+                </div>
+              ) : (
+                <ToolDescriptionList
+                  items={activeGroup.tools.map((t) => ({
+                    name: t.name,
+                    defaultDescription: t.description,
+                  }))}
+                  overrides={overrides}
+                  onOverridesChange={setOverrides}
+                  onError={setError}
+                />
+              )}
             </CardGroup>
           )
         }

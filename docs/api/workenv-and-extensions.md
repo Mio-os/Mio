@@ -70,7 +70,7 @@
    - `GET /tools/settings`、`PUT /tools/settings/{vercel-key,hanime-cookie,mcp-long-task,mcp-oauth}`（密钥经 `ApiKeyCipher` 加密落 `server_setting`，广 `TOOLS`）；
    - `POST /tools/vercel/{search,fetch}`（强校验 `gatewayToolCalls > 0` 防幻觉）。
 2. **联网搜索服务（`ops.rs` 5 端点）**：
-   - `GET /web-search/settings`、`PUT /web-search/services`、`PATCH .../enabled`、`DELETE .../services/{id}`、`POST /web-search/query`（5 引擎 Zhipu/Brave/Exa/DeepSeek/SearXNG，写删广 `WEB_SEARCH`）。
+   - `GET /web-search/settings`、`PUT /web-search/services`、`PATCH .../enabled`、`DELETE .../services/{id}`、`POST /web-search/query`（5 引擎 Zhipu/Brave/Exa/DeepSeek/SearXNG；每条已启用且配置完备的服务由 `WebSearchToolProvider` 动态注册为 `web_search_api` 组下独立工具，保存时拦截非法/重名/与内置工具冲突的 `toolName`，写/启停/删同步广播 `WEB_SEARCH` + `TOOL_CATALOG` + `TOOLS`）。
 3. **自动化调度引擎（`automations.rs` 12 端点）**：
    - `GET /automations`（隐藏 `System` 任务）、`GET /automations/config-base`（合并 Global + Session 并溯源）、`GET /automations/execution-error/{sid}`（200 条有界历史）、`POST /automations/create`、`POST /automations/tick`（原子抢占到期任务与并发槽 + 同步 OS `WakeupSchedulerBackend`）、`GET/PUT/DELETE /automations/{id}`（`System` 任务返 `403`）、`POST .../copy`（默认停用）、`PATCH .../{scope,binding}`（禁绑 `Subagent`）、`POST .../run`（单飞 + **全局最多 4 并发**，冲突返 `409`；支持 `Child`/`SessionWake`/`Inject` 三态与 `cancel_on_job_id` 自动停用；广播 `ACTIVE_AUTOMATIONS` / `SESSIONS` / `AUTOMATION_DELIVERIES` / `AUTOMATIONS`）。
 4. **内循环工具调试桩（`debug_harness.rs` 2 端点）**：

@@ -599,6 +599,10 @@ async fn save_web_search_service(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::WEB_SEARCH, Some(saved.id));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+            state.event_bus.invalidate(invalidate_scopes::TOOLS, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(e) => {
@@ -621,6 +625,10 @@ async fn toggle_web_search_service(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::WEB_SEARCH, Some(id));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+            state.event_bus.invalidate(invalidate_scopes::TOOLS, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(e) => internal_error(e),
@@ -636,6 +644,10 @@ async fn delete_web_search_service(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::WEB_SEARCH, Some(id));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+            state.event_bus.invalidate(invalidate_scopes::TOOLS, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(e) => internal_error(e),

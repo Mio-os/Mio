@@ -144,8 +144,7 @@ const T_LONG: ToolTimeoutClass = ToolTimeoutClass::LongWait;
 const T_EXEMPT: ToolTimeoutClass = ToolTimeoutClass::Exempt;
 
 pub const TOOL_DESCRIPTORS: &[ToolDescriptor] = &[
-    // 1. 搜索与网页（6 组）
-    td("web_search", g::WEB_SEARCH_API, "联网搜索", D, T_DEF, false, NO_SCOPES),
+    // 1. 搜索与网页（6 组；其中 `web_search_api` 按用户已配置并启用的联网搜索服务由 `WebSearchToolProvider` 动态注册独立工具）
     td("vercel_deepseek_search", g::VERCEL_GATEWAY, "Vercel DeepSeek 搜索", D, T_DEF, false, NO_SCOPES),
     td("vercel_deepseek_fetch", g::VERCEL_GATEWAY, "Vercel DeepSeek 读页", D, T_DEF, false, NO_SCOPES),
     td("moegirl_search", g::MOEGIRL, "搜索萌娘百科", D, T_DEF, false, NO_SCOPES),

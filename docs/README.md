@@ -9,7 +9,7 @@
 
 | 模块目录 | 总览入口 | 涵盖内容与现态规模 |
 |---|---|---|
-| **工具系统（`docs/tools/`）** | [docs/tools/README.md](tools/README.md) | 统一工具格式、有什么/没有什么、前台/后台占用模型、`ToolCallStatus` 十态生命周期、**全部 25 组 / 97 件内置工具**逐件逻辑、外部 MCP/插件工具差异与双端 UI 渲染 |
+| **工具系统（`docs/tools/`）** | [docs/tools/README.md](tools/README.md) | 统一工具格式、有什么/没有什么、前台/后台占用模型、`ToolCallStatus` 十态生命周期、**全部 25 组（96 件静态 + 动态联网搜索）**逐件逻辑、外部 MCP/插件工具差异与双端 UI 渲染 |
 | **HTTP/SSE 接口（`docs/api/`）** | [docs/api/README.md](api/README.md) | **全部 279 唯一路径 / 324 个 HTTP+SSE 端点**端到端跨模块多逻辑调用链（单接口覆盖的所有下游子系统、事务/副作用、SSE 失效广播与鉴权/Sidecar/CLI 规范） |
 | **插件、钩子、技能与 MCP（`docs/plugins/`）** | [docs/plugins/README.md](plugins/README.md) | Agent Plugins 1.0.0（30 命名空间 / 107 `mio.*` API / 53 项 Tier-2/3 权限 + QuickJS/Daemon）、28 `HookEvent`（16 活跃 / 12 未发射）与 `.mio/hooks.json`、统一 `SKILL.md` 及 MCP 4 传输 / OAuth 2.1 |
 | **Rust 无头真核引擎（`docs/core/`）** | [docs/core/README.md](core/README.md) | Rust 唯一正式真核（原 JVM 后端核物理退役）10 大内部子系统：Agent 循环、5 协议 LLM、Prompt/三层漏斗（162K·50%/75%）、OS 沙箱、权限安全、子代理/目标/自动化、RAG/记忆、3 库 26 表 239 列存储、创作/语音、FlowHub 12×7×34 可观测与评测 |
@@ -23,12 +23,12 @@
 ## 2. 按模块快速索引（43 篇权威文档）
 
 ### 2.1 工具系统（`docs/tools/` · 7 篇）
-- [工具模块总览：格式规范、前后台占用模型与 97 工具总目录](tools/README.md)
+- [工具模块总览：格式规范、前后台占用模型与 25 组工具总目录](tools/README.md)
 - [工具执行语义、十态生命周期与后台回执总线](tools/execution-semantics.md)
 - [工作环境、Shell 终端、进程与作业工具（11 `workenv_*` + 3 `job_*`）](tools/workenv-and-shell.md)
 - [子代理、会话检索、无损上下文、提问、目标、清单、定时、技能与应用配置工具（27 件）](tools/agent-and-session.md)
 - [浏览器自动化（12 件）与设备控制（21 件）工具](tools/browser-and-device.md)
-- [联网搜索、知识库检索、长期记忆与图像/视频创作工具（23 件）](tools/web-knowledge-media.md)
+- [联网搜索、知识库检索、长期记忆与图像/视频创作工具（22 件静态 + 动态联网搜索）](tools/web-knowledge-media.md)
 - [外部 MCP/插件工具准入与双端工具卡片/审批/A2UI/沙箱 UI](tools/external-and-ui.md)
 
 ### 2.2 HTTP/SSE 接口与多逻辑调用链（`docs/api/` · 6 篇）

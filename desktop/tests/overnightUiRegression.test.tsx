@@ -461,7 +461,7 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
         cachedTools: [],
       }),
       getMcpOAuthState: vi.fn().mockResolvedValue({ authorizedServerIds: [] }),
-      listWebSearchServices: vi.fn().mockResolvedValue([]),
+      getWebSearchSettings: vi.fn().mockResolvedValue({ services: [] }),
       listPlugins: vi.fn().mockResolvedValue([]),
       listPluginRuntimeStatuses: vi.fn().mockResolvedValue([]),
     } as unknown as MioBackendClient;
@@ -481,9 +481,17 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
       <ToolsHubSection createSignal={0} onCreateLabelChange={onCreateLabelChange} />,
     );
 
-    for (const label of ["本地工具", "MCP 服务", "联网搜索", "插件管理"]) {
+    // 1:1 对齐安卓三源结构：顶部分段仅有本地工具 / MCP 服务 / 插件管理，严禁割裂出独立「联网搜索」顶栏
+    for (const label of ["本地工具", "MCP 服务", "插件管理"]) {
       expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
     }
+    expect(screen.queryByRole("tab", { name: "联网搜索" })).not.toBeInTheDocument();
+
+    // 默认落于「搜索 → 网络搜索」分组，支持在「已注册工具 / 搜索服务」间切换
+    await waitFor(() => expect(screen.getByRole("tab", { name: "搜索服务" })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("tab", { name: "搜索服务" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "新建搜索引擎" })).toBeInTheDocument());
+
     await waitFor(() => expect(screen.getAllByText("工作环境").length).toBeGreaterThan(0));
     fireEvent.click(screen.getByRole("button", { name: /工作环境/ }));
     await waitFor(() => expect(screen.getByText("workenv_read_file")).toBeInTheDocument());
@@ -499,10 +507,6 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     rerender(<ToolsHubSection createSignal={1} onCreateLabelChange={onCreateLabelChange} />);
     await waitFor(() => expect(screen.getByText("新建 MCP 服务")).toBeInTheDocument());
     expect(screen.queryByText("暂无")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("tab", { name: "联网搜索" }));
-    await waitFor(() => expect(screen.getAllByText("暂无")).toHaveLength(1));
-    expect(onCreateLabelChange).toHaveBeenLastCalledWith("新建搜索引擎");
 
     fireEvent.click(screen.getByRole("tab", { name: "插件管理" }));
     await waitFor(() => expect(screen.getAllByText("暂无")).toHaveLength(1));

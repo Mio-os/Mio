@@ -1,18 +1,18 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：联网搜索/网页抓取（13 件）、知识库检索（1 件）、长期记忆（4 件）与图像/视频创作（5 件）共 23 件内置工具的完整逻辑与已知缺口
+> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：动态联网搜索（`web_search_api` 按服务动态注册）+ 网页抓取与垂直搜索（12 件静态）、知识库检索（1 件）、长期记忆（4 件）与图像/视频创作（5 件）共 22 件静态 + 动态联网搜索工具的完整逻辑与已知缺口
 
-# 联网搜索、知识库、记忆与多模态创作工具（23 件）
+# 联网搜索、知识库、记忆与多模态创作工具（22 件静态 + 动态联网搜索）
 
-本篇覆盖 10 个 Deferred 工具组共 **23 件内置工具**。全部 23 件均 `Tier = Deferred`、`Lock = None`、`mutates_workspace = false`、`ExecutionMode = Auto`。
+本篇覆盖 10 个 Deferred 工具组（22 件静态内置工具 + `web_search_api` 按已配置搜索服务动态注册的独立工具）。全部均 `Tier = Deferred`、`Lock = None`、`mutates_workspace = false`、`ExecutionMode = Auto`。
 
-核心源码：[web_search.rs](../../core-rs/crates/mio-tools/src/web_search.rs) · [web_grab.rs](../../core-rs/crates/mio-tools/src/web_grab.rs) · [google_tools.rs](../../core-rs/crates/mio-tools/src/google_tools.rs) · [vertical_search_tools.rs](../../core-rs/crates/mio-tools/src/vertical_search_tools.rs) · [video_vercel_tools.rs](../../core-rs/crates/mio-kernel/src/video_vercel_tools.rs) · [mio-knowledge/src/tools.rs](../../core-rs/crates/mio-knowledge/src/tools.rs) · [creation_tools.rs](../../core-rs/crates/mio-kernel/src/creation_tools.rs) · [creation.rs](../../core-rs/crates/mio-kernel/src/creation.rs)
+核心源码：[web_search.rs](../../core-rs/crates/mio-tools/src/web_search.rs) · [web_search_tool.rs](../../core-rs/crates/mio-tools/src/web_search_tool.rs) · [web_grab.rs](../../core-rs/crates/mio-tools/src/web_grab.rs) · [google_tools.rs](../../core-rs/crates/mio-tools/src/google_tools.rs) · [vertical_search_tools.rs](../../core-rs/crates/mio-tools/src/vertical_search_tools.rs) · [video_vercel_tools.rs](../../core-rs/crates/mio-kernel/src/video_vercel_tools.rs) · [mio-knowledge/src/tools.rs](../../core-rs/crates/mio-knowledge/src/tools.rs) · [creation_tools.rs](../../core-rs/crates/mio-kernel/src/creation_tools.rs) · [creation.rs](../../core-rs/crates/mio-kernel/src/creation.rs)
 
 ---
 
-## 一、23 件工具元数据速查表
+## 一、工具元数据速查表
 
 | 分组 | 工具名 | Access | Occupancy | 超时 | 失效域 (`invalidate_scopes`) |
 |---|---|---|---|---|---|
-| `web_search_api` | `web_search` | `Read` | `ForegroundParallel` | 120s | `[]` |
+| `web_search_api` | *按服务动态注册*（`{service.toolName}`） | `Read` | `ForegroundParallel` | 120s | `[]` |
 | `webgrab` | `url_content` | `Read` | `ForegroundParallel` | 120s | `[]` |
 | `google` | `google_{search,news,images,lens}` (4) | `Read` | `ForegroundParallel` *(注 1)* | 120s | `[]` |
 | `moegirl` | `moegirl_{search,page,sections}` (3) | `Read` | `ForegroundParallel` | 120s | `[]` |
@@ -28,13 +28,18 @@
 
 ---
 
-## 二、通用联网搜索、网页抓取与垂直搜索（13 件）
+## 二、动态联网搜索、网页抓取与垂直搜索（动态 + 12 件静态）
 
-### 1. `web_search`
-- **参数**：`query*: string`, `limit?: int = 5` (`1..20`), `service_id?: string`。
-- **逻辑**：
-  - 路由：指定 `service_id` 时按 `id == service_id || tool_name == service_id` 匹配（**注意：显式指定时不检查 `enabled`**）；否则选首个已启用服务，**不做跨引擎自动降级**。
-  - 支持 5 引擎：`Zhipu`（默认，`search_pro`）、`Brave`（`X-Subscription-Token`）、`Exa`（`contents.text.maxCharacters=500`）、`Deepseek`、`Searxng`（`instance_url` 必填，允许 `localhost`/`127.0.0.1` 不做公网 SSRF 拦截以便自建）。
+### 1. `web_search_api` 动态注册搜索工具（`{service.toolName}`）
+- **动态注册机制（[web_search_tool.rs](../../core-rs/crates/mio-tools/src/web_search_tool.rs)）**：
+  - 不再存在硬编码静态单工具 `web_search`；`ToolRegistry` 挂载 `WebSearchToolProvider`（实现 `DynamicToolProvider`），把 `WebSearchStore` 中**每一条已启用（`enabled = true`）且连接配置完备的搜索服务**实时动态注册为归属 `web_search_api` 组的独立 `LOCAL` 工具（工具名 = `service.toolName`）。未配置任何可用服务时该分组暴露 `0` 件工具。
+  - **命名与冲突守卫**：`toolName` 须匹配 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`（对齐 Kotlin `WebSearchToolNamePattern`）；保存时拒绝与其他搜索服务大小写不敏感重名，且拒绝与任意静态内置工具（`TOOL_DESCRIPTORS`）重名；`ToolRegistry` 查询侧亦保证静态内置工具优先级高于动态提供者。
+  - **描述与热刷新**：默认描述为 `{displayName}（{引擎中文名}）：{description 或默认摘要}`，支持通过 `PUT /api/v1/tools/descriptions` 按 `toolName` 覆写；新增、修改、启停或删除搜索服务时，后端同步广播 `WEB_SEARCH` + `TOOL_CATALOG` + `TOOLS` 失效事件，各端目录与模型 `tools[]` 实时生效。
+  - **三端 UI 收口**：工具集合统一保持三源结构（`本地工具 / MCP 服务 / 插件管理`），搜索服务的增删改测与已注册工具描述编辑统一收口于「本地工具 → 搜索 → 网络搜索」。
+- **参数**：`query*: string`, `limit?: int = 5` (`1..20`)；并经 `extra_allowed_arg_keys` 兼容多查询 `queries`（上限 4 条）与 `limit_per_query`。
+- **执行与安全逻辑**：
+  - 调用时按 `service.id` 实时复查服务是否仍处于启用且配置完备态（停用/删除后旧句柄 fail-closed 报错）；
+  - 支持 5 引擎：`Zhipu`（必填 `apiKey` + `zhipuEngine`，默认 `search_pro`）、`Brave`（必填 `apiKey`，`X-Subscription-Token`）、`Exa`（必填 `apiKey`，`contents.text.maxCharacters=500`）、`Deepseek`（必填 `apiKey`）、`Searxng`（`instance_url` 必填合法 `http(s)` 且禁止 userinfo/query/fragment，允许 `localhost`/`127.0.0.1` 便于自建）；
   - `TracedHttpClient`（12s 连接 / 25s 总超时，响应上限 `8 MiB`），摘要截 `400` 字符。配置存于 `mio.db` `server_setting(tool_settings/web_search_config)`（未走 `ApiKeyCipher`）。
 
 ### 2. `url_content`

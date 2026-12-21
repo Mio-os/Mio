@@ -48,6 +48,20 @@ export function validateOptionalHttpUrl(raw: string, label = "Base URL"): string
   return validateHttpUrl(raw, label);
 }
 
+const WEB_SEARCH_TOOL_NAME_RE = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+
+/** 校验联网搜索动态工具名（与 Rust `is_valid_web_search_tool_name` / Kotlin `WebSearchToolNamePattern` 1:1 对齐）。 */
+export function validateWebSearchToolName(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return "请填写工具名";
+  }
+  if (!WEB_SEARCH_TOOL_NAME_RE.test(trimmed)) {
+    return "工具名须以英文字母开头，仅含字母、数字、下划线或连字符（最长 64 字符）";
+  }
+  return null;
+}
+
 /**
  * 校验联网搜索引擎实例地址（与 Rust `validate_web_search_instance_url` / Kotlin `validateWebSearchInstanceUrl` 1:1 对齐）：
  * - SEARXNG：必填合法 HTTP/HTTPS URL；

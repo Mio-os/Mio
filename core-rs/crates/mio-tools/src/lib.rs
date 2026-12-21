@@ -38,6 +38,7 @@ mod todo_store;
 pub mod vertical_search_tools;
 pub mod web_grab;
 pub mod web_search;
+pub mod web_search_tool;
 pub mod workenv_files;
 mod workenv_priv;
 pub mod workenv_store;
@@ -93,8 +94,8 @@ pub use process::{
 };
 pub use registry::{
     opt_positive_f64, opt_positive_u64, opt_positive_usize, resolve_safe_path, tool_groups,
-    validate_known_args, Tool, ToolCallContext, ToolCatalogMeta, ToolDescriptionStore,
-    ToolRegistry, ToolResult,
+    validate_known_args, DynamicToolProvider, Tool, ToolCallContext, ToolCatalogMeta,
+    ToolDescriptionStore, ToolRegistry, ToolResult,
 };
 pub use reveal::ToolRevealRegistry;
 pub use sandbox::{
@@ -112,7 +113,11 @@ pub use vertical_search_tools::{
 pub use web_grab::{
     html_to_markdown, html_to_plain_text, normalize_web_url, WebGrabClient, WebGrabTool,
 };
-pub use web_search::{validate_web_search_instance_url, WebSearchStore, WebSearchTool};
+pub use web_search::{
+    is_web_search_connection_configured, is_web_search_service_available,
+    validate_web_search_instance_url, WebSearchStore,
+};
+pub use web_search_tool::WebSearchToolProvider;
 pub use workenv_files::{
     WorkEnvDeleteFileTool, WorkEnvEditFileTool, WorkEnvListFilesTool, WorkEnvMoveFileTool,
     WorkEnvReadFileTool, WorkEnvWriteFileTool,

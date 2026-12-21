@@ -267,7 +267,25 @@ async fn batch1_seeding_global_config_thinking_modalities_and_tool_filter_e2e() 
         );
     }
 
-    // 5. 勾选 web_search_api + webgrab + search 工具组 + 切换思考为关闭（index=0 → null 摘除键），发第二轮验证
+    // 5. 先配置一条联网搜索服务（动态注册为独立工具 zhipu_search），再勾选 web_search_api + webgrab + search 工具组 + 切换思考为关闭（index=0 → null 摘除键），发第二轮验证
+    let (st, _) = api_json(
+        &app,
+        Method::PUT,
+        "/api/v1/web-search/services",
+        Some(json!({
+            "service": {
+                "id": "ws-zhipu",
+                "displayName": "智谱搜索",
+                "toolName": "zhipu_search",
+                "enabled": true,
+                "connection": { "engine": "ZHIPU", "apiKey": "sk-zhipu-test", "zhipuEngine": "search_pro" }
+            },
+            "creating": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
     let (st, _) = api_json(
         &app,
         Method::PUT,
@@ -341,7 +359,8 @@ async fn batch1_seeding_global_config_thinking_modalities_and_tool_filter_e2e() 
             .filter_map(|t| t["function"]["name"].as_str())
             .collect();
         assert!(tool_names.contains(&"search_tools"), "checked search group must include search_tools");
-        assert!(tool_names.contains(&"web_search"), "checked web_search_api group must include web_search");
+        assert!(tool_names.contains(&"zhipu_search"), "checked web_search_api group must include dynamically registered zhipu_search");
+        assert!(!tool_names.contains(&"web_search"), "hardcoded static web_search must no longer exist");
         assert!(tool_names.contains(&"url_content"), "checked webgrab group must include url_content");
         assert!(!tool_names.contains(&"memory_read"), "unchecked memory group stays out");
     }

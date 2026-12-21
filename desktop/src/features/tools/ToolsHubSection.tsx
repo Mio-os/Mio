@@ -9,14 +9,12 @@ import { useScopeRevision } from "@/store/pageCacheStore";
 import { LocalToolsCatalogPanel } from "./LocalToolsCatalogPanel";
 import { McpServersPanel } from "./McpServersPanel";
 import { PluginsSection } from "./PluginsSection";
-import { WebSearchPanel } from "./WebSearchPanel";
 
-export type ToolsHubTab = "local" | "mcp" | "search" | "plugins";
+export type ToolsHubTab = "local" | "mcp" | "plugins";
 
 const CREATE_LABEL_BY_TAB: Record<ToolsHubTab, string | null> = {
   local: null,
   mcp: "新建 MCP 服务",
-  search: "新建搜索引擎",
   plugins: "安装插件",
 };
 
@@ -26,9 +24,9 @@ interface ToolsHubSectionProps {
 }
 
 /**
- * 功能配置 · 工具集合（独立模块 `features/tools`，1:1 对齐安卓工具聚合页，全站零编辑弹窗）：
- * 顶部分段切换「本地工具 / MCP 服务 / 联网搜索 / 插件管理」；
- * 每个分段下方均二次划分为「左小栏可选项 + 右主区详情/配置/测试」。
+ * 功能配置 · 工具集合（独立模块 `features/tools`，1:1 对齐安卓三源工具聚合页，全站零编辑弹窗）：
+ * 顶部分段切换「本地工具 / MCP 服务 / 插件管理」；
+ * 联网搜索按服务动态注册为本地工具（归属「本地工具 → 搜索 → 网络搜索」），不再单独割裂出顶部分页。
  */
 export function ToolsHubSection({
   createSignal,
@@ -48,26 +46,27 @@ export function ToolsHubSection({
       { value: "local", label: "本地工具", icon: <AppIcons.Tool className="h-3.5 w-3.5" /> },
       { value: "mcp", label: "MCP 服务", icon: <AppIcons.Plugin className="h-3.5 w-3.5" /> },
     ];
-    if (hasNodeCapability(serverInfo, "web_search")) {
-      out.push({ value: "search", label: "联网搜索", icon: <AppIcons.Browser className="h-3.5 w-3.5" /> });
-    }
     if (hasNodeCapability(serverInfo, "plugins")) {
       out.push({ value: "plugins", label: "插件管理", icon: <AppIcons.Layers className="h-3.5 w-3.5" /> });
     }
     return out;
   }, [serverInfo]);
 
-  const [tab, setTab] = useState<ToolsHubTab>(() =>
-    visibleTabs.some((t) => t.value === initialSubTab)
-      ? (initialSubTab as ToolsHubTab)
-      : "local",
+  const resolveTab = useCallback(
+    (raw: string | null): ToolsHubTab => {
+      if (raw === "search") return "local";
+      return visibleTabs.some((t) => t.value === raw) ? (raw as ToolsHubTab) : "local";
+    },
+    [visibleTabs],
   );
 
+  const [tab, setTab] = useState<ToolsHubTab>(() => resolveTab(initialSubTab));
+
   useEffect(() => {
-    if (initialSubTab && visibleTabs.some((t) => t.value === initialSubTab)) {
-      setTab(initialSubTab as ToolsHubTab);
+    if (initialSubTab) {
+      setTab(resolveTab(initialSubTab));
     }
-  }, [initialSubTab, visibleTabs]);
+  }, [initialSubTab, resolveTab]);
 
   useEffect(() => {
     if (!visibleTabs.some((t) => t.value === tab)) {
@@ -108,6 +107,8 @@ export function ToolsHubSection({
 
   if (!client) return <DisconnectedCard />;
 
+  const deepLinkedWebSearch = initialSubTab === "search";
+
   return (
     <div className="flex flex-col gap-4">
       <SettingsSubTabs
@@ -121,13 +122,15 @@ export function ToolsHubSection({
       <StatusBanner error={error} />
 
       {tab === "local" && (
-        <LocalToolsCatalogPanel catalog={catalog} onCatalogChanged={() => void reloadCatalog()} />
+        <LocalToolsCatalogPanel
+          catalog={catalog}
+          onCatalogChanged={() => void reloadCatalog()}
+          initialGroupId={deepLinkedWebSearch ? "web_search_api" : undefined}
+          initialWebSearchTab={deepLinkedWebSearch ? "services" : "tools"}
+        />
       )}
       {tab === "mcp" && (
         <McpServersPanel createSignal={createSignal} onChanged={() => void reloadCatalog()} />
-      )}
-      {tab === "search" && (
-        <WebSearchPanel createSignal={createSignal} onChanged={() => void reloadCatalog()} />
       )}
       {tab === "plugins" && <PluginsSection createSignal={createSignal} />}
     </div>

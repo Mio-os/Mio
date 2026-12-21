@@ -1,11 +1,10 @@
-use crate::registry::{arg_str, opt_positive_usize, Tool, ToolCallContext, ToolResult};
-use async_trait::async_trait;
-use mio_llm::{ToolDefinition, TracedHttpClient, WireLogObserver};
+use crate::descriptors::TOOL_DESCRIPTORS;
+use mio_llm::{TracedHttpClient, WireLogObserver};
 use mio_model::{
-    ToolAccess, WebSearchConnection, WebSearchEngine, WebSearchHit, WebSearchQueryResult,
-    WebSearchService, WebSearchSettings,
+    is_valid_web_search_tool_name, WebSearchConnection, WebSearchEngine, WebSearchHit,
+    WebSearchQueryResult, WebSearchService, WebSearchSettings,
 };
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -24,6 +23,39 @@ pub fn validate_web_search_instance_url(
             mio_llm::validate_optional_http_url(raw_url, "搜索引擎实例地址")
         }
     }
+}
+
+/// 判断联网搜索连接配置是否已完备（1:1 对齐 Kotlin `WebSearchConnection.isConfigured()`）。
+pub fn is_web_search_connection_configured(conn: &WebSearchConnection) -> bool {
+    match conn.engine {
+        WebSearchEngine::Searxng => {
+            let Ok(normalized) =
+                validate_web_search_instance_url(WebSearchEngine::Searxng, &conn.instance_url)
+            else {
+                return false;
+            };
+            let Ok(parsed) = reqwest::Url::parse(&normalized) else {
+                return false;
+            };
+            parsed.username().is_empty()
+                && parsed.password().is_none()
+                && parsed.query().is_none()
+                && parsed.fragment().is_none()
+        }
+        WebSearchEngine::Zhipu => {
+            !conn.api_key.trim().is_empty() && !conn.zhipu_engine.trim().is_empty()
+        }
+        WebSearchEngine::Brave | WebSearchEngine::Exa | WebSearchEngine::Deepseek => {
+            !conn.api_key.trim().is_empty()
+        }
+    }
+}
+
+/// 判断单条联网搜索服务是否可作为独立工具动态注入（1:1 对齐 Kotlin `WebSearchService.isAvailable`）。
+pub fn is_web_search_service_available(svc: &WebSearchService) -> bool {
+    svc.enabled
+        && is_valid_web_search_tool_name(svc.tool_name.trim())
+        && is_web_search_connection_configured(&svc.connection)
 }
 
 fn format_search_request_error(engine_name: &str, err: &reqwest::Error) -> String {
@@ -103,10 +135,27 @@ impl WebSearchStore {
     }
 
     pub fn save(&self, mut svc: WebSearchService) -> Result<WebSearchService, String> {
-        let display_name = svc.display_name.trim().to_string();
+        let mut display_name = svc.display_name.trim().to_string();
         let tool_name = svc.tool_name.trim().to_string();
         if display_name.is_empty() && tool_name.is_empty() {
             return Err("INVALID_WEB_SEARCH: 搜索服务名称与工具名不能同时为空".to_string());
+        }
+        if !is_valid_web_search_tool_name(&tool_name) {
+            return Err(
+                "INVALID_WEB_SEARCH: 工具名须以英文字母开头，仅含字母、数字、下划线或连字符（最长 64 字符）"
+                    .to_string(),
+            );
+        }
+        if TOOL_DESCRIPTORS
+            .iter()
+            .any(|d| d.name.eq_ignore_ascii_case(&tool_name))
+        {
+            return Err(format!(
+                "INVALID_WEB_SEARCH: 工具名 '{tool_name}' 与内置工具重名，请更换其他名称"
+            ));
+        }
+        if display_name.is_empty() {
+            display_name = tool_name.clone();
         }
         let normalized_url =
             validate_web_search_instance_url(svc.connection.engine, &svc.connection.instance_url)
@@ -121,6 +170,15 @@ impl WebSearchStore {
             svc.id = svc.id.trim().to_string();
         }
         let mut guard = self.services.lock().expect("web search lock poisoned");
+        if guard
+            .iter()
+            .any(|other| other.id != svc.id && other.tool_name.eq_ignore_ascii_case(&svc.tool_name))
+        {
+            return Err(format!(
+                "INVALID_WEB_SEARCH: 工具名 '{}' 已被其他搜索服务占用，请更换名称",
+                svc.tool_name
+            ));
+        }
         let mut next = guard.clone();
         if let Some(existing) = next.iter_mut().find(|s| s.id == svc.id) {
             *existing = svc.clone();
@@ -130,6 +188,34 @@ impl WebSearchStore {
         self.save_locked(&next)?;
         *guard = next;
         Ok(svc)
+    }
+
+    pub fn available_services(&self) -> Vec<WebSearchService> {
+        self.services
+            .lock()
+            .expect("web search lock poisoned")
+            .iter()
+            .filter(|s| is_web_search_service_available(s))
+            .cloned()
+            .collect()
+    }
+
+    pub fn find_available_by_tool_name(&self, tool_name: &str) -> Option<WebSearchService> {
+        self.services
+            .lock()
+            .expect("web search lock poisoned")
+            .iter()
+            .find(|s| s.tool_name == tool_name && is_web_search_service_available(s))
+            .cloned()
+    }
+
+    pub fn find_available_by_id(&self, id: &str) -> Option<WebSearchService> {
+        self.services
+            .lock()
+            .expect("web search lock poisoned")
+            .iter()
+            .find(|s| s.id == id && is_web_search_service_available(s))
+            .cloned()
     }
 
     pub fn set_enabled(&self, id: &str, enabled: bool) -> Result<bool, String> {
@@ -209,30 +295,6 @@ impl WebSearchStore {
                 error: Some(err),
             },
         }
-    }
-
-    /// 供内置 `web_search` 工具调用：优先指定 `service_id`，否则选首个启用服务。
-    pub async fn search_by_service(
-        &self,
-        service_id: Option<&str>,
-        query: &str,
-        limit: usize,
-    ) -> Result<(String, WebSearchQueryResult), String> {
-        let svc = {
-            let guard = self.services.lock().expect("web search lock poisoned");
-            if let Some(id) = service_id.filter(|s| !s.trim().is_empty()) {
-                guard
-                    .iter()
-                    .find(|s| s.id == id || s.tool_name == id)
-                    .cloned()
-            } else {
-                guard.iter().find(|s| s.enabled).cloned()
-            }
-        }
-        .ok_or_else(|| "尚未配置或启用任何联网搜索引擎，请先在设置中添加。".to_string())?;
-
-        let res = self.search_with_connection(&svc.connection, query, limit).await;
-        Ok((svc.display_name, res))
     }
 
     async fn search_zhipu(
@@ -473,75 +535,6 @@ fn parse_hits(
 fn persist(path: &Path, list: &[WebSearchService]) -> Result<(), String> {
     let json = serde_json::to_string_pretty(list).map_err(|e| e.to_string())?;
     crate::workspace::atomic_write_bytes(path, json.as_bytes())
-}
-
-/// 公共联网搜索工具 `web_search`。
-pub struct WebSearchTool {
-    pub store: WebSearchStore,
-}
-
-#[async_trait]
-impl Tool for WebSearchTool {
-    fn name(&self) -> &str {
-        "web_search"
-    }
-
-    fn access(&self) -> ToolAccess {
-        ToolAccess::Read
-    }
-
-    fn definition(&self) -> ToolDefinition {
-        ToolDefinition {
-            name: self.name().into(),
-            description: "调用已配置的联网搜索引擎检索实时网页信息，返回标题、链接与摘要。".into(),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "query": { "type": "string", "description": "搜索关键词或问题" },
-                    "limit": { "type": "integer", "description": "返回条数（1-20，默认 5）" },
-                    "service_id": { "type": "string", "description": "可选指定搜索引擎 ID" }
-                },
-                "required": ["query"]
-            }),
-        }
-    }
-
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        let Some(query) = arg_str(args, "query") else {
-            return ToolResult::err("缺少搜索关键词 query。");
-        };
-        let limit = opt_positive_usize(args, "limit").unwrap_or(5);
-        let svc_id = arg_str(args, "service_id");
-
-        match self.store.search_by_service(svc_id, query, limit).await {
-            Ok((engine_name, res)) => {
-                if let Some(err) = res.error {
-                    return ToolResult::err(err);
-                }
-                if res.results.is_empty() {
-                    return ToolResult::ok(format!(
-                        "未通过「{engine_name}」搜到与「{}」相关的结果。",
-                        res.query
-                    ));
-                }
-                let mut lines = vec![format!(
-                    "搜索来源：{engine_name}（共 {} 条）",
-                    res.results.len()
-                )];
-                for (i, hit) in res.results.iter().enumerate() {
-                    lines.push(format!(
-                        "{}. {}\n   URL: {}\n   {}",
-                        i + 1,
-                        hit.title,
-                        hit.url,
-                        hit.snippet
-                    ));
-                }
-                ToolResult::ok(lines.join("\n\n"))
-            }
-            Err(e) => ToolResult::err(e),
-        }
-    }
 }
 
 #[cfg(test)]

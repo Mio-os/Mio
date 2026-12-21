@@ -212,10 +212,20 @@ pub trait Tool: Send + Sync {
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult;
 }
 
-/// 进程级工具注册表（聚合公共核心工具、平台插头工具、MCP 与插件工具）。
+/// 动态工具提供者：每次查询目录或解析工具时按当前配置实时提供工具实例（如联网搜索服务按服务动态注入独立工具）。
+pub trait DynamicToolProvider: Send + Sync {
+    fn list_tools(&self) -> Vec<Arc<dyn Tool>>;
+
+    fn get_tool(&self, name: &str) -> Option<Arc<dyn Tool>> {
+        self.list_tools().into_iter().find(|t| t.name() == name)
+    }
+}
+
+/// 进程级工具注册表（聚合公共核心工具、动态工具提供者、平台插头工具、MCP 与插件工具）。
 #[derive(Default)]
 pub struct ToolRegistry {
     tools: BTreeMap<String, Arc<dyn Tool>>,
+    dynamic_providers: Vec<Arc<dyn DynamicToolProvider>>,
     privileged_files: Option<Arc<dyn crate::platform::PrivilegedFileBackend>>,
 }
 
@@ -245,12 +255,38 @@ impl ToolRegistry {
         }
     }
 
+    pub fn register_dynamic_provider(&mut self, provider: Arc<dyn DynamicToolProvider>) {
+        self.dynamic_providers.push(provider);
+    }
+
+    /// 合并静态内置工具与动态提供者工具的有序快照；静态内置工具优先级始终最高，防止动态工具覆盖内置能力。
+    fn snapshot_all_tools(&self) -> BTreeMap<String, Arc<dyn Tool>> {
+        let mut all = self.tools.clone();
+        for provider in &self.dynamic_providers {
+            for tool in provider.list_tools() {
+                all.entry(tool.name().to_string()).or_insert(tool);
+            }
+        }
+        all
+    }
+
     pub fn get(&self, name: &str) -> Option<Arc<dyn Tool>> {
-        self.tools.get(name).cloned()
+        if let Some(tool) = self.tools.get(name) {
+            return Some(tool.clone());
+        }
+        for provider in &self.dynamic_providers {
+            if let Some(tool) = provider.get_tool(name) {
+                return Some(tool);
+            }
+        }
+        None
     }
 
     pub fn definitions(&self) -> Vec<ToolDefinition> {
-        self.tools.values().map(|t| t.definition()).collect()
+        self.snapshot_all_tools()
+            .values()
+            .map(|t| t.definition())
+            .collect()
     }
 
     /// 按自定义描述覆写与可选工具组白名单生成发往模型的 `ToolDefinition` 列表。
@@ -279,8 +315,8 @@ impl ToolRegistry {
                     .with_auto_defer(false)
             }
         };
-        let metas: Vec<(String, ToolCatalogMeta)> = self
-            .tools
+        let all = self.snapshot_all_tools();
+        let metas: Vec<(String, ToolCatalogMeta)> = all
             .values()
             .map(|t| (t.name().to_string(), t.catalog_meta()))
             .collect();
@@ -296,7 +332,10 @@ impl ToolRegistry {
         let plan = resolve_tool_visibility(&candidates, &policy);
         plan.exposed_names
             .iter()
-            .filter_map(|name| self.definition_with_override(name, desc_overrides))
+            .filter_map(|name| {
+                let tool = all.get(name)?;
+                Some(apply_desc_override(tool.definition(), desc_overrides))
+            })
             .collect()
     }
 
@@ -306,20 +345,13 @@ impl ToolRegistry {
         name: &str,
         desc_overrides: &HashMap<String, String>,
     ) -> Option<ToolDefinition> {
-        let tool = self.tools.get(name)?;
-        let mut def = tool.definition();
-        if let Some(custom) = desc_overrides
-            .get(&def.name)
-            .filter(|s| !s.trim().is_empty())
-        {
-            def.description = custom.clone();
-        }
-        Some(def)
+        let tool = self.get(name)?;
+        Some(apply_desc_override(tool.definition(), desc_overrides))
     }
 
     /// 导出当前注册表所有工具的 `(name, ToolCatalogMeta)` 列表（供内核层与 MCP/插件合并计算 Batch-1 可见性）。
     pub fn catalog_metas(&self) -> Vec<(String, ToolCatalogMeta)> {
-        self.tools
+        self.snapshot_all_tools()
             .values()
             .map(|t| (t.name().to_string(), t.catalog_meta()))
             .collect()
@@ -327,8 +359,9 @@ impl ToolRegistry {
 
     /// 导出动态工具目录（严格对齐 JVM `ToolDefinitionDto` 供跨端 UI 统一渲染分组与 Schema）。
     pub fn catalog(&self, desc_overrides: &HashMap<String, String>) -> Vec<ToolDefinitionDto> {
-        let mut out = Vec::with_capacity(self.tools.len());
-        for tool in self.tools.values() {
+        let all = self.snapshot_all_tools();
+        let mut out = Vec::with_capacity(all.len());
+        for tool in all.values() {
             let meta = tool.catalog_meta();
             let def = tool.definition();
             let description = desc_overrides
@@ -373,8 +406,21 @@ impl ToolRegistry {
     }
 
     pub fn names(&self) -> BTreeSet<String> {
-        self.tools.keys().cloned().collect()
+        self.snapshot_all_tools().into_keys().collect()
     }
+}
+
+fn apply_desc_override(
+    mut def: ToolDefinition,
+    desc_overrides: &HashMap<String, String>,
+) -> ToolDefinition {
+    if let Some(custom) = desc_overrides
+        .get(&def.name)
+        .filter(|s| !s.trim().is_empty())
+    {
+        def.description = custom.clone();
+    }
+    def
 }
 
 /// 持久化工具描述自定义覆写仓库（优先落盘 `mio.db` `server_setting`，兼容旧 `<data_dir>/tool_descriptions.json`）。
