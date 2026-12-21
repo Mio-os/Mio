@@ -400,6 +400,30 @@ pub enum WebSearchEngine {
     Searxng,
 }
 
+impl WebSearchEngine {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Zhipu => "智谱",
+            Self::Brave => "Brave",
+            Self::Exa => "Exa",
+            Self::Deepseek => "DeepSeek",
+            Self::Searxng => "SearXNG",
+        }
+    }
+}
+
+/// 联网搜索动态工具名格式校验（1:1 对齐 Kotlin `WebSearchToolNamePattern`：`^[A-Za-z][A-Za-z0-9_-]{0,63}$`）。
+pub fn is_valid_web_search_tool_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes.len() > 64 {
+        return false;
+    }
+    bytes[0].is_ascii_alphabetic()
+        && bytes[1..]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct WebSearchConnection {
@@ -428,6 +452,26 @@ pub struct WebSearchService {
     pub description: String,
     #[serde(default = "default_true")]
     pub enabled: bool,
+}
+
+impl WebSearchService {
+    /// 生成动态注册时的默认工具描述（1:1 对齐 Kotlin `WebSearchService.toolDescription()`）。
+    pub fn tool_description(&self) -> String {
+        let summary = if self.description.trim().is_empty() {
+            "搜索公开网页，返回标题、链接、摘要和可用的发布日期。"
+        } else {
+            self.description.trim()
+        };
+        let label_name = if self.display_name.trim().is_empty() {
+            self.tool_name.trim()
+        } else {
+            self.display_name.trim()
+        };
+        format!(
+            "{label_name}（{}）：{summary}",
+            self.connection.engine.label()
+        )
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]

@@ -227,6 +227,44 @@ async fn all_25_standard_groups_catalog_and_tools_parity() {
         assert!(!all_names.contains(removed), "legacy/divergent tool still present: {removed}");
     }
 
+    // 初始未配置联网搜索服务时，web_search_api 为动态空组（0 个工具），严禁暴露硬编码 web_search
+    assert!(
+        !by_group.contains_key(tool_groups::WEB_SEARCH_API),
+        "web_search_api must be empty until a web search service is configured"
+    );
+    assert!(
+        !all_names.contains("web_search"),
+        "hardcoded static web_search must not exist"
+    );
+
+    // 动态添加一条配置完备的搜索服务 -> 立刻注入 web_search_api 分组，齐聚全部 25 组
+    let (st, _) = api_json(
+        &app,
+        Method::PUT,
+        "/api/v1/web-search/services",
+        Some(json!({
+            "service": {
+                "id": "ws-parity-1",
+                "displayName": "智谱搜索",
+                "toolName": "zhipu_parity_search",
+                "enabled": true,
+                "connection": { "engine": "ZHIPU", "apiKey": "sk-parity", "zhipuEngine": "search_pro" }
+            },
+            "creating": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, catalog2) = api_json(&app, Method::GET, "/api/v1/tools/catalog", None).await;
+    assert_eq!(st, StatusCode::OK);
+    let mut by_group: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for item in catalog2.as_array().expect("catalog array") {
+        let g = item["group"].as_str().unwrap().to_string();
+        let n = item["name"].as_str().unwrap().to_string();
+        by_group.entry(g).or_default().insert(n);
+    }
+
     // 25 组（Windows 上 device 与 browser 全部到齐；非 Windows 校验全部 24 组）
     let mut expected_groups = vec![
         tool_groups::WEB_SEARCH_API,
@@ -260,6 +298,27 @@ async fn all_25_standard_groups_catalog_and_tools_parity() {
     for g in &expected_groups {
         assert!(by_group.contains_key(*g), "missing standard group: {g}");
     }
+    assert!(by_group[tool_groups::WEB_SEARCH_API].contains("zhipu_parity_search"));
+
+    // 停用搜索服务后，动态工具立即从目录消失
+    let (st, _) = api_json(
+        &app,
+        Method::PATCH,
+        "/api/v1/web-search/services/ws-parity-1/enabled",
+        Some(json!({ "enabled": false })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, catalog3) = api_json(&app, Method::GET, "/api/v1/tools/catalog", None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        !catalog3
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["name"] == "zhipu_parity_search"),
+        "disabled web search service must disappear from catalog immediately"
+    );
 
     // 抽核关键工具落组 1:1 匹配 JVM ToolGroups.kt
     assert!(by_group[tool_groups::SESSION].contains("session_search"));

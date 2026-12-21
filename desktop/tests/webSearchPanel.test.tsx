@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WebSearchServiceConfig } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import { SettingsCreateActionProvider, ToastHost } from "@/designsystem";
+import { ToolsHubSection } from "@/features/tools/ToolsHubSection";
 import { WebSearchPanel } from "@/features/tools/WebSearchPanel";
+import { useNavStore } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 
@@ -272,5 +274,104 @@ describe("WebSearchPanel [BUG-0012] SearXNG 实例地址校验、检索测试拦
     const banner = await screen.findByRole("status");
     expect(banner).toHaveAttribute("data-status", "error");
     expect(banner.textContent).toBe("删除失败：后端拒绝");
+  });
+
+  it("保存非法工具名时在前端直接拦截不发 PUT", async () => {
+    const client = makeClient();
+    useNodeStore.setState({ client, activeNodeId: "n1" });
+
+    const { rerender } = renderPanel(0);
+    await waitFor(() => expect(client.getWebSearchSettings).toHaveBeenCalledTimes(1));
+    rerender(
+      <SettingsCreateActionProvider value={{ label: "新建搜索引擎", onClick: () => {} }}>
+        <ToastHost />
+        <WebSearchPanel createSignal={1} />
+      </SettingsCreateActionProvider>,
+    );
+
+    fireEvent.change(await screen.findByLabelText("显示名称"), { target: { value: "智谱" } });
+    fireEvent.change(screen.getByLabelText("工具名（供模型调用）"), {
+      target: { value: "123_非法" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "保存服务" }));
+
+    const banner = await screen.findByRole("status");
+    expect(banner).toHaveAttribute("data-status", "error");
+    expect(banner.textContent).toContain("工具名须以英文字母开头");
+    expect(client.saveWebSearchService).not.toHaveBeenCalled();
+  });
+
+  it("工具集合收口为三源结构，网络搜索动态工具与服务配置内嵌于本地工具且兼容 tools_search 深链", async () => {
+    const mockClient = {
+      ...makeClient({
+        getWebSearchSettings: vi.fn().mockResolvedValue({
+          services: [
+            {
+              id: "ws-zhipu",
+              toolName: "zhipu_news",
+              displayName: "智谱资讯",
+              description: "中文新闻搜索",
+              enabled: true,
+              connection: { engine: "ZHIPU", apiKey: "sk-1", instanceUrl: "", zhipuEngine: "search_pro" },
+            },
+          ],
+        }),
+      }),
+      listToolCatalog: vi.fn().mockResolvedValue([
+        {
+          name: "zhipu_news",
+          description: "智谱资讯（智谱）：中文新闻搜索",
+          group: "web_search_api",
+          source: "LOCAL",
+          access: "READ",
+          executionMode: "AUTO",
+          inputSchema: {},
+        },
+        {
+          name: "my_searx",
+          description: "自建 SearXNG（SearXNG）：搜索公开网页",
+          group: "web_search_api",
+          source: "LOCAL",
+          access: "READ",
+          executionMode: "AUTO",
+          inputSchema: {},
+        },
+      ]),
+      getToolDescriptions: vi.fn().mockResolvedValue({}),
+      getToolSettings: vi.fn().mockResolvedValue({ vercelGatewayApiKey: "", hanimeCookie: "" }),
+      setToolDescription: vi.fn().mockResolvedValue(undefined),
+    } as unknown as MioBackendClient;
+
+    useNavStore.setState({ settingsSection: "tools", settingsSubTab: null });
+    useNodeStore.setState({
+      client: mockClient,
+      activeNodeId: "n-hub",
+      serverInfo: { name: "mio", version: "1.0", capabilities: ["web_search", "plugins"] } as never,
+    });
+
+    const { rerender } = render(<ToolsHubSection createSignal={0} />);
+    expect(screen.queryByRole("tab", { name: "联网搜索" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "本地工具" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "MCP 服务" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "插件管理" })).toBeInTheDocument();
+
+    // 默认「本地工具 → 网络搜索 → 已注册工具（2）」使用统一 ToolDescriptionCard 展示动态注册工具
+    await waitFor(() => {
+      expect(screen.getByText("zhipu_news")).toBeInTheDocument();
+      expect(screen.getByText("my_searx")).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "已注册工具（2）" })).toBeInTheDocument();
+    });
+
+    // 深链 openSettingsSection("tools_search") 直达「本地工具 → 网络搜索 → 搜索服务」内嵌模式
+    act(() => {
+      useNavStore.getState().openSettingsSection("tools_search");
+    });
+    rerender(<ToolsHubSection createSignal={0} />);
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "新建搜索引擎" })).toBeInTheDocument();
+      expect(screen.getByDisplayValue("智谱资讯")).toBeInTheDocument();
+    });
+    // 内嵌模式不出现独立双栏列表头「搜索引擎（1）」
+    expect(screen.queryByText("搜索引擎（1）")).not.toBeInTheDocument();
   });
 });

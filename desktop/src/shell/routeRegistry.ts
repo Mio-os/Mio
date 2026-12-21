@@ -61,7 +61,7 @@ export function getAppPageTitle(page: AppPage): string {
 /**
  * 设置页唯一两级路由树注册表（1:1 对齐安卓 5 大分组，严禁三级嵌套）：
  * 一级分组：通用设置 / 服务配置 / 功能配置 / 应用数据 / 功能调试；
- * 二级业务页内部的多渠道或分层（如偏好 5 档、提供商 5 渠道、提示注入 2 档、工具集合 4 档）由右侧 `SettingsSubTabs` 承载。
+ * 二级业务页内部的多渠道或分层（如偏好 5 档、提供商 5 渠道、提示注入 2 档、工具集合 3 档）由右侧 `SettingsSubTabs` 承载。
  */
 export interface SettingsRouteNode {
   readonly id: string;

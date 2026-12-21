@@ -1,53 +1,48 @@
-import { useEffect, useRef, useState } from "react";
-import type {
-  WebSearchConnection,
-  WebSearchEngine,
-  WebSearchServiceConfig,
-} from "@/api/configTypes";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { WebSearchConnection, WebSearchServiceConfig } from "@/api/configTypes";
 import type { WebSearchQueryResult } from "@/api/runtimeTypes";
 import {
   AppIcons,
+  Badge,
   Button,
   CardGroup,
   ConfirmDialog,
-  DetailPanelHeader,
-  FieldLabel,
+  EmptyState,
   ListRow,
   MasterDetailLayout,
-  SegmentedPill,
-  Select,
   showToast,
   StatusBanner,
-  TactileSwitch,
-  TextInput,
+  Surface,
 } from "@/designsystem";
-import { useClientScope, validateWebSearchInstanceUrl } from "@/shared";
+import {
+  useClientScope,
+  validateWebSearchInstanceUrl,
+  validateWebSearchToolName,
+} from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
-import {
-  DEFAULT_SEARCH_DETAIL_TABS,
-  defaultConnection,
-  ENGINE_OPTIONS,
-  normalizeService,
-  type SearchDetailTab,
-} from "./webSearchModel";
-import { WebSearchTestTab } from "./WebSearchTestTab";
+import { defaultConnection, normalizeService, type SearchDetailTab } from "./webSearchModel";
+import { WebSearchServiceForm, type WebSearchDraft } from "./WebSearchServiceForm";
 
 interface WebSearchPanelProps {
   createSignal: number;
   onChanged?: () => void;
+  /** 嵌入「本地工具 → 网络搜索」右侧主区时为 true，使用顶部紧凑服务切换条避免双层 MasterDetail 嵌套。 */
+  embedded?: boolean;
 }
 
 /**
- * 工具集合 · 联网搜索（主从双栏 + 右主区分段原位配置与实时测活，彻底消灭双弹窗）。
+ * 联网搜索服务管理面板（每条已启用且配置完备的搜索服务会自动动态注册为 `web_search_api` 分组下的独立工具）。
  */
-export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps) {
+export function WebSearchPanel({
+  createSignal,
+  onChanged,
+  embedded = false,
+}: WebSearchPanelProps) {
   const client = useNodeStore((s) => s.client);
   const scopeRev = useScopeRevision("web_search");
   const [services, setServices] = useState<WebSearchServiceConfig[]>([]);
-  const [draft, setDraft] = useState<{ service: WebSearchServiceConfig; creating: boolean } | null>(
-    null,
-  );
+  const [draft, setDraft] = useState<WebSearchDraft | null>(null);
   const [detailTab, setDetailTab] = useState<SearchDetailTab>("config");
   const [testQuery, setTestQuery] = useState("最新 AI 进展");
   const [testBusy, setTestBusy] = useState(false);
@@ -61,6 +56,25 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const scope = useClientScope(client);
+
+  const startCreate = useCallback(() => {
+    const id = `ws-${Date.now()}`;
+    setDraft({
+      creating: true,
+      service: {
+        id,
+        toolName: `web_search_${id.slice(-4)}`,
+        displayName: "",
+        description: "",
+        enabled: true,
+        connection: defaultConnection("ZHIPU"),
+      },
+    });
+    setDetailTab("config");
+    setTestResult(null);
+    setNotice(null);
+    setError(null);
+  }, []);
 
   async function reload(preferId?: string | null, preserveUi = false) {
     const run = scope.beginChannel("load");
@@ -116,25 +130,10 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
-      const id = `ws-${Date.now()}`;
-      setDraft({
-        creating: true,
-        service: {
-          id,
-          toolName: `web_search_${id.slice(-4)}`,
-          displayName: "",
-          description: "",
-          enabled: true,
-          connection: defaultConnection("ZHIPU"),
-        },
-      });
-      setDetailTab("config");
-      setTestResult(null);
-      setNotice(null);
-      setError(null);
+      startCreate();
     }
     lastSignalRef.current = createSignal;
-  }, [createSignal]);
+  }, [createSignal, startCreate]);
 
   if (!client) return null;
 
@@ -148,6 +147,12 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
     const toolName = normalized.toolName.trim() || `web_search_${normalized.id.slice(-4)}`;
     if (!displayName) {
       setError("请填写显示名称");
+      setNotice(null);
+      return;
+    }
+    const toolNameError = validateWebSearchToolName(toolName);
+    if (toolNameError) {
+      setError(toolNameError);
       setNotice(null);
       return;
     }
@@ -197,11 +202,7 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
     const conn = normalizeService(draft.service).connection!;
     const urlError = validateWebSearchInstanceUrl(conn.engine, conn.instanceUrl ?? "");
     if (urlError) {
-      setTestResult({
-        query,
-        results: [],
-        error: urlError,
-      });
+      setTestResult({ query, results: [], error: urlError });
       return;
     }
     const run = scope.beginChannel("test");
@@ -259,6 +260,31 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
     }
   }
 
+  const formNode = draft ? (
+    <WebSearchServiceForm
+      draft={draft}
+      detailTab={detailTab}
+      error={error}
+      saving={saving}
+      toggling={toggling}
+      testQuery={testQuery}
+      testBusy={testBusy}
+      testResult={testResult}
+      onChangeDetailTab={setDetailTab}
+      onChangeDraft={setDraft}
+      onEngineSwitched={() => {
+        setError(null);
+        setNotice(null);
+        setTestResult(null);
+      }}
+      onToggleEnabled={(enabled) => void handleToggleEnabled(enabled)}
+      onSave={() => void handleSave()}
+      onRequestDelete={setDeleteTarget}
+      onChangeTestQuery={setTestQuery}
+      onRunTest={() => void handleRunTest()}
+    />
+  ) : null;
+
   return (
     <div className="flex flex-col gap-3.5">
       <StatusBanner
@@ -270,246 +296,99 @@ export function WebSearchPanel({ createSignal, onChanged }: WebSearchPanelProps)
         }}
       />
 
-      <MasterDetailLayout
-        listTitle={`搜索引擎（${services.length}）`}
-        emptyIcon="Browser"
-        listEmpty={services.length === 0}
-        listContent={services.map((svc) => {
-          const title = svc.displayName || svc.toolName || svc.id;
-          return (
-            <ListRow
-              key={svc.id}
-              appearance="grouped"
-              active={draft?.service.id === svc.id}
-              dimmed={!svc.enabled}
-              onClick={() => {
-                setDraft({ creating: false, service: normalizeService(svc) });
-                setTestResult(null);
-                setNotice(null);
-                setError(null);
-              }}
-              leading={<AppIcons.Browser className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
-              title={title}
-              badge={
-                svc.connection?.engine ? (
-                  <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--mio-text-muted)]">
-                    {svc.connection.engine}
-                  </span>
-                ) : undefined
-              }
-              subtitle={<span className="font-mono">{svc.toolName}</span>}
-            />
-          );
-        })}
-        detailContent={
-          !draft ? null : (
-            <CardGroup bodyClassName="flex flex-col gap-3.5">
-              <DetailPanelHeader
-                leading={<AppIcons.Browser className="h-5 w-5 text-[var(--mio-accent)]" />}
-                title={draft.service.displayName.trim() || "新建联网搜索引擎"}
-                subtitle={<span className="font-mono">{draft.service.toolName}</span>}
-                actions={
-                  <SegmentedPill
-                    value={detailTab}
-                    options={DEFAULT_SEARCH_DETAIL_TABS}
-                    onChange={setDetailTab}
+      {embedded ? (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {services.map((svc) => {
+                const active = !draft?.creating && draft?.service.id === svc.id;
+                const title = svc.displayName || svc.toolName || svc.id;
+                return (
+                  <Button
+                    key={svc.id}
                     size="sm"
-                  />
-                }
-              />
-
-              {detailTab === "config" ? (
-                <>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <FieldLabel label="显示名称">
-                      <TextInput
-                        value={draft.service.displayName}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            service: { ...draft.service, displayName: e.target.value },
-                          })
-                        }
-                        placeholder="如：智谱搜索"
-                      />
-                    </FieldLabel>
-                    <FieldLabel label="工具名（供模型调用）">
-                      <TextInput
-                        value={draft.service.toolName}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            service: { ...draft.service, toolName: e.target.value },
-                          })
-                        }
-                        placeholder="web_search_zhipu"
-                        mono
-                      />
-                    </FieldLabel>
-                  </div>
-
-                  <FieldLabel label="搜索引擎类型">
-                    <Select
-                      value={draft.service.connection?.engine || "ZHIPU"}
-                      onChange={(e) => {
-                        const nextEngine = e.target.value as WebSearchEngine;
-                        setDraft({
-                          ...draft,
-                          service: {
-                            ...draft.service,
-                            connection: {
-                              ...defaultConnection(nextEngine),
-                              apiKey: draft.service.connection?.apiKey ?? "",
-                              instanceUrl: "",
-                              zhipuEngine: draft.service.connection?.zhipuEngine || "search_pro",
-                            },
-                          },
-                        });
-                        setError(null);
-                        setNotice(null);
-                        setTestResult(null);
-                      }}
-                    >
-                      {ENGINE_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </Select>
-                  </FieldLabel>
-
-                  {draft.service.connection?.engine === "SEARXNG" && (
-                    <FieldLabel label="SearXNG 实例地址">
-                      <TextInput
-                        value={draft.service.connection.instanceUrl ?? ""}
-                        invalid={Boolean(
-                          error &&
-                            (error.includes("SearXNG 实例地址") ||
-                              error.includes("搜索引擎实例地址")),
-                        )}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            service: {
-                              ...draft.service,
-                              connection: {
-                                ...draft.service.connection!,
-                                instanceUrl: e.target.value,
-                              },
-                            },
-                          })
-                        }
-                        placeholder="https://searx.example.com"
-                        mono
-                      />
-                    </FieldLabel>
-                  )}
-
-                  {draft.service.connection?.engine === "ZHIPU" && (
-                    <FieldLabel label="智谱搜索档位">
-                      <Select
-                        value={draft.service.connection.zhipuEngine || "search_pro"}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            service: {
-                              ...draft.service,
-                              connection: {
-                                ...draft.service.connection!,
-                                zhipuEngine: e.target.value,
-                              },
-                            },
-                          })
-                        }
-                      >
-                        <option value="search_pro">search_pro（高阶）</option>
-                        <option value="search_std">search_std（标准）</option>
-                        <option value="search_pro_sogou">search_pro_sogou（搜狗）</option>
-                        <option value="search_pro_quark">search_pro_quark（夸克）</option>
-                      </Select>
-                    </FieldLabel>
-                  )}
-
-                  <FieldLabel label="API Key">
-                    <TextInput
-                      type="password"
-                      value={draft.service.connection?.apiKey ?? ""}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          service: {
-                            ...draft.service,
-                            connection: {
-                              ...draft.service.connection!,
-                              apiKey: e.target.value,
-                            },
-                          },
-                        })
-                      }
-                      placeholder={
-                        draft.service.connection?.engine === "SEARXNG"
-                          ? "可选（公开实例留空）"
-                          : "输入引擎 API Key"
-                      }
-                    />
-                  </FieldLabel>
-
-                  <FieldLabel label="工具描述（可选）">
-                    <TextInput
-                      value={draft.service.description}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          service: { ...draft.service, description: e.target.value },
-                        })
-                      }
-                      placeholder="说明该搜索服务的用途与适用范围"
-                    />
-                  </FieldLabel>
-
-                  <div className="flex items-center justify-between rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5 text-[12.5px]">
-                    <span className="text-[var(--mio-text)]">启用此搜索服务</span>
-                    <TactileSwitch
-                      checked={draft.service.enabled}
-                      disabled={toggling}
-                      onChange={(enabled) => void handleToggleEnabled(enabled)}
-                      label="启用此搜索服务"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-                    <div>
-                      {!draft.creating && (
-                        <Button
-                          onClick={() => setDeleteTarget(draft.service)}
-                          variant="danger"
-                        >
-                          删除服务
-                        </Button>
-                      )}
-                    </div>
-                    <Button
-                      disabled={saving || !draft.service.displayName.trim()}
-                      onClick={() => void handleSave()}
-                      variant="primary"
-                    >
-                      {saving ? "保存中…" : "保存服务"}
-                    </Button>
-                  </div>
-                </>
-              ) : (
-                <WebSearchTestTab
-                  query={testQuery}
-                  busy={testBusy}
-                  result={testResult}
-                  onChangeQuery={setTestQuery}
-                  onRunTest={() => void handleRunTest()}
-                />
+                    variant="secondary"
+                    onClick={() => {
+                      setDraft({ creating: false, service: normalizeService(svc) });
+                      setTestResult(null);
+                      setNotice(null);
+                      setError(null);
+                    }}
+                    className={[
+                      active
+                        ? "border-[var(--mio-accent)]/55 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent)]"
+                        : "",
+                      svc.enabled ? "" : "opacity-60",
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || undefined}
+                  >
+                    <span>{title}</span>
+                    {svc.connection?.engine && (
+                      <Badge tone={active ? "accent" : "neutral"} size="xs">
+                        {svc.connection.engine}
+                      </Badge>
+                    )}
+                  </Button>
+                );
+              })}
+              {draft?.creating && (
+                <Badge tone="accent" size="sm">
+                  新建搜索引擎
+                </Badge>
               )}
-            </CardGroup>
-          )
-        }
-      />
+            </div>
+            <Button size="sm" variant="primary" onClick={startCreate}>
+              <AppIcons.Add className="h-3.5 w-3.5" />
+              新建搜索引擎
+            </Button>
+          </div>
+
+          {formNode ? (
+            <Surface slot="inset" radius="md" className="flex flex-col gap-3.5 p-3.5">
+              {formNode}
+            </Surface>
+          ) : (
+            <EmptyState className="py-8" />
+          )}
+        </div>
+      ) : (
+        <MasterDetailLayout
+          listTitle={`搜索引擎（${services.length}）`}
+          emptyIcon="Browser"
+          listEmpty={services.length === 0}
+          listContent={services.map((svc) => {
+            const title = svc.displayName || svc.toolName || svc.id;
+            return (
+              <ListRow
+                key={svc.id}
+                appearance="grouped"
+                active={draft?.service.id === svc.id}
+                dimmed={!svc.enabled}
+                onClick={() => {
+                  setDraft({ creating: false, service: normalizeService(svc) });
+                  setTestResult(null);
+                  setNotice(null);
+                  setError(null);
+                }}
+                leading={<AppIcons.Browser className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+                title={title}
+                badge={
+                  svc.connection?.engine ? (
+                    <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--mio-text-muted)]">
+                      {svc.connection.engine}
+                    </span>
+                  ) : undefined
+                }
+                subtitle={<span className="font-mono">{svc.toolName}</span>}
+              />
+            );
+          })}
+          detailContent={
+            formNode ? <CardGroup bodyClassName="flex flex-col gap-3.5">{formNode}</CardGroup> : null
+          }
+        />
+      )}
 
       <ConfirmDialog
         open={deleteTarget !== null}

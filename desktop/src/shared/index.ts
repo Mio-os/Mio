@@ -50,6 +50,7 @@ export {
   MEMORY_FILE_NAME_MAX_CHARS,
   validateHttpUrl,
   validateOptionalHttpUrl,
+  validateWebSearchToolName,
   validateWebSearchInstanceUrl,
   validateRegexPattern,
   validateSkillName,

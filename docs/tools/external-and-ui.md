@@ -13,7 +13,7 @@
 ### 1.1 合并入 `tools[]` 的顺序与冲突解析
 1. 在 `resolve_active_tools_and_plan()` 中，所有插件工具（`ToolSourceKind::Plugin`）与已启用 MCP 工具（`ToolSourceKind::Mcp`）全部以 **`ToolExposureTier::Deferred`** 参与可见性计算（需经 `search_tools` 揭示，或当会话工具总量 ≤ 15 时直接暴露）。
 2. **分派优先级**（`tool_exec.rs:358-362` → `invoke_external_tool`）：
-   - 先查本地内置 `ToolRegistry`（97 件优先，外部工具无法劫持内置工具名）；
+   - 先查本地 `ToolRegistry`（静态内置工具优先于动态 `WebSearchToolProvider`，外部工具无法劫持本地工具名）；
    - 再查已启用插件 `find_plugin_tool`（QuickJS 执行）；
    - 最后查已启用 MCP 服务器缓存 `resolve_enabled_mcp_tool_candidate`（数据库启用 ∪ 已启用插件内嵌 `mcp.json`）。
 3. **强制串行**：`is_parallel_safe_read_tool` 要求工具位于本地 `ToolRegistry`，因此**所有插件与 MCP 工具永不并发**，一律作为串行屏障执行。

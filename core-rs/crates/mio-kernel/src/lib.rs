@@ -101,8 +101,8 @@ use mio_session::SessionTraceStore;
 use mio_tools::{
     register_browser_tools, register_device_tools, register_vertical_search_tools_with_observer,
     InteractionHub, McpClient, PlatformAdapters, ProcessManager, SearchToolsTool, SkillStore,
-    ToolDescriptionStore, ToolRegistry, ToolRevealRegistry, WebSearchStore, WebSearchTool,
-    WorkEnvStore, WorkspaceStore,
+    ToolDescriptionStore, ToolRegistry, ToolRevealRegistry, WebSearchStore,
+    WebSearchToolProvider, WorkEnvStore, WorkspaceStore,
 };
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -445,9 +445,9 @@ impl AgentKernel {
             memory.clone(),
             Some(Arc::new(knowledge_pipeline.clone())),
         );
-        registry.register(Arc::new(WebSearchTool {
-            store: web_search.clone(),
-        }));
+        registry.register_dynamic_provider(Arc::new(WebSearchToolProvider::new(
+            web_search.clone(),
+        )));
         appconfig_tools::register_appconfig_tools(&mut registry, db.clone(), events_tx.clone());
         creation::register_creation_tools(
             &mut registry,

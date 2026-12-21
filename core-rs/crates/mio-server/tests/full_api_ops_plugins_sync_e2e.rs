@@ -259,10 +259,30 @@ async fn full_api_ops_plugins_and_sync_on_fresh_db() {
     let (st, wss) = srv.get("/api/v1/web-search/settings").await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(wss["services"].as_array().unwrap().len(), 1);
+    let (st, cat_after_add) = srv.get("/api/v1/tools/catalog").await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        cat_after_add
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["name"] == "searx_local" && t["group"] == "web_search_api"),
+        "adding configured SearXNG service must dynamically register searx_local in tool catalog"
+    );
     let (st, _) = srv
         .patch("/api/v1/web-search/services/ws-searx/enabled", json!({ "enabled": false }))
         .await;
     assert_eq!(st, StatusCode::OK);
+    let (st, cat_after_disable) = srv.get("/api/v1/tools/catalog").await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(
+        !cat_after_disable
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["name"] == "searx_local"),
+        "disabling SearXNG service must immediately remove searx_local from tool catalog"
+    );
     let (st, qres) = srv
         .post(
             "/api/v1/web-search/query",

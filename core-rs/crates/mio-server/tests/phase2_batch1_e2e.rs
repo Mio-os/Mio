@@ -104,7 +104,7 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
                                     "id": "c_ws",
                                     "type": "function",
                                     "function": {
-                                        "name": "web_search",
+                                        "name": "exa_search",
                                         "arguments": serde_json::json!({"query": "Mio Rust"}).to_string()
                                     }
                                 }]
@@ -175,7 +175,50 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
     });
     let app = build_router(state);
 
-    // 4. 校验动态工具目录与自定义描述覆写
+    // 4. 未配置搜索服务前，动态工具目录中 web_search_api 分组应有 0 个工具
+    let empty_cat_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/tools/catalog")
+                .header(AUTHORIZATION, "Bearer tok-b1")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(empty_cat_resp.status(), StatusCode::OK);
+    let empty_catalog: serde_json::Value = serde_json::from_slice(
+        &empty_cat_resp.into_body().collect().await.unwrap().to_bytes(),
+    )
+    .unwrap();
+    assert!(
+        !empty_catalog
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["group"] == "web_search_api"),
+        "web_search_api must expose 0 tools before any search service is configured"
+    );
+
+    // 5. 配置 Exa 联网搜索引擎（动态注册独立工具 exa_search）并测试自定义描述覆写
+    let save_ws = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri("/api/v1/web-search/services")
+                .header(AUTHORIZATION, "Bearer tok-b1")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(format!(
+                    r#"{{"service":{{"id":"exa-1","displayName":"MockExa","toolName":"exa_search","enabled":true,"connection":{{"engine":"EXA","apiKey":"exa-test","instanceUrl":"http://{web_addr}"}}}},"creating":true}}"#
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(save_ws.status(), StatusCode::OK);
+
     let set_desc = app
         .clone()
         .oneshot(
@@ -185,7 +228,7 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
                 .header(AUTHORIZATION, "Bearer tok-b1")
                 .header(CONTENT_TYPE, "application/json")
                 .body(Body::from(
-                    r#"{"toolName":"web_search","description":"自定义联网搜索说明"}"#,
+                    r#"{"toolName":"exa_search","description":"自定义联网搜索说明"}"#,
                 ))
                 .unwrap(),
         )
@@ -209,27 +252,9 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
         serde_json::from_slice(&cat_resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
     let arr = catalog.as_array().unwrap();
     assert!(arr.len() >= 18);
-    let ws_entry = arr.iter().find(|e| e["name"] == "web_search").unwrap();
+    let ws_entry = arr.iter().find(|e| e["name"] == "exa_search").unwrap();
     assert_eq!(ws_entry["group"], "web_search_api");
     assert_eq!(ws_entry["description"], "自定义联网搜索说明");
-
-    // 5. 配置 Exa 联网搜索引擎（对齐 JVM 5 引擎契约）并注册 Mock LLM
-    let save_ws = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("PUT")
-                .uri("/api/v1/web-search/services")
-                .header(AUTHORIZATION, "Bearer tok-b1")
-                .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(format!(
-                    r#"{{"service":{{"id":"exa-1","displayName":"MockExa","toolName":"exa_search","enabled":true,"connection":{{"engine":"EXA","apiKey":"exa-test","instanceUrl":"http://{web_addr}"}}}},"creating":true}}"#
-                )))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(save_ws.status(), StatusCode::OK);
 
     let _ = app
         .clone()
@@ -271,7 +296,7 @@ async fn batch1_tool_catalog_web_search_and_antibot_web_grab_e2e() {
                 .uri("/api/v1/config")
                 .header(AUTHORIZATION, "Bearer tok-b1")
                 .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"localTools":["web_search","url_content"]}"#))
+                .body(Body::from(r#"{"localTools":["web_search_api","url_content"]}"#))
                 .unwrap(),
         )
         .await
