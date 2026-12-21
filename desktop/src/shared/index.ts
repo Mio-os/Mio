@@ -19,6 +19,7 @@ export { NodeFilePreviewModal } from "./hostfs/NodeFilePreviewModal";
 export { DisconnectedCard, formatBytes } from "./node/DisconnectedCard";
 export { PageColumnResizeHandles } from "./layout/PageColumnResizeHandles";
 export { PageStageShell, type PageStageShellProps } from "./layout/PageStageShell";
+export { ModelSelect, type ModelSelectProps } from "./components/ModelSelect";
 export {
   isDirectAvatarUrl,
   hasUploadedAssistantAvatar,

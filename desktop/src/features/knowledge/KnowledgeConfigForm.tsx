@@ -1,8 +1,8 @@
 import type { FocusEvent } from "react";
 import type { KnowledgeBase } from "@/api/configTypes";
 import type { ModelInfo } from "@/api/types";
-import { Button, FieldLabel, Select, TextInput } from "@/designsystem";
-import type { KnowledgeConfigFieldErrors } from "@/shared";
+import { Button, FieldLabel, TextInput } from "@/designsystem";
+import { ModelSelect, type KnowledgeConfigFieldErrors } from "@/shared";
 
 export interface KnowledgeFormDraft {
   id: string;
@@ -87,30 +87,20 @@ export function KnowledgeConfigForm({
       </FieldLabel>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FieldLabel label="Embedding 嵌入模型">
-          <Select
+          <ModelSelect
+            models={embeddingModels}
             value={draft.embeddingModelId}
-            onChange={(e) => onChange({ ...draft, embeddingModelId: e.target.value })}
-          >
-            <option value="">未绑定</option>
-            {embeddingModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name || m.wireId}
-              </option>
-            ))}
-          </Select>
+            emptyOption={{ value: "", label: "未绑定" }}
+            onValueChange={(v) => onChange({ ...draft, embeddingModelId: v })}
+          />
         </FieldLabel>
         <FieldLabel label="Rerank 重排模型">
-          <Select
+          <ModelSelect
+            models={rerankModels}
             value={draft.rerankModelId}
-            onChange={(e) => onChange({ ...draft, rerankModelId: e.target.value })}
-          >
-            <option value="">不使用重排</option>
-            {rerankModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name || m.wireId}
-              </option>
-            ))}
-          </Select>
+            emptyOption={{ value: "", label: "不使用重排" }}
+            onValueChange={(v) => onChange({ ...draft, rerankModelId: v })}
+          />
         </FieldLabel>
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

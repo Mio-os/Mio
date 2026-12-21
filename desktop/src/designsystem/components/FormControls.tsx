@@ -2,6 +2,14 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 import { AppIcons } from "../icons/AppIcons";
 import { TactileSwitch } from "./TactileSwitch";
 
+export {
+  Select,
+  type SelectChangeEvent,
+  type SelectOption,
+  type SelectProps,
+  type SelectVariant,
+} from "./Select";
+
 const FIELD_BASE_CLS = "mio-field px-3 py-[7px] text-[var(--mio-text-base)] leading-[1.45]";
 
 /** 标准表单字段标签容器（清晰字阶与行距，杜绝表单糊成一片）。 */
@@ -58,16 +66,69 @@ export function TextArea({
   );
 }
 
-/** 全站唯一标准下拉选择框（暗色原生选项同步底色与文字色）。 */
-export function Select({
-  className = "",
+export interface SettingRowProps {
+  label: string;
+  description?: string;
+  badge?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}
+
+/** 横向设置行（macOS / Linear 风格：左文案 + 右紧凑控件，卡片内自动细线分隔）。 */
+export function SettingRow({
+  label,
+  description,
+  badge,
   children,
-  ...rest
-}: ComponentPropsWithRef<"select">) {
+  className = "",
+}: SettingRowProps) {
   return (
-    <select className={`${FIELD_BASE_CLS} ${className}`.trim()} {...rest}>
-      {children}
-    </select>
+    <div
+      className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--mio-hairline)] py-3 first:pt-0.5 last:border-b-0 last:pb-0.5 ${className}`.trim()}
+    >
+      <div className="min-w-[180px] flex-1">
+        <div className="flex items-center gap-2">
+          <span className="text-[13.5px] font-medium text-[var(--mio-text)]">{label}</span>
+          {badge}
+        </div>
+        {description && (
+          <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--mio-text-muted)]">
+            {description}
+          </div>
+        )}
+      </div>
+      <div className="flex shrink-0 items-center justify-end">{children}</div>
+    </div>
+  );
+}
+
+export interface NumberFieldProps
+  extends Omit<ComponentPropsWithRef<"input">, "type" | "className"> {
+  suffix?: string;
+  widthClass?: string;
+  className?: string;
+}
+
+/** 紧凑带单位数字框（隐藏浏览器原生粗陋箭头，右侧柔和单位后缀）。 */
+export function NumberField({
+  suffix,
+  widthClass = "w-[96px]",
+  className = "",
+  ...rest
+}: NumberFieldProps) {
+  return (
+    <span className={`mio-number-field ${widthClass} ${className}`.trim()}>
+      <input
+        type="number"
+        className="mio-number-no-spin w-full min-w-0 border-0 bg-transparent text-right font-mono text-[13px] font-medium text-[var(--mio-text)] outline-none disabled:cursor-default disabled:opacity-55"
+        {...rest}
+      />
+      {suffix && (
+        <span className="shrink-0 select-none font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+          {suffix}
+        </span>
+      )}
+    </span>
   );
 }
 

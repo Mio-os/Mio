@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { resolveSandboxSwitchState } from "@/api/capabilities";
-import type { SessionConfig } from "@/api/types";
-import { Badge, CardGroup, FieldLabel, SwitchRow, TextInput } from "@/designsystem";
+import type { ModelInfo, SessionConfig } from "@/api/types";
+import { Badge, CardGroup, NumberField, SettingRow, SwitchRow } from "@/designsystem";
+import { ModelSelect } from "@/shared";
 
 interface GlobalConfigRuntimeCardsProps {
   cfg: SessionConfig;
+  chatModels: ModelInfo[];
   serverInfo: Parameters<typeof resolveSandboxSwitchState>[0];
+  section?: "all" | "compress" | "security";
   updateField: <K extends keyof SessionConfig>(
     key: K,
     value: SessionConfig[K],
@@ -20,10 +23,78 @@ function parseDraftInt(raw: string): number | null {
   return Number.isFinite(n) ? Math.round(n) : null;
 }
 
-/** 通用设置 · 全局配置下区：上下文压缩、自动记忆提取与 OS 沙箱 / Shadow-Git 快照。 */
+function clampPct(v: number): number {
+  return Math.max(0, Math.min(100, v));
+}
+
+/** 上下文窗口预算可视化条（直观呈现保留区、预压缩线、触顶硬压线）。 */
+function ContextBudgetBar({
+  keep,
+  precompact,
+  trigger,
+  ratio,
+}: {
+  keep: number;
+  precompact: number;
+  trigger: number;
+  ratio: number;
+}) {
+  const keepPct = clampPct(keep);
+  const prePct = precompact > 0 ? clampPct(precompact) : 0;
+  const trigPct = trigger > 0 ? clampPct(trigger) : 0;
+
+  return (
+    <div
+      data-context-budget-bar="true"
+      className="my-2 rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]/45 px-3.5 py-2.5"
+    >
+      <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+        <div
+          className="absolute inset-y-0 left-0 rounded-l-full bg-[var(--mio-accent)]/75 transition-all duration-200"
+          style={{ width: `${keepPct}%` }}
+        />
+        {prePct > keepPct && (
+          <div
+            className="absolute inset-y-0 bg-[var(--mio-warning)]/45 transition-all duration-200"
+            style={{ left: `${keepPct}%`, width: `${Math.max(0, prePct - keepPct)}%` }}
+          />
+        )}
+        {trigPct > Math.max(keepPct, prePct) && (
+          <div
+            className="absolute inset-y-0 bg-[var(--mio-danger)]/40 transition-all duration-200"
+            style={{
+              left: `${Math.max(keepPct, prePct)}%`,
+              width: `${Math.max(0, trigPct - Math.max(keepPct, prePct))}%`,
+            }}
+          />
+        )}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-[var(--mio-text-muted)]">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-[var(--mio-accent)]" />
+          <span>保留 {keep}%</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-[var(--mio-warning)]" />
+          <span>预压缩 {precompact > 0 ? `${precompact}%` : "关闭"}</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-[var(--mio-danger)]" />
+          <span>触顶硬压 {trigger > 0 ? `${trigger}%` : "关闭"}</span>
+        </span>
+        <span className="ml-auto text-[var(--mio-text-muted)]/85">目标压缩比 {ratio}:1</span>
+      </div>
+    </div>
+  );
+}
+
+/** 通用设置 · 全局配置分区卡片：上下文压缩策略 & OS 沙箱 / Shadow-Git 快照。 */
 export function GlobalConfigRuntimeCards({
   cfg,
+  chatModels,
   serverInfo,
+  section = "all",
   updateField,
 }: GlobalConfigRuntimeCardsProps) {
   const strictSandboxOn = cfg.sandboxMode === "strict";
@@ -55,16 +126,43 @@ export function GlobalConfigRuntimeCards({
     setRatioText(String(propRatio));
   }, [propRatio]);
 
+  const livePrecompact = parseDraftInt(precompactText) ?? propPrecompact;
+  const liveTrigger = parseDraftInt(triggerText) ?? propTrigger;
+  const liveKeep = parseDraftInt(keepText) ?? propKeep;
+  const liveRatio = parseDraftInt(ratioText) ?? propRatio;
+
   return (
     <>
-      <CardGroup title="上下文压缩与记忆" bodyClassName="flex flex-col gap-3.5">
-        <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
-          <FieldLabel
-            label="预压缩阈值 (%)"
-            hint="0 关闭，30–90，基于模型上下文窗口（未填默认 162K）"
+      {(section === "all" || section === "compress") && (
+        <CardGroup title="上下文压缩" bodyClassName="flex flex-col">
+          <SettingRow
+            label="压缩摘要模型"
+            description="生成历史摘要时调用的模型，留空则复用当前聊天模型"
           >
-            <TextInput
-              type="number"
+            <ModelSelect
+              aria-label="压缩摘要模型"
+              variant="inline"
+              models={chatModels}
+              value={cfg.compressModelId ?? ""}
+              emptyOption={{ value: "", label: "跟随聊天模型" }}
+              onValueChange={(v) => updateField("compressModelId", v)}
+            />
+          </SettingRow>
+
+          <ContextBudgetBar
+            keep={liveKeep}
+            precompact={livePrecompact}
+            trigger={liveTrigger}
+            ratio={liveRatio}
+          />
+
+          <SettingRow
+            label="预压缩阈值"
+            description="优先遮蔽旧工具结果释放空间；0 关闭，范围 30–90（默认基准 162K）"
+          >
+            <NumberField
+              aria-label="预压缩阈值 (%)"
+              suffix="%"
               min={0}
               max={90}
               step={5}
@@ -84,13 +182,15 @@ export function GlobalConfigRuntimeCards({
                 }
               }}
             />
-          </FieldLabel>
-          <FieldLabel
-            label="触顶压缩 (%)"
-            hint="0 关闭，50–95，基于模型上下文窗口（未填默认 162K）"
+          </SettingRow>
+
+          <SettingRow
+            label="触顶压缩阈值"
+            description="达到上限后折叠历史消息生成摘要；0 关闭，范围 50–95"
           >
-            <TextInput
-              type="number"
+            <NumberField
+              aria-label="触顶压缩 (%)"
+              suffix="%"
               min={0}
               max={95}
               step={5}
@@ -110,10 +210,15 @@ export function GlobalConfigRuntimeCards({
                 }
               }}
             />
-          </FieldLabel>
-          <FieldLabel label="保留比例 (%)" hint="范围 5–90">
-            <TextInput
-              type="number"
+          </SettingRow>
+
+          <SettingRow
+            label="近期保留比例"
+            description="触发压缩时原样保留最近对话的占比，范围 5–90"
+          >
+            <NumberField
+              aria-label="保留比例 (%)"
+              suffix="%"
               min={5}
               max={90}
               step={5}
@@ -133,10 +238,15 @@ export function GlobalConfigRuntimeCards({
                 }
               }}
             />
-          </FieldLabel>
-          <FieldLabel label="压缩比" hint="N:1，范围 2–100">
-            <TextInput
-              type="number"
+          </SettingRow>
+
+          <SettingRow
+            label="摘要压缩比"
+            description="目标信息压缩倍数，范围 2–100"
+          >
+            <NumberField
+              aria-label="压缩比"
+              suffix=":1"
               min={2}
               max={100}
               value={ratioText}
@@ -155,75 +265,64 @@ export function GlobalConfigRuntimeCards({
                 }
               }}
             />
-          </FieldLabel>
-        </div>
+          </SettingRow>
+        </CardGroup>
+      )}
 
-        <div className="divide-y divide-[var(--mio-hairline)] border-t border-[var(--mio-hairline)] pt-1">
-          <SwitchRow
-            label="启用显示正则"
-            checked={cfg.regexEnabled ?? true}
-            onChange={(v) => updateField("regexEnabled", v, 150)}
-          />
-          <SwitchRow
-            label="每轮自动提取记忆"
-            checked={cfg.memoryAutoExtract ?? false}
-            onChange={(v) => updateField("memoryAutoExtract", v, 150)}
-          />
-        </div>
-      </CardGroup>
-
-      <CardGroup
-        title="安全沙箱与代码快照"
-        titleAction={
-          sandbox.visible ? (
-            <Badge tone={sandbox.ready ? "success" : "warning"} size="sm">
-              {sandbox.backendLabel} · {sandbox.ready ? "就绪" : "未就绪"}
-            </Badge>
-          ) : undefined
-        }
-        bodyClassName="flex flex-col gap-3"
-      >
-        <div className="divide-y divide-[var(--mio-hairline)]">
-          {sandbox.visible && (
-            <>
-              <SwitchRow
-                label="严格 OS 沙箱（Strict）"
-                description={
-                  sandbox.supported
-                    ? `文件工具锁死工作区根目录，Shell 强制经由 ${sandbox.backendLabel} 隔离执行且绝不降级裸跑`
-                    : "当前节点未声明 OS 沙箱能力，仅支持关闭以回退宿主机模式"
-                }
-                checked={strictSandboxOn}
-                disabled={sandbox.switchDisabled}
-                onChange={(v) => {
-                  if (!sandbox.canChangeTo(v)) return;
-                  updateField("sandboxMode", v ? "strict" : "off", 150);
-                }}
-              />
-              {strictSandboxOn && (
+      {(section === "all" || section === "security") && (
+        <CardGroup
+          title="安全沙箱与代码快照"
+          titleAction={
+            sandbox.visible ? (
+              <Badge tone={sandbox.ready ? "success" : "warning"} size="sm">
+                {sandbox.backendLabel} · {sandbox.ready ? "就绪" : "未就绪"}
+              </Badge>
+            ) : undefined
+          }
+          bodyClassName="flex flex-col gap-3"
+        >
+          <div className="divide-y divide-[var(--mio-hairline)]">
+            {sandbox.visible && (
+              <>
                 <SwitchRow
-                  label="沙箱内允许联网"
-                  description="关闭后将在支持的系统沙箱（如 AppContainer / Bubblewrap）中断开子进程网络访问"
-                  checked={cfg.sandboxNetwork !== "deny"}
-                  onChange={(v) => updateField("sandboxNetwork", v ? "inherit" : "deny", 150)}
+                  label="严格 OS 沙箱（Strict）"
+                  description={
+                    sandbox.supported
+                      ? `文件工具锁死工作区根目录，Shell 强制经由 ${sandbox.backendLabel} 隔离执行且绝不降级裸跑`
+                      : "当前节点未声明 OS 沙箱能力，仅支持关闭以回退宿主机模式"
+                  }
+                  checked={strictSandboxOn}
+                  disabled={sandbox.switchDisabled}
+                  onChange={(v) => {
+                    if (!sandbox.canChangeTo(v)) return;
+                    updateField("sandboxMode", v ? "strict" : "off", 150);
+                  }}
                 />
-              )}
-            </>
-          )}
-          <SwitchRow
-            label="回合自动代码快照（Shadow-Git）"
-            description="AI 修改工作区文件前自动拍摄轻量快照以便一键回滚（自动跳过 >5 MiB 大文件，单工作区保留 30 条）"
-            checked={cfg.autoCheckpoints ?? false}
-            onChange={(v) => updateField("autoCheckpoints", v, 150)}
-          />
-        </div>
-        {sandbox.visible && strictSandboxOn && !sandbox.ready && (
-          <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
-            当前节点的 OS 沙箱底座（{sandbox.backendLabel}）尚未就绪；严格模式下将按 Fail-Closed
-            原则直接拒绝执行 Shell 命令。
+                {strictSandboxOn && (
+                  <SwitchRow
+                    label="沙箱内允许联网"
+                    description="关闭后将在支持的系统沙箱（如 AppContainer / Bubblewrap）中断开子进程网络访问"
+                    checked={cfg.sandboxNetwork !== "deny"}
+                    onChange={(v) => updateField("sandboxNetwork", v ? "inherit" : "deny", 150)}
+                  />
+                )}
+              </>
+            )}
+            <SwitchRow
+              label="回合自动代码快照（Shadow-Git）"
+              description="AI 修改工作区文件前自动拍摄轻量快照以便一键回滚（自动跳过 >5 MiB 大文件，单工作区保留 30 条）"
+              checked={cfg.autoCheckpoints ?? false}
+              onChange={(v) => updateField("autoCheckpoints", v, 150)}
+            />
           </div>
-        )}
-      </CardGroup>
+          {sandbox.visible && strictSandboxOn && !sandbox.ready && (
+            <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+              当前节点的 OS 沙箱底座（{sandbox.backendLabel}）尚未就绪；严格模式下将按 Fail-Closed
+              原则直接拒绝执行 Shell 命令。
+            </div>
+          )}
+        </CardGroup>
+      )}
     </>
   );
 }

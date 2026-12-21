@@ -5,10 +5,9 @@ import {
   Button,
   CardGroup,
   FieldLabel,
-  Select,
-  TextInput,
+  NumberField,
 } from "@/designsystem";
-import { useClientScope } from "@/shared";
+import { ModelSelect, useClientScope } from "@/shared";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -165,23 +164,19 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
       >
 
         <FieldLabel label="压缩模型（留空默认复用当前聊天模型）">
-          <Select
+          <ModelSelect
+            models={chatModels}
             value={compressModelId}
-            onChange={(e) => setCompressModelId(e.target.value)}
-          >
-            <option value="">跟随当前聊天模型</option>
-            {chatModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name || m.wireId}
-              </option>
-            ))}
-          </Select>
+            emptyOption={{ value: "", label: "跟随当前聊天模型" }}
+            onValueChange={setCompressModelId}
+          />
         </FieldLabel>
 
         <div className="grid grid-cols-2 gap-3">
-          <FieldLabel label="预压缩比例（%，0 = 关闭）" hint="30–90，基于模型上下文窗口（未填默认 162K）">
-            <TextInput
-              type="number"
+          <FieldLabel label="预压缩比例（0 = 关闭）" hint="30–90，基于模型上下文窗口（未填默认 162K）">
+            <NumberField
+              widthClass="w-full"
+              suffix="%"
               min={0}
               max={90}
               step={5}
@@ -189,9 +184,10 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               onChange={(e) => setPrecompactText(e.target.value)}
             />
           </FieldLabel>
-          <FieldLabel label="触顶压缩（%，0 = 关闭）" hint="50–95，基于模型上下文窗口（未填默认 162K）">
-            <TextInput
-              type="number"
+          <FieldLabel label="触顶压缩（0 = 关闭）" hint="50–95，基于模型上下文窗口（未填默认 162K）">
+            <NumberField
+              widthClass="w-full"
+              suffix="%"
               min={0}
               max={95}
               step={5}
@@ -199,9 +195,10 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               onChange={(e) => setTriggerText(e.target.value)}
             />
           </FieldLabel>
-          <FieldLabel label="保留比例（%）">
-            <TextInput
-              type="number"
+          <FieldLabel label="保留比例">
+            <NumberField
+              widthClass="w-full"
+              suffix="%"
               min={5}
               max={90}
               step={5}
@@ -209,9 +206,10 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
               onChange={(e) => setKeepText(e.target.value)}
             />
           </FieldLabel>
-          <FieldLabel label="压缩比（N:1）">
-            <TextInput
-              type="number"
+          <FieldLabel label="压缩比">
+            <NumberField
+              widthClass="w-full"
+              suffix=":1"
               min={2}
               max={100}
               value={ratioText}

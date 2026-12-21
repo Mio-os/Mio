@@ -1,5 +1,19 @@
 import type { McpServer, McpTransport } from "@/api/configTypes";
-import { Button, FieldLabel, Select, TactileSwitch, TextArea, TextInput } from "@/designsystem";
+import {
+  Button,
+  FieldLabel,
+  SegmentedPill,
+  TactileSwitch,
+  TextArea,
+  TextInput,
+  type SegmentedOption,
+} from "@/designsystem";
+
+const MCP_TRANSPORT_OPTIONS: readonly SegmentedOption<McpTransport>[] = [
+  { value: "HTTP", label: "HTTP" },
+  { value: "SSE", label: "SSE" },
+  { value: "STDIO", label: "STDIO" },
+];
 
 /**
  * 解析 STDIO 命令行参数字符串，支持单双引号与含空格路径（如 `-y "C:/Program Files/mcp.js"`）。
@@ -89,16 +103,13 @@ export function McpServerConfigForm({
           />
         </FieldLabel>
         <FieldLabel label="传输协议">
-          <Select
+          <SegmentedPill
             value={draft.transport}
-            onChange={(e) =>
-              onChangeDraft({ ...draft, transport: e.target.value as McpTransport })
-            }
-          >
-            <option value="HTTP">HTTP (Streamable)</option>
-            <option value="SSE">SSE</option>
-            <option value="STDIO">STDIO（本机命令）</option>
-          </Select>
+            options={MCP_TRANSPORT_OPTIONS}
+            onChange={(transport) => onChangeDraft({ ...draft, transport })}
+            size="md"
+            fullWidth
+          />
         </FieldLabel>
       </div>
 

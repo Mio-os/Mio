@@ -20,7 +20,7 @@ import {
   Select,
   TactileSwitch,
 } from "@/designsystem";
-import { UNGROUPED_REGEX_GROUP_ID, useClientScope } from "@/shared";
+import { ModelSelect, UNGROUPED_REGEX_GROUP_ID, useClientScope } from "@/shared";
 import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -304,20 +304,15 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
 
       <CardGroup title="调用绑定" variant="inset" bodyClassName="flex flex-col gap-3">
         <FieldLabel label="简单生图模型">
-          <Select
+          <ModelSelect
+            models={imageModels}
             value={effectiveCfg.imageModelId ?? ""}
-            onChange={(e) => {
+            emptyOption={{ value: "", label: "未绑定生图模型" }}
+            onValueChange={(v) => {
               onStatus(null, null);
-              void chat.updateSessionConfig(client, { imageModelId: e.target.value });
+              void chat.updateSessionConfig(client, { imageModelId: v });
             }}
-          >
-            <option value="">未绑定生图模型</option>
-            {imageModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name || m.wireId}
-              </option>
-            ))}
-          </Select>
+          />
         </FieldLabel>
 
         <FieldLabel label="高级图片配置">
@@ -355,20 +350,15 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         </FieldLabel>
 
         <FieldLabel label="压缩模型">
-          <Select
+          <ModelSelect
+            models={chatModels}
             value={effectiveCfg.compressModelId ?? ""}
-            onChange={(e) => {
+            emptyOption={{ value: "", label: "跟随当前聊天模型" }}
+            onValueChange={(v) => {
               onStatus(null, null);
-              void chat.updateSessionConfig(client, { compressModelId: e.target.value });
+              void chat.updateSessionConfig(client, { compressModelId: v });
             }}
-          >
-            <option value="">跟随当前聊天模型</option>
-            {chatModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name || m.wireId}
-              </option>
-            ))}
-          </Select>
+          />
         </FieldLabel>
       </CardGroup>
 
@@ -436,23 +426,28 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             >
               <Select
                 value={effectiveCfg.sandboxMode === "strict" ? "strict" : "off"}
-                onChange={(e) => {
-                  const wantStrict = e.target.value === "strict";
+                onValueChange={(v) => {
+                  const wantStrict = v === "strict";
                   if (!sandbox.canChangeTo(wantStrict)) return;
                   onStatus(null, null);
                   void chat.updateSessionConfig(client, {
                     sandboxMode: wantStrict ? "strict" : "off",
                   });
                 }}
-              >
-                <option value="off">关闭（宿主机直通，按会话权限审批）</option>
-                <option
-                  value="strict"
-                  disabled={!sandbox.canEnable}
-                >
-                  严格 OS 沙箱（文件锁根 + 隔离 Shell）
-                </option>
-              </Select>
+                options={[
+                  {
+                    value: "off",
+                    label: "关闭（宿主机直通）",
+                    description: "按会话权限分级审批执行",
+                  },
+                  {
+                    value: "strict",
+                    label: "严格 OS 沙箱",
+                    description: "文件锁根 + 隔离 Shell，绝不降级裸跑",
+                    disabled: !sandbox.canEnable,
+                  },
+                ]}
+              />
             </FieldLabel>
 
             {strictSandboxOn && (

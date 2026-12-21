@@ -14,6 +14,7 @@ import {
   AppIcons,
   ImageWithFallback,
   ModelBrandIcon,
+  resolveModelBrandAsset,
   showToast,
   Surface,
 } from "@/designsystem";
@@ -159,6 +160,7 @@ export function ComposerBar({
   const chatModels = models.filter((m) => m.type === "CHAT");
   const modelList = chatModels.length > 0 ? chatModels : models;
   const activeModel = modelList.find((m) => m.id === selectedModelId) ?? null;
+  const hasModelBrandAsset = Boolean(resolveModelBrandAsset(activeModel?.wireId, activeModel?.name));
 
   useAutoResizeTextarea(textareaRef, draft, 190);
 
@@ -431,19 +433,25 @@ export function ComposerBar({
         />
 
         <div className="mt-2.5 flex select-none items-center justify-between gap-3">
-          {/* 左侧：干净的模型与思考档位切换入口 */}
+          {/* 左侧：干净的模型切换入口（品牌彩色图标裸显、无图标时仅单层浅色圆形首字） */}
           <div className="relative flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setModelPopoverOpen((v) => !v)}
+              data-model-trigger-mode={hasModelBrandAsset ? "bare-brand" : "single-fallback"}
               aria-label={activeModel ? `切换模型（${activeModel.name || activeModel.wireId}）` : "选择模型"}
               title={activeModel ? activeModel.name || activeModel.wireId : "选择模型"}
-              className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text)] transition-colors"
+              className={`mio-tactile inline-flex h-[36px] w-[36px] cursor-pointer items-center justify-center rounded-full transition-colors ${
+                hasModelBrandAsset
+                  ? "mio-icon-btn text-[var(--mio-text)]"
+                  : "bg-[var(--mio-accent-soft)]/85 text-[var(--mio-accent-soft-fg)]"
+              }`}
             >
               <ModelBrandIcon
                 wireId={activeModel?.wireId}
                 name={activeModel?.name}
-                className="h-[22px] w-[22px]"
+                bareFallback
+                className={hasModelBrandAsset ? "h-[24px] w-[24px]" : "h-[22px] w-[22px]"}
               />
             </button>
 
