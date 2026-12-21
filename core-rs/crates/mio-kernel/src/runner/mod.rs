@@ -386,6 +386,7 @@ impl ChatTurnRunner {
             hook_prompt_additions,
             current_reply_id: current_reply_id.clone(),
             assembled_chain,
+            emitted_artifact_refs: Arc::new(Mutex::new(std::collections::HashSet::new())),
         };
 
         let info = AgentSessionInfo {

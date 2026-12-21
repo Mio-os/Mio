@@ -56,12 +56,14 @@ pub enum SessionCommand {
         max_steps: Option<u32>,
         turn_config_override: Option<serde_json::Value>,
         automation_task_id: Option<String>,
+        initiated_by_plugin_id: Option<String>,
         reply: oneshot::Sender<Result<SubmitReply, String>>,
     },
     Regenerate {
         truncate: RegenerateTruncate,
         truncate_after_message_id: Option<String>,
         reply_id: String,
+        initiated_by_plugin_id: Option<String>,
         reply: oneshot::Sender<Option<String>>,
     },
     Stop {
@@ -131,6 +133,7 @@ pub(crate) struct ActiveRun {
 pub(crate) struct PendingTurnMeta {
     pub(crate) turn_config_override: Option<serde_json::Value>,
     pub(crate) automation_task_id: Option<String>,
+    pub(crate) initiated_by_plugin_id: Option<String>,
 }
 
 /// 每会话独立 Tokio Actor：持有本会话的 `SessionInbox`、活跃运行句柄与在飞展示态。
@@ -345,18 +348,23 @@ impl SessionActor {
                     max_steps,
                     turn_config_override,
                     automation_task_id,
+                    initiated_by_plugin_id,
                     reply,
                 } => {
                     self.hard_stopped = false;
                     if self.active_run.is_some() {
                         match self.inbox.try_offer_turn(parts, source) {
                             Ok(item) => {
-                                if turn_config_override.is_some() || automation_task_id.is_some() {
+                                if turn_config_override.is_some()
+                                    || automation_task_id.is_some()
+                                    || initiated_by_plugin_id.is_some()
+                                {
                                     self.pending_turn_meta.insert(
                                         item.id.clone(),
                                         PendingTurnMeta {
                                             turn_config_override,
                                             automation_task_id,
+                                            initiated_by_plugin_id,
                                         },
                                     );
                                 }
@@ -371,6 +379,9 @@ impl SessionActor {
                         }
                     } else {
                         let run_id = Uuid::new_v4().to_string();
+                        if let Some(ref pid) = initiated_by_plugin_id {
+                            crate::plugin_host_domain::record_plugin_run_owner(&run_id, pid);
+                        }
                         let clean_req = request_id
                             .map(|s| s.trim().to_string())
                             .filter(|s| !s.is_empty());
@@ -405,6 +416,7 @@ impl SessionActor {
                     truncate,
                     truncate_after_message_id,
                     reply_id,
+                    initiated_by_plugin_id,
                     reply,
                 } => {
                     if self.active_run.is_some() {
@@ -439,6 +451,9 @@ impl SessionActor {
                     }
                     self.hard_stopped = false;
                     let run_id = Uuid::new_v4().to_string();
+                    if let Some(ref pid) = initiated_by_plugin_id {
+                        crate::plugin_host_domain::record_plugin_run_owner(&run_id, pid);
+                    }
                     let rid = if reply_id.trim().is_empty() {
                         Uuid::new_v4().to_string()
                     } else {
@@ -504,6 +519,9 @@ impl SessionActor {
                             let next_reply_id = Uuid::new_v4().to_string();
                             let next_source = RunSource::parse_wire(&next.source);
                             let next_meta = self.pending_turn_meta.remove(&next.id).unwrap_or_default();
+                            if let Some(ref pid) = next_meta.initiated_by_plugin_id {
+                                crate::plugin_host_domain::record_plugin_run_owner(&next_run_id, pid);
+                            }
                             self.start_turn(
                                 TurnSpec {
                                     session_id: self.session_id.clone(),
@@ -647,6 +665,9 @@ impl SessionActor {
                             let next_reply_id = Uuid::new_v4().to_string();
                             let next_source = RunSource::parse_wire(&next.source);
                             let next_meta = self.pending_turn_meta.remove(&next.id).unwrap_or_default();
+                            if let Some(ref pid) = next_meta.initiated_by_plugin_id {
+                                crate::plugin_host_domain::record_plugin_run_owner(&next_run_id, pid);
+                            }
                             self.start_turn(
                                 TurnSpec {
                                     session_id: self.session_id.clone(),

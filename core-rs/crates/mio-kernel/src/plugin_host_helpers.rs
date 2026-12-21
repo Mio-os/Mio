@@ -41,22 +41,29 @@ pub(crate) fn read_file_bounded(path: &Path, label: &str) -> Result<Vec<u8>, Str
     Ok(buf)
 }
 
-/// 仅接受标准 `mio-image://v1/...` 或 `mio-video://v1/...` 引用，解析为本地真实文件路径与文件名/MIME。
+/// 仅接受标准 `mio-image://v1/...`、合法单段 `media_<hash>.<ext>` 或 `mio-video://v1/...` 引用，解析为本地真实文件路径与文件名/MIME。
 pub fn resolve_media_file(
     kernel: &AgentKernel,
     reference: &str,
 ) -> Result<(PathBuf, String, String, u64), String> {
     let trimmed = reference.trim();
-    if trimmed.starts_with("mio-image://v1/") {
+    if let Some(safe_key) = crate::media_resolve::extract_safe_media_key(trimmed) {
         let (rec, path) = kernel
             .media()
-            .get(trimmed)
+            .get(&safe_key)
             .ok_or_else(|| format!("图库图片不存在：{trimmed}"))?;
         let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(rec.size_bytes);
         return Ok((path, rec.name, rec.mime, size));
     }
-    if trimmed.starts_with("mio-video://v1/") {
-        let task_id = trimmed.trim_start_matches("mio-video://v1/");
+    if let Some(task_id) = trimmed.strip_prefix("mio-video://v1/") {
+        if task_id.is_empty()
+            || task_id.contains('/')
+            || task_id.contains('\\')
+            || task_id.contains("..")
+            || task_id.contains('\0')
+        {
+            return Err(format!("安全拒绝：非法视频媒体引用（{trimmed}）"));
+        }
         let path = kernel
             .creation_profiles()
             .video_file_path(task_id)
@@ -70,7 +77,7 @@ pub fn resolve_media_file(
         return Ok((path, name, "video/mp4".to_string(), size));
     }
     Err(format!(
-        "安全拒绝：仅接受 mio-image://v1/ 或 mio-video://v1/ 媒体引用（拒绝磁盘路径：{trimmed}）"
+        "安全拒绝：仅接受 mio-image://v1/、media_* 或 mio-video://v1/ 媒体引用（拒绝磁盘路径：{trimmed}）"
     ))
 }
 
@@ -695,6 +702,17 @@ mod tests {
         )
         .await;
         assert!(bad_img.is_err(), "non-image payload must be rejected by magic header check");
+
+        // 4. 正反例：resolve_media_file 接受 media_* 与 mio-image://v1/media_*，同时严拒磁盘路径与路径穿越
+        let tiny_png = base64::engine::general_purpose::STANDARD
+            .decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=")
+            .unwrap();
+        let rec = kernel.media().upload("t.png", "image/png", &tiny_png).unwrap();
+        assert!(resolve_media_file(&kernel, &rec.reference).is_ok());
+        assert!(resolve_media_file(&kernel, &format!("mio-image://v1/{}", rec.reference)).is_ok());
+        for bad in ["../secret.png", "/etc/passwd", "media_../../evil.png", "mio-video://v1/../../evil"] {
+            assert!(resolve_media_file(&kernel, bad).is_err(), "must reject unsafe ref: {bad}");
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -25,7 +25,7 @@ use tokio::sync::Mutex as AsyncMutex;
 use tokio_util::sync::CancellationToken;
 
 pub const DEFAULT_MEMORY_LIMIT_BYTES: usize = 64 * 1024 * 1024;
-pub const DEFAULT_STACK_LIMIT_BYTES: usize = 256 * 1024;
+pub const DEFAULT_STACK_LIMIT_BYTES: usize = 512 * 1024;
 pub const DEFAULT_TIMEOUT_MS: u64 = 35_000;
 pub const MAX_TIMEOUT_MS: u64 = 300_000;
 /// 内存中最多热驻留的 QuickJS Isolate 数（超出按 LRU 淘汰最久未用的空闲实例，防止多插件叠加吃光手机 RAM）。
@@ -356,9 +356,27 @@ impl QuickJsPluginRuntime {
                                 }
                                 let args: Vec<String> =
                                     serde_json::from_str(&args_json).unwrap_or_default();
-                                match disp.call_bridge(&pid, &perms, &bridge_name, args).await {
-                                    Ok(val) => json!({ "ok": true, "v": val }).to_string(),
-                                    Err(err) => json!({ "ok": false, "e": err }).to_string(),
+                                // 将重量级异步宿主桥（HTTP/DB/Agent）卸载至独立 Tokio 任务，
+                                // 避免大体积 Rust Future 占满 rquickjs 调度器栈帧触发误报 Maximum call stack size exceeded；
+                                // 外层取消/超时丢弃 Future 时自动 abort 子任务防悬挂。
+                                struct AbortHandleGuard(tokio::task::AbortHandle);
+                                impl Drop for AbortHandleGuard {
+                                    fn drop(&mut self) {
+                                        self.0.abort();
+                                    }
+                                }
+                                let handle = tokio::spawn(async move {
+                                    disp.call_bridge(&pid, &perms, &bridge_name, args).await
+                                });
+                                let _abort_guard = AbortHandleGuard(handle.abort_handle());
+                                match handle.await {
+                                    Ok(Ok(val)) => json!({ "ok": true, "v": val }).to_string(),
+                                    Ok(Err(err)) => json!({ "ok": false, "e": err }).to_string(),
+                                    Err(join_err) => json!({
+                                        "ok": false,
+                                        "e": format!("宿主桥异步任务异常：{join_err}")
+                                    })
+                                    .to_string(),
                                 }
                             }
                         }),
@@ -911,6 +929,36 @@ mod pool_tests {
         assert!(err1.contains("超时"), "got: {err1}");
         let res2 = h2.await.unwrap().expect("queued call must rebuild cleanly instead of reusing poisoned isolate");
         assert_eq!(res2, "CLEAN", "queued waiter must never run on an evicted/poisoned isolate");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn deep_async_host_bridge_chain_succeeds_while_infinite_recursion_still_trips_stack_limit() {
+        let dir = std::env::temp_dir().join(format!("mio-qjs-stack-{}", uuid::Uuid::new_v4()));
+        let rt = QuickJsPluginRuntime::standalone(&dir);
+        let script = r#"
+            async function dive(n) {
+                if (n <= 0) {
+                    await mio.kv.set("deep", "ok");
+                    return await mio.kv.get("deep");
+                }
+                return await dive(n - 1);
+            }
+            function boom() { return boom(); }
+            module.exports = { deep: () => dive(14), boom };
+        "#;
+        let opts = PluginInvokeOptions::basic("stack-p", vec![]);
+        let ok = rt
+            .invoke_script_handler(script, "deep", &Map::new(), &json!({}), &opts)
+            .await
+            .expect("normal 14-level async host bridge chain must not overflow stack");
+        assert_eq!(ok, "ok");
+
+        let err = rt
+            .invoke_script_handler(script, "boom", &Map::new(), &json!({}), &opts)
+            .await
+            .expect_err("infinite JS recursion must still be caught by stack limit");
+        assert!(err.to_ascii_lowercase().contains("stack"), "got: {err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

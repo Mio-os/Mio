@@ -209,6 +209,52 @@ pub(super) fn latest_user_query(messages: &[ChatMessage]) -> Option<String> {
     None
 }
 
+/// 从任意纯文本或 JSON 工具输出中安全扫描内部媒体引用（支持 `mio-image://v1/<id>`、`mio-video://v1/<id>` 与 `media_<16+hex>.<ext>`）。
+fn scan_media_refs(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    let bytes = raw.as_bytes();
+    let is_ref_char = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.');
+    while i < bytes.len() {
+        let rest = &raw[i..];
+        if rest.starts_with("mio-image://v1/") || rest.starts_with("mio-video://v1/") {
+            const PREFIX_LEN: usize = "mio-image://v1/".len();
+            let mut end = i + PREFIX_LEN;
+            while end < bytes.len() && is_ref_char(bytes[end]) {
+                end += 1;
+            }
+            if end > i + PREFIX_LEN {
+                out.push(raw[i..end].to_string());
+                i = end;
+                continue;
+            }
+        } else if rest.starts_with("media_")
+            && (i == 0 || !is_ref_char(bytes[i - 1]))
+        {
+            let mut end = i + 6;
+            while end < bytes.len() && is_ref_char(bytes[end]) {
+                end += 1;
+            }
+            let cand = &raw[i..end];
+            if let Some(dot) = cand.rfind('.') {
+                let stem = &cand[6..dot];
+                let ext = &cand[dot + 1..];
+                if stem.len() >= 8
+                    && stem.bytes().all(|b| b.is_ascii_hexdigit())
+                    && (2..=5).contains(&ext.len())
+                    && ext.bytes().all(|b| b.is_ascii_alphanumeric())
+                {
+                    out.push(cand.to_string());
+                    i = end;
+                    continue;
+                }
+            }
+        }
+        i += raw[i..].chars().next().map_or(1, char::len_utf8);
+    }
+    out
+}
+
 /// 从本步/本回合助手输出碎片中提取标准化成品清单（图片 / 视频 / 交付文件），供 `output.ready` 信号投递外部渠道。
 pub(super) fn extract_output_artifacts(parts: &[ChatMessagePart]) -> serde_json::Value {
     let mut out = Vec::new();
@@ -226,6 +272,7 @@ pub(super) fn extract_output_artifacts(parts: &[ChatMessagePart]) -> serde_json:
                     out.push(serde_json::json!({
                         "kind": kind,
                         "reference": u,
+                        "sourceTool": "",
                         "label": "",
                     }));
                 }
@@ -236,29 +283,23 @@ pub(super) fn extract_output_artifacts(parts: &[ChatMessagePart]) -> serde_json:
                     out.push(serde_json::json!({
                         "kind": "file",
                         "reference": p,
+                        "sourceTool": "",
                         "label": description,
                     }));
                 }
             }
             ChatMessagePart::Tool { name, content, .. } => {
-                for token in content.split_whitespace() {
-                    let clean = token.trim_matches(|c: char| {
-                        matches!(c, '"' | '\'' | ',' | ')' | ']' | '`' | '>' | '<')
-                    });
-                    if (clean.starts_with("mio-image://v1/")
-                        || clean.starts_with("mio-video://v1/"))
-                        && seen.insert(clean.to_string())
-                    {
+                for clean in scan_media_refs(content) {
+                    if seen.insert(clean.clone()) {
                         let kind = if clean.starts_with("mio-video://v1/") {
                             "video"
-                        } else if name.contains("advanced") {
-                            "advanced_image"
                         } else {
                             "image"
                         };
                         out.push(serde_json::json!({
                             "kind": kind,
                             "reference": clean,
+                            "sourceTool": name,
                             "label": name,
                         }));
                     }
@@ -268,6 +309,30 @@ pub(super) fn extract_output_artifacts(parts: &[ChatMessagePart]) -> serde_json:
         }
     }
     serde_json::Value::Array(out)
+}
+
+/// 仅提取本回合尚未随 `output.ready` 发射过的新增成品并原子登记，既覆盖工具批执行产出的图片/视频，又杜绝多步重复回发。
+pub(super) fn extract_unseen_output_artifacts(
+    parts: &[ChatMessagePart],
+    emitted_refs: &std::sync::Mutex<std::collections::HashSet<String>>,
+) -> serde_json::Value {
+    let all = extract_output_artifacts(parts);
+    let Some(items) = all.as_array() else {
+        return serde_json::json!([]);
+    };
+    let Ok(mut guard) = emitted_refs.lock() else {
+        return all;
+    };
+    let fresh: Vec<serde_json::Value> = items
+        .iter()
+        .filter(|item| {
+            item.get("reference")
+                .and_then(|v| v.as_str())
+                .is_some_and(|r| !r.is_empty() && guard.insert(r.to_string()))
+        })
+        .cloned()
+        .collect();
+    serde_json::Value::Array(fresh)
 }
 
 /// L2 批量观察遮蔽（KV-Cache 友好）：平时严格 Append-Only 绝不改历史；
@@ -814,5 +879,55 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extract_output_artifacts_parses_json_media_refs_preserves_source_tool_and_dedups() {
+        let parts = vec![
+            ChatMessagePart::Tool {
+                name: "generate_image".into(),
+                content: r#"{"status":"completed","results":["media_0123456789abcdef.png"]}"#.into(),
+                arguments: "{}".into(),
+                running: false,
+                tool_call_id: Some("c1".into()),
+                thought_signature: None,
+                status: Some(mio_model::ToolCallStatus::Succeeded),
+                job_id: None,
+            },
+            ChatMessagePart::Tool {
+                name: "generate_image_advanced".into(),
+                content: r#"{"results":["mio-image://v1/media_fedcba9876543210.webp"]}"#.into(),
+                arguments: "{}".into(),
+                running: false,
+                tool_call_id: Some("c2".into()),
+                thought_signature: None,
+                status: Some(mio_model::ToolCallStatus::Succeeded),
+                job_id: None,
+            },
+            ChatMessagePart::Tool {
+                name: "generate_video".into(),
+                content: r#"{"video":"mio-video://v1/vid-task-1"}"#.into(),
+                arguments: "{}".into(),
+                running: false,
+                tool_call_id: Some("c3".into()),
+                thought_signature: None,
+                status: Some(mio_model::ToolCallStatus::Succeeded),
+                job_id: None,
+            },
+        ];
+        let emitted = std::sync::Mutex::new(std::collections::HashSet::new());
+        let first = extract_unseen_output_artifacts(&parts, &emitted);
+        let arr = first.as_array().unwrap();
+        assert_eq!(arr.len(), 3, "must extract all 3 tool artifacts: {first}");
+        assert_eq!(arr[0]["kind"], "image");
+        assert_eq!(arr[0]["reference"], "media_0123456789abcdef.png");
+        assert_eq!(arr[0]["sourceTool"], "generate_image");
+        assert_eq!(arr[1]["kind"], "image");
+        assert_eq!(arr[1]["sourceTool"], "generate_image_advanced");
+        assert_eq!(arr[2]["kind"], "video");
+        assert_eq!(arr[2]["sourceTool"], "generate_video");
+        // 第二次调用同一 parts 切片必须去重返回空数组
+        let second = extract_unseen_output_artifacts(&parts, &emitted);
+        assert!(second.as_array().unwrap().is_empty());
     }
 }

@@ -161,3 +161,93 @@ pub fn url_encode(raw: &str) -> String {
     }
     out
 }
+
+pub fn sample_plugin_zip(name: &str) -> PathBuf {
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").to_string());
+    PathBuf::from(manifest_dir)
+        .join("../../..")
+        .join("examples")
+        .join("plugins")
+        .join(name)
+}
+
+/// 克隆官方真实插件 ZIP，原字保留 `main.js` / `plugin.json`，仅将 `extension.json` 中泛化
+/// `"http"`/`"ws"` 替换为显式回环白名单（并可缩短轮询间隔）以供本机模拟服务器端到端测试。
+pub fn clone_sample_zip_for_loopback(name: &str, poll_ms: u64) -> Vec<u8> {
+    use std::io::{Cursor, Read, Write};
+    let raw = std::fs::read(sample_plugin_zip(name)).unwrap();
+    let mut reader = zip::ZipArchive::new(Cursor::new(raw)).unwrap();
+    let mut out = Cursor::new(Vec::new());
+    {
+        let mut writer = zip::ZipWriter::new(&mut out);
+        let opts = zip::write::SimpleFileOptions::default();
+        for i in 0..reader.len() {
+            let mut file = reader.by_index(i).unwrap();
+            let entry_name = file.name().unwrap().into_owned();
+            if file.is_dir() {
+                continue;
+            }
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes).unwrap();
+            if entry_name == "com.mine.mio/extension.json" {
+                let mut ext: Value = serde_json::from_slice(&bytes).unwrap();
+                if let Some(perms) = ext.get_mut("permissions").and_then(Value::as_array_mut) {
+                    for p in perms.iter_mut() {
+                        if p.as_str() == Some("http") {
+                            *p = serde_json::json!("http:127.0.0.1");
+                        } else if p.as_str() == Some("ws") {
+                            *p = serde_json::json!("ws:127.0.0.1");
+                        }
+                    }
+                }
+                if let Some(rt) = ext.get_mut("runtime").and_then(Value::as_object_mut) {
+                    rt.insert("pollIntervalMs".into(), serde_json::json!(poll_ms));
+                }
+                bytes = serde_json::to_vec_pretty(&ext).unwrap();
+            }
+            writer.start_file(&entry_name, opts).unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+    out.into_inner()
+}
+
+pub async fn install_plugin_zip(srv: &FreshServer, zip_bytes: Vec<u8>) {
+    let (st, raw) = srv
+        .send_bytes(
+            Method::POST,
+            "/api/v1/plugins/stage-zip",
+            "application/zip",
+            zip_bytes,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "stage-zip failed: {}", String::from_utf8_lossy(&raw));
+    let staged: Value = serde_json::from_slice(&raw).unwrap();
+    let (ist, iresp) = srv
+        .post(
+            "/api/v1/plugins/install",
+            serde_json::json!({
+                "stagingPath": staged["stagingPath"].as_str().unwrap(),
+                "confirmHighRisk": true,
+                "existingToolNames": [],
+                "removeSource": true,
+            }),
+        )
+        .await;
+    assert_eq!(ist, StatusCode::OK, "install failed: {iresp}");
+}
+
+pub async fn wait_until<F: Fn() -> bool>(label: &str, timeout: std::time::Duration, cond: F) {
+    let deadline = tokio::time::Instant::now() + timeout;
+    while tokio::time::Instant::now() < deadline {
+        if cond() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+    }
+    panic!("timeout waiting for: {label}");
+}

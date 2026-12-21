@@ -319,9 +319,9 @@ impl DbChatPorts {
             server_state_resume,
         };
 
-        let (prev_tool_count, prev_text_len, prev_parts_len) = {
+        let (prev_tool_count, prev_text_len) = {
             let guard = self.applier.lock().expect("applier lock poisoned");
-            (guard.tool_calls().len(), guard.text().len(), guard.parts().len())
+            (guard.tool_calls().len(), guard.text().len())
         };
 
         let (tx, mut rx) = mpsc::channel(128);
@@ -649,30 +649,7 @@ impl DbChatPorts {
                 tool_calls: step_calls.len(),
             })
             .await;
-        if self.parent_session_id.is_none() {
-            let artifacts = self
-                .applier
-                .lock()
-                .map(|a| {
-                    let parts = a.parts();
-                    let start = prev_parts_len.min(parts.len());
-                    super::target::extract_output_artifacts(&parts[start..])
-                })
-                .unwrap_or_else(|_| json!([]));
-            let has_artifacts = artifacts.as_array().is_some_and(|a| !a.is_empty());
-            if !step_text.trim().is_empty() || has_artifacts {
-                self.hooks
-                    .emit(HookEvent::OutputReady {
-                        session_id: self.spec.session_id.clone(),
-                        run_id: self.spec.run_id.clone(),
-                        origin_run_id: Some(self.spec.run_id.clone()),
-                        output_id: Uuid::new_v4().to_string(),
-                        text: step_text.clone(),
-                        artifacts,
-                    })
-                    .await;
-            }
-        }
+        self.emit_unseen_output_ready(step_text.clone()).await;
 
         Ok(AgentStepResult {
             text: step_text,

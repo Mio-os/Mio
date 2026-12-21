@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
 pub const CODE_MODE_MEMORY_LIMIT: usize = 64 * 1024 * 1024;
-pub const CODE_MODE_STACK_LIMIT: usize = 256 * 1024;
+pub const CODE_MODE_STACK_LIMIT: usize = 512 * 1024;
 pub const CODE_MODE_DEFAULT_TIMEOUT_MS: u64 = 15_000;
 pub const CODE_MODE_MAX_TIMEOUT_MS: u64 = 60_000;
 pub const CODE_MODE_MAX_LOGS: usize = 100;
@@ -149,9 +149,24 @@ pub async fn run_code_mode_script(
                                 .to_string();
                             }
                         };
-                        match inv.call_tool(&name, parsed_args).await {
-                            Ok(data) => json!({ "ok": true, "data": data }).to_string(),
-                            Err(err) => json!({ "ok": false, "error": err }).to_string(),
+                        struct AbortHandleGuard(tokio::task::AbortHandle);
+                        impl Drop for AbortHandleGuard {
+                            fn drop(&mut self) {
+                                self.0.abort();
+                            }
+                        }
+                        let handle = tokio::spawn(async move {
+                            inv.call_tool(&name, parsed_args).await
+                        });
+                        let _abort_guard = AbortHandleGuard(handle.abort_handle());
+                        match handle.await {
+                            Ok(Ok(data)) => json!({ "ok": true, "data": data }).to_string(),
+                            Ok(Err(err)) => json!({ "ok": false, "error": err }).to_string(),
+                            Err(join_err) => json!({
+                                "ok": false,
+                                "error": format!("Code Mode 工具任务异常：{join_err}")
+                            })
+                            .to_string(),
                         }
                     }
                 }),

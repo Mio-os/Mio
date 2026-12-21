@@ -105,13 +105,52 @@ impl DbChatPorts {
         self.resolve_active_tools_and_plan().await.0
     }
 
+    /// 统一提取尚未发出的成品（工具生图/生视频/内联图片）并与可选文本正文合并发射 `HookEvent::OutputReady`。
+    pub(super) async fn emit_unseen_output_ready(&self, step_text: String) {
+        if self.parent_session_id.is_some() {
+            return;
+        }
+        let artifacts = self
+            .applier
+            .lock()
+            .map(|a| {
+                super::target::extract_unseen_output_artifacts(a.parts(), &self.emitted_artifact_refs)
+            })
+            .unwrap_or_else(|_| serde_json::json!([]));
+        let has_artifacts = artifacts.as_array().is_some_and(|a| !a.is_empty());
+        if !step_text.trim().is_empty() || has_artifacts {
+            self.hooks
+                .emit(mio_agent::HookEvent::OutputReady {
+                    session_id: self.spec.session_id.clone(),
+                    run_id: self.spec.run_id.clone(),
+                    origin_run_id: Some(self.spec.run_id.clone()),
+                    output_id: uuid::Uuid::new_v4().to_string(),
+                    text: step_text,
+                    artifacts,
+                })
+                .await;
+        }
+    }
+
+    fn emit_tool_status_patch(&self, call_id: &str, tool_name: &str, status: mio_model::ToolCallStatus) {
+        if let Some(p) = self
+            .applier
+            .lock()
+            .expect("applier lock poisoned")
+            .set_tool_status(call_id, tool_name, status)
+        {
+            self.emit_patches(vec![p]);
+        }
+    }
+
     /// 当本地内置 `ToolRegistry` 未命中时，按顺序解析并执行「插件工具」或「MCP 工具」。
     pub(super) async fn invoke_external_tool(
         &self,
+        call_id: &str,
         tool_name: &str,
         args: &Map<String, Value>,
         cancel: CancellationToken,
-    ) -> Result<ToolResult, AgentLoopError> {
+    ) -> Result<(ToolResult, Option<mio_model::ToolCallStatus>), AgentLoopError> {
         if cancel.is_cancelled() {
             return Err(AgentLoopError::Cancelled);
         }
@@ -121,22 +160,23 @@ impl DbChatPorts {
             tokio::task::spawn_blocking(move || find_plugin_tool(&plugins, &name_owned)).await
         {
             return self
-                .invoke_plugin_tool(&plugin, &spec, args, cancel)
+                .invoke_plugin_tool(call_id, &plugin, &spec, args, cancel)
                 .await;
         }
-        self.invoke_mcp_tool_if_present(tool_name, args, cancel)
+        self.invoke_mcp_tool_if_present(call_id, tool_name, args, cancel)
             .await
     }
 
     async fn invoke_plugin_tool(
         &self,
+        call_id: &str,
         plugin: &mio_model::InstalledPluginDto,
         spec: &mio_model::PluginToolSpec,
         args: &Map<String, Value>,
         cancel: CancellationToken,
-    ) -> Result<ToolResult, AgentLoopError> {
+    ) -> Result<(ToolResult, Option<mio_model::ToolCallStatus>), AgentLoopError> {
         let Some(ref manifest) = plugin.manifest else {
-            return Ok(ToolResult::err(format!("插件工具 '{}' 缺少清单信息", spec.name)));
+            return Ok((ToolResult::err(format!("插件工具 '{}' 缺少清单信息", spec.name)), None));
         };
         let access = effective_plugin_tool_access(spec.access.as_deref());
         let plugin_port = classify_tool_port(&format!("plugin__{}__{}", manifest.id, spec.name));
@@ -162,8 +202,16 @@ impl DbChatPorts {
         let approval = match self.check_headless_approval_block(&spec.name, access, None) {
             Err(denied) => Err(denied),
             Ok(()) => {
-                if access != ToolAccess::Read {
+                if self
+                    .interactions
+                    .would_wait_for_approval(&self.spec.session_id, access, None)
+                {
                     guard_flow.mark_waiting(&format!("等待权限裁决 · {}", spec.name), None);
+                    self.emit_tool_status_patch(
+                        call_id,
+                        &spec.name,
+                        mio_model::ToolCallStatus::AwaitingApproval,
+                    );
                 }
                 self.interactions
                     .check_and_approve(
@@ -182,8 +230,9 @@ impl DbChatPorts {
         }
         if let Err(denied) = approval {
             guard_flow.finish_deny(Some(&format!("拒绝 · {}", spec.name)), &denied);
-            return Ok(ToolResult::err(denied));
+            return Ok((ToolResult::err(denied), Some(mio_model::ToolCallStatus::Denied)));
         }
+        self.emit_tool_status_patch(call_id, &spec.name, mio_model::ToolCallStatus::Running);
         guard_flow.finish_ok(Some(&format!("放行 · {}", spec.name)), None, None);
 
         let handler = if spec.handler.trim().is_empty() {
@@ -244,15 +293,16 @@ impl DbChatPorts {
                 None,
             );
         }
-        Ok(res)
+        Ok((res, None))
     }
 
     async fn invoke_mcp_tool_if_present(
         &self,
+        call_id: &str,
         tool_name: &str,
         args: &Map<String, Value>,
         cancel: CancellationToken,
-    ) -> Result<ToolResult, AgentLoopError> {
+    ) -> Result<(ToolResult, Option<mio_model::ToolCallStatus>), AgentLoopError> {
         let candidates: Vec<_> = self
             .mcp_runtime
             .snapshot()
@@ -263,12 +313,12 @@ impl DbChatPorts {
         let (dto, server) =
             match resolve_enabled_mcp_tool_candidate(&self.db, &self.plugins, candidates).await {
                 Ok(Some(pair)) => pair,
-                Ok(None) => return Ok(ToolResult::err(format!("未找到工具：{tool_name}"))),
+                Ok(None) => return Ok((ToolResult::err(format!("未找到工具：{tool_name}")), None)),
                 Err(err) => {
                     if cancel.is_cancelled() {
                         return Err(AgentLoopError::Cancelled);
                     }
-                    return Ok(ToolResult::err(err));
+                    return Ok((ToolResult::err(err), None));
                 }
             };
         if cancel.is_cancelled() {
@@ -303,7 +353,17 @@ impl DbChatPorts {
         let approval = match self.check_headless_approval_block(tool_name, access, None) {
             Err(denied) => Err(denied),
             Ok(()) => {
-                guard_flow.mark_waiting(&format!("等待权限裁决 · {tool_name}"), None);
+                if self
+                    .interactions
+                    .would_wait_for_approval(&self.spec.session_id, access, None)
+                {
+                    guard_flow.mark_waiting(&format!("等待权限裁决 · {tool_name}"), None);
+                    self.emit_tool_status_patch(
+                        call_id,
+                        tool_name,
+                        mio_model::ToolCallStatus::AwaitingApproval,
+                    );
+                }
                 self.interactions
                     .check_and_approve(
                         &self.spec.session_id,
@@ -321,8 +381,9 @@ impl DbChatPorts {
         }
         if let Err(denied) = approval {
             guard_flow.finish_deny(Some(&format!("拒绝 · {tool_name}")), &denied);
-            return Ok(ToolResult::err(denied));
+            return Ok((ToolResult::err(denied), Some(mio_model::ToolCallStatus::Denied)));
         }
+        self.emit_tool_status_patch(call_id, tool_name, mio_model::ToolCallStatus::Running);
         guard_flow.finish_ok(Some(&format!("放行 · {tool_name}")), None, None);
         let exec_flow = self.trace.flow.begin_meta(
             flow_modules::TOOLS,
@@ -359,7 +420,7 @@ impl DbChatPorts {
                 None,
             );
         }
-        Ok(res)
+        Ok((res, None))
     }
 
     /// 首次遇到工作区写/改/补丁/Shell 工具前，按配置开关拍摄 Shadow-Git 代码快照：
@@ -711,18 +772,20 @@ mod mcp_kill_switch_tests {
             hook_prompt_additions: Vec::new(),
             current_reply_id: Arc::new(Mutex::new("rep-sched-ext".into())),
             assembled_chain: Arc::new(Mutex::new(Vec::new())),
+            emitted_artifact_refs: Arc::new(Mutex::new(std::collections::HashSet::new())),
         };
 
         // 反例 1：无在线客户端的定时任务在 GUARDED 模式下调用 MCP 工具必须快速失败（<500ms），绝不死等
-        let mcp_res = tokio::time::timeout(
+        let (mcp_res, mcp_st) = tokio::time::timeout(
             Duration::from_millis(500),
-            ports.invoke_mcp_tool_if_present("mcp_write_op", &Map::new(), CancellationToken::new()),
+            ports.invoke_mcp_tool_if_present("call-mcp-1", "mcp_write_op", &Map::new(), CancellationToken::new()),
         )
         .await
         .expect("headless schedule MCP tool must not hang")
         .expect("returns ToolResult");
         assert!(mcp_res.is_error, "got: {}", mcp_res.text);
         assert!(mcp_res.text.contains("后台无人值守"), "got: {}", mcp_res.text);
+        assert_eq!(mcp_st, Some(mio_model::ToolCallStatus::Denied));
 
         // 反例 2：无在线客户端的定时任务在 GUARDED 模式下调用非只读插件工具必须快速失败（<500ms）
         let fake_plugin = mio_model::InstalledPluginDto {
@@ -751,15 +814,16 @@ mod mcp_kill_switch_tests {
             timeout_ms: None,
             extra: serde_json::Map::new(),
         };
-        let plug_res = tokio::time::timeout(
+        let (plug_res, plug_st) = tokio::time::timeout(
             Duration::from_millis(500),
-            ports.invoke_plugin_tool(&fake_plugin, &fake_spec, &Map::new(), CancellationToken::new()),
+            ports.invoke_plugin_tool("call-plug-1", &fake_plugin, &fake_spec, &Map::new(), CancellationToken::new()),
         )
         .await
         .expect("headless schedule plugin tool must not hang")
         .expect("returns ToolResult");
         assert!(plug_res.is_error, "got: {}", plug_res.text);
         assert!(plug_res.text.contains("后台无人值守"), "got: {}", plug_res.text);
+        assert_eq!(plug_st, Some(mio_model::ToolCallStatus::Denied));
 
         // 正例：有客户端在线订阅时，headless 阻塞门不触发
         let _rx = kernel.subscribe_events();

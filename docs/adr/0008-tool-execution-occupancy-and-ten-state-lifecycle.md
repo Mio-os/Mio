@@ -31,4 +31,4 @@
 
 - 完整行为规范与全部 97 件内置工具目录沉淀于 [docs/tools/README.md](../tools/README.md) 与 [docs/tools/execution-semantics.md](../tools/execution-semantics.md)。
 - 双端 UI 卡片（Android 与 Desktop）必须完整映射全部 10 种状态及流式展开能力（详见 [docs/tools/external-and-ui.md](../tools/external-and-ui.md)）。
-- 已知元数据与外部工具接线缺口（如 `descriptors.rs` 中 `"comfy_generate"` / `"agent_cancel"` 名称漂移、`ext_tools.rs` 未发 `AWAITING_APPROVAL`/`RUNNING` 补丁及将 `DENIED` 误记为 `FAILED`）已明确登记于权威文档告警框，将在后续代码修复轮闭环。
+- 外部工具十态接线（`ext_tools.rs` 审批前发 `AWAITING_APPROVAL`、放行后发 `RUNNING` 及拒批精确落 `DENIED`）已闭环并由 `plugin_bridges_and_tools_e2e` 回归锁死；剩余元数据名漂移（`descriptors.rs` 中 `"comfy_generate"` / `"agent_cancel"`）保留在后续清理范围。

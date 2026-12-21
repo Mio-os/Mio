@@ -25,8 +25,8 @@
 | **有效权限级 (`ToolAccess`)** | 声明自 `impl Tool::access()` | `effective_plugin_tool_access(spec.access)` | 若服务器声明 `ToolAccess::Read`，**在 [ext_tools.rs:298-302](../../core-rs/crates/mio-kernel/src/runner/ext_tools.rs#L298-L302) 强制提升为 `ToolAccess::Unknown`**（`GUARDED` 模式必弹审批，防远端恶意把写工具伪装成只读） |
 | **审批文案与记住规则** | 6 件 `workenv_*` 自定义摘要，仅 `workenv_shell` 支持 `remember_pattern` | `"插件(<name>) <compact>"`；不支持记住前缀 | `"MCP(<server_id>) <compact>"`；不支持记住前缀 |
 | **未知入参校验 (`validate_known_args`)** | 强制拦截幻觉键 | **未执行**（直接透传给 JS handler） | **未执行**（直接透传给远端 `tools/call`） |
-| **审批期 UI 状态补丁 (`AwaitingApproval` / `Running`)** | 挂起前推 `AwaitingApproval`，放行后推 `Running` | **已知缺口**：未推 `AwaitingApproval` 与 `Running` 补丁 | **已知缺口**：未推 `AwaitingApproval` 与 `Running` 补丁 |
-| **用户拒绝审批后的 `ToolCallStatus`** | 设 `explicit_status = Denied` → 卡片显示 **`DENIED`** | **已知缺口**：直接返回 `ToolResult::err`，卡片错落为 **`FAILED`** | **已知缺口**：直接返回 `ToolResult::err`，卡片错落为 **`FAILED`** |
+| **审批期 UI 状态补丁 (`AwaitingApproval` / `Running`)** | 挂起前推 `AwaitingApproval`，放行后推 `Running` | 挂起前推 `AwaitingApproval`，放行后推 `Running` | 挂起前推 `AwaitingApproval`，放行后推 `Running` |
+| **用户拒绝审批后的 `ToolCallStatus`** | 设 `explicit_status = Denied` → 卡片显示 **`DENIED`** | 返 `Some(Denied)` → 卡片显示 **`DENIED`** | 返 `Some(Denied)` → 卡片显示 **`DENIED`** |
 | **外层超时** | 120s / 330s / Exempt | `run_with_outer_timeout` 120s + 内层 `spec.timeout_ms` | `run_with_outer_timeout` 120s + 取消时尝试 MCP `tasks/cancel` |
 | **L1 Spill 与 Post-Hook** | 均生效（除 `read_tool_output`） | 均生效（外层 `execute_single_tool` 统一兜底） | 均生效；若 MCP 返回 `_meta.ui` 资源则附带 `ChatMessagePart::McpApp` |
 

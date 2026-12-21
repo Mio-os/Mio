@@ -518,8 +518,10 @@ impl PluginHttpClient {
                 .headers(hmap.clone())
                 .timeout(timeout);
             if let Some((bytes, mime)) = pending_media.as_ref() {
-                if let Some(ct) = mime {
-                    builder = builder.header(reqwest::header::CONTENT_TYPE, ct.clone());
+                if !hmap.contains_key(reqwest::header::CONTENT_TYPE) {
+                    if let Some(ct) = mime {
+                        builder = builder.header(reqwest::header::CONTENT_TYPE, ct.clone());
+                    }
                 }
                 builder = builder.body(bytes.clone());
             } else if let Some(parts) = pending_multipart.as_ref() {

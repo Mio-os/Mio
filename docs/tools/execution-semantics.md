@@ -103,7 +103,7 @@ stateDiagram-v2
    - 先走 `check_headless_approval_block`：若本次回合来源是 `SCHEDULE`（定时任务）且当前 SSE 订阅者数为 `0`，而工具又需要人工审批，则直接快拒返回 `Denied`，防止无人值守永久死等；
    - 若 `would_wait_for_approval` 为真：将工具卡片实时切为 **`AwaitingApproval`** 并挂起在 `oneshot` 通道（同时监听 `CancellationToken` 与 `PendingDropGuard` 清理）；
    - 用户拒绝 → `Denied`；用户允许（或 `FULL` 权限/已命中记住规则）→ 卡片切回 **`Running`**。
-   - **已知外部工具落差（[ext_tools.rs:162-186,303-325](../../core-rs/crates/mio-kernel/src/runner/ext_tools.rs#L162-L186)）**：外部插件与 MCP 工具虽然走 `check_and_approve`，但当前未在审批前发送 `AwaitingApproval` 补丁、未在放行后发 `Running` 补丁，且拒绝时未设置 `explicit_status = Denied`，导致被拒绝的 MCP/插件调用在卡片上会落成 `Failed`。
+   - **外部插件与 MCP 工具对齐（[ext_tools.rs](../../core-rs/crates/mio-kernel/src/runner/ext_tools.rs)）**：外部插件与 MCP 工具同样在挂起审批前推 `AwaitingApproval`、放行后推 `Running`，用户拒绝或后台无人值守快拒均精确落为 `ToolCallStatus::Denied`（已消除早期错落 `Failed` 的缺口）。
 5. **Shadow-Git 自动快照**：仅当 `effective_config.autoCheckpoints == true` 且 `is_workspace_mutating_tool(name)`（仅 6 件：`workenv_{write_file,edit_file,delete_file,move_file,apply_patch,shell}`）时，每回合原子标志 `turn_checkpoint_taken` 触发一次前置快照（默认关闭，零开销）。
 
 ### 阶段 9～11：外层超时、L1 Spill、Post-Hook 与结果回灌（[tool_exec.rs:485-619](../../core-rs/crates/mio-kernel/src/runner/tool_exec.rs#L485-L619)）
