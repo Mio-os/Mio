@@ -1,10 +1,13 @@
 mod sidecar;
+mod window_bounds;
 
 use sidecar::{current_portable_root, SidecarManager, SidecarSessionInfo, SidecarStatus};
+use window_bounds::{PhysicalRect, WindowBoundsManager};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 const PET_OVERLAY_LABEL: &str = "pet_overlay";
@@ -74,6 +77,74 @@ fn desktop_runtime_info() -> serde_json::Value {
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
     })
+}
+
+fn read_window_rect(window: &tauri::Window) -> Option<PhysicalRect> {
+    let pos = window.outer_position().ok()?;
+    let size = window.inner_size().ok()?;
+    Some(PhysicalRect {
+        x: pos.x,
+        y: pos.y,
+        width: size.width,
+        height: size.height,
+    })
+}
+
+fn read_webview_window_rect(window: &tauri::WebviewWindow) -> Option<PhysicalRect> {
+    let pos = window.outer_position().ok()?;
+    let size = window.inner_size().ok()?;
+    Some(PhysicalRect {
+        x: pos.x,
+        y: pos.y,
+        width: size.width,
+        height: size.height,
+    })
+}
+
+fn read_monitor_work_area(monitor: Option<tauri::Monitor>) -> (Option<PhysicalRect>, f64) {
+    match monitor {
+        Some(m) => {
+            let wa = m.work_area();
+            (
+                Some(PhysicalRect {
+                    x: wa.position.x,
+                    y: wa.position.y,
+                    width: wa.size.width,
+                    height: wa.size.height,
+                }),
+                m.scale_factor(),
+            )
+        }
+        None => (None, 1.0),
+    }
+}
+
+/// 统一主窗口最大化 / 还原切换：最大化前锁定真实窗口矩形，还原后显式回写物理坐标与尺寸，
+/// 彻底规避 Windows `decorations: false` 下 `unmaximize()` 丢失原尺寸被撑成全屏大小的缺陷。
+#[tauri::command]
+fn window_toggle_maximize(
+    window: tauri::Window,
+    bounds_mgr: State<'_, WindowBoundsManager>,
+) -> Result<bool, String> {
+    require_main_window_label(window.label())?;
+    let now = Instant::now();
+    let currently_maximized = window.is_maximized().map_err(|e| e.to_string())?;
+    if !currently_maximized {
+        let current_rect = read_window_rect(&window);
+        bounds_mgr.capture_before_maximize(current_rect, now);
+        window.maximize().map_err(|e| e.to_string())?;
+        return Ok(window.is_maximized().unwrap_or(true));
+    }
+
+    let (work_area, scale_factor) =
+        read_monitor_work_area(window.current_monitor().ok().flatten());
+    let restore_target = bounds_mgr.prepare_restore_target(work_area, scale_factor, now);
+    window.unmaximize().map_err(|e| e.to_string())?;
+    if let Some(target) = restore_target {
+        let _ = window.set_size(tauri::PhysicalSize::new(target.width, target.height));
+        let _ = window.set_position(tauri::PhysicalPosition::new(target.x, target.y));
+    }
+    Ok(window.is_maximized().unwrap_or(false))
 }
 
 fn require_main_window_label(label: &str) -> Result<(), String> {
@@ -265,6 +336,7 @@ pub fn run() {
     let builder_result = tauri::Builder::default()
         .manage(SidecarManager::default())
         .manage(AppExitFlag::default())
+        .manage(WindowBoundsManager::default())
         .setup(|app| {
             append_diag_line("mio-startup.log", "[3] setup() entered");
             let win_cfg = app
@@ -285,21 +357,41 @@ pub fn run() {
             }
             let win = win_builder.build()?;
             let app_for_main = app.handle().clone();
+            let win_for_events = win.clone();
             win.on_window_event(move |event| {
-                if matches!(event, WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed) {
-                    app_for_main.state::<AppExitFlag>().0.store(true, Ordering::SeqCst);
-                    if let Some(overlay) = app_for_main.get_webview_window(PET_OVERLAY_LABEL) {
-                        let _ = overlay.close();
+                match event {
+                    WindowEvent::CloseRequested { .. } | WindowEvent::Destroyed => {
+                        app_for_main.state::<AppExitFlag>().0.store(true, Ordering::SeqCst);
+                        if let Some(overlay) = app_for_main.get_webview_window(PET_OVERLAY_LABEL) {
+                            let _ = overlay.close();
+                        }
                     }
+                    WindowEvent::Resized(_) | WindowEvent::Moved(_) => {
+                        let is_max = win_for_events.is_maximized().unwrap_or(false);
+                        let is_min = win_for_events.is_minimized().unwrap_or(false);
+                        if let Some(rect) = read_webview_window_rect(&win_for_events) {
+                            let (work_area, _) = read_monitor_work_area(
+                                win_for_events.current_monitor().ok().flatten(),
+                            );
+                            app_for_main
+                                .state::<WindowBoundsManager>()
+                                .record_geometry_event(rect, is_max, is_min, work_area, Instant::now());
+                        }
+                    }
+                    _ => {}
                 }
             });
             let _ = win.show();
             let _ = win.set_focus();
+            if let Some(initial_rect) = read_webview_window_rect(&win) {
+                app.state::<WindowBoundsManager>().seed_initial(initial_rect);
+            }
             append_diag_line("mio-startup.log", "[5] main window built & shown");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             desktop_runtime_info,
+            window_toggle_maximize,
             sidecar_start,
             sidecar_stop,
             sidecar_status,
