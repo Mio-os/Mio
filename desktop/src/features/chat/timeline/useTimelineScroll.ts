@@ -66,6 +66,13 @@ export function useTimelineScroll({
   const lastScrollTopRef = useRef(0);
   const lastProgrammaticWriteRef = useRef(0);
   const restoredSessionRef = useRef<string | null>(null);
+  const prevSessionIdRef = useRef<string | null>(sessionId);
+  const draftHasSentRef = useRef(false);
+  const pinTokenRef = useRef(0);
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
+  const sendSignalRef = useRef(sendSignal);
+  sendSignalRef.current = sendSignal;
   const prevSendSignalRef = useRef(sendSignal);
   const pendingSendRef = useRef(false);
   const prependAnchorRef = useRef<{ prevScrollHeight: number; prevScrollTop: number } | null>(null);
@@ -167,7 +174,33 @@ export function useTimelineScroll({
   }, [visibleItems.length]);
 
   useLayoutEffect(() => {
+    const prevSessionId = prevSessionIdRef.current;
+    prevSessionIdRef.current = sessionId;
     const cleanupSession = anchorTrackerRef.current.beginSession(sessionId);
+
+    const isDraftAdoption =
+      prevSessionId === null &&
+      sessionId !== null &&
+      !loadingRef.current &&
+      visibleItemsRef.current.length > 0 &&
+      (draftHasSentRef.current ||
+        pendingSendRef.current ||
+        sendSignalRef.current > prevSendSignalRef.current ||
+        topStageRef.current.isActive ||
+        visibleItemsRef.current.some((it) => it.message.id.startsWith("optimistic-")));
+
+    if (sessionId === null) {
+      draftHasSentRef.current = false;
+    }
+
+    if (isDraftAdoption) {
+      // 懒建草稿首发转正（null -> realId）：沿用当前舞台、滚动位与窗口，严禁误作跨会话清场。
+      draftHasSentRef.current = false;
+      restoredSessionRef.current = sessionId;
+      return cleanupSession;
+    }
+
+    pinTokenRef.current += 1;
     topStageRef.current.clear();
     setStageMinHeightPx(0);
     setVisibleCount(VISIBLE_WINDOW_INITIAL);
@@ -288,6 +321,9 @@ export function useTimelineScroll({
     if (sendSignal > prevSendSignalRef.current) {
       prevSendSignalRef.current = sendSignal;
       pendingSendRef.current = true;
+      if (sessionId === null) {
+        draftHasSentRef.current = true;
+      }
     }
     if (!pendingSendRef.current || visibleItems.length === 0) return;
     const lastUser = [...visibleItems]
@@ -300,6 +336,7 @@ export function useTimelineScroll({
     if (!el) return;
 
     if (pinUserMessage) {
+      const pinToken = ++pinTokenRef.current;
       const stageH = Math.max(0, el.clientHeight - bottomInset);
       stopScroll();
       topStageRef.current.beginPin(lastUser.message.id, stageH);
@@ -308,9 +345,12 @@ export function useTimelineScroll({
       else followRef.current.startDetached();
 
       window.requestAnimationFrame(() => {
+        if (pinTokenRef.current !== pinToken) return;
         const container = localScrollRef.current;
         if (!container) return;
-        const row = findMessageRow(container, lastUser.message.id);
+        // 乐观用户消息可能已在 rAF 前升格为真实 user_<reqId>，优先读取最新接管的锚点 ID
+        const activeAnchorId = topStageRef.current.messageId ?? lastUser.message.id;
+        const row = findMessageRow(container, activeAnchorId);
         if (row) {
           const offset = topStageRef.current.computeAnchorOffset(
             row.offsetHeight,
@@ -322,13 +362,16 @@ export function useTimelineScroll({
           lastScrollTopRef.current = targetTop;
         }
         window.setTimeout(() => {
-          topStageRef.current.finishProgrammaticScroll(lastUser.message.id, false);
+          if (pinTokenRef.current !== pinToken) return;
+          const settledAnchorId = topStageRef.current.messageId ?? activeAnchorId;
+          topStageRef.current.finishProgrammaticScroll(settledAnchorId, false);
           syncJumpButton(localScrollRef.current);
         }, 260);
       });
       return;
     }
 
+    pinTokenRef.current += 1;
     topStageRef.current.clear();
     setStageMinHeightPx(0);
     lastProgrammaticWriteRef.current = performance.now();
@@ -341,9 +384,9 @@ export function useTimelineScroll({
       lastScrollTopRef.current = el.scrollTop;
     }
     syncJumpButton(el);
-  }, [visibleItems, sendSignal, pinUserMessage, autoFollow, bottomInset, scrollToBottom, stopScroll, syncJumpButton]);
+  }, [sessionId, visibleItems, sendSignal, pinUserMessage, autoFollow, bottomInset, scrollToBottom, stopScroll, syncJumpButton]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const anchorId = topStageRef.current.messageId;
     if (!anchorId || !anchorId.startsWith("optimistic-")) return;
     if (visibleItems.some((it) => it.message.id === anchorId)) return;

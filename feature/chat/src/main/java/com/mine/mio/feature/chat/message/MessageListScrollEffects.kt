@@ -91,14 +91,16 @@ internal fun MessageListScrollEffects(
     autoScroll: Boolean = true,
     pinUserMessage: Boolean = false,
     peekMaxPx: Int = 0,
+    instanceKey: Any? = sid,
 ) {
     val listState = scroll.list
     val followState = scroll.follow
+    val latestSid by rememberUpdatedState(sid)
     val latestFollow by rememberUpdatedState(followState)
     val latestPadding by rememberUpdatedState(bottomPaddingPx)
     val latestHasNewer by rememberUpdatedState(hasNewer)
     val latestMessages by rememberUpdatedState(messages)
-    var handledSend by rememberSaveable(sid) { mutableStateOf<String?>(null) }
+    var handledSend by rememberSaveable(instanceKey) { mutableStateOf<String?>(null) }
 
     val foreground = LocalNavForeground.current
     SideEffect {
@@ -144,8 +146,8 @@ internal fun MessageListScrollEffects(
                 capture()
             }
         }
-        val settledInitialized = remember(listState, sid) { BooleanArray(1) }
-        LaunchedEffect(listState, sid) {
+        val settledInitialized = remember(listState, instanceKey) { BooleanArray(1) }
+        LaunchedEffect(listState, instanceKey) {
             snapshotFlow {
                 val settled = scroll.isSettled
                 if (!settled) {
@@ -167,12 +169,12 @@ internal fun MessageListScrollEffects(
                         settledInitialized[0] = true
                         return@collect
                     }
-                    savedScroll[sid] = position
+                    savedScroll[latestSid] = position
                 }
         }
-        DisposableEffect(savedScroll, listState, sid) {
+        DisposableEffect(savedScroll, listState, instanceKey) {
             onDispose {
-                snapshotPosition()?.let { savedScroll[sid] = it }
+                snapshotPosition()?.let { savedScroll[latestSid] = it }
             }
         }
     }

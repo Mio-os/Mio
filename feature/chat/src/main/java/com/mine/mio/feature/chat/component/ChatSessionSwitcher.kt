@@ -153,23 +153,21 @@ private fun ChatSessionSwitcherContent(
     // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
     contentTopInset: Dp = 0.dp,
 ) {
-    val targetSlot = remember(chrome.sessionId, chrome.coldSessionRestore) {
-        SessionContentSlot(chrome.sessionId, chrome.coldSessionRestore)
-    }
-    // 识别「懒创建空聊天原地转正（null → realSessionId）」：同一对话落库收养，绝不当作跨会话切换播淡出/淡入或 Blank 闪烁。
-    var lastSessionId by remember { mutableStateOf(chrome.sessionId) }
-    var adoptedSessionId by remember { mutableStateOf<String?>(null) }
-    if (chrome.sessionId != lastSessionId) {
-        adoptedSessionId = if (lastSessionId == null && chrome.sessionId != null) chrome.sessionId else null
-        lastSessionId = chrome.sessionId
+    // 逻辑槽位追踪器：区分「懒创建空聊天首发原地转正（null → realId 且携带 sentMessageId）」与「跨会话切换」：
+    // - 首发转正保持同一个 instanceId，AnimatedContent 零双槽叠影、MessageList/LazyColumn 零冷重建；
+    // - 真正跨会话切换（含从空新聊天点抽屉切去既有会话）才递增 instanceId 播标准转场，且退场旧槽冻结离场前 generation 快照。
+    val slotTracker = remember { SessionSlotTracker(chrome.sessionId) }
+    val currentInstanceId = slotTracker.sync(chrome.sessionId, chrome.sentMessageId)
+    val adoptedSessionId = slotTracker.adoptedSessionId
+    val targetSlot = remember(currentInstanceId, chrome.coldSessionRestore) {
+        SessionContentSlot(currentInstanceId, chrome.coldSessionRestore)
     }
     val enterShiftPx = with(LocalDensity.current) { sessionEnterShift.roundToPx() }
     AnimatedContent(
         targetState = targetSlot,
-        contentKey = { it.sessionId },
+        contentKey = { it.instanceId },
         transitionSpec = {
-            val adoptedFromDraft = initialState.sessionId == null && targetState.sessionId != null
-            if (targetState.coldRestore || adoptedFromDraft) {
+            if (targetState.coldRestore) {
                 (EnterTransition.None togetherWith ExitTransition.None) using null
             } else {
                 val enter = fadeIn(
@@ -183,17 +181,36 @@ private fun ChatSessionSwitcherContent(
         },
         label = "session-switch",
     ) { slot ->
-        val sid = slot.sessionId
+        val active = slot.instanceId == currentInstanceId
+        val slotState = remember(slot.instanceId) {
+            SlotBoundSnapshot(
+                sessionId = chrome.sessionId,
+                generation = MessageGenerationState(),
+            )
+        }
+        if (active) {
+            slotState.sessionId = chrome.sessionId
+        }
+        val sid = slotState.sessionId
         val slotKey = sid.orEmpty()
         val isAdopted = sid != null && sid == adoptedSessionId
+        if (active) {
+            slotState.generation = MessageGenerationState(
+                generating = chrome.generating,
+                awaitingFirstToken = chrome.awaitingFirstToken,
+                flowNode = chrome.flowNode,
+                activityLabel = chrome.activityLabel,
+                retrying = chrome.retrying,
+                skipInitialIndicatorEnter = isAdopted,
+            )
+        }
         val cached = contentCache[slotKey]
-        val active = sid == chrome.sessionId
         val loading = active && chrome.sessionLoading
         val prepared = preparedPages[slotKey] ?: preparedPages[""].takeIf { isAdopted }
         val hasCachedMessages = cached?.messages?.isNotEmpty() == true || (active && chrome.hasMessages)
         val waiting = prepared == null || (sid != null && loading && !hasCachedMessages)
-        var showSkeleton by remember(sid) { mutableStateOf(false) }
-        LaunchedEffect(sid, waiting) {
+        var showSkeleton by remember(slot.instanceId) { mutableStateOf(false) }
+        LaunchedEffect(slot.instanceId, waiting) {
             if (waiting) {
                 delay(sessionSkeletonDelayMillis)
                 showSkeleton = true
@@ -218,28 +235,7 @@ private fun ChatSessionSwitcherContent(
                     CompositionLocalProvider(
                         LocalSentImageSizes provides prepared.sentImageSizes,
                     ) {
-                        val generation = remember(
-                            active,
-                            chrome.generating,
-                            chrome.awaitingFirstToken,
-                            chrome.flowNode,
-                            chrome.activityLabel,
-                            chrome.retrying,
-                            isAdopted,
-                        ) {
-                            if (active) {
-                                MessageGenerationState(
-                                    generating = chrome.generating,
-                                    awaitingFirstToken = chrome.awaitingFirstToken,
-                                    flowNode = chrome.flowNode,
-                                    activityLabel = chrome.activityLabel,
-                                    retrying = chrome.retrying,
-                                    skipInitialIndicatorEnter = isAdopted,
-                                )
-                            } else {
-                                MessageGenerationState()
-                            }
-                        }
+                        val generation = slotState.generation
                         val paging = remember(
                             active,
                             prepared.hasOlder,
@@ -279,6 +275,7 @@ private fun ChatSessionSwitcherContent(
                             innerPadding = innerPadding,
                             config = displayConfig,
                             sessionId = sid,
+                            instanceKey = slot.instanceId,
                             savedScroll = savedScroll,
                             restoreCold = slot.coldRestore,
                             contentTopInset = contentTopInset,
@@ -288,7 +285,8 @@ private fun ChatSessionSwitcherContent(
                 }
             }
         }
-        if (slot.coldRestore || isAdopted) {
+        // 仅按冷恢复决定是否包裹 Crossfade（不可随 isAdopted 在线切换分支，避免首发转正瞬间整棵卸载重建）。
+        if (slot.coldRestore) {
             content(stage)
         } else {
             Crossfade(
@@ -303,5 +301,30 @@ private fun ChatSessionSwitcherContent(
 
 private enum class SessionSlotStage { Blank, Skeleton, Ready }
 
-// 转场中的槽保留各自的选中来源，退出时维持原渲染结构。
-private data class SessionContentSlot(val sessionId: String?, val coldRestore: Boolean)
+// 转场中的槽按逻辑实例 ID 锚定：首发原地转正沿用同一 instanceId，跨会话切换才分配新 ID。
+private data class SessionContentSlot(val instanceId: Long, val coldRestore: Boolean)
+
+private class SessionSlotTracker(initialSessionId: String?) {
+    var lastSessionId: String? = initialSessionId
+    var instanceId: Long = 1L
+    var adoptedSessionId: String? = null
+
+    fun sync(currentSessionId: String?, currentSentMessageId: String?): Long {
+        if (currentSessionId != lastSessionId) {
+            val isDraftAdoption = lastSessionId == null && currentSessionId != null && currentSentMessageId != null
+            if (isDraftAdoption) {
+                adoptedSessionId = currentSessionId
+            } else {
+                adoptedSessionId = null
+                instanceId += 1L
+            }
+            lastSessionId = currentSessionId
+        }
+        return instanceId
+    }
+}
+
+private class SlotBoundSnapshot(
+    var sessionId: String?,
+    var generation: MessageGenerationState,
+)
