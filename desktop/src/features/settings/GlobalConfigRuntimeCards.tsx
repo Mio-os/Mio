@@ -297,6 +297,7 @@ export function GlobalConfigRuntimeCards({
                     if (!sandbox.canChangeTo(v)) return;
                     updateField("sandboxMode", v ? "strict" : "off", 150);
                   }}
+                  className="py-3 first:pt-0.5 last:pb-0.5"
                 />
                 {strictSandboxOn && (
                   <SwitchRow
@@ -304,6 +305,7 @@ export function GlobalConfigRuntimeCards({
                     description="关闭后将在支持的系统沙箱（如 AppContainer / Bubblewrap）中断开子进程网络访问"
                     checked={cfg.sandboxNetwork !== "deny"}
                     onChange={(v) => updateField("sandboxNetwork", v ? "inherit" : "deny", 150)}
+                    className="py-3 first:pt-0.5 last:pb-0.5"
                   />
                 )}
               </>
@@ -313,6 +315,7 @@ export function GlobalConfigRuntimeCards({
               description="AI 修改工作区文件前自动拍摄轻量快照以便一键回滚（自动跳过 >5 MiB 大文件，单工作区保留 30 条）"
               checked={cfg.autoCheckpoints ?? false}
               onChange={(v) => updateField("autoCheckpoints", v, 150)}
+              className="py-3 first:pt-0.5 last:pb-0.5"
             />
           </div>
           {sandbox.visible && strictSandboxOn && !sandbox.ready && (

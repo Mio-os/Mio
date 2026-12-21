@@ -18,6 +18,8 @@ const SHARED_SUBPATH_RE = /from\s+["']@\/shared\/[^"']+["']/;
 const LEGACY_CLS_RE =
   /\b(?:PRIMARY_BTN_CLS|GHOST_BTN_CLS|DANGER_BTN_CLS|DANGER_SOLID_BTN_CLS|FIELD_CLS)\b/;
 const RAW_NATIVE_SELECT_RE = /<select(?:\s|>)/;
+const BARE_VAR_FONT_SIZE_RE =
+  /\btext-\[var\(--mio-(?:text-(?:2xs|xs|sm|base|md|lg|xl)|chat-font-size)\)\]/;
 const RAW_SLOT_CLASS_RE = /(?<!var\(--)\bmio-slot-(?:panel|card|float|inset|assistant-bubble|user-bubble|pill|thinking|code-block)\b/;
 const WHOLE_STORE_RE = /\buse[A-Z][A-Za-z]+Store\s*\(\s*\)/;
 const HARDCODED_ASSET_PATH_RE = /["'`]\/(?:icons|pet_packs)\//;
@@ -261,9 +263,10 @@ function walk(dir) {
     if (!rel.startsWith("shared/") && SHARED_SUBPATH_RE.test(code)) {
       results.sharedBarrelLeaks.push(rel);
     }
-    // 14. 外部模块禁止绕过标准派发组件手写旧 *_CLS 常量、裸 mio-slot-* 类名，且全仓禁止原生 <select>
+    // 14. 外部模块禁止绕过标准派发组件手写旧 *_CLS 常量、裸 mio-slot-* 类名；全仓禁止原生 <select> 与不带 length: 的 Tailwind v4 字号变量
     if (
       RAW_NATIVE_SELECT_RE.test(code) ||
+      BARE_VAR_FONT_SIZE_RE.test(code) ||
       (!rel.startsWith("designsystem/") && (LEGACY_CLS_RE.test(code) || RAW_SLOT_CLASS_RE.test(code)))
     ) {
       results.legacyDispatchLeaks.push(rel);

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ModelInfo, SessionConfig } from "@/api/types";
-import { Select } from "@/designsystem";
+import { Badge, Button, Select, SettingRow, StatusBanner, SwitchRow, TextInput } from "@/designsystem";
 import { ComposerBar } from "@/features/chat/composer/ComposerBar";
 import { ListAnchorProvider } from "@/features/chat/timeline/ListAnchorContext";
 import { MessageBubble } from "@/features/chat/timeline/MessageBubble";
@@ -254,5 +254,35 @@ describe("方案 A+C 自定义 Select、模型图标去双层底盘与全局配�
       expect(mockClient.updateGlobalConfig).toHaveBeenCalled();
       expect(savedCfg.chatModelId).toBe("m-claude");
     });
+  });
+
+  it("Tailwind v4 字号变量防呆：SettingRow / SwitchRow / Badge / Button / TextInput / StatusBanner 统一携带 length: 前缀且字阶一致", () => {
+    const { container } = render(
+      <div>
+        <SettingRow label="设置行标题" description="设置行说明">
+          <TextInput aria-label="输入框" defaultValue="abc" />
+        </SettingRow>
+        <SwitchRow label="开关行标题" description="开关行说明" checked={false} onChange={vi.fn()} />
+        <Badge size="sm">状态徽标</Badge>
+        <Button size="md">确定</Button>
+        <StatusBanner notice="提示横幅" />
+      </div>,
+    );
+
+    const html = container.innerHTML;
+    // 反例：绝不能出现无 length: 前缀的 text-[var(--mio-text-*)]（Tailwind v4 会误编译为 color: 导致掉回 16px）
+    expect(html).not.toMatch(/text-\[var\(--mio-text-(?:2xs|xs|sm|base|md|lg|xl)\)\]/);
+
+    // 正例：SettingRow 与 SwitchRow 标题/说明严格对齐同一字阶 Token
+    expect(screen.getByText("设置行标题").className).toContain("text-[length:var(--mio-text-base)]");
+    expect(screen.getByText("开关行标题").className).toContain("text-[length:var(--mio-text-base)]");
+    expect(screen.getByText("设置行说明").className).toContain("text-[length:var(--mio-text-xs)]");
+    expect(screen.getByText("开关行说明").className).toContain("text-[length:var(--mio-text-xs)]");
+    expect(screen.getByText("状态徽标").className).toContain("text-[length:var(--mio-text-xs)]");
+    expect(screen.getByRole("button", { name: "确定" }).className).toContain(
+      "text-[length:var(--mio-text-sm)]",
+    );
+    expect(screen.getByLabelText("输入框").className).toContain("text-[length:var(--mio-text-base)]");
+    expect(screen.getByRole("status").className).toContain("text-[length:var(--mio-text-sm)]");
   });
 });
