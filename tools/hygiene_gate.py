@@ -44,6 +44,9 @@ Prevents recurring small detail regressions across Rust & Kotlin:
        (`WebGrabSsrfGuard.checkUrl(...)` or `InetAddress.getAllByName(...)`), which throws
        `NetworkOnMainThreadException` and breaks redirects; use zero-DNS `WebGrabSsrfGuard.checkUrlLexical(...)`
        on the main thread and run full DNS resolution in background `shouldInterceptRequest`.
+  H17. Kotlin production code must NOT call `File.deleteRecursively()` (follows symlinks and Windows NTFS
+       junctions outside the target tree; use `com.mine.mio.core.model.deleteTreeNoFollow` or
+       `FileOps.deleteTreeNoFollow`).
 """
 
 from __future__ import annotations

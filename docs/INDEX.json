@@ -1,127 +1,270 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "canonicalDocs": [
     {
-      "path": "docs/architecture/system-overview.md",
-      "domain": "系统总览与运行时主线",
-      "codePrefixes": [
-        "core-rs/crates/mio-agent",
-        "core-rs/crates/mio-kernel",
-        "core-rs/crates/mio-ffi",
-        "core/domain",
-        "core/remote",
-        "feature/chat",
-        "desktop/src/store"
-      ]
-    },
-    {
-      "path": "docs/architecture/agent-loop-and-harness.md",
-      "domain": "Agent 执行循环与 Harness 架构",
-      "codePrefixes": [
-        "core-rs/crates/mio-agent",
-        "core-rs/crates/mio-kernel/src/runner",
-        "core-rs/crates/mio-kernel/src/actor.rs",
-        "core-rs/crates/mio-kernel/src/workspace_hooks.rs",
-        "core/domain/src/main/java/com/mine/mio/core/domain/harness",
-        "core/domain/src/main/java/com/mine/mio/core/domain/lifecycle"
-      ]
-    },
-    {
-      "path": "docs/architecture/permissions-and-safety.md",
-      "domain": "权限控制、审批流与零信任安全围栏",
-      "codePrefixes": [
-        "core-rs/crates/mio-tools/src/interaction.rs",
-        "core-rs/crates/mio-tools/src/sandbox.rs",
-        "core-rs/crates/mio-db/src/cipher.rs",
-        "core-rs/crates/mio-server/src/auth.rs",
-        "core-rs/crates/mio-server/src/web_auth.rs",
-        "core/tools/src/main/java/com/mine/mio/core/tools/permission"
-      ]
-    },
-    {
-      "path": "docs/architecture/tools-pipeline-and-builtins.md",
-      "domain": "工具管线、渐进披露与内置工具生态",
-      "codePrefixes": [
-        "core-rs/crates/mio-tools",
-        "core-rs/crates/mio-kernel/src/tool_spills.rs",
-        "core-rs/crates/mio-kernel/src/appconfig_tools.rs",
-        "core-rs/crates/mio-kernel/src/code_mode_tool.rs",
-        "core/tools",
-        "core/browser-core",
-        "core/device"
-      ]
-    },
-    {
-      "path": "docs/architecture/tool-execution-semantics.md",
-      "domain": "工具执行语义、生命周期状态机与可观测性总契约",
+      "path": "docs/tools/README.md",
+      "domain": "工具模块总览、格式规范、前后台占用模型与 97 工具总目录",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/descriptors.rs",
-        "core-rs/crates/mio-tools/src/process.rs",
-        "core-rs/crates/mio-agent/src/stream_applier.rs",
-        "core-rs/crates/mio-agent/src/inbox.rs",
+        "core-rs/crates/mio-tools/src/registry.rs",
+        "core-rs/crates/mio-kernel/src/bootstrap.rs"
+      ]
+    },
+    {
+      "path": "docs/tools/execution-semantics.md",
+      "domain": "工具执行语义、十态生命周期与后台回执总线",
+      "codePrefixes": [
+        "core-rs/crates/mio-tools/src/descriptors.rs",
+        "core-rs/crates/mio-tools/src/reveal.rs",
         "core-rs/crates/mio-model/src/chat.rs",
         "core-rs/crates/mio-model/src/part_patch.rs",
+        "core-rs/crates/mio-agent/src/stream_applier.rs",
+        "core-rs/crates/mio-agent/src/inbox.rs",
+        "core-rs/crates/mio-kernel/src/runner",
+        "core-rs/crates/mio-kernel/src/bg_receipts.rs",
+        "core-rs/crates/mio-kernel/src/tool_spills.rs"
+      ]
+    },
+    {
+      "path": "docs/tools/workenv-and-shell.md",
+      "domain": "工作环境（11 workenv_*）与后台作业（3 job_*）工具详解",
+      "codePrefixes": [
+        "core-rs/crates/mio-tools/src/workenv_files.rs",
+        "core-rs/crates/mio-tools/src/search_tools.rs",
+        "core-rs/crates/mio-tools/src/patch_parser.rs",
+        "core-rs/crates/mio-tools/src/shell_tools.rs",
+        "core-rs/crates/mio-tools/src/process.rs",
+        "core-rs/crates/mio-kernel/src/job_goal_tools.rs"
+      ]
+    },
+    {
+      "path": "docs/tools/agent-and-session.md",
+      "domain": "子代理、会话、无损上下文、提问、目标、清单、定时、技能与应用配置工具（27 件）",
+      "codePrefixes": [
+        "core-rs/crates/mio-kernel/src/agent_tools.rs",
+        "core-rs/crates/mio-kernel/src/code_mode_tool.rs",
+        "core-rs/crates/mio-kernel/src/context_view_tools.rs",
+        "core-rs/crates/mio-kernel/src/job_goal_tools.rs",
+        "core-rs/crates/mio-kernel/src/schedule_tools.rs",
+        "core-rs/crates/mio-kernel/src/appconfig_tools.rs",
+        "core-rs/crates/mio-tools/src/skill_tools.rs",
+        "core-rs/crates/mio-tools/src/interaction.rs",
+        "core-rs/crates/mio-tools/src/present_tool.rs",
+        "core-rs/crates/mio-tools/src/todo_store.rs"
+      ]
+    },
+    {
+      "path": "docs/tools/browser-and-device.md",
+      "domain": "浏览器自动化（12 件）与设备控制（21 件）工具详解",
+      "codePrefixes": [
+        "core-rs/crates/mio-tools/src/browser_tools.rs",
+        "core-rs/crates/mio-tools/src/browser_action_tools.rs",
+        "core-rs/crates/mio-tools/src/device.rs",
+        "core-rs/crates/mio-tools/src/device_tools.rs",
+        "core-rs/crates/mio-tools/src/device_extra_tools.rs",
+        "core-rs/platforms/desktop",
+        "core-rs/platforms/windows",
+        "core-rs/platforms/android"
+      ]
+    },
+    {
+      "path": "docs/tools/web-knowledge-media.md",
+      "domain": "联网搜索/抓取（13 件）、知识库（1 件）、记忆（4 件）与图像/视频创作（5 件）工具",
+      "codePrefixes": [
+        "core-rs/crates/mio-tools/src/web_search.rs",
+        "core-rs/crates/mio-tools/src/web_grab.rs",
+        "core-rs/crates/mio-tools/src/google_tools.rs",
+        "core-rs/crates/mio-tools/src/vertical_search_tools.rs",
+        "core-rs/crates/mio-knowledge/src/tools.rs",
+        "core-rs/crates/mio-kernel/src/creation_tools.rs",
+        "core-rs/crates/mio-kernel/src/video_vercel_tools.rs"
+      ]
+    },
+    {
+      "path": "docs/tools/external-and-ui.md",
+      "domain": "外部 MCP/插件工具差异与双端工具卡片、审批、A2UI、MCP Apps 与 Plugin UI",
+      "codePrefixes": [
+        "core-rs/crates/mio-kernel/src/runner/ext_tools.rs",
+        "client/contentui",
+        "client/websandbox",
+        "feature/chat",
+        "desktop/src/features/chat"
+      ]
+    },
+    {
+      "path": "docs/api/README.md",
+      "domain": "API 模块总览：279 路径 / 324 端点与跨模块多逻辑导航",
+      "codePrefixes": [
+        "core-rs/crates/mio-server/src/routes/mod.rs",
+        "core-rs/crates/mio-server/src/lib.rs"
+      ]
+    },
+    {
+      "path": "docs/api/protocol-and-events.md",
+      "domain": "Client-Server 线协议、16 种 SSE 事件、6 种 PartPatch、鉴权与 Sidecar/CLI 规范",
+      "codePrefixes": [
+        "core-rs/crates/mio-model/src/protocol.rs",
+        "core-rs/crates/mio-model/src/part_patch.rs",
+        "core-rs/crates/mio-server/src/auth.rs",
+        "core-rs/crates/mio-server/src/web_auth.rs",
+        "core-rs/crates/mio-server/src/event_bus.rs",
+        "core-rs/crates/mio-server/src/main.rs"
+      ]
+    },
+    {
+      "path": "docs/api/core-and-config.md",
+      "domain": "探活/SSE、Web 鉴权、服务商/模型/助手、全局配置、预设/正则与用户资料（45 端点）",
+      "codePrefixes": [
+        "core-rs/crates/mio-server/src/routes/core.rs",
+        "core-rs/crates/mio-server/src/routes/sync.rs",
+        "core-rs/crates/mio-server/src/routes/assets.rs",
+        "core-rs/crates/mio-server/src/web_auth.rs"
+      ]
+    },
+    {
+      "path": "docs/api/sessions-and-runtime.md",
+      "domain": "会话树、发送 10 阶段执行链、7 层级联删除与运行时控制（66 端点）",
+      "codePrefixes": [
+        "core-rs/crates/mio-server/src/routes/sessions.rs",
+        "core-rs/crates/mio-server/src/routes/runtime.rs",
+        "core-rs/crates/mio-server/src/routes/sync.rs"
+      ]
+    },
+    {
+      "path": "docs/api/workenv-and-extensions.md",
+      "domain": "工作区/工作环境、宿主机 FS、PRoot、技能、MCP、插件、工具目录、自动化与 Debug（119 端点）",
+      "codePrefixes": [
+        "core-rs/crates/mio-server/src/routes/workenv.rs",
+        "core-rs/crates/mio-server/src/routes/workenvs_full.rs",
+        "core-rs/crates/mio-server/src/routes/host_fs.rs",
+        "core-rs/crates/mio-server/src/routes/mcp_runtime.rs",
+        "core-rs/crates/mio-server/src/routes/plugins.rs",
+        "core-rs/crates/mio-server/src/routes/automations.rs",
+        "core-rs/crates/mio-server/src/routes/debug_harness.rs"
+      ]
+    },
+    {
+      "path": "docs/api/knowledge-media-and-ops.md",
+      "domain": "知识库、记忆、语音/创作/ComfyUI/视频、媒体/R2、文件、ZIP v3 备份与 Flow 可观测（93 端点）",
+      "codePrefixes": [
+        "core-rs/crates/mio-server/src/routes/knowledge_memory.rs",
+        "core-rs/crates/mio-server/src/routes/creation.rs",
+        "core-rs/crates/mio-server/src/routes/files.rs",
+        "core-rs/crates/mio-server/src/routes/ops_backup.rs",
+        "core-rs/crates/mio-server/src/routes/ops.rs",
+        "core-rs/crates/mio-server/src/routes/observability.rs"
+      ]
+    },
+    {
+      "path": "docs/plugins/README.md",
+      "domain": "插件、生命周期钩子、统一技能与 MCP 扩展生态总览",
+      "codePrefixes": [
+        "core-rs/crates/mio-plugin",
+        "examples/plugins"
+      ]
+    },
+    {
+      "path": "docs/plugins/sdk-and-permissions.md",
+      "domain": "Agent Plugins 1.0.0 SDK（30 命名空间 / 107 mio.* API / 53 权限）与 QuickJS/Daemon 运行时",
+      "codePrefixes": [
+        "core-rs/crates/mio-plugin/src/manifest.rs",
+        "core-rs/crates/mio-plugin/src/quickjs_engine.rs",
+        "core-rs/crates/mio-plugin/src/host_bridge.rs",
+        "core-rs/crates/mio-plugin/src/daemon.rs",
+        "examples/plugins"
+      ]
+    },
+    {
+      "path": "docs/plugins/hooks-and-skills.md",
+      "domain": "28 种 HookEvent（16 活跃 / 12 未发射）、.mio/hooks.json 与统一 SKILL.md",
+      "codePrefixes": [
+        "core-rs/crates/mio-agent/src/hooks.rs",
+        "core-rs/crates/mio-kernel/src/workspace_hooks.rs",
+        "core-rs/crates/mio-kernel/src/unified_skills.rs",
+        "feature/skill"
+      ]
+    },
+    {
+      "path": "docs/plugins/mcp-runtime.md",
+      "domain": "MCP 4 传输状态机、OAuth 2.1、Tasks/UI/Skills 扩展与安全边界",
+      "codePrefixes": [
+        "core-rs/crates/mio-tools/src/mcp.rs",
+        "core-rs/crates/mio-tools/src/mcp_transport.rs",
+        "core-rs/crates/mio-kernel/src/mcp_oauth.rs",
+        "core-rs/crates/mio-kernel/src/mcp_runtime.rs",
+        "core-rs/crates/mio-server/src/routes/mcp_runtime.rs"
+      ]
+    },
+    {
+      "path": "docs/core/README.md",
+      "domain": "Rust 无头真核内部子系统模块总览",
+      "codePrefixes": [
+        "core-rs/Cargo.toml",
+        "core-rs/crates/mio-kernel/src/lib.rs"
+      ]
+    },
+    {
+      "path": "docs/core/agent-loop-and-harness.md",
+      "domain": "SessionActor、AgentLoop、DoomLoopDetector、双轨收件箱与崩溃恢复",
+      "codePrefixes": [
+        "core-rs/crates/mio-agent",
+        "core-rs/crates/mio-kernel/src/actor.rs",
         "core-rs/crates/mio-kernel/src/runner"
       ]
     },
     {
-      "path": "docs/architecture/workspace-and-workenv.md",
-      "domain": "工作区、工作环境与 OS 级沙箱",
+      "path": "docs/core/llm-and-multimodal.md",
+      "domain": "LLM 5 协议流式解码、DialectProfile 4 级合并、NativeState 与多模态",
       "codePrefixes": [
-        "core-rs/crates/mio-tools",
-        "core-rs/platforms",
-        "core/workenv",
-        "platform/android/workenv-android",
-        "feature/workenv",
-        "desktop/src/features/workenv"
+        "core-rs/crates/mio-llm"
       ]
     },
     {
-      "path": "docs/architecture/llm-and-multimodal.md",
-      "domain": "LLM 协议适配、流式解析与多模态/语音通道",
-      "codePrefixes": [
-        "core-rs/crates/mio-llm",
-        "core-rs/crates/mio-kernel/src/creation.rs",
-        "core-rs/crates/mio-kernel/src/r2_media.rs",
-        "core/comfy"
-      ]
-    },
-    {
-      "path": "docs/architecture/prompt-and-context-engine.md",
-      "domain": "提示词组装、宏/正则管线与三层上下文漏斗",
+      "path": "docs/core/prompt-and-context-engine.md",
+      "domain": "提示词 8 阶段组装、Macros 2.0/正则、无损视图与 162K 三层漏斗",
       "codePrefixes": [
         "core-rs/crates/mio-prompt",
         "core-rs/crates/mio-kernel/src/compressor.rs",
-        "core/domain/src/main/java/com/mine/mio/core/domain/prompt",
-        "core/domain/src/main/java/com/mine/mio/core/domain/task",
-        "core/domain/src/main/java/com/mine/mio/core/domain/toolloop"
+        "core-rs/crates/mio-kernel/src/context_view_tools.rs"
       ]
     },
     {
-      "path": "docs/architecture/session-timeline-and-events.md",
-      "domain": "会话树、单轨时间线、SSE 事件总线与可观测性",
+      "path": "docs/core/workspace-and-workenv.md",
+      "domain": "工作区/工作环境解耦、PlatformAdapters 9 Trait、5 平台 OS 沙箱与 Shadow-Git",
       "codePrefixes": [
-        "core-rs/crates/mio-session",
-        "core-rs/crates/mio-server/src/event_bus.rs",
-        "core-rs/crates/mio-model/src/part_patch.rs",
-        "core/server-api",
-        "core/remote"
+        "core-rs/crates/mio-tools/src/sandbox.rs",
+        "core-rs/crates/mio-tools/src/worktree.rs",
+        "core-rs/crates/mio-tools/src/patch_git.rs",
+        "core-rs/platforms",
+        "platform/android/workenv-android"
       ]
     },
     {
-      "path": "docs/architecture/subagents-and-automation.md",
-      "domain": "子代理编排、长期目标与后台自动化调度",
+      "path": "docs/core/permissions-and-safety.md",
+      "domain": "权限裁决真值表、两步提权、Shell 前缀拦截、SSRF 与 enc:v1: 加密",
+      "codePrefixes": [
+        "core-rs/crates/mio-tools/src/policy.rs",
+        "core-rs/crates/mio-llm/src/ssrf.rs",
+        "core-rs/crates/mio-plugin/src/ssrf.rs",
+        "core-rs/crates/mio-db/src/cipher.rs",
+        "core-rs/crates/mio-kernel/src/appconfig_validate.rs"
+      ]
+    },
+    {
+      "path": "docs/core/subagents-and-automation.md",
+      "domain": "子代理持久化与停滞监控、GoalStore 四态机与自动化 7 触发器",
       "codePrefixes": [
         "core-rs/crates/mio-kernel/src/subagent.rs",
+        "core-rs/crates/mio-kernel/src/subagent_stall.rs",
         "core-rs/crates/mio-kernel/src/kernel_subagent_ops.rs",
-        "core-rs/crates/mio-kernel/src/automation.rs",
         "core-rs/crates/mio-kernel/src/job_goal_tools.rs",
+        "core-rs/crates/mio-kernel/src/automation.rs",
         "feature/automation"
       ]
     },
     {
-      "path": "docs/architecture/knowledge-and-memory.md",
-      "domain": "知识库（RAG）与两层长期记忆系统",
+      "path": "docs/core/knowledge-and-memory.md",
+      "domain": "知识库 FTS5 + 精确流式余弦混合检索与双层 memory.db 记忆系统",
       "codePrefixes": [
         "core-rs/crates/mio-knowledge",
         "core-rs/crates/mio-kernel/src/knowledge_ops.rs",
@@ -131,110 +274,114 @@
       ]
     },
     {
-      "path": "docs/architecture/plugins-and-skills.md",
-      "domain": "插件、技能与 MCP 扩展体系",
-      "codePrefixes": [
-        "core-rs/crates/mio-plugin",
-        "core/plugin",
-        "feature/skill",
-        "examples/plugins"
-      ]
-    },
-    {
-      "path": "docs/architecture/storage-and-multi-node.md",
-      "domain": "存储基线、一致备份与多节点隔离架构",
+      "path": "docs/core/storage-and-multi-node.md",
+      "domain": "三库 26 表 239 列存储基线、128 KiB 外部 Blob、ZIP v3 备份与多节点隔离",
       "codePrefixes": [
         "core-rs/crates/mio-db",
-        "core-rs/crates/mio-knowledge",
+        "core-rs/crates/mio-session",
         "core/remote"
       ]
     },
     {
-      "path": "docs/architecture/chat-render-and-turn-ui.md",
-      "domain": "主聊天渲染、回合展示与极端长文虚拟化（按功能文件簇映射）",
+      "path": "docs/core/creation-media-and-voice.md",
+      "domain": "ComfyUI 节点图编译、视频异步 Worker、R2 媒体与 6 ASR / 11 TTS 语音",
       "codePrefixes": [
+        "core-rs/crates/mio-kernel/src/creation.rs",
+        "core-rs/crates/mio-kernel/src/creation_workers.rs",
+        "core-rs/crates/mio-kernel/src/creation_video_worker.rs",
+        "core-rs/crates/mio-kernel/src/r2_media.rs",
+        "core-rs/crates/mio-kernel/src/media_resolve.rs",
+        "core-rs/crates/mio-llm/src/voice_asr.rs",
+        "core-rs/crates/mio-llm/src/voice_tts.rs",
+        "platform/android/audio"
+      ]
+    },
+    {
+      "path": "docs/core/observability-and-eval.md",
+      "domain": "FlowHub 12×7×34 实时拓扑、JSONL 轨迹、NetworkLogRing 与 mio-eval",
+      "codePrefixes": [
+        "core-rs/crates/mio-model/src/flow.rs",
+        "core-rs/crates/mio-session/src/flow_hub.rs",
+        "core-rs/crates/mio-session/src/network_log.rs",
+        "core-rs/crates/mio-session/src/eval.rs",
+        "core-rs/crates/mio-server/src/bin/mio_eval.rs"
+      ]
+    },
+    {
+      "path": "docs/clients/README.md",
+      "domain": "Android、Desktop（Tauri 2）与 Web 外壳客户端架构总览",
+      "codePrefixes": [
+        "app",
+        "client",
+        "feature",
+        "desktop/src"
+      ]
+    },
+    {
+      "path": "docs/clients/parity-matrix.md",
+      "domain": "Desktop/Web 与 Android 全功能、19 能力门控与渲染对齐差异矩阵",
+      "codePrefixes": [
+        "desktop/src/api/capabilities.ts",
+        "desktop/src/features",
+        "feature"
+      ]
+    },
+    {
+      "path": "docs/clients/chat-render-and-playout.md",
+      "domain": "主聊天渲染引擎、平滑出字、AST 编译与 .mdpack v5、WebView 沙箱与滚动锚定",
+      "codePrefixes": [
+        "client/renderengine",
+        "client/highlight",
         "client/contentui",
+        "client/websandbox",
         "feature/chat",
         "desktop/src/features/chat",
         "desktop/src/shared/render"
       ]
     },
     {
-      "path": "docs/architecture/appearance-shell-and-web-auth.md",
-      "domain": "三层外观引擎、双端外壳、桌宠与 Web 锁屏鉴权（按功能文件簇映射）",
+      "path": "docs/clients/android-host-and-jni.md",
+      "domain": "Android 53 Gradle 模块、冷启、BackendRouter、9 域 JNI 桥、远端层与流体云",
       "codePrefixes": [
-        "client/designsystem",
-        "desktop/src/designsystem",
-        "desktop/src/shell",
-        "core-rs/crates/mio-server/src/web_auth.rs",
-        "core-rs/crates/mio-server/src/web_static.rs",
-        "feature/pets"
-      ]
-    },
-    {
-      "path": "docs/architecture/android-jni-and-client-remote.md",
-      "domain": "Android 同进程 Rust JNI 桥接与双端远端同步层（按功能文件簇映射）",
-      "codePrefixes": [
+        "app/src/main/java/com/mine/mio",
         "core-rs/crates/mio-ffi",
         "core-rs/platforms/android",
         "platform/android/rustcore",
         "core/remote",
-        "desktop/src/api",
-        "desktop/src/store"
+        "core/domain"
       ]
     },
     {
-      "path": "docs/architecture/creation-media-and-voice.md",
-      "domain": "多模态创作、媒体存储与语音链路（按功能文件簇映射）",
+      "path": "docs/clients/android-appearance-and-platform.md",
+      "domain": "Android 3 层主题与 3 模玻璃 GPU 管线、编辑器、无障碍/虚拟副屏与桌宠",
       "codePrefixes": [
-        "core-rs/crates/mio-kernel/src/creation.rs",
-        "core-rs/crates/mio-kernel/src/media_resolve.rs",
-        "core-rs/crates/mio-llm/src/voice_asr.rs",
-        "core-rs/crates/mio-llm/src/voice_tts.rs",
-        "platform/android/audio",
-        "feature/creation",
-        "desktop/src/features/creation"
+        "client/designsystem",
+        "client/editor",
+        "client/comfyeditor",
+        "client/mediaview",
+        "client/pets-core",
+        "platform/android/browser",
+        "platform/android/mobile",
+        "feature/pets"
       ]
     },
     {
-      "path": "docs/architecture/desktop-shell-and-stores.md",
-      "domain": "桌面端外壳、Zustand 状态簇与 20 项架构门禁（按功能文件簇映射）",
+      "path": "docs/clients/desktop-shell-and-stores.md",
+      "domain": "Desktop/Web（Tauri 2 + React）19 IPC、窗口 ACL、Sidecar、22 Store 与 Web 鉴权",
       "codePrefixes": [
         "desktop/src-tauri/src",
         "desktop/src/shell",
         "desktop/src/store",
-        "desktop/src/features",
+        "desktop/src/api",
+        "desktop/src/designsystem",
         "desktop/scripts"
       ]
     },
     {
-      "path": "docs/architecture/android-feature-modules-and-di.md",
-      "domain": "Android 应用壳、共享客户端组件与 25 个自治业务模块（按功能文件簇映射）",
-      "codePrefixes": [
-        "app/src/main/java/com/mine/mio",
-        "client",
-        "feature",
-        "platform/android"
-      ]
-    },
-    {
-      "path": "docs/architecture/browser-device-and-pets.md",
-      "domain": "宿主机浏览器、设备自动化与双宿主桌宠运行时（按功能文件簇映射）",
-      "codePrefixes": [
-        "core-rs/platforms/desktop",
-        "core-rs/platforms/windows",
-        "core-rs/platforms/android",
-        "platform/android/browser",
-        "platform/android/mobile",
-        "client/pets-core",
-        "feature/pets",
-        "desktop/src/features/pets"
-      ]
-    },
-    {
       "path": "docs/specs/api-and-protocol.md",
-      "domain": "Client-Server 协议与 API 契约",
+      "domain": "Client-Server 线协议与机器契约锚点",
       "codePrefixes": [
+        "docs/specs/contracts.json",
         "core-rs/crates/mio-model",
         "core-rs/crates/mio-server",
         "core/server-api",
@@ -246,14 +393,23 @@
       "path": "docs/specs/agent-limits.md",
       "domain": "Agent 运行限制、上下文漏斗与物理安全底座契约",
       "codePrefixes": [
+        "docs/specs/contracts.json",
         "core-rs/crates/mio-agent",
         "core-rs/crates/mio-kernel",
         "core-rs/crates/mio-tools",
         "core-rs/crates/mio-llm",
         "core-rs/crates/mio-plugin",
         "core-rs/crates/mio-knowledge",
-        "core-rs/crates/mio-session",
-        "core/tools"
+        "core-rs/crates/mio-session"
+      ]
+    },
+    {
+      "path": "docs/specs/provider-catalog-and-dialects.md",
+      "domain": "单源提供商词典（provider_catalog.json）与方言预设",
+      "codePrefixes": [
+        "docs/specs/provider_catalog.json",
+        "core-rs/crates/mio-llm",
+        "desktop/src/api/generated"
       ]
     },
     {

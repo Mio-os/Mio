@@ -1,6 +1,6 @@
 # 标准开发与质量工程手册（Engineering Standards Playbook）
 
-> **状态**：CANONICAL · **最后核对**：2026-12-15 · **覆盖范围**：全仓（Rust / JVM / Android / Desktop）
+> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：全仓（Rust / Android / Desktop / Web）
 
 本手册是 Mio 跨会话、跨端开发与防细节回归的**永久执行标准**，吸收行业工程实践（Google SRE / Stripe Contract-First / Jane Street 类型防呆 / OpenAI *Harness Engineering*），将“避免低级错误”从**靠人/AI 记忆**升级为**编译期 + 机械门禁 + 真边界测试**三道物理防线。
 
@@ -40,7 +40,7 @@
 
 | 层级 | 职责与标准 | 权威落点 |
 |---|---|---|
-| **L1 静态与契约门禁（秒级）** | 目录/断链、三端能力/作用域/错误码/限值/DTO 字段/SQLite 表与列、反静默吞错、行数硬门、桌面 18 项架构门禁 | [tools/check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [tools/hygiene_gate.py](../../tools/hygiene_gate.py) · [desktop/scripts/check-gates.mjs](../../desktop/scripts/check-gates.mjs) |
+| **L1 静态与契约门禁（秒级）** | 目录/断链、三端能力/作用域/错误码/限值/DTO 字段/SQLite 表与列、17 条 `hygieneGate`(H1–H17)、行数硬门、桌面 **21 项**架构门禁 | [tools/check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) · [tools/hygiene_gate.py](../../tools/hygiene_gate.py) · [desktop/scripts/check-gates.mjs](../../desktop/scripts/check-gates.mjs) |
 | **L2 单元测试 + 属性模糊测试（PBT）** | 常规行为 + 对高危底座（路径越界、配置 `null` 归一化、Spill/压缩/旧图逐出）用固定种子随机轰炸 500+ 组脏输入 | `core-rs/crates/*` 单测 · `core/*/src/test/` |
 | **L3 黄金快照测试（Golden）** | 对真实运行期 `PRAGMA table_info` 锁死 19 张 `mio.db` 表的列名、类型、`notnull` 与主键 | [docs/specs/sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) · `core-rs/crates/mio-db/src/schema.rs` |
 | **L4 零 Mock 真实边界互测** | 拉起本机**最新编译**的真实 `mio-server-rs`，测 Kotlin 严格解码、桌面端 Sidecar CRUD、父子代理 `FULL` 权限真实写文件、真实 Chrome CDP | [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) · [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) · [real_chrome_cdp_e2e.rs](../../core-rs/crates/mio-server/tests/real_chrome_cdp_e2e.rs) |
@@ -66,5 +66,5 @@
 - **每次提交自动秒级拦截**：
   1. 强制运行 `python tools/check_docs_and_contracts.py`（`docGate` + `contractGate` + `hygieneGate`）；
   2. 对本次暂存的 `.kt` / `.rs` / `.ts` / `.tsx` / `.css` 秒级校验硬行数红线（600 / 800）、超 85% 阈值（510 / 680）提前黄灯提醒，并拦截敏感/缓存路径（`keystore/`、`__pycache__/`、`*.pyc`、`*.tsbuildinfo`）；
-  3. 凡改动 `tools/` 自动运行 [tools/test_gates.py](../../tools/test_gates.py) 门禁正反例自测；凡改动 `desktop/src/` 自动运行 `node desktop/scripts/check-gates.mjs`（18 项架构门禁）。
+  3. 凡改动 `tools/` 自动运行 [tools/test_gates.py](../../tools/test_gates.py) 门禁正反例自测；凡改动 `desktop/src/` 自动运行 `node desktop/scripts/check-gates.mjs`（**21 项**架构门禁）。
 - **发包防旧包红线**：构建 Windows 便携包（[build-portable.ps1](../../desktop/scripts/build-portable.ps1)）与 Android 16KB `.so`（[build-android-so.ps1](../../core-rs/scripts/build-android-so.ps1)）时自动校验并写入 Git Commit 戳，拒绝静默打包过期旧二进制。

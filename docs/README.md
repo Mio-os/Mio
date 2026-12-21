@@ -1,72 +1,78 @@
 # Mio 权威文档总目录（Canonical Docs）
 
-> **本目录是项目唯一现态真相源**（只记当前真实已落地状态，受 `docGate` 与 `contractGate` 机械保护）。
-> 临时草案、进行中计划与阶段性审计报告仅放 [docs/plans/](plans/README.md)，**严禁作为现态依据**。全局一页总图见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
+> **本目录是项目唯一现态真相源**（只记当前真实已落地实现与核实缺口，受 `docGate` 与 `contractGate` 机械保护）。
+> 临时草案与进行中计划仅放 [docs/plans/](plans/README.md)，**严禁作为现态依据**。全局一页总图见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
 
 ---
 
-## 1. 当前达成状态总览（快速验收表）
+## 1. 模块化目录总览（5 大业务模块 + 3 类治理目录）
 
-| 领域 | 权威文档 | 当前达成状态 |
+| 模块目录 | 总览入口 | 涵盖内容与现态规模 |
 |---|---|---|
-| **系统总览与运行时** | [system-overview.md](architecture/system-overview.md) | ✅ Rust 单核唯一真核（原 18 个 JVM 后端模块已物理退役）+ 三端 UI 全能力共集 + Android 主进程直嵌 `libmio_ffi.so` 与 Desktop Sidecar 已落地 |
-| **Agent 循环与 Harness** | [agent-loop-and-harness.md](architecture/agent-loop-and-harness.md) | ✅ Rust 无硬步数循环 + 可选上限软着陆 + DoomLoop + Steer + 钩子总线 + 恢复链已落地 |
-| **权限、审批与零信任安全** | [permissions-and-safety.md](architecture/permissions-and-safety.md) | ✅ 三档权限格（`ALWAYS_ASK` 优先于 `FULL`）+ `config_patch` 防提权 + `.mio/hooks.json` SHA-256 零信任 + 插件 `confirmHighRisk`/SSRF/白名单/密钥脱敏 + 全字段 `enc:v1:` 已落地 |
-| **工具管线与内置工具生态** | [tools-pipeline-and-builtins.md](architecture/tools-pipeline-and-builtins.md) | ✅ 25 组默认关闭 + 渐进揭示 `search_tools` + L1 32K 外置膜 + 97 内置工具已落地 |
-| **工具执行语义与可观测性** | [tool-execution-semantics.md](architecture/tool-execution-semantics.md) | ✅ 三档前台/后台占用与资源锁、`ToolCallStatus` 十态、`AppendToolArguments` 5 协议流式入参、断流 `INTERRUPTED` 留痕与后台作业异步回执回填已全端落地 |
-| **工作区、工作环境与 OS 沙箱** | [workspace-and-workenv.md](architecture/workspace-and-workenv.md) | ✅ 全平台 OS 沙箱、PRoot `rootfs/`、`HostFsBackend`、特权文件桥与 Shadow-Git 已落地 |
-| **LLM 协议、多模态与语音** | [llm-and-multimodal.md](architecture/llm-and-multimodal.md) | ✅ 5 大 LLM 线协议（含 Gemini Interactions GA + Claude 2026-10）、声明式 `DialectProfile` 与单源 `provider_catalog.json`、跨商无损 `NativeState`/`thought_signature` 回放、180s/5×（含 `529`/`x-should-retry`）重试、10→4 视觉窗口、ComfyUI Canvas 图编译与原生搜索 `SearchUpdate`、6 ASR / 11 TTS 已落地 |
-| **提示词、宏正则与上下文漏斗** | [prompt-and-context-engine.md](architecture/prompt-and-context-engine.md) | ✅ 单轨预设装配（免对 `chatHistory` 求值宏）+ 默认 `162K` 窗口（实配真实窗口不硬截断）+ 动态 `50%` 零成本 L2 观察遮蔽 / `75%` L3 摘要与按会话熔断已落地 |
-| **会话模型、SSE 与可观测性** | [session-timeline-and-events.md](architecture/session-timeline-and-events.md) | ✅ 单轨 Agent 时间线（开场白发消息前可切、发消息即锁死清废稿，重试双端截断下游、编辑原地更新）+ Blob 外置 + 单连接 SSE/32 作用域 + 6 类磁盘 Sidecar 级联清理 + 64 KiB 流式二进制/Range + `spawn_blocking` 可观测/FlowHub/`mio_eval` 已落地 |
-| **子代理、目标与自动化调度** | [subagents-and-automation.md](architecture/subagents-and-automation.md) | ✅ 真 3 层 `SUBAGENT`（12/父、24/树、异步并行扇出、Worktree RAII 异步卸载、停滞监控）+ 无顶 `Goal` + IANA DST Cron 与统一后台作业中心已落地 |
-| **知识库（RAG）与长期记忆** | [knowledge-and-memory.md](architecture/knowledge-and-memory.md) | ✅ `knowledge.db` 混合 RRF+重排 + 双层 `memory.db`（`foreign_keys = ON` + `EXTRACT_CURSOR` 对齐 + UTF-8 字节预算 + Mem0 增量提取）已落地 |
-| **插件、技能与 MCP 扩展** | [plugins-and-skills.md](architecture/plugins-and-skills.md) | ✅ Agent Plugins 1.0.0（QuickJS 常驻隔离池 + 有界队列）+ `2026-07-28` MCP Apps/Tasks/分页/连接池/OAuth + 统一技能与 SEP-2640（UI 技能页与工具页边界清晰）+ `code_exec` 失败关闭与 L1 外置已落地 |
-| **存储基线、备份与多节点隔离** | [storage-and-multi-node.md](architecture/storage-and-multi-node.md) | ✅ `mio`/`knowledge`/`memory` 三库正式 Schema + 双向流式 ZIP v3（`1 GiB`、`PRAGMA integrity_check`、回滚日志与暂停媒体任务）+ L0–L3 `NodeStorageLayout` 全收口已落地 |
-| **主聊天渲染与极端长文虚拟化** | [chat-render-and-turn-ui.md](architecture/chat-render-and-turn-ui.md) | ✅ 双端回合分组/融合气泡、Muse 正文/执行底抽屉分离、Android 5 段合批 + 树状数组虚拟化 + 表格视口裁剪、Desktop 滚动引擎与 A2UI v0.9 渲染已落地 |
-| **外观引擎、外壳与 Web 锁屏** | [appearance-shell-and-web-auth.md](architecture/appearance-shell-and-web-auth.md) | ✅ 骨相×面料×色彩三层纯函数合成、Android/Desktop 公共弹窗与双壳响应式布局、同端口 Web 静态托管 + `HttpOnly` Cookie 锁屏鉴权与桌宠外壳已落地 |
-| **Android JNI 与远端同步层** | [android-jni-and-client-remote.md](architecture/android-jni-and-client-remote.md) | ✅ `mio-ffi` 句柄表 + 7 域 JNI 反向插头桥、Android `core:remote` 多节点热切与 5 域快照防覆盖、Desktop/Web 唯一 `HttpTransport` 与 Zustand 分域状态簇已落地 |
-| **多模态创作、媒体与语音** | [creation-media-and-voice.md](architecture/creation-media-and-voice.md) | ✅ 生图/生视频/ComfyUI 后台 Worker、R2 回源与 `MediaResolver`、6 ASR / 11 TTS 及 Android 音频插头文件簇已落地 |
-| **桌面端外壳、状态簇与门禁** | [desktop-shell-and-stores.md](architecture/desktop-shell-and-stores.md) | ✅ Tauri Sidecar RAII 托管、双端响应外壳、16 业务特征域、Zustand 状态簇（含内存封顶）与 21 项架构门禁已落地 |
-| **Android 宿主、共享组件与模块** | [android-feature-modules-and-di.md](architecture/android-feature-modules-and-di.md) | ✅ `:app` 启动/DI/Nav3/保活簇、10 个 `:client:*` 共享模块、6 个 Android 原生插头与 25 个自治 `:feature:*` 模块已落地 |
-| **宿主机浏览器、设备与桌宠** | [browser-device-and-pets.md](architecture/browser-device-and-pets.md) | ✅ Desktop CDP / Android WebView 浏览器、Win32 UIA / Android 无障碍与虚拟副屏、以及双端互斥桌宠运行时文件簇已落地 |
-| **Client-Server 协议与契约** | [api-and-protocol.md](specs/api-and-protocol.md) · [contracts.json](specs/contracts.json) | ✅ 19 项节点能力、32 项 SSE `invalidate` 作用域与线协议枚举三方机器锁死 |
-| **Agent 限制与上下文漏斗契约** | [agent-limits.md](specs/agent-limits.md) | ✅ 无硬步数锁 + 可选上限软着陆 + 默认 `162K`（不截断真值）/动态 `50%`/`75%` 三层漏斗 + 极简物理安全底座 |
+| **工具系统（`docs/tools/`）** | [docs/tools/README.md](tools/README.md) | 统一工具格式、有什么/没有什么、前台/后台占用模型、`ToolCallStatus` 十态生命周期、**全部 25 组 / 97 件内置工具**逐件逻辑、外部 MCP/插件工具差异与双端 UI 渲染 |
+| **HTTP/SSE 接口（`docs/api/`）** | [docs/api/README.md](api/README.md) | **全部 279 唯一路径 / 324 个 HTTP+SSE 端点**端到端跨模块多逻辑调用链（单接口覆盖的所有下游子系统、事务/副作用、SSE 失效广播与鉴权/Sidecar/CLI 规范） |
+| **插件、钩子、技能与 MCP（`docs/plugins/`）** | [docs/plugins/README.md](plugins/README.md) | Agent Plugins 1.0.0（30 命名空间 / 107 `mio.*` API / 53 项 Tier-2/3 权限 + QuickJS/Daemon）、28 `HookEvent`（16 活跃 / 12 未发射）与 `.mio/hooks.json`、统一 `SKILL.md` 及 MCP 4 传输 / OAuth 2.1 |
+| **Rust 无头真核引擎（`docs/core/`）** | [docs/core/README.md](core/README.md) | Rust 唯一正式真核（原 JVM 后端核物理退役）10 大内部子系统：Agent 循环、5 协议 LLM、Prompt/三层漏斗（162K·50%/75%）、OS 沙箱、权限安全、子代理/目标/自动化、RAG/记忆、3 库 26 表 239 列存储、创作/语音、FlowHub 12×7×34 可观测与评测 |
+| **三端客户端外壳（`docs/clients/`）** | [docs/clients/README.md](clients/README.md) | Android（53 Gradle 模块 + 9 域 JNI 桥 + 流体云 + 3 模玻璃）与 Desktop/Web（Tauri 2 + 19 IPC + 22 Zustand Store + 21 门禁）全业务/能力/渲染对齐矩阵与深度架构 |
+| **机器契约与规范（`docs/specs/`）** | [api-and-protocol.md](specs/api-and-protocol.md) | 三方锁死契约 [contracts.json](specs/contracts.json)、单源提供商词典 [provider_catalog.json](specs/provider_catalog.json)、三库黄金列定义 [sqlite_columns_golden.json](specs/sqlite_columns_golden.json) 与 [agent-limits.md](specs/agent-limits.md) |
+| **工程与治理指南（`docs/guides/`）** | [engineering-standards.md](guides/engineering-standards.md) | 标准开发手册、踩坑防呆手册、架构边界与存储规则、UI 开发规范、构建运维手册、文档治理与防漂移规约 |
+| **架构决策录（`docs/adr/`）** | [docs/adr/README.md](adr/README.md) | 不可变重大架构决策（ADR-0001..0008，含 Rust 单核收口 ADR-0007 与工具前后台占用十态生命周期 ADR-0008） |
 
 ---
 
-## 2. 权威目录索引
+## 2. 按模块快速索引（43 篇权威文档）
 
-### 架构现态、公共逻辑层与客户端文件簇（`docs/architecture/`）
-- [系统总览与运行时主线](architecture/system-overview.md)
-- [Agent 执行循环与 Harness 架构](architecture/agent-loop-and-harness.md)
-- [权限控制、审批流与零信任安全围栏](architecture/permissions-and-safety.md)
-- [工具管线、渐进披露与内置工具生态](architecture/tools-pipeline-and-builtins.md)
-- [工具执行语义、生命周期状态机与可观测性总契约](architecture/tool-execution-semantics.md)
-- [工作区、工作环境与 OS 级沙箱](architecture/workspace-and-workenv.md)
-- [LLM 协议适配、流式解析与多模态/语音通道](architecture/llm-and-multimodal.md)
-- [提示词组装、宏/正则管线与三层上下文漏斗](architecture/prompt-and-context-engine.md)
-- [会话树、单轨时间线、SSE 事件总线与可观测性](architecture/session-timeline-and-events.md)
-- [子代理编排、长期目标与后台自动化调度](architecture/subagents-and-automation.md)
-- [知识库（RAG）与两层长期记忆系统](architecture/knowledge-and-memory.md)
-- [插件、技能与 MCP 扩展体系](architecture/plugins-and-skills.md)
-- [存储基线、一致备份与多节点隔离架构](architecture/storage-and-multi-node.md)
-- [主聊天渲染、回合展示与极端长文虚拟化（按功能文件簇映射）](architecture/chat-render-and-turn-ui.md)
-- [三层外观引擎、双端外壳、桌宠与 Web 锁屏鉴权（按功能文件簇映射）](architecture/appearance-shell-and-web-auth.md)
-- [Android 同进程 Rust JNI 桥接与双端远端同步层（按功能文件簇映射）](architecture/android-jni-and-client-remote.md)
-- [多模态创作、媒体存储与语音链路（按功能文件簇映射）](architecture/creation-media-and-voice.md)
-- [桌面端外壳、Zustand 状态簇与 21 项架构门禁（按功能文件簇映射）](architecture/desktop-shell-and-stores.md)
-- [Android 应用壳、共享客户端组件与 25 个自治业务模块（按功能文件簇映射）](architecture/android-feature-modules-and-di.md)
-- [宿主机浏览器、设备自动化与双宿主桌宠运行时（按功能文件簇映射）](architecture/browser-device-and-pets.md)
+### 2.1 工具系统（`docs/tools/` · 7 篇）
+- [工具模块总览：格式规范、前后台占用模型与 97 工具总目录](tools/README.md)
+- [工具执行语义、十态生命周期与后台回执总线](tools/execution-semantics.md)
+- [工作环境、Shell 终端、进程与作业工具（11 `workenv_*` + 3 `job_*`）](tools/workenv-and-shell.md)
+- [子代理、会话检索、无损上下文、提问、目标、清单、定时、技能与应用配置工具（27 件）](tools/agent-and-session.md)
+- [浏览器自动化（12 件）与设备控制（21 件）工具](tools/browser-and-device.md)
+- [联网搜索、知识库检索、长期记忆与图像/视频创作工具（23 件）](tools/web-knowledge-media.md)
+- [外部 MCP/插件工具准入与双端工具卡片/审批/A2UI/沙箱 UI](tools/external-and-ui.md)
 
-### 协议与机器契约（`docs/specs/`）
-- [Client-Server 协议与 API 契约](specs/api-and-protocol.md)
-- [唯一机器契约真相（contracts.json）](specs/contracts.json)
+### 2.2 HTTP/SSE 接口与多逻辑调用链（`docs/api/` · 6 篇）
+- [API 模块总览：279 路径 / 324 端点与跨模块多逻辑导航](api/README.md)
+- [线协议、16 种 SSE 事件、6 种 PartPatch、鉴权、错误码与 Sidecar/CLI 规范](api/protocol-and-events.md)
+- [核心探活、Web 锁屏、服务商/模型/助手、全局配置、预设/正则与用户资料（45 端点）](api/core-and-config.md)
+- [会话树、发送执行 10 阶段链、审批/恢复/分支、7 层级联删除与运行时控制（66 端点）](api/sessions-and-runtime.md)
+- [工作区/工作环境、宿主机 FS、PRoot、技能、MCP/OAuth、插件、工具目录、自动化与 Debug（119 端点）](api/workenv-and-extensions.md)
+- [知识库、记忆、语音/创作/ComfyUI/视频、媒体/R2、文件、ZIP v3 备份、统计清理与 Flow 可观测（93 端点）](api/knowledge-media-and-ops.md)
+
+### 2.3 插件、钩子、技能与 MCP 扩展（`docs/plugins/` · 4 篇）
+- [扩展生态模块总览](plugins/README.md)
+- [Agent Plugins 1.0.0 SDK（30 命名空间 / 107 `mio.*` API / 53 权限）与 QuickJS/Daemon 运行时](plugins/sdk-and-permissions.md)
+- [28 种生命周期钩子（16 活跃 / 12 未发射）、`.mio/hooks.json` 与统一 `SKILL.md`](plugins/hooks-and-skills.md)
+- [MCP 运行时：4 传输状态机、OAuth 2.1、Tasks/UI/Skills 扩展与安全边界](plugins/mcp-runtime.md)
+
+### 2.4 Rust 无头真核内部引擎（`docs/core/` · 11 篇）
+- [Rust 无头真核模块总览](core/README.md)
+- [Agent 循环、`SessionActor`、`DoomLoopDetector`、双轨收件箱与崩溃恢复](core/agent-loop-and-harness.md)
+- [LLM 5 协议流式解码、`DialectProfile` 4 级合并、`NativeState` 与多模态](core/llm-and-multimodal.md)
+- [提示词 8 阶段组装、Macros 2.0/正则、无损视图与 162K 动态三层漏斗](core/prompt-and-context-engine.md)
+- [工作区/工作环境解耦、`PlatformAdapters` 9 Trait、5 平台 OS 沙箱与 Shadow-Git](core/workspace-and-workenv.md)
+- [权限裁决真值表、两步提权、Shell 前缀拦截、SSRF 与 `enc:v1:` 加密](core/permissions-and-safety.md)
+- [子代理持久化与停滞监控、`GoalStore` 四态机与自动化 7 触发器](core/subagents-and-automation.md)
+- [知识库 FTS5 + 精确流式余弦混合检索与双层 `memory.db` 记忆系统](core/knowledge-and-memory.md)
+- [三库 26 表 239 列存储基线、128 KiB 外部 Blob、ZIP v3 备份与多节点隔离](core/storage-and-multi-node.md)
+- [ComfyUI 节点图编译、视频异步 Worker、R2 媒体与 6 ASR / 11 TTS 语音](core/creation-media-and-voice.md)
+- [`FlowHub` 12×7×34 实时拓扑、JSONL 轨迹、`NetworkLogRing` 与 `mio-eval`](core/observability-and-eval.md)
+
+### 2.5 三端客户端外壳（`docs/clients/` · 6 篇）
+- [客户端外壳模块总览](clients/README.md)
+- [Desktop/Web 与 Android 全功能 / 19 能力 / 渲染对齐与差异矩阵](clients/parity-matrix.md)
+- [主聊天渲染引擎、平滑出字、AST 编译与 `.mdpack` v5、WebView 沙箱与滚动锚定](clients/chat-render-and-playout.md)
+- [Android 53 Gradle 模块、冷启优化、`BackendRouter`、9 域 JNI 桥、远端层与流体云](clients/android-host-and-jni.md)
+- [Android 3 层主题与 3 模玻璃 GPU 管线、编辑器、无障碍/虚拟副屏与桌宠](clients/android-appearance-and-platform.md)
+- [Desktop/Web（Tauri 2 + React）19 IPC、窗口 ACL、Sidecar 生命周期、22 Store 与 Web 鉴权](clients/desktop-shell-and-stores.md)
+
+### 2.6 协议与机器契约（`docs/specs/` · 3 篇 + 3 JSON）
+- [Client-Server 线协议与机器契约锚点](specs/api-and-protocol.md)
 - [Agent 运行限制、上下文漏斗与物理安全底座契约](specs/agent-limits.md)
+- [单源提供商词典（`provider_catalog.json`）与方言预设](specs/provider-catalog-and-dialects.md)
+- 机器真值文件：[contracts.json](specs/contracts.json) · [provider_catalog.json](specs/provider_catalog.json) · [sqlite_columns_golden.json](specs/sqlite_columns_golden.json)
 
-### 架构决策录（`docs/adr/`）
-- [ADR 总索引（0001–0006）](adr/README.md)
-
-### 工程与治理指南（`docs/guides/`）
+### 2.7 工程与治理指南（`docs/guides/` · 6 篇）
 - [标准开发与质量工程手册](guides/engineering-standards.md)
 - [踩坑与同类防呆手册](guides/pitfalls.md)
 - [架构边界与存储规则](guides/architecture-rules.md)
@@ -74,6 +80,6 @@
 - [构建、门禁与运维手册](guides/ops-and-build.md)
 - [文档治理与防漂移规约](guides/docs-governance.md)
 
-### 非权威临时区（`docs/plans/`）
+### 2.8 架构决策录与非权威临时区
+- [ADR 总索引（0001–0008）](adr/README.md)
 - [临时计划区说明（非权威）](plans/README.md)
-- [公共逻辑层双核深度对比与行业标准评估审计报告](plans/core-logic-audit-report.md)

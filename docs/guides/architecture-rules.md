@@ -1,6 +1,6 @@
 # 架构边界与存储规则
 
-> **状态**：CANONICAL · **最后核对**：2026-12-20 · **覆盖范围**：Rust / Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：Rust / Android / Desktop
 
 本指南规定跨领地依赖红线、数据安全基线与多节点隔离约束；全局拓扑见 [ARCHITECTURE.md](../../ARCHITECTURE.md)。
 
@@ -53,7 +53,7 @@
 
 ## 4. 多节点隔离六条红线
 
-详版见 [storage-and-multi-node.md](../architecture/storage-and-multi-node.md) 与 [ADR-0005](../adr/0005-multi-node-four-tier-isolation.md)：
+详版见 [storage-and-multi-node.md](../core/storage-and-multi-node.md) 与 [ADR-0005](../adr/0005-multi-node-four-tier-isolation.md)：
 
 1. **物理单根**：节点落盘路径一律经 `NodeStorageLayout(nodeId)` 申请，删节点级联清根。
 2. **句柄切换**：非内容寻址内存缓存接入 `NodeCacheScope`，切节点销毁旧句柄、不清旧节点磁盘。

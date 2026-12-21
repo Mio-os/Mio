@@ -1,8 +1,8 @@
 # 文档治理与防漂移规约
 
-> **状态**：CANONICAL · **最后核对**：2026-12-15 · **覆盖范围**：全仓
+> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：全仓（Rust / Android / Desktop / Web）
 
-本规约参考行业通用 Monorepo（Docs-as-Code + ADR + Contract-First Gate）标准，将仓库文档严格划分为**两大物理隔离区**，并以确定性机器门禁杜绝漂移。
+本规约采用 **模块化 Diátaxis + Docs-as-Code 机械门禁**，把权威文档按清晰业务模块建文件夹管理，并以确定性门禁杜绝断链与漂移。
 
 ---
 
@@ -10,48 +10,52 @@
 
 | 类别 | 目录 | 定位 | 纪律 |
 |---|---|---|---|
-| **第一类：权威区（Canonical）** | `ARCHITECTURE.md`<br>`docs/README.md`<br>`docs/architecture/`<br>`docs/specs/`<br>`docs/adr/`<br>`docs/guides/`<br>`CHANGELOG.md` | **唯一现态真相源**——用于快速核验项目当前真实达成状态、协议契约与硬约束。 | 一律写**现在时真实已落地状态**；改代码涉及对应域必须**同提交同步更新**；受 `docGate` + `contractGate` 强制保护。 |
-| **第二类：临时区（Ephemeral）** | `docs/plans/` | 仅放进行中的临时设计草稿或大任务执行清单。 | **严禁当作现态真相源、严禁长期堆积或大量参考**；任务落地并同步进权威区后，直接删除临时计划文件（历史留 Git）。 |
+| **权威模块区（Canonical）** | `docs/tools/`（工具）<br>`docs/api/`（HTTP/SSE 接口）<br>`docs/plugins/`（插件/钩子/技能/MCP）<br>`docs/core/`（Rust 真核子系统）<br>`docs/clients/`（Android/Desktop/Web）<br>`docs/specs/`（机器契约/上限/词典）<br>`docs/guides/`（规范/门禁/运维/踩坑）<br>`docs/adr/`（不可变架构决策录） | **唯一现态真相源**。每个业务模块独立成文件夹，文件夹内必有 `README.md` 说明模块总览格式与完整目录，下挂各子域逻辑详解。 | 一律写**现在时真实代码逻辑**（含单接口跨多逻辑的完整链路与已核实缺口）；改代码涉及对应域必须**同提交同步更新**；受 `docGate` + `contractGate` 强制保护。 |
+| **临时草案区（Ephemeral）** | `docs/plans/` | 仅放进行中的临时草案。 | **严禁当作现态真相源或长期参考**；落地同步权威区后直接删除。 |
 
 ---
 
 ## 2. 权威文档写法硬标准
 
-1. **统一标准头**：`docs/{architecture,specs,guides}/*.md` 顶部 5 行内必须包含：
+1. **统一标准头**：所有权威 `.md` 文件前 6 行内必须包含：
    ```markdown
-   > **状态**：CANONICAL · **最后核对**：YYYY-MM-DD · **覆盖范围**：Rust / JVM / Android / Desktop
+   > **状态**：CANONICAL · **最后核对**：YYYY-MM-DD · **覆盖范围**：...
    ```
-2. **只写当下真实状态，不写历史考古**：已废弃方案、旧字段名、一次性排查过程一律不写入权威文档；重大决策原因只记在不可变的 `docs/adr/NNNN-*.md` 中（变更则新写 ADR 标注 `Supersedes`）。
-3. **源码锚点必须可校验**：所有相对路径代码链接必须指向真实存在的文件，由 `docGate` 自动验链，源码删改名后文档未更新直接红灯阻断。
-4. **总索引零孤儿**：`docs/{architecture,specs,guides}/` 下每篇权威文档必须登记在 [docs/README.md](../README.md) 与 [docs/INDEX.json](../INDEX.json) 中。
+2. **模块总览 + 目录双层防孤儿**：
+   - 每个模块目录（`tools`、`api`、`plugins`、`core`、`clients`）必须包含 `README.md`，在 `docs/README.md` 登记；
+   - 模块内每一篇子文档必须同时登记在该模块的 `README.md` 与全局 [docs/INDEX.json](../INDEX.json) 中，确保 0 孤儿、0 幽灵条目；
+   - `specs/` 与 `guides/` 扁平权威文档直接登记在 `docs/README.md` 与 `docs/INDEX.json`。
+3. **只写当下真实逻辑，ADR 严格不可变**：已废弃模块不留假现役说明；重大架构转向通过新增 `docs/adr/NNNN-*.md` 并标注 `Supersedes` 记录，绝不原地篡改旧 ADR 历史结论。
+4. **源码锚点可机器校验**：所有相对路径文件链接均由 `docGate` 逐条校验真实存在。
 
 ---
 
-## 3. 机器门禁（不靠口头自觉）
+## 3. 全套机器门禁清单（不靠口头自觉）
 
 每次改动核心代码或文档后，必须通过：
 
 ```powershell
 python tools/check_docs_and_contracts.py
-# 或
+python tools/test_gates.py
+# 或 Gradle 入口
 ./gradlew docGate contractGate hygieneGate
 ```
 
-- **`docGate` 校验**：
-  1. 根目录禁止复辟旧 `design/` 目录；`docs/` 顶层仅允许 `README.md`、`INDEX.json`、`architecture/`、`specs/`、`adr/`、`guides/`、`plans/`；
-  2. 每篇权威文档均带标准头部、均在 `docs/README.md` 与 `docs/INDEX.json` 登记（0 孤儿、0 幽灵条目）；
-  3. 扫描 `AGENTS.md`/`CLAUDE.md`、`ARCHITECTURE.md` 与 `docs/**/*.md` 全部相对路径文件链接，**0 断链**；
-  4. `docs/INDEX.json` 中的全部代码路径前缀均真实存在。
-- **`contractGate` 校验**：
-  1. 以 [docs/specs/contracts.json](../specs/contracts.json) 为唯一机器契约真相；
-  2. 机械提取并三方逐字比对 **Rust `mio-model/src/protocol.rs`**、**Kotlin `core/server-api/.../ServerProtocol.kt` & `ServerEvents.kt`** 与 **Desktop `desktop/src/api/capabilities.ts`** 的全部 `nodeCapabilities`（19 项）、`invalidate_scopes`（32 项）、`error_codes`（6 项）与协议版本；
-  3. 机械比对 `agentLimits`（13 项跨端单源限值常量）、`coreDtoFields`（7 大核心 DTO 共 99 项三端字段）以及 `sqliteTables` / [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json)（3 库 26 表 238 列在 Room `1.json` 与 Rust DDL 间的列名/类型/`NOT NULL`/主键逐列一致）；
-  4. 任意一端私增/删/拼错一个字面量或改漂移限值/列名，门禁当场报错。
-- **`hygieneGate` 校验**（[tools/hygiene_gate.py](../../tools/hygiene_gate.py) + 桌面端第 18 项门禁 `silentCatchLeaks`）：
-  1. 禁止 Kotlin 生产代码中出现无 `.onFailure` / 无诊断日志且未声明 `// best-effort:` 的 `runCatching { ... }.onSuccess` 静默吞错；
-  2. 禁止 Kotlin 生产代码中出现无日志且无说明注释的空 `catch (e: Type) {}`；
-  3. 禁止 Rust 核心与平台插头（`core-rs/crates/`、`core-rs/platforms/`）使用 `.stderr(Stdio::null())` 丢弃外部子进程崩溃诊断（确属尽力而为进程清理需标注 `// best-effort: <原因>`）；
-  4. 逐 `combine(...)` 块检查 Android `feature/**/*ViewModel.kt`，禁止未兜底的辅助 Repository 流接入含 `loaded = false` 骨架屏的 `combine(...)`（防止单流异常拖死整页）；
-  5. 禁止桌面端 `src/api/` 与 `src/store/` 出现无原因注释的裸空 `catch {}`；`pre-commit` 同步禁止暂存 `keystore/`、`__pycache__/`、`*.pyc` 与 `*.tsbuildinfo`，对超 85% 行数阈值（`.rs > 680` / `.kt,.ts,.tsx,.css > 510`）发出提前黄灯预警，并在改动 `tools/*.py` 时自动执行 [tools/test_gates.py](../../tools/test_gates.py) 正反例自测。
-- **真边界跨端契约测试**（零 Mock，详见 [engineering-standards.md](engineering-standards.md)）：
-  - Android/Kotlin [RustServerWireContractTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RustServerWireContractTest.kt) 与桌面端 [sidecarWireContract.test.ts](../../desktop/tests/sidecarWireContract.test.ts) 均自动拉起本机**最新编译**的真实 `mio-server-rs`，全量验真跨语言严格解码与脏数据边界。
+1. **`docGate`（[check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py)）**：
+   - 禁复辟旧 `design/`；校验 `CLAUDE.md <= 150` 行；锁定 `docs/` 顶层白名单目录；
+   - 校验所有模块目录均含 `README.md` 且索引全部子文档、所有权威文档均具标准头并在 `docs/INDEX.json` 登记且代码锚点真实存在；
+   - 全量扫描 `AGENTS.md`、`CLAUDE.md`、`ARCHITECTURE.md`、`CHANGELOG.md`、`core-rs/AGENTS.md`、`desktop/AGENTS.md` 与 `docs/**/*.md`，**0 断链**。
+2. **`contractGate`（[check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) + [schema_contract_gate.py](../../tools/schema_contract_gate.py)）**：
+   - 以 [contracts.json](../specs/contracts.json) 与 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) 为真相源；
+   - 机械比对 **19** `nodeCapabilities`、**32** `invalidateScopes`、**6** `errorCodes`、**10** 态 `ToolCallStatus`、**14** 项 `agentLimits`、**7 大核心 DTO（99 字段）**与 **3 库 26 表 239 列**。
+3. **`hygieneGate`（[hygiene_gate.py](../../tools/hygiene_gate.py)，共 17 条规则 H1–H17）**：
+   - **H1–H2**：禁 Kotlin 静默吞错（缺 `.onFailure` 的 `runCatching.onSuccess` 与空 `catch`）；
+   - **H3**：禁 Rust `crates/` 与 `platforms/` 丢弃子进程 `.stderr(Stdio::null())`；
+   - **H4**：禁 Android `ViewModel` 无兜底辅助流接入骨架屏 `combine(...)`；
+   - **H5–H6**：禁 Rust 生产代码裸 `std::env::temp_dir()` 与零值静默 `.clamp(1, ..)`；
+   - **H7**：禁 `feature/*` 弹窗裸用 `surfaceContainerLowest`；
+   - **H8–H11**：禁裸 `reqwest::Client::new()`、远程层 `runCatching`、`mapLatest` 裸 `runCatching` 与线程双启动；
+   - **H12–H15**：禁 Rust 无界通道 `unbounded_channel`、Windows 裸 Shell 调用等；
+   - **H16**：禁 Android WebView `shouldOverrideUrlLoading` 主线程阻塞 DNS；
+   - **H17**：禁 Kotlin 生产代码裸用 `deleteRecursively()`（须用不跟随符号链接的 `deleteTreeNoFollow`）。
+4. **Desktop 21 项门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**与 **Android Gradle 门禁（`lineGate` / `architectureBoundaryGate` / `popoverGate`）**：连同 `pre-commit`（禁暂存 `keystore/`/`__pycache__`/`*.pyc`/`*.tsbuildinfo`，超 85% 行数预警，改 `tools/` 自动跑 `test_gates.py`）构成全栈防线。

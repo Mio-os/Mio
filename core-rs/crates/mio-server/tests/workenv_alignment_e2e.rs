@@ -1,4 +1,4 @@
-//! WorkEnv 全量对齐端到端回归测试（对照 `docs/architecture/workspace-and-workenv.md` §3 全部 4 项）：
+//! WorkEnv 全量对齐端到端回归测试（对照 `docs/core/workspace-and-workenv.md` 全部 4 项）：
 //! 1. 容器节点 WorkEnv 文件视图严格指向已安装容器 `envs/<id>/rootfs/`，未安装返 404/0 统计，绝不泄露空 `files/`；
 //! 2. `HostFsBackend` 平台插槽驱动默认工作目录（如手机 `/storage/emulated/0/Mio`）与全部 `/api/v1/workenvs/fs/*` 路由；
 //! 3. `runner` 工作区目录优先级永远高于 WorkEnv，且彻底移除废弃 `nativeShell=false` 对 `workenv_shell` 的误拦截；
