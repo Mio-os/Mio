@@ -218,13 +218,7 @@ export function LocalToolsCatalogPanel({
                         setError(null);
                       }}
                       leading={
-                        <span
-                          className={`flex h-7 w-7 items-center justify-center rounded-full text-[var(--mio-accent)] ${
-                            active
-                              ? "bg-[var(--mio-accent)]/18"
-                              : "bg-[var(--mio-accent-soft)]/55"
-                          }`}
-                        >
+                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent)]">
                           <GroupIcon className="h-4 w-4" />
                         </span>
                       }

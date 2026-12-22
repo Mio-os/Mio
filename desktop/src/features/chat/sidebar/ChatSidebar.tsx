@@ -4,6 +4,7 @@ import {
   ConfirmDialog,
   EmptyState,
   IconButton,
+  OptionRow,
   ResizeHandle,
   Surface,
   Z_CLASS,
@@ -453,72 +454,60 @@ export function ChatSidebar({
           style={{ left: ctxMenu.x, top: ctxMenu.y }}
           onMouseDown={(e) => e.stopPropagation()}
           slot="float"
-          className={`mio-pop-in fixed ${Z_CLASS.modal} flex w-[164px] flex-col gap-0.5 rounded-[14px] p-1.5 text-[12.5px]`}
+          className={`mio-pop-in fixed ${Z_CLASS.modal} flex w-[164px] flex-col gap-0.5 rounded-[14px] p-1.5`}
         >
           {(onBatchPinSessions || onBatchDeleteSessions) && (
-            <button
-              type="button"
+            <OptionRow
+              leading={<AppIcons.BatchSelect className="h-3.5 w-3.5" />}
+              title="多选"
               onClick={() => {
                 setBatchMode(true);
                 setSelectedIds([ctxMenu.session.id]);
                 setCtxMenu(null);
               }}
-              className="mio-pressable flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[var(--mio-text)]"
-            >
-              <AppIcons.BatchSelect className="h-3.5 w-3.5 text-[var(--mio-text-muted)]" />
-              <span>多选</span>
-            </button>
+            />
           )}
-          <button
-            type="button"
+          <OptionRow
+            leading={
+              ctxMenu.session.pinned ? (
+                <AppIcons.Unpin className="h-3.5 w-3.5" />
+              ) : (
+                <AppIcons.Pin className="h-3.5 w-3.5" />
+              )
+            }
+            title={ctxMenu.session.pinned ? "取消置顶" : "置顶"}
             onClick={() => {
               onTogglePin(ctxMenu.session.id, !ctxMenu.session.pinned);
               setCtxMenu(null);
             }}
-            className="mio-pressable flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[var(--mio-text)]"
-          >
-            {ctxMenu.session.pinned ? (
-              <AppIcons.Unpin className="h-3.5 w-3.5 text-[var(--mio-text-muted)]" />
-            ) : (
-              <AppIcons.Pin className="h-3.5 w-3.5 text-[var(--mio-text-muted)]" />
-            )}
-            <span>{ctxMenu.session.pinned ? "取消置顶" : "置顶"}</span>
-          </button>
-          <button
-            type="button"
+          />
+          <OptionRow
+            leading={<AppIcons.Edit className="h-3.5 w-3.5" />}
+            title="重命名"
             onClick={() => {
               startRename(ctxMenu.session);
               setCtxMenu(null);
             }}
-            className="mio-pressable flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[var(--mio-text)]"
-          >
-            <AppIcons.Edit className="h-3.5 w-3.5 text-[var(--mio-text-muted)]" />
-            <span>重命名</span>
-          </button>
+          />
           {onBranchSession && (
-            <button
-              type="button"
+            <OptionRow
+              leading={<AppIcons.Branch className="h-3.5 w-3.5" />}
+              title="创建分支"
               onClick={() => {
                 onBranchSession(ctxMenu.session.id);
                 setCtxMenu(null);
               }}
-              className="mio-pressable flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[var(--mio-text)]"
-            >
-              <AppIcons.Branch className="h-3.5 w-3.5 text-[var(--mio-text-muted)]" />
-              <span>创建分支</span>
-            </button>
+            />
           )}
-          <button
-            type="button"
+          <OptionRow
+            danger
+            leading={<AppIcons.Delete className="h-3.5 w-3.5" />}
+            title="删除"
             onClick={() => {
               onDeleteSession(ctxMenu.session.id);
               setCtxMenu(null);
             }}
-            className="mio-pressable flex cursor-pointer items-center gap-2 rounded-[9px] px-2.5 py-1.5 text-left text-[var(--mio-danger)]"
-          >
-            <AppIcons.Delete className="h-3.5 w-3.5" />
-            <span>删除</span>
-          </button>
+          />
         </Surface>
       )}
 

@@ -46,6 +46,7 @@ const UNIFIED_SELECTION_FILES = new Set([
   "features/chat/composer/sessionConfig/SessionBindingTab.tsx",
   "features/automation/AutomationEditorPanel.tsx",
   "features/automation/AutomationTriggerFields.tsx",
+  "features/pets/PetCanvasStage.tsx",
   "features/provider/ModelEditorPanel.tsx",
   "features/provider/ModelThinkingEditor.tsx",
   "features/provider/ProviderModelsTab.tsx",
