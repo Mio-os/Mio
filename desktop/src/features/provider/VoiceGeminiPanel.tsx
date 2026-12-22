@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { VoiceProfile } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { GeminiVoice } from "@/api/runtimeTypes";
-import { Button, FieldLabel, TextInput } from "@/designsystem";
+import { Button, ChoiceChip, FieldLabel, TextInput } from "@/designsystem";
 
 interface VoiceGeminiPanelProps {
   client: MioBackendClient;
@@ -212,18 +212,14 @@ export function VoiceGeminiPanel({
           {geminiVoices.map((gv) => {
             const active = draft.voice === gv.id;
             return (
-              <button
+              <ChoiceChip
                 key={gv.id}
-                type="button"
+                selected={active}
+                size="xs"
                 onClick={() => onSelectVoice(draft.id, gv.id, gv.displayName)}
-                className={`mio-pressable cursor-pointer rounded-full border px-2.5 py-1 text-[11.5px] ${
-                  active
-                    ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
-                    : "border-[var(--mio-border)]/80 bg-[var(--mio-surface)] text-[var(--mio-text-muted)]"
-                }`}
               >
                 {gv.displayName || gv.id}
-              </button>
+              </ChoiceChip>
             );
           })}
         </div>

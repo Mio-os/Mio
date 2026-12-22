@@ -26,7 +26,7 @@ export function IconButton({
   const color = danger
     ? "text-[var(--mio-text-muted)] hover:text-[var(--mio-danger)]"
     : active
-      ? "bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent-soft-fg)]"
+      ? "text-[var(--mio-accent)]"
       : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]";
 
   return (

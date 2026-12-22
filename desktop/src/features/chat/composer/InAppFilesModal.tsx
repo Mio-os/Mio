@@ -7,6 +7,7 @@ import {
   IconButton,
   ImageWithFallback,
   ModalDialog,
+  OptionRow,
   StatusBanner,
 } from "@/designsystem";
 import { formatBytes } from "@/shared";
@@ -254,42 +255,26 @@ function InAppFilesModalContent({
                   <div className="mb-2 text-[12px] font-medium text-[var(--mio-text-muted)]">
                     文件（{docs.length}）
                   </div>
-                  <div className="flex flex-col gap-1.5">
+                  <div className="flex flex-col gap-0.5">
                     {docs.map((doc) => {
                       const active = selectedDocs.includes(doc.url);
                       return (
-                        <button
+                        <OptionRow
                           key={doc.url}
-                          type="button"
-                          onClick={() => toggleDoc(doc.url)}
-                          className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border px-3 py-2 text-left ${
-                            active
-                              ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/55"
-                              : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35"
-                          }`}
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
+                          selected={active}
+                          leading={
                             <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[var(--mio-surface)] text-[var(--mio-accent)]">
                               <AppIcons.Code className="h-4 w-4" />
                             </span>
-                            <div className="min-w-0">
-                              <div className="truncate text-[12.5px] font-medium text-[var(--mio-text)]">
-                                {doc.name}
-                              </div>
-                              <div className="text-[11px] text-[var(--mio-text-muted)]">
-                                {formatBytes(doc.sizeBytes)}
-                                {doc.lastModified
-                                  ? ` · ${new Date(doc.lastModified).toLocaleDateString()}`
-                                  : ""}
-                              </div>
-                            </div>
-                          </div>
-                          {active && (
-                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]">
-                              <AppIcons.Copied className="h-3 w-3" />
-                            </span>
-                          )}
-                        </button>
+                          }
+                          title={doc.name}
+                          subtitle={`${formatBytes(doc.sizeBytes)}${
+                            doc.lastModified
+                              ? ` · ${new Date(doc.lastModified).toLocaleDateString()}`
+                              : ""
+                          }`}
+                          onClick={() => toggleDoc(doc.url)}
+                        />
                       );
                     })}
                   </div>

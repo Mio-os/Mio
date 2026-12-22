@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { HostDirectoryEntry, HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
-import { AppIcons, Button, EmptyState, IconButton, TextInput } from "@/designsystem";
+import { AppIcons, Badge, Button, ChoiceChip, EmptyState, IconButton, TextInput } from "@/designsystem";
 
 interface HostDirectoryBrowserPanelProps {
   title: string;
@@ -177,18 +177,15 @@ export function HostDirectoryBrowserPanel({
           {roots.roots.map((r) => {
             const active = listing.currentPath === r.path;
             return (
-              <button
+              <ChoiceChip
                 key={r.id}
-                type="button"
+                selected={active}
+                size="xs"
+                className="shrink-0"
                 onClick={() => onBrowse(r.path)}
-                className={`mio-tactile shrink-0 cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] transition-colors ${
-                  active
-                    ? "bg-[var(--mio-accent-soft)] font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
-                }`}
               >
                 {r.label}
-              </button>
+              </ChoiceChip>
             );
           })}
         </div>
@@ -312,9 +309,9 @@ export function HostDirectoryBrowserPanel({
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5">
                     {entry.hasProjectInstructions && (
-                      <span className="rounded-full bg-[var(--mio-accent-soft)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--mio-accent-soft-fg)]">
+                      <Badge tone="accent" size="xs">
                         项目
-                      </span>
+                      </Badge>
                     )}
                     {entry.isDirectory && (
                       <AppIcons.ChevronRight className="h-3.5 w-3.5 text-[var(--mio-text-muted)] opacity-60" />

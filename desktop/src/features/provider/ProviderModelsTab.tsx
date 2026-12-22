@@ -8,6 +8,7 @@ import {
   IconButton,
   ListRow,
   ModelBrandIcon,
+  OptionRow,
   Select,
   TextInput,
 } from "@/designsystem";
@@ -97,37 +98,31 @@ export function ProviderModelsTab({
           {filteredRemote.length === 0 ? (
             <EmptyState className="py-5" />
           ) : (
-            <div className="flex max-h-[220px] flex-col gap-1 overflow-y-auto pr-1">
+            <div className="flex max-h-[220px] flex-col gap-0.5 overflow-y-auto pr-1">
               {filteredRemote.map((rm) => {
                 const added = addedWireSet.has(rm.wireId);
                 const display = rm.name && rm.name !== rm.wireId ? rm.name : rm.wireId;
                 return (
-                  <button
+                  <OptionRow
                     key={rm.wireId}
-                    type="button"
                     disabled={busy}
-                    onClick={() => onToggleRemote(rm)}
-                    className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] border px-3 py-2 text-left ${
-                      added
-                        ? "border-[var(--mio-accent)]/50 bg-[var(--mio-accent-soft)]/50 text-[var(--mio-accent-soft-fg)]"
-                        : "border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] text-[var(--mio-text)]"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <ModelBrandIcon wireId={rm.wireId} name={display} className="h-4 w-4 shrink-0" />
-                      <span className="min-w-0">
-                        <span className="block truncate text-[12.5px] font-medium">{display}</span>
-                        {display !== rm.wireId && (
-                          <span className="block truncate font-mono text-[10.5px] opacity-75">
-                            {rm.wireId}
-                          </span>
-                        )}
+                    selected={added}
+                    showSelectedCheck={false}
+                    leading={<ModelBrandIcon wireId={rm.wireId} name={display} className="h-4 w-4 shrink-0" />}
+                    title={display}
+                    subtitle={display !== rm.wireId ? rm.wireId : undefined}
+                    subtitleMono
+                    trailing={
+                      <span
+                        className={`shrink-0 text-[11.5px] font-medium ${
+                          added ? "text-[var(--mio-accent)]" : "text-[var(--mio-text-muted)]"
+                        }`}
+                      >
+                        {added ? "已添加" : "+ 添加"}
                       </span>
-                    </span>
-                    <span className="shrink-0 text-[11.5px] font-medium">
-                      {added ? "已添加" : "+ 添加"}
-                    </span>
-                  </button>
+                    }
+                    onClick={() => onToggleRemote(rm)}
+                  />
                 );
               })}
             </div>

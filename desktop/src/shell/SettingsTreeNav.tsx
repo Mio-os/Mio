@@ -266,7 +266,7 @@ export function SettingsTreeNav({
                   isParentHighlighted
                     ? "mio-tactile mio-nav-parent-active bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
                     : isBranchActive
-                      ? "mio-tactile bg-[var(--mio-accent-soft)]/75 text-[var(--mio-accent-soft-fg)]"
+                      ? "mio-pressable font-semibold text-[var(--mio-accent)]"
                       : "mio-pressable text-[var(--mio-text)]/85 hover:text-[var(--mio-text)]"
                 }`}
               >

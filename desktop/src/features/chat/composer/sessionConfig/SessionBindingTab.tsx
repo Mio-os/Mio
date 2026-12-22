@@ -16,6 +16,7 @@ import {
   Badge,
   Button,
   CardGroup,
+  ChoiceChip,
   FieldLabel,
   Select,
   TactileSwitch,
@@ -266,36 +267,24 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             {(() => {
               const ungroupedActive = selectedRegexIds.includes(UNGROUPED_REGEX_GROUP_ID);
               return (
-                <button
-                  type="button"
-                  aria-pressed={ungroupedActive}
+                <ChoiceChip
+                  selected={ungroupedActive}
                   onClick={() => void toggleRegexGroup(UNGROUPED_REGEX_GROUP_ID)}
-                  className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
-                    ungroupedActive
-                      ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                      : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
-                  }`}
                 >
                   未分组 ({ungroupedRegexCount})
-                </button>
+                </ChoiceChip>
               );
             })()}
             {regexGroups.map((g) => {
               const active = selectedRegexIds.includes(g.id);
               return (
-                <button
+                <ChoiceChip
                   key={g.id}
-                  type="button"
-                  aria-pressed={active}
+                  selected={active}
                   onClick={() => void toggleRegexGroup(g.id)}
-                  className={`mio-tactile cursor-pointer rounded-full border px-2.5 py-1 text-[12px] ${
-                    active
-                      ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                      : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
-                  }`}
                 >
                   {g.name} ({g.scriptCount})
-                </button>
+                </ChoiceChip>
               );
             })}
           </div>

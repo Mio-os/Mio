@@ -44,11 +44,9 @@ export function ListRow({
   const surfaceCls =
     appearance === "standalone"
       ? active
-        ? "rounded-[var(--mio-radius-sm)] border border-[var(--mio-accent)]/45 bg-[var(--mio-accent-soft)]/50 px-3 py-2"
+        ? "rounded-[var(--mio-radius-sm)] border border-[var(--mio-accent)]/60 bg-[var(--mio-field-bg)] px-3 py-2"
         : "rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2"
-      : active
-        ? "rounded-[var(--mio-radius-sm)] bg-[var(--mio-accent-soft)]/55 px-2.5 py-2"
-        : "rounded-[var(--mio-radius-sm)] px-2.5 py-2";
+      : "rounded-[var(--mio-radius-sm)] px-2.5 py-2";
 
   const interactiveCls = clickable ? "mio-pressable cursor-pointer" : "";
   const dimCls = dimmed ? "opacity-55" : "";
@@ -60,8 +58,8 @@ export function ListRow({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span
-              className={`truncate text-[13px] font-medium ${
-                active ? "text-[var(--mio-accent-soft-fg)]" : "text-[var(--mio-text)]"
+              className={`truncate text-[13px] ${
+                active ? "font-semibold text-[var(--mio-accent)]" : "font-medium text-[var(--mio-text)]"
               }`}
             >
               {title}
@@ -90,6 +88,7 @@ export function ListRow({
     return (
       <button
         type="button"
+        data-selected={active ? "true" : "false"}
         onClick={onClick}
         className={`flex w-full items-center justify-between gap-3 text-left ${surfaceCls} ${interactiveCls} ${dimCls} ${className}`.trim()}
       >
@@ -102,6 +101,7 @@ export function ListRow({
     <div
       role={clickable ? "button" : undefined}
       tabIndex={clickable ? 0 : undefined}
+      data-selected={active ? "true" : "false"}
       onClick={onClick}
       onKeyDown={
         clickable

@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { AutomationTask, AutomationTrigger, TavernPreset } from "@/api/configTypes";
 import type { ChatSession, ModelInfo } from "@/api/types";
 import {
+  Button,
+  ChoiceChip,
   FieldLabel,
-  TextInput,
   Select,
   TextArea,
-  Button,
+  TextInput,
 } from "@/designsystem";
 import {
   CANONICAL_LOCAL_TOOL_GROUP_IDS,
@@ -413,19 +414,16 @@ export function AutomationEditorPanel({
             const g = getLocalToolGroupMeta(gid);
             const active = draft.toolGroups.includes(g.id);
             return (
-              <button
+              <ChoiceChip
                 key={g.id}
-                type="button"
+                selected={active}
                 disabled={readOnly}
+                shape="rounded"
+                size="xs"
                 onClick={() => toggleToolGroup(g.id)}
-                className={`mio-tactile mio-pressable cursor-pointer rounded-[8px] border px-2.5 py-0.5 text-[11.5px] disabled:cursor-default disabled:opacity-55 ${
-                  active
-                    ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "border-[var(--mio-hairline)] text-[var(--mio-text-muted)]"
-                }`}
               >
                 {g.name}
-              </button>
+              </ChoiceChip>
             );
           })}
         </div>

@@ -316,7 +316,7 @@ export function WebSearchPanel({
                     }}
                     className={[
                       active
-                        ? "border-[var(--mio-accent)]/55 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent)]"
+                        ? "border-[var(--mio-accent)]/60 font-semibold text-[var(--mio-accent)]"
                         : "",
                       svc.enabled ? "" : "opacity-60",
                     ]
