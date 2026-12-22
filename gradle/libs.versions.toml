@@ -20,7 +20,7 @@ ksp = "2.3.12"
 datastore = "1.2.1"
 nav3Core = "1.3.0-alpha04"
 reorderable = "3.1.0"
-jsoup = "1.23.2"
+jsoup = "1.24.1"
 # A2UI 渲染器五工件（2026-11-12 正式迁入，方案档案 D8）：alpha 列车，仅 feature:chat 消费；
 # compileSdk 37.1（minorApiLevel=1）硬要求不外溢
 a2ui = "1.0.0-alpha02"
