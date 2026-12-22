@@ -1,4 +1,4 @@
-import { Surface } from "@/designsystem";
+import { ChoiceChip, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
 import {
   PET_CLIP_LABELS,
@@ -148,18 +148,15 @@ export function PetCanvasStage({
           {availableClips.map((cid) => {
             const active = activeClip === cid;
             return (
-              <button
+              <ChoiceChip
                 key={cid}
-                type="button"
+                selected={active}
+                size="xs"
+                className="h-7 px-3"
                 onClick={() => playClip(cid, true)}
-                className={`mio-tactile h-7 cursor-pointer rounded-full px-3 text-[11.5px] transition-colors ${
-                  active
-                    ? "bg-[var(--mio-accent)] font-medium text-[var(--mio-accent-fg)]"
-                    : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
-                }`}
               >
                 {PET_CLIP_LABELS[cid]}
-              </button>
+              </ChoiceChip>
             );
           })}
         </div>

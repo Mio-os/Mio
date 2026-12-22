@@ -25,6 +25,8 @@ export interface OptionRowProps {
   indented?: boolean;
   /** 禁用态 */
   disabled?: boolean;
+  /** 危险动作行（如右键菜单删除，标题与图标使用危险色） */
+  danger?: boolean;
   /** 可选 ARIA 语义角色 */
   role?: "option" | "menuitem" | "menuitemradio";
   /** 可选数据值属性（便于自动化测试精准定位） */
@@ -52,6 +54,7 @@ export function OptionRow({
   active = false,
   indented = false,
   disabled = false,
+  danger = false,
   role,
   dataValue,
   titleAttr,
@@ -81,7 +84,11 @@ export function OptionRow({
         {leading && (
           <span
             className={`inline-flex shrink-0 items-center justify-center ${
-              selected ? "text-[var(--mio-accent)]" : "text-[var(--mio-text-muted)]"
+              danger
+                ? "text-[var(--mio-danger)]"
+                : selected
+                  ? "text-[var(--mio-accent)]"
+                  : "text-[var(--mio-text-muted)]"
             }`}
           >
             {leading}
@@ -90,7 +97,11 @@ export function OptionRow({
         <span className="min-w-0 flex-1 text-left">
           <span
             className={`block truncate text-[13px] leading-[1.35] ${
-              selected ? "font-semibold text-[var(--mio-accent)]" : "font-medium text-[var(--mio-text)]"
+              danger
+                ? "font-medium text-[var(--mio-danger)]"
+                : selected
+                  ? "font-semibold text-[var(--mio-accent)]"
+                  : "font-medium text-[var(--mio-text)]"
             }`}
           >
             {title}

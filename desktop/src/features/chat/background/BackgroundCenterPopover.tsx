@@ -8,7 +8,9 @@ import {
   ConfirmDialog,
   EmptyState,
   IconButton,
+  MenuDivider,
   ModalDialog,
+  OptionRow,
   Popover,
   showToast,
 } from "@/designsystem";
@@ -222,82 +224,68 @@ export function BackgroundCenterPopover({
     <>
       <Popover open={open} onClose={onClose} align="right" side="bottom" widthClass="w-[260px]">
         <div className="flex flex-col gap-0.5 p-1">
-          <button
-            type="button"
+          <OptionRow
+            leading={<AppIcons.Agent className="h-[18px] w-[18px]" />}
+            title="子代理"
+            trailing={
+              <span className="text-[12px] text-[var(--mio-text-muted)]">
+                {runningSubagents > 0
+                  ? `运行中 ${runningSubagents}/${subagents.length}`
+                  : subagents.length > 0
+                    ? `${subagents.length} 个`
+                    : "暂无"}
+              </span>
+            }
             onClick={() => {
               onClose();
               setDialog("subagents");
             }}
-            className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
-          >
-            <span className="flex items-center gap-2.5">
-              <AppIcons.Agent className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />
-              <span className="font-medium">子代理</span>
-            </span>
-            <span className="text-[12px] text-[var(--mio-text-muted)]">
-              {runningSubagents > 0
-                ? `运行中 ${runningSubagents}/${subagents.length}`
-                : subagents.length > 0
-                  ? `${subagents.length} 个`
-                  : "暂无"}
-            </span>
-          </button>
+          />
 
-          <button
-            type="button"
+          <OptionRow
+            leading={<AppIcons.BackgroundCenter className="h-[18px] w-[18px]" />}
+            title="后台任务"
+            trailing={
+              <span className="text-[12px] text-[var(--mio-text-muted)]">
+                {runningJobs + automations.length > 0
+                  ? `运行中 ${runningJobs + automations.length}`
+                  : jobs.length > 0
+                    ? `${jobs.length} 项`
+                    : "暂无"}
+              </span>
+            }
             onClick={() => {
               onClose();
               setDialog("jobs");
             }}
-            className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
-          >
-            <span className="flex items-center gap-2.5">
-              <AppIcons.BackgroundCenter className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />
-              <span className="font-medium">后台任务</span>
-            </span>
-            <span className="text-[12px] text-[var(--mio-text-muted)]">
-              {runningJobs + automations.length > 0
-                ? `运行中 ${runningJobs + automations.length}`
-                : jobs.length > 0
-                  ? `${jobs.length} 项`
-                  : "暂无"}
-            </span>
-          </button>
+          />
 
-          <button
-            type="button"
+          <OptionRow
+            leading={<AppIcons.ResetAfter className="h-[18px] w-[18px]" />}
+            title="代码快照"
+            trailing={
+              <span className="text-[12px] text-[var(--mio-text-muted)]">
+                {checkpoints.length > 0 ? `${checkpoints.length} 个` : "暂无"}
+              </span>
+            }
             onClick={() => {
               onClose();
               setDialog("checkpoints");
             }}
-            className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
-          >
-            <span className="flex items-center gap-2.5">
-              <AppIcons.ResetAfter className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />
-              <span className="font-medium">代码快照</span>
-            </span>
-            <span className="text-[12px] text-[var(--mio-text-muted)]">
-              {checkpoints.length > 0 ? `${checkpoints.length} 个` : "暂无"}
-            </span>
-          </button>
+          />
 
           {hasBrowser && (
             <>
-              <div className="my-1 h-px bg-[var(--mio-border)]/70" />
-              <button
-                type="button"
+              <MenuDivider />
+              <OptionRow
+                leading={<AppIcons.OpenExternal className="h-[18px] w-[18px]" />}
+                title="共享浏览器"
+                trailing={<span className="text-[12px] text-[var(--mio-text-muted)]">就绪</span>}
                 onClick={() => {
                   onClose();
                   showToast("共享浏览器已就绪：AI 调用 browser_* 工具时将通过本机 CDP 自动接管", "info");
                 }}
-                className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
-              >
-                <span className="flex items-center gap-2.5">
-                  <AppIcons.OpenExternal className="h-[18px] w-[18px] text-[var(--mio-text-muted)]" />
-                  <span className="font-medium">共享浏览器</span>
-                </span>
-                <span className="text-[12px] text-[var(--mio-text-muted)]">就绪</span>
-              </button>
+              />
             </>
           )}
 
