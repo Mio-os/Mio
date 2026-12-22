@@ -414,3 +414,7 @@
 
 
 
+- **Cloudflare Workers Static Assets 直传 API 漏设 `Blob` MIME 致线上 `Content-Type: null` 拒跑模块 JS 与去重缓存毒化**
+  - **同类变体**：调用 `/workers/assets/upload?base64=true` 时用 `form.append(hash, base64String)` 纯文本字段而非带 `{ type: mime }` 的 `Blob`，Cloudflare 边缘回源全站返回无 `Content-Type` 响应导致浏览器严格 MIME 检查拒绝加载 `<script type="module">` 与 CSS；更隐蔽的是修复后若仍用纯内容哈希，Cloudflare 静态去重账本会继续命中旧无 MIME 缓存，且 `run_worker_first` 放行静态路径时绕过 Worker 安全头代码。
+  - **硬禁令**：直传 Workers Static Assets 一律通过 `new Blob([b64], { type: mimeFor(path) })` 显式携带分片 `Content-Type`，资产去重哈希必须将 `mime` 纳入计算（`sha256(b64 + ":" + mime).slice(0, 32)`），并在 `assets.config._headers` 中声明静态安全头与 `/assets/*` 不可变缓存；上线后必核验 `/`、`.js`、`.css` 的真实 `Content-Type` 与首屏渲染。
+  - **机械锁点**：[deploy-utils.mjs](../../website/scripts/deploy-utils.mjs) · [deploy-site.mjs](../../website/scripts/deploy-site.mjs) · [deployUtils.test.ts](../../website/tests/deployUtils.test.ts)

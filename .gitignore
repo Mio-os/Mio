@@ -9,6 +9,9 @@ build/
 target/
 desktop/dist/
 desktop/src-tauri/gen/
+website/dist/
+website/.env.local
+.impeccable/
 *.tsbuildinfo
 
 # ── 本机环境配置（SDK 绝对路径等，随机器不同）────────────────────────
