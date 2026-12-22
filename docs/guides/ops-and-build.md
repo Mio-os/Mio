@@ -11,7 +11,7 @@
 | **文档、契约与卫生** | `python tools/check_docs_and_contracts.py` · `python tools/test_gates.py` | `./gradlew docGate contractGate hygieneGate`（`pre-commit` 自动跑） |
 | **Rust 真核** | `cd core-rs; cargo check --workspace; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
 | **Android** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
-| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（含 **21 项**架构门禁与真实最新 Sidecar 契约互测） |
+| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（含 **22 项**架构门禁与真实最新 Sidecar 契约互测） |
 | **官网与下载站** | `cd website; pnpm.cmd test; pnpm.cmd build` | `.\website\scripts\publish-release.ps1`（R2 发版自动归档历史）· `.\website\scripts\check-stats.ps1`（D1 匿名下载统计） |
 | **提供商词典代码生成** | `python tools/codegen/generate_provider_catalog.py` | 同步 `provider_catalog.json` → Kotlin & TypeScript |
 
@@ -26,7 +26,7 @@
 
 ## 2. 构建产物与签名
 
-- **纯本地 Git**：全仓在 `main` 本地提交，不建/不推远端；`core.autocrlf = false`；**`keystore/` 绝不入库**。
+- **Git 主干与私有远端**：全仓主干 `main` 已绑定 GitHub 私有仓库 `origin`（`Mr060805/Mio`），`core.autocrlf = false`；默认本地验证并经 `pre-commit` 物理门禁提交，推远端须显式执行；云端轻量门禁由 `.github/workflows/gates.yml` 自动守护；**`keystore/`、`website/.env.local`、`.env*` 与 `local.properties` 绝不入库**。
 - **Android Release 签名**：配置在 `keystore/keystore.properties`（键名全大写：`STORE_FILE`、`STORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`），缺失自动回退 debug 签名。
 - **Android Rust 动态库（16KB 对齐 + 瘦身）**：执行 `powershell -ExecutionPolicy Bypass -File core-rs\scripts\build-android-so.ps1 -Profile release`（`opt-level = "z"` + `lto = "fat"` + 关 `.eh_frame`），输出至 `platform/android/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so`。
 - **桌面端便携包**：执行 `desktop/scripts/build-portable.ps1`（含 `mio-server-rs.exe` Sidecar 与已瘦身 `Mio.exe`：LTO/strip + Vite `mioSlimShikiPlugin` 裁剪 Shiki 至 48 语言/2 主题，保留既有 `data\` 目录）。

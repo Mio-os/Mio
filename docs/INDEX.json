@@ -3,7 +3,7 @@
   "canonicalDocs": [
     {
       "path": "docs/tools/README.md",
-      "domain": "工具模块总览、格式规范、前后台占用模型与 97 工具总目录",
+      "domain": "工具模块总览、格式规范、前后台占用模型与 25 组（96 静态 + 动态联网搜索）工具总目录",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/descriptors.rs",
         "core-rs/crates/mio-tools/src/registry.rs",
@@ -69,7 +69,7 @@
     },
     {
       "path": "docs/tools/web-knowledge-media.md",
-      "domain": "联网搜索/抓取（13 件）、知识库（1 件）、记忆（4 件）与图像/视频创作（5 件）工具",
+      "domain": "动态联网搜索 + 网页抓取/垂直搜索（12 件静态）、知识库（1 件）、记忆（4 件）与图像/视频创作（5 件）工具",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/web_search.rs",
         "core-rs/crates/mio-tools/src/web_grab.rs",
@@ -367,7 +367,7 @@
     },
     {
       "path": "docs/clients/desktop-shell-and-stores.md",
-      "domain": "Desktop/Web（Tauri 2 + React）19 IPC、窗口 ACL、Sidecar、22 Store 与 Web 鉴权",
+      "domain": "Desktop/Web（Tauri 2 + React）10 IPC、窗口 ACL、Sidecar、12 Store 与 Web 鉴权",
       "codePrefixes": [
         "desktop/src-tauri/src",
         "desktop/src/shell",

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Mio 使用指南与排查手册
+    url: https://mio.minestars.cn/guide
+    about: 查看官方快速上手、多端互联与常见问题排查说明

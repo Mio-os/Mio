@@ -1,6 +1,6 @@
 # 文档治理与防漂移规约
 
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：全仓（Rust / Android / Desktop / Web）
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：全仓（Rust / Android / Desktop / Web / Website）
 
 本规约采用 **模块化 Diátaxis + Docs-as-Code 机械门禁**，把权威文档按清晰业务模块建文件夹管理，并以确定性门禁杜绝断链与漂移。
 
@@ -44,7 +44,7 @@ python tools/test_gates.py
 1. **`docGate`（[check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py)）**：
    - 禁复辟旧 `design/`；校验 `CLAUDE.md <= 150` 行；锁定 `docs/` 顶层白名单目录；
    - 校验所有模块目录均含 `README.md` 且索引全部子文档、所有权威文档均具标准头并在 `docs/INDEX.json` 登记且代码锚点真实存在；
-   - 全量扫描 `AGENTS.md`、`CLAUDE.md`、`ARCHITECTURE.md`、`CHANGELOG.md`、`core-rs/AGENTS.md`、`desktop/AGENTS.md` 与 `docs/**/*.md`，**0 断链**。
+   - 全量扫描 `README.md`、`AGENTS.md`、`CLAUDE.md`、`ARCHITECTURE.md`、`CHANGELOG.md`、`core-rs/AGENTS.md`、`desktop/AGENTS.md`、`website/README.md` 与 `docs/**/*.md`，**0 断链**。
 2. **`contractGate`（[check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) + [schema_contract_gate.py](../../tools/schema_contract_gate.py)）**：
    - 以 [contracts.json](../specs/contracts.json) 与 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) 为真相源；
    - 机械比对 **19** `nodeCapabilities`、**32** `invalidateScopes`、**6** `errorCodes`、**10** 态 `ToolCallStatus`、**14** 项 `agentLimits`、**7 大核心 DTO（99 字段）**与 **3 库 26 表 239 列**。
@@ -59,4 +59,4 @@ python tools/test_gates.py
    - **H16**：禁 Android WebView `shouldOverrideUrlLoading` 主线程阻塞 DNS；
    - **H17**：禁 Kotlin 生产代码裸用 `deleteRecursively()`（须用不跟随符号链接的 `deleteTreeNoFollow`）；
    - **H18**：禁 Rust 生产代码对环境变量开关、RFC 协议前缀（`http(s)://`/`ws(s)://`/`file://`/`bytes=`/`Bearer `）、`.git` 目录名与 `path.extension()` 做大小写敏感比对（须统一走 `mio_model::text_case` 原语）。
-4. **Desktop 22 项门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**与 **Android Gradle 门禁（`lineGate` / `architectureBoundaryGate` / `popoverGate`）**：连同 `pre-commit`（禁暂存 `keystore/`/`__pycache__`/`*.pyc`/`*.tsbuildinfo`，超 85% 行数预警，改 `tools/` 自动跑 `test_gates.py`）构成全栈防线。
+4. **Desktop 22 项门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**与 **Android Gradle 门禁（`lineGate` / `architectureBoundaryGate` / `popoverGate`）**：连同本地 `pre-commit`（禁暂存 `keystore/`/`.env*`/`local.properties`/`__pycache__`/`*.pyc`/`*.tsbuildinfo`，超 85% 行数预警，改 `tools/` 自动跑 `test_gates.py`）及云端 `.github/workflows/gates.yml` 构成全栈防线。

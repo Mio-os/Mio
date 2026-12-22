@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：Client-Server 线协议、16 种 `ServerEvent`、6 种 `PartPatch`、12 种 `ChatMessagePart`、`SessionSnapshotDto`、鉴权/错误码与 Sidecar/CLI/环境变量规范
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：Client-Server 线协议、16 种 `ServerEvent`、6 种 `PartPatch`、12 种 `ChatMessagePart`、`SessionSnapshotDto`、鉴权/错误码与 Sidecar/CLI/环境变量规范
 
 # 协议总契约、SSE 事件流与进程启动规范
 
@@ -28,7 +28,7 @@
 服务端提供 **0 条 WebSocket**、**3 条 SSE 流**：
 1. `GET /api/v1/events`：全局节点事件总线，每帧封装 `ServerEventEnvelope { seq: i64, timestampMs: i64, event: ServerEvent }`，支持 `?afterSeq=<n>` 断线重连追帧。
 2. `GET /api/v1/sessions/{id}/stream`：单会话聚焦流，建立后立即推当前 `SessionSnapshot`，并仅转发归属该 `sessionId` 的事件。
-3. `GET /api/v1/flow/stream`：全链路运行可观测拓扑流（13 模块 × 7 阶段 × 34 端口），推送 `FlowEvent`。
+3. `GET /api/v1/flow/stream`：全链路运行可观测拓扑流（12 模块 × 7 阶段 × 34 端口），推送 `FlowEvent`。
 
 ### 16 种 `ServerEvent`（`#[serde(tag = "type")]`）
 

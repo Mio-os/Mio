@@ -18,7 +18,7 @@ cargo test -p <crate-name>
 3. **三部署形态**：
    - 桌面端（Win/macOS/Linux）：由 Tauri 2 Sidecar 独立进程拉起 `mio-server-rs --host 127.0.0.1 --port 0 --ready-json`（令牌经环境变量 `MIO_SERVER_TOKEN` 传入，禁止暴露在命令行参数中）；
    - 移动端（Android）：经 `crates/mio-ffi`（16KB 对齐 `libmio_ffi.so` + 9 域 JNI 反向插头桥）同进程直嵌；
-   - 云端/无头服务：单二进制独立运行并可选同端口托管静态 Web UI（`--web-dist` + `--web-password`）。
+   - 云端/无头服务：单二进制独立运行并可选同端口托管静态 Web UI（`--web-dir` + `--web-password`）。
 4. **行数门禁**：生产 `.rs` 600 行提醒 / **800 行硬门**（不含 `#[cfg(test)]`：跨多域必拆，单职责稳定文件可整留）；测试 `.rs` 800 行硬门。
 5. **契约同步**：改动协议路由、工具语义、能力表、SSE 事件或表结构时，同提交更新 `docs/{tools,api,plugins,core,specs}/` 对应权威文档并通过 `docGate` / `contractGate`。
 6. **防爆盘红线**：`[profile.dev]` / `[profile.test]` 保持 `debug = 0` + `incremental = false`；严禁另建多份独立 `CARGO_TARGET_DIR` 槽位；`pre-commit` 已内置 `tools/prune_dev_cache.py` 自动将 `target/debug` 压在 10 GB 以内（也可手动跑 `python tools/prune_dev_cache.py --force`）。

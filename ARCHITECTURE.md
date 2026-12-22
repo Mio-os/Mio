@@ -57,7 +57,7 @@ flowchart LR
 ## 3. 权威文档导航
 
 - [docs/README.md](docs/README.md) — 权威总目录与全域模块导航
-- [docs/tools/](docs/tools/README.md) — 工具总览、前台/后台占用语义与全部 97 件内置工具 + 外部工具 UI
+- [docs/tools/](docs/tools/README.md) — 工具总览、前台/后台占用语义与全部 25 组（96 件静态 + 动态联网搜索）内置工具 + 外部工具 UI
 - [docs/api/](docs/api/README.md) — 全部 279 路径 / 324 个 HTTP+SSE 端点跨模块多逻辑调用链
 - [docs/plugins/](docs/plugins/README.md) — Agent Plugins 1.0.0 SDK、28 钩子事件、统一技能与 MCP 运行时
 - [docs/core/](docs/core/README.md) — Rust 唯一无头真核 10 大内部引擎深度规约

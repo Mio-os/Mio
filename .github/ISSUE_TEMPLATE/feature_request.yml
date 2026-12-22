@@ -1,0 +1,31 @@
+name: 功能需求 / 优化建议
+description: 提出新能力、体验改进或架构重构提案
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 目标模块
+      options:
+        - Rust 真核 / 工具 / 插件 / MCP
+        - Android 客户端
+        - Desktop / Web 外壳
+        - 跨端协议 / 能力对齐
+        - 官网与分发站
+        - 工程基础设施 / 门禁 / 文档
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: 使用场景与痛点
+      description: 说明希望解决什么问题
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案或验收标准
+      description: 如有设计思路、边界约束或参考实践请补充
+    validations:
+      required: true
