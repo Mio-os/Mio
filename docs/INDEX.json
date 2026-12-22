@@ -93,7 +93,7 @@
     },
     {
       "path": "docs/api/README.md",
-      "domain": "API 模块总览：279 路径 / 324 端点与跨模块多逻辑导航",
+      "domain": "API 模块总览：295 路径 / 344 端点与跨模块多逻辑导航",
       "codePrefixes": [
         "core-rs/crates/mio-server/src/routes/mod.rs",
         "core-rs/crates/mio-server/src/lib.rs"
@@ -113,11 +113,13 @@
     },
     {
       "path": "docs/api/core-and-config.md",
-      "domain": "探活/SSE、Web 鉴权、服务商/模型/助手、全局配置、预设/正则与用户资料（45 端点）",
+      "domain": "探活/SSE、三层鉴权与 TOTP、锁屏壁纸、服务商/模型/助手、全局配置、预设/正则、用户资料与节点云端背景（65 端点）",
       "codePrefixes": [
         "core-rs/crates/mio-server/src/routes/core.rs",
         "core-rs/crates/mio-server/src/routes/sync.rs",
         "core-rs/crates/mio-server/src/routes/assets.rs",
+        "core-rs/crates/mio-server/src/routes/node_background.rs",
+        "core-rs/crates/mio-kernel/src/node_background_store.rs",
         "core-rs/crates/mio-server/src/web_auth.rs"
       ]
     },
@@ -248,6 +250,25 @@
         "core-rs/crates/mio-plugin/src/ssrf.rs",
         "core-rs/crates/mio-db/src/cipher.rs",
         "core-rs/crates/mio-kernel/src/appconfig_validate.rs"
+      ]
+    },
+    {
+      "path": "docs/core/auth-and-security.md",
+      "domain": "独立 auth.db、三层认证分离（PAT / OOBE+Argon2id / 持久化会话与 CSRF）、TOTP 二步验证（离线 QR/恢复码/CLI 解救）与三端安全中心",
+      "codePrefixes": [
+        "core-rs/crates/mio-server/src/auth.rs",
+        "core-rs/crates/mio-server/src/auth_store.rs",
+        "core-rs/crates/mio-server/src/auth_store_tokens.rs",
+        "core-rs/crates/mio-server/src/auth_store_totp.rs",
+        "core-rs/crates/mio-server/src/totp.rs",
+        "core-rs/crates/mio-server/src/auth_routes.rs",
+        "core-rs/crates/mio-server/src/auth_totp_routes.rs",
+        "core-rs/crates/mio-server/src/web_auth.rs",
+        "desktop/src/features/settings/SecuritySection.tsx",
+        "desktop/src/features/settings/SecurityTotpCard.tsx",
+        "core/remote/src/main/java/com/mine/mio/core/remote/RemoteNodeAuthRepository.kt",
+        "feature/settings/src/main/java/com/mine/mio/feature/settings/NodeSecurityScreen.kt",
+        "feature/settings/src/main/java/com/mine/mio/feature/settings/component/NodeSecurityTotpSection.kt"
       ]
     },
     {

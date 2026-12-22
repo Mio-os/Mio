@@ -48,9 +48,11 @@ object ServerCapabilities {
 
 object ApiErrorCodes {
     const val UNAUTHORIZED = "UNAUTHORIZED"
+    const val FORBIDDEN = "FORBIDDEN"
     const val NOT_FOUND = "NOT_FOUND"
     const val BAD_REQUEST = "BAD_REQUEST"
     const val CONFLICT = "CONFLICT"
+    const val TOO_MANY_REQUESTS = "TOO_MANY_REQUESTS"
     const val NOT_IMPLEMENTED = "NOT_IMPLEMENTED"
     const val INTERNAL_ERROR = "INTERNAL_ERROR"
 }
@@ -60,6 +62,12 @@ data class ApiError(
     val code: String,
     val message: String,
     val retryable: Boolean = false,
+)
+
+@Serializable
+data class ApiErrorEnvelope(
+    val error: ApiError,
+    val retryAfterSeconds: Long? = null,
 )
 
 @Serializable

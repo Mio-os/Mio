@@ -20,6 +20,7 @@ import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onStart
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.qualifier.named
@@ -124,4 +125,35 @@ private class ClientSwitchableSettingsRepository(
     override suspend fun setProfileName(name: String) = router.current.system.userProfile.setProfileName(name)
     override suspend fun setProfileAvatar(avatar: String) = router.current.system.userProfile.setProfileAvatar(avatar)
     override suspend fun setProfilePersona(persona: String) = router.current.system.userProfile.setProfilePersona(persona)
+
+    override val nodeBackground: Flow<com.mine.mio.core.model.NodeBackground> =
+        router.activeClient.flatMapLatest { client ->
+            client.system.nodeBackground.nodeBackground
+                .onStart { emit(client.system.nodeBackground.nodeBackgroundSnapshot()) }
+        }
+
+    override fun nodeBackgroundSnapshot(): com.mine.mio.core.model.NodeBackground =
+        router.current.system.nodeBackground.nodeBackgroundSnapshot()
+
+    override suspend fun updateNodeBackground(
+        mode: String?,
+        solidColor: String?,
+        gradientId: String?,
+        imageOpacity: Float?,
+        showOnLockScreen: Boolean?,
+    ) = router.current.system.nodeBackground.updateNodeBackground(
+        mode = mode,
+        solidColor = solidColor,
+        gradientId = gradientId,
+        imageOpacity = imageOpacity,
+        showOnLockScreen = showOnLockScreen,
+    )
+
+    override suspend fun uploadNodeBackgroundImage(
+        slot: com.mine.mio.core.model.NodeBackgroundSlot,
+        localFilePath: String,
+    ) = router.current.system.nodeBackground.uploadNodeBackgroundImage(slot, localFilePath)
+
+    override suspend fun deleteNodeBackgroundImage(slot: com.mine.mio.core.model.NodeBackgroundSlot) =
+        router.current.system.nodeBackground.deleteNodeBackgroundImage(slot)
 }

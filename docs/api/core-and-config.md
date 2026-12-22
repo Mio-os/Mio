@@ -1,20 +1,20 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：系统探测与全局 SSE、Web 锁屏鉴权、服务商/模型/助手、全局配置/选中态、预设/正则与用户资料共 **45 个 HTTP/SSE 端点**的端到端逻辑与边界隐患
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：系统探测与全局 SSE、三层分离认证与安全中心、TOTP 二步验证、锁屏壁纸、服务商/模型/助手、全局配置/选中态、预设/正则、用户资料与节点云端背景共 **65 个 HTTP/SSE 端点**的端到端逻辑与边界防线
 
-# 核心配置、鉴权、服务商、助手与资产 API（45 端点）
+# 核心配置、三层鉴权、TOTP、服务商、助手与资产 API（65 端点）
 
-本篇覆盖 `lib.rs`（3）、`web_auth.rs`（4）、`routes/core.rs`（20）、`routes/assets.rs`（12）与 `routes/sync.rs` 关联 6 个端点（`/providers/{remote-models,test-connection}` + `/user-profile*`），完整拆解每条路由背后的加密、校验、级联删除、抓包观测与已知边界隐患。
+本篇覆盖 `lib.rs`（3）、`auth_routes.rs`（11）+ `auth_totp_routes.rs`（8）共 19 个认证/TOTP/锁屏端点、`routes/core.rs`（20）、`routes/assets.rs`（12）、`routes/node_background.rs`（5）与 `routes/sync.rs` 关联 6 个端点（`/providers/{remote-models,test-connection}` + `/user-profile*`），完整拆解每条路由背后的加密、校验、级联删除、抓包观测与边界防线。
 
-核心源码：[lib.rs](../../core-rs/crates/mio-server/src/lib.rs) · [auth.rs](../../core-rs/crates/mio-server/src/auth.rs) · [web_auth.rs](../../core-rs/crates/mio-server/src/web_auth.rs) · [event_bus.rs](../../core-rs/crates/mio-server/src/event_bus.rs) · [core.rs](../../core-rs/crates/mio-server/src/routes/core.rs) · [assets.rs](../../core-rs/crates/mio-server/src/routes/assets.rs) · [sync.rs](../../core-rs/crates/mio-server/src/routes/sync.rs)
+核心源码：[lib.rs](../../core-rs/crates/mio-server/src/lib.rs) · [auth.rs](../../core-rs/crates/mio-server/src/auth.rs) · [auth_store.rs](../../core-rs/crates/mio-server/src/auth_store.rs) · [auth_store_tokens.rs](../../core-rs/crates/mio-server/src/auth_store_tokens.rs) · [auth_store_totp.rs](../../core-rs/crates/mio-server/src/auth_store_totp.rs) · [totp.rs](../../core-rs/crates/mio-server/src/totp.rs) · [auth_routes.rs](../../core-rs/crates/mio-server/src/auth_routes.rs) · [auth_totp_routes.rs](../../core-rs/crates/mio-server/src/auth_totp_routes.rs) · [web_auth.rs](../../core-rs/crates/mio-server/src/web_auth.rs) · [event_bus.rs](../../core-rs/crates/mio-server/src/event_bus.rs) · [core.rs](../../core-rs/crates/mio-server/src/routes/core.rs) · [assets.rs](../../core-rs/crates/mio-server/src/routes/assets.rs) · [node_background.rs](../../core-rs/crates/mio-server/src/routes/node_background.rs) · [sync.rs](../../core-rs/crates/mio-server/src/routes/sync.rs)
 
 ---
 
 ## 一、全局中间件与三通道鉴权链（`lib.rs` + `auth.rs`）
 
 1. **CORS 窄白名单**：放行 `tauri://localhost`、本机回环、`tauri.localhost`、与请求 `Host` 同源（HTTPS 反代下拒绝 `http://` 降级）及 `MIO_CORS_ALLOWED_ORIGINS`（自动剥离 `*`），**不开启 `allow_credentials`** 防跨域携带 Cookie。
-2. **三通道放行判定（`bearer_auth_middleware`）**：
-   - 公开免密：`GET /api/v1/health` 与 `/api/v1/auth/*`；
-   - **HMAC 签名媒体直链**：`GET /api/v1/media/content?ref=...&sig={exp}.{hmac}` 校验过期与常量时间 HMAC-SHA256（优先 `--token`，仅有 `--web-password` 时用进程级 32B 随机 `media_ephemeral_secret` 绝不空密钥放行）；
-   - **Bearer / Cookie 双凭证**：Bearer 字节切片匹配 `"Bearer "` + SHA-256 恒定时间比对消除长度侧信道；Cookie 解析 `mio_session` 查纯内存会话表。
+2. **三通道放行与主体注入（`bearer_auth_middleware` → `RequestPrincipal`）**：
+   - 公开免密：`GET /api/v1/health` 与 `/api/v1/auth/*`（其中安全中心写/查端点由路由层 `require_admin_session` 强制校验）；
+   - **HMAC 签名媒体直链**：`GET /api/v1/media/content?ref=...&sig={exp}.{hmac}` 校验过期与常量时间 HMAC-SHA256（优先使用 `auth.db` 持久化 `enc:v1:` 加密的 `media_signing_secret`，重启有效且不依赖明文 API Token）；
+   - **三类凭证分离**：① `HttpOnly; SameSite=Lax; Path=/api/v1` Cookie（`mio_session`）或原生短命 `X-Mio-Admin-Session` 头校验 `auth.db` `auth_sessions` 哈希表 → 注入 `RequestPrincipal::AdminSession`（Cookie 写请求强检严格 Fail-Closed 同源 CSRF）；② `Authorization: Bearer <pat>` 校验 `auth_tokens` 哈希表或 Sidecar 环境变量令牌 → 注入 `ApiToken` / `SidecarToken`（`ApiToken` 严禁登录 Web 与操作安全中心，返 `403 FORBIDDEN`）。
 3. **统一响应包装**：全局 `DefaultBodyLimit(64 MiB)`（头像/备份路由级覆写）、`normalize_extractor_error_middleware` 把 Axum 文本错误转 JSON `ApiError`、附加 `X-Mio-Protocol: 1`。
 
 ---
@@ -29,14 +29,24 @@
 
 ---
 
-## 三、Web 独立锁屏鉴权（`web_auth.rs` 4 端点，纯内存会话重启清空）
+## 三、三层分离认证、TOTP 二步验证、安全中心与锁屏资产（`auth_routes.rs` 11 + `auth_totp_routes.rs` 8 = 19 端点）
 
-| 方法与路径 | Handler | 端到端执行逻辑、限流防线与已知 Bug |
+详细存储与防线原理见 [docs/core/auth-and-security.md](../core/auth-and-security.md)。
+
+| 方法与路径 | Handler | 端到端执行逻辑与安全防线 |
 |---|---|---|
-| `GET /api/v1/auth/status` | `auth_status_handler` | `Cache-Control: no-store`；返回登录态与节点资料（`--hide-lock-profile` 强制返回 `"Mio"` 且隐藏头像；否则校验磁盘头像有效且 ≤10 MiB） |
+| `GET /api/v1/auth/status` | `auth_status_handler` | `Cache-Control: no-store`；返回 `setupRequired`、`requiresSetupCode`、`totpEnabled`、`adminUsername`、`principalKind`、节点资料与 `lockWallpaper` 摘要（`--hide-lock-profile` 掩码名称并隐藏头像与锁屏壁纸） |
+| `POST /api/v1/auth/setup` | `auth_setup_handler` | 首次部署 OOBE 创建管理员（2~32 位用户名 + ≥8 位密码，Argon2id PHC 落 `auth.db`）；非回环访问强制校验一次性 `setupCode` 防公网抢注，成功后销毁引导码并下发持久化 `HttpOnly` Cookie（已建号返 `409 CONFLICT`） |
+| `POST /api/v1/auth/login` | `auth_login_handler` | 管理员用户名 + Argon2id 密码登录（**彻底拒绝 API Token**；未知用户执行 Dummy Argon2 防枚举；IP 指数退避 `60s→900s` 限流返 `429 TOO_MANY_REQUESTS`），下发持久化 `HttpOnly; SameSite=Lax` Cookie（重启免重登） |
+| `POST /api/v1/auth/admin-session` | `auth_admin_session_handler` | 原生跨源客户端（Android / Desktop）专用安全中心解锁端点：验用户名 + 密码后签发 **15 分钟短命 `adminSessionToken`**（不设 Cookie，客户端仅存内存并通过 `X-Mio-Admin-Session` 头调用管理端点） |
+| `POST /api/v1/auth/logout` | `auth_logout_handler` | 同源 CSRF 校验；`?all=true`（兼容 `1/true/yes`）需 `AdminSession` 鉴权并吊销全部持久化会话；否则吊销当前会话并清 Cookie（`Max-Age=0`） |
+| `POST /api/v1/auth/password` | `auth_change_password_handler` | 仅限 `AdminSession`（PAT 返 `403 FORBIDDEN`）+ CSRF 校验；验证 `currentPassword` 后更新 Argon2id 哈希，支持 `revokeOtherSessions` 同步踢下线其他设备 |
+| `GET /api/v1/auth/sessions`<br>`DELETE /api/v1/auth/sessions/{id}` | `auth_list_sessions_handler`<br>`auth_revoke_session_handler` | 仅限 `AdminSession`；列出全部活跃持久化网页会话（设备标签/IP/最近活跃/是否当前）并支持按 ID 单台踢下线 |
+| `GET /api/v1/auth/tokens`<br>`POST /api/v1/auth/tokens`<br>`DELETE /api/v1/auth/tokens/{id}` | `auth_list_tokens_handler`<br>`auth_create_token_handler`<br>`auth_revoke_token_handler` | 仅限 `AdminSession`；管理多设备可命名 API 令牌（PAT，上限 64 把，支持可选天数过期）。`POST` 需二次确认 `currentPassword` 并仅在此响应返回一次明文 `mio_pat_*`，库内仅存 SHA-256 哈希 + 展示前缀；`DELETE` 即刻吊销单台设备连接 |
+| `POST /api/v1/auth/login/totp` | `auth_login_totp_handler` | 两步登录第二步（公开，接入 IP 指数退避限流）：校验 5 分钟 `challengeToken`（单挑战最多 5 次尝试）+ 6 位 TOTP（含 `totp_last_step` 防重放）或一次性应急恢复码，按原请求签发 `HttpOnly` Cookie 或原生 `adminSessionToken` |
+| `GET /api/v1/auth/totp/status`<br>`POST /api/v1/auth/totp/setup`<br>`POST /api/v1/auth/totp/enable`<br>`POST /api/v1/auth/totp/disable`<br>`POST /api/v1/auth/totp/recovery-codes/regenerate` | `auth_totp_*_handler` | 仅限 `AdminSession`（PAT 返 `403 FORBIDDEN`）+ CSRF 校验：`setup` 验密码后生成 `enc:v1:` 加密暂存密钥与纯 Rust 离线 QR 矩阵；`enable` 验首枚 6 位动态码后激活并一次性返回 8 枚哈希落库的恢复码；`regenerate` 需密码 + 当前 6 位验证器动态码；`disable` 需密码 + 动态码/恢复码 |
 | `GET /api/v1/auth/lock-avatar` | `auth_lock_avatar_handler` | 经 `UserProfileStore::read_avatar_bytes`（拦截 UNC/ADS/`avatars/` 越界 + 10 MiB 上限）+ 严格位图魔数白名单（PNG/JPEG/GIF/WebP；SVG/HTML 一律降级 `application/octet-stream` + `attachment` + `CSP: default-src 'none'; sandbox`） |
-| `POST /api/v1/auth/unlock` | `auth_unlock_handler` | ① 来源 IP 解析（仅 `MIO_TRUST_PROXY` 为真时取最右侧 XFF/X-Real-IP，经 `parse_env_bool` 忽略大小写识别 `1/true/yes/on`）；② **指数退避防爆破**：连错 5 次锁定 `60s → 120s → 240s → 480s → 900s`（返 HTTP 429 `RATE_LIMITED` + `retryAfterSeconds`），满 1024 项优先淘汰未锁项；③ 口令校验同时接受 `--web-password` 与 `--token`（恒定时间）；④ 签发 `HttpOnly; SameSite=Lax` Cookie（`remember=true` 7 天，否则 12h 会话 Cookie；单客户端上限 **16**、全局上限 **256**，超限淘汰最老/最多户防洪水） |
-| `POST /api/v1/auth/logout` | `auth_logout_handler` | `?all=true` 需先鉴权再清空全部内存会话；否则仅删当前 `mio_session` 并下发 `Max-Age=0`。<br>**【已确认 Bug】**：后端 `Query<LogoutQuery { all: bool }>` 仅认 `true`/`false`，而 Desktop [webAuth.ts:118](../../desktop/src/api/webAuth.ts#L118) 发 `?all=1`，导致「登出所有设备」必报 **HTTP 400** |
+| `GET /api/v1/auth/lock-wallpaper/{slot}` | `auth_lock_wallpaper_handler` | 公开只读锁屏壁纸流：强制门控 `!hide_lock_profile && showOnLockScreen && mode == "image"`（任一不满足返 404）；支持 `landscape`/`portrait` 跨槽回退 + `ETag`/`If-None-Match` 304 + `nosniff` + `CSP: default-src 'none'` + 64 KiB 恒定内存流式传输 |
 
 ---
 
@@ -66,7 +76,7 @@
 
 ---
 
-## 六、预设、纯显示正则与用户资料（`assets.rs` 12 端点 + `sync.rs` 4 端点）
+## 六、预设、纯显示正则、用户资料与节点云端背景（`assets.rs` 12 端点 + `sync.rs` 4 端点 + `node_background.rs` 5 端点）
 
 | 方法与路径 | Handler | 端到端执行逻辑与安全防线 |
 |---|---|---|
@@ -74,3 +84,4 @@
 | `GET/PUT/DELETE /api/v1/regex*` (4 端点) | `list/get/put/delete_regex_script` | `GET` 按 `assistantId` > `groupId`（`__UNGROUPED__` 查 `NULL`）> 全量全局过滤；`PUT` 经 `fancy_regex` 编译校验语法并配置防 ReDoS（`backtrack_limit=100,000`, `4 MiB`），有 `ownerAssistantId` 时自动创建 `assistant-regex:{id}` 私有分组；写删广 `Invalidate(regex)` |
 | `GET/POST/PATCH/DELETE /api/v1/regex-groups*` (4 端点) | `list/create/rename/delete_regex_group` | `GET` 仅列全局分组并统计 `scriptCount`；`DELETE` 外键级联清空组内全部 `regex_scripts`；写删广 `Invalidate(regex)` |
 | `GET/PUT /api/v1/user-profile`<br>`GET/POST /api/v1/user-profile/avatar` | `get/update_user_profile`<br>`get/upload_user_avatar` | 持久化于 `server_setting(namespace='user_profile')` + `<data_dir>/avatars/`（兼容历史 JSON 迁移）。上传路由独立限 `10 MiB`（超限返 413），先写库再 `canonicalize` 严格限域删除旧头像防误删；下载先拦 UNC/ADS + 10 MiB 有界读 + 严格位图魔数校验；更新发 `Invalidate(user_profile)` |
+| `GET/PUT /api/v1/node-background`<br>`GET/POST/DELETE /api/v1/node-background/image/{slot}` | `get/update_node_background`<br>`get/upload/delete_node_background_image` | 持久化于 `server_setting(namespace='node_background')` + `<data_dir>/backgrounds/{landscape,portrait}_<ts>_<rand>.<ext>`（天然纳入 ZIP v3 `BACKUP_DIRS` 且零破坏 `mio.db` 19 表黄金契约）。支持 `mode`（`solid`/`gradient`/`image`）、`solidColor`（`#RRGGBB`/`#RRGGBBAA` 严格校验）、`gradientId`、`imageOpacity`、`showOnLockScreen` 与横/竖双槽壁纸。上传独立限 **16 MiB**、强制位图魔数校验（仅 PNG/JPEG/WebP/GIF，严禁 SVG）、原子 `.tmp` 落盘并严格限域清理旧文件；下载支持 `?fallback=true|false`（默认 `true` 跨槽互补回退并附 `X-Mio-Wallpaper-Resolved-Slot`）、`ETag`/`If-None-Match` 304 与 64 KiB 恒定流式传输；变更广播 `Invalidate(node_background)` |

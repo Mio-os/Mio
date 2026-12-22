@@ -402,10 +402,11 @@ describe("BUG-0002: ImageWithFallback 与全聊天/同类图片表面的损坏 P
 
     // 3. PreferenceBackgroundCard 背景预览：破图切换「图片加载或解码失败」，改 URL 后恢复
     usePreferencesStore.setState({
+      bgSourcePolicy: "local",
       bgMode: "image",
       bgImageSource: "url",
       bgImageUrl: "https://example.com/corrupt-bg.png",
-      bgLocalObjectUrl: null,
+      bgLocalObjectUrl: "",
     });
     render(<PreferenceBackgroundCard />);
     fireEvent.error(screen.getByAltText("当前背景预览"));

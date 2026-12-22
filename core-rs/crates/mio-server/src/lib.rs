@@ -1,7 +1,13 @@
 pub mod auth;
+pub mod auth_routes;
+pub mod auth_store;
+pub mod auth_store_tokens;
+pub mod auth_store_totp;
+pub mod auth_totp_routes;
 pub mod config;
 pub mod event_bus;
 pub mod routes;
+pub mod totp;
 pub mod web_auth;
 pub mod web_static;
 
@@ -65,7 +71,14 @@ impl AppState {
 }
 
 pub fn build_router(state: Arc<AppState>) -> Router {
-    build_router_with_web(state, WebRuntimeConfig::default())
+    let sidecar_mode = state.auth.is_token_required();
+    build_router_with_web(
+        state,
+        WebRuntimeConfig {
+            sidecar_mode,
+            ..Default::default()
+        },
+    )
 }
 
 pub fn build_router_with_web(state: Arc<AppState>, web_cfg: WebRuntimeConfig) -> Router {
@@ -79,6 +92,8 @@ pub fn build_router_with_web(state: Arc<AppState>, web_cfg: WebRuntimeConfig) ->
         web_dir: static_web.as_ref().map(|w| w.root().to_path_buf()),
         web_password: web_cfg.web_password,
         hide_lock_profile: web_cfg.hide_lock_profile,
+        sidecar_mode: web_cfg.sidecar_mode,
+        auth_store: web_cfg.auth_store,
     };
     let web_auth = Arc::new(WebAuthManager::from_config(&effective_cfg));
     let auth_state = AuthRouterState {
@@ -106,6 +121,7 @@ pub fn build_router_with_web(state: Arc<AppState>, web_cfg: WebRuntimeConfig) ->
         .merge(routes::mcp_runtime::mcp_runtime_routes())
         .merge(routes::runtime::runtime_routes())
         .merge(routes::debug_harness::debug_harness_routes())
+        .merge(routes::node_background::node_background_routes())
         .merge(routes::sync::sync_routes())
         .with_state(state)
         .layer(axum::Extension(auth_state.web_auth.clone()))
@@ -117,7 +133,7 @@ pub fn build_router_with_web(state: Arc<AppState>, web_cfg: WebRuntimeConfig) ->
 
     let api = Router::new()
         .merge(
-            web_auth::auth_routes(auth_state)
+            auth_routes::auth_routes(auth_state)
                 .layer(middleware::from_fn(normalize_extractor_error_middleware)),
         )
         .merge(protected_api);
@@ -253,36 +269,69 @@ fn spawn_kernel_event_bridge(kernel: &AgentKernel, event_bus: &ServerEventBus) {
 
 async fn bearer_auth_middleware(
     State(auth_state): State<AuthRouterState>,
-    req: Request,
+    mut req: Request,
     next: Next,
 ) -> Response {
     let path = req.uri().path().to_string();
     let is_health = path == format!("{API_PREFIX}/health") || path == "/health";
-    let media_secret = auth_state
-        .web_auth
-        .effective_media_secret(&auth_state.app.auth);
-    let is_signed_media = (path == format!("{API_PREFIX}/media/content")
-        || path == "/media/content")
-        && !(auth_state.web_auth.is_auth_required(&auth_state.app.auth)
-            && media_secret.trim().is_empty())
-        && verify_signed_media_query(&media_secret, req.uri().query());
-
-    if !is_health
-        && !is_signed_media
-        && !auth_state
+    let is_media_content =
+        path == format!("{API_PREFIX}/media/content") || path == "/media/content";
+    let is_signed_media = if is_media_content {
+        auth_state
             .web_auth
-            .is_request_authenticated(&auth_state.app.auth, req.headers())
-    {
-        let mut resp = (
-            StatusCode::UNAUTHORIZED,
-            Json(ApiError::new(
-                error_codes::UNAUTHORIZED,
-                "Missing or invalid credentials",
-            )),
-        )
-            .into_response();
-        attach_protocol_header(&mut resp);
-        return resp;
+            .verify_signed_media_async(
+                &auth_state.app.auth,
+                req.uri().query().map(str::to_string),
+            )
+            .await
+    } else {
+        false
+    };
+
+    if !is_health && !is_signed_media {
+        let Some(principal) = auth_state
+            .web_auth
+            .resolve_principal_async(&auth_state.app.auth, req.headers().clone())
+            .await
+        else {
+            let mut resp = (
+                StatusCode::UNAUTHORIZED,
+                Json(ApiError::new(
+                    error_codes::UNAUTHORIZED,
+                    "Missing or invalid credentials",
+                )),
+            )
+                .into_response();
+            attach_protocol_header(&mut resp);
+            return resp;
+        };
+        // 全局业务写接口同源 CSRF 防护：Cookie 鉴权下的非只读请求（POST/PUT/PATCH/DELETE）必须严格通过同源校验。
+        let is_safe_method = matches!(
+            *req.method(),
+            axum::http::Method::GET | axum::http::Method::HEAD | axum::http::Method::OPTIONS
+        );
+        if !is_safe_method
+            && matches!(
+                principal,
+                crate::auth::RequestPrincipal::AdminSession {
+                    via_cookie: true,
+                    ..
+                }
+            )
+            && !crate::web_auth::verify_same_origin_csrf(req.headers())
+        {
+            let mut resp = (
+                StatusCode::FORBIDDEN,
+                Json(ApiError::new(
+                    error_codes::FORBIDDEN,
+                    "跨源安全请求被拦截（CSRF 校验失败）",
+                )),
+            )
+                .into_response();
+            attach_protocol_header(&mut resp);
+            return resp;
+        }
+        req.extensions_mut().insert(principal);
     }
 
     let resp = next.run(req).await;
@@ -350,7 +399,7 @@ pub(crate) fn attach_protocol_header(resp: &mut Response) {
     }
 }
 
-fn verify_signed_media_query(secret: &str, query: Option<&str>) -> bool {
+pub(crate) fn verify_signed_media_query(secret: &str, query: Option<&str>) -> bool {
     let Some(q) = query else {
         return false;
     };

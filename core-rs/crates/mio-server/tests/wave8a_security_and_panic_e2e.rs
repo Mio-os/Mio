@@ -367,7 +367,12 @@ async fn plugin_ui_asset_emits_opaque_sandbox_csp_blocks_disabled_plugins_and_do
 
 #[tokio::test]
 async fn avatar_and_export_endpoints_emit_strict_security_headers_and_neutralize_html_payload() {
-    let srv = FreshServer::open("raw_asset_headers");
+    // 覆盖独立非 Sidecar 模式，确保公开锁屏端点 `/api/v1/auth/lock-avatar` 正常启用并受安全头校验
+    let mut srv = FreshServer::open("raw_asset_headers");
+    srv.app = mio_server::build_router_with_web(
+        srv.state.clone(),
+        mio_server::web_auth::WebRuntimeConfig::default(),
+    );
 
     // 1. 正例：PNG / JPEG / GIF87a / GIF89a / WEBP 魔数精准识别并附带 nosniff + sandbox CSP，不加 attachment
     let valid_cases: &[(&str, &[u8], &str)] = &[

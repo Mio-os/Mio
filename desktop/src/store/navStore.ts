@@ -31,6 +31,7 @@ export type SettingsSectionId =
   | "preferences"
   | "global_config"
   | "nodes"
+  | "security"
   | "assistants"
   | "providers"
   | "prompts"

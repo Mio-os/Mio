@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.rememberStaticBlurredBackdropState
 import com.mine.mio.core.model.ChatBackgroundSettings
+import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.feature.chat.background.ChatBackground
 import dev.chrisbanes.haze.HazeState
 
@@ -18,6 +19,7 @@ import dev.chrisbanes.haze.HazeState
 @Composable
 internal fun ChatScreenFrame(
     chatBackground: ChatBackgroundSettings,
+    nodeBackground: NodeBackground = NodeBackground(),
     hazeState: HazeState,
     drawerState: DrawerState,
     browserActive: State<Boolean>,
@@ -37,6 +39,7 @@ internal fun ChatScreenFrame(
                 Box(Modifier.fillMaxSize()) {
                     ChatBackground(
                         settings = chatBackground,
+                        nodeBackground = nodeBackground,
                         hazeState = hazeState,
                         staticBackdrop = staticBackdrop,
                         modifier = Modifier.fillMaxSize(),

@@ -16,6 +16,7 @@ import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
+import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.feature.settings.component.VisualColorGroup
 import com.mine.mio.feature.settings.component.VisualEffectGroup
@@ -42,6 +43,7 @@ fun PreferenceVisualScreen(
         themeId = uiState.themeId,
         customThemes = uiState.customThemes,
         chatBackground = uiState.chatBackground,
+        nodeBackground = uiState.nodeBackground,
         fontSize = uiState.fontSize,
         fontWeight = uiState.fontWeight,
         fontGroupId = uiState.fontGroupId,
@@ -96,6 +98,7 @@ private fun PreferenceVisualScreenContent(
     themeId: String = ThemeSettings.DEFAULT_THEME_ID,
     customThemes: List<CustomTheme> = emptyList(),
     chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
+    nodeBackground: NodeBackground = NodeBackground(),
     fontSize: Int,
     fontWeight: Int,
     fontGroupId: String,
@@ -132,6 +135,7 @@ private fun PreferenceVisualScreenContent(
         )
         VisualPersonalGroup(
             chatBackground = chatBackground,
+            nodeBackground = nodeBackground,
             fontSize = fontSize,
             fontWeight = fontWeight,
             fontGroupId = fontGroupId,

@@ -12,7 +12,9 @@ import { purgeAssistantAvatarCache } from "@/shared";
 import { captureEpoch, type EpochToken } from "./epochGuard";
 import { notifyNodeScopeReset, purgeNodeLocalViewState } from "./nodeScopeReset";
 import { purgeNodeSwrSnapshots } from "./pageCacheStore";
+import { clearLocalWallpaperBlob } from "./wallpaperStorage";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
+import { useWebAuthStore } from "./webAuthStore";
 
 export { LOCAL_SIDECAR_NODE_ID };
 export const WEB_ORIGIN_NODE_ID = "web-origin-node";
@@ -178,12 +180,20 @@ export const useNodeStore = create<NodeState>((set, get) => {
 
     upsertNode(profile) {
       const prev = get().nodes;
-      const exists = prev.some((n) => n.id === profile.id);
-      const next = exists
+      const prevProfile = prev.find((n) => n.id === profile.id);
+      const next = prevProfile
         ? prev.map((n) => (n.id === profile.id ? profile : n))
         : [...prev, profile];
       persistNodes(next);
       set({ nodes: next });
+      // 若修改了当前活跃节点的 baseUrl，立即销毁绑定该节点的内存管理员令牌，防止向新主机泄露 X-Mio-Admin-Session
+      if (
+        prevProfile &&
+        profile.id === get().activeNodeId &&
+        prevProfile.baseUrl.trim().replace(/\/+$/, "") !== profile.baseUrl.trim().replace(/\/+$/, "")
+      ) {
+        useWebAuthStore.getState().setScopedAdminToken(profile.id, null);
+      }
     },
 
     ensureWebOriginNode(displayName) {
@@ -213,6 +223,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
       purgeNodeSwrSnapshots(id);
       purgeNodeLocalViewState(id);
       purgeAssistantAvatarCache(id);
+      void clearLocalWallpaperBlob(id);
       const prev = get().nodes.filter((n) => n.id !== id);
       const next = prev.length > 0 ? prev : [DEFAULT_NODE];
       persistNodes(next);

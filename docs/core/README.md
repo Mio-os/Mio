@@ -17,6 +17,7 @@ Mio 的全平台唯一正式后端真核位于 `core-rs/`（**12 个公共 Crate
 | [prompt-and-context-engine.md](prompt-and-context-engine.md) | `mio-prompt` · `mio-kernel/{compressor,context_view_tools}` | `PromptBuilder` 8 阶段管线、Macros 2.0 + ST 变量 + 正则、`ContextViewStore`（纯内存态）、162K 三层漏斗（L1 Spill / L2 滞回 / L3 KV 复用压缩）与溢出自愈 |
 | [workspace-and-workenv.md](workspace-and-workenv.md) | `mio-tools/{workspace,workenv_*,process*,sandbox,checkpoint,worktree}` · `platforms/*` | `PlatformAdapters` 9 大 Trait、4 平台 OS 沙箱精确实操、`ProcessManager` 进程状态机与 `OutputBuffer`、Shadow-Git、Worktree 与 `HostFsBackend` |
 | [permissions-and-safety.md](permissions-and-safety.md) | `mio-tools/{interaction,policy,sandbox}` · `mio-llm/{ssrf,url_validate}` · `mio-db/cipher` | `evaluate_approval` 全量真值表、Shell 记住前缀 130+ 动词拦截表、`config_patch` 防提权、SSRF/DNS/TUN、存储加密 `enc:v1:` 与全链路安全围栏 |
+| [auth-and-security.md](auth-and-security.md) | `mio-server/{auth,auth_store*,auth_routes,web_auth}` · `desktop/settings/Security*` · `feature/settings/NodeSecurity*` | 独立宿主机 `<data_dir>/auth.db`、三层身份分离（PAT 哈希 / OOBE+Argon2id / 持久化 `HttpOnly` 会话 + 同源 CSRF）、原生 `X-Mio-Admin-Session` 与三端安全中心 |
 | [subagents-and-automation.md](subagents-and-automation.md) | `mio-kernel/{subagent*,automation*,schedule_tools,job_goal_tools}` | `SubagentManager` 持久化与 `Lost` 回收、`SubagentStallMonitor`、`GoalStore` 4 态机、`AutomationTask` 7 触发器与 `ROUNDS` 游标去重 |
 | [knowledge-and-memory.md](knowledge-and-memory.md) | `mio-knowledge` · `mio-kernel/{knowledge_ops,memory_extractor}` | `knowledge.db`（FTS5 CJK 1+2-gram + 精确流式余弦 Top-K + RRF，非 USearch）、分块/导入状态机、`memory.db` CAS/血缘/遗忘与自动提取器 |
 | [storage-and-multi-node.md](storage-and-multi-node.md) | `mio-db` · `mio-session/{backup*,snapshot_store}` · `mio-kernel/{node_stores,session_cleanup}` | 三库 26 表 239 列、Room v1→v2 幂等迁移、`enc:v1:`、128 KiB 外部 Blob、ZIP v3 备份/回滚与 `nodeId` 多节点绝对隔离 |
@@ -29,7 +30,7 @@ Mio 的全平台唯一正式后端真核位于 `core-rs/`（**12 个公共 Crate
 
 ```mermaid
 flowchart TD
-    Server["mio-server (HTTP/SSE 324 端点 + Auth + 静态Web + mio_eval)"] --> Kernel["mio-kernel (SessionActor / TurnRunner / 插件·MCP·媒体·自动化编排)"]
+    Server["mio-server (HTTP/SSE 344 端点 + 三层 Auth/TOTP + 静态Web + mio_eval)"] --> Kernel["mio-kernel (SessionActor / TurnRunner / 插件·MCP·媒体·自动化编排)"]
     FFI["mio-ffi (Android JNI 直嵌 + ACTIVE_SERVERS 句柄表)"] --> Server
     Kernel --> Agent["mio-agent (AgentLoop / StreamApplier / Inbox / Hooks / DoomLoop)"]
     Kernel --> Tools["mio-tools (96 静态 + 动态搜索 / Sandbox / Process / MCP / PlatformAdapters)"]
@@ -43,4 +44,4 @@ flowchart TD
     PWin["platforms/windows"] & PDesk["platforms/desktop"] & PAnd["platforms/android"] -.->|"注入 PlatformAdapters 9 Trait"| Tools
 ```
 
-> 延伸阅读：若要查全部 25 组（96 件静态 + 动态联网搜索）工具的逐件参数与逻辑，直接看 [docs/tools/README.md](../tools/README.md)；若要查全部 324 个 HTTP/SSE 端点及背后跨越多个真核子系统的端到端逻辑，直接看 [docs/api/README.md](../api/README.md)。
+> 延伸阅读：若要查全部 25 组（96 件静态 + 动态联网搜索）工具的逐件参数与逻辑，直接看 [docs/tools/README.md](../tools/README.md)；若要查全部 344 个 HTTP/SSE 端点及背后跨越多个真核子系统的端到端逻辑，直接看 [docs/api/README.md](../api/README.md)。

@@ -13,6 +13,7 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.ModelInfo
+import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.RegexScript
@@ -59,6 +60,7 @@ internal data class ChatScreenShellState(
     val effectSettings: EffectSettings,
     val fontSettings: FontSettings,
     val chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
+    val nodeBackground: NodeBackground = NodeBackground(),
     val displayConfigBase: MessageDisplayConfig,
     val displaySkin: DisplaySkinHandle,
     val skinReady: Boolean,
@@ -156,6 +158,7 @@ internal fun buildChatScreenShellState(
     userProfile: UserProfile,
     fontSettings: FontSettings,
     chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
+    nodeBackground: NodeBackground = NodeBackground(),
     sessionId: String?,
     selectedSessionId: String?,
     workspaceId: String = "",
@@ -211,6 +214,7 @@ internal fun buildChatScreenShellState(
         effectSettings = effectSettings,
         fontSettings = fontSettings,
         chatBackground = chatBackground,
+        nodeBackground = nodeBackground,
         displayConfigBase = displayConfigBase,
         displaySkin = displaySkin,
         skinReady = displayScripts != null,
@@ -234,6 +238,7 @@ internal fun createChatScreenShellState(
     val initialProfile = host.settingsRepo.userProfileSnapshot()
     val initialFont = host.settingsRepo.fontSettingsSnapshot()
     val initialBackground = host.settingsRepo.chatBackgroundSettingsSnapshot()
+    val initialNodeBackground = host.settingsRepo.nodeBackgroundSnapshot()
     val initialSessionId = uiState.value.sessionId
     val initialScripts = displayScripts?.cachedFor(initialSessionId) ?: if (displayScripts == null) emptyList() else null
 
@@ -248,6 +253,7 @@ internal fun createChatScreenShellState(
         userProfile = initialProfile,
         fontSettings = initialFont,
         chatBackground = initialBackground,
+        nodeBackground = initialNodeBackground,
         sessionId = initialSessionId,
         selectedSessionId = host.selection.selectedSessionId.value,
         workspaceId = host.selection.currentWorkspaceId.value,
@@ -271,8 +277,11 @@ internal fun createChatScreenShellState(
         host.settingsRepo.effectSettings.onStart { emit(initialEffect) },
         host.settingsRepo.userProfile.onStart { emit(initialProfile) },
         host.settingsRepo.fontSettings.onStart { emit(initialFont) },
-        host.settingsRepo.chatBackgroundSettings.onStart { emit(initialBackground) },
-    ) { pref, effect, profile, font, bg -> SettingsSlice(pref, effect, profile, font, bg) }
+        combine(
+            host.settingsRepo.chatBackgroundSettings.onStart { emit(initialBackground) },
+            host.settingsRepo.nodeBackground.onStart { emit(initialNodeBackground) },
+        ) { localBg, nodeBg -> localBg to nodeBg },
+    ) { pref, effect, profile, font, (bg, nodeBg) -> SettingsSlice(pref, effect, profile, font, bg, nodeBg) }
 
     val sessionIdFlow = uiState.map { it.sessionId }.distinctUntilChanged()
     val scriptsSnapshotFlow: Flow<DisplayScriptSnapshot?> =
@@ -308,6 +317,7 @@ internal fun createChatScreenShellState(
             userProfile = settings.profile,
             fontSettings = settings.font,
             chatBackground = settings.background,
+            nodeBackground = settings.nodeBackground,
             sessionId = identity.sessionId,
             selectedSessionId = identity.selectedSessionId,
             workspaceId = identity.workspaceId,
@@ -346,6 +356,7 @@ private data class SettingsSlice(
     val profile: UserProfile,
     val font: FontSettings,
     val background: ChatBackgroundSettings,
+    val nodeBackground: NodeBackground = NodeBackground(),
 )
 
 private data class IdentityCore(

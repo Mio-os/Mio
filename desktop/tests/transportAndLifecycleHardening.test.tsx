@@ -325,7 +325,7 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
     expect(postSpyA).not.toHaveBeenCalled();
   });
 
-  it("webAuthStore.unlock resets submitting=false and reports error when fetch rejects", async () => {
+  it("webAuthStore.login resets submitting=false and reports error when fetch rejects", async () => {
     useWebAuthStore.setState({
       phase: "locked",
       status: null,
@@ -335,7 +335,7 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
     });
     vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("network down"));
 
-    const ok = await useWebAuthStore.getState().unlock("secret", false);
+    const ok = await useWebAuthStore.getState().login("admin", "secret", false);
     expect(ok).toBe(false);
     expect(useWebAuthStore.getState().submitting).toBe(false);
     expect(useWebAuthStore.getState().error).toBeTruthy();

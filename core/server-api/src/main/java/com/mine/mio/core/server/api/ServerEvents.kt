@@ -41,6 +41,7 @@ object InvalidateScopes {
     const val BACKGROUND_JOBS = "background_jobs"
     const val ACTIVE_AUTOMATIONS = "active_automations"
     const val USER_PROFILE = "user_profile"
+    const val NODE_BACKGROUND = "node_background"
     const val MCP_RUNTIME = "mcp_runtime"
     const val TOOL_CATALOG = "tool_catalog"
 }

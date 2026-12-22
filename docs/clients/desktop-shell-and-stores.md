@@ -49,7 +49,7 @@
 |---|---|---|
 | `nodeStore` | 全局 | 节点列表、当前连接节点、Sidecar 启停、`ServerInfoResponse` (`nodeCapabilities`)、连接切换总控 |
 | `webAuthStore` | 全局 | Web 独立版锁屏鉴权状态机（阻塞 `AppShell` 挂载直至 `authenticated` 或 `bypass`） |
-| `preferencesStore` | 全局 | 偏好与外观配置 |
+| `preferencesStore` | 全局 + **节点云端背景切片** | 偏好与外观配置；托管节点云端双槽壁纸（`follow_node` / `local`、`landscape`/`portrait` 视口自动切换与跨槽回退），接入 `registerNodeScopeReset` 切节点释放 `ObjectURL` 并按 `nodeId` 隔离本地 IndexedDB 覆盖（[wallpaperStorage.ts](../../desktop/src/store/wallpaperStorage.ts)） |
 | `themeStore` | 全局 | 主题预设、色板与跨窗 `storage` 同步 |
 | `layoutStore` / `navStore` | 全局 | 窗口档位、侧栏与路由状态 |
 | `chatStore` | **节点隔离** | 会话列表、当前时间线、5 域运行态快照（`chatStreamLifecycle.ts`：256 会话有界终态/错误表） |
@@ -68,8 +68,10 @@
 
 ## 三、API 传输层、Web 锁屏与 22 项架构门禁
 
-- **契约客户端**：[socketContract.ts](../../desktop/src/api/socketContract.ts) 定义 `MioBackendClient` **263 个接口方法**，由 `httpMioClient.ts` + `httpMioP1Ops.ts` + `httpMioMediaOps.ts` + `httpTransport.ts` 分拆实现；`src/api/generated/` 存放 `providerCatalog.generated.ts`（可经 `generate_provider_catalog.py` 生成）与 `mioModel.generated.ts`（3,544 行，注意其头注释提及的 `generate_ts_contracts.py` 当前已不存在，处于手工维护状态）。
-- **Web 锁屏鉴权（[webAuth.ts](../../desktop/src/api/webAuth.ts) + [AuthLockGate.tsx](../../desktop/src/shell/AuthLockGate.tsx)）**：
-  - 两阶段玻璃胶囊 → 口令弹窗（7 天记住选项 + 429 重试倒计时）；同源 401 监听原子断开并重置全部节点 Store。
-  - **已确认线协议 Bug**：`webAuth.ts:118` 发送 `POST /api/v1/auth/logout?all=1`，而 Rust `web_auth.rs:370` 使用 `Query<LogoutQuery { all: bool }>`（`serde_urlencoded` 仅认 `true`/`false`，拒绝 `1` 返回 HTTP 400），导致「登出所有设备」当前不可用。
+- **契约客户端**：[socketContract.ts](../../desktop/src/api/socketContract.ts) 定义 `MioBackendClient` **268 个接口方法**（含节点背景配置与横/竖双槽壁纸 5 个方法），由 `httpMioClient.ts` + `httpMioP1Ops.ts` + `httpMioMediaOps.ts` + `httpTransport.ts` 分拆实现；`src/api/generated/` 存放 `providerCatalog.generated.ts`（可经 `generate_provider_catalog.py` 生成）与 `mioModel.generated.ts`。
+- **Web 锁屏三态门禁、TOTP 二步验证、安全中心与锁屏壁纸（[webAuth.ts](../../desktop/src/api/webAuth.ts) + [AuthLockGate.tsx](../../desktop/src/shell/AuthLockGate.tsx) + [AuthLockPanels.tsx](../../desktop/src/shell/AuthLockPanels.tsx) + [SecuritySection.tsx](../../desktop/src/features/settings/SecuritySection.tsx) + [SecurityTotpCard.tsx](../../desktop/src/features/settings/SecurityTotpCard.tsx)）**：
+  - `webAuthStore` 托管 `setup_required`（OOBE 管理员初始化 + 非回环引导码）→ `locked`（玻璃胶囊 → 用户名+密码弹窗，30 天记住选项 + 429 倒计时）→ `totp_required`（6 位动态码 / 恢复码第二步验证）→ `authenticated` / `bypass`，以及仅存内存且随 `registerNodeScopeReset` 清零的原生短命 `scopedAdminToken`；
+  - 设置页「服务配置 → 安全中心」（`security`）提供 TOTP 离线 SVG 二维码绑定与 8 组应急恢复码下载/重置/停用、改密、多设备 PAT 令牌签发（一次性明文展示）/吊销、持久化网页会话查看与单台/全员踢下线；
+  - 锁屏底图联动 `/api/v1/auth/status` 的 `lockWallpaper`，按屏幕横/竖方向直拉 `/api/v1/auth/lock-wallpaper/{slot}?v={ver}`（服务端启用 `--hide-lock-profile` 或未开锁屏展示时自动退回主题背景）；
+  - 同源 401 监听原子断开并重置全部节点 Store；全设备登出统一发送 `POST /api/v1/auth/logout?all=true`。
 - **22 项前端机械门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**：`over600`、`cssOver600`、`fetchLeaks`、`iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`hardcodedColorLeaks`、`settingsTreeDepthLeaks`、`settingsModalLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks`、`legacyDispatchLeaks`、`wholeStoreLeaks`、`assetPathLeaks`、`silentCatchLeaks`、`scrollJankLeaks`、`rawStorageLeaks`、`numberSnapbackLeaks`、`selectionMenuLeaks`。

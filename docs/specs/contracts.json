@@ -59,14 +59,17 @@
     "background_jobs",
     "active_automations",
     "user_profile",
+    "node_background",
     "mcp_runtime",
     "tool_catalog"
   ],
   "errorCodes": [
     "UNAUTHORIZED",
+    "FORBIDDEN",
     "NOT_FOUND",
     "BAD_REQUEST",
     "CONFLICT",
+    "TOO_MANY_REQUESTS",
     "NOT_IMPLEMENTED",
     "INTERNAL_ERROR"
   ],

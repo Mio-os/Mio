@@ -24,6 +24,7 @@ import { ProviderHubSection } from "@/features/provider/ProviderHubSection";
 import { GlobalConfigSection } from "@/features/settings/GlobalConfigSection";
 import { NodesSection } from "@/features/settings/NodesSection";
 import { PreferencesSection } from "@/features/settings/PreferencesSection";
+import { SecuritySection } from "@/features/settings/SecuritySection";
 import { SkillsSection } from "@/features/skill/SkillsSection";
 import { ToolsHubSection } from "@/features/tools/ToolsHubSection";
 import { WorkEnvSection } from "@/features/workenv/WorkEnvSection";
@@ -58,6 +59,7 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
   const setSection = useNavStore((s) => s.setSettingsSection);
   const serverInfo = useNodeStore((s) => s.serverInfo);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const settingsNavWidth = useLayoutStore((s) => s.settingsNavWidth);
   const settingsNavCollapsed = useLayoutStore((s) => s.settingsNavCollapsed);
   const setSettingsNavWidth = useLayoutStore((s) => s.setSettingsNavWidth);
@@ -238,6 +240,7 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
               {section === "nodes" && (
                 <NodesSection onConnect={onConnect} createSignal={createSignal} />
               )}
+              {section === "security" && <SecuritySection key={activeNodeId} />}
               {section === "assistants" && <AssistantsSection createSignal={createSignal} />}
               {section === "providers" && (
                 <ProviderHubSection

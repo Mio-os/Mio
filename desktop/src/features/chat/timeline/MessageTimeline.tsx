@@ -3,7 +3,7 @@ import { useMemo, useRef, type CSSProperties, type MutableRefObject } from "reac
 import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
-import { usePreferencesStore } from "@/store/preferencesStore";
+import { useEffectiveBackground, usePreferencesStore } from "@/store/preferencesStore";
 import { ListAnchorProvider } from "./ListAnchorContext";
 import { EventTriggerCard } from "./EventTriggerCard";
 import { MessageBubble } from "./MessageBubble";
@@ -76,8 +76,7 @@ export function MessageTimeline({
   const showMessageNav = usePreferencesStore((s) => s.showMessageNav);
   const assistantHeaderMode = usePreferencesStore((s) => s.assistantHeaderMode);
   const showDateTime = usePreferencesStore((s) => s.showDateTime);
-  const bgMode = usePreferencesStore((s) => s.bgMode);
-  const bgSolidColor = usePreferencesStore((s) => s.bgSolidColor);
+  const { bgMode, bgSolidColor } = useEffectiveBackground();
 
   const modelMap = useMemo(() => {
     const map = new Map<string, ModelInfo>();

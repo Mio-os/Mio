@@ -1,6 +1,7 @@
 package com.mine.mio.core.remote
 
 import com.mine.mio.core.server.api.ApiError
+import com.mine.mio.core.server.api.ApiErrorEnvelope
 import com.mine.mio.core.server.api.ServerInfoResponse
 import com.mine.mio.core.server.api.ServerNodeProfile
 import com.mine.mio.core.server.api.ServerProtocol
@@ -39,6 +40,7 @@ class RemoteApiException(
     val code: String,
     override val message: String,
     val retryable: Boolean = false,
+    val retryAfterSeconds: Long? = null,
 ) : IOException("HTTP $statusCode [$code]: $message")
 
 sealed interface RemoteFileDownloadResult {
@@ -115,8 +117,16 @@ class RemoteHttpClient(
         return "${ready.normalizedBaseUrl()}${dto.path}"
     }
 
-    suspend inline fun <reified R> get(path: String): R =
-        executeJson(awaitRequestBuilder(path).get().build(), serializer<R>())
+    suspend inline fun <reified R> get(
+        path: String,
+        headers: Map<String, String> = emptyMap(),
+    ): R = executeJson(
+        awaitRequestBuilder(path).apply {
+            headers.forEach { (k, v) -> header(k, v) }
+            get()
+        }.build(),
+        serializer<R>(),
+    )
 
     suspend inline fun <reified R> getOrNull(path: String): R? = try {
         get(path)
@@ -124,13 +134,31 @@ class RemoteHttpClient(
         if (e.statusCode == 404) null else throw e
     }
 
-    suspend inline fun <reified B, reified R> post(path: String, body: B): R {
+    suspend inline fun <reified B, reified R> post(
+        path: String,
+        body: B,
+        headers: Map<String, String> = emptyMap(),
+    ): R {
         val raw = ServerProtocol.json.encodeToString(serializer<B>(), body)
-        return executeJson(awaitRequestBuilder(path).post(raw.toRequestBody(jsonMedia)).build(), serializer<R>())
+        return executeJson(
+            awaitRequestBuilder(path).apply {
+                headers.forEach { (k, v) -> header(k, v) }
+                post(raw.toRequestBody(jsonMedia))
+            }.build(),
+            serializer<R>(),
+        )
     }
 
-    suspend inline fun <reified R> postEmpty(path: String): R =
-        executeJson(awaitRequestBuilder(path).post("".toRequestBody(jsonMedia)).build(), serializer<R>())
+    suspend inline fun <reified R> postEmpty(
+        path: String,
+        headers: Map<String, String> = emptyMap(),
+    ): R = executeJson(
+        awaitRequestBuilder(path).apply {
+            headers.forEach { (k, v) -> header(k, v) }
+            post("".toRequestBody(jsonMedia))
+        }.build(),
+        serializer<R>(),
+    )
 
     suspend inline fun <reified B, reified R> put(path: String, body: B): R {
         val raw = ServerProtocol.json.encodeToString(serializer<B>(), body)
@@ -142,8 +170,16 @@ class RemoteHttpClient(
         return executeJson(awaitRequestBuilder(path).patch(raw.toRequestBody(jsonMedia)).build(), serializer<R>())
     }
 
-    suspend inline fun <reified R> delete(path: String): R =
-        executeJson(awaitRequestBuilder(path).delete().build(), serializer<R>())
+    suspend inline fun <reified R> delete(
+        path: String,
+        headers: Map<String, String> = emptyMap(),
+    ): R = executeJson(
+        awaitRequestBuilder(path).apply {
+            headers.forEach { (k, v) -> header(k, v) }
+            delete()
+        }.build(),
+        serializer<R>(),
+    )
 
     suspend fun getBytesOrNull(path: String): ByteArray? = withContext(Dispatchers.IO) {
         val call = httpClient.newCall(awaitRequestBuilder(path).get().build())
@@ -460,12 +496,20 @@ class RemoteHttpClient(
 
     private fun parseError(resp: Response): RemoteApiException {
         val text = runCatching { resp.body.string() }.getOrDefault("")
-        val parsed = runCatching { ServerProtocol.json.decodeFromString<ApiError>(text) }.getOrNull()
+        val flat = runCatching { ServerProtocol.json.decodeFromString<ApiError>(text) }.getOrNull()
+        val envelope = if (flat == null) {
+            runCatching { ServerProtocol.json.decodeFromString<ApiErrorEnvelope>(text) }.getOrNull()
+        } else {
+            null
+        }
+        val err = flat ?: envelope?.error
+        val retryAfter = envelope?.retryAfterSeconds ?: resp.header("Retry-After")?.toLongOrNull()
         return RemoteApiException(
             statusCode = resp.code,
-            code = parsed?.code ?: "HTTP_${resp.code}",
-            message = parsed?.message ?: text.ifBlank { resp.message },
-            retryable = parsed?.retryable ?: (resp.code >= 500),
+            code = err?.code ?: "HTTP_${resp.code}",
+            message = err?.message?.takeIf { it.isNotBlank() } ?: text.ifBlank { resp.message },
+            retryable = err?.retryable ?: (resp.code >= 500 || resp.code == 429),
+            retryAfterSeconds = retryAfter,
         )
     }
 

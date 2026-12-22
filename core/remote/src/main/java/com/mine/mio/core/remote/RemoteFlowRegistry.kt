@@ -6,6 +6,7 @@ import com.mine.mio.core.server.api.ServerEvent
 import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -45,6 +46,8 @@ internal class RemoteCachedFlow<T>(
     private val loader: suspend () -> T,
 ) : Flow<T> {
     private val slot = MutableStateFlow<RemoteCacheSlot<T>>(RemoteCacheSlot.Unloaded)
+    private val slotLock = Any()
+    private val localUpdateSeq = AtomicLong(0L)
     private val refreshLock = Mutex()
     private val refreshSignal = Channel<Unit>(Channel.CONFLATED)
     private val watching = AtomicBoolean(false)
@@ -67,12 +70,15 @@ internal class RemoteCachedFlow<T>(
         scope == InvalidateScopes.ALL || scope in scopeKeys
 
     internal fun updateLocal(value: T) {
-        val prev = (slot.value as? RemoteCacheSlot.Loaded<T>)?.value
-        val disk = diskSlot
-        if (disk != null && prev != value) {
-            writeDiskSafe(disk, value, "updateLocal")
+        synchronized(slotLock) {
+            localUpdateSeq.incrementAndGet()
+            val prev = (slot.value as? RemoteCacheSlot.Loaded<T>)?.value
+            val disk = diskSlot
+            if (disk != null && prev != value) {
+                writeDiskSafe(disk, value, "updateLocal")
+            }
+            slot.value = RemoteCacheSlot.Loaded(value)
         }
-        slot.value = RemoteCacheSlot.Loaded(value)
     }
 
     private fun hydrateFromDiskIfNeeded() {
@@ -86,8 +92,10 @@ internal class RemoteCachedFlow<T>(
             MineLog.w(TAG, "读取 L2 磁盘 SWR 缓存失败 (scopes=$scopeKeys): ${err.javaClass.simpleName}: ${err.message}")
             null
         } ?: return
-        if (slot.value is RemoteCacheSlot.Unloaded) {
-            slot.value = RemoteCacheSlot.Loaded(cached)
+        synchronized(slotLock) {
+            if (slot.value is RemoteCacheSlot.Unloaded) {
+                slot.value = RemoteCacheSlot.Loaded(cached)
+            }
         }
     }
 
@@ -133,14 +141,20 @@ internal class RemoteCachedFlow<T>(
     private suspend fun refresh() {
         refreshLock.withLock {
             try {
+                val seqBefore = localUpdateSeq.get()
                 val value = loader()
                 revalidatedOnce.set(true)
-                val prev = (slot.value as? RemoteCacheSlot.Loaded<T>)?.value
-                val disk = diskSlot
-                if (disk != null && prev != value) {
-                    writeDiskSafe(disk, value, "refresh")
+                synchronized(slotLock) {
+                    // 若 loader 期间有并发 updateLocal 落地新状态，绝不用陈旧 loader 返回值回滚 slot 或 L2 SWR 磁盘
+                    if (localUpdateSeq.get() == seqBefore) {
+                        val prev = (slot.value as? RemoteCacheSlot.Loaded<T>)?.value
+                        val disk = diskSlot
+                        if (disk != null && prev != value) {
+                            writeDiskSafe(disk, value, "refresh")
+                        }
+                        slot.value = RemoteCacheSlot.Loaded(value)
+                    }
                 }
-                slot.value = RemoteCacheSlot.Loaded(value)
             } catch (c: CancellationException) {
                 throw c
             } catch (err: Throwable) {

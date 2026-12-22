@@ -64,8 +64,9 @@
 | `MIO_SERVER_TOKEN` | Rust 服务端 / Sidecar | API Bearer 鉴权令牌（Sidecar 严禁走 `--token` CLI，仅用此环境变量；沙箱子进程自动剥离） |
 | `MIO_NODE_NAME` | Rust 服务端 | 节点展示名称（对应 `--name`） |
 | `MIO_WEB_DIR` | Rust 服务端 | 同端口托管的外置静态 Web UI `dist` 目录（对应 `--web-dir`） |
-| `MIO_WEB_PASSWORD` | Rust 服务端 | 外置 Web UI 专用锁屏口令；未设置时复用服务端 Token（对应 `--web-password`） |
-| `MIO_HIDE_LOCK_PROFILE` | Rust 服务端 | 设为 `1`/`true`/`yes`/`on`（大小写不敏感，经 `parse_env_bool`）隐藏未登录锁屏头像与昵称 |
+| `MIO_WEB_PASSWORD` | Rust 服务端 | 历史兼容口令：仅首次部署尚无管理员时自动以 Argon2id 播种默认 `admin` 账号（对应 `--web-password`） |
+| `MIO_SETUP_CODE` | Rust 服务端 | 预置首次部署 OOBE 一次性初始化引导码，防公网抢注（对应 `--setup-code`；未设时自动生成并打印至终端） |
+| `MIO_HIDE_LOCK_PROFILE` | Rust 服务端 | 设为 `1`/`true`/`yes`/`on`（大小写不敏感，经 `parse_env_bool`）隐藏未登录锁屏头像、昵称与锁屏壁纸 |
 | `MIO_TRUST_PROXY` | Rust 服务端 | 设为 `1`/`true`/`yes`/`on`（大小写不敏感，经 `parse_env_bool`）信任反代头用于 `Secure` Cookie 与限流键 |
 | `MIO_CORS_ALLOWED_ORIGINS` | Rust 服务端 | 额外允许跨域 Origin 白名单（逗号分隔，自动剥离 `*`） |
 

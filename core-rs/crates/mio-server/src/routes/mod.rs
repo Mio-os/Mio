@@ -7,6 +7,7 @@ pub mod files;
 pub mod host_fs;
 pub mod knowledge_memory;
 pub mod mcp_runtime;
+pub mod node_background;
 pub mod observability;
 pub mod ops;
 pub mod ops_backup;

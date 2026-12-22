@@ -2,6 +2,9 @@ import type {
   McpServer,
   MemoryCategory,
   MemoryScope,
+  NodeBackground,
+  NodeBackgroundPatch,
+  NodeBackgroundSlot,
   ToolCatalogItem,
   UserProfile,
   VoiceProfile,
@@ -192,6 +195,27 @@ export class HttpMioP1OpsClient {
   fetchUserAvatarBlob = (): Promise<Blob> => this.http.getBlob("/user-profile/avatar");
   uploadUserAvatar = (file: Blob): Promise<UserProfile> =>
     this.http.postBinaryJson("/user-profile/avatar", file);
+  getNodeBackground = (): Promise<NodeBackground> =>
+    this.http.getOptionalJson<NodeBackground>("/node-background", {
+      mode: "solid",
+      solidColor: "",
+      gradientId: "aurora",
+      imageOpacity: 0.32,
+      showOnLockScreen: false,
+      hasLandscape: false,
+      landscapeVersion: "",
+      hasPortrait: false,
+      portraitVersion: "",
+      updatedAt: 0,
+    });
+  updateNodeBackground = (patch: NodeBackgroundPatch): Promise<NodeBackground> =>
+    this.http.requestJson("PUT", "/node-background", patch);
+  fetchNodeBackgroundBlob = (slot: NodeBackgroundSlot, fallback = true): Promise<Blob> =>
+    this.http.getBlob(`/node-background/image/${enc(slot)}?fallback=${fallback ? "true" : "false"}`);
+  uploadNodeBackgroundImage = (slot: NodeBackgroundSlot, file: Blob): Promise<NodeBackground> =>
+    this.http.postBinaryJson(`/node-background/image/${enc(slot)}`, file);
+  deleteNodeBackgroundImage = (slot: NodeBackgroundSlot): Promise<NodeBackground> =>
+    this.http.requestJson("DELETE", `/node-background/image/${enc(slot)}`);
   uploadAssistantAvatar = async (
     assistantId: string,
     ext: string,

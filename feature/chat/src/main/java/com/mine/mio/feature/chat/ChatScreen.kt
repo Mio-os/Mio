@@ -164,6 +164,7 @@ fun ChatScreen(
     ) {
         ChatScreenFrame(
             chatBackground = shell.chatBackground,
+            nodeBackground = shell.nodeBackground,
             hazeState = hazeState,
             drawerState = drawerState,
             browserActive = browserActive,

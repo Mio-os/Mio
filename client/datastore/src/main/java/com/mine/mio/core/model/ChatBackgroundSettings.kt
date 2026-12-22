@@ -11,4 +11,6 @@ data class ChatBackgroundSettings(
     val savedBackgrounds: List<String> = emptyList(),
     val useGradientBackground: Boolean = false,
     val backgroundOpacity: Float = 1.0f,
+    // true = 优先跟随当前连接节点的云端双槽背景；false = 仅本机覆盖（保留本机相册与实况照片）
+    val followNodeBackground: Boolean = true,
 )

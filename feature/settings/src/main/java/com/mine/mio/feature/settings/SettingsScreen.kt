@@ -31,6 +31,7 @@ fun SettingsScreen(
     onAssistantClick: () -> Unit = {},
     onPresetClick: () -> Unit = {},
     onServerNodesClick: () -> Unit = {},
+    onNodeSecurityClick: () -> Unit = {},
     onDataUsageClick: () -> Unit = {},
     onDataManageClick: () -> Unit = {},
     onMediaClick: () -> Unit = {},
@@ -57,6 +58,7 @@ fun SettingsScreen(
         // 三件套合并为「提示注入」聚合页，统一由 onPresetClick 进入
         onPresetClick = onPresetClick,
         onServerNodesClick = onServerNodesClick,
+        onNodeSecurityClick = onNodeSecurityClick,
         onDataUsageClick = onDataUsageClick,
         onDataManageClick = onDataManageClick,
         onMediaClick = onMediaClick,
@@ -85,6 +87,7 @@ private fun SettingsScreenContent(
     onAssistantClick: () -> Unit,
     onPresetClick: () -> Unit,
     onServerNodesClick: () -> Unit = {},
+    onNodeSecurityClick: () -> Unit = {},
     onDataUsageClick: () -> Unit,
     onDataManageClick: () -> Unit,
     onMediaClick: () -> Unit = {},
@@ -110,12 +113,13 @@ private fun SettingsScreenContent(
             onPreferencesClick = onPreferencesClick,
             onGlobalConfigClick = onGlobalConfigClick,
         )
-        // 服务配置：服务器节点 / 助手 / 提供商 / 提示注入聚合页
+        // 服务配置：服务器节点 / 安全中心 / 助手 / 提供商 / 提示注入聚合页
         SettingsServiceGroup(
             onAssistantClick = onAssistantClick,
             onProviderClick = onProviderClick,
             onPresetClick = onPresetClick,
             onServerNodesClick = onServerNodesClick,
+            onNodeSecurityClick = onNodeSecurityClick,
         )
         SettingsFeatureGroup(
             onToolsClick = onToolsClick,

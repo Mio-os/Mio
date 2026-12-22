@@ -193,4 +193,8 @@ class SettingsRepositoryImpl(
         settingsDataStore.setBackgroundOpacity(opacity)
     }
 
+    override suspend fun setFollowNodeBackground(enabled: Boolean) {
+        settingsDataStore.setFollowNodeBackground(enabled)
+    }
+
 }

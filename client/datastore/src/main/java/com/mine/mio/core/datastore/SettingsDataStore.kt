@@ -52,6 +52,7 @@ class SettingsDataStore(
     private val keyChatBgSaved = stringPreferencesKey("chat_bg_saved")
     private val keyChatBgGradient = booleanPreferencesKey("chat_bg_gradient")
     private val keyChatBgOpacity = floatPreferencesKey("chat_bg_opacity")
+    private val keyChatBgFollowNode = booleanPreferencesKey("chat_bg_follow_node")
 
     private val json = Json { ignoreUnknownKeys = true }
     private val themeMirror = ThemeMirror(mirrors)
@@ -225,11 +226,15 @@ class SettingsDataStore(
         val saved = prefs[keyChatBgSaved]
             ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
             ?: emptyList()
+        val active = prefs[keyChatBgActive].orEmpty()
+        val useGradient = prefs[keyChatBgGradient] ?: false
+        val followNode = prefs[keyChatBgFollowNode] ?: (active.isBlank() && !useGradient)
         ChatBackgroundSettings(
-            activeBackground = prefs[keyChatBgActive].orEmpty(),
+            activeBackground = active,
             savedBackgrounds = saved,
-            useGradientBackground = prefs[keyChatBgGradient] ?: false,
+            useGradientBackground = useGradient,
             backgroundOpacity = (prefs[keyChatBgOpacity] ?: 1.0f).coerceIn(0f, 1f),
+            followNodeBackground = followNode,
         )
     }.onEach { backgroundMirror.write(it) }
 
@@ -238,6 +243,9 @@ class SettingsDataStore(
     suspend fun setActiveBackground(path: String) {
         val trimmed = path.trim()
         store.edit { prefs ->
+            if (keyChatBgFollowNode !in prefs) {
+                prefs[keyChatBgFollowNode] = false
+            }
             prefs[keyChatBgActive] = trimmed
             if (trimmed.isNotBlank()) {
                 prefs[keyChatBgGradient] = false
@@ -255,6 +263,9 @@ class SettingsDataStore(
         val trimmed = path.trim()
         if (trimmed.isBlank()) return
         store.edit { prefs ->
+            if (keyChatBgFollowNode !in prefs) {
+                prefs[keyChatBgFollowNode] = false
+            }
             val current = prefs[keyChatBgSaved]
                 ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
                 ?: emptyList()
@@ -267,6 +278,9 @@ class SettingsDataStore(
 
     suspend fun removeBackground(path: String) {
         store.edit { prefs ->
+            if (keyChatBgFollowNode !in prefs) {
+                prefs[keyChatBgFollowNode] = false
+            }
             val current = prefs[keyChatBgSaved]
                 ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
                 ?: emptyList()
@@ -279,10 +293,19 @@ class SettingsDataStore(
     }
 
     suspend fun setUseGradientBackground(enabled: Boolean) {
-        store.edit { prefs -> prefs[keyChatBgGradient] = enabled }
+        store.edit { prefs ->
+            if (keyChatBgFollowNode !in prefs) {
+                prefs[keyChatBgFollowNode] = false
+            }
+            prefs[keyChatBgGradient] = enabled
+        }
     }
 
     suspend fun setBackgroundOpacity(opacity: Float) {
         store.edit { prefs -> prefs[keyChatBgOpacity] = opacity.coerceIn(0f, 1f) }
+    }
+
+    suspend fun setFollowNodeBackground(enabled: Boolean) {
+        store.edit { prefs -> prefs[keyChatBgFollowNode] = enabled }
     }
 }

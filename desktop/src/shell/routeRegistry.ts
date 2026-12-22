@@ -99,6 +99,12 @@ export const SETTINGS_ROUTE_TREE: readonly SettingsRouteNode[] = [
         createLabel: "新建服务器节点",
       },
       {
+        id: "security",
+        label: "安全中心",
+        icon: "Lock",
+        section: "security",
+      },
+      {
         id: "assistants",
         label: "助手",
         icon: "Assistant",

@@ -44,6 +44,10 @@ import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
 import com.mine.mio.core.domain.repository.TtsRepository
 import com.mine.mio.core.domain.repository.UsageStatsRepository
+import com.mine.mio.core.domain.repository.NodeAuthRepository
+import com.mine.mio.core.domain.repository.NodeBackgroundRepository
+import com.mine.mio.core.domain.repository.NoopNodeAuthRepository
+import com.mine.mio.core.domain.repository.NoopNodeBackgroundRepository
 import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.VideoProfileRepository
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
@@ -171,6 +175,8 @@ data class MioMediaPorts(
 
 data class MioSystemPorts(
     val userProfile: UserProfileRepository,
+    val nodeBackground: NodeBackgroundRepository = NoopNodeBackgroundRepository,
+    val nodeAuth: NodeAuthRepository = NoopNodeAuthRepository,
     val usageStats: UsageStatsRepository,
     val storageStats: StorageStatsRepository,
     val remoteModels: RemoteModelRepository,

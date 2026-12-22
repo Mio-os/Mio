@@ -36,6 +36,7 @@ pub mod mcp_runtime;
 pub mod media;
 pub mod media_resolve;
 pub mod memory_extractor;
+mod node_background_store;
 pub mod node_helpers;
 pub mod node_stores;
 mod user_profile_store;
@@ -80,6 +81,10 @@ pub use memory_extractor::MemoryAutoExtractor;
 pub use node_stores::{
     list_bundled_skills, read_bundled_skill, AttachmentDocumentStore, ToolSettingsStore,
     UserProfileStore, MAX_AVATAR_BYTES,
+};
+pub use node_background_store::{
+    detect_safe_wallpaper_image, NodeBackgroundSlot, NodeBackgroundStore, ResolvedWallpaperImage,
+    MAX_BACKGROUND_IMAGE_BYTES,
 };
 pub use user_profile_store::parse_safe_local_file_path;
 pub use mio_knowledge::{validate_knowledge_base, validate_memory_file_name, KnowledgeError};
@@ -156,6 +161,7 @@ pub struct AgentKernel {
     platform: PlatformAdapters,
     hooks: AgentHookBus,
     user_profile: UserProfileStore,
+    node_background: NodeBackgroundStore,
     tool_settings: ToolSettingsStore,
     attachments: AttachmentDocumentStore,
     backup_cancel: Arc<std::sync::atomic::AtomicBool>,
@@ -369,6 +375,7 @@ impl AgentKernel {
         plugin_bridge::attach_plugin_runtime_hook(&plugins, events_tx.clone());
         let plugin_runtime = plugin_host::PluginRuntimeBundle::open(&data_dir, plugins.clone());
         let user_profile = UserProfileStore::open_with_db(&data_dir, db.clone());
+        let node_background = NodeBackgroundStore::open_with_db(&data_dir, db.clone());
         let tool_settings = ToolSettingsStore::open_with_db(&data_dir, db.clone());
         let attachments = AttachmentDocumentStore::open(&data_dir);
         let backup_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -613,6 +620,7 @@ impl AgentKernel {
             let u_plat = platform.clone();
             let u_hooks = hooks.clone();
             let u_uprof = user_profile.clone();
+            let u_nbg = node_background.clone();
             let u_tset = tool_settings.clone();
             let u_att = attachments.clone();
             let u_bcancel = backup_cancel.clone();
@@ -662,6 +670,7 @@ impl AgentKernel {
                     platform: u_plat.clone(),
                     hooks: u_hooks.clone(),
                     user_profile: u_uprof.clone(),
+                    node_background: u_nbg.clone(),
                     tool_settings: u_tset.clone(),
                     attachments: u_att.clone(),
                     backup_cancel: u_bcancel.clone(),
@@ -726,6 +735,7 @@ impl AgentKernel {
             platform,
             hooks,
             user_profile,
+            node_background,
             tool_settings,
             attachments,
             backup_cancel,

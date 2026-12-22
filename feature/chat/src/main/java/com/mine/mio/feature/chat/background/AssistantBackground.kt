@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.background
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -8,37 +9,87 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.PageBackdrop
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
 import com.mine.mio.core.model.ChatBackgroundSettings
+import com.mine.mio.core.model.NodeBackground
 import dev.chrisbanes.haze.HazeState
 
-// 聊天背景层（由「偏好设置 → 外观 → 聊天背景」全局驱动）：MeshGradient 渐变或图片/实况图 + 透明度，无背景退回纯色底。
+private val HEX_COLOR_RE = Regex("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+
+private fun parseOptionalHexColor(raw: String): Color? {
+    val trimmed = raw.trim()
+    if (!HEX_COLOR_RE.matches(trimmed)) return null
+    val hex = trimmed.removePrefix("#")
+    val argb = if (hex.length == 6) {
+        (0xFF000000L or hex.toLong(16)).toInt()
+    } else {
+        // CSS #RRGGBBAA -> Android ARGB
+        val r = hex.substring(0, 2).toInt(16)
+        val g = hex.substring(2, 4).toInt(16)
+        val b = hex.substring(4, 6).toInt(16)
+        val a = hex.substring(6, 8).toInt(16)
+        (a shl 24) or (r shl 16) or (g shl 8) or b
+    }
+    return Color(argb)
+}
+
+// 聊天背景层（支持「跟随当前节点云端双槽背景」与「仅本机覆盖含实况照片」）：
+// 遵循屏幕横/竖方向自动优先匹配对应云端槽位并互补回退，无背景时回退主题底色。
 @Composable
 fun ChatBackground(
     settings: ChatBackgroundSettings,
     hazeState: HazeState,
     modifier: Modifier = Modifier,
+    nodeBackground: NodeBackground = NodeBackground(),
     staticBackdrop: StaticBlurredBackdropState? = null,
 ) {
-    val backgroundColor = MaterialTheme.colorScheme.background
-    val imagePath = settings.takeUnless { it.useGradientBackground }
-        ?.activeBackground?.takeIf { it.isNotBlank() }
-    val motionPhotoPath = imagePath?.takeIf(::isLocalJpegBackground)
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val defaultBgColor = MaterialTheme.colorScheme.background
+
+    val useGradient: Boolean
+    val imagePath: String?
+    val opacity: Float
+    val baseColor: Color
+
+    if (settings.followNodeBackground) {
+        useGradient = nodeBackground.mode == NodeBackground.MODE_GRADIENT
+        imagePath = if (nodeBackground.mode == NodeBackground.MODE_IMAGE) {
+            nodeBackground.resolvedImagePath(isLandscape).takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
+        opacity = nodeBackground.imageOpacity.coerceIn(0f, 1f)
+        baseColor = if (nodeBackground.mode == NodeBackground.MODE_SOLID) {
+            parseOptionalHexColor(nodeBackground.solidColor) ?: defaultBgColor
+        } else {
+            defaultBgColor
+        }
+    } else {
+        useGradient = settings.useGradientBackground
+        imagePath = settings.takeUnless { it.useGradientBackground }
+            ?.activeBackground?.takeIf { it.isNotBlank() }
+        opacity = settings.backgroundOpacity
+        baseColor = defaultBgColor
+    }
+
+    val motionPhotoPath = imagePath?.takeIf { !settings.followNodeBackground && isLocalJpegBackground(it) }
     var liveVideoActive by remember(motionPhotoPath) { mutableStateOf(false) }
     PageBackdrop(
         hazeState = hazeState,
-        baseColor = backgroundColor,
+        baseColor = baseColor,
         modifier = modifier,
-        gradientContent = if (settings.useGradientBackground) {
+        gradientContent = if (useGradient) {
             { MeshGradientBackground(Modifier.fillMaxSize()) }
         } else {
             null
         },
         imageModel = imagePath,
-        imageOpacity = settings.backgroundOpacity,
+        imageOpacity = opacity,
         imageContent = if (motionPhotoPath != null) {
             { cover ->
                 MotionPhotoBackground(
@@ -60,7 +111,7 @@ fun ChatBackground(
 private fun ChatBackgroundGradientPreview() {
     MioTheme {
         ChatBackground(
-            settings = ChatBackgroundSettings(useGradientBackground = true),
+            settings = ChatBackgroundSettings(useGradientBackground = true, followNodeBackground = false),
             hazeState = HazeState(),
         )
     }
@@ -70,6 +121,9 @@ private fun ChatBackgroundGradientPreview() {
 @Composable
 private fun ChatBackgroundNonePreview() {
     MioTheme {
-        ChatBackground(settings = ChatBackgroundSettings(), hazeState = HazeState())
+        ChatBackground(
+            settings = ChatBackgroundSettings(),
+            hazeState = HazeState(),
+        )
     }
 }

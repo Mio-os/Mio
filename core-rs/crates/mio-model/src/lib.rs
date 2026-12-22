@@ -1,3 +1,4 @@
+pub mod auth_and_bg;
 pub mod chat;
 pub mod creation_dtos;
 pub mod dialect;
@@ -20,6 +21,7 @@ pub mod tools;
 pub mod voice_protocol;
 pub mod workenv_dtos;
 
+pub use auth_and_bg::*;
 pub use chat::*;
 pub use creation_dtos::*;
 pub use dialect::*;

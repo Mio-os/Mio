@@ -1,11 +1,11 @@
 # Client-Server 线协议与机器契约锚点
 
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：`docs/specs/contracts.json` 机器契约索引与 `docs/api/` 导流入口
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：`docs/specs/contracts.json` 机器契约索引与 `docs/api/` 导流入口
 
-本页是 `AGENTS.md` / `CLAUDE.md` 指向的协议总入口，锚定机器契约 [contracts.json](contracts.json) 与 [sqlite_columns_golden.json](sqlite_columns_golden.json)。全部 **324 个 HTTP/SSE 端点的端到端跨模块逻辑、16 种 `ServerEvent`、6 种 `PartPatch`、12 种 `ChatMessagePart` 与启动参数**已分模块沉淀于 **[docs/api/README.md](../api/README.md)**：
+本页是 `AGENTS.md` / `CLAUDE.md` 指向的协议总入口，锚定机器契约 [contracts.json](contracts.json) 与 [sqlite_columns_golden.json](sqlite_columns_golden.json)。全部 **344 个 HTTP/SSE 端点的端到端跨模块逻辑、16 种 `ServerEvent`、6 种 `PartPatch`、12 种 `ChatMessagePart` 与启动参数**已分模块沉淀于 **[docs/api/README.md](../api/README.md)**：
 
-- **线协议、SSE 载荷、Sidecar 握手（`MIO_SERVER_TOKEN` 环境变量，禁 `--token` CLI）与 13 个 CLI 参数**：[docs/api/protocol-and-events.md](../api/protocol-and-events.md)
-- **核心配置、Web 锁屏鉴权、服务商、模型、助手、预设与正则（45 端点）**：[docs/api/core-and-config.md](../api/core-and-config.md)
+- **线协议、SSE 载荷、Sidecar 握手（`MIO_SERVER_TOKEN` 环境变量，禁 `--token` CLI）与 16 个 CLI 参数**：[docs/api/protocol-and-events.md](../api/protocol-and-events.md)
+- **核心配置、三层鉴权、TOTP、节点云端背景、服务商、模型、助手、预设与正则（65 端点）**：[docs/api/core-and-config.md](../api/core-and-config.md)
 - **会话、对话 10 阶段运行态、审批、队列与后台作业（66 端点）**：[docs/api/sessions-and-runtime.md](../api/sessions-and-runtime.md)
 - **工作区、环境、PRoot、技能、MCP/OAuth、插件 1.0.0 与自动化（119 端点）**：[docs/api/workenv-and-extensions.md](../api/workenv-and-extensions.md)
 - **知识库、记忆、创作/语音、媒体/R2、文件、ZIP v3 备份与可观测（93 端点）**：[docs/api/knowledge-media-and-ops.md](../api/knowledge-media-and-ops.md)
@@ -19,8 +19,8 @@
 | 契约段 | 三端/单端真实校验现状 |
 |---|---|
 | `nodeCapabilities` (19 项 = 13 通用 + 6 平台) | **三端强锁**：Rust `protocol.rs` ↔ Kotlin `ServerProtocol.kt` ↔ Desktop `capabilities.ts` |
-| `invalidateScopes` (32 项) | **双端强锁**：Rust `protocol.rs` ↔ Kotlin `ServerEvents.kt` |
-| `errorCodes` (6 项) | **双端强锁**：Rust ↔ Kotlin *(注：Web 锁屏 429 另返回现网码 `"RATE_LIMITED"` 尚未入表)* |
+| `invalidateScopes` (33 项) | **双端强锁**：Rust `protocol.rs` ↔ Kotlin `ServerEvents.kt`（含 `node_background`） |
+| `errorCodes` (8 项) | **双端强锁**：Rust ↔ Kotlin（含 `CONFLICT`、`TOO_MANY_REQUESTS`） |
 | `wireEnums.toolCallStatus` (10 态) | **三端强锁**：Rust `chat.rs` ↔ Kotlin `ChatMessagePart.kt` ↔ Desktop `mioModel.generated.ts` |
 | `wireEnums.terminalKind` (4 项) & `backgroundJobState` (4 项) | **单端检查**：仅检 Rust |
 | `wireEnums.sandboxBackend` (6 项) | **单端检查**：仅检 Desktop `SANDBOX_BACKEND_LABELS` |

@@ -100,7 +100,7 @@ async fn upload_media(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MEDIA, Some(entry.reference.clone()));
-            let secret = web_auth.effective_media_secret(&state.auth);
+            let secret = web_auth.effective_media_secret_async(&state.auth).await;
             let signed = build_signed_media(&secret, &entry.reference);
             (
                 StatusCode::CREATED,
@@ -164,7 +164,7 @@ async fn publish_creation_media(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::MEDIA, Some(entry.reference.clone()));
-            let secret = web_auth.effective_media_secret(&state.auth);
+            let secret = web_auth.effective_media_secret_async(&state.auth).await;
             let signed = build_signed_media(&secret, &entry.reference);
             (
                 StatusCode::CREATED,
@@ -237,7 +237,7 @@ async fn sign_media(
     if reference.is_empty() {
         return bad_request("Missing query param 'ref'");
     }
-    let secret = web_auth.effective_media_secret(&state.auth);
+    let secret = web_auth.effective_media_secret_async(&state.auth).await;
     Json(build_signed_media(&secret, reference)).into_response()
 }
 

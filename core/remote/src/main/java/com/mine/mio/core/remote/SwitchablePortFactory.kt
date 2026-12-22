@@ -230,6 +230,8 @@ internal class SwitchableMioClient(
 
     override val system: MioSystemPorts = MioSystemPorts(
         userProfile = router.switchablePort { it.system.userProfile },
+        nodeBackground = router.switchablePort { it.system.nodeBackground },
+        nodeAuth = router.switchablePort { it.system.nodeAuth },
         usageStats = router.switchablePort { it.system.usageStats },
         storageStats = router.switchablePort { it.system.storageStats },
         remoteModels = router.switchablePort { it.system.remoteModels },

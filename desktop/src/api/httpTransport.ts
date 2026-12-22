@@ -16,10 +16,15 @@ const DEFAULT_SSE_IDLE_TIMEOUT_MS = 45_000;
 
 type UnauthorizedListener = () => void;
 let unauthorizedListener: UnauthorizedListener | null = null;
+let sessionEpochProvider: (() => number) | null = null;
 
-/** 注册同源 Web 会话 401 失效监听（由 `AuthLockGate` 挂载，触发后立即锁屏清空内存态）。 */
-export function setTransportUnauthorizedListener(listener: UnauthorizedListener | null) {
+/** 注册同源 Web 会话 401 失效监听（可选提供会话代次，避免旧会话迟到 401 误踢新登录会话）。 */
+export function setTransportUnauthorizedListener(
+  listener: UnauthorizedListener | null,
+  getSessionEpoch?: () => number,
+) {
   unauthorizedListener = listener;
+  sessionEpochProvider = listener && getSessionEpoch ? getSessionEpoch : null;
 }
 
 function isSameOriginUrl(url: string): boolean {
@@ -79,14 +84,20 @@ export class HttpTransport {
     return out;
   }
 
-  private notifyIfUnauthorized(url: string, status: number) {
-    if (status === 401 && !getShellCapabilities().isTauri && isSameOriginUrl(url)) {
+  private notifyIfUnauthorized(_url: string, status: number, reqEpoch?: number) {
+    if (
+      status === 401 &&
+      !getShellCapabilities().isTauri &&
+      !this.shouldUseDevProxy() &&
+      isSameOriginUrl(this.baseUrl) &&
+      (reqEpoch === undefined || sessionEpochProvider?.() === reqEpoch)
+    ) {
       unauthorizedListener?.();
     }
   }
 
-  private async throwHttpError(url: string, resp: Response): Promise<never> {
-    this.notifyIfUnauthorized(url, resp.status);
+  private async throwHttpError(url: string, resp: Response, reqEpoch?: number): Promise<never> {
+    this.notifyIfUnauthorized(url, resp.status, reqEpoch);
     const text = await resp.text().catch(() => "");
     const parsed = parseApiErrorPayload(resp.status, resp.statusText, text);
     throw new MioApiError(parsed.message, {
@@ -103,13 +114,14 @@ export class HttpTransport {
     withAuth = true,
   ): Promise<T> {
     const url = this.resolveUrl(path);
+    const reqEpoch = sessionEpochProvider?.();
     const resp = await fetch(url, {
       method,
       credentials: "same-origin",
       headers: this.headers(withAuth, body !== undefined ? "application/json" : undefined),
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp, reqEpoch);
     return (await resp.json()) as T;
   }
 
@@ -127,47 +139,51 @@ export class HttpTransport {
 
   async postBinaryJson<T>(path: string, data: Blob | ArrayBuffer): Promise<T> {
     const url = this.resolveUrl(path);
+    const reqEpoch = sessionEpochProvider?.();
     const resp = await fetch(url, {
       method: "POST",
       credentials: "same-origin",
       headers: this.headers(true, "application/octet-stream"),
       body: data,
     });
-    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp, reqEpoch);
     return (await resp.json()) as T;
   }
 
   async postDownloadBlob(path: string): Promise<Blob> {
     const url = this.resolveUrl(path);
+    const reqEpoch = sessionEpochProvider?.();
     const resp = await fetch(url, {
       method: "POST",
       credentials: "same-origin",
       headers: this.headers(true, undefined, "*/*"),
     });
-    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp, reqEpoch);
     return await resp.blob();
   }
 
   async getBlob(path: string): Promise<Blob> {
     const url = this.resolveUrl(path);
+    const reqEpoch = sessionEpochProvider?.();
     const resp = await fetch(url, {
       method: "GET",
       credentials: "same-origin",
       headers: this.headers(true, undefined, "*/*"),
     });
-    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp, reqEpoch);
     return await resp.blob();
   }
 
   async postJsonBlob(path: string, body: unknown): Promise<Blob> {
     const url = this.resolveUrl(path);
+    const reqEpoch = sessionEpochProvider?.();
     const resp = await fetch(url, {
       method: "POST",
       credentials: "same-origin",
       headers: this.headers(true, "application/json", "*/*"),
       body: JSON.stringify(body),
     });
-    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp, reqEpoch);
     return await resp.blob();
   }
 
@@ -177,6 +193,7 @@ export class HttpTransport {
     signal?: AbortSignal,
   ): Promise<ReadableStream<Uint8Array> | null> {
     const url = this.resolveUrl(path);
+    const reqEpoch = sessionEpochProvider?.();
     const resp = await fetch(url, {
       method: "POST",
       credentials: "same-origin",
@@ -184,7 +201,7 @@ export class HttpTransport {
       body: JSON.stringify(body),
       signal,
     });
-    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp);
+    if (!resp.ok || resp.status === 202) await this.throwHttpError(url, resp, reqEpoch);
     return resp.body;
   }
 
@@ -212,6 +229,7 @@ export class HttpTransport {
           }
 
           const url = this.resolveUrl(path);
+          const reqEpoch = sessionEpochProvider?.();
           const resp = await fetch(url, {
             method: "GET",
             credentials: "same-origin",
@@ -219,7 +237,7 @@ export class HttpTransport {
             signal: controller.signal,
           });
           if (!resp.ok || !resp.body) {
-            this.notifyIfUnauthorized(url, resp.status);
+            this.notifyIfUnauthorized(url, resp.status, reqEpoch);
             throw new Error(`SSE HTTP ${resp.status}`);
           }
 
@@ -298,6 +316,7 @@ export class HttpTransport {
         let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
         try {
           const url = this.resolveUrl(path);
+          const reqEpoch = sessionEpochProvider?.();
           const resp = await fetch(url, {
             method: "GET",
             credentials: "same-origin",
@@ -305,7 +324,7 @@ export class HttpTransport {
             signal: controller.signal,
           });
           if (!resp.ok || !resp.body) {
-            this.notifyIfUnauthorized(url, resp.status);
+            this.notifyIfUnauthorized(url, resp.status, reqEpoch);
             throw new Error(`Flow SSE HTTP ${resp.status}`);
           }
 

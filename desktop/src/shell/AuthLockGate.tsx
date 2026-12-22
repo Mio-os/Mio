@@ -1,19 +1,18 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { setTransportUnauthorizedListener } from "@/api/httpTransport";
-import {
-  AppIcons,
-  Button,
-  Checkbox,
-  resolveGradientPreset,
-  Surface,
-  TextInput,
-} from "@/designsystem";
+import { AppIcons, Button, Checkbox, Surface, TextInput } from "@/designsystem";
 import { useCreationStore } from "@/features/creation/creationStore";
+import {
+  DefaultUserPortraitAvatar,
+  LockScreenThemeBackdrop,
+  OobeSetupModal,
+  TotpChallengeModal,
+} from "@/shell/AuthLockPanels";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
-import { resolveEffectiveBgImage, usePreferencesStore } from "@/store/preferencesStore";
+import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import { useWebAuthStore } from "@/store/webAuthStore";
 
@@ -25,92 +24,15 @@ function formatLockClock(date: Date): string {
   return `${month}月${day}日 · ${hh}:${mm}`;
 }
 
-/**
- * 复用当前端的真实主题背景（纯色 / 氛围渐变 / 用户壁纸 / 默认景深画布），
- * 让锁屏竖胶囊无论在 PC Web 还是移动 Web 上都与当前端主题浑然一体。
- */
-function LockScreenThemeBackdrop() {
-  const prefs = usePreferencesStore(
-    useShallow((s) => ({
-      bgMode: s.bgMode,
-      bgSolidColor: s.bgSolidColor,
-      bgGradientId: s.bgGradientId,
-      bgImageSource: s.bgImageSource,
-      bgLocalObjectUrl: s.bgLocalObjectUrl,
-      bgImageUrl: s.bgImageUrl,
-      bgOpacity: s.bgOpacity,
-    })),
-  );
-  const isDark = useThemeStore((s) => s.resolvedMode === "dark");
-  const activeGradient = resolveGradientPreset(prefs.bgGradientId);
-  const activeImageUrl = prefs.bgMode === "image" ? resolveEffectiveBgImage(prefs) : "";
-
-  const customFillStyle =
-    prefs.bgMode === "solid"
-      ? { background: prefs.bgSolidColor }
-      : prefs.bgMode === "gradient"
-        ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
-        : undefined;
-
-  return (
-    <div
-      aria-hidden="true"
-      style={customFillStyle}
-      className={`pointer-events-none absolute inset-0 select-none overflow-hidden ${
-        prefs.bgMode === "default" || prefs.bgMode === "image" ? "mio-bg-canvas" : ""
-      }`}
-    >
-      {activeImageUrl ? (
-        <img
-          src={activeImageUrl}
-          alt=""
-          draggable={false}
-          style={{ opacity: prefs.bgOpacity }}
-          className="h-full w-full select-none object-cover"
-        />
-      ) : (
-        <div className="mio-lock-ambient-orbs">
-          <div className="mio-lock-orb mio-lock-orb-a" />
-          <div className="mio-lock-orb mio-lock-orb-b" />
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * 满幅默认用户头像（未上传真实头像时使用：人像剪影贴合圆形底弧铺满，绝不用小图标留大片空白）。
- */
-function DefaultUserPortraitAvatar({ className = "h-full w-full" }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 200 200"
-      aria-hidden="true"
-      className={`${className} block select-none`}
-    >
-      <circle
-        cx="100"
-        cy="78"
-        r="37"
-        style={{ fill: "color-mix(in srgb, var(--mio-text) 24%, var(--mio-accent-soft) 76%)" }}
-      />
-      <path
-        d="M18 212 C24 146, 58 122, 100 122 C142 122, 176 146, 182 212 Z"
-        style={{ fill: "color-mix(in srgb, var(--mio-text) 20%, var(--mio-accent-soft) 80%)" }}
-      />
-    </svg>
-  );
-}
-
 interface AuthLockGateProps {
   children: ReactNode;
 }
 
 /**
- * 全站唯一部署门禁与两段式锁屏外壳：
- * - 第一态（锁屏态）：主题背景 + 居中竖向同心圆毛玻璃胶囊（顶部用户头像、昵称、实时时间、底部「登录」主胶囊）；
- * - 第二态（登录态）：点击「登录」后锁屏胶囊轻退微虚，居中弹出磨砂玻璃口令面板，校验通过由服务端签发 `HttpOnly` Cookie；
- * - 未解锁前严禁挂载 `AppShell` 与任何业务请求；收到 401 或主动锁屏时立即清空内存态退回锁屏。
+ * 全站唯一 Web 门禁与三态锁屏外壳：
+ * - `setup_required`：首次部署 OOBE 管理员初始化（用户名 + 强密码 + 非回环一次性 Setup Code 防抢注）；
+ * - `locked`：竖向毛玻璃锁屏胶囊 → 管理员用户名 + 密码登录弹窗（彻底禁止 API Token 登 Web）；
+ * - `authenticated` / `bypass`：放行主工作区。
  */
 export function AuthLockGate({ children }: AuthLockGateProps) {
   const { phase, status, error, retryAfterSeconds, submitting } = useWebAuthStore(
@@ -126,8 +48,13 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
   const setColorMode = useThemeStore((s) => s.setColorMode);
 
   const [loginOpen, setLoginOpen] = useState(false);
-  const [passphrase, setPassphrase] = useState("");
-  const [showPassphrase, setShowPassphrase] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [setupCode, setSetupCode] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [shaking, setShaking] = useState(false);
@@ -138,55 +65,95 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
   }, []);
 
   useEffect(() => {
-    setTransportUnauthorizedListener(() => {
-      useNodeStore.getState().disconnect();
-      useChatStore.getState().resetForNodeSwitch();
-      useCreationStore.getState().resetForNodeSwitch();
-      usePageCacheStore.getState().switchNode("");
-      useWebAuthStore.getState().handleSessionExpired();
-    });
-    return () => setTransportUnauthorizedListener(null);
+    const syncOrientation = () => {
+      const slot = window.innerHeight > window.innerWidth ? "portrait" : "landscape";
+      usePreferencesStore.getState().setViewportSlot(slot);
+    };
+    syncOrientation();
+    window.addEventListener("resize", syncOrientation);
+    window.addEventListener("orientationchange", syncOrientation);
+    return () => {
+      window.removeEventListener("resize", syncOrientation);
+      window.removeEventListener("orientationchange", syncOrientation);
+    };
   }, []);
 
   useEffect(() => {
+    setTransportUnauthorizedListener(
+      () => {
+        if (useWebAuthStore.getState().phase !== "authenticated") return;
+        useNodeStore.getState().disconnect();
+        useChatStore.getState().resetForNodeSwitch();
+        useCreationStore.getState().resetForNodeSwitch();
+        usePageCacheStore.getState().switchNode("");
+        useWebAuthStore.getState().handleSessionExpired();
+      },
+      () => useWebAuthStore.getState().webSessionEpoch,
+    );
+    return () => setTransportUnauthorizedListener(null);
+  }, []);
+
+  function closeLoginModal() {
+    if (submitting) return;
+    setLoginOpen(false);
+    setPassword("");
+    setLocalError(null);
+    setShowPassword(false);
+    useWebAuthStore.getState().clearError();
+  }
+
+  useEffect(() => {
+    setSetupCode("");
+    setTotpCode("");
+    setShowPassword(false);
     if (phase !== "locked") {
       setLoginOpen(false);
-      setPassphrase("");
+      setPassword("");
+      setConfirmPassword("");
+      setLocalError(null);
+      // 认证进入工作区后立即清空登录框用户名，避免锁屏/退出后在共享浏览器上回显（尊重 --hide-lock-profile）
+      if (phase === "authenticated") {
+        setUsername("");
+      }
       return;
     }
     setClockLabel(formatLockClock(new Date()));
-    const timer = window.setInterval(() => {
-      setClockLabel(formatLockClock(new Date()));
-    }, 15_000);
+    const timer = window.setInterval(() => setClockLabel(formatLockClock(new Date())), 15_000);
     return () => window.clearInterval(timer);
   }, [phase]);
 
   useEffect(() => {
     if (retryAfterSeconds <= 0) return;
-    const timer = window.setInterval(() => {
-      useWebAuthStore.getState().tickRetryCountdown();
-    }, 1000);
+    const timer = window.setInterval(() => useWebAuthStore.getState().tickRetryCountdown(), 1000);
     return () => window.clearInterval(timer);
   }, [retryAfterSeconds > 0]);
 
   useEffect(() => {
-    if (phase !== "locked") return;
+    if (phase !== "locked" && phase !== "totp_required") return;
     function onKeyDown(e: KeyboardEvent) {
-      if (!loginOpen && (e.key === "Enter" || e.key === " ")) {
+      if (phase === "totp_required" && e.key === "Escape" && !submitting) {
+        e.preventDefault();
+        setTotpCode("");
+        setLocalError(null);
+        useWebAuthStore.getState().cancelTotp();
+        return;
+      }
+      if (phase !== "locked") return;
+      if (!loginOpen && Boolean(status) && !submitting && (e.key === "Enter" || e.key === " ")) {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag !== "BUTTON" && tag !== "INPUT") {
           e.preventDefault();
+          useWebAuthStore.getState().clearError();
           setLoginOpen(true);
         }
-      } else if (loginOpen && e.key === "Escape") {
+      } else if (loginOpen && e.key === "Escape" && !submitting) {
         e.preventDefault();
-        setLoginOpen(false);
-        useWebAuthStore.getState().clearError();
+        closeLoginModal();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [phase, loginOpen]);
+  }, [phase, loginOpen, submitting, status]);
 
   useEffect(() => {
     if (!shaking) return;
@@ -205,7 +172,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
   if (phase === "idle" || phase === "checking") {
     return (
       <div className="mio-lock-stage" aria-busy="true" aria-label="正在校验访问会话">
-        <LockScreenThemeBackdrop />
+        <LockScreenThemeBackdrop status={status} />
       </div>
     );
   }
@@ -214,25 +181,81 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
   const nodeName = status?.nodeName || "Mio Server";
   const avatarSrc = status?.hasAvatar && status.avatarUrl && !avatarFailed ? status.avatarUrl : null;
   const lockedOut = retryAfterSeconds > 0;
+  const activeError = localError || error;
 
-  async function handleSubmit(e: FormEvent) {
+  function triggerShake() {
+    setShaking(false);
+    window.requestAnimationFrame(() => setShaking(true));
+  }
+
+  async function handleSetupSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!passphrase.trim() || submitting || lockedOut) return;
-    const ok = await useWebAuthStore.getState().unlock(passphrase, remember);
+    if (submitting || lockedOut) return;
+    setLocalError(null);
+    if (username.trim().length < 2) {
+      setLocalError("用户名至少需要 2 个字符");
+      triggerShake();
+      return;
+    }
+    if (password.length < 8) {
+      setLocalError("管理员密码至少需要 8 位");
+      triggerShake();
+      return;
+    }
+    if (password !== confirmPassword) {
+      setLocalError("两次输入的密码不一致");
+      triggerShake();
+      return;
+    }
+    if (status?.requiresSetupCode && !setupCode.trim()) {
+      setLocalError("请输入服务端终端打印的一次性引导码");
+      triggerShake();
+      return;
+    }
+    const ok = await useWebAuthStore.getState().setupAdmin({
+      username: username.trim(),
+      password,
+      setupCode: setupCode.trim(),
+      remember,
+    });
     if (!ok) {
-      setShaking(false);
-      window.requestAnimationFrame(() => setShaking(true));
+      triggerShake();
     } else {
-      setPassphrase("");
+      setPassword("");
+      setConfirmPassword("");
+      setSetupCode("");
+    }
+  }
+
+  async function handleLoginSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!username.trim() || !password || submitting || lockedOut) return;
+    setLocalError(null);
+    const ok = await useWebAuthStore.getState().login(username.trim(), password, remember);
+    if (!ok) {
+      triggerShake();
+    } else {
+      setPassword("");
       setLoginOpen(false);
+    }
+  }
+
+  async function handleTotpSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!totpCode.trim() || submitting || lockedOut) return;
+    setLocalError(null);
+    const ok = await useWebAuthStore.getState().submitTotp(totpCode.trim());
+    if (!ok) {
+      triggerShake();
+    } else {
+      setTotpCode("");
     }
   }
 
   return (
     <div className="mio-lock-stage" data-testid="auth-lock-screen">
-      <LockScreenThemeBackdrop />
+      <LockScreenThemeBackdrop status={status} />
 
-      {/* 右上角轻量明暗快切，方便锁屏态直接验证浅/深色观感 */}
       <div className="fixed right-4 top-4 z-20 flex items-center gap-2">
         <Surface
           as="button"
@@ -251,197 +274,287 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
         </Surface>
       </div>
 
-      {/* 第一态：居中竖向毛玻璃胶囊（顶部同心圆用户头像 + 排版 + 底部登录主按钮） */}
-      <section
-        aria-label="Mio 锁屏"
-        data-recessed={loginOpen ? "true" : "false"}
-        className="mio-lock-capsule"
-      >
-        <div className="mio-lock-avatar-window">
-          {avatarSrc ? (
-            <img
-              src={avatarSrc}
-              alt={displayName}
-              draggable={false}
-              onError={() => setAvatarFailed(true)}
-              className="h-full w-full select-none object-cover"
-            />
-          ) : (
-            <DefaultUserPortraitAvatar />
-          )}
-        </div>
-
-        <div className="mt-5 flex w-full flex-1 flex-col items-center px-2 text-center">
-          <span className="max-w-full truncate text-[10px] font-medium uppercase tracking-[0.15em] text-[var(--mio-text-muted)]">
-            {nodeName}
-          </span>
-          <h1 className="mt-1.5 max-w-full truncate text-[26px] font-light leading-tight tracking-[-0.025em] text-[var(--mio-text)]">
-            {displayName}
-          </h1>
-          <p className="mt-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">{clockLabel}</p>
-        </div>
-
-        <div className="mt-5 flex flex-col items-center gap-2">
-          <button
-            type="button"
-            data-testid="lock-open-login-btn"
-            onClick={() => {
+      {phase === "setup_required" && (
+        <OobeSetupModal
+          nodeName={nodeName}
+          requiresSetupCode={Boolean(status?.requiresSetupCode)}
+          username={username}
+          password={password}
+          confirmPassword={confirmPassword}
+          setupCode={setupCode}
+          showPassword={showPassword}
+          remember={remember}
+          submitting={submitting}
+          lockedOut={lockedOut}
+          retryAfterSeconds={retryAfterSeconds}
+          activeError={activeError}
+          shaking={shaking}
+          onUsernameChange={(v) => {
+            setUsername(v);
+            if (activeError) {
+              setLocalError(null);
               useWebAuthStore.getState().clearError();
-              setLoginOpen(true);
-            }}
-            className="mio-lock-cta"
-          >
-            <AppIcons.Lock className="h-3.5 w-3.5" />
-            <span>登录</span>
-          </button>
-          <span className="text-[10.5px] text-[var(--mio-text-muted)]/75">
-            安全锁屏
-          </span>
-        </div>
-      </section>
-
-      {/* 第二态：点击「登录」后弹出的真正口令验证层 */}
-      {loginOpen && (
-        <div
-          className="mio-lock-modal-backdrop"
-          onClick={() => {
-            setLoginOpen(false);
-            useWebAuthStore.getState().clearError();
+            }
           }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="mio-login-title"
-            data-testid="auth-login-modal"
-            onClick={(e) => e.stopPropagation()}
-            className={`mio-lock-modal ${shaking ? "mio-lock-shake" : ""}`}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]">
-                  {avatarSrc ? (
-                    <img
-                      src={avatarSrc}
-                      alt={displayName}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <DefaultUserPortraitAvatar />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <h2
-                    id="mio-login-title"
-                    className="truncate text-[16px] font-semibold text-[var(--mio-text)]"
-                  >
-                    登录 {displayName}
-                  </h2>
-                  <p className="truncate text-[12px] text-[var(--mio-text-muted)]">{nodeName}</p>
-                </div>
-              </div>
+          onPasswordChange={(v) => {
+            setPassword(v);
+            setLocalError(null);
+            if (error) useWebAuthStore.getState().clearError();
+          }}
+          onConfirmPasswordChange={(v) => {
+            setConfirmPassword(v);
+            setLocalError(null);
+            if (error) useWebAuthStore.getState().clearError();
+          }}
+          onSetupCodeChange={(v) => {
+            setSetupCode(v);
+            setLocalError(null);
+            if (error) useWebAuthStore.getState().clearError();
+          }}
+          onToggleShowPassword={() => setShowPassword((v) => !v)}
+          onRememberChange={setRemember}
+          onSubmit={(e) => void handleSetupSubmit(e)}
+        />
+      )}
 
-              <Surface
-                as="button"
-                type="button"
-                slot="pill"
-                radius="pill"
-                aria-label="返回锁屏"
-                onClick={() => {
-                  setLoginOpen(false);
-                  useWebAuthStore.getState().clearError();
-                }}
-                className="mio-tactile inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-[var(--mio-text-muted)]"
-              >
-                <AppIcons.Close className="h-4 w-4" />
-              </Surface>
+      {phase === "totp_required" && (
+        <TotpChallengeModal
+          nodeName={nodeName}
+          code={totpCode}
+          submitting={submitting}
+          lockedOut={lockedOut}
+          retryAfterSeconds={retryAfterSeconds}
+          activeError={activeError}
+          shaking={shaking}
+          onCodeChange={(v) => {
+            setTotpCode(v);
+            if (activeError) {
+              setLocalError(null);
+              useWebAuthStore.getState().clearError();
+            }
+          }}
+          onCancel={() => {
+            setTotpCode("");
+            setLocalError(null);
+            useWebAuthStore.getState().cancelTotp();
+          }}
+          onSubmit={(e) => void handleTotpSubmit(e)}
+        />
+      )}
+
+      {phase === "locked" && (
+        <>
+          <section
+            aria-label="Mio 锁屏"
+            data-recessed={loginOpen ? "true" : "false"}
+            className="mio-lock-capsule"
+          >
+            <div className="mio-lock-avatar-window">
+              {avatarSrc ? (
+                <img
+                  src={avatarSrc}
+                  alt={displayName}
+                  draggable={false}
+                  onError={() => setAvatarFailed(true)}
+                  className="h-full w-full select-none object-cover"
+                />
+              ) : (
+                <DefaultUserPortraitAvatar />
+              )}
             </div>
 
-            <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 flex flex-col gap-4">
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="mio-lock-passphrase"
-                  className="text-[12px] font-medium text-[var(--mio-text-muted)]"
-                >
-                  访问口令
-                </label>
-                <div className="relative flex items-center">
-                  <TextInput
-                    id="mio-lock-passphrase"
-                    type={showPassphrase ? "text" : "password"}
-                    autoFocus
-                    autoComplete="current-password"
-                    value={passphrase}
-                    disabled={submitting || lockedOut}
-                    onChange={(e) => {
-                      setPassphrase(e.target.value);
-                      if (error) useWebAuthStore.getState().clearError();
-                    }}
-                    placeholder={
-                      status?.hasCustomPassword
-                        ? "输入 Web 登录密码或节点 Token"
-                        : "输入服务端访问口令 (Token)"
-                    }
-                    className="h-11 rounded-[14px] pl-3.5 pr-10 text-[13.5px]"
-                  />
+            <div className="mt-5 flex w-full flex-1 flex-col items-center px-2 text-center">
+              <span className="max-w-full truncate text-[10px] font-medium uppercase tracking-[0.15em] text-[var(--mio-text-muted)]">
+                {nodeName}
+              </span>
+              <h1 className="mt-1.5 max-w-full truncate text-[26px] font-light leading-tight tracking-[-0.025em] text-[var(--mio-text)]">
+                {displayName}
+              </h1>
+              <p className="mt-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">{clockLabel}</p>
+            </div>
+
+            <div className="mt-5 flex flex-col items-center gap-2">
+              {!status ? (
+                <>
+                  <div
+                    role="alert"
+                    data-testid="lock-bootstrap-error"
+                    className="max-w-full rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-1.5 text-center text-[11.5px] text-[var(--mio-danger)]"
+                  >
+                    {error || "无法连接认证服务，请重试"}
+                  </div>
                   <button
                     type="button"
-                    tabIndex={-1}
-                    aria-label={showPassphrase ? "隐藏口令" : "显示口令"}
-                    onClick={() => setShowPassphrase((v) => !v)}
-                    className="mio-tactile absolute right-2 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                    data-testid="lock-retry-bootstrap-btn"
+                    onClick={() => void useWebAuthStore.getState().bootstrap()}
+                    className="mio-lock-cta"
                   >
-                    {showPassphrase ? (
-                      <AppIcons.EyeOff className="h-4 w-4" />
-                    ) : (
-                      <AppIcons.Eye className="h-4 w-4" />
-                    )}
+                    <AppIcons.Refresh className="h-3.5 w-3.5" />
+                    <span>重新连接</span>
                   </button>
-                </div>
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[var(--mio-text-muted)]">
-                <Checkbox checked={remember} onChange={setRemember} />
-                <span>在此浏览器保持登录 7 天</span>
-              </label>
-
-              {(error || lockedOut) && (
-                <div
-                  role="alert"
-                  className="rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-[12px] text-[var(--mio-danger)]"
-                >
-                  {lockedOut ? `口令错误次数过多，请 ${retryAfterSeconds} 秒后再试` : error}
-                </div>
-              )}
-
-              <div className="mt-1 flex items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setLoginOpen(false);
-                    useWebAuthStore.getState().clearError();
-                  }}
-                >
-                  返回锁屏
-                </Button>
-                <Button
-                  type="submit"
-                  variant="primary"
-                  disabled={!passphrase.trim() || submitting || lockedOut}
-                  className="h-10 rounded-full px-5"
-                >
-                  {submitting ? (
-                    <AppIcons.Loading className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <AppIcons.Unlock className="h-3.5 w-3.5" />
+                </>
+              ) : (
+                <>
+                  {error && !loginOpen && (
+                    <div
+                      role="alert"
+                      data-testid="lock-status-error"
+                      className="max-w-full rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-1.5 text-center text-[11.5px] text-[var(--mio-danger)]"
+                    >
+                      {error}
+                    </div>
                   )}
-                  <span>{submitting ? "验证中…" : "确认登录"}</span>
-                </Button>
+                  <button
+                    type="button"
+                    data-testid="lock-open-login-btn"
+                    disabled={submitting}
+                    onClick={() => {
+                      useWebAuthStore.getState().clearError();
+                      setLoginOpen(true);
+                    }}
+                    className="mio-lock-cta"
+                  >
+                    {submitting ? (
+                      <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <AppIcons.Lock className="h-3.5 w-3.5" />
+                    )}
+                    <span>{submitting ? "正在退出…" : "登录"}</span>
+                  </button>
+                </>
+              )}
+              <span className="text-[10.5px] text-[var(--mio-text-muted)]/75">安全锁屏</span>
+            </div>
+          </section>
+
+          {loginOpen && (
+            <div className="mio-lock-modal-backdrop" onClick={closeLoginModal}>
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="mio-login-title"
+                data-testid="auth-login-modal"
+                onClick={(e) => e.stopPropagation()}
+                className={`mio-lock-modal ${shaking ? "mio-lock-shake" : ""}`}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]">
+                      {avatarSrc ? (
+                        <img src={avatarSrc} alt={displayName} className="h-full w-full object-cover" />
+                      ) : (
+                        <DefaultUserPortraitAvatar />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <h2 id="mio-login-title" className="truncate text-[16px] font-semibold text-[var(--mio-text)]">
+                        登录 {displayName}
+                      </h2>
+                      <p className="truncate text-[12px] text-[var(--mio-text-muted)]">{nodeName}</p>
+                    </div>
+                  </div>
+
+                  <Surface
+                    as="button"
+                    type="button"
+                    slot="pill"
+                    radius="pill"
+                    aria-label="返回锁屏"
+                    disabled={submitting}
+                    onClick={closeLoginModal}
+                    className="mio-tactile inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-[var(--mio-text-muted)]"
+                  >
+                    <AppIcons.Close className="h-4 w-4" />
+                  </Surface>
+                </div>
+
+                <form onSubmit={(e) => void handleLoginSubmit(e)} className="mt-5 flex flex-col gap-3.5">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="mio-lock-username" className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+                      用户名
+                    </label>
+                    <TextInput
+                      id="mio-lock-username"
+                      autoFocus
+                      autoComplete="username"
+                      value={username}
+                      disabled={submitting || lockedOut}
+                      onChange={(e) => {
+                        setUsername(e.target.value);
+                        if (error) useWebAuthStore.getState().clearError();
+                      }}
+                      placeholder="输入管理员用户名"
+                      className="h-10 rounded-[12px] px-3.5 text-[13.5px]"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="mio-lock-password" className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+                      密码
+                    </label>
+                    <div className="relative flex items-center">
+                      <TextInput
+                        id="mio-lock-password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="current-password"
+                        value={password}
+                        disabled={submitting || lockedOut}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (error) useWebAuthStore.getState().clearError();
+                        }}
+                        placeholder="输入管理员登录密码"
+                        className="h-10 rounded-[12px] pl-3.5 pr-10 text-[13.5px]"
+                      />
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="mio-tactile absolute right-2 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                      >
+                        {showPassword ? <AppIcons.EyeOff className="h-4 w-4" /> : <AppIcons.Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[var(--mio-text-muted)]">
+                    <Checkbox checked={remember} onChange={setRemember} />
+                    <span>在此浏览器保持登录 30 天</span>
+                  </label>
+
+                  {(activeError || lockedOut) && (
+                    <div
+                      role="alert"
+                      className="rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-[12px] text-[var(--mio-danger)]"
+                    >
+                      {lockedOut ? `登录尝试过于频繁，请 ${retryAfterSeconds} 秒后再试` : activeError}
+                    </div>
+                  )}
+
+                  <div className="mt-1 flex items-center justify-end gap-2">
+                    <Button type="button" variant="ghost" disabled={submitting} onClick={closeLoginModal}>
+                      返回锁屏
+                    </Button>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      disabled={!username.trim() || !password || submitting || lockedOut}
+                      className="h-10 rounded-full px-5"
+                    >
+                      {submitting ? (
+                        <AppIcons.Loading className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <AppIcons.Unlock className="h-3.5 w-3.5" />
+                      )}
+                      <span>{submitting ? "验证中…" : "确认登录"}</span>
+                    </Button>
+                  </div>
+                </form>
               </div>
-            </form>
-          </div>
-        </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

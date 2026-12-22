@@ -12,18 +12,28 @@ import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.FontSettings
+import com.mine.mio.core.model.NodeBackground
+import com.mine.mio.core.model.NodeBackgroundSlot
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.SurfacePackRecipe
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.remote.ActiveServerState
 import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.model.log.MineLog
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
@@ -33,18 +43,23 @@ class SettingsViewModel(
     private val nodeStateFlow: StateFlow<ActiveServerState> =
         serverNodes?.activeState ?: MutableStateFlow(ActiveServerState())
 
+    private val nodeBackgroundErrorFlow = MutableStateFlow<String?>(null)
+    private var nodeOpacityJob: Job? = null
+
     private val visualSlice = combine(
         settingsRepository.themeSettings,
         settingsRepository.effectSettings,
         settingsRepository.fontSettings,
         settingsRepository.chatBackgroundSettings,
-    ) { theme, effect, font, bg -> VisualSlice(theme, effect, font, bg) }
+        settingsRepository.nodeBackground.onStart { emit(settingsRepository.nodeBackgroundSnapshot()) },
+    ) { theme, effect, font, bg, nodeBg -> VisualSlice(theme, effect, font, bg, nodeBg) }
 
     val uiState: StateFlow<SettingsUiState> = combine(
         visualSlice,
         settingsRepository.preferenceSettings,
         nodeStateFlow,
-    ) { visual, preference, node ->
+        nodeBackgroundErrorFlow,
+    ) { visual, preference, node, nodeBgErr ->
         val s = visual.theme
         val effect = visual.effect
         val font = visual.font
@@ -58,6 +73,8 @@ class SettingsViewModel(
             fontSize = font.fontSize,
             fontWeight = font.fontWeight,
             chatBackground = visual.background,
+            nodeBackground = visual.nodeBackground,
+            nodeBackgroundError = nodeBgErr,
             avatarSurge = effect.avatarSurge,
             messageAnimation = effect.messageAnimation,
             styleKitId = effect.styleKitId,
@@ -317,10 +334,108 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.setBackgroundOpacity(opacity) }
     }
 
+    fun clearNodeBackgroundError() {
+        nodeBackgroundErrorFlow.value = null
+    }
+
+    fun onFollowNodeBackgroundToggle(enabled: Boolean) {
+        nodeBackgroundErrorFlow.value = null
+        viewModelScope.launch { settingsRepository.setFollowNodeBackground(enabled) }
+    }
+
+    fun onNodeBackgroundModeSelect(mode: String) {
+        runNodeBgMutation("切换云端背景模式失败") {
+            settingsRepository.updateNodeBackground(mode = mode)
+        }
+    }
+
+    fun onNodeBackgroundOpacityChange(opacity: Float) {
+        nodeOpacityJob?.cancel()
+        nodeOpacityJob = runNodeBgMutation("更新云端背景不透明度失败") {
+            settingsRepository.updateNodeBackground(imageOpacity = opacity)
+        }
+    }
+
+    fun onNodeBackgroundLockScreenToggle(enabled: Boolean) {
+        runNodeBgMutation("更新锁屏壁纸展示设置失败") {
+            settingsRepository.updateNodeBackground(showOnLockScreen = enabled)
+        }
+    }
+
+    fun onUploadNodeBackgroundUri(
+        context: Context,
+        slot: NodeBackgroundSlot,
+        uri: Uri,
+    ) {
+        val appContext = context.applicationContext
+        runNodeBgMutation("上传云端壁纸失败") {
+            val tempFile = withContext(Dispatchers.IO) {
+                val uploadDir = File(appContext.cacheDir, "node_bg_upload").apply { if (!exists()) mkdirs() }
+                // 清理历史残留临时上传文件，避免异常中断或旋转后缓存无限增长
+                uploadDir.listFiles()?.forEach { stale ->
+                    if (stale.isFile && System.currentTimeMillis() - stale.lastModified() > STALE_TEMP_AGE_MS) {
+                        stale.delete()
+                    }
+                }
+                val ext = when (appContext.contentResolver.getType(uri)) {
+                    "image/png" -> "png"
+                    "image/webp" -> "webp"
+                    "image/gif" -> "gif"
+                    else -> "jpg"
+                }
+                val target = File(uploadDir, "bg_${System.currentTimeMillis()}_${System.nanoTime()}.$ext")
+                try {
+                    appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        com.mine.mio.core.model.copyStreamBoundedToFile(
+                            input,
+                            target,
+                            MAX_BACKGROUND_UPLOAD_BYTES,
+                            "云端壁纸",
+                        )
+                    } ?: throw IllegalArgumentException("无法读取所选图片文件")
+                    target
+                } catch (t: Throwable) {
+                    runCatching { target.delete() }
+                    throw t
+                }
+            }
+            try {
+                settingsRepository.uploadNodeBackgroundImage(slot, tempFile.absolutePath)
+            } finally {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { tempFile.delete() }
+                }
+            }
+        }
+    }
+
+    fun onDeleteNodeBackground(slot: NodeBackgroundSlot) {
+        runNodeBgMutation("清除云端壁纸失败") {
+            settingsRepository.deleteNodeBackgroundImage(slot)
+        }
+    }
+
+    private fun runNodeBgMutation(fallbackError: String, block: suspend () -> Unit): Job {
+        nodeBackgroundErrorFlow.value = null
+        return viewModelScope.launch {
+            runSuspendCatching { block() }.onFailure { err ->
+                MineLog.w(TAG, fallbackError, err)
+                nodeBackgroundErrorFlow.value = err.message?.takeIf { it.isNotBlank() } ?: fallbackError
+            }
+        }
+    }
+
     private data class VisualSlice(
         val theme: com.mine.mio.core.model.ThemeSettings,
         val effect: com.mine.mio.core.model.EffectSettings,
         val font: FontSettings,
         val background: ChatBackgroundSettings,
+        val nodeBackground: NodeBackground = NodeBackground(),
     )
+
+    private companion object {
+        const val TAG = "SettingsViewModel"
+        const val MAX_BACKGROUND_UPLOAD_BYTES = 16L * 1024L * 1024L
+        const val STALE_TEMP_AGE_MS = 10L * 60L * 1000L
+    }
 }

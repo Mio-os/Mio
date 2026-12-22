@@ -1,5 +1,4 @@
 import { useId, type ReactNode } from "react";
-import { useShallow } from "zustand/react/shallow";
 import {
   FRAME_OUTER_RADIUS_PX,
   ImageWithFallback,
@@ -7,10 +6,7 @@ import {
   TOP_BAR_HEIGHT_PX,
   Z_CLASS,
 } from "@/designsystem";
-import {
-  resolveEffectiveBgImage,
-  usePreferencesStore,
-} from "@/store/preferencesStore";
+import { useEffectiveBackground } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 
 export interface ClipPillRect {
@@ -76,22 +72,13 @@ export function buildClippedCanvasPath(g: CanvasClipGeometry): string {
  * - 渐变 / 本地或网络壁纸模式：拿同一份渐变或壁纸做重度柔光模糊 + 柔和压暗，作为沉浸氛围槽底。
  */
 export function TroughAmbientBackdrop() {
-  const prefs = usePreferencesStore(
-    useShallow((s) => ({
-      bgMode: s.bgMode,
-      bgGradientId: s.bgGradientId,
-      bgImageSource: s.bgImageSource,
-      bgLocalObjectUrl: s.bgLocalObjectUrl,
-      bgImageUrl: s.bgImageUrl,
-      bgOpacity: s.bgOpacity,
-    })),
-  );
+  const bg = useEffectiveBackground();
   const isDark = useIsDarkMode();
-  const activeGradient = resolveGradientPreset(prefs.bgGradientId);
-  const activeImageUrl = prefs.bgMode === "image" ? resolveEffectiveBgImage(prefs) : "";
+  const activeGradient = resolveGradientPreset(bg.bgGradientId);
+  const activeImageUrl = bg.activeImageUrl;
 
-  const isAmbientGradient = prefs.bgMode === "gradient";
-  const isAmbientImage = prefs.bgMode === "image" && Boolean(activeImageUrl);
+  const isAmbientGradient = bg.bgMode === "gradient";
+  const isAmbientImage = bg.bgMode === "image" && Boolean(activeImageUrl);
 
   return (
     <div
@@ -123,7 +110,7 @@ export function TroughAmbientBackdrop() {
             alt=""
             draggable={false}
             style={{
-              opacity: Math.min(1, Math.max(0.28, prefs.bgOpacity * 0.92)),
+              opacity: Math.min(1, Math.max(0.28, bg.bgOpacity * 0.92)),
               filter: "blur(28px) saturate(138%)",
             }}
             className="h-full w-full scale-[1.15] select-none object-cover"
@@ -203,29 +190,19 @@ export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStagePro
   const uid = useId().replace(/:/g, "");
   const bodyClipId = `${uid}-body`;
   const pillsClipId = `${uid}-pills`;
-  const prefs = usePreferencesStore(
-    useShallow((s) => ({
-      bgMode: s.bgMode,
-      bgSolidColor: s.bgSolidColor,
-      bgGradientId: s.bgGradientId,
-      bgImageSource: s.bgImageSource,
-      bgLocalObjectUrl: s.bgLocalObjectUrl,
-      bgImageUrl: s.bgImageUrl,
-      bgOpacity: s.bgOpacity,
-    })),
-  );
+  const bg = useEffectiveBackground();
   const isDark = useIsDarkMode();
 
-  const activeGradient = resolveGradientPreset(prefs.bgGradientId);
-  const activeImageUrl = prefs.bgMode === "image" ? resolveEffectiveBgImage(prefs) : "";
+  const activeGradient = resolveGradientPreset(bg.bgGradientId);
+  const activeImageUrl = bg.activeImageUrl;
 
   const clipPathD = buildClippedCanvasPath(geometry);
   const hasClip = Boolean(clipPathD);
 
   const customFillStyle =
-    prefs.bgMode === "solid"
-      ? { background: prefs.bgSolidColor }
-      : prefs.bgMode === "gradient"
+    bg.bgMode === "solid"
+      ? { background: bg.bgSolidColor }
+      : bg.bgMode === "gradient"
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
         : undefined;
 
@@ -234,8 +211,8 @@ export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStagePro
       {/* Layer 2A：顶部 5 枚导航胶囊背后透出的同源壁纸剪裁层（纯底图、无描边） */}
       {hasClip && geometry.navPills.length > 0 && (
         <CanvasFillLayer
-          bgMode={prefs.bgMode}
-          bgOpacity={prefs.bgOpacity}
+          bgMode={bg.bgMode}
+          bgOpacity={bg.bgOpacity}
           customFillStyle={customFillStyle}
           activeImageUrl={activeImageUrl}
           clipPath={`url(#${pillsClipId})`}
@@ -251,8 +228,8 @@ export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStagePro
         className={`absolute inset-0 ${Z_CLASS.content} overflow-hidden ${hasClip ? "" : "rounded-[var(--mio-radius-xl)]"}`}
       >
         <CanvasFillLayer
-          bgMode={prefs.bgMode}
-          bgOpacity={prefs.bgOpacity}
+          bgMode={bg.bgMode}
+          bgOpacity={bg.bgOpacity}
           customFillStyle={customFillStyle}
           activeImageUrl={activeImageUrl}
           zClass={Z_CLASS.canvas}

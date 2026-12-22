@@ -7,6 +7,7 @@ import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
+import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
@@ -23,8 +24,11 @@ data class SettingsUiState(
     val customFontGroups: List<CustomFontGroup> = emptyList(),
     val fontSize: Int = FontSettings.DEFAULT_FONT_SIZE,
     val fontWeight: Int = FontSettings.DEFAULT_FONT_WEIGHT,
-    // 聊天背景外观偏好（多图切换 + 渐变 + 不透明度）
+    // 聊天背景外观偏好（多图切换 + 渐变 + 不透明度 + 跟随云端节点）
     val chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
+    // 当前所连节点的云端背景配置与横/竖双槽缓存
+    val nodeBackground: NodeBackground = NodeBackground(),
+    val nodeBackgroundError: String? = null,
     // 特效与外观架构：头像涌动 + 消息过渡动画 + UI 风格骨相 + 当前风格生效材质 + 侧边栏模式
     val avatarSurge: Boolean = true,
     val messageAnimation: Boolean = true,

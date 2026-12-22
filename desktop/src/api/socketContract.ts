@@ -69,6 +69,9 @@ import type {
   MemoryFile,
   MemoryScope,
   NetworkLogEntry,
+  NodeBackground,
+  NodeBackgroundPatch,
+  NodeBackgroundSlot,
   OrphanCleanResult,
   OrphanScanReport,
   PluginInstallRequest,
@@ -199,6 +202,11 @@ export interface MioBackendClient {
   updateUserProfile(patch: { name?: string; persona?: string; clearAvatar?: boolean }): Promise<UserProfile>;
   fetchUserAvatarBlob(): Promise<Blob>;
   uploadUserAvatar(file: Blob): Promise<UserProfile>;
+  getNodeBackground(): Promise<NodeBackground>;
+  updateNodeBackground(patch: NodeBackgroundPatch): Promise<NodeBackground>;
+  fetchNodeBackgroundBlob(slot: NodeBackgroundSlot, fallback?: boolean): Promise<Blob>;
+  uploadNodeBackgroundImage(slot: NodeBackgroundSlot, file: Blob): Promise<NodeBackground>;
+  deleteNodeBackgroundImage(slot: NodeBackgroundSlot): Promise<NodeBackground>;
   getGlobalConfig(): Promise<SessionConfig>;
   updateGlobalConfig(next: SessionConfig): Promise<SessionConfig>;
 

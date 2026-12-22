@@ -1,5 +1,6 @@
 import type { MioBackendClient } from "@/api/mioClient";
 import { useCreationStore } from "@/features/creation/creationStore";
+import { usePreferencesStore } from "@/store/preferencesStore";
 import { filterSessionsByWorkspace } from "./chatModelHelpers";
 import { pruneWorkspaceCaches } from "./chatSessionConfigActions";
 import { applySnapshotPatch } from "./chatSnapshotSync";
@@ -298,6 +299,7 @@ export const INVALIDATE_DISPATCH: Record<string, InvalidateHandler> = {
     pageCache.markUsageStale();
     pageCache.markSessionLogsStale(null);
     useCreationStore.getState().invalidateProfiles();
+    void usePreferencesStore.getState().syncNodeBackground(client);
     void get()
       .hydrateFromClient(client)
       .catch((err) => {
@@ -420,6 +422,9 @@ export const INVALIDATE_DISPATCH: Record<string, InvalidateHandler> = {
   video_gen: handleCreationProfileInvalidate,
   media: ({ client }) => {
     if (client) void useCreationStore.getState().refreshWorks(client);
+  },
+  node_background: ({ client }) => {
+    if (client) void usePreferencesStore.getState().syncNodeBackground(client);
   },
   workspace: ({ set, get, client, isStale, targetId }) => {
     if (!client) return;

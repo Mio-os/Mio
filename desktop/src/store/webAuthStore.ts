@@ -1,14 +1,24 @@
 import { create } from "zustand";
-import { captureEpoch } from "./epochGuard";
 import {
   fetchWebAuthStatus,
   isBrowserWebRuntime,
+  loginWebSession,
   logoutWebSession,
-  unlockWebSession,
+  setupAdminAccount,
+  verifyTotpLogin,
   type WebAuthStatus,
 } from "@/api/webAuth";
+import { captureEpoch } from "./epochGuard";
+import { registerNodeScopeReset } from "./nodeScopeReset";
 
-export type WebAuthPhase = "idle" | "checking" | "locked" | "authenticated" | "bypass";
+export type WebAuthPhase =
+  | "idle"
+  | "checking"
+  | "setup_required"
+  | "locked"
+  | "totp_required"
+  | "authenticated"
+  | "bypass";
 
 interface WebAuthState {
   phase: WebAuthPhase;
@@ -16,13 +26,57 @@ interface WebAuthState {
   error: string | null;
   retryAfterSeconds: number;
   submitting: boolean;
+  /** 两步登录时的 5 分钟短命挑战令牌（仅存内存）。 */
+  totpChallengeToken: string | null;
+  /** 同源 Web 会话单调代次：每次进入或退出 authenticated 时递增，防止旧会话迟到 401/onAllRevoked 误踢新登录会话。 */
+  webSessionEpoch: number;
+  /** 原生桌面端管理远端节点安全中心时的 15 分钟内存态管理员会话（绑定节点 ID 与目标地址，切节点或改地址立即销毁，永不落盘）。 */
+  scopedAdminToken: string | null;
+  scopedAdminNodeId: string | null;
+  scopedAdminBaseUrl: string | null;
 
   bootstrap: () => Promise<void>;
-  unlock: (passphrase: string, remember: boolean) => Promise<boolean>;
+  setupAdmin: (req: {
+    username: string;
+    password: string;
+    setupCode?: string;
+    remember?: boolean;
+  }) => Promise<boolean>;
+  login: (username: string, password: string, remember: boolean) => Promise<boolean>;
+  submitTotp: (code: string) => Promise<boolean>;
+  cancelTotp: () => void;
+  setScopedAdminToken: (nodeId: string, token: string | null, baseUrl?: string) => void;
+  clearScopedAdminTokenIfMatch: (nodeId: string, expectedToken: string | null) => boolean;
   lockNow: (revokeAll?: boolean) => Promise<void>;
-  handleSessionExpired: () => void;
+  handleSessionExpired: (silent?: boolean) => void;
   clearError: () => void;
   tickRetryCountdown: () => void;
+}
+
+function normalizeScopeBaseUrl(baseUrl?: string | null): string {
+  return (baseUrl ?? "").trim().replace(/\/+$/, "");
+}
+
+function mergeAuthedStatus(
+  prev: WebAuthStatus | null,
+  res: { username?: string; nodeId?: string; nodeName?: string },
+): WebAuthStatus {
+  return {
+    authRequired: prev?.authRequired ?? true,
+    authenticated: true,
+    setupRequired: false,
+    requiresSetupCode: false,
+    totpEnabled: prev?.totpEnabled ?? false,
+    adminUsername: res.username ?? prev?.adminUsername ?? null,
+    principalKind: "admin_session",
+    nodeId: res.nodeId ?? prev?.nodeId ?? "",
+    nodeName: res.nodeName ?? prev?.nodeName ?? "Mio Server",
+    displayName: prev?.displayName ?? "Mio",
+    hasAvatar: prev?.hasAvatar ?? false,
+    avatarUrl: prev?.avatarUrl ?? null,
+    lockWallpaper: prev?.lockWallpaper ?? null,
+    webMode: prev?.webMode ?? true,
+  };
 }
 
 export const useWebAuthStore = create<WebAuthState>((set, get) => {
@@ -32,30 +86,87 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
     return captureEpoch(() => authEpoch);
   };
 
+  async function finalizeAuthenticatedFlow(
+    guard: ReturnType<typeof captureEpoch>,
+    res: { username?: string; nodeId?: string; nodeName?: string },
+    cookieMissingHint: string,
+  ): Promise<boolean> {
+    const refreshed = await fetchWebAuthStatus().catch(() => null);
+    if (!guard.isFresh()) return false;
+    if (refreshed && refreshed.authRequired && !refreshed.authenticated) {
+      set({
+        phase: "locked",
+        status: refreshed,
+        totpChallengeToken: null,
+        error: cookieMissingHint,
+        retryAfterSeconds: 0,
+        submitting: false,
+      });
+      return false;
+    }
+    set((prev) => ({
+      phase: "authenticated",
+      webSessionEpoch: prev.webSessionEpoch + 1,
+      status: refreshed ?? mergeAuthedStatus(prev.status, res),
+      totpChallengeToken: null,
+      error: null,
+      retryAfterSeconds: 0,
+      submitting: false,
+    }));
+    return true;
+  }
+
   return {
     phase: isBrowserWebRuntime() ? "idle" : "bypass",
     status: null,
     error: null,
     retryAfterSeconds: 0,
     submitting: false,
+    totpChallengeToken: null,
+    webSessionEpoch: 0,
+    scopedAdminToken: null,
+    scopedAdminNodeId: null,
+    scopedAdminBaseUrl: null,
 
     async bootstrap() {
       const guard = nextAuthGuard();
       if (!isBrowserWebRuntime()) {
-        set({ phase: "bypass", status: null, error: null });
+        set({
+          phase: "bypass",
+          status: null,
+          error: null,
+          submitting: false,
+          retryAfterSeconds: 0,
+          totpChallengeToken: null,
+        });
         return;
       }
-      set({ phase: "checking", error: null });
+      set({
+        phase: "checking",
+        error: null,
+        submitting: false,
+        retryAfterSeconds: 0,
+        totpChallengeToken: null,
+      });
       try {
         const status = await fetchWebAuthStatus();
         if (!guard.isFresh()) return;
         if (!status) {
-          // 独立开发服务器（未挂载于 mio-server 同源端口）：放行原本地节点模式
           set({ phase: "bypass", status: null, error: null });
           return;
         }
+        if (status.setupRequired) {
+          set({ phase: "setup_required", status, error: null, retryAfterSeconds: 0 });
+          return;
+        }
         if (!status.authRequired || status.authenticated) {
-          set({ phase: "authenticated", status, error: null, retryAfterSeconds: 0 });
+          set((prev) => ({
+            phase: "authenticated",
+            webSessionEpoch: prev.webSessionEpoch + 1,
+            status,
+            error: null,
+            retryAfterSeconds: 0,
+          }));
           return;
         }
         set({ phase: "locked", status, error: null });
@@ -63,40 +174,30 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
         guard.apply(() =>
           set({
             phase: "locked",
-            error: err instanceof Error ? err.message : "连接认证服务失败，请重试",
+            status: null,
+            error: err instanceof Error ? err.message : "连接认证服务失败，请稍后重试",
           }),
         );
       }
     },
 
-    async unlock(passphrase, remember) {
+    async setupAdmin(req) {
       if (get().submitting) return false;
       const guard = nextAuthGuard();
       set({ submitting: true, error: null });
       try {
-        const res = await unlockWebSession(passphrase, remember);
-        if (!guard.isFresh()) {
-          set({ submitting: false });
-          return false;
-        }
+        const res = await setupAdminAccount(req);
+        if (!guard.isFresh()) return false;
         if (res.ok) {
-          const refreshed = await fetchWebAuthStatus().catch(() => null);
-          if (!guard.isFresh()) {
-            set({ submitting: false });
-            return false;
-          }
-          set({
-            phase: "authenticated",
-            status: refreshed ?? get().status,
-            error: null,
-            retryAfterSeconds: 0,
-            submitting: false,
-          });
-          return true;
+          return finalizeAuthenticatedFlow(
+            guard,
+            res,
+            "账号已创建，但浏览器未保留会话 Cookie（请检查 HTTPS/Cookie 设置后重试）",
+          );
         }
         set({
           submitting: false,
-          error: res.error ?? "口令不正确，请重试",
+          error: res.error ?? "初始化管理员账号失败",
           retryAfterSeconds: res.retryAfterSeconds ?? 0,
         });
         return false;
@@ -104,53 +205,226 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
         guard.apply(() =>
           set({
             submitting: false,
-            error: err instanceof Error ? err.message : "解锁请求失败，请检查网络连接",
+            error: err instanceof Error ? err.message : "初始化请求失败，请重试",
           }),
         );
         return false;
       }
     },
 
+    async login(username, password, remember) {
+      if (get().submitting) return false;
+      const guard = nextAuthGuard();
+      set({ submitting: true, error: null });
+      try {
+        const res = await loginWebSession({ username, password, remember });
+        if (!guard.isFresh()) return false;
+        if (res.ok && res.requiresTotp && res.challengeToken) {
+          set({
+            phase: "totp_required",
+            totpChallengeToken: res.challengeToken,
+            error: null,
+            retryAfterSeconds: 0,
+            submitting: false,
+          });
+          return true;
+        }
+        if (res.ok && !res.requiresTotp) {
+          return finalizeAuthenticatedFlow(
+            guard,
+            res,
+            "登录已验证，但浏览器未保留会话 Cookie（请检查 HTTPS/Cookie 设置后重试）",
+          );
+        }
+        set({
+          submitting: false,
+          error: res.error ?? "用户名或密码不正确",
+          retryAfterSeconds: res.retryAfterSeconds ?? 0,
+        });
+        return false;
+      } catch (err) {
+        guard.apply(() =>
+          set({
+            submitting: false,
+            error: err instanceof Error ? err.message : "认证请求失败，请重试",
+          }),
+        );
+        return false;
+      }
+    },
+
+    async submitTotp(code) {
+      const challengeToken = get().totpChallengeToken;
+      if (!challengeToken || get().submitting) return false;
+      const guard = nextAuthGuard();
+      set({ submitting: true, error: null });
+      try {
+        const res = await verifyTotpLogin({ challengeToken, code: code.trim() });
+        if (!guard.isFresh()) return false;
+        if (res.ok) {
+          return finalizeAuthenticatedFlow(
+            guard,
+            res,
+            "二步验证已通过，但浏览器未保留会话 Cookie（请检查 HTTPS/Cookie 设置后重试）",
+          );
+        }
+        set({
+          submitting: false,
+          error: res.error ?? "动态码或恢复码无效",
+          retryAfterSeconds: res.retryAfterSeconds ?? 0,
+        });
+        return false;
+      } catch (err) {
+        guard.apply(() =>
+          set({
+            submitting: false,
+            error: err instanceof Error ? err.message : "二步验证请求失败，请重试",
+          }),
+        );
+        return false;
+      }
+    },
+
+    cancelTotp() {
+      nextAuthGuard();
+      set({
+        phase: "locked",
+        totpChallengeToken: null,
+        error: null,
+        submitting: false,
+      });
+    },
+
+    setScopedAdminToken(nodeId, token, baseUrl) {
+      if (!token) {
+        if (get().scopedAdminNodeId === nodeId) {
+          set({
+            scopedAdminNodeId: null,
+            scopedAdminBaseUrl: null,
+            scopedAdminToken: null,
+          });
+        }
+        return;
+      }
+      set({
+        scopedAdminNodeId: nodeId,
+        scopedAdminBaseUrl: normalizeScopeBaseUrl(baseUrl),
+        scopedAdminToken: token,
+      });
+    },
+
+    clearScopedAdminTokenIfMatch(nodeId, expectedToken) {
+      if (!expectedToken) return false;
+      const st = get();
+      if (st.scopedAdminNodeId === nodeId && st.scopedAdminToken === expectedToken) {
+        set({
+          scopedAdminNodeId: null,
+          scopedAdminBaseUrl: null,
+          scopedAdminToken: null,
+        });
+        return true;
+      }
+      return false;
+    },
+
     async lockNow(revokeAll = false) {
       const guard = nextAuthGuard();
-      try {
-        await logoutWebSession(revokeAll);
-      } catch (err) {
-        console.warn("[webAuthStore] logoutWebSession failed:", err);
-      }
+      const prev = get().status;
+      // 立即收起主工作区防止慢速登出期间继续暴露界面，同时置 submitting=true 阻止并发登录与 Set-Cookie: Max-Age=0 竞态互踩
+      set((s) => ({
+        phase: prev?.setupRequired ? "setup_required" : "locked",
+        webSessionEpoch: s.webSessionEpoch + 1,
+        status: prev
+          ? { ...prev, authenticated: false, principalKind: null, adminUsername: null }
+          : null,
+        totpChallengeToken: null,
+        error: null,
+        retryAfterSeconds: 0,
+        submitting: true,
+      }));
+      const loggedOut = await logoutWebSession(revokeAll);
       if (!guard.isFresh()) return;
       const refreshed = await fetchWebAuthStatus().catch(() => null);
       if (!guard.isFresh()) return;
-      if (refreshed && !refreshed.authRequired) {
+      const stillAuthenticated = !loggedOut || Boolean(refreshed?.authenticated);
+      const logoutWarn = stillAuthenticated
+        ? "服务端退出登录未完成，当前浏览器会话可能仍有效，请检查网络后重试退出或关闭浏览器"
+        : null;
+      if (refreshed?.setupRequired) {
         set({
-          phase: "authenticated",
+          phase: "setup_required",
           status: refreshed,
-          error: null,
-          retryAfterSeconds: 0,
+          error: logoutWarn,
+          submitting: false,
         });
         return;
       }
-      set((s) => ({
-        phase: "locked",
-        status: refreshed
-          ? { ...refreshed, authenticated: false }
-          : s.status
-            ? { ...s.status, authenticated: false }
-            : null,
-        error: null,
-        retryAfterSeconds: 0,
-      }));
-    },
-
-    handleSessionExpired() {
-      const current = get();
-      if (current.phase !== "authenticated" || !current.status?.authRequired) return;
-      authEpoch += 1;
+      if (refreshed && !refreshed.authRequired) {
+        set((s) => ({
+          phase: "authenticated",
+          webSessionEpoch: s.webSessionEpoch + 1,
+          status: refreshed,
+          error: null,
+          submitting: false,
+        }));
+        return;
+      }
       set({
         phase: "locked",
-        status: { ...current.status, authenticated: false },
-        error: "会话已失效，请重新验证口令",
+        status: refreshed
+          ? { ...refreshed, authenticated: false, principalKind: null, adminUsername: null }
+          : prev
+            ? { ...prev, authenticated: false, principalKind: null, adminUsername: null }
+            : null,
+        error: logoutWarn,
+        submitting: false,
       });
+    },
+
+    handleSessionExpired(silent = false) {
+      // 仅在已放行 authenticated 态响应迟到 401，杜绝打断进行中的 lockNow / login / totp_required 流程
+      if (!isBrowserWebRuntime() || get().phase !== "authenticated") return;
+      const guard = nextAuthGuard();
+      const prev = get().status;
+      set((s) => ({
+        phase: prev?.setupRequired ? "setup_required" : "locked",
+        webSessionEpoch: s.webSessionEpoch + 1,
+        status: prev
+          ? { ...prev, authenticated: false, principalKind: null, adminUsername: null }
+          : null,
+        totpChallengeToken: null,
+        retryAfterSeconds: 0,
+        error: silent ? null : "登录会话已失效，请重新验证身份",
+        submitting: false,
+      }));
+      // 后台刷新一次 /auth/status：若服务端刚刚执行 --reset-admin 或更新了锁屏隐身/壁纸策略，自动同步最新状态
+      void fetchWebAuthStatus()
+        .then((refreshed) => {
+          if (!guard.isFresh() || !refreshed) return;
+          if (refreshed.setupRequired) {
+            set({ phase: "setup_required", status: refreshed, error: null, submitting: false });
+            return;
+          }
+          if (!refreshed.authRequired) {
+            set((s) => ({
+              phase: "authenticated",
+              webSessionEpoch: s.webSessionEpoch + 1,
+              status: refreshed,
+              error: null,
+              submitting: false,
+            }));
+            return;
+          }
+          set({
+            status: {
+              ...refreshed,
+              authenticated: false,
+              principalKind: null,
+              adminUsername: null,
+            },
+          });
+        })
+        .catch(() => {});
     },
 
     clearError() {
@@ -158,9 +432,20 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
     },
 
     tickRetryCountdown() {
-      set((s) => ({
-        retryAfterSeconds: s.retryAfterSeconds > 0 ? s.retryAfterSeconds - 1 : 0,
-      }));
+      const cur = get().retryAfterSeconds;
+      if (cur <= 1) {
+        set({ retryAfterSeconds: 0, error: null });
+      } else {
+        set({ retryAfterSeconds: cur - 1 });
+      }
     },
   };
+});
+
+registerNodeScopeReset(() => {
+  useWebAuthStore.setState({
+    scopedAdminToken: null,
+    scopedAdminNodeId: null,
+    scopedAdminBaseUrl: null,
+  });
 });

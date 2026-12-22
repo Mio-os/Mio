@@ -74,13 +74,7 @@ impl BackupEngine {
             let mut files = Vec::new();
             if *dir_name == "databases" {
                 if databases_dir.is_dir() {
-                    let _ = collect_files_bounded(
-                        databases_dir,
-                        databases_dir,
-                        Some("databases"),
-                        &mut files,
-                        0,
-                    );
+                    let _ = collect_backup_database_files(databases_dir, "databases", &mut files);
                 }
             } else {
                 let full = data_dir.join(dir_name);
@@ -284,7 +278,7 @@ fn export_to_writer_with_db_dir<W: Write + Seek>(
         let mut collected = Vec::new();
         if *dir_name == "databases" {
             if databases_dir.is_dir() {
-                collect_files_bounded(databases_dir, databases_dir, Some("db"), &mut collected, 0)?;
+                collect_backup_database_files(databases_dir, "db", &mut collected)?;
             }
         } else {
             let full = data_dir.join(dir_name);
@@ -331,7 +325,7 @@ fn export_to_writer_with_db_dir<W: Write + Seek>(
             if cancel.load(Ordering::Relaxed) {
                 return Err("备份导出已取消。".to_string());
             }
-            let (source_path, db_meta) = if sec_name == "db" && rel.ends_with(".db") {
+            let (source_path, db_meta) = if sec_name == "db" && rel.to_ascii_lowercase().ends_with(".db") {
                 let snap = snapshot_sqlite_database_to_file(&path)?;
                 let snap_path = snap.path.clone();
                 snap_guards.push(snap.guard);
@@ -424,6 +418,40 @@ fn export_to_writer_with_db_dir<W: Write + Seek>(
     Ok(manifest)
 }
 
+fn is_excluded_host_auth_db_name(name: &str) -> bool {
+    name.eq_ignore_ascii_case("auth.db")
+}
+
+/// 仅收集 `databases_dir` 直接下属的非软链 `*.db` 业务库文件，绝不递归（兼容旧布局 `databases_dir == data_dir`），
+/// 并显式排除宿主机认证库 `auth.db`，杜绝备份泄露 `auth.db`/`server.json`/`no-backup/` 凭据与主密钥。
+fn collect_backup_database_files(
+    databases_dir: &Path,
+    zip_prefix: &str,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), String> {
+    let entries = fs::read_dir(databases_dir).map_err(|e| e.to_string())?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.to_ascii_lowercase().ends_with(".db") || name.eq_ignore_ascii_case(".db") {
+            continue;
+        }
+        if is_excluded_host_auth_db_name(name) || is_transient_db_file(name) {
+            continue;
+        }
+        out.push((format!("{zip_prefix}/{name}"), path));
+    }
+    Ok(())
+}
+
 pub(crate) fn classify_backup_section(rel: &str) -> String {
     if rel.starts_with("db/") {
         return "db".to_string();
@@ -463,8 +491,14 @@ pub(crate) fn resolve_restore_destination(
         .strip_prefix("databases/")
         .or_else(|| rel.strip_prefix("db/"))
     {
-        if rest.contains('/') || !rest.ends_with(".db") || rest == ".db" {
+        if rest.contains('/')
+            || !rest.to_ascii_lowercase().ends_with(".db")
+            || rest.eq_ignore_ascii_case(".db")
+        {
             return Err(format!("非法数据库备份路径（仅允许单层 *.db 文件）：{rel}"));
+        }
+        if is_excluded_host_auth_db_name(rest) {
+            return Err(format!("禁止通过聊天备份覆盖宿主机认证数据库：{rel}"));
         }
         return safe_join(databases_dir, rest);
     }
@@ -1308,6 +1342,61 @@ mod tests {
                 "restore must never follow a pre-existing symlink at dst"
             );
         }
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn backup_excludes_auth_db_and_host_secrets_even_when_databases_dir_equals_data_dir() {
+        let base = std::env::temp_dir().join(format!("mio-backup-auth-iso-{}", now_epoch_ms()));
+        fs::create_dir_all(base.join("no-backup")).unwrap();
+        let mio_db_path = base.join("mio.db");
+        let conn = rusqlite::Connection::open(&mio_db_path).unwrap();
+        conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)", [])
+            .unwrap();
+        drop(conn);
+        fs::write(base.join("auth.db"), b"TOP_SECRET_AUTH_DB").unwrap();
+        fs::write(base.join("server.json"), b"{\"token\":\"secret\"}").unwrap();
+        fs::write(base.join("no-backup").join("api_key.key"), b"MASTER_KEY").unwrap();
+
+        let est = BackupEngine::estimate_with_db_dir(&base, &base);
+        let db_sec = est.sections.iter().find(|s| s.name == "databases").unwrap();
+        assert_eq!(db_sec.file_count, 1, "only mio.db must be estimated");
+
+        let zip_path = base.join("out.zip");
+        let cancel = AtomicBool::new(false);
+        let manifest =
+            BackupEngine::export_to_file_with_db_dir(&base, &base, "test", &cancel, &zip_path)
+                .unwrap();
+        assert_eq!(manifest.databases.len(), 1);
+        assert_eq!(manifest.databases[0].name, "mio.db");
+        let mut archive = zip::ZipArchive::new(File::open(&zip_path).unwrap()).unwrap();
+        let entry_names: Vec<String> = (0..archive.len())
+            .map(|i| archive.by_index(i).unwrap().name().unwrap().into_owned())
+            .collect();
+        assert!(entry_names.iter().any(|n| n == "db/mio.db"));
+        assert!(!entry_names.iter().any(|n| n.to_ascii_lowercase().contains("auth.db")));
+        assert!(!entry_names.iter().any(|n| n.contains("server.json")));
+        assert!(!entry_names.iter().any(|n| n.contains("api_key.key")));
+
+        // Restore MUST reject auth.db overwrite attempts under both db/ and databases/ (case-insensitive)
+        let err_lower = resolve_restore_destination(&base, &base, "db/auth.db").unwrap_err();
+        let err_upper = resolve_restore_destination(&base, &base, "databases/AUTH.DB").unwrap_err();
+        assert!(err_lower.contains("宿主机认证数据库"), "got: {err_lower}");
+        assert!(err_upper.contains("宿主机认证数据库"), "got: {err_upper}");
+        assert!(resolve_restore_destination(&base, &base, "db/mio.db").is_ok());
+        assert!(resolve_restore_destination(&base, &base, "db/Custom.DB").is_ok());
+
+        // Uppercase .DB file must also snapshot into manifest.databases and survive restore routing
+        let upper_db = base.join("Custom.DB");
+        let conn2 = rusqlite::Connection::open(&upper_db).unwrap();
+        conn2.execute("CREATE TABLE u (id INTEGER PRIMARY KEY)", []).unwrap();
+        drop(conn2);
+        let zip_upper = base.join("out_upper.zip");
+        let manifest_upper =
+            BackupEngine::export_to_file_with_db_dir(&base, &base, "test", &cancel, &zip_upper)
+                .unwrap();
+        assert!(manifest_upper.databases.iter().any(|d| d.name == "Custom.DB"));
 
         let _ = fs::remove_dir_all(&base);
     }

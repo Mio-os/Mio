@@ -19,8 +19,9 @@
    - **`PreBlurredImage`（~0.05ms GPU）**：静态壁纸在离屏按 **1/4 分辨率 3 趟可分离盒式模糊**一次性烘焙成缓存位图，绘制阶段单次 `blit` 裁切采样；`ViewportClampedGlassSurface` 配合 `256px / 128px / 64px` 尺寸量化与滞回防滚动重分配纹理。
    - **`Dynamic`**：仅当背景是正在播放的实况照片（`MotionPhotoBackground` + `MotionPhotoTextureView`，由 `MotionPhotoReader` 解析 XMP 尾部视频轨）时才启用实时 Haze 动态模糊。
    - **嵌套玻璃防叠加**：通过 `LocalInsideGlassSurface` CompositionLocal，一旦某组件已处于玻璃气泡内部，嵌套子卡片自动降级为 `0.48f` 实色半透明，杜绝双重模糊爆显存。
-3. **偏好零闪屏存储（`client/datastore`）**：
-   - 使用 Preferences DataStore + `SyncMirrorPrefs`（同步 SharedPreferences 镜像）保证冷启第一帧即命中用户主题与深浅色模式（注：该模块当前同时承载了部分 `com.mine.mio.core.{model,domain}.*` 类）。
+3. **偏好零闪屏存储与云端节点双槽背景（`client/datastore` + `core/remote` + `feature/chat`）**：
+   - 使用 Preferences DataStore + `SyncMirrorPrefs`（同步 SharedPreferences 镜像）保证冷启第一帧即命中用户主题、背景来源策略（`followNodeBackground`）与深浅色模式；
+   - 新增 `NodeBackgroundRepository` / `RemoteNodeBackgroundRepository`（按 `NodeStorageLayout.blobsDir(nodeId, "backgrounds")` 版本化缓存双槽图片并监听 SSE `InvalidateScopes.NODE_BACKGROUND`）：默认「跟随当前节点」按屏幕横/竖方向自动优先匹配对应云端槽位并互补回退，关闭后保留「仅本机覆盖」及手机实况照片（`MotionPhoto`）完整体验。
 
 ---
 

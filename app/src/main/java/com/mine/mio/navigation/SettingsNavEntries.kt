@@ -25,8 +25,10 @@ import com.mine.mio.feature.datadetails.navigation.ImageGalleryRoute
 import com.mine.mio.feature.datamanage.DataManageScreen
 import com.mine.mio.feature.datamanage.navigation.DataManageRoute
 import com.mine.mio.feature.settings.MediaSettingsRouteContent
+import com.mine.mio.feature.settings.NodeSecurityScreen
 import com.mine.mio.feature.settings.ServerNodesScreen
 import com.mine.mio.feature.settings.navigation.MediaSettingsRoute
+import com.mine.mio.feature.settings.navigation.NodeSecurityRoute
 import com.mine.mio.feature.settings.navigation.ServerNodesRoute
 import com.mine.mio.feature.globalconfig.GlobalConfigScreen
 import com.mine.mio.feature.globalconfig.navigation.GlobalConfigRoute
@@ -199,6 +201,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     imageGalleryEntries(backStack, slots)
     entry<MediaSettingsRoute> { MediaSettingsRouteContent(onBack = { backStack.removeLastOrNull() }) }
     entry<ServerNodesRoute> { ServerNodesScreen(onBack = { backStack.removeLastOrNull() }) }
+    entry<NodeSecurityRoute> { NodeSecurityScreen(onBack = { backStack.removeLastOrNull() }) }
     entry<PermissionsRoute> {
         val context = LocalContext.current
         val captureLauncher = rememberLauncherForActivityResult(
@@ -263,6 +266,7 @@ internal fun HomeSettingsSlot(
         onAssistantClick = { pushSubPage(AssistantRoute) },
         onPresetClick = { pushSubPage(PromptInjectionRoute) },
         onServerNodesClick = { pushSubPage(ServerNodesRoute) },
+        onNodeSecurityClick = { pushSubPage(NodeSecurityRoute) },
         onDataUsageClick = { pushSubPage(DataDetailsRoute) },
         onDataManageClick = { pushSubPage(DataManageRoute) },
         onMediaClick = { pushSubPage(MediaSettingsRoute) },

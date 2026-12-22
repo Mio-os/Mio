@@ -25,6 +25,67 @@ fn read_key_file_bounded(path: &Path) -> Option<Vec<u8>> {
     Some(buf)
 }
 
+/// 原子创建新主密钥文件，绝不覆写已存在的目标文件（跨进程/跨实例并发首启防主密钥静默覆写）。
+/// 返回 `Ok(true)` 表示本次成功创建；`Ok(false)` 表示目标已由并发竞争者先一步落盘，调用方应重读胜出密钥。
+fn write_key_file_create_new(
+    path: &Path,
+    bytes: &[u8],
+    restrict_owner_only: bool,
+) -> Result<bool, String> {
+    let parent = path.parent().ok_or_else(|| "invalid key path".to_string())?;
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("key");
+    let tmp = parent.join(format!("{name}.{}.tmp", uuid::Uuid::new_v4()));
+    let write_res = (|| -> std::io::Result<()> {
+        let mut opts = fs::OpenOptions::new();
+        opts.create_new(true).write(true);
+        #[cfg(unix)]
+        if restrict_owner_only {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        #[cfg(not(unix))]
+        let _ = restrict_owner_only;
+        let mut f = opts.open(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()
+    })();
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("persist cipher key failed: {e}"));
+    }
+    match fs::hard_link(&tmp, path) {
+        Ok(()) => {
+            let _ = fs::remove_file(&tmp);
+            Ok(true)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            let _ = fs::remove_file(&tmp);
+            Ok(false)
+        }
+        Err(_) => {
+            // 极少数不支持硬链接的文件系统回退为 create_new(true) 直写，依然绝不覆盖既有文件
+            let _ = fs::remove_file(&tmp);
+            let mut opts = fs::OpenOptions::new();
+            opts.create_new(true).write(true);
+            #[cfg(unix)]
+            if restrict_owner_only {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            match opts.open(path) {
+                Ok(mut f) => {
+                    f.write_all(bytes)
+                        .and_then(|_| f.sync_all())
+                        .map_err(|e| format!("persist cipher key failed: {e}"))?;
+                    Ok(true)
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+                Err(e) => Err(format!("create cipher key failed: {e}")),
+            }
+        }
+    }
+}
+
 fn write_key_file_atomic(path: &Path, bytes: &[u8], restrict_owner_only: bool) -> Result<(), String> {
     let parent = path.parent().ok_or_else(|| "invalid key path".to_string())?;
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("key");
@@ -251,21 +312,36 @@ impl ApiKeyCipher {
         }
         let mut key = [0u8; KEY_LEN];
         rand::rng().fill_bytes(&mut key);
+        let mut raced_existing = false;
         if let Some(ref dir) = st.key_dir {
             fs::create_dir_all(dir)
                 .map_err(|e| format!("create cipher key dir failed: {e}"))?;
             let mut saved_protected = false;
             if let Some(ref prot) = st.protector {
                 if let Ok(blob) = prot.protect(&key) {
-                    if write_key_file_atomic(&dir.join(DPAPI_KEY_FILE), &blob, true).is_ok() {
-                        saved_protected = true;
+                    match write_key_file_create_new(&dir.join(DPAPI_KEY_FILE), &blob, true) {
+                        Ok(true) => saved_protected = true,
+                        Ok(false) => {
+                            raced_existing = true;
+                            saved_protected = true;
+                        }
+                        Err(_) => {}
                     }
                 }
             }
             if !saved_protected {
                 let raw_path = dir.join(RAW_KEY_FILE);
-                write_key_file_atomic(&raw_path, &key, true)?;
+                if !write_key_file_create_new(&raw_path, &key, true)? {
+                    raced_existing = true;
+                }
             }
+        }
+        if raced_existing {
+            drop(st);
+            if let Some(existing) = self.load_existing_key()? {
+                return Ok(existing);
+            }
+            return Err("检测到并发创建的主密钥文件但无法读取，已拒绝覆盖。".to_string());
         }
         st.cached_key = Some(key);
         Ok(key)
@@ -411,6 +487,32 @@ mod tests {
             original_blob,
             "existing master.key.dpapi must remain untouched"
         );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn concurrent_separate_cipher_instances_converge_on_single_master_key() {
+        let dir = std::env::temp_dir().join(format!("mio-cipher-race-{}", uuid::Uuid::new_v4()));
+        let barrier = Arc::new(std::sync::Barrier::new(2));
+        let d1 = dir.clone();
+        let d2 = dir.clone();
+        let b1 = barrier.clone();
+        let b2 = barrier.clone();
+        let t1 = std::thread::spawn(move || {
+            let c = ApiKeyCipher::open(d1, Some(Arc::new(XorTestProtector)));
+            b1.wait();
+            c.try_encrypt("secret-from-db").unwrap()
+        });
+        let t2 = std::thread::spawn(move || {
+            let c = ApiKeyCipher::open(d2, Some(Arc::new(XorTestProtector)));
+            b2.wait();
+            c.try_encrypt("secret-from-auth").unwrap()
+        });
+        let ct1 = t1.join().unwrap();
+        let ct2 = t2.join().unwrap();
+        let fresh = ApiKeyCipher::open(dir.clone(), Some(Arc::new(XorTestProtector)));
+        assert_eq!(fresh.decrypt(&ct1), "secret-from-db");
+        assert_eq!(fresh.decrypt(&ct2), "secret-from-auth");
         let _ = fs::remove_dir_all(&dir);
     }
 }

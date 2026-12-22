@@ -19,6 +19,7 @@ internal fun SettingsServiceGroup(
     // 「提示注入」聚合页（预设 / 显示正则 二合一）
     onPresetClick: () -> Unit,
     onServerNodesClick: () -> Unit = {},
+    onNodeSecurityClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     CardGroup(
@@ -30,6 +31,12 @@ internal fun SettingsServiceGroup(
             icon = AppIcons.Settings_Server,
             headlineRes = R.string.settings_server_nodes,
             supportingRes = R.string.settings_server_nodes_desc,
+        )
+        settingsEntryItem(
+            onClick = onNodeSecurityClick,
+            icon = AppIcons.Chat_Permission,
+            headlineRes = R.string.settings_node_security,
+            supportingRes = R.string.settings_node_security_desc,
         )
         settingsEntryItem(
             onClick = onAssistantClick,

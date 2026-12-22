@@ -362,6 +362,20 @@ impl MioDb {
     ) -> Result<(), DbError> {
         self.with_conn(|c| sessions_db::upsert_server_setting(c, namespace, key, value))
     }
+    pub fn upsert_server_settings_batch(
+        &self,
+        namespace: &str,
+        entries: &[(&str, &str)],
+    ) -> Result<(), DbError> {
+        self.with_conn(|c| {
+            let tx = c.unchecked_transaction()?;
+            for &(k, v) in entries {
+                sessions_db::upsert_server_setting(&tx, namespace, k, v)?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
     pub fn delete_server_setting(&self, namespace: &str, key: &str) -> Result<(), DbError> {
         self.with_conn(|c| sessions_db::delete_server_setting(c, namespace, key))
     }

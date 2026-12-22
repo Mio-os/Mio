@@ -8,6 +8,72 @@ pub(crate) fn constant_time_digest_eq(expected: &str, actual: &str) -> bool {
     bool::from(expected_digest.as_slice().ct_eq(actual_digest.as_slice()))
 }
 
+/// 将任意高熵令牌/会话值计算为小写十六进制 SHA-256 摘要（数据库只落哈希、绝不落明文）。
+pub fn hash_secret_hex(raw: &str) -> String {
+    let digest = Sha256::digest(raw.as_bytes());
+    let mut out = String::with_capacity(digest.len() * 2);
+    for b in digest {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+/// UTF-8 字节安全提取 `Authorization: Bearer <token>`（不区分 `Bearer` 大小写，防止多字节非 ASCII 切片 panic）。
+pub fn extract_bearer_token(header_value: Option<&str>) -> Option<&str> {
+    let raw = header_value?.trim();
+    if !raw
+        .as_bytes()
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"Bearer "))
+    {
+        return None;
+    }
+    raw.get(7..).map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// 已鉴权请求的身份主体（由中间件统一挂载至 `Request::extensions()`，实现三层权限隔离）：
+/// - `AdminSession`：经用户名+密码（+可选 TOTP）签发的管理员会话（Cookie 或跨端原生短期安全会话），唯一有权修改密码、管理会话/PAT 与开关 2FA；
+/// - `ApiToken`：设备连接用 PAT 或显式 `--token`，仅可调用业务 API，严禁登录 Web 或篡改管理员安全设置（403 `FORBIDDEN`）；
+/// - `SidecarToken`：Tauri Sidecar / 本机嵌入式托管内核专属临时令牌；
+/// - `OpenLocal`：无密码无令牌的纯本地开放测试模式。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RequestPrincipal {
+    AdminSession {
+        session_id: String,
+        username: String,
+        via_cookie: bool,
+    },
+    ApiToken {
+        token_id: String,
+        name: String,
+    },
+    SidecarToken,
+    OpenLocal,
+}
+
+impl RequestPrincipal {
+    pub fn kind_str(&self) -> &'static str {
+        match self {
+            Self::AdminSession { .. } => "admin_session",
+            Self::ApiToken { .. } => "api_token",
+            Self::SidecarToken => "sidecar",
+            Self::OpenLocal => "open_local",
+        }
+    }
+
+    pub fn is_admin_session(&self) -> bool {
+        matches!(self, Self::AdminSession { .. })
+    }
+
+    pub fn session_id(&self) -> Option<&str> {
+        match self {
+            Self::AdminSession { session_id, .. } => Some(session_id.as_str()),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct ServerAuth {
     expected_token: String,
@@ -16,7 +82,7 @@ pub struct ServerAuth {
 impl ServerAuth {
     pub fn new(token: impl Into<String>) -> Self {
         Self {
-            expected_token: token.into(),
+            expected_token: token.into().trim().to_string(),
         }
     }
 
@@ -32,17 +98,7 @@ impl ServerAuth {
         if !self.is_token_required() {
             return true;
         }
-        let Some(raw) = header_value.map(str::trim) else {
-            return false;
-        };
-        if !raw
-            .as_bytes()
-            .get(..7)
-            .is_some_and(|p| p.eq_ignore_ascii_case(b"Bearer "))
-        {
-            return false;
-        }
-        let Some(provided) = raw.get(7..).map(str::trim) else {
+        let Some(provided) = extract_bearer_token(header_value) else {
             return false;
         };
         self.constant_time_equals(provided)
@@ -75,16 +131,9 @@ mod tests {
     #[test]
     fn non_ascii_bearer_headers_return_false_without_panicking() {
         let auth = ServerAuth::new("secret-token");
-        // 核心必红反例：字节索引 7 严格落在多字节 UTF-8 字符内部，若回退为 raw[..7] 必 panic
         for mid_char in ["中文测试密钥", "Bearer中文", "你好世界"] {
-            assert!(
-                !mid_char.trim().is_char_boundary(7),
-                "test fixture '{mid_char}' must have non-char-boundary byte index 7"
-            );
-            assert!(
-                !auth.verify_bearer_header(Some(mid_char)),
-                "unexpected auth acceptance for '{mid_char}'"
-            );
+            assert!(!mid_char.trim().is_char_boundary(7));
+            assert!(!auth.verify_bearer_header(Some(mid_char)));
         }
         for bad in [
             "测试Bearer字符串",
@@ -94,10 +143,7 @@ mod tests {
             "Basic secret-token",
             "密钥 secret-token",
         ] {
-            assert!(
-                !auth.verify_bearer_header(Some(bad)),
-                "unexpected auth acceptance for '{bad}'"
-            );
+            assert!(!auth.verify_bearer_header(Some(bad)));
         }
     }
 }

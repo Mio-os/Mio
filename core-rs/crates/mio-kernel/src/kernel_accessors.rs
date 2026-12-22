@@ -9,6 +9,7 @@ use crate::{
     knowledge_ops::KnowledgePipeline,
     mcp_runtime::McpRuntimeManager,
     media::MediaStore,
+    node_background_store::NodeBackgroundStore,
     node_stores::{AttachmentDocumentStore, ToolSettingsStore, UserProfileStore},
     plugin_host,
     r2_media::R2MediaStore,
@@ -324,6 +325,10 @@ impl AgentKernel {
 
     pub fn user_profile(&self) -> &UserProfileStore {
         &self.user_profile
+    }
+
+    pub fn node_background(&self) -> &NodeBackgroundStore {
+        &self.node_background
     }
 
     pub fn tool_settings(&self) -> &ToolSettingsStore {

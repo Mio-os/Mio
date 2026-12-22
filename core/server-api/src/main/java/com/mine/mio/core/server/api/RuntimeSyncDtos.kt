@@ -63,6 +63,32 @@ data class UserProfilePatchDto(
     val clearAvatar: Boolean = false,
 )
 
+// 节点级云端背景配置与双槽壁纸版本摘要
+@Serializable
+data class NodeBackgroundDto(
+    val mode: String = "solid",
+    val solidColor: String = "",
+    val gradientId: String = "aurora",
+    val imageOpacity: Float = 0.32f,
+    val showOnLockScreen: Boolean = false,
+    val hasLandscape: Boolean = false,
+    val landscapeVersion: String = "",
+    val hasPortrait: Boolean = false,
+    val portraitVersion: String = "",
+    val updatedAt: Long = 0L,
+)
+
+@Serializable
+data class NodeBackgroundPatchDto(
+    val mode: String? = null,
+    val solidColor: String? = null,
+    val gradientId: String? = null,
+    val imageOpacity: Float? = null,
+    val showOnLockScreen: Boolean? = null,
+    val clearLandscape: Boolean = false,
+    val clearPortrait: Boolean = false,
+)
+
 // 工具目录只读元数据快照
 @Serializable
 data class ToolDefinitionDto(

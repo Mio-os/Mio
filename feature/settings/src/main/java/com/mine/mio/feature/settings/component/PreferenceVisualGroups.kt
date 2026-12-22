@@ -59,6 +59,7 @@ internal fun VisualColorGroup(
 @Composable
 internal fun VisualPersonalGroup(
     chatBackground: ChatBackgroundSettings,
+    nodeBackground: com.mine.mio.core.model.NodeBackground = com.mine.mio.core.model.NodeBackground(),
     fontSize: Int,
     fontWeight: Int,
     fontGroupId: String,
@@ -68,10 +69,21 @@ internal fun VisualPersonalGroup(
     onFontSizeClick: () -> Unit,
     onFontWeightClick: () -> Unit,
 ) {
-    val bgLabel = when {
-        chatBackground.useGradientBackground -> stringResource(R.string.settings_background_mode_gradient)
-        chatBackground.activeBackground.isNotBlank() -> stringResource(R.string.settings_background_mode_image)
-        else -> stringResource(R.string.settings_background_mode_solid)
+    val bgLabel = if (chatBackground.followNodeBackground) {
+        when {
+            nodeBackground.mode == com.mine.mio.core.model.NodeBackground.MODE_GRADIENT ->
+                stringResource(R.string.settings_background_mode_gradient)
+            nodeBackground.mode == com.mine.mio.core.model.NodeBackground.MODE_IMAGE &&
+                (nodeBackground.hasLandscape || nodeBackground.hasPortrait) ->
+                stringResource(R.string.settings_background_mode_image)
+            else -> stringResource(R.string.settings_background_mode_solid)
+        }
+    } else {
+        when {
+            chatBackground.useGradientBackground -> stringResource(R.string.settings_background_mode_gradient)
+            chatBackground.activeBackground.isNotBlank() -> stringResource(R.string.settings_background_mode_image)
+            else -> stringResource(R.string.settings_background_mode_solid)
+        }
     }
     CardGroup(title = { Text(stringResource(R.string.settings_sub_personal_canvas)) }) {
         item(

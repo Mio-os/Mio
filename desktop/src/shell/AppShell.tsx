@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useShallow } from "zustand/react/shallow";
 import { getShellCapabilities, hasNodeCapability } from "@/api/capabilities";
 import { getLocalSidecarStatus } from "@/api/localSidecar";
+import { isBrowserWebRuntime } from "@/api/webAuth";
 import { AppIcons, IconButton, ToastHost, Z_CLASS } from "@/designsystem";
 import { ShellFrameHost } from "./ShellFrameHost";
 import { ChatPage } from "@/features/chat/ChatPage";
@@ -118,6 +119,8 @@ export function AppShell() {
     await nodeState.connectActiveNode(
       async (connectedClient) => {
         await useChatStore.getState().hydrateFromClient(connectedClient);
+        if (useNodeStore.getState().client !== connectedClient) return;
+        void usePreferencesStore.getState().syncNodeBackground(connectedClient, targetNodeId);
       },
       (env) => {
         useChatStore.getState().handleServerEvent(useNodeStore.getState().client, env, (ms) =>
@@ -154,8 +157,10 @@ export function AppShell() {
       setActivePage("home");
     }
     const webAuth = useWebAuthStore.getState();
-    if (webAuth.phase === "authenticated" && webAuth.status?.webMode) {
-      const originNodeId = useNodeStore.getState().ensureWebOriginNode(webAuth.status.nodeName);
+    if (webAuth.phase === "authenticated" && (webAuth.status?.webMode || isBrowserWebRuntime())) {
+      const originNodeId = useNodeStore
+        .getState()
+        .ensureWebOriginNode(webAuth.status?.nodeName);
       usePageCacheStore.getState().switchNode(originNodeId);
       void handleConnect();
     } else if (prefs.autoReconnectLastNode && hadPreviousNodeConnection()) {
@@ -189,6 +194,20 @@ export function AppShell() {
       setMobileSidebarOpen(false);
     }
   }, [fluid.isMobile, mobileSidebarOpen]);
+
+  useEffect(() => {
+    const syncOrientation = () => {
+      const slot = window.innerHeight > window.innerWidth ? "portrait" : "landscape";
+      usePreferencesStore.getState().setViewportSlot(slot);
+    };
+    syncOrientation();
+    window.addEventListener("resize", syncOrientation);
+    window.addEventListener("orientationchange", syncOrientation);
+    return () => {
+      window.removeEventListener("resize", syncOrientation);
+      window.removeEventListener("orientationchange", syncOrientation);
+    };
+  }, []);
 
   // 启动空闲期后台预热：桌宠内置包渐进绘制（零主线程卡顿）
   useEffect(() => {

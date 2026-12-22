@@ -96,6 +96,21 @@ internal class RemoteNodeSnapshotStore(
         }
     }
 
+    /** 云端节点背景 SWR 槽位：读取磁盘快照时核验横/竖屏本地缓存文件是否仍存在，避免系统清缓存后悬空路径被 StateFlow 去重吞掉。 */
+    fun nodeBackgroundSlot(): SwrDiskSlot<com.mine.mio.core.model.NodeBackground> {
+        val raw = metadataSlot("node_background", com.mine.mio.core.model.NodeBackground.serializer())
+        return object : SwrDiskSlot<com.mine.mio.core.model.NodeBackground> {
+            override fun readCached(): com.mine.mio.core.model.NodeBackground? {
+                val cached = raw.readCached() ?: return null
+                val validLand = cached.landscapePath.takeIf { it.isNotBlank() && File(it).let { f -> f.isFile && f.length() > 0L } }.orEmpty()
+                val validPort = cached.portraitPath.takeIf { it.isNotBlank() && File(it).let { f -> f.isFile && f.length() > 0L } }.orEmpty()
+                return cached.copy(landscapePath = validLand, portraitPath = validPort)
+            }
+
+            override fun writeCached(value: com.mine.mio.core.model.NodeBackground) = raw.writeCached(value)
+        }
+    }
+
     fun readSessionWindow(sessionId: String): TimelineWindow? {
         if (sessionId.isBlank()) return null
         val file = sessionFile(sessionId)

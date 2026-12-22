@@ -12,6 +12,10 @@ data object MediaSettingsRoute : NavKey
 @Serializable
 data object ServerNodesRoute : NavKey
 
+// 节点安全中心（管理员账号 / PAT 令牌 / 持久化网页会话 / TOTP 二步验证）
+@Serializable
+data object NodeSecurityRoute : NavKey
+
 // 全局权限管理
 @Serializable
 data object PermissionsRoute : NavKey

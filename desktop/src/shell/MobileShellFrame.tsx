@@ -1,10 +1,9 @@
 import type { CSSProperties } from "react";
-import { useShallow } from "zustand/react/shallow";
-import { AppIcons, resolveGradientPreset, Surface, Z_CLASS } from "@/designsystem";
+import { AppIcons, ImageWithFallback, resolveGradientPreset, Surface, Z_CLASS } from "@/designsystem";
 import { getAppPageTitle, getVisibleAppRoutes } from "@/shell/routeRegistry";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore } from "@/store/petStore";
-import { resolveEffectiveBgImage, usePreferencesStore } from "@/store/preferencesStore";
+import { useEffectiveBackground } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import type { ShellFrameProps } from "./DesktopFolderFrame";
 
@@ -28,26 +27,16 @@ export function MobileShellFrame({
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const visibleRoutes = getVisibleAppRoutes(serverInfo);
   const petRunning = usePetStore((s) => s.running);
-  const prefs = usePreferencesStore(
-    useShallow((s) => ({
-      bgMode: s.bgMode,
-      bgSolidColor: s.bgSolidColor,
-      bgGradientId: s.bgGradientId,
-      bgImageSource: s.bgImageSource,
-      bgLocalObjectUrl: s.bgLocalObjectUrl,
-      bgImageUrl: s.bgImageUrl,
-      bgOpacity: s.bgOpacity,
-    })),
-  );
+  const bg = useEffectiveBackground();
   const isDark = useThemeStore((s) => s.resolvedMode === "dark");
-  const activeGradient = resolveGradientPreset(prefs.bgGradientId);
-  const activeImageUrl = prefs.bgMode === "image" ? resolveEffectiveBgImage(prefs) : "";
+  const activeGradient = resolveGradientPreset(bg.bgGradientId);
+  const activeImageUrl = bg.activeImageUrl;
   const pageTitle = getAppPageTitle(activePage);
 
   const customFillStyle =
-    prefs.bgMode === "solid"
-      ? { background: prefs.bgSolidColor }
-      : prefs.bgMode === "gradient"
+    bg.bgMode === "solid"
+      ? { background: bg.bgSolidColor }
+      : bg.bgMode === "gradient"
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
         : undefined;
 
@@ -65,16 +54,17 @@ export function MobileShellFrame({
         aria-hidden="true"
         style={customFillStyle}
         className={`pointer-events-none absolute inset-0 ${Z_CLASS.canvas} select-none overflow-hidden ${
-          prefs.bgMode === "default" || prefs.bgMode === "image" ? "mio-bg-canvas" : ""
+          bg.bgMode === "default" || bg.bgMode === "image" ? "mio-bg-canvas" : ""
         }`}
       >
         {activeImageUrl && (
-          <img
+          <ImageWithFallback
             src={activeImageUrl}
             alt=""
             draggable={false}
-            style={{ opacity: prefs.bgOpacity }}
+            style={{ opacity: bg.bgOpacity }}
             className="h-full w-full select-none object-cover"
+            fallback={null}
           />
         )}
       </div>

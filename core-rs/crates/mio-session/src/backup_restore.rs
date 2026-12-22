@@ -721,7 +721,7 @@ pub(crate) fn apply_staged_files_with_rollback(
                     journal.push(RollbackRecord::CreatedNew { dst: dst.clone() });
                 }
             }
-            if rel.ends_with(".db") {
+            if rel.to_ascii_lowercase().ends_with(".db") {
                 for suffix in ["-wal", "-shm"] {
                     let sidecar = PathBuf::from(format!("{}{suffix}", dst.display()));
                     match fs::symlink_metadata(&sidecar) {

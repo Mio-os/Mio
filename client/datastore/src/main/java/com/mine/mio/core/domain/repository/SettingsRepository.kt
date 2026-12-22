@@ -14,8 +14,8 @@ import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
 
-// 个性化设置仓库接口，实现在客户端 client:datastore 模块（继承 UserProfileRepository 以兼容档案读口）
-interface SettingsRepository : UserProfileRepository {
+// 个性化设置仓库接口，实现在客户端 client:datastore 模块（继承 UserProfileRepository 与 NodeBackgroundRepository 以按节点热切换）
+interface SettingsRepository : UserProfileRepository, NodeBackgroundRepository {
     // 主题设置的持久化数据流
     val themeSettings: Flow<ThemeSettings>
 
@@ -172,6 +172,7 @@ interface SettingsRepository : UserProfileRepository {
     suspend fun removeBackground(path: String) = Unit
     suspend fun setUseGradientBackground(enabled: Boolean) = Unit
     suspend fun setBackgroundOpacity(opacity: Float) = Unit
+    suspend fun setFollowNodeBackground(enabled: Boolean) = Unit
 
     // 整体替换材质配置（空串 = 清除回内置包现状）
 }

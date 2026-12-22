@@ -119,6 +119,7 @@ pub mod invalidate_scopes {
     pub const BACKGROUND_JOBS: &str = "background_jobs";
     pub const ACTIVE_AUTOMATIONS: &str = "active_automations";
     pub const USER_PROFILE: &str = "user_profile";
+    pub const NODE_BACKGROUND: &str = "node_background";
     pub const MCP_RUNTIME: &str = "mcp_runtime";
     pub const TOOL_CATALOG: &str = "tool_catalog";
 }
@@ -173,9 +174,11 @@ impl RunSource {
 
 pub mod error_codes {
     pub const UNAUTHORIZED: &str = "UNAUTHORIZED";
+    pub const FORBIDDEN: &str = "FORBIDDEN";
     pub const NOT_FOUND: &str = "NOT_FOUND";
     pub const BAD_REQUEST: &str = "BAD_REQUEST";
     pub const CONFLICT: &str = "CONFLICT";
+    pub const TOO_MANY_REQUESTS: &str = "TOO_MANY_REQUESTS";
     pub const NOT_IMPLEMENTED: &str = "NOT_IMPLEMENTED";
     pub const INTERNAL_ERROR: &str = "INTERNAL_ERROR";
 }

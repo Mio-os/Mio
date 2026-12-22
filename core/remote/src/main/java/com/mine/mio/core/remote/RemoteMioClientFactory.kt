@@ -97,6 +97,7 @@ internal object RemoteMioClientFactory {
             (client.agent.backgroundJobs as? RemoteBackgroundJobCenter)?.jobsFlow,
             (client.agent.presentation as? RemoteAgentPresentation)?.activeAutomationRunsFlow,
             (client.system.userProfile as? RemoteUserProfileRepository)?.profileFlow,
+            (client.system.nodeBackground as? RemoteNodeBackgroundRepository)?.backgroundFlow,
             (client.tools.toolCatalog as? RemoteToolCatalog)?.toolsFlow,
             (client.tools.mcpToolRegistry as? RemoteMcpToolRegistry)?.snapshotFlow,
             (client.tools.mcpOAuth as? RemoteMcpOAuthCoordinator)?.stateFlow,
@@ -148,6 +149,7 @@ internal object RemoteMioClientFactory {
         val pluginUiCache = storageLayout.blobsDir(profile.id, "plugin-ui")
         val videoCache = storageLayout.blobsDir(profile.id, "videos")
         val avatarCache = storageLayout.blobsDir(profile.id, "avatars")
+        val backgroundsCache = storageLayout.blobsDir(profile.id, "backgrounds")
         val assistantAssetsCache = storageLayout.blobsDir(profile.id, "assistant-assets")
 
         val remoteMedia = RemoteMediaRepository(http, stream, mediaCache, scope)
@@ -232,6 +234,11 @@ internal object RemoteMioClientFactory {
             http, stream, avatarCache,
             diskSlot = snapshotStore?.userProfileSlot(),
         )
+        val nodeBackground = RemoteNodeBackgroundRepository(
+            http, stream, backgroundsCache,
+            diskSlot = snapshotStore?.nodeBackgroundSlot(),
+        )
+        val nodeAuth = RemoteNodeAuthRepository(http)
         val videoGeneration = RemoteVideoGenerationService(http, stream, videoCache)
 
         val built = DirectMioClient(
@@ -312,6 +319,8 @@ internal object RemoteMioClientFactory {
             ),
             system = MioSystemPorts(
                 userProfile = userProfile,
+                nodeBackground = nodeBackground,
+                nodeAuth = nodeAuth,
                 usageStats = usageStats,
                 storageStats = RemoteStorageStatsRepository(http, stream),
                 remoteModels = RemoteRemoteModelRepository(http),
@@ -322,6 +331,7 @@ internal object RemoteMioClientFactory {
                 flowTelemetry = RemoteFlowTelemetrySource(http),
             ),
             onClose = {
+                nodeAuth.clearAdminSession()
                 flowRegistry.clear()
                 snapshotStore?.close()
                 stream.close()

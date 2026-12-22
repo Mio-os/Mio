@@ -13,7 +13,7 @@ use mio_kernel::AgentKernel;
 use mio_server::auth::ServerAuth;
 use mio_server::config::LaunchOptions;
 use mio_server::event_bus::ServerEventBus;
-use mio_server::{build_router, AppState};
+use mio_server::AppState;
 use mio_tools::PlatformAdapters;
 use serde::{Deserialize, Serialize};
 use std::ffi::{CStr, CString};
@@ -104,6 +104,9 @@ impl EmbeddedMioServer {
             disable_web: true,
             web_password: None,
             hide_lock_profile: false,
+            setup_code: None,
+            reset_2fa: false,
+            reset_admin: false,
         };
         let identity = options.resolve_identity()?;
         let db_path = options.resolved_db_path();
@@ -124,32 +127,44 @@ impl EmbeddedMioServer {
         )
         .map_err(|e| anyhow::anyhow!(e))?;
 
+        // 若 data_dir 曾由独立服务端迁移清空 server.json 明文令牌，嵌入式 FFI 绝不可空令牌裸奔，自动生成内存随机 Bearer 令牌。
+        let effective_token = if identity.state.token.trim().is_empty() {
+            mio_server::auth_store_tokens::generate_random_b64(32)
+        } else {
+            identity.state.token.trim().to_string()
+        };
         let state = Arc::new(AppState {
             node_id: identity.state.node_id.clone(),
             node_name: identity.state.name.clone(),
-            auth: ServerAuth::new(identity.state.token.clone()),
+            auth: ServerAuth::new(effective_token.clone()),
             kernel: kernel.clone(),
             event_bus: ServerEventBus::new(),
         });
 
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
-        let addr: SocketAddr = format!("{bind_host}:{}", cfg.port).parse()?;
+        let addr: SocketAddr = mio_server::config::parse_bind_addr(&bind_host, cfg.port)?;
         let kernel_for_boot = kernel.clone();
 
-        let boot = move || -> Result<(tokio::runtime::Runtime, u16)> {
+        let boot = move || -> Result<(tokio::runtime::Runtime, SocketAddr)> {
             // 仅在全部前置校验通过后才构造内部 Tokio Runtime，避免异步上下文早返 Err 时在调用线程 Drop Runtime 触发 panic。
             let rt = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(4)
                 .enable_all()
                 .build()?;
-            let actual_port = rt.block_on(async move {
+            let bound_addr = rt.block_on(async move {
                 // 先完成端口绑定再拉起自动化调度器与插件后台，避免绑定失败时泄漏后台任务。
                 let listener = tokio::net::TcpListener::bind(addr).await?;
-                let bound_port = listener.local_addr()?.port();
+                let bound = listener.local_addr()?;
                 kernel_for_boot.spawn_automation_scheduler();
                 kernel_for_boot.spawn_startup_housekeeping();
                 kernel_for_boot.reconcile_plugins();
-                let app = build_router(state);
+                let app = mio_server::build_router_with_web(
+                    state,
+                    mio_server::web_auth::WebRuntimeConfig {
+                        sidecar_mode: true,
+                        ..Default::default()
+                    },
+                );
                 tokio::spawn(async move {
                     let _ = axum::serve(
                         listener,
@@ -160,11 +175,11 @@ impl EmbeddedMioServer {
                     })
                     .await;
                 });
-                Ok::<u16, anyhow::Error>(bound_port)
+                Ok::<SocketAddr, anyhow::Error>(bound)
             })?;
-            Ok((rt, actual_port))
+            Ok((rt, bound_addr))
         };
-        let (rt, actual_port) = if tokio::runtime::Handle::try_current().is_ok() {
+        let (rt, bound_addr) = if tokio::runtime::Handle::try_current().is_ok() {
             std::thread::Builder::new()
                 .name("mio-ffi-boot".into())
                 .spawn(boot)?
@@ -174,9 +189,19 @@ impl EmbeddedMioServer {
             boot()?
         };
 
+        let actual_port = bound_addr.port();
+        let base_url = if bound_addr.ip().is_unspecified() {
+            if bound_addr.is_ipv6() {
+                format!("http://[::1]:{actual_port}")
+            } else {
+                format!("http://127.0.0.1:{actual_port}")
+            }
+        } else {
+            format!("http://{bound_addr}")
+        };
         Ok(Self {
-            base_url: format!("http://127.0.0.1:{actual_port}"),
-            token: identity.state.token,
+            base_url,
+            token: effective_token,
             node_id: identity.state.node_id,
             node_name: identity.state.name,
             port: actual_port,

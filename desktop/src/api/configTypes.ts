@@ -42,6 +42,39 @@ export type {
 } from "./generated/mioModel.generated";
 
 export type UserProfile = Generated.UserProfileDto;
+export type NodeBackgroundSlot = "landscape" | "portrait";
+export type NodeBackgroundMode = "solid" | "gradient" | "image";
+
+export interface NodeBackground {
+  mode: NodeBackgroundMode;
+  solidColor: string;
+  gradientId: string;
+  imageOpacity: number;
+  showOnLockScreen: boolean;
+  hasLandscape: boolean;
+  landscapeVersion: string;
+  hasPortrait: boolean;
+  portraitVersion: string;
+  updatedAt: number;
+}
+
+export interface NodeBackgroundPatch {
+  mode?: NodeBackgroundMode;
+  solidColor?: string;
+  gradientId?: string;
+  imageOpacity?: number;
+  showOnLockScreen?: boolean;
+  clearLandscape?: boolean;
+  clearPortrait?: boolean;
+}
+
+export interface LockWallpaperMeta {
+  hasLandscape: boolean;
+  landscapeVersion: string;
+  hasPortrait: boolean;
+  portraitVersion: string;
+  imageOpacity: number;
+}
 export type ProviderTestResponse = Generated.ProviderTestResponseDto;
 export type RegexGroupWithCount = Generated.RegexGroup;
 export type ToolSettings = Generated.ToolSettingsDto;

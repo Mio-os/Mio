@@ -13,7 +13,7 @@ import { computeWindowFluid, type WindowFluidMetrics } from "@/shell/useWindowTi
 import type { AppPage } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore } from "@/store/petStore";
-import { resolveEffectiveBgImage, usePreferencesStore } from "@/store/preferencesStore";
+import { useEffectiveBackground } from "@/store/preferencesStore";
 import {
   ClippedCanvasStage,
   TroughAmbientBackdrop,
@@ -93,13 +93,9 @@ export function DesktopFolderFrame({
   } = useDesktopWindowChrome(activePage, onPrefetchPage);
   const petRunning = usePetStore((s) => s.running);
   const togglePetRunning = usePetStore((s) => s.toggleRunning);
-  const bgMode = usePreferencesStore((s) => s.bgMode);
-  const bgImageSource = usePreferencesStore((s) => s.bgImageSource);
-  const bgLocalObjectUrl = usePreferencesStore((s) => s.bgLocalObjectUrl);
-  const bgImageUrl = usePreferencesStore((s) => s.bgImageUrl);
+  const effectiveBg = useEffectiveBackground();
   const hasActiveWallpaper =
-    bgMode === "image" &&
-    Boolean(resolveEffectiveBgImage({ bgImageSource, bgLocalObjectUrl, bgImageUrl }));
+    effectiveBg.bgMode === "image" && Boolean(effectiveBg.activeImageUrl);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const leftEarRef = useRef<HTMLDivElement>(null);
