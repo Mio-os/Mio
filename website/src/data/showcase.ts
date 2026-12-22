@@ -1,145 +1,114 @@
-export interface NodeDemoStep {
-  tool: string;
-  detail: string;
-  status: string;
-  guarded?: boolean;
-}
-
-export interface NodeCapabilityTag {
-  label: string;
-  enabled: boolean;
-}
-
-export interface NodeShowcasePreset {
+export interface StageNodePreset {
   id: "windows" | "android" | "linux";
-  tabLabel: string;
+  label: string;
+  shortLabel: string;
   icon: "windows" | "android" | "server";
-  runtime: string;
   endpoint: string;
-  prompt: string;
-  steps: NodeDemoStep[];
-  reply: string;
-  capabilities: NodeCapabilityTag[];
+  statusTitle: string;
+  statusSub: string;
+  taskLabel: string;
+  taskCode: string;
+  taskTitle: string;
+  taskDesc: string;
+  engineLabel: string;
+  engineMetric: string;
+  engineDesc: string;
+  capabilities: string[];
+  phoneTitle: string;
+  phoneMeta: string;
+  phoneSyncLabel: string;
 }
 
-export interface ArchitecturePillar {
-  icon: "cpu" | "shield" | "database" | "puzzle";
+export interface SyncPlatformItem {
+  icon: "windows" | "android" | "server";
   title: string;
   description: string;
+  tag: string;
 }
 
-export const NODE_PRESETS: NodeShowcasePreset[] = [
+export const STAGE_NODES: StageNodePreset[] = [
   {
     id: "windows",
-    tabLabel: "本机 Windows",
+    label: "本机 Windows",
+    shortLabel: "Windows",
     icon: "windows",
-    runtime: "Tauri 2 便携版 · 内置 mio-server-rs.exe",
-    endpoint: "127.0.0.1 · /api/v1/info",
-    prompt: "扫描项目里所有未处理的 TODO，并帮我起一个本地检查命令。",
-    steps: [
-      {
-        tool: "workenv_grep",
-        detail: "在工作区检索 TODO/FIXME，命中 6 处代码位置",
-        status: "已完成",
-      },
-      {
-        tool: "workenv_shell",
-        detail: "AppContainer 工作区沙箱执行 cargo check",
-        status: "两步审批通过",
-        guarded: true,
-      },
-    ],
-    reply:
-      "已按优先级归类 6 处 TODO 并生成可回滚的 Shadow-Git 检查点，改动记录和上下文均留在 data\\mio-core\\ 本地库中。",
-    capabilities: [
-      { label: "AppContainer 沙箱", enabled: true },
-      { label: "CDP 浏览器控制", enabled: true },
-      { label: "本地工作区", enabled: true },
-      { label: "PRoot 容器", enabled: false },
-    ],
+    endpoint: "127.0.0.1 · Local Core",
+    statusTitle: "本地沙箱执行完成 · 3 个本地数据库已加密",
+    statusSub: "AppContainer 隔离工作区校验通过，全部记录保存在本地 data\\ 目录",
+    taskLabel: "工作区 Agent",
+    taskCode: "Shadow-Git",
+    taskTitle: "代码审查与自动检查点已就绪",
+    taskDesc: "高危命令经两步确认后在隔离目录内运行，支持随时一键回滚。",
+    engineLabel: "本机引擎",
+    engineMetric: "~70ms 冷启",
+    engineDesc: "Rust Sidecar 原生直连，零云端托管开销。",
+    capabilities: ["AppContainer 沙箱", "CDP 浏览器控制", "本地三库加密"],
+    phoneTitle: "本地沙箱执行完成\n3 个本地数据库已加密",
+    phoneMeta: "同步自 本机 Windows",
+    phoneSyncLabel: "局域网实时同步",
   },
   {
     id: "android",
-    tabLabel: "随身 Android",
+    label: "随身 Android",
+    shortLabel: "Android",
     icon: "android",
-    runtime: "主进程直嵌 libmio_ffi.so · 16KB 对齐",
-    endpoint: "loopback / LAN · /api/v1/info",
-    prompt: "汇总今天收到的重要通知，并在 PRoot 里把笔记同步成 Markdown。",
-    steps: [
-      {
-        tool: "device_read_notifications",
-        detail: "经 9 域 JNI 桥读取本机通知并过滤低优先级消息",
-        status: "已完成",
-      },
-      {
-        tool: "workenv_shell (proot)",
-        detail: "在隔离 Linux 容器整理日报并写入工作区",
-        status: "已完成",
-      },
-    ],
-    reply:
-      "已提炼 3 条待办事项写入今日文档；开启局域网开关后，电脑端也能直接连入这台手机节点续聊。",
-    capabilities: [
-      { label: "PRoot Linux 容器", enabled: true },
-      { label: "无障碍与设备控制", enabled: true },
-      { label: "Android 流体云", enabled: true },
-      { label: "Win32 UIA", enabled: false },
-    ],
+    endpoint: "libmio_ffi.so · On-Device",
+    statusTitle: "手机端本地真核已就绪 · 离线也可持续工作",
+    statusSub: "主进程直嵌 Rust 动态库，无需依赖电脑或远端服务器",
+    taskLabel: "随身自动化",
+    taskCode: "PRoot Linux",
+    taskTitle: "今日待办与笔记已在本地容器整理完成",
+    taskDesc: "结合本机通知与隔离 Linux 容器自动归档，敏感数据绝不离开手机。",
+    engineLabel: "移动端真核",
+    engineMetric: "ARM64 直嵌",
+    engineDesc: "单库直嵌主进程，支持一键共享为局域网节点。",
+    capabilities: ["PRoot Linux 容器", "无障碍设备控制", "局域网节点共享"],
+    phoneTitle: "手机本地真核运行中\n对话与记忆全留本机",
+    phoneMeta: "libmio_ffi.so · 本地直连",
+    phoneSyncLabel: "Android 原生在线",
   },
   {
     id: "linux",
-    tabLabel: "自有节点",
+    label: "自有节点",
+    shortLabel: "自有节点",
     icon: "server",
-    runtime: "独立无头服务 mio-server-rs · 随时多端直连",
-    endpoint: "LAN / 自建域名 · SSE Delta",
-    prompt: "查一下知识库里的部署手册，并定时每天早 9 点检查磁盘余量。",
-    steps: [
-      {
-        tool: "knowledge_search",
-        detail: "FTS5 + 精确向量余弦混合检索本地 knowledge.db",
-        status: "已完成",
-      },
-      {
-        tool: "schedule_create",
-        detail: "登记每日 09:00 自动化巡检任务（Landlock 隔离）",
-        status: "已生效",
-        guarded: true,
-      },
-    ],
-    reply:
-      "已从本地知识库定位部署章节并启用定时巡检，手机和电脑切换至该节点即可同步查看实时执行轨迹。",
-    capabilities: [
-      { label: "Landlock / bwrap", enabled: true },
-      { label: "Web 口令锁屏", enabled: true },
-      { label: "7 触发器自动化", enabled: true },
-      { label: "桌面悬浮窗", enabled: false },
-    ],
+    endpoint: "Private Host · SSE Delta",
+    statusTitle: "自有节点在线 · 定时巡检与知识库随时直连",
+    statusSub: "Landlock 进程沙箱常驻运行，手机与电脑随时接入同一上下文",
+    taskLabel: "后台巡检",
+    taskCode: "Landlock",
+    taskTitle: "每日自动化巡检与本地知识检索已启用",
+    taskDesc: "在私有主机上持续执行周期任务，结果实时同步至所有在线设备。",
+    engineLabel: "无头引擎",
+    engineMetric: "全天候在线",
+    engineDesc: "单一二进制独立部署，全端共享混合检索知识库。",
+    capabilities: ["Landlock 隔离", "混合向量知识库", "跨端上下文续聊"],
+    phoneTitle: "已接入自有 Linux 节点\n执行轨迹实时同步",
+    phoneMeta: "Private Host · 端到端连接",
+    phoneSyncLabel: "跨端直连已同步",
   },
 ];
 
-export const ARCHITECTURE_PILLARS: ArchitecturePillar[] = [
+export const SYNC_PLATFORMS: SyncPlatformItem[] = [
   {
-    icon: "cpu",
-    title: "一颗 Rust 真核，手机、电脑与服务器共用同一套协议",
+    icon: "windows",
+    title: "Windows 绿色便携版",
     description:
-      "同一份 Rust 内核分别以 Android 主进程直嵌动态库（libmio_ffi.so）、Windows 绿色便携版内置 Sidecar 与独立无头服务三种形态运行。任意端的外壳都能按目标节点上报的 nodeCapabilities 动态适配功能。",
+      "免安装解压即用，内置独立 Rust Sidecar 引擎。全部配置、对话记录与知识库保存在目录 data\\ 内，换机拷走即恢复。",
+    tag: "Windows 10 / 11 x64 · 绿色便携",
   },
   {
-    icon: "shield",
-    title: "原生 OS 沙箱隔离与高危操作两步审批",
+    icon: "android",
+    title: "Android 随身客户端",
     description:
-      "97 件内置工具覆盖代码读写、Shadow-Git 检查点、Shell 与后台作业、CDP 浏览器自动化及手机设备控制。按平台分别启用 Windows AppContainer、Linux Landlock/bwrap 与 Android PRoot 物理隔离，破坏性命令必须经你明确确认。",
+      "主进程直嵌 Rust 真核，自带隔离 Linux 容器与系统自动化能力。开启局域网共享后，电脑也能直接连入手机节点。",
+    tag: "Android 8.0+ · ARM64",
   },
   {
-    icon: "database",
-    title: "本地三库持久化、混合检索与多模型自由接入",
+    icon: "server",
+    title: "自有 Linux 无头节点",
     description:
-      "对话、知识库与长期记忆分别落盘至本机 mio.db、knowledge.db 与 memory.db，API Key 全程 AES-256-GCM 加密。原生兼容 Claude、OpenAI Chat / Responses、Gemini 等 5 套协议，并内置 162K 三层上下文漏斗。",
-  },
-  {
-    icon: "puzzle",
-    title: "开放 Agent 插件 1.0、钩子、技能与 MCP 运行时",
-    description:
-      "支持基于 QuickJS / Daemon 沙盒运行的 Agent Plugins 1.0.0（107 项 mio.* 能力与分级权限）、工作区 .mio/hooks.json 生命周期钩子、统一 SKILL.md 技能以及支持 4 种传输与 OAuth 2.1 的 MCP 运行时。",
+      "可部署在家庭主机或私有服务器，手机与电脑共用同一份长期记忆与知识库，始终保持单一事实源。",
+    tag: "mio-server-rs · 私有部署",
   },
 ];

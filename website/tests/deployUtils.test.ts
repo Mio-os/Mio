@@ -7,6 +7,7 @@ describe("Cloudflare Static Assets deploy helpers", () => {
     expect(mimeFor("/assets/app.js")).toBe("application/javascript; charset=utf-8");
     expect(mimeFor("/assets/app.css")).toBe("text/css; charset=utf-8");
     expect(mimeFor("/favicon.png")).toBe("image/png");
+    expect(mimeFor("/fonts/manrope-latin.woff2")).toBe("font/woff2");
   });
 
   it("incorporates MIME type into 32-hex dedup hash so fixing MIME invalidates old cache", () => {
@@ -21,6 +22,7 @@ describe("Cloudflare Static Assets deploy helpers", () => {
     const headers = buildStaticHeaders();
     expect(headers).toContain("X-Content-Type-Options: nosniff");
     expect(headers).toContain("/assets/*");
+    expect(headers).toContain("/fonts/*");
     expect(headers).toContain("immutable");
   });
 });

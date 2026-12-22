@@ -1,0 +1,527 @@
+/* 首屏核心舞台：曜石画廊铂金轮廓光 + 桌面端窗口与安卓手机同框交互演示 */
+
+.gallery-stage {
+  position: relative;
+  width: 100%;
+  margin-top: 52px;
+}
+
+/* 舞台后方克制的铂金-香槟暗房轮廓光（无廉价霓虹，纯硬件画廊质感） */
+.gallery-stage::before {
+  content: "";
+  position: absolute;
+  inset: -56px 5% auto;
+  height: 340px;
+  background: radial-gradient(
+    ellipse 72% 85% at 50% 42%,
+    var(--platinum-glow) 0%,
+    var(--silver-glow) 46%,
+    transparent 76%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.gallery-frame {
+  position: relative;
+  z-index: 1;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    radial-gradient(
+      ellipse 80% 72% at 54% 4%,
+      rgba(235, 228, 214, 0.28) 0%,
+      rgba(148, 146, 142, 0.1) 46%,
+      transparent 76%
+    ),
+    linear-gradient(180deg, #1d1d20 0%, #0e0f13 58%, #090a0d 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 36px 96px -28px rgba(0, 0, 0, 0.92);
+  padding: 36px 32px 0;
+  overflow: hidden;
+}
+
+.gallery-composition {
+  position: relative;
+  min-height: 418px;
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-end;
+  padding-left: 14px;
+}
+
+/* 左侧主窗口：Mio 桌面端高清界面（右侧预留充足安全边距，避免手机框遮挡任何文字） */
+.stage-desktop {
+  width: min(100% - 178px, 848px);
+  background: #0d0e12;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 64px rgba(0, 0, 0, 0.68);
+  overflow: hidden;
+}
+
+.desktop-titlebar {
+  height: 42px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.window-dots {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.window-dots span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.titlebar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.titlebar-meta {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.desktop-body {
+  display: grid;
+  grid-template-columns: 196px minmax(0, 1fr);
+  min-height: 368px;
+}
+
+.desktop-sidebar {
+  border-right: 1px solid var(--border-subtle);
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.012);
+}
+
+.sidebar-label {
+  padding: 0 10px 8px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.node-tab {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.825rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease-out),
+    border-color 150ms var(--ease-out),
+    color 150ms var(--ease-out);
+}
+
+.node-tab-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.node-tab-main span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.node-label-short {
+  display: none;
+}
+
+.node-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+  flex-shrink: 0;
+}
+
+.node-tab[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+
+.node-tab[aria-selected="true"] .node-dot {
+  background: var(--online);
+  box-shadow: 0 0 0 3px var(--online-soft);
+}
+
+.sidebar-footer {
+  margin-top: auto;
+  padding: 12px 10px 4px;
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.desktop-canvas {
+  padding: 24px 72px 28px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  transition:
+    opacity 180ms var(--ease-out),
+    filter 180ms var(--ease-out);
+}
+
+.desktop-canvas.is-swapping,
+.phone-screen-body.is-swapping {
+  opacity: 0.45;
+  filter: blur(2px);
+}
+
+/* 中央核心状态卡（与方案 B 视觉稿一致的沉稳居中焦点） */
+.stage-hero-card {
+  padding: 22px 24px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.015) 100%);
+  box-shadow: var(--specular-top);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.stage-check {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.04);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+}
+
+.stage-status-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.stage-status-sub {
+  margin: 0;
+  font-size: 0.825rem;
+  color: var(--text-secondary);
+}
+
+.desktop-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  gap: 14px;
+}
+
+.stage-subcard {
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.subcard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.subcard-head code {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.subcard-title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 560;
+  color: var(--text);
+}
+
+.subcard-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.stage-wave {
+  width: 100%;
+  height: 36px;
+  margin-top: 2px;
+  color: rgba(245, 245, 247, 0.52);
+}
+
+.stage-caps-bar {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.stage-cap {
+  font-size: 0.73rem;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--text-secondary);
+}
+
+/* 右下角叠放：Android 手机硬件框，一眼证明双端同核直连 */
+.stage-phone {
+  position: absolute;
+  right: 16px;
+  bottom: 0;
+  width: 214px;
+  padding: 12px 14px 22px;
+  border-radius: 28px 28px 0 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  border-bottom: 0;
+  background: linear-gradient(180deg, #181a20 0%, #0d0e12 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    -18px 0 48px rgba(0, 0, 0, 0.8);
+}
+
+.phone-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 14px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
+.phone-indicators {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.phone-screen-body {
+  padding: 22px 14px 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  transition:
+    opacity 180ms var(--ease-out),
+    filter 180ms var(--ease-out);
+}
+
+.phone-title {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.phone-meta {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  color: var(--text-muted);
+}
+
+.phone-sync-pill {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
+.phone-sync-pill .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--online);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .node-tab:hover {
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--text);
+  }
+}
+
+@media (max-width: 960px) {
+  .gallery-frame {
+    padding: 24px 20px 0;
+  }
+
+  .gallery-composition {
+    flex-direction: column;
+    align-items: stretch;
+    min-height: 0;
+    gap: 16px;
+    padding-left: 0;
+    padding-bottom: 20px;
+  }
+
+  .stage-desktop {
+    width: 100%;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+  }
+
+  .desktop-canvas {
+    padding: 20px;
+  }
+
+  .stage-phone {
+    position: static;
+    width: 100%;
+    border-radius: 16px;
+    border-bottom: 1.5px solid rgba(255, 255, 255, 0.14);
+    padding: 14px 16px;
+    box-shadow: none;
+  }
+
+  .phone-statusbar {
+    display: none;
+  }
+
+  .phone-screen-body {
+    flex-direction: row;
+    text-align: left;
+    justify-content: space-between;
+    padding: 12px 14px;
+  }
+}
+
+@media (max-width: 680px) {
+  .gallery-stage {
+    margin-top: 36px;
+  }
+
+  .gallery-frame {
+    padding: 14px 14px 0;
+    border-radius: 18px;
+  }
+
+  .desktop-body {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+
+  .desktop-sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subtle);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px;
+  }
+
+  .sidebar-label,
+  .sidebar-footer,
+  .titlebar-meta {
+    display: none;
+  }
+
+  .node-tab {
+    width: 100%;
+    justify-content: center;
+    padding: 7px 6px;
+    font-size: 0.74rem;
+    gap: 5px;
+  }
+
+  .node-tab svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+  }
+
+  .node-dot,
+  .node-label-full {
+    display: none;
+  }
+
+  .node-label-short {
+    display: inline;
+  }
+
+  .desktop-canvas {
+    padding: 16px;
+  }
+
+  .desktop-metrics {
+    grid-template-columns: 1fr;
+  }
+
+  .phone-screen-body {
+    flex-direction: column;
+    text-align: center;
+  }
+}
