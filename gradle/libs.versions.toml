@@ -23,7 +23,7 @@ reorderable = "3.1.0"
 jsoup = "1.23.2"
 # A2UI 渲染器五工件（2026-11-12 正式迁入，方案档案 D8）：alpha 列车，仅 feature:chat 消费；
 # compileSdk 37.1（minorApiLevel=1）硬要求不外溢
-a2ui = "1.0.0-alpha02"
+a2ui = "1.0.0-alpha03"
 latexRenderer = "1.5.6"
 haze = "2.0.1"
 backdrop = "2.0.1"
