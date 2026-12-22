@@ -46,7 +46,7 @@ baselineprofile = "1.5.0"
 # Robolectric：把 Compose **布局期**约束违反（双层滚动 / 无限高度测量 / weight 用错）
 # 拉到 JVM 上测。这类错误纯 VM 单测抓不到（状态机是对的，崩在测量阶段），
 # 唯一替代是真机进页——代价是每页都要人肉走一遍。4.17 起 android-all 提供 17-robolectric（=API 37）。
-robolectric = "4.17"
+robolectric = "4.18.1"
 # Shizuku API（Mobile use M3 ADB 通道：shell uid 执行 input/uiautomator/am 等；provider = ShizukuProvider 声明类）
 shizuku = "13.1.5"
 
