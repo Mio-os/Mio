@@ -23,7 +23,7 @@ internal const val UnmeasuredNaturalHeightPx = -1
 internal val LocalTopStageAnchor = compositionLocalOf<TopStageAnchor?> { null }
 
 // 发送后「用户消息置顶 → 回复在下方展开 → 超出一屏后按 autoScroll 决定是否续跟」的声明式最小高度舞台。
-// 与 ChatGPT / Claude / RikkaHub 同款原理：
+// 声明式最小高度舞台核心原理：
 // - 固定 LazyColumn contentPadding.bottom（只含基础留白，永不动态篡改）；
 // - 给最后一条消息挂 layout 级 minHeight = max(0, V + anchorOffset - otherHeight)，流式吐字与思考展开/收起
 //   在布局期同帧通过 maxOf(真实高度, minHeight) 生效，零延迟、零重算、收起永不塌底；

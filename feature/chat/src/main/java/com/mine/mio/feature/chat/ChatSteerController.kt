@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// 生成中「待发送输入」的输入侧控制（对齐 DSH 双档队列）：输入框有内容即可发送，发送键只有一个。
+// 生成中「待发送输入」的输入侧控制（双档队列模型）：输入框有内容即可发送，发送键只有一个。
 // 生成中发送 = 排队（nextTurn，整轮收口后由内核驱动器续跑消费）；栏上 ↑ 升级为立即插话
 // （nextStep，下一个步边界生效）；✎ 修改 = 撤下回填输入框；✕ 删除 = 撤回。
 // 队列一律直连内核会话 inbox（权威状态、跨 run 存活、随内核落盘）——不经在飞循环的

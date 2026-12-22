@@ -22,7 +22,7 @@ data class SessionEventDraft(
     val occurredAt: Long = System.currentTimeMillis(),
 )
 
-// 事件类型常量（命名沿用 DSH 的「域/动作」形式）
+// 事件类型常量（统一采用「域/动作」命名格式）
 object SessionEventTypes {
     const val TURN_START = "turn/start"
     const val TURN_END = "turn/end"

@@ -297,7 +297,7 @@
     <string name="chat_rich_retry">重试加载</string>
     <!-- ② 原生 details 折叠（M3 T13 无障碍：点击语义 + 折叠态播报） -->
 
-    <!-- 事件触发卡（2026-11-04 DSH turn-trigger 对齐：source≠user 的唤醒消息渲染为通知卡，不再伪装用户气泡） -->
+    <!-- 事件触发卡（source≠user 的唤醒消息渲染为通知卡，不再伪装用户气泡） -->
     <string name="event_trigger_schedule">定时唤醒</string>
     <string name="event_trigger_goal">目标续跑</string>
     <string name="event_trigger_subagent">子代理报告</string>

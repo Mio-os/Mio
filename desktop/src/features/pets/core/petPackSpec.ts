@@ -313,7 +313,7 @@ export function parseMioPetManifest(
   };
 }
 
-/** 解析 Codex / Petdex / DSH 通用精灵图包 `pet.json`（v1 8×9 / v2 8×11，对齐安卓 `CodexPetAdapter.kt`）。 */
+/** 解析通用精灵图桌宠包 `pet.json`（v1 8×9 / v2 8×11，对齐安卓 `CodexPetAdapter.kt`）。 */
 export function parseCodexPetManifest(
   rawText: string,
   availableFiles: ReadonlySet<string>,

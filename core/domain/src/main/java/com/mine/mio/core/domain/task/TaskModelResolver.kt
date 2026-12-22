@@ -12,7 +12,7 @@ object TaskModelResolver {
     fun compressModelId(config: SessionConfig, globalDefault: String = ""): String =
         config.compressModelId.ifBlank { globalDefault }
 
-    // 统一压缩模型解析（P2-2A）：显式配置优先，留空自动回落当前聊天模型（与轮间压缩及 DSH/ZCode/Pi 一致）。
+    // 统一压缩模型解析（P2-2A）：显式配置优先，留空自动回落当前聊天模型（与轮间压缩口径一致）。
     fun compressModelIdOrFallback(config: SessionConfig, fallbackChatModelId: String): String =
         config.compressModelId.ifBlank { fallbackChatModelId }
 

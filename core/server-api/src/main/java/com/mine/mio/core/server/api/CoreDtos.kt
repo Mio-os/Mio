@@ -251,7 +251,7 @@ data class TakePendingResponseDto(
     val parts: List<ChatMessagePart>? = null,
 )
 
-// 单会话权威实时快照（对齐 OpenCode / Pi bootstrap + single-stream 模式）：
+// 单会话权威实时快照（bootstrap 快照 + single-stream 增量模式）：
 // 客户端 watch 或断线重连时一次性原子对齐全部实时态，再由统一 /events SSE 增量驱动。
 @Serializable
 data class SessionSnapshotDto(

@@ -11,7 +11,7 @@ const val CodexManifestFileName = "pet.json"
 private val codexJson = Json { ignoreUnknownKeys = true }
 
 /**
- * 统一动画包入口：按清单文件名自动识别 Mio 原生包（manifest.json）或 Codex/DSH 通用精灵图包（pet.json）。
+ * 统一动画包入口：按清单文件名自动识别 Mio 原生包（manifest.json）或通用精灵图包（pet.json）。
  */
 fun parsePetPackDescriptor(
     descriptorFile: File,
@@ -31,7 +31,7 @@ fun parsePetPackDescriptor(
 }
 
 /**
- * Codex / Petdex / DSH 通用桌宠包（pet.json + spritesheet.webp）解析适配：
+ * 通用精灵图桌宠包（pet.json + spritesheet.webp）解析适配：
  * - v1：8 列 × 9 行（1536×1872，单格 192×208）
  * - v2：8 列 × 11 行（1536×2288，单格 192×208，新增 9-10 行方向视线）
  */

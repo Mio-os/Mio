@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-// 远端会话分类状态盒中心（对齐 OpenCode / Pi 统一事件流 + 薄投影模型）：
+// 远端会话分类状态盒中心（统一单事件流 + 薄投影模型）：
 // 消费唯一 /events 流，将各会话的 running/live/goal/approvals/questions/permission/pending/todos
 // 分盒存进独立 StateFlow，彻底消灭 replay 缓冲区挤丢审批弹窗；并在首次 watch 及断线重连时通过
 // POST /sessions/{id}/watch 一次性原子拉齐全部实时快照（含 liveReplyParts/liveReplyRev 水合）。

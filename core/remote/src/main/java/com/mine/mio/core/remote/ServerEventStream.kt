@@ -30,7 +30,7 @@ import okio.BufferedSource
 
 enum class RemoteConnectionStatus { CONNECTING, CONNECTED, RECONNECTING, CLOSED }
 
-// 节点级唯一权威 SSE 长连接（GET /api/v1/events，对齐 OpenCode / Pi 单事件流 + Last-Event-ID 断点续传）：
+// 节点级唯一权威 SSE 长连接（GET /api/v1/events，单事件流 + Last-Event-ID 断点续传）：
 // - 全部实时事件（流式增量补丁、运行态、审批/提问、权限模式、排队消息、待办与数据失效）均由本流单管下发；
 // - 重连自动携带 Last-Event-ID：服务端回放窗内闪断无缝补齐缺失帧（零 HTTP 重载），超窗/重启/老服自动降级 Invalidate(ALL)；
 // - 按订阅者隔离的有序队列：readSseLines 永不被任一慢订阅者反压阻塞，相邻 DisplayPartsDelta 按 baseRev->rev 连续合并。

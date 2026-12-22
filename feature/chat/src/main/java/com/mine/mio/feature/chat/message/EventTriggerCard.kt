@@ -48,7 +48,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val TriggerShape = RoundedCornerShape(16.dp)
-// 展开正文高度封顶（对齐 DSH TurnTrigger 卡 body max-height 240px）：超出内部滚动
+// 展开正文高度封顶（TurnTrigger 卡 body max-height 240dp）：超出内部滚动
 private val TriggerBodyMaxHeight = 240.dp
 private val TriggerTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
