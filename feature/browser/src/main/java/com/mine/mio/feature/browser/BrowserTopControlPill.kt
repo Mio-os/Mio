@@ -1,6 +1,7 @@
 package com.mine.mio.feature.browser
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -33,29 +34,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.browser.BrowserStatus
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.textColors
+import kotlin.math.PI
+import kotlin.math.sin
 
-private val HandleTouchWidth = 60.dp
-private val HandleTouchHeight = 28.dp
+private val HandleTouchWidth = 68.dp
 private val MenuActionSize = 34.dp
 
 internal const val TopHandleFadeStartScale = .42f
 internal const val TopHandleMenuMinScale = .48f
 internal const val TopHandleFullVisibleScale = .54f
 private const val TopHandleMaxVisualScale = .94f
+private const val WaveCycleDurationMs = 1350
+private const val WaveDotStagger = 0.17f
+private const val WaveActiveSpan = 0.46f
 
 internal data class BrowserTopHandleVisual(
     val alpha: Float,
@@ -79,7 +84,19 @@ internal fun browserTopHandleVisual(scale: Float, maximized: Boolean): BrowserTo
     )
 }
 
-// 顶部悬浮无气泡裸三点控制区：拖动直接 1:1 移窗不触发菜单，静止长按触发 4 键菜单（全屏、最小化、关闭、取消）。
+/**
+ * 依次波浪呼吸强度（第 1 → 第 2 → 第 3 点依次平滑起伏，返回 `[0f, 1f]`）：
+ * 纯函数便于单测锁定错峰顺序与数值边界。
+ */
+internal fun sequentialDotWaveIntensity(phase: Float, dotIndex: Int): Float {
+    val normPhase = ((phase % 1f) + 1f) % 1f
+    val local = ((normPhase - dotIndex * WaveDotStagger) % 1f + 1f) % 1f
+    if (local >= WaveActiveSpan) return 0f
+    return sin((local / WaveActiveSpan) * PI).toFloat().coerceIn(0f, 1f)
+}
+
+// 小窗顶部居中极简三点控制区：拖动 1:1 移窗，静止长按展开「最大化 / 最小化 / 关闭 / 取消」胶囊；
+// AI 操控中三点按 1 → 2 → 3 顺序柔和循环呼吸（零多余文字标签）。
 @Composable
 internal fun BrowserTopControlPill(
     state: BrowserPanelState,
@@ -108,6 +125,7 @@ internal fun BrowserTopControlPill(
         menuAllowed = visual.menuAllowed,
         onDragStart = {
             window.topMenuExpanded = false
+            window.overflowMenuOpen = false
             val next = window.geometry.beginMove(area)
             window.geometry = next
             next
@@ -117,15 +135,16 @@ internal fun BrowserTopControlPill(
         onHoldProgress = { holdProgress = it },
         onLongPress = {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            window.overflowMenuOpen = false
             window.topMenuExpanded = true
         },
     )
 
-    Box(modifier = modifier.padding(top = Dimens.spacingXs)) {
+    Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
         AnimatedContent(targetState = window.topMenuExpanded, label = "Browser top handle") { expanded ->
             if (!expanded) {
                 FramelessThreeDots(
-                    state = state,
+                    isWorking = state.status == BrowserStatus.Working,
                     visual = visual,
                     dragging = dragging,
                     holdProgress = holdProgress,
@@ -145,47 +164,109 @@ internal fun BrowserTopControlPill(
 
 @Composable
 private fun FramelessThreeDots(
-    state: BrowserPanelState,
+    isWorking: Boolean,
     visual: BrowserTopHandleVisual,
     dragging: Boolean,
     holdProgress: Float,
     modifier: Modifier = Modifier,
 ) {
+    val reducedMotion = LocalReducedMotion.current
     val animatedAlphaState = animateFloatAsState(visual.alpha, tween(160), label = "Dots alpha")
     val dragSpreadState = animateFloatAsState(if (dragging) 1f else 0f, tween(140), label = "Dots spread")
-    val working = state.status == BrowserStatus.Working
-    val pulseState = if (working) {
-        val t = rememberInfiniteTransition(label = "Working dot")
-        t.animateFloat(.55f, 1f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "Working alpha")
+    val wavePhaseState = if (isWorking && !reducedMotion) {
+        rememberInfiniteTransition(label = "BrowserDotsWave").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(WaveCycleDurationMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "WavePhase",
+        )
     } else null
-    val accent = when (state.status) {
-        BrowserStatus.Working -> MaterialTheme.colorScheme.primary
-        BrowserStatus.Manual -> MaterialTheme.textColors.warning
-        BrowserStatus.Failed, BrowserStatus.RendererGone -> MaterialTheme.textColors.danger
-        else -> null
-    }
-    // Canvas 常驻上树，动画进度与透明度全部在绘制期读取，避免淡入淡出期间每帧重组与反复拆装节点
-    Box(modifier = modifier.size(HandleTouchWidth, HandleTouchHeight), contentAlignment = Alignment.Center) {
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Box(
+        modifier = modifier.size(HandleTouchWidth, BrowserWindowDimens.topCrownHeight),
+        contentAlignment = Alignment.Center,
+    ) {
         Canvas(Modifier.fillMaxSize()) {
-            val animatedAlpha = animatedAlphaState.value
-            if (animatedAlpha <= .01f) return@Canvas
+            val alpha = animatedAlphaState.value
+            if (alpha <= .01f) return@Canvas
             val dragSpread = dragSpreadState.value
-            val pulse = pulseState?.value ?: 1f
-            val baseR = visual.dotRadiusDp.dp.toPx() * (1f + .32f * holdProgress)
-            val gap = (visual.dotGapDp.dp.toPx() + 2.4.dp.toPx() * dragSpread - 1.dp.toPx() * holdProgress)
+            val baseR = visual.dotRadiusDp.dp.toPx() * (1f + .26f * holdProgress)
+            val gap = (visual.dotGapDp.dp.toPx() + 2.6.dp.toPx() * dragSpread - 1.2.dp.toPx() * holdProgress)
                 .coerceAtLeast(2.dp.toPx())
             val step = baseR * 2f + gap
             val cy = size.height / 2f
             val cx = size.width / 2f
-            val halo = Color.Black.copy(alpha = (.32f + .12f * dragSpread) * animatedAlpha)
-            val core = Color.White.copy(alpha = .94f * animatedAlpha)
-            val haloExtra = 1.1.dp.toPx()
-            for (i in -1..1) {
-                val x = cx + i * step
-                val dotColor = if (i == 0 && accent != null) accent.copy(alpha = animatedAlpha * pulse) else core
-                drawCircle(halo, radius = baseR + haloExtra, center = Offset(x, cy))
-                drawCircle(dotColor, radius = baseR, center = Offset(x, cy))
+
+            for (idx in 0..2) {
+                val x = cx + (idx - 1) * step
+                if (isWorking) {
+                    val wave = wavePhaseState?.let { sequentialDotWaveIntensity(it.value, idx) } ?: 0.7f
+                    val r = baseR * (0.86f + 0.50f * wave)
+                    val dotAlpha = (0.36f + 0.64f * wave) * alpha
+                    if (wave > 0.05f) {
+                        drawCircle(
+                            color = primaryColor.copy(alpha = 0.28f * wave * alpha),
+                            radius = r * 1.95f,
+                            center = Offset(x, cy),
+                        )
+                    }
+                    drawCircle(
+                        color = primaryColor.copy(alpha = dotAlpha),
+                        radius = r,
+                        center = Offset(x, cy),
+                    )
+                } else {
+                    drawCircle(
+                        color = idleColor.copy(alpha = (0.52f + 0.24f * holdProgress) * alpha),
+                        radius = baseR,
+                        center = Offset(x, cy),
+                    )
+                }
             }
+        }
+    }
+}
+
+/** 迷你依次波浪三点（全屏态 AI 操控中复用在 Omnibox 地址栏左侧，与小窗顶三点同源语言）。 */
+@Composable
+internal fun SequentialBreathingDots(
+    modifier: Modifier = Modifier,
+    dotRadius: Dp = 2.dp,
+    dotGap: Dp = 3.dp,
+) {
+    val reducedMotion = LocalReducedMotion.current
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val phaseState = if (!reducedMotion) {
+        rememberInfiniteTransition(label = "MiniDotsWave").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(WaveCycleDurationMs, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "MiniWavePhase",
+        )
+    } else null
+    val totalWidth = dotRadius * 6 + dotGap * 2 + 4.dp
+    val totalHeight = dotRadius * 4 + 4.dp
+    Canvas(modifier.size(totalWidth, totalHeight)) {
+        val baseR = dotRadius.toPx()
+        val step = baseR * 2f + dotGap.toPx()
+        val cy = size.height / 2f
+        val cx = size.width / 2f
+        for (idx in 0..2) {
+            val wave = phaseState?.let { sequentialDotWaveIntensity(it.value, idx) } ?: 0.75f
+            val r = baseR * (0.86f + 0.45f * wave)
+            drawCircle(
+                color = primaryColor.copy(alpha = 0.36f + 0.64f * wave),
+                radius = r,
+                center = Offset(cx + (idx - 1) * step, cy),
+            )
         }
     }
 }
@@ -198,8 +279,9 @@ private fun BrowserTopActionBar(
     onCancel: () -> Unit,
 ) {
     Surface(
+        modifier = Modifier.padding(top = Dimens.spacingXs),
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .94f),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .96f),
         border = BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .75f)),
         shadowElevation = 6.dp,
     ) {
@@ -233,6 +315,6 @@ private fun BrowserTopControlPillPreview() {
     MioTheme {
         val state = BrowserPanelState("s1", null, "https://github.com", status = BrowserStatus.Working)
         val win = BrowserWindowState(BrowserWindowGeometry.initial(BrowserWindowSize(400f, 800f)))
-        BrowserTopControlPill(state, win, BrowserWindowSize(400f, 800f), .62f, false, {}, {}, {}, { _, _, _ -> })
+        BrowserTopControlPill(state, win, BrowserWindowSize(400f, 800f), .68f, false, {}, {}, {}, { _, _, _ -> })
     }
 }

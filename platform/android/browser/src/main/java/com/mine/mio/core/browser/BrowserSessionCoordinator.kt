@@ -1,7 +1,11 @@
 package com.mine.mio.core.browser
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Message
+import android.util.Log
 import android.webkit.WebSettings
 import android.webkit.WebView
 import androidx.webkit.WebViewFeature
@@ -80,7 +84,10 @@ internal class BrowserSessionCoordinator(
 
     fun activateTab(tab: BrowserTabRuntime) {
         val previous = activeTab()
-        if (previous != null && previous !== tab) previous.view?.onPause()
+        if (previous != null && previous !== tab) {
+            captureThumbnailFor(previous)
+            previous.view?.onPause()
+        }
         activeTabId = tab.id
         picking = false; selection = null
         tab.view?.let { view ->
@@ -89,6 +96,38 @@ internal class BrowserSessionCoordinator(
             if (foreground) view.onResume()
         }
         publishState(pushDisplay = true)
+    }
+
+    fun captureActiveTabThumbnail() {
+        val active = activeTab() ?: return
+        if (captureThumbnailFor(active)) publishState()
+    }
+
+    private fun captureThumbnailFor(tab: BrowserTabRuntime): Boolean {
+        val view = tab.view ?: return false
+        if (tab.url.isBlank()) {
+            tab.thumbnail = null
+            return false
+        }
+        val w = view.width
+        val h = view.height
+        if (w <= 0 || h <= 0) return false
+        return try {
+            val scale = (TAB_THUMB_MAX_EDGE.toFloat() / maxOf(w, h)).coerceAtMost(1f)
+            val outW = (w * scale).toInt().coerceAtLeast(1)
+            val outH = (h * scale).toInt().coerceAtLeast(1)
+            val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.RGB_565)
+            val canvas = Canvas(bmp)
+            canvas.drawColor(Color.WHITE)
+            canvas.scale(scale, scale)
+            canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
+            view.draw(canvas)
+            tab.thumbnail = bmp
+            true
+        } catch (err: Throwable) {
+            Log.d(TAG, "captureThumbnailFor skipped: ${err.message}")
+            false
+        }
     }
 
     fun invalidateTab(tab: BrowserTabRuntime, url: String, navigation: Boolean) {
@@ -136,6 +175,7 @@ internal class BrowserSessionCoordinator(
 
     fun publishState(pushDisplay: Boolean = false) {
         val active = activeTab() ?: run { mutableState.value = null; return }
+        val previews = tabs.associate { it.id to it.toPreview() }
         val panel = active.toPanelState(
             sessionId = ownerSessionId.orEmpty(),
             tabs = tabs.map { it.toTabInfo() },
@@ -144,6 +184,7 @@ internal class BrowserSessionCoordinator(
             manual = manual,
             selection = selection,
             revealSequence = revealSequence,
+            tabPreviews = previews,
         )
         mutableState.value = panel
         if (pushDisplay) active.bridge?.display(panel)
@@ -195,6 +236,7 @@ internal class BrowserSessionCoordinator(
 
         override fun started(view: WebView, url: String) {
             val tab = tabFor(view) ?: return
+            if (hostOf(tab.url) != hostOf(url)) tab.favicon = null
             tab.progress.started()
             tab.bridge?.reset()
             val panel = tab.toPanelState(ownerSessionId.orEmpty(), emptyList(), picking, numbers, manual, selection)
@@ -238,6 +280,7 @@ internal class BrowserSessionCoordinator(
             } else {
                 tab.bridge?.injectCompatIfNeeded(finalUrl)
                 if (tab.snapshot == null) tab.bridge?.requestSnapshot()
+                captureThumbnailFor(tab)
                 publishState()
             }
         }
@@ -263,6 +306,26 @@ internal class BrowserSessionCoordinator(
             publishState()
         }
 
+        override fun favicon(view: WebView, icon: Bitmap?) {
+            val tab = tabFor(view) ?: return
+            if (icon == null || icon.isRecycled) return
+            val copy = try {
+                val maxIcon = 64
+                if (icon.width > maxIcon || icon.height > maxIcon) {
+                    Bitmap.createScaledBitmap(icon, maxIcon, maxIcon, true)
+                } else {
+                    icon.copy(Bitmap.Config.ARGB_8888, false)
+                }
+            } catch (err: Throwable) {
+                Log.d(TAG, "favicon copy skipped: ${err.message}")
+                null
+            }
+            if (copy != null) {
+                tab.favicon = copy
+                publishState()
+            }
+        }
+
         override fun createWindow(source: WebView, resultMsg: Message?): Boolean {
             val owner = activity ?: return false
             val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
@@ -282,6 +345,18 @@ internal class BrowserSessionCoordinator(
 
     internal companion object {
         const val MAX_TABS = 12
+        private const val TAB_THUMB_MAX_EDGE = 360
+        private const val TAG = "MioBrowser"
+
+        private fun hostOf(raw: String): String? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            return try {
+                java.net.URI(trimmed).host
+            } catch (_: Exception) {
+                null
+            }
+        }
 
         internal fun selectAndInstallBridge(
             isolatedSupported: Boolean,

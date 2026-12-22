@@ -1,8 +1,10 @@
 package com.mine.mio.feature.browser
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
@@ -26,12 +28,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
+import com.mine.mio.core.browser.BrowserStatus
 import com.mine.mio.core.browser.BrowserTabInfo
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
 import kotlin.math.roundToInt
 
+/** 最小化悬浮胶囊：遵循应用主题色板，展示站点图标、标题/标签数与还原入口；AI 操控中带轻呼吸点。 */
 @Composable
 internal fun BrowserWindowCapsule(
     state: BrowserPanelState,
@@ -43,8 +48,11 @@ internal fun BrowserWindowCapsule(
     val density = LocalDensity.current
     val description = stringResource(R.string.browser_window_capsule)
     val colors = MaterialTheme.colorScheme
-    val title = formatDisplayAddress(state.url).ifBlank { stringResource(R.string.browser_tab_untitled) }
+    val host = formatDisplayAddress(state.url)
+    val title = host.ifBlank { stringResource(R.string.browser_tab_untitled) }
     val countSuffix = if (state.tabs.size > 1) " · ${state.tabs.size}" else ""
+    val activeFavicon = state.tabPreviews[state.activeTabId]?.favicon
+    val isWorking = state.status == BrowserStatus.Working
 
     Surface(
         modifier = Modifier
@@ -58,18 +66,31 @@ internal fun BrowserWindowCapsule(
                 window.geometry = window.geometry.restore()
             },
         shape = CircleShape,
-        color = colors.inverseSurface.copy(alpha = .94f),
-        contentColor = colors.inverseOnSurface,
-        border = BorderStroke(BrowserWindowDimens.maskBorder, colors.inverseOnSurface.copy(alpha = .12f)),
+        color = colors.surfaceContainerHigh.copy(alpha = 0.96f),
+        contentColor = colors.onSurface,
+        border = BorderStroke(BrowserWindowDimens.border, colors.outlineVariant.copy(alpha = 0.8f)),
         shadowElevation = BrowserWindowDimens.shadow,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = BrowserWindowDimens.edge),
+            modifier = Modifier.padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BrowserWindowDimens.edge),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(AppIcons.Chat_Expand, null, Modifier.size(BrowserWindowDimens.icon))
-            Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
+            Box(contentAlignment = Alignment.BottomEnd) {
+                TabFaviconBadge(favicon = activeFavicon, host = host, modifier = Modifier.size(22.dp))
+                if (isWorking) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(colors.primary, CircleShape),
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+            ) {
                 Text(
                     text = "$title$countSuffix",
                     style = MaterialTheme.typography.labelMedium,
@@ -79,10 +100,17 @@ internal fun BrowserWindowCapsule(
                 Text(
                     text = stringResource(browserStatusLabel(state.status)),
                     style = MaterialTheme.typography.labelSmall,
+                    color = if (isWorking) colors.primary else colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Icon(
+                imageVector = AppIcons.Chat_Expand,
+                contentDescription = null,
+                modifier = Modifier.size(BrowserWindowDimens.smallIcon),
+                tint = colors.onSurfaceVariant,
+            )
         }
     }
 }
@@ -92,10 +120,13 @@ internal fun BrowserWindowCapsule(
 private fun BrowserWindowCapsulePreview() {
     MioTheme {
         val state = BrowserPanelState(
-            "s1", null, "https://github.com",
+            "s1",
+            null,
+            "https://github.com",
+            status = BrowserStatus.Working,
             tabs = listOf(BrowserTabInfo("t1", "https://github.com"), BrowserTabInfo("t2", "https://example.com")),
         )
         val win = BrowserWindowState(BrowserWindowGeometry.initial(BrowserWindowSize(400f, 800f)))
-        BrowserWindowCapsule(state, win, BrowserWindowBounds(0f, 0f, 400f, 800f), BrowserWindowSize(200f, 48f))
+        BrowserWindowCapsule(state, win, BrowserWindowBounds(0f, 0f, 400f, 800f), BrowserWindowSize(216f, 48f))
     }
 }

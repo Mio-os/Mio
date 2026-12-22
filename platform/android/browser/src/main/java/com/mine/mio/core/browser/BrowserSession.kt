@@ -158,6 +158,8 @@ class BrowserSession {
 
     fun toggleDesktopMode() = core.toggleDesktopMode()
 
+    fun captureTabThumbnail() = core.captureActiveTabThumbnail()
+
     // ---- Agent 工具执行面（全局共享，按 operations 互斥串行） ----
 
     internal suspend fun open(

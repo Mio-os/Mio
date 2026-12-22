@@ -1,21 +1,31 @@
 package com.mine.mio.feature.browser
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,43 +34,133 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserElement
 import com.mine.mio.core.browser.BrowserSnapshot
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
-private val horizontal = 12.dp
-private val spacing = 8.dp
-private val vertical = 4.dp
+private val SheetTopCorner = 24.dp
+private val DragHandleWidth = 36.dp
+private val DragHandleHeight = 4.dp
 
+/** AI 页面可点元素半屏底部浮层（不顶替整屏网页，可按名称/类型/屏外筛选并直选引用回填对话）。 */
 @Composable
-internal fun BrowserTargets(snapshot: BrowserSnapshot?, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun BrowserTargetsSheet(
+    snapshot: BrowserSnapshot?,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf("") }
     var loaded by rememberSaveable { mutableStateOf(false) }
     val items = remember(snapshot, query, kind, loaded) {
         snapshot?.filtered(query.trim(), kind, loaded = loaded)?.toList().orEmpty()
     }
-    Surface(modifier, color = MaterialTheme.colorScheme.surface) {
-        Column {
-            EditorTextField(stringResource(R.string.browser_search), query, { query = it }, Modifier.padding(horizontal = horizontal))
-            BrowserChipRow {
-                for (filter in BrowserFilter.entries) {
-                    BrowserChip(filter.label, kind == filter.kind, { kind = filter.kind })
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.36f))
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(topStart = SheetTopCorner, topEnd = SheetTopCorner),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 10.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.72f)
+                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {}),
+        ) {
+            Column(Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Dimens.spacingS, bottom = Dimens.spacingXs),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.width(DragHandleWidth).height(DragHandleHeight),
+                        content = {},
+                    )
                 }
-                BrowserChip(R.string.browser_loaded, loaded, { loaded = !loaded })
-            }
-            if (items.isEmpty()) Text(stringResource(R.string.browser_empty), Modifier.padding(horizontal))
-            LazyColumn {
-                items(items, key = { it.id }) { item ->
-                    BrowserTargetRow(item) { onSelect(item.id) }
-                    HorizontalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = Dimens.spacingM, end = Dimens.spacingXs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.browser_targets_sheet_title, items.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.browser_done))
+                    }
+                }
+                EditorTextField(
+                    label = stringResource(R.string.browser_search),
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.padding(horizontal = Dimens.spacingM),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingXs),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (filter in BrowserFilter.entries) {
+                        FilterChip(
+                            selected = kind == filter.kind,
+                            onClick = { kind = filter.kind },
+                            label = { Text(stringResource(filter.label)) },
+                        )
+                    }
+                    FilterChip(
+                        selected = loaded,
+                        onClick = { loaded = !loaded },
+                        label = { Text(stringResource(R.string.browser_loaded)) },
+                    )
+                }
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                if (items.isEmpty()) {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.browser_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        items(items, key = { it.id }) { item ->
+                            BrowserTargetRow(item) { onSelect(item.id) }
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -79,39 +179,55 @@ private fun BrowserTargetRow(element: BrowserElement, onClick: () -> Unit) {
         if (element.visibility == "covered") add(stringResource(R.string.browser_covered))
         if (element.visibility == "offscreen") add(stringResource(R.string.browser_offscreen))
     }.joinToString(" · ")
-    Column(
-        Modifier.fillMaxWidth().heightIn(min = BrowserTouchTarget)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = horizontal, vertical = vertical),
-        verticalArrangement = Arrangement.Center,
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = BrowserTouchTarget)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingXs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
-        ScrollableSingleLineText(
-            text = "#${element.id}  ${element.name.ifBlank { type }}",
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text(details, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+        ) {
+            Text(
+                text = "#${element.id}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            ScrollableSingleLineText(
+                text = element.name.ifBlank { type },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                text = details,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
-@Composable
-private fun BrowserChipRow(content: @Composable () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = horizontal),
-        horizontalArrangement = Arrangement.spacedBy(spacing), verticalAlignment = Alignment.CenterVertically,
-    ) { content() }
-}
-
-@Composable
-private fun BrowserChip(label: Int, selected: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
-    FilterChip(selected, onClick, { Text(stringResource(label)) }, Modifier.heightIn(min = BrowserTouchTarget), enabled = enabled)
-}
-
 private enum class BrowserFilter(val kind: String, val label: Int) {
-    All("", R.string.browser_all), Input("input", R.string.browser_input), Button("button", R.string.browser_button),
-    Link("link", R.string.browser_link), Select("select", R.string.browser_select), Toggle("toggle", R.string.browser_toggle),
+    All("", R.string.browser_all),
+    Input("input", R.string.browser_input),
+    Button("button", R.string.browser_button),
+    Link("link", R.string.browser_link),
+    Select("select", R.string.browser_select),
+    Toggle("toggle", R.string.browser_toggle),
 }
 
-@Preview
+@Preview(showBackground = true)
 @Composable
-private fun BrowserTargetsPreview() {
-    MioTheme { BrowserTargets(null, {}) }
+private fun BrowserTargetsSheetPreview() {
+    MioTheme { BrowserTargetsSheet(snapshot = null, onSelect = {}, onDismiss = {}) }
 }

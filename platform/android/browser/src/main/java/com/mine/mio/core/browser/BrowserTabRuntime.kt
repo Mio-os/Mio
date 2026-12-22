@@ -1,5 +1,6 @@
 package com.mine.mio.core.browser
 
+import android.graphics.Bitmap
 import android.webkit.WebView
 
 // 单标签页运行时状态，挂在 BrowserSession 的多标签池内，保持每页独立的 bridge、历史与加载状态。
@@ -14,6 +15,8 @@ internal class BrowserTabRuntime(
     var desktopMode: Boolean = false,
     var snapshot: BrowserSnapshot? = null,
     var loadFailure: BrowserLoadFailure? = null,
+    var favicon: Bitmap? = null,
+    var thumbnail: Bitmap? = null,
     val invalidation: BrowserPageInvalidation = BrowserPageInvalidation(),
     val progress: BrowserNavigationProgress = BrowserNavigationProgress(),
 ) {
@@ -31,6 +34,8 @@ internal class BrowserTabRuntime(
         desktopMode = desktopMode,
     )
 
+    fun toPreview(): BrowserTabPreview = BrowserTabPreview(favicon = favicon, thumbnail = thumbnail)
+
     fun toPanelState(
         sessionId: String,
         tabs: List<BrowserTabInfo>,
@@ -39,6 +44,7 @@ internal class BrowserTabRuntime(
         manual: Boolean,
         selection: BrowserSelection?,
         revealSequence: Long = 0L,
+        tabPreviews: Map<String, BrowserTabPreview> = emptyMap(),
     ): BrowserPanelState = BrowserPanelState(
         sessionId = sessionId,
         view = view,
@@ -58,6 +64,7 @@ internal class BrowserTabRuntime(
         activeTabId = id,
         tabs = tabs,
         revealSequence = revealSequence,
+        tabPreviews = tabPreviews,
     )
 
     fun applyPanelOverlay(panel: BrowserPanelState) {

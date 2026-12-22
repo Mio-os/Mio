@@ -54,6 +54,7 @@ internal interface BrowserNavigation {
     fun rendererGone(view: WebView)
     fun progress(view: WebView, progress: Int) {}
     fun title(view: WebView, title: String) {}
+    fun favicon(view: WebView, icon: Bitmap?) {}
     fun createWindow(source: WebView, resultMsg: Message?): Boolean = false
     fun closeWindow(view: WebView) {}
 }
@@ -93,6 +94,10 @@ internal fun createBrowserView(
             if (!title.isNullOrBlank()) navigation.title(view, title)
         }
 
+        override fun onReceivedIcon(view: WebView, icon: Bitmap?) {
+            navigation.favicon(view, icon)
+        }
+
         override fun onCreateWindow(
             view: WebView,
             isDialog: Boolean,
@@ -110,7 +115,10 @@ internal fun createBrowserView(
             return false
         }
 
-        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = navigation.started(view, url)
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            navigation.started(view, url)
+            if (favicon != null) navigation.favicon(view, favicon)
+        }
 
         override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) = navigation.committed(view, url)
 

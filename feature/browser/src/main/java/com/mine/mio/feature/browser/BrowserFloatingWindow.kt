@@ -2,6 +2,7 @@ package com.mine.mio.feature.browser
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeContent
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -21,6 +23,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -43,8 +49,12 @@ private val EndDockOffset = 12.dp
 private val FullScreenCorner = 0.dp
 private const val PendingCollapseAlpha = .72f
 
-// 外层自由小窗宿主（第二层封装）：零顶部实体杠（顶部漂浮三点胶囊仅控全屏/最小化/关闭 + 拖窗），
-// 透明底边/下角缩放带全走根坐标 1:1 跟手，网址输入独立 1:1 浮层不随小窗缩放。
+/**
+ * 外层自由小窗宿主：
+ * - 小窗顶部居中裸三点控制区（拖窗 + 长按全屏/最小化/关闭 + AI 操控中依次循环呼吸）；
+ * - 内层 Chrome 工具栏/菜单/标签页全走 1:1 原生屏幕 dp，仅网页视口在小窗态按比例缩放；
+ * - 透明底边/下角 1:1 根坐标缩放触带 + 底角极细弧线缩放暗示。
+ */
 @Composable
 internal fun BrowserFloatingWindow(
     state: BrowserPanelState,
@@ -76,7 +86,7 @@ internal fun BrowserFloatingWindow(
                     window.geometry = window.geometry.restore()
                 }
                 window.page = BrowserWindowPage.Web
-                window.topMenuExpanded = false
+                window.dismissOverlays()
             }
         }
         BrowserWindowLayer(state, actions, window, full, safe, keyboardPx)
@@ -105,11 +115,14 @@ private fun BrowserWindowLayer(
         window.geometry = next
         if (next.mode == BrowserWindowMode.Minimized) {
             window.manipulating = false
-            window.editingUrl = false
-            window.topMenuExpanded = false
+            window.dismissOverlays()
             window.page = BrowserWindowPage.Web
             actions.onStopPicking()
         }
+    }
+    val toggleMaximize = {
+        window.dismissOverlays()
+        window.geometry = window.geometry.toggleMaximized()
     }
     val minimize = { update(window.geometry.minimize(full)) }
     val settleResize = { update(window.geometry.settleResize(full)) }
@@ -117,10 +130,12 @@ private fun BrowserWindowLayer(
     BackHandler(!minimized && LocalNavForeground.current && (window.editingUrl || keyboardPx <= 0f)) {
         when {
             window.editingUrl -> window.editingUrl = false
+            window.overflowMenuOpen -> window.overflowMenuOpen = false
             window.topMenuExpanded -> window.topMenuExpanded = false
+            window.targetsSheetOpen -> window.targetsSheetOpen = false
             window.page != BrowserWindowPage.Web -> window.page = BrowserWindowPage.Web
             state.canGoBack -> actions.onBack()
-            maximized -> window.geometry = window.geometry.toggleMaximized()
+            maximized -> toggleMaximize()
             else -> minimize()
         }
     }
@@ -135,7 +150,7 @@ private fun BrowserWindowLayer(
         title = title,
         window = window,
         area = full,
-        onToggleMaximize = { window.geometry = window.geometry.toggleMaximized() },
+        onToggleMaximize = toggleMaximize,
         onMinimize = minimize,
         onClose = actions.onClose,
         onMoveFrom = { anchor, dx, dy -> update(anchor.moveFrom(dx, dy, full)) },
@@ -143,29 +158,15 @@ private fun BrowserWindowLayer(
         onResizeCorner = { anchor, dx, dy, left -> update(anchor.resizeCornerFrom(dx, dy, left, full)) },
         onResizeEnd = settleResize,
     ) {
-        BrowserScaledLayout(
-            viewport = placement.viewport,
-            scale = placement.scale,
+        BrowserWindowContent(
+            state = state,
+            window = window,
+            actions = actions,
+            host = full,
+            logicalViewport = placement.viewport,
             visible = !minimized,
-        ) {
-            BrowserWindowContent(
-                state = state,
-                window = window,
-                actions = actions,
-                host = full,
-                visible = !minimized,
-            )
-        }
-    }
-    if (!minimized && window.editingUrl) {
-        BrowserAddressOverlay(
-            initialUrl = state.url,
-            onSubmit = { url ->
-                window.editingUrl = false
-                window.page = BrowserWindowPage.Web
-                actions.onNavigate(url)
-            },
-            onDismiss = { window.editingUrl = false },
+            onToggleMaximize = toggleMaximize,
+            onMinimize = minimize,
         )
     }
     if (minimized) BrowserWindowCapsule(state, window, safe, capsule)
@@ -189,7 +190,7 @@ private fun OuterFloatingFrame(
     onResizeBottom: (BrowserWindowGeometry, Float) -> Unit,
     onResizeCorner: (BrowserWindowGeometry, Float, Float, Boolean) -> Unit,
     onResizeEnd: () -> Unit,
-    scaledContent: @Composable () -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(if (maximized) FullScreenCorner else BrowserWindowDimens.corner)
     val border = if (maximized) null else BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant)
@@ -216,7 +217,11 @@ private fun OuterFloatingFrame(
                 shadowElevation = if (maximized) 0.dp else BrowserWindowDimens.shadow,
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    scaledContent()
+                    content()
+                    if (!maximized) {
+                        FloatingCornerArcHint(left = true, modifier = Modifier.align(Alignment.BottomStart))
+                        FloatingCornerArcHint(left = false, modifier = Modifier.align(Alignment.BottomEnd))
+                    }
                     if (!maximized && window.topMenuExpanded) {
                         Box(
                             Modifier
@@ -251,6 +256,30 @@ private fun OuterFloatingFrame(
             card.place(0, 0)
             strip?.place(0, totalH - strip.height)
         }
+    }
+}
+
+@Composable
+private fun FloatingCornerArcHint(left: Boolean, modifier: Modifier = Modifier) {
+    val arcColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+    Canvas(modifier.size(BrowserWindowDimens.cornerArcSize)) {
+        val strokePx = 2.dp.toPx()
+        val inset = 5.dp.toPx()
+        val diameter = (size.minDimension - inset) * 1.45f
+        val topLeft = if (left) {
+            Offset(inset, size.height - inset - diameter)
+        } else {
+            Offset(size.width - inset - diameter, size.height - inset - diameter)
+        }
+        drawArc(
+            color = arcColor,
+            startAngle = if (left) 104f else 14f,
+            sweepAngle = 62f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = Size(diameter, diameter),
+            style = Stroke(width = strokePx, cap = StrokeCap.Round),
+        )
     }
 }
 

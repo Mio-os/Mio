@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,25 +26,45 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
-private val HomeSearchHeight = 46.dp
-private val HomeSearchCorner = 23.dp
+private val HomeBadgeSize = 52.dp
+private val HomeSearchHeight = 50.dp
 
-// 空白新标签主页：点击居中搜索框打开 1:1 非缩放网址输入浮层，输入视口与字号始终保持系统原生比例。
+/** Chrome 风格新标签主页：居中图标与标题 + 大圆角胶囊搜索框（轻点唤起原地 Omnibox 编辑）。 */
 @Composable
 internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(
-            modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.spacingXl),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = Dimens.spacingXl),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
             ) {
-                Text(stringResource(R.string.browser_title), style = MaterialTheme.typography.headlineSmall)
                 Surface(
-                    shape = RoundedCornerShape(HomeSearchCorner),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    modifier = Modifier.size(HomeBadgeSize),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = AppIcons.Tool_Browser,
+                            contentDescription = null,
+                            modifier = Modifier.size(26.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.browser_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Surface(
+                    shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -52,14 +72,16 @@ internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
                         .clickable(role = Role.Button, onClick = onOpenAddress),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.spacingM),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = Dimens.spacingL),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                     ) {
                         Icon(
                             imageVector = AppIcons.Search,
                             contentDescription = null,
-                            modifier = Modifier.size(BrowserWindowDimens.smallIcon),
+                            modifier = Modifier.size(BrowserWindowDimens.icon),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
