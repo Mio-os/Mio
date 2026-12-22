@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mio — 本地优先的全平台个人 AI Agent</title>
+    <meta
+      name="description"
+      content="Mio 是基于单一 Rust 无头真核的本地优先个人 AI Agent，支持 Android、Windows 桌面端与独立节点，内置 97 件工具、原生 OS 沙箱、本地知识库与长期记忆。"
+    />
+    <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#131211" media="(prefers-color-scheme: dark)" />
+    <meta property="og:title" content="Mio — 本地优先的全平台个人 AI Agent" />
+    <meta
+      property="og:description"
+      content="单一 Rust 无头真核，装进手机、电脑或自有服务器。对话、知识库、长期记忆与工作区全留在本机。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mio.minestars.cn/" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("mio-site-theme");
+          var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var mode = saved === "dark" || saved === "light" ? saved : prefersDark ? "dark" : "light";
+          document.documentElement.setAttribute("data-theme", mode);
+        } catch (e) {
+          document.documentElement.setAttribute("data-theme", "light");
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">跳至主要内容</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="#top" aria-label="Mio 首页">
+          <img class="brand-icon" src="/favicon.png" alt="Mio 图标" width="30" height="30" />
+          <span class="brand-name">Mio</span>
+        </a>
+
+        <nav class="site-nav" aria-label="主导航">
+          <a href="#architecture">核心架构</a>
+          <a href="#download">下载客户端</a>
+        </nav>
+
+        <div class="header-actions">
+          <button
+            id="theme-toggle"
+            class="icon-btn"
+            type="button"
+            aria-label="切换浅色或深色主题"
+            title="切换主题"
+          ></button>
+          <a class="btn btn-primary btn-sm" href="#download">获取 Mio</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <section id="top" class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <h1 class="hero-title">装在自己设备里的<br />个人 AI Agent</h1>
+            <p class="hero-lead">
+              一颗 Rust 无头真核，直接跑在你的手机、电脑或自有服务器上。对话、知识库、长期记忆与代码工作区全部留在本机，Android、桌面端与浏览器三端随时直连。
+            </p>
+
+            <div id="hero-download-actions" class="hero-actions"></div>
+            <p id="hero-release-meta" class="hero-meta"></p>
+          </div>
+
+          <div class="hero-stage" aria-label="Mio 多节点实时能力预览">
+            <div id="node-showcase" class="workbench"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture" class="section section-divider">
+        <div class="container arch-grid">
+          <div class="arch-intro">
+            <h2 class="section-title">为什么是 Mio</h2>
+            <p class="section-desc">
+              不依赖云端托管，不把数据锁进黑箱。我们把 Agent 的大脑、工具执行沙箱与本地存储做成了一套真正属于你自己的软件底座。
+            </p>
+            <div class="arch-facts" aria-label="核心规格">
+              <div class="fact-item">
+                <span class="fact-value">97</span>
+                <span class="fact-label">内置工具覆盖终端、文件、浏览器与设备</span>
+              </div>
+              <div class="fact-item">
+                <span class="fact-value">3 库</span>
+                <span class="fact-label">SQLite 本地留存对话、知识与长期记忆</span>
+              </div>
+              <div class="fact-item">
+                <span class="fact-value">~70ms</span>
+                <span class="fact-label">桌面端内置 Rust Sidecar 冷启就绪</span>
+              </div>
+            </div>
+          </div>
+
+          <div id="arch-pillars" class="arch-list"></div>
+        </div>
+      </section>
+
+      <section id="download" class="section section-divider">
+        <div class="container">
+          <div class="download-header">
+            <div>
+              <h2 class="section-title">下载 Mio</h2>
+              <p class="section-desc">
+                安装包托管于 Cloudflare R2 全球边缘节点，支持断点续传与 SHA-256 完整性校验。纯本地运行，无需注册账号。
+              </p>
+            </div>
+            <a class="text-link mono-inline" href="/api/releases.json" target="_blank" rel="noopener">
+              releases.json
+            </a>
+          </div>
+
+          <div id="download-list" class="download-list" aria-live="polite"></div>
+          <div id="release-highlights" class="highlights-strip"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="/favicon.png" alt="" width="22" height="22" class="brand-icon-sm" />
+          <span>Mio · 本地优先个人 AI Agent</span>
+        </div>
+        <div class="footer-links">
+          <a href="#top">返回顶部</a>
+          <a href="/api/releases.json" target="_blank" rel="noopener">版本清单</a>
+          <a href="/api/health" target="_blank" rel="noopener">服务状态</a>
+          <span class="footer-domain">mio.minestars.cn</span>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

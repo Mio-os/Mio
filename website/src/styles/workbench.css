@@ -1,0 +1,215 @@
+/* 首屏右侧：真实 Mio 多节点切换与能力实况演示台 */
+
+.workbench {
+  background: var(--mio-surface);
+  border: 1px solid var(--mio-border);
+  border-radius: var(--mio-radius-lg);
+  box-shadow: var(--mio-shadow-stage);
+  overflow: hidden;
+}
+
+.wb-topbar {
+  padding: 12px 14px;
+  background: var(--mio-surface-low);
+  border-bottom: 1px solid var(--mio-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wb-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--mio-surface-container);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wb-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.wb-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mio-text-muted);
+  font-size: 0.8125rem;
+  font-weight: 550;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition:
+    background-color 140ms var(--mio-ease-out),
+    color 140ms var(--mio-ease-out);
+}
+
+.wb-tab:hover {
+  color: var(--mio-text);
+}
+
+.wb-tab[aria-selected="true"] {
+  background: var(--mio-surface);
+  color: var(--mio-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.wb-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--mio-font-mono);
+  font-size: 0.75rem;
+  color: var(--mio-text-muted);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--mio-success);
+}
+
+.wb-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: wb-fade 180ms var(--mio-ease-out);
+}
+
+@keyframes wb-fade {
+  from {
+    opacity: 0.4;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.wb-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--mio-hairline);
+  font-size: 0.8125rem;
+}
+
+.wb-node-runtime {
+  color: var(--mio-text-secondary);
+  font-weight: 550;
+}
+
+.wb-node-endpoint {
+  font-family: var(--mio-font-mono);
+  font-size: 0.75rem;
+  color: var(--mio-text-muted);
+}
+
+.wb-prompt {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--mio-accent-soft);
+  color: var(--mio-accent-soft-fg);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.wb-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 14px;
+  border-left: 2px solid var(--mio-border);
+}
+
+.wb-step {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.8125rem;
+}
+
+.wb-step-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wb-tool-name {
+  font-family: var(--mio-font-mono);
+  font-weight: 600;
+  color: var(--mio-text);
+  font-size: 0.78rem;
+}
+
+.wb-tool-detail {
+  color: var(--mio-text-muted);
+}
+
+.wb-step-state {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--mio-radius-pill);
+  background: var(--mio-success-soft);
+  color: var(--mio-success);
+}
+
+.wb-step-state.is-guard {
+  background: var(--mio-accent-soft);
+  color: var(--mio-accent-soft-fg);
+}
+
+.wb-reply {
+  font-size: 0.875rem;
+  line-height: 1.65;
+  color: var(--mio-text);
+}
+
+.wb-caps {
+  padding-top: 12px;
+  border-top: 1px solid var(--mio-hairline);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.wb-caps-label {
+  font-family: var(--mio-font-mono);
+  font-size: 0.72rem;
+  color: var(--mio-text-muted);
+  margin-right: 4px;
+}
+
+.wb-cap {
+  font-size: 0.75rem;
+  padding: 3px 9px;
+  border-radius: var(--mio-radius-pill);
+  border: 1px solid var(--mio-border);
+  color: var(--mio-text-secondary);
+  background: var(--mio-surface-low);
+}
+
+.wb-cap.is-off {
+  opacity: 0.42;
+  border-style: dashed;
+}

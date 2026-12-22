@@ -12,6 +12,7 @@
 | **Rust 真核** | `cd core-rs; cargo check --workspace; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
 | **Android** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
 | **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（含 **21 项**架构门禁与真实最新 Sidecar 契约互测） |
+| **官网与下载站** | `cd website; pnpm.cmd test; pnpm.cmd build` | `.\website\scripts\publish-release.ps1`（R2 `mio-releases` 一键发版与 SHA-256 校验） |
 | **提供商词典代码生成** | `python tools/codegen/generate_provider_catalog.py` | 同步 `provider_catalog.json` → Kotlin & TypeScript |
 
 ### `lineGate` 外来源码与生成代码豁免名册（唯一权威源）
@@ -29,6 +30,7 @@
 - **Android Release 签名**：配置在 `keystore/keystore.properties`（键名全大写：`STORE_FILE`、`STORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`），缺失自动回退 debug 签名。
 - **Android Rust 动态库（16KB 对齐 + 瘦身）**：执行 `powershell -ExecutionPolicy Bypass -File core-rs\scripts\build-android-so.ps1 -Profile release`（`opt-level = "z"` + `lto = "fat"` + 关 `.eh_frame`），输出至 `platform/android/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so`。
 - **桌面端便携包**：执行 `desktop/scripts/build-portable.ps1`（含 `mio-server-rs.exe` Sidecar 与已瘦身 `Mio.exe`：LTO/strip + Vite `mioSlimShikiPlugin` 裁剪 Shiki 至 48 语言/2 主题，保留既有 `data\` 目录）。
+- **官网与安装包分发（`website/` → `https://mio.minestars.cn`）**：基于 Cloudflare Workers + Static Assets 与独立 R2 桶 `mio-releases`；本地发版密钥存放在被 `.gitignore` 忽略的 `website/.env.local`（`MIO_RELEASE_TOKEN`），打完 Android Release APK 或 Windows 便携 ZIP 后运行 `.\website\scripts\publish-release.ps1` 自动算 SHA-256、分片/直传并同步 `/api/releases.json`。
 - **Android 静态资源与原生二进制**：
   - 品牌 SVG 放 `client/designsystem/src/main/assets/icons/{provider,model,tools}/`；`drawable` 前缀为 `ic_` / `bg_` / `divider_` / `selector_` / `img_`；
   - Android 10+ W^X 下原生可执行文件须以 `lib*.so` 放入对应平台模块 `src/main/jniLibs/arm64-v8a/`，`app/build.gradle.kts` 保留 `useLegacyPackaging = true`，新增/替换须同步登记该模块 `NOTICE.md`。
