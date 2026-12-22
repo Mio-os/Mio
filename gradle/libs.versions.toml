@@ -51,7 +51,7 @@ robolectric = "4.17"
 shizuku = "13.1.5"
 
 [libraries]
-jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version = "2.22.3" }
+jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version = "2.23.1" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
