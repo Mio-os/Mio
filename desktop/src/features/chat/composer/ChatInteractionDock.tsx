@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { PendingQuestionInfo, ToolApprovalInfo } from "@/api/types";
-import { AppIcons, Button, Surface, TextInput } from "@/designsystem";
+import { AppIcons, Button, ChoiceChip, Surface, TextInput } from "@/designsystem";
 
 const LEGACY_BOILERPLATE_WARNING = "此操作将修改工作区或执行宿主机命令，请确认后放行。";
 const MAX_COLLAPSED_LINES = 3;
@@ -297,10 +297,13 @@ export function ChatInteractionDock({
             {options.map((opt) => {
               const picked = selected.includes(opt.label);
               return (
-                <button
+                <ChoiceChip
                   key={opt.label}
-                  type="button"
+                  selected={picked}
                   disabled={busy}
+                  shape="rounded"
+                  size="md"
+                  className="max-w-full flex-col items-start gap-0.5 text-left"
                   onClick={() => {
                     if (multi) {
                       setSelected((prev) =>
@@ -312,19 +315,14 @@ export function ChatInteractionDock({
                       void submitAnswer(opt.label);
                     }
                   }}
-                  className={`mio-pressable flex max-w-full cursor-pointer flex-col items-start rounded-[12px] border px-3 py-1.5 text-left transition-colors disabled:opacity-45 ${
-                    picked
-                      ? "border-[var(--mio-accent)]/65 bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent-soft-fg)]"
-                      : "border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/50 text-[var(--mio-text)]"
-                  }`}
                 >
                   <span className="text-[12.5px] font-medium">{opt.label}</span>
                   {opt.description && (
-                    <span className="mt-0.5 text-[11px] text-[var(--mio-text-muted)]">
+                    <span className="text-[11px] font-normal text-[var(--mio-text-muted)]">
                       {opt.description}
                     </span>
                   )}
-                </button>
+                </ChoiceChip>
               );
             })}
           </div>

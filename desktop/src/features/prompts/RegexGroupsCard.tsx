@@ -1,5 +1,5 @@
 import type { RegexGroupWithCount } from "@/api/configTypes";
-import { AppIcons, Button, CardGroup, IconButton, TextInput } from "@/designsystem";
+import { AppIcons, Button, CardGroup, ChoiceChip, IconButton, TextInput } from "@/designsystem";
 import { UNGROUPED_REGEX_GROUP_ID } from "@/shared";
 
 interface RegexGroupsCardProps {
@@ -65,28 +65,18 @@ export function RegexGroupsCard({
       </div>
 
       <div className="flex flex-wrap gap-1.5">
-        <button
-          type="button"
+        <ChoiceChip
+          selected={selectedGroupId === "__ALL__"}
           onClick={() => onSelectGroup("__ALL__")}
-          className={`mio-tactile cursor-pointer rounded-full border px-3 py-1 text-[12px] ${
-            selectedGroupId === "__ALL__"
-              ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-              : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 text-[var(--mio-text-muted)]"
-          }`}
         >
           全部 ({totalCount})
-        </button>
-        <button
-          type="button"
+        </ChoiceChip>
+        <ChoiceChip
+          selected={selectedGroupId === UNGROUPED_REGEX_GROUP_ID}
           onClick={() => onSelectGroup(UNGROUPED_REGEX_GROUP_ID)}
-          className={`mio-tactile cursor-pointer rounded-full border px-3 py-1 text-[12px] ${
-            selectedGroupId === UNGROUPED_REGEX_GROUP_ID
-              ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-              : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 text-[var(--mio-text-muted)]"
-          }`}
         >
           未分组 ({ungroupedCount})
-        </button>
+        </ChoiceChip>
         {regexGroups.map((g) =>
           renamingGroup?.id === g.id ? (
             <TextInput
@@ -111,10 +101,11 @@ export function RegexGroupsCard({
           ) : (
             <div
               key={g.id}
+              data-selected={selectedGroupId === g.id ? "true" : "false"}
               className={`inline-flex items-center gap-1 rounded-full border py-1 pl-3 pr-1.5 text-[12px] ${
                 selectedGroupId === g.id
-                  ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                  : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/60 text-[var(--mio-text)]"
+                  ? "border-[var(--mio-accent)]/65 font-semibold text-[var(--mio-accent)]"
+                  : "border-[var(--mio-hairline)] text-[var(--mio-text-muted)]"
               }`}
             >
               <button

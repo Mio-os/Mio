@@ -5,6 +5,7 @@ import {
   AppIcons,
   Button,
   CardGroup,
+  ChoiceChip,
   ConfirmDialog,
   DetailPanelHeader,
   FieldLabel,
@@ -344,18 +345,14 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
               {allScopes.map((sc) => {
                 const active = sc.type === scope.type && sc.id === scope.id;
                 return (
-                  <button
+                  <ChoiceChip
                     key={`${sc.type}:${sc.id}`}
-                    type="button"
+                    selected={active}
+                    size="xs"
                     onClick={() => setScope(sc)}
-                    className={`mio-tactile cursor-pointer rounded-full px-2.5 py-1 text-[11.5px] ${
-                      active
-                        ? "bg-[var(--mio-accent-soft)]/80 font-medium text-[var(--mio-accent-soft-fg)]"
-                        : "bg-[var(--mio-surface-container)]/70 text-[var(--mio-text-muted)]"
-                    }`}
                   >
                     {scopeLabel(sc)}
-                  </button>
+                  </ChoiceChip>
                 );
               })}
             </div>

@@ -4,6 +4,7 @@ import {
   AppIcons,
   Button,
   CardGroup,
+  ChoiceChip,
   FieldLabel,
   IconButton,
   ModelBrandIcon,
@@ -268,19 +269,14 @@ export function ModelEditorPanel({
                     {INPUT_MODALITY_OPTIONS.map((opt) => {
                       const active = currentModalities.includes(opt.value);
                       return (
-                        <button
+                        <ChoiceChip
                           key={opt.value}
-                          type="button"
+                          selected={active}
+                          showCheck
                           onClick={() => toggleModality(opt.value)}
-                          className={`mio-tactile inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] ${
-                            active
-                              ? "border-[var(--mio-accent)]/60 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                              : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text-muted)]"
-                          }`}
                         >
-                          {active && <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-accent)]" />}
                           <span>{opt.label}</span>
-                        </button>
+                        </ChoiceChip>
                       );
                     })}
                   </div>

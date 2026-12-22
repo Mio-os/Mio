@@ -340,7 +340,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                       }}
                       className={`mio-pressable group flex cursor-pointer items-center justify-between gap-1.5 rounded-[8px] px-2 py-1.5 text-[12px] ${
                         active
-                          ? "bg-[var(--mio-accent-soft)] font-medium text-[var(--mio-accent-soft-fg)]"
+                          ? "font-semibold text-[var(--mio-accent)]"
                           : "text-[var(--mio-text)]"
                       }`}
                     >

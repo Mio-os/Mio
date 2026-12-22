@@ -6,6 +6,7 @@ import {
   buildPresetSwatchDeck,
   Button,
   CardGroup,
+  ChoiceChip,
   ConfirmDialog,
   DEFAULT_CUSTOM_SEED_HEX,
   DetailPanelHeader,
@@ -92,18 +93,13 @@ export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorE
               {M3_VARIANT_OPTIONS.map((opt) => {
                 const active = variant === opt.value;
                 return (
-                  <button
+                  <ChoiceChip
                     key={opt.value}
-                    type="button"
+                    selected={active}
                     onClick={() => setVariant(opt.value)}
-                    className={`mio-tactile cursor-pointer rounded-full border px-3 py-1 text-[12px] ${
-                      active
-                        ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                        : "border-[var(--mio-border)] text-[var(--mio-text-muted)]"
-                    }`}
                   >
                     {opt.label}
-                  </button>
+                  </ChoiceChip>
                 );
               })}
             </div>

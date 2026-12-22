@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { AutomationTrigger } from "@/api/configTypes";
-import { FieldLabel, TextInput } from "@/designsystem";
+import { ChoiceChip, FieldLabel, TextInput } from "@/designsystem";
 
 export type TriggerKind = AutomationTrigger["type"];
 
@@ -95,19 +95,16 @@ export function AutomationTriggerFields({
               {WEEKDAYS.map((w) => {
                 const active = trig.weekdays.includes(w.day);
                 return (
-                  <button
+                  <ChoiceChip
                     key={w.day}
-                    type="button"
+                    selected={active}
                     disabled={readOnly}
+                    shape="circle"
+                    className="text-[12px]"
                     onClick={() => onToggleWeekday(w.day)}
-                    className={`mio-tactile h-7 w-7 cursor-pointer rounded-full border text-[12px] disabled:cursor-default disabled:opacity-55 ${
-                      active
-                        ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/75 font-medium text-[var(--mio-accent-soft-fg)]"
-                        : "border-[var(--mio-border)] text-[var(--mio-text-muted)]"
-                    }`}
                   >
                     {w.label}
-                  </button>
+                  </ChoiceChip>
                 );
               })}
             </div>

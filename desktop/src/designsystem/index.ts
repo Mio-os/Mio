@@ -146,6 +146,7 @@ export {
   type OptionSectionHeaderProps,
   type MenuSubHeaderProps,
 } from "./components/OptionRow";
+export { ChoiceChip, type ChoiceChipProps } from "./components/ChoiceChip";
 export {
   SectionLabel,
   ReadOnlyFieldRow,

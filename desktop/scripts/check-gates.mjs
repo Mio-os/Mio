@@ -29,13 +29,34 @@ const NUMBER_SNAPBACK_RE = /\b(?:Number|parseInt|parseFloat)\s*\([^)]*\.value[^)
 const RAW_MODEL_OPTION_MAP_RE =
   /\b(?:chatModels|imageModels|embeddingModels|rerankModels|modelList)\.map\s*\([^)]*\)\s*=>[\s\S]{0,120}<option\b/;
 const SELECTED_CSS_ACCENT_BG_RE =
-  /\.mio-(?:select-option|option-row)-selected\s*\{[^}]*background(?:-color)?\s*:[^;]*--mio-accent-soft/i;
+  /\.mio-(?:select-option-selected|option-row-selected|choice-chip-selected|select-inline-open)\s*\{[^}]*background(?:-color)?\s*:[^;]*--mio-accent-soft/i;
 
-const UNIFIED_SELECTION_MENU_FILES = new Set([
+const UNIFIED_SELECTION_FILES = new Set([
+  "designsystem/components/OptionRow.tsx",
+  "designsystem/components/ChoiceChip.tsx",
+  "designsystem/components/ListRow.tsx",
+  "designsystem/components/IconButton.tsx",
+  "designsystem/components/EntityCard.tsx",
   "features/chat/composer/ComposerModelPopover.tsx",
   "features/chat/composer/ConfigBoxPopover.tsx",
   "features/chat/composer/SessionViewPopover.tsx",
+  "features/chat/composer/ComposerAttachMenu.tsx",
+  "features/chat/composer/InAppFilesModal.tsx",
   "features/chat/composer/sessionConfig/SessionConfigModal.tsx",
+  "features/chat/composer/sessionConfig/SessionBindingTab.tsx",
+  "features/automation/AutomationEditorPanel.tsx",
+  "features/automation/AutomationTriggerFields.tsx",
+  "features/provider/ModelEditorPanel.tsx",
+  "features/provider/ModelThinkingEditor.tsx",
+  "features/provider/ProviderModelsTab.tsx",
+  "features/provider/VoiceGeminiPanel.tsx",
+  "features/prompts/RegexEditorPanel.tsx",
+  "features/prompts/RegexGroupsCard.tsx",
+  "features/settings/PreferenceColorCard.tsx",
+  "features/settings/PreferenceFontPanel.tsx",
+  "features/skill/SkillFilesPanel.tsx",
+  "features/tools/WebSearchPanel.tsx",
+  "shared/hostfs/HostDirectoryBrowserPanel.tsx",
 ]);
 
 const SETTINGS_MODAL_MODULES = new Set([
@@ -311,10 +332,10 @@ function walk(dir) {
       results.numberSnapbackLeaks.push(rel);
     }
     // 22. 全局选择态与模型选择器收口防回归：
-    //     - 已收口浮层/菜单严禁回流手写 `bg-[var(--mio-accent-soft)]` 外层选中框（统一走 OptionRow / ModelOptionList / ThinkingLevelSelector）；
+    //     - 核心选中态底座与已收口浮层/芯片面板严禁回流 `accent-soft` 外层选中底色框（统一走 OptionRow / ChoiceChip / ListRow / ModelOptionList）；
     //     - 业务页严禁绕过 ModelSelect / ModelOptionList 手写 `<option>` 枚举模型列表。
     if (
-      (UNIFIED_SELECTION_MENU_FILES.has(rel) && code.includes("bg-[var(--mio-accent-soft)]")) ||
+      (UNIFIED_SELECTION_FILES.has(rel) && code.includes("var(--mio-accent-soft)")) ||
       (rel.startsWith("features/") && RAW_MODEL_OPTION_MAP_RE.test(code))
     ) {
       results.selectionMenuLeaks.push(rel);

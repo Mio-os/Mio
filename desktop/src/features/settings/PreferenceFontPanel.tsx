@@ -2,6 +2,7 @@ import { useShallow } from "zustand/react/shallow";
 import {
   Button,
   CardGroup,
+  ChoiceChip,
   DEFAULT_CHAT_FONT_SIZE,
   DEFAULT_CHAT_FONT_WEIGHT,
   DEFAULT_FONT_FAMILY_ID,
@@ -50,19 +51,16 @@ export function PreferenceFontPanel() {
           {FONT_FAMILY_PRESETS.map((f) => {
             const active = prefs.fontFamilyId === f.id;
             return (
-              <button
+              <ChoiceChip
                 key={f.id}
-                type="button"
+                selected={active}
+                shape="rounded"
+                size="md"
                 style={{ fontFamily: f.css }}
                 onClick={() => prefs.update("fontFamilyId", f.id)}
-                className={`mio-pressable cursor-pointer rounded-[var(--mio-radius-md)] border px-3 py-1.5 text-[12.5px] ${
-                  active
-                    ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/60 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text)]"
-                }`}
               >
                 {f.label}
-              </button>
+              </ChoiceChip>
             );
           })}
         </div>
@@ -88,18 +86,15 @@ export function PreferenceFontPanel() {
           {FONT_WEIGHT_OPTIONS.map((w) => {
             const active = prefs.fontWeight === w.value;
             return (
-              <button
+              <ChoiceChip
                 key={w.value}
-                type="button"
+                selected={active}
+                shape="rounded"
+                size="sm"
                 onClick={() => prefs.update("fontWeight", w.value)}
-                className={`mio-pressable cursor-pointer rounded-[var(--mio-radius-md)] border px-3 py-1.5 text-[12px] ${
-                  active
-                    ? "border-[var(--mio-accent)] bg-[var(--mio-accent-soft)]/60 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "border-[var(--mio-border)] bg-[var(--mio-surface-container)]/40 text-[var(--mio-text)]"
-                }`}
               >
                 {w.label}
-              </button>
+              </ChoiceChip>
             );
           })}
         </div>

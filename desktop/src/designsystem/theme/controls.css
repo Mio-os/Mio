@@ -122,8 +122,8 @@ input[type="number"].mio-field,
     box-shadow 150ms var(--mio-ease-out);
 }
 .mio-select-inline-open {
-  background: color-mix(in srgb, var(--mio-accent-soft) 72%, transparent);
-  border-color: color-mix(in srgb, var(--mio-accent) 34%, transparent);
+  background: var(--mio-hover-fill);
+  border-color: color-mix(in srgb, var(--mio-accent) 45%, transparent);
 }
 .mio-select-inline:focus-visible {
   border-color: color-mix(in srgb, var(--mio-accent) 72%, transparent);
@@ -199,6 +199,33 @@ input[type="number"].mio-field,
 }
 .mio-option-row-active {
   background: var(--mio-hover-fill);
+}
+
+/* 全站统一单选/多选芯片原语（ChoiceChip）：选中仅高亮文字+细描边，绝不套 accent-soft 浓底色 */
+.mio-choice-chip {
+  display: inline-flex;
+  cursor: pointer;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--mio-hairline);
+  background: transparent;
+  color: var(--mio-text-muted);
+  font-weight: 500;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease,
+    transform 100ms ease;
+}
+.mio-choice-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mio-choice-chip-selected {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--mio-accent) 65%, transparent);
+  color: var(--mio-accent);
+  font-weight: 600;
 }
 
 @keyframes mio-select-enter-down {
@@ -282,7 +309,8 @@ input[type="number"].mio-field,
 
 @media (hover: hover) and (pointer: fine) {
   .mio-pressable:hover:not(:disabled),
-  .mio-option-row:hover:not(:disabled) {
+  .mio-option-row:hover:not(:disabled),
+  .mio-choice-chip:hover:not(:disabled) {
     background-color: var(--mio-hover-fill);
   }
   .mio-field:hover:not(:focus):not(:disabled),

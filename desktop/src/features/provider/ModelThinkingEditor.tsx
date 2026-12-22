@@ -122,10 +122,10 @@ export function ModelThinkingEditor({
           return (
             <div
               key={idx}
-              className={`flex items-center gap-2 rounded-[11px] border px-2.5 py-2 ${
+              className={`flex items-center gap-2 rounded-[11px] border px-2.5 py-2 bg-[var(--mio-surface-container)]/30 ${
                 active
-                  ? "border-[var(--mio-accent)]/55 bg-[var(--mio-accent-soft)]/35"
-                  : "border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30"
+                  ? "border-[var(--mio-accent)]/60"
+                  : "border-[var(--mio-border)]/70"
               }`}
             >
               <button

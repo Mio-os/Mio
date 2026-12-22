@@ -4,7 +4,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ModelInfo } from "@/api/types";
 import {
+  ChoiceChip,
   CornerCountBadge,
+  IconButton,
+  ListRow,
   LoadableContent,
   OptionRow,
   ReadOnlyFieldRow,
@@ -81,8 +84,9 @@ describe("PC 端公共组件体系收口与全局无外框高亮选择态回归�
     );
     expect(controlsCss).toMatch(/\.mio-select-option-selected\s*\{[^}]*background:\s*transparent;/);
     expect(controlsCss).toMatch(/\.mio-option-row-selected\s*\{[^}]*background:\s*transparent;/);
+    expect(controlsCss).toMatch(/\.mio-choice-chip-selected\s*\{[^}]*background:\s*transparent;/);
     expect(controlsCss).not.toMatch(
-      /\.mio-(?:select-option|option-row)-selected\s*\{[^}]*--mio-accent-soft/,
+      /\.mio-(?:select-option-selected|option-row-selected|choice-chip-selected|select-inline-open)\s*\{[^}]*--mio-accent-soft/,
     );
 
     const onValueChange = vi.fn();
@@ -272,5 +276,37 @@ describe("PC 端公共组件体系收口与全局无外框高亮选择态回归�
     expect(screen.getByText("OpenAI")).toBeInTheDocument();
     expect(screen.getAllByText("暂无")).toHaveLength(2);
     expect(screen.getByText("Claude Sonnet 4")).toBeInTheDocument();
+  });
+
+  it("ChoiceChip / ListRow / IconButton 选中态全部去外层 accent-soft 背景框", () => {
+    const onToggle = vi.fn();
+    render(
+      <div>
+        <ChoiceChip selected showCheck onClick={onToggle}>
+          图片输入
+        </ChoiceChip>
+        <ChoiceChip selected={false} onClick={onToggle}>
+          音频输入
+        </ChoiceChip>
+        <ListRow active title="当前主从项" onClick={onToggle} />
+        <IconButton active label="激活图标" onClick={onToggle}>
+          <span>i</span>
+        </IconButton>
+      </div>,
+    );
+
+    const activeChip = screen.getByRole("button", { name: "图片输入" });
+    expect(activeChip).toHaveAttribute("aria-pressed", "true");
+    expect(activeChip).toHaveAttribute("data-selected", "true");
+    expect(activeChip.className).toContain("mio-choice-chip-selected");
+    expect(activeChip.className).not.toContain("mio-accent-soft");
+    expect(activeChip.querySelector("svg")).not.toBeNull();
+
+    const activeRow = screen.getByRole("button", { name: "当前主从项" });
+    expect(activeRow).toHaveAttribute("data-selected", "true");
+    expect(activeRow.className).not.toContain("mio-accent-soft");
+
+    const activeIcon = screen.getByRole("button", { name: "激活图标" });
+    expect(activeIcon.className).not.toContain("mio-accent-soft");
   });
 });

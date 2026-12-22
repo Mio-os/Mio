@@ -48,7 +48,7 @@ function PinSocket({
       type="button"
       onClick={onClick}
       className={`mio-pressable flex h-[28px] w-full cursor-pointer items-center justify-between gap-1.5 rounded-[7px] px-2 text-left text-[11.5px] ${
-        selected ? "bg-[var(--mio-accent-soft)]/55 text-[var(--mio-text)]" : "text-[var(--mio-text)]"
+        selected ? "font-semibold text-[var(--mio-accent)]" : "text-[var(--mio-text)]"
       }`}
     >
       {pin.side === "left" ? (

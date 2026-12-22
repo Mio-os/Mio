@@ -174,10 +174,10 @@ export function LiveFlowBottomBar({
                       key={`${sig.flowId}-${sig.seq}-${idx}`}
                       type="button"
                       onClick={() => onSelectSignalFiber(sig)}
-                      className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2 py-1 text-left text-[11px] ${
+                      className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2 py-1 text-left text-[11px] ${surfaceSlotClass("inset")} ${
                         isSelected
-                          ? "bg-[var(--mio-accent-soft)]/55 text-[var(--mio-text)]"
-                          : `${surfaceSlotClass("inset")} text-[var(--mio-text)]`
+                          ? "font-semibold text-[var(--mio-accent)]"
+                          : "text-[var(--mio-text)]"
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-1.5">

@@ -28,11 +28,7 @@ export function EntityCard({
       style={
         active
           ? {
-              background:
-                "color-mix(in srgb, var(--mio-accent-soft) 36%, var(--mio-slot-card-bg))",
               borderColor: "color-mix(in srgb, var(--mio-accent) 60%, transparent)",
-              boxShadow:
-                "var(--mio-highlight-top), 0 6px 18px -6px color-mix(in srgb, var(--mio-accent) 26%, transparent)",
               ...style,
             }
           : style
