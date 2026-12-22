@@ -7,7 +7,6 @@ import "./styles/downloads.css";
 import { mountBentoGrid, mountSyncColumns } from "./components/bentoSection";
 import { renderDownloadSection, renderHeroDownloadControls } from "./components/downloadSection";
 import { mountGalleryStage } from "./components/galleryStage";
-import { icons } from "./components/icons";
 import { FALLBACK_MANIFEST, type ReleaseManifest } from "./data/fallbackReleases";
 
 async function fetchLiveManifest(): Promise<ReleaseManifest | null> {
@@ -33,12 +32,6 @@ async function fetchLiveManifest(): Promise<ReleaseManifest | null> {
 }
 
 function bootstrap(): void {
-  const headerMark = document.getElementById("brand-mark-header");
-  if (headerMark) headerMark.innerHTML = icons.butterfly;
-
-  const footerMark = document.getElementById("brand-mark-footer");
-  if (footerMark) footerMark.innerHTML = icons.butterfly;
-
   const stageEl = document.getElementById("node-showcase");
   if (stageEl) mountGalleryStage(stageEl);
 

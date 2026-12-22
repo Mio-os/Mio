@@ -30,18 +30,22 @@
 }
 
 .brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  color: var(--text);
+  display: block;
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .brand-mark-sm {
   width: 20px;
   height: 20px;
-  color: var(--text-secondary);
+  opacity: 0.88;
+}
+
+.brand-mark-xs {
+  width: 18px;
+  height: 18px;
 }
 
 .site-nav {
