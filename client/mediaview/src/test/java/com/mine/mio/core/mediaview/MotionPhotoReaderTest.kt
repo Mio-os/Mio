@@ -5,6 +5,8 @@ import java.io.DataOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Path
+import javax.xml.parsers.DocumentBuilder
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -83,6 +85,37 @@ class MotionPhotoReaderTest {
         val doctypeXmp = "<!doctype foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>${xmp()}"
         val (file) = photo(doctypeXmp)
         assertNull(readMotionPhotoVideo(file))
+    }
+
+    @Test
+    fun `rejects xinclude namespace declarations in XMP`() {
+        val xincludeXmp = xmp(
+            directory = """<xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="file:///etc/passwd"/>""",
+        )
+        val (file) = photo(xincludeXmp)
+        assertNull(readMotionPhotoVideo(file))
+    }
+
+    @Test
+    fun `does not call setXIncludeAware so Android Harmony XML parser never crashes`() {
+        val androidCompatFactory = object : DocumentBuilderFactory() {
+            private val delegate = DocumentBuilderFactory.newInstance()
+            override fun setXIncludeAware(state: Boolean) {
+                throw UnsupportedOperationException("This parser does not support specification \"Unknown\" version \"0.0\"")
+            }
+            override fun newDocumentBuilder(): DocumentBuilder {
+                delegate.isNamespaceAware = isNamespaceAware
+                delegate.isExpandEntityReferences = isExpandEntityReferences
+                return delegate.newDocumentBuilder()
+            }
+            override fun setAttribute(name: String, value: Any?) = delegate.setAttribute(name, value)
+            override fun getAttribute(name: String): Any? = delegate.getAttribute(name)
+            override fun setFeature(name: String, value: Boolean) = delegate.setFeature(name, value)
+            override fun getFeature(name: String): Boolean = delegate.getFeature(name)
+        }
+        val packet = xmp(camera = "g:MicroVideo=\"1\" g:MicroVideoOffset=\"${mp4.size}\"")
+        val parsed = parseMotionPhotoXmp(packet, fileSize = 1024L, factoryProvider = { androidCompatFactory })
+        assertEquals(MotionPhotoVideo(1024L - mp4.size, mp4.size.toLong()), parsed)
     }
 
     private fun photo(xml: String?, trailer: ByteArray = mp4): Pair<File, Long> {

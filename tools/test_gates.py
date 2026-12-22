@@ -487,6 +487,27 @@ class HygieneH11ToH13Tests(unittest.TestCase):
                 self.assertIn("hygieneGate[H18]", e)
                 self.assertIn("bad.rs", e)
 
+    def test_h19_blocks_android_xinclude_aware_and_allows_lexical_guard(self) -> None:
+        import hygiene_gate as hg
+
+        bad = (
+            "val f = DocumentBuilderFactory.newInstance().apply {\n"
+            "    isXIncludeAware = false\n"
+            "}\n"
+        )
+        errs: list[str] = []
+        hg._check_kotlin_android_xinclude("client/mediaview/Bad.kt", bad, errs)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("hygieneGate[H19]", errs[0])
+
+        good = (
+            "// 禁止调用 setXIncludeAware\n"
+            'if (packet.contains("http://www.w3.org/2001/XInclude", ignoreCase = true)) return null\n'
+        )
+        ok_errs: list[str] = []
+        hg._check_kotlin_android_xinclude("client/mediaview/Good.kt", good, ok_errs)
+        self.assertEqual(ok_errs, [])
+
 
 class DocGateModularTests(unittest.TestCase):
     def test_modular_section_requires_module_readme_and_child_indexing(self) -> None:

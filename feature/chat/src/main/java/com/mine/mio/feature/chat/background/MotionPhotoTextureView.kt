@@ -46,13 +46,18 @@ internal class MotionPhotoTextureView(
         media.setSurface(surface)
         media.setOnVideoSizeChangedListener { _, width, height -> setVideoSize(width, height) }
         media.setOnPreparedListener { prepared ->
-            if (prepared.trackInfo.none { it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_VIDEO }) {
-                release()
-            } else {
-                setVideoSize(prepared.videoWidth, prepared.videoHeight)
-                prepared.isLooping = true
-                prepared.setVolume(0f, 0f)
-                prepared.start()
+            try {
+                if (prepared !== player) return@setOnPreparedListener
+                if (prepared.trackInfo.none { it.trackType == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_VIDEO }) {
+                    release()
+                } else {
+                    setVideoSize(prepared.videoWidth, prepared.videoHeight)
+                    prepared.isLooping = true
+                    prepared.setVolume(0f, 0f)
+                    prepared.start()
+                }
+            } catch (error: RuntimeException) {
+                showCover(error)
             }
         }
         media.setOnInfoListener { _, event, _ ->

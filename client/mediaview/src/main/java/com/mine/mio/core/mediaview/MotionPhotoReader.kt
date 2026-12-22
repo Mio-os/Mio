@@ -6,6 +6,7 @@ import java.io.RandomAccessFile
 import java.io.StringReader
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.parsers.ParserConfigurationException
+import org.w3c.dom.DOMException
 import org.w3c.dom.Element
 import org.xml.sax.EntityResolver
 import org.xml.sax.InputSource
@@ -17,6 +18,7 @@ private const val OplusNamespace = "http://ns.oplus.com/photos/1.0/camera/"
 private const val ContainerNamespace = "http://ns.google.com/photos/1.0/container/"
 private const val ItemNamespace = "http://ns.google.com/photos/1.0/container/item/"
 private const val RdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+private const val XIncludeNamespace = "http://www.w3.org/2001/XInclude"
 private const val FileTypeBox = 0x66747970 // ftyp
 private val XmpHeader = "http://ns.adobe.com/xap/1.0/\u0000".encodeToByteArray()
 
@@ -29,6 +31,8 @@ fun readMotionPhotoVideo(file: File): MotionPhotoVideo? = try {
 } catch (_: SAXException) {
     null
 } catch (_: ParserConfigurationException) {
+    null
+} catch (_: DOMException) {
     null
 }
 
@@ -59,12 +63,22 @@ private fun RandomAccessFile.readMotionPhotoVideo(): MotionPhotoVideo? {
     return null
 }
 
-private fun parseMotionPhotoXmp(packet: String, fileSize: Long): MotionPhotoVideo? {
-    if (packet.contains("<!DOCTYPE", ignoreCase = true) || packet.contains("<!ENTITY", ignoreCase = true)) return null
-    val factory = DocumentBuilderFactory.newInstance().apply {
+internal fun parseMotionPhotoXmp(
+    packet: String,
+    fileSize: Long,
+    factoryProvider: () -> DocumentBuilderFactory = DocumentBuilderFactory::newInstance,
+): MotionPhotoVideo? {
+    if (packet.contains("<!DOCTYPE", ignoreCase = true) ||
+        packet.contains("<!ENTITY", ignoreCase = true) ||
+        packet.contains(XIncludeNamespace, ignoreCase = true)
+    ) {
+        return null
+    }
+    // Android 内置 Harmony DocumentBuilderFactoryImpl 未覆写 setXIncludeAware，调用必抛 UnsupportedOperationException；
+    // 通过前置词法拦截 XInclude 命名空间 + 关闭实体展开 + 空 EntityResolver 兼顾安全与全版本 Android 兼容。
+    val factory = factoryProvider().apply {
         isNamespaceAware = true
         isExpandEntityReferences = false
-        isXIncludeAware = false
     }
     val xml = factory.newDocumentBuilder().apply {
         setErrorHandler(DefaultHandler())

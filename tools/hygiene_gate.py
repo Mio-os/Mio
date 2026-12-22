@@ -52,6 +52,9 @@ Prevents recurring small detail regressions across Rust & Kotlin:
        `Bearer `, `Basic `), boolean `std::env::var(...)` switches, `.git` directory names, or `path.extension()`
        equality (use `mio_model::text_case` primitives: `parse_env_bool`, `has_http_scheme`, `has_ws_scheme`,
        `strip_prefix_ignore_ascii_case`, `is_git_dir_name`, `path_has_ext_ignore_ascii_case`).
+  H19. Kotlin production code must NOT call `isXIncludeAware` or `setXIncludeAware(...)` on Android XML
+       parsers (Android Harmony `DocumentBuilderFactoryImpl` / `SAXParserFactoryImpl` throws
+       `UnsupportedOperationException` at runtime even though Desktop JVM tests pass).
 """
 
 from __future__ import annotations
@@ -104,6 +107,7 @@ RS_RAW_LOCAL_MEDIA_ALLOWLIST = {
 KT_SHOULD_OVERRIDE_URL_RE = re.compile(r"\boverride\s+fun\s+shouldOverrideUrlLoading\s*\([^)]*\)\s*:\s*Boolean\s*\{")
 KT_BLOCKING_DNS_RE = re.compile(r"\b(?:WebGrabSsrfGuard\.checkUrl|InetAddress\.getAllByName)\s*\(")
 KT_DELETE_RECURSIVELY_RE = re.compile(r"\.deleteRecursively\s*\(\s*\)")
+KT_ANDROID_XINCLUDE_RE = re.compile(r"\b(?:isXIncludeAware|setXIncludeAware)\b")
 
 
 def _find_matching_brace(text: str, open_pos: int) -> int:
@@ -797,6 +801,18 @@ def _check_rust_case_sensitivity_boundaries(root: Path, errors: list[str]) -> No
                 )
 
 
+def _check_kotlin_android_xinclude(rel: str, text: str, errors: list[str]) -> None:
+    lines = text.splitlines()
+    for m in KT_ANDROID_XINCLUDE_RE.finditer(text):
+        ln = text[: m.start()].count("\n") + 1
+        line = lines[ln - 1]
+        if line.lstrip().startswith("//") or line.lstrip().startswith("*"):
+            continue
+        errors.append(
+            f"hygieneGate[H19]: {rel}:{ln} 禁止在 Android Kotlin 生产代码调用 `{m.group(0)}`（Android 内置 Harmony XML 解析器必抛 UnsupportedOperationException；请改用前置词法拦截 XInclude 命名空间）"
+        )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
     for p in _iter_prod_kotlin(root):
@@ -811,6 +827,7 @@ def run_hygiene_gate(root: Path) -> list[str]:
         _check_kotlin_thread_double_start(rel, text, errors)
         _check_webview_override_blocking_dns(rel, text, errors)
         _check_kotlin_delete_recursively(rel, text, errors)
+        _check_kotlin_android_xinclude(rel, text, errors)
     _check_rust_stderr_null(root, errors)
     _check_rust_temp_dir_and_zero_clamp(root, errors)
     _check_rust_reqwest_client_new(root, errors)
