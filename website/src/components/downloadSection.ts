@@ -6,15 +6,8 @@ import {
   formatBytes,
   formatDate,
 } from "../data/fallbackReleases";
+import { bindCopyShaButtons, escapeHtml } from "../lib/manifest";
 import { icons } from "./icons";
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 const PLATFORM_COPY: Record<
   ReleasePlatform,
@@ -161,31 +154,16 @@ export function renderDownloadSection(
     listEl.innerHTML = cards.join("");
   }
 
-  listEl.querySelectorAll<HTMLButtonElement>("[data-copy-sha]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const sha = btn.dataset.copySha || "";
-      if (!sha) return;
-      try {
-        await navigator.clipboard.writeText(sha);
-        btn.classList.add("is-copied");
-        btn.innerHTML = `${icons.check}<span>已复制</span>`;
-        window.setTimeout(() => {
-          btn.classList.remove("is-copied");
-          btn.innerHTML = `${icons.copy}<span>复制校验值</span>`;
-        }, 1800);
-      } catch (error) {
-        console.warn("无法访问剪贴板:", error);
-        window.prompt("请手动复制 SHA-256 校验值：", sha);
-      }
-    });
-  });
+  bindCopyShaButtons(listEl);
 
   const updated = formatDate(manifest.updatedAt);
   metaStripEl.innerHTML = `
     <span>最近发布于 ${updated}</span>
     <span aria-hidden="true">·</span>
-    <span>支持 Range 断点续传</span>
+    <a href="/changelog">更新日志与历史归档</a>
     <span aria-hidden="true">·</span>
-    <a href="/api/releases.json" target="_blank" rel="noopener">查看完整 releases.json</a>
+    <a href="/guide">使用与配置指南</a>
+    <span aria-hidden="true">·</span>
+    <a href="/api/releases.json" target="_blank" rel="noopener">releases.json</a>
   `;
 }

@@ -21,14 +21,27 @@ pnpm.cmd test
 
 # 预览发布清单但不上传
 .\scripts\publish-release.ps1 -DryRun
+
+# 查询近 30 天匿名下载统计（Cloudflare D1）
+.\scripts\check-stats.ps1
+.\scripts\check-stats.ps1 -Days 7
 ```
+
+## 页面结构
+
+- `/` — 产品首页与最新版下载中心
+- `/guide` — 快速上手、API Key 加密配置、多端互联与排查指南
+- `/changelog` — 最新版更新摘要、历史版本归档回退下载与 SHA-256 校验
+- `/privacy` — 本地优先隐私与数据安全声明
+- `/404.html` — 自定义 404 引导页
 
 ## 凭证与安全约定
 
 - 发版密钥保存在本地 `website/.env.local`（`MIO_RELEASE_TOKEN=...`），已在根 `.gitignore` 忽略，**严禁提交入库**。
 - 服务端对应保存在 Cloudflare Worker Secret `RELEASE_PUBLISH_TOKEN`，采用 SHA-256 + 常量时间比较验签，并由 R2 服务端校验 `X-Expected-Sha256`。
-- 公开下载接口：
-  - `GET /api/releases.json` — 最新版本清单（客户端自动更新可直接消费）
+- 公开接口与下载路由：
+  - `GET /api/releases.json` — 最新版本清单与历史归档（支持跨域 CORS，供客户端「检查更新」直接读取）
   - `GET /download/latest/android` — 302 跳转至最新 Android APK
   - `GET /download/latest/windows` — 302 跳转至最新 Windows 便携版 ZIP
-  - `GET /download/files/<key>` — R2 流式直出（支持 `Range` 断点续传与 `ETag`）
+  - `GET /download/files/<key>` — R2 流式直出（支持 `Range` 断点续传、`ETag` 与 D1 匿名计数）
+  - `GET /api/stats?days=30` — 需 Bearer 鉴权的聚合下载统计（不采集 IP / Cookie）

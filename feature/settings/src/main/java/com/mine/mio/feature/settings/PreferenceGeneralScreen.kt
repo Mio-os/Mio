@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.feature.settings.component.AppUpdateCard
 import com.mine.mio.feature.settings.component.preferenceSwitch
 import org.koin.androidx.compose.koinViewModel
 
@@ -56,6 +57,7 @@ private fun PreferenceGeneralScreenContent(
                 onLiveUpdateNotificationToggle,
             )
         }
+        AppUpdateCard()
     }
 }
 

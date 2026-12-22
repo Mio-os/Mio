@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>使用指南 — Mio</title>
+    <meta
+      name="description"
+      content="Mio 3 分钟上手指南：Windows 绿色便携版与 Android 安装升级、API Key 本地加密配置、局域网多端节点互联与常见问题排查。"
+    />
+    <meta name="theme-color" content="#050507" />
+    <meta property="og:title" content="使用指南 — Mio" />
+    <meta
+      property="og:description"
+      content="安装升级、本地加密 API Key、手机与电脑局域网互联以及数据备份全流程指引。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mio.minestars.cn/guide/" />
+    <meta property="og:image" content="https://mio.minestars.cn/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="icon" type="image/png" sizes="128x128" href="/favicon.png?v=2" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">跳至主要内容</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="/" aria-label="返回 Mio 首页">
+          <img class="brand-mark" src="/mio-mark.svg" alt="" width="28" height="28" />
+          <span class="brand-name">Mio</span>
+        </a>
+
+        <nav class="site-nav" aria-label="主导航">
+          <a href="/#features">核心特性</a>
+          <a href="/guide" class="is-active" aria-current="page">使用指南</a>
+          <a href="/changelog">更新日志</a>
+          <a href="/#download">下载中心</a>
+        </nav>
+
+        <div class="header-actions">
+          <a class="header-cta" href="/#download">获取安装包</a>
+        </div>
+      </div>
+    </header>
+
+    <nav class="mobile-subnav" aria-label="页面切换">
+      <div class="container mobile-subnav-inner">
+        <a href="/">首页</a>
+        <a href="/guide" class="is-active" aria-current="page">使用指南</a>
+        <a href="/changelog">更新日志</a>
+        <a href="/privacy">隐私与安全</a>
+      </div>
+    </nav>
+
+    <main id="main-content">
+      <section class="page-hero">
+        <div class="container">
+          <div class="page-kicker">QUICK START · GUIDE</div>
+          <h1 class="page-hero-title">3 分钟上手 Mio</h1>
+          <p class="page-hero-lead">
+            无需注册账号，也不需要配置复杂运行环境。按以下四步即可完成安装、填入自有模型密钥并打通手机与电脑之间的本地真核。
+          </p>
+        </div>
+      </section>
+
+      <section class="page-body">
+        <div class="container guide-layout">
+          <aside class="guide-toc" aria-label="目录导航">
+            <p class="guide-toc-title">目录</p>
+            <a href="#install" class="is-active">01 安装与无损升级</a>
+            <a href="#provider">02 模型与密钥配置</a>
+            <a href="#nodes">03 多端节点互联</a>
+            <a href="#sandbox">04 沙箱审批与备份</a>
+            <a href="#faq">05 常见问题排查</a>
+          </aside>
+
+          <div class="guide-articles">
+            <article id="install" class="doc-card">
+              <div class="doc-card-head">
+                <span class="doc-step-num">01</span>
+                <h2>安装与无损覆盖升级</h2>
+              </div>
+              <p>
+                Mio 提供 Windows 绿色便携版与 Android 客户端，均内置完整的 Rust 本地真核，下载后无需安装任何运行库即可直接使用。
+              </p>
+              <div class="doc-split">
+                <div class="doc-subbox">
+                  <h3>Windows 绿色便携版</h3>
+                  <ul class="doc-list">
+                    <li>下载 <code class="inline-code">Mio-Portable-*-win-x64.zip</code>，解压到任意可写目录（建议如 <code class="inline-code">D:\Apps\Mio</code>，避免放进受保护的系统盘 Program Files）。</li>
+                    <li>双击 <code class="inline-code">Mio.exe</code> 启动，桌面壳会自动拉起同目录的 <code class="inline-code">mio-server-rs.exe</code>。</li>
+                    <li><strong>升级新版</strong>：先退出 Mio，将新压缩包内的可执行文件覆盖旧目录即可，同级 <code class="inline-code">data\</code> 文件夹会完整保留。</li>
+                  </ul>
+                </div>
+                <div class="doc-subbox">
+                  <h3>Android 客户端</h3>
+                  <ul class="doc-list">
+                    <li>下载 <code class="inline-code">Mio-*-arm64.apk</code>，点击安装；首次安装请在系统弹窗中允许浏览器「安装未知应用」。</li>
+                    <li>内置 <code class="inline-code">libmio_ffi.so</code> 本地引擎，启动即运行，无需额外安装服务端组件。</li>
+                    <li><strong>升级新版</strong>：直接下载新版 APK 覆盖安装，所有会话、本地知识库与加密密钥均不会丢失。</li>
+                  </ul>
+                </div>
+              </div>
+              <div class="doc-callout">
+                <strong>校验安装包完整性</strong>：Windows 下可在终端执行
+                <code class="inline-code">certutil -hashfile Mio-Portable-*-win-x64.zip SHA256</code>，并与<a href="/#download">下载页</a>或<a href="/changelog">更新日志</a>中的 SHA-256 摘要逐字核对。
+              </div>
+            </article>
+
+            <article id="provider" class="doc-card">
+              <div class="doc-card-head">
+                <span class="doc-step-num">02</span>
+                <h2>配置模型服务商与 API Key</h2>
+              </div>
+              <p>
+                Mio 采用直连模型接口的架构，你的密钥与对话内容不会经过任何官方中转服务器。
+              </p>
+              <ul class="doc-list">
+                <li>打开应用，进入 <strong>设置 → 模型与提供商</strong>，点击新增或编辑服务商。</li>
+                <li>支持主流模型接口：OpenAI 兼容接口（含各类兼容网关）、Anthropic、Gemini，以及本机或局域网内的 <strong>Ollama / LM Studio</strong> 本地模型。</li>
+                <li>填入接口地址（Base URL）与 API Key 后点击「测试连接」，拉取可用模型列表并设为默认模型。</li>
+                <li><strong>本地加密存储</strong>：所有 API Key 写入本地前均经过 <code class="inline-code">AES-256-GCM</code> 加密，并结合操作系统原生密钥保管能力保护。</li>
+              </ul>
+            </article>
+
+            <article id="nodes" class="doc-card">
+              <div class="doc-card-head">
+                <span class="doc-step-num">03</span>
+                <h2>手机与电脑局域网节点互联</h2>
+              </div>
+              <p>
+                Android、Windows 与自有 Linux 服务器运行着同一套 <code class="inline-code">/api/v1/*</code> 协议。你可以在手机上直接调用电脑里的开发工具与本地文件，也可以在电脑大屏上整理手机节点中的对话与笔记。
+              </p>
+              <ul class="doc-list">
+                <li><strong>开启被控端接入</strong>：在电脑或手机的 <strong>设置 → 本机节点</strong> 中开启局域网访问，记录显示的局域网地址（例如 <code class="inline-code">http://192.168.1.24:8765</code>）与配对令牌。</li>
+                <li><strong>在另一端添加节点</strong>：打开另一台设备的 <strong>节点管理 → 添加节点</strong>，填入地址与令牌即可完成连接。</li>
+                <li><strong>动态能力适配</strong>：切换到某台节点后，界面会自动读取该节点的 <code class="inline-code">nodeCapabilities</code>，只展示当前目标设备真正支持的工具与面板。</li>
+                <li><strong>多节点数据隔离</strong>：每个节点的会话缓存与实时事件流按 <code class="inline-code">nodeId</code> 独立隔离，切换设备不会串数据。</li>
+              </ul>
+            </article>
+
+            <article id="sandbox" class="doc-card">
+              <div class="doc-card-head">
+                <span class="doc-step-num">04</span>
+                <h2>原生沙箱、两步审批与本地备份</h2>
+              </div>
+              <p>
+                当 Mio 调用内置工具读写文件或执行命令时，所有动作均受操作系统级边界与人工审批约束。
+              </p>
+              <ul class="doc-list">
+                <li><strong>系统级隔离</strong>：Windows 默认使用 AppContainer 与受限工作区，Android 在隔离的 PRoot 环境中执行，Linux 支持 Landlock / Bubblewrap 沙箱。</li>
+                <li><strong>高危命令两步审批</strong>：涉及删除文件、改动系统设置或超出工作区边界的操作会自动挂起，必须经你手动确认才会放行。</li>
+                <li><strong>本地三库与备份迁移</strong>：本机核心数据分存在 <code class="inline-code">mio.db</code>（对话与配置）、<code class="inline-code">knowledge.db</code>（知识库索引）与 <code class="inline-code">memory.db</code>（长期记忆）。Windows 可直接复制便携目录的 <code class="inline-code">data\</code> 备份，或通过应用内 <strong>设置 → 备份与迁移</strong> 一键导出归档。</li>
+              </ul>
+            </article>
+
+            <article id="faq" class="doc-card">
+              <div class="doc-card-head">
+                <span class="doc-step-num">05</span>
+                <h2>常见问题排查</h2>
+              </div>
+              <div class="faq-list">
+                <details class="faq-item">
+                  <summary>Windows 双击 Mio.exe 时弹出「Windows 已保护你的电脑」怎么办？</summary>
+                  <p>
+                    早期测试版便携包暂未购买商业 EV 代码签名证书，SmartScreen 会对陌生可执行文件弹出常规提醒。请先通过官网 SHA-256 核对下载文件一致，再在弹窗点击「更多信息 → 仍要运行」即可。
+                  </p>
+                </details>
+                <details class="faq-item">
+                  <summary>手机添加电脑节点后一直连接超时？</summary>
+                  <p>
+                    请确认手机与电脑连接在同一个 Wi-Fi / 局域网段（未开启路由器「AP 隔离」），并检查 Windows Defender 防火墙是否已放行 <code class="inline-code">mio-server-rs.exe</code> 的专用网络入站连接。
+                  </p>
+                </details>
+                <details class="faq-item">
+                  <summary>如何第一时间知道有新版本发布？</summary>
+                  <p>
+                    在 Windows 桌面端或 Android 客户端打开 <strong>设置 → 通用设置 → 版本与更新</strong>，点击「检查更新」即可直连官网清单比对版本，并一键直达新版下载。更新过程不会上传任何本地隐私信息。
+                  </p>
+                </details>
+                <details class="faq-item">
+                  <summary>覆盖升级后觉得新版不习惯，可以回退旧版吗？</summary>
+                  <p>
+                    可以。请先备份当前数据目录，再前往<a href="/changelog">更新日志</a>页面下载对应历史版本归档包（所有已发布的历史包均保留完整直链与 SHA-256 校验值）。
+                  </p>
+                </details>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img class="brand-mark brand-mark-sm" src="/mio-mark.svg" alt="" width="20" height="20" />
+          <span>Mio · 本地优先个人 AI Agent</span>
+        </div>
+        <div class="footer-links">
+          <a href="/">官网首页</a>
+          <a href="/changelog">更新日志</a>
+          <a href="/privacy">隐私与安全</a>
+          <a href="/api/releases.json" target="_blank" rel="noopener">版本清单</a>
+          <a href="/api/health" target="_blank" rel="noopener">服务状态</a>
+          <span class="footer-domain">mio.minestars.cn</span>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/pages/guide.ts"></script>
+  </body>
+</html>

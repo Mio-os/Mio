@@ -1,3 +1,4 @@
+import { inferArtifactMetaFromKey, recordDownload } from "./statsApi";
 import {
   MANIFEST_OBJECT_KEY,
   type ReleaseManifest,
@@ -101,6 +102,7 @@ async function streamObjectFromR2(
   request: Request,
   env: WorkerEnv,
   objectKey: string,
+  ctx?: ExecutionContext,
 ): Promise<Response> {
   if (!isValidObjectKey(objectKey) || objectKey === MANIFEST_OBJECT_KEY) {
     return jsonResponse({ error: "BAD_REQUEST", message: "非法的下载路径" }, 400);
@@ -152,6 +154,19 @@ async function streamObjectFromR2(
     return jsonResponse({ error: "NOT_FOUND", message: "安装包读取失败" }, 404);
   }
 
+  // 仅统计真实下载起始请求（忽略 HEAD 与中段断点续传分片），零延迟异步入库
+  if (!parsedRange || parsedRange.offset === 0) {
+    const meta = inferArtifactMetaFromKey(objectKey);
+    if (meta) {
+      const task = recordDownload(env, meta.platform, meta.version);
+      if (ctx) {
+        ctx.waitUntil(task);
+      } else {
+        await task;
+      }
+    }
+  }
+
   if (parsedRange) {
     headers.set("Content-Length", String(parsedRange.length));
     headers.set("Content-Range", `bytes ${parsedRange.offset}-${parsedRange.end}/${head.size}`);
@@ -166,6 +181,7 @@ export async function handleDownloadRequest(
   request: Request,
   env: WorkerEnv,
   url: URL,
+  ctx?: ExecutionContext,
 ): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return jsonResponse({ error: "METHOD_NOT_ALLOWED", message: "仅支持 GET/HEAD 下载" }, 405);
@@ -181,7 +197,7 @@ export async function handleDownloadRequest(
   const filesPrefix = "/download/files/";
   if (url.pathname.startsWith(filesPrefix)) {
     const rawKey = decodeURIComponent(url.pathname.slice(filesPrefix.length));
-    return streamObjectFromR2(request, env, rawKey);
+    return streamObjectFromR2(request, env, rawKey, ctx);
   }
 
   return jsonResponse({ error: "NOT_FOUND", message: "未找到对应下载入口" }, 404);

@@ -18,6 +18,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildNextHistory } from "./release-history.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const WEBSITE_DIR = path.resolve(SCRIPT_DIR, "..");
@@ -254,8 +255,8 @@ async function main() {
   }
 
   const commit = readGitShortCommit();
-  const existing = (opts.androidOnly || opts.windowsOnly) ? await fetchExistingManifest(opts.siteUrl) : null;
-  const artifacts = { ...(existing?.artifacts || {}) };
+  const existing = await fetchExistingManifest(opts.siteUrl);
+  const artifacts = (opts.androidOnly || opts.windowsOnly) ? { ...(existing?.artifacts || {}) } : {};
 
   const uploads = [];
   if (wantAndroid) {
@@ -322,12 +323,14 @@ async function main() {
     "本地 FTS5 + 向量混合知识库、因果长期记忆与 162K 三层上下文漏斗，全部数据本地加密留存",
   ];
 
+  const history = buildNextHistory(existing, artifacts);
   const manifest = {
     schemaVersion: 1,
     updatedAt: new Date().toISOString(),
     channel: opts.channel === "stable" ? "stable" : "beta",
     highlights: opts.notes.length > 0 ? opts.notes : existing?.highlights?.length ? existing.highlights : defaultHighlights,
     artifacts,
+    history,
   };
 
   if (opts.dryRun) {

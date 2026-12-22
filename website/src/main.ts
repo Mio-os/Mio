@@ -8,28 +8,7 @@ import { mountBentoGrid, mountSyncColumns } from "./components/bentoSection";
 import { renderDownloadSection, renderHeroDownloadControls } from "./components/downloadSection";
 import { mountGalleryStage } from "./components/galleryStage";
 import { FALLBACK_MANIFEST, type ReleaseManifest } from "./data/fallbackReleases";
-
-async function fetchLiveManifest(): Promise<ReleaseManifest | null> {
-  try {
-    const res = await fetch("/api/releases.json", {
-      headers: { Accept: "application/json" },
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as ReleaseManifest;
-    if (
-      data &&
-      data.schemaVersion === 1 &&
-      data.artifacts &&
-      Object.keys(data.artifacts).length > 0
-    ) {
-      return data;
-    }
-    return null;
-  } catch (error) {
-    console.warn("拉取实时版本清单失败，使用内嵌版本信息:", error);
-    return null;
-  }
-}
+import { fetchLiveManifest } from "./lib/manifest";
 
 function bootstrap(): void {
   const stageEl = document.getElementById("node-showcase");

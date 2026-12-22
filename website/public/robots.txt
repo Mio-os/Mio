@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/publish/
+Disallow: /api/stats
+
+Sitemap: https://mio.minestars.cn/sitemap.xml

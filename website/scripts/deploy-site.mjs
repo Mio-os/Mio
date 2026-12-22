@@ -16,6 +16,7 @@ const WEBSITE_DIR = path.resolve(SCRIPT_DIR, "..");
 const DIST_DIR = path.join(WEBSITE_DIR, "dist");
 const WORKER_NAME = "mio-website";
 const R2_BUCKET_NAME = "mio-releases";
+const D1_STATS_DATABASE_ID = "4b7a0465-579f-4101-bcc8-21c901715145";
 
 function walkFiles(dir, baseDir = dir) {
   const out = [];
@@ -123,12 +124,13 @@ async function main() {
     bindings: [
       { type: "assets", name: "ASSETS" },
       { type: "r2_bucket", name: "RELEASES_BUCKET", bucket_name: R2_BUCKET_NAME },
+      { type: "d1", name: "STATS_DB", id: D1_STATS_DATABASE_ID },
     ],
     assets: {
       jwt: completionJwt,
       config: {
         html_handling: "auto-trailing-slash",
-        not_found_handling: "none",
+        not_found_handling: "404-page",
         run_worker_first: ["/api/*", "/download/*"],
         _headers: staticHeaders,
       },
