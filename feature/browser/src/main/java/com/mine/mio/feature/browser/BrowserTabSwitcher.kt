@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mine.mio.core.browser.BrowserTabInfo
 import com.mine.mio.core.browser.BrowserTabPreview
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -253,14 +254,13 @@ internal fun TabFaviconBadge(favicon: Bitmap?, host: String, modifier: Modifier 
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val initial = host.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
                 if (initial != null) {
                     Text(
                         text = initial.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        style = compactBadgeTextStyle(10.sp, MaterialTheme.colorScheme.primary),
+                        maxLines = 1,
                     )
                 } else {
                     Icon(

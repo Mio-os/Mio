@@ -36,17 +36,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.browser.BrowserPanelState
@@ -367,18 +373,38 @@ private fun ChromeTabCountButton(count: Int, selected: Boolean, onClick: () -> U
             },
             border = BorderStroke(TabBadgeBorder, tint),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = if (count > 99) ":D" else count.toString(),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = tint,
+                    style = compactBadgeTextStyle(
+                        fontSize = if (count >= 10) 10.sp else 11.sp,
+                        color = tint,
+                    ),
                     maxLines = 1,
                 )
             }
         }
     }
 }
+
+/**
+ * 紧凑徽标文字样式（如 Chrome 标签计数方框 `[N]`、站点首字母圆标）：
+ * 显式锁定 `lineHeight = fontSize`、`includeFontPadding = false` 与双端裁剪居中，
+ * 防止继承默认 `bodyLarge(24.sp)` 行高把数字压贴到小框底部。
+ */
+internal fun compactBadgeTextStyle(fontSize: TextUnit, color: Color): TextStyle = TextStyle(
+    color = color,
+    fontSize = fontSize,
+    lineHeight = fontSize,
+    fontWeight = FontWeight.Bold,
+    textAlign = TextAlign.Center,
+    fontFeatureSettings = "tnum",
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.Both,
+    ),
+)
 
 /** 将完整 URL 格式化为精简的域名与路径（无协议头、无 `www.`、无查询串），纯 JVM 实现便于单测。 */
 internal fun formatDisplayAddress(url: String): String {

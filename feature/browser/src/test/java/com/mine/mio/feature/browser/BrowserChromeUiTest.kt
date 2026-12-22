@@ -1,6 +1,10 @@
 package com.mine.mio.feature.browser
 
 import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import com.mine.mio.core.browser.BrowserStatus
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -88,5 +92,15 @@ class BrowserChromeUiTest {
 
         state.togglePage(BrowserWindowPage.Tabs)
         assertEquals(BrowserWindowPage.Web, state.page)
+    }
+
+    @Test fun `紧凑徽标文字样式显式锁定行高等于字号并关闭字体留白以保绝对上下左右居中`() {
+        val style = compactBadgeTextStyle(11.sp, Color.Black)
+        assertEquals(11.sp, style.fontSize)
+        assertEquals(11.sp, style.lineHeight)
+        assertEquals(TextAlign.Center, style.textAlign)
+        assertEquals(false, style.platformStyle?.paragraphStyle?.includeFontPadding)
+        assertEquals(LineHeightStyle.Alignment.Center, style.lineHeightStyle?.alignment)
+        assertEquals(LineHeightStyle.Trim.Both, style.lineHeightStyle?.trim)
     }
 }

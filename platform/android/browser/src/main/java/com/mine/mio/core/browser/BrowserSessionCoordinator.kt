@@ -25,6 +25,7 @@ internal class BrowserSessionCoordinator(
     var picking = false
     var numbers = false
     var manual = false
+    var userOpened = false
     var selection: BrowserSelection? = null
     private var selectionSequence = 0L
     var revealSequence = 0L
@@ -42,7 +43,7 @@ internal class BrowserSessionCoordinator(
         tabs.clear()
         activeTabId = null
         ownerSessionId = null
-        picking = false; numbers = false; manual = false; selection = null
+        picking = false; numbers = false; manual = false; userOpened = false; selection = null
         mutableState.value = null
     }
 

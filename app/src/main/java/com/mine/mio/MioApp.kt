@@ -222,6 +222,8 @@ class MioApp : Application() {
         val decision = decideTrimMemoryAction(level)
         if (decision.clearUiCaches) {
             runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
+        }
+        if (decision.releaseIdleAiBrowser) {
             runCatching {
                 GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.browser.BrowserSession>()?.closeIfIdle()
             }
@@ -238,6 +240,7 @@ class MioApp : Application() {
 
     internal data class TrimMemoryDecision(
         val clearUiCaches: Boolean,
+        val releaseIdleAiBrowser: Boolean,
         val rustAggressive: Boolean?,
     )
 
@@ -277,13 +280,20 @@ class MioApp : Application() {
         internal fun decideTrimMemoryAction(level: Int): TrimMemoryDecision {
             val clearUi = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
                 level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+            // 浏览器标签页属用户有状态页面而非可重建图片缓存：绝不在常规切后台（UI_HIDDEN/BACKGROUND/MODERATE）销毁，
+            // 仅在系统即将 OOM 强杀的 TRIM_MEMORY_COMPLETE 时才尝试回收无人工交互的闲置 AI 浏览器。
+            val releaseBrowser = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE
             val rustAggressive = when {
                 level < android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> null
                 level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
                     level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE -> true
                 else -> false
             }
-            return TrimMemoryDecision(clearUiCaches = clearUi, rustAggressive = rustAggressive)
+            return TrimMemoryDecision(
+                clearUiCaches = clearUi,
+                releaseIdleAiBrowser = releaseBrowser,
+                rustAggressive = rustAggressive,
+            )
         }
     }
 }

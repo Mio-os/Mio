@@ -34,10 +34,10 @@ class BrowserSession {
     fun close() = core.release()
 
     /**
-     * 后台低内存回收专用：仅在无工具占用、非人工接管且主界面不在前台时释放 WebView 内存，避免误杀后台 `browser_*` 任务。
+     * 极端低内存回收专用：仅在无工具占用、非人工接管、非用户主动交互且主界面不在前台时释放纯 AI 遗留 WebView。
      */
     fun closeIfIdle(): Boolean {
-        if (operations.isLocked || core.manual || core.foreground || core.tabs.isEmpty()) return false
+        if (operations.isLocked || core.manual || core.userOpened || core.foreground || core.tabs.isEmpty()) return false
         core.release()
         return true
     }
@@ -81,6 +81,7 @@ class BrowserSession {
 
     fun openManual(sessionId: String = "", rawUrl: String = "") {
         val owner = core.activity ?: return
+        core.userOpened = true
         if (sessionId.isNotBlank()) core.ownerSessionId = sessionId
         val targetUrl = resolveAddressInput(rawUrl).orEmpty()
         core.revealSequence++
@@ -98,6 +99,7 @@ class BrowserSession {
     fun navigateUser(rawInput: String) {
         val targetUrl = resolveAddressInput(rawInput) ?: return
         val owner = core.activity ?: return
+        core.userOpened = true
         val tab = core.activeTab() ?: core.createTab(owner, targetUrl).also(core::activateTab)
         val view = tab.view ?: createBrowserView(owner, core.navigation, tab.desktopMode).also { created ->
             tab.view = created
@@ -142,6 +144,7 @@ class BrowserSession {
 
     fun newTabUser(rawUrl: String = "") {
         val owner = core.activity ?: return
+        core.userOpened = true
         val targetUrl = resolveAddressInput(rawUrl).orEmpty()
         val tab = core.createTab(owner, targetUrl)
         core.activateTab(tab)
@@ -149,6 +152,7 @@ class BrowserSession {
     }
 
     fun switchTabUser(tabId: String) {
+        core.userOpened = true
         if (core.activeTabId == tabId) return
         val target = core.tabs.firstOrNull { it.id == tabId } ?: return
         core.activateTab(target)

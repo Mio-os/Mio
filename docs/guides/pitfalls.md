@@ -1,6 +1,6 @@
 # 踩坑与同类防呆手册（Pitfalls & Failure Patterns）
 
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：全仓（Rust / Android / Desktop）
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：全仓（Rust / Android / Desktop）
 
 本手册按**错因家族**归档 Mio 真实踩过的缺陷及同源变体，是 [标准开发与质量工程手册](engineering-standards.md) 的活体防呆账本。
 
@@ -418,3 +418,8 @@
   - **同类变体**：调用 `/workers/assets/upload?base64=true` 时用 `form.append(hash, base64String)` 纯文本字段而非带 `{ type: mime }` 的 `Blob`，Cloudflare 边缘回源全站返回无 `Content-Type` 响应导致浏览器严格 MIME 检查拒绝加载 `<script type="module">` 与 CSS；更隐蔽的是修复后若仍用纯内容哈希，Cloudflare 静态去重账本会继续命中旧无 MIME 缓存，且 `run_worker_first` 放行静态路径时绕过 Worker 安全头代码。
   - **硬禁令**：直传 Workers Static Assets 一律通过 `new Blob([b64], { type: mimeFor(path) })` 显式携带分片 `Content-Type`，资产去重哈希必须将 `mime` 纳入计算（`sha256(b64 + ":" + mime).slice(0, 32)`），并在 `assets.config._headers` 中声明静态安全头与 `/assets/*` 不可变缓存；上线后必核验 `/`、`.js`、`.css` 的真实 `Content-Type` 与首屏渲染。
   - **机械锁点**：[deploy-utils.mjs](../../website/scripts/deploy-utils.mjs) · [deploy-site.mjs](../../website/scripts/deploy-site.mjs) · [deployUtils.test.ts](../../website/tests/deployUtils.test.ts)
+
+- **Android `TRIM_MEMORY_UI_HIDDEN` 切后台误杀用户浏览器标签 + Compose 紧凑徽标 `Text(fontSize)` 继承 `24.sp` 默认行高致数字贴底**
+  - **同类变体**：(1) `MioApp.onTrimMemory` 将普通退后台通知 `TRIM_MEMORY_UI_HIDDEN(20)` 与可重建图片缓存（Coil `memoryCache`）混为一谈直接调 `BrowserSession.closeIfIdle()`，而用户主动打开的浏览器（`openManual`）`manual == false`，导致切到任意其他 App 100% 清空浏览器、上滑多任务悬停稍久即清空；(2) `ChromeTabCountButton`（`20.dp` 方框）与 `TabFaviconBadge`（`18.dp` 圆标）仅覆盖 `fontSize = 11.sp` 未设 `lineHeight` 与 `includeFontPadding = false`，继承 `bodyLarge` `24.sp` 行高把数字压贴到方框底边。
+  - **硬禁令**：`MioApp.decideTrimMemoryAction` 必须将可重建无状态缓存（`clearUiCaches`）与有状态浏览器回收（`releaseIdleAiBrowser`，仅 `>= TRIM_MEMORY_COMPLETE`）解耦，`BrowserSession` 须记录 `userOpened` 保护用户主动交互过的标签页永不被 `closeIfIdle` 销毁（退后台只经 `BrowserPauseGate` 暂停省电）；Compose 紧凑徽标（≤24dp）内的 `Text` 统一走 `compactBadgeTextStyle` 显式锁定 `lineHeight = fontSize`、`includeFontPadding = false` 与 `LineHeightStyle(Center, Trim.Both)`。
+  - **机械锁点**：[MioApp.kt](../../app/src/main/java/com/mine/mio/MioApp.kt) · [MioAppTrimMemoryTest.kt](../../app/src/test/java/com/mine/mio/MioAppTrimMemoryTest.kt) · [BrowserSession.kt](../../platform/android/browser/src/main/java/com/mine/mio/core/browser/BrowserSession.kt) · [BrowserSessionCloseIdleTest.kt](../../platform/android/browser/src/test/java/com/mine/mio/core/browser/BrowserSessionCloseIdleTest.kt) · [BrowserChromeToolbar.kt](../../feature/browser/src/main/java/com/mine/mio/feature/browser/BrowserChromeToolbar.kt) · [BrowserChromeUiTest.kt](../../feature/browser/src/test/java/com/mine/mio/feature/browser/BrowserChromeUiTest.kt)

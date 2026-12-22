@@ -18,7 +18,7 @@ internal object BrowserWindowDimens {
     val omniboxHeight = 38.dp
     val omniboxCorner = 19.dp
     val progressHeight = 2.dp
-    val tabBadgeSize = 19.dp
+    val tabBadgeSize = 20.dp
     val tabBadgeCorner = 5.dp
     val overflowMenuWidth = 256.dp
     val overflowMenuCorner = 16.dp
