@@ -1,6 +1,13 @@
 import { handlePublishRequest } from "./publishApi";
 import { handleDownloadRequest, readManifest } from "./r2Download";
+import { handleStatsRequest } from "./statsApi";
 import { type WorkerEnv, jsonResponse } from "./types";
+
+const PUBLIC_API_CORS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+  "Access-Control-Allow-Headers": "Accept, Content-Type",
+};
 
 function withSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
@@ -16,18 +23,28 @@ function withSecurityHeaders(response: Response): Response {
 }
 
 export default {
-  async fetch(request: Request, env: WorkerEnv): Promise<Response> {
+  async fetch(request: Request, env: WorkerEnv, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/api/health") {
-        return jsonResponse({
-          ok: true,
-          service: "mio-website",
-          timestamp: new Date().toISOString(),
-        });
+        if (request.method === "OPTIONS") {
+          return new Response(null, { status: 204, headers: PUBLIC_API_CORS });
+        }
+        return jsonResponse(
+          {
+            ok: true,
+            service: "mio-website",
+            timestamp: new Date().toISOString(),
+          },
+          200,
+          PUBLIC_API_CORS,
+        );
       }
 
       if (url.pathname === "/api/releases.json") {
+        if (request.method === "OPTIONS") {
+          return new Response(null, { status: 204, headers: PUBLIC_API_CORS });
+        }
         if (request.method !== "GET" && request.method !== "HEAD") {
           return jsonResponse({ error: "METHOD_NOT_ALLOWED", message: "仅支持 GET/HEAD" }, 405);
         }
@@ -40,18 +57,24 @@ export default {
               channel: "beta",
               highlights: [],
               artifacts: {},
+              history: [],
             },
             200,
-            { "Cache-Control": "public, max-age=30" },
+            { ...PUBLIC_API_CORS, "Cache-Control": "public, max-age=30" },
           );
         }
         return jsonResponse(manifest, 200, {
+          ...PUBLIC_API_CORS,
           "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
         });
       }
 
+      if (url.pathname === "/api/stats") {
+        return handleStatsRequest(request, env, url);
+      }
+
       if (url.pathname.startsWith("/download/")) {
-        return handleDownloadRequest(request, env, url);
+        return handleDownloadRequest(request, env, url, ctx);
       }
 
       if (url.pathname.startsWith("/api/publish/")) {

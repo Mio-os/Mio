@@ -15,12 +15,21 @@ export interface ReleaseArtifact {
   downloadPath: string;
 }
 
+export interface ReleaseHistoryEntry {
+  id: string;
+  publishedAt: string;
+  channel: "beta" | "stable";
+  highlights: string[];
+  artifacts: Partial<Record<ReleasePlatform, ReleaseArtifact>>;
+}
+
 export interface ReleaseManifest {
   schemaVersion: 1;
   updatedAt: string;
   channel: "beta" | "stable";
   highlights: string[];
   artifacts: Partial<Record<ReleasePlatform, ReleaseArtifact>>;
+  history?: ReleaseHistoryEntry[];
 }
 
 export const FALLBACK_MANIFEST: ReleaseManifest = {

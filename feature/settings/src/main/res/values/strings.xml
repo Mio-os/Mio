@@ -451,4 +451,20 @@
     <string name="settings_background_opacity">背景不透明度</string>
     <string name="settings_background_remove_title">删除背景图</string>
     <string name="settings_background_remove_confirm">确定删除这张背景图吗？</string>
+    <string name="settings_sub_app_update">版本与更新</string>
+    <string name="settings_item_app_version">当前版本 v%1$s</string>
+    <string name="settings_item_check_update">检查更新</string>
+    <string name="settings_item_checking_update">检查中…</string>
+    <string name="settings_update_privacy_hint">当前 v%1$s · 仅只读拉取官网清单并在本地比对，不上传设备信息</string>
+    <string name="settings_update_available_desc">发现新版本 v%1$s · %2$s · 发布于 %3$s</string>
+    <string name="settings_update_latest_desc">已是最新版本（v%1$s · 发布于 %2$s）</string>
+    <string name="settings_update_download_new">前往浏览器下载新版 APK</string>
+    <string name="settings_update_redownload">重新下载当前版本 APK</string>
+    <string name="settings_update_sha_title">复制安装包 SHA-256 校验值</string>
+    <string name="settings_update_sha_copied">已复制 SHA-256 校验值</string>
+    <string name="settings_update_changelog">更新日志与历史版本</string>
+    <string name="settings_update_changelog_desc">查看版本变更记录与旧版回退包</string>
+    <string name="settings_update_guide">使用指南</string>
+    <string name="settings_update_guide_desc">安装升级、密钥加密与局域网互联说明</string>
+    <string name="settings_update_no_browser">未找到可用浏览器，请手动访问 mio.minestars.cn</string>
 </resources>

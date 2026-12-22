@@ -13,13 +13,20 @@ export const cloudflareConfig = {
       directory: "./dist",
       binding: "ASSETS",
       htmlHandling: "auto-trailing-slash",
-      notFoundHandling: "none",
+      notFoundHandling: "404-page",
       runWorkerFirst: ["/api/*", "/download/*"],
     },
     r2Buckets: [
       {
         binding: "RELEASES_BUCKET",
         bucketName: "mio-releases",
+      },
+    ],
+    d1Databases: [
+      {
+        binding: "STATS_DB",
+        databaseName: "mio-site-stats",
+        databaseId: "4b7a0465-579f-4101-bcc8-21c901715145",
       },
     ],
     customDomains: ["mio.minestars.cn"],

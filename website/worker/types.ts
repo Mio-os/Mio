@@ -1,5 +1,10 @@
 export type ReleasePlatform = "android" | "windows";
 
+export const ALLOWED_PLATFORMS: ReadonlySet<string> = new Set<ReleasePlatform>([
+  "android",
+  "windows",
+]);
+
 export interface ReleaseArtifact {
   platform: ReleasePlatform;
   label: string;
@@ -15,17 +20,27 @@ export interface ReleaseArtifact {
   downloadPath: string;
 }
 
+export interface ReleaseHistoryEntry {
+  id: string;
+  publishedAt: string;
+  channel: "beta" | "stable";
+  highlights: string[];
+  artifacts: Partial<Record<ReleasePlatform, ReleaseArtifact>>;
+}
+
 export interface ReleaseManifest {
   schemaVersion: 1;
   updatedAt: string;
   channel: "beta" | "stable";
   highlights: string[];
   artifacts: Partial<Record<ReleasePlatform, ReleaseArtifact>>;
+  history?: ReleaseHistoryEntry[];
 }
 
 export interface WorkerEnv {
   ASSETS: Fetcher;
   RELEASES_BUCKET: R2Bucket;
+  STATS_DB?: D1Database;
   RELEASE_PUBLISH_TOKEN?: string;
 }
 

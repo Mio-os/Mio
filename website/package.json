@@ -10,7 +10,8 @@
     "test": "vitest run",
     "preview": "vite preview",
     "publish:release": "node scripts/publish-release.mjs",
-    "deploy:site": "node scripts/deploy-site.mjs"
+    "deploy:site": "node scripts/deploy-site.mjs",
+    "check:stats": "node scripts/check-stats.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",

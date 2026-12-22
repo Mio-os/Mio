@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
@@ -13,6 +14,9 @@ import {
 
 const host = process.env.TAURI_DEV_HOST;
 const PROXY_PREFIX = "/__mio_proxy";
+const DESKTOP_PKG_VERSION: string =
+  (JSON.parse(fs.readFileSync(path.resolve(__dirname, "./package.json"), "utf8")) as { version?: string })
+    .version ?? "0.1.0";
 
 /**
  * 本地浏览器开发态同源代理插件（仅 `vite dev` 生效，打包产物不包含）：
@@ -124,6 +128,9 @@ function mioSlimShikiPlugin(): Plugin {
 }
 
 export default defineConfig({
+  define: {
+    __MIO_APP_VERSION__: JSON.stringify(DESKTOP_PKG_VERSION),
+  },
   plugins: [react(), tailwindcss(), mioDevProxyPlugin(), mioSlimShikiPlugin()],
   resolve: {
     alias: {

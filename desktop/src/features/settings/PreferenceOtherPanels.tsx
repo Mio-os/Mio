@@ -9,6 +9,7 @@ import {
   type ColorMode,
   type SegmentedOption,
 } from "@/designsystem";
+import { AppUpdateCard } from "./AppUpdateCard";
 import { useThemeStore } from "@/store/themeStore";
 import {
   CHAT_COLUMN_MAX_W,
@@ -216,6 +217,8 @@ export function PreferenceGeneralLayoutPanel() {
           className="pt-2.5"
         />
       </CardGroup>
+
+      <AppUpdateCard />
 
       <CardGroup
         title="桌面版面宽距"

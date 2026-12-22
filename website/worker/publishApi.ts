@@ -1,60 +1,15 @@
+import { verifyBearerToken } from "./auth";
 import {
+  ALLOWED_PLATFORMS,
   MANIFEST_OBJECT_KEY,
   type ReleaseArtifact,
+  type ReleaseHistoryEntry,
   type ReleaseManifest,
-  type ReleasePlatform,
   type WorkerEnv,
   isValidObjectKey,
   isValidSha256,
   jsonResponse,
 } from "./types";
-
-const ALLOWED_PLATFORMS: ReadonlySet<string> = new Set<ReleasePlatform>(["android", "windows"]);
-
-async function verifyBearerToken(request: Request, env: WorkerEnv): Promise<Response | null> {
-  const expected = env.RELEASE_PUBLISH_TOKEN;
-  if (!expected || expected.length < 24) {
-    return jsonResponse(
-      { error: "SERVICE_UNAVAILABLE", message: "发版密钥未配置，拒绝写入" },
-      503,
-    );
-  }
-
-  const auth = request.headers.get("Authorization") || "";
-  if (!auth.startsWith("Bearer ")) {
-    return jsonResponse({ error: "UNAUTHORIZED", message: "缺少 Bearer 发版凭证" }, 401);
-  }
-  const provided = auth.slice("Bearer ".length).trim();
-  if (!provided) {
-    return jsonResponse({ error: "UNAUTHORIZED", message: "发版凭证为空" }, 401);
-  }
-
-  const encoder = new TextEncoder();
-  const [providedHash, expectedHash] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(provided)),
-    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
-  ]);
-
-  const subtleWithTiming = crypto.subtle as SubtleCrypto & {
-    timingSafeEqual?: (a: ArrayBufferView | ArrayBuffer, b: ArrayBufferView | ArrayBuffer) => boolean;
-  };
-  let equal = false;
-  if (typeof subtleWithTiming.timingSafeEqual === "function") {
-    equal = subtleWithTiming.timingSafeEqual(providedHash, expectedHash);
-  } else {
-    const a = new Uint8Array(providedHash);
-    const b = new Uint8Array(expectedHash);
-    let diff = a.length ^ b.length;
-    for (let i = 0; i < a.length; i += 1) {
-      diff |= a[i] ^ b[i];
-    }
-    equal = diff === 0;
-  }
-  if (!equal) {
-    return jsonResponse({ error: "UNAUTHORIZED", message: "发版凭证无效" }, 401);
-  }
-  return null;
-}
 
 async function handleDirectFileUpload(
   request: Request,
@@ -190,11 +145,31 @@ function validateArtifact(platform: string, raw: ReleaseArtifact | undefined): s
   return null;
 }
 
+function validateHistory(history: ReleaseHistoryEntry[] | undefined): string | null {
+  if (history === undefined) return null;
+  if (!Array.isArray(history) || history.length > 30) {
+    return "history 必须为不超过 30 条的数组";
+  }
+  for (const item of history) {
+    if (!item || typeof item !== "object" || !item.id || !item.publishedAt || !item.artifacts) {
+      return "history 条目缺少必要字段";
+    }
+    for (const [platform, artifact] of Object.entries(item.artifacts)) {
+      const err = validateArtifact(platform, artifact);
+      if (err) return `history[${item.id}]: ${err}`;
+    }
+  }
+  return null;
+}
+
 async function handleManifestUpdate(request: Request, env: WorkerEnv): Promise<Response> {
   const payload = (await request.json()) as ReleaseManifest;
   if (!payload || payload.schemaVersion !== 1 || !payload.artifacts || typeof payload.artifacts !== "object") {
     return jsonResponse({ error: "BAD_REQUEST", message: "manifest 结构不合法" }, 400);
   }
+
+  const historyErr = validateHistory(payload.history);
+  if (historyErr) return jsonResponse({ error: "BAD_REQUEST", message: historyErr }, 400);
 
   const entries = Object.entries(payload.artifacts);
   if (entries.length === 0) {

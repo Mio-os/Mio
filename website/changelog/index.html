@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>更新日志与历史版本 — Mio</title>
+    <meta
+      name="description"
+      content="查看 Mio 最新版本更新摘要、安装包 SHA-256 校验值与历史归档版本回退下载。"
+    />
+    <meta name="theme-color" content="#050507" />
+    <meta property="og:title" content="更新日志与历史版本 — Mio" />
+    <meta
+      property="og:description"
+      content="同步展示 Mio 最新版变更记录、Windows 与 Android 安装包直链及历史版本回退入口。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mio.minestars.cn/changelog/" />
+    <meta property="og:image" content="https://mio.minestars.cn/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="icon" type="image/png" sizes="128x128" href="/favicon.png?v=2" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">跳至主要内容</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="/" aria-label="返回 Mio 首页">
+          <img class="brand-mark" src="/mio-mark.svg" alt="" width="28" height="28" />
+          <span class="brand-name">Mio</span>
+        </a>
+
+        <nav class="site-nav" aria-label="主导航">
+          <a href="/#features">核心特性</a>
+          <a href="/guide">使用指南</a>
+          <a href="/changelog" class="is-active" aria-current="page">更新日志</a>
+          <a href="/#download">下载中心</a>
+        </nav>
+
+        <div class="header-actions">
+          <a class="header-cta" href="/#download">获取最新版</a>
+        </div>
+      </div>
+    </header>
+
+    <nav class="mobile-subnav" aria-label="页面切换">
+      <div class="container mobile-subnav-inner">
+        <a href="/">首页</a>
+        <a href="/guide">使用指南</a>
+        <a href="/changelog" class="is-active" aria-current="page">更新日志</a>
+        <a href="/privacy">隐私与安全</a>
+      </div>
+    </nav>
+
+    <main id="main-content">
+      <section class="page-hero">
+        <div class="container">
+          <div class="page-kicker">RELEASES · ARCHIVE</div>
+          <h1 class="page-hero-title">更新日志与历史版本</h1>
+          <p class="page-hero-lead">
+            实时同步自 <code class="inline-code">/api/releases.json</code>。每次发布新版时自动归档旧版本安装包与 SHA-256 摘要，方便核验或按需回退。
+          </p>
+        </div>
+      </section>
+
+      <section class="page-body">
+        <div class="container">
+          <div id="changelog-root" class="release-stack" aria-live="polite"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img class="brand-mark brand-mark-sm" src="/mio-mark.svg" alt="" width="20" height="20" />
+          <span>Mio · 本地优先个人 AI Agent</span>
+        </div>
+        <div class="footer-links">
+          <a href="/">官网首页</a>
+          <a href="/guide">使用指南</a>
+          <a href="/privacy">隐私与安全</a>
+          <a href="/api/releases.json" target="_blank" rel="noopener">版本清单</a>
+          <a href="/api/health" target="_blank" rel="noopener">服务状态</a>
+          <span class="footer-domain">mio.minestars.cn</span>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/pages/changelog.ts"></script>
+  </body>
+</html>

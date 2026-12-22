@@ -61,6 +61,11 @@
   transition: color 160ms var(--ease-out);
 }
 
+.site-nav a.is-active {
+  color: var(--text);
+  font-weight: 560;
+}
+
 .header-actions {
   display: flex;
   align-items: center;

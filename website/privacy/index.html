@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>隐私与安全 — Mio</title>
+    <meta
+      name="description"
+      content="Mio 本地优先隐私与数据安全声明：零账号云托管、本地三库与 AES-256-GCM 密钥加密、OS 原生沙箱与官网匿名下载计数说明。"
+    />
+    <meta name="theme-color" content="#050507" />
+    <meta property="og:title" content="隐私与安全 — Mio" />
+    <meta
+      property="og:description"
+      content="你的对话、知识库、长期记忆与 API Key 全部留存本机。官网零 Cookie、零用户画像。"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://mio.minestars.cn/privacy/" />
+    <meta property="og:image" content="https://mio.minestars.cn/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="icon" type="image/png" sizes="128x128" href="/favicon.png?v=2" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">跳至主要内容</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="/" aria-label="返回 Mio 首页">
+          <img class="brand-mark" src="/mio-mark.svg" alt="" width="28" height="28" />
+          <span class="brand-name">Mio</span>
+        </a>
+
+        <nav class="site-nav" aria-label="主导航">
+          <a href="/#features">核心特性</a>
+          <a href="/guide">使用指南</a>
+          <a href="/changelog">更新日志</a>
+          <a href="/#download">下载中心</a>
+        </nav>
+
+        <div class="header-actions">
+          <a class="header-cta" href="/#download">获取安装包</a>
+        </div>
+      </div>
+    </header>
+
+    <nav class="mobile-subnav" aria-label="页面切换">
+      <div class="container mobile-subnav-inner">
+        <a href="/">首页</a>
+        <a href="/guide">使用指南</a>
+        <a href="/changelog">更新日志</a>
+        <a href="/privacy" class="is-active" aria-current="page">隐私与安全</a>
+      </div>
+    </nav>
+
+    <main id="main-content">
+      <section class="page-hero">
+        <div class="container">
+          <div class="page-kicker">PRIVACY · SECURITY</div>
+          <h1 class="page-hero-title">本地优先，数据边界一目了然</h1>
+          <p class="page-hero-lead">
+            Mio 从架构底层以「无账号、无云端托管」为原则构建。以下明确说明应用端与官网分别处理哪些数据、绝不触碰哪些数据。
+          </p>
+        </div>
+      </section>
+
+      <section class="page-body">
+        <div class="container release-stack">
+          <div class="privacy-grid">
+            <article class="doc-card">
+              <div class="doc-card-head">
+                <span class="doc-step-num">01</span>
+                <h2>应用端：纯本地三库与密钥加密</h2>
+              </div>
+              <p>
+                Mio 不设官方账号体系，也没有云端对话服务器。所有业务数据均保存在你本机设备目录中：
+              </p>
+              <ul class="doc-list">
+                <li><code class="inline-code">mio.db</code> — 对话历史、助手设定、节点配置与加密凭据。</li>
+                <li><code class="inline-code">knowledge.db</code> — 本地 FTS5 全文与向量混合知识库索引。</li>
+                <li><code class="inline-code">memory.db</code> — 跨会话因果长期记忆图谱。</li>
+                <li>所有模型 API Key 均经 <code class="inline-code">AES-256-GCM</code> 加密存储；模型推理请求由本机直连你自行配置的接口地址。</li>
+              </ul>
+            </article>
+
+            <article class="doc-card">
+              <div class="doc-card-head">
+                <span class="doc-step-num">02</span>
+                <h2>执行端：原生沙箱与最小权限</h2>
+              </div>
+              <p>
+                内置工具仅在经过明确约束的边界内运行，绝不在后台静默执行越权动作：
+              </p>
+              <ul class="doc-list">
+                <li><strong>系统级隔离</strong>：Windows 采用 AppContainer、Android 采用 PRoot、Linux 采用 Landlock / Bubblewrap。</li>
+                <li><strong>两步审批</strong>：文件写入删除、终端高危命令与工作区外访问均需人工二次确认。</li>
+                <li><strong>节点隔离</strong>：局域网互联时，每台节点的数据与实时流均按 <code class="inline-code">nodeId</code> 严格隔离，通信需配对令牌鉴权。</li>
+              </ul>
+            </article>
+          </div>
+
+          <article class="doc-card">
+            <div class="doc-card-head">
+              <span class="doc-step-num">03</span>
+              <h2>网络交互透明度一览表</h2>
+            </div>
+            <p>
+              无论在浏览器访问 <code class="inline-code">mio.minestars.cn</code>，还是在客户端内使用检查更新，每一笔网络请求的目的与数据范围如下：
+            </p>
+            <div class="table-scroll-wrap">
+              <table class="privacy-summary-table">
+                <thead>
+                  <tr>
+                    <th>场景</th>
+                    <th>数据去向</th>
+                    <th>记录内容</th>
+                    <th>绝不采集</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>日常对话与工具调用</strong></td>
+                    <td>仅直连你自己填写的模型服务商或本地 Ollama</td>
+                    <td>全部保留在你本机数据库</td>
+                    <td>不经由官方服务器转发或留存</td>
+                  </tr>
+                  <tr>
+                    <td><strong>应用内「检查更新」</strong></td>
+                    <td>只读拉取 <code class="inline-code">mio.minestars.cn/api/releases.json</code></td>
+                    <td>版本号比对 100% 在你设备本地完成</td>
+                    <td>不上传设备 ID、系统版本或使用习惯</td>
+                  </tr>
+                  <tr>
+                    <td><strong>官网浏览与安装包下载</strong></td>
+                    <td>Cloudflare 全球边缘网络与 R2 对象存储</td>
+                    <td>仅按「日期 + 平台 + 版本号」做匿名下载次数累加</td>
+                    <td>零追踪 Cookie、零第三方分析脚本、不落库 IP</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img class="brand-mark brand-mark-sm" src="/mio-mark.svg" alt="" width="20" height="20" />
+          <span>Mio · 本地优先个人 AI Agent</span>
+        </div>
+        <div class="footer-links">
+          <a href="/">官网首页</a>
+          <a href="/guide">使用指南</a>
+          <a href="/changelog">更新日志</a>
+          <a href="/api/releases.json" target="_blank" rel="noopener">版本清单</a>
+          <a href="/api/health" target="_blank" rel="noopener">服务状态</a>
+          <span class="footer-domain">mio.minestars.cn</span>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/pages/privacy.ts"></script>
+  </body>
+</html>
