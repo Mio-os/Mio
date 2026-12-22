@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：Android 3 层主题与 3 模玻璃 GPU 管线、`MotionPhotoReader`、`client/editor`、`client/comfyeditor`、`BrowserBridge`、`VirtualDisplay` Root `app_process` 与桌宠引擎
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：Android 3 层主题与 3 模玻璃 GPU 管线、`MotionPhotoReader`、`client/editor`、`client/comfyeditor`、`BrowserBridge`、`feature/browser` Chrome 风格悬浮窗、`VirtualDisplay` Root `app_process` 与桌宠引擎
 
 # Android 视觉玻璃管线、共享编辑器与宿主机能力插头
 
@@ -37,9 +37,15 @@
 
 ## 三、Android 浏览器双世界桥与悬浮窗（`platform/android/browser` + `feature/browser`）
 
-- **`BrowserBridge` 双世界协议**：
+- **`BrowserBridge` 双世界协议与标签页预览**：
   - 优先在安全**隔离世界**执行 DOM 观察、深读与语义定位（生成 `documentId:id` 稳定句柄），防止页面 JS 污染钩子；对不兼容隔离世界的旧 WebView / 特定站点降级到兼容主世界并通过**轮换 Token/Slot** 隔离通信；
+  - `BrowserSessionCoordinator` 采集各标签页站点图标（`WebChromeClient.onReceivedIcon`）与低内存 `RGB_565` 页面缩略图，通过 `BrowserPanelState.tabPreviews` 下发给 UI（不污染纯 JVM 模块 `core/browser-core`）；
   - `browser_handoff` 唤起 `feature/browser` 悬浮浏览窗口并置位 `manual_control` 人工接管态，避免人工输密码/过验证码时与 AI 自动点击打架。
+- **`feature/browser` Chrome 风格 1:1 悬浮浏览外壳**：
+  - **1:1 原生壳 + 仅网页缩放**：小窗模式下仅 `BrowserViewport`（WebView）经 `BrowserScaledLayout` 等比缩放防止窄窗重排；工具栏、原地地址编辑、竖三点锚定菜单、双列标签缩略图网格与 AI 元素半屏抽屉全按 1:1 屏幕 dp 渲染；
+  - **Chrome 经典单行工具栏（默认顶部，可一键切底部）**：左键（全屏缩窗 / 小窗后退）+ 胶囊 Omnibox（点击原地编辑）+ Chrome 方框标签计数 `[N]` + 竖三点锚定弹出菜单（顶部 5 图标横排 + 浏览/AI/窗口项，零裸 `DropdownMenu`）；
+  - **小窗顶部极简三点 + AI 依次呼吸**：小窗顶冠保留裸三点（拖动 1:1 移窗，静止长按展开全屏/最小化/关闭胶囊）；`BrowserStatus.Working` 时三点按 1 → 2 → 3 顺序柔和波浪呼吸（全屏态迁移至 Omnibox 左侧）；
+  - **AI 操控网页防撞触锁（方案 1A）**：当 `status == Working && !manual && !picking` 时拦截网页区误触并短暂弹出 `AI 操控中 · 接管` 胶囊（轻点「接管」立刻切人工控制），同时保持窗口拖放、缩放、工具栏与菜单随时响应。
 
 ---
 

@@ -1,7 +1,14 @@
 package com.mine.mio.core.browser
 
+import android.graphics.Bitmap
 import android.webkit.WebView
 import kotlinx.serialization.json.JsonObject
+
+/** 单标签页视觉预览（仅驻留 Android 平台层内存，供 2 列标签网格与胶囊展示 Favicon 及网页缩略图）。 */
+data class BrowserTabPreview(
+    val favicon: Bitmap? = null,
+    val thumbnail: Bitmap? = null,
+)
 
 data class BrowserPanelState(
     val sessionId: String,
@@ -22,6 +29,7 @@ data class BrowserPanelState(
     val activeTabId: String = "",
     val tabs: List<BrowserTabInfo> = emptyList(),
     val revealSequence: Long = 0L,
+    val tabPreviews: Map<String, BrowserTabPreview> = emptyMap(),
 )
 
 internal fun BrowserPanelState?.observationResult(document: String?, reply: JsonObject?): BrowserResult {

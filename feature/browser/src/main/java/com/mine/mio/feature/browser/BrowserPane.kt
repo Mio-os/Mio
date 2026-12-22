@@ -46,6 +46,7 @@ fun BrowserPane(
             onNumbers = { session.setNumbers(!current.numbers) },
             onPick = { session.setPicking(!current.picking) },
             onManual = { session.setManual(!current.manual) },
+            onTakeOver = { session.setManual(true) },
             onSelect = { session.select(it) },
             onStopPicking = { session.setPicking(false) },
             onVisibleChange = { session.setPanelVisible(it); onActiveChange(it) },
@@ -57,6 +58,7 @@ fun BrowserPane(
             onSwitchTab = { session.switchTabUser(it) },
             onCloseTab = { session.closeTabUser(it) },
             onToggleDesktop = { session.toggleDesktopMode() },
+            onCaptureThumbnail = { session.captureTabThumbnail() },
         ),
         modifier = modifier,
     )
@@ -67,6 +69,7 @@ internal data class BrowserWindowActions(
     val onNumbers: () -> Unit = {},
     val onPick: () -> Unit = {},
     val onManual: () -> Unit = {},
+    val onTakeOver: () -> Unit = {},
     val onSelect: (Int) -> Unit = {},
     val onStopPicking: () -> Unit = {},
     val onVisibleChange: (Boolean) -> Unit = {},
@@ -78,4 +81,5 @@ internal data class BrowserWindowActions(
     val onSwitchTab: (String) -> Unit = {},
     val onCloseTab: (String) -> Unit = {},
     val onToggleDesktop: () -> Unit = {},
+    val onCaptureThumbnail: () -> Unit = {},
 )

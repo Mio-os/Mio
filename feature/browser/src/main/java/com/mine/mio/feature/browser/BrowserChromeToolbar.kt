@@ -1,0 +1,417 @@
+package com.mine.mio.feature.browser
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mine.mio.core.browser.BrowserPanelState
+import com.mine.mio.core.browser.BrowserStatus
+import com.mine.mio.core.browser.BrowserTabInfo
+import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
+
+private val ToolbarButtonSize = 38.dp
+private val TabBadgeBorder = 1.6.dp
+
+/**
+ * 1:1 原生比例 Chrome Android 工具栏（支持顶部/底部位置切换）：
+ * 左侧缩窗/后退 + 圆角胶囊 Omnibox（点击原地展开输入）+ Chrome 方框标签计数 [N] + 竖三点菜单 + 2dp 细进度条。
+ */
+@Composable
+internal fun BrowserChromeToolbar(
+    state: BrowserPanelState,
+    window: BrowserWindowState,
+    maximized: Boolean,
+    barPosition: BrowserBarPosition,
+    onLeftAction: () -> Unit,
+    onSubmitUrl: (String) -> Unit,
+    onToggleTabs: () -> Unit,
+    onToggleOverflow: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isLoading = state.status == BrowserStatus.Loading && state.progress in 1..99
+    val isTop = barPosition == BrowserBarPosition.Top
+    val toolbarHeight = if (maximized) BrowserWindowDimens.toolbarHeight else BrowserWindowDimens.floatingToolbarHeight
+    val insetMod = when {
+        maximized && isTop -> Modifier.statusBarsPadding()
+        maximized && !isTop -> Modifier.navigationBarsPadding()
+        else -> Modifier
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth().then(insetMod)) {
+            if (!isTop) {
+                ToolbarEdgeLine(isLoading = isLoading, progress = state.progress)
+            }
+            if (window.editingUrl) {
+                InlineOmniboxEditor(
+                    initialUrl = state.url,
+                    toolbarHeight = toolbarHeight,
+                    onSubmit = { url ->
+                        window.editingUrl = false
+                        onSubmitUrl(url)
+                    },
+                    onDismiss = { window.editingUrl = false },
+                )
+            } else {
+                ToolbarBrowseRow(
+                    state = state,
+                    window = window,
+                    maximized = maximized,
+                    toolbarHeight = toolbarHeight,
+                    onLeftAction = onLeftAction,
+                    onStartEdit = {
+                        window.overflowMenuOpen = false
+                        window.topMenuExpanded = false
+                        window.targetsSheetOpen = false
+                        window.page = BrowserWindowPage.Web
+                        window.editingUrl = true
+                    },
+                    onToggleTabs = onToggleTabs,
+                    onToggleOverflow = onToggleOverflow,
+                )
+            }
+            if (isTop) {
+                ToolbarEdgeLine(isLoading = isLoading, progress = state.progress)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarEdgeLine(isLoading: Boolean, progress: Int) {
+    if (isLoading) {
+        LinearProgressIndicator(
+            progress = { (progress / 100f).coerceIn(0.05f, 1f) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(BrowserWindowDimens.progressHeight),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        )
+    } else {
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        )
+    }
+}
+
+@Composable
+private fun ToolbarBrowseRow(
+    state: BrowserPanelState,
+    window: BrowserWindowState,
+    maximized: Boolean,
+    toolbarHeight: androidx.compose.ui.unit.Dp,
+    onLeftAction: () -> Unit,
+    onStartEdit: () -> Unit,
+    onToggleTabs: () -> Unit,
+    onToggleOverflow: () -> Unit,
+) {
+    val tabCount = state.tabs.size.coerceAtLeast(1)
+    val displayUrl = formatDisplayAddress(state.url)
+    val leftEnabled = maximized || state.canGoBack
+    val leftIcon = if (maximized) AppIcons.Browser_Restore else AppIcons.Back
+    val leftDesc = stringResource(if (maximized) R.string.browser_window_restore else R.string.browser_back)
+    val showFullscreenAiDots = maximized && state.status == BrowserStatus.Working
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(toolbarHeight)
+            .padding(horizontal = Dimens.spacingXs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        IconButton(
+            onClick = onLeftAction,
+            enabled = leftEnabled,
+            modifier = Modifier.size(ToolbarButtonSize),
+        ) {
+            Icon(
+                imageVector = leftIcon,
+                contentDescription = leftDesc,
+                modifier = Modifier.size(BrowserWindowDimens.icon),
+            )
+        }
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier
+                .weight(1f)
+                .height(BrowserWindowDimens.omniboxHeight)
+                .clickable(role = Role.Button, onClick = onStartEdit),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            ) {
+                if (showFullscreenAiDots) {
+                    SequentialBreathingDots(dotRadius = 2.dp, dotGap = 2.5.dp)
+                } else {
+                    Icon(
+                        imageVector = if (state.url.isNotBlank()) AppIcons.Tool_Browser else AppIcons.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = displayUrl.ifBlank { stringResource(R.string.browser_address_hint) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (displayUrl.isNotBlank()) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        ChromeTabCountButton(
+            count = tabCount,
+            selected = window.page == BrowserWindowPage.Tabs,
+            onClick = onToggleTabs,
+        )
+        IconButton(
+            onClick = onToggleOverflow,
+            modifier = Modifier.size(ToolbarButtonSize),
+        ) {
+            Icon(
+                imageVector = AppIcons.More_Vertical,
+                contentDescription = stringResource(R.string.browser_more),
+                modifier = Modifier.size(BrowserWindowDimens.icon),
+                tint = if (window.overflowMenuOpen) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun InlineOmniboxEditor(
+    initialUrl: String,
+    toolbarHeight: androidx.compose.ui.unit.Dp,
+    onSubmit: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val requester = remember { FocusRequester() }
+    val draftState = rememberTextFieldState(
+        initialText = initialUrl,
+        initialSelection = TextRange(0, initialUrl.length),
+    )
+    LaunchedEffect(Unit) { requester.requestFocus() }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(toolbarHeight)
+            .padding(start = Dimens.spacingS, end = Dimens.spacingXs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+            modifier = Modifier
+                .weight(1f)
+                .height(BrowserWindowDimens.omniboxHeight),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+            ) {
+                Icon(
+                    imageVector = AppIcons.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                BasicTextField(
+                    state = draftState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        imeAction = ImeAction.Go,
+                    ),
+                    onKeyboardAction = {
+                        val trimmed = draftState.text.toString().trim()
+                        if (trimmed.isNotEmpty()) onSubmit(trimmed)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(requester),
+                    decorator = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (draftState.text.isEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.browser_address_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+                if (draftState.text.isNotEmpty()) {
+                    IconButton(
+                        onClick = { draftState.clearText() },
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Close,
+                            contentDescription = stringResource(R.string.browser_clear),
+                            modifier = Modifier.size(15.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        TextButton(
+            onClick = onDismiss,
+            contentPadding = PaddingValues(horizontal = Dimens.spacingS, vertical = 0.dp),
+            modifier = Modifier.height(ToolbarButtonSize),
+        ) {
+            Text(stringResource(R.string.browser_cancel), style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun ChromeTabCountButton(count: Int, selected: Boolean, onClick: () -> Unit) {
+    val desc = stringResource(R.string.browser_tabs_button)
+    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier = Modifier
+            .size(ToolbarButtonSize)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = desc },
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            modifier = Modifier.size(BrowserWindowDimens.tabBadgeSize),
+            shape = RoundedCornerShape(BrowserWindowDimens.tabBadgeCorner),
+            color = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
+            border = BorderStroke(TabBadgeBorder, tint),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (count > 99) ":D" else count.toString(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = tint,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** 将完整 URL 格式化为精简的域名与路径（无协议头、无 `www.`、无查询串），纯 JVM 实现便于单测。 */
+internal fun formatDisplayAddress(url: String): String {
+    val trimmed = url.trim()
+    if (trimmed.isBlank()) return ""
+    val schemeIdx = trimmed.indexOf("://")
+    if (schemeIdx < 0) return trimmed
+    val afterScheme = trimmed.substring(schemeIdx + 3)
+    if (afterScheme.isBlank()) return trimmed
+    val cut = afterScheme.indexOfAny(charArrayOf('?', '#')).let { if (it >= 0) it else afterScheme.length }
+    val hostAndPath = afterScheme.substring(0, cut)
+    val slashIdx = hostAndPath.indexOf('/')
+    val rawHost = (if (slashIdx >= 0) hostAndPath.substring(0, slashIdx) else hostAndPath)
+        .substringAfter('@')
+        .removePrefix("www.")
+    if (rawHost.isBlank()) return trimmed
+    val path = if (slashIdx >= 0) hostAndPath.substring(slashIdx).trimEnd('/') else ""
+    return if (path.isEmpty()) rawHost else "$rawHost$path"
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun BrowserChromeToolbarPreview() {
+    MioTheme {
+        val state = BrowserPanelState(
+            sessionId = "s1",
+            view = null,
+            url = "https://github.com/octocat/Hello-World",
+            status = BrowserStatus.Working,
+            canGoBack = true,
+            tabs = listOf(BrowserTabInfo("t1", "https://github.com"), BrowserTabInfo("t2", "https://example.com")),
+        )
+        val win = BrowserWindowState(BrowserWindowGeometry.initial(BrowserWindowSize(400f, 800f)))
+        BrowserChromeToolbar(state, win, maximized = true, barPosition = BrowserBarPosition.Top, {}, {}, {}, {})
+    }
+}
