@@ -148,6 +148,7 @@ input[type="number"].mio-field,
   gap: 8px;
   border-radius: var(--mio-radius-xs);
   padding: 7px 9px;
+  background: transparent;
   color: var(--mio-text);
   transition:
     background-color 110ms ease,
@@ -157,12 +158,47 @@ input[type="number"].mio-field,
   opacity: 0.45;
   cursor: default;
 }
+/* 全局高亮选择态规范：仅高亮文字 + 右侧对勾，不额外套外层高亮底色框 */
+.mio-select-option-selected {
+  background: transparent;
+  color: var(--mio-accent);
+}
 .mio-select-option-active {
   background: var(--mio-hover-fill);
 }
-.mio-select-option-selected {
-  background: color-mix(in srgb, var(--mio-accent-soft) 72%, transparent);
-  color: var(--mio-accent-soft-fg);
+
+/* 全站统一选项行原语（OptionRow / 浮层菜单项）：零外框高亮底、轻柔悬停反馈 */
+.mio-option-row {
+  display: flex;
+  width: 100%;
+  cursor: pointer;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: var(--mio-radius-sm);
+  padding-top: 7px;
+  padding-bottom: 7px;
+  background: transparent;
+  color: var(--mio-text);
+  text-align: left;
+  transition:
+    background-color 110ms ease,
+    color 110ms ease,
+    transform 100ms ease;
+}
+.mio-option-row:active:not(:disabled) {
+  transform: scale(0.99);
+}
+.mio-option-row:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.mio-option-row-selected {
+  background: transparent;
+  color: var(--mio-accent);
+}
+.mio-option-row-active {
+  background: var(--mio-hover-fill);
 }
 
 @keyframes mio-select-enter-down {
@@ -245,7 +281,8 @@ input[type="number"].mio-field,
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .mio-pressable:hover:not(:disabled) {
+  .mio-pressable:hover:not(:disabled),
+  .mio-option-row:hover:not(:disabled) {
     background-color: var(--mio-hover-fill);
   }
   .mio-field:hover:not(:focus):not(:disabled),
@@ -438,9 +475,26 @@ input[type="number"].mio-field,
   background: color-mix(in srgb, var(--mio-accent) 72%, transparent);
 }
 
+/* 骨架屏柔和脉动（ShimmerBox，服从 prefers-reduced-motion） */
+@keyframes mio-shimmer-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+.mio-shimmer {
+  background: color-mix(in srgb, var(--mio-text-muted) 16%, transparent);
+  animation: mio-shimmer-pulse 1.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mio-tactile,
   .mio-pressable,
+  .mio-option-row,
+  .mio-shimmer,
   .mio-pop-in,
   .mio-select-menu-down,
   .mio-select-menu-up,

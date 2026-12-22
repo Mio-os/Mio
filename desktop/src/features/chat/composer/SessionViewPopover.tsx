@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { HostDirectoryListing, HostDirectoryRoots } from "@/api/configTypes";
 import { HostDirectoryBrowserPanel, NodeFilePreviewModal, useClientScope } from "@/shared";
-import { AppIcons, ModalDialog, Popover } from "@/designsystem";
+import { AppIcons, MenuDivider, ModalDialog, OptionRow, Popover } from "@/designsystem";
 import { useChatStore } from "@/store/chatStore";
 import { SESSION_VIEW_ROUTES, type SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -152,9 +152,12 @@ export function SessionViewPopover({
             const Icon = AppIcons[icon];
             const active = view === id;
             return (
-              <button
+              <OptionRow
                 key={id}
-                type="button"
+                dataValue={id}
+                selected={active}
+                leading={<Icon className="h-[18px] w-[18px]" />}
+                title={label}
                 onMouseEnter={() => {
                   if (id === "chat") return;
                   const { client: c, activeNodeId } = useNodeStore.getState();
@@ -170,39 +173,22 @@ export function SessionViewPopover({
                   onSelectView(id);
                   onClose();
                 }}
-                className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[11px] px-3 py-2 text-left text-[13px] transition-colors ${
-                  active
-                    ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                    : "text-[var(--mio-text)]"
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <Icon className="h-[18px] w-[18px]" />
-                  <span>{label}</span>
-                </span>
-                {active && <AppIcons.Copied className="h-4 w-4 text-[var(--mio-accent)]" />}
-              </button>
+              />
             );
           })}
 
-          <div className="my-1 h-px bg-[var(--mio-border)]/70" />
+          <MenuDivider />
 
-          <button
-            type="button"
+          <OptionRow
+            leading={<AppIcons.Workspace className="h-[18px] w-[18px]" />}
+            title="工作目录"
+            subtitle={compactPath(workspacePath)}
+            subtitleMono
+            trailing={
+              <AppIcons.ChevronRight className="h-4 w-4 shrink-0 text-[var(--mio-text-muted)] opacity-60" />
+            }
             onClick={() => void openDirectoryBrowser()}
-            className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)] transition-colors"
-          >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <AppIcons.Workspace className="h-[18px] w-[18px] shrink-0 text-[var(--mio-text-muted)]" />
-              <span className="min-w-0">
-                <span className="block leading-tight">工作目录</span>
-                <span className="block truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
-                  {compactPath(workspacePath)}
-                </span>
-              </span>
-            </span>
-            <AppIcons.ChevronRight className="h-4 w-4 shrink-0 text-[var(--mio-text-muted)] opacity-60" />
-          </button>
+          />
         </div>
       </Popover>
 

@@ -21,6 +21,19 @@ export { PageColumnResizeHandles } from "./layout/PageColumnResizeHandles";
 export { PageStageShell, type PageStageShellProps } from "./layout/PageStageShell";
 export { ModelSelect, type ModelSelectProps } from "./components/ModelSelect";
 export {
+  ModelOptionList,
+  buildModelSelectOptions,
+  groupModelsByProvider,
+  type ModelOptionListProps,
+  type ModelEmptyOption,
+  type ModelGroupSection,
+} from "./components/ModelOptionList";
+export { ModelCapsule, type ModelCapsuleProps } from "./components/ModelCapsule";
+export {
+  ThinkingLevelSelector,
+  type ThinkingLevelSelectorProps,
+} from "./components/ThinkingLevelSelector";
+export {
   isDirectAvatarUrl,
   hasUploadedAssistantAvatar,
   purgeAssistantAvatarCache,

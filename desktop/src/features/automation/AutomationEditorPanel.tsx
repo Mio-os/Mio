@@ -10,6 +10,7 @@ import {
 } from "@/designsystem";
 import {
   CANONICAL_LOCAL_TOOL_GROUP_IDS,
+  ModelSelect,
   getLocalToolGroupMeta,
   validateCronExpression,
 } from "@/shared";
@@ -378,18 +379,14 @@ export function AutomationEditorPanel({
           </Select>
         </FieldLabel>
         <FieldLabel label="覆盖模型（可选）">
-          <Select
+          <ModelSelect
+            aria-label="覆盖模型（可选）"
             disabled={readOnly}
+            models={chatModels}
             value={draft.modelId}
-            onChange={(e) => setDraft({ ...draft, modelId: e.target.value })}
-          >
-            <option value="">跟随默认聊天模型</option>
-            {chatModels.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name || m.wireId}
-              </option>
-            ))}
-          </Select>
+            emptyOption={{ value: "", label: "跟随默认聊天模型" }}
+            onValueChange={(v) => setDraft({ ...draft, modelId: v })}
+          />
         </FieldLabel>
         <FieldLabel label="覆盖预设（可选）">
           <Select

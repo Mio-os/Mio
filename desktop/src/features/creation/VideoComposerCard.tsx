@@ -10,6 +10,7 @@ import {
   EntityIcon,
   IconButton,
   ModalDialog,
+  OptionRow,
   Surface,
   TextArea,
 } from "@/designsystem";
@@ -273,36 +274,34 @@ export function VideoComposerCard({
             <AppIcons.Close className="h-4 w-4" />
           </IconButton>
         </div>
-        <div className="flex max-h-[68vh] flex-col gap-2 overflow-y-auto p-5">
+        <div className="flex max-h-[68vh] flex-col gap-0.5 overflow-y-auto p-4">
           {videoProfiles.map((p) => {
             const active = p.id === profileId;
             return (
-              <button
+              <OptionRow
                 key={p.id}
-                type="button"
+                selected={active}
+                leading={<EntityIcon name={p.name} brandType="provider" size={24} />}
+                title={p.name}
+                subtitle={[
+                  p.wireId || p.protocol,
+                  p.aspectRatio,
+                  p.duration ? `${p.duration}s` : null,
+                  p.resolution,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                subtitleMono
+                trailing={
+                  <span className="shrink-0 font-mono text-[11px] text-[var(--mio-text-muted)]">
+                    {p.protocol}
+                  </span>
+                }
                 onClick={() => {
                   setProfileId(p.id);
                   setPickerOpen(false);
                 }}
-                className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border px-3.5 py-2.5 text-left text-[13px] ${
-                  active
-                    ? "border-[var(--mio-accent)]/65 bg-[var(--mio-accent-soft)]/50 text-[var(--mio-accent-soft-fg)]"
-                    : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/40 text-[var(--mio-text)]"
-                }`}
-              >
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <EntityIcon name={p.name} brandType="provider" size={28} />
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{p.name}</span>
-                    <span className="block truncate font-mono text-[11px] opacity-70">
-                      {[p.wireId || p.protocol, p.aspectRatio, p.duration ? `${p.duration}s` : null, p.resolution]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </span>
-                </span>
-                <span className="shrink-0 font-mono text-[11px] opacity-75">{p.protocol}</span>
-              </button>
+              />
             );
           })}
           <div className="mt-2 flex justify-end border-t border-[var(--mio-border)]/65 pt-3">

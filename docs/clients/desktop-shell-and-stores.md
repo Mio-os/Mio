@@ -1,8 +1,8 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：Desktop/Web（Tauri 2 + React + TS）原生宿主 9 个 IPC 命令、窗口 ACL、Sidecar 生命周期与缺口、12 个 Zustand Store 隔离状态机与 Web 鉴权
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：Desktop/Web（Tauri 2 + React + TS）原生宿主 9 个 IPC 命令、窗口 ACL、Sidecar 生命周期与缺口、12 个 Zustand Store 隔离状态机与 Web 鉴权
 
 # Desktop / Web 外壳、Tauri 宿主与 Store 状态机
 
-源码规模：`desktop/src/` **286 个文件** + `desktop/src-tauri/` **3 个 Rust 文件** + `desktop/scripts/check-gates.mjs` **21 项架构门禁** + `desktop/tests/` **58 套 Vitest 测试**（含 3 套真 Sidecar 契约互测）。
+源码规模：`desktop/src/`（`designsystem/` 含 `OptionRow`/`LoadableContent`/`ShimmerBox` 等统一语义原语，`shared/` 含唯一模型选择源 `ModelOptionList`/`ModelSelect`/`ModelCapsule`/`ThinkingLevelSelector`）+ `desktop/src-tauri/` **4 个 Rust 文件** + `desktop/scripts/check-gates.mjs` **22 项架构门禁** + `desktop/tests/` Vitest 回归套件（含真 Sidecar 契约互测）。
 
 ---
 
@@ -65,10 +65,10 @@
 
 ---
 
-## 三、API 传输层、Web 锁屏与 21 项架构门禁
+## 三、API 传输层、Web 锁屏与 22 项架构门禁
 
 - **契约客户端**：[socketContract.ts](../../desktop/src/api/socketContract.ts) 定义 `MioBackendClient` **263 个接口方法**，由 `httpMioClient.ts` + `httpMioP1Ops.ts` + `httpMioMediaOps.ts` + `httpTransport.ts` 分拆实现；`src/api/generated/` 存放 `providerCatalog.generated.ts`（可经 `generate_provider_catalog.py` 生成）与 `mioModel.generated.ts`（3,544 行，注意其头注释提及的 `generate_ts_contracts.py` 当前已不存在，处于手工维护状态）。
 - **Web 锁屏鉴权（[webAuth.ts](../../desktop/src/api/webAuth.ts) + [AuthLockGate.tsx](../../desktop/src/shell/AuthLockGate.tsx)）**：
   - 两阶段玻璃胶囊 → 口令弹窗（7 天记住选项 + 429 重试倒计时）；同源 401 监听原子断开并重置全部节点 Store。
   - **已确认线协议 Bug**：`webAuth.ts:118` 发送 `POST /api/v1/auth/logout?all=1`，而 Rust `web_auth.rs:370` 使用 `Query<LogoutQuery { all: bool }>`（`serde_urlencoded` 仅认 `true`/`false`，拒绝 `1` 返回 HTTP 400），导致「登出所有设备」当前不可用。
-- **21 项前端机械门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**：`over600`、`cssOver600`、`fetchLeaks`、`iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`hardcodedColorLeaks`、`settingsTreeDepthLeaks`、`settingsModalLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks`、`legacyDispatchLeaks`、`wholeStoreLeaks`、`assetPathLeaks`、`silentCatchLeaks`、`scrollJankLeaks`、`rawStorageLeaks`、`numberSnapbackLeaks`。
+- **22 项前端机械门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**：`over600`、`cssOver600`、`fetchLeaks`、`iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`hardcodedColorLeaks`、`settingsTreeDepthLeaks`、`settingsModalLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks`、`legacyDispatchLeaks`、`wholeStoreLeaks`、`assetPathLeaks`、`silentCatchLeaks`、`scrollJankLeaks`、`rawStorageLeaks`、`numberSnapbackLeaks`、`selectionMenuLeaks`。

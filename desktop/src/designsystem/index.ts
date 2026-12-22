@@ -137,6 +137,23 @@ export {
 } from "./components/Surface";
 export { CardGroup, type CardGroupProps } from "./components/CardGroup";
 export { ListRow, type ListRowProps } from "./components/ListRow";
+export {
+  OptionRow,
+  OptionSectionHeader,
+  MenuDivider,
+  MenuSubHeader,
+  type OptionRowProps,
+  type OptionSectionHeaderProps,
+  type MenuSubHeaderProps,
+} from "./components/OptionRow";
+export {
+  SectionLabel,
+  ReadOnlyFieldRow,
+  CornerCountBadge,
+  type SectionLabelProps,
+  type ReadOnlyFieldRowProps,
+  type CornerCountBadgeProps,
+} from "./components/SemanticPrimitives";
 export { EntityCard } from "./components/EntityCard";
 export { EntityIcon, type EntityIconShape, type EntityBrandType } from "./components/EntityIcon";
 export {
@@ -196,6 +213,12 @@ export {
 } from "./components/SettingsActionContext";
 export { TactileSwitch } from "./components/TactileSwitch";
 export { EmptyState } from "./components/EmptyState";
+export {
+  ShimmerBox,
+  LoadableContent,
+  type ShimmerBoxProps,
+  type LoadableContentProps,
+} from "./components/LoadableContent";
 export { IconButton } from "./components/IconButton";
 export { ErrorBoundary } from "./components/ErrorBoundary";
 export { ContentReveal, type ContentRevealProps } from "./components/ContentReveal";

@@ -25,6 +25,10 @@ export interface SelectOption {
   label: string;
   description?: string;
   group?: string;
+  /** 可选稳定分组键（如 providerId），确保重名分组绝不误合并 */
+  groupKey?: string;
+  /** 可选分组段头小图标 */
+  groupIcon?: ReactNode;
   icon?: ReactNode;
   disabled?: boolean;
   keywords?: string;
@@ -218,15 +222,20 @@ export function Select({
   }, [allOptions, query]);
 
   const groupedSections = useMemo(() => {
-    const sections: Array<{ group: string | null; items: Array<{ opt: SelectOption; idx: number }> }> = [];
+    const sections: Array<{
+      key: string;
+      group: string | null;
+      groupIcon?: ReactNode;
+      items: Array<{ opt: SelectOption; idx: number }>;
+    }> = [];
     const map = new Map<string, number>();
     filteredOptions.forEach((opt, idx) => {
-      const key = opt.group ?? "";
+      const key = opt.groupKey ?? opt.group ?? "";
       let secIdx = map.get(key);
       if (secIdx === undefined) {
         secIdx = sections.length;
         map.set(key, secIdx);
-        sections.push({ group: opt.group ?? null, items: [] });
+        sections.push({ key, group: opt.group ?? null, groupIcon: opt.groupIcon, items: [] });
       }
       sections[secIdx].items.push({ opt, idx });
     });
@@ -299,20 +308,27 @@ export function Select({
     };
   }, [open, updatePosition]);
 
-  // 打开时定位到已选项，并在启用搜索时聚焦搜索框
+  // 打开时保持纯高亮无外框（鼠标悬停或键盘方向键才激活 neutral 悬停行），并滚动到已选项
   useEffect(() => {
     if (!open) return;
     const selIdx = filteredOptions.findIndex((o) => o.value === currentValue && !o.disabled);
-    const initial = selIdx >= 0 ? selIdx : findNextEnabled(0, 1);
-    setActiveIndex(initial);
+    if (selIdx >= 0) {
+      optionElsRef.current.get(selIdx)?.scrollIntoView?.({ block: "nearest" });
+    }
     if (showSearch) {
       window.requestAnimationFrame(() => searchRef.current?.focus());
     }
   }, [open, showSearch]);
 
-  // 搜索词变化后保持高亮索引有效
+  // 搜索词变化后保持键盘聚焦首条匹配项；空搜索维持无外框态
   useEffect(() => {
     if (!open) return;
+    if (!query.trim()) {
+      setActiveIndex((prev) =>
+        prev >= 0 && prev < filteredOptions.length && !filteredOptions[prev].disabled ? prev : -1,
+      );
+      return;
+    }
     setActiveIndex((prev) => {
       if (prev >= 0 && prev < filteredOptions.length && !filteredOptions[prev].disabled) return prev;
       return findNextEnabled(0, 1);
@@ -325,9 +341,15 @@ export function Select({
     el?.scrollIntoView?.({ block: "nearest" });
   }, [open, activeIndex]);
 
-  function openMenu() {
+  function openMenu(fromKeyboard = false) {
     if (disabled) return;
     setQuery("");
+    if (fromKeyboard) {
+      const selIdx = allOptions.findIndex((o) => o.value === currentValue && !o.disabled);
+      setActiveIndex(selIdx >= 0 ? selIdx : findNextEnabled(0, 1));
+    } else {
+      setActiveIndex(-1);
+    }
     setOpen(true);
   }
 
@@ -336,7 +358,7 @@ export function Select({
     if (!open) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        openMenu();
+        openMenu(true);
       }
       return;
     }
@@ -350,12 +372,18 @@ export function Select({
       setQuery("");
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex((prev) => findNextEnabled(prev < 0 ? 0 : prev + 1, 1));
+      setActiveIndex((prev) => {
+        if (prev >= 0) return findNextEnabled(prev + 1, 1);
+        const selIdx = filteredOptions.findIndex((o) => o.value === currentValue && !o.disabled);
+        return findNextEnabled(selIdx >= 0 ? selIdx + 1 : 0, 1);
+      });
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setActiveIndex((prev) =>
-        findNextEnabled(prev < 0 ? filteredOptions.length - 1 : prev - 1, -1),
-      );
+      setActiveIndex((prev) => {
+        if (prev >= 0) return findNextEnabled(prev - 1, -1);
+        const selIdx = filteredOptions.findIndex((o) => o.value === currentValue && !o.disabled);
+        return findNextEnabled(selIdx >= 0 ? selIdx - 1 : filteredOptions.length - 1, -1);
+      });
     } else if (e.key === "Home") {
       e.preventDefault();
       setActiveIndex(findNextEnabled(0, 1));
@@ -474,6 +502,7 @@ export function Select({
                 id={listboxId}
                 role="listbox"
                 aria-label={ariaLabel}
+                onMouseLeave={() => setActiveIndex(-1)}
                 className="mio-scroll-hidden max-h-[268px] overflow-y-auto"
               >
                 {filteredOptions.length === 0 ? (
@@ -483,12 +512,17 @@ export function Select({
                 ) : (
                   groupedSections.map((section, secIdx) => (
                     <div
-                      key={section.group ?? `ungrouped-${secIdx}`}
+                      key={section.key || `ungrouped-${secIdx}`}
                       className={secIdx > 0 ? "mt-1 border-t border-[var(--mio-hairline)] pt-1" : ""}
                     >
                       {section.group && (
-                        <div className="px-2.5 pb-1 pt-1 text-[10.5px] font-semibold tracking-wide text-[var(--mio-text-muted)]/85">
-                          {section.group}
+                        <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-1 text-[10.5px] font-semibold tracking-wide text-[var(--mio-text-muted)]/85">
+                          {section.groupIcon && (
+                            <span className="inline-flex shrink-0 items-center justify-center">
+                              {section.groupIcon}
+                            </span>
+                          )}
+                          <span className="truncate">{section.group}</span>
                         </div>
                       )}
                       {section.items.map(({ opt, idx }) => {

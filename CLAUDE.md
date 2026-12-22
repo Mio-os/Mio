@@ -9,7 +9,7 @@
 | **文档、契约与卫生** | `python tools/check_docs_and_contracts.py` · `python tools/test_gates.py` | `./gradlew docGate contractGate hygieneGate`（`pre-commit` 自动跑） |
 | **Rust 真核** | `cd core-rs; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
 | **Android** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
-| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（21 项门禁 + 真 Sidecar 契约互测） |
+| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（22 项门禁 + 真 Sidecar 契约互测） |
 
 ## 2. 硬红线
 

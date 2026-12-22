@@ -1,8 +1,8 @@
 # UI 开发规范（跨端通用 + Android Compose）
 
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：Android / Desktop
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：Android / Desktop
 
-桌面端专属 21 条架构门禁见 [desktop/AGENTS.md](../../desktop/AGENTS.md)；全端全局视觉与微交互设计语言见 [DESIGN.md](../../DESIGN.md)（仅含全局视觉原则，严禁写入页面 UI 结构）。UI 改动默认交付代码、机器验证与简明验收清单，由用户自行检验；仅在用户明确要求时接管实测。
+桌面端专属 22 条架构门禁见 [desktop/AGENTS.md](../../desktop/AGENTS.md)；全端全局视觉与微交互设计语言见 [DESIGN.md](../../DESIGN.md)（仅含全局视觉原则，严禁写入页面 UI 结构）。UI 改动默认交付代码、机器验证与简明验收清单，由用户自行检验；仅在用户明确要求时接管实测。
 
 ---
 
@@ -14,7 +14,7 @@
    - 永远**正向列表**（回复与折叠向下生长，严禁 `reverseLayout = true`）；
    - 永远**一条消息 = 一个完整气泡**（严禁把单条消息拆成外层列表多 item）。
 4. **滚动稳定性优先**：优先级为 `页面不跳不抖 > 当前阅读位置不动 > 跟随贴底 > 精确对齐`。禁止一帧砸入大高度增量；用户滑离或手动展开后保住读位，绝不瞬跳回底。
-5. **同类组件统一 + 两次法则**：禁止同语义手搓重复样式；只被 1 个 feature 用留在内部，≥ 2 个 feature 复用时上提公共设计系统（Android `client:designsystem` / Desktop `src/designsystem/`）。
+5. **同类组件统一 + 两次法则 + 全局选择态口径**：禁止同语义手搓重复样式；只被 1 个 feature 用留在内部，≥ 2 个 feature 复用时上提公共设计系统（Android `client:designsystem` / Desktop `src/designsystem/` 与 `src/shared/`）。浮层、下拉与单选菜单的高亮选中态统一为「**主题色文字高亮 + 行尾对勾**」，不额外套外层高亮底色框（Android `ModelSelectMenu`/`EntityOptionRow` 与 Desktop `OptionRow`/`Select`/`ModelOptionList` 同源）。
 6. **配置页无双编辑入口**：详情页即配置页（就地改或主从双栏改），禁止列表 → 详情 → 再跳第二张重复表单。
 7. **三层正交外观与零造假**：双端共享 `骨相 (StyleKit) × 面料 (SurfacePack) × 色彩 (ColorTheme)` 纯函数合成模型；严禁假抽象、假接口、禁用占位卡与死 CSS 变量。
 8. **技能页与工具页边界清晰**：技能页（Android `SkillListScreen` / Desktop `SkillsSection`）仅展示真正属于「技能」域的知识/操作包（用户自定义 `SKILL.md`、内置 `SKILL.md`、插件附带技能与 MCP 远端技能 SEP-2640）；内置工具组（`builtin`）属于工具域，归属工具页管理，严禁混入技能列表。
