@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SessionPermission } from "@/api/types";
-import { AppIcons, Popover } from "@/designsystem";
+import { AppIcons, MenuDivider, MenuSubHeader, OptionRow, Popover } from "@/designsystem";
 import type { SessionConfigTab } from "./sessionConfig/SessionConfigModal";
 
 interface ConfigBoxPopoverProps {
@@ -53,7 +53,7 @@ function PermissionModeIcon({ mode }: { mode: SessionPermission }) {
 
 /**
  * 右上角第一个图标：当前会话与工作区配置盒（1:1 还原安卓 `ConfigBoxMenu.kt` + `ConfigBoxCompressRow.kt`）。
- * 严禁跳转全局设置页：所有入口均面向当前选中模型 / 当前会话 / 当前工作区就地生效。
+ * 全部菜单与单选项统一走 `OptionRow` / `MenuDivider` / `MenuSubHeader`，绝不手写外层选中高亮底色框。
  */
 export function ConfigBoxPopover({
   open,
@@ -86,60 +86,61 @@ export function ConfigBoxPopover({
   const permItem = PERMISSION_ITEMS.find((p) => p.id === permissionMode) ?? PERMISSION_ITEMS[1];
   const toolValue = enabledLocalToolCount > 0 ? `${enabledLocalToolCount} 组工具` : "未启用工具";
 
+  const valueText = (text?: string) =>
+    text ? (
+      <span className="max-w-[96px] truncate text-[12px] text-[var(--mio-text-muted)]">{text}</span>
+    ) : undefined;
+
   return (
     <Popover open={open} onClose={onClose} align="right" side="bottom" widthClass="w-[254px]">
       {subPage === null && (
         <div className="flex flex-col gap-0.5 p-1">
-          <MenuRow
-            icon={<AppIcons.Thinking className="h-[18px] w-[18px]" />}
+          <OptionRow
+            leading={<AppIcons.Thinking className="h-[18px] w-[18px]" />}
             title="思考"
-            value={thinkingLabel}
+            trailing={valueText(thinkingLabel)}
             onClick={() => openTab("thinking")}
           />
-          <MenuRow
-            icon={<AppIcons.Tool className="h-[18px] w-[18px]" />}
+          <OptionRow
+            leading={<AppIcons.Tool className="h-[18px] w-[18px]" />}
             title="工具"
-            value={toolValue}
+            trailing={valueText(toolValue)}
             onClick={() => openTab("tools")}
           />
-          <MenuRow
-            icon={<PermissionModeIcon mode={permissionMode} />}
+          <OptionRow
+            leading={<PermissionModeIcon mode={permissionMode} />}
             title="权限"
-            value={permItem.label}
+            trailing={valueText(permItem.label)}
             onClick={() => setSubPage("permission")}
           />
-          <MenuRow
-            icon={<AppIcons.Memory className="h-[18px] w-[18px]" />}
+          <OptionRow
+            leading={<AppIcons.Memory className="h-[18px] w-[18px]" />}
             title="记忆"
-            value={workspaceName || "工作区"}
+            trailing={valueText(workspaceName || "工作区")}
             onClick={() => openTab("memory")}
           />
           {hasActiveSession && (
-            <MenuRow
-              icon={<AppIcons.Agent className="h-[18px] w-[18px]" />}
+            <OptionRow
+              leading={<AppIcons.Agent className="h-[18px] w-[18px]" />}
               title="自动化"
               onClick={() => openTab("automation")}
             />
           )}
-          <MenuRow
-            icon={<AppIcons.Layers className="h-[18px] w-[18px]" />}
+          <OptionRow
+            leading={<AppIcons.Layers className="h-[18px] w-[18px]" />}
             title="绑定"
-            value={bindingSummary || "默认预设"}
+            trailing={valueText(bindingSummary || "默认预设")}
             onClick={() => openTab("binding")}
           />
-          <div className="my-1 h-px bg-[var(--mio-border)]/70" />
+          <MenuDivider />
           {/* 1:1 对齐安卓 ConfigBoxCompressRow：左侧进入本会话压缩参数，右侧恒展示「立即压缩」 */}
           <div className="flex items-center justify-between gap-1 pr-1">
-            <button
-              type="button"
+            <OptionRow
+              className="min-w-0 flex-1"
+              leading={<AppIcons.ContextCompress className="h-[18px] w-[18px]" />}
+              title="上下文压缩"
               onClick={() => openTab("compress")}
-              className="mio-pressable flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)]"
-            >
-              <span className="shrink-0 text-[var(--mio-text-muted)]">
-                <AppIcons.ContextCompress className="h-[18px] w-[18px]" />
-              </span>
-              <span className="truncate font-medium">上下文压缩</span>
-            </button>
+            />
             <button
               type="button"
               disabled={compressing}
@@ -156,33 +157,23 @@ export function ConfigBoxPopover({
       )}
 
       {subPage === "permission" && (
-        <div className="flex flex-col gap-1 p-1">
-          <SubHeader title="权限模式" onBack={() => setSubPage(null)} />
+        <div className="flex flex-col gap-0.5 p-1">
+          <MenuSubHeader title="权限模式" onBack={() => setSubPage(null)} />
           {PERMISSION_ITEMS.map(({ id, label, desc }) => {
             const active = id === permissionMode;
             return (
-              <button
+              <OptionRow
                 key={id}
-                type="button"
+                dataValue={id}
+                selected={active}
+                leading={<PermissionModeIcon mode={id} />}
+                title={label}
+                subtitle={desc}
                 onClick={() => {
                   onChangePermission(id);
                   if (id !== "FULL") onClose();
                 }}
-                className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left ${
-                  active
-                    ? "bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent-soft-fg)]"
-                    : "text-[var(--mio-text)]"
-                }`}
-              >
-                <span className="flex items-center gap-2.5">
-                  <PermissionModeIcon mode={id} />
-                  <span>
-                    <span className="block text-[13px] font-medium leading-tight">{label}</span>
-                    <span className="block text-[11px] opacity-75">{desc}</span>
-                  </span>
-                </span>
-                {active && <AppIcons.Copied className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />}
-              </button>
+              />
             );
           })}
           {permissionChallengeId && (
@@ -214,51 +205,5 @@ export function ConfigBoxPopover({
         </div>
       )}
     </Popover>
-  );
-}
-
-function SubHeader({ title, onBack }: { title: string; onBack: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onBack}
-      className="mb-0.5 flex cursor-pointer items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-[12.5px] font-semibold text-[var(--mio-text-muted)]"
-    >
-      <AppIcons.ChevronLeft className="h-4 w-4" />
-      <span>{title}</span>
-    </button>
-  );
-}
-
-function MenuRow({
-  icon,
-  title,
-  value,
-  disabled = false,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  value?: string;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[11px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)] disabled:cursor-not-allowed disabled:opacity-45"
-    >
-      <span className="flex min-w-0 items-center gap-2.5">
-        <span className="shrink-0 text-[var(--mio-text-muted)]">{icon}</span>
-        <span className="truncate font-medium">{title}</span>
-      </span>
-      {value && (
-        <span className="max-w-[96px] truncate text-[12px] text-[var(--mio-text-muted)]">
-          {value}
-        </span>
-      )}
-    </button>
   );
 }

@@ -26,6 +26,17 @@ const HARDCODED_ASSET_PATH_RE = /["'`]\/(?:icons|pet_packs)\//;
 const SILENT_CATCH_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
 const RAW_STORAGE_RE = /\b(?:localStorage|sessionStorage)\./;
 const NUMBER_SNAPBACK_RE = /\b(?:Number|parseInt|parseFloat)\s*\([^)]*\.value[^)]*\)\s*\|\|/;
+const RAW_MODEL_OPTION_MAP_RE =
+  /\b(?:chatModels|imageModels|embeddingModels|rerankModels|modelList)\.map\s*\([^)]*\)\s*=>[\s\S]{0,120}<option\b/;
+const SELECTED_CSS_ACCENT_BG_RE =
+  /\.mio-(?:select-option|option-row)-selected\s*\{[^}]*background(?:-color)?\s*:[^;]*--mio-accent-soft/i;
+
+const UNIFIED_SELECTION_MENU_FILES = new Set([
+  "features/chat/composer/ComposerModelPopover.tsx",
+  "features/chat/composer/ConfigBoxPopover.tsx",
+  "features/chat/composer/SessionViewPopover.tsx",
+  "features/chat/composer/sessionConfig/SessionConfigModal.tsx",
+]);
 
 const SETTINGS_MODAL_MODULES = new Set([
   "settings",
@@ -66,6 +77,7 @@ const results = {
   scrollJankLeaks: [],
   rawStorageLeaks: [],
   numberSnapbackLeaks: [],
+  selectionMenuLeaks: [],
 };
 
 /**
@@ -184,6 +196,13 @@ function walk(dir) {
       ) {
         results.scrollJankLeaks.push(`${rel} (static will-change)`);
       }
+      // 22a. 禁止在 controls.css 为全局选项选中态套回 --mio-accent-soft 外层背景框
+      if (
+        rel === "designsystem/theme/controls.css" &&
+        SELECTED_CSS_ACCENT_BG_RE.test(stripComments(cssRaw))
+      ) {
+        results.selectionMenuLeaks.push(`${rel} (selected option accent-soft background)`);
+      }
       continue;
     }
     if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
@@ -291,6 +310,15 @@ function walk(dir) {
     if (NUMBER_SNAPBACK_RE.test(code)) {
       results.numberSnapbackLeaks.push(rel);
     }
+    // 22. 全局选择态与模型选择器收口防回归：
+    //     - 已收口浮层/菜单严禁回流手写 `bg-[var(--mio-accent-soft)]` 外层选中框（统一走 OptionRow / ModelOptionList / ThinkingLevelSelector）；
+    //     - 业务页严禁绕过 ModelSelect / ModelOptionList 手写 `<option>` 枚举模型列表。
+    if (
+      (UNIFIED_SELECTION_MENU_FILES.has(rel) && code.includes("bg-[var(--mio-accent-soft)]")) ||
+      (rel.startsWith("features/") && RAW_MODEL_OPTION_MAP_RE.test(code))
+    ) {
+      results.selectionMenuLeaks.push(rel);
+    }
   }
 }
 
@@ -308,5 +336,5 @@ if (isMain) {
     console.error("DESKTOP ARCHITECTURE GATES FAILED");
     process.exit(1);
   }
-  console.log("ALL 21 DESKTOP ARCHITECTURE GATES PASSED");
+  console.log("ALL 22 DESKTOP ARCHITECTURE GATES PASSED");
 }

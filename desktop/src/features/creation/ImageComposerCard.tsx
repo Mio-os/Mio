@@ -11,6 +11,8 @@ import {
   IconButton,
   ModalDialog,
   ModelBrandIcon,
+  OptionRow,
+  OptionSectionHeader,
   Select,
   Surface,
   TextArea,
@@ -270,78 +272,67 @@ export function ImageComposerCard({
             <AppIcons.Close className="h-4 w-4" />
           </IconButton>
         </div>
-        <div className="flex max-h-[68vh] flex-col gap-4 overflow-y-auto p-5">
+        <div className="flex max-h-[68vh] flex-col gap-3 overflow-y-auto p-4">
           {imageProfiles.length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              <div className="text-[11.5px] font-medium text-[var(--mio-text-muted)]">
-                图像生成渠道（高级）
-              </div>
+            <div className="flex flex-col gap-0.5">
+              <OptionSectionHeader first label="图像生成渠道（高级）" />
               {imageProfiles.map((p) => {
                 const active = source?.mode === "ADVANCED" && source.id === p.id;
                 const ratios = allowedRatiosForProtocol(p.protocol);
                 return (
-                  <button
+                  <OptionRow
                     key={p.id}
-                    type="button"
+                    selected={active}
+                    leading={<EntityIcon name={p.name} brandType="provider" size={24} />}
+                    title={p.name}
+                    subtitle={`${p.wireId || p.protocol} · ${p.aspectRatio}`}
+                    subtitleMono
+                    trailing={
+                      <span className="shrink-0 font-mono text-[11px] text-[var(--mio-text-muted)]">
+                        {p.protocol}
+                      </span>
+                    }
                     onClick={() => {
                       setSource({ mode: "ADVANCED", id: p.id });
                       setAspectRatio(ratios.includes(p.aspectRatio) ? p.aspectRatio : ratios[0]);
                       setComfyFields({});
                       setSourcePickerOpen(false);
                     }}
-                    className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border px-3.5 py-2.5 text-left text-[13px] ${
-                      active
-                        ? "border-[var(--mio-accent)]/65 bg-[var(--mio-accent-soft)]/50 text-[var(--mio-accent-soft-fg)]"
-                        : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/40 text-[var(--mio-text)]"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <EntityIcon name={p.name} brandType="provider" size={28} />
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{p.name}</span>
-                        <span className="block truncate font-mono text-[11px] opacity-70">
-                          {p.wireId || p.protocol} · {p.aspectRatio}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="shrink-0 font-mono text-[11px] opacity-75">{p.protocol}</span>
-                  </button>
+                  />
                 );
               })}
             </div>
           )}
 
           {imageModels.length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              <div className="text-[11.5px] font-medium text-[var(--mio-text-muted)]">
-                通用提供商生图模型（IMAGE）
-              </div>
+            <div className="flex flex-col gap-0.5">
+              <OptionSectionHeader
+                first={imageProfiles.length === 0}
+                label="通用提供商生图模型（IMAGE）"
+              />
               {imageModels.map((m) => {
                 const active = source?.mode === "SIMPLE" && source.id === m.id;
                 return (
-                  <button
+                  <OptionRow
                     key={m.id}
-                    type="button"
+                    selected={active}
+                    leading={<ModelBrandIcon wireId={m.wireId} name={m.name} className="h-5 w-5 shrink-0" />}
+                    title={m.name || m.wireId}
+                    subtitle={m.wireId}
+                    subtitleMono
+                    trailing={
+                      m.providerName ? (
+                        <span className="shrink-0 text-[11px] text-[var(--mio-text-muted)]">
+                          {m.providerName}
+                        </span>
+                      ) : undefined
+                    }
                     onClick={() => {
                       setSource({ mode: "SIMPLE", id: m.id });
                       setComfyFields({});
                       setSourcePickerOpen(false);
                     }}
-                    className={`mio-tactile flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] border px-3.5 py-2.5 text-left text-[13px] ${
-                      active
-                        ? "border-[var(--mio-accent)]/65 bg-[var(--mio-accent-soft)]/50 text-[var(--mio-accent-soft-fg)]"
-                        : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/40 text-[var(--mio-text)]"
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <ModelBrandIcon wireId={m.wireId} name={m.name} className="h-5 w-5 shrink-0" />
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{m.name || m.wireId}</span>
-                        <span className="block truncate font-mono text-[11px] opacity-70">{m.wireId}</span>
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-[11px] opacity-75">{m.providerName}</span>
-                  </button>
+                  />
                 );
               })}
             </div>

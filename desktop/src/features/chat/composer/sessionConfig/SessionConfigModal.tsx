@@ -7,7 +7,7 @@ import {
   ModalDialog,
   StatusBanner,
 } from "@/designsystem";
-import { useClientScope } from "@/shared";
+import { ModelCapsule, ThinkingLevelSelector, useClientScope } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { SessionAutomationTab } from "./SessionAutomationTab";
@@ -190,30 +190,16 @@ export function SessionConfigModal({
           {openTab === "thinking" ? (
             <div className="flex flex-col gap-4 p-5">
               {modelName && (
-                <div className="truncate text-[12px] text-[var(--mio-text-muted)]">
-                  当前模型：<span className="font-medium text-[var(--mio-text)]">{modelName}</span>
+                <div className="flex items-center gap-2 text-[12px] text-[var(--mio-text-muted)]">
+                  <span className="shrink-0">当前模型</span>
+                  <ModelCapsule modelName={modelName} />
                 </div>
               )}
-              <div className="flex flex-col gap-1.5">
-                {thinkingLevels.map((item, idx) => {
-                  const active = idx === thinkingIndex;
-                  return (
-                    <button
-                      key={`${item.label}-${idx}`}
-                      type="button"
-                      onClick={() => onChangeThinking?.(idx)}
-                      className={`mio-pressable flex w-full cursor-pointer items-center justify-between rounded-[12px] border px-3.5 py-2.5 text-[13px] transition-colors ${
-                        active
-                          ? "border-[var(--mio-accent)]/55 bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
-                          : "border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 text-[var(--mio-text)]"
-                      }`}
-                    >
-                      <span>{item.label}</span>
-                      {active && <AppIcons.Copied className="h-4 w-4 text-[var(--mio-accent)]" />}
-                    </button>
-                  );
-                })}
-              </div>
+              <ThinkingLevelSelector
+                levels={thinkingLevels}
+                selectedIndex={thinkingIndex}
+                onSelect={(idx) => onChangeThinking?.(idx)}
+              />
               <div className="flex justify-end">
                 <Button
                   onClick={() => onChangeTab(null)}
