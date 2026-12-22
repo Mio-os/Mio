@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：`evaluate_approval` 全量真值表、两步提权与降级清白名单、Shell 记住前缀拦截表、`config_patch` 防提权、SSRF/DNS/TUN、文件与凭据加密安全模型
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：`evaluate_approval` 全量真值表、两步提权与降级清白名单、Shell 记住前缀拦截表、`config_patch` 防提权、SSRF/DNS/TUN、文件与凭据加密安全模型
 
 # 权限审批、沙箱安全与纵深防御模型
 
@@ -29,7 +29,7 @@
 
 ## 二、`safe_shell_remember_pattern` 记住前缀安全规则
 
-在全部 97 件工具中，**仅 `workenv_shell`** 允许生成审批记住前缀，且严苛校验（[shell_tools.rs:489-567](../../core-rs/crates/mio-tools/src/shell_tools.rs#L489-L567)）：
+在全部内置工具（96 件静态 + 动态联网搜索）中，**仅 `workenv_shell`** 允许生成审批记住前缀，且严苛校验（[shell_tools.rs:489-567](../../core-rs/crates/mio-tools/src/shell_tools.rs#L489-L567)）：
 - 仅对 `auto`/`native`/`sandbox`/`container` 生成（**`adb`/`root` 特权轨永不记住**）；
 - 拒绝任何换行/控制字符、逻辑串联（`&&`/`||`）、命令替换（`$(`/`${`/`<(`/ `>(`/ `@(`）、元字符（`; | \` > < & ^`）、前置赋值（`=`）、路径/冒号（`/ \ :`）；
 - 剥除可执行后缀后的首动词须全为 `[a-z0-9-_]` 且**严禁命中高危/解释器/联网/构建动词黑名单**（`rm`/`rmdir`/`del`/`chmod`/`chown`/`sudo`/`su`/`sh`/`bash`/`cmd`/`powershell`/`pwsh`/`python`/`node`/`curl`/`wget`/`git`/`make`/`npm`/`pnpm`/`pip`/`go`/`gradle`/`docker`/`kill`/`shutdown`/`reg` 等 130+ 词）；

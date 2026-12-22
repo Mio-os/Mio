@@ -1,0 +1,62 @@
+name: Mechanical Gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    name: Doc, Contract, Hygiene & Desktop Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python gate dependency (ast-grep-py)
+        run: python -m pip install --disable-pip-version-check ast-grep-py
+
+      - name: Check tracked files against forbidden secret/cache paths
+        run: |
+          python - <<'PY'
+          import subprocess, sys
+          sys.path.insert(0, "tools")
+          from pre_commit_check import check_forbidden_paths
+          files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          errors = []
+          check_forbidden_paths(files, errors)
+          if errors:
+              for e in errors:
+                  print(f"✗ {e}", file=sys.stderr)
+              raise SystemExit(1)
+          print(f"forbiddenPaths ✓ 已核验 {len(files)} 个受追踪文件，零敏感/缓存文件入库")
+          PY
+
+      - name: Run docGate, contractGate and hygieneGate
+        run: python tools/check_docs_and_contracts.py
+
+      - name: Run gate self-tests
+        run: python tools/test_gates.py
+
+      - name: Run Desktop 22 architecture gates
+        run: node desktop/scripts/check-gates.mjs

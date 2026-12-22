@@ -10,6 +10,7 @@
 | **Rust 真核** | `cd core-rs; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
 | **Android** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
 | **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（22 项门禁 + 真 Sidecar 契约互测） |
+| **官网与下载站** | `cd website; pnpm.cmd test; pnpm.cmd build` | `.\website\scripts\publish-release.ps1` · `.\website\scripts\check-stats.ps1` |
 
 ## 2. 硬红线
 
@@ -18,7 +19,7 @@
 3. **数据安全与多节点隔离**：三库（`mio.db` / `knowledge.db` / `memory.db`）禁止静默清库，任何 schema 变更必写正式 `Migration` 并单测验证；除 L0 纯内容哈希缓存外，所有状态、缓存与流必须按 `nodeId` 隔离。
 4. **权威文档唯一真相**：查当前真实实现只读 `docs/`（见 [docs/README.md](docs/README.md)）；`docs/plans/` 为临时草案区，**严禁作为现态依据或长期参考**。凡改动架构、协议、能力表、数据结构或核心状态机，**必须同提交同步更新对应 `docs/` 文档并通过 `docGate` + `contractGate`**。
 5. **代码与交付纪律**：
-   - 纯本地 `main` 开发（不建/不推远端，`keystore/` 绝不入库）；指令即授权，一次做到产物落地 + 机器验证 + 文档同步 + 本地提交（破坏性操作或需拍板处停手）；解释一律**大白话 + 具体例子**，空态默认「暂无」。
+   - 主干 `main` 已绑定 GitHub 私有远端 `origin`（默认本地验证并提交，推远端须经明确指令或确认；`keystore/`、`website/.env.local` 等敏感凭证绝不入库）；指令即授权，一次做到产物落地 + 机器验证 + 文档同步 + 本地提交（破坏性操作或需拍板处停手）；解释一律**大白话 + 具体例子**，空态默认「暂无」。
    - UI 改动默认交付代码、机器验证与简明验收清单，仅在用户明确要求时接管实测；主聊天列表永远正向 + 一条消息一气泡。
    - 复杂新设计先上网查行业实践；同问题连打 3 补丁未根治即作废重设计；守卫只设入口一道，属底座缺口直修底座并扫全仓同类；**发现真实 Bug 或复核缺陷一律默认自动闭环**（复现红测 + 扫全仓同类 + 补反例测试/门禁 + 合并归档进 [踩坑防呆手册](docs/guides/pitfalls.md)，**严禁反问用户“要不要登记”**），禁静默吞错、禁丢子进程 `stderr`，详见 [标准开发手册](docs/guides/engineering-standards.md)。
    - 行数硬门：生产 `.kt` / `.ts` / `.tsx` / `.css` ≤ **600**（`.kt` 400 提醒、`*Screen.kt` 250 提醒）；生产 `.rs` ≤ **800**（600 提醒，不含 `#[cfg(test)]`）；测试 ≤ **800**。
@@ -32,10 +33,12 @@
 | `core-rs/platforms/*`、`platform/*` | 宿主机私有插头（PRoot/无障碍/CDP 浏览器/OS 沙箱/Win32 UIA/密钥链/JNI 桥） |
 | `app/`、`client/`、`feature/` | Android Compose 外壳（`feature/*` 禁互依赖、禁依赖 `:app`） |
 | `desktop/`、`examples/plugins/` | Win / macOS / Linux 桌面与 Web 外壳（Tauri 2 + React + TS，托管 Rust Sidecar）+ 官方 Agent Plugins 1.0.0 样例 |
-| `docs/`、`tools/` | 权威现态文档、架构决策录（ADR）、机器契约与门禁脚本 |
+| `website/` | 官方门户与 Cloudflare Workers / R2 / D1 安装包分发站（`mio.minestars.cn`） |
+| `docs/`、`tools/`、`.github/` | 权威现态文档、架构决策录（ADR）、机器契约、门禁脚本与 GitHub 协作/CI 配置 |
 
 ## 4. 按需深读（渐进披露）
 
+- 项目首页与快速上手：[README.md](README.md)
 - 全局架构总图：[ARCHITECTURE.md](ARCHITECTURE.md)
 - 权威文档总入口与达成现状：[docs/README.md](docs/README.md)
 - 权威协议与机器契约：[docs/specs/api-and-protocol.md](docs/specs/api-and-protocol.md)、[docs/specs/contracts.json](docs/specs/contracts.json)

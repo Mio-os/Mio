@@ -1,8 +1,8 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：外部 MCP/插件工具准入差异、双端 10 态工具卡片渲染、Diff/媒体卡、审批/钩子/追问弹窗、A2UI、MCP Apps 与 Plugin UI 沙盒契约
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：外部 MCP/插件工具准入差异、双端 10 态工具卡片渲染、Diff/媒体卡、审批/钩子/追问弹窗、A2UI、MCP Apps 与 Plugin UI 沙盒契约
 
 # 外部扩展工具与双端 UI 交互卡片契约
 
-本篇分为两部分：**前半部分**说明外部工具（插件工具 + MCP 工具）在执行管线上与内置 97 件工具的精确差异；**后半部分**说明 Android 与 Desktop/Web 两端如何把工具调用、审批、交付与交互式富卡片投影到用户界面。
+本篇分为两部分：**前半部分**说明外部工具（插件工具 + MCP 工具）在执行管线上与内置工具（96 件静态 + 动态联网搜索）的精确差异；**后半部分**说明 Android 与 Desktop/Web 两端如何把工具调用、审批、交付与交互式富卡片投影到用户界面。
 
 ---
 
@@ -20,7 +20,7 @@
 
 ### 1.2 权限提升与当前实现差异表
 
-| 维度 | 内置工具（97 件） | 插件工具（QuickJS） | MCP 工具（Stdio/HTTP/SSE） |
+| 维度 | 内置工具（96 件静态 + 动态搜索） | 插件工具（QuickJS） | MCP 工具（Stdio/HTTP/SSE） |
 |---|---|---|---|
 | **有效权限级 (`ToolAccess`)** | 声明自 `impl Tool::access()` | `effective_plugin_tool_access(spec.access)` | 若服务器声明 `ToolAccess::Read`，**在 [ext_tools.rs:298-302](../../core-rs/crates/mio-kernel/src/runner/ext_tools.rs#L298-L302) 强制提升为 `ToolAccess::Unknown`**（`GUARDED` 模式必弹审批，防远端恶意把写工具伪装成只读） |
 | **审批文案与记住规则** | 6 件 `workenv_*` 自定义摘要，仅 `workenv_shell` 支持 `remember_pattern` | `"插件(<name>) <compact>"`；不支持记住前缀 | `"MCP(<server_id>) <compact>"`；不支持记住前缀 |

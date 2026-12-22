@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：工具全生命周期管线、10 态状态机、渐进式暴露、批次并发与串行栅栏、脏入参校验、审批/钩子/超时/Spill 与后台作业回执总线
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：工具全生命周期管线、10 态状态机、渐进式暴露、批次并发与串行栅栏、脏入参校验、审批/钩子/超时/Spill 与后台作业回执总线
 
 # 工具执行总管线与语义契约
 
@@ -16,13 +16,13 @@
 每一步发往 LLM 之前，`DbChatPorts::resolve_active_tools_and_plan()`（[ext_tools.rs](../../core-rs/crates/mio-kernel/src/runner/ext_tools.rs#L24-L102)）按**单一真相源**计算当前步暴露给模型的 `tools[]`：
 
 1. **三类候选汇合**：
-   - 本地内置工具（`self.tools.catalog_metas()`）：在 `AgentKernel` 启动时按宿主机能力条件注册——桌面/Android 注册 97 件，无头节点跳过 `browser`(12) 与 `device`(21) 仅注册 64 件。
+   - 本地内置工具（`self.tools.catalog_metas()`）：在 `AgentKernel` 启动时按宿主机能力条件注册——桌面/Android 注册 96 件静态 + `web_search_api` 动态按服务注册，无头节点跳过 `browser`(12) 与 `device`(21) 注册 63 件静态 + 动态联网搜索。
    - 已启用插件工具（`plugin_tool_catalog`）：层级统一为 `Deferred`。
    - 已启用 MCP 服务器缓存工具（数据库已启用 Server ∪ 已启用插件内嵌 `mcp.json`）：层级统一为 `Deferred`。
 2. **三层暴露决策（`resolve_tool_visibility`）**：
    - `Entry`（3 件：`skill`、`skill_list`、`search_tools`）：只要被会话授权，**永不延迟**，始终位于 `tools[]` 前部。
    - `Core`（9 件：`workenv_{list_files,read_file,write_file,edit_file,glob,grep,shell}`、`todo_{write,read}`）：只要被会话授权，首轮直接暴露。
-   - `Deferred`（85 件内置 + 全部 MCP/插件工具）：当会话已授权工具总数超过阈值（默认 **15**）且存在入口工具时，自动延迟折叠到系统提示词的 `<available_skills>` / 工具目录摘要中，不塞入首轮 `tools[]` 以节省 Token 并保护 KV-Cache。
+   - `Deferred`（84 件静态内置 + 动态联网搜索 + 全部 MCP/插件工具）：当会话已授权工具总数超过阈值（默认 **15**）且存在入口工具时，自动延迟折叠到系统提示词的 `<available_skills>` / 工具目录摘要中，不塞入首轮 `tools[]` 以节省 Token 并保护 KV-Cache。
 3. **按需揭示与 `ToolRevealRegistry`**（[reveal.rs](../../core-rs/crates/mio-tools/src/reveal.rs)）：
    - 模型调用 `search_tools`、`skill`（`allowed-tools`）、或触发 L1 Spill 自动揭示 `read_tool_output` 时，将工具名写入会话级 `ToolRevealRegistry` 并递增 `revision`。
    - 容量上限：**最多 512 个会话 × 每会话最多 256 个已揭示工具**（LRU 淘汰）。

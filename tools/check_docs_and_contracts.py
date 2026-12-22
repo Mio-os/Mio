@@ -167,12 +167,14 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
     md_files = [
         p
         for p in [
+            root / "README.md",
             root / "AGENTS.md",
             root / "CLAUDE.md",
             root / "ARCHITECTURE.md",
             root / "CHANGELOG.md",
             root / "core-rs/AGENTS.md",
             root / "desktop/AGENTS.md",
+            root / "website/README.md",
         ]
         if p.is_file()
     ] + sorted(docs_dir.rglob("*.md"))
@@ -335,7 +337,7 @@ def run_contract_gate() -> list[str]:
     # 6. Core SQLite table parity across Rust DDL and Kotlin Room @Entity
     _verify_sqlite_tables(spec.get("sqliteTables", {}), errors)
 
-    # 7. Core DTO field-level parity (99 fields) & SQLite column-level golden parity (238 columns)
+    # 7. Core DTO field-level parity (99 fields) & SQLite column-level golden parity (239 columns)
     verify_core_dto_fields(ROOT, spec.get("coreDtoFields", {}), errors)
     verify_sqlite_column_golden(ROOT, errors)
 

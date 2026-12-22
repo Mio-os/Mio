@@ -2,14 +2,14 @@
 """Fast local pre-commit physical gate for Mio (runs in ~2-5s).
 
 Enforces:
-  1. Never stage secrets/cache (`keystore/`, `__pycache__/`, `*.pyc`, `desktop/tsconfig.tsbuildinfo`).
+  1. Never stage secrets/cache (`keystore/`, `.env*`, `local.properties`, `__pycache__/`, `*.pyc`, `*.tsbuildinfo`).
   2. Hard line limits + 85% early yellow warnings on staged source files:
      - prod .kt/.ts/.tsx/.css <= 600 (warn > 510)
      - prod .rs <= 800 excluding #[cfg(test)] (warn > 680)
      - test files <= 800
   3. Full `docGate` + `contractGate` + `hygieneGate`.
   4. Gate self-tests (`tools/test_gates.py`) when any `tools/*.py` file is staged.
-  5. Desktop 21 architecture gates when any `desktop/src/` file is staged.
+  5. Desktop 22 architecture gates when any `desktop/src/` file is staged.
 """
 
 from __future__ import annotations
@@ -42,10 +42,18 @@ def staged_files() -> list[str]:
     return [line.strip().replace("\\", "/") for line in proc.stdout.splitlines() if line.strip()]
 
 
+ENV_ALLOWED_NAMES = frozenset({".env.example", ".env.sample", ".env.template"})
+
+
 def check_forbidden_paths(files: list[str], errors: list[str]) -> None:
     for rel in files:
+        name = rel.rsplit("/", 1)[-1]
         if rel.startswith("keystore/") or "/keystore/" in rel:
             errors.append(f"pre-commit: 严禁将密钥目录 `{rel}` 提交入库！")
+        if name == "local.properties":
+            errors.append(f"pre-commit: 严禁将本机环境配置 `{rel}` 提交入库！")
+        if (name == ".env" or name.startswith(".env.")) and name not in ENV_ALLOWED_NAMES:
+            errors.append(f"pre-commit: 严禁将敏感环境变量文件 `{rel}` 提交入库！")
         if "__pycache__/" in rel or rel.endswith(".pyc"):
             errors.append(f"pre-commit: 禁止将 Python 字节码缓存 `{rel}` 提交入库")
         if rel.endswith(".tsbuildinfo"):
@@ -137,7 +145,7 @@ def main() -> int:
         if res_tests.returncode != 0:
             return res_tests.returncode
 
-    # If desktop/src/ changed, run Desktop 21 architecture gates (~0.3s)
+    # If desktop/src/ changed, run Desktop 22 architecture gates (~0.3s)
     if any(f.startswith("desktop/src/") for f in files):
         res_desk = subprocess.run(
             ["node", str(ROOT / "desktop" / "scripts" / "check-gates.mjs")],

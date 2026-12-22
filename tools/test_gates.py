@@ -29,14 +29,21 @@ class PreCommitGateTests(unittest.TestCase):
             [
                 "keystore/mio-release.jks",
                 "sub/keystore/secret.pem",
+                "website/.env.local",
+                ".env",
+                "local.properties",
+                ".env.example",
                 "tools/__pycache__/hygiene_gate.cpython-313.pyc",
                 "desktop/tsconfig.tsbuildinfo",
                 "core-rs/crates/mio-kernel/src/lib.rs",
             ],
             errors,
         )
-        self.assertEqual(len(errors), 4, f"expected 4 blocked paths, got: {errors}")
+        self.assertEqual(len(errors), 7, f"expected 7 blocked paths, got: {errors}")
         self.assertTrue(any("keystore" in e for e in errors))
+        self.assertTrue(any(".env.local" in e for e in errors))
+        self.assertTrue(any("local.properties" in e for e in errors))
+        self.assertFalse(any(".env.example" in e for e in errors))
         self.assertTrue(any("pyc" in e or "__pycache__" in e for e in errors))
         self.assertTrue(any("tsbuildinfo" in e for e in errors))
 
@@ -528,6 +535,16 @@ class DocGateModularTests(unittest.TestCase):
                 header + "# Tools\n- [A](a.md)\n- [Orphan](orphan.md)\n",
                 encoding="utf-8",
             )
+            self.assertEqual(cdc.run_doc_gate(root), [])
+
+            # Broken relative link in root README.md must be caught by docGate
+            (root / "README.md").write_text("# Mio\n- [Broken](docs/does-not-exist.md)\n", encoding="utf-8")
+            readme_errs = cdc.run_doc_gate(root)
+            self.assertTrue(
+                any("README.md" in e and "does-not-exist.md" in e for e in readme_errs),
+                f"expected broken link in README.md to be rejected, got: {readme_errs}",
+            )
+            (root / "README.md").write_text("# Mio\n- [Docs](docs/README.md)\n", encoding="utf-8")
             self.assertEqual(cdc.run_doc_gate(root), [])
 
             # Legacy docs/architecture/ revival must be blocked

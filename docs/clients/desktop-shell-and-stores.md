@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：Desktop/Web（Tauri 2 + React + TS）原生宿主 9 个 IPC 命令、窗口 ACL、Sidecar 生命周期与缺口、12 个 Zustand Store 隔离状态机与 Web 鉴权
+> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：Desktop/Web（Tauri 2 + React + TS）原生宿主 10 个 IPC 命令、窗口 ACL、Sidecar 生命周期与缺口、12 个 Zustand Store 隔离状态机与 Web 鉴权
 
 # Desktop / Web 外壳、Tauri 宿主与 Store 状态机
 
@@ -10,11 +10,12 @@
 
 核心源码：[lib.rs](../../desktop/src-tauri/src/lib.rs) · [sidecar.rs](../../desktop/src-tauri/src/sidecar.rs) · [tauri.conf.json](../../desktop/src-tauri/tauri.conf.json) · [capabilities/default.json](../../desktop/src-tauri/capabilities/default.json) · [capabilities/pet-overlay.json](../../desktop/src-tauri/capabilities/pet-overlay.json)
 
-### 1.1 全部 9 个 Tauri IPC 命令与窗口 ACL
+### 1.1 全部 10 个 Tauri IPC 命令与窗口 ACL
 
 | IPC 命令 | 允许窗口 | 功能说明 |
 |---|---|---|
 | `desktop_runtime_info` | `main` / `pet_overlay` | 返回 OS、便携模式状态与 `shellCapabilities` 元信息 |
+| `window_toggle_maximize` | **仅 `main`** | 统一无边框主窗最大化/还原切换；最大化前锁定物理矩形，还原后显式回写物理坐标与尺寸（规避 Windows `decorations: false` 下 `unmaximize()` 丢失原尺寸） |
 | `sidecar_start` | **仅 `main`** | 启动或复用本地 `mio-server-rs` Sidecar，返回 `baseUrl` / `token` / `nodeId` |
 | `sidecar_stop` | **仅 `main`** | 优雅停止本地 Sidecar |
 | `sidecar_status` | **仅 `main`** | 惰性 `try_wait()` 探活并返回运行状态与最近日志（最多 60 行） |
