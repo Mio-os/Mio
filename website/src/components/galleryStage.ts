@@ -119,7 +119,7 @@ export function mountGalleryStage(container: HTMLElement): void {
             <div class="titlebar-left">
               <span class="window-dots" aria-hidden="true"><span></span><span></span><span></span></span>
               <span class="titlebar-brand">
-                <span class="brand-mark brand-mark-sm">${icons.butterfly}</span>
+                <img class="brand-mark brand-mark-xs" src="/mio-mark.svg" alt="" width="18" height="18" />
                 <span>Mio</span>
               </span>
             </div>

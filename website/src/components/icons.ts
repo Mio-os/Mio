@@ -1,7 +1,6 @@
-/* 统一 1.65px 线性 SVG 图标集与 Mio 蝴蝶矢量标识 */
+/* 统一 1.65px 线性 SVG 图标集 */
 
 export const icons = {
-  butterfly: `<svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 10.5C11.4 5.8 5.2 4.4 4.2 8.2c-.8 3.1 2.2 5.4 6.2 6.2-3.4 1.1-5 3.7-3.4 6.2 1.7 2.5 5.4 1.2 7-3.2"/><path d="M14 10.5c2.6-4.7 8.8-6.1 9.8-2.3.8 3.1-2.2 5.4-6.2 6.2 3.4 1.1 5 3.7 3.4 6.2-1.7 2.5-5.4 1.2-7-3.2"/><path d="M14 8.5v11"/><path d="M12.3 6.2 14 8.5l1.7-2.3"/></svg>`,
   download: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>`,
   arrowRight: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>`,
   checkCircle: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`,
