@@ -1,4 +1,4 @@
-# Mio 本地 git 忽略清单（政策详版 = docs/guides/ops-and-build.md：纯本地仓库、每任务收尾一提交）
+# Mio Git 忽略清单（政策详版 = docs/guides/ops-and-build.md：主干已绑定私有远端、每任务收尾一提交）
 # 只在仓库根维护这一份；改本文件同步核对 docs/guides/ops-and-build.md。
 
 # ── Gradle / Kotlin / Rust / Tauri 构建产物与缓存（全部可重建）──────────────
@@ -23,6 +23,7 @@ node_modules/
 *.log
 .tmp_probe/
 .dsh-tmp/
+.dsh-asar-tmp/
 .stmp/
 .stryker-incremental.json
 desktop/reports/
