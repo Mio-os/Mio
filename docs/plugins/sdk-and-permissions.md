@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-21 · **覆盖范围**：Agent Plugins 1.0.0 包结构、30 命名空间 / 107 个 `mio.*` JS API、53 项 Tier-2/3 权限矩阵、QuickJS 运行时、Daemon 与 Plugin UI 桥协议
+> **状态**：CANONICAL · **最后核对**：2026-12-24 · **覆盖范围**：Agent Plugins 1.0.0 包结构、mio.* JavaScript SDK、53 项权限分级、QuickJS 运行时、Daemon 与轻 UI 桥协议
 
 # Agent Plugins 1.0.0 SDK 与权限矩阵
 
@@ -6,60 +6,78 @@
 
 ---
 
-## 一、开放标准包结构（严格 Agent Plugins 1.0.0，零旧版兼容）
+## 一、包结构与清单校验
 
-`read_agent_plugin_from_dir()` 拒绝任何仅含旧版 `manifest.json` 的包，同时在解压 ZIP 时自动调用 `normalize_extracted_plugin_dir()` 平铺 GitHub 归档形成的单层外包装目录：
+`read_agent_plugin_from_dir()` 仅接受符合 Agent Plugins 1.0.0 规范的插件目录，不接受仅包含旧版 `manifest.json` 的包。解压 ZIP 安装包时，`normalize_extracted_plugin_dir()` 会自动平铺 GitHub 归档常见的单层外层目录：
 
 ```text
 my-plugin/
 ├── plugin.json              # 必填："$schema" 须包含 "agent-plugins.org/schemas/1.0.0/"，且含非空 "name"（可选 version/description）
-├── skills/                  # 可选：<skill-name>/SKILL.md（自动并入统一技能目录）
+├── skills/                  # 可选：<skill-name>/SKILL.md（启用后并入统一技能目录）
 ├── mcp.json                 # 可选：{"mcpServers": { "<name>": { "transport"?, "url"?, "command"?, "args"?, "headers"? } }}
 └── com.mine.mio/            # 可选：Mio 反向域名扩展目录
     ├── extension.json       # 可选：{ id?, displayName?, entry?, permissions[], tools[], hooks[], settings[], runtime?, commands[], ui? }
-    ├── main.js              # QuickJS 入口脚本（声明 tools/hooks/runtime 时必填，路径禁 `/`、`\`、`..`）
+    ├── main.js              # QuickJS 入口脚本（声明 tools/hooks/runtime 时必填，路径禁含 `/`、`\`、`..`）
     └── ui/                  # 可选：嵌入式轻 UI 静态资源（HTML/CSS/JS/图片）
 ```
 
-**清单校验规则（`validate_manifest`）**：
-- `id`：长度 `1..=64`，不能以 `.` 开头，仅允许 ASCII 字母数字与 `-`/`_`/`.`，禁含 `..`；
-- `tools[]`：工具名非空且插件内不可重复；
-- 若声明 `hooks[]` 但未在 `permissions` 中声明 `agent.hooks`，风险评估强制升为 **Tier-3 高敏**，且运行期未授权钩子直接拦截。
+`validate_manifest` 执行以下清单校验规则：
+
+- **`id` 格式**：长度 `1..=64`，不可用 `.` 开头，仅允许 ASCII 字母、数字与 `-`、`_`、`.`，且不可包含 `..`。
+- **`tools[]` 唯一性**：工具名称非空，且同一插件内不可重复。
+- **钩子与权限一致性**：若声明了 `hooks[]` 但未在 `permissions` 中包含 `agent.hooks`，安装风险等级自动升为 Tier-3，且运行期未授权钩子会被直接拦截。
 
 ---
 
-## 二、安装期三档风险围栏与 53 项显式权限键
+## 二、安装期风险分级与 53 项显式权限键
 
-> **核对纠偏**：旧文档多处写“41 项权限”（那是已退役 JVM `PluginPermission.kt` 的历史数量）。Rust 真核 [manifest.rs](../../core-rs/crates/mio-plugin/src/manifest.rs#L5-L67) 实际定义了 **53 项显式 Tier-2 / Tier-3 键**（含标准键 + 通用宿主别名），并支持 `:` 前缀匹配（如 `http:https://api.example.com`、`ws:wss://...`），外加安装包含 Stdio/HTTP/SSE `mcp.json` 时的风险提级。
+Rust 核心 [manifest.rs](../../core-rs/crates/mio-plugin/src/manifest.rs#L5-L67) 定义了 53 项显式 Tier-2 / Tier-3 权限键（包含规范权限键与通用宿主别名，替代早期已移除的 JVM 版 41 项 `PluginPermission.kt`），并支持 `:` 前缀域名匹配（如 `http:https://api.example.com`、`ws:wss://...`）。当插件包含 `mcp.json` 时，安装评估也会按 MCP 传输类型相应上调风险等级。
 
-### 2.1 Tier-3 高敏权限（32 项，必须强制二次确认）
-- **23 项规范高敏键**：`sessions.write`、`messages.write`、`assistants.write`、`tools.invoke`、`memory.write`、`knowledge.write`、`presets.write`、`media.write`、`workenv.write`、`automation.write`、`skills.write`、`sessions.fork`、`settings.write`、`providers.read`、`providers.write`、`mcp.read`、`mcp.write`、`backup.manage`、`storage.clean`、`debug.read`、`device.control`、`agent.hooks`、`agent.run_task`
-- **9 项通用宿主别名**：`shell`、`exec`、`fs.write`、`fs.host`、`fs.all`、`system`、`browser`、`env`、`process`
-- **附加触发条件**：`mcp.json` 中存在任意 `Stdio` 本地子进程 MCP 服务器；或声明了 `hooks` 却未声明 `agent.hooks`。
+### 2.1 Tier-3 高敏权限（32 项，安装期需二次确认）
 
-### 2.2 Tier-2 隐私权限（21 项，安装期弹出隐私提醒）
-- **15 项规范隐私键**：`sessions.read`、`messages.read`、`assistants.read`、`models.read`、`memory.read`、`knowledge.read`、`presets.read`、`media.read`、`voice`、`workenv.read`、`automation.read`、`skills.read`、`settings.read`、`stats.read`、`llm.complete`
-- **6 项通用宿主别名**：`network`、`websocket`、`clipboard`、`chat.read`、`notifications`、`fs.read`
-- **附加触发条件**：`mcp.json` 中存在远端 `HTTP` / `SSE` MCP 服务器。
+| 分类 | 权限键 |
+|---|---|
+| 会话、消息与助手写入（5 项） | `sessions.write`、`sessions.fork`、`messages.write`、`assistants.write`、`presets.write` |
+| 记忆、知识库与工作区写入（6 项） | `memory.write`、`knowledge.write`、`media.write`、`workenv.write`、`automation.write`、`skills.write` |
+| 供应商、MCP 与设置管理（5 项） | `settings.write`、`providers.read`、`providers.write`、`mcp.read`、`mcp.write` |
+| 代理执行、运维与设备控制（7 项） | `tools.invoke`、`agent.hooks`、`agent.run_task`、`backup.manage`、`storage.clean`、`debug.read`、`device.control` |
+| 通用宿主别名（9 项） | `shell`、`exec`、`fs.write`、`fs.host`、`fs.all`、`system`、`browser`、`env`、`process` |
+
+**其他触发 Tier-3 的条件**：
+- `mcp.json` 中存在任意 `Stdio` 本地子进程 MCP 服务器。
+- 声明了 `hooks` 但未在 `permissions` 中声明 `agent.hooks`。
+
+### 2.2 Tier-2 隐私权限（21 项，安装期展示隐私提醒）
+
+| 分类 | 权限键 |
+|---|---|
+| 会话、消息与模型读取（6 项） | `sessions.read`、`messages.read`、`assistants.read`、`models.read`、`presets.read`、`llm.complete` |
+| 记忆、知识库与工作区读取（6 项） | `memory.read`、`knowledge.read`、`media.read`、`voice`、`workenv.read`、`skills.read` |
+| 自动化、设置与统计读取（3 项） | `automation.read`、`settings.read`、`stats.read` |
+| 通用宿主别名（6 项） | `network`、`websocket`、`clipboard`、`chat.read`、`notifications`、`fs.read` |
+
+**其他触发 Tier-2 的条件**：
+- `mcp.json` 中存在远端 `HTTP` 或 `SSE` MCP 服务器。
 
 ### 2.3 Tier-1 常规权限（无需额外高敏确认）
-未命中上述 53 项的基础能力（如插件自带隔离 `kv`、`config`、`log`、事件发送 `events.emit` 等）。
+
+未列入上述 53 项的基础隔离能力，包括插件私有 `kv`、`config`、`log` 以及事件发送 `events.emit`。
 
 ---
 
-## 三、全量 `mio.*` JavaScript SDK 参考（30 命名空间 / 107 方法 / 113 宿主原语）
+## 三、`mio.*` JavaScript SDK 参考（30 个命名空间 / 107 个方法 / 113 个宿主原语）
 
-QuickJS 启动时注入 [preamble.rs](../../core-rs/crates/mio-plugin/src/preamble.rs) 与 `web_polyfills.rs`（`setTimeout`/`URL`/`atob`/`btoa`/`TextEncoder` 等）。除基础的 `config`、`kv`、`log` 与 `console.*` 始终存在外，其余命名空间按 `__mio_has("__mio_xxx")` **按权限按需挂载**——未授权的方法在 JS 侧根本不会暴露，后端 `host_bridge` 亦会做二次鉴权。
+QuickJS 启动时注入 [preamble.rs](../../core-rs/crates/mio-plugin/src/preamble.rs) 与 `web_polyfills.rs`（提供 `setTimeout`、`URL`、`atob`、`btoa`、`TextEncoder` 等 Web API）。除 `mio.config`、`mio.kv`、`mio.log` 与 `console.*` 始终可用外，其余命名空间通过 `__mio_has("__mio_xxx")` 按已授权限按需挂载；未授权方法不会注入 JS 环境，后端 `host_bridge` 在执行调用时也会再次校验权限。
 
-| # | 命名空间 | 暴露方法（全部返回 `Promise`） | 典型权限依赖 |
+| # | 命名空间 | 暴露方法（全部返回 `Promise`） | 权限依赖 |
 |---:|---|---|---|
 | 1 | `mio.config` | `get(key)`, `all()` | 基础（读取本插件 `settings` 配置） |
 | 2 | `mio.kv` | `get(k)`, `set(k,v)`, `remove(k)`, `delete(k)`, `keys()`, `getJson(k,fb)`, `setJson(k,v)` | 基础（本插件隔离 KV 存储） |
 | 3 | `mio.log` | `debug(m)`, `info(m)`, `warn(m)`, `error(m)`（同步挂载到 `console.*`） | 基础 |
-| 4 | `mio.http` | `request(arg)`, `get(url,headers)`, `post(url,body,headers)` | `network` / `http:<origin>`（过 SSRF 校验） |
-| 5 | `mio.ws` | `connect(urlOrOpts,opts)`, `send(data,connId)`, `close(codeOrOpts,reason,connId)`, `status(connId)`, `list()` | `websocket` / `ws:<origin>`（仅 Daemon/受控连接） |
+| 4 | `mio.http` | `request(arg)`, `get(url,headers)`, `post(url,body,headers)` | `network` / `http:<origin>`（经 SSRF 校验） |
+| 5 | `mio.ws` | `connect(urlOrOpts,opts)`, `send(data,connId)`, `close(codeOrOpts,reason,connId)`, `status(connId)`, `list()` | `websocket` / `ws:<origin>`（仅限 Daemon 与受控连接） |
 | 6 | `mio.events` | `emit(event,payload,scope)` | 事件发送 |
-| 7 | `mio.turn` | `reportActivity(label)` | `agent.hooks`（实时更新前端 `LiveViewDto.activity`） |
+| 7 | `mio.turn` | `reportActivity(label)` | `agent.hooks`（更新前端 `LiveViewDto.activity`） |
 | 8 | `mio.sessions` | `list(q)`, `get(id)`, `getConfig(id)`, `create(arg)`, `update(id,obj)`, `updateConfig(id,obj)`, `delete(id)`, `fork(id,obj)` | `sessions.read` / `sessions.write` / `sessions.fork` |
 | 9 | `mio.messages` | `list(sid,q)`, `get(sid,mid)`, `append(sid,obj)`, `delete(sid,mid)` | `messages.read` / `messages.write` |
 | 10 | `mio.assistants` | `list()`, `get(id)`, `getDefault()`, `getConfig(id)`, `create(arg)`, `update(id,obj)`, `delete(id)` | `assistants.read` / `assistants.write` |
@@ -86,11 +104,15 @@ QuickJS 启动时注入 [preamble.rs](../../core-rs/crates/mio-plugin/src/preamb
 
 ---
 
-## 四、Daemon 守护进程与 Plugin UI `iframe` 桥协议
+## 四、Daemon 守护进程与轻 UI `iframe` 桥协议
 
-1. **守护进程 (`runtime`)**：
-   - 插件可在 `extension.json` 声明 `runtime`（支持 `on_start`、`on_poll` 周期轮询、`on_event` 订阅系统信号与 `ws.*` 连接事件、`on_stop`）。
-   - `mio-plugin/src/daemon.rs` + `ws_hub.rs` 负责生命周期启停、连接管理、异常状态记录与卸载时优雅清理。
-2. **轻 UI 沙盒桥 (`window.mioApp.invoke`)**：
-   - 前端将插件 `com.mine.mio/ui/` 打包进无 `allow-same-origin` 的沙盒 `iframe`（Desktop 内联 ≤ `8 MiB` 相对资源并注入 `--mio-*` CSS 变量）；
-   - 页面脚本调用 `window.mioApp.invoke(action, payload)` → 经 `postMessage({ kind: "bridge-call", ... })`（兼容旧 `type: "plugin:action"`）发给宿主外壳 → 外壳转发 `POST /api/v1/plugins/{id}/action` → Rust 真核在 QuickJS 中执行对应 handler 并通过 `bridge-reply` 回传 JSON 结果。
+### 4.1 Daemon 守护进程 (`runtime`)
+
+- 插件可在 `extension.json` 中声明 `runtime`，按需实现 `on_start`、`on_poll`（周期轮询）、`on_event`（订阅系统信号与 `ws.*` 连接事件）与 `on_stop` 回调。
+- `mio-plugin/src/daemon.rs` 与 `ws_hub.rs` 负责守护任务的生命周期启停、连接管理、异常状态记录与卸载清理。
+
+### 4.2 轻 UI 沙盒桥 (`window.mioApp.invoke`)
+
+- **沙盒加载**：前端将插件 `com.mine.mio/ui/` 资源装入不含 `allow-same-origin` 的沙盒 `iframe`；Desktop 端会将不超过 `8 MiB` 的相对资源内联，并注入 `--mio-*` 主题 CSS 变量。
+- **前端桥接**：页面脚本调用 `window.mioApp.invoke(action, payload)`，经 `postMessage` 发送 `{ kind: "bridge-call", ... }`（兼容旧格式 `type: "plugin:action"`）至宿主外壳。
+- **后端执行**：宿主外壳请求 `POST /api/v1/plugins/{id}/action`，由 Rust 核心在 QuickJS 中执行对应 handler，再通过 `bridge-reply` 消息将 JSON 结果回传给 `iframe`。

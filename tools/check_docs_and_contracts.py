@@ -163,21 +163,38 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
             if adr.resolve() not in adr_links:
                 errors.append(f"docGate: ADR `{adr.name}` 未在 `docs/adr/README.md` 索引")
 
-    # Verify zero broken relative links across root docs, sub-territory AGENTS.md & docs/**/*.md
-    md_files = [
-        p
-        for p in [
-            root / "README.md",
-            root / "AGENTS.md",
-            root / "CLAUDE.md",
-            root / "ARCHITECTURE.md",
-            root / "CHANGELOG.md",
-            root / "core-rs/AGENTS.md",
-            root / "desktop/AGENTS.md",
-            root / "website/README.md",
-        ]
-        if p.is_file()
-    ] + sorted(docs_dir.rglob("*.md"))
+    # Validate .agents/skills/*/SKILL.md frontmatter & collect skill markdown files
+    skill_md_files = _validate_workspace_skills(root, errors)
+
+    # Verify zero broken relative links across root docs, sub-directory AGENTS.md, skills & docs/**/*.md
+    skip_dirs = {"node_modules", "target", "build", ".git", ".gradle", "out"}
+    sub_agents_files: list[Path] = []
+    for sub_name in ("core-rs", "desktop", "feature", "client", "core", "platform", "app", "website"):
+        sub_dir = root / sub_name
+        if sub_dir.is_dir():
+            for p in sorted(sub_dir.rglob("AGENTS.md")):
+                if not any(part in skip_dirs for part in p.relative_to(root).parts):
+                    sub_agents_files.append(p)
+
+    root_candidates = [
+        root / "README.md",
+        root / "AGENTS.md",
+        root / "CLAUDE.md",
+        root / "ARCHITECTURE.md",
+        root / "DESIGN.md",
+        root / "CHANGELOG.md",
+        root / "website/README.md",
+    ]
+    seen_rel: set[str] = set()
+    md_files: list[Path] = []
+    for p in root_candidates + sub_agents_files + skill_md_files + sorted(docs_dir.rglob("*.md")):
+        if not p.is_file():
+            continue
+        rel_key = p.relative_to(root).as_posix()
+        if rel_key not in seen_rel:
+            seen_rel.add(rel_key)
+            md_files.append(p)
+
     for md in md_files:
         for target in extract_links(md):
             resolved = (md.parent / target).resolve()
@@ -186,6 +203,63 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
                 errors.append(f"docGate: `{rel_md}` 存在断链 `{target}`")
 
     return errors
+
+
+def _validate_workspace_skills(root: Path, errors: list[str]) -> list[Path]:
+    skills_root = root / ".agents" / "skills"
+    if not skills_root.is_dir():
+        return []
+    collected: list[Path] = []
+    for entry in sorted(skills_root.iterdir()):
+        if not entry.is_dir():
+            errors.append(f"docGate: `.agents/skills/` 下不允许直接放置文件 `{entry.name}`")
+            continue
+        skill_md = entry / "SKILL.md"
+        if not skill_md.is_file():
+            errors.append(f"docGate: 工作区技能 `.agents/skills/{entry.name}/` 缺少 `SKILL.md`")
+            continue
+        _check_skill_frontmatter(skill_md, entry.name, root, errors)
+        collected.extend(sorted(entry.rglob("*.md")))
+    return collected
+
+
+def _check_skill_frontmatter(skill_md: Path, expected_name: str, root: Path, errors: list[str]) -> None:
+    rel = skill_md.relative_to(root).as_posix()
+    lines = skill_md.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        errors.append(f"docGate: `{rel}` 缺少顶部 YAML frontmatter (`---`)")
+        return
+    end_idx = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), -1)
+    if end_idx < 0:
+        errors.append(f"docGate: `{rel}` 的 YAML frontmatter 未闭合 (`---`)")
+        return
+    fm_lines = lines[1:end_idx]
+    name_val: str | None = None
+    has_desc = False
+    i = 0
+    while i < len(fm_lines):
+        raw = fm_lines[i]
+        m_key = re.match(r"^([a-zA-Z0-9_-]+)\s*:\s*(.*)$", raw)
+        if m_key:
+            key, rest = m_key.group(1), m_key.group(2).strip().strip("\"'")
+            if key == "name":
+                name_val = rest
+            elif key == "description":
+                if rest and rest not in (">", ">-", "|", "|-"):
+                    has_desc = True
+                else:
+                    j = i + 1
+                    block_parts: list[str] = []
+                    while j < len(fm_lines) and (fm_lines[j].startswith(" ") or fm_lines[j].startswith("\t")):
+                        if fm_lines[j].strip():
+                            block_parts.append(fm_lines[j].strip())
+                        j += 1
+                    has_desc = len(block_parts) > 0
+        i += 1
+    if name_val != expected_name:
+        errors.append(f"docGate: `{rel}` frontmatter `name` ({name_val!r}) 必须与目录名 `{expected_name}` 一致")
+    if not has_desc:
+        errors.append(f"docGate: `{rel}` frontmatter 缺少非空 `description` 触发说明")
 
 
 def extract_block(text: str, marker: str) -> str:

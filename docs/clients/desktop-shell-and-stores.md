@@ -1,77 +1,105 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-23 · **覆盖范围**：Desktop/Web（Tauri 2 + React + TS）原生宿主 10 个 IPC 命令、窗口 ACL、Sidecar 生命周期与缺口、12 个 Zustand Store 隔离状态机与 Web 鉴权
+> **状态**：CANONICAL · **最后核对**：2026-12-24 · **覆盖范围**：Desktop/Web（Tauri 2 + React + TypeScript）原生宿主 10 个 IPC 命令、窗口权限隔离、Sidecar 生命周期、12 个 Zustand Store 状态隔离与 Web 锁屏鉴权
 
 # Desktop / Web 外壳、Tauri 宿主与 Store 状态机
 
-源码规模：`desktop/src/`（`designsystem/` 含 `OptionRow`/`LoadableContent`/`ShimmerBox` 等统一语义原语，`shared/` 含唯一模型选择源 `ModelOptionList`/`ModelSelect`/`ModelCapsule`/`ThinkingLevelSelector`）+ `desktop/src-tauri/` **4 个 Rust 文件** + `desktop/scripts/check-gates.mjs` **23 项架构门禁** + `desktop/tests/` Vitest 回归套件（含真 Sidecar 契约互测）。
+Desktop 与 Web 前端共享 `desktop/src/` 代码库（`designsystem/` 提供 `OptionRow`、`LoadableContent`、`ShimmerBox` 等基础组件；`shared/` 提供统一模型选择组件 `ModelOptionList`、`ModelSelect`、`ModelCapsule`、`ThinkingLevelSelector`），桌面宿主由 `desktop/src-tauri/`（4 个 Rust 文件）承载，并配有 `desktop/scripts/check-gates.mjs`（23 项前端静态门禁）与 `desktop/tests/` Vitest 回归套件（含真实 Sidecar 契约互测）。
 
 ---
 
-## 一、Tauri 2 原生宿主与安全架构（`desktop/src-tauri/`）
+## 一、Tauri 2 原生宿主与窗口权限（`desktop/src-tauri/`）
 
-核心源码：[lib.rs](../../desktop/src-tauri/src/lib.rs) · [sidecar.rs](../../desktop/src-tauri/src/sidecar.rs) · [tauri.conf.json](../../desktop/src-tauri/tauri.conf.json) · [capabilities/default.json](../../desktop/src-tauri/capabilities/default.json) · [capabilities/pet-overlay.json](../../desktop/src-tauri/capabilities/pet-overlay.json)
+相关源码：[lib.rs](../../desktop/src-tauri/src/lib.rs) · [sidecar.rs](../../desktop/src-tauri/src/sidecar.rs) · [tauri.conf.json](../../desktop/src-tauri/tauri.conf.json) · [capabilities/default.json](../../desktop/src-tauri/capabilities/default.json) · [capabilities/pet-overlay.json](../../desktop/src-tauri/capabilities/pet-overlay.json)
 
-### 1.1 全部 10 个 Tauri IPC 命令与窗口 ACL
+### 1.1 10 个 Tauri IPC 命令与窗口 ACL
 
-| IPC 命令 | 允许窗口 | 功能说明 |
+| IPC 命令 | 允许调用窗口 | 功能说明 |
 |---|---|---|
-| `desktop_runtime_info` | `main` / `pet_overlay` | 返回 OS、便携模式状态与 `shellCapabilities` 元信息 |
-| `window_toggle_maximize` | **仅 `main`** | 统一无边框主窗最大化/还原切换；最大化前锁定物理矩形，还原后显式回写物理坐标与尺寸（规避 Windows `decorations: false` 下 `unmaximize()` 丢失原尺寸） |
-| `sidecar_start` | **仅 `main`** | 启动或复用本地 `mio-server-rs` Sidecar，返回 `baseUrl` / `token` / `nodeId` |
-| `sidecar_stop` | **仅 `main`** | 优雅停止本地 Sidecar |
-| `sidecar_status` | **仅 `main`** | 惰性 `try_wait()` 探活并返回运行状态与最近日志（最多 60 行） |
-| `pet_open_overlay` | **仅 `main`** | 创建或唤醒透明置顶无任务栏 `pet_overlay` 窗（`?window=pet_overlay`） |
-| `pet_hide_overlay` | **仅 `main`** | 隐藏桌宠浮窗 |
-| `pet_close_overlay` | `main` / `pet_overlay` | 销毁桌宠浮窗 |
+| `desktop_runtime_info` | `main` / `pet_overlay` | 返回当前操作系统、便携模式状态与 `shellCapabilities` 元信息 |
+| `window_toggle_maximize` | 仅 `main` | 无边框主窗最大化/还原切换；最大化前缓存物理矩形，还原后显式回写物理坐标与尺寸，规避 Windows `decorations: false` 下 `unmaximize()` 丢失原窗口尺寸 |
+| `sidecar_start` | 仅 `main` | 启动或复用本地 `mio-server-rs` Sidecar，返回 `baseUrl`、`token` 与 `nodeId` |
+| `sidecar_stop` | 仅 `main` | 停止本地 Sidecar 进程 |
+| `sidecar_status` | 仅 `main` | 惰性 `try_wait()` 探活，返回运行状态与最近日志（最多 60 行） |
+| `pet_open_overlay` | 仅 `main` | 创建或唤醒透明置顶无任务栏 `pet_overlay` 窗口（`?window=pet_overlay`） |
+| `pet_hide_overlay` | 仅 `main` | 隐藏桌宠悬浮窗 |
+| `pet_close_overlay` | `main` / `pet_overlay` | 销毁桌宠悬浮窗 |
 | `pet_focus_main` | `main` / `pet_overlay` | 聚焦主窗口并广播 `mio-pet-overlay-focus-chat` |
-| `pet_sync_state` | **仅 `main`** | 向桌宠窗推送 `mio-pet-state` 状态（主题同步走跨窗 `storage` 事件） |
+| `pet_sync_state` | 仅 `main` | 向桌宠窗推送 `mio-pet-state` 状态（主题同步走跨窗 `storage` 事件） |
 
-- **窗口隔离防令牌窃取**：`require_main_window_label()` 强制限制所有 `sidecar_*` 与写控命令仅能从 `"main"` 发起，防止桌宠浮窗越权读取 Sidecar Bearer Token；`pet-overlay.json` 仅授予极小化的位置/尺寸/拖拽/事件权限。
-- **主窗无边框与便携模式**：主窗配置 `create: false, decorations: false`，在 `setup()` 中编程创建以绑定便携目录（检测 `portable.flag` 或同级 `data/` → 隔离数据到 `<exe_dir>/data/{mio-core,webview2}`）。前端 [useDesktopWindowChrome.ts](../../desktop/src/shell/useDesktopWindowChrome.ts) 用 `e.currentTarget.contains(target)` 防 React Portal 合成冒泡误触发窗口拖动/双击最大化；关闭主窗设 `AppExitFlag` 并联动关桌宠窗。
+- **窗口级令牌隔离**：`require_main_window_label()` 限制全部 `sidecar_*` 与写控命令仅能由 `"main"` 窗口发起，防止 `pet_overlay` 窗口读取 Sidecar Bearer Token；`pet-overlay.json` 仅授予最小化的窗口位置、尺寸、拖拽与事件权限。
+- **无边框主窗与便携模式**：主窗配置 `create: false, decorations: false`，在 `setup()` 中动态创建以绑定便携数据目录（检测到 `portable.flag` 或同级 `data/` 目录时，将数据隔离至 `<exe_dir>/data/{mio-core,webview2}`）。前端 [useDesktopWindowChrome.ts](../../desktop/src/shell/useDesktopWindowChrome.ts) 使用 `e.currentTarget.contains(target)` 过滤 React Portal 合成事件冒泡，防止误触窗口拖拽或双击最大化；关闭主窗时置位 `AppExitFlag` 并联动销毁桌宠窗。
 
-### 1.2 Sidecar 生命周期、安全握手与现存工程缺口
+### 1.2 Sidecar 生命周期与当前工程缺口
 
-- **正常握手链路**：
-  - 二进制查找优先级：`MIO_SERVER_RS_PATH` → 可执行文件同级 / `binaries/` → resource dir → `CARGO_TARGET_DIR` → `core-rs/target/{release,debug}`。
-  - 启动参数：`mio-server-rs --host 127.0.0.1 --port 0 --data-dir <dir> --ready-json`，64-hex 随机令牌**仅通过 `MIO_SERVER_TOKEN` 环境变量传入**（Windows 加 `CREATE_NO_WINDOW`），15s 握手超时（150ms 取消切片），有界排空管道（单行 ≤ `64 KiB`、保留 ≤ `60` 行日志），`ChildKillGuard` RAII + `RunningSidecar::drop` + 固定锁序 `start_lock -> inner`。
-- **现存 4 项工程缺口（如实记录，纠偏旧文档）**：
-  1. **无系统托盘 / 无开机自启**：`Cargo.toml` 为 `tauri = { version = "2", features = [] }`，零托盘代码（旧文档误写 `lib.rs` 含系统托盘）。
-  2. **无运行期崩溃自动拉起**：握手成功后没有后台协程等待 `child.wait()`；若 Sidecar 中途崩退，`HttpTransport.subscribeSse()` 会以 `500ms → 8000ms` 退避死循环重连已死端口并提示「事件流异常」，需用户在节点页手动重连。
-  3. **Windows 强杀/Abort 孤儿风险**：`Cargo.toml` 设 `panic = "abort"` 且未将 `mio-server-rs.exe` 加入 Win32 Job Object（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`），主进程被任务管理器强杀或 abort 时 `Drop` 不跑。
-  4. **无系统外链打开器且 `csp: null`**：未引入 `tauri-plugin-opener` / `tauri-plugin-shell`，外链依赖 WebView2 原生 `target="_blank"`。
+- **启动与握手流程**：
+  - 二进制查找顺序：`MIO_SERVER_RS_PATH` → 可执行文件同级目录 / `binaries/` → Tauri resource 目录 → `CARGO_TARGET_DIR` → `core-rs/target/{release,debug}`；
+  - 启动参数：`mio-server-rs --host 127.0.0.1 --port 0 --data-dir <dir> --ready-json`，64 位十六进制随机令牌仅通过 `MIO_SERVER_TOKEN` 环境变量注入（Windows 附加 `CREATE_NO_WINDOW`）；
+  - 生命周期防护：15s 握手超时（150ms 取消轮询切片）、有界标准流排空（单行上限 `64 KiB`，环形保留最近 `60` 行日志）、`ChildKillGuard` RAII + `RunningSidecar::drop` 回收，并固定锁顺序 `start_lock -> inner`。
+- **现存 4 项工程缺口**：
+  1. **无系统托盘与开机自启**：`Cargo.toml` 中 `tauri = { version = "2", features = [] }` 未开启托盘特性，无托盘逻辑。
+  2. **无运行期崩溃自动拉起**：握手完成后无后台任务等待 `child.wait()`；若 Sidecar 运行期异常退出，`HttpTransport.subscribeSse()` 会按 `500ms → 8000ms` 退避重连原端口并提示「事件流异常」，需用户在节点页手动重连。
+  3. **Windows 强杀或 Abort 孤儿进程风险**：`Cargo.toml` 配置了 `panic = "abort"`，且未将 `mio-server-rs.exe` 绑定至 Win32 Job Object（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`），主进程被强制终止或 abort 时不会执行 `Drop`。
+  4. **无原生外链打开器且 `csp: null`**：未接入 `tauri-plugin-opener` 或 `tauri-plugin-shell`，外链跳转依赖 WebView2 默认 `target="_blank"` 行为。
 
 ---
 
-## 二、12 个 Zustand Store 与多节点隔离状态机
+## 二、12 个 Zustand Store 与多节点状态隔离
 
-`desktop/src/store/`（36 文件）与 `desktop/src/features/creation/creationStore.ts` 共托管 **12 个 Zustand Store**：
+`desktop/src/store/`（36 文件）与 `desktop/src/features/creation/creationStore.ts` 共管理 12 个 Zustand Store：
 
-| Store | 作用域 | 职责与内存边界 |
+| Store | 作用域 | 职责与容量边界 |
 |---|---|---|
-| `nodeStore` | 全局 | 节点列表、当前连接节点、Sidecar 启停、`ServerInfoResponse` (`nodeCapabilities`)、连接切换总控 |
-| `webAuthStore` | 全局 | Web 独立版锁屏鉴权状态机（阻塞 `AppShell` 挂载直至 `authenticated` 或 `bypass`） |
-| `preferencesStore` | 全局 + **节点云端背景切片** | 偏好与外观配置；托管节点云端双槽壁纸（`follow_node` / `local`、`landscape`/`portrait` 视口自动切换与跨槽回退），按 `(nodeId, slot, version)` 持久化 IndexedDB 缓存与轻量元数据实现首帧秒开，接入 `registerNodeScopeReset` 切节点释放 `ObjectURL` 并按 `nodeId` 隔离本地覆盖（[wallpaperStorage.ts](../../desktop/src/store/wallpaperStorage.ts)） |
-| `themeStore` | 全局 | 主题预设、色板与跨窗 `storage` 同步 |
-| `layoutStore` / `navStore` | 全局 | 窗口档位、侧栏与路由状态 |
-| `chatStore` | **节点隔离** | 会话列表、当前时间线、5 域运行态快照（`chatStreamLifecycle.ts`：256 会话有界终态/错误表） |
-| `pageCacheStore` | **节点隔离** | 页面数据缓存（硬上限 **16 会话**） |
-| `observerStore` | **节点隔离** | 可观测追踪缓存（硬上限 **32 会话**） |
-| `flowTapStore` | **节点隔离** | FlowHub 实时信号流（硬上限 **64 条流 / 2048 待消费信号**） |
-| `petStore` | **节点隔离** | 桌宠绑定与状态同步 |
-| `creationStore` *(位于 `features/creation/`)* | **节点隔离** | ComfyUI / 生图 / 视频创作任务状态 |
+| `nodeStore` | 全局 | 节点列表、当前活动节点、Sidecar 启停、`ServerInfoResponse`（`nodeCapabilities`）与连接切换调度 |
+| `webAuthStore` | 全局 | Web 独立版锁屏鉴权状态机（未通过 `authenticated` 或 `bypass` 前阻止挂载 `AppShell`） |
+| `preferencesStore` | 全局 + 节点背景切片 | 外观偏好与节点双槽壁纸（`follow_node` / `local`、`landscape`/`portrait` 视口自动切换与跨槽回退）；按 `(nodeId, slot, version)` 写入 IndexedDB 缓存保障首帧直出，切节点时释放 `ObjectURL` 并按 `nodeId` 隔离本地覆盖（[wallpaperStorage.ts](../../desktop/src/store/wallpaperStorage.ts)） |
+| `themeStore` | 全局 | 主题预设、色板派生与跨窗口 `storage` 同步 |
+| `layoutStore` / `navStore` | 全局 | 窗口断点档位、侧边栏折叠与路由状态 |
+| `chatStore` | 节点隔离 | 会话列表、当前时间线与 5 域运行态快照（`chatStreamLifecycle.ts`：256 会话有界终态/错误表） |
+| `pageCacheStore` | 节点隔离 | 页面 SWR 数据缓存（容量上限 16 个会话） |
+| `observerStore` | 节点隔离 | 可观测性追踪缓存（容量上限 32 个会话） |
+| `flowTapStore` | 节点隔离 | FlowHub 实时信号流（容量上限 64 条流 / 2048 条待消费信号） |
+| `petStore` | 节点隔离 | 桌宠角色绑定与状态同步 |
+| `creationStore`（`features/creation/`） | 节点隔离 | ComfyUI、图像与视频创作任务状态 |
 
-### 三重防串台与并发竞态防线
-1. **`registerNodeScopeReset()`（[nodeScopeReset.ts](../../desktop/src/store/nodeScopeReset.ts)）**：全部 6 个节点域 Store 及 `savedScrollMap`（64 会话 LRU）统一注册，在连接/切换/断开/删除节点或触发 401 时**同步原子清零**；本地存储键（`lastWorkspaceId`、`user.profile`、`petBinding`、`swr.usage`）全部按 `nodeId` 前缀隔离并由门禁禁止裸 `localStorage`。
-2. **`captureEpoch()`（[epochGuard.ts](../../desktop/src/store/epochGuard.ts)）+ `useClientScope()`（[useClientScope.ts](../../desktop/src/shared/hooks/useClientScope.ts)）**：任何异步请求发回前核对节点与会话代次，过期响应直接丢弃。
-3. **5 域单调版本防旧覆盖**：`chatStreamLifecycle.ts` 为每会话维护 `interactions` / `pendingQueue` / `todos` / `permission` / `liveState` 5 个单调版本计数器，防止慢速 HTTP `/snapshot` 覆盖更新的 SSE 增量。
+### 2.1 多节点状态隔离与并发防护
+
+1. **原子切换清零（`registerNodeScopeReset()`，[nodeScopeReset.ts](../../desktop/src/store/nodeScopeReset.ts)）**：全部 6 个节点隔离 Store 及 `savedScrollMap`（64 会话 LRU）统一注册复位回调，在连接、切换、断开、删除节点或收到同源 401 时同步原子清空；本地持久化键（`lastWorkspaceId`、`user.profile`、`petBinding`、`swr.usage`）均加 `nodeId` 前缀隔离，并由门禁禁止直接调用裸 `localStorage`。
+2. **异步代次守卫（`captureEpoch()` [epochGuard.ts](../../desktop/src/store/epochGuard.ts) + `useClientScope()` [useClientScope.ts](../../desktop/src/shared/hooks/useClientScope.ts)）**：异步请求写回 Store 前校验发起时的节点与会话代次，跨代过期响应直接丢弃。
+3. **5 域单调版本号**：`chatStreamLifecycle.ts` 为每个会话维护 `interactions`、`pendingQueue`、`todos`、`permission`、`liveState` 5 组单调递增版本计数器，防止延迟返回的 HTTP `/snapshot` 覆盖较新的 SSE 增量状态。
 
 ---
 
-## 三、API 传输层、Web 锁屏与 23 项架构门禁
+## 三、API 传输层、移动端适配、Web 锁屏与静态门禁
 
-- **契约客户端与移动端适配**：[socketContract.ts](../../desktop/src/api/socketContract.ts) 定义 `MioBackendClient` **268 个接口方法**（含节点背景配置与横/竖双槽壁纸 5 个方法），由 `httpMioClient.ts` + `httpMioP1Ops.ts` + `httpMioMediaOps.ts` + `httpTransport.ts` 分拆实现；`src/api/generated/` 存放 `providerCatalog.generated.ts`（可经 `generate_provider_catalog.py` 生成）与 `mioModel.generated.ts`。移动端 Web 壳（`MobileShellFrame.tsx`）同步保留完整工作视图切换（`SessionViewPopover`）、仅文本输入控件聚焦时自动让位底栏、设置树抽屉展开不自关/记忆保持且随宽窗或切页自动卸载、`MasterDetailLayout` `drill`/`stack` 双模与 `.mio-hover-reveal` 触屏常显、全局 LIFO Escape 调度栈（`pushEscapeHandler`）防止弹窗/下拉/浮层串关与误停生成、悬浮桌宠触屏单指防多指冲突与底栏避让、HTTP 局域网 `copyTextToClipboard` 降级，以及未选模型回退 `AppIcons.Model`（对齐安卓 `ModelChipMenu` / `ModelCapsule`）。
-- **Web 锁屏三态门禁、TOTP 二步验证、安全中心与锁屏壁纸（[webAuth.ts](../../desktop/src/api/webAuth.ts) + [AuthLockGate.tsx](../../desktop/src/shell/AuthLockGate.tsx) + [AuthLockPanels.tsx](../../desktop/src/shell/AuthLockPanels.tsx) + [SecuritySection.tsx](../../desktop/src/features/settings/SecuritySection.tsx) + [SecurityTotpCard.tsx](../../desktop/src/features/settings/SecurityTotpCard.tsx)）**：
-  - `webAuthStore` 托管 `setup_required`（OOBE 管理员初始化 + 非回环引导码）→ `locked`（玻璃胶囊 → 用户名+密码弹窗，30 天记住选项 + 429 倒计时）→ `totp_required`（6 位动态码 / 恢复码第二步验证）→ `authenticated` / `bypass`，以及仅存内存且随 `registerNodeScopeReset` 清零的原生短命 `scopedAdminToken`；
-  - 设置页「服务配置 → 安全中心」（`security`）仅在独立/远端节点或 Web 态动态注册显隐（本机 Sidecar/安卓本机受管内核不展示），提供 TOTP 离线 SVG 二维码绑定与 8 组应急恢复码下载/重置/停用、改密、多设备 PAT 令牌签发（一次性明文展示）/吊销、持久化网页会话查看与单台/全员踢下线；
-  - 锁屏底图联动 `/api/v1/auth/status` 的 `lockWallpaper`，按屏幕横/竖方向直拉 `/api/v1/auth/lock-wallpaper/{slot}?v={ver}`（服务端命中版本返回 `private, max-age=31536000, immutable` 强缓存；启用 `--hide-lock-profile` 或关闭锁屏展示时立即清空缓存并退回主题背景）；登录进入工作区时 `syncNodeBackground` 与聊天水合并行启动，客户端头像与壁纸上传前经 `optimizeImageForUpload` 自动缩放转轻量 WebP，且 `web_static.rs` 对静态 JS/CSS/HTML/SVG 开启有界内存 Gzip 压缩；
-  - 同源 401 监听原子断开并重置全部节点 Store；全设备登出统一发送 `POST /api/v1/auth/logout?all=true`。
-- **23 项前端机械门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**：`over600`、`cssOver600`、`fetchLeaks`、`iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`hardcodedColorLeaks`、`settingsTreeDepthLeaks`、`settingsModalLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks`、`legacyDispatchLeaks`、`wholeStoreLeaks`、`assetPathLeaks`、`silentCatchLeaks`、`scrollJankLeaks`、`rawStorageLeaks`、`numberSnapbackLeaks`、`selectionMenuLeaks`、`hardcodedSizeLeaks`（StyleKit G1~G7 全局槽位与 CSS 组件私有 `--_*` 边界，详见 [stylekit-dimension-slots.md](stylekit-dimension-slots.md)）。
+### 3.1 API 契约客户端与静态资源服务
+
+- [socketContract.ts](../../desktop/src/api/socketContract.ts) 定义 `MioBackendClient` 共 268 个接口方法（含节点背景配置与横/竖双槽壁纸 5 个方法），按职责拆分在 `httpMioClient.ts`、`httpMioP1Ops.ts`、`httpMioMediaOps.ts` 与 `httpTransport.ts` 中实现。
+- `src/api/generated/` 存放由契约脚本生成的 `providerCatalog.generated.ts`（`generate_provider_catalog.py`）与 `mioModel.generated.ts`。
+- 服务端 `web_static.rs` 对前端静态产物（JS / CSS / HTML / SVG）启用有界内存 Gzip 压缩。
+
+### 3.2 移动端浏览器外壳适配（`MobileShellFrame.tsx`）
+
+在窄屏移动浏览器访问 Web 外壳时，保留完整功能并适配触屏交互：
+- 保留完整工作视图切换（`SessionViewPopover`）与 `MasterDetailLayout` 的 `drill` / `stack` 双模式；
+- 仅当文本输入控件聚焦时自动收起底部导航栏；悬浮桌宠支持单指拖拽防多指冲突及底栏高度避让；
+- 设置树抽屉在点击条目后保持展开记忆，随窗口拉宽或路由离开自动卸载；
+- `.mio-hover-reveal` 在触屏设备上常显；全局 LIFO Escape 调度栈（`pushEscapeHandler`）按栈顶顺序逐层关闭浮层/弹窗，避免误停流式生成；
+- HTTP 局域网非安全上下文下 `copyTextToClipboard` 自动降级兼容；未选定模型时统一回退 `AppIcons.Model`（对齐 Android `ModelChipMenu` / `ModelCapsule`）。
+
+### 3.3 Web 锁屏鉴权、TOTP 二步验证与安全中心
+
+相关源码：[webAuth.ts](../../desktop/src/api/webAuth.ts) · [AuthLockGate.tsx](../../desktop/src/shell/AuthLockGate.tsx) · [AuthLockPanels.tsx](../../desktop/src/shell/AuthLockPanels.tsx) · [SecuritySection.tsx](../../desktop/src/features/settings/SecuritySection.tsx) · [SecurityTotpCard.tsx](../../desktop/src/features/settings/SecurityTotpCard.tsx)
+
+- **锁屏状态流转**：`webAuthStore` 驱动 `setup_required`（OOBE 管理员初始化 + 非回环引导码校验）→ `locked`（锁屏胶囊 → 账号密码弹窗，支持 30 天记住登录与 429 冷却倒计时）→ `totp_required`（6 位动态码或应急恢复码二次验证）→ `authenticated` / `bypass`；原生桌面端短效管理会话令牌 `scopedAdminToken` 仅存内存，随 `registerNodeScopeReset` 清零。
+- **安全中心（`security`）**：仅在连接独立/远端节点或处于 Web 模式时注册展示（本机 Sidecar 与 Android 内嵌服务不展示），提供 TOTP 离线内联 SVG 二维码绑定、8 组应急恢复码 `.txt` 下载/重置/停用、密码修改、多设备 PAT 签发（单次明文展示）与吊销、持久化网页会话列表及单台/全员下线（全设备登出调用 `POST /api/v1/auth/logout?all=true`）；同源 401 响应触发原子断连并重置全部节点域 Store。
+- **锁屏与工作区壁纸加载**：锁屏底图读取 `/api/v1/auth/status` 的 `lockWallpaper` 元信息，按视口横/竖方向请求 `/api/v1/auth/lock-wallpaper/{slot}?v={ver}`（命中版本返回 `private, max-age=31536000, immutable` 强缓存；启用 `--hide-lock-profile` 或关闭锁屏展示时立即清空缓存并回退主题背景）。登录进入工作区时 `syncNodeBackground` 与聊天会话水合并行启动；客户端上传头像与壁纸前经 `optimizeImageForUpload` 自动缩放并编码为 WebP。
+
+### 3.4 23 项前端静态门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）
+
+`pnpm check` 自动执行以下 23 项静态架构与代码卫生检查：
+
+| 类别 | 门禁项 |
+|---|---|
+| **文件体积与分层边界** | `over600`、`cssOver600`、`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks` |
+| **设计系统与尺寸槽位** | `iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`hardcodedColorLeaks`、`hardcodedSizeLeaks`（校验 StyleKit G1~G7 槽位与 CSS `--_*` 私有变量边界，详见 [stylekit-dimension-slots.md](stylekit-dimension-slots.md)） |
+| **设置树与交互规范** | `settingsTreeDepthLeaks`、`settingsModalLeaks`、`numberSnapbackLeaks`、`selectionMenuLeaks`、`scrollJankLeaks` |
+| **状态、网络与错误处理** | `fetchLeaks`、`legacyDispatchLeaks`、`wholeStoreLeaks`、`assetPathLeaks`、`silentCatchLeaks`、`rawStorageLeaks` |

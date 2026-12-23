@@ -1,63 +1,63 @@
-# 文档治理与防漂移规约
+# 文档结构与写作规范
 
-> **状态**：CANONICAL · **最后核对**：2026-12-23 · **覆盖范围**：全仓（Rust / Android / Desktop / Web / Website）
+> **状态**：CANONICAL · **最后核对**：2026-12-24 · **覆盖范围**：全仓文档分层、去 AI 口号写作标准与自动化门禁
 
-本规约采用 **模块化 Diátaxis + Docs-as-Code 机械门禁**，把权威文档按清晰业务模块建文件夹管理，并以确定性门禁杜绝断链与漂移。
-
----
-
-## 1. 两类文档边界（绝对不可混用）
-
-| 类别 | 目录 | 定位 | 纪律 |
-|---|---|---|---|
-| **权威模块区（Canonical）** | `docs/tools/`（工具）<br>`docs/api/`（HTTP/SSE 接口）<br>`docs/plugins/`（插件/钩子/技能/MCP）<br>`docs/core/`（Rust 真核子系统）<br>`docs/clients/`（Android/Desktop/Web）<br>`docs/specs/`（机器契约/上限/词典）<br>`docs/guides/`（规范/门禁/运维/踩坑）<br>`docs/adr/`（不可变架构决策录） | **唯一现态真相源**。每个业务模块独立成文件夹，文件夹内必有 `README.md` 说明模块总览格式与完整目录，下挂各子域逻辑详解。 | 一律写**现在时真实代码逻辑**（含单接口跨多逻辑的完整链路与已核实缺口）；改代码涉及对应域必须**同提交同步更新**；受 `docGate` + `contractGate` 强制保护。 |
-| **临时草案区（Ephemeral）** | `docs/plans/` | 仅放进行中的临时草案。 | **严禁当作现态真相源或长期参考**；落地同步权威区后直接删除。 |
+本规范约定 Mio 仓库内文档、工作区技能（`.agents/skills/`）与目录级 `AGENTS.md` 的分工和写法，目标是**让人和 AI 都能在 30 秒内找到重点，同时靠脚本杜绝断链与契约失真**。
 
 ---
 
-## 2. 权威文档写法硬标准
+## 1. 四层信息分工（渐进加载）
 
-1. **统一标准头**：所有权威 `.md` 文件前 6 行内必须包含：
+不要把所有说明都塞进根 `AGENTS.md` 或单篇长文，按使用时机分四层存放：
+
+| 层级 | 位置 | 作用与篇幅要求 |
+|---|---|---|
+| **L1 全局路由** | 根 [AGENTS.md](../../AGENTS.md)（软链 [CLAUDE.md](../../CLAUDE.md)）及子目录 `AGENTS.md` | 常驻上下文。只放开发四步流程、**任务触发路由表**、4 条顶层架构边界与常用验证命令（根文件控制在 100 行以内）。 |
+| **L2 任务技能** | `.agents/skills/<name>/SKILL.md` | 按需触发的操作清单（`mio-ui`、`mio-contract`、`mio-tool`、`mio-bugfix`、`mio-release`）。YAML `description` 写清触发场景，正文只写具体执行步骤与现成原语速查。 |
+| **L3 现态模块文档** | `docs/{tools,api,plugins,core,clients,specs,guides}/` | 记录系统当前的真实设计、跨模块调用链与数据契约；改动对应域代码时同提交同步更新。 |
+| **L4 历史决策与临时草稿** | `docs/adr/`（不可变历史决策）<br>`docs/plans/`（临时施工草稿） | 已生效 ADR 不回改，推翻时新建下一编号 ADR；`docs/plans/` 仅放进行中的草稿，**绝不作为现态依据**，落地后及时清理。 |
+
+---
+
+## 2. 写作风格要求（杜绝「AI 口号腔」与「疤痕堆积」）
+
+编写或更新任何 `.md` 文档时，遵守以下四条人类工程文档习惯：
+
+1. **平实直给，不喊口号**：用陈述句写清“是什么、为什么、怎么做”。避免使用 `（改完必跑）`、`永久死线`、`第一性铁律`、`物理退役`、`机械锁死`、`活体防呆账本` 等夸张口号词；不要满篇加粗，重点词之外保持干净排版。
+2. **目录写清“解决什么问题”，不堆易过期的数字**：总览表和索引不要塞满诸如 `26 表 239 列`、`12×7×34`、`295 路径 / 344 端点` 这类每次小改就会失真的统计数字（精确定义以源码和 `contracts.json` 为准）。
+3. **短句分行，严禁千字单行泥石流**：每条列表项只讲一件事（2～4 行内讲清即可），禁止用分号和括号把十几个不相关的改动拼成几百上千字的单行长难句。
+4. **已被门禁自动拦截的规则不在文档里反复念经**：如果某条编码禁忌已经写进 `hygieneGate` / `dimensGate` / `check-gates.mjs` 并带自解释报错，文档里最多一笔带过或直接省略，把篇幅留给代码看不出来的设计逻辑。
+
+---
+
+## 3. 现态文档格式要求
+
+1. **元数据头**：`docs/{tools,api,plugins,core,clients,specs,guides}/` 下的每篇 `.md` 前 6 行内包含一行标准状态头：
    ```markdown
    > **状态**：CANONICAL · **最后核对**：YYYY-MM-DD · **覆盖范围**：...
    ```
-2. **模块总览 + 目录双层防孤儿**：
-   - 每个模块目录（`tools`、`api`、`plugins`、`core`、`clients`）必须包含 `README.md`，在 `docs/README.md` 登记；
-   - 模块内每一篇子文档必须同时登记在该模块的 `README.md` 与全局 [docs/INDEX.json](../INDEX.json) 中，确保 0 孤儿、0 幽灵条目；
-   - `specs/` 与 `guides/` 扁平权威文档直接登记在 `docs/README.md` 与 `docs/INDEX.json`。
-3. **只写当下真实逻辑，ADR 严格不可变**：已废弃模块不留假现役说明；重大架构转向通过新增 `docs/adr/NNNN-*.md` 并标注 `Supersedes` 记录，绝不原地篡改旧 ADR 历史结论。
-4. **源码锚点可机器校验**：所有相对路径文件链接均由 `docGate` 逐条校验真实存在。
+2. **双向索引无孤儿**：
+   - 五个业务模块目录（`tools`、`api`、`plugins`、`core`、`clients`）下均包含 `README.md` 索引该目录内全部子文档，且模块 `README.md` 在 [docs/README.md](../README.md) 中登记；
+   - `specs/` 与 `guides/` 下的文档直接在 `docs/README.md` 登记；
+   - 所有现态文档同步登记在 [docs/INDEX.json](../INDEX.json) 中，其 `codePrefixes` 指向真实存在的源码路径。
 
 ---
 
-## 3. 全套机器门禁清单（不靠口头自觉）
+## 4. 自动化校验清单
 
-每次改动核心代码或文档后，必须通过：
+每次修改文档、技能或契约后运行：
 
 ```powershell
 python tools/check_docs_and_contracts.py
 python tools/test_gates.py
-# 或 Gradle 入口
-./gradlew docGate contractGate hygieneGate
 ```
 
 1. **`docGate`（[check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py)）**：
-   - 禁复辟旧 `design/`；校验 `CLAUDE.md <= 150` 行；锁定 `docs/` 顶层白名单目录；
-   - 校验所有模块目录均含 `README.md` 且索引全部子文档、所有权威文档均具标准头并在 `docs/INDEX.json` 登记且代码锚点真实存在；
-   - 全量扫描 `README.md`、`AGENTS.md`、`CLAUDE.md`、`ARCHITECTURE.md`、`CHANGELOG.md`、`core-rs/AGENTS.md`、`desktop/AGENTS.md`、`website/README.md` 与 `docs/**/*.md`，**0 断链**。
+   - 校验根 `CLAUDE.md`（≤ 150 行）、`docs/` 目录白名单、模块索引覆盖率、`docs/INDEX.json` 代码路径锚点；
+   - 校验 `.agents/skills/*/SKILL.md` 的 YAML Frontmatter（必填 `name` 与 `description`）；
+   - 全量检查根文档、所有子目录 `AGENTS.md`、`.agents/skills/**/*.md` 与 `docs/**/*.md` 中的相对链接 **0 断链**。
 2. **`contractGate`（[check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) + [schema_contract_gate.py](../../tools/schema_contract_gate.py)）**：
-   - 以 [contracts.json](../specs/contracts.json) 与 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) 为真相源；
-   - 机械比对 **19** `nodeCapabilities`、**32** `invalidateScopes`、**6** `errorCodes`、**10** 态 `ToolCallStatus`、**14** 项 `agentLimits`、**7 大核心 DTO（99 字段）**与 **3 库 26 表 239 列**。
-3. **`hygieneGate`（[hygiene_gate.py](../../tools/hygiene_gate.py)，共 19 条规则 H1–H19）**：
-   - **H1–H2**：禁 Kotlin 静默吞错（缺 `.onFailure` 的 `runCatching.onSuccess` 与空 `catch`）；
-   - **H3**：禁 Rust `crates/` 与 `platforms/` 丢弃子进程 `.stderr(Stdio::null())`；
-   - **H4**：禁 Android `ViewModel` 无兜底辅助流接入骨架屏 `combine(...)`；
-   - **H5–H6**：禁 Rust 生产代码裸 `std::env::temp_dir()` 与零值静默 `.clamp(1, ..)`；
-   - **H7**：禁 `feature/*` 弹窗裸用 `surfaceContainerLowest`；
-   - **H8–H11**：禁裸 `reqwest::Client::new()`、远程层 `runCatching`、`mapLatest` 裸 `runCatching` 与线程双启动；
-   - **H12–H15**：禁 Rust 无界通道 `unbounded_channel`、Windows 裸 Shell 调用等；
-   - **H16**：禁 Android WebView `shouldOverrideUrlLoading` 主线程阻塞 DNS；
-   - **H17**：禁 Kotlin 生产代码裸用 `deleteRecursively()`（须用不跟随符号链接的 `deleteTreeNoFollow`）；
-   - **H18**：禁 Rust 生产代码对环境变量开关、RFC 协议前缀（`http(s)://`/`ws(s)://`/`file://`/`bytes=`/`Bearer `）、`.git` 目录名与 `path.extension()` 做大小写敏感比对（须统一走 `mio_model::text_case` 原语）；
-   - **H19**：禁 Kotlin 生产代码在 Android XML 解析器上调用 `isXIncludeAware` / `setXIncludeAware(...)`（Android Harmony `DocumentBuilderFactoryImpl` / `SAXParserFactoryImpl` 运行期抛 `UnsupportedOperationException`）。
-4. **Desktop 23 项门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**与 **Android Gradle 门禁（`lineGate` / `architectureBoundaryGate` / `popoverGate` / `dimensGate`）**：连同本地 `pre-commit`（禁暂存 `keystore/`/`.env*`/`local.properties`/`__pycache__`/`*.pyc`/`*.tsbuildinfo`，超 85% 行数预警，改 `tools/` 自动跑 `test_gates.py`）及云端 `.github/workflows/gates.yml` 构成全栈防线。
+   - 以 `contracts.json` 与 `sqlite_columns_golden.json` 为基准，跨 Rust、Kotlin 与 Desktop TypeScript 校验能力枚举、失效域、错误码、工具状态、运行限值、核心 DTO 字段与 SQLite 表列结构一致。
+3. **`hygieneGate`（[hygiene_gate.py](../../tools/hygiene_gate.py)，H1–H19）**：
+   - 静态扫描 Kotlin 吞错（H1/H2）、Android ViewModel 未兜底 `combine`（H4）、弹窗 `surfaceContainerLowest`（H7）、WebView 主线程 DNS（H16）、符号链接删除（H17）、Harmony XML `XInclude` 崩溃（H19），以及 Rust 丢弃子进程 `stderr`（H3）、裸 `temp_dir()` / 零值 `.clamp(1, ..)`（H5/H6）、裸 `reqwest::Client::new()`（H8）、无界通道（H12）、大小写敏感协议/路径比对（H18）等常见问题。
+4. **客户端专属门禁**：Desktop [check-gates.mjs](../../desktop/scripts/check-gates.mjs)（23 项分层、原语、颜色与尺寸检查）及 Android `./gradlew lineGate architectureBoundaryGate popoverGate dimensGate`。

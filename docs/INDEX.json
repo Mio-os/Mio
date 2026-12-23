@@ -3,7 +3,7 @@
   "canonicalDocs": [
     {
       "path": "docs/tools/README.md",
-      "domain": "工具模块总览、格式规范、前后台占用模型与 25 组（96 静态 + 动态联网搜索）工具总目录",
+      "domain": "工具模块总览、注册格式、前后台占用模型与分组目录",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/descriptors.rs",
         "core-rs/crates/mio-tools/src/registry.rs",
@@ -12,7 +12,7 @@
     },
     {
       "path": "docs/tools/execution-semantics.md",
-      "domain": "工具执行语义、十态生命周期与后台回执总线",
+      "domain": "工具执行语义、10 态生命周期与后台回执总线",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/descriptors.rs",
         "core-rs/crates/mio-tools/src/reveal.rs",
@@ -27,7 +27,7 @@
     },
     {
       "path": "docs/tools/workenv-and-shell.md",
-      "domain": "工作环境（11 workenv_*）与后台作业（3 job_*）工具详解",
+      "domain": "工作环境文件/搜索/补丁/终端（workenv_*）与后台作业（job_*）工具",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/workenv_files.rs",
         "core-rs/crates/mio-tools/src/search_tools.rs",
@@ -39,7 +39,7 @@
     },
     {
       "path": "docs/tools/agent-and-session.md",
-      "domain": "子代理、会话、无损上下文、提问、目标、清单、定时、技能与应用配置工具（27 件）",
+      "domain": "子代理、代码编排、会话、上下文、提问、目标、清单、定时、技能与应用配置工具",
       "codePrefixes": [
         "core-rs/crates/mio-kernel/src/agent_tools.rs",
         "core-rs/crates/mio-kernel/src/code_mode_tool.rs",
@@ -55,7 +55,7 @@
     },
     {
       "path": "docs/tools/browser-and-device.md",
-      "domain": "浏览器自动化（12 件）与设备控制（21 件）工具详解",
+      "domain": "浏览器自动化与设备操控工具",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/browser_tools.rs",
         "core-rs/crates/mio-tools/src/browser_action_tools.rs",
@@ -69,7 +69,7 @@
     },
     {
       "path": "docs/tools/web-knowledge-media.md",
-      "domain": "动态联网搜索 + 网页抓取/垂直搜索（12 件静态）、知识库（1 件）、记忆（4 件）与图像/视频创作（5 件）工具",
+      "domain": "动态联网搜索、网页抓取/垂直搜索、知识库检索、长期记忆与图像/视频创作工具",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/web_search.rs",
         "core-rs/crates/mio-tools/src/web_grab.rs",
@@ -82,7 +82,7 @@
     },
     {
       "path": "docs/tools/external-and-ui.md",
-      "domain": "外部 MCP/插件工具差异与双端工具卡片、审批、A2UI、MCP Apps 与 Plugin UI",
+      "domain": "外部 MCP/插件工具接入与双端工具卡片、审批、A2UI、MCP Apps 与 Plugin UI",
       "codePrefixes": [
         "core-rs/crates/mio-kernel/src/runner/ext_tools.rs",
         "client/contentui",
@@ -93,7 +93,7 @@
     },
     {
       "path": "docs/api/README.md",
-      "domain": "API 模块总览：295 路径 / 344 端点与跨模块多逻辑导航",
+      "domain": "API 模块总览与通用请求/失效广播规范",
       "codePrefixes": [
         "core-rs/crates/mio-server/src/routes/mod.rs",
         "core-rs/crates/mio-server/src/lib.rs"
@@ -101,7 +101,7 @@
     },
     {
       "path": "docs/api/protocol-and-events.md",
-      "domain": "Client-Server 线协议、16 种 SSE 事件、6 种 PartPatch、鉴权与 Sidecar/CLI 规范",
+      "domain": "Client-Server 线协议、SSE 事件载荷、鉴权与 Sidecar/CLI 启动规范",
       "codePrefixes": [
         "core-rs/crates/mio-model/src/protocol.rs",
         "core-rs/crates/mio-model/src/part_patch.rs",
@@ -113,7 +113,7 @@
     },
     {
       "path": "docs/api/core-and-config.md",
-      "domain": "探活/SSE、三层鉴权与 TOTP、锁屏壁纸、服务商/模型/助手、全局配置、预设/正则、用户资料与节点云端背景（65 端点）",
+      "domain": "探活/SSE、三层鉴权与 TOTP、服务商/模型/助手、全局配置、预设/正则、用户资料与节点背景接口",
       "codePrefixes": [
         "core-rs/crates/mio-server/src/routes/core.rs",
         "core-rs/crates/mio-server/src/routes/sync.rs",
@@ -125,7 +125,7 @@
     },
     {
       "path": "docs/api/sessions-and-runtime.md",
-      "domain": "会话树、发送 10 阶段执行链、7 层级联删除与运行时控制（66 端点）",
+      "domain": "会话管理、消息发送执行链、级联删除与运行时控制接口",
       "codePrefixes": [
         "core-rs/crates/mio-server/src/routes/sessions.rs",
         "core-rs/crates/mio-server/src/routes/runtime.rs",
@@ -134,7 +134,7 @@
     },
     {
       "path": "docs/api/workenv-and-extensions.md",
-      "domain": "工作区/工作环境、宿主机 FS、PRoot、技能、MCP、插件、工具目录、自动化与 Debug（119 端点）",
+      "domain": "工作区/工作环境、宿主机文件、PRoot、技能、MCP、插件、工具目录、自动化与调试接口",
       "codePrefixes": [
         "core-rs/crates/mio-server/src/routes/workenv.rs",
         "core-rs/crates/mio-server/src/routes/workenvs_full.rs",
@@ -147,7 +147,7 @@
     },
     {
       "path": "docs/api/knowledge-media-and-ops.md",
-      "domain": "知识库、记忆、语音/创作/ComfyUI/视频、媒体/R2、文件、ZIP v3 备份与 Flow 可观测（93 端点）",
+      "domain": "知识库、记忆、语音/创作、媒体/R2、文件、ZIP 备份与可观测接口",
       "codePrefixes": [
         "core-rs/crates/mio-server/src/routes/knowledge_memory.rs",
         "core-rs/crates/mio-server/src/routes/creation.rs",
@@ -159,7 +159,7 @@
     },
     {
       "path": "docs/plugins/README.md",
-      "domain": "插件、生命周期钩子、统一技能与 MCP 扩展生态总览",
+      "domain": "插件、生命周期钩子、统一技能与 MCP 扩展总览",
       "codePrefixes": [
         "core-rs/crates/mio-plugin",
         "examples/plugins"
@@ -167,7 +167,7 @@
     },
     {
       "path": "docs/plugins/sdk-and-permissions.md",
-      "domain": "Agent Plugins 1.0.0 SDK（30 命名空间 / 107 mio.* API / 53 权限）与 QuickJS/Daemon 运行时",
+      "domain": "Agent Plugins 1.0.0 SDK、权限分级与 QuickJS/Daemon 运行时",
       "codePrefixes": [
         "core-rs/crates/mio-plugin/src/manifest.rs",
         "core-rs/crates/mio-plugin/src/quickjs_engine.rs",
@@ -178,7 +178,7 @@
     },
     {
       "path": "docs/plugins/hooks-and-skills.md",
-      "domain": "28 种 HookEvent（16 活跃 / 12 未发射）、.mio/hooks.json 与统一 SKILL.md",
+      "domain": "生命周期钩子事件、.mio/hooks.json 与统一 SKILL.md 技能加载",
       "codePrefixes": [
         "core-rs/crates/mio-agent/src/hooks.rs",
         "core-rs/crates/mio-kernel/src/workspace_hooks.rs",
@@ -188,7 +188,7 @@
     },
     {
       "path": "docs/plugins/mcp-runtime.md",
-      "domain": "MCP 4 传输状态机、OAuth 2.1、Tasks/UI/Skills 扩展与安全边界",
+      "domain": "MCP 传输状态机、OAuth 2.1、Tasks/UI/Skills 扩展与安全边界",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/mcp.rs",
         "core-rs/crates/mio-tools/src/mcp_transport.rs",
@@ -199,7 +199,7 @@
     },
     {
       "path": "docs/core/README.md",
-      "domain": "Rust 无头真核内部子系统模块总览",
+      "domain": "Rust 核心子系统总览与 Crate 依赖结构",
       "codePrefixes": [
         "core-rs/Cargo.toml",
         "core-rs/crates/mio-kernel/src/lib.rs"
@@ -207,7 +207,7 @@
     },
     {
       "path": "docs/core/agent-loop-and-harness.md",
-      "domain": "SessionActor、AgentLoop、DoomLoopDetector、双轨收件箱与崩溃恢复",
+      "domain": "SessionActor、AgentLoop、死循环检测、双轨收件箱与崩溃恢复",
       "codePrefixes": [
         "core-rs/crates/mio-agent",
         "core-rs/crates/mio-kernel/src/actor.rs",
@@ -216,14 +216,14 @@
     },
     {
       "path": "docs/core/llm-and-multimodal.md",
-      "domain": "LLM 5 协议流式解码、DialectProfile 4 级合并、NativeState 与多模态",
+      "domain": "多协议 LLM 流式解码、DialectProfile 合并、NativeState 与多模态",
       "codePrefixes": [
         "core-rs/crates/mio-llm"
       ]
     },
     {
       "path": "docs/core/prompt-and-context-engine.md",
-      "domain": "提示词 8 阶段组装、Macros 2.0/正则、无损视图与 162K 三层漏斗",
+      "domain": "提示词组装、宏/正则、无损视图与三层动态上下文压缩",
       "codePrefixes": [
         "core-rs/crates/mio-prompt",
         "core-rs/crates/mio-kernel/src/compressor.rs",
@@ -232,7 +232,7 @@
     },
     {
       "path": "docs/core/workspace-and-workenv.md",
-      "domain": "工作区/工作环境解耦、PlatformAdapters 9 Trait、5 平台 OS 沙箱与 Shadow-Git",
+      "domain": "工作区与工作环境解耦、PlatformAdapters、OS 沙箱与 Shadow-Git",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/sandbox.rs",
         "core-rs/crates/mio-tools/src/worktree.rs",
@@ -243,7 +243,7 @@
     },
     {
       "path": "docs/core/permissions-and-safety.md",
-      "domain": "权限裁决真值表、两步提权、Shell 前缀拦截、SSRF 与 enc:v1: 加密",
+      "domain": "权限裁决表、两步提权、Shell 前缀拦截、SSRF 防护与 enc:v1: 加密",
       "codePrefixes": [
         "core-rs/crates/mio-tools/src/policy.rs",
         "core-rs/crates/mio-llm/src/ssrf.rs",
@@ -254,7 +254,7 @@
     },
     {
       "path": "docs/core/auth-and-security.md",
-      "domain": "独立 auth.db、三层认证分离（PAT / OOBE+Argon2id / 持久化会话与 CSRF）、TOTP 二步验证（离线 QR/恢复码/CLI 解救）与三端安全中心",
+      "domain": "独立 auth.db、三层身份认证、TOTP 二步验证与三端安全中心",
       "codePrefixes": [
         "core-rs/crates/mio-server/src/auth.rs",
         "core-rs/crates/mio-server/src/auth_store.rs",
@@ -273,7 +273,7 @@
     },
     {
       "path": "docs/core/subagents-and-automation.md",
-      "domain": "子代理持久化与停滞监控、GoalStore 四态机与自动化 7 触发器",
+      "domain": "子代理持久化与停滞监控、长期目标状态机与定时自动化",
       "codePrefixes": [
         "core-rs/crates/mio-kernel/src/subagent.rs",
         "core-rs/crates/mio-kernel/src/subagent_stall.rs",
@@ -285,7 +285,7 @@
     },
     {
       "path": "docs/core/knowledge-and-memory.md",
-      "domain": "知识库 FTS5 + 精确流式余弦混合检索与双层 memory.db 记忆系统",
+      "domain": "知识库混合检索（FTS5 + 流式余弦）与双层长期记忆",
       "codePrefixes": [
         "core-rs/crates/mio-knowledge",
         "core-rs/crates/mio-kernel/src/knowledge_ops.rs",
@@ -296,7 +296,7 @@
     },
     {
       "path": "docs/core/storage-and-multi-node.md",
-      "domain": "三库 26 表 239 列存储基线、128 KiB 外部 Blob、ZIP v3 备份与多节点隔离",
+      "domain": "SQLite 三库存储、外部 Blob、ZIP v3 备份与多节点隔离",
       "codePrefixes": [
         "core-rs/crates/mio-db",
         "core-rs/crates/mio-session",
@@ -305,7 +305,7 @@
     },
     {
       "path": "docs/core/creation-media-and-voice.md",
-      "domain": "ComfyUI 节点图编译、视频异步 Worker、R2 媒体与 6 ASR / 11 TTS 语音",
+      "domain": "ComfyUI 节点图、视频异步生成、R2 媒体同步与语音服务",
       "codePrefixes": [
         "core-rs/crates/mio-kernel/src/creation.rs",
         "core-rs/crates/mio-kernel/src/creation_workers.rs",
@@ -319,7 +319,7 @@
     },
     {
       "path": "docs/core/observability-and-eval.md",
-      "domain": "FlowHub 12×7×34 实时拓扑、JSONL 轨迹、NetworkLogRing 与 mio-eval",
+      "domain": "FlowHub 实时拓扑、会话轨迹日志、NetworkLogRing 与 mio-eval",
       "codePrefixes": [
         "core-rs/crates/mio-model/src/flow.rs",
         "core-rs/crates/mio-session/src/flow_hub.rs",
@@ -330,7 +330,7 @@
     },
     {
       "path": "docs/clients/README.md",
-      "domain": "Android、Desktop（Tauri 2）与 Web 外壳客户端架构总览",
+      "domain": "Android、Desktop（Tauri 2）与 Web 客户端架构总览",
       "codePrefixes": [
         "app",
         "client",
@@ -340,7 +340,7 @@
     },
     {
       "path": "docs/clients/parity-matrix.md",
-      "domain": "Desktop/Web 与 Android 全功能、19 能力门控与渲染对齐差异矩阵",
+      "domain": "Desktop/Web 与 Android 功能、能力门控及渲染差异矩阵",
       "codePrefixes": [
         "desktop/src/api/capabilities.ts",
         "desktop/src/features",
@@ -349,7 +349,7 @@
     },
     {
       "path": "docs/clients/chat-render-and-playout.md",
-      "domain": "主聊天渲染引擎、平滑出字、AST 编译与 .mdpack v5、WebView 沙箱与滚动锚定",
+      "domain": "主聊天渲染引擎、平滑出字、AST 虚拟化、WebView 沙箱与滚动锚定",
       "codePrefixes": [
         "client/renderengine",
         "client/highlight",
@@ -362,7 +362,7 @@
     },
     {
       "path": "docs/clients/android-host-and-jni.md",
-      "domain": "Android 53 Gradle 模块、冷启、BackendRouter、9 域 JNI 桥、远端层与流体云",
+      "domain": "Android 模块拓扑、冷启动、BackendRouter、JNI 桥、远端通信层与流体云",
       "codePrefixes": [
         "app/src/main/java/com/mine/mio",
         "core-rs/crates/mio-ffi",
@@ -374,7 +374,7 @@
     },
     {
       "path": "docs/clients/android-appearance-and-platform.md",
-      "domain": "Android 3 层主题与 3 模玻璃 GPU 管线、编辑器、无障碍/虚拟副屏与桌宠",
+      "domain": "Android 三层主题与玻璃 GPU 管线、编辑器、无障碍/虚拟副屏与桌宠",
       "codePrefixes": [
         "client/designsystem",
         "client/editor",
@@ -388,7 +388,7 @@
     },
     {
       "path": "docs/clients/desktop-shell-and-stores.md",
-      "domain": "Desktop/Web（Tauri 2 + React）10 IPC、窗口 ACL、Sidecar、12 Store 与 Web 鉴权",
+      "domain": "Desktop/Web Tauri 原生宿主、Sidecar 管理、Zustand Store 与锁屏鉴权",
       "codePrefixes": [
         "desktop/src-tauri/src",
         "desktop/src/shell",
@@ -400,7 +400,7 @@
     },
     {
       "path": "docs/clients/stylekit-dimension-slots.md",
-      "domain": "双端 UI 风格尺寸槽位契约（G1~G7）、系统硬底线护栏、组件私有变量边界与尺寸门禁",
+      "domain": "双端 UI 风格尺寸槽位契约、四层尺寸归属与尺寸门禁",
       "codePrefixes": [
         "desktop/src/designsystem/theme/kits",
         "desktop/src/designsystem/theme/tokens.css",
@@ -417,7 +417,7 @@
     },
     {
       "path": "docs/clients/optical-surface-and-stylekits.md",
-      "domain": "双端 4 通道共用光学底座、纯新拟态（mio_neumorphism）与 iOS 液态玻璃（mio_liquid_glass）StyleKit 接入示例指南",
+      "domain": "双端四通道光学表面管线与新风格套件接入示例",
       "codePrefixes": [
         "desktop/src/designsystem/theme/surfaceLighting.ts",
         "desktop/src/designsystem/theme/surfaceEngine.ts",
@@ -437,7 +437,7 @@
     },
     {
       "path": "docs/specs/api-and-protocol.md",
-      "domain": "Client-Server 线协议与机器契约锚点",
+      "domain": "跨端线协议索引与 contractGate 校验范围",
       "codePrefixes": [
         "docs/specs/contracts.json",
         "core-rs/crates/mio-model",
@@ -449,7 +449,7 @@
     },
     {
       "path": "docs/specs/agent-limits.md",
-      "domain": "Agent 运行限制、上下文漏斗与物理安全底座契约",
+      "domain": "Agent 运行限制、上下文压缩漏斗与资源上限",
       "codePrefixes": [
         "docs/specs/contracts.json",
         "core-rs/crates/mio-agent",
@@ -463,7 +463,7 @@
     },
     {
       "path": "docs/specs/provider-catalog-and-dialects.md",
-      "domain": "单源提供商词典（provider_catalog.json）与方言预设",
+      "domain": "单源提供商词典（provider_catalog.json）与方言合并规则",
       "codePrefixes": [
         "docs/specs/provider_catalog.json",
         "core-rs/crates/mio-llm",
@@ -472,7 +472,7 @@
     },
     {
       "path": "docs/guides/architecture-rules.md",
-      "domain": "架构边界与存储规则",
+      "domain": "模块分层边界、存储判据与多节点隔离规则",
       "codePrefixes": [
         "settings.gradle.kts",
         "core-rs/Cargo.toml",
@@ -481,7 +481,7 @@
     },
     {
       "path": "docs/guides/ui-rules.md",
-      "domain": "UI 开发规范",
+      "domain": "跨端 UI 通用准则与 Android Compose 细则",
       "codePrefixes": [
         "client/designsystem",
         "desktop/src/designsystem"
@@ -489,7 +489,7 @@
     },
     {
       "path": "docs/guides/ops-and-build.md",
-      "domain": "构建、门禁与运维手册",
+      "domain": "构建产物、签名打包、真机安装与环境变量速查",
       "codePrefixes": [
         "core-rs/scripts",
         "desktop/scripts",
@@ -498,7 +498,7 @@
     },
     {
       "path": "docs/guides/docs-governance.md",
-      "domain": "文档治理与防漂移规约",
+      "domain": "文档结构、写作风格与静态门禁清单",
       "codePrefixes": [
         "tools",
         "docs/INDEX.json"
@@ -506,7 +506,7 @@
     },
     {
       "path": "docs/guides/engineering-standards.md",
-      "domain": "标准开发与质量工程手册（防细节回归与物理卡口）",
+      "domain": "开发质量标准、测试分层与本地 Git 钩子",
       "codePrefixes": [
         "tools",
         "docs/specs/contracts.json",
@@ -516,7 +516,7 @@
     },
     {
       "path": "docs/guides/pitfalls.md",
-      "domain": "踩坑与同类防呆手册（默认自动归档的错因家族账本）",
+      "domain": "跨模块常见隐性踩坑与防回归速查",
       "codePrefixes": [
         "tools",
         "core-rs/crates/mio-llm",

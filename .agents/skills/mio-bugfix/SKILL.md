@@ -1,0 +1,41 @@
+---
+name: mio-bugfix
+description: >-
+  Use whenever investigating bugs, fixing regressions, closing code-review findings,
+  or recording engineering lessons after user corrections in Mio.
+---
+
+# Mio 缺陷排查、根因修复与经验分流技能
+
+排查 Bug、修复复核缺陷或被用户指出共性失误时，默认按以下 4 步自动完成闭环（**无需停下来反问用户“要不要补门禁 / 要不要记文档”**）。
+
+## 1. 先写必红复现用例
+
+- 先用最小测试稳定复现故障（修复前必红、修复后必绿）。
+- 跨语言 JSON 解码、SQLite 迁移、SSE 竞态、子进程取消等边界问题，优先补进零 Mock 真实边界测试（如 `RustServerWireContractTest.kt`、`sidecarWireContract.test.ts` 或 `core-rs` 集成测试），不要只改假 Mock 自证。
+
+## 2. 修底座根因并扫全仓同类
+
+- **三补丁止损原则**：如果同一个问题在表层连打 3 个补丁还没根治，停止加 `if` 特判，回到公共底座（流封装、协议解析、状态机、公共组件）重新设计。
+- **全仓同类清零**：修完报错点后，立即用正则或 AST 搜索全仓是否存在相同坏写法（例如只修了一处裸字节切片或一处未兜底 `combine`，就顺手把同仓其余同类隐患一并修掉）。
+
+## 3. 经验按类型分流沉淀（禁止乱糊根 `AGENTS.md`）
+
+为了让后续会话不再犯同类错、同时保持文档清爽不膨胀，按下面三路分流存放经验：
+
+| 经验类型 | 沉淀位置 | 写法要求 |
+|---|---|---|
+| **能被静态扫描抓到的代码坏模式**（如吞错、裸色值、禁用 API、大小写裸比对） | [hygiene_gate.py](../../../tools/hygiene_gate.py)、[dimens_gate.py](../../../tools/dimens_gate.py) 或 [check-gates.mjs](../../../desktop/scripts/check-gates.mjs) | 报错文案直接告诉调用者“错在哪、该换哪个原语”，并同步在 [test_gates.py](../../../tools/test_gates.py) 补正例（绿）+ 反例（红）自测 |
+| **某类开发任务容易漏掉的操作步骤或组件选型**（如改 UI 用错弹窗、改表漏跑互测） | 对应的 `.agents/skills/<skill>/SKILL.md` | 在对应步骤补一句清晰的检查项，保持技能短小可执行 |
+| **静态脚本抓不到的运行期 / 第三方协议 / OS 隐性陷阱** | [docs/guides/pitfalls.md](../../../docs/guides/pitfalls.md) 对应分类 | 合并进已有错因分类，控制在 **2～4 行短句**（问题成因 → 正确做法 → 关键源码/测试链接），**严禁把整次提交的几十处修改流水账塞成几千字长段落** |
+
+> 根 [AGENTS.md](../../../AGENTS.md) 仅保留全局路由与 4 条顶层架构边界，非全局结构变更不要往根文件追加细碎规则。
+
+## 4. 验证收尾
+
+运行受影响模块的测试，以及：
+
+```powershell
+python tools/check_docs_and_contracts.py
+python tools/test_gates.py
+```

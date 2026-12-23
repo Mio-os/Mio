@@ -1,83 +1,70 @@
 ---
 name: mio-design-system
 description: >
-  Global visual, tactile, and motion design language for Mio (Android Material 3 +
-  Desktop/Web). Synthesizes Anthropic editorial restraint, OpenAI Apps SDK UI flat
-  hierarchy, Emil Kowalski motion craft, and Mio's 3-axis orthogonal theme engine.
-  Strictly global tokens & principles only — zero page-specific layout structures.
+  Global visual, spatial, and motion design guidelines for Mio (Android Material 3
+  + Desktop/Web). Defines cross-screen tokens and interaction principles only —
+  no page-specific layouts.
 ---
 
-# DESIGN.md — Mio 全局视觉与微交互设计语言
+# DESIGN.md — Mio 全局视觉与交互设计语言
 
-> 本文只定义**跨页面的全局视觉、材质、排版、层级与动效语言**（单源设计宪法），**严禁写入任何具体页面的布局结构**。工程硬红线见 [docs/guides/ui-rules.md](docs/guides/ui-rules.md)。
+> 本文只定义跨页面的全局视觉、色彩、排版、间距与动效原则。双端具体组件选型与代码约束见 [docs/guides/ui-rules.md](docs/guides/ui-rules.md) 与技能 [.agents/skills/mio-ui/SKILL.md](.agents/skills/mio-ui/SKILL.md)。
 
-## 1. Overview & Visitor Mode
+## 1. 设计基调
 
-Mio 是本地优先的多平台个人 AI Agent 应用，绝大多数界面属于 **Operate（高频操控）** 与 **Read（长文阅读）** 模式：
-- **视觉权重分配（Anthropic 编辑感克制）**：90% 注意力让给真实内容与正文阅读，界面框架（Chrome）与元数据主动退后；克制、清晰、高扫描效率优先于装饰性炫技。
-- **反“AI 模板味”铁律**：禁止紫粉渐变、霓虹外发光描边、无意义的彩色药丸徽章堆砌、千篇一律的三列悬浮卡片墙。
-- **三层正交外观真相源**：外观由 `骨相 (StyleKit) × 面料 (SurfacePack) × 色彩 (ColorTheme)` 纯函数合成，严禁在此写死单套十六进制色表覆盖运行时主题。
+Mio 的绝大多数页面处于**高频操作**与**长文阅读**场景：
+- **内容优先**：把 90% 的视觉注意力留给对话正文与真实数据，外框、分割线与次要元数据主动退后。
+- **克制干净**：避免紫粉霓虹渐变、无意义的高饱和彩色标签堆砌、悬浮发光描边或套路化的三列卡片墙。
+- **三轴主题合成**：外观由 `风格骨架 (StyleKit) × 材质表面 (SurfacePack) × 色彩方案 (ColorTheme)` 组合生成，不在业务组件里写死单套十六进制颜色覆盖主题引擎。
 
-## 2. Colors & Tonal Hierarchy
+## 2. 色彩与明暗层次
 
-- **严格角色令牌，零硬编码裸色**：
-  - Android：`MaterialTheme.colorScheme.*`、`MaterialTheme.textColors.*`、`ColorSpec.Scheme` / `ColorSpec.Extend`（[SurfaceSpec.kt](client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceSpec.kt)）。
-  - Desktop/Web：仅允许消费 `var(--mio-*)` 语义 CSS 变量，受桌面门禁机械锁死。
-- **暗色模式是一等公民**：层次依靠 Material 3 Tonal Surface 阶梯（`Surface` → `SurfaceContainerLow` → `SurfaceContainer` → `SurfaceContainerHigh`）拉开，而非靠加重纯黑投影；弹窗内嵌容器统一用 `AppDialogInsetSurface`（禁用 `surfaceContainerLowest` 挖黑洞，受 `hygieneGate[H7]` 锁死）。
-- **语义色克制使用**：主强调色仅落于首要动作与激活态；成功/警告/错误色仅表达真实状态灯与反馈，不作纯装饰。
+- **只用语义令牌，不写裸色值**：
+  - Android：使用 `MaterialTheme.colorScheme.*`、`MaterialTheme.textColors.*` 与 `SurfaceSpec`（[SurfaceSpec.kt](client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceSpec.kt)）。
+  - Desktop/Web：只消费 `var(--mio-*)` CSS 变量（由桌面端门禁自动检查）。
+- **深色模式靠表面阶梯拉开层次**：使用 `Surface` → `SurfaceContainerLow` → `SurfaceContainer` → `SurfaceContainerHigh` 区分层级，不靠厚重的纯黑阴影；Android 弹窗内部嵌块统一用 `AppDialogInsetSurface`，不在亮灰弹窗里直接放 `surfaceContainerLowest`（会在暗色下产生刺眼的纯黑凹坑）。
+- **克制使用强调色**：主色只用于当前主操作按钮与选中/激活态；红/黄/绿仅表达真实的错误、警告与在线状态。
 
-## 3. Typography
+## 3. 排版与文案
 
-- **Android Material 3 Type Scale**：所有文字映射到 `MaterialTheme.typography.*`（Display / Headline / Title / Body / Label），全部采用 `sp` 单位，严禁固定 `px`；必须通过系统 `font_scale = 1.3x` 放缩测试无截断。
-- **正文阅读优先**：正文采用高对比 `onSurface` 与舒适行高，次级元数据、耗时、步骤摘要统一降权至 `MaterialTheme.textColors.tertiary` / `onSurfaceVariant`。
-- **文案从简**：空态统一「暂无」，避免说教式长副标题与冗余引导词。
+- **字阶与放缩**：Android 文字全部走 `MaterialTheme.typography.*` 并使用 `sp` 单位，在系统 `1.3x` 大字号下不得截断或重叠。
+- **主次分明**：正文保持高对比度（`onSurface`）与舒适行高；时间戳、耗时、步骤摘要统一降为次级文字色（`textColors.tertiary` / `onSurfaceVariant`）。
+- **精简文案**：列表与卡片空态默认只写「暂无」，不写冗长的教学式副标题或虚假占位数据。
 
-## 4. Layout & Spatial Rhythm
+## 4. 空间节奏与触控
 
-- **统一间距标尺**：Android 一律从 `Dimens` 取值（[Dimens.kt](client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Dimens.kt)：`spacingXs = 4dp`、`spacingS = 8dp`、`spacingM = 12dp`、`spacingL = 16dp`、`spacingXl = 24dp`、`pageSideInset = 16dp`），严禁散落魔法数字。
-- **触控热区铁律**：Android 所有可点击交互目标至少 `48×48dp`（`minimumInteractiveComponentSize()` 或 `heightIn(min = 48.dp)`），相邻目标间距 ≥ `8dp`。
-- **Edge-to-Edge 原生避让**：严格消费状态栏、导航栏、刘海与输入法 `WindowInsets`；底抽屉表面贯通手势条底部，仅在内层滚动列表底部叠加 `navigationBars` 内边距，严禁双重叠加或裁切滚动内容。
+- **尺寸令牌化**：共享间距与控件尺度走风格槽位与 `Dimens`（[Dimens.kt](client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Dimens.kt)：`4 / 8 / 12 / 16 / 24dp`），不在业务代码里散落魔法数字。
+- **触控热区**：Android 可点击目标最小 `48×48dp`（Desktop 最小 `44px` 触控护栏），相邻可点控件间距 ≥ `8dp`。
+- **原生安全区避让**：完整适配状态栏、手势导航条、刘海与软键盘 `WindowInsets`；底抽屉背景延伸到底部边缘，仅在内部滚动列表末尾叠加 `navigationBars` 内边距，避免双重留白或内容被裁切。
 
-## 5. Elevation, Depth & No Card-in-Card
+## 5. 层级深度：避免「卡片套卡片」
 
-- **禁止卡片套卡片（OpenAI Apps SDK UI 核心准则）**：
-  - 容器之内不再套带阴影或厚底色的二级圆角卡片；
-  - 容器内部的分层与状态入口优先采用**无边框轻交互行 + 发丝分割线（`outlineVariant`）或扁平时间轴竖线**，降低视觉噪音与 GPU 合成层开销。
-- **单一材质收口**：Android 表面统一经 `MioStyleKit` / `SurfaceEngine` / `SurfaceSlot` 渲染；非必要绝不为静态列表行额外叠加 `graphicsLayer` 或每帧高级 `BlendMode`（如 `Softlight` 一律预烘焙为 `SrcOver` 瓦片）。
+- 已在卡片、气泡或底抽屉内部时，**不再嵌套第二层带阴影或厚底色的圆角卡片**。
+- 容器内部的分段优先用**无框轻交互行 + 细分割线（`outlineVariant`）或时间轴细竖线**，减少视觉杂乱和 GPU 离屏合成开销。
+- 高亮选中态（下拉菜单、模型选择、单选行）双端统一为**「主题色文字 + 行尾对勾」**，不额外套厚底色外框。
 
-## 6. Shapes
+## 6. 圆角规范
 
-- **圆角家族统一**：
-  - 分组大气泡外角 `Dimens.cardGroupCorner (20dp)` / 内角 `4dp`；
-  - 助手/用户消息与主要容器 `16dp`；编辑输入框 `12dp`；紧凑控件 `8dp`；药丸与状态胶囊全圆角（`CircleShape` / `999px`）。
-- **无冲突裁切**：禁止对同一圆角容器叠套双重 `.clip(shape)` 或在圆角 `Surface` 外侧挂 `animateContentSize`。
+- 同回合组合气泡外角 `20dp` / 相邻内角 `4dp`；常规消息气泡与主容器 `16dp`；输入框 `12dp`；紧凑小控件 `8dp`；状态胶囊全圆角（`CircleShape` / `999px`）。
+- 同一容器不要重复叠加 `.clip(shape)`；`animateContentSize` 放在拥有圆角的 `Surface`/`Card` 内层内容列上。
 
-## 7. Motion & Tactile Craft (Emil Kowalski + Material 3)
+## 7. 动效与微交互
 
-- **频率决定动效**：
-  - 高频操作（列表滚动、键盘快捷键、连续切步）：**零多余动画**；
-  - 偶发态变更（胶囊浮现、底抽屉升降、弹窗开关）：使用清晰、有空间一致性的轻量过渡。
-- **微交互按压反馈（零 `NodeChain` 抖动）**：
-  - Android 交互胶囊与轻量触发行统一使用 `:client:designsystem` 的 **`Modifier.pressScale(interactionSource, pressedScale = 0.97f, durationMs = 140)`**（基于 `ModifierNodeElement` + `DrawModifierNode`，空闲时短路零 `RenderNode`，按下柔和缩至 `0.97`，松手走 `CubicBezierEasing(0.23f, 1f, 0.32f, 1f)` 完整回弹）。
-- **自然进出场与时长**：
-  - 严禁从 `scale(0)` 凭空蹦出——浮层与胶囊统一从 `scale(0.95) + alpha(0)` 切入，非对称时长（入场 `180ms ease-out`、退场 `120ms ease-out`），常规 UI 动效不超过 `300ms`；抽屉与拖拽手势走无回弹物理弹簧（可随时打断）。
-  - 严禁对 UI 交互过渡使用 `ease-in`（起手发粘）。
-- **无障碍减动效（Reduce Motion）**：
-  - 有限过渡天然交由 Compose `MotionDurationScale` 响应系统设置；
-  - 所有无限循环呼吸/闪烁动效（`rememberInfiniteTransition`）必须读取 **`LocalReducedMotion.current`**，开启系统「移除动画」时即时切为静态清晰指示器。
+- **高频零干扰，低频有反馈**：列表滚动、键盘连按、快速切页不加多余过渡；浮层开合、底抽屉升降使用干净的短过渡（常规 ≤ `300ms`）。
+- **按压反馈**：Android 胶囊与轻量触发行复用 `Modifier.pressScale(interactionSource, pressedScale = 0.97f, durationMs = 140)`（空闲期零额外 `RenderNode`，松手平滑回弹），不在列表项里写 `if (isPressed) Modifier.graphicsLayer`。
+- **进出场曲线**：浮层从 `scale(0.95) + alpha(0)` 切入（入场 `180ms ease-out`、退场 `120ms ease-out`），不从 `scale(0)` 突兀弹出，也不使用起手迟滞的 `ease-in`。
+- **尊重系统「减弱动画」**：无限呼吸/旋转动效（`rememberInfiniteTransition`）必须读取 `LocalReducedMotion.current`，开启减动效时切换为静态指示器。
 
-## 8. Native Platform & Component Discipline
+## 8. 平台习惯与模态纪律
 
-- **Android 原生即正义**：遵守 Material Design 3 结构与手势（原生预测性返回 Predictive Back、原生 `ModalBottomSheet` 50%→95% 两段吸附、原生 `AppPopover` 与 `FocuslessScrimDialog`），绝不硬抄 iOS 控件。
-- **严禁嵌套模态层**：禁止 `ModalBottomSheet` 内再弹第二个 `ModalBottomSheet`；深层详情优先在同抽屉内行内手风琴展开，超大原始内容退回一等 Navigation 3 `NavKey` 路由或全屏查看器。
-- **行内轻、沉浸深**：行内入口只承载单一明确动作；复杂多步过程、日志或配置交由独立底抽屉或独立页承载。
+- **遵循原生交互**：Android 保持 Material 3 手势、预测性返回（Predictive Back）与原生 `ModalBottomSheet`，不照搬 iOS 控件。
+- **禁止模态套模态**：不在 `ModalBottomSheet` 里再弹第二个底抽屉；更深层的信息在同抽屉内原地展开，或跳往独立路由页 / 全屏查看器。
 
-## 9. Do's and Don'ts（验收红黑榜）
+## 9. 常见正反对照
 
-| ✅ Do（必须做到） | ❌ Don't（严格禁止） |
+| 推荐做法 | 避免做法 |
 |---|---|
-| 正文留白充足、次级信息降权，一眼区分主内容与元数据 | 在气泡或抽屉内卡片套卡片、满屏高饱和彩色徽章 |
-| 用 `Modifier.pressScale`（`DrawModifierNode`）提供按压手感 | 在列表行用 `if (isPressed) Modifier.graphicsLayer` 破坏 `NodeChain` 或截断回弹 |
-| 用 M3 1.5 `rememberBottomSheetState` + 原生预测返回 | 使用已废弃 `rememberModalBottomSheetState` 或禁用 `shouldDismissOnBackPress` |
-| 用 `LocalReducedMotion` 关停无限呼吸脉冲 | 忽略系统「移除动画」或在滚动列表常驻无条件 `graphicsLayer` |
-| 真实机验收必查：浅色 + 深色 + `font_scale = 1.3x` 截图 | 仅靠脑补或浅色单字号就宣称 UI 验收通过 |
+| 正文留白清晰，次要信息用弱对比色退后 | 气泡或抽屉里层层套圆角卡片、贴满彩色小徽章 |
+| 复用 `Modifier.pressScale` 提供轻量按压反馈 | 滚动列表行常驻无条件 `graphicsLayer` 或中途打断回弹 |
+| 用 `LocalReducedMotion` 关停循环呼吸动效 | 忽略系统无障碍减动效设置 |
+| 同时检查浅色、深色与 `1.3x` 字体放缩表现 | 只看浅色默认字号就认定布局没问题 |

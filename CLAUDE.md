@@ -1,47 +1,62 @@
-# AGENTS.md — Mio 全局工程规约
+# AGENTS.md — Mio 开发工作流与工程路由
 
-各端细则见 `core-rs/AGENTS.md`、`desktop/AGENTS.md` 与 `docs/guides/`。
+Mio 是本地优先的全平台 AI Agent 应用：后端由单一 Rust 核心（`core-rs/`）承载，通过 `/api/v1/*` HTTP/SSE 协议驱动 Android（Compose）、Desktop（Tauri 2 + React）与 Web 三套前端外壳。
 
-## 1. 验证命令（改完必跑）
+## 1. 标准开发流程
 
-| 范围 | 构建与测试 | 机械门禁 |
+每次接手任务按以下四步推进，不要跳过摸底直接改代码：
+
+1. **摸底（Explore）**：动代码前先对照下方「任务路由表」，打开对应的 `.agents/skills/*/SKILL.md` 或模块文档，读清目标目录现有实现与公共原语，不凭猜测造轮子。复杂的新设计先上网查成熟的行业实践。
+2. **对齐（Plan）**：
+   - 单文件或意图明确的局部修改：直接动手，一次做到代码落地、验证、文档同步与本地提交。
+   - 跨端协议/表结构变更、多模块重构、交互流程调整或破坏性操作：先用**大白话 + 具体例子**列出改动方案（或建议 `/plan`），等用户拍板后再改。
+3. **实现（Implement）**：
+   - **直接简单，不替用户瞎操心**：按需写最直接的方案，不为“怕用户搞混 / 以后可能用到”私自隐藏可用入口、阉割选项或堆砌多余抽象，把真实状态和选择权留给用户（真正的鉴权、沙箱与数据一致性边界除外）。
+   - **不吞错、不打表层补丁**：错误必须显式返回、记录日志或反馈到界面（门禁会拦截空 `catch` 与丢弃子进程 `stderr`）。同一问题连打 3 次补丁仍未根治时，立即停手回到底座重新设计。
+   - **UI 交付边界**：默认空态文案统一为「暂无」；改完 UI 默认交付代码、验证结果与简明验收清单，仅在用户明确要求时接管窗口或真机实测。
+4. **验证与经验沉淀（Verify & Learn）**：
+   - 按本次改动触及的模块运行第 5 节的对应检查；架构、协议、能力表、表结构或核心状态机有变动时，同提交更新 `docs/` 对应文档。
+   - 本地验证通过后直接 `git commit`（`main` 绑定私有远端 `origin`，**未经明确指令不推远端**；`keystore/`、`website/.env.local`、`.env*`、`local.properties` 严禁入库）。
+   - 发现真实 Bug 或被用户纠正共性问题时，自动按 `mio-bugfix` 技能闭环并分流经验（能静态拦截的加门禁，属操作步骤的更新 `SKILL.md`，属运行期隐性陷阱的记入 [pitfalls.md](docs/guides/pitfalls.md)，不反问“要不要登记”，也不往本文件堆砌长句）。
+
+## 2. 任务路由表（动工前必读）
+
+| 当你的任务涉及… | 触及目录 / 文件 | 动工前必须先读 |
 |---|---|---|
-| **文档、契约与卫生** | `python tools/check_docs_and_contracts.py` · `python tools/test_gates.py` | `./gradlew docGate contractGate hygieneGate`（`pre-commit` 自动跑） |
-| **Rust 真核** | `cd core-rs; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
-| **Android** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate dimensGate` |
-| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（23 项门禁 + 真 Sidecar 契约互测） |
-| **官网与下载站** | `cd website; pnpm.cmd test; pnpm.cmd build` | `.\website\scripts\publish-release.ps1` · `.\website\scripts\check-stats.ps1` |
+| **界面、组件、主题、动效或前端状态** | `feature/**` · `client/**` · `app/**` · `desktop/src/**` | [.agents/skills/mio-ui/SKILL.md](.agents/skills/mio-ui/SKILL.md)、[DESIGN.md](DESIGN.md)、[ui-rules.md](docs/guides/ui-rules.md)（桌面端加读 [desktop/AGENTS.md](desktop/AGENTS.md)） |
+| **HTTP/SSE 接口、DTO、能力枚举、限值或数据库表** | `contracts.json` · `mio-model` · `mio-db` · `mio-server` · `core/remote` · `desktop/src/api` | [.agents/skills/mio-contract/SKILL.md](.agents/skills/mio-contract/SKILL.md)、[api-and-protocol.md](docs/specs/api-and-protocol.md) |
+| **新增或修改内置工具、MCP 或插件 API** | `mio-tools` · `mio-kernel` · `mio-plugin` · `examples/plugins` | [.agents/skills/mio-tool/SKILL.md](.agents/skills/mio-tool/SKILL.md)、[docs/tools/README.md](docs/tools/README.md) |
+| **排查 Bug、修回归或沉淀复核缺陷** | 全仓任意模块 | [.agents/skills/mio-bugfix/SKILL.md](.agents/skills/mio-bugfix/SKILL.md)、[engineering-standards.md](docs/guides/engineering-standards.md) |
+| **编译 `.so`、打 APK / 桌面便携包、真机装包或发官网** | `core-rs/scripts` · `desktop/scripts` · `website/` · `.github/workflows` | [.agents/skills/mio-release/SKILL.md](.agents/skills/mio-release/SKILL.md)、[ops-and-build.md](docs/guides/ops-and-build.md) |
+| **查询某个子系统的现行设计或接口链路** | `docs/**` | [ARCHITECTURE.md](ARCHITECTURE.md) → [docs/README.md](docs/README.md)（`docs/plans/` 仅放临时草稿，不作现态依据） |
 
-## 2. 硬红线
+## 3. 核心架构边界
 
-1. **三端 UI 全能力共集 + 能力双表分离**：Android、桌面端与 Web 外壳均实现全平台能力共集，按当前所连节点 `/api/v1/info` 的 `nodeCapabilities` 动态适配显隐，绝不按客户端自身设备写死阉割；窗口/托盘/桌宠/流体云等仅听本机 `shellCapabilities`，绝不混用。
-2. **公共核零平台分支**：`core/*` 与 `core-rs/crates/*` 禁止 OS 特例业务；宿主机私有能力一律下沉至 `platform/<os>/*` 与 `core-rs/platforms/<os>/`，启动时经插槽注入。
-3. **数据安全与多节点隔离**：三库（`mio.db` / `knowledge.db` / `memory.db`）禁止静默清库，任何 schema 变更必写正式 `Migration` 并单测验证；除 L0 纯内容哈希缓存外，所有状态、缓存与流必须按 `nodeId` 隔离。
-4. **权威文档唯一真相**：查当前真实实现只读 `docs/`（见 [docs/README.md](docs/README.md)）；`docs/plans/` 为临时草案区，**严禁作为现态依据或长期参考**。凡改动架构、协议、能力表、数据结构或核心状态机，**必须同提交同步更新对应 `docs/` 文档并通过 `docGate` + `contractGate`**。
-5. **代码与交付纪律**：
-   - 主干 `main` 已绑定 GitHub 私有远端 `origin`（默认本地验证并提交，推远端须经明确指令或确认；`keystore/`、`website/.env.local` 等敏感凭证绝不入库）；指令即授权，一次做到产物落地 + 机器验证 + 文档同步 + 本地提交（破坏性操作或需拍板处停手）；解释一律**大白话 + 具体例子**，空态默认「暂无」。
-   - UI 改动默认交付代码、机器验证与简明验收清单，仅在用户明确要求时接管实测；主聊天列表永远正向 + 单消息单列表项（禁拆多行，按回合聚合单头像/过程并组合续答气泡）。
-   - **禁止过度设计与保姆式替用户瞎操心**：按需实现最直接简单的方案，绝不以“怕用户混淆 / 以后可能用到”为由自作聪明隐藏可用入口、阉割选项、替用户做决定或堆砌未要求的重型抽象/兜底；把真实状态与选择权留给用户（安全底线与数据一致性边界除外）。
-   - 复杂新设计先上网查行业实践；同问题连打 3 补丁未根治即作废重设计；守卫只设入口一道，属底座缺口直修底座并扫全仓同类；**发现真实 Bug 或复核缺陷一律默认自动闭环**（复现红测 + 扫全仓同类 + 补反例测试/门禁 + 合并归档进 [踩坑防呆手册](docs/guides/pitfalls.md)，**严禁反问用户“要不要登记”**），禁静默吞错、禁丢子进程 `stderr`，详见 [标准开发手册](docs/guides/engineering-standards.md)。
-   - 行数硬门：生产 `.kt` / `.ts` / `.tsx` / `.css` ≤ **600**（`.kt` 400 提醒、`*Screen.kt` 250 提醒）；生产 `.rs` ≤ **800**（600 提醒，不含 `#[cfg(test)]`）；测试 ≤ **800**。
+1. **三端业务共集与能力双表分离**：Android、桌面端与 Web 外壳实现相同的业务功能集，按当前连接节点 `/api/v1/info` 返回的 `nodeCapabilities` 控制业务显隐，不按客户端自身系统写死阉割；窗口栏、托盘、桌宠、流体云等本机宿主特性只看 `shellCapabilities`，两张表不混用。
+2. **公共核零平台分支**：`core-rs/crates/*` 与 `core/*` 不写操作系统特判逻辑；平台专有能力（沙箱、浏览器、无障碍、Win32 UIA、密钥链、JNI 桥）统一放在 `core-rs/platforms/<os>/` 与 `platform/<os>/*`，启动时经插槽注入。
+3. **数据库迁移与多节点隔离**：三个核心 SQLite 库（`mio.db`、`knowledge.db`、`memory.db`）禁止静默清库，改表结构必须写幂等 `Migration` 与迁移单测；除 L0 纯内容哈希缓存外，客户端所有状态、缓存与流必须按 `nodeId` 隔离。
+4. **主聊天列表与文件体积**：主聊天列表保持正向布局、单条消息对应单个列表项（按回合聚合头像与执行过程）；单文件行数上限：生产 `.kt`/`.ts`/`.tsx`/`.css` ≤ **600** 行，生产 `.rs` ≤ **800** 行（不含 `#[cfg(test)]`），测试文件 ≤ **800** 行。
 
-## 3. 仓库领地
+## 4. 仓库目录与子规约
 
-| 目录 | 职责（模块唯一清单：`settings.gradle.kts`、`core-rs/Cargo.toml`） |
-|---|---|
-| `core-rs/crates/*` | Rust 唯一正式无头真核（`/api/v1/*` HTTP/SSE + `mio.db`/`knowledge.db`/`memory.db` + 独立服务 / Sidecar / Android `libmio_ffi.so`） |
-| `core/*` | Android 客户端薄契约与远程客户层（`model`/`domain`/`server-api`/`remote` 及硬件插头契约；旧 JVM 后端核已正式退役） |
-| `core-rs/platforms/*`、`platform/*` | 宿主机私有插头（PRoot/无障碍/CDP 浏览器/OS 沙箱/Win32 UIA/密钥链/JNI 桥） |
-| `app/`、`client/`、`feature/` | Android Compose 外壳（`feature/*` 禁互依赖、禁依赖 `:app`） |
-| `desktop/`、`examples/plugins/` | Win / macOS / Linux 桌面与 Web 外壳（Tauri 2 + React + TS，托管 Rust Sidecar）+ 官方 Agent Plugins 1.0.0 样例 |
-| `website/` | 官方门户与 Cloudflare Workers / R2 / D1 安装包分发站（`mio.minestars.cn`） |
-| `docs/`、`tools/`、`.github/` | 权威现态文档、架构决策录（ADR）、机器契约、门禁脚本与 GitHub 协作/CI 配置 |
+| 目录 | 职责 | 局部规约 |
+|---|---|---|
+| `core-rs/crates/*` | Rust 无头核心服务（`/api/v1/*` HTTP/SSE、Agent 循环、工具、三库存储、Sidecar / FFI） | [core-rs/AGENTS.md](core-rs/AGENTS.md) |
+| `core-rs/platforms/*`、`platform/*` | 各操作系统私有能力适配（OS 沙箱、CDP、Win32 UIA、PRoot、无障碍、JNI 桥） | [architecture-rules.md](docs/guides/architecture-rules.md) |
+| `core/*` | Android 客户端数据模型、领域门面与远程通信层（`model` / `domain` / `server-api` / `remote`） | [core/workenv/AGENTS.md](core/workenv/AGENTS.md) |
+| `app/`、`client/`、`feature/` | Android Compose 客户端（`feature/*` 之间互不依赖、不依赖 `:app`） | [feature/AGENTS.md](feature/AGENTS.md) · [client/renderengine/AGENTS.md](client/renderengine/AGENTS.md) · [client/highlight/AGENTS.md](client/highlight/AGENTS.md) |
+| `desktop/`、`examples/plugins/` | Tauri 2 + React 桌面与 Web 外壳；Agent Plugins 1.0.0 示例插件 | [desktop/AGENTS.md](desktop/AGENTS.md) |
+| `website/` | 官网与 Cloudflare Workers / R2 / D1 安装包分发站（`mio.minestars.cn`） | [website/README.md](website/README.md) |
+| `docs/`、`tools/` | 现态文档、机器契约（[contracts.json](docs/specs/contracts.json)）与静态校验脚本 | [docs-governance.md](docs/guides/docs-governance.md) |
 
-## 4. 按需深读（渐进披露）
+## 5. 按改动范围运行验证
 
-- 项目首页与快速上手：[README.md](README.md)
-- 全局架构总图：[ARCHITECTURE.md](ARCHITECTURE.md)
-- 权威文档总入口与达成现状：[docs/README.md](docs/README.md)
-- 权威协议与机器契约：[docs/specs/api-and-protocol.md](docs/specs/api-and-protocol.md)、[docs/specs/contracts.json](docs/specs/contracts.json)
-- 工程指南：[标准开发手册](docs/guides/engineering-standards.md) · [踩坑防呆手册](docs/guides/pitfalls.md) · [架构规则](docs/guides/architecture-rules.md) · [UI 规范](docs/guides/ui-rules.md) · [构建与运维](docs/guides/ops-and-build.md) · [文档治理](docs/guides/docs-governance.md)
-- 子领地规约：[core-rs/AGENTS.md](core-rs/AGENTS.md) · [desktop/AGENTS.md](desktop/AGENTS.md) · `client/{renderengine,highlight}/CLAUDE.md` · `core/workenv/CLAUDE.md`
+`git commit` 时 `pre-commit` 会自动执行文档、契约、代码卫生与暂存文件行数检查；开发期按触及模块选跑最快命令：
+
+| 改动范围 | 常规测试与构建 | 静态与架构门禁 |
+|---|---|---|
+| **文档、契约或 `tools/`** | `python tools/check_docs_and_contracts.py` | `python tools/test_gates.py` |
+| **Rust 核心 (`core-rs/`)** | `cd core-rs; cargo test --workspace`（单包用 `-p <crate>`） | `cd core-rs; cargo clippy --workspace --all-targets -- -D warnings` |
+| **Android (`app/` · `client/` · `feature/` · `core/`)** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate dimensGate` |
+| **桌面端 (`desktop/`)** | `cd desktop; pnpm check`（含类型、23 项门禁、单测与真 Sidecar 互测） | `cd desktop; pnpm build` |
+| **官网 (`website/`)** | `cd website; pnpm.cmd test; pnpm.cmd build` | `.\website\scripts\publish-release.ps1 -DryRun` |
