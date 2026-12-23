@@ -2,4 +2,6 @@
 proptest-regressions/** text eol=lf
 **/proptest-regressions/** text eol=lf
 *.sh text eol=lf
+gradlew text eol=lf
+tools/git-hooks/* text eol=lf
 .github/**/*.yml text eol=lf

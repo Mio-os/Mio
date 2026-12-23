@@ -205,6 +205,7 @@ jobs:
         with:
           workspaces: core-rs
           key: android-ffi-release
+          cache-on-failure: true
 
       - name: Install Android platform 37.1, build-tools 36.0.0 and NDK 28.2.13676358
         shell: bash

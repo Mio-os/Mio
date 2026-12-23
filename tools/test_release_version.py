@@ -113,6 +113,8 @@ class ReleaseVersionTests(unittest.TestCase):
         self.assertIn("website/scripts/publish-release.mjs", wf)
         sh_bytes = (REPO_ROOT / "core-rs/scripts/build-android-so.sh").read_bytes()
         self.assertNotIn(b"\r\n", sh_bytes, "build-android-so.sh must use LF line endings")
+        gradlew_bytes = (REPO_ROOT / "gradlew").read_bytes()
+        self.assertNotIn(b"\r\n", gradlew_bytes, "gradlew must use LF line endings for Linux CI")
 
 
 if __name__ == "__main__":

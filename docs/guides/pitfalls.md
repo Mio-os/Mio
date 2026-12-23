@@ -134,6 +134,11 @@
   - **硬禁令**：凡新增或修改 `tools/*.py` 门禁规则，**必须同步在 `tools/test_gates.py` 补正例（绿灯）+ 反例（必红）自测**；`pre-commit` 封禁 `*.tsbuildinfo` 并对超 85% 行数阈值的文件提前亮黄灯提醒。
   - **机械锁点**：[test_gates.py](../../tools/test_gates.py) · [pre_commit_check.py](../../tools/pre_commit_check.py) · [hygiene_gate.py](../../tools/hygiene_gate.py)
 
+- **跨平台 CI 脚本 CRLF 换行（`gradlew` / `*.sh`）与英文 Windows Runner Python `cp1252` 崩溃**
+  - **同类变体**：Windows 下编辑/检出的 `gradlew` 或 `.sh` 带 `\r\n`，在 Linux CI 上报 `env: 'sh\r': No such file or directory`；Windows 英文 Runner 上 Python 工具脚本打印 `✓`/中文触发 `UnicodeEncodeError: 'charmap' codec can't encode`。
+  - **硬禁令**：`.gitattributes` 强制 `gradlew` / `*.sh` / `tools/git-hooks/*` / `.github/**/*.yml` 为 `eol=lf`；CI 调度的 Python 工具须 `reconfigure(encoding="utf-8", errors="replace")` 且仅输出 ASCII 日志，工作流统一设 `PYTHONUTF8=1`。
+  - **机械锁点**：[.gitattributes](../../.gitattributes) · [release_version.py](../../tools/release_version.py) · [test_release_version.py](../../tools/test_release_version.py) · [release.yml](../../.github/workflows/release.yml)
+
 ---
 
 ## 6. Windows / Android 平台物理差异
